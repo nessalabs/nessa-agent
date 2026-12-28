@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_gateway_desk::{MayNotSee, ReferencesArea, SeesChats};
 use nessa_gateway_frame::testing::{connected, person, KeptEnds, StandInGate, StandInWire, Told};
 use nessa_gateway_frame::{AdmittedAs, Caller, Happened, LaneSizes, Lanes, NotAdmitted, WayIn};

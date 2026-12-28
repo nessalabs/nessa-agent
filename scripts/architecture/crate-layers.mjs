@@ -183,7 +183,7 @@ function wholeFailures(base, table) {
     .filter(([name, crate]) => {
       if (!crate.whole || wasWhole(name)) return false
       const former = crate.movedFrom
-      if (!wasWhole(former) || own(table.crates, former) || renamed.has(former))
+      if (!wasWhole(former) || own(table.crates, former)?.whole || renamed.has(former))
         return true
       renamed.add(former)
       return false

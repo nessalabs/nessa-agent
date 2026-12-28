@@ -42,7 +42,7 @@ struct SettledChain {
     earlier: usize,
     outcome: &'static str,
     reply: Option<String>,
-    organization: nessa_auth::domain::OrganizationId,
+    organization: nessa_auth_ports::domain::OrganizationId,
 }
 
 impl SettledChain {
@@ -245,7 +245,7 @@ impl ConversationService {
                 .take(nudge::MAX_NUDGE_NAMES)
                 .map(|each| each.found)
                 .collect(),
-            on_behalf_of_principal_id: match nessa_auth::domain::PrincipalId::new(
+            on_behalf_of_principal_id: match nessa_auth_ports::domain::PrincipalId::new(
                 settled.actor.principal_id(),
             ) {
                 Ok(principal) => principal,

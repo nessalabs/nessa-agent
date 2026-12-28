@@ -229,8 +229,10 @@ fn snapshot(role: MembershipRole, status: MembershipStatus, grants: Vec<Grant>) 
     }
 }
 
-use nessa_auth::application::pairing::AuthorizePairing;
-use nessa_auth::domain::pairing::{ConsentClass, ConsentIntent, ConsentIntentId};
+use nessa_auth_pairing::{
+    application::pairing::AuthorizePairing,
+    domain::pairing::{ConsentClass, ConsentIntent, ConsentIntentId},
+};
 fn owner_phone_intent() -> ConsentIntent {
     ConsentIntent::new(
         ConsentIntentId::new([7; 16]),
@@ -351,7 +353,7 @@ fn current_revision_deadline_membership_and_original_identity_still_fence_consen
 }
 #[test]
 fn owner_phone_capabilities_can_be_redeemed_by_code() {
-    use nessa_auth::domain::pairing::{InvitationId, PairingPolicy, PairingRecord};
+    use nessa_auth_pairing::domain::pairing::{InvitationId, PairingPolicy, PairingRecord};
     let phone = PairingRecord::new(
         InvitationId::new([1; 16]),
         owner_phone_intent(),

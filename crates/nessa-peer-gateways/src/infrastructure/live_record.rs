@@ -1,4 +1,4 @@
-use nessa_auth::domain::pairing::DeviceKey;
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_client_core::retained::{GrantLiveSelection, ReadStop};
 use nessa_sync::replication::domain::Scope;
 use std::sync::{Arc, Mutex, PoisonError};

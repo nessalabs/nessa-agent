@@ -3,7 +3,7 @@ use crate::application::{
     ReviewNoticeAuditFailure, ReviewNoticeAuditRecord, ReviewNoticeClock, ReviewNoticeSleep,
 };
 use nessa_agent_ports::clock::{Clock as RuntimeClockPort, ClockInstant, RuntimeClock};
-use nessa_auth::{application::ports::Clock, domain::MembershipRole};
+use nessa_auth_ports::{application::ports::Clock, domain::MembershipRole};
 use nessa_local_storage::{
     create_directory, physical_operation::Worker, sync_directory, PrivateTempFile,
 };

@@ -400,7 +400,7 @@ async fn whatever_the_gateway_does_the_saved_list_and_chat_end_up_right() {
             physical_record_schema(),
         );
     }
-    let owner = nessa_auth::domain::Owner::person(
+    let owner = nessa_auth_ports::domain::Owner::person(
         OrganizationId::new("org").unwrap(),
         PrincipalId::new("owner").unwrap(),
     );

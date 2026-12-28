@@ -1,12 +1,10 @@
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
 import test from "node:test"
 import Ajv2020 from "ajv/dist/2020.js"
 import { eventMetadataRules } from "./event-metadata.mjs"
+import { loadProductProtocol } from "./load-product.mjs"
 
-const schema = JSON.parse(
-  readFileSync(new URL("../../protocol/product/v1.json", import.meta.url)),
-)
+const { schema } = loadProductProtocol()
 const ajv = new Ajv2020({ strict: false })
 ajv.addSchema(schema)
 const validate = ajv.getSchema(`${schema.$id}#/$defs/SessionEvent`)

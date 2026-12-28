@@ -5,7 +5,7 @@ use crate::domain::Creation;
 use nessa_agent_domain::agent_execution::executions::{AgentSource, ExecutionId, GrantInitiator};
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_agent_ports::agent_execution::sessions::{NoteDelivery, NoteId, NoteText};
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_types::agents::AgentId;
 use std::sync::Mutex;
@@ -20,7 +20,7 @@ impl ShareGrants for Scripted {
         self.0.lock().unwrap().push(receiver_id.to_owned());
         let held = |role| {
             Ok(Some(HeldGrant {
-                principal_id: nessa_auth::domain::PrincipalId::new("test-reader").unwrap(),
+                principal_id: nessa_auth_ports::domain::PrincipalId::new("test-reader").unwrap(),
                 person: None,
                 capabilities: role,
                 policy_revision: 9,
@@ -87,7 +87,7 @@ fn conversation(deleted: bool) -> Conversation {
     let live = Conversation::new(
         ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap(),
         Creation::new(
-            nessa_auth::domain::Owner::person(organization.clone(), owner.clone()),
+            nessa_auth_ports::domain::Owner::person(organization.clone(), owner.clone()),
             owner.clone(),
             "panel".into(),
             "create".into(),
@@ -198,7 +198,7 @@ async fn a_grants_note_waits_while_its_conversation_cannot_be_read() {
     let other = Conversation::new(
         ConversationId::new("00000000-0000-4000-8000-000000000002").unwrap(),
         Creation::new(
-            nessa_auth::domain::Owner::person(
+            nessa_auth_ports::domain::Owner::person(
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("owner").unwrap(),
             ),

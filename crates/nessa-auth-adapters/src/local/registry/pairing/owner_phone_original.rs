@@ -1,10 +1,10 @@
-use nessa_auth::{
+use nessa_auth::domain::{
+    AudienceId, CredentialId, MembershipId, OrganizationId, PrincipalId, Resource, ResourceId,
+};
+use nessa_auth_pairing::{
     application::pairing::VerifiedOwnerPhoneDeviceProof,
-    domain::{
-        pairing::{
-            DeviceKey, OwnerPhoneRequest, OwnerPhoneRequestId, OwnerPhoneSource, PairingError,
-        },
-        AudienceId, CredentialId, MembershipId, OrganizationId, PrincipalId, Resource, ResourceId,
+    domain::pairing::{
+        DeviceKey, OwnerPhoneRequest, OwnerPhoneRequestId, OwnerPhoneSource, PairingError,
     },
 };
 use ring::digest::{digest, SHA256};
@@ -61,7 +61,7 @@ impl StoredOwnerPhoneOriginal {
             .as_slice()
             .try_into()
             .map_err(|_| PairingError::Invalid)?;
-        if nessa_auth::adapters::pairing::relay_key(&pin).is_none() {
+        if nessa_auth_pairing::adapters::pairing::relay_key(&pin).is_none() {
             return Err(PairingError::Invalid);
         }
         OwnerPhoneRequest::new(

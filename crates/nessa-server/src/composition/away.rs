@@ -31,6 +31,7 @@ use nessa_away::{
     },
     presentation::{ChatCopiesArea, ChatPlacesArea, FolderCallsArea, HandoversArea},
 };
+use nessa_gateway_cloud::nessa_cloud::webhooks::application::InvitationNews;
 use nessa_gateway_frame::Routes;
 use nessa_gateway_machines::{
     away_keys::application::AwayKeys, workspaces::application::CloudBoxes,
@@ -110,7 +111,7 @@ pub(super) struct Moving {
     pub(super) copies: Arc<ChatCopies>,
     pub(super) folders: Arc<FolderRuns>,
     calls: Arc<FolderCalls>,
-    handovers: Option<Arc<Handovers>>,
+    pub(super) handovers: Option<Arc<HandoversArea>>,
 }
 
 impl Moving {
@@ -126,8 +127,16 @@ impl Moving {
             account.entropy.clone(),
             ANSWER_LOOK,
         ));
-        self.handovers = Some(handovers.clone());
+        self.handovers = Some(HandoversArea::new(handovers.clone()));
         handovers
+    }
+}
+
+pub(super) struct HearsOfInvitations(pub(super) Arc<Handovers>);
+
+impl InvitationNews for HearsOfInvitations {
+    fn may_have_changed(&self) {
+        self.0.may_have_changed();
     }
 }
 
@@ -216,11 +225,7 @@ pub(super) fn routes(moving: Option<Moving>) -> Routes {
                 .routes(),
             )
             .join(ChatCopiesArea { copies }.routes())
-            .join(
-                handovers.map_or_else(HandoversArea::not_set_up, |handovers| {
-                    HandoversArea(handovers).routes()
-                }),
-            ),
+            .join(handovers.map_or_else(HandoversArea::not_set_up, |handovers| handovers.routes())),
         None => ChatPlacesArea::not_set_up()
             .join(FolderCallsArea::not_set_up())
             .join(ChatCopiesArea::not_set_up())

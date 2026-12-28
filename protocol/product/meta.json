@@ -1,0 +1,637 @@
+{
+  "schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "nessa://protocol/product/v1",
+    "title": "NessaProductProtocol",
+    "x-passiveReadTiming": {
+      "readTimeoutMs": 10000,
+      "deliveryTimeoutMs": 30000
+    },
+    "x-mcpAppCallTiming": {
+      "reviewDeadlineMs": 300000,
+      "callTimeoutMs": 60000,
+      "readTimeoutMs": 10000,
+      "clientAllowanceMs": 10000
+    },
+    "x-mcpServerInspect": {
+      "deadlineMs": 30000,
+      "maxToolPages": 8,
+      "maxUiReads": 32,
+      "maxConcurrent": 2,
+      "clientAllowanceMs": 10000
+    },
+    "x-mcpServerRules": {
+      "maxServers": 16,
+      "nameMaxBytes": 64,
+      "maxArgs": 64,
+      "argMaxBytes": 8192,
+      "environmentNameMaxBytes": 256
+    },
+    "x-nessaRelay": "relay.nessalabs.ai:443",
+    "x-recheckBudget": {
+      "perWindow": 6,
+      "windowMs": 60000,
+      "remembered": 64
+    },
+    "x-followLimits": {
+      "follows": 64,
+      "readsAtOnce": 4,
+      "askAgainMs": 60000,
+      "writeMs": 10000
+    },
+    "x-simulatorLimits": {
+      "keysAtOnce": 200
+    },
+    "x-connectionCalls": {
+      "controls": 4
+    },
+    "x-liveFeed": {
+      "feedsOfOne": 8,
+      "closeCode": 4000,
+      "took": "took"
+    },
+    "x-channelRules": {
+      "maxChannels": 1000,
+      "maxNameChars": 80,
+      "maxNotesBytes": 8192,
+      "maxResources": 32,
+      "maxResourceBytes": 16384,
+      "maxPathBytes": 4096,
+      "maxTwins": 32,
+      "maxTwinGatewayBytes": 200,
+      "maxCopyBytes": 67108864,
+      "copyChunkBytes": 32768
+    },
+    "x-frameBytes": {
+      "maxPayloadBytes": 65536
+    }
+  },
+  "manifest": {
+    "version": 1,
+    "path": "/connection",
+    "sharedErrors": {
+      "invalid_request": {
+        "meaning": "The params are not what the method takes."
+      },
+      "not_allowed": {
+        "meaning": "The caller may not do this."
+      },
+      "not_signed_in": {
+        "meaning": "The caller's sign-in is missing or over."
+      },
+      "too_large": {
+        "meaning": "The answer is larger than one call may carry."
+      },
+      "busy": {
+        "meaning": "The gateway is doing as much as it can. Try again later."
+      },
+      "unavailable": {
+        "meaning": "Something the method needs did not answer. Try again later."
+      },
+      "not_supported": {
+        "meaning": "This gateway does not offer the method."
+      },
+      "revision_moved": {
+        "meaning": "The thing changed since the revision the caller named. Read it again."
+      },
+      "request_reused": {
+        "meaning": "The request id was used before, with other params."
+      }
+    },
+    "rightGroups": {
+      "sessions": {
+        "read": ["own", "everywhere"],
+        "change": ["own", "everywhere"]
+      },
+      "issues": {
+        "read": ["own", "everywhere"],
+        "change": ["own", "everywhere"]
+      },
+      "artifacts": {
+        "read": ["own", "everywhere"],
+        "change": ["own", "everywhere"]
+      },
+      "records": {
+        "read": ["own"],
+        "change": ["own"]
+      },
+      "window": {
+        "read": ["everywhere"],
+        "change": ["own", "everywhere"]
+      },
+      "machines": {
+        "read": ["everywhere"],
+        "change": ["everywhere"]
+      },
+      "terminals": {
+        "read": ["everywhere"],
+        "change": ["everywhere"]
+      },
+      "sharing": {
+        "read": ["own", "everywhere"],
+        "change": ["own", "everywhere"]
+      },
+      "voice": {
+        "read": ["everywhere"],
+        "change": ["everywhere"]
+      },
+      "usage": {
+        "read": ["everywhere"],
+        "change": ["everywhere"]
+      },
+      "agents": {
+        "read": ["own"],
+        "change": ["everywhere"]
+      },
+      "projects": {
+        "read": ["own", "everywhere"],
+        "change": ["own", "everywhere"]
+      },
+      "compute": {
+        "read": ["everywhere"],
+        "change": ["everywhere"]
+      },
+      "simulators": {
+        "read": ["everywhere"],
+        "change": ["everywhere"]
+      },
+      "workflows": {
+        "read": ["everywhere"],
+        "change": ["everywhere"]
+      }
+    },
+    "handshakeMethod": "connection.authenticate"
+  },
+  "names": {
+    "areas": {
+      "people": ["organization", "sharing"],
+      "machines": ["machines", "agents", "account", "simulators"],
+      "sessions": ["sessions", "projects", "voice"],
+      "work": ["artifacts", "issues", "plugins", "records", "workflows"],
+      "cloud": ["cloud"],
+      "desk": ["window", "connection"]
+    },
+    "verbs": {
+      "accept": "Agree to what changed.",
+      "add": "Put something on a list or into something.",
+      "answer": "Reply to a waiting question.",
+      "apply": "Make saved settings take effect.",
+      "approve": "Say yes to what somebody asked.",
+      "archive": "Put away without ending.",
+      "arrange": "Change what is on screen.",
+      "attach": "Show it in a view.",
+      "attest": "Sign a statement about somebody.",
+      "authenticate": "Open the connection.",
+      "authorize": "Ask an outside service for access.",
+      "begin": "Open something done in several steps.",
+      "call": "Run a tool, or one action, of something that lives elsewhere.",
+      "cancel": "Give up something that was asked and has not finished.",
+      "change": "Send an edit, which may do one of several things.",
+      "check": "Look at something outside now and say how it stands. Changes nothing kept.",
+      "close": "End something open and keep what it made.",
+      "confirm": "Prove that something was received or seen.",
+      "connect": "Join this Nessa to an outside service.",
+      "copy": "Make another one like it.",
+      "create": "Make a new thing.",
+      "decline": "Say no to an invitation.",
+      "delete": "End the thing. It is gone.",
+      "deny": "Say no to what somebody asked.",
+      "detach": "Stop showing it in a view.",
+      "dial": "Connect to another gateway.",
+      "disconnect": "Undo connect.",
+      "drag": "Move a finger from one place to another.",
+      "drain": "Take no new work and finish the rest.",
+      "end": "Finish a call.",
+      "ensure": "Create it unless it is there, then answer it.",
+      "explain": "Add a reason to something settled.",
+      "find": "Look things up by something other than their own id.",
+      "fit": "Report a new size.",
+      "focus": "Make this view the one that sets the size.",
+      "follow": "Be told of every change from now on.",
+      "fork": "Start a new one from a copy of the history.",
+      "get": "Read one thing.",
+      "goBack": "Return to the step before.",
+      "hangUp": "End a dial.",
+      "install": "Set up a plugin.",
+      "invite": "Ask a person to join.",
+      "issue": "Hand out a credential.",
+      "join": "Become part of it.",
+      "keep": "Ask to hold a copy.",
+      "leave": "Stop being part of it.",
+      "lend": "Give something to use for a while, without keeping it there.",
+      "link": "Tie two things that both go on existing.",
+      "list": "Read many things, a page at a time.",
+      "lock": "Close until unlocked.",
+      "mark": "Record that something happened.",
+      "move": "Put it somewhere else.",
+      "open": "Show or start something for the person.",
+      "pack": "Bundle a folder to send it.",
+      "plan": "Work out what a change would do.",
+      "prepare": "Read what a change needs before making it.",
+      "press": "Push a button of a device.",
+      "prove": "Show that this gateway is who it says.",
+      "publish": "Make the current state visible to others.",
+      "read": "Read a range of the bytes of something too large for one answer.",
+      "recover": "Get back in with a recovery code.",
+      "refresh": "Replace a proof before it runs out.",
+      "register": "Make this gateway or app known to a service.",
+      "release": "Let go of what was held.",
+      "remove": "Take it off a list. The thing itself may go on.",
+      "rename": "Change only the name.",
+      "renew": "Keep something from running out.",
+      "reopen": "Take work again.",
+      "reorder": "Replace the order of a list.",
+      "replace": "Swap for a new one.",
+      "request": "Ask somebody for approval.",
+      "reset": "Go back to the start, losing what is there.",
+      "resolve": "Settle a comment thread, or open it again.",
+      "restore": "Bring back something earlier.",
+      "retry": "Try the failed step again.",
+      "review": "Say what something holds before it is taken in.",
+      "revoke": "Take back access.",
+      "run": "Run one short thing there and answer what it said.",
+      "save": "Create it, or replace the one that is there.",
+      "search": "Read the things that match some text.",
+      "send": "Give a session its next message.",
+      "set": "Replace one setting, or switch one thing on or off.",
+      "show": "Bring something that exists into view.",
+      "signIn": "Start signing in.",
+      "signOut": "End a sign-in for good.",
+      "sleep": "Stop a machine and keep its disk.",
+      "start": "Begin a run or a call.",
+      "steer": "Give the running turn a message.",
+      "stop": "End work that is running.",
+      "suspend": "Shut out for now.",
+      "sync": "Fetch what is new now.",
+      "take": "Get the next piece of work. Nobody else gets it.",
+      "tap": "Touch something on a screen once.",
+      "type": "Put text where the cursor is.",
+      "unarchive": "Bring back from the archive.",
+      "uninstall": "Take a plugin and all it holds away.",
+      "unlink": "Undo a link.",
+      "unlock": "Open with a secret.",
+      "unpublish": "Take down what was published, and keep it here.",
+      "update": "Change the fields that are named and leave the rest.",
+      "wake": "Start a sleeping machine.",
+      "watch": "Open a live feed of it.",
+      "write": "Send a piece of something too large for one request."
+    },
+    "callers": {
+      "experiments": {
+        "how": "plugin page",
+        "file": "crates/nessa-app-package/shipped/experiments/index.html"
+      },
+      "side-chat": {
+        "how": "plugin page",
+        "file": "packages/nessa-client/examples/side-chat/index.html"
+      },
+      "student-workspace": {
+        "how": "plugin page",
+        "file": "packages/nessa-client/examples/student-workspace/app/host.ts"
+      },
+      "workflows": {
+        "how": "plugin page",
+        "file": "packages/nessa-client/examples/workflows/app/desk.ts"
+      },
+      "outside-dashboard": {
+        "how": "client",
+        "file": "packages/nessa-client/examples/outside-dashboard/dashboard.ts"
+      },
+      "product-client": {
+        "how": "client",
+        "file": "packages/nessa-client/examples/product-client.ts"
+      }
+    },
+    "ownRequestIds": {
+      "agents.checkRuntimes": "It runs the checks again, which is an action.",
+      "permissionRules.list": "The list answers it back and does nothing else with it.",
+      "mcpApps.getResource": "Reading for an MCP app is written down as an action of its own."
+    },
+    "rightsApart": {
+      "projects.readFolderPack": "Reading the packed folder goes with the right to pack it, so a plugin needs projects.change."
+    },
+    "permissions": {
+      "account.manage": {
+        "means": "Administer model keys and the vault.",
+        "holder": "manage"
+      },
+      "accountKey.change": {
+        "means": "Approve, replace and set up the account key.",
+        "holder": "manage"
+      },
+      "accountKey.read": {
+        "means": "Read the account key.",
+        "holder": "manage"
+      },
+      "agents.change": {
+        "means": "Change the coding agents and their accounts.",
+        "holder": "work"
+      },
+      "agents.manage": {
+        "means": "Administer the coding agents and their accounts.",
+        "holder": "manage"
+      },
+      "agents.read": {
+        "means": "Read the coding agents and their accounts.",
+        "holder": "read"
+      },
+      "artifacts.change": {
+        "means": "Change artifacts and folders.",
+        "holder": "work"
+      },
+      "artifacts.read": {
+        "means": "Read artifacts and folders.",
+        "holder": "read"
+      },
+      "cloud.manage": {
+        "means": "Administer the Nessa Cloud connection and its webhooks.",
+        "holder": "manage"
+      },
+      "compute.manage": {
+        "means": "Administer rented machines.",
+        "holder": "manage"
+      },
+      "copies.change": {
+        "means": "Change cloud copies.",
+        "holder": "manage"
+      },
+      "copies.read": {
+        "means": "Read cloud copies.",
+        "holder": "manage"
+      },
+      "docs.change": {
+        "means": "Change docs people edit together.",
+        "holder": "work"
+      },
+      "docs.read": {
+        "means": "Read docs people edit together.",
+        "holder": "read"
+      },
+      "issues.change": {
+        "means": "Change issues.",
+        "holder": "work"
+      },
+      "issues.manage": {
+        "means": "Administer issues.",
+        "holder": "manage"
+      },
+      "issues.read": {
+        "means": "Read issues.",
+        "holder": "work"
+      },
+      "machines.manage": {
+        "means": "Administer the gateway, computers, cloud boxes, phones and other gateways.",
+        "holder": "manage"
+      },
+      "machines.read": {
+        "means": "Read the gateway, computers, cloud boxes, phones and other gateways.",
+        "holder": "read"
+      },
+      "organization.change": {
+        "means": "Change the organization and who is in it.",
+        "holder": "work"
+      },
+      "organization.manage": {
+        "means": "Administer the organization and who is in it.",
+        "holder": "manage"
+      },
+      "organization.read": {
+        "means": "Read the organization and who is in it.",
+        "holder": "work"
+      },
+      "organization.visit": {
+        "means": "Sign the statement a visitor shows to another gateway.",
+        "holder": "work"
+      },
+      "pages.publish": {
+        "means": "Make, publish, copy and delete pages.",
+        "holder": "manage"
+      },
+      "pages.read": {
+        "means": "Read published pages.",
+        "holder": "manage"
+      },
+      "pages.share": {
+        "means": "Decide who can open a page.",
+        "holder": "manage"
+      },
+      "plugins.change": {
+        "means": "Use the MCP apps a session shows: call their tools, send their messages.",
+        "holder": "work"
+      },
+      "plugins.manage": {
+        "means": "Administer installed plugins and MCP servers.",
+        "holder": "manage"
+      },
+      "plugins.read": {
+        "means": "Read the bytes of a plugin being moved.",
+        "holder": "read"
+      },
+      "projects.change": {
+        "means": "Change projects.",
+        "holder": "work"
+      },
+      "projects.read": {
+        "means": "Read projects.",
+        "holder": "work"
+      },
+      "records.change": {
+        "means": "Change the plugin's own records.",
+        "holder": "work"
+      },
+      "records.read": {
+        "means": "Read the plugin's own records.",
+        "holder": "read"
+      },
+      "sessions.change": {
+        "means": "Change sessions.",
+        "holder": "work"
+      },
+      "sessions.history": {
+        "means": "Read the stored records, transcripts, catalog and attachments of a session.",
+        "holder": "read"
+      },
+      "sessions.manage": {
+        "means": "Administer sessions.",
+        "holder": "manage"
+      },
+      "sessions.read": {
+        "means": "Read sessions.",
+        "holder": "work"
+      },
+      "sharing.change": {
+        "means": "Change shares, offers and guests.",
+        "holder": "work"
+      },
+      "sharing.manage": {
+        "means": "Administer shares, offers and guests.",
+        "holder": "manage"
+      },
+      "sharing.read": {
+        "means": "Read shares, offers and guests.",
+        "holder": "work"
+      },
+      "simulators.manage": {
+        "means": "Use the simulators of this computer.",
+        "holder": "manage"
+      },
+      "terminals.manage": {
+        "means": "Administer terminals.",
+        "holder": "manage"
+      },
+      "usage.manage": {
+        "means": "Administer usage and cost limits.",
+        "holder": "manage"
+      },
+      "voice.change": {
+        "means": "Start, keep and end a voice call.",
+        "holder": "work"
+      },
+      "voice.manage": {
+        "means": "Administer voice calls.",
+        "holder": "manage"
+      },
+      "voice.read": {
+        "means": "Read what a voice call about a decision asks for.",
+        "holder": "read"
+      },
+      "window.change": {
+        "means": "Report what the window shows, and arrange it.",
+        "holder": "work"
+      },
+      "window.manage": {
+        "means": "Administer the desktop window.",
+        "holder": "manage"
+      },
+      "window.read": {
+        "means": "Read the desktop window.",
+        "holder": "work"
+      },
+      "workflows.change": {
+        "means": "Change workflows, and start and stop their runs.",
+        "holder": "work"
+      },
+      "workflows.read": {
+        "means": "Read workflows and their runs.",
+        "holder": "work"
+      }
+    },
+    "policyChecks": {
+      "appCredential.call": "plugins.call",
+      "appCredential.enter": "plugins.enter",
+      "appCredential.issue": "plugins.issue",
+      "appCredential.use": "plugins.use",
+      "credential.hold": "credentials.hold",
+      "credential.issue": "credentials.issue",
+      "environment.serve": "machines.serve",
+      "owner.surface": "window.own",
+      "session.enter": "connection.enter"
+    },
+    "unexpectedRights": {
+      "visitors.listOffers": "A window asks it only to visit those organizations, as visitors.attest does.",
+      "artifacts.markOpened": "It keeps when the person last looked, and changes no artifact.",
+      "agentAccounts.getSignInCommand": "The command signs an account in.",
+      "mcpApps.getResource": "It runs the MCP server, as a call to a tool does.",
+      "voice.callTool": "It runs only the tools that read.",
+      "docs.join": "Whoever may read a doc may be in it.",
+      "docs.keep": "Whoever may read a doc may be in it.",
+      "docs.setPresence": "Whoever may read a doc may be in it.",
+      "docs.leave": "Whoever may read a doc may be in it."
+    },
+    "ownerPhone": [
+      "sessions.history",
+      "agents.read",
+      "artifacts.change",
+      "artifacts.read",
+      "issues.change",
+      "issues.read",
+      "machines.read",
+      "projects.read",
+      "sessions.change",
+      "sessions.read"
+    ],
+    "pairedReader": ["sessions.history", "artifacts.read"],
+    "gatewayReader": ["machines.read", "agents.read"],
+    "secondChecks": {
+      "guest_bridge_route.rs": {
+        "owner.surface": "window.own"
+      },
+      "second_right.rs": {
+        "artifacts.change": "artifacts.change",
+        "owner.surface": "window.own"
+      },
+      "hook_chats.rs": {
+        "sessions.change": "sessions.change"
+      }
+    },
+    "namedAgain": {
+      "crates/nessa-auth-adapters/src/cedar/policies.cedar#app_credential.issue": [
+        "plugins.issueCredential"
+      ],
+      "crates/nessa-auth-adapters/src/local/registry.rs": ["credentials.issue"],
+      "crates/nessa-auth-pairing/src/application/pairing/admission.rs": ["pairings.create"],
+      "crates/nessa-conversation-stores/src/infrastructure/usage_limit_policy/cedar/policies.cedar": [
+        "gateway.setAutoContinue"
+      ],
+      "crates/nessa-gateway-cloud/src/nessa_cloud/publish/agent.rs": ["pages.publish"]
+    },
+    "paired": {
+      "permission": "sessions.history",
+      "reads": [
+        "sessions.getActiveTurn",
+        "sessions.getEarlier",
+        "sessions.follow",
+        "sessions.list",
+        "sessions.listAll",
+        "sessions.followList",
+        "grants.follow",
+        "sessions.followView",
+        "turns.followView"
+      ],
+      "commands": [
+        "sessions.send",
+        "sessions.steer",
+        "turns.stop",
+        "reviews.answer",
+        "reviews.read",
+        "questions.read",
+        "questions.answer",
+        "reviews.cancel",
+        "sessions.getReceipt",
+        "sessions.addNote",
+        "sessions.getNote"
+      ]
+    },
+    "notGuards": {
+      "DecisionsSetHelperParams.change": "What to change.",
+      "WindowPublishParams.revision": "The number of the state it reports.",
+      "WindowAnswerParams.revision": "The number of the state that shows the change.",
+      "ArtifactsAddCommentParams.version": "The version the comment is on.",
+      "ChangesReadFileParams.version": "The listing the file is in.",
+      "PagesPublishParams.version": "The version to publish.",
+      "PagesPublishDraftParams.version": "The version to try.",
+      "CopiesReadParams.version": "The version to read.",
+      "AccountKeyAcceptReplacedParams.version": "The key the person saw and accepts."
+    },
+    "sharedErrors": {
+      "invalid_request": "The request is malformed, or a value in it is not allowed.",
+      "not_allowed": "The caller may not do this.",
+      "not_signed_in": "The connection is not signed in.",
+      "too_large": "The request or the answer is over the size limit.",
+      "busy": "Not right now. Nothing is broken: try again.",
+      "unavailable": "Something this needs is down. Details name it.",
+      "not_supported": "This gateway does not do this, or it is not set up here.",
+      "revision_moved": "It changed since you read it. Read it again.",
+      "request_reused": "This requestId was already used for something else."
+    }
+  },
+  "methodFacts": {
+    "timeLimits": {
+      "ordinarySeconds": 25,
+      "travelSeconds": 5
+    },
+    "sharedErrorDetails": {
+      "revision_moved": "GroupRevisionConflictDetails"
+    }
+  }
+}

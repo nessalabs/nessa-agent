@@ -2,7 +2,7 @@ use crate::{
     application::{ChannelStore, ConversationFuture, PlaceWrite},
     domain::{Channel, ChannelId, ChannelPlace, ChannelTwin, PlaceBox},
 };
-use nessa_auth::application::owner_moves::OwnerMoving;
+use nessa_auth_ports::application::owner_moves::OwnerMoving;
 use nessa_conversation_core::ConversationId;
 use std::collections::HashMap;
 
@@ -21,12 +21,12 @@ impl ChannelStore for ChannelLookup {
     }
     fn by_request(
         &self,
-        _: &nessa_auth::domain::Owner,
+        _: &nessa_auth_ports::domain::Owner,
         _: &str,
     ) -> ConversationFuture<'_, Option<Channel>> {
         panic!("lookup fixture cannot list")
     }
-    fn list(&self, _: &nessa_auth::domain::Owner) -> ConversationFuture<'_, Vec<Channel>> {
+    fn list(&self, _: &nessa_auth_ports::domain::Owner) -> ConversationFuture<'_, Vec<Channel>> {
         panic!("lookup fixture cannot list")
     }
     fn place(&self, _: &ConversationId, _: &ChannelId) -> ConversationFuture<'_, ()> {
@@ -61,20 +61,20 @@ impl ChannelStore for ChannelLookup {
     }
     fn channel_place(
         &self,
-        _: &nessa_auth::domain::Owner,
+        _: &nessa_auth_ports::domain::Owner,
         _: &ChannelId,
     ) -> ConversationFuture<'_, ChannelPlace> {
         Box::pin(async { Ok(ChannelPlace::here()) })
     }
     fn channel_places(
         &self,
-        _: &nessa_auth::domain::Owner,
+        _: &nessa_auth_ports::domain::Owner,
     ) -> ConversationFuture<'_, HashMap<ChannelId, ChannelPlace>> {
         panic!("lookup fixture cannot list")
     }
     fn set_channel_place(
         &self,
-        _: &nessa_auth::domain::Owner,
+        _: &nessa_auth_ports::domain::Owner,
         _: &ChannelId,
         _: u64,
         _: Option<ChannelTwin>,

@@ -3,7 +3,7 @@ use super::{
     ConversationAccessPolicyEvaluator, ConversationFuture, Reader, RequestShape,
 };
 use crate::domain::{Capabilities, Conversation};
-use nessa_auth::domain::{AppNamespace, Owner, OwnerRef, PrincipalId};
+use nessa_auth_ports::domain::{AppNamespace, Owner, OwnerRef, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::ConversationSummary;
 use nessa_sync::replication::catalogue::ManifestRequest;

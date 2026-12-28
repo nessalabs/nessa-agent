@@ -1,0 +1,346 @@
+{
+  "plugins.setVersionApproved": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "plugins.setSourceBlocked": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "artifacts.read": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "artifacts.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "artifacts.listVersions": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "artifacts.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "artifacts.markOpened": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "artifacts.addVersion": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "artifacts.listComments": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "artifacts.listReplies": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "artifacts.addComment": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "artifacts.addReply": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "artifacts.resolveComment": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "mcpApps.callTool": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "mcpApps.getResource": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "mcpApps.release": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "mcpApps.sendMessage": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "mcpApps.setModelContext": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "mcpServers.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "mcpServers.save": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "mcpServers.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "mcpServers.check": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "mcpServers.authorize": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "mcpServers.revoke": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "plugins.listTrusted": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "plugins.revokeTrust": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "plugins.createStarter": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "plugins.review": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "plugins.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "plugins.getPackage": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "plugins.listCatalog": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "plugins.getCatalogPackage": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "plugins.setPinned": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "plugins.getPermissions": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "plugins.setPermission": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "github.setLiveEvents": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "github.getStatus": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "github.connect": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "github.cancelConnect": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "github.disconnect": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "github.listRepositories": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "github.getFeed": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "github.listIssues": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "github.getDescription": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "github.listComments": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "github.addComment": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "github.addReaction": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "github.removeReaction": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "issues.create": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "issues.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "issues.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "issues.getText": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "issues.update": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "issues.setStatus": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "issues.setLead": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "issues.setHelper": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "issues.addComment": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "issues.setExternalLink": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "issues.getSource": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "issues.setSource": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "issues.syncSource": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "issues.getGithub": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "artifacts.createBlank": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "artifacts.rename": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "artifacts.move": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "artifacts.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "artifacts.listSessions": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "artifacts.linkSession": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "artifacts.unlinkSession": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "folders.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "folders.create": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "folders.rename": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "folders.move": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "folders.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "workflows.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "workflows.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "workflows.save": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "workflows.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "workflows.runScript": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "workflowRuns.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "workflowRuns.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "workflowRuns.getStep": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "workflowRuns.start": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "workflowRuns.answer": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "workflowRuns.stop": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "workflowRuns.retry": {
+    "readOnly": false,
+    "destructive": false
+  }
+}

@@ -64,7 +64,7 @@ impl nessa_conversation::application::ProviderSessionEraser for Erased {
 
 struct RunningClock;
 
-impl nessa_auth::application::ports::Clock for RunningClock {
+impl nessa_auth_ports::application::ports::Clock for RunningClock {
     fn unix_milliseconds(&self) -> u64 {
         nessa_timer::clock::wall_now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -1536,7 +1536,7 @@ async fn transcript_tools_are_bound_to_the_calling_chat() {
 mod publish_page_tests;
 #[tokio::test]
 async fn spec_dhlp_001_the_helper_reads_the_start_of_an_artifact_and_says_when_it_is_cut() {
-    use nessa_auth::domain::{Owner, PrincipalId};
+    use nessa_auth_ports::domain::{Owner, PrincipalId};
     use nessa_conversation::application::ConversationSummaries;
     use nessa_conversation::domain::{Conversation, ConversationRole, Creation};
     use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
@@ -1638,7 +1638,7 @@ fn with_bytes_faults(
 #[tokio::test]
 async fn spec_artstore_012_a_publish_during_a_transfer_stays_one_document() {
     use nessa_artifacts::infrastructure::{BytesFault, Faults, Gate};
-    use nessa_auth::domain::{GroupId, Owner, OwnerRef};
+    use nessa_auth_ports::domain::{GroupId, Owner, OwnerRef};
     use nessa_conversation::application::OwnerTransfer;
     let faults = Faults::default();
     let fixture = published_over(with_bytes_faults(faults.clone())).await;

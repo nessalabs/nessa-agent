@@ -1,4 +1,4 @@
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_core::PrincipalId;
 use nessa_issues::application::{IssueError, IssueRef};
 use nessa_issues::domain::{
     Actor, Assignment, CommentBody, DecisionRef, Description, Entry, EntryId, EntryKind,
@@ -228,7 +228,7 @@ fn spec_plugin_010_an_apps_issue_reads_as_the_app_for_the_person() {
 
 fn schema_limit(definition: &str, path: &[&str], key: &str) -> usize {
     let schema: serde_json::Value =
-        serde_json::from_str(include_str!("../../../protocol/product/v1.json")).unwrap();
+        serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
     let mut node = &schema["$defs"][definition];
     for step in path {
         node = if *step == "items" {

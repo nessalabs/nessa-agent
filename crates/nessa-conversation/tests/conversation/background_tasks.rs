@@ -979,14 +979,14 @@ async fn a_running_background_command_is_reported_until_its_end_is_settled() {
 
 struct GovernAll;
 impl crate::application::PrincipalAdmission for GovernAll {
-    fn governs(&self, _: &nessa_auth::domain::PrincipalId) -> bool {
+    fn governs(&self, _: &nessa_auth_ports::domain::PrincipalId) -> bool {
         true
     }
     fn admit<'a>(
         &'a self,
         _: &'a ConversationCaller,
         _: crate::application::PrincipalUsage,
-    ) -> nessa_auth::application::ports::PortFuture<'a, bool, ()> {
+    ) -> nessa_auth_ports::application::ports::PortFuture<'a, bool, ()> {
         Box::pin(async { Ok(true) })
     }
 }

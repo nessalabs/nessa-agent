@@ -1,11 +1,11 @@
 use super::publication::ShareSubject;
 use super::values::{EnterpriseId, PersonId, Revision, Sharing, Standing};
 use super::view::{fresh, EnterpriseView, OrgEntry, ViewOffer};
-use nessa_auth::domain::org_statement::{
-    statement_current, VisitorSessionProof, CLOCK_SKEW_MS, MAX_SESSION_LIFE_MS,
+use nessa_auth::domain::{
+    org_statement::{statement_current, VisitorSessionProof, CLOCK_SKEW_MS, MAX_SESSION_LIFE_MS},
+    GroupId, OrganizationId,
 };
-use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::{GroupId, OrganizationId};
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 pub use nessa_enterprise_core::visitor::{
     is_visitor_past_age, visitor_session_deadline_ms, GateFastPath, OfferState, StatementStamp,
     VisitorEndSlot, VisitorGateState,

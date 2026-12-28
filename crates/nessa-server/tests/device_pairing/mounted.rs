@@ -2,22 +2,25 @@ use super::product_client::ProductClient;
 use super::support::{pending, WAIT};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_auth::{
-    adapters::pairing::{
-        FilePairingState, GatewayTrust, ManualCode, NativeIdentity, NativeTransport, OsEntropy,
-    },
     application::{
         authorization::AuthorizeAction,
-        pairing::{ClientPendingStore, DeviceCredential, GatewayKeyStore, PairingStore},
         ports::{
             AccessError, AccessReader, Clock, CredentialEvidence, CredentialVerifier, Decision,
         },
         session::AuthenticateSession,
     },
-    domain::{pairing::TerminalCause, Action, AudienceId, OrganizationId, Resource, ResourceId},
+    domain::{Action, AudienceId, OrganizationId, Resource, ResourceId},
 };
 use nessa_auth_adapters::{
     cedar::CedarPolicyEvaluator,
     local::{DeviceStore, RegistryFile, SignInStore},
+};
+use nessa_auth_pairing::{
+    adapters::pairing::{
+        FilePairingState, GatewayTrust, ManualCode, NativeIdentity, NativeTransport, OsEntropy,
+    },
+    application::pairing::{ClientPendingStore, DeviceCredential, GatewayKeyStore, PairingStore},
+    domain::pairing::TerminalCause,
 };
 use nessa_client_core::pairing::NativeEnrollmentClient;
 use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;
@@ -978,11 +981,7 @@ async fn recovered_old_owner_can_pair_devices() {
         answer["error"]["code"], "not_signed_in",
         "a revoked credential is refused as unauthorized: {answer}"
     );
-    let schema: Value = serde_json::from_str(include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../protocol/product/v1.json"
-    )))
-    .unwrap();
+    let schema: Value = serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
     let authentication_failed =
         &schema["$defs"]["ConnectionCloseReason"]["x-close-policy"]["authentication_failed"];
     assert_eq!(
@@ -1027,7 +1026,9 @@ fn native_key(gateway: &Gateway) -> ([u8; 44], [u8; 32]) {
     let bytes = gateway.key();
     let seed: [u8; 32] = bytes[4..].try_into().unwrap();
     let identity = NativeIdentity::restore(
-        nessa_auth::application::pairing::PrivateKeyMaterial::new(zeroize::Zeroizing::new(seed)),
+        nessa_auth_pairing::application::pairing::PrivateKeyMaterial::new(zeroize::Zeroizing::new(
+            seed,
+        )),
     )
     .unwrap();
     (identity.public_spki(), seed)

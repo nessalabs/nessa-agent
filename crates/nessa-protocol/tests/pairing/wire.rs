@@ -11,22 +11,21 @@ use crate::pairing::{
     },
     DevicePairingStatus,
 };
-use nessa_auth::{
+use nessa_auth_pairing::{
     adapters::pairing::{
         ClientAttempt, FilePairingState, GatewayTrust, ManualCode, NativeIdentity, NativeTransport,
         OsEntropy, PairingCryptoError, ServerInvitation, MAX_ENROLLMENT_MESSAGE_BYTES,
     },
     application::pairing::ClientPendingStore,
-    domain::{
-        pairing::{
-            AttemptFailure, AttemptId, AttemptOutcome, ConsentClass, ConsentIntent,
-            ConsentIntentId, DeviceKey, DisclosedConsent, InvitationId, PairingError, PairingEvent,
-            PairingInitiator, PairingPhase, PairingPolicy, PairingRecord, PublicIntent,
-            TerminalCause,
-        },
-        AudienceId, CredentialId, MembershipId, OrganizationId, PrincipalId, Resource, ResourceId,
-        MAX_IDENTIFIER_BYTES,
+    domain::pairing::{
+        AttemptFailure, AttemptId, AttemptOutcome, ConsentClass, ConsentIntent, ConsentIntentId,
+        DeviceKey, DisclosedConsent, InvitationId, PairingError, PairingEvent, PairingInitiator,
+        PairingPhase, PairingPolicy, PairingRecord, PublicIntent, TerminalCause,
     },
+};
+use nessa_auth_ports::domain::{
+    AudienceId, CredentialId, MembershipId, OrganizationId, PrincipalId, Resource, ResourceId,
+    MAX_IDENTIFIER_BYTES,
 };
 use serde_json::{json, Value};
 use std::{

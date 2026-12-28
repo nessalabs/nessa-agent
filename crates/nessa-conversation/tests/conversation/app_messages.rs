@@ -18,7 +18,7 @@ use crate::domain::ConversationDeletion;
 use nessa_agent_domain::agent_execution::prompts::{AppModelContext, MessageSender, UserMessage};
 use nessa_agent_engine::handles::SendError;
 use nessa_agent_ports::agent_execution::agents::AgentError;
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_conversation_core::ConversationId;
 use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_view::domain::ConversationApprovalMode;

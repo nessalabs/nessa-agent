@@ -793,7 +793,7 @@ announcement.
 Shipped pairing does not have that key. [`PeerRecord`](../../crates/nessa-peer-gateways/src/infrastructure/records.rs)
 keeps the peer key, the pin, the address, the relay, the intent, and the
 phase. An Active phase also keeps the credential id and the receiver. The
-peer file stores those. [`DeviceCredential`](../../crates/nessa-auth/src/application/pairing/private_state.rs)
+peer file stores those. [`DeviceCredential`](../../crates/nessa-auth-pairing/src/application/pairing/private_state.rs)
 keeps the dialer's private key, the gateway pin, the intent, the
 credential id, and the receiver. The enrollment PAKE proves the one-use
 code and does not leave a MAC key on either record.

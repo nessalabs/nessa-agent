@@ -2,7 +2,7 @@ use crate::domain::{
     ExpiryObserver, LifecycleError, RegistrationLifecycle, RegistrationPhase, StopObservation,
     StopReason,
 };
-use nessa_auth::domain::{Initiator, PrincipalId, RevocationCause};
+use nessa_auth_ports::domain::{Initiator, PrincipalId, RevocationCause};
 use uuid::Uuid;
 
 fn owner(id: &str) -> PrincipalId {

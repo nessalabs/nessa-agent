@@ -9,7 +9,7 @@ use nessa_agent_ports::agent_execution::sessions::{
     CommittedSession, NoteCandidates, NoteDelivery, NoteRecord, NoteRequest, NoteState, NoteText,
     StorageError,
 };
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_conversation_core::ConversationId;
 
 const TOLD_KEYS: &[&str] = &[

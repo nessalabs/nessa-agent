@@ -125,7 +125,7 @@ async fn numbers_count_per_owner_and_an_issue_reads_back_whole() {
 
 #[tokio::test]
 async fn every_owner_kind_keeps_its_own_numbers_counter_and_issues() {
-    use nessa_auth::domain::{GroupId, OwnerRef};
+    use nessa_auth_ports::domain::{GroupId, OwnerRef};
     let (_directory, store) = store();
     let in_org = |organization: &str, subject: OwnerRef| {
         Owner::new(OrganizationId::new(organization).unwrap(), subject)

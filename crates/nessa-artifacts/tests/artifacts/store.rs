@@ -15,7 +15,7 @@ use nessa_artifacts::{
     },
     infrastructure::{ArtifactFiles, BytesFault, Gate, RecordsFault, SqlArtifactRecords},
 };
-use nessa_auth::{
+use nessa_auth_ports::{
     application::group_admin::GroupResources,
     domain::{AppNamespace, GroupRefusal, OrganizationId, Owner, PrincipalId},
 };

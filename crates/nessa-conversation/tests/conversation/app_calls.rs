@@ -10,7 +10,7 @@ use nessa_agent_domain::agent_execution::questions::MAX_OPEN_QUESTIONS;
 use nessa_agent_domain::mcp_apps::{ToolHints, ToolUi, UiCsp, UiResource, UiVisibility};
 use nessa_agent_engine::handles::ReviewError;
 use nessa_agent_ports::agent_execution::permissions::PermissionCaller;
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_mcp_servers::domain::MAX_APP_ARGUMENTS_BYTES;
 use nessa_product_values::shapes::SessionErrorCode;
 use nessa_projection::{
@@ -1556,6 +1556,13 @@ async fn spec_companion_004_the_most_a_chat_has_fit_its_view_however_full_it_is(
     const MOST_EXACT: u64 = (1 << 53) - 1;
     let fixture = Fixture::new().await;
     let (_task, _) = fixture.held(fixture.call("delete_rows", None)).await;
+    let numbers = vec![
+        CompanionUseNumber {
+            name: "\"".repeat(64),
+            value: -(MOST_EXACT as i64),
+        };
+        16
+    ];
     let companions: Vec<_> = (0..MAX_COMPANIONS)
         .map(|index| ConversationCompanion {
             plugin_id: Some("p".repeat(64)),
@@ -1567,13 +1574,8 @@ async fn spec_companion_004_the_most_a_chat_has_fit_its_view_however_full_it_is(
             last_use: Some(CompanionUse {
                 number: MOST_EXACT,
                 tool: "t".repeat(32),
-                sent: vec![
-                    CompanionUseNumber {
-                        name: "\"".repeat(64),
-                        value: -(MOST_EXACT as i64),
-                    };
-                    16
-                ],
+                sent: numbers[..12].to_vec(),
+                answered: Some(numbers[12..].to_vec()),
             }),
         })
         .collect();

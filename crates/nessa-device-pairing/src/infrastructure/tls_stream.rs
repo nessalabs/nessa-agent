@@ -1,4 +1,6 @@
-use nessa_auth::{adapters::pairing::NativeTransport, application::pairing::DeviceConnectionProof};
+use nessa_auth_pairing::{
+    adapters::pairing::NativeTransport, application::pairing::DeviceConnectionProof,
+};
 use nessa_protocol::pairing::socket::DeadlineStream;
 use std::{
     io::{Error, ErrorKind, Read, Result as IoResult, Write},

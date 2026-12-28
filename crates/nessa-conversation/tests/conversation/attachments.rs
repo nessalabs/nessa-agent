@@ -36,7 +36,7 @@ use nessa_attachments::{
     },
     infrastructure::ModelImageNormalizer,
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_session_store::InMemoryStorage;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
@@ -460,7 +460,7 @@ async fn a_close_that_never_reached_the_agent_keeps_the_uploads_its_queue_may_st
         .create(Conversation::new(
             unreachable.clone(),
             Creation::new(
-                nessa_auth::domain::Owner::person(
+                nessa_auth_ports::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("person").unwrap(),
                 ),

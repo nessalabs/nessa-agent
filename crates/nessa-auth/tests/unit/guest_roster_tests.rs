@@ -7,9 +7,8 @@ use crate::application::{
     },
 };
 use crate::domain::{
-    org_statement::{GuestSessionFacts, OrgStatement, StatementBody, VerifiedStatement},
-    pairing::DeviceKey,
-    AudienceId,
+    org_statement::{GuestSessionFacts, OrgStatement, StatementBody},
+    AudienceId, DeviceKey,
 };
 use std::{
     future::Future,
@@ -85,7 +84,7 @@ fn personal() -> OrganizationId {
 }
 
 fn guest(person: &str, guest: u8, revision: u64) -> GuestSession {
-    let statement = VerifiedStatement::signature_checked(
+    let statement = nessa_auth_ports::for_stores::verified_statement(
         OrgStatement::new(
             OrganizationId::new("acme").unwrap(),
             key(1),

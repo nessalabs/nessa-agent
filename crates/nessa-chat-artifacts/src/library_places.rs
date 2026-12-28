@@ -11,8 +11,8 @@ use nessa_artifacts::{
     },
     domain::{FolderId, Place, ProjectId, ANCHORABLE_MEDIA_TYPE},
 };
-use nessa_auth::domain::AppNamespace;
 use nessa_auth_core::Owner;
+use nessa_auth_ports::domain::AppNamespace;
 use nessa_chat_ports::{
     media_type_for, ChatArtifactAction, ChatCaller, ChatOwnersSteady, ChatPortError,
 };

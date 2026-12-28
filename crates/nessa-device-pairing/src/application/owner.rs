@@ -1,20 +1,20 @@
 use super::cleanup::SettleCleanup;
 use super::receivers::PairingReceivers;
-use nessa_auth::{
+use nessa_auth_pairing::{
+    application::pairing::{
+        AuthorizePairing, OwnerDecision, PairingAdmission, PairingStore, PairingStoreError,
+    },
+    domain::pairing::{
+        validate_pairing_collection, ConsentClass, ConsentIntent, ConsentIntentId, InvitationId,
+        PairingError, PairingPolicy, PairingRecord,
+    },
+};
+use nessa_auth_ports::{
     application::{
-        pairing::{
-            AuthorizePairing, OwnerDecision, PairingAdmission, PairingStore, PairingStoreError,
-        },
         ports::{AccessError, Clock},
         session::AuthenticatedSession,
     },
-    domain::{
-        pairing::{
-            validate_pairing_collection, ConsentClass, ConsentIntent, ConsentIntentId,
-            InvitationId, PairingError, PairingPolicy, PairingRecord,
-        },
-        Resource,
-    },
+    domain::Resource,
 };
 use std::{collections::HashSet, sync::Arc};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

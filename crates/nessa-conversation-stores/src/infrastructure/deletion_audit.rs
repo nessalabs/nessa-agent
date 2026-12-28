@@ -6,7 +6,7 @@ use crate::{
     },
     domain::ProviderSessionErasure,
 };
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
 use nessa_telemetry::{Fact, Run};
 use serde_json::json;

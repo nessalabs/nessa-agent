@@ -1,13 +1,16 @@
-use std::sync::atomic::Ordering;
+use std::sync::{
+    atomic::{AtomicUsize, Ordering},
+    Arc,
+};
 use std::time::Duration;
 
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 
 use super::world::{badly_signed, github, person, waits_until, World};
 use crate::nessa_cloud::{
     application::{CloudAuditEvent, CloudConnectionWatcher},
     webhooks::{
-        application::{NoTurn, NotOpened},
+        application::{InvitationNews, NoTurn, NotOpened, RingAbout},
         domain::{DeadLetterReason, HooksStreamState, HOOK_MAX_TURNS_PER_WINDOW},
     },
 };
@@ -468,5 +471,52 @@ fn spec_keyrun_014_waiting_for_a_ring_never_holds_up_signing_out() {
         assert_eq!(began.elapsed(), Duration::ZERO);
         tokio::time::sleep(Duration::from_secs(1)).await;
         assert_eq!(life.hooks.stream_state(), HooksStreamState::Idle);
+    });
+}
+
+#[derive(Default)]
+struct Told(AtomicUsize);
+
+impl InvitationNews for Told {
+    fn may_have_changed(&self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+#[test]
+fn spec_nchook_011_invitations_are_heard_of_also_without_an_address() {
+    let world = World::new();
+    world.lives(None, async |life| {
+        let told = Arc::new(Told::default());
+        life.hooks.tells_of_invitations(told.clone());
+        waits_until("it listens", || world.cloud.is_listened_to()).await;
+        for (about, times) in [
+            (RingAbout::Invitations, 1),
+            (RingAbout::Webhooks, 1),
+            (RingAbout::Unknown, 1),
+            (RingAbout::Anything, 2),
+        ] {
+            world.cloud.rings_about(about);
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            assert_eq!(told.0.load(Ordering::SeqCst), times, "{about:?}");
+        }
+        assert_eq!(world.cloud.state().taken, 0);
+    });
+}
+
+#[test]
+fn spec_nchook_011_news_of_an_invitation_takes_no_webhooks() {
+    let (world, _) = World::with_a_hook();
+    world.lives(None, async |life| {
+        let told = Arc::new(Told::default());
+        life.hooks.tells_of_invitations(told.clone());
+        waits_until("it listens", || world.cloud.is_listened_to()).await;
+        world.settles().await;
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let taken = world.cloud.state().taken;
+        world.cloud.rings_about(RingAbout::Invitations);
+        waits_until("it is told", || told.0.load(Ordering::SeqCst) == 1).await;
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(world.cloud.state().taken, taken);
     });
 }

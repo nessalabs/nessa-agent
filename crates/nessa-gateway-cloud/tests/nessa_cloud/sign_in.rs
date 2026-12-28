@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_account_key::application::SignIns as _;
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use nessa_cloud_client::{stand_in::Fault, DeviceToken};
 use nessa_vault::{
     application::{Caller as VaultCaller, Clock as VaultClock, ObservationClock, Vault},
@@ -954,7 +954,7 @@ fn spec_ncloud_001_the_window_is_told_no_more_than_the_wire_holds() {
     let shown = CloudAccount::of("maya", Some("\n".into()), Some("x".repeat(400)));
     assert_eq!((shown.name(), shown.email()), (None, None));
 
-    let schema = include_str!("../../../../protocol/product/v1.json");
+    let schema = nessa_product_values::schema::V1_JSON;
     let schema: Value = serde_json::from_str(schema).unwrap();
     let fields = &schema["$defs"]["NessaCloudAccount"]["properties"];
     for (field, most) in [

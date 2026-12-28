@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
+use nessa_auth_ports::application::session::AuthenticatedSession;
+use nessa_auth_ports::domain::{CredentialId, OrganizationId, PrincipalId};
 use nessa_types::app_identity::ExtensionAppId;
 
 use crate::connection::ConnectionId;

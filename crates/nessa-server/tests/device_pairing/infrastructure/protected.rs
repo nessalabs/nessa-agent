@@ -1,12 +1,7 @@
 use super::support::{pending, private_root, Fixture, WAIT};
-use nessa_auth::domain::pairing::{peer_principal, ConsentClass, DeviceKey};
 use nessa_auth::{
-    adapters::pairing::{
-        FilePairingState, GatewayTrust, ManualCode, NativeIdentity, NativeTransport, OsEntropy,
-    },
     application::{
         credential_admin::RevokeCredentialRequest,
-        pairing::{ClientPendingStore, DeviceConnectionProof, PairingStore, PrivateKeyMaterial},
         ports::{
             AccessError, AccessReader, AccessSnapshot, CredentialEvidence, CredentialVerifier,
             PortFuture, VerifiedCredential,
@@ -15,6 +10,15 @@ use nessa_auth::{
     domain::{AudienceId, Credential, CredentialId, Grant, OrganizationId, Resource, ResourceId},
 };
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
+use nessa_auth_pairing::{
+    adapters::pairing::{
+        FilePairingState, GatewayTrust, ManualCode, NativeIdentity, NativeTransport, OsEntropy,
+    },
+    application::pairing::{
+        ClientPendingStore, DeviceConnectionProof, PairingStore, PrivateKeyMaterial,
+    },
+    domain::pairing::{peer_principal, ConsentClass, DeviceKey},
+};
 use nessa_client_core::pairing::NativeEnrollmentClient;
 use nessa_conversation_stores::infrastructure::{
     CedarConversationAccessPolicy, LocalConversationStore, NessaCatalogueReadSource,
@@ -1318,7 +1322,9 @@ async fn open_product_is_only_a_first_envelope_and_needs_sessions() {
         let after_hello = exchange(
             served,
             vec![
-                NativePairingRequest::Hello(nessa_auth::domain::pairing::AttemptId::new([7; 16])),
+                NativePairingRequest::Hello(nessa_auth_pairing::domain::pairing::AttemptId::new(
+                    [7; 16],
+                )),
                 NativePairingRequest::OpenProduct,
             ],
         );

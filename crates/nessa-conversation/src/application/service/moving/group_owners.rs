@@ -6,13 +6,15 @@ use crate::application::{
     Catalogue, ListedConversation, OwnerTransfer, Reader, RequestShape,
 };
 use crate::domain::{Channel, ChannelId, Conversation, ConversationRefusal};
-use nessa_auth::application::owner_moves::{OwnerMoves, OwnerMoving, OwnersSteady};
-use nessa_auth::application::{
-    app_credential::{is_app_principal, AppReach},
-    group_admin::GroupClosureReader,
-    ports::AccessError,
+use nessa_auth_ports::{
+    application::{
+        app_credential::{is_app_principal, AppReach},
+        group_admin::GroupClosureReader,
+        owner_moves::{OwnerMoves, OwnerMoving, OwnersSteady},
+        ports::AccessError,
+    },
+    domain::{AppNamespace, Owner, OwnerRef, PrincipalId},
 };
-use nessa_auth::domain::{AppNamespace, Owner, OwnerRef, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_types::app_identity::ExtensionAppId;

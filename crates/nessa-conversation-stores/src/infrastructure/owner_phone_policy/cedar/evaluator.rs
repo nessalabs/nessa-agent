@@ -5,7 +5,7 @@ use cedar_policy::{
     Authorizer, Context, Decision, Entities, EntityId, EntityTypeName, EntityUid, PolicyId,
     PolicySet, Request, Schema, ValidationMode, Validator,
 };
-use nessa_auth::application::ports::AccessError;
+use nessa_auth_ports::application::ports::AccessError;
 use sha2::{Digest, Sha256};
 use std::str::FromStr;
 

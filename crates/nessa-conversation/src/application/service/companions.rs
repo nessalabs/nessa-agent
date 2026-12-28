@@ -7,7 +7,7 @@ use crate::application::{
     PlacedCompanion,
 };
 use crate::domain::Conversation;
-use nessa_auth::{
+use nessa_auth_ports::{
     application::owner_moves::OwnersSteady,
     domain::{OrganizationId, PrincipalId},
 };
@@ -274,9 +274,20 @@ impl ConversationService {
         read: &KeptCompanion,
         tool: &str,
         sent: Vec<CompanionUseNumber>,
-    ) {
+    ) -> Option<u64> {
         let now = self.inner.clock.unix_milliseconds();
-        if self.inner.companions.used(id, read, tool, sent, now) {
+        let number = self.inner.companions.used(id, read, tool, sent, now)?;
+        self.inner.live_changes.publish(id);
+        Some(number)
+    }
+
+    pub fn companion_answered(
+        &self,
+        id: &ConversationId,
+        number: u64,
+        answered: Vec<CompanionUseNumber>,
+    ) {
+        if self.inner.companions.answered(id, number, answered) {
             self.inner.live_changes.publish(id);
         }
     }

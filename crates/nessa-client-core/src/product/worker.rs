@@ -8,7 +8,7 @@ use crate::read_only_sync::application::{
     Cancellation, GatewayConnector, GatewayError, GatewayPolicy, GatewayStream,
 };
 use crate::read_only_sync::infrastructure::gateway::{DeviceEvidence, Session};
-use nessa_auth::adapters::pairing::NativeIdentity;
+use nessa_auth_pairing::adapters::pairing::NativeIdentity;
 use nessa_contract_desk::methods::names::CONNECTION_GET;
 use nessa_product_values::shapes::{ConnectionCloseReason, ProductSurfaceKind};
 use nessa_protocol::product::handshake::accepted_termination;

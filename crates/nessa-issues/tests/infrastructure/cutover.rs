@@ -6,7 +6,7 @@ use crate::domain::{
     provider_text, tracker_title, ExternalIssue, GithubIssueRef, GithubRepo, Labels, ProjectId,
     ProviderFields, Status, WITHDRAWN_TITLE,
 };
-use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_data::local::rusqlite::Connection;
 
 const REPOSITORY: u64 = 7;

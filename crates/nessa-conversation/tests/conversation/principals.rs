@@ -5,7 +5,7 @@ use crate::conversation_test_support::{
     ProviderFactory, RecordingDeletionAudit, RecordingFileLinkAudit, RecordingTurnOriginAudit,
     TestClock, Unlisted, DELETION_BUDGETS,
 };
-use nessa_auth::application::ports::PortFuture;
+use nessa_auth_ports::application::ports::PortFuture;
 use nessa_session_store::InMemoryStorage;
 use std::sync::Mutex as StdMutex;
 use tokio::sync::oneshot;

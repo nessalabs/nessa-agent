@@ -2,13 +2,14 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_auth::application::pairing::OwnerDecision;
-use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::domain::pairing::{
-    ConsentClass, DeviceKey, InvitationId, OwnerPhoneRequest, OwnerPhoneRequestId,
-    OwnerPhoneSource, PairingRecord,
+use nessa_auth_pairing::{
+    application::pairing::OwnerDecision,
+    domain::pairing::{
+        ConsentClass, DeviceKey, InvitationId, OwnerPhoneRequest, OwnerPhoneRequestId,
+        OwnerPhoneSource, PairingRecord,
+    },
 };
-use nessa_auth::domain::Resource;
+use nessa_auth_ports::{application::session::AuthenticatedSession, domain::Resource};
 use nessa_contract_machines::methods::{
     PairingsApprove, PairingsCancel, PairingsCreate, PairingsDeny, PairingsGet, PairingsGetTunnel,
     PairingsList, PairingsSetLinking, PairingsSetTunnel, PhonesAuthorize, PhonesGetAuthorization,

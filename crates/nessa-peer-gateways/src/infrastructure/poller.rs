@@ -4,11 +4,12 @@ use super::commands::{
 };
 use super::records::{PeerEntry, PeerPhase, PeerRecord, PeerRecords, SlotOutcome, SlotTransition};
 use crate::application::{PeerHolding, PollerCause, WITHDRAWN_PER_RECORD};
-use nessa_auth::{
+use nessa_auth_pairing::{
     adapters::pairing::{NativeIdentity, PairingCryptoError},
-    application::{pairing::ClientPendingStore, ports::Clock as WallClock},
+    application::pairing::ClientPendingStore,
     domain::pairing::{DeviceKey, PublicIntent},
 };
+use nessa_auth_ports::application::ports::Clock as WallClock;
 use nessa_client_core::pairing::{NativeClientError, NativeEnrollmentClient};
 use nessa_client_core::retained::{
     FollowRule, FollowedRead, ReadFailure, ReadReport, ReadStop, ReaderAccess, ReaderRole,

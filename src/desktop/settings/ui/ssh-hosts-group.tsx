@@ -1,10 +1,6 @@
 import { useId } from "react"
-import {
-  CommandTerminal,
-  type SshHostButton,
-  type SshHostRow,
-  type SshHostsController,
-} from "../../workspace"
+import type { SshHostButton, SshHostRow, SshHostsController } from "../../workspace"
+import { CommandTerminal } from "../../workspace/ui/terminals/command-terminal"
 import { Working } from "../../ui/working"
 import type { DesktopIconRole } from "../../ui/icons"
 import { DesktopIcon } from "../../ui/icons"

@@ -2,12 +2,13 @@ use super::{failed, stored_time, time, unreadable, LocalConversationStore};
 use crate::application::{
     ConversationError, ConversationFuture, HeldOrgLink, OrgLinkShares, OrgLinkStore,
 };
-use nessa_auth::application::{
-    org_link::{OrgLink, OrgLinkParts, OrgLinks},
-    ports::{AccessError, PortFuture},
-};
-use nessa_auth::domain::{
-    org_statement::ORG_SUBJECT_PREFIX, pairing::DeviceKey, OrganizationId, OwnerRef, PrincipalId,
+use nessa_auth_pairing::domain::pairing::DeviceKey;
+use nessa_auth_ports::{
+    application::{
+        org_link::{OrgLink, OrgLinkParts, OrgLinks},
+        ports::{AccessError, PortFuture},
+    },
+    domain::{org_statement::ORG_SUBJECT_PREFIX, OrganizationId, OwnerRef, PrincipalId},
 };
 use nessa_data::local::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 

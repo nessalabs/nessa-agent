@@ -1,8 +1,18 @@
+import { Suspense, type ComponentProps } from "react"
 import type { SwitcherRow } from "../../model/session-search"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectFocusedChannel } from "../../adapters/store/selectors"
 import { useShownChannel } from "../../../issues"
-import { QuickSwitcher, type SwitcherMode } from "../quick-switcher/quick-switcher"
+import { lazySurface, SurfaceBoundary } from "../../../lazy/lazy-surface"
+import type { QuickSwitcher, SwitcherMode } from "../quick-switcher/quick-switcher"
+
+const quickSwitcherSurface = lazySurface<ComponentProps<typeof QuickSwitcher>>(
+  "Quick switcher",
+  () =>
+    import("../quick-switcher/quick-switcher").then((module) => ({
+      default: module.QuickSwitcher,
+    })),
+)
 
 export function SwitcherHost({
   mode,
@@ -16,12 +26,16 @@ export function SwitcherHost({
   const focused = useWorkspaceSelector(selectFocusedChannel) ?? ""
   const channel = useShownChannel()
   return (
-    <QuickSwitcher
-      mode={mode}
-      channelId={channel ?? focused}
-      only={channel ?? undefined}
-      onClose={onClose}
-      onPick={onPick}
-    />
+    <SurfaceBoundary place="overlay" onClose={onClose}>
+      <Suspense fallback={null}>
+        <quickSwitcherSurface.Surface
+          mode={mode}
+          channelId={channel ?? focused}
+          only={channel ?? undefined}
+          onClose={onClose}
+          onPick={onPick}
+        />
+      </Suspense>
+    </SurfaceBoundary>
   )
 }

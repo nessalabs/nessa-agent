@@ -6,17 +6,23 @@ use crate::domain::{
     Sharing, VisitorAdmitFacts, VisitorCallFacts, VisitorClaim, VisitorEndSlot, VisitorGateState,
 };
 use crate::link::application::{LinkedOrganization, ViewCache};
-use nessa_auth::application::ports::Clock;
-use nessa_auth::application::session::{
-    AuthenticatedSession, SessionEnd, SessionEvent, SessionJournal, SessionKind, SessionRecord,
-    VisitorRecordFacts, VISITOR_CREDENTIAL_PREFIX,
+use nessa_auth::{
+    application::{
+        ports::Clock,
+        session::{
+            AuthenticatedSession, SessionEnd, SessionEvent, SessionJournal, SessionKind,
+            SessionRecord, VisitorRecordFacts, VISITOR_CREDENTIAL_PREFIX,
+        },
+    },
+    domain::{
+        org_statement::{
+            open_visitor, statement_current, StatementRefusal, VerifiedStatement, CLOCK_SKEW_MS,
+            MAX_SESSION_LIFE_MS,
+        },
+        AudienceId, CredentialId, OrganizationId, PrincipalId,
+    },
 };
-use nessa_auth::domain::org_statement::{
-    open_visitor, statement_current, StatementRefusal, VerifiedStatement, CLOCK_SKEW_MS,
-    MAX_SESSION_LIFE_MS,
-};
-use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::{AudienceId, CredentialId, OrganizationId, PrincipalId};
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;

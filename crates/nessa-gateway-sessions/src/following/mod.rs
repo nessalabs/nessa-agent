@@ -8,9 +8,9 @@ mod view;
 mod visible_route;
 
 use async_trait::async_trait;
-use nessa_auth::application::ports::Clock;
-use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::application::ports::Clock;
+use nessa_auth_ports::application::session::AuthenticatedSession;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_contract_sessions::methods::names::{
     SESSIONS_FOLLOW, SESSIONS_FOLLOW_LIST, SESSIONS_FOLLOW_VIEW, TURNS_FOLLOW_VIEW,
 };

@@ -8,7 +8,7 @@ use crate::{
         TaskOutcome, TaskPlace, TaskStop,
     },
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use serde::{Deserialize, Serialize};
 

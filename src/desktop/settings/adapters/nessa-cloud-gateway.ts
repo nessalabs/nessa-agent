@@ -1,3 +1,4 @@
+import { NESSA_CLOUD_POLL_MS } from "./gateway-defaults"
 import {
   NessaCloudErrorCode,
   NessaCloudSignInCause,
@@ -154,7 +155,7 @@ export interface NessaCloudGateway {
 export function nessaCloudGateway(
   connected: () => Promise<NessaCloudCalls>,
   open: (url: string) => void,
-  pollMs = 2000,
+  pollMs = NESSA_CLOUD_POLL_MS,
   listening: () => (status: NessaCloudStatus) => void = () => () => {},
 ): NessaCloudGateway {
   const told = async (

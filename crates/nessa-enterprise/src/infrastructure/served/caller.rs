@@ -9,12 +9,11 @@ use crate::domain::{
 use crate::infrastructure::caller_proof::{admin_intent, claim};
 use crate::infrastructure::wire::encode_bytes;
 use async_trait::async_trait;
-use nessa_auth::adapters::org_statement::open;
-use nessa_auth::domain::org_statement::{
-    accept_enterprise_call, OrgTrust, StatementBody, CLOCK_SKEW_MS,
+use nessa_auth::domain::{
+    org_statement::{accept_enterprise_call, OrgTrust, StatementBody, CLOCK_SKEW_MS},
+    OrganizationId,
 };
-use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::OrganizationId;
+use nessa_auth_pairing::{adapters::org_statement::open, domain::pairing::DeviceKey};
 use nessa_types::http_origin::HttpOrigin;
 use std::collections::btree_map::Entry;
 use std::collections::BTreeMap;

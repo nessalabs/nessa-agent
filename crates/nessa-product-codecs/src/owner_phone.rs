@@ -1,8 +1,8 @@
-use nessa_auth::domain::{
-    pairing::{
-        ConsentClass, DeviceKey, OwnerPhoneContext, OwnerPhoneRequest, OwnerPhoneRequestId,
-        OwnerPhoneSource,
-    },
+use nessa_auth_pairing::domain::pairing::{
+    ConsentClass, DeviceKey, OwnerPhoneContext, OwnerPhoneRequest, OwnerPhoneRequestId,
+    OwnerPhoneSource,
+};
+use nessa_auth_ports::domain::{
     AudienceId, CredentialId, MembershipId, OrganizationId, PrincipalId, Resource, ResourceId,
 };
 use nessa_contract_machines::shapes::{

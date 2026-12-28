@@ -17,10 +17,10 @@ use nessa_auth::{
     },
     domain::{
         org_statement::{CLOCK_SKEW_MS, MAX_SESSION_LIFE_MS},
-        pairing::DeviceKey,
         GroupId, GroupStatus, MembershipId, OrganizationId, OwnerRef, PrincipalId,
     },
 };
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use serde::{Deserialize, Serialize};
 
 const MAX_REQUEST_ID: usize = 200;

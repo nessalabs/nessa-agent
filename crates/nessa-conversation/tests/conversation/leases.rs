@@ -34,8 +34,10 @@ use nessa_agent_ports::agent_execution::{
         SessionStorage, SessionStorageLease, StorageError, StorageFuture,
     },
 };
-use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::{
+    application::ports::Clock,
+    domain::{OrganizationId, PrincipalId},
+};
 use nessa_conversation_core::ConversationId;
 use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_store::RecordStorage;
@@ -2233,8 +2235,10 @@ async fn revoke_drive(store: &LocalConversationStore, id: &ConversationId, recei
             conversation_id: id.clone(),
             principal_id: None,
             receiver_id: None,
-            credential_id: nessa_auth::domain::CredentialId::new(format!("{receiver}-credential"))
-                .unwrap(),
+            credential_id: nessa_auth_ports::domain::CredentialId::new(format!(
+                "{receiver}-credential"
+            ))
+            .unwrap(),
             expected_policy_revision: None,
             initiator: ConversationCaller {
                 organization_id: conversation.organization().clone(),

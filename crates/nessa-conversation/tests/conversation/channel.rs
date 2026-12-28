@@ -22,9 +22,9 @@ fn parts(folder: ChannelFolder) -> ChannelParts {
 fn channel(folder: ChannelFolder) -> Channel {
     Channel::new(
         ChannelId::from_random([1; 10]),
-        nessa_auth::domain::Owner::person(
+        nessa_auth_ports::domain::Owner::person(
             OrganizationId::new("org").unwrap(),
-            nessa_auth::domain::PrincipalId::new("person").unwrap(),
+            nessa_auth_ports::domain::PrincipalId::new("person").unwrap(),
         ),
         parts(folder),
         "request-1".into(),
@@ -139,9 +139,9 @@ fn resources_are_bounded_and_never_named_twice() {
 fn the_default_channel_is_never_stored() {
     let refused = Channel::new(
         ChannelId::default_channel(),
-        nessa_auth::domain::Owner::person(
+        nessa_auth_ports::domain::Owner::person(
             OrganizationId::new("org").unwrap(),
-            nessa_auth::domain::PrincipalId::new("person").unwrap(),
+            nessa_auth_ports::domain::PrincipalId::new("person").unwrap(),
         ),
         parts(ChannelFolder {
             path: path(&absolute("/work")),
@@ -207,7 +207,7 @@ fn a_retry_is_the_same_channel_only_when_it_asks_for_the_same_folder() {
     asked.folder = None;
     assert!(!chosen.made_of(&asked));
 
-    asked.made_for = Some(nessa_auth::domain::PrincipalId::new("app:owner:notes").unwrap());
+    asked.made_for = Some(nessa_auth_ports::domain::PrincipalId::new("app:owner:notes").unwrap());
     assert!(
         !made.made_of(&asked),
         "a project made for an app is another channel"

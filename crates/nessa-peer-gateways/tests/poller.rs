@@ -6,16 +6,17 @@ use crate::application::{
 };
 use crate::infrastructure::{PeerRecords, AUDIT_DEADLINE};
 use futures_util::FutureExt;
-use nessa_auth::application::pairing::{GatewayKeyStore, PrivateKeyMaterial, PrivateStateError};
-use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::{
-    pairing::{
+use nessa_auth_pairing::{
+    application::pairing::{GatewayKeyStore, PrivateKeyMaterial, PrivateStateError},
+    domain::pairing::{
         AttemptId, AttemptOutcome, ConsentClass, ConsentIntentId, DisclosedConsent, InvitationId,
         PublicIntent, TerminalCause,
     },
-    AudienceId, OrganizationId, Resource, ResourceId,
 };
-use nessa_auth::domain::{CredentialId, PrincipalId};
+use nessa_auth_ports::{
+    application::ports::Clock,
+    domain::{AudienceId, CredentialId, OrganizationId, PrincipalId, Resource, ResourceId},
+};
 use nessa_protocol::pairing::wire::NativePairingStatus;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -244,7 +245,7 @@ enum ProbeReply {
 }
 
 async fn early_status_reply(reply: ProbeReply) {
-    use nessa_auth::adapters::pairing::NativeTransport;
+    use nessa_auth_pairing::adapters::pairing::NativeTransport;
     use nessa_protocol::pairing::{
         wire::{decode_request, encode_status, NativePairingRequest},
         DevicePairingStatus, EnrollmentChannel,
@@ -288,7 +289,7 @@ async fn early_status_reply(reply: ProbeReply) {
         panic!("expected a readable active peer");
     };
     let entropy: EnrollmentEntropySource =
-        Arc::new(|| Box::new(nessa_auth::adapters::pairing::OsEntropy));
+        Arc::new(|| Box::new(nessa_auth_pairing::adapters::pairing::OsEntropy));
     let (_stop, stopped) = watch::channel(false);
     let shared = Shared {
         commands: Arc::new(PeerCommands::new(
@@ -561,7 +562,7 @@ fn a_running_read_lists_when_the_records_change_or_the_interval_passes() {
 #[test]
 fn a_failing_entropy_source_draws_the_middle() {
     struct Failing;
-    impl nessa_auth::adapters::pairing::RngCore for Failing {
+    impl nessa_auth_pairing::adapters::pairing::RngCore for Failing {
         fn next_u32(&mut self) -> u32 {
             0
         }
@@ -572,14 +573,16 @@ fn a_failing_entropy_source_draws_the_middle() {
         fn try_fill_bytes(
             &mut self,
             _: &mut [u8],
-        ) -> Result<(), nessa_auth::adapters::pairing::rand::Error> {
-            Err(nessa_auth::adapters::pairing::rand::Error::from(
-                std::num::NonZeroU32::new(nessa_auth::adapters::pairing::rand::Error::CUSTOM_START)
-                    .unwrap(),
+        ) -> Result<(), nessa_auth_pairing::adapters::pairing::rand::Error> {
+            Err(nessa_auth_pairing::adapters::pairing::rand::Error::from(
+                std::num::NonZeroU32::new(
+                    nessa_auth_pairing::adapters::pairing::rand::Error::CUSTOM_START,
+                )
+                .unwrap(),
             ))
         }
     }
-    impl nessa_auth::adapters::pairing::CryptoRng for Failing {}
+    impl nessa_auth_pairing::adapters::pairing::CryptoRng for Failing {}
     let failing: EnrollmentEntropySource =
         Arc::new(|| Box::new(Failing) as Box<dyn super::super::commands::EnrollmentEntropy>);
     assert_eq!(draw(&failing), MIDDLE);
@@ -1213,7 +1216,7 @@ fn slot_commands(
         audit,
         Arc::new(Refuses),
         Arc::new(|| {
-            Box::new(nessa_auth::adapters::pairing::OsEntropy)
+            Box::new(nessa_auth_pairing::adapters::pairing::OsEntropy)
                 as Box<dyn crate::infrastructure::EnrollmentEntropy>
         }),
     ))
@@ -1294,7 +1297,7 @@ async fn local_follow_recovery_audits_deletion_even_when_directory_sync_fails() 
             policy: POLICY,
             wall: Arc::new(Ticks(AtomicU64::new(1))),
             entropy: Arc::new(|| {
-                Box::new(nessa_auth::adapters::pairing::OsEntropy)
+                Box::new(nessa_auth_pairing::adapters::pairing::OsEntropy)
                     as Box<dyn crate::infrastructure::EnrollmentEntropy>
             }),
         },

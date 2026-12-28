@@ -1,7 +1,7 @@
 use std::{io::Write, path::PathBuf, sync::Arc};
 
 use async_trait::async_trait;
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
 use nessa_telemetry::{Fact, Run};
 use serde_json::json;

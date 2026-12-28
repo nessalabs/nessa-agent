@@ -1,13 +1,14 @@
 use super::{CreatedInvitation, GatewayPairing, PairingRuntimeError};
 use crate::application::Approval;
-use nessa_auth::{
+use nessa_auth_pairing::{
     adapters::pairing::{rand, CryptoRng, RngCore},
-    application::{pairing::OwnerDecision, session::AuthenticatedSession},
+    application::pairing::OwnerDecision,
     domain::pairing::{
         ConsentClass, DeviceKey, InvitationId, OwnerPhoneRequest, OwnerPhoneRequestId,
         OwnerPhoneSource, PairingRecord,
     },
 };
+use nessa_auth_ports::application::session::AuthenticatedSession;
 use std::{net::SocketAddr, sync::Arc};
 
 pub trait InvitationEntropy: RngCore + CryptoRng + Send + 'static {}

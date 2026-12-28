@@ -14,7 +14,7 @@ use nessa_agent_ports::agent_execution::sessions::{
     CommittedSession, SessionChange, SessionLoad, SessionSaveGeneration, SessionSaveReceipt,
     SessionSaveUnit, SessionStorage, SessionStorageLease, StorageFuture,
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_session_store::InMemoryStorage;
 use nessa_session_view::view::SubmissionReceipt;
 use nessa_session_view::view::{
@@ -48,7 +48,7 @@ impl ManualClock {
         self.0.fetch_add(by.as_millis() as u64, Ordering::SeqCst);
     }
 }
-impl nessa_auth::application::ports::Clock for ManualClock {
+impl nessa_auth_ports::application::ports::Clock for ManualClock {
     fn unix_milliseconds(&self) -> u64 {
         self.now()
     }

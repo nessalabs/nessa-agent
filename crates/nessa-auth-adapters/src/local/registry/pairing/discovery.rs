@@ -1,9 +1,9 @@
 use super::super::{LocalStoreError, Registry};
 use super::DeviceStore;
-use nessa_auth::domain::pairing::{
+use nessa_auth::domain::CredentialId;
+use nessa_auth_pairing::domain::pairing::{
     ConsentClass, DeviceKey, InvitationId, PairingPhase, PublicIntent,
 };
-use nessa_auth::domain::CredentialId;
 const DISCOVERY_JSON_BYTES: usize = 2048;
 
 #[derive(Clone, Debug)]

@@ -1,5 +1,5 @@
+import { MCP_SERVERS_LIMITS } from "./gateway-defaults"
 import {
-  mcpServerInspect,
   McpServerKind,
   mcpServersRefusal,
   refusalCode,
@@ -254,7 +254,7 @@ export function mcpServersGateway(options: {
   const retryMs = options.retryMs ?? 2_000
   const api = () => connected().then((client) => client.plugins)
   return {
-    limits: { inspectDeadlineMs: mcpServerInspect.deadlineMs },
+    limits: MCP_SERVERS_LIMITS,
     follow(handler) {
       let stopped = false
       let off = () => {}

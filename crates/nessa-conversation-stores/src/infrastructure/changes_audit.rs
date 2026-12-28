@@ -1,6 +1,6 @@
 use super::mode_audit::write_telling;
 use crate::application::{ChangesAudit, ChangesAuditRecord, ConversationError, ConversationFuture};
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use nessa_local_storage::create_directory;
 use nessa_telemetry::Fact;
 use serde_json::json;

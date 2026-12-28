@@ -7,11 +7,17 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use futures_util::StreamExt;
-use nessa_auth::adapters::org_statement::{open, StatementSigner};
-use nessa_auth::application::ports::{AccessError, CredentialVerifier};
-use nessa_auth::application::session::{AuthenticatedSession, GuestCallPolicy, SessionEnd};
-use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::{CredentialId, GroupId, OrganizationId};
+use nessa_auth::{
+    application::{
+        ports::{AccessError, CredentialVerifier},
+        session::{AuthenticatedSession, GuestCallPolicy, SessionEnd},
+    },
+    domain::{CredentialId, GroupId, OrganizationId},
+};
+use nessa_auth_pairing::{
+    adapters::org_statement::{open, StatementSigner},
+    domain::pairing::DeviceKey,
+};
 use nessa_enterprise::application::VisitorPolicyEvaluator;
 use nessa_enterprise::domain::{PersonId, ShareSubject};
 use nessa_enterprise::link::visitor::{
@@ -415,7 +421,7 @@ mod tests {
         }
     }
 
-    struct TestSigner(nessa_auth::adapters::pairing::NativeIdentity);
+    struct TestSigner(nessa_auth_pairing::adapters::pairing::NativeIdentity);
 
     impl StatementSigner for TestSigner {
         fn public_key(&self) -> DeviceKey {
@@ -426,7 +432,7 @@ mod tests {
             &self,
             kind: nessa_auth::domain::org_statement::StatementKind,
             body: &[u8],
-        ) -> Result<[u8; 64], nessa_auth::adapters::org_statement::SignerError> {
+        ) -> Result<[u8; 64], nessa_auth_pairing::adapters::org_statement::SignerError> {
             StatementSigner::sign(&self.0, kind, body)
         }
     }
@@ -439,12 +445,16 @@ mod tests {
         signer_key: DeviceKey,
         statement_signer: Arc<dyn StatementSigner>,
     ) -> (tempfile::TempDir, ProductRouteState, AuthenticatedSession) {
-        use nessa_auth::application::dto::{
-            CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
-            OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
+        use nessa_auth::{
+            application::{
+                dto::{
+                    CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
+                    OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
+                },
+                session::AuthenticateSession,
+            },
+            domain::{AudienceId, ResourceId},
         };
-        use nessa_auth::application::session::AuthenticateSession;
-        use nessa_auth::domain::{AudienceId, ResourceId};
         use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
         use nessa_auth_adapters::local::{
             BootstrapRequest, DeviceStore, RegistryFile, SignInStore,
@@ -576,9 +586,10 @@ mod tests {
     #[tokio::test]
     async fn visitor_session_upgrade_rejects_oversized_payload() {
         use futures_util::SinkExt;
-        use nessa_auth::adapters::pairing::NativeIdentity;
         use nessa_auth::application::org_publication::OrganizationSnapshot;
-        use nessa_auth::application::pairing::PrivateKeyMaterial;
+        use nessa_auth_pairing::{
+            adapters::pairing::NativeIdentity, application::pairing::PrivateKeyMaterial,
+        };
         use nessa_enterprise::domain::{EnterpriseId, PinnedKeys};
         use nessa_enterprise::infrastructure::signer::{AuthoritySigner, Ed25519ViewCheck};
         use zeroize::Zeroizing;

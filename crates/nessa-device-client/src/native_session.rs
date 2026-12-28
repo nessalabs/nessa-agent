@@ -15,7 +15,7 @@ use crate::{
         SessionStatus, ViewPlace,
     },
 };
-use nessa_auth::{
+use nessa_auth_pairing::{
     adapters::pairing::ManualCode,
     domain::pairing::{AttemptFailure, AttemptOutcome, ConsentClass, PublicIntent, TerminalCause},
 };

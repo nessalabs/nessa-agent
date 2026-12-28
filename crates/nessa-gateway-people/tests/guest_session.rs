@@ -1,19 +1,27 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use nessa_auth::adapters::guest_roster::GuestRoster;
-use nessa_auth::adapters::org_statement::{open, seal};
-use nessa_auth::adapters::pairing::NativeIdentity;
-use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
-use nessa_auth::application::org_link::{OrgLink, OrgLinkParts, OrgLinks};
-use nessa_auth::application::pairing::PrivateKeyMaterial;
-use nessa_auth::application::ports::{AccessError, Clock, PortFuture};
-use nessa_auth::application::session::{
-    EnterGuestSession, GuestEntry, SessionEvent, SessionJournal, SessionRecord,
+use nessa_auth::{
+    adapters::guest_roster::GuestRoster,
+    application::{
+        group_admin::{GroupClosure, GroupClosureReader},
+        org_link::{OrgLink, OrgLinkParts, OrgLinks},
+        ports::{AccessError, Clock, PortFuture},
+        session::{EnterGuestSession, GuestEntry, SessionEvent, SessionJournal, SessionRecord},
+    },
+    domain::{
+        org_statement::{OrgStatement, StatementBody},
+        AudienceId, CredentialId, OrganizationId, PrincipalId,
+    },
 };
-use nessa_auth::domain::org_statement::{OrgStatement, StatementBody};
-use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::{AudienceId, CredentialId, OrganizationId, PrincipalId};
+use nessa_auth_pairing::{
+    adapters::{
+        org_statement::{open, seal},
+        pairing::NativeIdentity,
+    },
+    application::pairing::PrivateKeyMaterial,
+    domain::pairing::DeviceKey,
+};
 use nessa_contract_people::methods::GuestsRefresh;
 use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::testing::{owner, person};

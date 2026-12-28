@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use nessa_agent_domain::agent_execution::executions::Initiator;
 use nessa_agent_ports::agent_execution::permissions::PermissionRules;
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_browser_contracts::bridge::{
     accept_navigate, accept_policy, accept_view, act_request, navigate_request, policy_request,
     view_request, ActAsk, ActBatch, ActReport, Begin, EffectKind, EffectOutcome, EffectPage,
@@ -1397,7 +1397,7 @@ mod tests {
         ReviewChoice,
     };
     use crate::domain::{AgentAccess, ChatAccess};
-    use nessa_auth::domain::{OrganizationId, PrincipalId};
+    use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
     use nessa_conversation_core::ConversationId;
 
     #[derive(Default)]

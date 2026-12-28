@@ -4,7 +4,7 @@ use crate::domain::{
     NotMade, Operator,
 };
 use async_trait::async_trait;
-use nessa_auth::domain::pairing::DeviceKey;
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_deployment::Epoch;
 
 #[must_use]

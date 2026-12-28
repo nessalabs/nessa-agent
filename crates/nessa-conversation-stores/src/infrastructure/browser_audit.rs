@@ -5,7 +5,7 @@ use crate::application::{
     ConversationFuture, ReviewChoice,
 };
 use crate::domain::ChatAccess;
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use nessa_local_storage::create_directory;
 use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};

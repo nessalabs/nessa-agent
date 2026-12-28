@@ -5,8 +5,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
-use nessa_auth::application::app_credential::APP_PRINCIPAL_PREFIX;
-use nessa_auth::domain::{Owner, OwnerRef, PrincipalId};
+use nessa_auth_ports::application::app_credential::APP_PRINCIPAL_PREFIX;
+use nessa_auth_ports::domain::{Owner, OwnerRef, PrincipalId};
 use nessa_contract_sessions::shapes::ProjectIcon;
 use nessa_conversation::application::{
     ChannelError, ChannelListing, ConversationCaller, ConversationService, CopyRefusal, FolderPack,

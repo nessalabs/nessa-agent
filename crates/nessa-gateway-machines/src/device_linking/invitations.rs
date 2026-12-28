@@ -1,6 +1,8 @@
 use async_trait::async_trait;
-use nessa_auth::application::pairing::OwnerDecision;
-use nessa_auth::domain::pairing::{ConsentClass, DeviceKey, InvitationId};
+use nessa_auth_pairing::{
+    application::pairing::OwnerDecision,
+    domain::pairing::{ConsentClass, DeviceKey, InvitationId},
+};
 use nessa_contract_machines::methods::{
     PairingsApprove, PairingsApproveError, PairingsCancel, PairingsCancelError, PairingsCreate,
     PairingsCreateError, PairingsDeny, PairingsDenyError, PairingsGet, PairingsGetError,

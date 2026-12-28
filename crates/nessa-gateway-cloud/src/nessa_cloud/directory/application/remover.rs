@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use nessa_account_key::application::Holding;
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use nessa_cloud_client::{Applied, CallError};
 
 use super::directory::operation_id;

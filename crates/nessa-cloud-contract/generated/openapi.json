@@ -23048,9 +23048,13 @@
           },
           "last": {
             "$ref": "#/components/schemas/InboxOrder"
+          },
+          "about": {
+            "type": "string",
+            "description": "Where to look: webhooks or invitations. Absent when the socket opens, and then it is everywhere. A computer ignores a word it doesn't know."
           }
         },
-        "description": "Sent over the socket when it opens and when something new waits. It only says to look: webhooks always travel through takeWebhooks."
+        "description": "Sent over the socket when it opens and when there is something new for this computer. It only says to look: what is new always travels through its own calls."
       },
       "InvalidRequest": {
         "type": "object",

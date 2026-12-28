@@ -1,5 +1,5 @@
 use super::hex::encode_hex;
-use nessa_auth::{adapters::pairing::spki_of, domain::pairing::DeviceKey};
+use nessa_auth_pairing::{adapters::pairing::spki_of, domain::pairing::DeviceKey};
 use sha2::{Digest, Sha256};
 
 const SHORT_HEX_DIGITS: usize = 16;

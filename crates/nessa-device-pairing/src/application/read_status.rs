@@ -1,14 +1,14 @@
 use super::receivers::{PairingReceivers, ReceiverError, ReceiverRequest};
-use nessa_auth::{
-    application::{
-        pairing::{DeviceConnectionProof, OwnerPhoneStore, PairingStore, PairingStoreError},
-        ports::Clock,
+use nessa_auth_pairing::{
+    application::pairing::{
+        DeviceConnectionProof, OwnerPhoneStore, PairingStore, PairingStoreError,
     },
     domain::pairing::{
         AttemptId, AttemptOutcome, InvitationId, OwnerPhoneRequestId, PairingPhase, PairingRecord,
         PublicIntent,
     },
 };
+use nessa_auth_ports::application::ports::Clock;
 use nessa_protocol::pairing::DevicePairingStatus;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

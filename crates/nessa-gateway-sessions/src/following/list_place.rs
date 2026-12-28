@@ -1,4 +1,4 @@
-use nessa_auth::domain::Owner;
+use nessa_auth_ports::domain::Owner;
 use nessa_gateway_follows::Place;
 use sha2::{Digest, Sha256};
 
@@ -92,7 +92,7 @@ fn written(Reach(reach): &Reach, position: &Position) -> Option<Place> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nessa_auth::domain::{OrganizationId, PrincipalId};
+    use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 
     fn owner(person: &str) -> Owner {
         Owner::person(

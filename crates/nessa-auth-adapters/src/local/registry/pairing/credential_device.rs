@@ -1,11 +1,12 @@
 use super::super::{DeviceProofBinding, StoredProof};
 use super::DeviceStore;
 use nessa_auth::{
-    application::{
-        pairing::{CredentialDevice, CredentialDeviceSource},
-        ports::{AccessError, PortFuture},
-    },
-    domain::{pairing::ConsentClass, CredentialId},
+    application::ports::{AccessError, PortFuture},
+    domain::CredentialId,
+};
+use nessa_auth_pairing::{
+    application::pairing::{CredentialDevice, CredentialDeviceSource},
+    domain::pairing::ConsentClass,
 };
 impl CredentialDeviceSource for DeviceStore {
     fn credential_device<'a>(

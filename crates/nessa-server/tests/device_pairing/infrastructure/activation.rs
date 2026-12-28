@@ -1,27 +1,26 @@
 use super::support::{pending, private_root, sockets, Fixture, Time, WAIT};
-use nessa_auth::domain::pairing::ConsentClass;
 use nessa_auth::{
-    adapters::pairing::{
-        FilePairingState, GatewayTrust, ManualCode, NativeIdentity, NativeTransport, OsEntropy,
-    },
     application::{
         authorization::AuthorizeAction,
-        pairing::{
-            ClientPendingStore, DeviceCredential, OwnerDecision, PairingStore, PairingStoreError,
-            PendingEnrollment, PrivateKeyMaterial, PrivateStateError, ReceiverOutcome,
-        },
         ports::{AccessError, CredentialEvidence, Decision},
         session::{AuthenticateSession, AuthenticatedSession},
     },
-    domain::{
-        pairing::{
-            DeviceKey, InvitationId, PairingError, PairingInitiator, PairingPhase, PairingRecord,
-            PublicIntent, TerminalCause,
-        },
-        Action, AudienceId, CredentialId, OrganizationId, PrincipalId, Resource, ResourceId,
-    },
+    domain::{Action, AudienceId, CredentialId, OrganizationId, PrincipalId, Resource, ResourceId},
 };
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
+use nessa_auth_pairing::{
+    adapters::pairing::{
+        FilePairingState, GatewayTrust, ManualCode, NativeIdentity, NativeTransport, OsEntropy,
+    },
+    application::pairing::{
+        ClientPendingStore, DeviceCredential, OwnerDecision, PairingStore, PairingStoreError,
+        PendingEnrollment, PrivateKeyMaterial, PrivateStateError, ReceiverOutcome,
+    },
+    domain::pairing::{
+        ConsentClass, DeviceKey, InvitationId, PairingError, PairingInitiator, PairingPhase,
+        PairingRecord, PublicIntent, TerminalCause,
+    },
+};
 use nessa_client_core::pairing::{NativeClientError, NativeEnrollmentClient};
 use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;
 use nessa_device_pairing::{

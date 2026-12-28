@@ -2,10 +2,11 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 import Ajv2020 from "ajv/dist/2020.js"
+import { loadProductProtocol } from "./load-product.mjs"
 
 const read = (name) =>
   JSON.parse(readFileSync(new URL(`../../protocol/product/${name}`, import.meta.url)))
-const schema = read("v1.json")
+const { schema, manifest } = loadProductProtocol()
 const fixtures = read("fixtures.json")
 const ajv = new Ajv2020({ strict: false, allErrors: true })
 ajv.addSchema(schema)
@@ -134,7 +135,7 @@ test("phone wire bounds grant capacity without copying Auth ordered-action polic
 })
 
 test("phone methods name their precise parameter, admission owners and lane", () => {
-  const methods = read("manifest.json").methods
+  const methods = manifest.methods
   assert.deepEqual(methods["phones.getEndpoint"], {
     params: "PhonesGetEndpointParams",
     grant: "machines.read",

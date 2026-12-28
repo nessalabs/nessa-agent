@@ -8,7 +8,7 @@ summary: An introduction the owner has not answered ends with the Nessa Cloud
   sign-in it was asked under, also when it is recorded a moment later.
 sourceRevision: "f053b64d96dcf045234c07151de98e6cc51ce211"
 sources:
-  - crates/nessa-auth/src/domain/pairing/aggregates/invitation.rs
+  - crates/nessa-auth-pairing/src/domain/pairing/aggregates/invitation.rs
   - crates/nessa-device-pairing/src/infrastructure/runtime.rs
   - crates/nessa-gateway-cloud/src/nessa_cloud/application/connections.rs
   - crates/nessa-gateway-cloud/src/nessa_cloud/infrastructure/phone_introduction.rs

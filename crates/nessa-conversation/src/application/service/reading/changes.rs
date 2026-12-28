@@ -184,7 +184,7 @@ impl ConversationService {
             subject: AccessSubject::Person {
                 organization: &caller.organization_id,
                 principal: &caller.principal_id,
-                app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
+                app_namespace: &nessa_auth_ports::domain::AppNamespace::DEFAULT,
             },
             action,
             resource: AccessResource::of(&record),

@@ -5,7 +5,7 @@ use nessa_agent_ports::agent_execution::{
     permissions::ActionContext,
     sessions::{ArtifactId, ArtifactName},
 };
-use nessa_auth::domain::Owner;
+use nessa_auth_ports::domain::Owner;
 use sha2::{Digest, Sha256};
 
 #[derive(Clone, Debug, PartialEq, Eq)]

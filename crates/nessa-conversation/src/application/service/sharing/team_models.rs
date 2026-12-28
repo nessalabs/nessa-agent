@@ -6,7 +6,7 @@ use crate::application::team_turn::payer_for;
 use crate::application::{PaidModel, TeamModel, TeamTurnStart};
 use futures_util::future::try_join_all;
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
-use nessa_auth::domain::{GroupId, OrganizationId};
+use nessa_auth_ports::domain::{GroupId, OrganizationId};
 use nessa_conversation_core::ConversationId;
 use nessa_mcp_authorization::application::team_connectors::TeamStoreError;
 use nessa_session_view::domain::ConversationModelId;

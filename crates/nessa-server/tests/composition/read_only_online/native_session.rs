@@ -2,7 +2,7 @@
 mod clock;
 use super::fixtures::{Gateway, Setup};
 use clock::{watched, ManualClock};
-use nessa_auth::domain::pairing::ConsentClass;
+use nessa_auth_pairing::domain::pairing::ConsentClass;
 use nessa_client_core::{
     pairing::NativeClientError,
     retained::{PhoneFence, ReadFailure, ReadStop, RetainedTranscript},

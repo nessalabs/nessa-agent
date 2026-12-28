@@ -16,9 +16,10 @@ use crate::domain::{AuthorityRotation, SignedRotation};
 use crate::infrastructure::caller_proof::request_digest;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
-use nessa_auth::domain::org_statement::MAX_STATEMENT_BYTES;
-use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::{GroupId, GroupName, OrganizationId, PersonName};
+use nessa_auth::domain::{
+    org_statement::MAX_STATEMENT_BYTES, GroupId, GroupName, OrganizationId, PersonName,
+};
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_types::http_origin::HttpOrigin;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};

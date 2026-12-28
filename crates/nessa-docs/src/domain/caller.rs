@@ -1,5 +1,5 @@
 use super::Author;
-use nessa_auth::domain::{AppNamespace, OrganizationId};
+use nessa_auth_ports::domain::{AppNamespace, OrganizationId};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Caller {

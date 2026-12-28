@@ -2,11 +2,7 @@ use super::*;
 use serde_json::Value;
 
 fn schema_ticket() -> Value {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../protocol/product/v1.json"
-    );
-    let schema: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let schema: Value = serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
     schema["$defs"]["McpAppsGetResourceResult"]["properties"]["ticket"].clone()
 }
 

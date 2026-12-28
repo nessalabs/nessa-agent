@@ -7,13 +7,11 @@ mod dto;
 use super::status::DevicePairingStatus;
 use crate::product::passive_read::{decode_scope, wire_scope};
 use dto::{WireConsent, WirePublic, WireReply, WireRequest, WireStatus};
-use nessa_auth::domain::{
-    pairing::{
-        AttemptId, AttemptOutcome, DisclosedConsent, IntroductionRefusal, OwnerPhoneRequestId,
-        PairingError, PairingPhase, PairingRecord, PublicIntent, TerminalCause,
-    },
-    CredentialId, ResourceId,
+use nessa_auth_pairing::domain::pairing::{
+    AttemptId, AttemptOutcome, DisclosedConsent, IntroductionRefusal, OwnerPhoneRequestId,
+    PairingError, PairingPhase, PairingRecord, PublicIntent, TerminalCause,
 };
+use nessa_auth_ports::domain::{CredentialId, ResourceId};
 use nessa_sync::replication::domain::Scope;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::{

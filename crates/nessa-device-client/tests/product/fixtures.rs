@@ -1,12 +1,10 @@
 use crate::test_support::PrivateFixture;
-use nessa_auth::{
+use nessa_auth_pairing::{
     adapters::pairing::{FilePairingState, NativeIdentity, NativeTransport},
     application::pairing::{ClientPendingStore, PrivateKeyMaterial},
-    domain::{
-        pairing::{AttemptId, ConsentClass, ConsentIntentId, InvitationId, PublicIntent},
-        CredentialId, ResourceId,
-    },
+    domain::pairing::{AttemptId, ConsentClass, ConsentIntentId, InvitationId, PublicIntent},
 };
+use nessa_auth_ports::domain::{CredentialId, ResourceId};
 use nessa_client_core::product::{
     ConnectedProduct, LocalProductConnector, ProductConnector, ProductStream,
 };

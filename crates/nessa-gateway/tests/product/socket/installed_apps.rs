@@ -644,11 +644,7 @@ async fn spec_plugin_013_an_unfinished_setup_is_listed_at_its_recorded_step() {
 fn spec_apppane_001_the_schema_carries_the_bounds_a_view_is_checked_against() {
     use nessa_types::app_identity::{AppViewId, MAX_APP_VIEW_ID_BYTES};
     let schema: Value = serde_json::from_str(
-        &std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../protocol/product/v1.json"
-        ))
-        .unwrap(),
+        nessa_product_values::schema::V1_JSON,
     )
     .unwrap();
     let view = &schema["$defs"]["PluginView"]["properties"];
@@ -675,11 +671,7 @@ fn spec_apppane_001_the_schema_carries_the_bounds_a_view_is_checked_against() {
 #[test]
 fn spec_plugcmd_001_the_schema_carries_the_bounds_a_command_is_checked_against() {
     let schema: Value = serde_json::from_str(
-        &std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../protocol/product/v1.json"
-        ))
-        .unwrap(),
+        nessa_product_values::schema::V1_JSON,
     )
     .unwrap();
     let view = &schema["$defs"]["PluginView"]["properties"];
@@ -697,11 +689,7 @@ fn spec_lent_001_the_schema_carries_the_bounds_a_tool_is_checked_against() {
         MAX_TOOLS, MAX_TOOL_DESCRIPTION_CHARS, MAX_TOOL_NAME_BYTES, MAX_VIEWS,
     };
     let schema: Value = serde_json::from_str(
-        &std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../protocol/product/v1.json"
-        ))
-        .unwrap(),
+        nessa_product_values::schema::V1_JSON,
     )
     .unwrap();
     let tool = &schema["$defs"]["PluginTool"]["properties"];
@@ -2543,7 +2531,7 @@ mod catalogue {
         let text = answer.to_wire_text().unwrap();
         assert!(text.len() <= MAX_PAYLOAD_BYTES as usize, "{}", text.len());
         let schema: Value =
-            serde_json::from_str(include_str!("../../../../../protocol/product/v1.json")).unwrap();
+            serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
         let entry = &schema["$defs"]["PluginCatalogueEntry"]["properties"];
         let bound = |field: &str| entry[field]["x-utf8MaxBytes"].as_u64().unwrap() as usize;
         assert_eq!(bound("name"), MAX_SHIPPED_NAME_BYTES);
@@ -4138,10 +4126,10 @@ mod admission {
             &self,
             _caller: &Caller,
             params: nessa_contract_machines::shapes::SimulatorTapParams,
-        ) -> Result<EmptyResult, Refused<nessa_contract_machines::methods::SimulatorsTapError>>
+        ) -> Result<nessa_contract_machines::shapes::SimulatorSpot, Refused<nessa_contract_machines::methods::SimulatorsTapError>>
         {
             self.0.lock().unwrap().push(params.request_id);
-            Ok(EmptyResult {})
+            Ok(nessa_contract_machines::shapes::SimulatorSpot { x: 0, y: 0 })
         }
     }
 
@@ -4179,7 +4167,8 @@ mod admission {
             ("notes/tap-once", named),
         ] {
             let phone = lent::phone(Some("A-PHONE"), &principal);
-            assert_eq!(lent::uses(&state, phone, name, added).await, Ok(json!({})));
+            let used = lent::uses(&state, phone, name, added).await;
+            assert_eq!(used, Ok(json!({ "x": 0, "y": 0 })));
         }
         let asked = taps.0.lock().unwrap().clone();
         assert_eq!(asked.len(), 3);
@@ -4273,13 +4262,13 @@ mod admission {
             &self,
             caller: &Caller,
             params: nessa_contract_machines::shapes::SimulatorTapParams,
-        ) -> Result<EmptyResult, Refused<nessa_contract_machines::methods::SimulatorsTapError>>
+        ) -> Result<nessa_contract_machines::shapes::SimulatorSpot, Refused<nessa_contract_machines::methods::SimulatorsTapError>>
         {
             let spot = params.spot.unwrap();
             let tapped = json!([params.simulator_id, spot.x, spot.y]);
             let by = caller.principal().as_str().to_owned();
             self.0.lock().unwrap().push((by, tapped));
-            Ok(EmptyResult {})
+            Ok(spot)
         }
     }
 
@@ -4308,7 +4297,7 @@ mod admission {
         let phone = || lent::nessas_phone(Held::through(&session), CompanionLends::Everything);
         let middle = json!({ "x": 5000, "y": 2500 });
         let used = lent::uses(&state, phone(), "nessa/tap", middle.clone()).await;
-        assert_eq!(used, Ok(json!({})));
+        assert_eq!(used, Ok(middle.clone()));
         let tapped = ("principal".to_owned(), json!([lent::PHONE, 5000, 2500]));
         assert_eq!(*taps.0.lock().unwrap(), [tapped]);
         let records = gateway.journal.settled(1).await;
@@ -4334,8 +4323,9 @@ mod admission {
     #[tokio::test]
     async fn spec_lent_011_a_view_hears_the_numbers_of_a_use_once_it_is_recorded() {
         use crate::product::lent_tools::tests::{self as lent, Held};
+        use crate::product::lent_tools::Numbers;
         use crate::product::session_journal::MayGoOn;
-        use nessa_session_view::view::CompanionLends;
+        use nessa_session_view::view::{CompanionLends, CompanionUseNumber};
 
         let (gateway, state, _authority, _taps) = lending_the_simulator().await;
         let session = authenticate(&state).await;
@@ -4347,10 +4337,7 @@ mod admission {
             let (state, heard) = (state.clone(), heard.clone());
             async move {
                 let may_go_on = move || -> MayGoOn { Box::pin(async move { may.map(|()| None) }) };
-                let hears = move |sent: Vec<nessa_session_view::view::CompanionUseNumber>| {
-                    let sent = sent.into_iter().map(|one| (one.name, one.value));
-                    heard.lock().unwrap().push(sent.collect::<Vec<_>>());
-                };
+                let hears = move |numbers| heard.lock().unwrap().push(numbers);
                 lent::uses_told(&state, beside, name, added, may_go_on, hears).await
             }
         };
@@ -4359,7 +4346,9 @@ mod admission {
         let place = lent::phone(Some(OPEN_TERMINAL), &principal);
         let secret = json!({ "title": "secret words" });
         using(&of_app, place, "notes/name-it", secret, Ok(())).await.unwrap();
-        let told = vec![vec![("x".to_owned(), 5000), ("y".to_owned(), 2500)], vec![]];
+        let number = |name: &str, value| CompanionUseNumber { name: name.to_owned(), value };
+        let spot = || vec![number("x", 5000), number("y", 2500)];
+        let told = [Numbers::Sent(spot()), Numbers::Answered(spot()), Numbers::Sent(vec![])];
         assert_eq!(*heard.lock().unwrap(), told);
 
         let gone = using(&state, phone(), "nessa/tap", middle(), Err("not_lent"));
@@ -4379,7 +4368,7 @@ mod admission {
             &self,
             _: &Caller,
             _: nessa_contract_machines::shapes::SimulatorTapParams,
-        ) -> Result<EmptyResult, Refused<nessa_contract_machines::methods::SimulatorsTapError>>
+        ) -> Result<nessa_contract_machines::shapes::SimulatorSpot, Refused<nessa_contract_machines::methods::SimulatorsTapError>>
         {
             use nessa_contract_machines::{methods::SimulatorsTapError, shapes};
             let reason = "Turn it upright and try again.".to_owned();
@@ -4469,7 +4458,7 @@ mod admission {
             let phone = lent::nessas_phone(standing(), CompanionLends::Everything);
             lent::uses(&state, phone, "nessa/tap", json!({ "x": 1, "y": 1 }))
         };
-        assert_eq!(tap().await, Ok(json!({})));
+        assert_eq!(tap().await, Ok(json!({ "x": 1, "y": 1 })));
         present.store(false, std::sync::atomic::Ordering::SeqCst);
         let used = tap().await;
         assert!(

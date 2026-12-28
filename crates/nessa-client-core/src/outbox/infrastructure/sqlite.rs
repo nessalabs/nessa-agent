@@ -8,7 +8,7 @@ use crate::outbox::domain::{
     history_reaches, same_prompt, Cause, Initiator, IntentEvent, PhoneCommandId, PhoneFailure,
     PhoneIntent, PhoneOutcome, PhoneRecord, UnknownCause,
 };
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use nessa_data::local::{
     rusqlite::{params, Connection, OptionalExtension, Row, TransactionBehavior},
     OpenError, Schema, Upgrade,

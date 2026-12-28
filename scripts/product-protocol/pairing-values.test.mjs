@@ -7,7 +7,7 @@ test("owner publication derives every identity/key array and compiled value", ()
   const values = JSON.parse(
     readFileSync(
       new URL(
-        "../../crates/nessa-auth/src/domain/pairing/value_objects/wire-values.json",
+        "../../crates/nessa-auth-pairing/src/domain/pairing/value_objects/wire-values.json",
         import.meta.url,
       ),
     ),

@@ -50,8 +50,10 @@ use nessa_agent_ports::agent_execution::commands::{
     MutationFailure, MutationOutcome, MutationReceipt, MutationStage,
 };
 use nessa_agent_ports::agent_execution::sessions::{SessionStorage, StorageError, StorageFuture};
-use nessa_auth::application::ports::{AccessError, Clock};
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::{
+    application::ports::{AccessError, Clock},
+    domain::{OrganizationId, PrincipalId},
+};
 use nessa_data::local::rusqlite::Connection;
 
 use super::{
@@ -846,7 +848,7 @@ impl ConversationListing for TwoOwners {
     }
     fn list(
         &self,
-        _: &nessa_auth::domain::Owner,
+        _: &nessa_auth_ports::domain::Owner,
         _: bool,
         _: usize,
         _: &Reader,
@@ -855,7 +857,7 @@ impl ConversationListing for TwoOwners {
     }
     fn observe(
         &self,
-        owner: &nessa_auth::domain::Owner,
+        owner: &nessa_auth_ports::domain::Owner,
         _: bool,
         _: Option<ObservationCursor>,
         _: usize,
@@ -879,17 +881,17 @@ impl ConversationListing for TwoOwners {
         &self,
         _: &OrganizationId,
         _: &PrincipalId,
-    ) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
+    ) -> ConversationFuture<'_, Vec<nessa_auth_ports::domain::Owner>> {
         Box::pin(async { Ok(Vec::new()) })
     }
-    fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
+    fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth_ports::domain::Owner>> {
         Box::pin(async {
             Ok(vec![
-                nessa_auth::domain::Owner::person(
+                nessa_auth_ports::domain::Owner::person(
                     OrganizationId::new("org-a").unwrap(),
                     PrincipalId::new("person-a").unwrap(),
                 ),
-                nessa_auth::domain::Owner::person(
+                nessa_auth_ports::domain::Owner::person(
                     OrganizationId::new("org-b").unwrap(),
                     PrincipalId::new("person-b").unwrap(),
                 ),
@@ -2076,12 +2078,12 @@ async fn a_failed_schedule_plan_does_not_submit() {
         id.clone(),
         crate::domain::Conversation::restore(
             id.clone(),
-            nessa_auth::domain::Owner::person(
+            nessa_auth_ports::domain::Owner::person(
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("person").unwrap(),
             ),
             Creation::new(
-                nessa_auth::domain::Owner::person(
+                nessa_auth_ports::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("person").unwrap(),
                 ),
@@ -2148,12 +2150,12 @@ async fn a_failed_delivery_plan_waits_out_its_backoff() {
         id.clone(),
         crate::domain::Conversation::restore(
             id.clone(),
-            nessa_auth::domain::Owner::person(
+            nessa_auth_ports::domain::Owner::person(
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("person").unwrap(),
             ),
             Creation::new(
-                nessa_auth::domain::Owner::person(
+                nessa_auth_ports::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("person").unwrap(),
                 ),
@@ -2233,12 +2235,12 @@ async fn a_delivery_plan_the_database_refuses_does_not_spin() {
         id.clone(),
         crate::domain::Conversation::restore(
             id.clone(),
-            nessa_auth::domain::Owner::person(
+            nessa_auth_ports::domain::Owner::person(
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("person").unwrap(),
             ),
             Creation::new(
-                nessa_auth::domain::Owner::person(
+                nessa_auth_ports::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("person").unwrap(),
                 ),
@@ -2321,12 +2323,12 @@ async fn a_model_request_records_absence_even_without_a_committed_session() {
         id.clone(),
         crate::domain::Conversation::restore(
             id.clone(),
-            nessa_auth::domain::Owner::person(
+            nessa_auth_ports::domain::Owner::person(
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("person").unwrap(),
             ),
             Creation::new(
-                nessa_auth::domain::Owner::person(
+                nessa_auth_ports::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("person").unwrap(),
                 ),
@@ -2387,9 +2389,9 @@ async fn a_terminal_model_receipt_never_reconciles_the_current_schedule() {
         id.clone(),
         crate::domain::Conversation::restore(
             id.clone(),
-            nessa_auth::domain::Owner::person(organization.clone(), principal.clone()),
+            nessa_auth_ports::domain::Owner::person(organization.clone(), principal.clone()),
             Creation::new(
-                nessa_auth::domain::Owner::person(organization.clone(), principal.clone()),
+                nessa_auth_ports::domain::Owner::person(organization.clone(), principal.clone()),
                 principal.clone(),
                 "desktop".into(),
                 "create".into(),
@@ -2608,7 +2610,7 @@ impl ConversationListing for SettleThenFail {
     }
     fn list(
         &self,
-        _: &nessa_auth::domain::Owner,
+        _: &nessa_auth_ports::domain::Owner,
         _: bool,
         _: usize,
         _: &Reader,
@@ -2617,7 +2619,7 @@ impl ConversationListing for SettleThenFail {
     }
     fn observe(
         &self,
-        _: &nessa_auth::domain::Owner,
+        _: &nessa_auth_ports::domain::Owner,
         _: bool,
         _: Option<ObservationCursor>,
         _: usize,
@@ -2638,12 +2640,12 @@ impl ConversationListing for SettleThenFail {
         &self,
         _: &OrganizationId,
         _: &PrincipalId,
-    ) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
+    ) -> ConversationFuture<'_, Vec<nessa_auth_ports::domain::Owner>> {
         Box::pin(async { Ok(Vec::new()) })
     }
-    fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
+    fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth_ports::domain::Owner>> {
         Box::pin(async {
-            Ok(vec![nessa_auth::domain::Owner::person(
+            Ok(vec![nessa_auth_ports::domain::Owner::person(
                 OrganizationId::new("org-a").unwrap(),
                 PrincipalId::new("person-a").unwrap(),
             )])
@@ -3059,7 +3061,7 @@ impl ConversationListing for FailThenPlan {
     }
     fn list(
         &self,
-        _: &nessa_auth::domain::Owner,
+        _: &nessa_auth_ports::domain::Owner,
         _: bool,
         _: usize,
         _: &Reader,
@@ -3068,7 +3070,7 @@ impl ConversationListing for FailThenPlan {
     }
     fn observe(
         &self,
-        owner: &nessa_auth::domain::Owner,
+        owner: &nessa_auth_ports::domain::Owner,
         _: bool,
         _: Option<ObservationCursor>,
         _: usize,
@@ -3107,17 +3109,17 @@ impl ConversationListing for FailThenPlan {
         &self,
         _: &OrganizationId,
         _: &PrincipalId,
-    ) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
+    ) -> ConversationFuture<'_, Vec<nessa_auth_ports::domain::Owner>> {
         Box::pin(async { Ok(Vec::new()) })
     }
-    fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
+    fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth_ports::domain::Owner>> {
         Box::pin(async {
             Ok(vec![
-                nessa_auth::domain::Owner::person(
+                nessa_auth_ports::domain::Owner::person(
                     OrganizationId::new("org-a").unwrap(),
                     PrincipalId::new("person-a").unwrap(),
                 ),
-                nessa_auth::domain::Owner::person(
+                nessa_auth_ports::domain::Owner::person(
                     OrganizationId::new("org-b").unwrap(),
                     PrincipalId::new("person-b").unwrap(),
                 ),
@@ -3131,12 +3133,12 @@ async fn a_failed_catch_up_scan_schedules_the_skipped_owner_on_a_later_pass() {
     let id = ConversationId::new("33333333-3333-4333-8333-333333333333").unwrap();
     let conversation = crate::domain::Conversation::restore(
         id.clone(),
-        nessa_auth::domain::Owner::person(
+        nessa_auth_ports::domain::Owner::person(
             OrganizationId::new("org-b").unwrap(),
             PrincipalId::new("person-b").unwrap(),
         ),
         Creation::new(
-            nessa_auth::domain::Owner::person(
+            nessa_auth_ports::domain::Owner::person(
                 OrganizationId::new("org-b").unwrap(),
                 PrincipalId::new("person-b").unwrap(),
             ),
@@ -3234,12 +3236,12 @@ async fn a_failed_preference_read_retries_catch_up_when_nothing_is_due() {
     let id = ConversationId::new("33333333-3333-4333-8333-333333333333").unwrap();
     let conversation = crate::domain::Conversation::restore(
         id.clone(),
-        nessa_auth::domain::Owner::person(
+        nessa_auth_ports::domain::Owner::person(
             OrganizationId::new("org-b").unwrap(),
             PrincipalId::new("person-b").unwrap(),
         ),
         Creation::new(
-            nessa_auth::domain::Owner::person(
+            nessa_auth_ports::domain::Owner::person(
                 OrganizationId::new("org-b").unwrap(),
                 PrincipalId::new("person-b").unwrap(),
             ),
@@ -3339,12 +3341,12 @@ impl Clock for PausingClock {
 fn blocked_conversation(id: &ConversationId) -> crate::domain::Conversation {
     crate::domain::Conversation::restore(
         id.clone(),
-        nessa_auth::domain::Owner::person(
+        nessa_auth_ports::domain::Owner::person(
             OrganizationId::new("org").unwrap(),
             PrincipalId::new("person").unwrap(),
         ),
         Creation::new(
-            nessa_auth::domain::Owner::person(
+            nessa_auth_ports::domain::Owner::person(
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("person").unwrap(),
             ),

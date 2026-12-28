@@ -1,15 +1,15 @@
-use nessa_auth::{
-    application::{
-        pairing::{
-            AccountIntroductions, Introduced, IntroductionEvidence, IntroductionFailure,
-            IntroductionStore, PairingStore, PairingStoreError, VerifiedIntroduction,
-        },
-        ports::{Clock, PortFuture},
+use nessa_auth_pairing::{
+    application::pairing::{
+        AccountIntroductions, Introduced, IntroductionEvidence, IntroductionFailure,
+        IntroductionStore, PairingStore, PairingStoreError, VerifiedIntroduction,
     },
-    domain::{
-        pairing::{ConsentIntentId, DeviceKey, IntroductionRefusal, InvitationId, PairingRecord},
-        Resource,
+    domain::pairing::{
+        ConsentIntentId, DeviceKey, IntroductionRefusal, InvitationId, PairingRecord,
     },
+};
+use nessa_auth_ports::{
+    application::ports::{Clock, PortFuture},
+    domain::Resource,
 };
 use nessa_protocol::pairing::wire::PhoneOnListIntroduction;
 

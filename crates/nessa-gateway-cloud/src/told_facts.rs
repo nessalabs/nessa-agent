@@ -1,4 +1,4 @@
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 
 pub(crate) use nessa_telemetry::testing::told_in;
 

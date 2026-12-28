@@ -69,9 +69,10 @@ use nessa_agent_ports::agent_execution::{
     providers::{AgentProvider, ApprovalMode as ProviderApprovalMode, ProviderIdentity},
     sessions::{InvocationRecord, MessageCommitClock, SessionSnapshot, SessionStorage},
 };
-use nessa_auth::application::owner_moves::OwnerMoves;
-use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::{AppNamespace, AuthContext, OrganizationId, Owner, OwnerRef, PrincipalId};
+use nessa_auth_ports::{
+    application::{owner_moves::OwnerMoves, ports::Clock},
+    domain::{AppNamespace, AuthContext, OrganizationId, Owner, OwnerRef, PrincipalId},
+};
 use nessa_conversation_core::ConversationId;
 use nessa_product_values::limits::MAX_MCP_MESSAGE_BYTES;
 use nessa_projection::{
@@ -1761,7 +1762,7 @@ fn deletion_actor(deletion: &ConversationDeletion) -> Result<ActionContext, Conv
 }
 
 fn initiator_of(actor: &ActionContext) -> McpAppInitiator {
-    match nessa_auth::domain::PrincipalId::new(actor.principal_id()) {
+    match nessa_auth_ports::domain::PrincipalId::new(actor.principal_id()) {
         Ok(principal_id) if actor.principal_id() != "gateway" => McpAppInitiator::Person {
             principal_id,
             surface_id: actor.surface_id().to_owned(),
@@ -2094,7 +2095,7 @@ impl ConversationService {
 
     pub async fn test_owner_moves_moving(
         &self,
-    ) -> nessa_auth::application::owner_moves::OwnerMoving {
+    ) -> nessa_auth_ports::application::owner_moves::OwnerMoving {
         self.inner.owner_moves.moving().await
     }
 

@@ -1,11 +1,11 @@
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 
 use super::{stored, DurableBrowserAudit};
 use crate::application::{
     BrowserAudit, BrowserAuditOutcome, BrowserAuditRecord, ConversationCaller, ReviewChoice,
 };
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 
 #[test]
 fn spec_bread_005_a_tab_card_keeps_every_site_it_asked_about() {

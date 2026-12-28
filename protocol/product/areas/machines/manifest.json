@@ -1,0 +1,918 @@
+{
+  "methods": {
+    "agentAccounts.list": {
+      "params": null,
+      "grant": "agents.read",
+      "lane": "requests",
+      "result": "AgentAccountsListResult"
+    },
+    "agentAccounts.add": {
+      "params": "AgentAccountsAddParams",
+      "grant": "agents.change",
+      "lane": "requests",
+      "result": "AgentAccount"
+    },
+    "agentAccounts.rename": {
+      "params": "AgentAccountsRenameParams",
+      "grant": "agents.change",
+      "lane": "requests",
+      "result": "AgentAccount"
+    },
+    "agentAccounts.setDefault": {
+      "params": "AgentAccountsSetDefaultParams",
+      "grant": "agents.change",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "agentAccounts.setKey": {
+      "params": "AgentAccountsSetKeyParams",
+      "grant": "agents.change",
+      "lane": "requests",
+      "result": "AgentAccount"
+    },
+    "agentAccounts.delete": {
+      "params": "AgentAccountsDeleteParams",
+      "grant": "agents.change",
+      "lane": "requests",
+      "result": "AgentAccount"
+    },
+    "agentAccounts.getSignInCommand": {
+      "params": "AgentAccountsGetSignInCommandParams",
+      "grant": "agents.change",
+      "lane": "requests",
+      "result": "AgentAccountsGetSignInCommandResult"
+    },
+    "awayKeys.list": {
+      "params": null,
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "AwayKeys"
+    },
+    "awayKeys.set": {
+      "params": "AwayKeySetParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "AwayKeys"
+    },
+    "awayKeys.delete": {
+      "params": "AwayKeyDeleteParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "AwayKeys"
+    },
+    "awayKeys.lend": {
+      "params": "AwayKeyLendParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "sessionCopies.get": {
+      "params": "SessionCopiesGetParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "SessionCopy"
+    },
+    "sessionCopies.add": {
+      "params": "SessionCopiesAddParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "sessionCopies.open": {
+      "params": "SessionCopiesOpenParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "sessionCopies.close": {
+      "params": "SessionCopiesCloseParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "sessionCopies.pack": {
+      "params": "SessionCopiesPackParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "SessionCopiesPackResult"
+    },
+    "sessionCopies.delete": {
+      "params": "SessionCopiesDeleteParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "folderCalls.take": {
+      "params": "FolderCallsTakeParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "FolderCallsTakeResult"
+    },
+    "folderCalls.answer": {
+      "params": "FolderCallsAnswerParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "sessionPlaces.list": {
+      "params": null,
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "SessionPlaceList"
+    },
+    "sessionPlaces.move": {
+      "params": "SessionPlacesMoveParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "SessionPlacesMoveResult"
+    },
+    "handovers.list": {
+      "params": null,
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "HandoverList"
+    },
+    "handovers.listAsks": {
+      "params": null,
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "HandoverAskList"
+    },
+    "handovers.start": {
+      "params": "HandoversStartParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "HandoverResult"
+    },
+    "handovers.accept": {
+      "params": "HandoversAcceptParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "HandoverResult"
+    },
+    "handovers.decline": {
+      "params": "HandoversDeclineParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "HandoverResult"
+    },
+    "handovers.end": {
+      "params": "HandoversEndParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "HandoverResult"
+    },
+    "agents.list": {
+      "params": null,
+      "grant": "agents.read",
+      "right": "agents.read",
+      "lane": "requests",
+      "result": "AgentsListResult"
+    },
+    "agents.listDetails": {
+      "params": null,
+      "grant": "agents.read",
+      "right": "agents.read",
+      "lane": "requests",
+      "result": "AgentsListDetailsResult"
+    },
+    "agents.applyLaunchSources": {
+      "params": "AgentsApplyLaunchSourcesParams",
+      "grant": "agents.manage",
+      "right": "agents.change.everywhere",
+      "lane": "requests",
+      "result": "AgentsApplyLaunchSourcesResult"
+    },
+    "agents.setLaunchSource": {
+      "params": "AgentsSetLaunchSourceParams",
+      "grant": "agents.manage",
+      "right": "agents.change.everywhere",
+      "lane": "requests",
+      "result": "AgentsSetLaunchSourceResult"
+    },
+    "agents.setNativeHooks": {
+      "params": "AgentsSetNativeHooksParams",
+      "grant": "agents.manage",
+      "right": "agents.change.everywhere",
+      "lane": "requests",
+      "result": "AgentsSetNativeHooksResult"
+    },
+    "agents.follow": {
+      "params": "AgentsFollowParams",
+      "grant": "agents.read",
+      "right": "agents.read",
+      "lane": "requests",
+      "result": "EmptyResult",
+      "change": "AgentsListResult"
+    },
+    "agents.listRuntimes": {
+      "params": null,
+      "grant": "agents.read",
+      "right": "agents.read",
+      "lane": "requests",
+      "result": "AgentsListRuntimesResult"
+    },
+    "agents.checkRuntimes": {
+      "params": "AgentsCheckRuntimesParams",
+      "grant": "agents.manage",
+      "right": "agents.change.everywhere",
+      "lane": "requests",
+      "result": "AgentsCheckRuntimesResult"
+    },
+    "agents.setExecutablePath": {
+      "params": "AgentsSetExecutablePathParams",
+      "grant": "agents.manage",
+      "right": "agents.change.everywhere",
+      "lane": "requests",
+      "result": "AgentsSetExecutablePathResult"
+    },
+    "agents.setEnabled": {
+      "params": "AgentsSetEnabledParams",
+      "grant": "agents.manage",
+      "right": "agents.change.everywhere",
+      "lane": "requests",
+      "result": "AgentsSetEnabledResult"
+    },
+    "phones.getEndpoint": {
+      "params": "PhonesGetEndpointParams",
+      "grant": "machines.read",
+      "lane": "requests",
+      "result": "PhoneDiscovery"
+    },
+    "phones.authorize": {
+      "params": "PhonesAuthorizeParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "PhoneAuthorizationStatus"
+    },
+    "phones.getAuthorization": {
+      "params": "PhonesGetAuthorizationParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "PhoneAuthorizationStatus"
+    },
+    "pairings.create": {
+      "params": "PairingsCreateParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "PairingsCreateResult"
+    },
+    "pairings.list": {
+      "params": null,
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "PairingsListResult"
+    },
+    "pairings.get": {
+      "params": "PairingInvitationParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "PairingOwnerStatus"
+    },
+    "pairings.approve": {
+      "params": "PairingsApproveParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "PairingsApproveResult"
+    },
+    "pairings.deny": {
+      "params": "PairingInvitationParams",
+      "grant": "machines.manage",
+      "lane": "controls",
+      "result": "PairingOwnerStatus"
+    },
+    "pairings.cancel": {
+      "params": "PairingInvitationParams",
+      "grant": "machines.manage",
+      "lane": "controls",
+      "result": "PairingOwnerStatus"
+    },
+    "pairings.setLinking": {
+      "params": "PairingsSetLinkingParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "PairingsSetLinkingResult"
+    },
+    "pairings.setTunnel": {
+      "params": "PairingsSetTunnelParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "PairingsSetTunnelResult"
+    },
+    "pairings.getTunnel": {
+      "params": null,
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "PairingsGetTunnelResult"
+    },
+    "machines.getOverview": {
+      "params": null,
+      "grant": "machines.read",
+      "right": "machines.read.everywhere",
+      "lane": "requests",
+      "result": "MachinesGetOverviewResult"
+    },
+    "peerGateways.add": {
+      "params": "PeerGatewaysAddParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "PeerGateway"
+    },
+    "peerGateways.list": {
+      "params": null,
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "PeerGatewaysListResult"
+    },
+    "peerGateways.remove": {
+      "params": "PeerGatewaysRemoveParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "PeerGateway"
+    },
+    "peerGateways.setRelay": {
+      "params": "PeerGatewaysSetRelayParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "PeerGateway"
+    },
+    "peerGateways.setCopied": {
+      "params": "PeerGatewaysSetCopiedParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "PeerGatewaysSetCopiedResult"
+    },
+    "remoteGateways.list": {
+      "params": null,
+      "grant": "machines.read",
+      "right": "machines.read.everywhere",
+      "lane": "requests",
+      "result": "RemoteGatewaysListResult"
+    },
+    "remoteGateways.add": {
+      "params": "RemoteGatewaysAddParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "RemoteGateway"
+    },
+    "remoteGateways.remove": {
+      "params": "RemoteIdParams",
+      "grant": "machines.manage",
+      "right": "machines.change.everywhere",
+      "lane": "requests",
+      "result": "RemoteGateway"
+    },
+    "remoteGateways.getCredential": {
+      "params": "RemoteIdParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "RemoteGatewaysGetCredentialResult"
+    },
+    "secrets.list": {
+      "params": null,
+      "grant": "account.manage",
+      "lane": "requests",
+      "result": "Secrets"
+    },
+    "secrets.set": {
+      "params": "SecretSetParams",
+      "grant": "account.manage",
+      "lane": "requests",
+      "result": "Secrets"
+    },
+    "secrets.lend": {
+      "params": "SecretLendParams",
+      "grant": "account.manage",
+      "lane": "requests",
+      "result": "Secrets"
+    },
+    "secrets.delete": {
+      "params": "SecretDeleteParams",
+      "grant": "account.manage",
+      "lane": "requests",
+      "result": "Secrets"
+    },
+    "vault.getStatus": {
+      "params": null,
+      "grant": "account.manage",
+      "lane": "requests",
+      "result": "VaultStatus"
+    },
+    "vault.create": {
+      "params": "VaultPassphraseParams",
+      "grant": "account.manage",
+      "lane": "requests",
+      "result": "VaultStatus"
+    },
+    "vault.unlock": {
+      "params": "VaultPassphraseParams",
+      "grant": "account.manage",
+      "lane": "requests",
+      "result": "VaultStatus"
+    },
+    "vault.setPassphrase": {
+      "params": "VaultPassphraseParams",
+      "grant": "account.manage",
+      "lane": "requests",
+      "result": "VaultPassphraseChangeStatus"
+    },
+    "vault.createRecoveryCode": {
+      "params": null,
+      "grant": "account.manage",
+      "lane": "requests",
+      "result": "VaultRecoveryCode"
+    },
+    "vault.confirmRecoveryCode": {
+      "params": "VaultRecoveryCodeParams",
+      "grant": "account.manage",
+      "lane": "requests",
+      "result": "VaultStatus"
+    },
+    "vault.unlockWithRecoveryCode": {
+      "params": "VaultRecoveryCodeParams",
+      "grant": "account.manage",
+      "lane": "requests",
+      "result": "VaultStatus"
+    },
+    "vault.lock": {
+      "params": null,
+      "grant": "account.manage",
+      "lane": "requests",
+      "result": "VaultStatus"
+    },
+    "boat.getStatus": {
+      "params": null,
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "BoatStatus"
+    },
+    "boat.connect": {
+      "params": "BoatConnectParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "BoatStatus"
+    },
+    "boat.signIn": {
+      "params": null,
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "BoatStatus"
+    },
+    "boat.cancelSignIn": {
+      "params": null,
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "BoatStatus"
+    },
+    "boat.disconnect": {
+      "params": null,
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "BoatStatus"
+    },
+    "agent37.getStatus": {
+      "params": null,
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "Agent37Status"
+    },
+    "agent37.connect": {
+      "params": "Agent37ConnectParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "Agent37Status"
+    },
+    "agent37.disconnect": {
+      "params": null,
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "Agent37Status"
+    },
+    "boxes.getProvider": {
+      "params": null,
+      "grant": "machines.manage",
+      "right": "machines.read.everywhere",
+      "lane": "requests",
+      "result": "CloudChoice"
+    },
+    "boxes.setProvider": {
+      "params": "BoxesSetProviderParams",
+      "grant": "machines.manage",
+      "right": "machines.change.everywhere",
+      "lane": "requests",
+      "result": "CloudChoice"
+    },
+    "machineFolders.listPlaces": {
+      "params": null,
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "MachineFoldersListPlacesResult"
+    },
+    "machineFolders.list": {
+      "params": "MachineFoldersListParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "MachineFoldersListResult"
+    },
+    "machineFolders.search": {
+      "params": "MachineFoldersSearchParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "MachineFoldersSearchResult"
+    },
+    "machineFolders.create": {
+      "params": "MachineFoldersCreateParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "MachineEntry"
+    },
+    "awsSetup.listProfiles": {
+      "params": null,
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "AwsSetupListProfilesResult"
+    },
+    "awsSetup.begin": {
+      "params": "AwsSetupBeginParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "AwsSetupResult"
+    },
+    "awsSetup.get": {
+      "params": null,
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "AwsSetupGetResult"
+    },
+    "awsSetup.plan": {
+      "params": "AwsSetupPlanParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "AwsSetupResult"
+    },
+    "awsSetup.goBack": {
+      "params": "AwsSetupPressParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "AwsSetupResult"
+    },
+    "awsSetup.approve": {
+      "params": "AwsSetupPressParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "AwsSetupResult"
+    },
+    "awsSetup.delete": {
+      "params": "AwsSetupPressParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "AwsSetupResult"
+    },
+    "awsSetup.retry": {
+      "params": "AwsSetupPressParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "AwsSetupResult"
+    },
+    "awsSetup.close": {
+      "params": "AwsSetupCloseParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "awsSetup.getGateway": {
+      "params": "AwsSetupGetGatewayParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "AwsSetupGetGatewayResult"
+    },
+    "awsSetup.getTemplate": {
+      "params": "AwsSetupGetTemplateParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "AwsSetupGetTemplateResult"
+    },
+    "awsSignIn.begin": {
+      "params": "AwsSignInBeginParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "AwsSignInResult"
+    },
+    "awsSignIn.renew": {
+      "params": "AwsSignInRenewParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "AwsSignInResult"
+    },
+    "awsSignIn.get": {
+      "params": null,
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "AwsSignInGetResult"
+    },
+    "awsSignIn.answer": {
+      "params": "AwsSignInAnswerParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "AwsSignInResult"
+    },
+    "awsSignIn.cancel": {
+      "params": "AwsSignInCancelParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "AwsSignInResult"
+    },
+    "boxes.list": {
+      "params": null,
+      "grant": "machines.manage",
+      "right": "machines.read.everywhere",
+      "lane": "requests",
+      "result": "BoxesListResult"
+    },
+    "boxes.create": {
+      "params": "BoxesCreateParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "CloudBoxCreateResult"
+    },
+    "boxes.ensure": {
+      "params": "BoxesEnsureParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "CloudBoxCreateResult"
+    },
+    "boxes.wake": {
+      "params": "CloudBoxIdParams",
+      "grant": "machines.manage",
+      "right": "machines.change.everywhere",
+      "lane": "requests",
+      "result": "BoxesWakeResult"
+    },
+    "boxes.sleep": {
+      "params": "CloudBoxIdParams",
+      "grant": "machines.manage",
+      "right": "machines.change.everywhere",
+      "lane": "requests",
+      "result": "CloudBoxResult"
+    },
+    "boxes.rename": {
+      "params": "BoxesRenameParams",
+      "grant": "machines.manage",
+      "right": "machines.change.everywhere",
+      "lane": "requests",
+      "result": "CloudBoxResult"
+    },
+    "boxes.delete": {
+      "params": "CloudBoxIdParams",
+      "grant": "machines.manage",
+      "right": "machines.change.everywhere",
+      "lane": "requests",
+      "result": "BoxesDeleteResult"
+    },
+    "boxes.remove": {
+      "params": "BoxesRemoveParams",
+      "grant": "machines.manage",
+      "right": "machines.change.everywhere",
+      "lane": "requests",
+      "result": "BoxesRemoveResult"
+    },
+    "budgets.list": {
+      "params": "BudgetsListParams",
+      "grant": "usage.manage",
+      "right": "usage.read.everywhere",
+      "lane": "requests",
+      "result": "BudgetsListResult"
+    },
+    "budgets.set": {
+      "params": "BudgetsSetParams",
+      "grant": "usage.manage",
+      "right": "usage.change.everywhere",
+      "lane": "requests",
+      "result": "BudgetChangeResult"
+    },
+    "budgets.delete": {
+      "params": "BudgetsDeleteParams",
+      "grant": "usage.manage",
+      "right": "usage.change.everywhere",
+      "lane": "requests",
+      "result": "BudgetChangeResult"
+    },
+    "usage.listModelRequests": {
+      "params": "UsageListModelRequestsParams",
+      "grant": "usage.manage",
+      "right": "usage.read.everywhere",
+      "lane": "requests",
+      "result": "UsageListModelRequestsResult"
+    },
+    "usage.getSummary": {
+      "params": "UsageGetSummaryParams",
+      "grant": "usage.manage",
+      "right": "usage.read.everywhere",
+      "lane": "requests",
+      "result": "UsageGetSummaryResult"
+    },
+    "modelKeys.list": {
+      "params": "ModelKeysListParams",
+      "grant": "account.manage",
+      "lane": "requests",
+      "result": "ModelAccountView"
+    },
+    "modelKeys.set": {
+      "params": "ModelKeysSetParams",
+      "grant": "account.manage",
+      "lane": "requests",
+      "result": "ModelAccountChangeResult"
+    },
+    "modelKeys.delete": {
+      "params": "ModelKeysDeleteParams",
+      "grant": "account.manage",
+      "lane": "requests",
+      "result": "ModelAccountChangeResult"
+    },
+    "computeAccounts.list": {
+      "params": null,
+      "grant": "compute.manage",
+      "right": "compute.read.everywhere",
+      "lane": "requests",
+      "result": "ComputeAccounts"
+    },
+    "computeAccounts.connect": {
+      "params": "ComputeConnectParams",
+      "grant": "compute.manage",
+      "lane": "requests",
+      "result": "ComputeAccounts"
+    },
+    "computeAccounts.disconnect": {
+      "params": "ComputeDisconnectParams",
+      "grant": "compute.manage",
+      "lane": "requests",
+      "result": "ComputeAccounts"
+    },
+    "computePrices.list": {
+      "params": null,
+      "grant": "compute.manage",
+      "right": "compute.read.everywhere",
+      "lane": "requests",
+      "result": "ComputePrices"
+    },
+    "computeOffers.list": {
+      "params": "ComputeCloudParams",
+      "grant": "compute.manage",
+      "right": "compute.read.everywhere",
+      "lane": "requests",
+      "result": "ComputeOffers"
+    },
+    "computeGroups.list": {
+      "params": "ComputeCloudParams",
+      "grant": "compute.manage",
+      "right": "compute.read.everywhere",
+      "lane": "requests",
+      "result": "ComputeGroups"
+    },
+    "computeGroups.get": {
+      "params": "ComputeGroupParams",
+      "grant": "compute.manage",
+      "right": "compute.read.everywhere",
+      "lane": "requests",
+      "result": "ComputeGroup"
+    },
+    "computeGroups.start": {
+      "params": "ComputeStartParams",
+      "grant": "compute.manage",
+      "right": "compute.change.everywhere",
+      "lane": "requests",
+      "result": "ComputeGroup"
+    },
+    "computeGroups.stop": {
+      "params": "ComputeGroupParams",
+      "grant": "compute.manage",
+      "right": "compute.change.everywhere",
+      "lane": "controls",
+      "result": "ComputeStopResult"
+    },
+    "computeGroups.listAddresses": {
+      "params": "ComputeGroupParams",
+      "grant": "compute.manage",
+      "right": "compute.read.everywhere",
+      "lane": "requests",
+      "result": "ComputeAddresses"
+    },
+    "computeGroups.runScript": {
+      "params": "ComputeRunParams",
+      "grant": "compute.manage",
+      "right": "compute.change.everywhere",
+      "lane": "requests",
+      "result": "ComputeRunResult"
+    },
+    "computeJobs.start": {
+      "params": "ComputeStartJobParams",
+      "grant": "compute.manage",
+      "right": "compute.change.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "computeJobs.get": {
+      "params": "ComputeReadJobParams",
+      "grant": "compute.manage",
+      "right": "compute.read.everywhere",
+      "lane": "requests",
+      "result": "ComputeJobRead"
+    },
+    "computeJobs.stop": {
+      "params": "ComputeJobParams",
+      "grant": "compute.manage",
+      "right": "compute.change.everywhere",
+      "lane": "controls",
+      "result": "EmptyResult"
+    },
+    "simulators.list": {
+      "params": null,
+      "grant": "simulators.manage",
+      "right": "simulators.read.everywhere",
+      "lane": "requests",
+      "result": "Simulators"
+    },
+    "simulators.getScreen": {
+      "params": "SimulatorParams",
+      "grant": "simulators.manage",
+      "right": "simulators.read.everywhere",
+      "lane": "requests",
+      "result": "SimulatorScreen"
+    },
+    "simulators.getPicture": {
+      "params": "SimulatorParams",
+      "grant": "simulators.manage",
+      "right": "simulators.read.everywhere",
+      "lane": "requests",
+      "result": "SimulatorPicture"
+    },
+    "simulators.watch": {
+      "params": "SimulatorParams",
+      "grant": "simulators.manage",
+      "right": "simulators.read.everywhere",
+      "lane": "requests",
+      "result": "LiveFeed"
+    },
+    "simulators.start": {
+      "params": "SimulatorPowerParams",
+      "grant": "simulators.manage",
+      "right": "simulators.change.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "simulators.stop": {
+      "params": "SimulatorPowerParams",
+      "grant": "simulators.manage",
+      "right": "simulators.change.everywhere",
+      "lane": "controls",
+      "result": "EmptyResult"
+    },
+    "simulators.tap": {
+      "params": "SimulatorTapParams",
+      "grant": "simulators.manage",
+      "right": "simulators.change.everywhere",
+      "lane": "requests",
+      "result": "SimulatorSpot"
+    },
+    "simulators.drag": {
+      "params": "SimulatorDragParams",
+      "grant": "simulators.manage",
+      "right": "simulators.change.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "simulators.type": {
+      "params": "SimulatorTypeParams",
+      "grant": "simulators.manage",
+      "right": "simulators.change.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "simulators.press": {
+      "params": "SimulatorPressParams",
+      "grant": "simulators.manage",
+      "right": "simulators.change.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "simulators.install": {
+      "params": "SimulatorsInstallParams",
+      "grant": "simulators.manage",
+      "right": "simulators.change.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "simulators.cancelInstall": {
+      "params": "SimulatorsCancelInstallParams",
+      "grant": "simulators.manage",
+      "right": "simulators.change.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult"
+    }
+  },
+  "events": {
+    "pairings.waitingChanged": "PairingWaiting",
+    "remoteGateways.listChanged": "RemoteGatewaysChanged",
+    "handovers.listChanged": "HandoversChanged"
+  }
+}

@@ -9,14 +9,17 @@ use cedar_policy::{
     PolicySet, Request, RestrictedExpression, Schema, ValidationMode, Validator,
 };
 use nessa_agent_domain::agent_execution::executions::Initiator;
-use nessa_auth::application::{
-    app_credential::{is_app_principal, AppReach, AppReaches},
-    group_admin::GroupClosureReader,
-    ports::AccessError,
-    resource_shares::{ShareRow, ShareRows, SharedKind, SharedResource},
-};
-use nessa_auth::domain::{
-    org_statement::is_org_qualified, MembershipRole, OrganizationId, Owner, OwnerRef, PrincipalId,
+use nessa_auth_ports::{
+    application::{
+        app_credential::{is_app_principal, AppReach, AppReaches},
+        group_admin::GroupClosureReader,
+        ports::AccessError,
+        resource_shares::{ShareRow, ShareRows, SharedKind, SharedResource},
+    },
+    domain::{
+        org_statement::is_org_qualified, MembershipRole, OrganizationId, Owner, OwnerRef,
+        PrincipalId,
+    },
 };
 use nessa_types::app_rights::PluginRight;
 use sha2::{Digest, Sha256};

@@ -1,8 +1,11 @@
 use super::leader::{Leader, ENTERPRISE_LINK, ENTERPRISE_OF_ONE, SECRETS};
 use super::stores::secrets::key_wraps;
 use crate::core::RunError;
-use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::{pairing::DeviceKey, OrganizationId, PersonName, PrincipalId};
+use nessa_auth::{
+    application::ports::Clock,
+    domain::{OrganizationId, PersonName, PrincipalId},
+};
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_enterprise::application::{
     Authority, AuthorityCalls, AuthorityDirectorySync, EnterpriseDirectorySync, EnterpriseFeed,
     EnterpriseStore, SignedViewCheck, StoreAnswer,
@@ -368,7 +371,7 @@ pub(super) async fn of_one(
     start: OfOne<'_>,
     leader: &Leader,
     config: &Environment,
-    statement_signer: Arc<dyn nessa_auth::adapters::org_statement::StatementSigner>,
+    statement_signer: Arc<dyn nessa_auth_pairing::adapters::org_statement::StatementSigner>,
 ) -> Result<OfOneLink, RunError> {
     let opened_link = leader
         .sql(&ENTERPRISE_LINK)
@@ -638,7 +641,7 @@ pub(super) struct Served<'a> {
     pub organization: OrganizationId,
     pub token: nessa_enterprise::domain::InviteToken,
     pub hosted: Option<&'a HostedIdentity>,
-    pub signer: Arc<dyn nessa_auth::adapters::org_statement::StatementSigner>,
+    pub signer: Arc<dyn nessa_auth_pairing::adapters::org_statement::StatementSigner>,
     pub clock: Arc<dyn Clock>,
     pub own: OwnFacts,
 }
@@ -686,13 +689,13 @@ pub(super) async fn served(start: Served<'_>) -> Result<ServedLink, ServedStartE
 
 pub(super) struct ServedAuthorityConnector {
     organization: OrganizationId,
-    signer: Arc<dyn nessa_auth::adapters::org_statement::StatementSigner>,
+    signer: Arc<dyn nessa_auth_pairing::adapters::org_statement::StatementSigner>,
     clock: Arc<dyn Clock>,
 }
 
 pub(super) fn served_connector(
     organization: OrganizationId,
-    signer: Arc<dyn nessa_auth::adapters::org_statement::StatementSigner>,
+    signer: Arc<dyn nessa_auth_pairing::adapters::org_statement::StatementSigner>,
     clock: Arc<dyn Clock>,
 ) -> Arc<dyn nessa_enterprise::link::application::AuthorityConnector> {
     Arc::new(ServedAuthorityConnector {
@@ -734,9 +737,11 @@ impl nessa_enterprise::link::application::AuthorityConnector for ServedAuthority
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nessa_auth::adapters::org_statement::{SignerError, StatementSigner};
     use nessa_auth::domain::org_statement::StatementKind;
-    use nessa_auth::domain::pairing::DeviceKey;
+    use nessa_auth_pairing::{
+        adapters::org_statement::{SignerError, StatementSigner},
+        domain::pairing::DeviceKey,
+    };
     use nessa_enterprise::domain::{
         AuthorityAddress, EnterpriseId, EnterpriseName, InviteId, InviteToken, Milliseconds,
         OrgKeys, OrgName,

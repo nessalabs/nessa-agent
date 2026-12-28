@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 import { testCodeFiles, withoutTestItems } from "./policy-engine.mjs"
 import { crateSizes, rebuildCosts } from "./rebuild-cost.mjs"
 import { maskRustNonCode } from "./rust-boundaries.mjs"
+import { RAW_TAURI_INVOKE_PATTERN } from "./tauri-ipc.mjs"
 import { WINDOW_CUSTOM_EVENT_ALLOWLIST } from "./window-custom-events.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
@@ -164,7 +165,9 @@ export function scanImplicitState(repoRoot) {
   const windowHostPath = join(repoRoot, "src/host/window.ts")
   if (existsSync(windowHostPath)) {
     const text = readFileSync(windowHostPath, "utf8")
-    tauriInvokeCount = (text.match(/\binvoke(?:<[^>]+>)?\(/g) ?? []).length
+    tauriInvokeCount = (
+      text.match(new RegExp(RAW_TAURI_INVOKE_PATTERN.source, "g")) ?? []
+    ).length
   }
 
   let windowCustomEventCount = 0

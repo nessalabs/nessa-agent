@@ -7,9 +7,11 @@ use nessa_artifacts::application::ArtifactStore;
 use nessa_artifacts::application::Written;
 use nessa_artifacts::domain::{CommentId, Place};
 use nessa_artifacts::infrastructure::{MemoryBytes, MemoryRecords};
-use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError, PersonRenameRequest};
-use nessa_auth::application::ports::PortFuture;
-use nessa_auth::domain::{OrganizationId, PersonName, PrincipalId};
+use nessa_auth_ports::application::people_admin::{
+    PersonAdmin, PersonAdminError, PersonRenameRequest,
+};
+use nessa_auth_ports::application::ports::PortFuture;
+use nessa_auth_ports::domain::{OrganizationId, PersonName, PrincipalId};
 use nessa_chat_artifacts::{
     ArtifactCommentsView, ArtifactListing, ArtifactReach, ArtifactRepliesView, CommentAnswer,
     CommentAsk, CommentReader,

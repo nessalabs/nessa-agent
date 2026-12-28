@@ -3,7 +3,7 @@
 
 use nessa_agent_ports::agent_execution::providers::ApprovalMode;
 use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation::application::{
     AgentBrief, AgentPlace, ChannelFolders, ChannelStore, ChannelsWiring,
     ConversationAccessPolicyEvaluator, ConversationAgent, ConversationAgentFuture,

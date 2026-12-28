@@ -5,7 +5,7 @@ use nessa_agent_ports::agent_execution::{
     commands::{CreationStorageError, MutationFailure},
     sessions::StorageError,
 };
-use nessa_auth::{
+use nessa_auth_ports::{
     application::{
         ports::{AccessError, AccessReader, Clock, PolicyEvaluator, SessionEvidence},
         session::{AuthenticatedSession, ResumeSession},

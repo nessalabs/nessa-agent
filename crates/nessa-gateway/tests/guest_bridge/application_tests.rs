@@ -1,11 +1,21 @@
 use super::*;
-use nessa_auth::adapters::org_statement::{open, seal};
-use nessa_auth::adapters::pairing::NativeIdentity;
-use nessa_auth::application::org_link::OrgLinkParts;
-use nessa_auth::application::pairing::PrivateKeyMaterial;
-use nessa_auth::application::ports::{AccessError, PortFuture};
-use nessa_auth::domain::org_statement::{OrgStatement, StatementBody};
-use nessa_auth::domain::{GroupId, OrganizationId};
+use nessa_auth::{
+    application::{
+        org_link::OrgLinkParts,
+        ports::{AccessError, PortFuture},
+    },
+    domain::{
+        org_statement::{OrgStatement, StatementBody},
+        GroupId, OrganizationId,
+    },
+};
+use nessa_auth_pairing::{
+    adapters::{
+        org_statement::{open, seal},
+        pairing::NativeIdentity,
+    },
+    application::pairing::PrivateKeyMaterial,
+};
 use std::sync::atomic::{AtomicU64, Ordering};
 use zeroize::Zeroizing;
 

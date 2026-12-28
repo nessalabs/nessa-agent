@@ -1,5 +1,5 @@
 use super::{Profile, ProfileError, MAX_PROFILE_BYTES};
-use nessa_auth::application::pairing::ClientPendingStore;
+use nessa_auth_pairing::application::pairing::ClientPendingStore;
 use nessa_local_storage::OpenMode;
 use serde_json::json;
 #[cfg(unix)]

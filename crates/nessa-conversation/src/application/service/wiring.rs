@@ -28,12 +28,11 @@ use crate::application::{
 };
 use nessa_agent_ports::agent_execution::commands::CreationStorage;
 use nessa_agent_ports::agent_execution::permissions::PermissionRules;
-use nessa_auth::application::app_credential::AppReaches;
-use nessa_auth::application::credential_admin::AuthRevisionSource;
-use nessa_auth::application::group_admin::GroupClosureReader;
-use nessa_auth::application::pairing::CredentialDeviceSource;
-use nessa_auth::application::ports::RegistryFence;
-use nessa_auth::application::resource_shares::ShareRows;
+use nessa_auth_pairing::application::pairing::CredentialDeviceSource;
+use nessa_auth_ports::application::{
+    app_credential::AppReaches, credential_admin::AuthRevisionSource,
+    group_admin::GroupClosureReader, ports::RegistryFence, resource_shares::ShareRows,
+};
 use nessa_changes::application::ChangesService;
 use nessa_projection::McpToolUis;
 use nessa_session_view::fence_capture::FenceCapture;

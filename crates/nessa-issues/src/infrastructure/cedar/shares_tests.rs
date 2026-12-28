@@ -1,8 +1,8 @@
 use super::*;
 use crate::domain::{IssueId, ProjectId};
-use nessa_auth::application::group_admin::GroupClosure;
-use nessa_auth::application::resource_shares::ShareRole;
-use nessa_auth::domain::GroupId;
+use nessa_auth_ports::application::group_admin::GroupClosure;
+use nessa_auth_ports::application::resource_shares::ShareRole;
+use nessa_auth_ports::domain::GroupId;
 use nessa_policy_table::Change;
 
 const NOW: i64 = 1_000;

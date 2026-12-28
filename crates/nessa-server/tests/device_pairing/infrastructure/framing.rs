@@ -1,5 +1,5 @@
 use super::support::{sockets, WAIT};
-use nessa_auth::{
+use nessa_auth_pairing::{
     adapters::pairing::{GatewayTrust, NativeIdentity, NativeTransport, OsEntropy},
     domain::pairing::AttemptId,
 };

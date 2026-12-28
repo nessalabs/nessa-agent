@@ -1,6 +1,6 @@
 use super::*;
 use futures_util::{SinkExt, StreamExt};
-use nessa_auth::adapters::pairing::{GatewayTrust, NativeIdentity, OsEntropy};
+use nessa_auth_pairing::adapters::pairing::{GatewayTrust, NativeIdentity, OsEntropy};
 use nessa_protocol::pairing::socket::{DeadlineStream, WakeEndpoint};
 use nessa_protocol::pairing::{encode_frame, FrameReader};
 use std::sync::Arc;

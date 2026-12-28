@@ -11,7 +11,7 @@ use crate::conversation_test_support::{
     TestClock, Unlisted, DELETION_BUDGETS,
 };
 use crate::infrastructure::ObservedExecutionAudit;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_session_store::InMemoryStorage;
 use nessa_session_view::view::AUTO_PICK_SURFACE;
@@ -391,7 +391,7 @@ fn refused_ends(offers: &[Offer]) -> usize {
     use super::service::{SpanHandOff, Unadmitted};
     let told = Recording::default();
     let telemetry = Telemetry::new(vec![Box::new(told.clone())], 64).unwrap();
-    let clock: Arc<dyn nessa_auth::application::ports::Clock> = Arc::new(TestClock);
+    let clock: Arc<dyn nessa_auth_ports::application::ports::Clock> = Arc::new(TestClock);
     let hand_off = SpanHandOff::default();
     for offer in offers {
         match *offer {

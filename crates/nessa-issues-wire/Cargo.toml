@@ -14,7 +14,7 @@ serde = "1"
 serde_json = "1"
 
 [dev-dependencies]
-nessa-auth = { path = "../nessa-auth" }
+nessa-auth-core = { path = "../nessa-auth-core" }
 nessa-types = { path = "../nessa-types" }
 
 [lints]

@@ -1,10 +1,10 @@
 use super::*;
-use nessa_auth::application::{
+use nessa_auth_ports::application::{
     credential_admin::{CredentialAdmin, CredentialListing, RevokeCredentialOutcome},
     dto::{CredentialMetadataDto, CredentialTransitionDto, IssuanceCauseDto, TransitionCauseDto},
     ports::{AccessAdmission, AccessError, AccessHold, PortFuture},
 };
-use nessa_auth::domain::{Membership, MembershipId, MembershipStatus};
+use nessa_auth_ports::domain::{Membership, MembershipId, MembershipStatus};
 
 type Alter = fn(&mut CredentialMetadataDto, &mut Vec<CredentialTransitionDto>);
 struct ChangedIssue<'a> {
@@ -517,7 +517,7 @@ async fn actual_original_command_cannot_be_replaced_by_an_honest_looking_reply()
     let records = f
         .auth
         .list_transitions_sync(
-            &nessa_auth::application::credential_admin::ListTransitionsRequest {
+            &nessa_auth_ports::application::credential_admin::ListTransitionsRequest {
                 organization_id: "org".into(),
             },
         )
@@ -589,10 +589,11 @@ impl AccessAdmission for FutureOrigin<'_> {
                 original.revision() + 10,
                 original.correlation().map(str::to_owned),
             );
-            hold.snapshot.origin = nessa_auth::application::origin::CredentialOrigin::restore(
-                record,
-                &hold.snapshot.credential,
-            )?;
+            hold.snapshot.origin =
+                nessa_auth_ports::application::origin::CredentialOrigin::restore(
+                    record,
+                    &hold.snapshot.credential,
+                )?;
             Ok(hold)
         })
     }

@@ -3,7 +3,7 @@ use std::future::pending;
 use async_trait::async_trait;
 use tokio::sync::watch;
 
-use crate::domain::{Ask, Element, Mac, Missing, Part, Power, SimulatorId};
+use crate::domain::{Ask, Mac, Missing, Part, Power, SimulatorId, Told};
 
 use super::requests::Request;
 
@@ -67,7 +67,7 @@ pub trait Helpers: Send + Sync + 'static {
 
 #[async_trait]
 pub trait Helper: Send {
-    async fn ask(&mut self, ask: &Ask) -> Result<Vec<Element>, HelperFailure>;
+    async fn ask(&mut self, ask: &Ask) -> Result<Told, HelperFailure>;
     async fn picture(&mut self) -> Result<Box<dyn Picture>, HelperFailure>;
 }
 

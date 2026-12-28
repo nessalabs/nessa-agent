@@ -6,7 +6,7 @@ use crate::application::access_policy::{
 use crate::application::AskedOf;
 use crate::domain::Conversation;
 use nessa_agent_domain::agent_execution::executions::Initiator;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::view::{DecisionActor, DecisionSettings, OwnerAsk, SettleKind, Settlement};
 use tokio::sync::OwnedMutexGuard;

@@ -4,7 +4,13 @@ import { whole } from "./touch"
 export interface AgentUse {
   readonly number: number
   readonly tool: string
-  readonly sent: readonly { readonly name: string; readonly value: number }[]
+  readonly sent: readonly UseNumber[]
+  readonly answered?: readonly UseNumber[]
+}
+
+interface UseNumber {
+  readonly name: string
+  readonly value: number
 }
 
 export interface AgentTouch {
@@ -18,17 +24,19 @@ const usualDragMs = 300
 export const arrowMs = { comes: 160, goes: 420, rests: 6_000, leaves: 160 } as const
 
 export function touchOf(
-  { tool, sent }: AgentUse,
+  { tool, sent, answered = [] }: AgentUse,
   { dragMs }: Pick<InputLimits, "dragMs">,
 ): AgentTouch | undefined {
-  const numbers = new Map(sent.map(({ name, value }) => [name, value]))
+  const numbers = new Map(
+    (tool === "tap-item" ? answered : sent).map(({ name, value }) => [name, value]),
+  )
   const spot = (x: string, y: string): Spot | undefined => {
     const at = { x: numbers.get(x), y: numbers.get(y) }
     return at.x === undefined || at.y === undefined ? undefined : { x: at.x, y: at.y }
   }
   const isOnPhone = (at: Spot | undefined): at is Spot =>
     at !== undefined && [at.x, at.y].every((part) => part >= 0 && part <= whole)
-  if (tool === "tap") {
+  if (tool === "tap" || tool === "tap-item") {
     const from = spot("x", "y")
     return isOnPhone(from) ? { from, milliseconds: 0 } : undefined
   }
@@ -46,7 +54,6 @@ export type Arrow =
   | {
       readonly is: "going" | "dragging" | "resting" | "leaving"
       readonly seen: number
-      readonly touched: number
       readonly at: Spot
       readonly touch: AgentTouch
       readonly takesMs: number
@@ -70,13 +77,13 @@ export function arrowAfter(arrow: Arrow, step: ArrowStep): Arrow {
     const { use } = step
     if (use === undefined || use.number <= arrow.seen) return arrow
     const touch = touchOf(use, step.limits)
-    if (!touch) return { ...arrow, seen: use.number }
+    if (!touch) return arrow
     const takesMs = arrow.is === "away" ? arrowMs.comes : arrowMs.goes
     const { number } = use
-    return { is: "going", seen: number, touched: number, at: touch.from, touch, takesMs }
+    return { is: "going", seen: number, at: touch.from, touch, takesMs }
   }
   const isLate =
-    arrow.is === "away" || step.by.is !== arrow.is || step.by.touched !== arrow.touched
+    arrow.is === "away" || step.by.is !== arrow.is || step.by.seen !== arrow.seen
   if (isLate) return arrow
   switch (arrow.is) {
     case "going":

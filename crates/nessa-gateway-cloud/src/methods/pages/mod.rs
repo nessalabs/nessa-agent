@@ -9,7 +9,7 @@ mod shown;
 
 use std::sync::Arc;
 
-use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth_ports::application::session::AuthenticatedSession;
 use nessa_contract_cloud::shapes::{PageChangeResult, PageErrorCode, PagesSetServerUnlockParams};
 use nessa_gateway_frame::Caller;
 use nessa_publish::application::{Caller as PagesCaller, Pages};

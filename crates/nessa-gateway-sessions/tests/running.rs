@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use nessa_agent_domain::agent_execution::leases::LeaseRefusal;
 use nessa_agent_ports::agent_execution::permissions::PermissionSelectionState;
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_contract_sessions::methods::{
     SessionsClose, SessionsReorderTurns, SessionsResetSandbox, SessionsSetAgent,
     SessionsSetApprovalMode, SessionsSetModel, SessionsStartFresh, TurnsRemove,

@@ -2,7 +2,7 @@ use super::super::application::{
     any_mac, any_match, DeviceTunnelSecrets, SecretError, SecretRevocation,
 };
 use base64::Engine;
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
 use nessa_protocol::tunnel::TunnelSecret;
 use serde_json::{json, Value};
@@ -615,7 +615,7 @@ fn fingerprint(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nessa_auth::application::ports::Clock;
+    use nessa_auth_ports::application::ports::Clock;
     use std::sync::Mutex;
 
     struct Fixed;

@@ -1,5 +1,5 @@
 use nessa_auth::application::credential_registry::LocalStoreError;
-use nessa_auth::application::pairing::{PairingStoreError, PrivateStateError};
+use nessa_auth_pairing::application::pairing::{PairingStoreError, PrivateStateError};
 use nessa_device_pairing::infrastructure::{GatewayIdentityError, PairingRuntimeError};
 
 use super::{error::NativeFailure, RunError};
@@ -69,7 +69,7 @@ mod tests {
     use super::*;
     use crate::core::ServeAndShutdown;
     use crate::env::{EnvironmentError, HOST};
-    use nessa_auth::domain::pairing::PairingError;
+    use nessa_auth_pairing::domain::pairing::PairingError;
     use nessa_device_pairing::application::{CleanupError, ReceiverError};
     use std::io::{Error, ErrorKind};
 
@@ -176,7 +176,7 @@ mod tests {
 
     #[test]
     fn one_classifier_decides_retry_and_relaunch() {
-        use nessa_auth::application::pairing::PairingWorkerFault;
+        use nessa_auth_pairing::application::pairing::PairingWorkerFault;
         use nessa_device_pairing::application::ActivationError;
         let stores = [
             PairingStoreError::StageOccupied,

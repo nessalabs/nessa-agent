@@ -14,13 +14,14 @@
 //! holds. A refusal, a timeout, a closed connection or an unreadable status
 //! ends nothing and purges nothing (design rows PC2–PC5).
 use super::{CacheError, FollowRefusal, GatewayError, HeldFileRefusal};
-use nessa_auth::{
+use nessa_auth_pairing::{
     application::pairing::{
         ClientPendingStore, DeviceCredential, PendingEnrollment, PrivateKeyMaterial,
         PrivateStateError,
     },
-    domain::{pairing::PublicIntent, CredentialId, ResourceId},
+    domain::pairing::PublicIntent,
 };
+use nessa_auth_ports::domain::{CredentialId, ResourceId};
 use nessa_contract_sessions::shapes::{CatalogueReadErrorCode, RecordReadErrorCode};
 use nessa_protocol::pairing::wire::NativePairingStatus;
 use nessa_protocol::product_contract::ConnectionOutcome;

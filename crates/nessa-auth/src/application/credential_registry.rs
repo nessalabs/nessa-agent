@@ -353,3 +353,23 @@ impl From<io::Error> for LocalStoreError {
         Self::Io(value)
     }
 }
+
+impl From<LocalStoreError> for super::credential_admin::CredentialAdminError {
+    fn from(error: LocalStoreError) -> Self {
+        match error {
+            LocalStoreError::Conflict => Self::Conflict,
+            LocalStoreError::Capacity => Self::Capacity,
+            LocalStoreError::NotFound => Self::NotFound,
+            LocalStoreError::OriginRecoveryRequired => Self::OriginRecoveryRequired,
+            LocalStoreError::NameRequired => Self::NameRequired,
+            LocalStoreError::PersonLinksUnavailable
+            | LocalStoreError::Locked
+            | LocalStoreError::Deposed
+            | LocalStoreError::NotInitialized
+            | LocalStoreError::AlreadyInitialized
+            | LocalStoreError::Corrupt
+            | LocalStoreError::InvalidRegistry { .. }
+            | LocalStoreError::Io(_) => Self::Unavailable,
+        }
+    }
+}

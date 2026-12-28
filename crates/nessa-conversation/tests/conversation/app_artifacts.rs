@@ -233,9 +233,11 @@ async fn spec_appright_008_no_right_reaches_a_groups_or_the_decision_helpers_cha
     let app = caller(APP, "ask");
     let access = files.service().access();
     let organization = app.organization_id.clone();
-    let group = nessa_auth::domain::Owner::new(
+    let group = nessa_auth_ports::domain::Owner::new(
         organization,
-        nessa_auth::domain::OwnerRef::Group(nessa_auth::domain::GroupId::new("team").unwrap()),
+        nessa_auth_ports::domain::OwnerRef::Group(
+            nessa_auth_ports::domain::GroupId::new("team").unwrap(),
+        ),
     );
     for action in [
         AccessAction::ArtifactRead,

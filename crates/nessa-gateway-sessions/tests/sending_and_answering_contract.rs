@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::questions::{
     AgentQuestion, AnswerOption, AnswerShape, Question,
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation::application::{
     ConversationCaller, ConversationDependencies, ConversationLimits, ConversationService,
     ConversationWiring, RequestedConversation, SubmissionMode, SubmittedMessage,

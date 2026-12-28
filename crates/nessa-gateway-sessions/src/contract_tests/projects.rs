@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use nessa_auth::domain::{Owner, PrincipalId};
+use nessa_auth_ports::domain::{Owner, PrincipalId};
 use nessa_contract_sessions::shapes::ProjectIcon;
 use nessa_conversation::application::{
     ChannelListing, ConversationCaller, PlacedChannel, SeedChunk, SeedState,

@@ -53,7 +53,7 @@ use crate::nessa_cloud::infrastructure::{
 };
 use crate::nessa_cloud::seat::{knows_accounts, Callbacks, Named, Time, NOW_MS};
 use crate::AccountKeyParts;
-use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth_ports::application::session::AuthenticatedSession;
 use serde_json::{json, Value};
 
 const USER: &str = "maya";

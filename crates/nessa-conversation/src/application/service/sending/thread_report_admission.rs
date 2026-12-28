@@ -12,7 +12,7 @@ use nessa_agent_ports::agent_execution::{
     commands::{MutationOperation, MutationOutcome, MutationStage},
     sessions::InvocationRecord,
 };
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::PrincipalId;
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 

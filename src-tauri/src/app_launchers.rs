@@ -11,8 +11,7 @@ use std::time::{Duration, SystemTime};
 use fs2::FileExt;
 use nessa_app_package::{
     launcher_record, read_launcher_record, VerifiedPackage, APP_CREDENTIAL, DECISIONS, GRANTS,
-    LAUNCHER_RECORD, MAX_APP_CREDENTIAL_BYTES, MAX_GRANTS_BYTES, MAX_LAUNCHER_RECORD_BYTES,
-    RUNNING_LOCK, RUNNING_PID,
+    LAUNCHER_RECORD, MAX_GRANTS_BYTES, MAX_LAUNCHER_RECORD_BYTES, RUNNING_LOCK, RUNNING_PID,
 };
 use sha2::{Digest, Sha256};
 
@@ -581,17 +580,6 @@ impl Launchers for AppLaunchers {
     fn forget_aside_decisions(&self, app: &str) -> Result<(), String> {
         remove_file(&self.aside().join(format!("{app}.jsonl")))
             .map_err(|error| format!("could not drop {app}'s kept decisions: {error}"))
-    }
-
-    fn credential(&self, app: &str) -> Option<Vec<u8>> {
-        let file = File::open(self.folder(app).join(APP_CREDENTIAL)).ok()?;
-        let mut bytes = Vec::new();
-        std::io::Read::read_to_end(
-            &mut std::io::Read::take(file, MAX_APP_CREDENTIAL_BYTES as u64 + 1),
-            &mut bytes,
-        )
-        .ok()?;
-        Some(bytes)
     }
 }
 

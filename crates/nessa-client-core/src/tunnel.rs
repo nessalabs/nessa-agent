@@ -353,7 +353,11 @@ fn verified_origin(gateway: &GatewayKey, origin: &PublishedOrigin) -> IoResult<O
             "the published origin is not signed by the paired gateway",
         ));
     };
-    if !nessa_auth::adapters::pairing::verify_tunnel_origin(gateway, text.as_bytes(), &signature) {
+    if !nessa_auth_pairing::adapters::pairing::verify_tunnel_origin(
+        gateway,
+        text.as_bytes(),
+        &signature,
+    ) {
         return Err(Error::new(
             ErrorKind::InvalidData,
             "the published origin is not signed by the paired gateway",

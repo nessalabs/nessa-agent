@@ -997,6 +997,8 @@ pub struct SessionCompanionUse {
     pub number: u64,
     pub tool: String,
     pub sent: Vec<SessionCompanionUseNumber>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answered: Option<Vec<SessionCompanionUseNumber>>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

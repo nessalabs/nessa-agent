@@ -1224,7 +1224,7 @@ mod tests {
     use super::*;
     use crate::core::{Outcome, ShutdownFailure, ShutdownStage};
     use crate::env::{MockEnv, Stage, STAGE};
-    use nessa_auth::application::pairing::PairingWorkerFault;
+    use nessa_auth_pairing::application::pairing::PairingWorkerFault;
     use std::future::Ready;
     use std::io::Result as IoResult;
     use std::sync::atomic::{AtomicBool, Ordering};

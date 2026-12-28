@@ -740,6 +740,8 @@ export interface HandoverAsk {
   /** When it was asked, in Unix milliseconds. */
   askedAtMs: number
 }
+/** Notice that a hand-off of this gateway's chats, or an invitation of the person signed in here, may have changed (handovers.listChanged). It says only to read handovers.list and handovers.listAsks again. Sent to a connection that has called either. */
+export interface HandoversChanged {}
 /** The invitations that wait for an answer of the person signed in here. They are read from Nessa Cloud. */
 export interface HandoverAskList {
   /** The invitations, the oldest first. */

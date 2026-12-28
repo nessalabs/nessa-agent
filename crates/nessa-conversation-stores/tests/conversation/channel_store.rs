@@ -23,7 +23,7 @@ fn made(request_id: &str, name: &str, at: u64) -> Channel {
         .copy_from_slice(&request_id.as_bytes()[..request_id.len().min(10)]);
     Channel::new(
         ChannelId::from_random(id),
-        nessa_auth::domain::Owner::person(
+        nessa_auth_ports::domain::Owner::person(
             OrganizationId::new("org").unwrap(),
             PrincipalId::new("owner").unwrap(),
         ),
@@ -68,7 +68,7 @@ async fn channels_read_back_in_the_order_they_were_made_after_a_reopen() {
         LocalChannelStore::open(&directory.path().join("conversations/channels.sqlite3")).unwrap();
     assert_eq!(
         store
-            .list(&nessa_auth::domain::Owner::person(
+            .list(&nessa_auth_ports::domain::Owner::person(
                 org.clone(),
                 owner.clone()
             ))
@@ -80,7 +80,7 @@ async fn channels_read_back_in_the_order_they_were_made_after_a_reopen() {
     assert_eq!(
         store
             .by_request(
-                &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
+                &nessa_auth_ports::domain::Owner::person(org.clone(), owner.clone()),
                 "request-1"
             )
             .await
@@ -89,7 +89,7 @@ async fn channels_read_back_in_the_order_they_were_made_after_a_reopen() {
     );
     let stranger = PrincipalId::new("stranger").unwrap();
     assert!(store
-        .list(&nessa_auth::domain::Owner::person(
+        .list(&nessa_auth_ports::domain::Owner::person(
             org.clone(),
             stranger.clone()
         ))
@@ -99,7 +99,7 @@ async fn channels_read_back_in_the_order_they_were_made_after_a_reopen() {
     assert_eq!(
         store
             .by_request(
-                &nessa_auth::domain::Owner::person(org.clone(), stranger.clone()),
+                &nessa_auth_ports::domain::Owner::person(org.clone(), stranger.clone()),
                 "request-1"
             )
             .await
@@ -548,7 +548,7 @@ async fn a_place_is_written_only_from_its_version_and_survives_a_reopen() {
         assert_eq!(
             store
                 .set_channel_place(
-                    &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
+                    &nessa_auth_ports::domain::Owner::person(org.clone(), owner.clone()),
                     &channel,
                     1,
                     Some(twin(&first, 1))
@@ -559,7 +559,7 @@ async fn a_place_is_written_only_from_its_version_and_survives_a_reopen() {
         );
         let PlaceWrite::Written(one) = store
             .set_channel_place(
-                &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
+                &nessa_auth_ports::domain::Owner::person(org.clone(), owner.clone()),
                 &channel,
                 0,
                 Some(twin(&second, 2)),
@@ -572,7 +572,7 @@ async fn a_place_is_written_only_from_its_version_and_survives_a_reopen() {
         assert_eq!(one.version(), 1);
         store
             .set_channel_place(
-                &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
+                &nessa_auth_ports::domain::Owner::person(org.clone(), owner.clone()),
                 &channel,
                 1,
                 Some(twin(&first, 1)),
@@ -587,7 +587,7 @@ async fn a_place_is_written_only_from_its_version_and_survives_a_reopen() {
     let store = store(directory.path());
     let read = store
         .channel_place(
-            &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
+            &nessa_auth_ports::domain::Owner::person(org.clone(), owner.clone()),
             &channel,
         )
         .await
@@ -596,7 +596,7 @@ async fn a_place_is_written_only_from_its_version_and_survives_a_reopen() {
     assert_eq!(read.home(), Some(&first));
     assert_eq!(read.twins(), [twin(&first, 1), twin(&second, 2)]);
     let all = store
-        .channel_places(&nessa_auth::domain::Owner::person(
+        .channel_places(&nessa_auth_ports::domain::Owner::person(
             org.clone(),
             owner.clone(),
         ))
@@ -604,7 +604,7 @@ async fn a_place_is_written_only_from_its_version_and_survives_a_reopen() {
         .unwrap();
     assert_eq!(all.get(&channel), Some(&read));
     assert!(store
-        .channel_places(&nessa_auth::domain::Owner::person(
+        .channel_places(&nessa_auth_ports::domain::Owner::person(
             org.clone(),
             PrincipalId::new("other").unwrap().clone()
         ))

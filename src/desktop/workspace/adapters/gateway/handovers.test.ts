@@ -60,6 +60,7 @@ function setUp({ state = "connected" }: { state?: string } = {}) {
       account: { account: world.account },
     }) as unknown as NessaCloudStatus
   const attention = new Set<() => void>()
+  const changes = new Set<() => void>()
   const timers: { ms: number; run: () => void; off: boolean }[] = []
   const machines = {
     listHandovers,
@@ -84,6 +85,10 @@ function setUp({ state = "connected" }: { state?: string } = {}) {
       attention.add(run)
       return () => attention.delete(run)
     },
+    onChanged: (run) => {
+      changes.add(run)
+      return () => changes.delete(run)
+    },
     isVisible: () => world.isVisible,
     after: (ms, run) => {
       const timer = {
@@ -101,10 +106,30 @@ function setUp({ state = "connected" }: { state?: string } = {}) {
     },
   })
   const waiting = () => timers.filter((timer) => !timer.off)
-  return { world, held, machines, listHandoverAsks, waiting, attention, status }
+  return { world, held, machines, listHandoverAsks, waiting, attention, changes, status }
 }
 
 describe("what is handed over", () => {
+  it("spec_handover_021: is read again as soon as the gateway says that it changed", async () => {
+    const { world, held, changes } = setUp()
+    const heard = vi.fn()
+    const stop = held.subscribe(heard)
+    const unfollow = held.asks.follow(heard)
+    await vi.waitFor(() => expect(heard).toHaveBeenCalled())
+    world.items = [handed("theirs")]
+    world.asks = []
+    for (const changed of changes) changed()
+    await vi.waitFor(() => expect(held.current()[0]?.stage).toBe("theirs"))
+    await vi.waitFor(() =>
+      expect(heard).toHaveBeenLastCalledWith(
+        expect.objectContaining({ isSignedIn: true, items: [] }),
+      ),
+    )
+    stop()
+    unfollow()
+    expect(changes.size).toBe(0)
+  })
+
   it("is asked often while a chat travels, less while someone else has it, seldom otherwise", async () => {
     const { world, held, waiting } = setUp()
     const stop = held.subscribe(() => {})

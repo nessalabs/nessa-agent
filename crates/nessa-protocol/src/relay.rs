@@ -8,7 +8,7 @@ use std::{
 
 pub const VERSION: u8 = 2;
 pub const HEADER: usize = 4;
-pub const MAX_CREDENTIAL: usize = nessa_auth::domain::org_statement::MAX_STATEMENT_BYTES;
+pub const MAX_CREDENTIAL: usize = nessa_auth_ports::domain::org_statement::MAX_STATEMENT_BYTES;
 pub const MAX_PUBLISHED: usize = 255;
 pub const ORIGIN_SIGNATURE: usize = 64;
 pub const MAX_ORIGIN: usize = MAX_PUBLISHED - ORIGIN_SIGNATURE;

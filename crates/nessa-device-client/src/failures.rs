@@ -3,7 +3,7 @@ use crate::{
     native_nessa_cloud::NativeCloudError, native_product::NativeProductFailure,
     session::SessionFailure,
 };
-use nessa_auth::{
+use nessa_auth_pairing::{
     adapters::pairing::PairingCryptoError,
     application::pairing::{
         GatewayPublicationState, PairingWorkerFault, PrivatePublicationEffect,

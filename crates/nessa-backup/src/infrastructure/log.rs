@@ -233,7 +233,7 @@ mod tests {
         use std::sync::{mpsc, Arc};
         use std::time::Duration;
 
-        use nessa_auth::application::ports::Clock;
+        use nessa_auth_ports::application::ports::Clock;
 
         use crate::application::{
             InventoryAction, InventoryCause, InventoryDecision, InventoryDecisionAudit,

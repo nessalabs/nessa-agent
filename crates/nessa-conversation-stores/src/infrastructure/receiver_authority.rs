@@ -2,8 +2,10 @@ use crate::application::{ReceiverAuthority, ReceiverBinding};
 use crate::domain::{
     PairedReceiver, ReceiverInitiator, ReceiverIntent, ReceiverTransition, ReceiverTransitionError,
 };
-use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
+use nessa_auth_ports::{
+    application::ports::Clock,
+    domain::{CredentialId, OrganizationId, PrincipalId},
+};
 use nessa_data::local::{
     rusqlite::{
         params, Connection, Error, OpenFlags, OptionalExtension, Transaction, TransactionBehavior,
@@ -779,7 +781,7 @@ fn nameable(value: &str) -> bool {
 impl crate::application::OwnerPhoneReceiverAuthority for LocalReceiverAuthority {
     fn holding<'a>(
         &'a self,
-        purpose: &'a nessa_auth::application::pairing::OwnerPhonePurpose,
+        purpose: &'a nessa_auth_pairing::application::pairing::OwnerPhonePurpose,
     ) -> Pin<Box<dyn Future<Output = Result<Option<ReceiverBinding>, ReadRefusal>> + Send + 'a>>
     {
         let paired = PairedReceiver {

@@ -475,7 +475,7 @@ mod tests {
         ExecutableUse, ExecutableUseAdmissionFailure, ExecutableUseGuard, ExecutableUseSnapshot,
         HereLaunch,
     };
-    use nessa_auth::domain::{AppNamespace, GroupId, OrganizationId, Owner, OwnerRef};
+    use nessa_auth_ports::domain::{AppNamespace, GroupId, OrganizationId, Owner, OwnerRef};
     use nessa_deployment::{Epoch, StoreIncarnation};
     use nessa_model_egress::application::{BudgetRefusal, EgressStoreError, MintError};
     use nessa_sandbox::application::EgressError;

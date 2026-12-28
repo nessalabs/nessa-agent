@@ -13,7 +13,7 @@ use nessa_vault::application::{SecretStore, SecretUnavailable};
 
 struct Stopped;
 
-impl nessa_auth::application::ports::Clock for Stopped {
+impl nessa_auth_ports::application::ports::Clock for Stopped {
     fn unix_milliseconds(&self) -> u64 {
         1_766_466_000_000
     }

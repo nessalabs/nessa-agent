@@ -93,13 +93,13 @@ export function AgentArrow({
   return (
     <>
       <After
-        key={`${arrow.touched} ${arrow.is}`}
+        key={`${arrow.seen} ${arrow.is}`}
         milliseconds={takesMs}
         onPassed={() => tell({ type: "passed", by: arrow })}
       />
       {arrow.is === "going" ? null : (
         <span
-          key={arrow.touched}
+          key={arrow.seen}
           className="phone-touched"
           style={{ left: percent(touch.from.x), top: percent(touch.from.y) }}
         />

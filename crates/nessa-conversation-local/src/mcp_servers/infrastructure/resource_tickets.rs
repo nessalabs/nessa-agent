@@ -1,5 +1,5 @@
 use super::TokenSource;
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use nessa_conversation::application::{
     HeldResource, McpAppAudit, McpAppAuditPhase, McpAppAuditRecord, McpAppInitiator, McpAppRef,
     Redemption, ResourceTicketRedeemer, ResourceTickets, TicketEnd, TicketRefusal,

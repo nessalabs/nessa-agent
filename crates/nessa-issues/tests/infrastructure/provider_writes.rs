@@ -3,7 +3,7 @@ use crate::application::{
     new_mirror, MirrorExtras, MirrorPage, MirrorStore, MirrorWrite, Shared, SourceKind, SourceStore,
 };
 use crate::domain::{provider_text, tracker_title, Labels, ProjectId, ProviderFields, Status};
-use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, Owner, PrincipalId};
 
 struct World {
     _directory: tempfile::TempDir,

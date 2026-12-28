@@ -28,6 +28,8 @@ import {
   type GuideView,
   type Permission,
 } from "./permission-grant"
+import { invokeHost, invokeHostBinary, listenHost } from "./ipc"
+import type { PreviewPaneAction } from "./ipc-contract"
 import { saveInPage } from "./save-in-page"
 import { hostRefusalFromInvoke } from "./startup-refusals"
 export type { GatewayStartup, HostStartup } from "../startup/application/ports"
@@ -101,8 +103,7 @@ export interface WebviewConsoleEntry {
 
 export async function forwardWebviewConsole(entry: WebviewConsoleEntry): Promise<void> {
   if (!inTauri) return
-  const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("plugin:dev-console|forward_webview_console", { entry })
+  await invokeHost("plugin:dev-console|forward_webview_console", { entry })
 }
 
 export async function recordWindowFailure(failure: {
@@ -110,32 +111,26 @@ export async function recordWindowFailure(failure: {
   details: string
 }): Promise<void> {
   if (!inTauri) return
-  const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("record_window_failure", { failure })
+  await invokeHost("record_window_failure", { failure })
 }
 
 export async function hostStartup(): Promise<HostStartup> {
   if (!inTauri) return { state: "ready" }
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke<HostStartup>("host_startup")
+  return invokeHost("host_startup")
 }
 
 export async function copyNessaToApplications(
   expectedRevision: number,
 ): Promise<InstallSnapshot | null> {
   if (!inTauri) return null
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke<InstallSnapshot | null>("copy_nessa_to_applications", {
-    expectedRevision,
-  })
+  return invokeHost("copy_nessa_to_applications", { expectedRevision })
 }
 
 export async function observeNessaInstall(
   after: number | null,
 ): Promise<InstallSnapshot | null> {
   if (!inTauri) return null
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke<InstallSnapshot | null>("observe_nessa_install", { after })
+  return invokeHost("observe_nessa_install", { after })
 }
 
 export function reloadWindow(): void {
@@ -147,26 +142,22 @@ export async function restartNessa(): Promise<void> {
     reloadWindow()
     return
   }
-  const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("restart_nessa")
+  await invokeHost("restart_nessa")
 }
 
 export async function openNessaApp(): Promise<void> {
   if (!inTauri) return
-  const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("open_nessa_app")
+  await invokeHost("open_nessa_app")
 }
 
 export async function quitNessa(): Promise<void> {
   if (!inTauri) return
-  const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("quit_nessa")
+  await invokeHost("quit_nessa")
 }
 
 export async function lingerStatus(): Promise<unknown> {
   if (!inTauri) return { shown: "not-applicable" }
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke("linger_status")
+  return invokeHost("linger_status")
 }
 
 export type HostedSignInListener = {
@@ -182,66 +173,52 @@ export type HostedRedirectProbeAnswer = {
 }
 
 export async function hostedSignInListen(): Promise<HostedSignInListener> {
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke<HostedSignInListener>("hosted_sign_in_listen")
+  return invokeHost("hosted_sign_in_listen")
 }
 
 export async function hostedSignInWait(id: number, state: string): Promise<string> {
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke<string>("hosted_sign_in_wait", { id, state })
+  return invokeHost("hosted_sign_in_wait", { id, state })
 }
 
 export async function hostedSignInCancel(id: number): Promise<void> {
-  const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("hosted_sign_in_cancel", { id })
+  await invokeHost("hosted_sign_in_cancel", { id })
 }
 
 export async function hostedSignInProbeRedirect(
   url: string,
 ): Promise<HostedRedirectProbeAnswer | null> {
   if (!inTauri) return null
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke<HostedRedirectProbeAnswer | null>("hosted_sign_in_probe_redirect", {
-    url,
-  })
+  return invokeHost("hosted_sign_in_probe_redirect", { url })
 }
 
 export async function lingerAccept(): Promise<unknown> {
   if (!inTauri) return { shown: "not-applicable" }
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke("linger_accept")
+  return invokeHost("linger_accept")
 }
 
 export async function gatewayStartup(): Promise<GatewayStartup> {
   if (!inTauri) return { revision: 0, state: "unmanaged" }
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke<GatewayStartup>("gateway_startup")
+  return invokeHost("gateway_startup")
 }
 
 export async function onGatewayStartup(handler: (startup: GatewayStartup) => void) {
   if (!inTauri) return () => undefined
-  const { listen } = await import("@tauri-apps/api/event")
-  return listen<GatewayStartup>(HOST_EVENTS.gatewayStartup, ({ payload }) =>
-    handler(payload),
-  )
+  return listenHost(HOST_EVENTS.gatewayStartup, handler)
 }
 
 export async function onRuntimeCopy(handler: (progress: RuntimeCopy) => void) {
   if (!inTauri) return () => undefined
-  const { listen } = await import("@tauri-apps/api/event")
-  return listen<RuntimeCopy>(HOST_EVENTS.runtimeCopy, ({ payload }) => handler(payload))
+  return listenHost(HOST_EVENTS.runtimeCopy, handler)
 }
 
 export async function runtimeCopy(): Promise<RuntimeCopy | null> {
   if (!inTauri) return null
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke<RuntimeCopy | null>("runtime_copy")
+  return invokeHost("runtime_copy")
 }
 
 export async function retryGatewayStartup(): Promise<void> {
   if (!inTauri) return
-  const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("retry_gateway_startup")
+  await invokeHost("retry_gateway_startup")
 }
 
 export async function saveAgentApiKey(
@@ -249,10 +226,9 @@ export async function saveAgentApiKey(
   key: string,
 ): Promise<AgentApiKeySave> {
   if (!inTauri) throw new Error("native credential store unavailable")
-  const { invoke } = await import("@tauri-apps/api/core")
   let response: unknown
   try {
-    response = await invoke<unknown>("save_agent_api_key", { agent, key })
+    response = await invokeHost("save_agent_api_key", { agent, key })
   } catch (failure) {
     throw decodeAgentApiKeySaveFailure(failure)
   }
@@ -327,26 +303,22 @@ export function decodeAgentApiKeySaveFailure(failure: unknown): Error {
 
 export async function setFrosted(frosted: boolean) {
   if (!inTauri) return
-  const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("set_frosted", { frosted })
+  await invokeHost("set_frosted", { frosted })
 }
 
 export async function setDesktopZoom(zoom: number): Promise<void> {
   if (!inTauri) return
-  const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("desktop_zoom", { zoom })
+  await invokeHost("desktop_zoom", { zoom })
 }
 
 export async function moveWindow(): Promise<void> {
   if (!inTauri) return
-  const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("plugin:window|start_dragging")
+  await invokeHost("plugin:window|start_dragging")
 }
 
 export async function toggleWindowZoom(): Promise<void> {
   if (!inTauri) return
-  const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("plugin:window|internal_toggle_maximize")
+  await invokeHost("plugin:window|internal_toggle_maximize")
 }
 
 export async function setDesktopColorScheme(
@@ -359,20 +331,17 @@ export async function setDesktopColorScheme(
 
 export async function onToggleSurface(handler: () => void) {
   if (!inTauri) return () => undefined
-  const { listen } = await import("@tauri-apps/api/event")
-  return listen(HOST_EVENTS.toggleSurface, () => handler())
+  return listenHost(HOST_EVENTS.toggleSurface, () => handler())
 }
 
 export async function onSummoned(handler: (showing: boolean) => void) {
   if (!inTauri) return () => undefined
-  const { listen } = await import("@tauri-apps/api/event")
-  return listen<boolean>(HOST_EVENTS.summoned, ({ payload }) => handler(payload))
+  return listenHost(HOST_EVENTS.summoned, handler)
 }
 
 export async function onFocusComposer(handler: () => void) {
   if (!inTauri) return () => undefined
-  const { listen } = await import("@tauri-apps/api/event")
-  return listen(HOST_EVENTS.focusComposer, () => handler())
+  return listenHost(HOST_EVENTS.focusComposer, () => handler())
 }
 
 export interface PanelSize {
@@ -382,36 +351,31 @@ export interface PanelSize {
 
 export async function onWindowResize(handler: (size: PanelSize) => void) {
   if (!inTauri) return () => undefined
-  const { listen } = await import("@tauri-apps/api/event")
-  return listen<PanelSize>(HOST_EVENTS.panelSized, ({ payload }) => handler(payload))
+  return listenHost(HOST_EVENTS.panelSized, handler)
 }
 
 export async function windowSize(): Promise<PanelSize | null> {
   if (!inTauri) return null
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke<PanelSize>("panel_size")
+  return invokeHost("panel_size")
 }
 
 export async function flushCompositor() {
   if (!inTauri) return
-  const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("flush_compositor")
+  await invokeHost("flush_compositor")
 }
 
 export async function loadShortcuts(): Promise<
   import("@nessa/client/internal").ShortcutsDocument | null
 > {
   if (!inTauri) return null
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke("load_shortcuts")
+  return invokeHost("load_shortcuts")
 }
 
 export async function onLiveResize(handler: (active: boolean) => void) {
   if (!inTauri) return () => undefined
-  const { listen } = await import("@tauri-apps/api/event")
   const unlisten = await Promise.all([
-    listen(HOST_EVENTS.resizeStarted, () => handler(true)),
-    listen(HOST_EVENTS.resizeEnded, () => handler(false)),
+    listenHost(HOST_EVENTS.resizeStarted, () => handler(true)),
+    listenHost(HOST_EVENTS.resizeEnded, () => handler(false)),
   ])
   return () => {
     for (const stop of unlisten) stop()
@@ -437,38 +401,32 @@ export interface Downloaded {
 
 export async function availableUpdate(): Promise<Release | null> {
   if (!inTauri) return null
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke<Release | null>("available_update")
+  return invokeHost("available_update")
 }
 
 export async function onUpdateAvailable(handler: (release: Release) => void) {
   if (!inTauri) return () => undefined
-  const { listen } = await import("@tauri-apps/api/event")
-  return listen<Release>(HOST_EVENTS.updateAvailable, ({ payload }) => handler(payload))
+  return listenHost(HOST_EVENTS.updateAvailable, handler)
 }
 
 export async function onUpdateWithdrawn(handler: () => void) {
   if (!inTauri) return () => undefined
-  const { listen } = await import("@tauri-apps/api/event")
-  return listen(HOST_EVENTS.updateWithdrawn, () => handler())
+  return listenHost(HOST_EVENTS.updateWithdrawn, () => handler())
 }
 
 export async function onUpdateProgress(handler: (progress: Downloaded) => void) {
   if (!inTauri) return () => undefined
-  const { listen } = await import("@tauri-apps/api/event")
-  return listen<Downloaded>(HOST_EVENTS.updateProgress, ({ payload }) => handler(payload))
+  return listenHost(HOST_EVENTS.updateProgress, handler)
 }
 
 export async function onUpdateFailed(handler: (reason: string) => void) {
   if (!inTauri) return () => undefined
-  const { listen } = await import("@tauri-apps/api/event")
-  return listen<string>(HOST_EVENTS.updateFailed, ({ payload }) => handler(payload))
+  return listenHost(HOST_EVENTS.updateFailed, handler)
 }
 
 export async function installUpdate(version: string): Promise<void> {
   if (!inTauri) return
-  const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("install_update", { version })
+  await invokeHost("install_update", { version })
 }
 
 export interface ChosenFile {
@@ -485,28 +443,24 @@ export async function chooseAttachmentFiles(
   requestId: PickerRequestId,
 ): Promise<ChosenFile[] | null> {
   if (!inTauri) return null
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke<ChosenFile[]>("choose_attachment_files", { requestId })
+  return invokeHost("choose_attachment_files", { requestId })
 }
 
 export async function chooseChannelFolder(): Promise<string | null> {
   if (!inTauri) return null
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke<string | null>("choose_channel_folder")
+  return invokeHost("choose_channel_folder")
 }
 
 export async function chooseChannelResources(
   kind: "files" | "folders",
 ): Promise<string[]> {
   if (!inTauri) return []
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke<string[]>("choose_channel_resources", { folders: kind === "folders" })
+  return invokeHost("choose_channel_resources", { folders: kind === "folders" })
 }
 
 export async function chooseAgentProgram(): Promise<string | null> {
   if (!inTauri) return null
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke<string | null>("choose_agent_program")
+  return invokeHost("choose_agent_program")
 }
 
 export interface DroppedPath {
@@ -520,17 +474,13 @@ export async function onPathsDragged(handlers: {
   dropped: (drop: string, paths: DroppedPath[], unread: number) => void
 }): Promise<() => void> {
   if (!inTauri) return () => {}
-  const { listen } = await import("@tauri-apps/api/event")
   const stops = await Promise.all([
-    listen<{ dragging: boolean }>(HOST_EVENTS.pathsDragging, ({ payload }) =>
+    listenHost(HOST_EVENTS.pathsDragging, (payload) =>
       handlers.dragging(payload.dragging),
     ),
-    listen<{ drop: string }>(HOST_EVENTS.pathsDropBegan, ({ payload }) =>
-      handlers.began(payload.drop),
-    ),
-    listen<{ drop: string; paths: DroppedPath[]; unread: number }>(
-      HOST_EVENTS.pathsDropped,
-      ({ payload }) => handlers.dropped(payload.drop, payload.paths, payload.unread),
+    listenHost(HOST_EVENTS.pathsDropBegan, (payload) => handlers.began(payload.drop)),
+    listenHost(HOST_EVENTS.pathsDropped, (payload) =>
+      handlers.dropped(payload.drop, payload.paths, payload.unread),
     ),
   ])
   return () => stops.forEach((stop) => stop())
@@ -538,14 +488,12 @@ export async function onPathsDragged(handlers: {
 
 export async function openGatewayConfig(): Promise<void> {
   if (!inTauri) throw new Error("This window has no app to open the file with.")
-  const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("open_gateway_config")
+  await invokeHost("open_gateway_config")
 }
 
 export async function homeFolder(): Promise<string | null> {
   if (!inTauri) return null
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke<string | null>("home_folder")
+  return invokeHost("home_folder")
 }
 
 export interface DroppedOnPanel {
@@ -559,29 +507,21 @@ export async function onAttachmentDropped(
   handler: (dropped: DroppedOnPanel) => void,
 ): Promise<() => void> {
   if (!inTauri) return () => {}
-  const { listen } = await import("@tauri-apps/api/event")
-  return listen<DroppedOnPanel>(HOST_EVENTS.attachmentDropped, ({ payload }) =>
-    handler(payload),
-  )
+  return listenHost(HOST_EVENTS.attachmentDropped, handler)
 }
 
 export async function onAttachmentReadying(
   handler: (file: { id: string; name: string; readying: boolean }) => void,
 ): Promise<() => void> {
   if (!inTauri) return () => {}
-  const { listen } = await import("@tauri-apps/api/event")
-  return listen<{ id: string; name: string; readying: boolean }>(
-    HOST_EVENTS.attachmentReadying,
-    ({ payload }) => handler(payload),
-  )
+  return listenHost(HOST_EVENTS.attachmentReadying, handler)
 }
 
 export async function onAttachmentDragging(
   handler: (dragging: boolean) => void,
 ): Promise<() => void> {
   if (!inTauri) return () => {}
-  const { listen } = await import("@tauri-apps/api/event")
-  return listen<{ dragging: boolean }>(HOST_EVENTS.attachmentDragging, ({ payload }) =>
+  return listenHost(HOST_EVENTS.attachmentDragging, (payload) =>
     handler(payload.dragging),
   )
 }
@@ -590,17 +530,14 @@ export async function onAttachmentBatch(
   handler: (batch: string, gesture: "picked" | "dropped") => void,
 ): Promise<() => void> {
   if (!inTauri) return () => {}
-  const { listen } = await import("@tauri-apps/api/event")
-  return listen<{ batch: string; gesture: "picked" | "dropped" }>(
-    HOST_EVENTS.attachmentBatch,
-    ({ payload }) => handler(payload.batch, payload.gesture),
+  return listenHost(HOST_EVENTS.attachmentBatch, (payload) =>
+    handler(payload.batch, payload.gesture),
   )
 }
 
 export async function readAttachmentBytes(ticket: string): Promise<ArrayBuffer | null> {
   if (!inTauri) return null
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke<ArrayBuffer>("read_attachment_bytes", { ticket })
+  return invokeHost("read_attachment_bytes", { ticket })
 }
 
 export const SAVE_TOKEN_HEADER = "x-nessa-save-token"
@@ -615,7 +552,7 @@ export interface FileNotSaved {
   detail: string
 }
 
-type SaveBegun = { state: "open"; token: string } | { state: "cancelled" }
+export type SaveBegun = { state: "open"; token: string } | { state: "cancelled" }
 
 function wellFormed(text: string): string {
   return text.replace(
@@ -629,21 +566,20 @@ export async function saveFile(
   name: string,
 ): Promise<"saved" | "cancelled"> {
   if (!inTauri) return saveInPage(bytes, name)
-  const { invoke } = await import("@tauri-apps/api/core")
-  const begun = await invoke<SaveBegun>("save_file_begin", { name: wellFormed(name) })
+  const begun = await invokeHost("save_file_begin", { name: wellFormed(name) })
   if (begun.state === "cancelled") return "cancelled"
   const { token } = begun
   try {
     for (let offset = 0; offset < bytes.size; offset += SAVE_PART_BYTES) {
       const part = bytes.slice(offset, offset + SAVE_PART_BYTES)
-      await invoke("save_file_part", new Uint8Array(await part.arrayBuffer()), {
-        headers: { [SAVE_TOKEN_HEADER]: token },
+      await invokeHostBinary("save_file_part", new Uint8Array(await part.arrayBuffer()), {
+        [SAVE_TOKEN_HEADER]: token,
       })
     }
-    await invoke("save_file_finish", { token })
+    await invokeHost("save_file_finish", { token })
     return "saved"
   } catch (error) {
-    await invoke("save_file_abort", { token }).catch(() => {})
+    await invokeHost("save_file_abort", { token }).catch(() => {})
     throw error
   }
 }
@@ -658,10 +594,7 @@ export interface LinkNotOpened {
 
 export async function onLinkNotOpened(handler: (link: LinkNotOpened) => void) {
   if (!inTauri) return () => undefined
-  const { listen } = await import("@tauri-apps/api/event")
-  return listen<LinkNotOpened>(HOST_EVENTS.linkNotOpened, ({ payload }) =>
-    handler(payload),
-  )
+  return listenHost(HOST_EVENTS.linkNotOpened, handler)
 }
 
 export const NOTICE_ACCESS = ["unsupported", "not-asked", "allowed", "denied"] as const
@@ -678,14 +611,12 @@ const noticeAccess = (value: unknown): NoticeAccess =>
 
 export async function reviewNoticeAccess(): Promise<NoticeAccess> {
   if (!inTauri) return "unsupported"
-  const { invoke } = await import("@tauri-apps/api/core")
-  return noticeAccess(await invoke("review_notice_access"))
+  return noticeAccess(await invokeHost("review_notice_access"))
 }
 
 export async function askReviewNoticeAccess(): Promise<NoticeAccess> {
   if (!inTauri) return "unsupported"
-  const { invoke } = await import("@tauri-apps/api/core")
-  return noticeAccess(await invoke("review_notice_ask"))
+  return noticeAccess(await invokeHost("review_notice_ask"))
 }
 
 export interface ReviewNoticeText extends NoticeReview {
@@ -697,8 +628,7 @@ export async function syncReviewNotices(
   reviews: readonly ReviewNoticeText[],
 ): Promise<void> {
   if (!inTauri) return
-  const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("review_notice_sync", {
+  await invokeHost("review_notice_sync", {
     reviews: reviews.map(
       ({ conversationId, executionId, permissionId, title, body }) => ({
         conversationId,
@@ -713,8 +643,7 @@ export async function syncReviewNotices(
 
 export async function onReviewNoticeOpened(handler: (conversationId: string) => void) {
   if (!inTauri) return () => undefined
-  const { listen } = await import("@tauri-apps/api/event")
-  return listen<unknown>(HOST_EVENTS.reviewNoticeOpened, ({ payload }) => {
+  return listenHost(HOST_EVENTS.reviewNoticeOpened, (payload) => {
     if (typeof payload === "string" && payload.length > 0) handler(payload)
   })
 }
@@ -724,18 +653,16 @@ export async function setCallPill(
   chatShown: boolean,
 ): Promise<void> {
   if (!inTauri) return
-  const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("call_pill_set", { call: picture, chatShown })
+  await invokeHost("call_pill_set", { call: picture, chatShown })
 }
 
 export async function onCallPillPress(
   handler: (press: CallPress) => void,
 ): Promise<() => void> {
   if (!inTauri) return () => undefined
-  const { listen } = await import("@tauri-apps/api/event")
-  return listen<unknown>(
+  return listenHost(
     HOST_EVENTS.callPillPress,
-    ({ payload }) => {
+    (payload) => {
       const press = parseCallPress(payload)
       if (press) handler(press)
     },
@@ -747,32 +674,28 @@ export async function onCallPillPicture(
   handler: (picture: CallPicture | null) => void,
 ): Promise<() => void> {
   if (!inTauri) return () => undefined
-  const { listen } = await import("@tauri-apps/api/event")
-  const { invoke } = await import("@tauri-apps/api/core")
   let heard = false
-  const stop = await listen<unknown>(
+  const stop = await listenHost(
     HOST_EVENTS.callPillPicture,
-    ({ payload }) => {
+    (payload) => {
       heard = true
       handler(parseCallPicture(payload))
     },
     { target: { kind: "WebviewWindow", label: "call" } },
   )
-  const now = parseCallPicture(await invoke<unknown>("call_pill_read"))
+  const now = parseCallPicture(await invokeHost("call_pill_read"))
   if (!heard) handler(now)
   return stop
 }
 
 export async function pressCallPill(press: CallPress): Promise<void> {
   if (!inTauri) return
-  const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("call_pill_press", { press })
+  await invokeHost("call_pill_press", { press })
 }
 
 export async function dragCallPill(): Promise<void> {
   if (!inTauri) return
-  const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("call_pill_drag")
+  await invokeHost("call_pill_drag")
 }
 
 export { inTauri }
@@ -807,7 +730,7 @@ export async function closeSetupWindow(): Promise<SetupWindowClose> {
   return { outcome: "closed" }
 }
 
-interface NativeSetupHandoff {
+export interface NativeSetupHandoff {
   setupClosed: boolean
   closeError: string | null
   recordError: string | null
@@ -818,10 +741,9 @@ export async function finishSetupWindow(
   agent?: string,
 ): Promise<SetupHandoff> {
   if (!inTauri) return { outcome: "no-native-host" }
-  const { invoke } = await import("@tauri-apps/api/core")
   let handoff: NativeSetupHandoff
   try {
-    handoff = await invoke<NativeSetupHandoff>("finish_setup", {
+    handoff = await invokeHost("finish_setup", {
       completed,
       agent: agent ?? null,
     })
@@ -840,10 +762,7 @@ export async function finishSetupWindow(
 export async function setupTrayPoint(): Promise<{ x: number; y: number } | undefined> {
   if (!inTauri) return undefined
   try {
-    const { invoke } = await import("@tauri-apps/api/core")
-    return (
-      (await invoke<{ x: number; y: number } | null>("setup_tray_point")) ?? undefined
-    )
+    return (await invokeHost("setup_tray_point")) ?? undefined
   } catch {
     return undefined
   }
@@ -851,10 +770,9 @@ export async function setupTrayPoint(): Promise<{ x: number; y: number } | undef
 
 export async function retrySetupRecord(agent?: string): Promise<SetupHandoff> {
   if (!inTauri) return { outcome: "no-native-host" }
-  const { invoke } = await import("@tauri-apps/api/core")
   let handoff: NativeSetupHandoff
   try {
-    handoff = await invoke<NativeSetupHandoff>("retry_setup_record", {
+    handoff = await invokeHost("retry_setup_record", {
       agent: agent ?? null,
     })
   } catch (cause) {
@@ -871,21 +789,18 @@ export async function retrySetupRecord(agent?: string): Promise<SetupHandoff> {
 
 export async function revealSetupWindow() {
   if (!inTauri) return
-  const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("reveal_setup_window")
+  await invokeHost("reveal_setup_window")
 }
 
 export async function replayOnboarding(): Promise<void> {
   if (!inTauri) return
-  const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("replay_onboarding")
+  await invokeHost("replay_onboarding")
 }
 
 export async function onSetupRecorded(handler: () => void) {
   if (!inTauri) return () => undefined
   try {
-    const { listen } = await import("@tauri-apps/api/event")
-    return await listen(HOST_EVENTS.setupRecorded, () => handler())
+    return await listenHost(HOST_EVENTS.setupRecorded, () => handler())
   } catch (cause) {
     console.warn("[nessa] could not listen for setup being recorded", cause)
     return () => undefined
@@ -898,8 +813,7 @@ export type ChosenAgent =
 export async function loadChosenAgent(): Promise<ChosenAgent> {
   if (!inTauri) return { outcome: "none" }
   try {
-    const { invoke } = await import("@tauri-apps/api/core")
-    const agent = await invoke<string | null>("chosen_agent")
+    const agent = await invokeHost("chosen_agent")
     return agent === null || agent === undefined
       ? { outcome: "none" }
       : { outcome: "chosen", agent }
@@ -918,9 +832,8 @@ export async function loadAssignedSurfaceCredential(
   url: string,
 ): Promise<string> {
   if (!inTauri) throw new Error("A native host is required for local credential storage")
-  const { invoke } = await import("@tauri-apps/api/core")
   try {
-    return await invoke<string>("load_surface_credential", { stage, url })
+    return await invokeHost("load_surface_credential", { stage, url })
   } catch (error) {
     throw invokeFailure(error, "Could not load the desktop gateway credential.")
   }
@@ -930,9 +843,8 @@ export async function loadAssignedGatewayEndpoint(
   stage: string,
 ): Promise<string | undefined> {
   if (!inTauri) return undefined
-  const { invoke } = await import("@tauri-apps/api/core")
   try {
-    return (await invoke<string | null>("load_gateway_endpoint", { stage })) ?? undefined
+    return (await invokeHost("load_gateway_endpoint", { stage })) ?? undefined
   } catch (error) {
     throw invokeFailure(error, "Could not verify the desktop gateway endpoint.")
   }
@@ -960,15 +872,13 @@ export async function signInToProvider(
   command: SignInCommand,
 ): Promise<void> {
   if (!inTauri) throw new Error("Provider sign-in requires the native desktop host.")
-  const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("sign_in_to_provider", { provider, command })
+  await invokeHost("sign_in_to_provider", { provider, command })
 }
 
 export async function providerLoginAvailable(): Promise<boolean> {
   if (!inTauri) return false
   try {
-    const { invoke } = await import("@tauri-apps/api/core")
-    return await invoke<boolean>("provider_login_available")
+    return await invokeHost("provider_login_available")
   } catch {
     return false
   }
@@ -984,7 +894,7 @@ export async function writeClipboardText(text: string): Promise<void> {
   await navigator.clipboard.writeText(text)
 }
 
-export async function vaultCommand(request: {
+export interface VaultCommandRequest {
   operation:
     | "status"
     | "setup"
@@ -997,18 +907,20 @@ export async function vaultCommand(request: {
   passphrase?: string
   code?: string
   remember?: boolean
-}): Promise<unknown> {
-  if (!inTauri) return undefined
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke("vault_command", { request })
 }
 
-export async function vaultBiometrics(request: {
-  operation: "status" | "unlock" | "forget"
-}): Promise<unknown> {
+export async function vaultCommand(request: VaultCommandRequest): Promise<unknown> {
   if (!inTauri) return undefined
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke("vault_biometrics", { request })
+  return invokeHost("vault_command", { request })
+}
+
+export interface VaultBiometricsRequest {
+  operation: "status" | "unlock" | "forget"
+}
+
+export async function vaultBiometrics(request: VaultBiometricsRequest): Promise<unknown> {
+  if (!inTauri) return undefined
+  return invokeHost("vault_biometrics", { request })
 }
 
 export type PersonKeyRequest =
@@ -1018,8 +930,7 @@ export type PersonKeyRequest =
 
 export async function personKey(request: PersonKeyRequest): Promise<unknown> {
   if (!inTauri) return null
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke("person_key", { request })
+  return invokeHost("person_key", { request })
 }
 
 export interface HostAppPackage {
@@ -1033,8 +944,7 @@ export function canInstallApps(): boolean {
 
 export async function chooseAppFolder(): Promise<HostAppPackage | null> {
   if (!inTauri) return null
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke<HostAppPackage | null>("installed_app_from_folder")
+  return invokeHost("installed_app_from_folder")
 }
 
 export async function acceptAppSetup(
@@ -1043,8 +953,7 @@ export async function acceptAppSetup(
   accepted: readonly string[],
 ): Promise<void> {
   if (!inTauri) throw new Error("Apps install only in the desktop app")
-  const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("installed_app_accept", {
+  await invokeHost("installed_app_accept", {
     appId: review.pluginId,
     package: pkg,
     digest: review.digest,
@@ -1058,8 +967,7 @@ export async function placeInstalledApp(
   digest: string,
 ): Promise<void> {
   if (!inTauri) throw new Error("Apps install only in the desktop app")
-  const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("installed_app_place", { appId, package: pkg, digest })
+  await invokeHost("installed_app_place", { appId, package: pkg, digest })
 }
 
 export async function openInstalledApp(
@@ -1068,8 +976,7 @@ export async function openInstalledApp(
   digest: string,
 ): Promise<void> {
   if (!inTauri) throw new Error("Apps open only in the desktop app")
-  const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("installed_app_open", { appId, package: pkg, digest })
+  await invokeHost("installed_app_open", { appId, package: pkg, digest })
 }
 
 export async function handInstalledAppCredential(
@@ -1078,8 +985,7 @@ export async function handInstalledAppCredential(
   expiresAt: number | undefined,
 ): Promise<void> {
   if (!inTauri) throw new Error("Apps install only in the desktop app")
-  const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("installed_app_credential", {
+  await invokeHost("installed_app_credential", {
     appId,
     credential,
     expiresAt: expiresAt ?? null,
@@ -1088,22 +994,19 @@ export async function handInstalledAppCredential(
 
 export async function stopInstalledApp(appId: string): Promise<void> {
   if (!inTauri) return
-  const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("installed_app_stop", { appId })
+  await invokeHost("installed_app_stop", { appId })
 }
 
 export async function removeInstalledApp(appId: string): Promise<void> {
   if (!inTauri) return
-  const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("installed_app_remove", { appId })
+  await invokeHost("installed_app_remove", { appId })
 }
 
 export async function keepOnlyInstalledApps(
   appIds: readonly string[],
 ): Promise<readonly string[]> {
   if (!inTauri) return []
-  const { invoke } = await import("@tauri-apps/api/core")
-  const answer = await invoke<unknown>("installed_app_keep_only", { appIds })
+  const answer = await invokeHost("installed_app_keep_only", { appIds })
   return Array.isArray(answer) && answer.every((id) => typeof id === "string")
     ? (answer as string[])
     : []
@@ -1111,8 +1014,7 @@ export async function keepOnlyInstalledApps(
 
 export async function runningInstalledApps(): Promise<readonly string[]> {
   if (!inTauri) return []
-  const { invoke } = await import("@tauri-apps/api/core")
-  const answer = await invoke<unknown>("installed_app_running")
+  const answer = await invokeHost("installed_app_running")
   return Array.isArray(answer) && answer.every((id) => typeof id === "string")
     ? (answer as string[])
     : []
@@ -1142,8 +1044,7 @@ function grantsOf(answer: unknown): InstalledAppGrants {
 
 export async function installedAppGrants(appId: string): Promise<InstalledAppGrants> {
   if (!inTauri) return NO_GRANTS
-  const { invoke } = await import("@tauri-apps/api/core")
-  return grantsOf(await invoke<unknown>("installed_app_grants", { appId }))
+  return grantsOf(await invokeHost("installed_app_grants", { appId }))
 }
 
 export async function setInstalledAppGrant(
@@ -1152,16 +1053,12 @@ export async function setInstalledAppGrant(
   on: boolean,
 ): Promise<InstalledAppGrants> {
   if (!inTauri) throw new Error("Apps run only in the desktop app")
-  const { invoke } = await import("@tauri-apps/api/core")
-  return grantsOf(
-    await invoke<unknown>("installed_app_set_grant", { appId, request, on }),
-  )
+  return grantsOf(await invokeHost("installed_app_set_grant", { appId, request, on }))
 }
 
 export async function onInstalledAppsChanged(handler: () => void): Promise<() => void> {
   if (!inTauri) return () => undefined
-  const { listen } = await import("@tauri-apps/api/event")
-  return listen(HOST_EVENTS.installedAppsChanged, () => handler(), {
+  return listenHost(HOST_EVENTS.installedAppsChanged, () => handler(), {
     target: { kind: "WebviewWindow", label: "desktop" },
   })
 }
@@ -1410,8 +1307,7 @@ export async function browserProfile(query: ProfileQuery): Promise<ProfileAnswer
     message: "The browser profile could not be reached.",
   }
   try {
-    const { invoke } = await import("@tauri-apps/api/core")
-    return profileAnswer(await invoke("browser_profile", { query })) ?? unreachable
+    return profileAnswer(await invokeHost("browser_profile", { query })) ?? unreachable
   } catch {
     return unreachable
   }
@@ -1461,8 +1357,7 @@ export async function listenBrowserPasskey(
   handler: (notice: BrowserPasskey) => void,
 ): Promise<() => void> {
   if (!inTauri) return () => undefined
-  const { listen } = await import("@tauri-apps/api/event")
-  return listen<unknown>(HOST_EVENTS.browserPasskey, ({ payload }) => {
+  return listenHost(HOST_EVENTS.browserPasskey, (payload) => {
     if (!payload || typeof payload !== "object") return
     const { key, asks } = payload as Partial<Record<string, unknown>>
     if (typeof key === "string" && typeof asks === "number") handler({ key, asks })
@@ -1484,8 +1379,7 @@ export async function listenBrowserBlocked(
   handler: (notice: BrowserBlocked) => void,
 ): Promise<() => void> {
   if (!inTauri) return () => undefined
-  const { listen } = await import("@tauri-apps/api/event")
-  return listen<unknown>(HOST_EVENTS.browserBlocked, ({ payload }) => {
+  return listenHost(HOST_EVENTS.browserBlocked, (payload) => {
     const notice = blockedNotice(payload)
     if (notice) handler(notice)
   })
@@ -1495,16 +1389,14 @@ export async function listenBrowserPopup(
   handler: (popup: BrowserPopup) => void,
 ): Promise<() => void> {
   if (!inTauri) return () => undefined
-  const { listen } = await import("@tauri-apps/api/event")
-  return listen<unknown>(HOST_EVENTS.browserPopup, ({ payload }) => {
+  return listenHost(HOST_EVENTS.browserPopup, (payload) => {
     const notice = popupNotice(payload)
     if (notice) handler(notice)
   })
 }
 
 export async function browserEveryday(query: unknown): Promise<unknown> {
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke("browser_everyday", { query })
+  return invokeHost("browser_everyday", { query })
 }
 
 export async function browserDescribe(query: {
@@ -1514,8 +1406,7 @@ export async function browserDescribe(query: {
   elements: readonly number[]
 }): Promise<unknown> {
   if (!inTauri) return null
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke("browser_describe", { query }).catch(() => null)
+  return invokeHost("browser_describe", { query }).catch(() => null)
 }
 
 export async function listenHostEvent(
@@ -1528,32 +1419,9 @@ export async function listenHostEvent(
 
 export async function previewPane(
   key: string,
-  action:
-    | {
-        kind: "show"
-        url: string
-        bounds: PreviewBounds | null
-        tab?: string
-        private?: boolean
-      }
-    | {
-        kind: "publish"
-        scope: string
-        tabs: { id: string; title: string; url: string; front: boolean }[]
-      }
-    | { kind: "adopt"; tab: string }
-    | { kind: "yield" }
-    | { kind: "navigate"; url: string }
-    | { kind: "place"; bounds: PreviewBounds | null }
-    | { kind: "snapshot"; full?: boolean }
-    | { kind: "zoom"; factor: number }
-    | { kind: "popup"; id: number; act: PopupAct }
-    | {
-        kind: "read" | "glance" | "print" | "reload" | "openInBrowser" | "close"
-      },
+  action: PreviewPaneAction,
 ): Promise<BrowserPage | null> {
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke("preview_pane", { key, action })
+  return invokeHost("preview_pane", { key, action })
 }
 
 export async function publishBrowserTabs(
@@ -1569,13 +1437,11 @@ export async function startBrowserForward(
   port: number,
   grant: { endpoint: string; ticket: string },
 ): Promise<number> {
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke("start_forward", { key, port, ...grant })
+  return invokeHost("start_forward", { key, port, ...grant })
 }
 
 export async function stopBrowserForward(key: string): Promise<void> {
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke("stop_forward", { key })
+  return invokeHost("stop_forward", { key })
 }
 
 export interface MenuShortcut {
@@ -1586,8 +1452,7 @@ export interface MenuShortcut {
 
 export async function installMenuShortcuts(): Promise<() => void> {
   if (!inTauri) return () => undefined
-  const { listen } = await import("@tauri-apps/api/event")
-  return listen<unknown>(HOST_EVENTS.menuShortcut, ({ payload }) => {
+  return listenHost(HOST_EVENTS.menuShortcut, (payload) => {
     if (
       typeof payload !== "object" ||
       payload === null ||
@@ -1610,8 +1475,7 @@ export async function installMenuShortcuts(): Promise<() => void> {
 }
 
 export async function onBrowserForwardClosed(closed: (key: string) => void) {
-  const { listen } = await import("@tauri-apps/api/event")
-  return listen<string>("nessa://preview-closed", (event) => closed(event.payload))
+  return listenHost("nessa://preview-closed", closed)
 }
 
 export interface SshForward {
@@ -1639,8 +1503,7 @@ export async function holdSshForwards(
   hosts: readonly { gatewayId: string; sshAlias: string; localPort: number }[],
 ): Promise<readonly SshForward[]> {
   if (!inTauri) return []
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke("ssh_forwards_hold", {
+  return invokeHost("ssh_forwards_hold", {
     hosts: hosts.map(({ gatewayId, sshAlias, localPort }) => ({
       gatewayId,
       sshAlias,
@@ -1651,16 +1514,14 @@ export async function holdSshForwards(
 
 export async function retrySshForward(gatewayId: string): Promise<void> {
   if (!inTauri) return
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke("ssh_forward_retry", { gatewayId })
+  return invokeHost("ssh_forward_retry", { gatewayId })
 }
 
 export async function onSshForwardChanged(
   changed: (forward: SshForward) => void,
 ): Promise<() => void> {
   if (!inTauri) return () => {}
-  const { listen } = await import("@tauri-apps/api/event")
-  return listen<SshForward>("ssh-forward-changed", (event) => changed(event.payload))
+  return listenHost("ssh-forward-changed", changed)
 }
 
 export async function runSshHost(
@@ -1668,45 +1529,37 @@ export async function runSshHost(
   alias?: string,
 ): Promise<Record<string, unknown>> {
   if (!inTauri) throw new Error("Adding SSH hosts needs the Nessa app.")
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke("ssh_host_run", { action, alias: alias ?? null })
+  return invokeHost("ssh_host_run", { action, alias: alias ?? null })
 }
 
 export async function openSshHost(alias: string): Promise<void> {
   if (!inTauri) throw new Error("Opening an SSH host in a browser needs the Nessa app.")
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke("ssh_host_open", { alias })
+  return invokeHost("ssh_host_open", { alias })
 }
 
 export async function permissionGrantStatus(
   permission: Permission,
 ): Promise<GrantStatus> {
   if (!inTauri) return "not-applicable"
-  const { invoke } = await import("@tauri-apps/api/core")
-  return parseGrantStatus(
-    await invoke<unknown>("permission_grant_status", { permission }),
-  )
+  return parseGrantStatus(await invokeHost("permission_grant_status", { permission }))
 }
 
 export async function openPermissionGrant(permission: Permission): Promise<GrantStatus> {
   if (!inTauri) return "not-applicable"
-  const { invoke } = await import("@tauri-apps/api/core")
-  return parseGrantStatus(await invoke<unknown>("permission_grant_open", { permission }))
+  return parseGrantStatus(await invokeHost("permission_grant_open", { permission }))
 }
 
 export async function closePermissionGrant(): Promise<void> {
   if (!inTauri) return
-  const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("permission_grant_close")
+  await invokeHost("permission_grant_close")
 }
 
 export async function dragPermissionGuide(
   picture: GuideDragPicture | null,
 ): Promise<DragFailure | null> {
   if (!inTauri) return "not-applicable"
-  const { invoke } = await import("@tauri-apps/api/core")
   try {
-    await invoke("permission_guide_drag", { picture })
+    await invokeHost("permission_guide_drag", { picture })
     return null
   } catch (refusal: unknown) {
     return parseDragFailure(refusal) ?? "unreadable"
@@ -1717,12 +1570,10 @@ export async function onPermissionGuideView(
   handler: (view: GuideView | null) => void,
 ): Promise<() => void> {
   if (!inTauri) return () => undefined
-  const { listen } = await import("@tauri-apps/api/event")
-  const { invoke } = await import("@tauri-apps/api/core")
   const deliver = latestViews(handler)
-  const stop = await listen<unknown>(HOST_EVENTS.permissionGrantView, ({ payload }) =>
+  const stop = await listenHost(HOST_EVENTS.permissionGrantView, (payload) =>
     deliver(payload),
   )
-  deliver(await invoke<unknown>("permission_guide_view"))
+  deliver(await invokeHost("permission_guide_view"))
   return stop
 }

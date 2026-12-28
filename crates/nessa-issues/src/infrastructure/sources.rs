@@ -5,7 +5,7 @@ use crate::application::{
     StoreError, SyncOutcome,
 };
 use crate::domain::{GithubRepo, ProjectId};
-use nessa_auth::domain::Owner;
+use nessa_auth_ports::domain::Owner;
 use nessa_data::local::rusqlite::{params, Connection, OptionalExtension, Row, Transaction};
 
 const SOURCE_COLUMNS: &str =

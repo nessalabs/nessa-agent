@@ -1,7 +1,6 @@
 use nessa_attachments::application::ArtifactReadError;
-use nessa_auth::application::{
-    credential_admin::CredentialAdminError, pairing::PairingWorkerFault,
-};
+use nessa_auth::application::credential_admin::CredentialAdminError;
+use nessa_auth_pairing::application::pairing::PairingWorkerFault;
 use nessa_conversation::application::{
     CatalogueReadError, ConversationError, RecordReadError, ReviewNoticeAuditFailure,
 };

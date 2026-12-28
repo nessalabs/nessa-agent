@@ -28,7 +28,7 @@ use nessa_agent_ports::agent_execution::{
     },
     sessions::{SessionSnapshot, SessionStorage, StorageError},
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_session_store::RecordStorage;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_types::agents::AgentId;
@@ -789,7 +789,7 @@ async fn deletion_refuses_each_creation_state_and_read_only_lookup() {
             .create(Conversation::new(
                 target.clone(),
                 Creation::new(
-                    nessa_auth::domain::Owner::person(
+                    nessa_auth_ports::domain::Owner::person(
                         caller.organization_id.clone(),
                         caller.principal_id.clone(),
                     ),
@@ -2122,7 +2122,7 @@ async fn ready_creation_publishes_a_real_empty_transcript_for_passive_reads() {
     let origin = Id::new("creation-origin").unwrap();
     let admitted = ReceiverReadScope {
         receiver_id: "creation-reader".into(),
-        owner: nessa_auth::domain::Owner::person(
+        owner: nessa_auth_ports::domain::Owner::person(
             caller("request").organization_id,
             caller("request").principal_id,
         ),

@@ -1,5 +1,5 @@
 use super::*;
-use nessa_auth::domain::pairing::DeviceKey;
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use std::sync::Condvar;
 
 struct Ticks(AtomicU64);

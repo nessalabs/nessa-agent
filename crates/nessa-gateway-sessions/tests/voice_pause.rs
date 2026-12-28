@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::{MembershipRole, OrganizationId, PrincipalId};
+use nessa_auth_ports::application::ports::Clock;
+use nessa_auth_ports::domain::{MembershipRole, OrganizationId, PrincipalId};
 use nessa_contract_sessions::methods::{VoiceEndCall, VoiceStartCall};
 use nessa_contract_sessions::shapes::{VoiceCallLeaseParams, VoiceCallPlace, VoiceStartCallParams};
 use nessa_conversation::application::{

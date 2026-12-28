@@ -31,7 +31,7 @@ use nessa_agent_ports::agent_execution::commands::{
     MutationStage, MutationTarget,
 };
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -533,7 +533,7 @@ fn replay_preference_command(
 impl ConversationService {
     pub(in crate::application::service) fn credential_devices(
         &self,
-    ) -> Option<Arc<dyn nessa_auth::application::pairing::CredentialDeviceSource>> {
+    ) -> Option<Arc<dyn nessa_auth_pairing::application::pairing::CredentialDeviceSource>> {
         self.inner.sending.credential_devices.clone()
     }
 
@@ -2406,9 +2406,9 @@ fn scheduled_submit_binding(
 
 fn schedule_caller(row: &ScheduledMessage) -> Result<ConversationCaller, ConversationError> {
     Ok(ConversationCaller {
-        organization_id: nessa_auth::domain::OrganizationId::new(&row.organization_id)
+        organization_id: nessa_auth_ports::domain::OrganizationId::new(&row.organization_id)
             .map_err(|_| ConversationError::InvalidInput)?,
-        principal_id: nessa_auth::domain::PrincipalId::new(&row.principal_id)
+        principal_id: nessa_auth_ports::domain::PrincipalId::new(&row.principal_id)
             .map_err(|_| ConversationError::InvalidInput)?,
         surface_id: row.surface_id.clone(),
         action_id: row.execution_id.clone(),

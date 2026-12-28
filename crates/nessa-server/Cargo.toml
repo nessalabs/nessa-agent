@@ -130,6 +130,7 @@ nessa-gateway-endpoint = { path = "../nessa-gateway-endpoint" }
 nessa-browser-session-store = { path = "../nessa-browser-session-store" }
 nessa-browser-sessions = { path = "../nessa-browser-sessions" }
 nessa-auth = { path = "../nessa-auth" }
+nessa-auth-pairing = { path = "../nessa-auth-pairing" }
 nessa-enterprise = { path = "../nessa-enterprise" }
 nessa-model-egress = { path = "../nessa-model-egress" }
 nessa-types = { path = "../nessa-types" }

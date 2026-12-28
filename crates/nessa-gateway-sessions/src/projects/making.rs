@@ -1,5 +1,5 @@
-use nessa_auth::application::ports::AccessHold;
-use nessa_auth::domain::{CredentialId, Owner, OwnerRef};
+use nessa_auth_ports::application::ports::AccessHold;
+use nessa_auth_ports::domain::{CredentialId, Owner, OwnerRef};
 use nessa_conversation::application::{ChannelError, ConversationCaller};
 use nessa_conversation::domain::{Channel, ChannelId, ChannelPlace, ChannelRequest};
 use nessa_issues::application::{SourceError, SourceKind, SourceRefused, SourceView};

@@ -30,7 +30,7 @@ use nessa_agent_ports::agent_execution::subagents::{
     BindResourcesRefusal, ChildFactory, ChildResources, InitialSubmit, OwnershipFailure,
     PortFailure, PrepareFailure, PrepareRequest, PreparedChild, ResourceReport,
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_types::agents::AgentId;
 use serde::{Deserialize, Serialize};

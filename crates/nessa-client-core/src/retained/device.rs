@@ -14,11 +14,12 @@ use crate::pairing::{
 };
 use crate::read_only_sync::application::device::{CachePurges, PurgeBeforeEnd, PurgeReceipt};
 use crate::read_only_sync::infrastructure::cache::ReadOnlyCache;
-use nessa_auth::{
+use nessa_auth_pairing::{
     adapters::pairing::{CryptoRng, ManualCode, RngCore},
-    application::{pairing::ClientPendingStore, ports::Clock as WallClock},
-    domain::{pairing::DisclosedConsent, ResourceId},
+    application::pairing::ClientPendingStore,
+    domain::pairing::DisclosedConsent,
 };
+use nessa_auth_ports::{application::ports::Clock as WallClock, domain::ResourceId};
 use nessa_protocol::{
     clock::Clock as MonotonicClock,
     pairing::{socket::NativeWakeReport, wire::NativePairingStatus},

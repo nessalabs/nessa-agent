@@ -3,7 +3,7 @@ use super::account_policy::{
     AgentAccountManagementPolicyEvaluator,
 };
 use crate::agents::domain::accounts::{AccountError, AccountLabel, AgentAccount};
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_catalog::application::CatalogReader;
 use nessa_types::agents::accounts::AgentAccountId;
 use nessa_types::agents::{AccountKind, AgentId};

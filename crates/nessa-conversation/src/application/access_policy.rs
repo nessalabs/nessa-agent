@@ -1,7 +1,7 @@
 use super::{ConversationCaller, HeldGrant, ReceiverBinding};
 use crate::domain::{Capabilities, ChannelId, Conversation, ConversationRefusal, Setting};
 use nessa_agent_domain::agent_execution::executions::Initiator;
-use nessa_auth::domain::{
+use nessa_auth_ports::domain::{
     AppNamespace, Grant, MembershipRole, OrganizationId, Owner, OwnerRef, PrincipalId, Resource,
 };
 use nessa_conversation_core::ConversationId;

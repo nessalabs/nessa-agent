@@ -616,7 +616,7 @@ impl ConversationService {
 mod tests {
     use super::*;
     use nessa_agent_domain::agent_execution::prompts::PromptText;
-    use nessa_auth::domain::{OrganizationId, PrincipalId};
+    use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 
     #[test]
     fn a_long_message_is_cut_to_its_share_and_says_so() {

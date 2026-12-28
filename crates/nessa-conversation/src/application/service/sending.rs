@@ -36,7 +36,8 @@ pub(super) struct SendingState {
     project_notices: project_notices::ProjectNotices,
     background_tasks: Option<Arc<background_tasks::BackgroundTasks>>,
     scheduled_messages: Option<Arc<dyn scheduled_messages::ScheduledMessageStore>>,
-    credential_devices: Option<Arc<dyn nessa_auth::application::pairing::CredentialDeviceSource>>,
+    credential_devices:
+        Option<Arc<dyn nessa_auth_pairing::application::pairing::CredentialDeviceSource>>,
     sign_in_reports: Option<Arc<dyn crate::application::sign_in_reports::AgentSignInReports>>,
     preference_policy: Option<
         Arc<dyn crate::application::usage_limit_policy::UsageLimitPreferencePolicyEvaluator>,
@@ -63,7 +64,7 @@ impl SendingState {
         background_tasks: Option<BackgroundTasksWiring>,
         scheduled_messages: Option<Arc<dyn scheduled_messages::ScheduledMessageStore>>,
         credential_devices: Option<
-            Arc<dyn nessa_auth::application::pairing::CredentialDeviceSource>,
+            Arc<dyn nessa_auth_pairing::application::pairing::CredentialDeviceSource>,
         >,
         sign_in_reports: Option<Arc<dyn crate::application::sign_in_reports::AgentSignInReports>>,
         preference_policy: Option<

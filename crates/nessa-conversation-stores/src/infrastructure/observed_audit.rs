@@ -19,7 +19,7 @@ use nessa_agent_ports::agent_execution::{
         TurnResumption,
     },
 };
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use nessa_telemetry::{Event, Fact, Run, Telemetry};
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};

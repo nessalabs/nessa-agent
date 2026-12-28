@@ -59,6 +59,10 @@ and only the packing and the record are shared.
   Required scenarios: quiet-until-something-is-there, each-project-lists-its-own, asked-for-once-a-minute-while-seen, signed-out-asks-for-nothing, another-account-shows-its-own, received-and-sent-in-one-place, opens-by-itself-once-here
 - **HANDOVER-019**: When a step did nothing, the person reads why where they asked for it: in the dialog, on the bar or on the invitation. A step without an answer is looked up, or an acceptance asked for again: what was done counts as done, and otherwise nothing is claimed.
   Required scenarios: no-answer-is-looked-up, a-refusal-is-handed-to-who-asked, a-refused-step-says-why-on-the-bar
+- **HANDOVER-020**: Handing off and accepting need the person's account key on this computer. When it isn't here, the window makes or opens it first, in place, and then goes on with what was asked. When the person puts that off, nothing is sent and what they typed stays. While it waits the person can still leave, and then nothing is sent.
+  Required scenarios: handing-off-opens-the-key, a-key-put-off-sends-nothing, leaving-while-the-key-is-read, accepting-opens-the-key
+- **HANDOVER-021**: What one person does shows at the other at once. Nessa Cloud tells both computers to look when an invitation changes, the gateway looks and tells its windows, and a window reads again. Being told says only to look. A change that comes while the gateway is looking is looked at again. The gateway and the window also look by themselves about once a minute, for what they weren't told. Checked with two windows by the story of HANDOVER-016, which waits at most 15 seconds for each change, and between two computers by `pnpm local:check-handover` in nessa-pages (LOCAL-042).
+  Required scenarios: a-change-shows-as-soon-as-the-service-says-look, a-change-during-a-look-is-not-missed, is-read-again-as-soon-as-the-gateway-says-that-it-changed
 
 ## Rules of the later steps
 
@@ -99,6 +103,23 @@ stateDiagram-v2
     returning --> shut: arrived
     returning --> openThere: the giver is gone
   }
+```
+
+```mermaid
+sequenceDiagram
+  participant B as Bob's window
+  participant BG as Bob's gateway
+  participant S as Nessa Cloud
+  participant AG as Alice's gateway
+  participant A as Alice's window
+  B->>BG: accept
+  BG->>S: accept
+  S--)AG: over the inbox's socket: look at invitations
+  AG->>S: how does it stand?
+  S-->>AG: accepted
+  AG->>AG: save it
+  AG--)A: handovers.listChanged
+  A->>AG: handovers.list
 ```
 
 The next steps are `Giver::next` and `Seat::next` in `nessa-handover-core`.

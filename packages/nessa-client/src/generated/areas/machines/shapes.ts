@@ -114,6 +114,7 @@ export type AreaShapeName =
   | "HandoverResult"
   | "HandoverSide"
   | "HandoverStage"
+  | "HandoversChanged"
   | "LiveFeed"
   | "MachineEntry"
   | "MachineEntryKind"
@@ -180,6 +181,7 @@ export type AreaShapeName =
   | "SimulatorPicture"
   | "SimulatorPower"
   | "SimulatorScreen"
+  | "SimulatorSpot"
   | "Simulators"
   | "SimulatorsInstall"
   | "SimulatorsMissing"
@@ -405,6 +407,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   HandoverSide: '{"type":["string"],"enum":["given","received"]}',
   HandoverStage:
     '{"type":["string"],"enum":["asked","theirs","returning","arriving","here","over"]}',
+  HandoversChanged: '{"type":["object"],"additionalProperties":false,"properties":{}}',
   LiveFeed:
     '{"type":["object"],"additionalProperties":false,"properties":{"ticket":{"type":["string"],"minLength":1,"maxLength":64}},"required":["ticket"]}',
   MachineEntry:
@@ -526,6 +529,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   SimulatorPower: '{"type":["string"],"enum":["off","starting","on","stopping"]}',
   SimulatorScreen:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"SimulatorElement"},"maxItems":2000},"complete":{"type":["boolean"]}},"required":["items","complete"]}',
+  SimulatorSpot:
+    '{"type":["object"],"additionalProperties":false,"properties":{"x":{"type":["integer"],"minimum":0,"maximum":10000},"y":{"type":["integer"],"minimum":0,"maximum":10000}},"required":["x","y"]}',
   Simulators:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"Simulator"},"maxItems":200},"complete":{"type":["boolean"]},"missing":{"$ref":"SimulatorsMissing"},"install":{"$ref":"SimulatorsInstall"},"freeMegabytes":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["items","complete"]}',
   SimulatorsInstall:
@@ -551,10 +556,12 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
 export const areaEventPayloads: Readonly<Record<string, readonly string[] | null>> = {
   "pairings.waitingChanged": ["PairingWaiting"],
   "remoteGateways.listChanged": ["RemoteGatewaysChanged"],
+  "handovers.listChanged": ["HandoversChanged"],
 }
 export const areaEventNames = {
   PairingsWaitingChanged: "pairings.waitingChanged",
   RemoteGatewaysListChanged: "remoteGateways.listChanged",
+  HandoversListChanged: "handovers.listChanged",
 } as const
 export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "agentAccounts.list": ["AgentAccountsListResult"],
@@ -694,7 +701,7 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "simulators.watch": ["LiveFeed"],
   "simulators.start": ["EmptyResult"],
   "simulators.stop": ["EmptyResult"],
-  "simulators.tap": ["EmptyResult"],
+  "simulators.tap": ["SimulatorSpot"],
   "simulators.drag": ["EmptyResult"],
   "simulators.type": ["EmptyResult"],
   "simulators.press": ["EmptyResult"],

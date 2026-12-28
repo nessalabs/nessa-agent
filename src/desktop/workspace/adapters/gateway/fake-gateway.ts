@@ -55,6 +55,10 @@ export type FakeGatewayClient = GatewayClient &
       event: "remoteGateways.listChanged",
       handler: (payload: import("@nessa/client/internal").RemoteGatewaysChanged) => void,
     ): () => void
+    on(
+      event: "handovers.listChanged",
+      handler: (payload: import("@nessa/client/internal").HandoversChanged) => void,
+    ): () => void
   }
 
 export const gatewayConversationIds = {

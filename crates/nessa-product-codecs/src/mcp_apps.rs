@@ -91,11 +91,8 @@ mod tests {
         ] {
             assert!(!app(execution, tool, mount));
         }
-        let schema: serde_json::Value = serde_json::from_str(include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../protocol/product/v1.json"
-        )))
-        .unwrap();
+        let schema: serde_json::Value =
+            serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
         let app = &schema["$defs"]["McpAppReference"]["properties"];
         for identity in ["turnId", "toolId"] {
             assert_eq!(
@@ -107,11 +104,8 @@ mod tests {
 
     #[test]
     fn the_schema_states_the_bounds_of_a_remote_error() {
-        let schema: serde_json::Value = serde_json::from_str(include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../protocol/product/v1.json"
-        )))
-        .unwrap();
+        let schema: serde_json::Value =
+            serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
         let remote = &schema["$defs"]["McpRemoteErrorDetails"]["properties"];
         assert_eq!(
             remote["message"]["maxLength"].as_u64(),

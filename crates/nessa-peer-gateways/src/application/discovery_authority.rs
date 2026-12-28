@@ -1,7 +1,5 @@
-use nessa_auth::domain::{
-    pairing::{DeviceKey, PublicIntent},
-    CredentialId,
-};
+use nessa_auth_pairing::domain::pairing::{DeviceKey, PublicIntent};
+use nessa_auth_ports::domain::CredentialId;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct NotCurrentEvidence {

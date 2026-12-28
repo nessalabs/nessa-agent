@@ -1,6 +1,6 @@
 use super::*;
 use crate::test_support::PrivateFixture;
-use nessa_auth::{
+use nessa_auth_pairing::{
     application::pairing::{DeviceCredential, PendingEnrollment, PrivateKeyMaterial},
     domain::pairing::{AttemptId, ConsentClass, ConsentIntentId, InvitationId},
 };
@@ -401,7 +401,7 @@ impl OwnerPhoneOriginalStore for Store {
         &self,
         _: OwnerPhoneReservation,
     ) -> Result<
-        Box<dyn nessa_auth::application::pairing::OwnerPhoneOriginalCreation + '_>,
+        Box<dyn nessa_auth_pairing::application::pairing::OwnerPhoneOriginalCreation + '_>,
         PrivateStateError,
     > {
         panic!("unexpected original reservation")
@@ -409,7 +409,7 @@ impl OwnerPhoneOriginalStore for Store {
     fn load_original(
         &self,
     ) -> Result<
-        Option<nessa_auth::application::pairing::OwnerPhonePrivateOriginal>,
+        Option<nessa_auth_pairing::application::pairing::OwnerPhonePrivateOriginal>,
         PrivateStateError,
     > {
         Ok(None)
@@ -424,7 +424,7 @@ impl OwnerPhoneOriginalStore for HeldStore {
         &self,
         reservation: OwnerPhoneReservation,
     ) -> Result<
-        Box<dyn nessa_auth::application::pairing::OwnerPhoneOriginalCreation + '_>,
+        Box<dyn nessa_auth_pairing::application::pairing::OwnerPhoneOriginalCreation + '_>,
         PrivateStateError,
     > {
         self.owned.reserve_original(reservation)
@@ -432,7 +432,7 @@ impl OwnerPhoneOriginalStore for HeldStore {
     fn load_original(
         &self,
     ) -> Result<
-        Option<nessa_auth::application::pairing::OwnerPhonePrivateOriginal>,
+        Option<nessa_auth_pairing::application::pairing::OwnerPhonePrivateOriginal>,
         PrivateStateError,
     > {
         self.owned.load_original()
@@ -442,32 +442,32 @@ impl OwnerPhoneOriginalStore for HeldStore {
     }
 }
 
-impl nessa_auth::application::pairing::OwnerPhoneEnrollmentStore for Store {
+impl nessa_auth_pairing::application::pairing::OwnerPhoneEnrollmentStore for Store {
     fn adopt_owner_phone(
         &self,
-        original: &nessa_auth::domain::pairing::OwnerPhoneRequest,
+        original: &nessa_auth_pairing::domain::pairing::OwnerPhoneRequest,
         digest: &[u8; 32],
         consent: &DisclosedConsent,
         issued: Option<(&CredentialId, &ResourceId)>,
     ) -> Result<
-        nessa_auth::application::pairing::OwnerPhoneAdoption,
-        nessa_auth::application::pairing::OwnerPhoneAdoptionFailure,
+        nessa_auth_pairing::application::pairing::OwnerPhoneAdoption,
+        nessa_auth_pairing::application::pairing::OwnerPhoneAdoptionFailure,
     > {
         let _ = (original, digest, consent, issued);
         panic!("read-only fixture unexpectedly adopted owner-phone enrollment")
     }
 }
 
-impl nessa_auth::application::pairing::OwnerPhoneEnrollmentStore for HeldStore {
+impl nessa_auth_pairing::application::pairing::OwnerPhoneEnrollmentStore for HeldStore {
     fn adopt_owner_phone(
         &self,
-        original: &nessa_auth::domain::pairing::OwnerPhoneRequest,
+        original: &nessa_auth_pairing::domain::pairing::OwnerPhoneRequest,
         digest: &[u8; 32],
         consent: &DisclosedConsent,
         issued: Option<(&CredentialId, &ResourceId)>,
     ) -> Result<
-        nessa_auth::application::pairing::OwnerPhoneAdoption,
-        nessa_auth::application::pairing::OwnerPhoneAdoptionFailure,
+        nessa_auth_pairing::application::pairing::OwnerPhoneAdoption,
+        nessa_auth_pairing::application::pairing::OwnerPhoneAdoptionFailure,
     > {
         self.owned
             .adopt_owner_phone(original, digest, consent, issued)

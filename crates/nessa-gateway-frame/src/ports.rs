@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use futures_util::future::BoxFuture;
-use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth_ports::application::session::AuthenticatedSession;
 use nessa_gateway_frame_core::Happened;
 use serde_json::Value;
 

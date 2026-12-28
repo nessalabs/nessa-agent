@@ -14,8 +14,8 @@ pub(super) struct MovingState {
     settings_audit: Option<Arc<dyn crate::application::SettingsAudit>>,
     channels: channels::ChannelBinding,
     channel_switches: tokio::sync::Mutex<()>,
-    group_closure: Option<Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>>,
-    app_reaches: Option<Arc<dyn nessa_auth::application::app_credential::AppReaches>>,
+    group_closure: Option<Arc<dyn nessa_auth_ports::application::group_admin::GroupClosureReader>>,
+    app_reaches: Option<Arc<dyn nessa_auth_ports::application::app_credential::AppReaches>>,
     channel_work: Option<group_owners::ChannelWorkStores>,
 }
 
@@ -23,8 +23,10 @@ impl MovingState {
     pub(super) fn new(
         settings_audit: Option<Arc<dyn crate::application::SettingsAudit>>,
         channels: Option<ChannelsWiring>,
-        group_closure: Option<Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>>,
-        app_reaches: Option<Arc<dyn nessa_auth::application::app_credential::AppReaches>>,
+        group_closure: Option<
+            Arc<dyn nessa_auth_ports::application::group_admin::GroupClosureReader>,
+        >,
+        app_reaches: Option<Arc<dyn nessa_auth_ports::application::app_credential::AppReaches>>,
         channel_work: Option<group_owners::ChannelWorkStores>,
     ) -> Self {
         Self {

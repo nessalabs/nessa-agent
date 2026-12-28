@@ -36,9 +36,10 @@ use crate::read_only_sync::infrastructure::gateway::{
     CatalogueReader, CommandExchange, DeviceEvidence, GatewayAuthorizer, GatewayConnection,
     LocalConnector, RecordGatewaySource, Session,
 };
-use nessa_auth::adapters::pairing::NativeIdentity;
-use nessa_auth::application::pairing::ClientPendingStore;
-use nessa_auth::domain::pairing::ConsentClass;
+use nessa_auth_pairing::{
+    adapters::pairing::NativeIdentity, application::pairing::ClientPendingStore,
+    domain::pairing::ConsentClass,
+};
 use nessa_product_values::limits::PASSIVE_MIN_REQUEST_TIMEOUT_MS;
 use nessa_session_view::domain::ConversationId;
 use nessa_sync::replication::domain::Id;

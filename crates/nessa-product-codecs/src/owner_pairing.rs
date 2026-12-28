@@ -1,7 +1,7 @@
-use nessa_auth::domain::pairing::{
+use nessa_auth_pairing::domain::pairing::{
     ConsentClass, PairingInitiator, PairingPhase, PairingRecord, TerminalCause,
 };
-use nessa_auth::domain::Grant;
+use nessa_auth_ports::domain::Grant;
 use nessa_contract_machines::shapes::{
     PairingInitiator as WireInitiator, PairingInitiatorKind as InitiatorKind, PairingIntroduction,
     PairingOwnerPhase, PairingOwnerStatus, PairingReceiver, PairingTerminal, PairingTerminalCause,

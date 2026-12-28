@@ -5,14 +5,7 @@ use super::super::{
 use super::DeviceStore;
 use crate::cedar::CedarPolicyEvaluator;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use nessa_auth::adapters::pairing::test_io::Entropy;
-#[cfg(unix)]
-use nessa_auth::adapters::pairing::test_io::{message_lengths, CryptoFixtureTransport};
 use nessa_auth::{
-    adapters::pairing::{
-        ClientAttempt, FilePairingState, GatewayTrust, ManualCode, NativeIdentity, NativeTransport,
-        ServerInvitation,
-    },
     application::{
         authorization::AuthorizeAction,
         credential_admin::{
@@ -24,12 +17,6 @@ use nessa_auth::{
             InitiatorDto, IssuanceCauseDto, MembershipInputDto, MembershipRoleDto,
             MembershipStateDto, PrincipalInputDto, PrincipalKindDto, TransitionCauseDto,
         },
-        pairing::{
-            resolve_terminal_stage, AttemptReservation, AuthorizePairing, GatewayKeyStore,
-            OwnerDecision, PairingAdmission, PairingStore, PairingStoreError, PrivateKeyMaterial,
-            PrivateStateError, ReceiverOutcome, RuntimeEnd, StageOwnership, StageReceiptLookup,
-            StageResolution,
-        },
         ports::{
             AccessError, AccessReader, AccessSnapshot, Clock, CredentialEvidence,
             CredentialVerifier, Decision, PolicyEvaluator, PortFuture, VerifiedCredential,
@@ -37,13 +24,28 @@ use nessa_auth::{
         session::{AuthenticateSession, AuthenticatedSession, ReadCurrentSession},
     },
     domain::{
-        pairing::{
-            peer_principal, AttemptId, AttemptOutcome, ConsentClass, ConsentIntent,
-            ConsentIntentId, InvitationId, PairingError, PairingPhase, PairingPolicy,
-            PairingRecord, PublicIntent, TerminalCause,
-        },
         Action, AudienceId, AuthContext, CredentialId, MembershipId, MembershipRole,
         OrganizationId, PrincipalId, Resource, ResourceId,
+    },
+};
+use nessa_auth_pairing::adapters::pairing::test_io::Entropy;
+#[cfg(unix)]
+use nessa_auth_pairing::{
+    adapters::pairing::{
+        test_io::{message_lengths, CryptoFixtureTransport},
+        ClientAttempt, FilePairingState, GatewayTrust, ManualCode, NativeIdentity, NativeTransport,
+        ServerInvitation,
+    },
+    application::pairing::{
+        resolve_terminal_stage, AttemptReservation, AuthorizePairing, GatewayKeyStore,
+        OwnerDecision, PairingAdmission, PairingStore, PairingStoreError, PrivateKeyMaterial,
+        PrivateStateError, ReceiverOutcome, RuntimeEnd, StageOwnership, StageReceiptLookup,
+        StageResolution,
+    },
+    domain::pairing::{
+        peer_principal, AttemptId, AttemptOutcome, ConsentClass, ConsentIntent, ConsentIntentId,
+        InvitationId, PairingError, PairingPhase, PairingPolicy, PairingRecord, PublicIntent,
+        TerminalCause,
     },
 };
 use sha2::{Digest, Sha256};

@@ -5,10 +5,14 @@ use crate::application::{
     CompanionWords, ConversationFuture, ConversationRepository, KeptCompanion, LentToolNames,
     OwnerTransfer, PlacedCompanion, ReadOpening, MAX_COMPANIONS,
 };
-use nessa_auth::application::app_credential::{AppReach, AppReaches, AppRights};
-use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
-use nessa_auth::application::ports::AccessError;
-use nessa_auth::domain::{GroupId, OrganizationId, Owner, OwnerRef};
+use nessa_auth_ports::{
+    application::{
+        app_credential::{AppReach, AppReaches, AppRights},
+        group_admin::{GroupClosure, GroupClosureReader},
+        ports::AccessError,
+    },
+    domain::{GroupId, OrganizationId, Owner, OwnerRef},
+};
 use nessa_session_view::view::{CompanionLends, CompanionUseNumber};
 use nessa_types::app_identity::ExtensionAppId;
 use nessa_types::app_rights::PluginRight;
@@ -625,15 +629,34 @@ async fn spec_lent_011_the_last_use_is_told_and_kept_until_another_thing_is_show
             value: 5000,
         }]
     };
-    service.companion_used(&beside.chat, &read, "tap", x());
+    let number = service.companion_used(&beside.chat, &read, "tap", x());
+    let number = number.unwrap();
     assert!(heard.has_changed().unwrap());
     let first = last().await.collect::<Vec<_>>();
     let used = first[0].as_ref().unwrap();
     assert_eq!((used.tool.as_str(), &used.sent), ("tap", &x()));
-    assert_eq!(first[1], None);
+    assert_eq!((&used.answered, &first[1]), (&None, &None));
+    let mut only_looks = companion("phone", "iPhone");
+    only_looks.words.lends = CompanionLends::Reading;
+    let set = service.set_companion(
+        beside.chat.clone(),
+        caller(PHONES, "set"),
+        placed(only_looks),
+    );
+    set.await.unwrap();
+    heard.borrow_and_update();
+    service.companion_answered(&beside.chat, number, x());
+    assert!(heard.has_changed().unwrap());
+    let answered = last().await.next().unwrap().unwrap();
+    let told = (answered.number, answered.answered);
+    assert_eq!(told, (number, Some(x())));
+    beside.sets(PHONES, "phone", "iPhone").await.unwrap();
     service.companion_used(&beside.chat, &read, "tap", x());
     let again = last().await.next().unwrap().unwrap();
     assert!(again.number > used.number);
+    service.companion_answered(&beside.chat, number, x());
+    assert_eq!(last().await.next().unwrap(), Some(again.clone()));
+    assert_eq!(again.answered, None);
 
     beside.sets(PHONES, "phone", "iPhone 17").await.unwrap();
     assert_eq!(last().await.next().unwrap(), Some(again));
@@ -644,6 +667,7 @@ async fn spec_lent_011_the_last_use_is_told_and_kept_until_another_thing_is_show
     assert_eq!(last().await.next().unwrap(), None);
     heard.borrow_and_update();
     service.companion_used(&beside.chat, &read, "tap", x());
+    service.companion_answered(&beside.chat, number, x());
     assert!(!heard.has_changed().unwrap());
     assert_eq!(last().await.next().unwrap(), None);
 }

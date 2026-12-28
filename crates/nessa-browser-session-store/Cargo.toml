@@ -13,7 +13,7 @@ adapter = true
 test-support = ["dep:nessa-local-storage", "dep:tempfile"]
 
 [dependencies]
-nessa-auth = { path = "../nessa-auth" }
+nessa-auth-ports = { path = "../nessa-auth-ports" }
 nessa-browser-sessions = { path = "../nessa-browser-sessions" }
 nessa-local-storage = { path = "../nessa-local-storage", optional = true }
 nessa-data = { path = "../nessa-data" }

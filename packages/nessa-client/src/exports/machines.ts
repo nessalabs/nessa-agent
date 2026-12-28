@@ -94,6 +94,7 @@ export {
   type ComputeStopResult,
   type DeviceDisk,
   type DeviceMachine,
+  type HandoversChanged,
   type MachineEntry,
   MachineEntryKind,
   type MachinesGetOverviewResult,

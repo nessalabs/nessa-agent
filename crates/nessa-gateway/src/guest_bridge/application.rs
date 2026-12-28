@@ -1,10 +1,17 @@
 use futures_util::{future::BoxFuture, Sink, Stream};
-use nessa_auth::application::org_link::{LinkUseFacts, LinkUsePolicy, OrgLink};
-use nessa_auth::application::ports::{AccessError, Clock, PortFuture};
-use nessa_auth::domain::org_statement::{
-    accept_guest_dial, GuestSessionFacts, StatementRefusal, VerifiedStatement,
+use nessa_auth::{
+    application::{
+        org_link::{LinkUseFacts, LinkUsePolicy, OrgLink},
+        ports::{AccessError, Clock, PortFuture},
+    },
+    domain::{
+        org_statement::{
+            accept_guest_dial, GuestSessionFacts, StatementRefusal, VerifiedStatement,
+        },
+        OrganizationId, PrincipalId,
+    },
 };
-use nessa_auth::domain::{pairing::DeviceKey, OrganizationId, PrincipalId};
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use std::collections::HashMap;
 use std::io;
 use std::pin::Pin;

@@ -1,4 +1,4 @@
-use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth_ports::application::session::AuthenticatedSession;
 use nessa_builders::application::{Caller as BuildersCaller, PersonHere, PersonState};
 use nessa_cloud_contract::InviteRole;
 use nessa_contract_cloud::shapes::{

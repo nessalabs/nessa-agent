@@ -2,7 +2,7 @@ use super::{finished, DurableExecutionAudit, ExecutionAudit, ExecutionOutcome, T
 use crate::infrastructure::ExecutionAuditFileWriter;
 use futures_util::FutureExt;
 use nessa_agent_ports::agent_execution::agents::AgentError;
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use serde_json::Value;
 use std::{
     fs,

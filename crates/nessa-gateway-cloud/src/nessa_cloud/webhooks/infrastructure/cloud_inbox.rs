@@ -15,7 +15,7 @@ use nessa_cloud_sealing::{from_text, open_webhook, SealingSecret, WebhookLock};
 use crate::nessa_cloud::application::{CloudError, HeldConnections};
 use crate::nessa_cloud::webhooks::application::{
     BellSilent, CloudInbox, HeldInbox, HeldInboxes, InboxBell, InboxProblem, MadeHook, NotOpened,
-    Waiting, WaitingWebhook, WebhookRequest,
+    RingAbout, Waiting, WaitingWebhook, WebhookRequest,
 };
 use crate::nessa_cloud::webhooks::domain::{HookId, InboxOwner, UnfinishedHook};
 
@@ -70,13 +70,18 @@ struct SocketBell(SignedSocket);
 
 #[async_trait]
 impl InboxBell for SocketBell {
-    async fn rings(&mut self) -> Result<(), BellSilent> {
+    async fn rings(&mut self) -> Result<RingAbout, BellSilent> {
         let said = self.0.next().await.map_err(|closed| match closed {
             SocketClosed::SignInEnded => BellSilent::SignedOut,
             _ => BellSilent::Lost,
         })?;
         match serde_json::from_str::<InboxRing>(&said) {
-            Ok(ring) if ring.kind == "ring" => Ok(()),
+            Ok(ring) if ring.kind == "ring" => Ok(match ring.about.as_deref() {
+                None => RingAbout::Anything,
+                Some("webhooks") => RingAbout::Webhooks,
+                Some("invitations") => RingAbout::Invitations,
+                Some(_) => RingAbout::Unknown,
+            }),
             _ => Err(BellSilent::Lost),
         }
     }

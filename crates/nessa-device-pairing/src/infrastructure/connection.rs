@@ -2,7 +2,7 @@ use super::{
     protected::{ProtectedConnection, ProtectedSessions},
     BeginPairing, GatewayPairing, PairingRuntimeError,
 };
-use nessa_auth::{
+use nessa_auth_pairing::{
     adapters::pairing::{CryptoRng, NativeTransport, PairingCryptoError, RngCore},
     application::pairing::{DeviceConnectionProof, PairingStoreError, PairingWorkerFault},
     domain::pairing::{AttemptFailure, PublicIntent},

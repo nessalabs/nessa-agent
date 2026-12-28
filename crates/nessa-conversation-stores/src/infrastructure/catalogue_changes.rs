@@ -6,7 +6,7 @@ use crate::application::{
     catalogue_watch::{CatalogueChangeSignal, CatalogueWatchRegistration},
     CatalogueChangeWatch,
 };
-use nessa_auth::domain::Owner;
+use nessa_auth_ports::domain::Owner;
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, PoisonError, Weak},
@@ -135,8 +135,8 @@ mod tests {
 
     fn target(value: &str) -> Owner {
         Owner::person(
-            nessa_auth::domain::OrganizationId::new("org").unwrap(),
-            nessa_auth::domain::PrincipalId::new(value).unwrap(),
+            nessa_auth_ports::domain::OrganizationId::new("org").unwrap(),
+            nessa_auth_ports::domain::PrincipalId::new(value).unwrap(),
         )
     }
     fn ready(watch: &mut CatalogueChangeWatch) -> CatalogueWatchState {

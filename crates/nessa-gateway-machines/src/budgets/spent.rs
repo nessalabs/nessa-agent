@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use nessa_agent_launch::protocol::OriginKind;
-use nessa_auth::domain::{GroupId, GroupStatus};
+use nessa_auth_ports::domain::{GroupId, GroupStatus};
 use nessa_contract_machines::methods::{UsageListModelRequests, UsageListModelRequestsError};
 use nessa_contract_machines::shapes::{
     ModelProviderName, ModelUsageOutcome, ModelUsageRow, ModelUsageTokens,
@@ -198,7 +198,7 @@ mod tests {
     #[test]
     fn a_rows_origin_is_a_word_the_contract_lists() {
         let contract: serde_json::Value =
-            serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).unwrap();
+            serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
         let words = contract["$defs"]["ModelUsageRow"]["properties"]["originKind"]["enum"]
             .as_array()
             .unwrap();
