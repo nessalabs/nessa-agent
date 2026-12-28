@@ -42,7 +42,10 @@ chat, as they always did ([project-tabs](project-tabs.md)).
 
 When its pane closes, the other panes stay. The tab is handed on, where it
 stands in the row, to a pane that belongs in this place: the focused one
-first, else the first of the others (`leftBeside`, `handedOn`). A Recents entry
+first, else the first of the others (`leftBeside`, `handedOn`). A chat whose
+own tab holds a split with more in it is passed over (`ownSplit`), so that
+split is not lost. When every chat left is such a one, the page goes to that
+tab and shows its split, without the pane that closed. A Recents entry
 keeps every chat and terminal, so it always stays. In a project a chat of
 another project does not belong; only when nothing else is left do the panes
 move together to that chat's project (`carryPanes`). The lead has a tab of its
