@@ -2,7 +2,7 @@
 import { spawnSync } from "node:child_process"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
-import { changedPaths, gitBase, gitOutput } from "./check-changed.mjs"
+import { changedPaths, gitBase, gitOutput } from "./diff-plan-support.mjs"
 import {
   OUTPUT_PATH as GATES_OUTPUT_PATH,
   SOURCE_PATH as GATES_SOURCE_PATH,
