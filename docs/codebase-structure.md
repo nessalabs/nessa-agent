@@ -1016,7 +1016,7 @@ values and the order of a list; `application/simulators.rs` lets one thing
 happen at a time on one simulator, and a stop cut in. The programs it needs are
 behind the ports in `application/ports.rs`, and `crates/nessa-simulators-apple`
 runs them: `xcrun.rs` asks Apple's Simulator which there are and turns them on
-and off, `node_helper.rs` runs one Node program for each simulator in use, and `picture.rs`
+and off, `start_screen.rs` tells Apple's start screen from any other, `node_helper.rs` runs one Node program for each simulator in use, and `picture.rs`
 reads the live picture from it. What a Mac lacks and how Nessa installs it
 ([rules](../design/features/gateway/simulator-setup.md)) is in
 `application/installs.rs`, over `xcode.rs` (which Xcode is used), `xcrun.rs` (iOS
