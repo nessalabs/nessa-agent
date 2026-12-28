@@ -14,6 +14,7 @@ import type { AgentApiKeySink, AgentReadinessSource } from "../application/ports
 import type { SetupRecovery } from "../application/setup-recovery"
 import { isOnboardingCompleted, type OnboardingState } from "../model/onboarding"
 import { FIELD_COLORS, FIELD_GROUND, setupField } from "../model/opening"
+import "./setup.css"
 
 export function HandoffFailed({
   recovery,

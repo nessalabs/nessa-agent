@@ -10,9 +10,9 @@ import {
 import { createTabStorage } from "../conversation/adapters/browser/tab-storage"
 import { App } from "../panel"
 import {
+  BrowserSignIn,
   canUseGateway,
   SessionLifecycle,
-  BrowserSignIn,
   signOutBrowserSession,
 } from "../session"
 import {

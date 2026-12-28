@@ -1,4 +1,5 @@
-import { memo, useCallback } from "react"
+import { memo, Suspense, useCallback, type ComponentProps } from "react"
+import { lazySurface, SurfaceBoundary } from "../../../lazy/lazy-surface"
 import { SplitPanes, type ShownPane, type SplitPanesSource } from "../../../split-panes"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import {
@@ -9,13 +10,29 @@ import {
   selectWindowWidget,
 } from "../../adapters/store/selectors"
 import { paneItemOf } from "../../model/pane-item"
-import { AppPane } from "./app-pane"
-import { BrowserPane } from "./browser-pane"
+import type { AppPane } from "./app-pane"
+import type { BrowserPane } from "./browser-pane"
 import { EmptyWorkspace } from "./empty-state"
 import { Pane } from "./pane"
-import { TerminalPane } from "./terminal-pane"
-import { WidgetWindow } from "./widget-window"
+import type { TerminalPane } from "./terminal-pane"
+import type { WidgetWindow } from "./widget-window"
 import "./panes.css"
+
+const terminalPaneSurface = lazySurface<ComponentProps<typeof TerminalPane>>(
+  "Terminal",
+  () => import("./terminal-pane").then((module) => ({ default: module.TerminalPane })),
+)
+const appPaneSurface = lazySurface<ComponentProps<typeof AppPane>>("App pane", () =>
+  import("./app-pane").then((module) => ({ default: module.AppPane })),
+)
+const browserPaneSurface = lazySurface<ComponentProps<typeof BrowserPane>>(
+  "Browser pane",
+  () => import("./browser-pane").then((module) => ({ default: module.BrowserPane })),
+)
+const widgetWindowSurface = lazySurface<ComponentProps<typeof WidgetWindow>>(
+  "Widget window",
+  () => import("./widget-window").then((module) => ({ default: module.WidgetWindow })),
+)
 
 export const PaneGrid = memo(function PaneGrid({ source }: { source: SplitPanesSource }) {
   const failure = useWorkspaceSelector(selectFailure)
@@ -35,7 +52,13 @@ export const PaneGrid = memo(function PaneGrid({ source }: { source: SplitPanesS
         renderPane={renderPane}
         empty={<EmptyWorkspace failure={failure} stages={stages} />}
       />
-      <WidgetWindow />
+      {windowWidget ? (
+        <SurfaceBoundary place="inline">
+          <Suspense fallback={null}>
+            <widgetWindowSurface.Surface />
+          </Suspense>
+        </SurfaceBoundary>
+      ) : null}
     </main>
   )
 })
@@ -49,19 +72,43 @@ const ShownPaneOf = memo(function ShownPaneOf({ placement, frame, multi }: Shown
   const pageId = page ?? (held?.kind === "page" ? held.pageId : null)
   if (pageId !== null)
     return (
-      <BrowserPane placement={placement} frame={frame} multi={multi} pageId={pageId} />
+      <SurfaceBoundary place="inline">
+        <Suspense fallback={null}>
+          <browserPaneSurface.Surface
+            placement={placement}
+            frame={frame}
+            multi={multi}
+            pageId={pageId}
+          />
+        </Suspense>
+      </SurfaceBoundary>
     )
   if (held?.kind === "terminal")
     return (
-      <TerminalPane
-        placement={placement}
-        frame={frame}
-        multi={multi}
-        terminalId={held.terminalId}
-      />
+      <SurfaceBoundary place="inline">
+        <Suspense fallback={null}>
+          <terminalPaneSurface.Surface
+            placement={placement}
+            frame={frame}
+            multi={multi}
+            terminalId={held.terminalId}
+          />
+        </Suspense>
+      </SurfaceBoundary>
     )
   if (held?.kind === "app")
-    return <AppPane placement={placement} frame={frame} multi={multi} app={held.app} />
+    return (
+      <SurfaceBoundary place="inline">
+        <Suspense fallback={null}>
+          <appPaneSurface.Surface
+            placement={placement}
+            frame={frame}
+            multi={multi}
+            app={held.app}
+          />
+        </Suspense>
+      </SurfaceBoundary>
+    )
   return (
     <Pane
       placement={placement}

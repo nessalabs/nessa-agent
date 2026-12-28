@@ -175,6 +175,18 @@ export default defineConfig({
       treeshake: {
         moduleSideEffects: (id: string) => !id.startsWith(nessaUi) || id.endsWith(".css"),
       },
+      output: {
+        manualChunks(id) {
+          if (
+            /\/lucide-react\/dist\/esm\/icons\/(?:chevron-left|plus|loader-circle|folder|paperclip|trash-2)\.js$/.test(
+              id,
+            ) ||
+            id.endsWith("/components/empty-state.tsx") ||
+            id.endsWith("/components/loading-text.tsx")
+          )
+            return "shared-ui"
+        },
+      },
     },
   },
 })
