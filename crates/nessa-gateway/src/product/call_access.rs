@@ -105,10 +105,7 @@ async fn admit_start(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
 ) -> Result<(), &'static str> {
-    if super::owner_phone::admit_method(state, session, "sessions.create")
-        .await?
-        .is_some()
-    {
+    if super::owner_phone::current(state, session).await?.is_some() {
         return Ok(());
     }
     let policy = state

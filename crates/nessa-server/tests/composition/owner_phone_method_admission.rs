@@ -1,6 +1,6 @@
 use super::*;
 use crate::conversation::application::{
-    OwnerPhoneDecision, OwnerPhoneOperation, OwnerPhonePolicyEvaluator, OwnerPhonePolicyFacts,
+    OwnerPhoneDecision, OwnerPhonePolicyEvaluator, OwnerPhonePolicyFacts,
 };
 use nessa_auth::application::ports::AccessError;
 use nessa_auth_pairing::adapters::pairing::{GatewayTrust, NativeTransport};
@@ -13,42 +13,21 @@ use nessa_protocol::pairing::{
 use std::{
     io::{Read, Write},
     net::TcpStream,
-    sync::{
-        atomic::{AtomicUsize, Ordering},
-        Mutex,
-    },
+    sync::atomic::{AtomicBool, AtomicUsize, Ordering},
 };
-struct CountPolicy {
+struct SwitchedPolicy {
     real: CedarOwnerPhonePolicyEvaluator,
-    methods: Mutex<Vec<String>>,
+    refuses: AtomicBool,
 }
-impl OwnerPhonePolicyEvaluator for CountPolicy {
+impl OwnerPhonePolicyEvaluator for SwitchedPolicy {
     fn evaluate(
         &self,
         facts: OwnerPhonePolicyFacts<'_>,
     ) -> Result<OwnerPhoneDecision, AccessError> {
-        if let OwnerPhoneOperation::ProductMethod { method, .. } = &facts.operation {
-            self.methods.lock().unwrap().push((*method).to_owned());
+        if self.refuses.load(Ordering::SeqCst) {
+            return Ok(OwnerPhoneDecision::Deny { rules: vec![] });
         }
         self.real.evaluate(facts)
-    }
-}
-impl CountPolicy {
-    fn session_started(&self) {
-        let deadline = std::time::Instant::now() + WAIT;
-        while !self
-            .methods
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|method| method == "pairings.list")
-        {
-            assert!(
-                std::time::Instant::now() < deadline,
-                "the session's pairings.waitingChanged feed asks its policy once at start"
-            );
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
     }
 }
 struct HealthEffect(AtomicUsize);
@@ -126,16 +105,16 @@ impl Probe {
     }
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn ordinary_native_request_asks_method_once_and_denial_has_zero_handler_effects() {
+async fn spec_ophone_003_a_request_is_refused_before_its_handler_once_the_phone_is_not_its_owner() {
     let namespace = Namespace::new();
     let registry = namespace.registry();
     let token = credential(&registry);
     let inputs = namespace.inputs(registry.clone());
     let receivers = inputs.receivers.clone();
     let (prepared, commands, _) = prepared_loopback(inputs).await;
-    let policy = Arc::new(CountPolicy {
+    let policy = Arc::new(SwitchedPolicy {
         real: CedarOwnerPhonePolicyEvaluator::new().unwrap(),
-        methods: Mutex::new(vec![]),
+        refuses: AtomicBool::new(false),
     });
     let health = Arc::new(HealthEffect(AtomicUsize::new(0)));
     let mut state = paired(product(registry.clone()), Arc::new(commands));
@@ -175,32 +154,11 @@ async fn ordinary_native_request_asks_method_once_and_denial_has_zero_handler_ef
     let effects = super::refusals::receiver_effects(&namespace);
     tokio::task::block_in_place(|| {
         let mut probe = Probe::open(&original, active["credentialId"].as_str().unwrap());
-        policy.session_started();
-        policy.methods.lock().unwrap().clear();
         health.0.store(0, Ordering::SeqCst);
         let allowed = probe.call("gateway.getHealth", json!({}));
         assert_eq!(allowed["ok"], true);
-        assert_eq!(
-            health.0.load(Ordering::SeqCst),
-            1,
-            "the actual allowed handler executes once"
-        );
-        assert_eq!(
-            policy.methods.lock().unwrap().clone(),
-            vec!["gateway.getHealth".to_owned()],
-            "ordinary method policy is asked once"
-        );
-        policy.methods.lock().unwrap().clear();
-        let denied = probe.call("agentAccounts.add", json!({}));
-        assert_eq!(denied["ok"], false);
-        assert_eq!(denied["error"]["code"],"not_allowed","canonical method policy precedes handler validation/effects despite its work permissions");
-        assert_eq!(
-            policy.methods.lock().unwrap().clone(),
-            vec!["agentAccounts.add".to_owned()]
-        );
         assert_eq!(health.0.load(Ordering::SeqCst), 1);
         for (method, key) in [("reviews.read", "review"), ("questions.read", "question")] {
-            policy.methods.lock().unwrap().clear();
             let read = probe.call(
                 method,
                 json!({
@@ -211,11 +169,13 @@ async fn ordinary_native_request_asks_method_once_and_denial_has_zero_handler_ef
                 }),
             );
             assert_ne!(read["error"]["code"], "not_allowed", "{method}: {read}");
-            assert_eq!(
-                policy.methods.lock().unwrap().clone(),
-                vec![method.to_owned()]
-            );
         }
+        let administration = probe.call("agentAccounts.add", json!({}));
+        assert_ne!(administration["error"]["code"], "not_allowed", "{administration}");
+        policy.refuses.store(true, Ordering::SeqCst);
+        let denied = probe.call("gateway.getHealth", json!({}));
+        assert_eq!(denied["error"]["code"], "not_allowed", "{denied}");
+        assert_eq!(health.0.load(Ordering::SeqCst), 1);
     });
     assert!(
         std::fs::read(&path).unwrap() == bytes,

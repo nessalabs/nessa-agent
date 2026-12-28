@@ -1,8 +1,5 @@
 use super::state::ProductRouteState;
-use crate::conversation::application::{
-    AdmitOwnerPhoneReader, OwnerPhoneOperation, OwnerPhoneReader,
-};
-use crate::product::method_list::action_for_method;
+use crate::conversation::application::{AdmitOwnerPhoneReader, OwnerPhoneReader};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_product_values::SharedRefusal;
 use nessa_session_view::read_scope::ReadRefusal;
@@ -38,75 +35,6 @@ pub(super) fn refusal_of_code(code: &'static str) -> ReadRefusal {
         "not_signed_in" => ReadRefusal::Unauthorized,
         _ => ReadRefusal::Forbidden,
     }
-}
-
-pub(super) async fn admit_method(
-    state: &ProductRouteState,
-    session: &AuthenticatedSession,
-    method: &str,
-) -> Result<Option<OwnerPhoneReader>, &'static str> {
-    admit_operation(
-        state,
-        session,
-        OwnerPhoneOperation::ProductMethod {
-            method,
-            published_action: action_for_method(method),
-        },
-    )
-    .await
-}
-
-pub(super) async fn admit_creation(
-    state: &ProductRouteState,
-    session: &AuthenticatedSession,
-    requested_mode: Option<&str>,
-    default_mode: &str,
-) -> Result<(), &'static str> {
-    admit_operation(
-        state,
-        session,
-        OwnerPhoneOperation::Creation {
-            requested_mode,
-            default_mode,
-        },
-    )
-    .await
-    .map(|_| ())
-}
-
-pub(super) async fn admit_remember(
-    state: &ProductRouteState,
-    session: &AuthenticatedSession,
-) -> Result<(), &'static str> {
-    admit_operation(state, session, OwnerPhoneOperation::Remember)
-        .await
-        .map(|_| ())
-}
-
-pub(super) async fn admit_submission_input(
-    state: &ProductRouteState,
-    session: &AuthenticatedSession,
-    linked_files: usize,
-) -> Result<(), &'static str> {
-    admit_operation(
-        state,
-        session,
-        OwnerPhoneOperation::SubmissionInput { linked_files },
-    )
-    .await
-    .map(|_| ())
-}
-
-async fn admit_operation(
-    state: &ProductRouteState,
-    session: &AuthenticatedSession,
-    operation: OwnerPhoneOperation<'_>,
-) -> Result<Option<OwnerPhoneReader>, &'static str> {
-    let Some(phone) = current(state, session).await? else {
-        return Ok(None);
-    };
-    phone.admit_operation(operation).map_err(refusal_code)?;
-    Ok(Some(phone))
 }
 
 #[cfg(test)]

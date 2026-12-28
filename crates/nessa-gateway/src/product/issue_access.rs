@@ -408,19 +408,11 @@ impl Threads<'_> {
         let id = ConversationId::new(&issue.map_or_else(uuid::Uuid::new_v4, lead_id).to_string())
             .map_err(|_| Refused::Unavailable)?;
         let caller = self.lead_caller("start", &id);
-        let default_mode = conversations
-            .creation_default_mode(&caller, channel.as_ref())
+        conversations
+            .may_start_in(&caller, channel.as_ref())
             .await
             .map_err(|_| Refused::Unavailable)?;
         let approval_mode = self.app.then_some(ConversationApprovalMode::Auto);
-        super::owner_phone::admit_creation(
-            self.state,
-            self.session,
-            approval_mode.map(ConversationApprovalMode::as_str),
-            default_mode.as_str(),
-        )
-        .await
-        .map_err(|_| Refused::Project)?;
         Ok(Lead {
             id,
             caller,

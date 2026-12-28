@@ -4,7 +4,6 @@ mod companions;
 mod decision_book;
 mod decisions;
 mod door;
-mod phone;
 mod project_rules;
 mod projects;
 mod reading;
@@ -22,7 +21,6 @@ pub use companions::KeptCompanions;
 pub use decision_book::{BookFault, Came, KeptDecisionBook, SENT_BACK};
 pub use decisions::{KeptDecisions, Paused, StandInCallDoor};
 pub use door::{Asked, StandInDoor};
-pub use phone::{PhoneAsked, StandInPhone};
 pub use project_rules::KeptProjectRules;
 pub use projects::{
     offered_agent, KeptIssueOrigins, StandInProjects, OFFERED_MODEL, REPOSITORY_ID,

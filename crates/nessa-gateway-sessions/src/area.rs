@@ -26,7 +26,7 @@ use crate::reading::{ChatHistory, ChatViews, ReadingArea};
 use crate::reply_styles::{ReplyStyleArea, ReplyStyleChoices};
 use crate::running::RunningArea;
 use crate::sending::{NewChats, Notes, ReplyTimes, SendingArea, Turns};
-use crate::standings::{PhoneDoor, Standings};
+use crate::standings::Standings;
 use crate::step_agents::{StepAgentArea, StepAgentChoices};
 use crate::upkeep::{ChatUpkeep, UpkeepArea};
 use crate::voice::application::{AutoPickPause, VoiceCalls};
@@ -37,7 +37,6 @@ pub struct SessionsArea {
     pub door: Arc<dyn ChatDoor>,
     pub call_door: Arc<dyn CallDoor>,
     pub upload_door: Arc<dyn UploadDoor>,
-    pub phone: Arc<dyn PhoneDoor>,
     pub views: Arc<dyn ChatViews>,
     pub times: Arc<dyn ReplyTimes>,
     pub places: Arc<dyn WebhookPlaces>,
@@ -125,7 +124,6 @@ impl SessionsArea {
             };
         SendingArea {
             door: self.door.clone(),
-            phone: self.phone.clone(),
             standings: self.standings(),
             teams: self.teams.clone(),
             times: self.times.clone(),
@@ -163,7 +161,6 @@ impl SessionsArea {
         };
         AnsweringArea {
             door: self.door.clone(),
-            phone: self.phone.clone(),
             standings: self.standings(),
             rules: self.kept_rules(),
             reviews,

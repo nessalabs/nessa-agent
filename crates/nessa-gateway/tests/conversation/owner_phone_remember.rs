@@ -1,41 +1,17 @@
 use super::{fixture, ActualHolding};
-use crate::conversation::application::{
-    ConversationLimits, OwnerPhoneDecision, OwnerPhoneOperation, OwnerPhonePolicyEvaluator,
-    OwnerPhonePolicyFacts, PermissionRuleCatalog, RulePrincipal,
-};
+use crate::conversation::application::ConversationLimits;
 use crate::conversation_test_support::{self, EveryConversationGranted};
 use crate::product::chat_access::tests::dispatch;
 use crate::product::{ProductDependencies, ProductRouteState};
 use nessa_agent_domain::agent_execution::executions::{ExecutionId, Initiation};
 use nessa_agent_ports::agent_execution::permissions::PermissionRules;
-use nessa_auth::application::ports::{AccessError, Clock};
+use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{AudienceId, OrganizationId, ResourceId};
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use nessa_conversation_stores::infrastructure::{CedarOwnerPhonePolicyEvaluator, PermissionMemory};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
 use serde_json::{json, Value};
-use std::sync::{Arc, Mutex};
-
-struct RecordPolicy {
-    inner: CedarOwnerPhonePolicyEvaluator,
-    seen: Mutex<Vec<String>>,
-}
-impl OwnerPhonePolicyEvaluator for RecordPolicy {
-    fn evaluate(
-        &self,
-        facts: OwnerPhonePolicyFacts<'_>,
-    ) -> Result<OwnerPhoneDecision, AccessError> {
-        let name = match &facts.operation {
-            OwnerPhoneOperation::Remember => "remember",
-            OwnerPhoneOperation::ProductMethod { method, .. } => method,
-            OwnerPhoneOperation::Linkage => "linkage",
-            OwnerPhoneOperation::Creation { .. } => "creation",
-            OwnerPhoneOperation::SubmissionInput { .. } => "input",
-        };
-        self.seen.lock().unwrap().push(name.to_owned());
-        self.inner.evaluate(facts)
-    }
-}
+use std::sync::Arc;
 
 struct FixedClock;
 impl Clock for FixedClock {
@@ -85,7 +61,7 @@ async fn call(
 }
 
 #[tokio::test]
-async fn owner_phone_remember_answer_stores_no_rule() {
+async fn spec_ophone_002_a_phone_is_offered_to_have_its_answer_remembered() {
     let phone = fixture().await;
     let directory = tempfile::tempdir().expect("permission rules");
     let private = directory.path().join("rules");
@@ -103,10 +79,6 @@ async fn owner_phone_remember_answer_stores_no_rule() {
         },
     );
     let policy = Arc::new(CedarPolicyEvaluator::new().unwrap());
-    let phone_policy = Arc::new(RecordPolicy {
-        inner: CedarOwnerPhonePolicyEvaluator::new().unwrap(),
-        seen: Mutex::new(Vec::new()),
-    });
     let state = ProductRouteState::new(
         ResourceId::new("gateway").unwrap(),
         OrganizationId::new("org").unwrap(),
@@ -117,7 +89,7 @@ async fn owner_phone_remember_answer_stores_no_rule() {
             clock: clock.clone(),
             policy,
             owner_phone_purpose: phone.devices.clone(),
-            owner_phone_policy: phone_policy.clone(),
+            owner_phone_policy: Arc::new(CedarOwnerPhonePolicyEvaluator::new().unwrap()),
             owner_phone_receivers: Some(Arc::new(ActualHolding(phone.receivers.clone()))),
             uptime_clock: clock,
             agents: Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default()),
@@ -141,7 +113,6 @@ async fn owner_phone_remember_answer_stores_no_rule() {
     )
     .await;
     assert!(created.ok, "{created:?}");
-    phone_policy.seen.lock().unwrap().clear();
     let sent = call(
         &state,
         &phone.session,
@@ -157,71 +128,30 @@ async fn owner_phone_remember_answer_stores_no_rule() {
         }),
     )
     .await;
-    let asked = phone_policy.seen.lock().unwrap().clone();
     assert!(
-        asked.iter().any(|operation| operation == "remember"),
-        "a phone send asks conversation.remember before offering a choice: {asked:?} {sent:?}"
+        rules.offers_remember(id, &ExecutionId::new("exec-send").unwrap()),
+        "{sent:?}"
     );
-    assert!(
-        !rules.offers_remember(id, &ExecutionId::new("exec-send").unwrap()),
-        "the refused decision is not armed"
-    );
-    let answer = |request: &str, option: &str| {
-        json!({
-            "sessionId": id,
-            "requestId": request,
-            "turnId": "exec-1",
-            "reviewId": "0123456789abcdef0123456789abcdef",
-            "permissionId": "perm-1",
-            "optionId": option,
-        })
-    };
-    let remembered = call(
-        &state,
-        &phone.session,
-        "remember",
-        "reviews.answer",
-        answer("remember", "nessa.remember.allow"),
-    )
-    .await;
-    assert!(!remembered.ok, "{remembered:?}");
-    assert_eq!(remembered.error.unwrap().code, "not_allowed");
-    assert!(rules.list(RulePrincipal::Owner).unwrap().is_empty());
-    assert!(rules
-        .answerer(id, &ExecutionId::new("exec-1").unwrap(), "remember",)
-        .is_none());
-    let denied = call(
-        &state,
-        &phone.session,
-        "remember-deny",
-        "reviews.answer",
-        answer("remember-deny", "nessa.remember.deny"),
-    )
-    .await;
-    assert!(!denied.ok, "{denied:?}");
-    assert_eq!(denied.error.unwrap().code, "not_allowed");
-    assert!(rules.list(RulePrincipal::Owner).unwrap().is_empty());
-    phone_policy.seen.lock().unwrap().clear();
-    let once = call(
-        &state,
-        &phone.session,
-        "once",
-        "reviews.answer",
-        answer("once", "allow"),
-    )
-    .await;
-    assert_ne!(
-        once.error.as_ref().map(|error| error.code.as_str()),
-        Some("not_allowed"),
-        "a one-shot answer stays admitted: {once:?}"
-    );
-    assert!(
-        !phone_policy
-            .seen
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|operation| operation == "remember"),
-        "a one-shot answer does not ask conversation.remember"
-    );
+    for option in ["nessa.remember.allow", "nessa.remember.deny", "allow"] {
+        let answered = call(
+            &state,
+            &phone.session,
+            option,
+            "reviews.answer",
+            json!({
+                "sessionId": id,
+                "requestId": option,
+                "turnId": "exec-1",
+                "reviewId": "0123456789abcdef0123456789abcdef",
+                "permissionId": "perm-1",
+                "optionId": option,
+            }),
+        )
+        .await;
+        assert_ne!(
+            answered.error.as_ref().map(|error| error.code.as_str()),
+            Some("not_allowed"),
+            "{option}: {answered:?}"
+        );
+    }
 }

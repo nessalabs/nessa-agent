@@ -94,7 +94,7 @@ impl crate::conversation::application::ChannelFolders for AnyFolder {
 }
 
 #[tokio::test]
-async fn owner_phone_creation_in_a_channel_is_judged_by_the_channels_preset() {
+async fn spec_ophone_002_a_phone_starts_a_chat_in_any_mode() {
     let phone = fixture().await;
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("gateway");
@@ -174,30 +174,18 @@ async fn owner_phone_creation_in_a_channel_is_judged_by_the_channels_preset() {
         Arc::new(EveryConversationGranted),
         conversation_test_support::access_policy(),
     );
-    let refused = call(
-        &state,
-        &phone.session,
-        "in-auto",
-        "sessions.create",
-        json!({
-            "sessionId": "00000000-0000-4000-8000-0000000000c1",
-            "requestId": "in-auto",
-            "projectId": auto.id().as_str(),
-        }),
-    )
-    .await;
-    assert_eq!(
-        refused.error.map(|error| error.code).as_deref(),
-        Some("not_allowed")
-    );
     for (id, params) in [
+        (
+            "00000000-0000-4000-8000-0000000000c1",
+            json!({"projectId": auto.id().as_str()}),
+        ),
         (
             "00000000-0000-4000-8000-0000000000c2",
             json!({"projectId": auto.id().as_str(), "approvalMode": "ask"}),
         ),
         (
             "00000000-0000-4000-8000-0000000000c3",
-            json!({"projectId": ask.id().as_str()}),
+            json!({"projectId": ask.id().as_str(), "approvalMode": "auto"}),
         ),
     ] {
         let mut params = params;

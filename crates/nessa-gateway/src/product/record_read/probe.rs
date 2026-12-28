@@ -7,10 +7,7 @@ use nessa_auth::application::{
     ports::{CredentialEvidence, CredentialVerifier},
     session::{AuthenticateSession, AuthenticatedSession, ReadCurrentSession},
 };
-use nessa_contract_sessions::{
-    limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS},
-    methods::names::{SESSIONS_GET_RECORDS_HEAD, SESSIONS_LIST_RECORDS},
-};
+use nessa_contract_sessions::limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS};
 use nessa_device_pairing::infrastructure::{
     NativeConnectionError, NativeConnectionFailure, PendingRecordCarrier,
 };
@@ -307,13 +304,13 @@ impl RecordOperationAuthorizer for Probe<'_> {
         if self.uncertain.get() {
             return Access::Unverifiable;
         }
-        let (method, read) = match operation {
+        let read = match operation {
             RecordOperation::Bind => return Access::Allowed(scope.clone()),
-            RecordOperation::Head => (SESSIONS_GET_RECORDS_HEAD, PassiveRead::RecordHead),
+            RecordOperation::Head => PassiveRead::RecordHead,
             RecordOperation::Authorize | RecordOperation::Page
                 if self.mode != RecordCarrierMode::Head =>
             {
-                (SESSIONS_LIST_RECORDS, PassiveRead::RecordPage)
+                PassiveRead::RecordPage
             }
             RecordOperation::Authorize | RecordOperation::Page => return Access::Denied,
         };
@@ -322,7 +319,7 @@ impl RecordOperationAuthorizer for Probe<'_> {
         };
         match self.runtime.block_on(async {
             nessa_timer::clock::timeout(AUTH_BUDGET, async {
-                crate::product::owner_phone::admit_method(self.state, self.session, method)
+                crate::product::owner_phone::current(self.state, self.session)
                     .await
                     .map_err(crate::product::owner_phone::refusal_of_code)?;
                 use_case

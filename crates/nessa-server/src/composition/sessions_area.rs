@@ -12,10 +12,7 @@ use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_sessions::{voice::application::VoiceCalls, *};
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
 use nessa_sdk::executions::AdmissionNotice;
-use nessa_session_view::{
-    domain::{ConversationApprovalMode, ConversationId},
-    view::ConversationEarlier,
-};
+use nessa_session_view::{domain::ConversationId, view::ConversationEarlier};
 use nessa_webhook_delivery::webhooks::{
     infrastructure::WebhookRuntime,
     places::{complete_place, complete_restart, retained, PlaceContext, WebhookRefused},
@@ -35,7 +32,6 @@ pub(super) fn sessions(
         door: door.clone(),
         call_door: door.clone(),
         upload_door: door.clone(),
-        phone: door.clone(),
         views: door.clone(),
         times: door.clone(),
         places: door.clone(),
@@ -89,32 +85,6 @@ impl ChatDoor for Door {
 
     async fn may_read(&self, caller: &Caller, chat: &ConversationId) -> Result<(), Shut> {
         self.0.reads(caller, chat).await.map_err(Shut::told)
-    }
-}
-
-#[async_trait]
-impl PhoneDoor for Door {
-    async fn may_start_in(
-        &self,
-        caller: &Caller,
-        asked: Option<ConversationApprovalMode>,
-        otherwise: ConversationApprovalMode,
-    ) -> Result<(), Shut> {
-        self.0
-            .may_start_in(caller, asked, otherwise)
-            .await
-            .map_err(Shut::told)
-    }
-
-    async fn may_link_files(&self, caller: &Caller, files: usize) -> Result<(), Shut> {
-        self.0
-            .may_link_files(caller, files)
-            .await
-            .map_err(Shut::told)
-    }
-
-    async fn may_remember(&self, caller: &Caller) -> Result<(), Shut> {
-        self.0.may_remember(caller).await.map_err(Shut::told)
     }
 }
 

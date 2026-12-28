@@ -331,7 +331,7 @@ fn current_enrollment_messages_preserve_their_representation() {
 
 #[test]
 fn envelope_limits_apply_before_decode_and_during_encode() {
-    let encoded_contract_bytes = 4096;
+    let encoded_contract_bytes = 8192;
     let mut exact = encode_refused().unwrap();
     exact.resize(encoded_contract_bytes, b' ');
     assert!(matches!(

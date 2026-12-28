@@ -20,8 +20,8 @@ use nessa_gateway_frame::{Allowed, Gate, Handle, NotAdmitted, Refused};
 use nessa_gateway_sessions::{
     voice::application::VoiceCalls, Between, CallDoor, ChatDoor, ChatViews, FollowDoor,
     FollowListScope, Followed, FollowedView, LiveRoute, NotPlaced, Opened, PairedGrantEntry,
-    PhoneDoor, ReplyTimes, SessionFollows, SessionsArea, SharedCatalogueRows, Shut, Unread,
-    UploadDoor, WebhookPlaces,
+    ReplyTimes, SessionFollows, SessionsArea, SharedCatalogueRows, Shut, Unread, UploadDoor,
+    WebhookPlaces,
 };
 use nessa_gateway_work::mcp_apps::{AppCalls, McpAppsArea, ServiceAppCalls};
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
@@ -29,7 +29,6 @@ use nessa_product_values::shapes::SessionErrorCode;
 use nessa_product_values::shapes::SessionMutationResult;
 use nessa_product_values::Method;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
-use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_session_view::view::ConversationEarlier;
 
 use super::*;
@@ -65,32 +64,6 @@ impl ChatDoor for Door {
 
     async fn may_read(&self, caller: &Caller, chat: &ConversationId) -> Result<(), Shut> {
         self.0.reads(caller, chat).await.map_err(Shut::told)
-    }
-}
-
-#[async_trait]
-impl PhoneDoor for Door {
-    async fn may_start_in(
-        &self,
-        caller: &Caller,
-        asked: Option<ConversationApprovalMode>,
-        otherwise: ConversationApprovalMode,
-    ) -> Result<(), Shut> {
-        self.0
-            .may_start_in(caller, asked, otherwise)
-            .await
-            .map_err(Shut::told)
-    }
-
-    async fn may_link_files(&self, caller: &Caller, files: usize) -> Result<(), Shut> {
-        self.0
-            .may_link_files(caller, files)
-            .await
-            .map_err(Shut::told)
-    }
-
-    async fn may_remember(&self, caller: &Caller) -> Result<(), Shut> {
-        self.0.may_remember(caller).await.map_err(Shut::told)
     }
 }
 
@@ -291,7 +264,6 @@ fn area(state: &ProductRouteState, calls: Option<Arc<VoiceCalls>>) -> SessionsAr
         door: door.clone(),
         call_door: door.clone(),
         upload_door: door.clone(),
-        phone: door.clone(),
         views: door.clone(),
         times: door.clone(),
         places: door,

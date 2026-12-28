@@ -66,7 +66,7 @@ pub use running::{HowItRuns, RunningArea, WaitingTurns};
 pub use sending::{
     Fork, LeftNote, NewChats, Notes, Progress, ReplyTimes, SendingArea, SentTurn, Turns,
 };
-pub use standings::{PhoneDoor, Standings};
+pub use standings::Standings;
 pub use step_agents::{StepAgentArea, StepAgentChoices, StepsFailed};
 pub use upkeep::{ChatUpkeep, UpkeepArea};
 pub use voice::{CallDoor, DecisionsUnread, VoiceArea, WaitingDecisions};

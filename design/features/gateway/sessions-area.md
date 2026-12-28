@@ -172,10 +172,10 @@ use a temporary folder where the real store needs one.
 
 - **SESSAREA-080**: Making, copying, sending, stopping, looking up and leaving a note do the same through the stand-in and through the conversation service: each is done once for one request, the same request with other words is a conflict, a receipt is found only for the request that was made, and nobody sends into or copies a chat that isn't theirs.
   Required scenarios: contract-on-the-stand-in, contract-on-the-service
-- **SESSAREA-081**: A chat is made only after a phone was asked about the approval mode it would start in: the one that was named, or the one a new chat gets. A copy is made only of a chat the caller may read. A refused one leaves no chat.
-  Required scenarios: a-chat-is-made-and-its-receipt-is-found, a-phone-may-not-start-every-chat, a-chat-that-may-not-be-read-is-not-copied
-- **SESSAREA-082**: A turn keeps what it was sent with: its artifact, the client it came from and whether it was spoken. A turn with files is sent only when a phone may link files. The time to its first word is measured from a send, never from a steer.
-  Required scenarios: a-turn-is-sent-stopped-and-looked-up, a-turn-keeps-the-artifact-it-names, a-turn-keeps-its-client-and-whether-it-was-spoken, a-steered-turn-is-not-timed, a-phone-that-may-not-link-files-sends-nothing
+- **SESSAREA-081**: A chat is made in the approval mode that was named, or the one a new chat gets. A copy is made only of a chat the caller may read. A refused one leaves no chat.
+  Required scenarios: a-chat-is-made-and-its-receipt-is-found, a-chat-that-may-not-be-read-is-not-copied
+- **SESSAREA-082**: A turn keeps what it was sent with: its artifact, the client it came from and whether it was spoken. The time to its first word is measured from a send, never from a steer.
+  Required scenarios: a-turn-is-sent-stopped-and-looked-up, a-turn-keeps-the-artifact-it-names, a-turn-keeps-its-client-and-whether-it-was-spoken, a-steered-turn-is-not-timed
 - **SESSAREA-083**: A turn offers to remember an answer only to someone whose membership, read for this request, makes them an owner here. A membership that can't be read takes the offer away and never the turn.
   Required scenarios: only-an-owner-is-offered-to-be-remembered
 - **SESSAREA-084**: A note is left once for one request and its state is told to who left it.
@@ -192,7 +192,7 @@ use a temporary folder where the real store needs one.
   Required scenarios: each-end-is-a-point-or-a-turn, an-end-named-twice-or-not-at-all-is-none
 - **SESSAREA-090**: An answer, a cancellation and the answers to a question reach exactly what was asked, once, in the caller's words. A part that is shown is at most 32 KiB.
   Required scenarios: an-answer-reaches-what-was-asked, what-a-question-was-answered-is-kept, what-was-asked-is-shown-in-parts
-- **SESSAREA-091**: A choice to be remembered is taken only from someone whom the phone's door and the policy of the rules let make it, and it says whether an owner or a member made it. An answer for this once asks neither.
+- **SESSAREA-091**: A choice to be remembered is taken only from someone whom the policy of the rules lets make it, and it says whether an owner or a member made it. An answer for this once asks neither.
   Required scenarios: a-choice-to-be-remembered-names-who-made-it, a-choice-that-may-not-be-remembered-answers-nothing, an-answer-for-this-once-asks-nobody-who-they-are
 - **SESSAREA-092**: Each of the nine reads looks once at what it names, after the door that belongs to it: the view a person watches, the files they may open, or the record they may read. The answer is what was found, unchanged.
   Required scenarios: each-read-looks-once-at-what-it-names, a-chat-is-read-as-it-is-shown, a-turn-under-way-is-named
@@ -262,8 +262,7 @@ use a temporary folder where the real store needs one.
   who sent it and what started it.
 - `answering`: `Reviews` and `Questions` with five handlers. The policy of
   remembered rules is asked through `KeptRules`.
-- `standings.rs`: `PhoneDoor` (may this phone start in that mode, link files,
-  remember) and `Standings`, the one place that reads what a caller is now. The
+- `standings.rs`: `Standings`, the one place that reads what a caller is now. The
   permission rules, sending and answering ask it.
 - `reading`: `ChatViews`, answered by the gateway because a person's view, the
   list and what a share shows are built there and shared with following a chat,
@@ -290,9 +289,8 @@ use a temporary folder where the real store needs one.
   without conversations gets the same area over `NoConversations`.
 - `product/call_access.rs` beside it answers `CallDoor`: reading a chat, and
   starting one by voice, are still the gateway's questions to Cedar.
-- `product/send_access.rs`, `product/chat_views.rs` and
-  `product/webhook_places.rs` beside it answer `PhoneDoor`, `ChatViews` and
-  `WebhookPlaces`.
+- `product/chat_views.rs` and `product/webhook_places.rs` beside it answer
+  `ChatViews` and `WebhookPlaces`.
 - Four chat methods are still answered by the socket itself: the ones that
   follow a chat. So are the five that read saved records and the catalogue
   (`sessions.getRecordsHead` and `recordsPage`, `sessions.getCatalogHead`,

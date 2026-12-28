@@ -90,8 +90,6 @@ impl AnsweringArea {
         &self,
         caller: &Caller,
     ) -> Result<PermissionCaller, Refused<E>> {
-        let allowed = self.phone.may_remember(caller).await;
-        allowed.map_err(|shut| NotOpened::Shut(shut).told())?;
         let standing = self.standings.of(caller).await.map_err(Refused::Shared)?;
         if let Some(rules) = &self.rules {
             rules.may_remember(standing).map_err(|failed| {

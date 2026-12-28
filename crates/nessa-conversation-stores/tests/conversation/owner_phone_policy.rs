@@ -11,7 +11,6 @@ use std::sync::Arc;
 fn decide(
     e: &CedarOwnerPhonePolicyEvaluator,
     f: &Fixture,
-    operation: OwnerPhoneOperation<'_>,
     receiver: &ReceiverBinding,
 ) -> Result<OwnerPhoneDecision, AccessError> {
     e.evaluate(OwnerPhonePolicyFacts {
@@ -19,7 +18,6 @@ fn decide(
         context: f.session.context(),
         purpose: &f.purpose,
         receiver,
-        operation,
     })
 }
 fn allow(result: Result<OwnerPhoneDecision, AccessError>) {
@@ -32,137 +30,24 @@ fn deny(result: Result<OwnerPhoneDecision, AccessError>) {
     assert!(matches!(result.unwrap(), OwnerPhoneDecision::Deny { .. }))
 }
 #[tokio::test]
-async fn owner_phone_cedar_admits_published_chat_methods_and_default_denies_administration() {
-    let f = fixture().await;
-    let e = CedarOwnerPhonePolicyEvaluator::new().unwrap();
-    for method in [
-        "sessions.create",
-        "sessions.get",
-        "sessions.send",
-        "sessions.delete",
-        "sessions.rename",
-        "sessions.followView",
-        "sessions.followList",
-        "sessions.follow",
-        "sessions.getActiveTurn",
-        "sessions.getEarlier",
-        "reviews.answer",
-        "reviews.read",
-        "questions.answer",
-        "questions.read",
-        "projects.list",
-        "issues.follow",
-        "issues.setStatus",
-        "issues.setLead",
-        "attachments.beginUpload",
-        "attachments.writeUpload",
-        "artifacts.read",
-        "agents.list",
-        "gateway.getHealth",
-        "gateway.getReach",
-        "connection.get",
-    ] {
-        let action = published_methods::action_for_method(method);
-        allow(decide(
-            &e,
-            &f,
-            OwnerPhoneOperation::ProductMethod {
-                method,
-                published_action: action,
-            },
-            &f.receiver,
-        ));
-    }
-    for method in [
-        "agents.setExecutablePath",
-        "projects.create",
-        "issues.setSource",
-        "issues.syncSource",
-        "mcp.servers.list",
-        "credentials.issue",
-        "grants.set",
-        "pairings.approve",
-        "pairings.setTunnel",
-        "pairings.getTunnel",
-        "peerGateways.setRelay",
-        "artifacts.addVersion",
-        "artifacts.delete",
-        "artifacts.linkSession",
-        "artifacts.unlinkSession",
-        "unknown.future",
-    ] {
-        deny(decide(
-            &e,
-            &f,
-            OwnerPhoneOperation::ProductMethod {
-                method,
-                published_action: Some("sessions.change"),
-            },
-            &f.receiver,
-        ));
-    }
-    deny(decide(
-        &e,
-        &f,
-        OwnerPhoneOperation::ProductMethod {
-            method: "sessions.send",
-            published_action: Some("machines.read"),
-        },
-        &f.receiver,
-    ));
-}
-#[tokio::test]
-async fn spec_authz_008_phone_holds_what_it_calls() {
-    use super::published_methods::{action_for_method, ready_methods};
+async fn spec_authz_008_phone_holds_what_its_owner_holds() {
     use std::collections::BTreeSet;
     let f = fixture().await;
     let e = CedarOwnerPhonePolicyEvaluator::new().unwrap();
-    let mut asked = BTreeSet::new();
-    for method in ready_methods() {
-        let published_action = action_for_method(method);
-        let operation = OwnerPhoneOperation::ProductMethod {
-            method,
-            published_action,
-        };
-        if matches!(
-            decide(&e, &f, operation, &f.receiver),
-            Ok(OwnerPhoneDecision::Allow { .. })
-        ) {
-            asked.extend(published_action);
-        }
-    }
+    allow(decide(&e, &f, &f.receiver));
     let grants = nessa_auth_pairing::domain::pairing::ConsentClass::OwnerPhoneReadWrite
         .grants(f.gateway.clone())
         .unwrap();
     let held: BTreeSet<_> = grants.iter().map(|grant| grant.action().as_str()).collect();
-    assert_eq!(asked, held);
-}
-#[tokio::test]
-async fn owner_phone_purpose_refuses_pairing_administration() {
-    let f = fixture().await;
-    let e = CedarOwnerPhonePolicyEvaluator::new().unwrap();
-    for method in [
-        "pairings.list",
-        "pairings.get",
-        "pairings.approve",
-        "pairings.deny",
-        "pairings.create",
-        "pairings.cancel",
-        "pairings.setLinking",
-        "pairings.setTunnel",
-        "pairings.getTunnel",
-    ] {
-        let action = published_methods::action_for_method(method);
-        assert!(action.is_some(), "{method} is published");
-        deny(decide(
-            &e,
-            &f,
-            OwnerPhoneOperation::ProductMethod {
-                method,
-                published_action: action,
-            },
-            &f.receiver,
-        ));
+    assert_eq!(held.len(), grants.len());
+    assert_eq!(
+        held,
+        nessa_types::permissions::owner().into_iter().collect()
+    );
+    for method in published_methods::ready_methods() {
+        if let Some(action) = published_methods::action_for_method(method) {
+            assert!(held.contains(action), "a phone may not call {method}");
+        }
     }
 }
 #[tokio::test]
@@ -171,7 +56,7 @@ async fn owner_phone_cedar_current_linkage_fails_closed_before_person_admission(
     let e = CedarOwnerPhonePolicyEvaluator::new().unwrap();
     let foreign = PrincipalId::new("foreign").unwrap();
     let otherorg = OrganizationId::new("otherorg").unwrap();
-    allow(decide(&e, &f, OwnerPhoneOperation::Linkage, &f.receiver));
+    allow(decide(&e, &f, &f.receiver));
     for field in 0..5 {
         let mut receiver = f.receiver.clone();
         match field {
@@ -181,27 +66,11 @@ async fn owner_phone_cedar_current_linkage_fails_closed_before_person_admission(
             3 => receiver.credential_id = CredentialId::new("foreign").unwrap(),
             _ => receiver.active = false,
         };
-        deny(decide(
-            &e,
-            &f,
-            OwnerPhoneOperation::ProductMethod {
-                method: "sessions.send",
-                published_action: Some("sessions.change"),
-            },
-            &receiver,
-        ));
+        deny(decide(&e, &f, &receiver));
     }
     let mut maximum = f.receiver.clone();
     maximum.access_epoch = u64::MAX;
-    allow(decide(
-        &e,
-        &f,
-        OwnerPhoneOperation::ProductMethod {
-            method: "sessions.send",
-            published_action: Some("sessions.change"),
-        },
-        &maximum,
-    ));
+    allow(decide(&e, &f, &maximum));
 }
 #[test]
 fn owner_phone_cedar_bundle_validation_requires_unique_ids_and_strict_schema() {
@@ -210,18 +79,10 @@ fn owner_phone_cedar_bundle_validation_requires_unique_ids_and_strict_schema() {
 #[tokio::test]
 async fn owner_phone_cedar_evaluation_diagnostics_never_become_allow() {
     let f = fixture().await;
-    let policies="@id(\"arithmetic-overflow\") permit(principal is NessaPhone::Phone, action == NessaPhone::Action::\"product.request\", resource is NessaPhone::Scope) when { (9223372036854775807 + 1) > 0 };";
+    let policies="@id(\"arithmetic-overflow\") permit(principal is NessaPhone::Phone, action == NessaPhone::Action::\"phone.act\", resource is NessaPhone::Scope) when { (9223372036854775807 + 1) > 0 };";
     let e = CedarOwnerPhonePolicyEvaluator::from_sources(SCHEMA, policies).unwrap();
     assert!(matches!(
-        decide(
-            &e,
-            &f,
-            OwnerPhoneOperation::ProductMethod {
-                method: "sessions.send",
-                published_action: Some("sessions.change")
-            },
-            &f.receiver
-        ),
+        decide(&e, &f, &f.receiver),
         Err(AccessError::Unavailable)
     ));
 }
@@ -235,10 +96,6 @@ async fn owner_phone_cedar_real_bootstrap_context_cannot_replace_delegated_conte
         context: f.bootstrap.context(),
         purpose: &f.purpose,
         receiver: &f.receiver,
-        operation: OwnerPhoneOperation::ProductMethod {
-            method: "sessions.send",
-            published_action: Some("sessions.change"),
-        },
     }));
     let other = Resource::new(
         f.gateway.organization_id().clone(),
@@ -249,94 +106,9 @@ async fn owner_phone_cedar_real_bootstrap_context_cannot_replace_delegated_conte
         context: f.session.context(),
         purpose: &f.purpose,
         receiver: &f.receiver,
-        operation: OwnerPhoneOperation::ProductMethod {
-            method: "sessions.send",
-            published_action: Some("sessions.change"),
-        },
     }));
 }
 
-#[tokio::test]
-async fn owner_phone_creation_requires_ask_from_requested_or_canonical_default_facts() {
-    let f = fixture().await;
-    let evaluator = CedarOwnerPhonePolicyEvaluator::new().unwrap();
-    for (requested_mode, default_mode) in
-        [(None, "ask"), (Some("ask"), "ask"), (Some("ask"), "auto")]
-    {
-        allow(decide(
-            &evaluator,
-            &f,
-            OwnerPhoneOperation::Creation {
-                requested_mode,
-                default_mode,
-            },
-            &f.receiver,
-        ));
-    }
-    for (requested_mode, default_mode) in [
-        (Some("auto"), "ask"),
-        (Some("full"), "ask"),
-        (None, "auto"),
-        (None, "full"),
-        (None, "future-default"),
-        (Some("future-mode"), "ask"),
-        (Some("Ask"), "ask"),
-        (Some(""), "ask"),
-    ] {
-        deny(decide(
-            &evaluator,
-            &f,
-            OwnerPhoneOperation::Creation {
-                requested_mode,
-                default_mode,
-            },
-            &f.receiver,
-        ));
-    }
-    let mut inactive = f.receiver.clone();
-    inactive.active = false;
-    deny(decide(
-        &evaluator,
-        &f,
-        OwnerPhoneOperation::Creation {
-            requested_mode: None,
-            default_mode: "ask",
-        },
-        &inactive,
-    ));
-}
-
-#[tokio::test]
-async fn owner_phone_submission_input_is_a_count_fact_with_no_host_path_permission() {
-    let f = fixture().await;
-    let e = CedarOwnerPhonePolicyEvaluator::new().unwrap();
-    allow(decide(
-        &e,
-        &f,
-        OwnerPhoneOperation::SubmissionInput { linked_files: 0 },
-        &f.receiver,
-    ));
-    for linked_files in [1, 2, 1024] {
-        deny(decide(
-            &e,
-            &f,
-            OwnerPhoneOperation::SubmissionInput { linked_files },
-            &f.receiver,
-        ));
-    }
-    #[cfg(target_pointer_width = "64")]
-    assert!(matches!(
-        decide(
-            &e,
-            &f,
-            OwnerPhoneOperation::SubmissionInput {
-                linked_files: usize::MAX
-            },
-            &f.receiver
-        ),
-        Err(AccessError::Unavailable)
-    ));
-}
 struct RefusedHolding(bool);
 impl crate::application::OwnerPhoneReceiverAuthority for RefusedHolding {
     fn holding<'a>(
@@ -558,32 +330,6 @@ async fn owner_phone_reader_factory_requires_actual_original_holding_without_own
     assert!(matches!(
         factory.execute(&f.session).await,
         Err(ReadRefusal::Unauthorized)
-    ));
-}
-
-#[tokio::test]
-async fn owner_phone_remember_is_refused_and_a_once_answer_stays_admitted() {
-    let f = fixture().await;
-    let evaluator = CedarOwnerPhonePolicyEvaluator::new().unwrap();
-    match decide(&evaluator, &f, OwnerPhoneOperation::Remember, &f.receiver).unwrap() {
-        OwnerPhoneDecision::Deny { rules } => {
-            assert!(
-                rules.iter().any(|rule| rule == "owner-phone.remember"),
-                "{rules:?}"
-            );
-        }
-        OwnerPhoneDecision::Allow { rules } => {
-            panic!("a phone may not remember a permission rule: {rules:?}")
-        }
-    }
-    allow(decide(
-        &evaluator,
-        &f,
-        OwnerPhoneOperation::ProductMethod {
-            method: "reviews.answer",
-            published_action: Some("sessions.change"),
-        },
-        &f.receiver,
     ));
 }
 

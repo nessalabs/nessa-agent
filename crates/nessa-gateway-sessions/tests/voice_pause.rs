@@ -13,8 +13,7 @@ use nessa_gateway_frame::testing::{owner, person, SignedIn};
 use nessa_gateway_frame::Handle;
 use nessa_gateway_sessions::contract_tests::an_ask;
 use nessa_gateway_sessions::stand_ins::{
-    KeptReads, StandInCallDoor, StandInDoor, StandInPhone, StandInPlaces, StandInTimes,
-    StandInUploadDoor,
+    KeptReads, StandInCallDoor, StandInDoor, StandInPlaces, StandInTimes, StandInUploadDoor,
 };
 use nessa_gateway_sessions::voice::application::{
     AuditUnavailable, MintFailure, RealtimeProvider, VoiceAudit, VoiceCalls, VoiceRecord,
@@ -116,7 +115,6 @@ async fn spec_sessarea_018_the_service_knows_the_call() {
     let voice = SessionsArea {
         door: Arc::new(StandInDoor::default()),
         call_door: Arc::new(StandInCallDoor::default()),
-        phone: Arc::new(StandInPhone::default()),
         views: Arc::new(KeptReads::default()),
         times: Arc::new(StandInTimes::default()),
         places: Arc::new(StandInPlaces::default()),

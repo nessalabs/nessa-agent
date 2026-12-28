@@ -229,7 +229,7 @@ pub(in crate::product) async fn admit_action(
     session: &AuthenticatedSession,
     method: &str,
 ) -> Result<(), &'static str> {
-    crate::product::owner_phone::admit_method(state, session, method).await?;
+    crate::product::owner_phone::current(state, session).await?;
     let action_name = action_for_method(method).ok_or("not_supported")?;
     admit_grant(state, session, action_name).await
 }
@@ -261,7 +261,7 @@ pub async fn admit_now(
             Err(_) => Err("busy"),
         };
     }
-    let phone = crate::product::owner_phone::admit_method(state, &current, method).await?;
+    let phone = crate::product::owner_phone::current(state, &current).await?;
     if phone.is_some()
         || !crate::product::read_access::admit_paired_read(state, &current, method).await?
     {

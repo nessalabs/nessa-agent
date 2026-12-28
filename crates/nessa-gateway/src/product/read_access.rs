@@ -88,8 +88,8 @@ pub(super) async fn library_reader(
     session: &AuthenticatedSession,
 ) -> Result<(), &'static str> {
     match catalogue_reader(state, session).await?.reader {
-        Reader::Owner => Ok(()),
-        _ => Err("not_allowed"),
+        Reader::Owner | Reader::OwnerPhone(_) => Ok(()),
+        Reader::PairedDevice { .. } => Err("not_allowed"),
     }
 }
 
@@ -432,10 +432,7 @@ pub(super) async fn admit_request(
         admit_grant(state, session, action).await?;
         Ok(Initiation::owner())
     };
-    if super::owner_phone::admit_method(state, session, method)
-        .await?
-        .is_some()
-    {
+    if super::owner_phone::current(state, session).await?.is_some() {
         return as_owner().await;
     }
     if admit_paired_read(state, session, method).await? {

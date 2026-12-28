@@ -16,15 +16,13 @@ use nessa_gateway_frame::testing::{
     admitted, ask, owner, owner_using, person, Happened, Said, SignedIn,
 };
 use nessa_gateway_frame::{AdmittedAs, Caller};
-use nessa_gateway_sessions::stand_ins::{
-    Asked, KeptSending, PhoneAsked, StandInDoor, StandInPhone, StandInTimes,
-};
+use nessa_gateway_sessions::stand_ins::{Asked, KeptSending, StandInDoor, StandInTimes};
 use nessa_gateway_sessions::{
     Beside, NoConversations, NotRun, ReplyTimes, SendingArea, Shut, Standings,
 };
 use nessa_product_values::shapes::SessionErrorCode as Code;
 use nessa_product_values::Applied;
-use nessa_session_view::domain::{ConversationApprovalMode, ConversationId};
+use nessa_session_view::domain::ConversationId;
 use nessa_session_view::view::ConversationAgentExit;
 use serde_json::{json, Value};
 
@@ -46,7 +44,6 @@ const METHODS: [&str; 9] = [
 struct Setup {
     area: SendingArea,
     door: Arc<StandInDoor>,
-    phone: Arc<StandInPhone>,
     times: StandInTimes,
     kept: Arc<KeptSending>,
 }
@@ -61,13 +58,12 @@ fn standings(role: Result<MembershipRole, AccessError>) -> Standings {
     }
 }
 
-fn setup(door: StandInDoor, phone: StandInPhone, standings: Standings) -> Setup {
-    let (door, phone) = (Arc::new(door), Arc::new(phone));
+fn setup(door: StandInDoor, standings: Standings) -> Setup {
+    let door = Arc::new(door);
     let (kept, times) = (Arc::new(KeptSending::default()), StandInTimes::default());
     Setup {
         area: SendingArea {
             door: door.clone(),
-            phone: phone.clone(),
             standings,
             teams: None,
             times: Arc::new(times.clone()) as Arc<dyn ReplyTimes>,
@@ -76,7 +72,6 @@ fn setup(door: StandInDoor, phone: StandInPhone, standings: Standings) -> Setup 
             notes: kept.clone(),
         },
         door,
-        phone,
         times,
         kept,
     }
@@ -84,12 +79,12 @@ fn setup(door: StandInDoor, phone: StandInPhone, standings: Standings) -> Setup 
 
 fn an_owner() -> Setup {
     let admin = standings(Ok(MembershipRole::Admin));
-    setup(StandInDoor::default(), StandInPhone::default(), admin)
+    setup(StandInDoor::default(), admin)
 }
 
 fn behind(door: StandInDoor) -> Setup {
     let admin = standings(Ok(MembershipRole::Admin));
-    setup(door, StandInPhone::default(), admin)
+    setup(door, admin)
 }
 
 fn me() -> Caller {
@@ -173,10 +168,6 @@ async fn spec_sessarea_081_a_chat_is_made_and_its_receipt_is_found() {
         receipt(&setup.area, json!({ "operation": "create" })).await,
         Ok(ready)
     );
-    assert_eq!(
-        setup.phone.asked(),
-        [PhoneAsked::Start(None, ConversationApprovalMode::Auto)]
-    );
     let copied = call(&setup.area, "sessions.fork", COPY).await;
     assert_eq!(copied, Ok(json!({ "sessionId": COPY })));
     assert_eq!(setup.door.read(), [chat()]);
@@ -191,27 +182,6 @@ async fn spec_sessarea_081_a_chat_is_made_and_its_receipt_is_found() {
         profile,
         Ok(json!({ "requestId": "request", "applied": true }))
     );
-}
-
-#[tokio::test]
-async fn spec_sessarea_081_a_phone_may_not_start_every_chat() {
-    let admin = standings(Ok(MembershipRole::Admin));
-    let phone = StandInPhone::forbidding(Shut::NotAllowed);
-    let setup = setup(StandInDoor::default(), phone, admin);
-    let full = with(CHAT, json!({ "approvalMode": "full" }));
-
-    assert_eq!(
-        ask::<SessionsCreate>(&setup.area, &me(), full).await,
-        Err(nothing("not_allowed"))
-    );
-    assert_eq!(
-        setup.phone.asked(),
-        [PhoneAsked::Start(
-            Some(ConversationApprovalMode::Full),
-            ConversationApprovalMode::Auto
-        )]
-    );
-    assert!(setup.kept.chat(&chat()).is_none());
 }
 
 #[tokio::test]
@@ -337,21 +307,6 @@ async fn spec_sessarea_082_a_steered_turn_is_not_timed() {
 }
 
 #[tokio::test]
-async fn spec_sessarea_082_a_phone_that_may_not_link_files_sends_nothing() {
-    let admin = standings(Ok(MembershipRole::Admin));
-    let phone = StandInPhone::forbidding(Shut::NotAllowed);
-    let setup = setup(StandInDoor::default(), phone, admin);
-    let mut linked = says("hello");
-    linked["files"] = json!([{ "path": "/tmp/a" }, { "path": "/tmp/b" }]);
-    assert_eq!(
-        ask::<SessionsSend>(&setup.area, &me(), with(CHAT, linked)).await,
-        Err(nothing("not_allowed"))
-    );
-    assert_eq!(setup.phone.asked(), [PhoneAsked::Files(2)]);
-    assert_eq!(setup.kept.commands(), []);
-}
-
-#[tokio::test]
 async fn spec_sessarea_083_only_an_owner_is_offered_to_be_remembered() {
     for (role, offered) in [
         (Ok(MembershipRole::Admin), true),
@@ -359,7 +314,7 @@ async fn spec_sessarea_083_only_an_owner_is_offered_to_be_remembered() {
         (Err(AccessError::Unavailable), false),
     ] {
         let door = StandInDoor::default();
-        let setup = setup(door, StandInPhone::default(), standings(role));
+        let setup = setup(door, standings(role));
         call(&setup.area, "sessions.create", CHAT).await.unwrap();
         call(&setup.area, "sessions.send", CHAT).await.unwrap();
         let kept = setup.kept.chat(&chat()).unwrap();
@@ -665,7 +620,6 @@ async fn spec_sessarea_012_no_sending() {
     let none = Arc::new(NoConversations);
     let area = SendingArea {
         door: Arc::new(StandInDoor::default()),
-        phone: Arc::new(StandInPhone::default()),
         standings: standings(Ok(MembershipRole::Admin)),
         teams: None,
         times: Arc::new(StandInTimes::default()),
