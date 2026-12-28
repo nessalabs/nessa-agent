@@ -1,4 +1,4 @@
-import type { ComputeCloud } from "@nessa/client/internal"
+import type { Provider } from "../../settings/model/rented-machines"
 
 export interface AskedFolder {
   readonly machine: string
@@ -20,14 +20,16 @@ export interface AskedModel {
   readonly level?: string
 }
 
-const accountServices: Readonly<Record<ComputeCloud, ComputeCloud>> = {
+type AccountService = Provider["id"]
+
+const accountServices: Readonly<Record<AccountService, AccountService>> = {
   boat: "boat",
   modal: "modal",
   lambda: "lambda",
 }
 
 export interface PickedAccount {
-  readonly service: ComputeCloud
+  readonly service: AccountService
 }
 
 export type AppPick =
@@ -38,7 +40,7 @@ export type AppPick =
       readonly here?: boolean
     }
   | { readonly kind: "model"; readonly value?: AskedModel }
-  | { readonly kind: "account"; readonly service: ComputeCloud }
+  | { readonly kind: "account"; readonly service: AccountService }
 
 export const longestAsk = 200
 const longestPart = 4_096
