@@ -4,7 +4,7 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { flushSync } from "react-dom"
 import { Provider } from "react-redux"
-import { beforeEach, afterEach, expect, it, vi } from "vitest"
+import { beforeEach, afterEach, expect, it, vi, type Mock } from "vitest"
 import type { DroppedOnPanel } from "../../host"
 
 const hostBoundary = vi.hoisted(() => ({
@@ -69,7 +69,7 @@ let container: HTMLDivElement
 let root: Root
 let store: AppStore
 let resources: ReturnType<typeof createAttachmentResources>
-let send: ReturnType<typeof vi.fn>
+let send: Mock<ReturnType<typeof scenarioEffects>["submit"]>
 let cleanups: (() => void)[]
 let prototypeProperties: [object, string, PropertyDescriptor | undefined][]
 
