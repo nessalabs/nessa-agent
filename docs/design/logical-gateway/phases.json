@@ -138,7 +138,7 @@
         "crates/nessa-session-store/src/record_changes.rs",
         "crates/nessa-session-store/src/record_writer.rs",
         "crates/nessa-session-store/src/creation.rs",
-        "crates/nessa-server/src/composition/local_auth.rs",
+        "crates/nessa-server/src/composition/local_auth/mod.rs",
         "crates/nessa-server/src/composition/root.rs",
         "crates/nessa-conversation/src/application/service/sending/resumption.rs",
         "crates/nessa-conversation/src/application/service/ending/parking.rs",

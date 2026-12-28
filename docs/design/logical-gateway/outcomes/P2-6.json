@@ -4,7 +4,7 @@
     "item": "`conversations/background-tasks.sqlite3` + shepherd",
     "sites": [
       "crates/nessa-conversation-stores/src/infrastructure/background_tasks/mod.rs",
-      "crates/nessa-server/src/composition/local_auth.rs"
+      "crates/nessa-server/src/composition/local_auth/mod.rs"
     ],
     "parts": [
       {
