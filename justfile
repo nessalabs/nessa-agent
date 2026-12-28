@@ -256,3 +256,15 @@ rebuild-time +targets:
 [positional-arguments]
 rebuild-time +targets:
     node scripts/architecture/rebuild-time.mjs %*
+
+# Print the codebase health scorecard (hotspots, rebuild blast radius, explicit state).
+[unix]
+[positional-arguments]
+health-metrics *args:
+    node scripts/architecture/health-metrics.mjs "$@"
+
+# Print the codebase health scorecard (hotspots, rebuild blast radius, explicit state).
+[windows]
+[positional-arguments]
+health-metrics *args:
+    node scripts/architecture/health-metrics.mjs %*

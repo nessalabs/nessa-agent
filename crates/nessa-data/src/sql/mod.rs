@@ -235,8 +235,31 @@ pub(crate) fn selects(sql: &str) -> Result<(), SqlError> {
     }
 }
 
+#[cfg(feature = "eval")]
+pub trait EvalHooks: Send + Sync {
+    fn store_fence_off(&self) -> bool;
+    fn before_statement(&self);
+}
+
+#[cfg(feature = "eval")]
+static EVAL_HOOKS: std::sync::OnceLock<std::sync::Arc<dyn EvalHooks>> = std::sync::OnceLock::new();
+
+#[cfg(feature = "eval")]
+pub fn install_eval_hooks(hooks: std::sync::Arc<dyn EvalHooks>) {
+    EVAL_HOOKS.get_or_init(|| hooks);
+}
+
 pub(crate) fn fence_off() -> bool {
-    nessa_eval_control::flag(nessa_eval_control::Flag::StoreFenceOff)
+    #[cfg(feature = "eval")]
+    {
+        EVAL_HOOKS
+            .get()
+            .is_some_and(|hooks| hooks.store_fence_off())
+    }
+    #[cfg(not(feature = "eval"))]
+    {
+        false
+    }
 }
 
 #[cfg(feature = "eval")]
@@ -245,17 +268,23 @@ struct Paced<'a>(&'a mut dyn Tx);
 #[cfg(feature = "eval")]
 impl Tx for Paced<'_> {
     fn execute(&mut self, sql: &str, params: &[&dyn ToSql]) -> Result<u64, SqlError> {
-        nessa_eval_control::before_statement();
+        if let Some(hooks) = EVAL_HOOKS.get() {
+            hooks.before_statement();
+        }
         self.0.execute(sql, params)
     }
 
     fn query(&mut self, sql: &str, params: &[&dyn ToSql]) -> Result<Vec<Row>, SqlError> {
-        nessa_eval_control::before_statement();
+        if let Some(hooks) = EVAL_HOOKS.get() {
+            hooks.before_statement();
+        }
         self.0.query(sql, params)
     }
 
     fn execute_batch(&mut self, sql: &str) -> Result<(), SqlError> {
-        nessa_eval_control::before_statement();
+        if let Some(hooks) = EVAL_HOOKS.get() {
+            hooks.before_statement();
+        }
         self.0.execute_batch(sql)
     }
 

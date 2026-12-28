@@ -11,13 +11,12 @@ adapter = true
 [features]
 encryption = ["rusqlite/bundled-sqlcipher-vendored-openssl", "dep:zeroize"]
 postgres = ["dep:bytes", "dep:nessa-postgres", "dep:tokio", "dep:tokio-postgres"]
-eval = ["nessa-eval-control/active"]
+eval = []
 
 [dependencies]
 async-trait = "0.1"
 bytes = { version = "1", optional = true }
 nessa-deployment = { path = "../nessa-deployment" }
-nessa-eval-control = { path = "../nessa-eval-control" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-postgres = { path = "../nessa-postgres", optional = true }
 # `backup` and `serialize` copy an export read snapshot into memory after
@@ -37,6 +36,7 @@ zeroize = { version = "=1.9.0", optional = true }
 [dev-dependencies]
 nessa-data = { path = ".", features = ["encryption", "postgres"] }
 nessa-deployment = { path = "../nessa-deployment", features = ["contract-tests"] }
+nessa-eval-control = { path = "../nessa-eval-control" }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-timer = { path = "../nessa-timer" }
 tempfile = "3"

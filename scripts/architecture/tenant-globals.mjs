@@ -123,6 +123,12 @@ export const TENANT_GLOBALS = {
       "the enterprise wire schema validators, compiled in from protocol/enterprise/v1.json",
     ),
   },
+  "crates/nessa-data/src/sql/mod.rs": {
+    EVAL_HOOKS: fixed(
+      "std::sync::OnceLock<std::sync::Arc<dyn EvalHooks>>",
+      "the eval store hooks installed once by composition under the eval feature; absent in every build without eval",
+    ),
+  },
   "crates/nessa-eval-control/src/control.rs": {
     LIVE: fixed(
       "Mutex<Option<Arc<Live>>>",

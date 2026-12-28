@@ -7,7 +7,7 @@ publish = false
 description = "The enterprise above organizations: person ids it mints, the organizations it holds, the views it signs for each, and the one write rule every authority store runs (nessa-agent#1884)."
 
 [features]
-eval = ["nessa-eval-control/active"]
+eval = []
 
 [dependencies]
 async-trait = "0.1"
@@ -23,7 +23,6 @@ nessa-auth = { path = "../nessa-auth" }
 nessa-deployment = { path = "../nessa-deployment" }
 nessa-deployment-core = { path = "../nessa-deployment-core" }
 nessa-enterprise-core = { path = "../nessa-enterprise-core" }
-nessa-eval-control = { path = "../nessa-eval-control" }
 nessa-secrets = { path = "../nessa-secrets" }
 nessa-data = { path = "../nessa-data" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }

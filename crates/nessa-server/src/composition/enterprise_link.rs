@@ -471,11 +471,12 @@ pub(super) async fn of_one(
     let opened_record = leader
         .sql(&ENTERPRISE_OF_ONE)
         .ok_or_else(|| RunError::Agent("enterprise-of-one SQL store unavailable".into()))?;
-    let store = Arc::new(SqlEnterpriseStore::new(
-        opened_record.store,
-        DEFAULT_MAX_AGE_MS,
-        start.clock.clone(),
-    ));
+    let store = Arc::new(
+        SqlEnterpriseStore::new(opened_record.store, DEFAULT_MAX_AGE_MS, start.clock.clone())
+            .with_unavailable_probe(Arc::new(|| {
+                nessa_eval_control::flag(nessa_eval_control::Flag::EnterpriseStoreUnavailable)
+            })),
+    );
     if let Some(link_state) = &persisted {
         let existing = match store.holder_of(start.organization).await {
             Ok(Some(holder)) => store
@@ -571,11 +572,13 @@ pub(super) async fn bind_local_owner_in_of_one(
     let opened = leader
         .sql(&ENTERPRISE_OF_ONE)
         .ok_or_else(|| RunError::Agent("enterprise-of-one SQL store unavailable".into()))?;
-    let store = Arc::new(SqlEnterpriseStore::new(
-        opened.store,
-        DEFAULT_MAX_AGE_MS,
-        clock,
-    ));
+    let store = Arc::new(
+        SqlEnterpriseStore::new(opened.store, DEFAULT_MAX_AGE_MS, clock).with_unavailable_probe(
+            Arc::new(|| {
+                nessa_eval_control::flag(nessa_eval_control::Flag::EnterpriseStoreUnavailable)
+            }),
+        ),
+    );
     let enterprise_id = match store.holder_of(organization).await {
         Ok(Some(id)) => id,
         Ok(None) => {

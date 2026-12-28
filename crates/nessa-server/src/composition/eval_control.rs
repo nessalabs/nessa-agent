@@ -1,3 +1,15 @@
+struct DataEvalHooks;
+
+impl nessa_data::EvalHooks for DataEvalHooks {
+    fn store_fence_off(&self) -> bool {
+        nessa_eval_control::flag(nessa_eval_control::Flag::StoreFenceOff)
+    }
+
+    fn before_statement(&self) {
+        nessa_eval_control::before_statement();
+    }
+}
+
 pub fn eval_control(serving: bool) -> Result<Option<nessa_eval_control::Running>, String> {
     if !serving {
         return Ok(None);
@@ -5,9 +17,10 @@ pub fn eval_control(serving: bool) -> Result<Option<nessa_eval_control::Running>
     let folder = std::env::var_os("NESSA_EVAL_CONTROL")
         .map(std::path::PathBuf::from)
         .ok_or("an eval build serves only in an eval world: NESSA_EVAL_CONTROL is not set")?;
-    nessa_eval_control::start(&folder, &process())
-        .map(Some)
-        .map_err(|error| error.to_string())
+    let running =
+        nessa_eval_control::start(&folder, &process()).map_err(|error| error.to_string())?;
+    nessa_data::install_eval_hooks(std::sync::Arc::new(DataEvalHooks));
+    Ok(Some(running))
 }
 
 fn process() -> String {

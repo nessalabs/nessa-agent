@@ -219,7 +219,11 @@ pub(super) fn execute_with_leader(
 
 fn grant_policy() -> Result<Arc<CedarPolicyEvaluator>, RunError> {
     CedarPolicyEvaluator::new()
-        .map(Arc::new)
+        .map(|evaluator| {
+            Arc::new(evaluator.with_unavailable_probe(Arc::new(|| {
+                nessa_eval_control::flag(nessa_eval_control::Flag::PolicyUnavailable)
+            })))
+        })
         .map_err(|_| RunError::Authentication("the embedded policy bundle is invalid".into()))
 }
 

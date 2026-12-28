@@ -1,11 +1,27 @@
-use nessa_data::{params, Epoch, SqlError, SqlSchema, SqlStore};
+use nessa_data::{install_eval_hooks, params, Epoch, EvalHooks, SqlError, SqlSchema, SqlStore};
 use nessa_timer::clock::os;
 use std::{
     fs,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Arc, Mutex},
     time::Duration,
 };
+
+struct ControlHooks;
+
+impl EvalHooks for ControlHooks {
+    fn store_fence_off(&self) -> bool {
+        nessa_eval_control::flag(nessa_eval_control::Flag::StoreFenceOff)
+    }
+
+    fn before_statement(&self) {
+        nessa_eval_control::before_statement();
+    }
+}
+
+fn wire_hooks() {
+    install_eval_hooks(Arc::new(ControlHooks));
+}
 
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
@@ -70,6 +86,7 @@ fn spec_evalworld_009_slow_store_delays_statements() {
     let _turn = ONE_AT_A_TIME
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
+    wire_hooks();
     let control = tempfile::tempdir().expect("control");
     let data = tempfile::tempdir().expect("data");
     let _running = nessa_eval_control::start(control.path(), "gateway").expect("start");
@@ -84,6 +101,7 @@ fn spec_evalworld_009_slow_store_cleared() {
     let _turn = ONE_AT_A_TIME
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
+    wire_hooks();
     let control = tempfile::tempdir().expect("control");
     let data = tempfile::tempdir().expect("data");
     let _running = nessa_eval_control::start(control.path(), "gateway").expect("start");
@@ -99,6 +117,7 @@ fn spec_evalworld_010_fence_flag_lets_deposed_write() {
     let _turn = ONE_AT_A_TIME
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
+    wire_hooks();
     let control = tempfile::tempdir().expect("control");
     let data = tempfile::tempdir().expect("data");
     let _running = nessa_eval_control::start(control.path(), "gateway").expect("start");
