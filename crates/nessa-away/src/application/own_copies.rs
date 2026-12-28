@@ -34,6 +34,7 @@ pub enum NotStarted {
     BranchNotFound,
     FolderOnOtherBranch,
     Failed(AwayError),
+    LeftBehind(AwayError),
 }
 
 impl From<AwayError> for NotStarted {
@@ -83,6 +84,10 @@ impl OwnCopies {
         Ok(copy.map(|copy| copy.folder.join(copy.within)))
     }
 
+    pub fn keeps(&self, chat: &str) -> Result<bool, AwayError> {
+        Ok(self.records.read(chat)?.is_some())
+    }
+
     pub async fn start(&self, ask: AskForStart) -> Result<(), NotStarted> {
         let lock = self.locks.of(&ask.chat);
         let _held = lock.lock().await;
@@ -120,13 +125,20 @@ impl OwnCopies {
         if let Some(mut kept) = self.records.read(&copy.chat)? {
             let is_the_same = kept.project == copy.project && kept.from == copy.from;
             if kept.is_made && is_the_same && self.worktrees.is_there(&kept.folder).await {
+                if !self
+                    .worktrees
+                    .is_there(&kept.folder.join(&copy.within))
+                    .await
+                {
+                    return Err(NotStarted::BranchNotFound);
+                }
                 kept.within = copy.within;
                 return Ok(self.records.save(&kept)?);
             }
             self.make_way(&kept, "it is asked for again", &copy.made_by)
                 .await?;
         }
-        Ok(self.make(copy).await?)
+        self.make(copy).await
     }
 
     async fn has_no_copy(&self, chat: &str, who: &str) -> Result<(), AwayError> {
@@ -153,7 +165,7 @@ impl OwnCopies {
         }
     }
 
-    async fn make(&self, mut copy: OwnCopy) -> Result<(), AwayError> {
+    async fn make(&self, mut copy: OwnCopy) -> Result<(), NotStarted> {
         let is_free = self
             .worktrees
             .is_free(&copy.project, &copy.folder, &copy.branch)
@@ -163,7 +175,8 @@ impl OwnCopies {
                 "there is already a folder {} or a branch {}",
                 copy.folder.display(),
                 copy.branch
-            )));
+            ))
+            .into());
         }
         self.records.save(&copy)?;
         let made = self
@@ -176,13 +189,15 @@ impl OwnCopies {
             let moved = ("none", after.as_str());
             self.note(&copy, "copy_made", moved, "asked", None, &copy.made_by)
         });
-        if let Err(error) = &kept {
+        if let Err(error) = kept {
             let cause = error.to_string();
             if let Err(stays) = self.take_back(&copy, &cause, &copy.made_by).await {
                 tracing::warn!(%stays, chat = copy.chat, "a chat's own copy was not cleaned up");
+                return Err(NotStarted::LeftBehind(error));
             }
+            return Err(NotStarted::Failed(error));
         }
-        kept
+        Ok(())
     }
 
     async fn take_back(&self, copy: &OwnCopy, cause: &str, who: &str) -> Result<(), AwayError> {

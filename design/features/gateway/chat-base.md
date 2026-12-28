@@ -16,9 +16,9 @@ phone.
   Required scenarios: nothing-is-made-when-refused, a-refused-base-makes-no-chat, a-copy-and-a-base-do-not-mix
 - **CHATBASE-002**: Without a copy of its own, the chat works in the project's folder, which must be on the branch already. Nessa never changes the branch of a folder a person works in.
   Required scenarios: the-projects-folder-on-its-branch
-- **CHATBASE-003**: A chat's own copy is a Git worktree on a new branch that begins at the last commit of the one asked for. Work in the project's folder that no commit has stays there. Asking again for the same chat keeps its copy.
+- **CHATBASE-003**: A chat's own copy is a Git worktree on a new branch that begins at the last commit of the one asked for. Work in the project's folder that no commit has stays there. Asking again for the same chat keeps its copy, unless that copy lacks the folder asked for now, which is refused.
   Required scenarios: a-copy-begins-at-the-branch, another-branch-for-a-chat-that-was-not-made, another-folder-of-the-same-repository, two-chats-never-share-a-branch
-- **CHATBASE-004**: A copy that could not be made whole, or that no chat came to, leaves no folder, branch or record. A chat that is still being made keeps it.
+- **CHATBASE-004**: A copy that could not be made whole, or that no chat came to, leaves no folder, branch or record. A chat that is still being made keeps it. When it can not all go at once the refusal says so, and it is tried again.
   Required scenarios: a-copy-that-could-not-be-made-leaves-nothing, a-copy-no-chat-came-to, a-chat-that-is-still-being-made, a-copy-the-next-try-does-not-want, a-branch-that-can-not-go-is-tried-again
 - **CHATBASE-005**: A deleted chat's copy goes when each change in it has a commit, and stays on disk when one has not. Files Git ignores do not count, such as what a build made, and go with it. Its branch always stays. It never goes before the chat and each of its threads have stopped. What became of it is written down before its record goes, and a folder that can not go is tried again and written down once.
   Required scenarios: a-deleted-chats-copy, a-copy-goes-once-that-is-recorded, a-folder-that-can-not-go-is-recorded-once, a-copy-of-a-copy-goes-after-the-first, a-chat-has-let-go-once-its-threads-have-stopped

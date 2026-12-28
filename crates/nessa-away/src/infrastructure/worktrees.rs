@@ -284,7 +284,7 @@ impl Worktrees for GitWorktrees {
         branch: &str,
         within: &Path,
     ) -> Result<bool, AwayError> {
-        let mut listed = words(["ls-tree", "-d", "--full-tree"]);
+        let mut listed = words(["--literal-pathspecs", "ls-tree", "-d", "--full-tree"]);
         listed.push(format!("refs/heads/{branch}").into());
         listed.push("--".into());
         listed.push(within.as_os_str().to_owned());
@@ -358,7 +358,12 @@ impl Worktrees for GitWorktrees {
             return Ok(false);
         }
         let home = self.home(project, folder).await;
-        let gone = [OsStr::new("--force"), folder.as_os_str()];
+        let force = folder.join(".gitmodules").exists();
+        let mut gone = force
+            .then_some(OsStr::new("--force"))
+            .into_iter()
+            .collect::<Vec<_>>();
+        gone.push(folder.as_os_str());
         self.run(&home, None, worktree("remove", &gone))
             .await
             .map(|_| true)

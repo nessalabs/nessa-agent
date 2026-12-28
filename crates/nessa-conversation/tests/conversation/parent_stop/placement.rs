@@ -726,6 +726,9 @@ impl WorkingCopies for OneCopy {
     fn start(&self, _: AskForBase) -> EnvironmentFuture<'_, Result<(), BaseRefused>> {
         Box::pin(async { Ok(()) })
     }
+    fn keeps(&self, chat: &ConversationId) -> Result<bool, ConversationError> {
+        Ok(*chat == self.0)
+    }
     fn folder(&self, chat: &ConversationId) -> Result<Option<PathBuf>, ConversationError> {
         Ok((*chat == self.0).then(|| self.1.clone()))
     }

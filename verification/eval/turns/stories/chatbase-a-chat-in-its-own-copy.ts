@@ -85,7 +85,7 @@ export default story(
           "the turn that says its folder",
         )
         assert.equal(turn.status, "completed")
-        const said = /cwd=(\S+)/.exec(replyText(turn))?.[1]
+        const said = /cwd=(.+)/.exec(replyText(turn))?.[1]
         assert.ok(said, "the agent says its folder")
         return said
       }

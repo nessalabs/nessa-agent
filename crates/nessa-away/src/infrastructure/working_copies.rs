@@ -28,7 +28,18 @@ impl WorkingCopies for ChatWorkingCopies {
                     tracing::warn!(%error, chat, "a chat can't start where it was asked to");
                     BaseRefused::NotMade
                 }
+                NotStarted::LeftBehind(error) => {
+                    tracing::warn!(%error, chat, "a chat's own copy failed and is not gone yet");
+                    BaseRefused::LeftBehind
+                }
             })
+        })
+    }
+
+    fn keeps(&self, chat: &ConversationId) -> Result<bool, ConversationError> {
+        self.0.keeps(&chat.to_string()).map_err(|error| {
+            tracing::warn!(%error, %chat, "a chat's own copy can't be read");
+            ConversationError::PlacementUnreadable
         })
     }
 

@@ -22,9 +22,11 @@ pub enum BaseRefused {
     BranchNotFound,
     FolderOnOtherBranch,
     NotMade,
+    LeftBehind,
 }
 
 pub trait WorkingCopies: Send + Sync {
     fn start(&self, ask: AskForBase) -> EnvironmentFuture<'_, Result<(), BaseRefused>>;
+    fn keeps(&self, chat: &ConversationId) -> Result<bool, ConversationError>;
     fn folder(&self, chat: &ConversationId) -> Result<Option<PathBuf>, ConversationError>;
 }

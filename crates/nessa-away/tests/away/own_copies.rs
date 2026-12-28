@@ -126,6 +126,11 @@ async fn spec_chatbase_001_nothing_is_made_when_refused() {
     );
     ask.folder = Some(copies.world.project.join("app"));
     assert_eq!(copies.own.start(ask).await, Err(NotStarted::BranchNotFound));
+    let mut ask = copies.ask("main", true);
+    let odd = copies.world.project.join(":(top)app");
+    std::fs::create_dir(&odd).unwrap();
+    ask.folder = Some(odd);
+    assert_eq!(copies.own.start(ask).await, Err(NotStarted::BranchNotFound));
     git(&copies.world.project, &["checkout", "-q", "--detach"]);
     let detached = copies.own.start(copies.ask("main", false)).await;
     assert_eq!(detached, Err(NotStarted::FolderOnOtherBranch));
@@ -201,6 +206,16 @@ async fn spec_chatbase_003_another_folder_of_the_same_repository() {
     ask.folder = Some(copies.world.project.join("app"));
     copies.own.start(ask).await.unwrap();
     assert_eq!(copies.own.folder(CHAT), Ok(Some(whole.join("app"))));
+    let project = &copies.world.project;
+    std::fs::create_dir(project.join("new")).unwrap();
+    std::fs::write(project.join("new/b.txt"), "one\n").unwrap();
+    git(project, &["add", "new"]);
+    git(project, &["commit", "-qm", "Third"]);
+    let mut ask = copies.ask("main", true);
+    ask.folder = Some(project.join("new"));
+    let refused = copies.own.start(ask).await;
+    assert_eq!(refused, Err(NotStarted::BranchNotFound));
+    assert_eq!(copies.own.folder(CHAT), Ok(Some(whole.join("app"))));
 }
 
 #[tokio::test]
@@ -259,6 +274,16 @@ async fn spec_chatbase_004_a_copy_that_could_not_be_made_leaves_nothing() {
             .count(),
         0
     );
+    let held = copies.world.project.join(".git/packed-refs.lock");
+    std::fs::write(&held, "").unwrap();
+    let left = copies.own.start(copies.ask("main", true)).await;
+    assert!(matches!(left, Err(NotStarted::LeftBehind(_))));
+    assert_eq!(copies.own.keeps(CHAT), Ok(true));
+    std::fs::remove_file(&held).unwrap();
+    *copies.chat.0.lock().unwrap() = ThreadStands::NeverMade;
+    copies.own.look().await;
+    assert_eq!(copies.own.keeps(CHAT), Ok(false));
+    assert_eq!(copies.branches(), "");
 }
 
 #[tokio::test]

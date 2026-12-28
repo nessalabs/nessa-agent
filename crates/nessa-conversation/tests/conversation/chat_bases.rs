@@ -1,6 +1,7 @@
 use super::*;
 use crate::application::{
-    AgentPlace, AskForBase, Base, BaseRefused, ConversationFolder, EnvironmentFuture, WorkingCopies,
+    comes_before_the_work, AgentPlace, AskForBase, Base, BaseRefused, ConversationFolder,
+    EnvironmentFuture, WorkingCopies,
 };
 use nessa_agent_ports::agent_execution::commands::CreationFailure;
 use std::sync::Mutex as StdMutex;
@@ -10,6 +11,7 @@ struct Copies {
     asked: StdMutex<Vec<AskForBase>>,
     refuses: StdMutex<Option<BaseRefused>>,
     holds: AtomicBool,
+    half_made: AtomicBool,
     entered: Notify,
     goes_on: Notify,
 }
@@ -29,6 +31,10 @@ impl WorkingCopies for Copies {
             }
             Ok(())
         })
+    }
+
+    fn keeps(&self, chat: &ConversationId) -> Result<bool, ConversationError> {
+        Ok(self.half_made.load(Ordering::SeqCst) || self.folder(chat)?.is_some())
     }
 
     fn folder(&self, chat: &ConversationId) -> Result<Option<PathBuf>, ConversationError> {
@@ -150,6 +156,7 @@ async fn spec_chatbase_001_a_refused_base_makes_no_chat() {
         ("two", BaseRefused::BranchNotFound),
         ("three", BaseRefused::FolderOnOtherBranch),
         ("four", BaseRefused::NotMade),
+        ("left", BaseRefused::LeftBehind),
     ] {
         *gateway.copies.refuses.lock().unwrap() = Some(why);
         let refused = gateway.create(&chat, request, from("main", true)).await;
@@ -157,6 +164,8 @@ async fn spec_chatbase_001_a_refused_base_makes_no_chat() {
             panic!("{refused:?}");
         };
         assert_eq!(told, why);
+        let applied = comes_before_the_work(&ConversationError::BaseRefused(told));
+        assert_eq!(applied, why != BaseRefused::LeftBehind);
         assert!(gateway.metadata.load(&chat).await.unwrap().is_none());
     }
     *gateway.copies.refuses.lock().unwrap() = None;
@@ -237,6 +246,12 @@ async fn spec_chatbase_006_a_copy_left_from_a_chat_that_was_not_made() {
             ConversationFolder::Folder(COPY.into())
         );
     }
+    gateway.copies.half_made.store(true, Ordering::SeqCst);
+    let chat = id();
+    let plain = RequestedConversation::default();
+    gateway.create(&chat, "three", plain).await.unwrap();
+    let last = gateway.copies.asked.lock().unwrap().pop().unwrap();
+    assert_eq!((last.chat, last.base), (chat, None));
     gateway.end().await;
 }
 

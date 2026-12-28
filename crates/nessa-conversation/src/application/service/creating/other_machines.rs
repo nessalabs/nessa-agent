@@ -55,7 +55,7 @@ impl ConversationService {
 
     pub(super) fn has_own_copy(&self, id: &ConversationId) -> Result<bool, ConversationError> {
         match self.inner.environment.working_copies() {
-            Some(copies) => Ok(copies.folder(id)?.is_some()),
+            Some(copies) => copies.keeps(id),
             None => Ok(false),
         }
     }

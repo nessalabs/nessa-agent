@@ -92,6 +92,7 @@ pub fn error_code(error: &ConversationError) -> SessionErrorCode {
             BaseRefused::BranchNotFound => SessionErrorCode::BranchNotFound,
             BaseRefused::FolderOnOtherBranch => SessionErrorCode::FolderOnOtherBranch,
             BaseRefused::NotMade => SessionErrorCode::EnvironmentUnavailable,
+            BaseRefused::LeftBehind => SessionErrorCode::Unavailable,
         },
         ConversationError::LeaseUnreadable | ConversationError::PlacementUnreadable => {
             SessionErrorCode::SessionUnreadable

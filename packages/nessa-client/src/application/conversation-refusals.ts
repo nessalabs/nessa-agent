@@ -32,7 +32,7 @@ const REFUSALS: Partial<Record<SessionErrorCode, string>> = {
   not_a_repository:
     "This project's folder is not a Git repository, so the chat could not start from a branch. Nothing was made.",
   branch_not_found:
-    "The project's repository has no branch with that name, so no chat was made. List its branches and choose one of them.",
+    "The project's repository has no branch with that name, or the branch lacks the project's folder, so no chat was made. List its branches and choose one of them.",
   folder_on_other_branch:
     "The project's folder is on another branch, so no chat was made. Switch it to that branch, or start the chat in its own copy.",
   deferred_source_unavailable:

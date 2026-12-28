@@ -169,6 +169,7 @@ fn conversation(out: &mut String, error: &ConversationError) {
         E::BaseRefused(BaseRefused::BranchNotFound) => "branch-not-found",
         E::BaseRefused(BaseRefused::FolderOnOtherBranch) => "folder-on-other-branch",
         E::BaseRefused(BaseRefused::NotMade) => "own-copy-not-made",
+        E::BaseRefused(BaseRefused::LeftBehind) => "own-copy-left-behind",
         E::AccessAboveCaller => "access-above-caller",
         E::WaitsForPerson => "waits-for-person",
         E::OwnWordsOnly => "own-words-only",
