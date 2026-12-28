@@ -10,6 +10,7 @@ use crate::conversation::application::{
 use crate::conversation::domain::Conversation;
 use crate::conversation::domain::Creation;
 use crate::product::{ProductDependencies, ProductRouteState};
+use crate::test_common::bootstrap::OwnerBootstrap;
 use nessa_auth::application::credential_admin::RevokeCredentialRequest;
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth_adapters::local::{DeviceStore, RegistryFile, SignInStore};
@@ -289,7 +290,7 @@ async fn gateway_child() {
         let owner = uuid();
         let boot = auth
             .bootstrap(
-                crate::test_common::bootstrap::OwnerBootstrap::new(
+                OwnerBootstrap::new(
                     SystemClock.unix_seconds(),
                     nessa_types::permissions::owner(),
                 )

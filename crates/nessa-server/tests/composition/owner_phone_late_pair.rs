@@ -1,5 +1,6 @@
 use super::*;
 use crate::composition::conversation_receivers::ConversationReceivers;
+use crate::test_common::{clock::AtomicClock, http::ServedProduct};
 use nessa_auth::{
     application::ports::{AccessError, AccessReader, Clock},
     domain::ResourceId,
@@ -115,7 +116,7 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
     let sign_in = Arc::new(SignInStore::new(Arc::clone(&registry)));
     let devices = Arc::new(DeviceStore::new(Arc::clone(&registry)));
     let token = credential(&registry);
-    let clock = crate::test_common::clock::AtomicClock::arc(SystemClock.unix_milliseconds());
+    let clock = AtomicClock::arc(SystemClock.unix_milliseconds());
     #[cfg(windows)]
     let parent = namespace.root();
     #[cfg(not(windows))]
@@ -186,7 +187,7 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
         Arc::new(|| Box::new(OsEntropy)),
     ));
     let state = paired(product(registry.clone()), commands);
-    let serving = crate::test_common::http::ServedProduct::start(state).await;
+    let serving = ServedProduct::start(state).await;
     let address = serving.address();
     let params = tokio::task::block_in_place(|| {
         let mut client = ProductClient::connect(address, &token);

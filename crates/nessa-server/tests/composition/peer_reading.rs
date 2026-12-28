@@ -9,6 +9,7 @@ use crate::conversation::domain::Creation;
 use crate::conversation::domain::{Conversation, ConversationDeletion, ShareAccess};
 use crate::product::shared_chat::SharedChats;
 use crate::product::{ProductDependencies, ProductRouteState};
+use crate::test_common::bootstrap::OwnerBootstrap;
 use nessa_auth::{
     application::{
         credential_admin::RevokeCredentialRequest,
@@ -89,7 +90,7 @@ pub(super) async fn owned(
     let owner = uuid();
     let boot = auth
         .bootstrap(
-            crate::test_common::bootstrap::OwnerBootstrap::new(
+            OwnerBootstrap::new(
                 SystemClock.unix_seconds(),
                 nessa_types::permissions::work_and(&nessa_types::permissions::manage_and(&[
                     "sessions.history",

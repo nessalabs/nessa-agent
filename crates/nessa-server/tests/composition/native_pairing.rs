@@ -2,6 +2,7 @@ use super::*;
 use crate::app::dependencies::RuntimeDependencies;
 use crate::composition::local_auth::SystemClock;
 use crate::product::ProductDependencies;
+use crate::test_common::bootstrap::OwnerBootstrap;
 use nessa_auth::{
     application::session::{AuthenticateSession, AuthenticatedSession},
     domain::{AudienceId, OrganizationId, ResourceId},
@@ -53,7 +54,7 @@ impl Namespace {
         let registry = Arc::new(SignInStore::new(self.registry()));
         let issued = registry
             .bootstrap(
-                crate::test_common::bootstrap::OwnerBootstrap::new(
+                OwnerBootstrap::new(
                     SystemClock.unix_seconds() - 1,
                     ["machines.manage", "sessions.history", "artifacts.read"],
                 )

@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_common::clock::FixedClock;
 use nessa_agent_launch::protocol::PayerKind;
 use nessa_auth::domain::GroupId;
 use nessa_catalog::application::{CatalogInputs, CatalogSources};
@@ -43,7 +44,7 @@ fn models(listed: KeyModels, audit: &Path) -> KeyedTeamModels {
         lists: Some(KeyModelLists::new(Arc::new(OneKey), providers)),
         configured: vec![AgentId::CODEX],
         audit: audit.join("model-offer"),
-        clock: Arc::new(crate::test_common::clock::FixedClock(7)),
+        clock: Arc::new(FixedClock(7)),
     }
 }
 

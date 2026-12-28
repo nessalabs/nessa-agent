@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_common::{bootstrap::OwnerBootstrap, http::ServedProduct};
 use nessa_auth_pairing::{
     adapters::pairing::NativeIdentity, application::pairing::PrivateKeyMaterial,
     domain::pairing::OwnerPhoneRequestId,
@@ -6,6 +7,7 @@ use nessa_auth_pairing::{
 use nessa_contract_machines::shapes::{PhoneDiscovery, PhonesAuthorizeParams};
 use nessa_product_codecs::owner_phone;
 use serde_json::{json, Value};
+use std::io::ErrorKind;
 use zeroize::Zeroizing;
 
 #[path = "../device_pairing/product_client.rs"]
@@ -16,7 +18,7 @@ use client::ProductClient;
 fn credential(registry: &Arc<RegistryFile>) -> String {
     let issued = SignInStore::new(Arc::clone(registry))
         .bootstrap(
-            crate::test_common::bootstrap::OwnerBootstrap::new(
+            OwnerBootstrap::new(
                 SystemClock.unix_seconds() - 1,
                 nessa_types::permissions::owner(),
             )
@@ -33,7 +35,7 @@ pub(super) struct OwnerPhoneHarness {
     pub(super) receivers: Arc<LocalReceiverAuthority>,
     pub(super) token: String,
     bound: BoundNative,
-    serving: crate::test_common::http::ServedProduct,
+    serving: ServedProduct,
 }
 
 impl OwnerPhoneHarness {
@@ -65,7 +67,7 @@ impl OwnerPhoneHarness {
         )
         .await
         .unwrap();
-        let serving = crate::test_common::http::ServedProduct::start(state).await;
+        let serving = ServedProduct::start(state).await;
         Self {
             namespace,
             registry,
@@ -92,8 +94,8 @@ pub(super) struct RunningOwnerPhoneHarness {
     pub(super) receivers: Arc<LocalReceiverAuthority>,
     pub(super) token: String,
     running: RunningNative,
-    failed: watch::Receiver<Option<std::io::ErrorKind>>,
-    serving: crate::test_common::http::ServedProduct,
+    failed: watch::Receiver<Option<ErrorKind>>,
+    serving: ServedProduct,
 }
 
 impl RunningOwnerPhoneHarness {

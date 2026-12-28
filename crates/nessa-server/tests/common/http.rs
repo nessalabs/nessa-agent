@@ -1,5 +1,7 @@
 use crate::product::ProductRouteState;
+use crate::server::entrypoint::http;
 use std::net::SocketAddr;
+use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
 pub struct ServedProduct {
@@ -9,12 +11,10 @@ pub struct ServedProduct {
 
 impl ServedProduct {
     pub async fn start(state: ProductRouteState) -> Self {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let task = tokio::spawn(async move {
-            axum::serve(listener, crate::server::entrypoint::http::router(state))
-                .await
-                .unwrap();
+            axum::serve(listener, http::router(state)).await.unwrap();
         });
         Self { address, task }
     }

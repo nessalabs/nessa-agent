@@ -1,4 +1,5 @@
 use crate::conversation::domain::Creation;
+use crate::test_common::bootstrap::OwnerBootstrap;
 use std::ffi::OsString;
 use std::fs;
 use std::path::PathBuf;
@@ -548,7 +549,7 @@ async fn a_restored_catalogue_lists_for_the_new_local_owner() {
     ));
     credentials
         .bootstrap(
-            crate::test_common::bootstrap::OwnerBootstrap::new(1, ["organization.manage"])
+            OwnerBootstrap::new(1, ["organization.manage"])
                 .organization("org-new")
                 .principal("person-new", "New owner")
                 .build(),

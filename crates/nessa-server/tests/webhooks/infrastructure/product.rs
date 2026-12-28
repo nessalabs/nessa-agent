@@ -9,6 +9,7 @@ use crate::conversation::{
 use crate::core::{Outcome, ShutdownReport};
 use crate::product::{ProductDependencies, ProductRouteState};
 use crate::server::entrypoint::http;
+use crate::test_common::bootstrap::OwnerBootstrap;
 use crate::webhooks::infrastructure::{ConfiguredWebhook, WebhookRuntime};
 use futures_util::{FutureExt, SinkExt, StreamExt};
 use nessa_auth::{
@@ -332,7 +333,7 @@ impl Harness {
         let credentials = Arc::new(SignInStore::new(Arc::clone(&registry_file)));
         let bootstrap = credentials
             .bootstrap(
-                crate::test_common::bootstrap::OwnerBootstrap::new(
+                OwnerBootstrap::new(
                     1,
                     nessa_types::permissions::MANAGE
                         .into_iter()

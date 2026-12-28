@@ -5,6 +5,7 @@ use crate::agents::infrastructure::LaunchedAgentCredentials;
 use crate::desktop_runtime::application::ConversationData;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::desktop_runtime::domain::RetirementRefusal;
+use crate::test_common::bootstrap::OwnerBootstrap;
 use nessa_auth::{
     application::dto::OrganizationInputDto,
     application::ports::AccessAdmission,
@@ -319,11 +320,7 @@ fn namespace_with_registry() -> (
     let store = SignInStore::new(std::sync::Arc::clone(&file));
     store
         .bootstrap(
-            crate::test_common::bootstrap::OwnerBootstrap::new(
-                SystemClock.unix_seconds() - 1,
-                ["organization.manage"],
-            )
-            .build(),
+            OwnerBootstrap::new(SystemClock.unix_seconds() - 1, ["organization.manage"]).build(),
         )
         .unwrap();
     (directory, namespace, file)
@@ -416,7 +413,7 @@ async fn startup_records_offline_credential_rotations_once() {
     let now = SystemClock.unix_seconds();
     store
         .bootstrap(
-            crate::test_common::bootstrap::OwnerBootstrap::new(now - 1, ["organization.manage"])
+            OwnerBootstrap::new(now - 1, ["organization.manage"])
                 .principal(owner_person.as_str(), "Ada")
                 .build(),
         )
@@ -1587,16 +1584,13 @@ fn bind_restored_catalogue_owner_handles_ownerless_hosted_and_local_registries()
     ));
     local_store
         .bootstrap(
-            crate::test_common::bootstrap::OwnerBootstrap::new(
-                SystemClock.unix_seconds() - 1,
-                ["machines.read"],
-            )
-            .gateway("gw_local_restore")
-            .organization("org_local_restore")
-            .principal("prn_local_owner", "Local Owner")
-            .membership("mem_local_owner")
-            .credential_id("cred_local_owner")
-            .build(),
+            OwnerBootstrap::new(SystemClock.unix_seconds() - 1, ["machines.read"])
+                .gateway("gw_local_restore")
+                .organization("org_local_restore")
+                .principal("prn_local_owner", "Local Owner")
+                .membership("mem_local_owner")
+                .credential_id("cred_local_owner")
+                .build(),
         )
         .unwrap();
 
