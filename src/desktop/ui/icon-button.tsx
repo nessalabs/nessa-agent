@@ -10,7 +10,7 @@ import type { TooltipSide } from "../model/tooltip-placement"
 import { tooltip } from "./tooltip"
 import "./icon-button.css"
 
-export type IconButtonSize = "xs" | "sm" | "md" | "lg"
+export type IconButtonSize = "xs" | "tab" | "sm" | "md" | "lg"
 export type IconButtonShape = "rounded" | "pill"
 export type IconButtonTone = "muted" | "faint" | "ink"
 

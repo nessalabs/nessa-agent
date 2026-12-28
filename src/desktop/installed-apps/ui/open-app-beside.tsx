@@ -26,7 +26,7 @@ export function OpenAppBeside({ appId }: { appId: string }) {
   return (
     <IconButton
       icon="openBeside"
-      size="sm"
+      size="tab"
       label={`Open ${appName(appId)} Beside`}
       onClick={(event) => {
         event.stopPropagation()
