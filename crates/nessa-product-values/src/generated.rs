@@ -137,7 +137,8 @@ impl TimeLimit {
             | "sessions.listCatalog"
             | "sessions.getCatalogEntry"
             | "sessions.getActiveTurn"
-            | "mcpServers.check" => Self::Always(Duration::from_millis(40000)),
+            | "mcpServers.check"
+            | "localPages.request" => Self::Always(Duration::from_millis(40000)),
             "enterprise.join"
             | "enterprise.renewLink"
             | "connectors.authorize"

@@ -207,6 +207,18 @@
       "grant": "terminals.manage",
       "lane": "requests",
       "result": "TerminalResumeState"
+    },
+    "localPages.request": {
+      "params": "LocalPagesRequestParams",
+      "grant": "terminals.manage",
+      "lane": "requests",
+      "result": "LocalPagesRequestResult"
+    },
+    "localPages.read": {
+      "params": "LocalPagesReadParams",
+      "grant": "terminals.manage",
+      "lane": "requests",
+      "result": "LocalPagesReadResult"
     }
   },
   "events": {

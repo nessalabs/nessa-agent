@@ -1,6 +1,7 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 mod gateway_methods;
 pub mod host_client;
+mod local_pages;
 pub mod previews;
 mod references;
 pub mod terminal;
@@ -10,6 +11,7 @@ mod window_methods;
 pub use gateway_methods::{
     AboutThisGateway, AutoContinue, AutoContinueArea, ChatWork, GatewayArea, NotSet, RunningChats,
 };
+pub use local_pages::LocalPagesArea;
 pub use references::{MayNotSee, ReferencesArea, SeesChats};
 pub use terminal_methods::{NoPlace, StartsIn, TerminalPlaces, TerminalsArea};
 pub use window_methods::{
