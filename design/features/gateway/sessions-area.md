@@ -205,6 +205,21 @@ use a temporary folder where the real store needs one.
 - **SESSAREA-096**: Through a running gateway, a person's app makes a chat, sends a turn and finds its receipt, answers what the agent asked, reads the chat, its earlier part, its transcript and its list, leaves a note, and copies the chat.
   Required scenarios: a-chat-is-talked-in-from-the-app
 
+- **SESSAREA-100**: Nothing outside a project's folder is ever told, and nothing of its `.git`. A path that leaves the folder, by `..`, by being absolute or through a link, is not found. A link is followed as long as what it leads to is inside.
+  Required scenarios: path-leaves, history, only-a-folder, link-outside, link-inside, link-round
+- **SESSAREA-101**: A folder is listed folders first, then by name whatever the case, over as many answers as it needs. The next answer goes on after the last entry told, also when that entry is gone. What git ignores is left out, unless git tracks it. A folder in no repository is read the same way, by the `.gitignore` files in it. An entry is marked as the changes of the project's folder tell it; a folder is marked when something in it changed, and a deleted file or folder is still listed. An entry carries no mark when the changes can't be read or take over 5 seconds, and when it is past the files those changes are cut at.
+  Required scenarios: order, sizes, ignored, tracked-though-ignored, marks-from-changes, goes-on-after, cursor-of-another-folder, ignored-without-a-repository, deleted-folder, too-long-for-one-answer
+- **SESSAREA-102**: A search finds a file by its path, or by a line, that holds all of the words. The best names come first, then the lines, and what git ignores is not looked at. Words are never read as a pattern or an option. When a limit cut something, or git took over 10 seconds, the answer says there is more.
+  Required scenarios: best-names-first, all-words, long-line, not-ignored, tracked-though-ignored, repository-in-a-folder, ignored-without-a-repository, line-break-in-a-name, not-deleted, no-pattern-no-option, too-many, too-long-for-one-answer
+- **SESSAREA-103**: A file is read in ranges, each with the whole size and a version that differs once its size or its time of change does; a file that keeps changing while it is read is unavailable. A file with a zero byte near its start is told without its bytes. What is no file inside the folder is missing.
+  Required scenarios: ranges, past-the-end, changed-between, binary, missing
+- **SESSAREA-104**: The branch of a project's folder is told with its repository on GitHub: of the branch's own remote, else of `origin`, else of the first remote that is on GitHub. A folder in no repository has neither.
+  Required scenarios: each-kind-of-address, not-github, branchs-own-remote, detached, no-repository
+- **SESSAREA-105**: The branches of a project's repository are its local ones: the one that is checked out first, then the one with the newest commit. More than 200 are cut, and the answer says so.
+  Required scenarios: current-first, newest-next, no-commit-yet, too-many, too-long-for-one-answer, no-repository
+- **SESSAREA-106**: The files of a project are told only to who may read the project; to anyone else the project is not found and its folder is not touched. Each refusal has its code and changed nothing. Without git 2.44 or newer, folders are listed and names are searched, with nothing left out as ignored, and branches are unavailable.
+  Required scenarios: same-as-the-service, not-theirs, the-projects-own-folder, codes, without-git
+
 ## Plan
 
 - `area.rs`: `SessionsArea` puts the area together, for the server and for the
@@ -253,6 +268,12 @@ use a temporary folder where the real store needs one.
   the gateway runs an agent is the service's alone to say.
 - `changes`: `ChatChanges` and its four handlers. The service asks Cedar and
   records the decision itself, so there is no door.
+- `project_files`: `FilesOfProjects` and its five handlers. Cedar decides inside
+  the service with the project's own `channel.read`. `ProjectFiles` in
+  nessa-changes puts an answer together and takes the marks from
+  `ChangesService`, the one owner of what changed. nessa-changes-git reads the
+  folder, with the git it reads changes with. No agent or app of a conversation
+  reaches these calls, so they have no story.
 - `attachments`: `Uploads` and two handlers. The service asks whether the caller may
   act in the chat, so there is no door. A ticket is the whole authority for a
   piece. The area keeps the uploads in progress, one set for the gateway.
@@ -386,6 +407,10 @@ use a temporary folder where the real store needs one.
 | SESSAREA-092 to 094 | `tests/reading.rs` |
 | SESSAREA-095 | `tests/webhook_places.rs`; the work behind it in `crates/nessa-server/tests/webhooks/infrastructure/product_delivery` |
 | SESSAREA-096 | `verification/eval/turns/stories/sessarea-a-chat-is-talked-in-from-the-app.ts` |
+| SESSAREA-100 | `crates/nessa-changes/tests/domain/project_folder.rs`, `crates/nessa-changes-git/tests/project_folder.rs` |
+| SESSAREA-101 to 103 | the same two, `crates/nessa-gateway-project-files/src/fit_tests.rs`, `crates/nessa-gateway-project-files/tests/project_files.rs` |
+| SESSAREA-104, 105 | the same two, `crates/nessa-gateway-project-files/tests/project_files.rs`, `crates/nessa-gateway-project-files/src/fit_tests.rs` |
+| SESSAREA-106 | `tests/projects_and_changes_contract.rs`, `crates/nessa-gateway-project-files/tests/project_files.rs`, `crates/nessa-changes-git/tests/project_folder.rs` |
 
 ## Adversarial review
 

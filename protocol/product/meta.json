@@ -309,6 +309,9 @@
       "mcpApps.getResource": "Reading for an MCP app is written down as an action of its own."
     },
     "rightsApart": {
+      "projectFiles.list": "Listing gives a plugin the project's folder, as the pack does, so it needs projects.change.",
+      "projectFiles.search": "Searching gives a plugin the project's folder, as the pack does, so it needs projects.change.",
+      "projectFiles.read": "Reading gives a plugin the project's folder, as the pack does, so it needs projects.change.",
       "projects.readFolderPack": "Reading the packed folder goes with the right to pack it, so a plugin needs projects.change."
     },
     "permissions": {
@@ -558,7 +561,9 @@
         "plugins.issueCredential"
       ],
       "crates/nessa-auth-adapters/src/local/registry.rs": ["credentials.issue"],
-      "crates/nessa-auth-pairing/src/application/pairing/admission.rs": ["pairings.create"],
+      "crates/nessa-auth-pairing/src/application/pairing/admission.rs": [
+        "pairings.create"
+      ],
       "crates/nessa-conversation-stores/src/infrastructure/usage_limit_policy/cedar/policies.cedar": [
         "gateway.setAutoContinue"
       ],

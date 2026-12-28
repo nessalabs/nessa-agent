@@ -1658,6 +1658,45 @@ async fn spec_workarea_046_checks_that_cannot_be_read_leave_the_pull_request_rea
     assert_eq!(told["checksComplete"], false);
 }
 
+#[tokio::test]
+async fn spec_workarea_046_a_failing_status_is_not_hidden_by_a_check_of_the_same_name() {
+    let desk = Desk::signed_in().await;
+    pull_is(&desk.github, &open_pull());
+    let run = |conclusion: &str| {
+        json!({"check_runs": [
+            {"id": 1, "name": "Build", "status": "completed", "conclusion": conclusion}
+        ]})
+    };
+    let status = |state: &str| json!({"statuses": [{"context": "build", "state": state}]});
+    for (conclusion, state) in [("success", "failure"), ("failure", "success")] {
+        desk.github.says(check_runs(1), Ok(run(conclusion)));
+        desk.github.says(
+            GithubReadKind::CombinedStatus { sha: sha(HEAD) },
+            Ok(status(state)),
+        );
+        let told = desk
+            .answer("github.getPull", params("github.getPull"))
+            .await;
+        assert_eq!(told["pull"]["checks"], "fail");
+        assert_eq!(told["pull"]["checkRuns"].as_array().unwrap().len(), 1);
+        assert_eq!(told["pull"]["checkRuns"][0]["status"], "fail");
+    }
+}
+
+#[tokio::test]
+async fn spec_workarea_046_checks_answered_in_another_shape_are_not_read() {
+    let desk = Desk::signed_in().await;
+    pull_is(&desk.github, &open_pull());
+    for odd in [json!([]), json!({}), json!("none")] {
+        desk.github.says(check_runs(1), Ok(odd));
+        let told = desk
+            .answer("github.getPull", params("github.getPull"))
+            .await;
+        assert_eq!(told["checksComplete"], false);
+        assert_ne!(told["pull"]["checks"], "pass");
+    }
+}
+
 fn check_runs(page: u32) -> GithubReadKind {
     GithubReadKind::CheckRuns {
         sha: sha(HEAD),
@@ -1773,7 +1812,9 @@ async fn spec_workarea_047_changed_files_are_listed_with_their_diffs_to_the_end(
         "additions": 0, "deletions": 0
     });
     first[1]["status"] = json!("removed");
+    first[1]["contents_url"] = json!(format!("https://api.github.com/x?ref={}", "b".repeat(40)));
     first[2]["status"] = json!("added");
+    first[2]["contents_url"] = json!(format!("https://api.github.com/x?ref={HEAD}"));
     desk.github.says(FILES, Ok(json!(first)));
     desk.github
         .says(pull_files(2), Ok(json!([file("last.rs", "@@ -1 +1 @@")])));
@@ -1792,11 +1833,13 @@ async fn spec_workarea_047_changed_files_are_listed_with_their_diffs_to_the_end(
     assert_eq!(items[1]["status"], "deleted");
     assert_eq!(items[2]["status"], "added");
     assert_eq!(items[3]["patch"], "@@ -1 +1 @@\n-a\n+b");
+    assert_eq!(told["head"], HEAD);
     assert_eq!(told["next"], 30);
     let mut rest = params("github.listPullFiles");
     rest["after"] = told["next"].clone();
     let told = desk.answer("github.listPullFiles", rest.clone()).await;
     assert_eq!(told["items"][0]["path"], "last.rs");
+    assert_eq!(told.get("head"), None);
     assert_eq!(told.get("next"), None);
     rest["after"] = json!(3000);
     let told = desk.answer("github.listPullFiles", rest).await;

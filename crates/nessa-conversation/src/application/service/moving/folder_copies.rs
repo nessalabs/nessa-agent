@@ -1,7 +1,7 @@
 use super::super::{ConversationCaller, ConversationError, ConversationService};
 use super::channels::{ChannelError, CopyRefusal, FolderPack, SeedChunk, SeedState};
 use crate::application::{AccessAction, SettingsChange};
-use crate::domain::{ChannelId, ChannelPath};
+use crate::domain::{Channel, ChannelId, ChannelPath};
 use sha2::{Digest, Sha256};
 
 fn copy_key(caller: &ConversationCaller, id: &ChannelId) -> String {
@@ -116,7 +116,9 @@ impl ConversationService {
         F: Fn(Vec<u8>) -> Option<T> + Send + 'static,
     {
         let _admission = self.admit().await.map_err(|_| ChannelError::Unavailable)?;
-        let roots = self.icon_roots(caller, id).await?;
+        let found = self.readable_channel(caller, id).await?;
+        let mut roots = vec![found.folder().path.clone()];
+        roots.extend(found.resources().paths().iter().cloned());
         let folders = self.copy_folders()?;
         nessa_telemetry::blocking(move || {
             crate::domain::find_icon(
@@ -130,23 +132,20 @@ impl ConversationService {
         .map_err(|_| ChannelError::Unavailable)
     }
 
-    async fn icon_roots(
+    pub(in crate::application::service) async fn readable_channel(
         &self,
         caller: &ConversationCaller,
         id: &ChannelId,
-    ) -> Result<Vec<ChannelPath>, ChannelError> {
+    ) -> Result<Channel, ChannelError> {
         self.channel_store().ok_or(ChannelError::Forbidden)?;
-        let found = match self
+        match self
             .channel_for_action(caller, id, AccessAction::ChannelRead)
             .await
         {
-            Ok(found) => found,
-            Err(ConversationError::Unavailable) => return Err(ChannelError::Unavailable),
-            Err(ConversationError::ChannelNotFound) => return Err(ChannelError::Forbidden),
-            Err(error) => return Err(error.into()),
-        };
-        let mut roots = vec![found.folder().path.clone()];
-        roots.extend(found.resources().paths().iter().cloned());
-        Ok(roots)
+            Ok(found) => Ok(found),
+            Err(ConversationError::Unavailable) => Err(ChannelError::Unavailable),
+            Err(ConversationError::ChannelNotFound) => Err(ChannelError::Forbidden),
+            Err(error) => Err(error.into()),
+        }
     }
 }

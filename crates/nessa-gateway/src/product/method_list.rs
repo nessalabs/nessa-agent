@@ -324,6 +324,11 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "changes.readFile",
     "changes.getGuide",
     "changes.setGuide",
+    "projectFiles.list",
+    "projectFiles.search",
+    "projectFiles.read",
+    "projectFiles.getBranch",
+    "projects.listBranches",
     "sessions.setProfile",
     "issueProviders.closeIssue",
     "issueProviders.check",
@@ -873,6 +878,11 @@ pub enum ProductMethod {
     ChangesReadFile,
     ChangesGetGuide,
     ChangesSetGuide,
+    ProjectFilesList,
+    ProjectFilesSearch,
+    ProjectFilesRead,
+    ProjectFilesGetBranch,
+    ProjectsListBranches,
     SessionsSetProfile,
     IssueProvidersCloseIssue,
     IssueProvidersCheck,
@@ -1420,6 +1430,11 @@ impl ProductMethod {
         ProductMethod::ChangesReadFile,
         ProductMethod::ChangesGetGuide,
         ProductMethod::ChangesSetGuide,
+        ProductMethod::ProjectFilesList,
+        ProductMethod::ProjectFilesSearch,
+        ProductMethod::ProjectFilesRead,
+        ProductMethod::ProjectFilesGetBranch,
+        ProductMethod::ProjectsListBranches,
         ProductMethod::SessionsSetProfile,
         ProductMethod::IssueProvidersCloseIssue,
         ProductMethod::IssueProvidersCheck,
@@ -1969,6 +1984,11 @@ impl ProductMethod {
             "changes.readFile" => Some(ProductMethod::ChangesReadFile),
             "changes.getGuide" => Some(ProductMethod::ChangesGetGuide),
             "changes.setGuide" => Some(ProductMethod::ChangesSetGuide),
+            "projectFiles.list" => Some(ProductMethod::ProjectFilesList),
+            "projectFiles.search" => Some(ProductMethod::ProjectFilesSearch),
+            "projectFiles.read" => Some(ProductMethod::ProjectFilesRead),
+            "projectFiles.getBranch" => Some(ProductMethod::ProjectFilesGetBranch),
+            "projects.listBranches" => Some(ProductMethod::ProjectsListBranches),
             "sessions.setProfile" => Some(ProductMethod::SessionsSetProfile),
             "issueProviders.closeIssue" => Some(ProductMethod::IssueProvidersCloseIssue),
             "issueProviders.check" => Some(ProductMethod::IssueProvidersCheck),
@@ -2518,6 +2538,11 @@ impl ProductMethod {
             ProductMethod::ChangesReadFile => "changes.readFile",
             ProductMethod::ChangesGetGuide => "changes.getGuide",
             ProductMethod::ChangesSetGuide => "changes.setGuide",
+            ProductMethod::ProjectFilesList => "projectFiles.list",
+            ProductMethod::ProjectFilesSearch => "projectFiles.search",
+            ProductMethod::ProjectFilesRead => "projectFiles.read",
+            ProductMethod::ProjectFilesGetBranch => "projectFiles.getBranch",
+            ProductMethod::ProjectsListBranches => "projects.listBranches",
             ProductMethod::SessionsSetProfile => "sessions.setProfile",
             ProductMethod::IssueProvidersCloseIssue => "issueProviders.closeIssue",
             ProductMethod::IssueProvidersCheck => "issueProviders.check",
@@ -3066,6 +3091,11 @@ impl ProductMethod {
             ProductMethod::ChangesReadFile => Some("projects.read"),
             ProductMethod::ChangesGetGuide => Some("projects.read"),
             ProductMethod::ChangesSetGuide => Some("projects.change"),
+            ProductMethod::ProjectFilesList => Some("projects.read"),
+            ProductMethod::ProjectFilesSearch => Some("projects.read"),
+            ProductMethod::ProjectFilesRead => Some("projects.read"),
+            ProductMethod::ProjectFilesGetBranch => Some("projects.read"),
+            ProductMethod::ProjectsListBranches => Some("projects.read"),
             ProductMethod::SessionsSetProfile => Some("sessions.change"),
             ProductMethod::IssueProvidersCloseIssue => Some("issues.change"),
             ProductMethod::IssueProvidersCheck => Some("issues.manage"),
@@ -4026,6 +4056,31 @@ impl ProductMethod {
                 access: nessa_types::app_rights::AppRightAccess::Change,
                 reach: nessa_types::app_rights::AppRightReach::Own,
             }),
+            ProductMethod::ProjectFilesList => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Projects,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
+            ProductMethod::ProjectFilesSearch => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Projects,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
+            ProductMethod::ProjectFilesRead => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Projects,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
+            ProductMethod::ProjectFilesGetBranch => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Projects,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
+            ProductMethod::ProjectsListBranches => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Projects,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
             ProductMethod::SessionsSetProfile => None,
             ProductMethod::IssueProvidersCloseIssue => None,
             ProductMethod::IssueProvidersCheck => None,
@@ -4816,6 +4871,11 @@ impl ProductMethod {
             ProductMethod::ChangesReadFile => false,
             ProductMethod::ChangesGetGuide => false,
             ProductMethod::ChangesSetGuide => false,
+            ProductMethod::ProjectFilesList => false,
+            ProductMethod::ProjectFilesSearch => false,
+            ProductMethod::ProjectFilesRead => false,
+            ProductMethod::ProjectFilesGetBranch => false,
+            ProductMethod::ProjectsListBranches => false,
             ProductMethod::SessionsSetProfile => false,
             ProductMethod::IssueProvidersCloseIssue => false,
             ProductMethod::IssueProvidersCheck => false,
@@ -5364,6 +5424,11 @@ impl ProductMethod {
             ProductMethod::ChangesReadFile => false,
             ProductMethod::ChangesGetGuide => false,
             ProductMethod::ChangesSetGuide => false,
+            ProductMethod::ProjectFilesList => false,
+            ProductMethod::ProjectFilesSearch => false,
+            ProductMethod::ProjectFilesRead => false,
+            ProductMethod::ProjectFilesGetBranch => false,
+            ProductMethod::ProjectsListBranches => false,
             ProductMethod::SessionsSetProfile => false,
             ProductMethod::IssueProvidersCloseIssue => false,
             ProductMethod::IssueProvidersCheck => false,
@@ -5912,6 +5977,11 @@ impl ProductMethod {
             ProductMethod::ChangesReadFile => false,
             ProductMethod::ChangesGetGuide => false,
             ProductMethod::ChangesSetGuide => true,
+            ProductMethod::ProjectFilesList => false,
+            ProductMethod::ProjectFilesSearch => false,
+            ProductMethod::ProjectFilesRead => false,
+            ProductMethod::ProjectFilesGetBranch => false,
+            ProductMethod::ProjectsListBranches => false,
             ProductMethod::SessionsSetProfile => true,
             ProductMethod::IssueProvidersCloseIssue => true,
             ProductMethod::IssueProvidersCheck => true,
@@ -6460,6 +6530,11 @@ impl ProductMethod {
             ProductMethod::ChangesReadFile => false,
             ProductMethod::ChangesGetGuide => false,
             ProductMethod::ChangesSetGuide => false,
+            ProductMethod::ProjectFilesList => false,
+            ProductMethod::ProjectFilesSearch => false,
+            ProductMethod::ProjectFilesRead => false,
+            ProductMethod::ProjectFilesGetBranch => false,
+            ProductMethod::ProjectsListBranches => false,
             ProductMethod::SessionsSetProfile => true,
             ProductMethod::IssueProvidersCloseIssue => false,
             ProductMethod::IssueProvidersCheck => false,
@@ -7008,6 +7083,11 @@ impl ProductMethod {
             ProductMethod::ChangesReadFile => ProductLane::ChangeReads,
             ProductMethod::ChangesGetGuide => ProductLane::ChangeReads,
             ProductMethod::ChangesSetGuide => ProductLane::ChangeReads,
+            ProductMethod::ProjectFilesList => ProductLane::ChangeReads,
+            ProductMethod::ProjectFilesSearch => ProductLane::ChangeReads,
+            ProductMethod::ProjectFilesRead => ProductLane::ChangeReads,
+            ProductMethod::ProjectFilesGetBranch => ProductLane::ChangeReads,
+            ProductMethod::ProjectsListBranches => ProductLane::ChangeReads,
             ProductMethod::SessionsSetProfile => ProductLane::Requests,
             ProductMethod::IssueProvidersCloseIssue => ProductLane::Requests,
             ProductMethod::IssueProvidersCheck => ProductLane::Requests,
@@ -8607,6 +8687,21 @@ impl ProductMethod {
             }
             ProductMethod::ChangesSetGuide => {
                 decodes::<nessa_contract_sessions::methods::ChangesSetGuide>(params)
+            }
+            ProductMethod::ProjectFilesList => {
+                decodes::<nessa_contract_sessions::methods::ProjectFilesList>(params)
+            }
+            ProductMethod::ProjectFilesSearch => {
+                decodes::<nessa_contract_sessions::methods::ProjectFilesSearch>(params)
+            }
+            ProductMethod::ProjectFilesRead => {
+                decodes::<nessa_contract_sessions::methods::ProjectFilesRead>(params)
+            }
+            ProductMethod::ProjectFilesGetBranch => {
+                decodes::<nessa_contract_sessions::methods::ProjectFilesGetBranch>(params)
+            }
+            ProductMethod::ProjectsListBranches => {
+                decodes::<nessa_contract_sessions::methods::ProjectsListBranches>(params)
             }
             ProductMethod::SessionsSetProfile => {
                 decodes::<nessa_contract_sessions::methods::SessionsSetProfile>(params)

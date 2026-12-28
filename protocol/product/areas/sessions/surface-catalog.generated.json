@@ -597,6 +597,41 @@
       "destructive": false
     },
     {
+      "name": "projectFiles.list",
+      "params": "ProjectFilesListParams",
+      "grant": "projects.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "projectFiles.search",
+      "params": "ProjectFilesSearchParams",
+      "grant": "projects.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "projectFiles.read",
+      "params": "ProjectFilesReadParams",
+      "grant": "projects.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "projectFiles.getBranch",
+      "params": "ProjectFilesGetBranchParams",
+      "grant": "projects.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "projects.listBranches",
+      "params": "ProjectsListBranchesParams",
+      "grant": "projects.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "sessions.setProfile",
       "params": "SessionsSetProfileParams",
       "grant": "sessions.change",

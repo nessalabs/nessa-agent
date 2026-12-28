@@ -1335,6 +1335,36 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
     ],
     answeredWithin: { ms: 60000 },
   },
+  "projectFiles.list": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["project_not_found", "path_not_found", "not_a_folder"],
+  },
+  "projectFiles.search": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["project_not_found"],
+  },
+  "projectFiles.read": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["project_not_found"],
+  },
+  "projectFiles.getBranch": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["project_not_found"],
+  },
+  "projects.listBranches": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["project_not_found", "not_a_repository"],
+  },
   "sessions.setProfile": {
     changes: true,
     repeat: "once",

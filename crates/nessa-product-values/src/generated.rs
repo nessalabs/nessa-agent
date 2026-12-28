@@ -111,9 +111,15 @@ impl ProductLane {
             "attachments.beginUpload" => Self::UploadBegins,
             "attachments.read" | "artifacts.read" | "docs.join" | "docs.keep" | "docs.getPart"
             | "copies.read" => Self::ArtifactReads,
-            "changes.list" | "changes.readFile" | "changes.getGuide" | "changes.setGuide" => {
-                Self::ChangeReads
-            }
+            "changes.list"
+            | "changes.readFile"
+            | "changes.getGuide"
+            | "changes.setGuide"
+            | "projectFiles.list"
+            | "projectFiles.search"
+            | "projectFiles.read"
+            | "projectFiles.getBranch"
+            | "projects.listBranches" => Self::ChangeReads,
             "mcpApps.callTool"
             | "mcpApps.getResource"
             | "mcpApps.sendMessage"

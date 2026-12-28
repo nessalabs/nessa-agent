@@ -22,7 +22,7 @@ fn spec_appright_001_every_method_open_to_an_app_is_a_real_product_method() {
         .map(|method| method.as_str())
         .filter(|method| right_of(method).is_some())
         .collect();
-    assert_eq!(open.len(), 156);
+    assert_eq!(open.len(), 161);
     for method in open {
         assert!(action_for_method(method).is_some(), "{method}");
     }
@@ -247,6 +247,11 @@ fn spec_appright_012_a_call_names_its_own_project_or_asks_for_everywhere() {
         "projects.packFolder",
         "projects.readFolderPack",
         "projects.getIcon",
+        "projects.listBranches",
+        "projectFiles.list",
+        "projectFiles.search",
+        "projectFiles.read",
+        "projectFiles.getBranch",
         "projects.listRules",
     ] {
         let naming = |project: &str| frame(method, json!({ "projectId": project }));

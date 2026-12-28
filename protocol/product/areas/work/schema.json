@@ -4608,6 +4608,13 @@
           },
           "description": "The files in GitHub's order."
         },
+        "head": {
+          "type": "string",
+          "minLength": 40,
+          "maxLength": 40,
+          "pattern": "^[0-9a-f]{40}$",
+          "description": "The commit this part was read at. When it is not the head github.getPull told, the branch moved on and both are to be read again. Left out when this part has no file but deleted ones."
+        },
         "next": {
           "type": "integer",
           "minimum": 1,

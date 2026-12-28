@@ -66,6 +66,7 @@ const READ_BACK = new Set([
   "AccountKeyErrorCode",
   "ChangesErrorCode",
   "ProjectErrorCode",
+  "ProjectFileErrorCode",
   "CloudUsageErrorCode",
   "SessionErrorCode",
   "CopiesErrorCode",

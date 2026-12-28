@@ -241,6 +241,14 @@ pub(super) fn apply_pull_reviews(pull: &mut GithubFeedPull, reviews: &[Value]) {
     .to_owned();
 }
 
+fn severity(status: &str) -> u8 {
+    match status {
+        "fail" => 2,
+        "pending" => 1,
+        _ => 0,
+    }
+}
+
 pub(super) fn apply_checks_and_statuses(
     pull: &mut GithubFeedPull,
     checks_payload: Option<&Value>,
@@ -318,15 +326,18 @@ pub(super) fn apply_checks_and_statuses(
                 continue;
             }
             let key = name.to_ascii_lowercase();
-            if latest_runs.contains_key(&key) {
-                continue;
-            }
             let state = status_item["state"].as_str().unwrap_or("pending");
             let status = match state {
                 "success" => "pass",
                 "failure" | "error" => "fail",
                 _ => "pending",
             };
+            if latest_runs
+                .get(&key)
+                .is_some_and(|(_, run)| severity(&run.status) >= severity(status))
+            {
+                continue;
+            }
             let detail = status_item["description"]
                 .as_str()
                 .map(|s| truncate_chars(s, MAX_DETAIL_CHARS))

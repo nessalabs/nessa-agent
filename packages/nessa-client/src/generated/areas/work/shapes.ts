@@ -270,7 +270,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   GithubListIssuesResult:
     '{"type":["object"],"additionalProperties":false,"required":["items"],"properties":{"items":{"type":["array"],"maxItems":50,"items":{"$ref":"GithubFeedIssue"}},"next":{"type":["integer"],"minimum":1,"maximum":100000}}}',
   GithubListPullFilesResult:
-    '{"type":["object"],"additionalProperties":false,"required":["items"],"properties":{"items":{"type":["array"],"maxItems":30,"items":{"$ref":"GithubPullFile"}},"next":{"type":["integer"],"minimum":1,"maximum":3000}}}',
+    '{"type":["object"],"additionalProperties":false,"required":["items"],"properties":{"items":{"type":["array"],"maxItems":30,"items":{"$ref":"GithubPullFile"}},"head":{"type":["string"],"minLength":40,"maxLength":40,"pattern":"^[0-9a-f]{40}$"},"next":{"type":["integer"],"minimum":1,"maximum":3000}}}',
   GithubListRepositoriesResult:
     '{"type":["object"],"additionalProperties":false,"required":["items","complete","installUrl"],"properties":{"items":{"type":["array"],"maxItems":1000,"items":{"$ref":"GithubRepository"}},"complete":{"type":["boolean"]},"installUrl":{"type":["string"],"minLength":1,"maxLength":2048}}}',
   GithubLiveEvents:

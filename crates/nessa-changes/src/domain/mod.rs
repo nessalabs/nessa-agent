@@ -2,6 +2,7 @@ mod blob;
 mod guide;
 mod listing;
 mod path;
+mod project_folder;
 mod text;
 
 pub use blob::{blob_id, BlobHasher, ObjectFormat, ObjectId};
@@ -14,4 +15,8 @@ pub use listing::{
     MAX_LISTED_FILES, MAX_PATH_BYTES, MAX_UNTRACKED_FILES,
 };
 pub use path::RepoPath;
-pub use text::{is_binary, line_count, MAX_HASHED_BYTES, MAX_TEXT_BYTES};
+pub use project_folder::{
+    cursor_after, github_repository, is_repository_data, EntryKind, EntryPlace, FolderPath,
+    NameMatch, SearchWords, MAX_SEARCH_WORDS, MAX_SHOWN_LINE_CHARS,
+};
+pub use text::{is_binary, line_count, BINARY_SNIFF_BYTES, MAX_HASHED_BYTES, MAX_TEXT_BYTES};

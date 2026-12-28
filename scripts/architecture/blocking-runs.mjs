@@ -15,6 +15,7 @@ const CRATES = [
   "nessa-gateway-machines",
   "nessa-gateway-people",
   "nessa-gateway-simulators",
+  "nessa-gateway-project-files",
   "nessa-gateway-sessions",
   "nessa-gateway-work",
   "nessa-browser-session-store",
