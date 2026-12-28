@@ -65,7 +65,8 @@ stateDiagram-v2
 Continue is the only action before sign-in. The gateway lists pending invitations
 to the identity that created them, so the same choice that made an invitation
 finds it again under Unfinished. The gateway keeps one open code across all
-identities, so a refused create for an occupied slot points at the other choice. Resuming never asks for or changes its saved
+identities, so a refused create for an occupied slot reads the list again and points at the
+listed invitation, or at the other choice when none is listed. Resuming never asks for or changes its saved
 choice. When the gateway reports no pairing listener, the page says linking is
 off and opens Settings.
 

@@ -53,6 +53,7 @@ export function AddGateway({
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState("")
   const [needsRead, setNeedsRead] = useState(true)
+  const [readFailed, setReadFailed] = useState(false)
   const [pending, setPending] = useState<readonly PairingOwnerStatus[]>([])
   const [selection, select] = useReducer(reduceGatewayInvitation, undefined)
   const status = selection?.status
@@ -109,18 +110,13 @@ export function AddGateway({
     const current = generation.current
     try {
       await action()
-    } catch (error) {
+    } catch {
       if (current === generation.current) {
-        if (refusalCode(error) === PairingRefusalCode.PairingSlotOccupied) {
-          setMessage(
-            "Another code is already open. Press Change and pick the other choice to find it, or cancel a phone’s code in Settings.",
-          )
-        } else {
-          setNeedsRead(true)
-          setMessage(
-            "Not confirmed. Go back and reopen Gateway with the same choice to find saved invitations.",
-          )
-        }
+        setNeedsRead(true)
+        setReadFailed(true)
+        setMessage(
+          "Not confirmed. Go back and reopen Gateway with the same choice to find saved invitations.",
+        )
       }
     } finally {
       if (operation.current === ticket) {
@@ -140,6 +136,7 @@ export function AddGateway({
     if (current !== generation.current) return opened.close()
     scope.current = opened
     setSignedIn(true)
+    setReadFailed(false)
     setMessage("")
     deadline.current = gateway.after(SESSION_MS, () => {
       retire()
@@ -161,9 +158,12 @@ export function AddGateway({
     if (!opened) return
     const reply = await opened.pairing.pending()
     if (current !== generation.current) return
-    setPending(reply.items.filter((each) => each.class === PEER_READ))
+    const items = reply.items.filter((each) => each.class === PEER_READ)
+    setPending(items)
     setNeedsRead(false)
+    setReadFailed(false)
     setMessage("")
+    return items
   }
 
   function finishReceipt() {
@@ -240,6 +240,24 @@ export function AddGateway({
     setMessage("")
   }
 
+  async function create() {
+    const current = generation.current
+    try {
+      const made = await currentScope().pairing.create(gatewayInvitation(samePerson))
+      if (current !== generation.current) return
+      apply({ type: "create", reply: made })
+    } catch (error) {
+      if (refusalCode(error) !== PairingRefusalCode.PairingSlotOccupied) throw error
+      const items = await readPending()
+      if (!items) return
+      setMessage(
+        items.some((each) => each.phase === "available")
+          ? "A code is already open. Resume it above to cancel it first."
+          : "Another code is already open. Try the other choice, or cancel a phone’s code in Settings.",
+      )
+    }
+  }
+
   function resume(invitationId: number[]) {
     void run(async () => {
       const current = generation.current
@@ -309,24 +327,20 @@ export function AddGateway({
                 variant="inverse"
                 size="30"
                 disabled={!canCreate}
-                onClick={() =>
-                  void run(async () => {
-                    const current = generation.current
-                    const made = await currentScope().pairing.create(
-                      gatewayInvitation(samePerson),
-                    )
-                    if (current !== generation.current) return
-                    apply({ type: "create", reply: made })
-                  })
-                }
+                onClick={() => void run(create)}
               >
                 Create invitation
               </Button>
-              {needsRead && !busy && (
+              {readFailed && (
                 <Button
                   variant="tinted"
                   size="30"
-                  onClick={() => void run(() => readPending())}
+                  aria-disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      await readPending()
+                    })
+                  }
                 >
                   <DesktopIcon name="refresh" size={14} />
                   Try again

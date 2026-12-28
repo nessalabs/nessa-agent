@@ -280,7 +280,9 @@ it("finds an open code under the other choice when creating is refused for it", 
   await mount()
   await click("Continue")
   await click("Create invitation")
-  expect(container.querySelector('[role="alert"]')?.textContent).toContain("Press Change")
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+    "Try the other choice",
+  )
   expect(container.textContent).not.toContain("Try again")
   await click("Change")
   vi.mocked(scope.pairing.pending).mockResolvedValue({
@@ -290,6 +292,44 @@ it("finds an open code under the other choice when creating is refused for it", 
   await chooseOwner()
   await click("Continue")
   expect(container.querySelector("[data-gateway-pending]")).not.toBeNull()
+})
+
+it("points at the listed invitation when it holds the one open code", async () => {
+  vi.mocked(scope.pairing.create).mockRejectedValue(
+    new Refusal("pairings.create", "pairing_slot_occupied", "no", {
+      message: "an invitation is already open",
+      listed: true,
+    }),
+  )
+  await mount()
+  await click("Continue")
+  vi.mocked(scope.pairing.pending).mockResolvedValue({
+    complete: true,
+    items: [saved(false)],
+  })
+  await click("Create invitation")
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+    "Resume it above",
+  )
+  expect(container.querySelector("[data-gateway-pending]")).not.toBeNull()
+  expect(document.activeElement).toBe(
+    container.querySelector('[aria-label="Pair a gateway"]'),
+  )
+})
+
+it("keeps Try again focused while its read fails once more", async () => {
+  vi.mocked(scope.pairing.pending).mockRejectedValue(new Error("unavailable"))
+  await mount()
+  await click("Continue")
+  const retry = present(
+    [...container.querySelectorAll("button")].find(
+      (each) => each.textContent === "Try again",
+    ),
+  )
+  await act(async () => retry.focus())
+  await click("Try again")
+  expect(scope.pairing.pending).toHaveBeenCalledTimes(2)
+  expect(document.activeElement).toBe(retry)
 })
 
 it("starts over from an ended invitation without leaving the page", async () => {
