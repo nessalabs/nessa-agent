@@ -195,6 +195,7 @@ fn fixture_saving_through(
         None,
     )
     .unwrap();
+    service.disable_artifacts();
     (service, storage, metadata)
 }
 async fn retire(

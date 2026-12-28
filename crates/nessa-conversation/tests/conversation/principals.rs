@@ -75,6 +75,7 @@ fn fixture(kept: u64, busy: u64) -> Fixture {
         None,
     )
     .unwrap();
+    service.disable_artifacts();
     let limits = Arc::new(Limits {
         kept,
         busy,

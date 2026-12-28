@@ -182,6 +182,7 @@ impl Fixture {
             None,
         )
         .unwrap();
+        service.disable_artifacts();
         service.bind_commands(storage.clone());
         Self {
             clock,

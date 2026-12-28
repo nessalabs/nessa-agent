@@ -287,6 +287,7 @@ fn harness_inner(member: Option<(PrincipalId, GroupId)>, deny_rule_commits: bool
         Some("/workspace".into()),
     )
     .unwrap();
+    service.disable_artifacts();
     if let Some(reader) = group_reader {
         service.bind_group_closure(reader);
     }
