@@ -128,7 +128,7 @@ interface Call {
   replyTold: boolean
   readonly acting: Set<Promise<void>>
   readonly heldAnswers: Set<string>
-  ending: boolean
+  ending: { readonly microphoneOn: boolean } | null
   readonly waiters: Set<() => void>
   readonly timers: Set<unknown>
   abort: AbortController
@@ -261,7 +261,7 @@ export class VoiceController {
       replyTold: false,
       acting: new Set(),
       heldAnswers: new Set(),
-      ending: false,
+      ending: null,
       waiters: new Set(),
       timers: new Set(),
       abort: new AbortController(),
@@ -291,7 +291,8 @@ export class VoiceController {
     const call = this.call
     if (!call || call.paused || call.decisions) return
     call.paused = true
-    call.ending = false
+    const microphoneOn = call.ending?.microphoneOn ?? this.state.microphoneOn
+    call.ending = null
     call.attempt++
     call.abort.abort()
     if (call.hearingCheck !== null) {
@@ -308,7 +309,7 @@ export class VoiceController {
     call.awaitingCreated = null
     call.responseQueued = false
     call.reading = 0
-    this.update(call, { hearing: "", saying: "", hint: null })
+    this.update(call, { hearing: "", saying: "", hint: null, microphoneOn })
   }
 
   async resume(): Promise<void> {
@@ -570,7 +571,6 @@ export class VoiceController {
   }
 
   setMicrophone(on: boolean): void {
-    if (this.call?.ending) return
     const connection = this.call?.connection
     connection?.setMicrophone(on)
     if (!on) connection?.send({ type: "input_audio_buffer.clear" })
@@ -580,6 +580,10 @@ export class VoiceController {
       if (on && !call.heardSpeech && call.connection) this.scheduleHearingCheck(call)
     }
     this.set({ ...this.state, microphoneOn: on, hint: null })
+    if (call?.ending && on) {
+      call.ending = null
+      this.next(call)
+    }
   }
 
   setSpeaker(on: boolean): void {
@@ -751,14 +755,14 @@ export class VoiceController {
   }
 
   private async endWhenDone(call: Call): Promise<void> {
+    if (call.ending) return
     const connection = call.connection
-    call.ending = true
-    connection?.setMicrophone(false)
-    connection?.send({ type: "input_audio_buffer.clear" })
+    call.ending = { microphoneOn: this.state.microphoneOn }
+    this.setMicrophone(false)
     this.update(call, { hint: ENDING })
     const settled = () => call.acting.size === 0 && call.heldAnswers.size === 0
     if (!settled()) await this.waitFor(call, settled, END_WAIT_MS)
-    if (this.current(call) && call.connection === connection) this.end()
+    if (this.current(call) && call.connection === connection && call.ending) this.end()
   }
 
   private async windowTool(

@@ -1542,7 +1542,7 @@ describe("VoiceController", () => {
       asks(connection, "", { name: "send_to_agent" }, { name: "end_call" })
       controller.pause()
       await settle()
-      expect(controller.snapshot().phase).toBe("paused")
+      expect(controller.snapshot()).toMatchObject({ phase: "paused", microphoneOn: true })
     })
 
     it("[VOICECALL-003|test|bounded] V23: a send that never settles holds the call no longer than the wait, silent and saying so", async () => {
@@ -1551,8 +1551,8 @@ describe("VoiceController", () => {
       await controller.start("s-1")
       asks(connection, "Bye.", { name: "send_to_agent" }, { name: "end_call" })
       await settle()
-      controller.setMicrophone(true)
       expect(connection.microphone).toBe(false)
+      expect(controller.snapshot().microphoneOn).toBe(false)
       expect(connection.sent).toContainEqual({ type: "input_audio_buffer.clear" })
       expect(controller.snapshot().hint).toBe(ENDING)
       await clock.advance(END_WAIT_MS - 1)
@@ -1560,6 +1560,19 @@ describe("VoiceController", () => {
       await clock.advance(1)
       await settle()
       expect(controller.snapshot().phase).toBe("idle")
+    })
+
+    it("[VOICECALL-003|test|kept-by-unmuting] V23: unmuting while the call is ending keeps it", async () => {
+      const { controller, connection, conversation, clock } = setup()
+      conversation.send = () => new Promise(() => {})
+      await controller.start("s-1")
+      asks(connection, "Bye.", { name: "send_to_agent" }, { name: "end_call" })
+      controller.setMicrophone(true)
+      await clock.advance(END_WAIT_MS)
+      await settle()
+      expect(connection.closed).toBe(false)
+      expect(connection.microphone).toBe(true)
+      expect(controller.snapshot()).toMatchObject({ microphoneOn: true, hint: null })
     })
 
     it("[VOICECALL-003|test|held-answer] V23: a Decisions call ends once the answer it holds is settled", async () => {
