@@ -3,7 +3,7 @@ id: desktop-gateway-pairing
 title: Pair a gateway with explicit Human sign-in
 kind: flow
 status: implemented
-sourceRevision: "6a5bacbaf0149539903daf5f35fe33fc9bb04cf7"
+sourceRevision: "74771086bd3dd0bee2e0bc437796141e238e2a24"
 parent: desktop-workspace
 summary: Choose before creating a code, authenticate the Human separately, and recover canonical invitations after uncertain replies.
 sources:
@@ -123,7 +123,7 @@ connection completion closes before exposing commands. JavaScript
 string zeroization is not promised. An unfinished invitation stays with the
 registry and requires fresh explicit sign-in after reopening.
 
-Source review checkpoint: `6a5bacbaf0149539903daf5f35fe33fc9bb04cf7`. This page reconciles
+Source review checkpoint: `74771086bd3dd0bee2e0bc437796141e238e2a24`. This page reconciles
 the new Devices entry, immutable display selection, scoped adapter, composition,
 SDK endpoint and focused regressions. Current main's ambient elapsed clock is
 separate from this flow's injected `after` timer; the integration adds no pairing
