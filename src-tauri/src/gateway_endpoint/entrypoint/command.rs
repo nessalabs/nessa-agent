@@ -1,5 +1,5 @@
 use crate::{
-    composition::HostDependencies,
+    composition::GatewayDeps,
     gateway::{
         application::Gateway,
         infrastructure::{desktop_startup_wait, GatewayReader},
@@ -34,7 +34,7 @@ async fn load_for(
 #[tauri::command]
 pub async fn load_gateway_endpoint(
     window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, GatewayDeps>,
     stage: String,
 ) -> Result<Option<String>, SurfaceCommandError> {
     let gateway = deps.gateway.clone();

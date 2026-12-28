@@ -76,7 +76,7 @@ async fn blocking<T: Send + 'static>(
 pub async fn ssh_forwards_hold(
     app: AppHandle,
     window: WebviewWindow,
-    dependencies: State<'_, crate::composition::HostDependencies>,
+    dependencies: State<'_, crate::composition::BrowserDeps>,
     hosts: Vec<HeldHost>,
 ) -> Result<Vec<ForwardWire>, String> {
     desktop(&window)?;
@@ -107,7 +107,7 @@ pub async fn ssh_forwards_hold(
 #[tauri::command]
 pub async fn ssh_forward_retry(
     window: WebviewWindow,
-    dependencies: State<'_, crate::composition::HostDependencies>,
+    dependencies: State<'_, crate::composition::BrowserDeps>,
     gateway_id: String,
 ) -> Result<(), String> {
     desktop(&window)?;
@@ -143,7 +143,7 @@ fn host_args(action: &str, alias: Option<&str>) -> Result<Vec<String>, String> {
 #[tauri::command]
 pub async fn ssh_host_run(
     window: WebviewWindow,
-    dependencies: State<'_, crate::composition::HostDependencies>,
+    dependencies: State<'_, crate::composition::BrowserDeps>,
     action: String,
     alias: Option<String>,
 ) -> Result<serde_json::Value, String> {
@@ -169,7 +169,7 @@ pub async fn ssh_host_run(
 #[tauri::command]
 pub async fn ssh_host_open(
     window: WebviewWindow,
-    dependencies: State<'_, crate::composition::HostDependencies>,
+    dependencies: State<'_, crate::composition::BrowserDeps>,
     alias: String,
 ) -> Result<(), String> {
     desktop(&window)?;

@@ -7,7 +7,7 @@ use nessa_app_package::{read_package_folder, FolderRefusal, InlinePackage};
 use tauri::{AppHandle, State, WebviewWindow};
 
 use crate::channel_paths::choose_folder;
-use crate::composition::HostDependencies;
+use crate::composition::InstalledAppDeps;
 use crate::installed_apps::{only_desktop, HandedAsset, HandedPackage};
 
 pub type Chosen = Pin<Box<dyn Future<Output = Result<Option<PathBuf>, String>> + Send>>;
@@ -37,7 +37,7 @@ pub fn native(app: &AppHandle) -> Arc<dyn AppFolders> {
 #[tauri::command]
 pub async fn installed_app_from_folder(
     window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, InstalledAppDeps>,
 ) -> Result<Option<HandedPackage>, String> {
     only_desktop(&window)?;
     from_folder(deps.app_folders.clone()).await

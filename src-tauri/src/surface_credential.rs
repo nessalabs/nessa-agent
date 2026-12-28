@@ -1,4 +1,4 @@
-use crate::composition::HostDependencies;
+use crate::composition::GatewayDeps;
 use crate::gateway::{
     application::Gateway,
     infrastructure::{desktop_startup_wait, GatewayReader},
@@ -199,7 +199,7 @@ async fn load_for(
 #[tauri::command]
 pub async fn load_surface_credential(
     window: tauri::WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, GatewayDeps>,
     stage: String,
     url: String,
 ) -> Result<String, SurfaceCommandError> {
