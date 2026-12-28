@@ -4,6 +4,7 @@ mod mac;
 mod node_helper;
 mod picture;
 mod serve_sim;
+mod start_screen;
 mod xcode;
 mod xcrun;
 
@@ -12,7 +13,7 @@ pub use mac::OnThisMac;
 pub use node_helper::NodeHelpers;
 pub use serve_sim::{MakeArchives, ServeSim, SERVE_SIM_VERSION};
 pub use xcode::Xcode;
-pub use xcrun::{Xcrun, POWER_TIME};
+pub use xcrun::{Xcrun, POWER_TIME, SETTLE_TIME};
 
 use std::{ffi::OsString, sync::Arc};
 

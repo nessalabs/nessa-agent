@@ -23,10 +23,13 @@ use nessa_simulators::{
     domain::{Mac, Missing, Power, Simulator, SimulatorId, System},
 };
 
-use crate::{installer::why, Xcode};
+use crate::{installer::why, start_screen::is_start_screen, Xcode};
 
 const READ_TIME: Duration = Duration::from_secs(30);
 pub const POWER_TIME: Duration = Duration::from_secs(180);
+pub const SETTLE_TIME: Duration = Duration::from_secs(1);
+const START_SCREEN_TIME: Duration = Duration::from_secs(30);
+const LOOK_AGAIN: Duration = Duration::from_millis(300);
 const IOS: &str = "com.apple.CoreSimulator.SimRuntime.iOS-";
 const XCODE_NOT_AGREED_TO: i32 = 69;
 const NO_SUCH_TOOL: i32 = 72;
@@ -38,6 +41,7 @@ pub struct Xcrun {
     pub program: Option<PathBuf>,
     pub xcode: Arc<Xcode>,
     pub power_time: Duration,
+    pub settle_time: Duration,
 }
 
 #[derive(Deserialize)]
@@ -244,6 +248,17 @@ impl Xcrun {
         })
     }
 
+    async fn start_screen_gone(&self, id: &SimulatorId) {
+        let asked = ["io", id.as_str(), "screenshot", "--type=bmp", "-"];
+        while let Ok(ended) = self.simctl(&asked, READ_TIME).await {
+            match is_start_screen(&ended.stdout) {
+                Some(true) => clock::sleep(LOOK_AGAIN).await,
+                Some(false) => return clock::sleep(self.settle_time).await,
+                None => return,
+            }
+        }
+    }
+
     async fn was_opened(&self) -> Result<bool, SimulatorError> {
         let asked = ["xcodebuild", "-checkFirstLaunchStatus"];
         Ok(self.run(&asked, READ_TIME).await?.code == Some(0))
@@ -384,7 +399,12 @@ impl Apple for Xcrun {
         };
         let left = until.saturating_duration_since(clock::now());
         let ready = match self.simctl(&["bootstatus", id.as_str()], left).await {
-            Ok(ended) if ended.code == Some(0) => return Ok(()),
+            Ok(ended) if ended.code == Some(0) => {
+                let left = until.saturating_duration_since(clock::now());
+                let shown = self.start_screen_gone(id);
+                let _ = clock::timeout(left.min(START_SCREEN_TIME), shown).await;
+                return Ok(());
+            }
             Ok(ended) => SimulatorError::failed(ended.words),
             Err(error) => error,
         };

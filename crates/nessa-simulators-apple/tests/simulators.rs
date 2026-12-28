@@ -147,6 +147,7 @@ fn world_on(
         program: xcrun,
         xcode,
         power_time,
+        settle_time: Duration::ZERO,
     });
     let all = Simulators::new(
         xcrun.clone(),
@@ -377,6 +378,26 @@ async fn spec_sim_003_a_start_answers_when_it_is_ready_and_leaves_one_that_is_on
     assert_eq!(world.power(OFF).await, Power::On);
     world.all.start(new(), id(ON)).await.unwrap();
     assert_eq!(world.asked("simctl boot "), 1);
+}
+
+#[tokio::test]
+async fn spec_sim_003_a_start_waits_until_apples_start_screen_is_gone() {
+    let world = world();
+    world.change(|devices| devices["startPictures"] = json!(3));
+    world.all.start(new(), id(OFF)).await.unwrap();
+    assert_eq!(world.asked("simctl io "), 4);
+    world.all.start(new(), id(OFF)).await.unwrap();
+    assert_eq!(world.asked("simctl io "), 4);
+}
+
+#[tokio::test]
+async fn spec_sim_003_a_start_screen_that_stays_does_not_hold_a_start_for_ever() {
+    let xcrun = Some(stand_in("xcrun.mjs"));
+    let time = Duration::from_millis(2_500);
+    let world = world_of(usual(), xcrun, stand_in("serve-sim"), "node", time);
+    world.change(|devices| devices["startPictures"] = json!(1_000));
+    world.all.start(new(), id(OFF)).await.unwrap();
+    assert_eq!(world.power(OFF).await, Power::On);
 }
 
 #[tokio::test]

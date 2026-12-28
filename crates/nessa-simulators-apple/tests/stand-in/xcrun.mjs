@@ -70,6 +70,17 @@ const set = (id, state) => {
     if (phone.udid === id) phone.state = state
   write(now)
 }
+const picture = (isStart) => {
+  const [wide, high] = [80, 160]
+  const bmp = Buffer.alloc(54 + wide * high * 4)
+  bmp.write("BM")
+  bmp.writeInt32LE(54, 10)
+  bmp.writeInt32LE(wide, 18)
+  bmp.writeInt32LE(-high, 22)
+  bmp.writeUInt16LE(32, 28)
+  if (!isStart) for (let at = 54; at < bmp.length; at++) bmp[at] = (at / 400) % 256
+  return bmp
+}
 const id = rest.find((word) => !word.startsWith("-"))
 const phone = phones().find(({ udid }) => udid === id)
 
@@ -107,6 +118,9 @@ if (action === "list" && rest[0] === "runtimes") {
   if (phones().find(({ udid }) => udid === id).state === "Shutdown")
     refuse("The device was turned off", 1)
   set(id, "Booted")
+} else if (action === "io") {
+  const asked = readFileSync(join(folder, "xcrun.log"), "utf8").split("simctl io ")
+  process.stdout.write(picture(asked.length - 1 <= (world.startPictures ?? 0)))
 } else if (action === "shutdown") {
   if (phone.state === "Shutdown")
     refuse("Unable to shutdown device in current state: Shutdown", 149)

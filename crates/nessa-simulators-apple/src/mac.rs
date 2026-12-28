@@ -4,6 +4,7 @@ use nessa_simulators::application::{Audit, Simulators};
 
 use crate::{
     AppleInstaller, MakeArchives, NodeHelpers, ProgramEnv, ServeSim, Xcode, Xcrun, POWER_TIME,
+    SETTLE_TIME,
 };
 
 pub struct OnThisMac {
@@ -31,6 +32,7 @@ impl OnThisMac {
             program: self.xcrun.or_else(on_a_mac),
             xcode,
             power_time: POWER_TIME,
+            settle_time: SETTLE_TIME,
         });
         let helpers = NodeHelpers {
             node: self.node,
