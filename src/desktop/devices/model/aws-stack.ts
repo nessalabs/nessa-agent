@@ -105,6 +105,15 @@ function truth(stack: AwsStack, value: Json | undefined): boolean {
   return a !== undefined && b !== undefined && String(a) === String(b)
 }
 
+const MAKES_SIGN_IN = "MakesSignIn"
+
+export function withCompanySignIn(stack: AwsStack): AwsStack {
+  return {
+    ...stack,
+    resources: stack.resources.filter(({ condition }) => condition !== MAKES_SIGN_IN),
+  }
+}
+
 export function sizesOf<G extends string, D extends string>(
   stack: AwsStack,
   offered: { readonly gateway: readonly G[]; readonly database: readonly D[] },

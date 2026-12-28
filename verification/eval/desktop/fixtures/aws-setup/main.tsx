@@ -6,6 +6,7 @@ import released from "../../../../../deploy/aws/cdk/template/nessa.template.json
 import { ClockProvider, monotonicElapsed } from "../../../../../src/clock"
 import { changeFeatures } from "../../../../../src/desktop/app-mode"
 import { createDesktopDependencies } from "../../../../../src/desktop/dependencies"
+import { ClipboardProvider } from "../../../../../src/conversation"
 import { DevicesProvider } from "../../../../../src/desktop/devices"
 import type { AwsSetupGateway } from "../../../../../src/desktop/devices/adapters/aws-setup-gateway"
 import type { DevicesGateway } from "../../../../../src/desktop/devices/adapters/devices-gateway"
@@ -103,6 +104,16 @@ const setups: Readonly<Record<string, AwsSetupView>> = {
     form,
     trouble: { code: "aws_denied", message: "AWS refused to read the zones." },
   }),
+  company: view("offering", {
+    offer: "create",
+    form: {
+      ...form,
+      signIn: {
+        issuer: "https://login.microsoftonline.com/9f1c2d34/v2.0",
+        clientId: "5b1c7e90-2f4a-4c1d",
+      },
+    },
+  }),
   confirm: view("shown", { ...create, form }),
   working: view("following", { ...create, made: making(34, 3) }),
   verifying: view("verifying", { ...create, made: making(changes.length, 0) }),
@@ -156,6 +167,9 @@ const awsSetup: AwsSetupGateway = {
       origin: "https://team.example.com",
       pointAt: "203.0.113.10",
       recorded: false,
+      ...(state === "update"
+        ? { issuer: "https://login.microsoftonline.com/9f1c2d34/v2.0" }
+        : {}),
     }),
   begin: never,
   plan: never,
@@ -208,13 +222,15 @@ createRoot(root).render(
   <Provider store={store}>
     <WidgetRegistryProvider registry={dependencies.widgets}>
       <ClockProvider now={now} elapsed={monotonicElapsed()}>
-        <DesktopIconFamilyProvider>
-          <GatewayRegistryProvider registry={registry}>
-            <DevicesProvider gateway={devices}>
-              <DesktopWindow hostKind="browser" browserSurface inspectable={false} />
-            </DevicesProvider>
-          </GatewayRegistryProvider>
-        </DesktopIconFamilyProvider>
+        <ClipboardProvider write={(text) => navigator.clipboard.writeText(text)}>
+          <DesktopIconFamilyProvider>
+            <GatewayRegistryProvider registry={registry}>
+              <DevicesProvider gateway={devices}>
+                <DesktopWindow hostKind="browser" browserSurface inspectable={false} />
+              </DevicesProvider>
+            </GatewayRegistryProvider>
+          </DesktopIconFamilyProvider>
+        </ClipboardProvider>
       </ClockProvider>
     </WidgetRegistryProvider>
   </Provider>,

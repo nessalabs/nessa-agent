@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { ClipboardProvider } from "../../../conversation"
 import { ClockProvider } from "../../../clock"
 import { saveFile } from "../../../host"
 import type { AwsAnswer, AwsSetupGateway } from "../adapters/aws-setup-gateway"
@@ -190,11 +191,15 @@ async function settle(ms = 30) {
   })
 }
 
+const written: string[] = []
+
 async function show(gateway: AwsSetupGateway, onConnect = vi.fn()) {
   await act(async () => {
     root.render(
       <ClockProvider now={() => 61_000} elapsed={() => 0}>
-        <AwsSetup gateway={gateway} onBack={() => {}} onConnect={onConnect} />
+        <ClipboardProvider write={async (text) => void written.push(text)}>
+          <AwsSetup gateway={gateway} onBack={() => {}} onConnect={onConnect} />
+        </ClipboardProvider>
       </ClockProvider>,
     )
   })
@@ -375,6 +380,60 @@ it("spec_awsdep_020_plans with exactly the sizes the file on screen was written 
       ?.value,
   ).toBe("team.example.com")
   expect(textOf('[data-aws-field="gateway-size"]')).toContain("t3.large")
+})
+
+it("spec_awsdep_023_sets up with the company's own sign-in", async () => {
+  const { gateway, state, asked, files } = gatewayAt(offering())
+  gateway.served = async () =>
+    ok({
+      origin: "https://team.example.com",
+      recorded: true,
+      issuer: "https://company.okta.com",
+    })
+  await show(gateway)
+  expect(has('[data-aws-field="issuer"]')).toBe(false)
+  expect(has('[data-aws-group="sign-in"]')).toBe(true)
+  const read = files.length
+  await choose("signs-in", "Your company’s sign-in")
+  expect(files.length).toBe(read)
+  expect(has('[data-aws-group="sign-in"]')).toBe(false)
+  expect(textOf("[data-aws-returns]")).not.toContain("https://")
+  await type("gateway-address", "team.example.com")
+  await type("admin-email", "admin@example.com")
+  expect(textOf("[data-aws-returns]")).toContain(
+    "https://team.example.com/hosted-return.html",
+  )
+  expect(container.textContent).toContain("fill in its IdentityIssuer")
+  await click('[aria-label="Copy https://team.example.com/?gateway"]')
+  expect(written.at(-1)).toBe("https://team.example.com/?gateway")
+  expect(has("[data-aws-microsoft]")).toBe(false)
+
+  await press("plan")
+  expect(document.activeElement?.getAttribute("data-aws-field")).toBe("issuer")
+  await type("issuer", "https://login.microsoftonline.com/9f1c/v2.0")
+  expect(has("[data-aws-microsoft]")).toBe(true)
+  await type("issuer", "https://company.okta.com")
+  await press("plan")
+  expect(document.activeElement?.getAttribute("data-aws-field")).toBe("client-id")
+  expect(asked.some((each) => each.startsWith("plan"))).toBe(false)
+  await type("client-id", "nessa")
+  await press("plan")
+  const signIn = { issuer: "https://company.okta.com", clientId: "nessa" }
+  expect(asked.at(-1)).toBe(`plan ${JSON.stringify({ ...form, signIn })}`)
+
+  state.open = view("shown", {
+    offer: "create",
+    changes: [...adds],
+    form: { ...form, signIn },
+  })
+  await settle()
+  expect(confirming()?.textContent).toContain("company.okta.com")
+  state.open = view("ready")
+  await click('[data-aws-confirm] [data-aws-action="approve"]')
+  state.open = view("ready")
+  await settle()
+  expect(container.textContent).toContain("company.okta.com · invite only")
+  expect(container.textContent).toContain("Sign in with your company account")
 })
 
 it("spec_awsdep_020_opens a part and shows what the file says about a resource", async () => {

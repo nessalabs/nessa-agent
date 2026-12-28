@@ -1,3 +1,4 @@
+import hostedReturn from "../../../../protocol/defaults/hosted-sign-in-return.json"
 import type { AwsProfile } from "./aws-sign-in"
 import { awsGroups, groupOf, type AwsGroupId, type AwsSizes } from "./aws-stack"
 
@@ -286,6 +287,7 @@ export interface AwsServedView {
   readonly origin?: string
   readonly pointAt?: string
   readonly recorded?: boolean
+  readonly issuer?: string
 }
 
 export function pointWords(
@@ -316,16 +318,76 @@ export function awsNamed(view: AwsSetupView): boolean {
 export interface AwsFormFields {
   readonly gatewayAddress: string
   readonly adminEmail: string
+  readonly signsIn: "aws" | "company"
+  readonly issuer: string
+  readonly clientId: string
+}
+
+export interface AwsSignInForm {
+  readonly issuer: string
+  readonly clientId: string
+}
+
+interface AwsFormToSend<S extends AwsSizes> {
+  readonly gatewayAddress: string
+  readonly adminEmail: string
+  readonly sizes: S
+  readonly signIn?: AwsSignInForm
 }
 
 export function formToSend<S extends AwsSizes>(
   fields: AwsFormFields,
   sizes: S | undefined,
-):
-  | { readonly gatewayAddress: string; readonly adminEmail: string; readonly sizes: S }
-  | undefined {
+): AwsFormToSend<S> | undefined {
   const gatewayAddress = fields.gatewayAddress.trim().toLowerCase()
   const adminEmail = fields.adminEmail.trim()
   if (gatewayAddress === "" || adminEmail === "" || sizes === undefined) return undefined
-  return { gatewayAddress, adminEmail, sizes }
+  if (fields.signsIn === "aws") return { gatewayAddress, adminEmail, sizes }
+  const issuer = fields.issuer.trim()
+  const clientId = fields.clientId.trim()
+  if (issuer === "" || clientId === "") return undefined
+  return { gatewayAddress, adminEmail, sizes, signIn: { issuer, clientId } }
+}
+
+export function returnAddresses(gatewayAddress: string): readonly string[] {
+  const address = gatewayAddress.trim().toLowerCase()
+  if (address === "") return []
+  return [
+    `http://${hostedReturn.loopbackHost}:${hostedReturn.loopbackPort}${hostedReturn.callbackPath}`,
+    `https://${address}/?gateway`,
+    `https://${address}/hosted-return.html`,
+    "nessa://hosted/callback",
+  ]
+}
+
+export function isMicrosoft(issuer: string): boolean {
+  return /^https:\/\/login\.microsoftonline\.(com|us)\//.test(issuer.trim())
+}
+
+export function signInWords(issuer: string | undefined): string {
+  if (issuer === undefined) return "Accounts in your AWS"
+  return isMicrosoft(issuer) ? "Microsoft" : hostOf(issuer)
+}
+
+export function signInDetails(served: AwsServedView | undefined): {
+  readonly how: string
+  readonly first: string
+} {
+  if (served === undefined)
+    return {
+      how: "Invite only",
+      first: "You’re the first admin. Invite others from Team.",
+    }
+  const { issuer } = served
+  return issuer === undefined
+    ? {
+        how: "Amazon Cognito, in your stack · invite only",
+        first:
+          "You’re the first admin. Sign in with the one-time password AWS emailed you, then invite others from Team.",
+      }
+    : {
+        how: `${signInWords(issuer)} · invite only`,
+        first:
+          "You’re the first admin. Sign in with your company account, then invite others from Team.",
+      }
 }
