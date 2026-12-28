@@ -7,7 +7,7 @@ use super::super::application::{RuntimeCopyPhase, RuntimeCopyProgress};
 #[cfg(any(target_os = "macos", test))]
 use crate::host::{RuntimeCopy, RuntimeCopyState, RUNTIME_COPY};
 use crate::{
-    composition::HostDependencies,
+    composition::GatewayDeps,
     desktop_window::DESKTOP_WINDOW,
     gateway::domain::value_objects::BundledSurface,
     host::{self, GatewayStartup, GATEWAY_STARTUP},
@@ -258,7 +258,7 @@ pub(crate) enum GatewayUnread {
 #[tauri::command]
 pub fn gateway_startup(
     window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, GatewayDeps>,
 ) -> Result<GatewayStartup, String> {
     bundled_window(window.label())?;
     if let Some(mirrored) = crate::roles::mirrored_gateway(tauri::Manager::app_handle(&window)) {
@@ -275,7 +275,7 @@ pub fn gateway_startup(
 #[tauri::command]
 pub fn runtime_copy(
     window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, GatewayDeps>,
 ) -> Result<Option<serde_json::Value>, String> {
     bundled_window(window.label())?;
     Ok(retained_runtime_copy(deps.gateway.as_deref()))
@@ -284,7 +284,7 @@ pub fn runtime_copy(
 #[tauri::command]
 pub async fn retry_gateway_startup(
     window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, GatewayDeps>,
 ) -> Result<(), String> {
     let surface = bundled_window(window.label())?;
     tracing::info!(

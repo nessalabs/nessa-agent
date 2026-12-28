@@ -1,4 +1,4 @@
-use crate::composition::HostDependencies;
+use crate::composition::BrowserDeps;
 use crate::platform::Host;
 use base64::Engine;
 use lifecycle::{Children, NativeBrowser};
@@ -1017,7 +1017,7 @@ fn history(_: &WebView, _: &Action) -> (bool, bool) {
 #[tauri::command]
 pub async fn browser_profile(
     window: WebviewWindow,
-    deps: tauri::State<'_, HostDependencies>,
+    deps: tauri::State<'_, BrowserDeps>,
     query: ProfileQuery,
 ) -> Result<ProfileAnswer, String> {
     if window.label() != crate::desktop_window::DESKTOP_WINDOW {
@@ -1043,7 +1043,7 @@ pub async fn browser_profile(
 #[tauri::command]
 pub async fn browser_everyday(
     window: WebviewWindow,
-    deps: tauri::State<'_, HostDependencies>,
+    deps: tauri::State<'_, BrowserDeps>,
     query: everyday::EverydayQuery,
 ) -> Result<everyday::EverydayAnswer, String> {
     if window.label() != crate::desktop_window::DESKTOP_WINDOW {
@@ -1075,7 +1075,7 @@ pub async fn browser_everyday(
 #[tauri::command]
 pub async fn browser_describe(
     window: WebviewWindow,
-    deps: tauri::State<'_, HostDependencies>,
+    deps: tauri::State<'_, BrowserDeps>,
     query: agent::DescribeQuery,
 ) -> Result<agent::DescribeAnswer, String> {
     if window.label() != crate::desktop_window::DESKTOP_WINDOW {
@@ -1103,7 +1103,7 @@ pub fn take_browser_menu(app: &tauri::AppHandle, id: &str) -> bool {
     if !id.starts_with("browser-menu-") {
         return false;
     }
-    if let Some(deps) = app.try_state::<HostDependencies>() {
+    if let Some(deps) = app.try_state::<BrowserDeps>() {
         deps.browser_commands.menu(id.to_owned());
     }
     true
@@ -1112,7 +1112,7 @@ pub fn take_browser_menu(app: &tauri::AppHandle, id: &str) -> bool {
 #[tauri::command]
 pub async fn preview_pane(
     window: WebviewWindow,
-    deps: tauri::State<'_, HostDependencies>,
+    deps: tauri::State<'_, BrowserDeps>,
     key: String,
     action: Action,
 ) -> Result<Option<Page>, String> {

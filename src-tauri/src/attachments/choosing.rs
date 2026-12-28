@@ -15,7 +15,7 @@ use super::readiness::{
 };
 use super::refusal::{named, FileNotAttached, NotAttached};
 use super::tickets::{AttachmentTickets, NoTicket};
-use crate::composition::HostDependencies;
+use crate::composition::AttachmentDeps;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -163,7 +163,7 @@ async fn describe_one(
 pub async fn choose_attachment_files(
     request_id: PickerRequestId,
     app: AppHandle,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, AttachmentDeps>,
 ) -> Result<Vec<ChosenFile>, FileNotAttached> {
     let picker = deps.picker.clone();
     chosen_attachments(
