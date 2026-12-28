@@ -12,17 +12,16 @@ import {
 import { shapeAreas, placedByHand, SHARED } from "./areas.mjs"
 import { clientAreaSource } from "./outputs.mjs"
 import { publishedMethodTypes, publishedTsMethodMap } from "./published-contract.mjs"
+import { loadProductProtocol } from "./load-product.mjs"
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8")
-const { methods, events, sharedErrors } = JSON.parse(
-  read("protocol/product/manifest.json"),
-)
-const { $defs } = JSON.parse(read("protocol/product/v1.json"))
-const { methods: facts, errorDetails } = JSON.parse(
-  read("protocol/product/method-facts.json"),
-)
+const {
+  manifest: { methods, events, sharedErrors },
+  schema: { $defs },
+  factTable: { methods: facts, errorDetails },
+  names: table,
+} = loadProductProtocol()
 const names = Object.keys(methods)
-const table = JSON.parse(read("protocol/product/names.json"))
 const areas = shapeAreas({
   defs: $defs,
   methods,

@@ -1,0 +1,411 @@
+{
+  "methods": {
+    "cloud.getStatus": {
+      "params": null,
+      "grant": "cloud.manage",
+      "lane": "requests",
+      "result": "NessaCloudStatus"
+    },
+    "cloud.signIn": {
+      "params": null,
+      "grant": "cloud.manage",
+      "lane": "requests",
+      "result": "NessaCloudStatus"
+    },
+    "cloud.cancelSignIn": {
+      "params": null,
+      "grant": "cloud.manage",
+      "lane": "requests",
+      "result": "NessaCloudStatus"
+    },
+    "cloud.disconnect": {
+      "params": null,
+      "grant": "cloud.manage",
+      "lane": "requests",
+      "result": "NessaCloudStatus"
+    },
+    "webhooks.list": {
+      "params": null,
+      "grant": "cloud.manage",
+      "lane": "requests",
+      "result": "NessaCloudHooksListResult"
+    },
+    "webhooks.create": {
+      "params": "WebhooksCreateParams",
+      "grant": "cloud.manage",
+      "lane": "requests",
+      "result": "WebhooksCreateResult"
+    },
+    "webhooks.setSigningSecret": {
+      "params": "WebhooksSetSigningSecretParams",
+      "grant": "cloud.manage",
+      "lane": "requests",
+      "result": "NessaCloudHooksListResult"
+    },
+    "webhooks.revoke": {
+      "params": "WebhooksRevokeParams",
+      "grant": "cloud.manage",
+      "lane": "requests",
+      "result": "NessaCloudHooksListResult"
+    },
+    "webhooks.listDeadLetters": {
+      "params": null,
+      "grant": "cloud.manage",
+      "lane": "requests",
+      "result": "NessaCloudDeadLettersResult"
+    },
+    "webhooks.removeDeadLetter": {
+      "params": "WebhooksRemoveDeadLetterParams",
+      "grant": "cloud.manage",
+      "lane": "requests",
+      "result": "NessaCloudDeadLettersResult"
+    },
+    "docs.join": {
+      "params": "DocsJoinParams",
+      "grant": "docs.read",
+      "lane": "artifactReads",
+      "result": "DocsJoinResult"
+    },
+    "docs.keep": {
+      "params": "DocsKeepParams",
+      "grant": "docs.read",
+      "lane": "artifactReads",
+      "result": "DocsKeepResult"
+    },
+    "docs.getPersonKey": {
+      "params": null,
+      "grant": "docs.read",
+      "lane": "requests",
+      "result": "DocsGetPersonKeyResult"
+    },
+    "docs.getPart": {
+      "params": "DocsGetPartParams",
+      "grant": "docs.read",
+      "lane": "artifactReads",
+      "result": "DocsGetPartResult"
+    },
+    "docs.change": {
+      "params": "DocsChangeParams",
+      "grant": "docs.change",
+      "lane": "requests",
+      "result": "DocsChangeResult"
+    },
+    "docs.setPresence": {
+      "params": "DocsSetPresenceParams",
+      "grant": "docs.read",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "docs.saveVersion": {
+      "params": "DocsSaveVersionParams",
+      "grant": "docs.change",
+      "lane": "requests",
+      "result": "DocsSaveVersionResult"
+    },
+    "docs.leave": {
+      "params": "DocsLeaveParams",
+      "grant": "docs.read",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "pages.list": {
+      "params": "PagesListParams",
+      "grant": "pages.read",
+      "lane": "requests",
+      "result": "PagesListResult"
+    },
+    "pages.findByArtifact": {
+      "params": "PagesFindByArtifactParams",
+      "grant": "pages.read",
+      "lane": "requests",
+      "result": "PagesFindByArtifactResult"
+    },
+    "pages.get": {
+      "params": "PagesGetParams",
+      "grant": "pages.read",
+      "lane": "requests",
+      "result": "PagesGetResult"
+    },
+    "pages.listReleases": {
+      "params": "PagesListReleasesParams",
+      "grant": "pages.read",
+      "lane": "requests",
+      "result": "PagesListReleasesResult"
+    },
+    "pages.listSaves": {
+      "params": "PagesListSavesParams",
+      "grant": "pages.read",
+      "lane": "requests",
+      "result": "PagesListSavesResult"
+    },
+    "pages.listVisits": {
+      "params": "PagesListVisitsParams",
+      "grant": "pages.read",
+      "lane": "requests",
+      "result": "PagesListVisitsResult"
+    },
+    "pages.publish": {
+      "params": "PagesPublishParams",
+      "grant": "pages.publish",
+      "lane": "requests",
+      "result": "PageChangeResult"
+    },
+    "pages.restoreRelease": {
+      "params": "PagesRestoreReleaseParams",
+      "grant": "pages.publish",
+      "lane": "requests",
+      "result": "PageChangeResult"
+    },
+    "pages.restoreSave": {
+      "params": "PagesRestoreSaveParams",
+      "grant": "pages.publish",
+      "lane": "requests",
+      "result": "PagesRestoreSaveResult"
+    },
+    "pages.setAccess": {
+      "params": "PagesSetAccessParams",
+      "grant": "pages.share",
+      "lane": "requests",
+      "result": "PageChangeResult"
+    },
+    "pages.replaceLink": {
+      "params": "PagesReplaceLinkParams",
+      "grant": "pages.share",
+      "lane": "requests",
+      "result": "PageChangeResult"
+    },
+    "pages.setOptions": {
+      "params": "PagesSetOptionsParams",
+      "grant": "pages.share",
+      "lane": "requests",
+      "result": "PageChangeResult"
+    },
+    "pages.setLive": {
+      "params": "PagesSetLiveParams",
+      "grant": "pages.share",
+      "lane": "requests",
+      "result": "PageChangeResult"
+    },
+    "pages.setServerUnlock": {
+      "params": "PagesSetServerUnlockParams",
+      "grant": "pages.share",
+      "lane": "requests",
+      "result": "PageChangeResult"
+    },
+    "pages.unpublish": {
+      "params": "PagesUnpublishParams",
+      "grant": "pages.publish",
+      "lane": "requests",
+      "result": "PageChangeResult"
+    },
+    "pages.delete": {
+      "params": "PagesDeleteParams",
+      "grant": "pages.publish",
+      "lane": "requests",
+      "result": "PagesDeleteResult"
+    },
+    "pages.invite": {
+      "params": "PagesInviteParams",
+      "grant": "pages.share",
+      "lane": "requests",
+      "result": "PagePersonResult"
+    },
+    "pages.setRole": {
+      "params": "PagesSetRoleParams",
+      "grant": "pages.share",
+      "lane": "requests",
+      "result": "PagePersonResult"
+    },
+    "pages.removePerson": {
+      "params": "PagesRemovePersonParams",
+      "grant": "pages.share",
+      "lane": "requests",
+      "result": "PagesRemovePersonResult"
+    },
+    "pages.publishDraft": {
+      "params": "PagesPublishDraftParams",
+      "grant": "pages.publish",
+      "lane": "requests",
+      "result": "PageChangeResult"
+    },
+    "pages.closeDraft": {
+      "params": "PagesCloseDraftParams",
+      "grant": "pages.publish",
+      "lane": "requests",
+      "result": "PageChangeResult"
+    },
+    "pages.listPeople": {
+      "params": "PagesListPeopleParams",
+      "grant": "pages.read",
+      "lane": "requests",
+      "result": "PagesListPeopleResult"
+    },
+    "pages.copy": {
+      "params": "PagesCopyParams",
+      "grant": "pages.publish",
+      "lane": "requests",
+      "result": "PageArtifactResult"
+    },
+    "pages.createArtifact": {
+      "params": "PagesCreateArtifactParams",
+      "grant": "pages.publish",
+      "lane": "requests",
+      "result": "PageArtifactResult"
+    },
+    "pages.getStanding": {
+      "params": "PagesGetStandingParams",
+      "grant": "pages.read",
+      "lane": "requests",
+      "result": "PagesGetStandingResult"
+    },
+    "copies.getStatus": {
+      "params": null,
+      "grant": "copies.read",
+      "lane": "requests",
+      "result": "CopiesStatus"
+    },
+    "copies.set": {
+      "params": "CopiesSetParams",
+      "grant": "copies.change",
+      "lane": "requests",
+      "result": "CopiesChangeResult"
+    },
+    "copies.setArtifact": {
+      "params": "CopiesSetArtifactParams",
+      "grant": "copies.change",
+      "lane": "requests",
+      "result": "CopiesChangeResult"
+    },
+    "copies.listComputers": {
+      "params": "CopiesListComputersParams",
+      "grant": "copies.read",
+      "lane": "requests",
+      "result": "CopiesListComputersResult"
+    },
+    "copies.list": {
+      "params": "CopiesListParams",
+      "grant": "copies.read",
+      "lane": "requests",
+      "result": "CopiesListResult"
+    },
+    "copies.find": {
+      "params": "CopiesFindParams",
+      "grant": "copies.read",
+      "lane": "requests",
+      "result": "CopiesFindResult"
+    },
+    "copies.read": {
+      "params": "CopiesReadParams",
+      "grant": "copies.read",
+      "lane": "artifactReads",
+      "result": "CopiesReadResult"
+    },
+    "accountKey.getStatus": {
+      "params": null,
+      "grant": "accountKey.read",
+      "lane": "requests",
+      "result": "AccountKeyStatus"
+    },
+    "accountKey.create": {
+      "params": "AccountKeyRequestParams",
+      "grant": "accountKey.change",
+      "lane": "requests",
+      "result": "AccountKeyChangeResult"
+    },
+    "accountKey.requestApproval": {
+      "params": "AccountKeyRequestParams",
+      "grant": "accountKey.change",
+      "lane": "requests",
+      "result": "AccountKeyChangeResult"
+    },
+    "accountKey.confirmRequest": {
+      "params": "AccountKeyConfirmRequestParams",
+      "grant": "accountKey.change",
+      "lane": "requests",
+      "result": "AccountKeyChangeResult"
+    },
+    "accountKey.cancelRequest": {
+      "params": "AccountKeyRequestParams",
+      "grant": "accountKey.change",
+      "lane": "requests",
+      "result": "AccountKeyChangeResult"
+    },
+    "accountKey.listApprovals": {
+      "params": "AccountKeyListApprovalsParams",
+      "grant": "accountKey.read",
+      "lane": "requests",
+      "result": "AccountKeyListApprovalsResult"
+    },
+    "accountKey.approve": {
+      "params": "AccountKeyApproveParams",
+      "grant": "accountKey.change",
+      "lane": "requests",
+      "result": "AccountKeyChangeResult"
+    },
+    "accountKey.deny": {
+      "params": "AccountKeyDenyParams",
+      "grant": "accountKey.change",
+      "lane": "requests",
+      "result": "AccountKeyChangeResult"
+    },
+    "accountKey.recover": {
+      "params": "AccountKeyRecoverParams",
+      "grant": "accountKey.change",
+      "lane": "requests",
+      "result": "AccountKeyChangeResult"
+    },
+    "accountKey.listDevices": {
+      "params": "AccountKeyListDevicesParams",
+      "grant": "accountKey.read",
+      "lane": "requests",
+      "result": "AccountKeyListDevicesResult"
+    },
+    "accountKey.removeDevice": {
+      "params": "AccountKeyRemoveDeviceParams",
+      "grant": "accountKey.change",
+      "lane": "requests",
+      "result": "AccountKeyChangeResult"
+    },
+    "accountKey.signOutDevice": {
+      "params": "AccountKeySignOutDeviceParams",
+      "grant": "accountKey.change",
+      "lane": "requests",
+      "result": "AccountKeyChangeResult"
+    },
+    "accountKey.replaceCode": {
+      "params": "AccountKeyReplaceCodeParams",
+      "grant": "accountKey.change",
+      "lane": "requests",
+      "result": "AccountKeyChangeResult"
+    },
+    "accountKey.acceptReplaced": {
+      "params": "AccountKeyAcceptReplacedParams",
+      "grant": "accountKey.change",
+      "lane": "requests",
+      "result": "AccountKeyChangeResult"
+    },
+    "accountKey.setServerAccess": {
+      "params": "AccountKeySetServerAccessParams",
+      "grant": "accountKey.change",
+      "lane": "requests",
+      "result": "AccountKeyChangeResult"
+    },
+    "accountKey.listUnlocks": {
+      "params": "AccountKeyListUnlocksParams",
+      "grant": "accountKey.read",
+      "lane": "requests",
+      "result": "AccountKeyListUnlocksResult"
+    },
+    "cloud.getUsage": {
+      "params": null,
+      "grant": "cloud.manage",
+      "lane": "requests",
+      "result": "CloudUsage"
+    }
+  },
+  "events": {
+    "docs.changed": "DocChanged",
+    "docs.presenceChanged": "DocPresence",
+    "docs.followEnded": "DocEnded"
+  }
+}

@@ -2,7 +2,7 @@ use nessa_changes::application::GuideShape;
 use nessa_changes::domain::GuideOutline;
 use serde_json::{json, Value};
 
-const SCHEMA_JSON: &str = include_str!("../../../../protocol/product/v1.json");
+const SCHEMA_JSON: &str = nessa_product_values::schema::V1_JSON;
 
 pub struct SchemaGuideShape {
     validator: jsonschema::Validator,

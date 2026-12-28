@@ -1,0 +1,712 @@
+{
+  "excluded": [
+    {
+      "method": "issues.openSlot",
+      "reason": "A provider slot page and its input are for the window's sandboxed MCP Apps host, which renders the page; a person or an agent reads the issue with issues.get."
+    },
+    {
+      "method": "issues.callSlot",
+      "reason": "Only a slot page shown in the window's sandboxed host makes these calls, for its own issue; a person or an agent comments with issues.addComment."
+    },
+    {
+      "method": "issues.closeSlot",
+      "reason": "Ends a slot page instance the window opened with issues.openSlot on the same connection, once it no longer shows it."
+    },
+    {
+      "method": "issueProviders.closeIssue",
+      "reason": "A conditional provider write requires a freshly authorized board card and an explicit policy grant."
+    },
+    {
+      "method": "issueProviders.check",
+      "reason": "A gateway administrator checks the configured issue provider through Product. This operation is omitted from the general tool catalog."
+    },
+    {
+      "method": "artifacts.create",
+      "reason": "Only an installed app's own session saves a file this way, into a chat in its own project; a person revises with artifacts.addVersion and an agent publishes with publish_file."
+    },
+    {
+      "method": "workflows.followList",
+      "reason": "Follows the person's workflows by a stream of events after the answer. One call would drop the stream."
+    },
+    {
+      "method": "workflowRuns.followList",
+      "reason": "Follows a workflow's runs by a stream of events after the answer. One call would drop the stream."
+    },
+    {
+      "method": "workflowRuns.followView",
+      "reason": "Follows one run by a stream of events after the answer. One call would drop the stream."
+    },
+    {
+      "method": "records.follow",
+      "reason": "Follows the app's records by a stream of events after the answer. One call would drop the stream."
+    },
+    {
+      "method": "records.list",
+      "reason": "Only an installed app's own session reaches the app's records this way; an agent in the app's project uses its record tools."
+    },
+    {
+      "method": "records.get",
+      "reason": "Only an installed app's own session reaches the app's records this way; an agent in the app's project uses its record tools."
+    },
+    {
+      "method": "records.set",
+      "reason": "Only an installed app's own session reaches the app's records this way; an agent in the app's project uses its record tools."
+    },
+    {
+      "method": "records.delete",
+      "reason": "Only an installed app's own session reaches the app's records this way; an agent in the app's project uses its record tools."
+    },
+    {
+      "method": "plugins.update",
+      "reason": "Updating an app installs other bytes under its name, and a version that asks again needs the owner's answer on the setup sheet in Nessa's Settings. No agent, CLI or MCP call updates one."
+    },
+    {
+      "method": "plugins.install",
+      "reason": "Installing or removing an app is the owner's own choice, made in Nessa's Settings behind a native confirmation that shows the reviewed package. No agent, CLI or MCP call installs or removes one."
+    },
+    {
+      "method": "plugins.uninstall",
+      "reason": "Installing or removing an app is the owner's own choice, made in Nessa's Settings behind a native confirmation that shows the reviewed package. No agent, CLI or MCP call installs or removes one."
+    },
+    {
+      "method": "plugins.issueCredential",
+      "reason": "An app's credential is a secret handed to that app's own launcher by Nessa's Settings. No agent, CLI or MCP call is answered one."
+    },
+    {
+      "method": "plugins.revokeCredentials",
+      "reason": "Revoking an app's credentials is the owner's choice in Nessa's Settings, and uninstalling does it. No agent, CLI or MCP call revokes them."
+    },
+    {
+      "method": "plugins.beginTransfer",
+      "reason": "Moves an app package's bytes in parts for Nessa's own client, which reads and writes every part in order and checks the whole. One call carries only a part."
+    },
+    {
+      "method": "plugins.writeTransfer",
+      "reason": "Moves an app package's bytes in parts for Nessa's own client, which reads and writes every part in order and checks the whole. One call carries only a part."
+    },
+    {
+      "method": "plugins.readTransfer",
+      "reason": "Moves an app package's bytes in parts for Nessa's own client, which reads and writes every part in order and checks the whole. One call carries only a part."
+    },
+    {
+      "method": "plugins.stopSessions",
+      "reason": "Stopping an installed app's conversations is the owner's choice in Nessa's Settings, and revoking or uninstalling the app does it. No agent, CLI or MCP call stops them."
+    },
+    {
+      "method": "issues.follow",
+      "reason": "Follows issues by a stream of events after the answer. One call would drop the stream."
+    },
+    {
+      "method": "issues.listChildren",
+      "reason": "Pages the issues inside an open issue for the window. An agent lists issues with issues.list."
+    },
+    {
+      "method": "artifacts.follow",
+      "reason": "Follows one artifact by a stream of events after the answer. One call would drop the stream."
+    }
+  ],
+  "methods": [
+    {
+      "name": "artifacts.read",
+      "params": "ArtifactsReadParams",
+      "grant": "artifacts.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "artifacts.get",
+      "params": "ArtifactsGetParams",
+      "grant": "artifacts.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "artifacts.listVersions",
+      "params": "ArtifactsListVersionsParams",
+      "grant": "artifacts.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "artifacts.list",
+      "params": "ArtifactsListParams",
+      "grant": "artifacts.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "artifacts.markOpened",
+      "params": "ArtifactsMarkOpenedParams",
+      "grant": "artifacts.read",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "artifacts.addVersion",
+      "params": "ArtifactsAddVersionParams",
+      "grant": "artifacts.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "artifacts.listComments",
+      "params": "ArtifactsListCommentsParams",
+      "grant": "artifacts.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "artifacts.listReplies",
+      "params": "ArtifactsListRepliesParams",
+      "grant": "artifacts.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "artifacts.addComment",
+      "params": "ArtifactsAddCommentParams",
+      "grant": "artifacts.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "artifacts.addReply",
+      "params": "ArtifactsAddReplyParams",
+      "grant": "artifacts.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "artifacts.resolveComment",
+      "params": "ArtifactsResolveCommentParams",
+      "grant": "artifacts.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "mcpApps.callTool",
+      "params": "McpAppsCallToolParams",
+      "grant": "plugins.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "mcpApps.getResource",
+      "params": "McpAppsGetResourceParams",
+      "grant": "plugins.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "mcpApps.release",
+      "params": "McpAppsReleaseParams",
+      "grant": "plugins.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "mcpApps.sendMessage",
+      "params": "McpAppsSendMessageParams",
+      "grant": "plugins.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "mcpApps.setModelContext",
+      "params": "McpAppsSetModelContextParams",
+      "grant": "plugins.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "mcpServers.list",
+      "params": null,
+      "grant": "plugins.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "mcpServers.save",
+      "params": "McpServersSaveParams",
+      "grant": "plugins.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "mcpServers.delete",
+      "params": "McpServersDeleteParams",
+      "grant": "plugins.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "mcpServers.check",
+      "params": "McpServersCheckParams",
+      "grant": "plugins.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "mcpServers.authorize",
+      "params": "McpServersAuthorizeParams",
+      "grant": "plugins.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "mcpServers.revoke",
+      "params": "McpServersRevokeParams",
+      "grant": "plugins.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "plugins.listTrusted",
+      "params": null,
+      "grant": "plugins.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "plugins.revokeTrust",
+      "params": "PluginsRevokeTrustParams",
+      "grant": "plugins.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "plugins.createStarter",
+      "params": "PluginsCreateStarterParams",
+      "grant": "plugins.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "plugins.review",
+      "params": "PluginsReviewParams",
+      "grant": "plugins.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "plugins.list",
+      "params": null,
+      "grant": "plugins.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "plugins.getPackage",
+      "params": "PluginsGetPackageParams",
+      "grant": "plugins.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "plugins.listCatalog",
+      "params": null,
+      "grant": "plugins.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "plugins.getCatalogPackage",
+      "params": "PluginsGetCatalogPackageParams",
+      "grant": "plugins.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "plugins.setVersionApproved",
+      "params": "PluginsSetVersionApprovedParams",
+      "grant": "plugins.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "plugins.setSourceBlocked",
+      "params": "PluginsSetSourceBlockedParams",
+      "grant": "plugins.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "plugins.setPinned",
+      "params": "PluginsSetPinnedParams",
+      "grant": "plugins.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "plugins.getPermissions",
+      "params": "PluginsGetPermissionsParams",
+      "grant": "plugins.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "plugins.setPermission",
+      "params": "PluginsSetPermissionParams",
+      "grant": "plugins.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "github.setLiveEvents",
+      "params": "GithubSetLiveEventsParams",
+      "grant": "issues.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "github.getStatus",
+      "params": null,
+      "grant": "issues.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "github.connect",
+      "params": null,
+      "grant": "issues.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "github.cancelConnect",
+      "params": null,
+      "grant": "issues.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "github.disconnect",
+      "params": null,
+      "grant": "issues.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "github.listRepositories",
+      "params": null,
+      "grant": "issues.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "github.getFeed",
+      "params": "GithubGetFeedParams",
+      "grant": "issues.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "github.listIssues",
+      "params": "GithubListIssuesParams",
+      "grant": "issues.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "github.getDescription",
+      "params": "GithubGetDescriptionParams",
+      "grant": "issues.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "github.listComments",
+      "params": "GithubListCommentsParams",
+      "grant": "issues.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "github.addComment",
+      "params": "GithubAddCommentParams",
+      "grant": "issues.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "github.addReaction",
+      "params": "GithubAddReactionParams",
+      "grant": "issues.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "github.removeReaction",
+      "params": "GithubRemoveReactionParams",
+      "grant": "issues.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "issues.create",
+      "params": "IssuesCreateParams",
+      "grant": "issues.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "issues.list",
+      "params": "IssuesListParams",
+      "grant": "issues.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "issues.get",
+      "params": "IssuesGetParams",
+      "grant": "issues.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "issues.getText",
+      "params": "IssuesGetTextParams",
+      "grant": "issues.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "issues.update",
+      "params": "IssuesUpdateParams",
+      "grant": "issues.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "issues.setStatus",
+      "params": "IssuesSetStatusParams",
+      "grant": "issues.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "issues.setLead",
+      "params": "IssuesSetLeadParams",
+      "grant": "issues.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "issues.setHelper",
+      "params": "IssuesSetHelperParams",
+      "grant": "issues.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "issues.addComment",
+      "params": "IssuesAddCommentParams",
+      "grant": "issues.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "issues.setExternalLink",
+      "params": "IssuesSetExternalLinkParams",
+      "grant": "issues.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "issues.getSource",
+      "params": "IssuesGetSourceParams",
+      "grant": "issues.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "issues.setSource",
+      "params": "IssuesSetSourceParams",
+      "grant": "issues.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "issues.syncSource",
+      "params": "IssuesSyncSourceParams",
+      "grant": "issues.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "issues.getGithub",
+      "params": "IssuesGetGithubParams",
+      "grant": "issues.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "artifacts.createBlank",
+      "params": "ArtifactsCreateBlankParams",
+      "grant": "artifacts.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "artifacts.rename",
+      "params": "ArtifactsRenameParams",
+      "grant": "artifacts.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "artifacts.move",
+      "params": "ArtifactsMoveParams",
+      "grant": "artifacts.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "artifacts.delete",
+      "params": "ArtifactsDeleteParams",
+      "grant": "artifacts.change",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "artifacts.listSessions",
+      "params": "ArtifactsListSessionsParams",
+      "grant": "artifacts.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "artifacts.linkSession",
+      "params": "ArtifactLinkParams",
+      "grant": "artifacts.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "artifacts.unlinkSession",
+      "params": "ArtifactLinkParams",
+      "grant": "artifacts.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "folders.list",
+      "params": "FoldersListParams",
+      "grant": "artifacts.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "folders.create",
+      "params": "FoldersCreateParams",
+      "grant": "artifacts.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "folders.rename",
+      "params": "FoldersRenameParams",
+      "grant": "artifacts.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "folders.move",
+      "params": "FoldersMoveParams",
+      "grant": "artifacts.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "folders.delete",
+      "params": "FoldersDeleteParams",
+      "grant": "artifacts.change",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "workflows.list",
+      "params": null,
+      "grant": "workflows.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "workflows.get",
+      "params": "WorkflowsGetParams",
+      "grant": "workflows.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "workflows.save",
+      "params": "WorkflowsSaveParams",
+      "grant": "workflows.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "workflows.delete",
+      "params": "WorkflowsDeleteParams",
+      "grant": "workflows.change",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "workflows.runScript",
+      "params": "WorkflowsRunScriptParams",
+      "grant": "workflows.change",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "workflowRuns.list",
+      "params": "WorkflowRunsListParams",
+      "grant": "workflows.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "workflowRuns.get",
+      "params": "WorkflowRunParams",
+      "grant": "workflows.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "workflowRuns.getStep",
+      "params": "WorkflowRunsGetStepParams",
+      "grant": "workflows.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "workflowRuns.start",
+      "params": "WorkflowRunsStartParams",
+      "grant": "workflows.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "workflowRuns.answer",
+      "params": "WorkflowRunsAnswerParams",
+      "grant": "workflows.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "workflowRuns.stop",
+      "params": "WorkflowRunChangeParams",
+      "grant": "workflows.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "workflowRuns.retry",
+      "params": "WorkflowRunChangeParams",
+      "grant": "workflows.change",
+      "readOnly": false,
+      "destructive": false
+    }
+  ]
+}

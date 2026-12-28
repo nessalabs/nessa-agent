@@ -2,6 +2,7 @@ import { spawn } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { isDeepStrictEqual } from "node:util"
 import Ajv2020 from "ajv/dist/2020.js"
+import { loadProductProtocol } from "../product-protocol/load-product.mjs"
 
 const REQUIRED_TOOLS = [
   "provider_describe",
@@ -33,7 +34,7 @@ function load(path) {
 }
 
 const documents = {
-  "nessa://protocol/product/v1": load("product/v1.json"),
+  "nessa://protocol/product/v1": loadProductProtocol().schema,
   "nessa://protocol/providers/mcp/v1": load("providers/mcp/v1.json"),
 }
 const ajv = new Ajv2020({ strict: false })

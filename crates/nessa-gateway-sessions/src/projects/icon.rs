@@ -78,7 +78,7 @@ mod tests {
     #[test]
     fn spec_sessarea_064_the_icon_bound_is_the_schema_one() {
         let schema: serde_json::Value =
-            serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).unwrap();
+            serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
         let data = schema
             .pointer("/$defs/ProjectIcon/properties/data/maxLength")
             .and_then(serde_json::Value::as_u64)

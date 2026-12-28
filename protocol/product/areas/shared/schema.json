@@ -1,0 +1,1638 @@
+{
+  "$defs": {
+    "ConnectionChallenge": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "minVersion": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Lowest protocol version accepted by the gateway."
+        },
+        "maxVersion": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Highest protocol version accepted by the gateway."
+        },
+        "nonce": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Single-handshake challenge value to return unchanged when authenticating."
+        },
+        "expiresAtSeconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Challenge deadline as Unix seconds, rounded up from millisecond wall time. The server enforces one monotonic timeout including challenge delivery; expiry closes with retryable handshake_timeout."
+        }
+      },
+      "required": ["minVersion", "maxVersion", "nonce", "expiresAtSeconds"],
+      "description": "Server challenge received before authentication. The SDK checks version overlap, then returns the nonce with credential evidence; callers normally use connect instead of building this payload."
+    },
+    "ProductClientMetadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Identifier of the connecting client application or instance."
+        }
+      },
+      "required": ["id"],
+      "description": "Caller identification sent during the product handshake. This metadata does not grant permissions."
+    },
+    "ProductSurfaceKind": {
+      "type": "string",
+      "enum": ["panel", "web", "desktop", "cli"],
+      "description": "Kind of user-facing surface. The same closed set as protocol/schemas/v1/common.json SurfaceKind; generation refuses a drift. Metadata only: it does not grant permissions."
+    },
+    "ProductSurface": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ProductSurfaceKind",
+          "description": "Kind of user-facing surface."
+        },
+        "instance": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Identifier distinguishing instances of this surface."
+        }
+      },
+      "required": ["kind", "instance"],
+      "description": "Surface the handshake names so the gateway can tell connections that share a credential apart. The credential still decides identity."
+    },
+    "ConnectionAuthenticateParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "minVersion": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Lowest protocol version supported by this client."
+        },
+        "maxVersion": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Highest protocol version supported by this client."
+        },
+        "nonce": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Nonce from the current ConnectionChallenge; a reconnect obtains a new one."
+        },
+        "credential": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "description": "Opaque secret credential evidence. Send only during authentication; do not log it."
+        },
+        "client": {
+          "$ref": "#/$defs/ProductClientMetadata",
+          "description": "Descriptive client metadata, separate from authenticated identity."
+        },
+        "surface": {
+          "$ref": "#/$defs/ProductSurface",
+          "description": "Surface kind and instance. Descriptive only; the credential decides the principal."
+        }
+      },
+      "required": [
+        "minVersion",
+        "maxVersion",
+        "nonce",
+        "credential",
+        "client",
+        "surface"
+      ],
+      "description": "Wire request for connection.authenticate. connect builds this after validating the server challenge; a successful response is ConnectionReady."
+    },
+    "ConnectionReady": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "type": "integer",
+          "const": 1,
+          "description": "Negotiated product protocol version."
+        },
+        "gatewayId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Identifier of the connected gateway."
+        },
+        "buildVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The release version this gateway was built as, such as 0.2.1. A client compares it with its own to tell a gateway that needs updating. It is not the protocol version."
+        },
+        "principalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Authenticated human, integration, agent, or paired peer gateway identity."
+        },
+        "organizationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Organization in which this connection operates."
+        },
+        "membershipId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Membership connecting the principal to this organization."
+        },
+        "credentialId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Credential used to authenticate this connection."
+        },
+        "audienceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Gateway audience to which the credential is bound."
+        },
+        "expiresAtSeconds": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Exclusive Unix seconds, or null for no expiry."
+        },
+        "complete": {
+          "type": "boolean",
+          "const": true,
+          "x-continues": "grants",
+          "description": "Every restriction on the connection credential is included. If the complete snapshot cannot fit, the gateway refuses the response."
+        },
+        "grants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProductGrant"
+          },
+          "description": "Every current credential restriction. The response must fit an ordinary frame.",
+          "maxItems": 65536
+        },
+        "methods": {
+          "x-whole": "crates/nessa-gateway/src/product/method_list.rs#ProductMethod",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 1024,
+          "description": "Registered product methods; permission is checked for every command."
+        }
+      },
+      "required": [
+        "version",
+        "gatewayId",
+        "buildVersion",
+        "principalId",
+        "organizationId",
+        "membershipId",
+        "credentialId",
+        "audienceId",
+        "expiresAtSeconds",
+        "complete",
+        "grants",
+        "methods"
+      ],
+      "description": "Authenticated connection snapshot returned by the product handshake and connection.get(). Links the principal, organization membership, credential, and gateway. It describes current restrictions; the server checks current authorization again for every command."
+    },
+    "ProductResource": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "organizationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Organization owning the resource; must match the credential organization."
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Resource identifier, such as the gateway ID for server operations."
+        }
+      },
+      "required": ["organizationId", "id"],
+      "description": "Organization-scoped authorization target used by ProductGrant. The gateway resolves the actual resource for each operation before checking policy."
+    },
+    "ProductGrant": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Authorization action, for example machines.read. This is a policy action rather than an RPC method name such as gateway.getHealth."
+        },
+        "resource": {
+          "$ref": "#/$defs/ProductResource",
+          "description": "Exact organization-scoped target on which this action is requested."
+        }
+      },
+      "required": ["action", "resource"],
+      "description": "One action/resource restriction on a credential. Used in credential issuance, credential metadata, and authenticated connection snapshots. A grant is not a standalone permission: current membership and server policy must also allow the operation.\n\nFor example, { action: \"machines.read\", resource: { organizationId: \"personal\", id: \"gateway\" } } scopes that read to that gateway; use the actual organization and gateway identifiers from your installation."
+    },
+    "NotAllowedDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "missing": {
+          "x-refuses-null": true,
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "A right this call can need that the app's credential doesn't hold, as a package asks for it."
+        },
+        "closed": {
+          "x-refuses-null": true,
+          "type": "boolean",
+          "const": true,
+          "description": "The method is open to no app, whatever its rights."
+        }
+      },
+      "description": "What an app is told beside not_allowed. It is read from the method, what the call asks for and the rights held, never from what the call named, so it doesn't tell whether that exists. Neither field is there when the app holds every right the call can need."
+    },
+    "ConnectionCloseReason": {
+      "type": "string",
+      "enum": [
+        "authentication_failed",
+        "credential_revoked",
+        "credential_expired",
+        "authorization_lost",
+        "protocol_incompatible",
+        "handshake_timeout",
+        "temporary_unavailable",
+        "gateway_restarting",
+        "gateway_overloaded",
+        "server_shutdown",
+        "transport_interrupted",
+        "guest_away",
+        "guest_retry",
+        "guest_ended"
+      ],
+      "x-close-policy": {
+        "authentication_failed": {
+          "webSocketCode": 4001,
+          "retryable": false
+        },
+        "credential_revoked": {
+          "webSocketCode": 4002,
+          "retryable": false
+        },
+        "credential_expired": {
+          "webSocketCode": 4003,
+          "retryable": false
+        },
+        "authorization_lost": {
+          "webSocketCode": 4004,
+          "retryable": false
+        },
+        "protocol_incompatible": {
+          "webSocketCode": 4005,
+          "retryable": false
+        },
+        "handshake_timeout": {
+          "webSocketCode": 4006,
+          "retryable": true
+        },
+        "temporary_unavailable": {
+          "webSocketCode": 4010,
+          "retryable": true
+        },
+        "gateway_restarting": {
+          "webSocketCode": 1012,
+          "retryable": true
+        },
+        "gateway_overloaded": {
+          "webSocketCode": 1013,
+          "retryable": true
+        },
+        "server_shutdown": {
+          "webSocketCode": 1000,
+          "retryable": false
+        },
+        "transport_interrupted": {
+          "webSocketCode": 1006,
+          "retryable": true
+        },
+        "guest_away": {
+          "webSocketCode": 4011,
+          "retryable": true
+        },
+        "guest_retry": {
+          "webSocketCode": 4012,
+          "retryable": true
+        },
+        "guest_ended": {
+          "webSocketCode": 4013,
+          "retryable": false
+        }
+      },
+      "description": "Connection termination reasons used to determine whether connection recovery is allowed. Revocation, expiry, authorization loss, and incompatible protocols are terminal; transient transport and gateway failures may retry. A gateway that is draining (a deploy, or a hosted deployment handing its leadership to another replica) closes with temporary_unavailable (4010) and a retryAfterMs hint; the client reconnects to the same address, and a standby replica relays it to the leader. A connection bridged to a teammate's personal gateway (/guest/<key>/session) closes with the bridge's own reasons for anything the personal gateway or the relay decided: guest_away (the relay says the gateway is not connected to it), guest_retry (ask for a fresh statement and open again), guest_ended (the personal gateway refused or ended the guest, or another window of the person took the bridge); the bridged client does not reconnect by itself."
+    },
+    "ConnectionEnded": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/ConnectionCloseReason",
+          "description": "Product reason corresponding to the WebSocket close code."
+        },
+        "retryable": {
+          "type": "boolean",
+          "description": "Whether the reason permits connection recovery; cannot override numeric-code policy."
+        },
+        "retryAfterMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60000,
+          "description": "Optional server delay hint in milliseconds, bounded to 60,000."
+        }
+      },
+      "required": ["code", "retryable"],
+      "description": "Structured WebSocket close reason. The SDK derives retry policy from the numeric close code and accepts matching, bounded server delay hints."
+    },
+    "SessionAgentExit": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How an agent's process ended before it answered initialize, as the operating system reported it: an exit code, a signal's number, or neither when it is not known. Also the details of a refusal coded agent_exited.",
+      "properties": {
+        "code": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647,
+          "description": "The process's exit code, when it exited on its own."
+        },
+        "signal": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "The number of the signal that ended it (Unix), when a signal did."
+        }
+      },
+      "required": []
+    },
+    "NativeHooksChoice": {
+      "type": "string",
+      "description": "Whether this launch allows the harness's own hooks. Off asks the harness to leave them off. On means hooks can approve, deny, or change a tool call and its result without Nessa asking, and can run commands when the agent starts. On does not prove a hook ran, and it does not change nativeHookSuppression.",
+      "enum": ["off", "on"]
+    },
+    "ArtifactId": {
+      "type": "string",
+      "minLength": 32,
+      "maxLength": 32,
+      "pattern": "^[0-9a-f]{32}$",
+      "description": "One artifact in a session: 128 random bits as 32 lowercase hexadecimal digits, minted by the first record of a published name and kept by every later version of it. Never reused: a name published again after its artifact was removed is another artifact."
+    },
+    "ArtifactVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "description": "One version of an artifact: 1 for the record that minted its id, then one more for each later record, at most 200 (version_limit_reached refuses another)."
+    },
+    "ArtifactSourceKind": {
+      "type": "string",
+      "enum": ["lease", "person", "plugin"],
+      "description": "lease: published by the session's agent, or a command, under a lease. person: written by a person from a surface of theirs (artifacts.addVersion). plugin: written by an installed app for the person who set it up (artifacts.create or artifacts.addVersion on the app's own connection); the actor is that person and the app is named beside them."
+    },
+    "ArtifactSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where a version came from.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ArtifactSourceKind",
+          "description": "Which kind of source."
+        },
+        "lease": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "description": "The lease it was published under, present exactly when kind is lease. Which identities are valid is the SDK domain's rule (LeaseId); only its byte bound is repeated here."
+        },
+        "plugin": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The installed app that saved it, by app id, present exactly when kind is plugin."
+        }
+      },
+      "required": ["kind"]
+    },
+    "ArtifactActorKind": {
+      "type": "string",
+      "enum": ["person", "agent"],
+      "description": "person: someone acting from a surface of theirs. agent: the session's agent, acting under a turn's lease for the person that turn ran for."
+    },
+    "ArtifactActor": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Who wrote a version, a comment or a reply.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ArtifactActorKind",
+          "description": "A person, or the agent for one."
+        },
+        "person": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The person, by principal id: who acted, or whom the agent acted for."
+        },
+        "surface": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The verified surface they acted from."
+        },
+        "personName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 256,
+          "description": "That person's display name, read from the reader's organization registry as this was read. Absent when the registry holds no name for them."
+        },
+        "turnId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The turn the agent acted in, when kind is agent and a turn was running."
+        },
+        "plugin": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The installed plugin that wrote it for that person, by plugin id. Only on a comment or a reply; a version names its plugin in source."
+        }
+      },
+      "required": ["kind", "person", "surface"]
+    },
+    "ArtifactKind": {
+      "type": "string",
+      "enum": [
+        "document",
+        "page",
+        "dashboard",
+        "text",
+        "word",
+        "spreadsheet",
+        "slides",
+        "pdf",
+        "image",
+        "video",
+        "audio",
+        "code",
+        "data",
+        "archive",
+        "other"
+      ],
+      "description": "What kind of file an artifact is, as the Library groups them, derived by the gateway from its media type (publish_file.rs artifact_kind) and never stored. document is Markdown, page is HTML and dashboard is a Nessa dashboard (application/vnd.nessa.dashboard+json, a .dashboard.json file), as the chat's artifact chip means them; a type the table does not name is other."
+    },
+    "ArtifactAnchor": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where a comment points: a text-quote selector against the commented version's stored bytes, found again in newer versions, else shown as outdated.",
+      "properties": {
+        "quote": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-utf8MaxBytes": 2048,
+          "pattern": "^[^\\u0000]+$",
+          "description": "The exact text commented on."
+        },
+        "prefix": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[^\\u0000]*$",
+          "description": "Up to 32 characters right before it."
+        },
+        "suffix": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[^\\u0000]*$",
+          "description": "Up to 32 characters right after it."
+        }
+      },
+      "required": ["quote", "prefix", "suffix"]
+    },
+    "ArtifactCommentId": {
+      "type": "string",
+      "minLength": 32,
+      "maxLength": 32,
+      "pattern": "^[0-9a-f]{32}$",
+      "description": "One comment thread or reply: 128 random bits as 32 lowercase hexadecimal digits."
+    },
+    "ArtifactCommentReply": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One reply in a comment thread.",
+      "properties": {
+        "replyId": {
+          "$ref": "#/$defs/ArtifactCommentId",
+          "description": "The reply."
+        },
+        "author": {
+          "$ref": "#/$defs/ArtifactActor",
+          "description": "Who wrote it."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "pattern": "^[^\\u0000]*[^\\s\\u0000][^\\u0000]*$",
+          "description": "What it says."
+        },
+        "createdAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "When it was written, in milliseconds since the Unix epoch."
+        }
+      },
+      "required": ["replyId", "author", "text", "createdAtMs"]
+    },
+    "ArtifactComment": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One comment thread on an artifact.",
+      "properties": {
+        "commentId": {
+          "$ref": "#/$defs/ArtifactCommentId",
+          "description": "The thread."
+        },
+        "artifactId": {
+          "$ref": "#/$defs/ArtifactId",
+          "description": "The artifact it is on."
+        },
+        "version": {
+          "$ref": "#/$defs/ArtifactVersion",
+          "description": "The version it was written on."
+        },
+        "anchor": {
+          "$ref": "#/$defs/ArtifactAnchor",
+          "description": "What it points at; absent for a comment on the whole artifact (always, on an HTML page)."
+        },
+        "outdated": {
+          "type": "boolean",
+          "description": "True for a thread anchored on an older version when the newest version no longer holds its quote, or cannot take an anchor (not Markdown, or over 4 MiB). Never true for a thread on the newest version or one with no anchor."
+        },
+        "author": {
+          "$ref": "#/$defs/ArtifactActor",
+          "description": "Who wrote it."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "pattern": "^[^\\u0000]*[^\\s\\u0000][^\\u0000]*$",
+          "description": "What it says."
+        },
+        "createdAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "When it was written, in milliseconds since the Unix epoch."
+        },
+        "replies": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/ArtifactCommentReply"
+          },
+          "description": "Its newest replies that fit the page, oldest first. A write's answer carries only the reply it wrote."
+        },
+        "replyCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50,
+          "description": "How many replies the thread has."
+        },
+        "earlier": {
+          "$ref": "#/$defs/ArtifactCommentCursor",
+          "x-continues": "replies",
+          "description": "Present when the thread has replies older than those carried: pass it to artifacts.listReplies as before."
+        },
+        "resolved": {
+          "type": "boolean",
+          "description": "Whether it was resolved."
+        }
+      },
+      "required": [
+        "commentId",
+        "artifactId",
+        "version",
+        "outdated",
+        "author",
+        "text",
+        "createdAtMs",
+        "replies",
+        "replyCount",
+        "resolved"
+      ]
+    },
+    "ArtifactCommentCursor": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20,
+      "pattern": "^[0-9]{1,20}$",
+      "description": "A position in creation order. Threads and replies are only added until their artifact goes, so a cursor stays valid; a reader whose pages carry different change numbers starts again from the first page."
+    },
+    "ArtifactsListCommentsResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One page of the artifact's comment threads, oldest first.",
+      "properties": {
+        "artifactId": {
+          "$ref": "#/$defs/ArtifactId",
+          "description": "The artifact."
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/ArtifactComment"
+          },
+          "description": "This page's threads, oldest first, at most 32."
+        },
+        "next": {
+          "$ref": "#/$defs/ArtifactCommentCursor",
+          "description": "Present when later threads remain: pass it as cursor for the next page."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. Later pages of one listing carry the same number and extend the view; pages whose numbers differ mean the threads changed between them, and the reader starts again from the first page."
+        }
+      },
+      "required": ["artifactId", "items", "revision"]
+    },
+    "SessionQuestionEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One question waiting on a person, as a view lists it: its key and the start of the agent's message. A view never leaves one out for its size. Read all it asks with questions.read, and offer no answer until that has loaded.",
+      "properties": {
+        "questionSetId": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "The question's own key: new for every question asked, so a question whose identities are reused is a new entry."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48,
+          "x-utf8MaxBytes": 48,
+          "description": "The start of the agent's message, to say what the question is while the rest is read."
+        }
+      },
+      "required": ["questionSetId", "message"]
+    },
+    "SessionArtifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One version of an artifact its session records: a file read, verified by its digest, held, and recorded with its source as its cause. The record outlives the hold. The bytes are never in the view.",
+      "properties": {
+        "artifactId": {
+          "$ref": "#/$defs/ArtifactId",
+          "description": "The artifact it is a version of."
+        },
+        "version": {
+          "$ref": "#/$defs/ArtifactVersion",
+          "description": "Which version of it."
+        },
+        "source": {
+          "$ref": "#/$defs/ArtifactSource",
+          "description": "Where it came from."
+        },
+        "actor": {
+          "$ref": "#/$defs/ArtifactActor",
+          "description": "Who asked for it."
+        },
+        "recordedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "When it was recorded, in milliseconds since the Unix epoch."
+        },
+        "turnId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The turn that was running when it was recorded; absent when none was."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 255,
+          "description": "The file name it was published under, for people only: it names no place on any machine. Which names are valid is the SDK's rule (ArtifactName: no `/` and no control character); only its byte bound is repeated here."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 255,
+          "description": "The title its newest version's first heading gives it, as plain text. Absent when its title is its name: nobody wrote a heading, or someone gave it the name."
+        },
+        "digest": {
+          "type": "string",
+          "minLength": 71,
+          "maxLength": 71,
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "SHA-256 of its bytes: `sha256:` and 64 lowercase hexadecimal digits."
+        },
+        "mediaType": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 127,
+          "x-utf8MaxBytes": 127,
+          "description": "The media type it was declared as, lowercase without parameters. Which types are valid is the SDK domain's rule (MediaType); only its byte bound is repeated here."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 67108864,
+          "description": "Its length in bytes, at most 64 MiB."
+        },
+        "commentId": {
+          "$ref": "#/$defs/ArtifactCommentId",
+          "description": "The comment thread the agent made this version for, when its edit named one (edit_artifact's commentId); the thread's Edited rows are read from it. Absent for every other version."
+        }
+      },
+      "required": [
+        "artifactId",
+        "version",
+        "source",
+        "actor",
+        "recordedAtMs",
+        "name",
+        "digest",
+        "mediaType",
+        "size"
+      ]
+    },
+    "OwnerAsk": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A decision an agent asked its session's owner to make: one short question, two to four choices that each say what happens if picked, and the one the agent recommends with why. A client shows it as a card whose choice sends the label as the person's own message, and may post a notice for it.",
+      "properties": {
+        "askId": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "New for every ask: a notice or tab is for one ask, and a second ask in the same session is a new one."
+        },
+        "question": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "x-utf8MaxBytes": 160,
+          "description": "The question, one line of at most 20 words."
+        },
+        "choices": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/OwnerAskChoice"
+          },
+          "description": "The choices, in the order the agent gave them; labels differ."
+        },
+        "recommended": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3,
+          "description": "Index into choices of the one the agent recommends."
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-utf8MaxBytes": 200,
+          "description": "Why the agent recommends it, in one line."
+        },
+        "askedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it was asked, in Unix milliseconds."
+        },
+        "shownAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it was shown to the person, in Unix milliseconds; auto-pick's wait counts from here. Absent while it is not shown yet."
+        },
+        "callPauseEndedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When a Decisions voice session lease last ended or expired while this ask was open, in Unix milliseconds. Auto-pick due time counts from max(shownAtMs, callPauseEndedAtMs)."
+        },
+        "access": {
+          "$ref": "#/$defs/OwnerAskAccess",
+          "description": "Present when the ask is an agent's request to raise the chat's access (request_access). The question and the choices are Nessa's own: Approve, which a client carries out as the person's own sessions.setApprovalMode to mode before sending the label, and Not now, the recommended one. A client draws it as the red access card, and nothing may pick for the person."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-utf8MaxBytes": 200,
+          "description": "One line under the question with what the card is about."
+        },
+        "autoPick": {
+          "type": "string",
+          "enum": ["allowed", "never"],
+          "description": "Whether the recommended choice may be picked for the person when nobody answers in time. Only allowed when that choice's undo is easy and it picks nothing; absent is never."
+        },
+        "background": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 3000,
+          "x-utf8MaxBytes": 3000,
+          "description": "What the person needs to know to decide, in Markdown (mermaid fences allowed): what the agent found and the evidence. A client shows it as the Context section of the decision page."
+        },
+        "steps": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "x-utf8MaxBytes": 120
+          },
+          "description": "What the agent did to get to the question, one line each, in order."
+        },
+        "assumptions": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/OwnerAskAssumption"
+          },
+          "description": "What the agent took for granted in asking, each with where it comes from. A client lists them so the person can say one is not true and send the ask back (Rethink)."
+        },
+        "askedOf": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "In a group's session, the person the ask is for: who started the turn that asked it. Only that person is shown it. Absent in a person's own session."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["rule"],
+          "description": "Present as rule when this ask is a project rule question rather than a blocking agent decision."
+        },
+        "screeningDeadlineMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When an ask still in decision-helper screening will be surfaced automatically by the gateway clock, in Unix milliseconds."
+        },
+        "stakes": {
+          "type": "string",
+          "enum": ["low", "medium", "high"],
+          "description": "Stakes level assigned by the decision helper when surfacing the ask."
+        },
+        "whyYou": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "x-utf8MaxBytes": 160,
+          "description": "One-line explanation from the decision helper of why this ask needs the person."
+        }
+      },
+      "required": ["askId", "question", "choices", "recommended", "reason", "askedAtMs"]
+    },
+    "OwnerAskRuleRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Confirmed project rule cited by an ask assumption.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "Identifier of the cited project rule."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Exact revision of the cited project rule when the ask was created."
+        }
+      },
+      "required": ["id", "revision"]
+    },
+    "OwnerAskAssumption": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One thing an agent assumed when it asked.",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-utf8MaxBytes": 200,
+          "description": "The assumption, in one line."
+        },
+        "basis": {
+          "type": "string",
+          "enum": ["guess", "fact", "rule"],
+          "description": "guess when the agent supposed it; fact when it found it (a file, a setting, a log); rule when it rested on a confirmed project rule."
+        },
+        "rule": {
+          "$ref": "#/$defs/OwnerAskRuleRef",
+          "description": "Cited project rule and revision when basis is rule; omitted for guess or fact."
+        }
+      },
+      "required": ["text", "basis"]
+    },
+    "OwnerAskAccess": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The access an agent asked to raise a chat to, and what approving allows.",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["auto", "full"],
+          "description": "The approval mode approving sets."
+        },
+        "grants": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "x-utf8MaxBytes": 200
+          },
+          "description": "What approving allows, one plain line each, in Nessa's words; shown once the person approves."
+        }
+      },
+      "required": ["mode", "grants"]
+    },
+    "OwnerAskChoice": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One choice an ask offers.",
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "x-utf8MaxBytes": 40,
+          "description": "What the choice is called; picking it sends this as the person's message."
+        },
+        "consequence": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-utf8MaxBytes": 200,
+          "description": "What happens if the person picks it, in one line."
+        },
+        "undo": {
+          "type": "string",
+          "enum": ["easy", "costly", "no"],
+          "description": "How hard the choice is to take back."
+        },
+        "effort": {
+          "type": "string",
+          "enum": ["small", "medium", "large"],
+          "description": "How much work the choice is."
+        },
+        "pros": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "x-utf8MaxBytes": 120
+          },
+          "description": "Up to two lines for it."
+        },
+        "cons": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "x-utf8MaxBytes": 120
+          },
+          "description": "Up to two lines against it."
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "x-utf8MaxBytes": 2000,
+          "description": "The option written out, in Markdown (mermaid fences allowed): what it changes, how, and why or why not. A client shows it as the option's section of the decision page."
+        },
+        "picks": {
+          "type": "string",
+          "enum": ["folder"],
+          "description": "What the person picks to complete the choice. folder: a client opens its folder window and sends the label, then \". \" and the folder's path with the computer it is on. Nothing may send such a choice for the person. A client without a folder window lets the person write the path, with or without the label."
+        }
+      },
+      "required": ["label", "consequence"]
+    },
+    "SessionPlanProgress": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Step counts of an agent's own plan. Only counts are carried, never the steps' text.",
+      "properties": {
+        "completed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 256,
+          "description": "Steps the agent has finished."
+        },
+        "inProgress": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 256,
+          "description": "Steps the agent is working on now."
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256,
+          "description": "Every step in the plan; at least `completed` plus `inProgress`."
+        }
+      },
+      "required": ["completed", "inProgress", "total"]
+    },
+    "SessionSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One session as a list row: what it is called, the last thing said in it, and when. Read from stored summaries and live state; listing never opens or resumes a provider.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the session within the authenticated organization."
+        },
+        "title": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Name the gateway derived from the session's first message, or the one a person renamed it to, the same one its view carries; null when none is on record."
+        },
+        "preview": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "The last thing said in the session, as one line of plain text, or null when there is none on record."
+        },
+        "createdAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the session was created, in Unix milliseconds, as its creator requested it."
+        },
+        "updatedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When something was last said in the session, in Unix milliseconds; the creation time until then."
+        },
+        "running": {
+          "type": "boolean",
+          "description": "The session is open on this gateway and an invocation is in progress."
+        },
+        "runningSinceMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the running turn started, in Unix milliseconds on the gateway's clock. Present exactly while `running` is true; read from the same scheduling edge. Move it onto the reader's clock with the list's `serverNowMs`."
+        },
+        "plan": {
+          "$ref": "#/$defs/SessionPlanProgress",
+          "description": "How far the agent is through the plan it published for its newest turn. Absent until it publishes one for that turn, and while the session is not open on this gateway."
+        },
+        "archived": {
+          "type": "boolean",
+          "description": "Somebody archived the session and nothing has been said in it since."
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 13,
+          "maxLength": 13,
+          "pattern": "^ch_[a-z2-7]{10}$",
+          "description": "The project the session was created in, one projects.list returns. Absent for a session in no project."
+        },
+        "ask": {
+          "$ref": "#/$defs/OwnerAsk",
+          "description": "The question an agent in the session asked its owner with ask_owner, waiting for an answer. A person's next message in the session is the answer and removes it; a later ask replaces it. Absent when nothing is asked."
+        },
+        "questions": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/SessionQuestionEntry"
+          },
+          "description": "The questions the session's live agent waits on its owner to answer, oldest first: the same entries its view lists. Read what each asks with questions.read. Absent or empty while the session is not open on this gateway, and for a reader who is not its owner."
+        }
+      },
+      "required": [
+        "sessionId",
+        "title",
+        "preview",
+        "createdAtMs",
+        "updatedAtMs",
+        "running",
+        "archived"
+      ]
+    },
+    "SessionMutationResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Acknowledgement for a control action.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "applied": {
+          "type": "boolean",
+          "description": "Whether the requested change was applied or already acknowledged."
+        }
+      },
+      "required": ["requestId", "applied"]
+    },
+    "McpRemoteErrorDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The server's own JSON-RPC error, attached to a refusal coded mcp_remote_error, or mcp_server_remote_error from mcpServers.check.",
+      "properties": {
+        "code": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991,
+          "description": "The JSON-RPC error code."
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 512,
+          "x-utf8MaxBytes": 2048,
+          "description": "The server's message, at most 512 characters, control characters as spaces."
+        }
+      },
+      "required": ["code", "message"]
+    },
+    "ReferenceKind": {
+      "type": "string",
+      "enum": ["session"],
+      "description": "What an app's reference may name. session: a session, by sessionId."
+    },
+    "SessionErrorCode": {
+      "type": "string",
+      "enum": [
+        "agent_not_configured",
+        "agent_unsupported",
+        "sandbox_unavailable",
+        "environment_not_configured",
+        "environment_unavailable",
+        "model_unavailable",
+        "model_not_offered_by_provider",
+        "approval_mode_unavailable",
+        "approval_mode_not_applied",
+        "approval_mode_uncertain",
+        "model_change_not_applied",
+        "model_change_uncertain",
+        "agent_sign_in_required",
+        "agent_unavailable",
+        "request_reused",
+        "turn_running",
+        "not_supported",
+        "invalid_request",
+        "session_not_found",
+        "session_limit_reached",
+        "session_closed",
+        "session_setup_changed",
+        "session_unreadable",
+        "deferred_source_unavailable",
+        "deferred_source_changed",
+        "unavailable",
+        "busy",
+        "audit_unavailable",
+        "submission_unresolved",
+        "stale_permission",
+        "agent_startup_deadline",
+        "agent_operation_failed",
+        "steering_unconfirmed",
+        "image_input_unsupported",
+        "attachment_not_found",
+        "attachment_unavailable",
+        "attachment_limit_reached",
+        "attachment_cleanup_unavailable",
+        "upload_ticket_invalid",
+        "upload_failed",
+        "unsupported_image",
+        "image_too_large",
+        "session_deleted",
+        "session_erase_incomplete",
+        "mcp_app_unknown",
+        "mcp_server_mismatch",
+        "mcp_tool_not_for_app",
+        "mcp_server_unavailable",
+        "mcp_approval_denied",
+        "mcp_approval_expired",
+        "mcp_cancelled",
+        "mcp_request_too_large",
+        "mcp_result_too_large",
+        "mcp_timed_out",
+        "mcp_remote_error",
+        "mcp_unauthorized",
+        "mcp_unreachable",
+        "mcp_insufficient_scope",
+        "capabilities_refused",
+        "device_not_paired",
+        "revision_moved",
+        "share_comment_only",
+        "note_limit_reached",
+        "drive_policy_unenforceable",
+        "revoked",
+        "revoked_after_save",
+        "unavailable_after_save",
+        "project_not_found",
+        "plugin_limit_reached",
+        "profile_required",
+        "profile_not_usable",
+        "owner_required",
+        "sandbox_reset_denied",
+        "model_account_missing",
+        "artifact_not_found",
+        "replace_required",
+        "edit_not_found",
+        "edit_ambiguous",
+        "not_a_document",
+        "version_limit_reached",
+        "artifact_limit_reached",
+        "output_limit_reached",
+        "comment_target_gone",
+        "rate_limited",
+        "context_not_restored",
+        "agent_exited",
+        "selection_changed",
+        "explain_window_expired",
+        "ask_not_settled",
+        "rule_not_found",
+        "rule_basis_moved",
+        "rule_limit_reached",
+        "rule_question_not_allowed",
+        "ask_not_returned"
+      ],
+      "description": "Typed rejection code carried by a session command the gateway dispatched and refused. Branch on these instead of message text. agent_exited means the agent's process ended before it answered initialize, so nothing was sent to it (details: SessionAgentExit, its exit code or signal); what it printed is in the gateway log only, and the same command starts it again. agent_sign_in_required means the agent could not start because it is not signed in where the session runs (the provider answered that it needs authentication): nothing was sent to it, and signing it in there is what changes the answer; a switchAgent refused so leaves the session on its agent. These are not every code a session request can receive: access and routing failures are answered by the connection before a session command is dispatched, and carry their own codes. context_not_restored means the agent refused to reopen this session's saved agent session after a restart, so nothing was sent; every later message is refused the same way until sessions.startFresh carries the session on in a new agent session that is given the earlier turns. agent_unavailable means this gateway does not offer the session's agent right now: its catalog does not list it, it is a catalog agent not enabled here or whose launch changed since it was enabled, or its program is not installed; nothing was sent to it, and the same command fails the same way until the agent is listed, enabled and installed here; an agent already running for a launch that is no longer offered is ended at the next parking sweep (every few seconds) once it is idle with no app review waiting and no background command running (its lease ends revoked), and the next message opens the launch enabled then. A team session runs only agents a team sandbox can run, and asks for another with environment_unavailable, whose LeaseRefusal is agent_unavailable. agent_startup_deadline means the agent was still starting when its budget expired, so nothing reached the provider and the same command is safe to repeat; it normally succeeds once the runtime is warm, but a launch whose process could not be confirmed stopped keeps that session blocked. steering_unconfirmed answers sessions.steer when the agent did not confirm the message inside the running turn (it started a turn of its own for it, took it after the turn ended, or did not answer in time, or the turn was stopped while it waited): the agent may hold it, so it is never sent again, and the agent is restarted before the next message; the person is told it may not have reached the agent. invalid_request and agent_not_configured reject the command until their cause is addressed. agent_not_configured, agent_unsupported and not_supported are three different situations and only one of them is fixed by configuring an agent: the gateway runs no sessions at all, it names no runtime under the agent this session asked for, or no build here can open that session's agent. sandbox_unavailable means no lease could be granted to run the agent because the sandbox it asks for is not one both its agent binding and the place it would run can enforce; nothing ran, the refusal is in the session's records, and repeating the command fails the same way until that configuration changes. environment_not_configured is a create naming any environment other than here, or a command on a session an older build placed on another computer: every gateway runs only its own agents (ADR 1417), so nothing ran, and the session's history stays readable. environment_unavailable is a workspace that could not be opened: no lease was granted, the refusal is in the session's records, and the same command may succeed once it is available. A lease refusal an older build recorded for a session placed on another computer is read in its lease history (ConversationLeaseRefusal), not answered as a code here. The image codes answer `attachments.beginUpload`, a message naming uploads, and `artifacts.read`: image_input_unsupported is a model that takes no images, so no ticket and no message with one will ever be taken; attachment_not_found is an image or artifact this session does not hold — never uploaded or published into it, expired, or released when it closed — which also ends an artifacts.read; attachment_unavailable is one it holds but could not read; attachment_limit_reached is no room for another upload right now; unavailable is the gateway unable to keep the bytes. attachments.writeUpload answers four codes of its own, and each refusal of a piece ends that upload: upload_ticket_invalid is a ticket that cannot be used (never issued, expired, or already spent); upload_failed is an upload that stopped short of being kept (a piece out of order, bytes that did not match the declared size or digest, pieces that stopped past the upload deadline, or a session that let go of its files meanwhile), and beginning again is the whole remedy; unsupported_image is bytes that are not an image the gateway can read; image_too_large is an image past what the model takes even once reduced. attachment_cleanup_unavailable is a close that did happen, whose release of this session's uploads did not, and is the one image code that is not a refusal of the command. session_deleted refuses every command its owner sends on a session somebody deleted, except deleting it again; anyone else is told session_not_found. Its identity is never reused, so a surface still holding it should let it go. session_erase_incomplete is a delete that did happen — the session is gone and every command on it is refused — whose erasure of stored data did not finish; repeating the delete, and each gateway start, tries again, but an agent that keeps refusing to delete its own connection, or a damaged history, needs the operator. The mcp_ codes refuse an MCP App's request (mcpApps.callTool, mcpApps.getResource, mcpApps.sendMessage, mcpApps.setModelContext): mcp_app_unknown, the app is not an MCP tool call with a UI in this session, or the resource is not an app's; mcp_server_mismatch, it names another server than the app's; mcp_tool_not_for_app, the tool is not listed with visibility including app; mcp_server_unavailable, the session has no open connection of that server, or it ended; mcp_approval_denied and mcp_approval_expired, the person refused, or did not answer within x-mcpAppCallTiming.reviewDeadlineMs; mcp_cancelled, the review was withdrawn because the request was cancelled, the app was torn down, or the session ended, or, with no review withdrawn, the app's mount was released or the opening it was drawn in ended (closed, deleted, stopped, another begun, or the gateway stopping) before the request took effect, which for mcpApps.sendMessage sends nothing and opens nothing; mcp_request_too_large and mcp_result_too_large, past a request's bound (the arguments' 32 KiB, a message's input bound or its review's room, a context's 8 KiB) and a result's 56 KiB; turn_running also refuses an app's message while a turn runs or input waits; mcp_timed_out, the server did not answer in time; mcp_remote_error, the server answered with a JSON-RPC error (McpRemoteErrorDetails), or with something that is no MCP answer (no details). mcp_unauthorized, the remote endpoint refused the caller and the tool was not run; the answer carries no token. mcp_unreachable, the remote endpoint could not be reached and nothing was retained. mcp_insufficient_scope, the caller's scope was not enough and the call was not retried. These three are not mcp_server_unavailable: the session was not reported as ended. capabilities_refused: grants.set asked Cedar's grant.comment or grant.drive before writing those capabilities and was denied. details.policies names the Cedar policy ids; it is empty when no permit matched. Nothing was written. The share does not match a gateway principal on its own. device_not_paired: grants.set named a credential that is not an active paired device or peer gateway of the session's owner holding sessions.get. revision_moved: grants.set or grants.revoke named an ifRevision the device's grant no longer holds: it was changed or revoked since that revision was read; nothing was changed, and grants.list says what it holds now. share_comment_only: a person holding only a comment share attempted a Drive command such as sending a turn; nothing was saved or sent, and they can comment on the chat or ask the owner for use access. request_reused: sessions.addNote reused a requestId that already left another note (another text, delivery, surface or authority; the same grant at a later policy revision is the same authority); nothing was saved, and the first note stands. note_limit_reached: sessions.addNote found the session holding its most notes, or its author past its rate; nothing was saved. drive_policy_unenforceable: a Drive grant's sessions.send or sessions.steer where its tools cannot all be checked against the grant's tool policy (an OpenCode session, an approval mode other than ask, or the policy unreadable); nothing was saved or sent, and the same command fails the same way until the owner changes that. revoked: a Drive grant's sessions.send, or a steer that is queued rather than injected, whose grant was revoked or changed after the admitted revision was read and before the turn was saved; nothing was saved, the command receipt is settled as no_effect, and retrying that same request is answered revoked again. A new request is admitted only under the grant as it stands now. revoked_after_save: a native steer that was saved and then refused because the grant moved before injection; the saved attempt is settled as refused and nothing reached the agent. The command receipt is settled as refused_after_save, and retrying that same request is answered revoked_after_save again and is not admitted again. Retrying it as a different initiation is a submission conflict. unavailable_after_save: a native steer that was saved and then could not be checked because the grant record could not be read before injection; nothing reached the agent. The command receipt is settled as unavailable_after_save, and retrying that same request is answered unavailable_after_save again and is not admitted again. A new request is admitted only under the grant as it stands now. project_not_found: sessions.create named a projectId the caller has no project under; nothing was created. plugin_limit_reached: an installed app's sessions.create or a send or steer that would start work, refused because the app already keeps 10000 sessions or has 32 at work (Cedar app_use.limits); nothing was created or sent. A replay of a request that already took effect is answered from its receipt, never this. An app whose credential was revoked is answered revoked. deferred_source_unavailable: sessions.get of a restored session whose recorded version is no longer at its source. Nothing was fetched and no agent was started; other sessions are unchanged. deferred_source_changed: that recorded version no longer matches the source. Nothing was fetched and no agent was started; other sessions are unchanged. profile_required: a team-owned session has no profile; bind one with sessions.setProfile. profile_not_usable: the profile is owned by a group other than the session's owner, and not by the organization; also sessions.setModel and sessions.setAgent in a team session, whose agent and model come from its profile. owner_required: on a hosted organization gateway a session cannot be owned by a person; sessions.create or owners.set must name a team or the organization. sandbox_reset_denied: the caller may not reset this session's sandbox (Cedar sandbox.reset); nothing changed. A failed wake is answered environment_unavailable, as today. model_account_missing: neither the owning group nor the organization has a key for the profile's provider. not_supported: this gateway knows the request but does not serve it yet (an artifact method, or a message naming an artifact, before the build that serves it); nothing changed, and the same request fails the same way until the gateway is updated. The artifact codes: artifact_not_found, no version of that artifact is recorded (never published, or removed); revision_moved, the write's base is not the newest version; replace_required, a whole write over a markdown or HTML artifact that did not say replace; edit_not_found and edit_ambiguous, an edit whose old text occurs nowhere or more than once in the text as it stands; not_a_document, an edit of an artifact whose newest version is no longer markdown or HTML; version_limit_reached, the artifact holds its 200 versions; artifact_limit_reached, a comment or reply past its artifact's or thread's room, or bytes past the session's held room; output_limit_reached, the session records its 1,024 artifact versions; comment_target_gone, a comment write on an artifact or thread that was removed; rate_limited, an author past 20 comment writes in 60 seconds. Nothing changed for any of them. selection_changed means the agent or model changed before admission of a send, steer or model choice. model_not_offered_by_provider means the session's model is in the catalog but the account that pays for it does not offer it: for a person's session, by the agent's own whole model list and under no provider ID the catalog names for it; for a team's session, by the whole list its key's provider answered. Nothing was sent, a record of the refusal was kept, and choosing a model the picker offers, or in a team's session another profile, is what changes the answer."
+    },
+    "ApprovalMode": {
+      "type": "string",
+      "enum": ["ask", "auto", "full"],
+      "description": "Nessa name of a binding-owned native approval preset."
+    },
+    "ApprovalModeChoice": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One preset the binding can honor for this model.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ApprovalMode",
+          "description": "Nessa identifier for this binding-owned native preset."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "Short user-facing mode name."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "Precise provider-specific behavior without a universal approval promise."
+        }
+      },
+      "required": ["id", "name", "description"]
+    },
+    "FollowId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "The caller's name for one follow, unused on this connection while that follow is open."
+    },
+    "FollowPlace": {
+      "type": "string",
+      "maxLength": 1024,
+      "description": "Where a follower is in what it follows. Opaque: give back the last one taken. One that no longer counts starts afresh."
+    },
+    "FollowErrorCode": {
+      "type": "string",
+      "enum": [
+        "follow_limit_reached",
+        "artifact_not_found",
+        "issue_not_permitted",
+        "workflow_not_found",
+        "workflow_run_not_found",
+        "turn_not_found",
+        "events_unsupported",
+        "event_history_pruned",
+        "event_history_gap",
+        "event_too_large"
+      ],
+      "description": "What a follow is refused with or ends with, beside the shared refusals. follow_limit_reached: this connection follows as much as it may. artifact_not_found: it is gone, or not the caller's to read. not_allowed: these issues are not, or no longer, the caller's to read. workflow_not_found and workflow_run_not_found: it is gone, or not the caller's. turn_not_found: the session has no such turn. events_unsupported: this gateway keeps no events of the session. event_history_pruned: the first events are gone, so from: first can't be told. event_history_gap: a part of the history can't be read. event_too_large: the next event is larger than one read."
+    },
+    "RecordScope": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Exact receiver authority and physical stream identity.",
+      "properties": {
+        "receiver": {
+          "type": "string",
+          "description": "Validated sync-engine Id, at most 128 UTF-8 bytes.",
+          "x-core-utf8-bound": "id_max_utf8_bytes",
+          "x-utf8MaxBytes": 128
+        },
+        "origin": {
+          "type": "string",
+          "description": "Validated sync-engine Id, at most 128 UTF-8 bytes.",
+          "x-core-utf8-bound": "id_max_utf8_bytes",
+          "x-utf8MaxBytes": 128
+        },
+        "stream": {
+          "type": "string",
+          "description": "Validated sync-engine Id, at most 128 UTF-8 bytes.",
+          "x-core-utf8-bound": "id_max_utf8_bytes",
+          "x-utf8MaxBytes": 128
+        },
+        "incarnation": {
+          "type": "string",
+          "description": "Validated sync-engine Id, at most 128 UTF-8 bytes.",
+          "x-core-utf8-bound": "id_max_utf8_bytes",
+          "x-utf8MaxBytes": 128
+        },
+        "schema": {
+          "type": "string",
+          "description": "Validated sync-engine Id, at most 128 UTF-8 bytes.",
+          "x-core-utf8-bound": "id_max_utf8_bytes",
+          "x-utf8MaxBytes": 128
+        },
+        "accessEpoch": {
+          "type": "string",
+          "description": "Validated sync-engine Id, at most 128 UTF-8 bytes.",
+          "x-core-utf8-bound": "id_max_utf8_bytes",
+          "x-utf8MaxBytes": 128
+        }
+      },
+      "required": ["receiver", "origin", "stream", "incarnation", "schema", "accessEpoch"]
+    },
+    "SessionViewCursor": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "incarnation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The stored history's incarnation. A different one means the history was replaced, and the frame is a replacement for everything held."
+        },
+        "position": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$",
+          "maxLength": 20,
+          "description": "Decimal committed position the view was folded through, within this incarnation."
+        }
+      },
+      "required": ["incarnation", "position"],
+      "description": "Where in the committed history a view was read. Compare positions only within one incarnation."
+    },
+    "ProjectErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "not_allowed",
+        "not_supported",
+        "project_folder_not_found",
+        "project_folder_not_a_directory",
+        "project_folder_refused",
+        "project_resource_not_found",
+        "project_limit_reached",
+        "request_reused",
+        "unavailable",
+        "busy",
+        "project_issues_source_not_found",
+        "project_issues_source_not_connected",
+        "project_issues_source_unauthorized",
+        "project_issues_source_unreachable",
+        "revision_moved",
+        "box_not_found",
+        "project_folder_too_large",
+        "folder_pack_gone",
+        "folder_pack_mismatch",
+        "project_holds_issues",
+        "owner_required",
+        "profile_not_usable"
+      ],
+      "description": "Why the gateway refused a project method. invalid_request: a name, notes, path or model that is not one a project holds (a relative path, or resources past x-channelRules.maxResourceBytes, among them), or an agent this gateway has no runtime for. not_allowed: the access policy does not let the caller make or list projects; a paired device never may. not_supported: this gateway runs no sessions. project_folder_not_found: the chosen folder does not exist. project_folder_not_a_directory: the chosen folder is a file. project_folder_refused: the chosen folder is one agents must not work in: the root of a drive, a system folder or one that holds a system folder, the home folder or one that holds it, or the gateway's own data folder, one that holds it, or anything inside it other than a folder under its projects folder. project_resource_not_found: a file or folder to attach does not exist. project_limit_reached: the caller keeps the most projects a person may (x-channelRules.maxChannels). request_reused: the requestId already made another project; nothing was made. unavailable: the project or its folder could not be saved or made; nothing was kept, except that owners.set may have moved a part: ask again to finish it. busy: the gateway is busy or stopping; ask again. project_issues_source_not_found / _not_connected / _unauthorized / _unreachable: the GitHub repository named in issues could not be resolved (no such repository for this sign-in, no GitHub sign-in, GitHub refused it, or did not answer); nothing was made. revision_moved: projects.setHome named an ifRevision that is not the project's place version now; nothing changed, read the project again. box_not_found: projects.setHome named a box this gateway's Cloud Box store does not hold, or holds refused or deleted; nothing changed. project_folder_too_large: projects.packFolder packed the folder past x-channelRules.maxCopyBytes, even without its .git, or projects.writeFolderPack found the copy would unpack past sixteen times that; nothing was kept or written. folder_pack_gone: projects.readFolderPack named a digest that is not the project's last pack; pack it again. folder_pack_mismatch: the bytes projects.writeFolderPack staged do not have the digest named; they were let go, send the copy again from offset 0. project_holds_issues: owners.set named a project whose project still has issues or an issue source under its owner; issues do not move with a project yet, so nothing moved. owner_required: on a hosted organization gateway work cannot be owned by a person; projects.create and owners.set must name a team or the organization. profile_not_usable: owners.set would move a session bound to a profile the new owner may not use, or names a profileId the new owner may not use."
+    },
+    "WorkOwner": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id"],
+      "description": "Who owns a piece of work: a person (their principal id) or a group (its id), in the caller's organization.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["person", "group"]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256
+        }
+      }
+    },
+    "IssueSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["nessa", "github", "provider"],
+          "description": "nessa: the project keeps its own issues. github: it takes them from a GitHub repository, read only. provider: a configured read-only registration without automatic sync."
+        },
+        "providerId": {
+          "x-refuses-null": true,
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "Required only for provider selection. Names the configured registration on this personal project."
+        },
+        "repository": {
+          "x-refuses-null": true,
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
+          "description": "For github: owner/repository."
+        }
+      },
+      "description": "Where a project takes its issues from."
+    },
+    "IssueSourceView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "state"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["nessa", "github", "provider"],
+          "description": "nessa: the project keeps its own issues. github: it takes them from a GitHub repository, read only. provider: a configured read-only registration without automatic sync."
+        },
+        "repository": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
+          "description": "For github: owner/repository as GitHub last named it. A rename shows here; the source follows the repository's id."
+        },
+        "repositoryId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "For github: GitHub's numeric repository id."
+        },
+        "state": {
+          "type": "string",
+          "enum": ["pending", "armed"],
+          "description": "pending: stored with a project that is still being made; nothing syncs it yet. armed: in force."
+        }
+      },
+      "description": "Where a project takes its issues from, as stored."
+    },
+    "EmptyResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An answer that carries nothing: the call was done. The terminal view and input methods answer with it.",
+      "properties": {},
+      "required": []
+    },
+    "ConnectionRefreshParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "identityToken": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "description": "A fresh OpenID Connect ID token from the identity provider named by IdentityProviderDiscovery, issued for this gateway's audience. Send it only to the host it was issued for; do not log it."
+        }
+      },
+      "required": ["identityToken"],
+      "description": "Wire request for connection.refresh on a hosted organization gateway: renew the signed-in connection with a new identity token before the current one expires, without reconnecting. The answer is ConnectionReady with the new expiresAtSeconds. A refused token closes the connection as credential_expired or authorization_lost."
+    },
+    "BudgetPeriod": {
+      "type": "string",
+      "enum": ["day", "month"],
+      "description": "A UTC calendar day or month, by the ledger store's clock."
+    },
+    "ListCursor": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "description": "Where the next page of a list starts. Opaque: pass back exactly what the previous page answered. One the owner cannot read any more is refused invalid_request, and the reader starts again from the first page. A page also ends, with next present, before its rows pass its answer's x-pageBytes."
+    },
+    "ArtifactFolderId": {
+      "type": "string",
+      "minLength": 32,
+      "maxLength": 32,
+      "pattern": "^[0-9a-f]{32}$",
+      "description": "One folder of artifacts: 128 random bits as 32 lowercase hexadecimal digits. Never reused."
+    },
+    "ArtifactPlace": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where an artifact or folder is: in a folder, or at the top of a project, or, with neither, at the top of the Library outside any project. Naming both is refused invalid_request, since a folder is already in one place.",
+      "properties": {
+        "folderId": {
+          "$ref": "#/$defs/ArtifactFolderId",
+          "description": "The folder it is directly in."
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 13,
+          "maxLength": 13,
+          "pattern": "^ch_[a-z2-7]{10}$",
+          "description": "The project whose top it is at."
+        }
+      },
+      "required": []
+    },
+    "CloudPageId": {
+      "type": "string",
+      "minLength": 37,
+      "maxLength": 37,
+      "pattern": "^page_[0-9a-f]{32}$",
+      "description": "One page on Nessa pages, as Nessa pages names it. It stays through every release, take-down and change of address."
+    },
+    "PageAccess": {
+      "type": "string",
+      "enum": ["public", "link", "private"],
+      "description": "public: anyone with the address can open it, and there is no key. link: anyone with its link can open it, and nobody finds it any other way; it is encrypted, and its key is only in the link. private: only the people on its list, encrypted end to end unless its owner lets Nessa's servers unlock it."
+    },
+    "PageKind": {
+      "type": "string",
+      "enum": ["app", "doc"],
+      "description": "app: HTML, served as a website at its own address. doc: a Markdown document."
+    },
+    "LiveFeedEnd": {
+      "type": "string",
+      "enum": ["ended", "not_allowed", "not_found", "too_slow", "closing"],
+      "description": "Why the gateway ended a live feed, as the reason of its closing message on /live. ended: what it shows ended. not_allowed: its opener may no longer make the call that gave the ticket. not_found: the ticket is unknown, used or late. too_slow: the reader took no packet for 30 seconds. closing: the gateway closes."
+    }
+  }
+}

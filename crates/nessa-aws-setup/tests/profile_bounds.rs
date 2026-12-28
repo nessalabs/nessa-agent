@@ -6,7 +6,7 @@ use nessa_aws_setup::domain::{
 #[test]
 fn spec_awsdep_012_a_listed_profile_can_be_opened_from_every_surface() {
     let schema: serde_json::Value =
-        serde_json::from_str(include_str!("../../../protocol/product/v1.json")).unwrap();
+        serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
     let defs = &schema["$defs"];
     for owner in ["AwsProfile", "AwsSetupBeginParams"] {
         let fields = &defs[owner]["properties"];

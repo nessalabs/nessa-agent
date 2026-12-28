@@ -467,8 +467,7 @@ fn spec_workarea_035_the_largest_resource_is_answered_within_one_message() {
 
 #[test]
 fn spec_workarea_035_the_schema_states_the_bounds_the_area_keeps() {
-    let schema: Value =
-        serde_json::from_str(include_str!("../../../protocol/product/v1.json")).unwrap();
+    let schema: Value = serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
     for (shape, field, most) in [
         ("McpAppsCallToolParams", "server", MAX_MCP_NAME_BYTES),
         ("McpAppsCallToolParams", "tool", MAX_MCP_NAME_BYTES),

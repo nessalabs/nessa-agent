@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
+import { loadProductProtocol } from "./product-protocol/load-product.mjs"
 
 const read = (path) =>
   JSON.parse(readFileSync(new URL(`../${path}`, import.meta.url), "utf8"))
@@ -12,11 +13,13 @@ const exported = (name) => nodes.find((node) => node.name === name && node.kind 
 const classes = { NessaClientConfig: 1 }
 
 let interfaces = 0
-for (const path of [
-  "protocol/product/v1.json",
-  ...["common", "frames", "shortcuts"].map((name) => `protocol/schemas/v1/${name}.json`),
+for (const defs of [
+  loadProductProtocol().schema.$defs,
+  ...["common", "frames", "shortcuts"].map(
+    (name) => read(`protocol/schemas/v1/${name}.json`).$defs,
+  ),
 ]) {
-  for (const [name, definition] of Object.entries(read(path).$defs)) {
+  for (const [name, definition] of Object.entries(defs)) {
     const reflection = exported(name)
     if (!reflection) continue
     interfaces += 1

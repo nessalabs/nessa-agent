@@ -148,7 +148,7 @@ fn names(setup: &Value) -> Value {
 #[test]
 fn every_method_of_the_aws_setup_has_its_handler() {
     let routes = World::new().area().routes();
-    let manifest = include_str!("../../../protocol/product/manifest.json");
+    let manifest = nessa_product_values::schema::MANIFEST_JSON;
     let manifest: Value = serde_json::from_str(manifest).unwrap();
     for name in manifest["methods"].as_object().unwrap().keys() {
         assert_eq!(

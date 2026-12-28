@@ -34,7 +34,7 @@ test("packaged desktop content policy permits required local capabilities", () =
     "style-src": ["'self'", "'unsafe-inline'"],
     "font-src": ["'self'", "data:"],
     "media-src": ["'self'", "data:"],
-    "img-src": ["'self'", "asset:", "http://asset.localhost", "blob:", "data:", "https:"],
+    "img-src": ["'self'", "blob:", "data:", "https:"],
     "connect-src": [
       "'self'",
       "blob:",
@@ -43,10 +43,14 @@ test("packaged desktop content policy permits required local capabilities", () =
       "ws://127.0.0.1:*",
       "http://127.0.0.1:*",
       "https:",
+      "wss:",
     ],
+    "worker-src": ["'self'"],
     "object-src": ["'none'"],
     "base-uri": ["'self'"],
+    "manifest-src": ["'none'"],
     "frame-src": ["nessa-sandbox:", "http://nessa-sandbox.localhost"],
+    "frame-ancestors": ["'none'"],
     "form-action": ["'none'"],
   })
   assert.equal(config.app.security.devCsp, null)

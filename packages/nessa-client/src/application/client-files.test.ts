@@ -268,7 +268,10 @@ it("[GROUPS-009|test|app-page-as-described] gives up on a page when its ticket h
 })
 
 it("asks for the contract's largest range", () => {
-  const contract = new URL("../../../../protocol/product/v1.json", import.meta.url)
+  const contract = new URL(
+    "../../../../protocol/product/areas/work/schema.json",
+    import.meta.url,
+  )
   const schema = JSON.parse(readFileSync(contract, "utf8"))
   expect(schema.$defs.ArtifactsReadParams.properties.maxBytes.maximum).toBe(
     HELD_FILE_RANGE_BYTES,

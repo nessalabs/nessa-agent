@@ -14,11 +14,9 @@ export const protocolOutputs = {
 }
 
 export const productOutputs = {
-  surfaceCatalog: "protocol/product/surface-catalog.generated.json",
   nativeVault: "src-tauri/src/vault/application/contract.rs",
   pairingRust: `${pairingDirectory}/wire_values.rs`,
   pairingSchema: "protocol/product/pairing-values.generated.json",
-  schema: "protocol/product/v1.json",
   typescript: "packages/nessa-client/src/generated/product.ts",
   answerShapes: "packages/nessa-client/src/generated/product-shapes.ts",
   methodMap: "packages/nessa-client/src/generated/product-methods.ts",
@@ -29,6 +27,15 @@ export const productOutputs = {
   appRights: "crates/nessa-types/src/app_rights.rs",
   permissions: "crates/nessa-types/src/permissions.rs",
 }
+
+export const surfaceCatalogAreaOutput = (area) =>
+  `protocol/product/areas/${area}/surface-catalog.generated.json`
+
+export const surfaceCatalogOutputs = productAreas.map(surfaceCatalogAreaOutput)
+
+export const productSchemaOutputs = [SHARED, ...productAreas].map(
+  (area) => `protocol/product/areas/${area}/schema.json`,
+)
 
 export const clientAreaSource = (area) =>
   `packages/nessa-client/src/generated/areas/${area}`

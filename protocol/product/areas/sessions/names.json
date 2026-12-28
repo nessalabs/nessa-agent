@@ -1,0 +1,622 @@
+{
+  "nouns": {
+    "sessions": {
+      "one": "session",
+      "many": "sessions",
+      "area": "sessions",
+      "client": "sessions"
+    },
+    "turns": {
+      "one": "turn",
+      "many": "turns",
+      "area": "sessions",
+      "client": "sessions"
+    },
+    "reviews": {
+      "one": "review",
+      "many": "reviews",
+      "area": "sessions",
+      "client": "sessions"
+    },
+    "questions": {
+      "one": "question",
+      "many": "questions",
+      "area": "sessions",
+      "client": "sessions"
+    },
+    "decisions": {
+      "one": "decision",
+      "many": "decisions",
+      "area": "sessions",
+      "client": "sessions"
+    },
+    "permissionRules": {
+      "one": "permissionRule",
+      "many": "permissionRules",
+      "area": "sessions",
+      "client": "sessions"
+    },
+    "attachments": {
+      "one": "attachment",
+      "many": "attachments",
+      "area": "sessions",
+      "client": "sessions",
+      "permission": "artifacts"
+    },
+    "changes": {
+      "one": "change",
+      "many": "changes",
+      "area": "sessions",
+      "client": "sessions",
+      "permission": "projects"
+    },
+    "projects": {
+      "one": "project",
+      "many": "projects",
+      "area": "sessions",
+      "client": "projects"
+    },
+    "replyStyles": {
+      "one": "replyStyle",
+      "many": "replyStyles",
+      "area": "sessions",
+      "client": "projects"
+    },
+    "stepAgents": {
+      "one": "stepAgent",
+      "many": "stepAgents",
+      "area": "sessions",
+      "client": "projects"
+    },
+    "voice": {
+      "one": "voice",
+      "many": "voice",
+      "area": "sessions",
+      "client": "voice"
+    }
+  },
+  "methods": {
+    "sessions.addNote": {
+      "area": "sessions",
+      "client": "sessions.addNote",
+      "permission": "sessions.change",
+      "right": null
+    },
+    "sessions.archive": {
+      "area": "sessions",
+      "client": "sessions.archive",
+      "permission": "sessions.change",
+      "right": "sessions.change"
+    },
+    "sessions.close": {
+      "area": "sessions",
+      "client": "sessions.close",
+      "permission": "sessions.change",
+      "right": null
+    },
+    "sessions.create": {
+      "area": "sessions",
+      "client": "sessions.create",
+      "permission": "sessions.change",
+      "right": "sessions.change",
+      "calledBy": ["experiments", "product-client"]
+    },
+    "sessions.delete": {
+      "area": "sessions",
+      "client": "sessions.delete",
+      "permission": "sessions.change",
+      "right": null
+    },
+    "sessions.follow": {
+      "area": "sessions",
+      "client": "sessions.follow",
+      "permission": "sessions.read",
+      "right": "sessions.read"
+    },
+    "sessions.followList": {
+      "area": "sessions",
+      "client": "sessions.followList",
+      "permission": "sessions.read",
+      "right": "sessions.read"
+    },
+    "sessions.followView": {
+      "area": "sessions",
+      "client": "sessions.followView",
+      "permission": "sessions.read",
+      "right": "sessions.read"
+    },
+    "sessions.fork": {
+      "area": "sessions",
+      "client": "sessions.fork",
+      "permission": "sessions.change",
+      "right": "sessions.change",
+      "calledBy": ["side-chat"]
+    },
+    "sessions.get": {
+      "area": "sessions",
+      "client": "sessions.get",
+      "permission": "sessions.read",
+      "right": "sessions.read",
+      "calledBy": ["experiments", "side-chat"]
+    },
+    "sessions.getActiveTurn": {
+      "area": "sessions",
+      "client": "sessions.getActiveTurn",
+      "permission": "sessions.read",
+      "right": "sessions.read"
+    },
+    "sessions.getCatalogEntry": {
+      "area": "sessions",
+      "client": "sessions.getCatalogEntry",
+      "permission": "sessions.history",
+      "right": null
+    },
+    "sessions.getCatalogHead": {
+      "area": "sessions",
+      "client": "sessions.getCatalogHead",
+      "permission": "sessions.history",
+      "right": null
+    },
+    "sessions.getEarlier": {
+      "area": "sessions",
+      "client": "sessions.getEarlier",
+      "permission": "sessions.read",
+      "right": "sessions.read"
+    },
+    "sessions.getIdentity": {
+      "area": "sessions",
+      "client": "sessions.getIdentity",
+      "permission": "sessions.history",
+      "right": null
+    },
+    "sessions.getNote": {
+      "area": "sessions",
+      "client": "sessions.getNote",
+      "permission": "sessions.read",
+      "right": "sessions.read"
+    },
+    "sessions.getReceipt": {
+      "area": "sessions",
+      "client": "sessions.getReceipt",
+      "permission": "sessions.read",
+      "right": "sessions.read"
+    },
+    "sessions.getRecordsHead": {
+      "area": "sessions",
+      "client": "sessions.getRecordsHead",
+      "permission": "sessions.history",
+      "right": null
+    },
+    "sessions.getTranscript": {
+      "area": "sessions",
+      "client": "sessions.getTranscript",
+      "permission": "sessions.history",
+      "right": "sessions.read"
+    },
+    "sessions.getWebhookCursor": {
+      "area": "sessions",
+      "client": "sessions.getWebhookCursor",
+      "permission": "sessions.manage",
+      "right": null
+    },
+    "sessions.list": {
+      "area": "sessions",
+      "client": "sessions.list",
+      "permission": "sessions.read",
+      "right": "sessions.read",
+      "calledBy": ["experiments", "outside-dashboard"]
+    },
+    "sessions.listAll": {
+      "area": "sessions",
+      "client": "sessions.listAll",
+      "permission": "sessions.read",
+      "right": "sessions.read"
+    },
+    "sessions.listCatalog": {
+      "area": "sessions",
+      "client": "sessions.listCatalog",
+      "permission": "sessions.history",
+      "right": null
+    },
+    "sessions.listDecisions": {
+      "area": "sessions",
+      "client": "sessions.listDecisions",
+      "permission": "sessions.read",
+      "right": null
+    },
+    "sessions.listRecords": {
+      "area": "sessions",
+      "client": "sessions.listRecords",
+      "permission": "sessions.history",
+      "right": null
+    },
+    "sessions.removeCompanion": {
+      "area": "sessions",
+      "client": "sessions.removeCompanion",
+      "permission": "sessions.change",
+      "right": "sessions.change"
+    },
+    "sessions.rename": {
+      "area": "sessions",
+      "client": "sessions.rename",
+      "permission": "sessions.change",
+      "right": "sessions.change"
+    },
+    "sessions.reorderTurns": {
+      "area": "sessions",
+      "client": "sessions.reorderTurns",
+      "permission": "sessions.change",
+      "right": null
+    },
+    "sessions.resetSandbox": {
+      "area": "sessions",
+      "client": "sessions.resetSandbox",
+      "permission": "sessions.change",
+      "right": null
+    },
+    "sessions.resetWebhookCursor": {
+      "area": "sessions",
+      "client": "sessions.resetWebhookCursor",
+      "permission": "sessions.manage",
+      "right": null
+    },
+    "sessions.searchTranscript": {
+      "area": "sessions",
+      "client": "sessions.searchTranscript",
+      "permission": "sessions.history",
+      "right": "sessions.read"
+    },
+    "sessions.send": {
+      "area": "sessions",
+      "client": "sessions.send",
+      "permission": "sessions.change",
+      "right": "sessions.change",
+      "calledBy": ["experiments", "product-client"]
+    },
+    "sessions.setAgent": {
+      "area": "sessions",
+      "client": "sessions.setAgent",
+      "permission": "sessions.change",
+      "right": "sessions.change"
+    },
+    "sessions.setApprovalMode": {
+      "area": "sessions",
+      "client": "sessions.setApprovalMode",
+      "permission": "sessions.change",
+      "right": null
+    },
+    "sessions.setCompanion": {
+      "area": "sessions",
+      "client": "sessions.setCompanion",
+      "permission": "sessions.change",
+      "right": "sessions.change"
+    },
+    "sessions.setModel": {
+      "area": "sessions",
+      "client": "sessions.setModel",
+      "permission": "sessions.change",
+      "right": "sessions.change"
+    },
+    "sessions.setProfile": {
+      "area": "sessions",
+      "client": "sessions.setProfile",
+      "permission": "sessions.change",
+      "right": null
+    },
+    "sessions.startFresh": {
+      "area": "sessions",
+      "client": "sessions.startFresh",
+      "permission": "sessions.change",
+      "right": null
+    },
+    "sessions.steer": {
+      "area": "sessions",
+      "client": "sessions.steer",
+      "permission": "sessions.change",
+      "right": "sessions.change"
+    },
+    "sessions.unarchive": {
+      "area": "sessions",
+      "client": "sessions.unarchive",
+      "permission": "sessions.change",
+      "right": "sessions.change"
+    },
+    "turns.followView": {
+      "area": "sessions",
+      "client": "sessions.followTurnView",
+      "permission": "sessions.read",
+      "right": "sessions.read"
+    },
+    "turns.remove": {
+      "area": "sessions",
+      "client": "sessions.removeTurn",
+      "permission": "sessions.change",
+      "right": "sessions.change"
+    },
+    "turns.stop": {
+      "area": "sessions",
+      "client": "sessions.stopTurn",
+      "permission": "sessions.change",
+      "right": "sessions.change",
+      "calledBy": ["experiments"]
+    },
+    "reviews.answer": {
+      "area": "sessions",
+      "client": "sessions.answerReview",
+      "permission": "sessions.change",
+      "right": null
+    },
+    "reviews.cancel": {
+      "area": "sessions",
+      "client": "sessions.cancelReview",
+      "permission": "sessions.change",
+      "right": null
+    },
+    "reviews.read": {
+      "area": "sessions",
+      "client": "sessions.readReview",
+      "permission": "sessions.read",
+      "right": null
+    },
+    "questions.answer": {
+      "area": "sessions",
+      "client": "sessions.answerQuestion",
+      "permission": "sessions.change",
+      "right": null
+    },
+    "questions.read": {
+      "area": "sessions",
+      "client": "sessions.readQuestion",
+      "permission": "sessions.read",
+      "right": null
+    },
+    "decisions.deleteHelperNote": {
+      "area": "sessions",
+      "client": "sessions.deleteDecisionHelperNote",
+      "permission": "sessions.change",
+      "right": null
+    },
+    "decisions.explain": {
+      "area": "sessions",
+      "client": "sessions.explainDecision",
+      "permission": "sessions.change",
+      "right": null
+    },
+    "decisions.getHelper": {
+      "area": "sessions",
+      "client": "sessions.getDecisionHelper",
+      "permission": "sessions.read",
+      "right": null
+    },
+    "decisions.getHelperQueue": {
+      "area": "sessions",
+      "client": "sessions.getDecisionHelperQueue",
+      "permission": "sessions.read",
+      "right": null
+    },
+    "decisions.getOverview": {
+      "area": "sessions",
+      "client": "sessions.getDecisionOverview",
+      "permission": "sessions.read",
+      "right": null
+    },
+    "decisions.listSettled": {
+      "area": "sessions",
+      "client": "sessions.listSettledDecisions",
+      "permission": "sessions.read",
+      "right": null
+    },
+    "decisions.setAutoPick": {
+      "area": "sessions",
+      "client": "sessions.setDecisionAutoPick",
+      "permission": "sessions.change",
+      "right": null
+    },
+    "decisions.setHelper": {
+      "area": "sessions",
+      "client": "sessions.setDecisionHelper",
+      "permission": "sessions.change",
+      "right": null
+    },
+    "decisions.showAnyway": {
+      "area": "sessions",
+      "client": "sessions.showDecisionAnyway",
+      "permission": "sessions.change",
+      "right": null
+    },
+    "permissionRules.list": {
+      "area": "sessions",
+      "client": "sessions.listPermissionRules",
+      "permission": "sessions.read",
+      "right": null
+    },
+    "permissionRules.revoke": {
+      "area": "sessions",
+      "client": "sessions.revokePermissionRule",
+      "permission": "sessions.change",
+      "right": null
+    },
+    "attachments.beginUpload": {
+      "area": "sessions",
+      "client": "sessions.beginAttachmentUpload",
+      "permission": "artifacts.change",
+      "right": "artifacts.change"
+    },
+    "attachments.read": {
+      "area": "sessions",
+      "client": "sessions.readAttachment",
+      "permission": "sessions.history",
+      "right": null
+    },
+    "attachments.writeUpload": {
+      "area": "sessions",
+      "client": "sessions.writeAttachmentUpload",
+      "permission": "artifacts.change",
+      "right": "artifacts.change"
+    },
+    "changes.getGuide": {
+      "area": "sessions",
+      "client": "sessions.getChangeGuide",
+      "permission": "projects.read",
+      "right": "projects.read"
+    },
+    "changes.list": {
+      "area": "sessions",
+      "client": "sessions.listChanges",
+      "permission": "projects.read",
+      "right": "projects.read"
+    },
+    "changes.readFile": {
+      "area": "sessions",
+      "client": "sessions.readChangeFile",
+      "permission": "projects.read",
+      "right": "projects.read"
+    },
+    "changes.setGuide": {
+      "area": "sessions",
+      "client": "sessions.setChangeGuide",
+      "permission": "projects.change",
+      "right": "projects.change"
+    },
+    "projects.changeRule": {
+      "area": "sessions",
+      "client": "projects.changeRule",
+      "permission": "projects.change",
+      "right": null
+    },
+    "projects.create": {
+      "area": "sessions",
+      "client": "projects.create",
+      "permission": "projects.change",
+      "right": "projects.change.everywhere"
+    },
+    "projects.getIcon": {
+      "area": "sessions",
+      "client": "projects.getIcon",
+      "permission": "projects.read",
+      "right": "projects.read"
+    },
+    "projects.list": {
+      "area": "sessions",
+      "client": "projects.list",
+      "permission": "projects.read",
+      "right": "projects.read"
+    },
+    "projects.listRules": {
+      "area": "sessions",
+      "client": "projects.listRules",
+      "permission": "projects.read",
+      "right": "projects.read"
+    },
+    "projects.packFolder": {
+      "area": "sessions",
+      "client": "projects.packFolder",
+      "permission": "projects.change",
+      "right": "projects.change"
+    },
+    "projects.readFolderPack": {
+      "area": "sessions",
+      "client": "projects.readFolderPack",
+      "permission": "projects.read",
+      "right": "projects.change"
+    },
+    "projects.setCoordinator": {
+      "area": "sessions",
+      "client": "projects.setCoordinator",
+      "permission": "projects.change",
+      "right": "projects.change"
+    },
+    "projects.setDefaults": {
+      "area": "sessions",
+      "client": "projects.setDefaults",
+      "permission": "projects.change",
+      "right": "projects.change"
+    },
+    "projects.setHome": {
+      "area": "sessions",
+      "client": "projects.setHome",
+      "permission": "projects.change",
+      "right": null
+    },
+    "projects.writeFolderPack": {
+      "area": "sessions",
+      "client": "projects.writeFolderPack",
+      "permission": "projects.change",
+      "right": null
+    },
+    "replyStyles.get": {
+      "area": "sessions",
+      "client": "projects.getReplyStyle",
+      "permission": "projects.read",
+      "right": null
+    },
+    "replyStyles.set": {
+      "area": "sessions",
+      "client": "projects.setReplyStyle",
+      "permission": "projects.change",
+      "right": null
+    },
+    "stepAgents.get": {
+      "area": "sessions",
+      "client": "projects.getStepAgent",
+      "permission": "projects.read",
+      "right": null
+    },
+    "stepAgents.set": {
+      "area": "sessions",
+      "client": "projects.setStepAgent",
+      "permission": "projects.change",
+      "right": null
+    },
+    "voice.callTool": {
+      "area": "sessions",
+      "client": "voice.callTool",
+      "permission": "voice.read",
+      "right": null
+    },
+    "voice.deleteKey": {
+      "area": "sessions",
+      "client": "voice.deleteKey",
+      "permission": "voice.manage",
+      "right": null
+    },
+    "voice.endCall": {
+      "area": "sessions",
+      "client": "voice.endCall",
+      "permission": "voice.change",
+      "right": null
+    },
+    "voice.getStatus": {
+      "area": "sessions",
+      "client": "voice.getStatus",
+      "permission": "voice.manage",
+      "right": "voice.read.everywhere"
+    },
+    "voice.renewCall": {
+      "area": "sessions",
+      "client": "voice.renewCall",
+      "permission": "voice.change",
+      "right": null
+    },
+    "voice.setKey": {
+      "area": "sessions",
+      "client": "voice.setKey",
+      "permission": "voice.manage",
+      "right": null
+    },
+    "voice.startCall": {
+      "area": "sessions",
+      "client": "voice.startCall",
+      "permission": "voice.change",
+      "right": "voice.change.everywhere"
+    }
+  },
+  "events": {
+    "reviews.waitingChanged": {
+      "area": "sessions"
+    },
+    "projects.ruleChanged": {
+      "area": "sessions"
+    }
+  }
+}

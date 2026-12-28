@@ -140,7 +140,7 @@ mod tests {
     #[test]
     fn a_reason_in_any_language_fits_the_wire() {
         let product: serde_json::Value =
-            serde_json::from_str(include_str!("../../../../../protocol/product/v1.json")).unwrap();
+            serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
         for shape in ["FolderCall", "SessionFolderAsk"] {
             let why = &product["$defs"][shape]["properties"]["why"];
             let longest = MAX_FOLDER_WHY_CHARS as u64;

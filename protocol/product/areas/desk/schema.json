@@ -1,0 +1,1663 @@
+{
+  "$defs": {
+    "ReferenceErrorCode": {
+      "type": "string",
+      "enum": ["not_found"],
+      "description": "Why nothing is opened. not_found: no such chat, or not one the app may read."
+    },
+    "WindowShowParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A thing the app asks the person's window to show. From an installed app's own connection only, admitted by the app_call.right policy while the person leaves window.change on; a person's connection is refused not_allowed. A chat the app may not read and one that does not exist are both path_not_found.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ReferenceKind",
+          "description": "What kind of thing it names."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the session within the authenticated organization."
+        }
+      },
+      "required": ["kind", "sessionId"]
+    },
+    "WindowShowResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The thing the app may have opened. The window that asked opens it; the gateway opens nothing.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ReferenceKind",
+          "description": "What kind of thing it names."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the session within the authenticated organization."
+        }
+      },
+      "required": ["kind", "sessionId"]
+    },
+    "GatewaySetAutoContinueParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Turn this gateway's usage-limit continuation preference on or off. The preference is shared by every session on this gateway. Turning it on schedules a continuation for each currently blocked eligible turn. Turning it off cancels open schedules.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "True schedules continuations when a usage limit names a future reset. False cancels open schedules. The default, before any command, is false."
+        }
+      },
+      "required": ["requestId", "enabled"]
+    },
+    "GatewaySetAutoContinueResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The preference now in effect for this gateway.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Original action identifier."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether continuations will be scheduled."
+        }
+      },
+      "required": ["requestId", "enabled"]
+    },
+    "FollowsStopParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "followId": {
+          "$ref": "#/$defs/FollowId"
+        }
+      },
+      "required": ["followId"],
+      "description": "Stop one follow of this connection. One that is not open is stopped already."
+    },
+    "FollowsChanged": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "followId": {
+          "$ref": "#/$defs/FollowId"
+        },
+        "place": {
+          "$ref": "#/$defs/FollowPlace"
+        },
+        "whole": {
+          "type": "boolean",
+          "const": true,
+          "description": "What was held no longer counts; this begins it anew."
+        },
+        "more": {
+          "type": "boolean",
+          "const": true,
+          "description": "There was more to tell when this was read. Without it, the follower has everything."
+        },
+        "change": {
+          "tsType": "unknown",
+          "description": "What changed, in the shape the follow method names. Absent when only the place is told."
+        }
+      },
+      "required": ["followId"],
+      "description": "One change of what a follow tells."
+    },
+    "FollowRefusal": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "details": {
+          "tsType": "unknown"
+        }
+      },
+      "required": ["code"],
+      "description": "Why a follow ended, spelled as a refused call spells it."
+    },
+    "FollowsEnded": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "followId": {
+          "$ref": "#/$defs/FollowId"
+        },
+        "again": {
+          "type": "boolean",
+          "description": "Whether to follow again after the last place taken. False: the caller may not go on."
+        },
+        "refusal": {
+          "$ref": "#/$defs/FollowRefusal"
+        }
+      },
+      "required": ["followId", "again"],
+      "description": "The last thing a follow says."
+    },
+    "GatewayGetActivityResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of gateway.getActivity: what runs on this gateway now, whoever started it. Every other list is scoped to the caller's own sessions and terminals; this one counts all of them, so a cloud box is never put to sleep under work another credential started.",
+      "properties": {
+        "busy": {
+          "type": "boolean",
+          "description": "True while any count below is above zero."
+        },
+        "runningSessions": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Sessions opening, or open with a turn running, queued, or waiting on a review."
+        },
+        "backgroundCommands": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Background commands an agent started that have not ended."
+        },
+        "appCalls": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "MCP App tool calls under way, whatever their agent is doing."
+        },
+        "openTerminals": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Terminals open, or still starting, whose program has not ended."
+        }
+      },
+      "required": [
+        "busy",
+        "runningSessions",
+        "backgroundCommands",
+        "appCalls",
+        "openTerminals"
+      ]
+    },
+    "GatewayDrainResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of gateway.drain: whether this gateway stopped admitting work because nothing ran. A Cloud Box is stopped only after a drained answer, and reopened (gateway.reopen) when the stop does not happen. Drained, it refuses or holds every new command and terminal until gateway.reopen or until it stops.",
+      "properties": {
+        "drained": {
+          "type": "boolean",
+          "description": "True when nothing ran and admission is now closed; false when something ran, and nothing changed."
+        },
+        "activity": {
+          "$ref": "#/$defs/GatewayGetActivityResult"
+        }
+      },
+      "required": ["drained", "activity"]
+    },
+    "ServerHealthResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ok", "runtimeStatus", "uptimeMs"],
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Whether the health probe succeeded."
+        },
+        "runtimeStatus": {
+          "$ref": "#/$defs/GatewayRuntimeStatus",
+          "description": "Current runtime availability reported by the gateway."
+        },
+        "uptimeMs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Time since server startup in milliseconds.",
+          "maximum": 9007199254740991
+        },
+        "webhook": {
+          "$ref": "#/$defs/WebhookStatus",
+          "description": "Read-only namespace webhook status when configured. No recipient, credential or session identifiers are disclosed."
+        }
+      },
+      "description": "Result of gateway.getHealth: whether this gateway is ready to work, and since when."
+    },
+    "GatewayRuntimeStatus": {
+      "type": "string",
+      "enum": ["ready", "starting", "unavailable", "error"],
+      "description": "Server-reported runtime availability states."
+    },
+    "WebhookStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pendingOutcome", "nativeMutations"],
+      "properties": {
+        "pendingOutcome": {
+          "$ref": "#/$defs/WebhookPendingOutcome"
+        },
+        "nativeMutations": {
+          "$ref": "#/$defs/WebhookNativeMutations"
+        },
+        "lastRefusal": {
+          "$ref": "#/$defs/WebhookRefusal",
+          "description": "Most recent non-attempt refusal in this process; it can remain after progress and is not current authority or a delivery outcome."
+        }
+      },
+      "description": "What a gateway's one configured webhook is doing."
+    },
+    "WebhookPendingOutcome": {
+      "type": "string",
+      "enum": ["none", "unposted", "response"],
+      "description": "Retained local settlement work; response does not itself confirm durable publication."
+    },
+    "WebhookNativeMutations": {
+      "type": "string",
+      "enum": ["available", "temporarily-unavailable", "stopped"],
+      "description": "Native webhook mutation admission. A retained attempt excludes native mutations through consumed settlement acknowledgement; canonical revoke and unshare are independent."
+    },
+    "WebhookRefusal": {
+      "type": "string",
+      "enum": [
+        "preparation-busy",
+        "preparation-unavailable",
+        "preparation-timed-out",
+        "destination-refused",
+        "admission-unavailable",
+        "source-unavailable"
+      ],
+      "description": "A refusal before a transport attempt; it neither consumes an attempt nor means revocation."
+    },
+    "PreviewOpenResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of previews.open: the ticket a preview connection opens with. It is taken once and soon ends.",
+      "properties": {
+        "ticket": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The ticket, sent in the address of the preview connection."
+        }
+      },
+      "required": ["ticket"]
+    },
+    "GatewayGetReachResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of gateway.getReach: the addresses this gateway can be reached at beyond the local network, for a paired device to keep.",
+      "properties": {
+        "tunnel": {
+          "type": ["string", "null"],
+          "maxLength": 270,
+          "description": "The web tunnel's public address, https://host[:port], when a tunnel is ready; null otherwise. Open wss://<host>/native and speak the native connection inside its binary messages."
+        },
+        "relay": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 255,
+          "description": "The relay this gateway serves through in this run: a relay's `host:port`, the host a name or an address (an IPv6 one in brackets), at most 255 UTF-8 bytes (`x-utf8MaxBytes`; `maxLength` counts code points and is only a coarse bound). A paired device keeps it and asks it for the gateway by key when the local network does not answer. It carries no trust: the gateway must still present its pinned key through it. Absent: this run serves through no relay, so the device asks none."
+        }
+      },
+      "required": ["tunnel"]
+    },
+    "WorkspaceArrangement": {
+      "type": "string",
+      "enum": ["columns", "sidebar"],
+      "description": "How the window lays out its workspace, as chosen in Settings: three columns (sidebar, session list, panes), or sessions listed in the sidebar beside the panes."
+    },
+    "WorkspaceShowing": {
+      "type": "string",
+      "enum": ["panes", "agents", "widget"],
+      "description": "What fills the window's content region: the panes, the Agents overview drawn over them, or a widget drawn over them."
+    },
+    "WorkspaceWidget": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A widget the panel, a pane, or the window shows, by the plugin that draws it and its id within that plugin.",
+      "properties": {
+        "plugin": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The plugin that draws the widget."
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The widget's id within its plugin."
+        }
+      },
+      "required": ["plugin", "id"]
+    },
+    "WorkspacePaneKind": {
+      "type": "string",
+      "enum": ["session", "draft", "widget", "terminal", "plugin"],
+      "description": "What a pane shows: a session, a draft (a new session the person has not started yet), a widget, an installed app's view, or one of the person's terminals (named by nothing: agents never read a terminal). Other kinds, such as an open file, are added here."
+    },
+    "WorkspacePluginView": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An installed app's view in a pane, by the app and the view's name there. What the page draws is not here.",
+      "properties": {
+        "pluginId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "The app's identity."
+        },
+        "view": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "The view's name within its app."
+        }
+      },
+      "required": ["pluginId", "view"]
+    },
+    "WorkspacePaneItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What one pane shows. A session names its sessionId, a widget its widget, an app its app, and a draft or a terminal nothing.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/WorkspacePaneKind",
+          "description": "What kind of thing the pane shows."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID of the session, when kind is session."
+        },
+        "widget": {
+          "$ref": "#/$defs/WorkspaceWidget",
+          "description": "The widget, when kind is widget."
+        },
+        "plugin": {
+          "$ref": "#/$defs/WorkspacePluginView",
+          "description": "The app's view, when kind is plugin."
+        }
+      },
+      "required": ["kind"]
+    },
+    "WorkspacePane": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One pane of a column, top to bottom.",
+      "properties": {
+        "heightPercent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "The pane's share of its column's height, in whole percent."
+        },
+        "focused": {
+          "type": "boolean",
+          "description": "Whether this is the window's focused pane. At most one pane is."
+        },
+        "item": {
+          "$ref": "#/$defs/WorkspacePaneItem",
+          "description": "What the pane shows."
+        }
+      },
+      "required": ["heightPercent", "focused", "item"]
+    },
+    "WorkspaceColumn": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One column of panes, left to right.",
+      "properties": {
+        "widthPercent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "The column's share of the panes' width, in whole percent."
+        },
+        "panes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/WorkspacePane"
+          },
+          "description": "The column's panes, top to bottom."
+        }
+      },
+      "required": ["widthPercent", "panes"]
+    },
+    "WorkspacePanel": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The focused chat's right panel. Other chats' panels are not here; focusing that chat is what publishes them. open is whether this panel is drawn. tabs are that chat's, in the order they were opened, and front is the one in front: present exactly when tabs is not empty, and one of them.",
+      "properties": {
+        "open": {
+          "type": "boolean",
+          "description": "Whether the panel is drawn beside the panes. Closed, its tabs are not on screen; they are still this chat's."
+        },
+        "tabs": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/WorkspaceWidget"
+          },
+          "description": "The focused chat's panel tabs, in the order they were opened. Empty when that chat has none. At most 16, the domain's MAX_PANEL_TABS."
+        },
+        "front": {
+          "$ref": "#/$defs/WorkspaceWidget",
+          "description": "The tab in front. Present exactly when tabs is not empty, and one of them."
+        }
+      },
+      "required": ["open", "tabs"]
+    },
+    "WorkspaceWindow": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What one desktop window shows now: its arrangement, which side columns are drawn, what fills its content region, the focused chat's right panel, and its panes left to right, each column top to bottom. It names sessions by id only; their titles and agents are the gateway's to say.",
+      "properties": {
+        "arrangement": {
+          "$ref": "#/$defs/WorkspaceArrangement",
+          "description": "The window's layout."
+        },
+        "sidebar": {
+          "type": "boolean",
+          "description": "Whether the sidebar is drawn: open by the person's choice and not folded for room."
+        },
+        "sessionList": {
+          "type": "boolean",
+          "description": "Whether the session list column is drawn. The sidebar arrangement has none and always says false."
+        },
+        "showing": {
+          "$ref": "#/$defs/WorkspaceShowing",
+          "description": "What fills the content region now."
+        },
+        "widget": {
+          "$ref": "#/$defs/WorkspaceWidget",
+          "description": "The widget drawn over the panes, when showing is widget."
+        },
+        "panel": {
+          "$ref": "#/$defs/WorkspacePanel",
+          "description": "The focused chat's right panel: whether it is drawn, its tabs, and the tab in front."
+        },
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/WorkspaceColumn"
+          },
+          "description": "The panes' columns, left to right."
+        }
+      },
+      "required": ["arrangement", "sidebar", "sessionList", "showing", "panel", "columns"]
+    },
+    "WindowPublishParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Tell the gateway what this connection's desktop window shows now (window.publish), so the person's agents can read it with the read_window tool. Each publication replaces this connection's previous one; one with a lower revision than the one held is not applied. A publication with no window withdraws it. The gateway keeps a window only while its connection is open: a closed connection withdraws it, and a window that connects again publishes again, under the same windowId, which replaces whatever an older connection of that window still holds.",
+      "properties": {
+        "windowId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The window's own id, made once when it opens and kept across its connections, so a connection it left behind never reads as a second window."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The window's publication number, increasing with each change and kept across its connections."
+        },
+        "window": {
+          "$ref": "#/$defs/WorkspaceWindow",
+          "description": "What the window shows. Absent withdraws the window: it shows no workspace now."
+        }
+      },
+      "required": ["windowId", "revision"]
+    },
+    "WindowPublishResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The answer to window.publish: the revision the gateway holds for this connection now, and whether this publication was applied.",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The revision held now: this one when applied, a later one when this one arrived after it."
+        },
+        "applied": {
+          "type": "boolean",
+          "description": "False when a later revision was already held, so this one changed nothing."
+        }
+      },
+      "required": ["revision", "applied"]
+    },
+    "WorkspaceActionKind": {
+      "type": "string",
+      "enum": [
+        "sidebar",
+        "session_list",
+        "panel",
+        "panel_tab",
+        "show",
+        "open_session",
+        "focus_pane",
+        "close_pane"
+      ],
+      "description": "A change to a window: open or close the sidebar, the session list or the focused chat's right panel; bring a panel tab to the front; show the panes or the Agents overview; open a session; focus or close the pane showing one."
+    },
+    "WorkspaceArrangeKind": {
+      "type": "string",
+      "enum": [
+        "sidebar",
+        "session_list",
+        "panel",
+        "panel_tab",
+        "show",
+        "open_session",
+        "focus_pane"
+      ],
+      "description": "The changes window.arrange makes: every WorkspaceActionKind but close_pane, which takes something off the screen and is window.closePane."
+    },
+    "WorkspaceView": {
+      "type": "string",
+      "enum": ["panes", "agents"],
+      "description": "What fills the window's content region: the panes, or the Agents overview over them."
+    },
+    "WorkspaceOpenPlace": {
+      "type": "string",
+      "enum": ["beside", "right", "below", "here"],
+      "description": "Where a session opens: beside the focused pane (to the right if the room allows, else below, else in its place), only to its right, only below it, or in its place."
+    },
+    "WorkspaceAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One change the gateway asks a window to make. Each kind names exactly the fields it takes: open for sidebar, session_list and panel; widget for panel_tab; view for show; sessionId (and place, for open_conversation) for open_conversation, focus_pane and close_pane.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/WorkspaceActionKind",
+          "description": "The change."
+        },
+        "open": {
+          "type": "boolean",
+          "description": "Whether the side column or panel is to be open, for sidebar, session_list and panel."
+        },
+        "view": {
+          "$ref": "#/$defs/WorkspaceView",
+          "description": "What fills the content region, for show."
+        },
+        "widget": {
+          "$ref": "#/$defs/WorkspaceWidget",
+          "description": "The focused chat's panel tab to bring to the front, for panel_tab."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The session to open, focus or close the pane of, for open_conversation, focus_pane and close_pane."
+        },
+        "place": {
+          "$ref": "#/$defs/WorkspaceOpenPlace",
+          "description": "Where to open it, for open_conversation. Absent is beside."
+        }
+      },
+      "required": ["kind"]
+    },
+    "WorkspaceArrangeAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The change window.arrange asks for, named as a WorkspaceAction is.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/WorkspaceArrangeKind",
+          "description": "The change."
+        },
+        "open": {
+          "type": "boolean",
+          "description": "Whether the side column or panel is to be open, for sidebar, session_list and panel."
+        },
+        "view": {
+          "$ref": "#/$defs/WorkspaceView",
+          "description": "What fills the content region, for show."
+        },
+        "widget": {
+          "$ref": "#/$defs/WorkspaceWidget",
+          "description": "The focused chat's panel tab to bring to the front, for panel_tab."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The session to open, focus or close the pane of, for open_conversation, focus_pane and close_pane."
+        },
+        "place": {
+          "$ref": "#/$defs/WorkspaceOpenPlace",
+          "description": "Where to open it, for open_conversation. Absent is beside."
+        }
+      },
+      "required": ["kind"]
+    },
+    "WindowAsk": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A change the gateway asks this connection's window to make, for one of the person's agents or their own CLI. The window carries it out by its own rules, publishes what it shows after, and answers with window.answer naming the commandId.",
+      "properties": {
+        "windowId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The window it is for: the windowId this connection published."
+        },
+        "commandId": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The gateway's id for this command, for the answer to name."
+        },
+        "action": {
+          "$ref": "#/$defs/WorkspaceAction",
+          "description": "The change."
+        }
+      },
+      "required": ["windowId", "commandId", "action"]
+    },
+    "WorkspaceAnswerOutcome": {
+      "type": "string",
+      "enum": ["applied", "unchanged", "refused"],
+      "description": "What the window did: made the change, found it made already, or could not make it."
+    },
+    "WorkspaceCommandRefusal": {
+      "type": "string",
+      "enum": [
+        "session_not_listed",
+        "not_on_screen",
+        "tab_not_found",
+        "no_session_list",
+        "no_session_focused",
+        "no_room",
+        "covered"
+      ],
+      "description": "Why a window could not make a change: the session is not one it lists; no pane shows it; the focused chat's panel has no such tab; this arrangement has no session list; no chat is focused to have a panel; the panes have no room on the side asked; something the person opened over it (a side rail place over the panel) keeps it from being drawn."
+    },
+    "WindowAnswerParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A window's answer to a window.asked (window.answer). An applied or unchanged answer names the revision that shows it, published before or after the answer; a refused one names its code.",
+      "properties": {
+        "windowId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The window that was asked."
+        },
+        "commandId": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The command answered."
+        },
+        "outcome": {
+          "$ref": "#/$defs/WorkspaceAnswerOutcome",
+          "description": "What the window did."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The publication that shows the change, for applied and unchanged."
+        },
+        "code": {
+          "$ref": "#/$defs/WorkspaceCommandRefusal",
+          "description": "Why, for refused."
+        }
+      },
+      "required": ["windowId", "commandId", "outcome"]
+    },
+    "WindowAnswerResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The answer to window.answer: whether a caller was still waiting for it.",
+      "properties": {
+        "settled": {
+          "type": "boolean",
+          "description": "False when the command was not this connection's to answer, was answered already, or nobody waits for it now."
+        }
+      },
+      "required": ["settled"]
+    },
+    "WorkspaceOpenWindow": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One desktop window the person has open, as it last published itself.",
+      "properties": {
+        "windowId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The window's own id, which window.arrange and window.closePane take."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The publication that shows it."
+        },
+        "window": {
+          "$ref": "#/$defs/WorkspaceWindow",
+          "description": "What it shows."
+        }
+      },
+      "required": ["windowId", "revision", "window"]
+    },
+    "WorkspaceReadResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The answer to window.get: every desktop window the person has open, the most recently published first. A pane names its session by id only; reading that session is asked for separately.",
+      "properties": {
+        "windows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkspaceOpenWindow"
+          },
+          "description": "The windows. Empty when none is open."
+        },
+        "complete": {
+          "type": "boolean",
+          "x-continues": "windows",
+          "description": "False when older windows were left out because they would not fit one message."
+        }
+      },
+      "required": ["windows", "complete"]
+    },
+    "WindowArrangeParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Change what one of the person's desktop windows shows (window.arrange), as a click there would: nothing is taken off the screen, and each change is undone the same way. The window carries it out by its own rules and the answer comes once it has published what it shows after. Audited, as each window change is.",
+      "properties": {
+        "windowId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The window, as read_window names it. Absent is the most recently published one."
+        },
+        "action": {
+          "$ref": "#/$defs/WorkspaceArrangeAction",
+          "description": "The change."
+        }
+      },
+      "required": ["action"]
+    },
+    "WindowClosePaneParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Close the pane showing a session in one of the person's desktop windows (window.closePane), as ⌘W does. The session is kept. Audited, as each window change is.",
+      "properties": {
+        "windowId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The window, as read_window names it. Absent is the most recently published one."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The session whose pane closes."
+        }
+      },
+      "required": ["sessionId"]
+    },
+    "WorkspaceControlResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The answer to window.arrange and window.closePane: the window changed and the publication that shows it.",
+      "properties": {
+        "windowId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The window that made the change."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The publication that shows it, held by the gateway when this answer is sent."
+        },
+        "changed": {
+          "type": "boolean",
+          "description": "False when it was so already."
+        }
+      },
+      "required": ["windowId", "revision", "changed"]
+    },
+    "TerminalId": {
+      "type": "string",
+      "minLength": 34,
+      "maxLength": 34,
+      "pattern": "^t_[0-9a-f]{32}$",
+      "description": "The gateway's id for one terminal."
+    },
+    "TerminalViewId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "description": "The window's id for one view of a terminal (a pane, or a Run block's output). Unique within this connection."
+    },
+    "TerminalsOpenParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Start a terminal for the person (terminals.open). projectId: a shell in that project's folder and place (⌘J); sessionId with command: runs the command where that session's agent works (Run). Neither: a shell in no project. The gateway resolves the folder; a request never names one.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier; a retry answers the terminal the first call started."
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The project the shell starts in; omitted is no project."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The session whose agent's folder a Run starts in."
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192,
+          "x-utf8MaxBytes": 8192,
+          "description": "What Run runs, given to the person's login shell with -c."
+        },
+        "cols": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 1000,
+          "description": "Columns that fill the view."
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "Rows that fill the view."
+        }
+      },
+      "required": ["requestId", "cols", "rows"]
+    },
+    "TerminalSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One of the person's terminals.",
+      "properties": {
+        "terminalId": {
+          "$ref": "#/$defs/TerminalId",
+          "description": "The terminal's id."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The shell's name, or the first line of what Run runs."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["shell", "run"],
+          "description": "shell: opened with ⌘J. run: started by Run in a reply."
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The project it belongs to; omitted is no project."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The session whose Run started it."
+        },
+        "ofRequestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The terminals.open request that started it, so the window can match a Run block to its terminal."
+        },
+        "folder": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "Where it started, on the machine it runs on."
+        },
+        "shell": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "The shell program."
+        },
+        "runsOn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The machine: here is the gateway's own, boat or agent37 for a cloud VM, or an SSH host name."
+        },
+        "startedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it started, in milliseconds since the Unix epoch."
+        },
+        "state": {
+          "type": "string",
+          "enum": ["running", "exited"],
+          "description": "running until the program ends, then exited."
+        },
+        "exitStatus": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647,
+          "description": "The exit code once exited; omitted when it was ended by a signal or is running."
+        },
+        "endedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it ended, in milliseconds since the Unix epoch; only once exited."
+        },
+        "programStatus": {
+          "$ref": "#/$defs/TerminalProgramStatus",
+          "description": "Most urgent active OSC 7501 program status record (or detected agent app) for this terminal."
+        },
+        "resumeCommand": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
+          "description": "While the terminal's program has asked to come back after a restart (OSC 7577): the command it would come back as, escaped for display. Shown, never run, by a surface."
+        },
+        "resumedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When a gateway restart opened this terminal again and started its kept program."
+        }
+      },
+      "required": [
+        "terminalId",
+        "title",
+        "kind",
+        "ofRequestId",
+        "folder",
+        "shell",
+        "runsOn",
+        "startedAtMs",
+        "state"
+      ]
+    },
+    "TerminalProgramStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Active program status for a terminal, from OSC 7501 (Program Status Protocol, rev 0.4).",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": ["idle", "working", "done", "blocked", "error"],
+          "description": "The program's reported state."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["permission", "question", "auth"],
+          "description": "With blocked: what the program waits on the person for."
+        },
+        "progress": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Progress percentage (0 to 100) when working or blocked."
+        },
+        "app": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Stable machine-readable program name (for example claude-code or codex)."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 192,
+          "x-utf8MaxBytes": 192,
+          "description": "Short human-readable label for the active status record."
+        },
+        "msg": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-utf8MaxBytes": 2048,
+          "description": "Single-line human-readable status message."
+        },
+        "updatedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When this program status last changed, in milliseconds since the Unix epoch."
+        }
+      },
+      "required": ["state", "updatedAtMs"]
+    },
+    "TerminalsOpenResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The terminal terminals.open started, or the one this requestId already started.",
+      "properties": {
+        "terminal": {
+          "$ref": "#/$defs/TerminalSummary",
+          "description": "The terminal that opened, or the one the same requestId opened before."
+        }
+      },
+      "required": ["terminal"]
+    },
+    "TerminalsListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The person's terminals on this gateway, oldest first. After this answer the connection is sent terminals.listChanged whenever the list changes.",
+      "properties": {
+        "items": {
+          "x-whole": "crates/nessa-gateway-desk/src/terminal/model.rs#MAX_TERMINALS_PER_OWNER",
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/TerminalSummary"
+          },
+          "description": "The person's terminals, oldest first."
+        }
+      },
+      "required": ["items"]
+    },
+    "BrowserAgentChanged": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Which browser tabs an agent is acting in (window.agentTabsChanged). A reset is the whole list; any other is one tab starting or ending.",
+      "properties": {
+        "tab": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "The tab that changed; empty in a reset."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether an agent is acting in `tab` now."
+        },
+        "reset": {
+          "type": "boolean",
+          "description": "Forget every tab heard of before and take `tabs`."
+        },
+        "tabs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 24
+          },
+          "description": "Every tab an agent is acting in, in a reset; otherwise empty."
+        }
+      },
+      "required": ["tab", "active", "reset", "tabs"]
+    },
+    "TerminalListed": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The person's terminals, whole, after a change (terminals.listChanged). Sent to a connection that has called terminals.list.",
+      "properties": {
+        "terminals": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/TerminalSummary"
+          },
+          "description": "The whole list after the change, oldest first."
+        }
+      },
+      "required": ["terminals"]
+    },
+    "TerminalViewParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Show a terminal in a view (terminals.attach), or make the view the size owner (terminals.focus), or report its new fit (terminals.fit). Attach sends a checkpoint of the screen then live terminals.outputAdded. Focus resizes the terminal to the view's fit when it differs; fit resizes it only when this view owns the size.",
+      "properties": {
+        "terminalId": {
+          "$ref": "#/$defs/TerminalId",
+          "description": "The terminal."
+        },
+        "viewId": {
+          "$ref": "#/$defs/TerminalViewId",
+          "description": "The view, chosen by the window, unique per connection."
+        },
+        "cols": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 1000,
+          "description": "Columns that fill the view."
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "Rows that fill the view."
+        }
+      },
+      "required": ["terminalId", "viewId", "cols", "rows"]
+    },
+    "TerminalsDetachParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Stop showing a terminal in a view (terminals.detach). The terminal keeps running; if this view owned the size, the size is kept.",
+      "properties": {
+        "terminalId": {
+          "$ref": "#/$defs/TerminalId",
+          "description": "The terminal."
+        },
+        "viewId": {
+          "$ref": "#/$defs/TerminalViewId",
+          "description": "The view, chosen by the window, unique per connection."
+        }
+      },
+      "required": ["terminalId", "viewId"]
+    },
+    "TerminalsWriteParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Bytes the person typed or pasted, for the terminal's program (terminals.write).",
+      "properties": {
+        "terminalId": {
+          "$ref": "#/$defs/TerminalId",
+          "description": "The terminal."
+        },
+        "data": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 43692,
+          "pattern": "^[A-Za-z0-9+/]*={0,2}$",
+          "description": "The bytes, base64."
+        }
+      },
+      "required": ["terminalId", "data"]
+    },
+    "TerminalsGetHistoryParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read retained rows for one view (terminals.getHistory); the rows arrive as a history terminals.outputAdded for that view. Reading moves no other view.",
+      "properties": {
+        "terminalId": {
+          "$ref": "#/$defs/TerminalId",
+          "description": "The terminal."
+        },
+        "viewId": {
+          "$ref": "#/$defs/TerminalViewId",
+          "description": "The view, chosen by the window, unique per connection."
+        },
+        "start": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The first history row to read, counted from the oldest kept."
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "How many rows to read."
+        }
+      },
+      "required": ["terminalId", "viewId", "start", "count"]
+    },
+    "TerminalsGetTextParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read a terminal's lines as text (terminals.getText), without showing it anywhere. Nothing about the terminal changes.",
+      "properties": {
+        "terminalId": {
+          "$ref": "#/$defs/TerminalId",
+          "description": "The terminal."
+        },
+        "start": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The first line to read, counted from the oldest kept. Omitted, the newest lines are read, ending at the last one with text."
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "How many lines to read."
+        }
+      },
+      "required": ["terminalId", "count"]
+    },
+    "TerminalsGetTextResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A terminal's lines as text, without colours or trailing spaces. Fewer lines than asked for come back when they do not fit one message: read on from start plus the lines received. A terminal printing fast may drop its oldest lines while it is read.",
+      "properties": {
+        "start": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The first line answered, counted from the oldest kept."
+        },
+        "lines": {
+          "x-whole": "crates/nessa-gateway-desk/src/terminal/read.rs#MAX_READ_LINES",
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "type": "string"
+          },
+          "description": "The lines, oldest first, one per row of the terminal: a long line wraps into several."
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How many lines the terminal keeps now, its screen included."
+        }
+      },
+      "required": ["start", "lines", "total"]
+    },
+    "TerminalsCloseParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "End a terminal and remove it from the list (terminals.close): its program is hung up, then killed after 5 s.",
+      "properties": {
+        "terminalId": {
+          "$ref": "#/$defs/TerminalId",
+          "description": "The terminal."
+        }
+      },
+      "required": ["terminalId"]
+    },
+    "TerminalsRenameParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Give a terminal the person's own name (terminals.rename); every window's list shows it. Kept while the terminal runs.",
+      "properties": {
+        "terminalId": {
+          "$ref": "#/$defs/TerminalId",
+          "description": "The terminal."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "The new name: 1 to 80 characters, no control characters, not only spaces."
+        }
+      },
+      "required": ["terminalId", "title"]
+    },
+    "TerminalResumeRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One rule for which terminal programs come back after a restart. Never rules win over Allow rules; a program no Allow rule matches does not come back.",
+      "properties": {
+        "program": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "x-utf8MaxBytes": 1024,
+          "description": "* for every program, a name (claude, nvim) for a program by the last part of its path, or an absolute path for exactly that file."
+        },
+        "folder": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "x-utf8MaxBytes": 1024,
+          "description": "Only where the program works in this absolute folder or one inside it."
+        },
+        "args": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "maxLength": 1024,
+            "x-utf8MaxBytes": 1024
+          },
+          "description": "Only when every one of these is an argument of the command, exactly."
+        },
+        "action": {
+          "type": "string",
+          "enum": ["allow", "never"],
+          "description": "allow: matching programs come back. never: they never do."
+        }
+      },
+      "required": ["program", "action"]
+    },
+    "TerminalsSetResumeSettingsParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Whether terminal programs come back after the gateway restarts (OSC 7577), and which. Off until the person turns it on.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "On: terminals opened from now on are given an OSC7577_TOKEN, and programs the rules allow come back after a restart. Off: no token, and every kept program is forgotten."
+        },
+        "rules": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/TerminalResumeRule"
+          },
+          "description": "The rules, at most 64."
+        }
+      },
+      "required": ["enabled", "rules"]
+    },
+    "TerminalSavedProgram": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One terminal program kept to come back after a restart.",
+      "properties": {
+        "terminalId": {
+          "$ref": "#/$defs/TerminalId",
+          "description": "The terminal it comes back in, by the same id."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The terminal's name."
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
+          "description": "The command, escaped for display."
+        },
+        "folder": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "Where it runs, when known."
+        },
+        "savedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the program last reported it."
+        },
+        "comesBack": {
+          "type": "boolean",
+          "description": "Whether the next restart starts it, under the settings as they are now."
+        },
+        "open": {
+          "type": "boolean",
+          "description": "Whether its terminal is running now."
+        }
+      },
+      "required": ["terminalId", "title", "command", "savedAtMs", "comesBack", "open"]
+    },
+    "WindowErrorCode": {
+      "type": "string",
+      "enum": [
+        "session_not_found",
+        "window_unavailable",
+        "window_busy",
+        "window_not_answering",
+        "audit_unavailable"
+      ],
+      "description": "Why the gateway did not get a window to change, or cannot say it did: the change could not be written down; the session is gone or not the person's to read; no such window is open; the window still owes too many answers; or it did not answer in time."
+    },
+    "PreviewErrorCode": {
+      "type": "string",
+      "enum": ["preview_unavailable", "preview_service_unavailable", "preview_limit"]
+    },
+    "TerminalErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "unavailable",
+        "project_not_found",
+        "session_not_found",
+        "terminal_folder_missing",
+        "terminal_limit_reached",
+        "terminal_start_failed",
+        "terminal_not_found",
+        "terminal_closing",
+        "terminal_resume_unavailable",
+        "terminal_resume_rule_limit_reached",
+        "terminal_resume_rule_invalid"
+      ],
+      "description": "Why the gateway refused a terminal method. invalid_request: a size, title, origin or view the method does not take. unavailable: this gateway runs no terminals, its terminal helper did not answer, or it is stopping. terminal_not_found: the caller has no such terminal, or this connection no such view of it; a terminal that ended takes no input. project_not_found and session_not_found: the place the terminal was to open in. terminal_folder_missing: that place's folder is not on this machine. terminal_limit_reached: the caller holds as many terminals, or the terminal as many views, as it may. terminal_start_failed: the program did not start, or the helper did not say in time that it did. terminal_closing: a close of this terminal waits for its answer. terminal_resume_unavailable: the programs that come back could not be read or saved. terminal_resume_rule_limit_reached: too many rules. terminal_resume_rule_invalid: a rule names no program, folder or arguments it could match (details: TerminalResumeRuleDetails)."
+    },
+    "TerminalResumeRuleDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["field"],
+      "properties": {
+        "field": {
+          "$ref": "#/$defs/TerminalResumeRulePart",
+          "description": "The part of the rule that was refused."
+        }
+      },
+      "description": "Attached to a refusal coded terminal_resume_rule_invalid."
+    },
+    "TerminalResumeRulePart": {
+      "type": "string",
+      "enum": ["program", "folder", "args"],
+      "description": "A part of a resume rule."
+    },
+    "TerminalResumeState": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The person's terminal resume settings and the programs kept under them.",
+      "properties": {
+        "settings": {
+          "$ref": "#/$defs/TerminalsSetResumeSettingsParams",
+          "description": "The settings as kept."
+        },
+        "saved": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/TerminalSavedProgram"
+          },
+          "description": "The most recently kept programs, ordered oldest first."
+        },
+        "more": {
+          "type": "boolean",
+          "description": "Whether older kept programs were omitted."
+        }
+      },
+      "required": ["settings", "saved", "more"]
+    },
+    "TerminalsDeleteSavedParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Forget one kept terminal program (terminals.deleteSaved): it does not come back. The terminal keeps running.",
+      "properties": {
+        "terminalId": {
+          "$ref": "#/$defs/TerminalId",
+          "description": "The terminal whose program to forget."
+        }
+      },
+      "required": ["terminalId"]
+    },
+    "TerminalOutput": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One message of pty-runtime's terminal client protocol, version 1 (ready, styles, modes, frame, history, exit, error), for one view (terminals.outputAdded). The server renders: the window paints the rows it is given and runs no terminal emulator.",
+      "properties": {
+        "terminalId": {
+          "$ref": "#/$defs/TerminalId",
+          "description": "The terminal."
+        },
+        "viewId": {
+          "$ref": "#/$defs/TerminalViewId",
+          "description": "The view, chosen by the window, unique per connection."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60000,
+          "x-utf8MaxBytes": 60000,
+          "description": "The protocol message as JSON text."
+        }
+      },
+      "required": ["terminalId", "viewId", "message"]
+    },
+    "PreviewsOpenParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the session within the authenticated organization."
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        }
+      },
+      "required": ["sessionId", "port"],
+      "description": "Open an HTTP preview for a service in the active session process group."
+    },
+    "TabKind": {
+      "type": "string",
+      "enum": [
+        "page",
+        "session",
+        "artifact",
+        "view",
+        "browser",
+        "terminal",
+        "artifacts",
+        "sessions",
+        "newSession"
+      ],
+      "description": "A kind of tab an installed app may ask for. page: a web page. session: a session in the app's own project. artifact: one artifact of such a session. view: the app's own page once more, showing one thing of its own. browser: an empty browser tab. terminal: a new terminal of the person's. artifacts: the list of artifacts in the app's own project. sessions: the list of its sessions. newSession: an unsent message to a new one. The last two need the right to change sessions."
+    },
+    "WindowOpenTabParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Ask to open one tab beside the app, from an installed app's own connection only. The gateway decides and opens nothing itself; the window opens the tab on a yes. Admitted when the person left window.change on, and what it names by app_call.shape. Exactly the field its kind needs is given, or the ask is invalid_request. A person's connection is refused not_allowed.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/TabKind",
+          "description": "What to open."
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192,
+          "x-utf8MaxBytes": 8192,
+          "description": "For a page: an http or https address with no user name or password in it."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "For a chat: the chat, in the app's own project. For an artifact: the chat that holds it, in the app's own project."
+        },
+        "artifactId": {
+          "$ref": "#/$defs/ArtifactId",
+          "description": "For an artifact: which one. The gateway decides by the chat alone; the window reads the artifact through that chat, so an artifact of another chat is not found."
+        },
+        "at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "For a view: what that page shows, in the app's own words. The page is told it in nessa/app-context. The app has one tab for each."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-utf8MaxBytes": 800,
+          "description": "For a view: what the tab is called. Asked for again with another title, the open tab takes the new one."
+        }
+      },
+      "required": ["kind"]
+    },
+    "WindowOpenTabResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The app may open the tab it asked for.",
+      "properties": {
+        "opens": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 9,
+          "x-whole": "crates/nessa-contract-desk/src/shapes.rs#TabKind",
+          "items": {
+            "$ref": "#/$defs/TabKind"
+          },
+          "description": "Every kind of tab the app may open now, each decided by the same policy as the one asked for."
+        }
+      },
+      "required": ["opens"]
+    },
+    "TabErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "plugin_tabs_off",
+        "plugin_tab_not_its_own",
+        "not_allowed",
+        "busy"
+      ],
+      "description": "Why an installed app's tab was refused. plugin_tabs_off: the app may not open tabs; the person turns that on in Settings. plugin_tab_not_its_own: the chat is not in the app's own project or does not exist, which are not told apart so an app cannot look for others. not_allowed: policy refuses this kind of tab to the app. busy: it could not be decided now."
+    }
+  }
+}
