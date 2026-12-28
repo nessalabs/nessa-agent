@@ -94,6 +94,7 @@ describe("[VOICECALL-005|test|places] a page the voice shows", () => {
     expect(acts.openPlace("devices", "")).toBe("opened")
     expect(acts.openPlace("settings", "")).toBe("opened")
     expect(acts.openPlace("settings", "theme")).toBe("opened")
+    expect(acts.openPlace("settings", "no such thing")).toBe("nothing_found")
     expect(heard).toEqual([
       ["show-workspace", undefined],
       ["open-library", {}],
@@ -101,6 +102,7 @@ describe("[VOICECALL-005|test|places] a page the voice shows", () => {
       ["open-place", "devices"],
       ["open-settings", { tab: undefined, environment: undefined }],
       ["open-settings", { about: "theme" }],
+      ["open-settings", { about: "no such thing" }],
     ])
   })
 

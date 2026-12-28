@@ -26,7 +26,8 @@ import {
 } from "./ports"
 
 export const TRANSCRIPT_WAIT_MS = 5_000
-export const HELD_ANSWER_WAIT_MS = 10_000
+export const END_WAIT_MS = 10_000
+export const ENDING = "Ending the call…"
 export const MAX_REPLY_CHARS = 8_000
 export const RECAP_LINES = 24
 export const RECAP_LINE_CHARS = 600
@@ -125,6 +126,7 @@ interface Call {
   replyTold: boolean
   readonly acting: Set<Promise<void>>
   readonly heldAnswers: Set<string>
+  ending: boolean
   readonly waiters: Set<() => void>
   readonly timers: Set<unknown>
   abort: AbortController
@@ -257,6 +259,7 @@ export class VoiceController {
       replyTold: false,
       acting: new Set(),
       heldAnswers: new Set(),
+      ending: false,
       waiters: new Set(),
       timers: new Set(),
       abort: new AbortController(),
@@ -286,6 +289,7 @@ export class VoiceController {
     const call = this.call
     if (!call || call.paused || call.decisions) return
     call.paused = true
+    call.ending = false
     call.attempt++
     call.abort.abort()
     if (call.hearingCheck !== null) {
@@ -564,6 +568,7 @@ export class VoiceController {
   }
 
   setMicrophone(on: boolean): void {
+    if (this.call?.ending) return
     const connection = this.call?.connection
     connection?.setMicrophone(on)
     if (!on) connection?.send({ type: "input_audio_buffer.clear" })
@@ -734,19 +739,21 @@ export class VoiceController {
   }
 
   private act(call: Call, tool: FunctionCall, prompt: Prompt): void {
-    const acted = this.toolCalled(call, tool, prompt).finally(() =>
-      call.acting.delete(acted),
-    )
+    const acted = this.toolCalled(call, tool, prompt).finally(() => {
+      call.acting.delete(acted)
+      for (const wake of [...call.waiters]) wake()
+    })
     call.acting.add(acted)
   }
 
   private async endWhenDone(call: Call): Promise<void> {
     const connection = call.connection
+    call.ending = true
     connection?.setMicrophone(false)
-    this.update(call)
-    while (call.acting.size > 0) await Promise.allSettled([...call.acting])
-    const settled = () => call.heldAnswers.size === 0
-    if (!settled()) await this.waitFor(call, settled, HELD_ANSWER_WAIT_MS)
+    connection?.send({ type: "input_audio_buffer.clear" })
+    this.update(call, { hint: ENDING })
+    const settled = () => call.acting.size === 0 && call.heldAnswers.size === 0
+    if (!settled()) await this.waitFor(call, settled, END_WAIT_MS)
     if (this.current(call) && call.connection === connection) this.end()
   }
 
@@ -783,7 +790,7 @@ export class VoiceController {
     } else if (call.conversation) {
       switch (name) {
         case VoiceToolName.SendToAgent:
-          outcome = await this.sendHeard(call, call.conversation)
+          outcome = await this.sendHeard(call, call.conversation, prompt)
           break
         case VoiceToolName.StopAgent:
           call.stops++
@@ -905,11 +912,13 @@ export class VoiceController {
   private async sendHeard(
     call: Call,
     conversation: VoiceConversation,
+    prompt: Prompt,
   ): Promise<ToolOutcome> {
     const unsent = call.order
       .map((item) => this.committed(call, item))
       .filter((heard) => !heard.sent)
-    const forAgent = unsent.filter((heard) => !heard.actedOn)
+    const asked = prompt.heard === null ? undefined : call.heard.get(prompt.heard)
+    const forAgent = unsent.filter((heard) => !heard.actedOn || heard === asked)
     const covered = forAgent.length > 0 ? forAgent : unsent
     for (const heard of unsent) heard.sent = true
     call.pending++

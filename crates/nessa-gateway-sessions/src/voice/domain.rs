@@ -58,6 +58,7 @@ Some things you do yourself in the app. Never send these to the agent:\n\
 - When the person asks to see their tasks, projects, library, devices or settings, or where a setting is, call open_place.\n\
 - You can show a setting but not change it, and you cannot change the chat's model. Open the setting, or say the model is picked under the message box, and let the person do it.\n\
 - If one request holds both, such as opening a page and asking the agent something, make both calls.\n\
+- If open_place answers \"nothing_found\", settings are open but no setting matched: say so.\n\
 - After opening something, say so in a few words.";
 
 pub const TRANSCRIPTION_PROMPT: &str =

@@ -85,7 +85,8 @@ export interface VoiceDecisionsSession {
   active?(): boolean
 }
 
-export type WindowActAnswer = "opened" | "not_an_address" | "not_available"
+export type WindowActAnswer =
+  "opened" | "nothing_found" | "not_an_address" | "not_available"
 
 export interface VoiceWindow {
   openBrowserTab(address: string): WindowActAnswer

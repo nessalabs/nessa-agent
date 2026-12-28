@@ -48,8 +48,8 @@ export function windowActs(
       return "opened"
     },
     [VoicePlace.Settings]: (about) => {
-      if (about === "") openSettings()
-      else openSettingsAbout(about)
+      if (about !== "") return openSettingsAbout(about) ? "opened" : "nothing_found"
+      openSettings()
       return "opened"
     },
   }

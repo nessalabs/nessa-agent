@@ -1,7 +1,7 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react"
 import type { HostKind } from "../../../host/features"
 import { desktopEventBus } from "../../adapters/desktop-event-bus"
-import type { SettingsTabId } from "../model/settings-catalogue"
+import { searchSettings, type SettingsTabId } from "../model/settings-catalogue"
 import { isSettingsKey } from "../model/settings-keys"
 import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
 
@@ -9,8 +9,9 @@ export function openSettings(tab?: SettingsTabId, environment?: string) {
   desktopEventBus.emit("open-settings", { tab, environment })
 }
 
-export function openSettingsAbout(about: string) {
+export function openSettingsAbout(about: string): boolean {
   desktopEventBus.emit("open-settings", { about })
+  return searchSettings(about).length > 0
 }
 
 export interface SettingsOpening {

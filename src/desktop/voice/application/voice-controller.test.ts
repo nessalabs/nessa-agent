@@ -19,7 +19,8 @@ import type { CallAct, CallActAnswer } from "../../workspace/model/decisions-cal
 import {
   CALL_LEASE_RENEW_MS,
   HEARING_CHECK_MS,
-  HELD_ANSWER_WAIT_MS,
+  END_WAIT_MS,
+  ENDING,
   hearingHint,
   RESUMED,
   TRANSCRIPT_WAIT_MS,
@@ -1539,6 +1540,23 @@ describe("VoiceController", () => {
       expect(controller.snapshot().phase).toBe("paused")
     })
 
+    it("[VOICECALL-003|test|bounded] V23: a send that never settles holds the call no longer than the wait, silent and saying so", async () => {
+      const { controller, connection, conversation, clock } = setup()
+      conversation.send = () => new Promise(() => {})
+      await controller.start("s-1")
+      asks(connection, "Bye.", { name: "send_to_agent" }, { name: "end_call" })
+      await settle()
+      controller.setMicrophone(true)
+      expect(connection.microphone).toBe(false)
+      expect(connection.sent).toContainEqual({ type: "input_audio_buffer.clear" })
+      expect(controller.snapshot().hint).toBe(ENDING)
+      await clock.advance(END_WAIT_MS - 1)
+      expect(controller.snapshot().phase).not.toBe("idle")
+      await clock.advance(1)
+      await settle()
+      expect(controller.snapshot().phase).toBe("idle")
+    })
+
     it("[VOICECALL-003|test|held-answer] V23: a Decisions call ends once the answer it holds is settled", async () => {
       for (const settles of [true, false]) {
         const { controller, connection, clock, endCall } = setup()
@@ -1554,7 +1572,7 @@ describe("VoiceController", () => {
         await settle()
         expect(endCall).not.toHaveBeenCalled()
         if (settles) controller.answerSettled(ASK_ID)
-        else await clock.advance(HELD_ANSWER_WAIT_MS)
+        else await clock.advance(END_WAIT_MS)
         await settle()
         expect(endCall).toHaveBeenCalledTimes(1)
         expect(controller.snapshot().phase).toBe("idle")
@@ -1631,6 +1649,22 @@ describe("VoiceController", () => {
         "Fix the login page.",
         "Open a tab and tell it to stop at two.",
       ])
+    })
+
+    it("[VOICECALL-006|test|one-request-for-both] V26: a request for the window and the agent reaches the agent whole, whatever was said before", async () => {
+      const both = "Open GitHub and ask it to fix the login test."
+      const open = { name: "open_browser_tab" }
+      const send = { name: "send_to_agent" }
+      for (const answers of [[[open, send]], [[send, open]], [[open], [send]]]) {
+        const { controller, connection, conversation } = setup()
+        await controller.start("s-1")
+        says(connection, "earlier", "Hello.")
+        for (const [at, tools] of answers.entries()) {
+          asks(connection, at === 0 ? both : "", ...tools)
+          await settle()
+        }
+        expect(conversation.sent).toEqual([`Hello. ${both}`])
+      }
     })
 
     it("[VOICECALL-006|test|not-opened-is-kept] V26: words whose tool did nothing still reach the agent", async () => {
