@@ -95,3 +95,34 @@ test("rejects conditional, function-wrapped, and bracket-indexed secrets in job-
   assert.match(violations[1], /job-level env/)
   assert.match(violations[2], /job-level env/)
 })
+
+test("rejects multiline folded and literal YAML secret expressions in env blocks", () => {
+  const workflow = [
+    "env:",
+    "  TOP_FOLDED: >-",
+    "    ${{",
+    "      secrets.TOP_KEY",
+    "    }}",
+    "jobs:",
+    "  build:",
+    "    runs-on: ubuntu-latest",
+    "    env:",
+    "      JOB_FOLDED: >-",
+    "        ${{",
+    "          github.ref == 'refs/heads/main' &&",
+    "          secrets.SIGNING_KEY || ''",
+    "        }}",
+    "      JOB_PLAIN:",
+    "        ${{",
+    "          secrets.SECOND_KEY",
+    "        }}",
+    "    steps:",
+    "      - run: echo ok",
+  ].join("\n")
+
+  const violations = workflowSecurityViolations(".github/workflows/release.yml", workflow)
+  assert.equal(violations.length, 3)
+  assert.match(violations[0], /workflow-level env/)
+  assert.match(violations[1], /job-level env/)
+  assert.match(violations[2], /job-level env/)
+})

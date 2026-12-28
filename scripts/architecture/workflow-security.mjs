@@ -42,6 +42,18 @@ export function workflowSecurityViolations(relativePath, text) {
   let inJobs = false
   let envScope = null
   let envIndent = -1
+  let envKeyIndent = -1
+  let envEntry = null
+
+  function flushEnvEntry() {
+    if (!envEntry) return
+    if (referencesSecret(envEntry.lines.join("\n"))) {
+      violations.push(
+        `${relativePath}:${envEntry.lineNumber}: ${envEntry.scope}-level env must not reference secrets.*; scope secrets to individual steps`,
+      )
+    }
+    envEntry = null
+  }
 
   for (let index = 0; index < lines.length; index++) {
     const raw = lines[index]
@@ -53,8 +65,10 @@ export function workflowSecurityViolations(relativePath, text) {
     const lineNumber = index + 1
 
     if (envScope !== null && indent <= envIndent) {
+      flushEnvEntry()
       envScope = null
       envIndent = -1
+      envKeyIndent = -1
     }
 
     if (isWorkflow) {
@@ -63,17 +77,28 @@ export function workflowSecurityViolations(relativePath, text) {
         if (trimmed === "env:") {
           envScope = "workflow"
           envIndent = 0
+          envKeyIndent = -1
         }
       } else if (inJobs && indent === 4 && trimmed === "env:") {
         envScope = "job"
         envIndent = 4
+        envKeyIndent = -1
       }
     }
 
-    if (envScope !== null && indent > envIndent && referencesSecret(stripped)) {
-      violations.push(
-        `${relativePath}:${lineNumber}: ${envScope}-level env must not reference secrets.*; scope secrets to individual steps`,
-      )
+    if (envScope !== null && indent > envIndent) {
+      if (envKeyIndent === -1) envKeyIndent = indent
+      if (indent <= envKeyIndent) {
+        flushEnvEntry()
+        envEntry = {
+          scope: envScope,
+          lineNumber,
+          lines: [stripped],
+          blockScalar: /:\s*[|>][+-]?\d*\s*$/.test(stripped),
+        }
+      } else if (envEntry) {
+        envEntry.lines.push(envEntry.blockScalar ? raw : stripped)
+      }
     }
 
     const usesMatch = USES_LINE_PATTERN.exec(stripped)
@@ -88,5 +113,6 @@ export function workflowSecurityViolations(relativePath, text) {
     }
   }
 
+  flushEnvEntry()
   return violations
 }
