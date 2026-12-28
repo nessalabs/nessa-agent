@@ -761,12 +761,24 @@ describe("a conversation view as a transcript", () => {
           }),
         ],
         [],
+        {
+          notes: [
+            note("first", { afterTurnId: "wait" }),
+            note("second", { afterTurnId: "again" }),
+          ],
+        },
       )
       expect(rows(transcript)).toEqual([
         ["user", "mine is PC PNP"],
         ["agent", "One."],
         ["user", "wait"],
         ["agent", "Two."],
+        ["note", ""],
+        ["note", ""],
+      ])
+      expect(transcript.messages.slice(-2).map((message) => message.id)).toEqual([
+        noteId("first"),
+        noteId("second"),
       ])
     })
   })

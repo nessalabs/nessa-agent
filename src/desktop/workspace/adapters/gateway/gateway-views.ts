@@ -716,9 +716,8 @@ export function transcriptFrom(
       pushUnreadable(unreadable.byExecution.get(turnId) ?? [])
       pushNotes(notes.byExecution.get(turnId) ?? [])
       pushHandoffs(switches.byExecution.get(turnId) ?? [])
-    }
-    for (const { turnId } of chain)
       for (const joined of joinedTurns.get(turnId) ?? []) pushAfter(joined.chain)
+    }
   }
   const pushTurn = (chain: readonly SessionView["messages"][number][]) => {
     const first = chain[0]
