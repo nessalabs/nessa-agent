@@ -1532,8 +1532,8 @@ impl LinkedOrganization {
                     revision,
                 }
             }
-            JoinAnswer::Refused(refusal) => JoinOutcome::Refused(refusal),
-            JoinAnswer::Busy | JoinAnswer::Unreachable => {
+            JoinAnswer::Refused(refusal) if !view.of_one() => JoinOutcome::Refused(refusal),
+            unfinished => {
                 let pins = token.pins(self.link.organization().clone());
                 if let FeedAnswer::View(signed) =
                     connected.feed.view(self.link.organization(), None).await
@@ -1574,7 +1574,10 @@ impl LinkedOrganization {
                         }
                     }
                 }
-                JoinOutcome::Unavailable
+                match unfinished {
+                    JoinAnswer::Refused(refusal) => JoinOutcome::Refused(refusal),
+                    _ => JoinOutcome::Unavailable,
+                }
             }
         }
     }

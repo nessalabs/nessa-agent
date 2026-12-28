@@ -432,28 +432,7 @@ pub(super) async fn of_one(
         if let (Some(raw_origin), Some(tls_root)) =
             (link_state.authority_origin.as_deref(), link_state.tls_root)
         {
-            if let Some(hosted) = start.hosted {
-                let matches_persisted = link_state
-                    .last_view
-                    .as_ref()
-                    .and_then(|signed| {
-                        match Ed25519ViewCheck
-                            .receive(None, signed, &link_state.pinned)
-                            .view
-                        {
-                            ViewApplied::Applied(view) => Some(view),
-                            ViewApplied::Dropped(_) => None,
-                        }
-                    })
-                    .is_some_and(|view| {
-                        view.identity().issuer.as_str() == hosted.issuer()
-                            && view.identity().client.as_str() == hosted.client_id()
-                    });
-                if !matches_persisted {
-                    return Err(RunError::Agent(
-                        "served enterprise refuses NESSA_IDENTITY_* settings".into(),
-                    ));
-                }
+            if start.hosted.is_some() {
                 tracing::warn!(
                     "reconnecting joined served enterprise while NESSA_IDENTITY_* is still set; the served enterprise view owns identity"
                 );
@@ -504,6 +483,21 @@ pub(super) async fn of_one(
                 own,
             ));
             link.refresh().await;
+            if let Some(hosted) = start.hosted {
+                let another_sign_in =
+                    link.cache()
+                        .held()
+                        .map_or(link_state.last_view.is_some(), |view| {
+                            view.identity().issuer.as_str() != hosted.issuer()
+                                || view.identity().client.as_str() != hosted.client_id()
+                        });
+                if another_sign_in {
+                    return Err(RunError::Agent(
+                        "NESSA_IDENTITY_* names another sign-in than the enterprise this gateway joined"
+                            .into(),
+                    ));
+                }
+            }
             let enterprise_id = link.cache().enterprise();
             return Ok(OfOneLink {
                 enterprise_id,
@@ -673,69 +667,6 @@ pub(super) async fn bind_local_owner_in_of_one(
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum ServedStartError {
-    IdentityEnvRefused,
-}
-
-#[allow(dead_code)]
-pub(super) struct ServedLink {
-    pub link: Arc<EnterpriseLink>,
-    pub join_target: Arc<dyn nessa_enterprise::application::JoinTarget>,
-    pub admin_relay: Arc<dyn nessa_enterprise::application::AuthorityAdmin>,
-}
-
-#[allow(dead_code)]
-pub(super) struct Served<'a> {
-    pub organization: OrganizationId,
-    pub token: nessa_enterprise::domain::InviteToken,
-    pub hosted: Option<&'a HostedIdentity>,
-    pub signer: Arc<dyn nessa_auth_pairing::adapters::org_statement::StatementSigner>,
-    pub clock: Arc<dyn Clock>,
-    pub own: OwnFacts,
-}
-
-#[allow(dead_code)]
-pub(super) async fn served(start: Served<'_>) -> Result<ServedLink, ServedStartError> {
-    if start.hosted.is_some() {
-        return Err(ServedStartError::IdentityEnvRefused);
-    }
-    let cache = Arc::new(ViewCache::new(
-        start.token.pins(start.organization.clone()),
-        Arc::new(Ed25519ViewCheck),
-    ));
-    let served_enterprise = start.token.enterprise.clone();
-    let initial_root = *start.token.authority.tls_root_sha256();
-    let pin_cache = cache.clone();
-    let pins = nessa_enterprise::infrastructure::served::tls::TlsRootPins::dynamic(move || {
-        pin_cache.tls_roots_for(&served_enterprise, initial_root)
-    });
-    let client = Arc::new(
-        nessa_enterprise::infrastructure::served::client::ServedAuthority::new(
-            start.token.authority.clone(),
-            pins,
-            start.signer,
-            start.organization.clone(),
-            start.clock,
-        ),
-    );
-    let link = Arc::new(EnterpriseLink::new(
-        start.organization,
-        LinkPorts {
-            feed: client.clone(),
-            apply: client.clone(),
-        },
-        cache,
-        start.own,
-    ));
-    link.refresh().await;
-    Ok(ServedLink {
-        link,
-        join_target: client.clone(),
-        admin_relay: client,
-    })
-}
-
 pub(super) struct ServedAuthorityConnector {
     organization: OrganizationId,
     signer: Arc<dyn nessa_auth_pairing::adapters::org_statement::StatementSigner>,
@@ -791,10 +722,6 @@ mod tests {
         adapters::org_statement::{SignerError, StatementSigner},
         domain::pairing::DeviceKey,
     };
-    use nessa_enterprise::domain::{
-        AuthorityAddress, EnterpriseId, EnterpriseName, InviteId, InviteToken, Milliseconds,
-        OrgKeys, OrgName,
-    };
     use nessa_enterprise::link::application::PersistedLinkState;
 
     struct DummySigner(DeviceKey);
@@ -809,65 +736,16 @@ mod tests {
         }
     }
 
-    struct FixedClock;
-
-    impl Clock for FixedClock {
-        fn unix_seconds(&self) -> u64 {
-            1_000
-        }
-
-        fn unix_milliseconds(&self) -> u64 {
-            1_000_000
-        }
-    }
-
-    #[tokio::test]
-    async fn spec_entorg_028_served_enterprise_refuses_identity_env() {
-        let env = nessa_gateway_host::env::Environment::load(
+    fn company_sign_in(client: &str) -> Environment {
+        Environment::load(
             &crate::env::MockEnv::new()
                 .set("NESSA_IDENTITY_PROVIDER", "oidc")
                 .set("NESSA_IDENTITY_ISSUER", "https://id.example")
-                .set("NESSA_IDENTITY_CLIENT_ID", "client-1")
+                .set("NESSA_IDENTITY_CLIENT_ID", client)
                 .set("NESSA_IDENTITY_MEMBERS", "roster")
                 .set("NESSA_IDENTITY_FIRST_ADMIN", "admin@example.com"),
         )
-        .unwrap();
-        let hosted = env.hosted_identity().expect("hosted identity configured");
-        let key = DeviceKey::new([7u8; DeviceKey::LENGTH]);
-        let signer = DummySigner(key);
-        let token = InviteToken {
-            enterprise: EnterpriseId::new("ent-1").unwrap(),
-            enterprise_name: EnterpriseName::new("Acme").unwrap(),
-            invite: InviteId::new("inv-1").unwrap(),
-            organization_name: OrgName::new("Org A").unwrap(),
-            expires_at_ms: Milliseconds::new(2_000_000).unwrap(),
-            issued_at_ms: Milliseconds::new(1_000_000).unwrap(),
-            authority: AuthorityAddress::new(
-                HttpOrigin::parse("https://ent.example").unwrap(),
-                [0x11; 32],
-            ),
-            view_key: key,
-        };
-        let signer = Arc::new(signer);
-        let result = served(Served {
-            organization: OrganizationId::new("org-a").unwrap(),
-            token,
-            hosted: Some(hosted),
-            signer: signer.clone(),
-            clock: Arc::new(FixedClock),
-            own: OwnFacts {
-                keys: OrgKeys::new(vec![key]).unwrap(),
-                origin: None,
-                local_issuer: None,
-            },
-        })
-        .await;
-        assert!(matches!(result, Err(ServedStartError::IdentityEnvRefused)));
-        let _connector = served_connector(
-            OrganizationId::new("org-a").unwrap(),
-            signer,
-            Arc::new(FixedClock),
-        );
+        .unwrap()
     }
 
     struct TestClock(std::sync::atomic::AtomicU64);
@@ -1137,6 +1015,85 @@ mod tests {
         assert_eq!(restarted.link.cache().enterprise(), ent_id);
         assert!(restarted.link.cache().held().is_some());
         let _ = l2.release().await;
+    }
+
+    #[tokio::test]
+    async fn spec_entorg_028_a_join_whose_first_view_was_not_saved_starts_again() {
+        let fx = DurableFixture::new();
+        let leader = fx.lead().await;
+        fx.open_link(&leader)
+            .save(&PersistedLinkState {
+                pinned: PinnedKeys::new(
+                    EnterpriseId::new("ent-1").unwrap(),
+                    fx.org.clone(),
+                    [fx.key],
+                ),
+                tls_root: Some([0x11; 32]),
+                authority_origin: Some("https://127.0.0.1:1".to_owned()),
+                last_view: None,
+            })
+            .unwrap();
+        let env = company_sign_in("client-1");
+        let started = of_one(
+            OfOne {
+                organization: &fx.org,
+                organization_name: Some("Org A"),
+                key: fx.key,
+                hosted: env.hosted_identity(),
+                gateway: "gw-1",
+                origin: None,
+                clock: fx.clock.clone(),
+                registry_members: &[],
+            },
+            &leader,
+            &fx.config(),
+            Arc::new(DummySigner(fx.key)),
+        )
+        .await;
+        let _ = leader.release().await;
+        let started = started.expect("a joined gateway starts without its first view");
+        assert_eq!(started.enterprise_id.as_str(), "ent-1");
+    }
+
+    #[tokio::test]
+    async fn spec_entorg_028_a_joined_gateway_refuses_only_another_sign_in() {
+        let fx = DurableFixture::new();
+        let leader = fx.lead().await;
+        let joined = company_sign_in("client-1");
+        fx.start_with_hosted(&leader, joined.hosted_identity())
+            .await
+            .unwrap();
+        let store = fx.open_link(&leader);
+        let mut state = store.load().unwrap().unwrap();
+        assert!(state.last_view.is_some());
+        state.tls_root = Some([0x11; 32]);
+        state.authority_origin = Some("https://127.0.0.1:1".to_owned());
+        store.save(&state).unwrap();
+
+        let mut starts = Vec::new();
+        for client in ["client-1", "client-2"] {
+            let env = company_sign_in(client);
+            let started = of_one(
+                OfOne {
+                    organization: &fx.org,
+                    organization_name: Some("Org A"),
+                    key: fx.key,
+                    hosted: env.hosted_identity(),
+                    gateway: "gw-1",
+                    origin: None,
+                    clock: fx.clock.clone(),
+                    registry_members: &[],
+                },
+                &leader,
+                &fx.config(),
+                Arc::new(DummySigner(fx.key)),
+            )
+            .await;
+            starts.push(started.err().map(|error| error.to_string()));
+        }
+        let _ = leader.release().await;
+        assert_eq!(starts[0], None);
+        assert!(starts[1].as_ref().unwrap().contains("another sign-in"));
     }
 
     #[tokio::test]

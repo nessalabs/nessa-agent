@@ -107,7 +107,7 @@ nessa-agent#1884.
   Model rules: enterprise-caller-proof#ChannelBound, enterprise-caller-proof#OrganizationBound, enterprise-caller-proof#AdminIntentBound, enterprise-caller-proof#AdminRelayedByOwnOrg, enterprise-caller-proof#NewcomerInvited, enterprise-caller-proof#NewcomerKeysProven, enterprise-caller-proof#OnceWithinTerm
   Required scenarios: claim-bytes-match-the-shared-vectors, each-field-changed-alone-changes-the-claim, admin-intent-matches-the-shared-vectors, every-admin-change-encodes-as-it-decodes
 
-- **ENTORG-028**: An organization gateway inspects an invite token offline (returning its fingerprint without touching the network), joins a served enterprise through `JoinTarget` and repins its `ViewCache` on commit (until the new enterprise's first view lands, a running gateway keeps each person at the standing the last view gave them, so the join itself signs nobody out), repins an existing enterprise after a missed TLS root rotation without changing membership, lists open invites from its held view by `InviteRef`, prepares admin changes with the expected revision and OIDC `admin_intent` nonce (or null in an enterprise of one), relays admin changes through the contracts section 5 mapping table, and refuses `NESSA_IDENTITY_*` settings when linked to a served enterprise.
+- **ENTORG-028**: An organization gateway inspects an invite token offline (returning its fingerprint without touching the network), joins a served enterprise through `JoinTarget` and repins its `ViewCache` on commit (until the new enterprise's first view lands, a running gateway keeps each person at the standing the last view gave them, so the join itself signs nobody out). A join that was cut off after the enterprise recorded it is finished by trying again: whatever the enterprise answers then, a gateway still alone in its own enterprise reads the new one's signed view and, when that lists the organization as joined, takes the link over. It also repins an existing enterprise after a missed TLS root rotation without changing membership, lists open invites from its held view by `InviteRef`, prepares admin changes with the expected revision and OIDC `admin_intent` nonce (or null in an enterprise of one), relays admin changes through the contracts section 5 mapping table, and refuses `NESSA_IDENTITY_*` settings that name another sign-in than the served enterprise it is linked to. A gateway that joined but never saved a first view starts and reads it, since it cannot know the sign-in before; a view that arrives only later is compared at the next start.
   Required scenarios: inspect-invite-decodes-without-network, join-accepts-repins-and-refreshes, repin-updates-pins-for-same-enterprise, prepare-admin-nonce-for-served-and-null-for-of-one, admin-relay-mapping-matches-contract, served-authority-relays-admin-over-mtls, served-enterprise-refuses-identity-env
 
 ## Plan
@@ -332,7 +332,8 @@ Models: `docs/state/services/enterprise/org-set.md` and `view.md`, controls in
   `repin` same-enterprise guard, `invites` from held view, `prepare_admin`
   nonce for served vs null for of-one, and `relay_admin`), and
   `crates/nessa-server/src/composition/enterprise_link.rs`
-  (`served` refuses `NESSA_IDENTITY_*` settings at start).
+  (a joined gateway starts without its first view, and refuses `NESSA_IDENTITY_*`
+  only when they name another sign-in).
 - ENTORG-019: `spec_entorg_019_*` in `link_tests.rs` (a fake registry fence
   records that every call of a leave ran while it was held; the finished leave
   is read from the enterprise of one it made);
