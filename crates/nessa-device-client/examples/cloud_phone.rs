@@ -1,6 +1,6 @@
 use nessa_device_client::{
     NativeCloudError, NativeCloudKeychain, NativeDeviceSession, NativeHostedBrowser,
-    NativeNessaCloud, CLOUD_CALLBACK,
+    NativeNessaCloud, NativeProductSession, CLOUD_CALLBACK,
 };
 use nessa_local_storage::create_directory_beneath;
 use std::{
@@ -37,6 +37,19 @@ fn line() -> Option<String> {
     io::stdin().lock().lines().next()?.ok()
 }
 
+fn called(open: Option<&NativeProductSession>, asked: &str) -> Result<String, String> {
+    let mut words = asked.splitn(3, ' ').skip(1);
+    let (Some(method), Some(params), Some(product)) = (words.next(), words.next(), open) else {
+        return Err("a method, its values and a connection are needed".to_owned());
+    };
+    let ticket = product
+        .request(method.to_owned(), params.to_owned())
+        .map_err(|error| format!("{error:?}"))?;
+    let response = ticket.wait().response_json();
+    let response = response.map_err(|error| format!("{error:?}"))?;
+    response.ok_or_else(|| "no answer".to_owned())
+}
+
 fn main() {
     let [_, config, root] = env::args()
         .collect::<Vec<_>>()
@@ -46,8 +59,25 @@ fn main() {
     let cloud = NativeNessaCloud::new(Arc::new(Keychain::default()), Some(config)).expect("cloud");
     create_directory_beneath(Path::new(&root), Path::new("phone")).expect("a private folder");
     let session = NativeDeviceSession::open(root, "phone".to_owned(), None, None).expect("session");
+    let mut open = None;
     while let Some(asked) = line() {
         let answer = match asked.as_str() {
+            "connect" => session
+                .open_product("test-phone".to_owned())
+                .map_err(|error| format!("{error:?}"))
+                .and_then(|product| {
+                    let ready = product.wait_ready().map_err(|error| format!("{error:?}"));
+                    open = Some(product);
+                    ready.map(|_| "connected".to_owned())
+                }),
+            "hang-up" => match open.take() {
+                Some(product) => product
+                    .close()
+                    .map(|()| "gone".to_owned())
+                    .map_err(|error| format!("{error:?}")),
+                None => Err("not connected".to_owned()),
+            },
+            asked if asked.starts_with("call ") => called(open.as_deref(), asked),
             "sign-in" => cloud
                 .sign_in(Arc::new(Sheet), "Test phone".to_owned())
                 .map(|_| "signed-in".to_owned())

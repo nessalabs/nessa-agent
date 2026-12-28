@@ -76,6 +76,29 @@ async fn spec_answer_001_a_turn_is_followed_to_its_end() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_phonealerts_010_how_the_last_turn_ended_is_told() {
+    let durable = Durable::new();
+    let service = durable.start();
+    let (id, release) = running_turn(&service, &durable).await;
+    let last = |who: ConversationCaller| {
+        let (service, id) = (service.clone(), id.clone());
+        async move { service.last_turn_standing(&id, &who).await }
+    };
+    assert_eq!(last(caller("answer")).await.unwrap(), WORKING);
+    let stranger = ConversationCaller {
+        principal_id: PrincipalId::new("stranger").unwrap(),
+        ..caller("answer")
+    };
+    let refused = last(stranger).await;
+    assert!(matches!(refused, Err(ConversationError::NotFound)));
+    answers(&durable);
+    release.send(()).unwrap();
+    let end = ended(&service, &id).await;
+    assert_eq!(last(caller("answer")).await.unwrap(), end);
+    service.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn spec_answer_001_no_such_turn() {
     let durable = Durable::new();
     let service = durable.start();

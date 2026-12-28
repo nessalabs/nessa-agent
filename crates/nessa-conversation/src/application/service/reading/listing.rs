@@ -1,6 +1,7 @@
 use super::super::{
-    agent_review_entries, asked_of, list_entries, listed_ids, question_entries, ConversationCaller,
-    ConversationService, LiveConversation, LiveTurn, ObservationPage, MAX_LISTED_CONVERSATIONS,
+    agent_review_entries, asked_of, is_of_a_guest, list_entries, listed_ids, question_entries,
+    ConversationCaller, ConversationService, LiveConversation, LiveTurn, ObservationPage,
+    MAX_LISTED_CONVERSATIONS,
 };
 use crate::application::{
     CatalogueHead, ConversationAccessPolicyEvaluator, ConversationError, ListedConversation,
@@ -44,8 +45,9 @@ fn live_turn(snapshot: &SessionSnapshot) -> LiveTurn {
         since_ms: running_edge.and_then(|edge| edge.at_ms),
         plan,
         questions: Vec::new(),
-        reviewed: false,
+        reviews: Vec::new(),
         initiator: asked_of(turn).map(str::to_owned),
+        of_a_guest: is_of_a_guest(turn),
     }
 }
 
@@ -322,8 +324,11 @@ impl ConversationService {
                 .session()
                 .read_snapshot(|snapshot| LiveTurn {
                     questions: question_entries(&pending, Some(snapshot), &|_| true),
-                    reviewed: !live.app_reviews.entries().is_empty()
-                        || !agent_review_entries(&live, Some(snapshot)).is_empty(),
+                    reviews: agent_review_entries(&live, Some(snapshot))
+                        .into_iter()
+                        .chain(live.app_reviews.entries())
+                        .map(|entry| entry.review)
+                        .collect(),
                     ..live_turn(snapshot)
                 })
                 .await;

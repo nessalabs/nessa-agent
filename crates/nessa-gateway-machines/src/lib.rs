@@ -23,7 +23,7 @@ pub mod machine_folders;
 mod model_accounts;
 pub mod named_secrets;
 mod peers;
-mod phone_alerts;
+pub mod phone_alerts;
 mod refusing;
 pub mod remote_gateways;
 mod rented_machines;

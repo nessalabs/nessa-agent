@@ -77,4 +77,12 @@ pub trait PhoneAlerts: Send + Sync {
     fn set(&self, change: AlertChange<'_>, wanted: WantedAlerts) -> Result<(), AlertsRefused>;
 
     fn forget(&self, change: AlertChange<'_>, cause: Forgotten) -> Result<(), AlertsRefused>;
+
+    fn forget_gone(
+        &self,
+        change: AlertChange<'_>,
+        token: &DeviceToken,
+    ) -> Result<(), AlertsRefused>;
+
+    fn kept(&self) -> Result<Vec<(String, WantedAlerts)>, AlertsRefused>;
 }

@@ -90,7 +90,7 @@ use nessa_types::agents::AgentId;
 use nessa_types::app_identity::ExtensionAppId;
 pub use publishing::artifacts::{AppArtifactSave, ArtifactRevise, MAX_APP_ARTIFACT_BYTES};
 pub use reading::changes::{ChangesFailure, ConversationChanges};
-pub use reading::list_feed::{ChangePage, ListChange, ListChanges, ListScope};
+pub use reading::list_feed::{ChangePage, ListChange, ListChanges, ListScope, OpenRow};
 pub use reading::project_folder::ProjectFolder;
 pub use reading::project_view::{
     ProjectThread, ProjectThreads, ProjectThreadsAsked, MAX_PROJECT_THREADS,
@@ -910,6 +910,7 @@ struct Inner {
     retired: watch::Sender<bool>,
     tool_uis: Arc<dyn McpToolUis>,
     live_changes: Arc<LiveChanges>,
+    app_reviews_changed: watch::Sender<()>,
     drive: Option<Arc<DriveTools>>,
     directory: Option<Arc<super::DirectoryAccess>>,
     setup: Option<Arc<super::SetupSteps>>,
@@ -1432,6 +1433,7 @@ impl ConversationService {
                     retired: watch::channel(false).0,
                     tool_uis: tool_uis.unwrap_or_else(|| Arc::new(NoMcpToolUis)),
                     live_changes,
+                    app_reviews_changed: watch::Sender::default(),
                     drive: drive_tools.map(Arc::new),
                     directory,
                     setup: setup_steps,
@@ -2035,8 +2037,9 @@ struct LiveTurn {
     since_ms: Option<u64>,
     plan: Option<ListedPlan>,
     questions: Vec<ConversationQuestionEntry>,
-    reviewed: bool,
+    reviews: Vec<String>,
     initiator: Option<String>,
+    of_a_guest: bool,
 }
 
 pub(super) fn settler_principal_for<'a>(
@@ -2051,6 +2054,14 @@ pub(super) fn settler_principal_for<'a>(
         Initiator::Shared(person) => person.person(),
         Initiator::Owner | Initiator::Grant(_) | Initiator::Agent(_) => actor.principal_id(),
     })
+}
+
+fn is_of_a_guest(record: &InvocationRecord) -> bool {
+    matches!(record.initiation.initiator(), Initiator::Shared(_))
+}
+
+fn answers_any_review(caller: &ConversationCaller, of_a_guest: bool) -> bool {
+    !of_a_guest && caller.person.is_none()
 }
 
 pub(super) fn asked_of(record: &InvocationRecord) -> Option<&str> {
