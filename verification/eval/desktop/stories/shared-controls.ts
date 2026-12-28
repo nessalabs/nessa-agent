@@ -303,7 +303,7 @@ export default story(
     }
 
     await page.keyboard.press("ControlOrMeta+Shift+KeyA")
-    await page.getByRole("button", { name: "Show All", exact: true }).click()
+    await page.getByRole("button", { name: "Show all", exact: true }).click()
     await waitFor(
       () => page.locator(OVERVIEW_COUNT).count(),
       (count) => count >= 1,

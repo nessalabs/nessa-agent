@@ -153,7 +153,7 @@ export default story(
       await page
         .locator(PANEL_WIDGET_HEAD)
         .first()
-        .getByRole("button", { name: "Open in Window", exact: false })
+        .getByRole("button", { name: "Open in window", exact: false })
         .click()
       await waitFor(
         async () => {
@@ -163,7 +163,7 @@ export default story(
         },
         (content) => content === "widget",
         abort,
-        "Open in Window to show widget over panes",
+        "Open in window to show widget over panes",
       )
       await waitFor(
         () => page.locator(WIDGET_WINDOW).count(),
@@ -216,7 +216,7 @@ export default story(
       await page
         .locator(PANEL_WIDGET_HEAD)
         .first()
-        .getByRole("button", { name: "Open in Window", exact: false })
+        .getByRole("button", { name: "Open in window", exact: false })
         .click()
       await waitFor(
         async () => {
@@ -244,7 +244,7 @@ export default story(
       await page
         .locator(PANEL_WIDGET_HEAD)
         .first()
-        .getByRole("button", { name: "Open in Window", exact: false })
+        .getByRole("button", { name: "Open in window", exact: false })
         .click()
       await waitFor(
         async () => {

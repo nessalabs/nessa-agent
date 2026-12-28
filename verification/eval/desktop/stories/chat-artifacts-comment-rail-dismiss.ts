@@ -87,7 +87,7 @@ export default story(
       await rail.waitFor({ state: "detached" })
 
       await page.locator('[data-slot="focus-view-menu-trigger"]').click()
-      await page.getByRole("menuitem", { name: "Show in Outputs" }).click()
+      await page.getByRole("menuitem", { name: "Show in outputs" }).click()
       const outputs = page.locator("[data-outputs-view]")
       await outputs.waitFor()
       await outputs.getByRole("button", { name: "Comments", exact: true }).click()

@@ -168,7 +168,7 @@ export default story(
     const row = page.locator(".sidebar-mounted-app").filter({ hasText: "Semester notes" })
     await row.hover()
     await page.getByRole("button", { name: "More for Semester notes" }).click()
-    await page.getByRole("menuitem", { name: "Open Beside" }).click()
+    await page.getByRole("menuitem", { name: "Open beside" }).click()
     await inside("home").getByText("home in pane").waitFor()
     await focused("home")
     assert.equal(await panes.count(), 3)
@@ -251,7 +251,7 @@ export default story(
     await page.keyboard.press("Control+Alt+ArrowRight")
     await waitFor(left, (x) => x !== place, abort, "the app's pane to change places")
 
-    await pane("home").getByRole("button", { name: "Close Pane" }).click()
+    await pane("home").getByRole("button", { name: "Close pane" }).click()
     await waitFor(
       () => panes.count(),
       (count) => count === 2,
@@ -277,7 +277,7 @@ export default story(
       2,
       "APPPANE-004 app-gone-in-pane: the pane says so and the chat beside it stays",
     )
-    await pane("aside").getByRole("button", { name: "Close Pane" }).click()
+    await pane("aside").getByRole("button", { name: "Close pane" }).click()
     await waitFor(
       () => panes.count(),
       (count) => count === 1,

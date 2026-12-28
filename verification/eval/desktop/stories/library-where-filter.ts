@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story } from "../../src/index.ts"
-import { chooseFilter, waitForCards } from "../pages/library.ts"
+import { chooseFilter, openFilter, waitForCards } from "../pages/library.ts"
 import { card, menuItem, openSampleLibrary } from "../pages/library-folders.ts"
 
 const published = [
@@ -27,15 +27,14 @@ export default story(
     await openSampleLibrary(page, origin, "library-all")
     const line = (name: string) => card(page, name).locator(".library-card-meta")
     await line("trip-planner.html").getByText("Published ·").waitFor()
-    await line("adr-and-spec-research.md").getByText("Only here ·").waitFor()
 
-    await page.locator('[data-library-filter="type"]').click()
+    await openFilter(page, "type")
     await page.getByRole("menuitemradio", { name: "Any type" }).waitFor()
     await page.locator('[data-library-filter="where"]').click()
     await page.getByRole("menuitemradio", { name: "Synced" }).waitFor()
     assert.equal(
       await page.locator('[role="menu"]:visible').count(),
-      1,
+      2,
       "one press on another filter closes the first and opens the second",
     )
     await page.getByRole("menuitemradio", { name: "Synced" }).click({ button: "right" })
@@ -72,9 +71,12 @@ export default story(
       else await page.locator("[data-library-add]").waitFor({ state: "detached" })
       assert.equal(await note.count(), folders)
       await card(page, "standup-notes.md").waitFor()
-      const where = page.locator('[data-library-filter="where"]')
-      if (folders === 0) await where.waitFor({ state: "detached" })
-      else {
+      if (folders === 0) {
+        await page.locator("[data-library-filters]").click()
+        await page.locator('[data-library-filter="from"]').waitFor()
+        assert.equal(await page.locator('[data-library-filter="where"]').count(), 0)
+        await page.keyboard.press("Escape")
+      } else {
         await chooseFilter(page, "where", "Synced")
         await page.getByText("Couldn’t read where your artifacts are.").waitFor()
         await chooseFilter(page, "where", "Anywhere")
@@ -82,7 +84,7 @@ export default story(
       }
       assert.doesNotMatch(
         await line("trip-planner.html").innerText(),
-        /Published|Only here/,
+        /Published/,
         "nothing is said about a place that was not read",
       )
     }

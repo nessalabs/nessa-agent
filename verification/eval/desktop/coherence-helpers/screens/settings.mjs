@@ -27,10 +27,7 @@ export const screens = [
     ready: ".settings",
     size: { width: 1280, height: 900 },
     open: async (page) => {
-      await page.getByText("Older kept programs are hidden.", { exact: true }).waitFor()
-      await page
-        .getByText("Older kept programs are hidden.", { exact: true })
-        .scrollIntoViewIfNeeded()
+      await page.locator("[data-terminal-resume-kept]").first().scrollIntoViewIfNeeded()
     },
     sources: ["src/desktop/settings/ui/terminal-resume-rows.tsx"],
   },
@@ -81,7 +78,7 @@ export const screens = [
     size: { width: 1280, height: 900 },
     open: async (page) => {
       await page.getByRole("button", { name: /^Hide Sidebar/ }).click()
-      await page.getByRole("button", { name: "Close Settings" }).waitFor()
+      await page.getByRole("button", { name: "Close settings" }).waitFor()
     },
     sources: [
       "src/desktop/settings/ui/settings-layout.tsx",

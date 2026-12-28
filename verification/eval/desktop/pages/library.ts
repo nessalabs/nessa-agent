@@ -32,12 +32,20 @@ export async function waitForCards(
   )
 }
 
+export async function openFilter(
+  page: Page,
+  filter: "type" | "from" | "app" | "where",
+): Promise<void> {
+  await page.locator("[data-library-filters]").click()
+  await page.locator(`[data-library-filter="${filter}"]`).click()
+}
+
 export async function chooseFilter(
   page: Page,
   filter: "type" | "from" | "app" | "where",
   label: string,
 ) {
-  await page.locator(`[data-library-filter="${filter}"]`).click()
+  await openFilter(page, filter)
   await page.getByRole("menuitemradio", { name: label, exact: true }).click()
 }
 
@@ -46,7 +54,7 @@ export async function searchLibrary(page: Page, words: string) {
 }
 
 export async function typeChoices(page: Page): Promise<readonly string[]> {
-  await page.locator('[data-library-filter="type"]').click()
+  await openFilter(page, "type")
   const items = page.getByRole("menuitemradio")
   await items.first().waitFor()
   const texts = await items.allInnerTexts()

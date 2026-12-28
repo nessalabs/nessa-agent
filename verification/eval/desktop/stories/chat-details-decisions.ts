@@ -268,7 +268,7 @@ export default story(
     await agent.queueTurn({
       steps: [{ do: "text", chunks: ["decision received"] }, { do: "end" }],
     })
-    await view.locator(`[data-decisions-pick="${otherIndex}"]`).click()
+    await view.locator("[data-decisions-choice]").nth(otherIndex).click()
     await view.locator("[data-decisions-send]").click()
 
     await waitFor(

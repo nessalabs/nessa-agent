@@ -145,7 +145,7 @@ export default story(
       assert.equal(
         await nonAdmin.page.locator('[data-mcp-action="add"]').count(),
         0,
-        "non-admin view must not offer Add Server",
+        "non-admin view must not offer Add server",
       )
       assert.deepEqual(nonAdmin.pageErrors, [])
       assert.deepEqual(nonAdmin.consoleErrors, [])

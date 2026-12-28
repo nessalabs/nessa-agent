@@ -147,13 +147,13 @@ export default story(
       .closeTerminal({ terminalId: second.terminalId })
       .catch(() => undefined)
 
-    await pane.getByRole("button", { name: "Terminal Details" }).click()
+    await pane.getByRole("button", { name: "Terminal details" }).click()
     const details = page.locator(".workspace-terminal-details")
     await waitFor(
       () => details.count(),
       (count) => count > 0,
       abort,
-      "Terminal Details popover to open",
+      "Terminal details popover to open",
     )
     const detailsText = await details.innerText()
     for (const part of ["Runs on", opened.folder, opened.shell]) {
@@ -247,7 +247,7 @@ export default story(
       newName,
       "new terminal beside takes focus",
     )
-    await besidePane.getByRole("button", { name: "End Terminal" }).click()
+    await besidePane.getByRole("button", { name: "End terminal" }).click()
     await waitFor(
       () => page.locator(PANE).count(),
       (count) => count === panesBefore,
@@ -255,7 +255,7 @@ export default story(
       "ending terminal beside to close its pane",
     )
 
-    await pane.getByRole("button", { name: "End Terminal" }).click()
+    await pane.getByRole("button", { name: "End terminal" }).click()
     await waitFor(
       async () =>
         (await client.window.listTerminals()).items.some(

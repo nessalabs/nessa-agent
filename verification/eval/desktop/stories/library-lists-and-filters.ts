@@ -4,6 +4,7 @@ import { gateway, mock, story } from "../../src/index.ts"
 import { runTurn } from "../artifacts.ts"
 import {
   chooseFilter,
+  openFilter,
   openLibrary,
   searchLibrary,
   waitForCards,
@@ -73,10 +74,8 @@ export default story(
       await page.locator("[data-library-page] .library-empty").innerText(),
       "Nothing matches.",
     )
-    const fromChoices = await page
-      .locator("[data-library-filter='from']")
-      .click()
-      .then(() => page.getByRole("menuitemradio").allInnerTexts())
+    await openFilter(page, "from")
+    const fromChoices = await page.getByRole("menuitemradio").allInnerTexts()
     assert.deepEqual(
       fromChoices.map((text) => text.trim()),
       ["Anyone", "Made for me", "Shared with me"],

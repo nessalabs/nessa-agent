@@ -86,8 +86,8 @@ export default story(
       return parsed
     }
 
-    await pane.getByRole("button", { name: "Pane Actions", exact: true }).click()
-    await page.getByRole("menuitem", { name: "Open Browser Tab" }).click()
+    await pane.getByRole("button", { name: "Pane actions", exact: true }).click()
+    await page.getByRole("menuitem", { name: "Open browser tab" }).click()
     await waitFor(
       async () => (await field.count()) > 0 && (await field.isVisible()),
       (visible) => visible,
