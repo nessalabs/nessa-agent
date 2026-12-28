@@ -15,7 +15,7 @@ use crate::agent_execution::executions::{
 use crate::agent_execution::providers::{ExecutionReport, ExecutionReportSource};
 use nessa_agent_domain::agent_execution::{
     executions::{
-        ExecutionOutcome, InvocationHistory, InvocationObservation, InvocationStage, QueueMutation,
+        ExecutionOutcome, InvocationHistory, InvocationObservation, InvocationStage,
         SchedulingCause,
     },
     permissions::{PermissionCancellationReasonView, PermissionStateView, RefusalOutcome},
@@ -195,7 +195,14 @@ pub fn validate(snapshot: &SessionSnapshot) -> Result<(), StorageError> {
 
 pub(super) fn continuation(
     snapshot: &SessionSnapshot,
-) -> Result<Vec<InvocationContinuation>, StorageError> {
+) -> Result<
+    (
+        Vec<InvocationContinuation>,
+        super::queue_validation::QueueReplay,
+        super::records::ProviderEvidence,
+    ),
+    StorageError,
+> {
     if snapshot.model_change.as_ref().is_some_and(|record| {
         let chosen = record.change().after();
         chosen.name() != snapshot.provider.name()
@@ -230,33 +237,9 @@ pub(super) fn continuation(
     super::plans::validate_saved(snapshot)?;
     super::turn_outcomes::validate_saved(snapshot)?;
     super::posts::validate_saved(snapshot)?;
-    let _ = super::queue_validation::replay(snapshot)?;
-    snapshot
-        .provider_context
-        .validate_evidence(
-            snapshot
-                .invocations
-                .iter()
-                .any(|invocation| !invocation.events.is_empty()),
-            snapshot
-                .invocations
-                .iter()
-                .any(|invocation| invocation.provider_report.is_some()),
-            snapshot.invocations.iter().any(|invocation| {
-                invocation.scheduling.iter().any(|event| {
-                    matches!(
-                        event.stage,
-                        InvocationStage::Running | InvocationStage::Injected
-                    )
-                })
-            }),
-            SteeringPosition::any_saved(&snapshot.invocations)?,
-            snapshot
-                .queue_history
-                .iter()
-                .any(|record| matches!(&record.mutation, QueueMutation::Selected { .. })),
-        )
-        .map_err(corrupt)?;
+    let queue = super::queue_validation::QueueReplay::from_snapshot(snapshot)?;
+    let evidence = super::records::ProviderEvidence::from_snapshot(Some(snapshot))?;
+    evidence.validate(&snapshot.provider_context)?;
     let mut states = Vec::with_capacity(snapshot.invocations.len());
     let mut identities = HashMap::with_capacity(snapshot.invocations.len());
     let mut event_counts = HashMap::new();
@@ -324,7 +307,7 @@ pub(super) fn continuation(
         positions.insert(&invocation.request.execution_id, states.len());
         states.push(state);
     }
-    Ok(states)
+    Ok((states, queue, evidence))
 }
 
 pub(super) fn validate_admission_actor(

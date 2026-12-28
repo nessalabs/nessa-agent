@@ -188,7 +188,7 @@ impl ProviderEvidence {
     /// # Errors
     ///
     /// `Corrupt` for a half-saved steering position (`SteeringPosition::saved`).
-    fn from_snapshot(snapshot: Option<&SessionSnapshot>) -> Result<Self, StorageError> {
+    pub(super) fn from_snapshot(snapshot: Option<&SessionSnapshot>) -> Result<Self, StorageError> {
         let Some(snapshot) = snapshot else {
             return Ok(Self::default());
         };
@@ -217,7 +217,7 @@ impl ProviderEvidence {
         })
     }
 
-    fn validate(self, context: &ProviderContext) -> Result<(), StorageError> {
+    pub(super) fn validate(self, context: &ProviderContext) -> Result<(), StorageError> {
         context
             .validate_evidence(
                 self.observations,

@@ -55,7 +55,15 @@ impl Continuation {
         let Some(snapshot) = snapshot else {
             return Ok(Self::empty());
         };
-        let mut invocations = validation::continuation(&snapshot)?;
+        let (invocations, queue, evidence) = validation::continuation(&snapshot)?;
+        Ok(Self::from_validated(snapshot, invocations, queue, evidence))
+    }
+    pub(in crate::agent_execution::sessions) fn from_validated(
+        snapshot: SessionSnapshot,
+        mut invocations: Vec<InvocationContinuation>,
+        queue: QueueReplay,
+        evidence: ProviderEvidence,
+    ) -> Self {
         let mut positions = HashMap::with_capacity(snapshot.invocations.len());
         let mut histories = HashMap::with_capacity(snapshot.invocations.len());
         for (index, (record, state)) in snapshot
@@ -70,8 +78,6 @@ impl Continuation {
                 state.history.take().expect("rebuilt history"),
             );
         }
-        let queue = QueueReplay::from_snapshot(&snapshot)?;
-        let evidence = ProviderEvidence::from_snapshot(Some(&snapshot))?;
         let snapshot_bytes = retained::snapshot(&snapshot);
         let identity_bytes = snapshot
             .invocations
@@ -106,7 +112,11 @@ impl Continuation {
                     .map(InvocationHistory::allocation_bytes)
                     .fold(0usize, usize::saturating_add),
             );
-        Ok(continuation)
+        continuation
+    }
+    #[doc(hidden)]
+    pub fn queue_is_empty(&self) -> bool {
+        self.queue.is_empty()
     }
 }
 

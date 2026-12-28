@@ -253,6 +253,24 @@ impl SessionLoad {
         }
         self.into_checked(id)
     }
+    fn check_binding(&self, id: &SessionId) -> Result<(), StorageError> {
+        let matches_session = match self.binding.backend() {
+            SessionSaveBackend::Record { stream, .. } => stream == id,
+            SessionSaveBackend::Snapshot { session, .. } => session == id,
+        };
+        if !matches_session {
+            return Err(StorageError::IdentityMismatch);
+        }
+        if matches!(self.binding.backend(), SessionSaveBackend::Record { .. })
+            && ((self.snapshot.is_none() != (self.binding.base() == 0))
+                || ((self.binding.base() == 0) != (self.binding.generation() == 0)))
+        {
+            return Err(StorageError::Corrupt(
+                "record binding contradicts its snapshot".into(),
+            ));
+        }
+        Ok(())
+    }
     /// The same identity, binding and history checks as [`Self::into_published`]
     /// without its unfinished refusal. For an unfinished load this returns the
     /// prior publication and the original recovery binding; only an exact retry
@@ -261,26 +279,11 @@ impl SessionLoad {
         self,
         id: &SessionId,
     ) -> Result<(Option<SessionSnapshot>, SessionSaveGeneration), StorageError> {
-        let matches_session = match self.binding.backend() {
-            SessionSaveBackend::Record { stream, .. } => stream == id,
-            SessionSaveBackend::Snapshot { session, .. } => session == id,
-        };
-        if !matches_session {
+        if let Err(error) = self.check_binding(id) {
             if let Some(snapshot) = self.snapshot {
                 snapshot.discard_rejected_errors();
             }
-            return Err(StorageError::IdentityMismatch);
-        }
-        if matches!(self.binding.backend(), SessionSaveBackend::Record { .. })
-            && ((self.snapshot.is_none() != (self.binding.base() == 0))
-                || ((self.binding.base() == 0) != (self.binding.generation() == 0)))
-        {
-            if let Some(snapshot) = self.snapshot {
-                snapshot.discard_rejected_errors();
-            }
-            return Err(StorageError::Corrupt(
-                "record binding contradicts its snapshot".into(),
-            ));
+            return Err(error);
         }
         if let Some(snapshot) = &self.snapshot {
             if let Err(error) = snapshot.check_saved(id) {
@@ -291,6 +294,38 @@ impl SessionLoad {
             }
         }
         Ok((self.snapshot, self.binding))
+    }
+    /// The same checks as [`Self::into_checked`], returning the validated
+    /// continuation and built queue so reopening reuses them in one pass.
+    pub(crate) fn into_checked_continuation(
+        self,
+        id: &SessionId,
+    ) -> Result<(Continuation, SessionSaveGeneration), StorageError> {
+        if let Err(error) = self.check_binding(id) {
+            if let Some(snapshot) = self.snapshot {
+                snapshot.discard_rejected_errors();
+            }
+            return Err(error);
+        }
+        let Some(snapshot) = self.snapshot else {
+            return Ok((Continuation::empty(), self.binding));
+        };
+        let (invocations, queue, evidence) =
+            match crate::agent_execution::sessions::validation::continuation(&snapshot) {
+                Ok(validated) => validated,
+                Err(error) => {
+                    snapshot.discard_rejected_errors();
+                    return Err(error);
+                }
+            };
+        if snapshot.id != *id {
+            snapshot.discard_rejected_errors();
+            return Err(StorageError::IdentityMismatch);
+        }
+        Ok((
+            Continuation::from_validated(snapshot, invocations, queue, evidence),
+            self.binding,
+        ))
     }
 }
 
