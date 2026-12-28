@@ -316,16 +316,14 @@ impl Git {
         let Some(from) = self.current_branch(&repository.root, Some(repository.format))? else {
             return Ok(None);
         };
-        let output = self.must(
-            &repository.root,
-            Some(repository.format),
+        let text = self.as_the_person_runs_it(
+            repository,
             &[
                 "for-each-ref",
                 "--format=%(push:remotename)%00%(push)",
                 &format!("refs/heads/{from}"),
             ],
         )?;
-        let text = String::from_utf8_lossy(&output);
         let Some((remote, tracking)) = text
             .lines()
             .next()
@@ -354,11 +352,8 @@ impl Git {
         to: Option<&PushDestination>,
         settings: &[(String, String)],
     ) -> Result<Option<Pushing>, SourceError> {
-        let remotes = self.must(&repository.root, Some(repository.format), &["remote"])?;
-        if !String::from_utf8_lossy(&remotes)
-            .lines()
-            .any(|known| known == remote)
-        {
+        let remotes = self.as_the_person_runs_it(repository, &["remote"])?;
+        if !remotes.lines().any(|known| known == remote) {
             return Ok(None);
         }
         let follows = |(key, value): &(String, String)| {
@@ -416,7 +411,14 @@ impl Git {
             let counted = self.must(
                 root,
                 format,
-                &["rev-list", "--count", tip, "--not", without],
+                &[
+                    "--no-replace-objects",
+                    "rev-list",
+                    "--count",
+                    tip,
+                    "--not",
+                    without,
+                ],
             )?;
             trimmed(&counted)
                 .parse::<u64>()
@@ -440,8 +442,10 @@ impl Git {
             root,
             format,
             &[
+                "--no-replace-objects",
                 "log",
                 "-z",
+                "--encoding=UTF-8",
                 "--no-show-signature",
                 "--no-color",
                 &format!("--max-count={MAX_PUSHED_COMMITS}"),

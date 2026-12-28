@@ -14,11 +14,11 @@ gateway. It is part of what `reviews.read` answers, for every client.
 - **PUSHREVIEW-001**: Only one plain `git push` is read: known flags, at most a remote and one branch. A command with anything else in it is left alone.
   Required scenarios: a-plain-push-is-read, any-other-command-is-left-alone
 - **PUSHREVIEW-002**: The commits are those the branch does not have on the remote, as this computer last saw it, newest first. A branch the remote is not known to have gets those no branch of the remote has. The remote is never asked.
-  Required scenarios: a-known-branch-gets-what-it-lacks, a-new-branch-gets-what-the-remote-lacks
+  Required scenarios: a-known-branch-gets-what-it-lacks, a-new-branch-gets-what-the-remote-lacks, a-replaced-commit-is-told-as-it-is-sent
 - **PUSHREVIEW-003**: At most 20 commits are told, each title cut to 200 characters, with the number left out. Characters that hide or reorder text are shown as “�”.
   Required scenarios: twenty-commits-and-the-number-left-out, a-title-hides-nothing
 - **PUSHREVIEW-004**: Nothing is told when Git would refuse the push, when it would take commits away from the remote, or when Git's settings could send more than the named branch or send it elsewhere, or to more than one address. Nor when the remote's branches are kept here under other names, or the command's destination could be a tag.
-  Required scenarios: what-git-would-refuse-or-change-is-not-told, settings-that-send-more-or-elsewhere, a-remote-kept-under-other-names, a-destination-that-may-be-a-tag, a-push-that-takes-commits-away, a-folder-that-is-no-repository-tells-nothing
+  Required scenarios: what-git-would-refuse-or-change-is-not-told, settings-that-send-more-or-elsewhere, the-computers-own-settings-count, a-remote-kept-under-other-names, a-destination-that-may-be-a-tag, a-push-that-takes-commits-away, a-folder-that-is-no-repository-tells-nothing
 - **PUSHREVIEW-005**: `reviews.read` carries it as `push` on the agent's own review of a command, and on no other. A command that names no folder is read in the chat's. A folder it names is read only when it really is inside the chat's, links followed; otherwise nothing is told.
   Required scenarios: the-review-says-what-a-push-would-send, the-commands-own-folder-is-read, a-link-out-of-the-chats-folder-tells-nothing, any-other-review-has-no-push
 - **PUSHREVIEW-006**: A review read in parts stays one answer: later parts show what the first showed that reader. A later part that can not follow the first is refused, and the reader starts again. Reading from the start reads the repository again.

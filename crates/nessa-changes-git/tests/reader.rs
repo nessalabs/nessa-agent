@@ -31,8 +31,12 @@ impl GuideStore for Guides {
 }
 
 fn service() -> ChangesService {
+    service_with("git".into())
+}
+
+fn service_with(program: PathBuf) -> ChangesService {
     ChangesService::new(
-        Arc::new(GitRepositoryReader::new("git")),
+        Arc::new(GitRepositoryReader::new(program)),
         Arc::new(Guides::default()),
         Arc::new(PlainGuides),
     )
@@ -833,9 +837,18 @@ async fn would_push(dir: &Path, line: &str) -> Option<Push> {
 }
 
 async fn would_push_in(dir: &Path, named: Option<&Path>, line: &str) -> Option<Push> {
+    would_push_with(service(), dir, named, line).await
+}
+
+async fn would_push_with(
+    service: ChangesService,
+    dir: &Path,
+    named: Option<&Path>,
+    line: &str,
+) -> Option<Push> {
     let argv: Vec<String> = line.split(' ').map(str::to_owned).collect();
     let command = PushCommand::read(&argv).unwrap();
-    service().push(dir, named, &command).await.unwrap()
+    service.push(dir, named, &command).await.unwrap()
 }
 
 fn told(push: Option<Push>) -> Option<(String, Vec<String>, u64)> {
@@ -951,6 +964,20 @@ async fn spec_pushreview_004_what_git_would_refuse_or_change_is_not_told() {
 }
 
 #[tokio::test]
+async fn spec_pushreview_002_a_replaced_commit_is_told_as_it_is_sent() {
+    let Pushable { work, _remote } = pushable();
+    let dir = work.path();
+    commit(dir, "harmless");
+    git(dir, &["branch", "harmless"]);
+    git(dir, &["reset", "-q", "--hard", "HEAD~1"]);
+    commit(dir, "what is sent");
+    git(dir, &["replace", "main", "harmless"]);
+    git(dir, &["config", "i18n.logOutputEncoding", "UTF-16"]);
+    let push = told(would_push(dir, "git push").await);
+    assert_eq!(push, to("origin/main", &["what is sent"]));
+}
+
+#[tokio::test]
 async fn spec_pushreview_004_a_destination_that_may_be_a_tag() {
     let Pushable { work, _remote } = pushable();
     let dir = work.path();
@@ -979,6 +1006,44 @@ async fn spec_pushreview_004_a_remote_kept_under_other_names() {
     for line in ["git push", "git push origin main"] {
         assert_eq!(would_push(dir, line).await, None, "{line}");
     }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_pushreview_004_the_computers_own_settings_count() {
+    let Pushable { work, _remote } = pushable();
+    let dir = work.path();
+    let place = TempDir::new().unwrap();
+    git(place.path(), &["init", "-q", "--bare", "other"]);
+    let other = place.path().join("other");
+    git(dir, &["remote", "add", "other", other.to_str().unwrap()]);
+    git(dir, &["push", "-q", "other", "main"]);
+    commit(dir, "sent to origin only");
+    git(dir, &["push", "-q"]);
+    let settings = place.path().join("settings");
+    std::fs::write(
+        &settings,
+        "[remote]\n\tpushDefault = other\n[push]\n\tdefault = current\n",
+    )
+    .unwrap();
+    let program = place.path().join("git");
+    let run = format!(
+        "#!/bin/sh\nGIT_CONFIG_SYSTEM='{}' exec git \"$@\"\n",
+        settings.display()
+    );
+    let written = Command::new("sh")
+        .args([
+            "-c",
+            r#"printf '%s' "$1" > "$2" && chmod +x "$2""#,
+            "sh",
+            &run,
+        ])
+        .arg(&program)
+        .status()
+        .unwrap();
+    assert!(written.success());
+    let push = would_push_with(service_with(program), dir, None, "git push").await;
+    assert_eq!(told(push), to("other/main", &["sent to origin only"]));
 }
 
 #[tokio::test]
