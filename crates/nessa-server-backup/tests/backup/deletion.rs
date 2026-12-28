@@ -1,16 +1,10 @@
-use crate::conversation::domain::Creation;
+use nessa_conversation::domain::Creation;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use async_trait::async_trait;
 
-use crate::composition::backup::capture_namespace;
-use crate::conversation::application::{
-    ConversationRepository, ShareGrantChange, ShareGrantTransition, ShareGrants,
-};
-use crate::conversation::domain::{
-    Capabilities, Conversation, ShareAccess, ToolPolicy, ToolPreset,
-};
+use crate::backup::capture_namespace;
 use nessa_auth::application::dto::{CredentialGrantDto, CredentialMetadataDto, ResourceDto};
 use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
 use nessa_backup::application::{
@@ -20,6 +14,10 @@ use nessa_backup::application::{
 use nessa_backup::domain::{CredentialKind, DeletionFence, DeletionLog, Fingerprint, GrantRole};
 use nessa_backup::infrastructure::read_credentials;
 use nessa_backup::infrastructure::{DirectoryPublisher, FileDeletionLog};
+use nessa_conversation::application::{
+    ConversationRepository, ShareGrantChange, ShareGrantTransition, ShareGrants,
+};
+use nessa_conversation::domain::{Capabilities, Conversation, ShareAccess, ToolPolicy, ToolPreset};
 use nessa_conversation_stores::infrastructure::{
     ExportSkip, LocalConversationStore, MetadataSnapshot,
 };
@@ -821,7 +819,7 @@ fn change(
         receiver_id: receiver.map(str::to_owned),
         credential_id: CredentialId::new(format!("{credential}-credential")).unwrap(),
         expected_policy_revision: None,
-        initiator: crate::conversation::application::ConversationCaller {
+        initiator: nessa_conversation::application::ConversationCaller {
             organization_id: OrganizationId::new("org").unwrap(),
             principal_id: PrincipalId::new("alice").unwrap(),
             surface_id: "desktop".into(),
@@ -860,7 +858,7 @@ fn namespace_grants(root: &std::path::Path) -> std::path::PathBuf {
 
 #[tokio::test]
 async fn production_capture_and_inventory_read_independent_grants_not_a_decoy_sibling() {
-    use crate::composition::backup::CommittedInventory;
+    use crate::backup::CommittedInventory;
     use nessa_backup::domain::StoreKind;
     use std::sync::Arc;
     struct Time;

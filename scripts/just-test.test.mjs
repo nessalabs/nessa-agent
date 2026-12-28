@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url"
 import {
   buildSteps,
   buildTestPlan,
+  cargoStepEnv,
   discoverChangedFiles,
   parseArgs,
   resolveCommand,
@@ -322,4 +323,40 @@ test("buildSteps generates spec steps with and without rule prefixes and nextest
       ],
     },
   ])
+})
+
+test("cargoStepEnv enables sccache for cargo steps unless RUSTC_WRAPPER is already set or running kani", () => {
+  const base = { PATH: "/usr/bin" }
+  assert.deepEqual(cargoStepEnv("cargo", ["test", "-p", "nessa-timer"], base, true), {
+    PATH: "/usr/bin",
+    RUSTC_WRAPPER: "sccache",
+    CARGO_INCREMENTAL: "0",
+  })
+  assert.equal(
+    cargoStepEnv("cargo", ["test", "-p", "nessa-timer"], base, false),
+    undefined,
+  )
+  assert.equal(
+    cargoStepEnv(
+      "cargo",
+      ["test", "-p", "nessa-timer"],
+      { ...base, RUSTC_WRAPPER: "" },
+      true,
+    ),
+    undefined,
+  )
+  assert.equal(
+    cargoStepEnv(
+      "cargo",
+      ["clippy", "-p", "nessa-timer"],
+      { ...base, RUSTC_WRAPPER: "/custom/wrapper" },
+      true,
+    ),
+    undefined,
+  )
+  assert.equal(
+    cargoStepEnv("cargo", ["kani", "-p", "nessa-egress-core"], base, true),
+    undefined,
+  )
+  assert.equal(cargoStepEnv("pnpm", ["test"], base, true), undefined)
 })

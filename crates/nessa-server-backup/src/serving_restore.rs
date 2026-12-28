@@ -19,7 +19,7 @@ use nessa_backup::domain::{
 };
 
 const METADATA_SCHEMA: &str =
-    include_str!("../../../nessa-conversation-stores/src/infrastructure/schema.sql");
+    include_str!("../../nessa-conversation-stores/src/infrastructure/schema.sql");
 
 pub(crate) fn namespace_is_restore_root(namespace: &Path) -> bool {
     let Ok(text) = fs::read_to_string(namespace.join("journal.txt")) else {
@@ -28,12 +28,12 @@ pub(crate) fn namespace_is_restore_root(namespace: &Path) -> bool {
     text.starts_with(JOURNAL_HEADER)
 }
 
-#[cfg(test)]
-pub(crate) fn install_serving_stores(namespace: &Path, live: &Path) -> Result<(), String> {
+#[cfg(any(test, feature = "test-support"))]
+pub fn install_serving_stores(namespace: &Path, live: &Path) -> Result<(), String> {
     install_serving_stores_audited(namespace, live, &[])
 }
 
-pub(crate) fn install_serving_stores_audited(
+pub fn install_serving_stores_audited(
     namespace: &Path,
     live: &Path,
     servable: &[String],
@@ -167,12 +167,12 @@ fn remove_database(path: &Path) -> Result<(), String> {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Merged {
+pub enum Merged {
     Kept,
     Deleted,
 }
 
-pub(crate) fn merge_published_session(
+pub fn merge_published_session(
     namespace: &Path,
     live: &Path,
     conversation_id: &str,
@@ -193,11 +193,7 @@ pub(crate) fn merge_published_session(
     merge_stream(namespace, &serving, &published, conversation_id)
 }
 
-pub(crate) fn bind_restored_owner(
-    path: &Path,
-    organization: &str,
-    owner: &str,
-) -> Result<(), String> {
+pub fn bind_restored_owner(path: &Path, organization: &str, owner: &str) -> Result<(), String> {
     if !path.is_file() {
         return Ok(());
     }
@@ -255,7 +251,7 @@ pub(crate) fn bind_restored_owner(
     transaction.commit().map_err(|error| error.to_string())
 }
 
-pub(crate) fn settle_restored_artifacts(
+pub fn settle_restored_artifacts(
     namespace: &Path,
     artifacts: &SqlArtifactRecords,
     owner: Option<&Owner>,
@@ -316,7 +312,7 @@ fn fenced_chats(catalogue: &Path) -> Result<Vec<FencedChat>, String> {
 
 const OWNER_HEADER: &str = "nessa-restore-owner/1";
 
-pub(crate) fn bind_installed_owner(
+pub fn bind_installed_owner(
     namespace: &Path,
     organization: &str,
     owner: &str,
@@ -449,7 +445,7 @@ const WHOLE_DATABASES: [WholeDatabase; 3] = [
 
 const INSTALL_HEADER: &str = "nessa-restore-install/1";
 
-pub(crate) fn restore_install_matches(namespace: &Path, live: &Path) -> bool {
+pub fn restore_install_matches(namespace: &Path, live: &Path) -> bool {
     let Ok(digest) = journal_digest(live) else {
         return false;
     };
@@ -490,7 +486,7 @@ pub(crate) fn remove_imported_stream(
     delete_serving_stream(&path, conversation_id)
 }
 
-pub(crate) fn exclude_deleted_streams(namespace: &Path) -> Result<(), String> {
+pub fn exclude_deleted_streams(namespace: &Path) -> Result<(), String> {
     let metadata = namespace.join("conversations").join("metadata.sqlite3");
     let serving = namespace
         .join("conversations")

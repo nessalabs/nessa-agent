@@ -22,15 +22,15 @@
       "to": "crates/nessa-local-storage/tests/support/physical_operation.rs"
     },
     {
-      "from": "crates/nessa-server/tests/backup_restore_plan.rs",
+      "from": "crates/nessa-server-backup/tests/backup_restore_plan.rs",
       "to": "crates/nessa-backup/tests/planning_assertions.rs"
     },
     {
-      "from": "crates/nessa-server/tests/backup_restore_plan.rs",
+      "from": "crates/nessa-server-backup/tests/backup_restore_plan.rs",
       "to": "crates/nessa-backup/tests/verification_fixture.rs"
     },
     {
-      "from": "crates/nessa-server/tests/backup_verifier.rs",
+      "from": "crates/nessa-server-backup/tests/backup_verifier.rs",
       "to": "crates/nessa-backup/tests/verification_fixture.rs"
     },
     {

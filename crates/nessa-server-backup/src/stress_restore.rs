@@ -24,7 +24,7 @@ use nessa_sdk::{
     },
 };
 
-use crate::composition::backup::capture_namespace;
+use crate::backup::capture_namespace;
 use nessa_backup::application::{AdmissionFailure, AdmissionLease, ExportClock, MutationAdmission};
 use nessa_backup::infrastructure::snapshot::SESSION_EXPORT_LIMIT;
 use nessa_backup::infrastructure::{DirectoryPublisher, FileDeletionLog};
@@ -149,11 +149,11 @@ fn write_metadata(
     missing: &[StressConversation],
 ) -> Result<(), Box<dyn Error>> {
     let schema = Schema::new(include_str!(
-        "../../../nessa-conversation-stores/src/infrastructure/schema.sql"
+        "../../nessa-conversation-stores/src/infrastructure/schema.sql"
     ))?;
     let connection = nessa_data::local::open(path, &schema)?;
     let grants_schema = Schema::new(include_str!(
-        "../../../nessa-conversation-stores/src/infrastructure/store/grants.sql"
+        "../../nessa-conversation-stores/src/infrastructure/store/grants.sql"
     ))?;
     drop(nessa_data::local::open(grants, &grants_schema)?);
     connection
