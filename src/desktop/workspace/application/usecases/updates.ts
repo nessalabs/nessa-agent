@@ -5,17 +5,19 @@ import type { StageMismatch, WorkspaceFailureReason } from "../../model/failure"
 import {
   byRecency,
   consistentIndex,
+  type ModelRef,
   type WorkspaceIndex,
   type SessionSummary,
 } from "../../model/workspace-index"
 import { paneCount, removePane, singlePane } from "../../../split-panes/model/pane-layout"
 import { paneItemKey, sessionItem } from "../../model/pane-item"
 import { forgotten, remembered, removedAt } from "../../model/retention"
-import type { ChatPlace } from "../../model/chat-place"
+import { askedStatus, placeOfChat, type ChatPlace } from "../../model/chat-place"
 import { homeGateway, rooted, rootsOf } from "../../model/project-join"
 import { belongsToActiveWorkspace } from "../../model/active-workspace"
 import { parseQualifiedId, qualifyEntityId } from "../../model/gateway-id"
 import { fromSource, knownToSource, supersedes } from "../../model/revision"
+import type { Draft } from "../../model/session-lifecycle"
 import type { Transcript } from "../../model/transcript"
 import type { WorkspaceUpdate } from "../ports"
 import {
@@ -34,16 +36,11 @@ import {
   shownIds,
   withPanes,
   without,
-  withSession,
+  withSessions,
   withTranscript,
   type WorkspaceState,
 } from "../workspace-state"
 import { createDraft } from "./panes"
-
-function removedSince(state: WorkspaceState, session: SessionSummary): boolean {
-  const at = removedAt(state.removed, session.id)
-  return at !== undefined && at >= session.revision
-}
 
 function holdsConversation(state: WorkspaceState, transcript: Transcript): boolean {
   if (!isReadable(state, transcript.sessionId) || !fromSource(transcript)) return false
@@ -53,31 +50,164 @@ function holdsConversation(state: WorkspaceState, transcript: Transcript): boole
   return remembered === undefined || transcript.revision >= remembered
 }
 
-function summaryHeard(state: WorkspaceState, heard: SessionSummary): WorkspaceState {
-  const session = rooted(heard, rootsOf(state.channels))
-  if (!fromSource(session) || removedSince(state, session)) return state
-  const held = sessionOf(state, session.id)
-  if (!supersedes(session, held)) return state
-  return withSession(
-    {
-      ...(held && held.gatewayId !== session.gatewayId
-        ? movedElsewhere(state, held.id)
-        : state),
-      removed: forgotten(state.removed, session.id),
-      drafts: without(state.drafts, session.id),
-      chosenModels: without(state.chosenModels, session.id),
-    },
-    session,
-  )
+function appendHeard(
+  reading: WorkspaceState["reading"],
+  ids: readonly string[],
+): WorkspaceState["reading"] {
+  if (ids.length === 1) {
+    const id = ids[0]
+    if (reading.every((asked) => asked.heard.includes(id))) return reading
+    return reading.map((asked) =>
+      asked.heard.includes(id) ? asked : { ...asked, heard: [...asked.heard, id] },
+    )
+  }
+  let changed = false
+  const next = reading.map((asked) => {
+    const seen = new Set(asked.heard)
+    const added: string[] = []
+    for (const id of ids) {
+      if (seen.has(id)) continue
+      seen.add(id)
+      added.push(id)
+    }
+    if (added.length === 0) return asked
+    changed = true
+    return { ...asked, heard: [...asked.heard, ...added] }
+  })
+  return changed ? next : reading
 }
 
-function movedElsewhere(state: WorkspaceState, sessionId: string): WorkspaceState {
+function summariesHeard(
+  state: WorkspaceState,
+  heardList: readonly SessionSummary[],
+  trackReading: boolean,
+): WorkspaceState {
+  if (heardList.length === 0) return state
+  const roots = rootsOf(state.channels)
+  let removedMap: Map<string, number> | null = null
+  if (state.removed.length > 0 && heardList.length > 1) {
+    removedMap = new Map()
+    for (const removal of state.removed) {
+      if (!removedMap.has(removal.sessionId))
+        removedMap.set(removal.sessionId, removal.revision)
+    }
+  }
+  let removed: WorkspaceState["removed"] = state.removed
+  let removedChanged = false
+  let nextSessions: Record<string, SessionSummary> | null = null
+  let nextGuests: Record<string, SessionSummary> | null = null
+  let nextDrafts: Record<string, Draft> | null = null
+  let nextChosenModels: Record<string, ModelRef> | null = null
+  let nextTranscriptFailures: Record<string, WorkspaceFailureReason> | null = null
+  let nextTranscripts: Record<string, Transcript> | null = null
+  const recordHeard = trackReading && state.reading.length > 0
+  const heardIds: string[] = []
+  let changed = false
+
+  for (const heard of heardList) {
+    const session = rooted(heard, roots)
+    if (!fromSource(session)) continue
+    const removedRevision =
+      removedMap !== null ? removedMap.get(session.id) : removedAt(removed, session.id)
+    if (removedRevision !== undefined && removedRevision >= session.revision) continue
+    const currentSessions = nextSessions ?? state.sessions
+    const currentGuests = nextGuests ?? state.guests
+    const held = entry(currentSessions, session.id) ?? entry(currentGuests, session.id)
+    if (!supersedes(session, held)) continue
+
+    let itemChanged = false
+    if (held && held.gatewayId !== session.gatewayId) {
+      const failures = nextTranscriptFailures ?? state.transcriptFailures
+      if (Object.hasOwn(failures, held.id)) {
+        nextTranscriptFailures ??= { ...state.transcriptFailures }
+        delete nextTranscriptFailures[held.id]
+        itemChanged = true
+      }
+      const transcripts = nextTranscripts ?? state.transcripts
+      if (Object.hasOwn(transcripts, held.id)) {
+        const snapshot =
+          nextSessions !== null || nextGuests !== null
+            ? { ...state, sessions: currentSessions, guests: currentGuests }
+            : state
+        if (!shownIds(snapshot).has(held.id)) {
+          nextTranscripts ??= { ...state.transcripts }
+          delete nextTranscripts[held.id]
+          itemChanged = true
+        }
+      }
+    }
+
+    if (removedMap !== null) {
+      if (removedMap.delete(session.id)) {
+        removedChanged = true
+        itemChanged = true
+      }
+    } else {
+      const nextRemoved = forgotten(removed, session.id)
+      if (nextRemoved !== removed) {
+        removed = nextRemoved
+        removedChanged = true
+        itemChanged = true
+      }
+    }
+
+    const drafts = nextDrafts ?? state.drafts
+    if (Object.hasOwn(drafts, session.id)) {
+      nextDrafts ??= { ...state.drafts }
+      delete nextDrafts[session.id]
+      itemChanged = true
+    }
+
+    const chosenModels = nextChosenModels ?? state.chosenModels
+    if (Object.hasOwn(chosenModels, session.id)) {
+      nextChosenModels ??= { ...state.chosenModels }
+      delete nextChosenModels[session.id]
+      itemChanged = true
+    }
+
+    const placed = askedStatus(session, placeOfChat(state.chatPlaces, session.id))
+    if (placed.access === undefined) {
+      if (entry(currentSessions, placed.id) !== placed) {
+        nextSessions ??= { ...state.sessions }
+        nextSessions[placed.id] = placed
+        itemChanged = true
+      }
+    } else if (entry(currentGuests, placed.id) !== placed) {
+      nextGuests ??= { ...state.guests }
+      nextGuests[placed.id] = placed
+      itemChanged = true
+    }
+
+    if (itemChanged) {
+      changed = true
+      if (recordHeard) heardIds.push(heard.id)
+    }
+  }
+
+  if (!changed) return state
+
+  const finalRemoved =
+    removedMap !== null && removedChanged
+      ? state.removed.filter((removal) => removedMap.has(removal.sessionId))
+      : removed
+
+  const nextReading =
+    recordHeard && heardIds.length > 0
+      ? appendHeard(state.reading, heardIds)
+      : state.reading
+
   return {
     ...state,
-    transcriptFailures: without(state.transcriptFailures, sessionId),
-    transcripts: shownIds(state).has(sessionId)
-      ? state.transcripts
-      : without(state.transcripts, sessionId),
+    ...(nextSessions !== null ? { sessions: nextSessions } : {}),
+    ...(nextGuests !== null ? { guests: nextGuests } : {}),
+    ...(removedChanged ? { removed: finalRemoved } : {}),
+    ...(nextDrafts !== null ? { drafts: nextDrafts } : {}),
+    ...(nextChosenModels !== null ? { chosenModels: nextChosenModels } : {}),
+    ...(nextTranscriptFailures !== null
+      ? { transcriptFailures: nextTranscriptFailures }
+      : {}),
+    ...(nextTranscripts !== null ? { transcripts: nextTranscripts } : {}),
+    ...(nextReading !== state.reading ? { reading: nextReading } : {}),
   }
 }
 
@@ -117,8 +247,7 @@ export function indexLoaded(
   const inChannel = index.sessions
   const listed = new Set(inChannel.map((session) => session.id))
   const kept = new Set(asked?.heard ?? [])
-  const heard = inChannel.reduce(
-    summaryHeard,
+  const heard = summariesHeard(
     draftsFollowHome(
       withAsks(
         refiled({
@@ -129,6 +258,8 @@ export function indexLoaded(
         }),
       ),
     ),
+    inChannel,
+    false,
   )
   const reconciled = listedSessions(heard)
     .filter(
@@ -218,16 +349,16 @@ export function indexLoaded(
 function refiled(state: WorkspaceState): WorkspaceState {
   const roots = rootsOf(state.channels)
   if (roots.size === 0) return state
-  let sessions = state.sessions
+  let sessions: Record<string, SessionSummary> | null = null
   for (const session of Object.values(state.sessions)) {
     const filed = rooted(session, roots)
-    if (filed !== session) sessions = { ...sessions, [session.id]: filed }
+    if (filed !== session) (sessions ??= { ...state.sessions })[session.id] = filed
   }
-  return sessions === state.sessions ? state : { ...state, sessions }
+  return sessions === null ? state : { ...state, sessions }
 }
 
 function withAsks(state: WorkspaceState): WorkspaceState {
-  return listedSessions(state).reduce(withSession, state)
+  return withSessions(state, listedSessions(state))
 }
 
 function byChat(places: readonly ChatPlace[]): Readonly<Record<string, ChatPlace>> {
@@ -306,23 +437,20 @@ export function indexFailed(
   }
 }
 
+export function updatesReceived(
+  state: WorkspaceState,
+  { sessions }: { sessions: readonly SessionSummary[] },
+): WorkspaceState {
+  return summariesHeard(state, sessions, true)
+}
+
 export function updateReceived(
   state: WorkspaceState,
   { update }: { update: Extract<WorkspaceUpdate, { kind: "session" | "transcript" }> },
 ): WorkspaceState {
   switch (update.kind) {
-    case "session": {
-      const heard = summaryHeard(state, update.session)
-      const id = update.session.id
-      if (heard === state || heard.reading.every((asked) => asked.heard.includes(id)))
-        return heard
-      return {
-        ...heard,
-        reading: heard.reading.map((asked) =>
-          asked.heard.includes(id) ? asked : { ...asked, heard: [...asked.heard, id] },
-        ),
-      }
-    }
+    case "session":
+      return summariesHeard(state, [update.session], true)
     case "transcript":
       return holdsConversation(state, update.transcript)
         ? withTranscript(state, update.transcript)

@@ -31,6 +31,7 @@ import {
   transcriptRetried,
   unreadShown,
   updateReceived,
+  updatesReceived,
   chatPlacesHeard,
 } from "./updates"
 
@@ -1245,5 +1246,150 @@ describe("CHATMOVE-009: a chat that runs somewhere else now", () => {
     expect(chatSpokenOf(moved, "b", "x")).toBeUndefined()
     expect(chatSpokenOf(moved, there, "b")).toBeUndefined()
     expect(chatSpokenOf(moved, "a", "constructor")).toBeUndefined()
+  })
+})
+
+describe("batched session summary updates", () => {
+  const applyOneByOne = (
+    initial: WorkspaceState,
+    batches: readonly (readonly SessionSummary[])[],
+  ): WorkspaceState =>
+    batches.reduce(
+      (state, batch) =>
+        batch.reduce(
+          (current, session) =>
+            updateReceived(current, { update: { kind: "session", session } }),
+          state,
+        ),
+      initial,
+    )
+
+  const applyBatched = (
+    initial: WorkspaceState,
+    batches: readonly (readonly SessionSummary[])[],
+  ): WorkspaceState =>
+    batches.reduce((state, sessions) => updatesReceived(state, { sessions }), initial)
+
+  it("matches sequential updateReceived across page boundaries, duplicates, removals, guests, relocations, and pending reads", () => {
+    let base = loaded()
+    base = createDraft(base, {
+      draftId: "draft-1",
+      channelId: "desktop",
+      beside: "right",
+      room: roomy,
+    })
+    base = chooseModel(base, {
+      sessionId: "draft-1",
+      model: { provider: "openai", modelId: "gpt-5.6-terra" },
+    })
+    base = transcriptLoaded(base, { transcript: transcript("a", 5) })
+    base = transcriptLoaded(base, { transcript: transcript("b", 5) })
+    base = transcriptFailed(base, { sessionId: "a", reason: "unavailable" })
+    base = sessionRemoved(base, { sessionId: "c", revision: 4, draftId: "unused" })
+    base = indexRequested(base, { read: "r1" })
+    base = indexRequested(base, { read: "r2" })
+
+    const guest1: SessionSummary = {
+      ...summary("g1", "desktop", 800, "idle", { revision: 2 }),
+      access: "read",
+    }
+    const guest1Newer: SessionSummary = {
+      ...summary("g1", "desktop", 850, "running", { revision: 3 }),
+      access: "read",
+    }
+
+    const page1: SessionSummary[] = [
+      summary("dup", "desktop", 100, "idle", { revision: 2 }),
+      summary("dup", "desktop", 200, "running", { revision: 5 }),
+      summary("dup", "desktop", 150, "idle", { revision: 3 }),
+      summary("c", "gateway", 300, "idle", { revision: 4 }),
+      summary("c", "gateway", 350, "running", { revision: 5 }),
+      guest1,
+      { ...summary("a", "desktop", 900, "idle", { revision: 6 }), gatewayId: "gw-box" },
+      { ...summary("b", "desktop", 905, "idle", { revision: 6 }), gatewayId: "gw-box" },
+      summary("draft-1", "desktop", 910, "idle", { revision: 2 }),
+      summary("invalid", "desktop", 915, "idle", { revision: 0 }),
+    ]
+
+    const page2: SessionSummary[] = [
+      summary("dup", "desktop", 250, "idle", { revision: 4 }),
+      guest1Newer,
+      summary("new-chat", "gateway", 950, "idle", { revision: 1 }),
+    ]
+
+    const sequential = applyOneByOne(base, [page1, page2])
+    const batched = applyBatched(base, [page1, page2])
+
+    expect(batched).toEqual(sequential)
+    expect(batched.sessions.dup?.revision).toBe(5)
+    expect(batched.sessions.c?.revision).toBe(5)
+    expect(batched.removed).toEqual([])
+    expect(batched.guests.g1?.revision).toBe(3)
+    expect(batched.sessions.a?.gatewayId).toBe("gw-box")
+    expect(batched.transcripts.a).toBeDefined()
+    expect(batched.transcriptFailures.a).toBeUndefined()
+    expect(batched.transcripts.b).toBeUndefined()
+    expect(batched.drafts["draft-1"]).toBeUndefined()
+    expect(batched.chosenModels["draft-1"]).toBeUndefined()
+    expect(batched.reading[0].heard).toEqual(sequential.reading[0].heard)
+
+    const afterIndexSequential = indexLoaded(sequential, {
+      index: testIndex(),
+      draftId: "unused",
+      read: "r1",
+    })
+    const afterIndexBatched = indexLoaded(batched, {
+      index: testIndex(),
+      draftId: "unused",
+      read: "r1",
+    })
+    expect(afterIndexBatched).toEqual(afterIndexSequential)
+    expect(afterIndexBatched.sessions["new-chat"]?.revision).toBe(1)
+  })
+
+  it("returns the exact same state and session tables when a batch has no effective changes", () => {
+    const base = indexRequested(
+      sessionRemoved(loaded(), { sessionId: "c", revision: 5, draftId: "unused" }),
+      { read: "r1" },
+    )
+    const unchanged = updatesReceived(base, {
+      sessions: [
+        base.sessions.a!,
+        { ...base.sessions.b!, revision: 1 },
+        summary("c", "gateway", 500, "idle", { revision: 5 }),
+        summary("bad", "desktop", 500, "idle", { revision: 0 }),
+      ],
+    })
+    expect(unchanged).toBe(base)
+    expect(unchanged.sessions).toBe(base.sessions)
+    expect(unchanged.guests).toBe(base.guests)
+    expect(unchanged.reading).toBe(base.reading)
+    expect(updatesReceived(base, { sessions: [] })).toBe(base)
+  })
+
+  it("handles 2,000 sessions in bounded batches with exact parity and deduplicated pending reads", () => {
+    const base = indexRequested(loaded(), { read: "r-scale" })
+    const total = 2_000
+    const batchSize = 128
+    const all = Array.from({ length: total }, (_, index) =>
+      summary(`scale-${index}`, "desktop", 10_000 + index, "idle", { revision: 2 }),
+    )
+    const chunks: SessionSummary[][] = []
+    for (let offset = 0; offset < all.length; offset += batchSize) {
+      chunks.push(all.slice(offset, offset + batchSize))
+    }
+
+    const batched = applyBatched(base, chunks)
+    expect(Object.keys(batched.sessions)).toHaveLength(
+      Object.keys(base.sessions).length + total,
+    )
+    expect(batched.reading[0].heard).toHaveLength(total)
+    expect(new Set(batched.reading[0].heard).size).toBe(total)
+    expect(batched.sessions["scale-0"]?.revision).toBe(2)
+    expect(batched.sessions["scale-1999"]?.revision).toBe(2)
+
+    const repeated = applyBatched(batched, chunks)
+    expect(repeated).toBe(batched)
+    expect(repeated.sessions).toBe(batched.sessions)
   })
 })
