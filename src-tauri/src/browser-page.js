@@ -192,6 +192,17 @@
     }
     return parts.join()
   }
+  const movingAtTop = () => {
+    try {
+      return document.getAnimations().some(({ playState, effect }) => {
+        if (playState !== "running" || !effect?.target) return false
+        const { top, bottom } = effect.target.getBoundingClientRect()
+        return top <= 1 && bottom >= 0
+      })
+    } catch {
+      return false
+    }
+  }
   let top = ""
   let looking = false
   let still = 0
@@ -209,6 +220,7 @@
     if (credit >= 1 && (changed || (owed && at - toldAt >= repaintRest))) {
       top = now
       owed = false
+      still = 0
       unsettled = true
       toldAt = at
       credit -= 1
@@ -218,9 +230,10 @@
       frame(look)
       return
     }
-    looking = false
     if (unsettled) post({ kind: "repainted" })
     unsettled = false
+    looking = movingAtTop()
+    if (looking) frame(look)
   }
   const watchTop = () => {
     still = 0

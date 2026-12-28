@@ -41,7 +41,7 @@ The script looks at what covers the top edge (each layer's colour, fade and
 picture, down to the first opaque one) once a frame, but only after something
 that could change it: an element or attribute changed, a transition or
 animation began, or one of the events below. It stops after ten frames with no
-change, so a page at rest costs nothing, and a page that is busy elsewhere is
+change, once no animation or transition is running at the top, so a page at rest costs nothing, and a page that is busy elsewhere is
 looked at but never read.
 
 | What happened | A look sees it | The page asks for a read |

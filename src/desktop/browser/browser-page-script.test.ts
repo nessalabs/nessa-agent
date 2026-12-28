@@ -265,7 +265,7 @@ function topOf(framed = false) {
   const page = pageAt("https://example.com/", framed)
   const layer = ({ top = 0, color = "white", image = "none" }: Painted = {}) => {
     const element = document.createElement("div")
-    element.getBoundingClientRect = () => ({ top, left: 0 }) as DOMRect
+    element.getBoundingClientRect = () => ({ top, left: 0, bottom: top + 50 }) as DOMRect
     element.style.backgroundColor = color
     element.style.backgroundImage = image
     element.style.opacity = "1"
@@ -335,6 +335,33 @@ it("[BROWSERTINT-006|unit|fade] follows a fade in every frame, and an endless on
   fade(125)
   expect(asks() - burst).toBeGreaterThanOrEqual(38)
   expect(asks() - burst).toBeLessThanOrEqual(42)
+})
+
+it("[BROWSERTINT-006|unit|late-step] keeps looking while an animation at the top runs, and stops when it ends", () => {
+  const { page, layer, stack, asks, frames, settle } = topOf()
+  const shade = layer()
+  stack.unshift(shade)
+  let playState = "running"
+  const moving = (target: Element) => {
+    page.shown.getAnimations = () => [{ playState, effect: { target } }]
+  }
+  moving(shade)
+  page.tell("animationstart", { target: shade })
+  frames(60)
+  const before = asks()
+  shade.style.backgroundColor = "red"
+  frames(1)
+  expect(asks() - before).toBe(1)
+  frames(60)
+  expect(asks() - before, "once more when it is still").toBe(2)
+  playState = "finished"
+  settle()
+  expect(page.frame(16)).toBe(false)
+  playState = "running"
+  moving(layer({ top: 300 }))
+  page.tell("animationstart", { target: shade })
+  settle()
+  expect(page.frame(16), "one lower on the page is not waited for").toBe(false)
 })
 
 it("[BROWSERTINT-006|unit|unseen] reads at most every 100ms for what a look can't tell, such as a picture arriving", () => {
