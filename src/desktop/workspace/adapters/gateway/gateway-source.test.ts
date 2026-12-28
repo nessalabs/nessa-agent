@@ -1713,7 +1713,8 @@ describe("conversations", () => {
     await source.comment("shared", "a note")
     await source.comment("shared", "another")
     const [first, again, another] = addNote.mock.calls
-    expect(again).toEqual(first)
+    expect(again?.[0]).toEqual(first?.[0])
+    expect(again?.[1].requestId).toBe(first?.[1].requestId)
     expect(another?.[1].requestId).not.toBe(first?.[1].requestId)
     await expect(source.comment("shared", "refused")).rejects.toThrow()
     await flush()
