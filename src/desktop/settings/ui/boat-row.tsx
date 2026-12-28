@@ -106,21 +106,27 @@ export function useBoatConnection(
     }
   }
   const left = useRef(false)
-  const giveUp = (gateway: BoatGateway) =>
-    gateway.cancelSignIn().then(
-      () => undefined,
-      () => undefined,
-    )
+  const giveUp = async (gateway: BoatGateway, mine: BoatStatus | undefined) => {
+    const url = mine?.signIn?.url
+    if (url === undefined) return
+    try {
+      const now = await gateway.read()
+      if (now.signIn?.state === "waiting" && now.signIn.url === url)
+        await gateway.cancelSignIn()
+    } catch {
+      return
+    }
+  }
   const leaveSignIn = () => {
     left.current = true
-    if (gateway && waiting) void giveUp(gateway)
+    if (gateway && waiting) void giveUp(gateway, status)
   }
   const signIn = () => {
     left.current = false
     return act(async (gateway) => {
       if (left.current) return
       const value = await gateway.signIn()
-      if (left.current) return giveUp(gateway)
+      if (left.current) return giveUp(gateway, value)
       answered(value)
       if (value.signIn?.state === "waiting" && value.signIn.url)
         gateway.open(value.signIn.url)

@@ -178,16 +178,29 @@ it("[APPPICK-007|test|closed-is-null] says it is not connected, and gives up a s
 })
 
 it("[APPPICK-007|test|closed-is-null] gives up a sign-in that starts after the dialog closed", async () => {
-  const { gateway } = boat(out)
+  const { gateway, to } = boat(out)
   let started: (status: BoatStatus) => void = () => undefined
   gateway.signIn.mockImplementation(() => new Promise((resolve) => (started = resolve)))
   const onDone = await ask("boat", { boat: gateway })
   await press("Sign in with Boat")
   await escape()
   expect(onDone.mock.calls).toEqual([[false]])
+  to(waiting)
   await act(async () => started(waiting))
   expect(gateway.open).not.toHaveBeenCalled()
   expect(gateway.cancelSignIn).toHaveBeenCalledOnce()
+})
+
+it("[APPPICK-007|test|closed-is-null] leaves a sign-in that another window started since", async () => {
+  const { gateway, to } = boat(out)
+  let started: (status: BoatStatus) => void = () => undefined
+  gateway.signIn.mockImplementation(() => new Promise((resolve) => (started = resolve)))
+  await ask("boat", { boat: gateway })
+  await press("Sign in with Boat")
+  await escape()
+  to({ ...out, signIn: { state: "waiting", url: `${PAGE}?another` } })
+  await act(async () => started(waiting))
+  expect(gateway.cancelSignIn).not.toHaveBeenCalled()
 })
 
 it("[APPPICK-007|test|closed-is-null] tells what became of a key that was on its way", async () => {
