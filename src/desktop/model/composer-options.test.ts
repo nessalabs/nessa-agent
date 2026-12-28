@@ -9,7 +9,6 @@ import {
   offeredLevelIndex,
   levelRank,
   type ComposerModel,
-  pickerModels,
   shortModelName,
 } from "./composer-options"
 import { catalogModels } from "./model-catalog"
@@ -74,12 +73,32 @@ describe("agentForProvider", () => {
 
 describe("defaultComposerModel", () => {
   it("opens on the composer default of the first agent setup offers", () => {
-    expect(defaultComposerModel(listedModels())?.modelId).toBe("claude-opus-5")
+    expect(defaultComposerModel(listedModels())?.modelId).toBe("claude-opus-5-6")
   })
 
   it("falls back to the first model when that one is absent, and to none when empty", () => {
     expect(defaultComposerModel([model("openai", "a")])?.modelId).toBe("a")
     expect(defaultComposerModel([])).toBeUndefined()
+  })
+})
+
+describe("defaultComposerModel, once Claude has listed its models (CATALOG-038)", () => {
+  const unlisted = { unlisted: true as const }
+
+  it("opens on Claude's own default when the composer default is no longer listed", () => {
+    const own = { ...model("anthropic", "claude-opus-5-9"), agentDefault: true as const }
+    const models = [
+      model("openai", "a"),
+      model("anthropic", "claude-fable-5-2"),
+      { ...model("anthropic", "claude-opus-5-6"), ...unlisted },
+      own,
+    ]
+    expect(defaultComposerModel(models)).toBe(own)
+  })
+
+  it("still opens on something when nothing is listed", () => {
+    const only = { ...model("anthropic", "old"), ...unlisted }
+    expect(defaultComposerModel([only])).toBe(only)
   })
 })
 
@@ -201,30 +220,5 @@ describe("a model's short name", () => {
   it("keeps a name whole where nothing is shared, or it is the only one", () => {
     expect(shortModelName(catalogue[2], catalogue)).toBe("GPT-6 Astra")
     expect(shortModelName(catalogue[4], catalogue)).toBe("Solo One")
-  })
-})
-
-describe("the models a picker shows", () => {
-  const model = (modelId: string, unlisted?: true) => ({
-    provider: "anthropic",
-    modelId,
-    displayName: modelId,
-    reasoning: null,
-    fastMode: false,
-    maxContextWindowTokens: 1,
-    ...(unlisted ? { unlisted } : {}),
-  })
-  const models = [model("new"), model("old", true), model("older", true)]
-  const shown = (kept?: { provider: string; modelId: string }) =>
-    pickerModels(models, kept).map((each) => each.modelId)
-
-  it("leaves out what the agent no longer lists (CATALOG-038)", () => {
-    expect(shown()).toEqual(["new"])
-    expect(shown({ provider: "anthropic", modelId: "new" })).toEqual(["new"])
-  })
-
-  it("keeps the one in use (CATALOG-038)", () => {
-    expect(shown({ provider: "anthropic", modelId: "old" })).toEqual(["new", "old"])
-    expect(shown({ provider: "openai", modelId: "old" })).toEqual(["new"])
   })
 })

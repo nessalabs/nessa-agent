@@ -2,7 +2,7 @@
   "items": [
     {
       "agent": "claude",
-      "defaultModel": "claude-opus-5",
+      "defaultModel": "claude-opus-5-6",
       "models": [
         {
           "modelId": "claude-fable-5-2",

@@ -11,6 +11,7 @@ export interface CatalogModel {
   readonly fastMode: boolean
   readonly maxContextWindowTokens: number
   readonly unlisted?: true
+  readonly agentDefault?: true
 }
 
 export interface CatalogAgent {

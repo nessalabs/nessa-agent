@@ -2073,7 +2073,7 @@ describe("a connection that could not be made says why (#419)", () => {
       {
         state: "failed",
         reason: "signed-out",
-        model: store.getState().workspace.sessions[conversationA]?.model,
+        model,
       },
     )
     warn.mockRestore()

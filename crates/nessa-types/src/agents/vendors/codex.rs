@@ -69,8 +69,9 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
     key_hint: None,
     terminal_apps: &[named("codex"), named("openai-codex")],
     composer_default_model: None,
+    former_default_models: &[],
     usual_model: Some(UsualModel {
-        model: named("gpt-6.1-sol"),
+        model: named("gpt-6.2-sol"),
         plans: false,
     }),
 };

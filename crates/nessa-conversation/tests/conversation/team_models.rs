@@ -294,6 +294,7 @@ impl StartableAgents for OneStarts {
             models: vec![StartableModel {
                 model,
                 name: "Test".into(),
+                listed: true,
                 modes: vec![ConversationApprovalMode::Ask],
                 efforts: vec![],
             }],

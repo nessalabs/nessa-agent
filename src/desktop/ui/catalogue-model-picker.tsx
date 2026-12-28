@@ -6,13 +6,13 @@ import {
 import { AgentMark, agentMarkDrawing } from "../../onboarding/ui/agent-mark"
 import { useDescribedAgents } from "../../onboarding/ui/use-described-agents"
 import { useStarredModels } from "../adapters/starred-models-preference"
+import { pickerModels } from "../../agents/picker-models"
 import {
   agentForProvider,
   defaultThinkingLevel,
   groupByProvider,
   listedModel,
   offeredLevelIndex,
-  pickerModels,
   shortModelName,
   startLevelsFor,
   thinkingLevelsFor,
@@ -33,6 +33,11 @@ function ProviderMark({ id, label }: { id: string; label: string }) {
     </span>
   )
 }
+
+const sameModel =
+  (chosen: { provider: string; modelId: string } | null | undefined) =>
+  (model: ComposerModel) =>
+    model.provider === chosen?.provider && model.modelId === chosen.modelId
 
 export function ModelMark({
   provider,
@@ -115,7 +120,10 @@ export function ComposerModelPicker({
 }) {
   const [starred, setStarred] = useStarredModels()
   useDescribedAgents()
-  const levelGroups = levelPickerGroups(pickerModels(models, value), useMockedAgents())
+  const levelGroups = levelPickerGroups(
+    pickerModels(models, sameModel(value)),
+    useMockedAgents(),
+  )
   const current = value ? listedModel(models, value.provider, value.modelId) : undefined
   const groups = onModelChange
     ? levelGroups
@@ -208,7 +216,11 @@ export function CatalogueModelPicker({
   const [starred, setStarred] = useStarredModels()
   useDescribedAgents()
   const levelled = level !== undefined
-  const all = catalogueGroups(pickerModels(models, value), useMockedAgents(), levelled)
+  const all = catalogueGroups(
+    pickerModels(models, sameModel(value)),
+    useMockedAgents(),
+    levelled,
+  )
   const groups = agents
     ? all.filter((group) => {
         const agent = agentForProvider(group.id)

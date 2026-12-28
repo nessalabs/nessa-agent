@@ -284,6 +284,7 @@ fn agent_catalog_uses_binding_choices_for_each_catalog_model() {
                 ],
                 _ if !cfg!(target_os = "macos") => vec![WireApprovalMode::Ask],
                 "claude-haiku-4-5-20251001" => vec![WireApprovalMode::Ask, WireApprovalMode::Full],
+                "claude-opus-5-5" | "gpt-6-luna" | "gpt-6.1-sol" => vec![WireApprovalMode::Ask],
                 _ => vec![
                     WireApprovalMode::Ask,
                     WireApprovalMode::Auto,
@@ -1670,7 +1671,7 @@ fn spec_catalog_038_the_listing_marks_what_claude_no_longer_lists() {
 
     let inputs = CompiledBaseline::load().unwrap();
     let agent = AgentId::CLAUDE;
-    let session = json!({"configOptions":[{"id":"model","type":"select","options":[
+    let session = json!({"configOptions":[{"id":"model","type":"select","currentValue":"opus","options":[
         {"value":"fable","name":"Fable 5.2"},{"value":"opus","name":"Opus 5.9"}
     ]}]});
     let native = json!([
@@ -1702,6 +1703,7 @@ fn spec_catalog_038_the_listing_marks_what_claude_no_longer_lists() {
         .map(|model| model.model_id.as_str())
         .collect();
     assert_eq!(shown, ["claude-fable-5-2", "claude-opus-5-9"]);
+    assert_eq!(offered.items[0].default_model, "claude-opus-5-9");
     let older = offered.items[0]
         .models
         .iter()

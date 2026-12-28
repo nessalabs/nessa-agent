@@ -13,6 +13,7 @@ export interface ComposerModel {
   fastMode: boolean
   maxContextWindowTokens: number
   unlisted?: true
+  agentDefault?: true
 }
 
 export interface ComposerProvider {
@@ -47,17 +48,6 @@ export function groupByProvider(models: readonly ComposerModel[]): ComposerProvi
   return groups
 }
 
-export function pickerModels(
-  models: readonly ComposerModel[],
-  kept: { provider: string; modelId: string } | null | undefined,
-): readonly ComposerModel[] {
-  return models.filter(
-    (model) =>
-      model.unlisted === undefined ||
-      (model.provider === kept?.provider && model.modelId === kept.modelId),
-  )
-}
-
 export function composerModelById(
   models: readonly ComposerModel[],
   modelId: string,
@@ -77,12 +67,13 @@ export function defaultComposerModel(
   models: readonly ComposerModel[],
 ): ComposerModel | undefined {
   const offered = agentChoices().find((choice) => choice.offeredAtSetup)?.description
+  const listed = models.filter((model) => model.unlisted === undefined)
+  const own = listed.filter((model) => model.provider === offered?.catalogProvider)
   return (
-    models.find(
-      (model) =>
-        model.provider === offered?.catalogProvider &&
-        model.modelId === offered.composerDefaultModel,
-    ) ?? models[0]
+    own.find((model) => model.modelId === offered?.composerDefaultModel) ??
+    own.find((model) => model.agentDefault) ??
+    listed[0] ??
+    models[0]
   )
 }
 

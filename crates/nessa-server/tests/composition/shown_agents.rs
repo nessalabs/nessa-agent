@@ -143,8 +143,8 @@ impl AgentsListing for Listed {
     fn list(&self, _: &CatalogSnapshot) -> Result<AgentsListResult, String> {
         serde_json::from_value(json!({
             "items": [
-                option("claude", "claude-opus-5-5"),
-                option("codex", "gpt-6.1-sol")
+                option("claude", "claude-opus-5-6"),
+                option("codex", "gpt-6.2-sol")
             ],
             "defaultAgent": "claude",
             "nativeHooks": { "claude": "on", "codex": "on" },
@@ -170,7 +170,7 @@ async fn spec_whodoes_002_only_agents_that_are_ready_can_start() {
     agents.shown.listing = Some(Arc::new(Listed));
     assert_eq!(agents.startable().await.unwrap(), None);
     agents.readiness.refresh();
-    let model = ConversationModelId::new("claude-opus-5-5").unwrap();
+    let model = ConversationModelId::new("claude-opus-5-6").unwrap();
     assert_eq!(
         agents.startable().await.unwrap(),
         Some(vec![StartableAgent {
@@ -178,7 +178,8 @@ async fn spec_whodoes_002_only_agents_that_are_ready_can_start() {
             default_model: model.clone(),
             models: vec![StartableModel {
                 model,
-                name: "claude-opus-5-5 name".to_owned(),
+                name: "claude-opus-5-6 name".to_owned(),
+                listed: true,
                 modes: vec![
                     ConversationApprovalMode::Ask,
                     ConversationApprovalMode::Full

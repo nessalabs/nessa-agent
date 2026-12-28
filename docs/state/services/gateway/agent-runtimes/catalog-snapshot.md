@@ -147,7 +147,8 @@ Claude's list is the models it puts forward now, not all its account can run.
 A compiled Claude model missing from it is marked unlisted
 (`CatalogSnapshot::unlisted`): `agents.list` still carries it with
 `unlisted: true`, pickers leave it out unless it is the one in use, and it
-launches as before. Without an answer from Claude nothing is marked, so the
+launches as before. When the configured default is unlisted, `agents.list` names
+the model Claude opens on as the default. Without an answer from Claude nothing is marked, so the
 compiled list is what a person sees. A discovered model that Claude stops
 listing before a release compiles it is gone from the snapshot, and a chat on
 it is refused as `model_unavailable` until another model is chosen.

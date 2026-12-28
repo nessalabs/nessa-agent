@@ -101,11 +101,13 @@ pub fn read_model_choices(
     let mut text_only = BTreeSet::new();
     let mut named = BTreeSet::new();
     let mut unread = false;
+    let mut default = None;
     let models: Vec<_> = rows
         .iter()
         .filter_map(|row| {
             let value = row["value"].as_str();
             if value.is_some() && value == profile.default_row {
+                default = Some((profile.choice)(value?, value?, native).map(|choice| choice.id));
                 return None;
             }
             let choice = value
@@ -145,7 +147,8 @@ pub fn read_model_choices(
             })
         })
         .collect();
-    let coverage = if unread {
+    let default_unread = default.is_some_and(|id| id.is_none_or(|id| !named.contains(&id)));
+    let coverage = if unread || default_unread {
         ListCoverage::Partial
     } else {
         profile.coverage

@@ -178,6 +178,7 @@ fn descriptor_of(entry: &StandardAcpEntry) -> AgentDescriptor {
         key_hint: None,
         terminal_apps: &[],
         composer_default_model: Some(kept(&entry.default_model)),
+        former_default_models: &[],
         usual_model: None,
     }
 }
