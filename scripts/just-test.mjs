@@ -90,7 +90,12 @@ export function discoverChangedFiles(root, requestedBase = null) {
   const diffBase = requestedBase
     ? git(["merge-base", "HEAD", requestedBase])?.trim() || requestedBase
     : base
-  return { base, files: changedPaths(git, diffBase).sort() }
+  const strictGit = (args) => {
+    const out = git(args)
+    if (out === null) throw new Error(`git ${args.join(" ")} failed`)
+    return out
+  }
+  return { base, files: changedPaths(strictGit, diffBase).sort() }
 }
 
 export function directRustCrates(changedFiles, workspace) {

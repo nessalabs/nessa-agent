@@ -195,3 +195,9 @@ test("committed changes without a merge base are refused, not skipped", (t) => {
   git("branch", "-D", "main")
   assert.throws(() => discoverChangedFiles(root), /no merge base .*--base/)
 })
+
+test("an explicit missing base ref throws instead of returning an empty file list", (t) => {
+  const { root, commit } = repository(t)
+  commit("main.txt")
+  assert.throws(() => discoverChangedFiles(root, "missing-ref"), /git diff .*failed/)
+})

@@ -3,19 +3,10 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
 
-import {
-  changedPaths,
-  gitBase,
-  gitOutput,
-  pnpmInvocation,
-  readStdin,
-  runScripts,
-} from "./diff-plan-support.mjs"
+import { changedPaths, gitOutput, readStdin, runScripts } from "./diff-plan-support.mjs"
 import { inertPath } from "./documentation-only.mjs"
 import { productAreas } from "./product-protocol/areas.mjs"
 import { SDK_CRATES } from "./sdk-crates.mjs"
-
-export { changedPaths, gitBase, gitOutput, pnpmInvocation, runScripts }
 
 const PNPM_SCRIPT = /^pnpm ([A-Za-z0-9:_-]+)$/
 
