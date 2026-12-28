@@ -413,6 +413,19 @@ async fn spec_phonealerts_010_a_turn_no_look_saw_running_is_told() {
 }
 
 #[tokio::test]
+async fn spec_phonealerts_010_another_end_starts_the_rest_again() {
+    let mut stage = Stage::new();
+    *stage.world.ends.lock().unwrap() = Some(AlertKind::Finished);
+    stage.at(0, last_ended(&[])).await;
+    assert_eq!(stage.at(1_000, last_ended(&[("a", 900)])).await, NOTHING);
+    let again = last_ended(&[("a", 2_400)]);
+    assert_eq!(stage.at(2_500, again.clone()).await, NOTHING);
+    assert_eq!(stage.at(3_000, again.clone()).await, NOTHING);
+    assert_eq!(stage.at(4_500, again.clone()).await, ["Finished a"]);
+    assert_eq!(stage.at(9_000, again).await, NOTHING);
+}
+
+#[tokio::test]
 async fn spec_phonealerts_010_a_chat_that_goes_on_has_not_ended() {
     let mut stage = Stage::new();
     *stage.world.ends.lock().unwrap() = Some(AlertKind::Finished);

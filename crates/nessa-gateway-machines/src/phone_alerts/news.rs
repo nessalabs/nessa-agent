@@ -49,9 +49,9 @@ impl Watched {
             let before = self.now.ended.get(*chat);
             before.map_or(**at > self.looked_ms, |before| before != *at)
         });
-        for chat in stopped.chain(ended.map(|(chat, _)| chat)) {
-            self.resting.entry(chat.clone()).or_insert(now_ms);
-        }
+        let rests = stopped.chain(ended.map(|(chat, _)| chat));
+        self.resting
+            .extend(rests.map(|chat| (chat.clone(), now_ms)));
         let waits_in: BTreeSet<_> = now.waiting.iter().map(|one| &one.chat).collect();
         self.resting
             .retain(|chat, _| !now.running.contains(chat) && !waits_in.contains(chat));
