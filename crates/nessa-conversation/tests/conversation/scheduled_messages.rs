@@ -138,19 +138,6 @@ fn service_wired(
     )
 }
 
-fn service_over(
-    metadata: Arc<MemoryRepository>,
-    listing: Arc<dyn ConversationListing>,
-    clock: Arc<dyn Clock>,
-) -> ConversationService {
-    service_over_wired(
-        metadata,
-        listing,
-        clock,
-        crate::application::ConversationWiring::default(),
-    )
-}
-
 fn service_over_wired(
     metadata: Arc<MemoryRepository>,
     listing: Arc<dyn ConversationListing>,
@@ -163,21 +150,6 @@ fn service_over_wired(
         clock,
         Arc::new(InMemoryStorage::new()),
         wiring,
-    )
-}
-
-fn service_stored(
-    metadata: Arc<MemoryRepository>,
-    listing: Arc<dyn ConversationListing>,
-    clock: Arc<dyn Clock>,
-    storage: Arc<dyn SessionStorage>,
-) -> ConversationService {
-    service_stored_wired(
-        metadata,
-        listing,
-        clock,
-        storage,
-        crate::application::ConversationWiring::default(),
     )
 }
 

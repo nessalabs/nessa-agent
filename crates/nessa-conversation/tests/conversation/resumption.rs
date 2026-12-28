@@ -148,19 +148,6 @@ impl Durable {
     ) -> ConversationService {
         self.start_at_wired(storage, backoff, Arc::new(TestClock), wiring)
     }
-    fn start_at(
-        &self,
-        storage: Arc<dyn SessionStorage>,
-        backoff: FailureBackoff,
-        clock: Arc<dyn nessa_auth_ports::application::ports::Clock>,
-    ) -> ConversationService {
-        self.start_at_wired(
-            storage,
-            backoff,
-            clock,
-            crate::application::ConversationWiring::default(),
-        )
-    }
     fn start_at_wired(
         &self,
         storage: Arc<dyn SessionStorage>,
