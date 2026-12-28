@@ -30,13 +30,29 @@ const SKIPPED_DIRS = new Set([
   ".git",
 ])
 
+const RAW_STRING = /b?r(#*)"/y
+const CHAR_LITERAL = /'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]+\}|.)|[^\\'])'/y
+
+const isIdentChar = (code) =>
+  (code >= 65 && code <= 90) ||
+  (code >= 97 && code <= 122) ||
+  (code >= 48 && code <= 57) ||
+  code === 95
+
+function blankNewlinesKept(src, from, to) {
+  const slice = src.slice(from, to)
+  return slice.includes("\n") ? slice.replace(/[^\n]/g, " ") : " ".repeat(to - from)
+}
+
 function walk(dir, keep, found = []) {
   if (!existsSync(dir)) return found
-  for (const entry of readdirSync(dir)) {
-    const path = join(dir, entry)
-    const stat = statSync(path)
-    if (stat.isDirectory()) {
-      if (!SKIPPED_DIRS.has(entry)) walk(path, keep, found)
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name)
+    const isDir = entry.isSymbolicLink()
+      ? statSync(path).isDirectory()
+      : entry.isDirectory()
+    if (isDir) {
+      if (!SKIPPED_DIRS.has(entry.name)) walk(path, keep, found)
     } else if (keep(path)) {
       found.push(path)
     }
@@ -45,75 +61,111 @@ function walk(dir, keep, found = []) {
 }
 
 function lex(src) {
-  const code = src.split("")
-  const strings = src.replace(/[^\n]/g, " ").split("")
-  let at = 0
+  const len = src.length
+  const codeParts = []
+  let codeCopyFrom = 0
+  const strParts = []
+  let strCopyFrom = 0
   const blank = (from, to, keepInStrings) => {
-    for (let i = from; i < to; i++) {
-      if (src[i] === "\n") continue
-      if (keepInStrings) strings[i] = src[i]
-      code[i] = " "
+    if (from > codeCopyFrom) codeParts.push(src.slice(codeCopyFrom, from))
+    codeParts.push(blankNewlinesKept(src, from, to))
+    codeCopyFrom = to
+    if (keepInStrings) {
+      if (from > strCopyFrom) strParts.push(blankNewlinesKept(src, strCopyFrom, from))
+      strParts.push(src.slice(from, to))
+      strCopyFrom = to
     }
   }
-  while (at < src.length) {
-    const rest = src.slice(at, at + 3)
-    if (rest.startsWith("//")) {
-      const end = src.indexOf("\n", at)
-      const stop = end < 0 ? src.length : end
-      blank(at, stop, false)
-      at = stop
-    } else if (rest.startsWith("/*")) {
-      let depth = 0
-      let i = at
-      while (i < src.length) {
-        if (src.startsWith("/*", i)) {
-          depth++
-          i += 2
-        } else if (src.startsWith("*/", i)) {
-          depth--
-          i += 2
-          if (depth === 0) break
-        } else i++
+  let at = 0
+  while (at < len) {
+    const ch = src.charCodeAt(at)
+    if (ch === 47) {
+      const next = src.charCodeAt(at + 1)
+      if (next === 47) {
+        const end = src.indexOf("\n", at + 2)
+        const stop = end < 0 ? len : end
+        blank(at, stop, false)
+        at = stop
+        continue
       }
-      blank(at, i, false)
-      at = i
-    } else if (
-      /^b?r#*"/.test(src.slice(at, at + 40)) &&
-      !/[A-Za-z0-9_]/.test(src[at - 1] ?? "")
+      if (next === 42) {
+        let depth = 1
+        let i = at + 2
+        while (i < len && depth > 0) {
+          const c = src.charCodeAt(i)
+          if (c === 47 && src.charCodeAt(i + 1) === 42) {
+            depth++
+            i += 2
+          } else if (c === 42 && src.charCodeAt(i + 1) === 47) {
+            depth--
+            i += 2
+          } else i++
+        }
+        blank(at, i, false)
+        at = i
+        continue
+      }
+      at++
+      continue
+    }
+    if (
+      (ch === 114 || (ch === 98 && src.charCodeAt(at + 1) === 114)) &&
+      (at === 0 || !isIdentChar(src.charCodeAt(at - 1)))
     ) {
-      const open = src.slice(at).match(/^b?r(#*)"/)
-      const close = `"${open[1]}`
-      const end = src.indexOf(close, at + open[0].length)
-      const stop = end < 0 ? src.length : end + close.length
+      RAW_STRING.lastIndex = at
+      const open = RAW_STRING.exec(src)
+      if (open) {
+        const close = `"${open[1]}`
+        const end = src.indexOf(close, at + open[0].length)
+        const stop = end < 0 ? len : end + close.length
+        blank(at, stop, true)
+        at = stop
+        continue
+      }
+    }
+    if (
+      ch === 34 ||
+      (ch === 98 &&
+        src.charCodeAt(at + 1) === 34 &&
+        (at === 0 || !isIdentChar(src.charCodeAt(at - 1))))
+    ) {
+      let i = ch === 98 ? at + 2 : at + 1
+      while (i < len && src.charCodeAt(i) !== 34) i += src.charCodeAt(i) === 92 ? 2 : 1
+      const stop = Math.min(len, i + 1)
       blank(at, stop, true)
       at = stop
-    } else if (
-      src[at] === '"' ||
-      (src[at] === "b" && src[at + 1] === '"' && !/[A-Za-z0-9_]/.test(src[at - 1] ?? ""))
-    ) {
-      let i = src.indexOf('"', at) + 1
-      while (i < src.length && src[i] !== '"') i += src[i] === "\\" ? 2 : 1
-      blank(at, i + 1, true)
-      at = i + 1
-    } else if (src[at] === "'") {
-      const char = src
-        .slice(at)
-        .match(/^'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]+\}|.)|[^\\'])'/)
+      continue
+    }
+    if (ch === 39) {
+      CHAR_LITERAL.lastIndex = at
+      const char = CHAR_LITERAL.exec(src)
       if (char) {
         blank(at, at + char[0].length, false)
         at += char[0].length
-      } else {
-        at++
+        continue
       }
-    } else {
-      at++
     }
+    at++
   }
-  return { code: code.join(""), strings: strings.join("") }
+  let code
+  if (codeParts.length === 0) code = src
+  else {
+    if (codeCopyFrom < len) codeParts.push(src.slice(codeCopyFrom))
+    code = codeParts.join("")
+  }
+  let strings
+  if (strParts.length === 0) strings = blankNewlinesKept(src, 0, len)
+  else {
+    if (strCopyFrom < len) strParts.push(blankNewlinesKept(src, strCopyFrom, len))
+    strings = strParts.join("")
+  }
+  return { code, strings }
 }
 
 function blankTestItems(code) {
-  const chars = code.split("")
+  if (!code.includes("#[cfg(")) return { code, testModules: [] }
+  const parts = []
+  let copyFrom = 0
   const testModules = []
   const attribute = /#\[cfg\((?:test|kani|all\((?:test|kani)\b[^\]]*\))\)\]/g
   let match
@@ -126,23 +178,27 @@ function blankTestItems(code) {
     let depth = 0
     let end = code.length
     for (; i < code.length; i++) {
-      const c = code[i]
-      if (c === "{") depth++
-      else if (c === "}") {
+      const c = code.charCodeAt(i)
+      if (c === 123) depth++
+      else if (c === 125) {
         depth--
         if (depth === 0) {
           end = i + 1
           break
         }
-      } else if (c === ";" && depth === 0) {
+      } else if (c === 59 && depth === 0) {
         end = i + 1
         break
       }
     }
-    for (let j = match.index; j < end; j++) if (chars[j] !== "\n") chars[j] = " "
+    if (match.index > copyFrom) parts.push(code.slice(copyFrom, match.index))
+    parts.push(blankNewlinesKept(code, match.index, end))
+    copyFrom = end
     attribute.lastIndex = end
   }
-  return { code: chars.join(""), testModules }
+  if (parts.length === 0) return { code, testModules }
+  if (copyFrom < code.length) parts.push(code.slice(copyFrom))
+  return { code: parts.join(""), testModules }
 }
 
 function moduleDir(file) {
