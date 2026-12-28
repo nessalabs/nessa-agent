@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { rmSync, writeFileSync } from "node:fs"
+import { readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
@@ -85,6 +85,7 @@ export default story(
       )
       assert.equal(started.enterpriseId, harness.enterprise)
       assert.equal(started.role, "admin", "who started it runs it")
+      assert.equal(readFileSync(inviteFile, "utf8"), "", "a used invite is put away")
       assert.equal(await waits(), null, "nothing waits once the organization is in it")
       await start.waitFor({ state: "detached", timeout: LOOK_MS })
       await openSettings(page, abort, "Enterprise")

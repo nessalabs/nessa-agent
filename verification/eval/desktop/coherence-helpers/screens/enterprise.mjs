@@ -78,4 +78,19 @@ export const screens = [
       "src/desktop/settings/enterprise/ui/enterprise.css",
     ],
   },
+  {
+    name: "enterprise-start-dialog",
+    page: "/enterprise-preview.html?state=start",
+    ready: "[data-settings-enterprise] > *",
+    size: { width: 760, height: 900 },
+    open: async (page) => {
+      await page.getByRole("button", { name: "Start enterprise…" }).click()
+      await page.locator(".enterprise-dialog").waitFor()
+    },
+    sources: [
+      "src/desktop/settings/enterprise/ui/join-dialog.tsx",
+      "src/desktop/settings/enterprise/ui/dialog-step.tsx",
+      "src/desktop/settings/enterprise/ui/enterprise.css",
+    ],
+  },
 ]

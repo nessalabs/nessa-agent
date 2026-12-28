@@ -63,26 +63,6 @@ NESSA_ENTERPRISE_PUBLIC_ORIGIN=https://$NESSA_GATEWAY_ADDRESS:$NESSA_ENTERPRISE_
 ENTERPRISE
 }
 
-enterprise_certificate() {
-  local dir=$1 address=$2 deployment=$3 work
-  [ ! -s "$dir/cert.pem" ] || return 0
-  work=$(mktemp -d)
-  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 \
-    -subj "/CN=Nessa enterprise root" \
-    -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
-    -addext "keyUsage=critical,keyCertSign,cRLSign" \
-    -keyout "$work/root.key" -out "$work/root.pem"
-  openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
-    -subj "/CN=Nessa enterprise" -keyout "$work/key.pem" -out "$work/leaf.csr"
-  printf 'subjectAltName=DNS:%s,DNS:%s.replicas.nessa.internal\nbasicConstraints=critical,CA:FALSE\nextendedKeyUsage=serverAuth,clientAuth\n' "$address" "$deployment" > "$work/leaf.ext"
-  openssl x509 -req -in "$work/leaf.csr" -CA "$work/root.pem" -CAkey "$work/root.key" -CAcreateserial \
-    -days 3650 -extfile "$work/leaf.ext" -out "$work/leaf.pem"
-  cat "$work/leaf.pem" "$work/root.pem" > "$work/cert.pem"
-  install -m 0600 "$work/key.pem" "$dir/key.pem"
-  install -m 0644 "$work/root.pem" "$dir/ca.pem"
-  install -m 0644 "$work/cert.pem" "$dir/cert.pem"
-  rm -rf "$work"
-}
 
 serves_release() {
   local pid
@@ -258,18 +238,46 @@ UNIT
 
 if [ -n "$NESSA_ENTERPRISE_NAME" ]; then
   install -d -m 0700 -o nessa -g nessa /var/lib/nessa/enterprise /var/lib/nessa/enterprise/data /var/lib/nessa/enterprise/identity
-  enterprise_certificate /var/lib/nessa/enterprise/identity "$NESSA_GATEWAY_ADDRESS" "$NESSA_DEPLOYMENT_ID-enterprise"
-  chown nessa:nessa /var/lib/nessa/enterprise/identity/*.pem
   enterprise_settings > /etc/nessa/enterprise.env
   chmod 0644 /etc/nessa/enterprise.env
   printf '%s' "$NESSA_ENTERPRISE_NAME" > /etc/nessa/enterprise-name
 fi
 
+cat > /opt/nessa/enterprise-identity <<'SCRIPT'
+#!/bin/bash
+set -euo pipefail
+# shellcheck source=/dev/null
+. /etc/nessa/stack.env
+umask 077
+secret() { aws secretsmanager "$@" --region "$NESSA_AWS_REGION" --secret-id "$NESSA_ENTERPRISE_IDENTITY_SECRET_ARN" --output text; }
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+secret get-secret-value --query SecretString > kept
+if [ "$(cat kept)" = none ]; then
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 \
+    -subj "/CN=Nessa enterprise root" \
+    -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
+    -addext "keyUsage=critical,keyCertSign,cRLSign" \
+    -keyout root.key -out ca.pem
+  openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+    -subj "/CN=Nessa enterprise" -keyout key.pem -out leaf.csr
+  printf 'subjectAltName=DNS:%s,DNS:%s.replicas.nessa.internal\nbasicConstraints=critical,CA:FALSE\nextendedKeyUsage=serverAuth,clientAuth\n' \
+    "$NESSA_GATEWAY_ADDRESS" "$NESSA_DEPLOYMENT_ID-enterprise" > leaf.ext
+  openssl x509 -req -in leaf.csr -CA ca.pem -CAkey root.key -CAcreateserial -days 3650 -extfile leaf.ext -out leaf.pem
+  cat leaf.pem ca.pem > cert.pem
+  tar -czf - ca.pem cert.pem key.pem | base64 -w0 > kept
+  secret put-secret-value --secret-string "file://$work/kept" > put
+fi
+base64 -d kept | tar -xzf - -C /var/lib/nessa/enterprise/identity
+SCRIPT
+chmod 0755 /opt/nessa/enterprise-identity
+
 cat > /opt/nessa/enterprise-found <<'SCRIPT'
 #!/bin/bash
 set -euo pipefail
 invite=/var/lib/nessa/enterprise/invite
-[ ! -s "$invite" ] || exit 0
+if [ -e "$invite" ] && { [ ! -s "$invite" ] || [ -z "$(find "$invite" -mtime +364)" ]; }; then exit 0; fi
 umask 077
 year=31536000
 address=${NESSA_PUBLIC_ORIGIN#https://}
@@ -299,6 +307,7 @@ EnvironmentFile=/etc/nessa/gateway.env
 EnvironmentFile=/etc/nessa/enterprise.env
 EnvironmentFile=-/run/nessa-enterprise/database.env
 ExecStartPre=/opt/nessa/database-env
+ExecStartPre=/opt/nessa/enterprise-identity
 ExecStartPre=/opt/nessa/current/nessa deployment check
 ExecStartPre=/opt/nessa/enterprise-found
 ExecStart=/opt/nessa/current/nessa enterprise serve

@@ -106,8 +106,8 @@ an older one, because the instance would have no script to set it up with.
 
 ## What is kept
 
-The database, both buckets, both keys, the user pool and the first admin
-are kept if the stack is deleted, and the database and the pool also refuse
+The database, both buckets, both keys, the enterprise server's key, the user
+pool and the first admin are kept if the stack is deleted, and the database and the pool also refuse
 deletion. A team that deletes the stack still has its data.
 
 A stack whose first creation fails is rolled back, and what is kept stays
@@ -228,9 +228,11 @@ gateway.
 3. An admin there presses Join an enterprise and pastes it.
 
 The enterprise can only be named when the stack is first made. The first invite
-is kept in `/var/lib/nessa/enterprise/invite` for a year. If it is lost, restart
-`nessa-enterprise.service` and it makes another one for the same enterprise. The
-server's certificate is made on the instance, and the invite names its root.
+is kept in `/var/lib/nessa/enterprise/invite`, and the file is emptied once the
+invite is used. To get another one for the same enterprise, delete the file and
+restart `nessa-enterprise.service`. The server's key and certificate are made on
+the first start and kept in a secret of the stack, because every organization
+that joined trusts that certificate.
 None of this has been tried on a real account yet.
 
 ## What the gateway is handed

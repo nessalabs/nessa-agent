@@ -773,8 +773,8 @@ async fn spec_awsdep_013_a_first_plan_carries_the_form_the_release_and_the_deplo
     .expect("the stack takes a plan");
     assert_eq!(
         plan.changes.len(),
-        template().resources().len() - 2,
-        "everything but the DNS record and the enterprise's port: no zone holds the name, and no enterprise is named"
+        template().resources().len() - 3,
+        "everything but the DNS record and the enterprise's port and secret: no zone holds the name, and no enterprise is named"
     );
     assert!(plan.changes.len() > 50, "the changes span pages");
     let stack = cloud.stack(STACK_NAME).expect("a stack in review");
@@ -1062,8 +1062,8 @@ async fn spec_awsdep_013_a_change_set_still_being_made_is_waited_for() {
     .expect("the stack takes a plan");
     assert_eq!(
         plan.changes.len(),
-        template().resources().len() - 2,
-        "everything but the DNS record and the enterprise's port: no zone holds the name, and no enterprise is named"
+        template().resources().len() - 3,
+        "everything but the DNS record and the enterprise's port and secret: no zone holds the name, and no enterprise is named"
     );
     let asked = cloud
         .lock()

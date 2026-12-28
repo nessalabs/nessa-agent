@@ -74,6 +74,9 @@ fn spec_awsdep_025_what_an_enterprise_may_be_called() {
         "Bob's",
         "two\nlines",
         "a\tb",
+        "a\u{7f}b",
+        "a\u{85}b",
+        "a\0",
         long.as_str(),
     ] {
         assert_eq!(

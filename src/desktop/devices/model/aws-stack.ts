@@ -190,7 +190,7 @@ const groups: readonly (AwsGroup & { readonly starts: RegExp })[] = [
     says: "The server your team connects to, with its address and its own role.",
     glyph: "server",
     hue: "compute",
-    starts: /^Gateway/,
+    starts: /^(Gateway|Enterprise)/,
   },
   {
     id: "sandboxes",
@@ -304,7 +304,7 @@ const kinds: Readonly<Record<string, AwsKind>> = {
   "AWS::RDS::DBParameterGroup": kind("Database settings", "database", "database"),
   "AWS::RDS::DBSubnetGroup": kind("Database subnets", "database", "database"),
   "AWS::KMS::Key": kind("Encryption key", "key", "security"),
-  "AWS::SecretsManager::Secret": kind("Database password", "lock", "security"),
+  "AWS::SecretsManager::Secret": kind("Stored secret", "lock", "security"),
   "AWS::SecretsManager::SecretTargetAttachment": kind(
     "Password link",
     "lock",

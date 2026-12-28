@@ -2,10 +2,13 @@ import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
@@ -98,7 +101,7 @@ test("[AWSDEP-003|test|exact-statements] the gateway role holds exactly these st
     { Version: "2012-10-17", Statement: statements() },
     JSON.parse(readFileSync(new URL("./gateway-policy.json", import.meta.url), "utf8")),
   )
-  assert.equal(gatewayRole().Properties.Policies.length, 2)
+  assert.equal(gatewayRole().Properties.Policies.length, 3)
   assert.equal(gatewayRole().Properties.ManagedPolicyArns, undefined)
 })
 
@@ -381,6 +384,7 @@ test("[AWSDEP-025|test|the-enterprise-has-its-own-place] the enterprise server s
     "EnvironmentFile=/etc/nessa/gateway.env",
     "EnvironmentFile=/etc/nessa/enterprise.env",
     "ExecStartPre=/opt/nessa/database-env",
+    "ExecStartPre=/opt/nessa/enterprise-identity",
     "ExecStartPre=/opt/nessa/current/nessa deployment check",
     "ExecStartPre=/opt/nessa/enterprise-found",
     "ExecStart=/opt/nessa/current/nessa enterprise serve",
@@ -394,37 +398,80 @@ test("[AWSDEP-025|test|the-enterprise-has-its-own-place] the enterprise server s
   assert.ok(unit.includes("KillSignal=SIGINT\n"))
 })
 
-test("[AWSDEP-025|test|a-certificate-of-its-own] the enterprise's certificate names the gateway's address, is made once, and the root's key is not kept", () => {
+test("[AWSDEP-025|test|a-certificate-of-its-own] the enterprise's certificate names the gateway's address, is made once and outlives the instance, and the root's key is not kept", () => {
   const room = mkdtempSync(join(tmpdir(), "nessa-enterprise-"))
+  const at = (name: string) => join(room, name)
+  writeFileSync(at("secret"), "none")
+  writeFileSync(
+    at("stack.env"),
+    "NESSA_AWS_REGION='r'\nNESSA_ENTERPRISE_IDENTITY_SECRET_ARN='s'\nNESSA_GATEWAY_ADDRESS='team.example.com'\nNESSA_DEPLOYMENT_ID='abc'\n",
+  )
+  writeFileSync(
+    at("aws"),
+    `#!/bin/bash
+[ ! -e "${room}/refuses" ] || exit 1
+case "$2" in
+  get-secret-value) cat "${room}/secret"; echo ;;
+  put-secret-value) cp "\${4#file://}" "${room}/secret" ;;
+esac
+`,
+    { mode: 0o755 },
+  )
+  mkdirSync(at("tmp"))
   const bash = (script: string) =>
-    spawnSync("bash", ["-c", `set -euo pipefail\n${script}`], {
-      env: { PATH: process.env.PATH, TMPDIR: room, ROOM: room },
+    spawnSync("bash", ["-c", script], {
+      env: { PATH: `${room}:${process.env.PATH}`, TMPDIR: at("tmp") },
       encoding: "utf8",
     })
+  const start = (instance: string) => {
+    mkdirSync(at(instance), { recursive: true })
+    const made = bash(
+      installed("/opt/nessa/enterprise-identity")
+        .replaceAll("/var/lib/nessa/enterprise/identity", at(instance))
+        .replaceAll("/etc/nessa/", `${room}/`),
+    )
+    assert.deepEqual(readdirSync(at("tmp")), [])
+    return made
+  }
   try {
-    const make = `mkdir -p "$ROOM/identity"\n${setupFunction("enterprise_certificate")}\nenterprise_certificate "$ROOM/identity" team.example.com abc-enterprise`
-    const made = bash(make)
+    const made = start("first")
     assert.equal(made.status, 0, made.stderr)
-    assert.deepEqual(readdirSync(room), ["identity"])
-    const held = () => readFileSync(join(room, "identity/cert.pem"), "utf8")
-    const first = held()
-    assert.equal(first.match(/BEGIN CERTIFICATE/g)?.length, 2)
-    assert.deepEqual(readdirSync(join(room, "identity")).sort(), [
-      "ca.pem",
-      "cert.pem",
-      "key.pem",
-    ])
+    assert.deepEqual(readdirSync(at("first")).sort(), ["ca.pem", "cert.pem", "key.pem"])
+    assert.equal(statSync(at("first/key.pem")).mode & 0o777, 0o600)
+    const certificate = readFileSync(at("first/cert.pem"), "utf8")
+    assert.equal(certificate.match(/BEGIN CERTIFICATE/g)?.length, 2)
     for (const name of ["team.example.com", "abc-enterprise.replicas.nessa.internal"]) {
       const checked = bash(
-        `openssl verify -CAfile "$ROOM/identity/ca.pem" -verify_hostname ${name} "$ROOM/identity/cert.pem"`,
+        `openssl verify -CAfile ${at("first/ca.pem")} -verify_hostname ${name} ${at("first/cert.pem")}`,
       )
       assert.equal(checked.status, 0, `${name}: ${checked.stderr}`)
     }
-    assert.equal(bash(make).status, 0)
-    assert.equal(held(), first)
+    assert.equal(start("replaced").status, 0)
+    for (const file of ["ca.pem", "cert.pem", "key.pem"])
+      assert.equal(
+        readFileSync(at(`replaced/${file}`), "utf8"),
+        readFileSync(at(`first/${file}`), "utf8"),
+      )
+    writeFileSync(at("refuses"), "")
+    assert.notEqual(start("while-aws-refuses").status, 0)
+    assert.deepEqual(readdirSync(at("while-aws-refuses")), [])
   } finally {
     rmSync(room, { recursive: true })
   }
+  const [, given, otherwise] = gatewayRole().Properties.Policies[2]["Fn::If"]
+  assert.deepEqual(otherwise, { Ref: "AWS::NoValue" })
+  const [[secret, resource]] = ofType("AWS::SecretsManager::Secret").filter(
+    ([, each]) => each.Condition === "RunsEnterprise",
+  )
+  assert.equal(resource.Properties.SecretString, "none")
+  assert.deepEqual(given.PolicyDocument.Statement, [
+    {
+      Sid: "KeepTheEnterpriseIdentity",
+      Effect: "Allow",
+      Action: ["secretsmanager:GetSecretValue", "secretsmanager:PutSecretValue"],
+      Resource: { Ref: secret },
+    },
+  ])
 })
 
 test("[AWSDEP-025|test|one-first-invite] the enterprise is made once and its invite is kept for the gateway, whatever its name", () => {
@@ -488,6 +535,15 @@ echo '{"enterprise":"e","revision":1,"invite":{"token":"nessa-invite-1"}}'
       "--invite-ttl-secs",
       "31536000",
     ])
+    const asks = () => readFileSync(join(room, "asked"), "utf8").split("found").length - 1
+    const old = Date.now() / 1000 - 366 * 86_400
+    utimesSync(join(room, "invite"), old, old)
+    assert.equal(run().status, 0)
+    assert.equal(asks(), 2, "an expired invite is made again")
+    writeFileSync(join(room, "invite"), "")
+    utimesSync(join(room, "invite"), old, old)
+    assert.equal(run().status, 0)
+    assert.equal(asks(), 2, "a used one is not")
   } finally {
     rmSync(room, { recursive: true })
   }
@@ -947,7 +1003,7 @@ test("[AWSDEP-001|test|every-resource] the stack holds exactly these resources",
     "AWS::Route53::RecordSet": 2,
     "AWS::S3::Bucket": 2,
     "AWS::S3::BucketPolicy": 2,
-    "AWS::SecretsManager::Secret": 1,
+    "AWS::SecretsManager::Secret": 2,
     "AWS::SecretsManager::SecretTargetAttachment": 1,
   })
 })

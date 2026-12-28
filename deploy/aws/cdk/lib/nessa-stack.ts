@@ -11,6 +11,7 @@ import {
 import type { Construct } from "constructs"
 import { Audit } from "./audit.ts"
 import { Data } from "./data.ts"
+import { Enterprise } from "./enterprise.ts"
 import { Gateway } from "./gateway.ts"
 import { gatewayStatements, peopleStatement } from "./gateway-policy.ts"
 import { Network } from "./network.ts"
@@ -67,6 +68,7 @@ export class NessaStack extends Stack {
       data.database.dbInstanceEndpointAddress,
       data.database.dbInstanceEndpointPort,
     ])
+    const enterprise = new Enterprise(this, "Enterprise", parameters.runsEnterprise)
     const gateway = new Gateway(this, "Gateway", {
       vpc: network.vpc,
       hostImageId: parameters.hostImageId,
@@ -88,7 +90,7 @@ export class NessaStack extends Stack {
       }),
       people: peopleStatement(signIn.pool.userPoolArn),
       makesSignIn: parameters.makesSignIn,
-      runsEnterprise: parameters.runsEnterprise,
+      enterprise,
       blobBucketLogicalId: this.getLogicalId(data.blobs.node.defaultChild as CfnElement),
       environment: Gateway.environment({
         region: this.region,
@@ -103,6 +105,7 @@ export class NessaStack extends Stack {
         issuer: signedInBy(signIn.issuer, parameters.identityIssuer),
         clientId: signedInBy(signIn.client.userPoolClientId, parameters.identityClientId),
         enterpriseName: parameters.enterpriseName,
+        enterpriseIdentitySecretArn: enterprise.identitySecretArn,
         userPoolId: signedInBy(signIn.pool.userPoolId, ""),
         cellKeyArn: data.cellKey.keyArn,
         organizationKeyArn: data.organizationKey.keyArn,

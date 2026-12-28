@@ -75,7 +75,16 @@ impl Handle<EnterpriseJoin> for EnterpriseArea {
         caller: &Caller,
         params: EnterpriseTokenParams,
     ) -> Result<EnterpriseJoinResult, Refused<EnterpriseJoinError>> {
-        match self.linked()?.join(&params.token, caller.principal()).await {
+        let joined = self.linked()?.join(&params.token, caller.principal());
+        let outcome = joined.await;
+        if let (
+            Some(waiting),
+            JoinOutcome::Joined { .. } | JoinOutcome::Refused(Refusal::InviteSpent),
+        ) = (&self.waiting, &outcome)
+        {
+            waiting.used(&params.token).await;
+        }
+        match outcome {
             JoinOutcome::Joined {
                 enterprise,
                 revision,

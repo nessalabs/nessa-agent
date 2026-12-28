@@ -93,11 +93,12 @@ function Step({
       </DialogStep>
     )
   if (state.kind === "review" || state.kind === "joining") {
-    const verb = state.token === starts?.token ? "Start" : "Join"
+    const starting = state.token === starts?.token
+    const verb = starting ? "Start" : "Join"
     return (
       <DialogStep
         title={`${verb} ${state.invite.enterpriseName}?`}
-        back={() => send({ kind: "back" })}
+        {...(!starting && { back: () => send({ kind: "back" }) })}
         nextLabel={verb}
         next={state.kind === "review" ? join : undefined}
         onCancel={onCancel}
@@ -111,7 +112,9 @@ function Step({
           </div>
           <div className="teams-item">
             <span className="teams-row-text">
-              <span className="teams-row-name">{state.invite.authorityOrigin}</span>
+              <span className="teams-row-name">
+                {new URL(state.invite.authorityOrigin).host}
+              </span>
             </span>
             <span className="teams-row-side enterprise-fingerprint">
               {state.invite.fingerprint}

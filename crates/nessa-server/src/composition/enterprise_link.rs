@@ -47,6 +47,17 @@ impl WaitingInvite for InviteFile {
             }
         }
     }
+
+    async fn used(&self, token: &str) {
+        if self.token().await.as_deref() != Some(token) {
+            return;
+        }
+        let path = self.0.clone();
+        let emptied = nessa_telemetry::blocking(move || std::fs::write(path, "")).await;
+        if !matches!(emptied, Ok(Ok(()))) {
+            tracing::warn!(?emptied, "the used enterprise invite could not be emptied");
+        }
+    }
 }
 
 pub(super) fn waiting_invite() -> Option<Arc<dyn WaitingInvite>> {

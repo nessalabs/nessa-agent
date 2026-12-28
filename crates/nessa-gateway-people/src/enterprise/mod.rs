@@ -27,6 +27,7 @@ use nessa_product_values::SharedRefusal;
 #[async_trait]
 pub trait WaitingInvite: Send + Sync {
     async fn token(&self) -> Option<String>;
+    async fn used(&self, token: &str);
 }
 
 pub struct EnterpriseArea {

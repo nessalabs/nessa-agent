@@ -10,6 +10,7 @@ import {
   Validations,
 } from "aws-cdk-lib"
 import { Construct } from "constructs"
+import type { Enterprise } from "./enterprise.ts"
 import { hostImage } from "./host-image.ts"
 import { ADMIN_GROUP, ENTERPRISE_PORT } from "./names.ts"
 
@@ -35,7 +36,7 @@ export interface GatewayProps {
   readonly statements: iam.PolicyStatement[]
   readonly people: iam.PolicyStatement
   readonly makesSignIn: CfnCondition
-  readonly runsEnterprise: CfnCondition
+  readonly enterprise: Enterprise
   readonly blobBucketLogicalId: string
   readonly environment: Record<string, string>
 }
@@ -65,15 +66,6 @@ export class Gateway extends Construct {
       ec2.Port.tcp(80),
       "The certificate authority and redirects to 443",
     )
-    const enterprise = new ec2.CfnSecurityGroupIngress(this, "EnterpriseIngress", {
-      groupId: this.securityGroup.securityGroupId,
-      ipProtocol: "tcp",
-      fromPort: ENTERPRISE_PORT,
-      toPort: ENTERPRISE_PORT,
-      cidrIp: "0.0.0.0/0",
-      description: "The enterprise's other organizations",
-    })
-    enterprise.cfnOptions.condition = props.runsEnterprise
 
     this.role = new iam.Role(this, "Role", {
       assumedBy: new iam.ServicePrincipal("ec2.amazonaws.com"),
@@ -95,6 +87,8 @@ export class Gateway extends Construct {
         Aws.NO_VALUE,
       ),
     )
+    madeRole.addPropertyOverride("Policies.2", props.enterprise.policy)
+    props.enterprise.openTo(this.securityGroup)
 
     const environment = Object.entries(props.environment).map(
       ([name, value]) => `${name}='${value}'`,
@@ -148,12 +142,7 @@ export class Gateway extends Construct {
     Validations.of(this.securityGroup).acknowledge({
       id: "AwsSolutions-EC23",
       reason:
-        "The gateway is the public origin people and phones sign in to. Only 80 and 443 are open.",
-    })
-    Validations.of(enterprise).acknowledge({
-      id: "AwsSolutions-EC23",
-      reason:
-        "The gateways of the other organizations reach the enterprise server from anywhere. It lets in only an organization it holds, or one with an invite.",
+        "The gateway is the public origin people and phones sign in to. Only 80 and 443 are open here; enterprise.ts opens the enterprise server's port.",
     })
     Validations.of(this.instance).acknowledge({
       id: "AwsSolutions-EC28",
@@ -232,6 +221,7 @@ export class Gateway extends Construct {
     issuer: string
     clientId: string
     enterpriseName: string
+    enterpriseIdentitySecretArn: string
     userPoolId: string
     cellKeyArn: string
     organizationKeyArn: string
@@ -258,6 +248,7 @@ export class Gateway extends Construct {
       NESSA_IDENTITY_ISSUER: values.issuer,
       NESSA_IDENTITY_CLIENT_ID: values.clientId,
       NESSA_ENTERPRISE_NAME: values.enterpriseName,
+      NESSA_ENTERPRISE_IDENTITY_SECRET_ARN: values.enterpriseIdentitySecretArn,
       NESSA_ENTERPRISE_PORT: String(ENTERPRISE_PORT),
       NESSA_IDENTITY_USER_POOL_ID: values.userPoolId,
       NESSA_IDENTITY_ADMIN_ROLE: ADMIN_GROUP,
