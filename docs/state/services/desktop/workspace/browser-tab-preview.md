@@ -3,7 +3,7 @@ id: desktop-workspace-browser-tab-preview
 title: Show a browser tab's card and its sound
 kind: statechart
 status: implemented
-sourceRevision: "1a52bb919a16d19d03c6976fd2439319911fac50"
+sourceRevision: "3e5cc51950188ed0cbe863655541f2d8e86e85d6"
 parent: desktop-workspace
 summary: Resting the pointer on a browser tab behind the front one shows a card
   with the page's title, its host and a picture of the page, and a tab whose
