@@ -11,8 +11,10 @@ use crate::domain::{
 };
 use nessa_agent_domain::agent_execution::executions::Initiator;
 use nessa_agent_ports::agent_execution::sessions::{NoteCandidates, NoteRecord};
-use nessa_auth::application::ports::{AccessHold, AccessReader};
-use nessa_auth::domain::{AuthContext, CredentialId, PrincipalId, Resource};
+use nessa_auth_ports::{
+    application::ports::{AccessHold, AccessReader},
+    domain::{AuthContext, CredentialId, PrincipalId, Resource},
+};
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::fence_capture::FenceCapture;
 use nessa_session_view::read_scope::ReadRefusal;
@@ -189,7 +191,7 @@ fn shared_note(
     conversation: &Conversation,
     person: &str,
 ) -> Option<bool> {
-    let person = nessa_auth::domain::PrincipalId::new(person).ok()?;
+    let person = nessa_auth_ports::domain::PrincipalId::new(person).ok()?;
     match policy.evaluate(&AccessAsk::person(
         AccessAction::Drive,
         conversation,
@@ -502,7 +504,7 @@ impl ShareConversation<'_> {
             subject: AccessSubject::Person {
                 organization: &caller.organization_id,
                 principal: &caller.principal_id,
-                app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
+                app_namespace: &nessa_auth_ports::domain::AppNamespace::DEFAULT,
             },
             action: AccessAction::Share,
             resource: AccessResource::of(&conversation),

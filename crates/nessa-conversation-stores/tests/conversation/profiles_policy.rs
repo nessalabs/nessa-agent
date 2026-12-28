@@ -1,6 +1,6 @@
 use super::*;
 use crate::application::{ConnectorFact, ProfileFact};
-use nessa_auth::domain::{AppNamespace, GroupId, Owner, OwnerRef};
+use nessa_auth_ports::domain::{AppNamespace, GroupId, Owner, OwnerRef};
 
 const PERMITS_EVERYTHING: &str = r#"
 @id("widened")
@@ -101,7 +101,7 @@ fn spec_tprof_004_read_policy() {
             },
         };
         let admin = RequestShape {
-            actor_role: Some(nessa_auth::domain::MembershipRole::Admin),
+            actor_role: Some(nessa_auth_ports::domain::MembershipRole::Admin),
             ..RequestShape::default()
         };
         assert!(

@@ -4,7 +4,7 @@ use std::sync::{
     Arc, Mutex,
 };
 
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use nessa_contract_machines::methods::{SecretsDelete, SecretsLend, SecretsList, SecretsSet};
 use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
 use nessa_vault::application::{SecretStore, SecretUnavailable};

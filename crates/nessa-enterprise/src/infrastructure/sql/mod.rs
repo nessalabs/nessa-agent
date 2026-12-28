@@ -13,8 +13,7 @@ use crate::domain::{
     Actor, AuditEntry, Change, EnterpriseId, EnterpriseRecord, HeldMark, Permission, Revision,
 };
 use async_trait::async_trait;
-use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::OrganizationId;
+use nessa_auth::{application::ports::Clock, domain::OrganizationId};
 use nessa_data::{params, Dialect, SqlError, SqlSchema, SqlStore, Tx};
 use std::sync::Arc;
 
@@ -546,7 +545,7 @@ mod tests {
     use crate::domain::{
         EnterpriseName, EnterpriseOfOne, IdentitySource, MembershipSource, OrgKeys, OrgName,
     };
-    use nessa_auth::domain::pairing::DeviceKey;
+    use nessa_auth_pairing::domain::pairing::DeviceKey;
 
     fn solo() -> EnterpriseRecord {
         EnterpriseRecord::of_one(EnterpriseOfOne {

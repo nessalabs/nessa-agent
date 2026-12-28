@@ -16,7 +16,7 @@ use crate::app_link::{
     Applied, Launch, LinkPorts, NessaState, PanelAnswer, PanelAsk, Peer, Role, ToNessa, ToPanel,
     TrayRect,
 };
-use crate::composition::HostDependencies;
+use crate::composition::{GatewayDeps, HostComposition, ShellDeps};
 use crate::host::GatewayStartup;
 use crate::settings::Settings;
 use crate::updater::{Downloaded, Release};
@@ -85,8 +85,8 @@ impl PanelHost for TauriPanel {
     }
 }
 
-pub fn nessa_ready(app: &AppHandle, deps: &HostDependencies, settings: &Settings, links: Links) {
-    if let Some(gateway) = deps.gateway.clone() {
+pub fn nessa_ready(app: &AppHandle, deps: &HostComposition, settings: &Settings, links: Links) {
+    if let Some(gateway) = deps.gateway.gateway.clone() {
         tracing::info!(target: "nessa.launch", "gateway startup began");
         tauri::async_runtime::spawn(async move {
             if let Err(error) = gateway.start().await {
@@ -107,7 +107,7 @@ pub fn nessa_ready(app: &AppHandle, deps: &HostDependencies, settings: &Settings
     });
     let peer = Peer {
         version: app.package_info().version.to_string(),
-        gateway_home: deps.gateway_home.as_deref().map(str::to_owned),
+        gateway_home: deps.gateway.gateway_home.as_deref().map(str::to_owned),
         session,
     };
     app.manage(NessaLink::new(
@@ -125,12 +125,12 @@ pub fn nessa_ready(app: &AppHandle, deps: &HostDependencies, settings: &Settings
         link.watch();
     }
     #[cfg(desktop)]
-    crate::updater::check_in_background(app, deps.releases.clone());
+    crate::updater::check_in_background(app, deps.update.releases.clone());
 }
 
 pub fn panel_ready(
     app: &AppHandle,
-    deps: &HostDependencies,
+    deps: &HostComposition,
     settings: &Settings,
     links: Links,
     launch: Launch,
@@ -144,7 +144,7 @@ pub fn panel_ready(
     platform::current().configure_app(app, false);
     let own = link.own_build(links.own_executable.as_deref());
     app.manage(link);
-    let tray_present = match tray::create(app, deps) {
+    let tray_present = match tray::create(app, &deps.shell) {
         Ok(()) => true,
         Err(error) => {
             host_log::warn(format!("could not create the tray: {error}"));
@@ -155,7 +155,7 @@ pub fn panel_ready(
         }
     };
     app.manage(tray::Present(tray_present));
-    if let Some(accelerator) = shortcuts::summon_accelerator(&deps.shortcuts.load()) {
+    if let Some(accelerator) = shortcuts::summon_accelerator(&deps.shell.shortcuts.load()) {
         shortcut::register(app, accelerator);
     }
     if let Some(window) = app.get_webview_window(panel::MAIN_WINDOW) {
@@ -168,7 +168,7 @@ pub fn panel_ready(
         link.listen(
             own,
             app.package_info().version.to_string(),
-            deps.gateway_home.clone(),
+            deps.gateway.gateway_home.clone(),
         );
     }
 }
@@ -208,7 +208,7 @@ pub fn reopened(app: &AppHandle, role: Role) {
 
 pub fn nessa_state(app: &AppHandle) -> NessaState {
     let gateway = app
-        .try_state::<HostDependencies>()
+        .try_state::<GatewayDeps>()
         .map(|deps| crate::gateway::infrastructure::current_startup(deps.gateway.as_deref()))
         .unwrap_or(GatewayStartup::Unmanaged { revision: 0 });
     NessaState {
@@ -294,8 +294,8 @@ pub fn handle_to_nessa(app: &AppHandle, message: ToNessa) {
         ToNessa::RestartSetup => {
             let handle = app.clone();
             let _ = app.run_on_main_thread(move || {
-                if let Some(deps) = handle.try_state::<HostDependencies>() {
-                    panel::restart_onboarding(&handle, &*deps.settings);
+                if let Some(shell) = handle.try_state::<ShellDeps>() {
+                    panel::restart_onboarding(&handle, &*shell.settings);
                 }
             });
         }
@@ -311,7 +311,7 @@ pub fn handle_to_nessa(app: &AppHandle, message: ToNessa) {
         ToNessa::InstallUpdate { version } => crate::updater::install(app, &version),
         ToNessa::RetryGateway => {
             let gateway = app
-                .try_state::<HostDependencies>()
+                .try_state::<GatewayDeps>()
                 .and_then(|deps| deps.gateway.clone());
             tauri::async_runtime::spawn(crate::gateway::infrastructure::retry_for_panel(gateway));
         }
@@ -359,8 +359,8 @@ fn show_panel(app: &AppHandle) -> Result<(), String> {
         .get_webview_window(panel::MAIN_WINDOW)
         .ok_or("Nessa Panel has no window")?;
     let settings = app
-        .try_state::<HostDependencies>()
-        .map(|deps| deps.settings.load())
+        .try_state::<ShellDeps>()
+        .map(|shell| shell.settings.load())
         .unwrap_or_default();
     panel::show(&window, &settings).map_err(|error| {
         host_log::warn(format!("could not show the panel: {error}"));

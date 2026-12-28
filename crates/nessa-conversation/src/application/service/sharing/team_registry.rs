@@ -8,7 +8,7 @@ use crate::application::{
 };
 use crate::domain::ChannelId;
 use crate::domain::ProfileId;
-use nessa_auth::domain::{AppNamespace, GroupId, MembershipRole, OwnerRef};
+use nessa_auth_ports::domain::{AppNamespace, GroupId, MembershipRole, OwnerRef};
 use nessa_conversation_core::ConversationId;
 use nessa_deployment_core::Revision;
 use nessa_mcp_authorization::application::team_connectors::{
@@ -476,7 +476,7 @@ impl ConversationService {
 
     async fn profile_settled(
         &self,
-        organization: &nessa_auth::domain::OrganizationId,
+        organization: &nessa_auth_ports::domain::OrganizationId,
         expected: Revision,
         request: &str,
         change: ProfileChange,
@@ -596,7 +596,7 @@ impl ConversationService {
 
     pub async fn connector_present(
         &self,
-        organization: &nessa_auth::domain::OrganizationId,
+        organization: &nessa_auth_ports::domain::OrganizationId,
         id: &ConnectorId,
     ) -> Result<bool, TeamRegistryError> {
         let set = self
@@ -663,7 +663,7 @@ impl ConversationService {
 
     async fn connector_settled(
         &self,
-        organization: &nessa_auth::domain::OrganizationId,
+        organization: &nessa_auth_ports::domain::OrganizationId,
         expected: Revision,
         request: &str,
         change: ConnectorChange,

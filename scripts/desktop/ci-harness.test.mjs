@@ -170,7 +170,7 @@ test("the Linux desktop job uniquely owns direct runtime assembly", () => {
   )
   assert.match(
     releaseWorkflow,
-    /run: pnpm app:build --target \$\{\{ matrix\.target \}\} \$\{\{ matrix\.bundles && format\('--bundles \{0\}', matrix\.bundles\) \|\| '' \}\}/,
+    /run: pnpm app:build --unsigned-updater --target \$\{\{ matrix\.target \}\} \$\{\{ matrix\.bundles && format\('--bundles \{0\}', matrix\.bundles\) \|\| '' \}\}/,
   )
 })
 
@@ -655,6 +655,7 @@ test("apt installs and every CI job are bounded", () => {
       "updater-key": 30,
       build: 240,
       "host-bundle": "host-bundle.yml",
+      "sign-updater": 15,
       release: 15,
     },
     "host-bundle.yml": { build: 120, sandbox: 60, manifest: 30 },
@@ -1011,16 +1012,46 @@ test("the frontend job owns top-level script and verification-script tests, and 
 
 test("nothing in a release is built or published before the key pairing gate", () => {
   const workflow = readFileSync(".github/workflows/release.yml", "utf8")
+  const jobs = Object.fromEntries(workflowJobs(workflow))
   assert.match(
     workflow,
     /^\s*(?:-\s+)?run: cargo test -p nessa-app --test updater_key_pairing --no-default-features\s*$/m,
   )
   assert.match(workflow, /NESSA_REQUIRE_UPDATER_KEY_PAIRING: "1"/)
-  assert.match(workflow, /needs: \[version, updater-key\]/)
-  assert.match(workflow, /needs: \[version, build, host-bundle\]/)
+  assert.match(jobs["host-bundle"], /needs: \[version, updater-key\]\r?\n/)
+  assert.match(jobs.build, /needs: \[version, updater-key, host-bundle\]\r?\n/)
+  assert.match(jobs["sign-updater"], /needs: \[version, build, host-bundle\]\r?\n/)
+  assert.match(jobs.release, /needs: \[version, sign-updater, host-bundle\]\r?\n/)
+})
+
+test("the release build job never sees the updater signing key and hands unsigned assets to sign-updater", () => {
+  const workflow = readFileSync(".github/workflows/release.yml", "utf8")
+  const jobs = Object.fromEntries(workflowJobs(workflow))
+  assert.ok(jobs.build, "build job exists")
+  assert.ok(jobs["sign-updater"], "sign-updater job exists")
+  assert.ok(jobs.release, "release job exists")
+  assert.doesNotMatch(
+    jobs.build,
+    /TAURI_SIGNING_PRIVATE_KEY/,
+    "build job must contain zero references to TAURI_SIGNING_PRIVATE_KEY",
+  )
+  assert.match(jobs.build, /run: pnpm app:build --unsigned-updater\b/)
+  assert.match(jobs.build, /name: unsigned-release-\$\{\{ matrix\.updater-target \}\}/)
+  assert.match(jobs["sign-updater"], /runs-on: ubuntu-latest\r?\n/)
+  assert.match(jobs["sign-updater"], /pattern: unsigned-release-\*/)
   assert.match(
-    workflow,
-    /host-bundle:\r?\n\s+name: Host bundle\r?\n\s+needs: \[version, updater-key\]\r?\n/,
+    jobs["sign-updater"],
+    /run: node scripts\/desktop\/release-assets\.mjs verify-unsigned --directory unsigned-assets/,
+  )
+  assert.match(
+    jobs["sign-updater"],
+    /TAURI_SIGNING_PRIVATE_KEY: \$\{\{ secrets\.TAURI_SIGNING_PRIVATE_KEY \}\}\r?\n\s+TAURI_SIGNING_PRIVATE_KEY_PASSWORD: \$\{\{ secrets\.TAURI_SIGNING_PRIVATE_KEY_PASSWORD \}\}\r?\n\s+run: node scripts\/desktop\/release-assets\.mjs sign --directory unsigned-assets --into signed-assets/,
+  )
+  assert.match(jobs["sign-updater"], /name: release-desktop\r?\n/)
+  assert.ok(
+    jobs["sign-updater"].indexOf("verify-unsigned") <
+      jobs["sign-updater"].indexOf("TAURI_SIGNING_PRIVATE_KEY"),
+    "unsigned assets must be verified before the signing step runs",
   )
 })
 

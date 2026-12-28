@@ -1,5 +1,17 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { execFileSync } from "node:child_process"
+import { createHash } from "node:crypto"
+import {
+  copyFileSync,
+  createReadStream,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs"
 import { basename, resolve } from "node:path"
+import { pipeline } from "node:stream/promises"
 import { pathToFileURL } from "node:url"
 import {
   bundleArchitecture,
@@ -7,6 +19,7 @@ import {
   linuxBundles,
 } from "./bundle-architecture.mjs"
 import { option } from "./cli.mjs"
+import { verifyMinisign } from "./minisign.mjs"
 import { releaseManifest, updaterTarget } from "./updater-manifest.mjs"
 
 const TARGET_PLATFORMS = {
@@ -61,19 +74,44 @@ export function diskImageAssetName(productName, version, target) {
   return `${productName}_${version}_${bundleArchitecture(target, undefined)}.dmg`
 }
 
-export function stagedAssets(productName, version, target) {
-  const updates = updaterArtifacts(productName, version, target).flatMap(
-    ({ built, published }) => [
-      { built, published },
-      { built: `${built}.sig`, published: `${published}.sig` },
-    ],
+function releaseAssetInventory(productName, version, target) {
+  const updates = updaterArtifacts(productName, version, target).map(
+    ({ built, published }) => ({ built, published, updater: true }),
   )
   if (targetPlatform(target).platform !== "darwin") return updates
   const image = diskImageAssetName(productName, version, target)
   return [
     ...updates,
-    { built: `${bundleDirectory(target)}/dmg/${image}`, published: image },
+    {
+      built: `${bundleDirectory(target)}/dmg/${image}`,
+      published: image,
+      updater: false,
+    },
   ]
+}
+
+export function unsignedStagedAssets(productName, version, target) {
+  return releaseAssetInventory(productName, version, target).map(
+    ({ built, published }) => ({ built, published }),
+  )
+}
+
+export function stagedAssets(productName, version, target) {
+  return releaseAssetInventory(productName, version, target).flatMap(
+    ({ built, published, updater }) =>
+      updater
+        ? [
+            { built, published },
+            { built: `${built}.sig`, published: `${published}.sig` },
+          ]
+        : [{ built, published }],
+  )
+}
+
+export const CHECKSUMS_SCHEMA = 1
+
+export function checksumsManifestName(target) {
+  return `checksums-${releaseTarget(target)}.json`
 }
 
 const HOST_TARGETS = {
@@ -199,44 +237,282 @@ export function releaseUpdaterManifest({
   })
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main()
+export async function sha256File(filePath) {
+  const hash = createHash("sha256")
+  await pipeline(createReadStream(filePath), hash)
+  return hash.digest("hex")
+}
 
-function main() {
+function assertExactDirectoryFiles(directory, expectedNames, label) {
+  const expected = [...new Set(expectedNames)].sort()
+  const expectedSet = new Set(expected)
+  const actual = readdirSync(directory).sort()
+  const actualSet = new Set(actual)
+  const missing = expected.filter((name) => !actualSet.has(name))
+  if (missing.length > 0)
+    throw new Error(`${label} is missing expected files: ${missing.join(", ")}`)
+  const unexpected = actual.filter((name) => !expectedSet.has(name))
+  if (unexpected.length > 0)
+    throw new Error(`${label} contains unexpected files: ${unexpected.join(", ")}`)
+  for (const name of expected) {
+    if (!lstatSync(resolve(directory, name)).isFile())
+      throw new Error(`${label} entry ${name} is not a regular file`)
+  }
+}
+
+export async function stageUnsignedAssets({ root, target, into, productName, version }) {
+  mkdirSync(into, { recursive: true })
+  const existing = readdirSync(into)
+  if (existing.length > 0)
+    throw new Error(
+      `Staging directory ${into} must be empty before staging, found: ${existing.join(", ")}`,
+    )
+  const assets = unsignedStagedAssets(productName, version, target)
+  const files = {}
+  for (const asset of assets) {
+    const source = resolve(root, asset.built)
+    if (!existsSync(source) || !lstatSync(source).isFile())
+      throw new Error(
+        `The build produced no ${asset.built}.\n` +
+          `A missing archive or disk image means the macOS row's bundles did not ask\n` +
+          `for it, and a missing .deb means the Linux build made none.`,
+      )
+    const destination = resolve(into, asset.published)
+    copyFileSync(source, destination)
+    files[asset.published] = {
+      size: lstatSync(destination).size,
+      sha256: await sha256File(destination),
+    }
+    console.error(`  ${asset.built} -> ${asset.published}`)
+  }
+  const manifestName = checksumsManifestName(target)
+  const manifest = {
+    schema: CHECKSUMS_SCHEMA,
+    productName,
+    version,
+    target,
+    files,
+  }
+  writeFileSync(resolve(into, manifestName), `${JSON.stringify(manifest, null, 2)}\n`)
+  assertExactDirectoryFiles(
+    into,
+    [...assets.map((asset) => asset.published), manifestName],
+    `staged unsigned release (${target})`,
+  )
+  return manifest
+}
+
+export async function verifyUnsignedRelease({
+  directory,
+  productName,
+  version,
+  targets = RELEASE_TARGETS,
+}) {
+  const expectedFiles = targets.flatMap((target) => [
+    ...unsignedStagedAssets(productName, version, target).map((asset) => asset.published),
+    checksumsManifestName(target),
+  ])
+  assertExactDirectoryFiles(directory, expectedFiles, "unsigned release")
+  const verified = {}
+  for (const target of targets) {
+    const manifestName = checksumsManifestName(target)
+    const manifestPath = resolve(directory, manifestName)
+    let manifest
+    try {
+      manifest = JSON.parse(readFileSync(manifestPath, "utf8"))
+    } catch (failure) {
+      throw new Error(`${manifestName} is not valid JSON`, { cause: failure })
+    }
+    if (manifest.schema !== CHECKSUMS_SCHEMA)
+      throw new Error(
+        `${manifestName} has schema ${manifest.schema}, expected ${CHECKSUMS_SCHEMA}`,
+      )
+    if (manifest.productName !== productName)
+      throw new Error(
+        `${manifestName} is for product ${manifest.productName}, expected ${productName}`,
+      )
+    if (manifest.version !== version)
+      throw new Error(
+        `${manifestName} is for version ${manifest.version}, expected ${version}`,
+      )
+    if (manifest.target !== target)
+      throw new Error(
+        `${manifestName} is for target ${manifest.target}, expected ${target}`,
+      )
+    const expectedTargetAssets = unsignedStagedAssets(productName, version, target)
+      .map((asset) => asset.published)
+      .sort()
+    const declaredFiles =
+      manifest.files &&
+      typeof manifest.files === "object" &&
+      !Array.isArray(manifest.files)
+        ? manifest.files
+        : null
+    if (!declaredFiles) throw new Error(`${manifestName} has no files map`)
+    const declaredNames = Object.keys(declaredFiles).sort()
+    if (
+      declaredNames.length !== expectedTargetAssets.length ||
+      declaredNames.some((name, index) => name !== expectedTargetAssets[index])
+    )
+      throw new Error(
+        `${manifestName} lists [${declaredNames.join(", ")}], expected [${expectedTargetAssets.join(", ")}]`,
+      )
+    for (const name of expectedTargetAssets) {
+      const entry = Object.hasOwn(declaredFiles, name) ? declaredFiles[name] : undefined
+      if (!Number.isSafeInteger(entry?.size) || entry.size <= 0)
+        throw new Error(`${manifestName} gives ${name} an invalid size`)
+      if (typeof entry?.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(entry.sha256))
+        throw new Error(`${manifestName} gives ${name} an invalid sha256`)
+      const filePath = resolve(directory, name)
+      const actualSize = lstatSync(filePath).size
+      if (actualSize !== entry.size)
+        throw new Error(
+          `${name} is ${actualSize} bytes; ${manifestName} says ${entry.size}`,
+        )
+      const actualSha256 = await sha256File(filePath)
+      if (actualSha256 !== entry.sha256)
+        throw new Error(
+          `${name} has sha256 ${actualSha256}; ${manifestName} says ${entry.sha256}`,
+        )
+    }
+    verified[target] = manifest
+  }
+  return verified
+}
+
+function defaultSignFile(filePath) {
+  const pnpm = process.platform === "win32" ? "pnpm.cmd" : "pnpm"
+  execFileSync(pnpm, ["exec", "tauri", "signer", "sign", filePath], {
+    stdio: "inherit",
+  })
+}
+
+export async function signReleaseAssets({
+  directory,
+  into,
+  productName,
+  version,
+  publicKeyText,
+  targets = RELEASE_TARGETS,
+  signFile = defaultSignFile,
+}) {
+  await verifyUnsignedRelease({ directory, productName, version, targets })
+  mkdirSync(into, { recursive: true })
+  const existing = readdirSync(into)
+  if (existing.length > 0)
+    throw new Error(
+      `Signing output directory ${into} must be empty, found: ${existing.join(", ")}`,
+    )
+  for (const target of targets) {
+    for (const asset of unsignedStagedAssets(productName, version, target)) {
+      copyFileSync(resolve(directory, asset.published), resolve(into, asset.published))
+    }
+  }
+  const signed = []
+  for (const target of targets) {
+    for (const { published } of updaterArtifacts(productName, version, target)) {
+      const assetPath = resolve(into, published)
+      signFile(assetPath)
+      const sigName = `${published}.sig`
+      const sigPath = `${assetPath}.sig`
+      if (!existsSync(sigPath) || !lstatSync(sigPath).isFile())
+        throw new Error(`Signing ${published} did not produce ${sigName}`)
+      const sigText = readFileSync(sigPath, "utf8")
+      const block = signatureBlock(sigText, sigName)
+      try {
+        verifyMinisign({
+          data: readFileSync(assetPath),
+          signatureText: block,
+          publicKeyText,
+        })
+      } catch (failure) {
+        throw new Error(`${sigName}: ${failure.message}`, { cause: failure })
+      }
+      signed.push(published)
+      console.error(`  signed and verified ${published}`)
+    }
+  }
+  assertExactDirectoryFiles(
+    into,
+    targets.flatMap((target) =>
+      stagedAssets(productName, version, target).map((asset) => asset.published),
+    ),
+    "signed release",
+  )
+  return signed
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+  await main().catch((failure) => {
+    console.error(failure.message)
+    process.exit(1)
+  })
+
+async function main() {
   const root = resolve(import.meta.dirname, "../..")
   const args = process.argv.slice(2)
   const [command] = args
   const config = JSON.parse(
     readFileSync(resolve(root, "src-tauri/tauri.conf.json"), "utf8"),
   )
-  if (command !== "stage" && command !== "manifest") {
-    console.error(`Usage: release-assets.mjs stage|manifest [options]`)
+  if (
+    command !== "stage" &&
+    command !== "verify-unsigned" &&
+    command !== "sign" &&
+    command !== "manifest"
+  ) {
+    console.error(
+      `Usage: release-assets.mjs stage|verify-unsigned|sign|manifest [options]`,
+    )
     process.exit(2)
   }
-  try {
-    if (command === "stage") stage(root, args, config)
-    else manifest(root, args, config)
-  } catch (failure) {
-    console.error(failure.message)
-    process.exit(1)
-  }
+  if (command === "stage") await stage(root, args, config)
+  else if (command === "verify-unsigned") await verifyUnsigned(root, args, config)
+  else if (command === "sign") await sign(root, args, config)
+  else manifest(root, args, config)
 }
 
-function stage(root, args, config) {
+async function stage(root, args, config) {
   const target = option(args, "target", undefined)
   if (!target) throw new Error("--target is required")
   const into = resolve(root, option(args, "into", "release-staging"))
-  mkdirSync(into, { recursive: true })
-  for (const asset of stagedAssets(config.productName, config.version, target)) {
-    if (!existsSync(resolve(root, asset.built)))
-      throw new Error(
-        `The build produced no ${asset.built}.\n` +
-          `A missing .sig means the bundler had no TAURI_SIGNING_PRIVATE_KEY and signed\n` +
-          `nothing; a missing archive or disk image means the macOS row's bundles did\n` +
-          `not ask for it, and a missing .deb means the Linux build made none.`,
-      )
-    copyFileSync(resolve(root, asset.built), resolve(into, asset.published))
-    console.error(`  ${asset.built} -> ${asset.published}`)
-  }
+  await stageUnsignedAssets({
+    root,
+    target,
+    into,
+    productName: config.productName,
+    version: config.version,
+  })
+}
+
+async function verifyUnsigned(root, args, config) {
+  const directory = resolve(root, option(args, "directory", "unsigned-assets"))
+  const targets = option(args, "targets", RELEASE_TARGETS.join(",")).split(",")
+  await verifyUnsignedRelease({
+    directory,
+    productName: config.productName,
+    version: config.version,
+    targets,
+  })
+  console.error(`  verified unsigned release assets in ${directory}`)
+}
+
+async function sign(root, args, config) {
+  const directory = resolve(root, option(args, "directory", "unsigned-assets"))
+  const into = resolve(root, option(args, "into", "signed-assets"))
+  const targets = option(args, "targets", RELEASE_TARGETS.join(",")).split(",")
+  const keyFile = option(args, "public-key-file", undefined)
+  const publicKeyText = keyFile
+    ? readFileSync(resolve(keyFile), "utf8")
+    : config.plugins.updater.pubkey
+  await signReleaseAssets({
+    directory,
+    into,
+    productName: config.productName,
+    version: config.version,
+    publicKeyText,
+    targets,
+  })
 }
 
 function manifest(root, args, config) {
@@ -246,6 +522,10 @@ function manifest(root, args, config) {
   if (!tag) throw new Error("--tag is required")
   if (!repository) throw new Error("--repository is required")
   const targets = option(args, "targets", RELEASE_TARGETS.join(",")).split(",")
+  const keyFile = option(args, "public-key-file", undefined)
+  const publicKeyText = keyFile
+    ? readFileSync(resolve(keyFile), "utf8")
+    : config.plugins.updater.pubkey
   const signatures = Object.fromEntries(
     targets.flatMap((target) =>
       updaterArtifacts(config.productName, config.version, target).flatMap(
@@ -257,12 +537,23 @@ function manifest(root, args, config) {
           } catch {
             return []
           }
-          if (!existsSync(resolve(directory, published)))
+          const assetPath = resolve(directory, published)
+          if (!existsSync(assetPath))
             throw new Error(
               `${published} is not in the release assets, but ${name} is. ` +
                 `Publishing this manifest would offer an update that cannot be downloaded.`,
             )
-          return [[key, signatureBlock(text, name)]]
+          const block = signatureBlock(text, name)
+          try {
+            verifyMinisign({
+              data: readFileSync(assetPath),
+              signatureText: block,
+              publicKeyText,
+            })
+          } catch (failure) {
+            throw new Error(`${name}: ${failure.message}`, { cause: failure })
+          }
+          return [[key, block]]
         },
       ),
     ),

@@ -7,18 +7,16 @@ use nessa_account_key::{
     application::{Holding, SignedIn},
     infrastructure::stand_in::{sign_in_of, StandInSignIns},
 };
-use nessa_auth::{
-    adapters::pairing::OsEntropy,
-    application::{
-        credential_admin::{
-            CredentialIssuePurpose, IssueCredentialOutcome, IssueCredentialRequest,
-        },
-        dto::{
-            CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
-            PrincipalInputDto, PrincipalKindDto, ResourceDto,
-        },
-        pairing::PairingStore,
+use nessa_auth::application::{
+    credential_admin::{CredentialIssuePurpose, IssueCredentialOutcome, IssueCredentialRequest},
+    dto::{
+        CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
+        PrincipalInputDto, PrincipalKindDto, ResourceDto,
     },
+};
+use nessa_auth_pairing::{
+    adapters::pairing::OsEntropy,
+    application::pairing::PairingStore,
     domain::pairing::{AttemptId, PairingInitiator, PairingPhase, TerminalCause},
 };
 use nessa_cloud_client::{
@@ -299,7 +297,7 @@ async fn spec_ndev_054_another_account_is_refused_and_only_an_owner_hears_of_wai
         )
         .await,
         NativePairingReply::IntroductionRefused(
-            nessa_auth::domain::pairing::IntroductionRefusal::NotThisAccount
+            nessa_auth_pairing::domain::pairing::IntroductionRefusal::NotThisAccount
         )
     ));
     assert!(fixture.devices.pending_pairings().unwrap().is_empty());
@@ -410,7 +408,7 @@ async fn spec_ndev_073_signing_out_ends_what_the_owner_has_not_answered() {
     assert!(matches!(
         introduce(&fixture, 0x51, introduction(&fixture, 0x51, ACCOUNT)).await,
         NativePairingReply::IntroductionRefused(
-            nessa_auth::domain::pairing::IntroductionRefusal::Unavailable
+            nessa_auth_pairing::domain::pairing::IntroductionRefusal::Unavailable
         )
     ));
     fixture.gateway.shutdown().await;

@@ -4,7 +4,7 @@ use crate::{
     serialization::{bounded_json, SerializationFailure},
     session::SessionPreparationFailure,
 };
-use nessa_auth::{
+use nessa_auth_pairing::{
     application::pairing::OwnerPhoneReservation, domain::pairing::OwnerPhoneRequestId,
 };
 use nessa_client_core::pairing::{OwnerPhonePreparation, OwnerPhonePreparationError};

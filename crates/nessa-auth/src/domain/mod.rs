@@ -1,5 +1,3 @@
-pub mod pairing;
-
 pub use nessa_auth_ports::domain::{
     org_statement, Action, AppNamespace, AudienceId, AuthContext, Credential, CredentialId,
     CredentialLifecycle, CredentialTransition, DeviceKey, DirectoryListing, DomainError, Grant,

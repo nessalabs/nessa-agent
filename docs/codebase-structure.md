@@ -175,16 +175,17 @@ These additional Nessa-specific invariants must stay true:
 1. `domain/` contains no `tauri`, `serde`-transport, async-runtime, or
    filesystem import.
 2. `main.rs` is the app composition root, and `composition.rs` is what it
-   assembles: one `HostDependencies` holding the settings file, the shortcut
-   cache, the surface credential, the registered gateway, and the release
-   source. Resolution happens at entry points — `setup`, a command's
-   `State<HostDependencies>`, a handler that captured the bundle or resolves it
-   once at the top — and the logic below them takes explicit parameters. OS-specific
-   hosts are injected by `platform::current()`; shared modules never construct a
-   macOS or Linux host. Live objects (menu items, the summon registration slot,
-   the pending update, the announced release, the startup settings snapshot)
-   stay managed state: they
-   are not read from outside the process and have nothing to substitute.
+   assembles: `HostComposition`, which registers narrow domain-scoped Tauri
+   managed states (`GatewayDeps`, `CredentialDeps`, `VaultDeps`,
+   `AttachmentDeps`, `SavingDeps`, `BrowserDeps`, `InstalledAppDeps`,
+   `ShellDeps`, and `UpdateDeps`) at startup via `manage_all`. Resolution
+   happens at entry points — `setup`, a command's narrow `State<'_, *Deps>`,
+   or an event handler that resolves only the slice it needs once at the top —
+   and the logic below them takes explicit parameters. OS-specific hosts are
+   injected by `platform::current()`; shared modules never construct a macOS or
+   Linux host. Live objects (menu items, the summon registration slot, the
+   startup settings snapshot) stay managed state: they are not read from
+   outside the process and have nothing to substitute.
 3. The panel frame is reapplied on every show. Nothing caches a frame across
    shows — that is the bug the design exists to prevent.
 4. The right sidebar’s browser tabs use the workspace chat-panel model. Their address bar and native view placement live in `src/desktop/browser/`. The native child webview is owned by `src-tauri/src/preview_pane.rs`. Enterprise allowlists are `browser-policy.json` in the profile directory, enforced by `EnforcementGate` in `crates/nessa-browser-policy`. The same file is published into the agent read desk and the effect bridge, and a profile wipe reloads it. Any component can mount `BrowserView` and supply an optional stable `BrowserForwardSource`. The Linux gateway checks conversation access and socket ownership in `crates/nessa-gateway-desk/src/previews/`. The desktop owns the laptop listener in `src-tauri/src/preview_forward.rs`. A link pop-up is the same view in a dialog: `browser/model/link-click.ts` decides what a click does, `browser/model/link-preview.ts` holds the one open pop-up, and `browser/live-pages.ts` hands its live page to the tab that keeps it (`browser/model/page-handover.ts`). Each arrangement says where a kept page lands through `LinkLanding`: the project view in `issues/adapters/store/link-landing.ts`, the three-pane view in `workspace/adapters/store/link-commands.ts`. A window a page opens is framed by `browser/popup-window.tsx`; its views are held by `src-tauri/src/preview_pane/popup.rs`. Both kinds of page are swapped for a picture by `browser/use-page-cover.ts`. In the project view a browser tab is drawn by the panes (`workspace/ui/panes/browser-pane.tsx`), and `browser/page-slot.tsx` moves its one mounted view between them. Native host calls go through `src/host/window.ts`. The one line under the bar (a notice, a site's or an agent's question) is `browser-notices.tsx`, and `browser/model/browser-notice.ts` says which notice it is. Bookmarks are decided by `browser/model/bookmarks.ts` and kept by `browser/bookmarks.ts` in the window's storage; `browser/bookmark-button.tsx` saves a page from the bar and from a Recents row's card (`issues/ui/page-row-card.tsx`), and `browser/bookmark-menu.tsx` lists them under More. A card that points at its control is `ui/pointed-card.tsx`. The per-view failure screen lives in `browser-failure.tsx`. The native host observes each renderer’s termination in `preview_pane/content_process.rs`. Enterprise TLS challenges and the passkey fallback are decided in `preview_pane/enterprise.rs`. A swipe between pages is read by `src-tauri/src/preview_pane/swipe.rs` with the page's own answer from `src-tauri/src/browser-swipe.js`, decided by `GestureDesk` in `crates/nessa-browser-contracts`, and given its meaning by `browser/model/page-swipe.ts`; `browser/page-swipe.tsx` draws it. Native host calls go through `src/host/window.ts`. The per-view failure screen lives in `browser-failure.tsx`. The native host observes each renderer’s termination in `preview_pane/content_process.rs`. Enterprise TLS challenges and the passkey fallback are decided in `preview_pane/enterprise.rs`.
@@ -871,13 +872,17 @@ environment role this binary once had (`nessa env serve`, `env dial`, `env
 grant`, its lease protocol and host installer) is retired: every gateway runs
 only its own agents ([ADR 1417](adr/todo/1417-gateways-everywhere.md)).
 
-`crates/nessa-auth` is a workspace library with pure domain models and
-application-owned DTOs/ports. See its [module and collaboration guide](../crates/nessa-auth/README.md).
+`crates/nessa-auth` is a workspace library with provider-neutral identity,
+directory, and offer use cases over `crates/nessa-auth-ports`. See its
+[module and collaboration guide](../crates/nessa-auth/README.md).
+`crates/nessa-auth-pairing` holds device pairing (`domain/pairing`,
+`application/pairing`, `adapters/pairing`) and organization statement signing
+(`adapters/org_statement`).
 `crates/nessa-auth-adapters` (`layer: "adapters"`) holds the local credential
 registry (`local`), embedded Cedar policy evaluators (`cedar`), and offer
 policy evaluator (`offer_policy`); only composition (`nessa-server`) depends on
 it in production, and it accesses internal store helpers gated behind
-`nessa_auth::for_stores`. `nessa-gateway/src/product` owns the guarded wire
+`nessa_auth::for_stores` and `nessa_auth_pairing::for_stores`. `nessa-gateway/src/product` owns the guarded wire
 profile; composition injects its providers. See
 [local authentication](adr/done/0010-local-authentication.md). Hosted identity
 providers remain future adapters.
@@ -2819,7 +2824,7 @@ shape in the gateway.
 The pure `crates/nessa-product-codecs/src/owner_phone.rs` mapper is shared by
 server phone routes and native preparation. It consumes Auth's immutable source,
 context/request constructors and complete consent publication.
-`nessa-auth`'s `application/pairing/owner_phone_private.rs` and
+`nessa-auth-pairing`'s `application/pairing/owner_phone_private.rs` and
 `adapters/pairing/private_state/owner_phone.rs` reserve and restore original keys
 under the existing private directory/operation/publisher owner. The core
 `pairing/owner_phone.rs` consumes these ports without network, preserving the

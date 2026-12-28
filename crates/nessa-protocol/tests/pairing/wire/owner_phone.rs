@@ -11,12 +11,12 @@ use crate::pairing::{
     },
     DevicePairingStatus,
 };
-use nessa_auth::domain::{
-    pairing::{
-        AttemptFailure, AttemptId, AttemptOutcome, ConsentClass, ConsentIntent, ConsentIntentId,
-        DeviceKey, DisclosedConsent, InvitationId, OwnerPhoneRequestId, PairingError, PairingEvent,
-        PairingInitiator, PairingPhase, PairingPolicy, PairingRecord, PublicIntent, TerminalCause,
-    },
+use nessa_auth_pairing::domain::pairing::{
+    AttemptFailure, AttemptId, AttemptOutcome, ConsentClass, ConsentIntent, ConsentIntentId,
+    DeviceKey, DisclosedConsent, InvitationId, OwnerPhoneRequestId, PairingError, PairingEvent,
+    PairingInitiator, PairingPhase, PairingPolicy, PairingRecord, PublicIntent, TerminalCause,
+};
+use nessa_auth_ports::domain::{
     AudienceId, CredentialId, MembershipId, OrganizationId, PrincipalId, Resource, ResourceId,
     MAX_IDENTIFIER_BYTES,
 };

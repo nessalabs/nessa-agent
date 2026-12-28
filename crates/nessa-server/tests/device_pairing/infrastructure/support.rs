@@ -1,26 +1,26 @@
 use nessa_auth::{
-    adapters::pairing::{FilePairingState, OsEntropy},
     application::{
         dto::{
             CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
             OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
         },
-        pairing::{
-            AttemptReservation, ConfirmedClaim, DeviceConnectionProof, GatewayKeyStore,
-            NoReceiverCleanupProof, OwnerDecision, PairingAdmission, PairingStore,
-            PairingStoreError, PrivateKeyMaterial, ReceiverOutcome, RuntimeEnd, StageOwnership,
-        },
         ports::{Clock, PortFuture},
         session::{AuthenticateSession, AuthenticatedSession},
     },
-    domain::{
-        pairing::{AttemptFailure, AttemptId, InvitationId, PairingRecord},
-        AudienceId, CredentialId, OrganizationId, Resource, ResourceId,
-    },
+    domain::{AudienceId, CredentialId, OrganizationId, Resource, ResourceId},
 };
 use nessa_auth_adapters::{
     cedar::CedarPolicyEvaluator,
     local::{BootstrapRequest, DeviceStore, RegistryFile, SignInStore},
+};
+use nessa_auth_pairing::{
+    adapters::pairing::{FilePairingState, OsEntropy},
+    application::pairing::{
+        AttemptReservation, ConfirmedClaim, DeviceConnectionProof, GatewayKeyStore,
+        NoReceiverCleanupProof, OwnerDecision, PairingAdmission, PairingStore, PairingStoreError,
+        PrivateKeyMaterial, ReceiverOutcome, RuntimeEnd, StageOwnership,
+    },
+    domain::pairing::{AttemptFailure, AttemptId, InvitationId, PairingRecord},
 };
 use nessa_contract_desk::shapes::WebhookStatus;
 use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;
@@ -487,7 +487,7 @@ impl FaultyStore {
 impl PairingStore for FaultyStore {
     fn validate_same_person_owner(
         &self,
-        intent: &nessa_auth::domain::pairing::ConsentIntent,
+        intent: &nessa_auth_pairing::domain::pairing::ConsentIntent,
     ) -> Result<(), PairingStoreError> {
         self.read()?;
         self.inner.validate_same_person_owner(intent)

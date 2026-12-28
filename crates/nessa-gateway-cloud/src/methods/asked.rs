@@ -1,4 +1,4 @@
-use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth_ports::application::session::AuthenticatedSession;
 use nessa_contract_cloud::limits::MAX_CLOUD_REQUEST_ID_BYTES;
 use nessa_product_values::{MAX_CURSOR_BYTES, MAX_WIRE_INTEGER};
 

@@ -11,15 +11,18 @@ use crate::domain::{
     OrgName, OrgState, PersonId, PinnedKeys, Refusal, Revision, Standing, ViewApplied, ViewPerson,
     MAX_ID_BYTES, MAX_NAME_CHARS, MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, MAX_SUBJECT_BYTES,
 };
-use nessa_auth::application::credential_admin::AuthRevisionSource;
-use nessa_auth::application::org_publication::{
-    LeaveOutcome, LeaveRequest, OrganizationRegistry, RuleChangeError,
+use nessa_auth::{
+    application::{
+        credential_admin::AuthRevisionSource,
+        org_publication::{LeaveOutcome, LeaveRequest, OrganizationRegistry, RuleChangeError},
+        ports::{Clock, RegistryFence},
+    },
+    domain::{
+        org_statement::split_org_qualified, DomainError, GroupId, GroupName, OrganizationId,
+        PrincipalId,
+    },
 };
-use nessa_auth::application::ports::{Clock, RegistryFence};
-use nessa_auth::domain::org_statement::split_org_qualified;
-use nessa_auth::domain::{
-    pairing::DeviceKey, DomainError, GroupId, GroupName, OrganizationId, PrincipalId,
-};
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_types::http_origin::HttpOrigin;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};

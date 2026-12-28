@@ -20,6 +20,7 @@ hyper = { version = "1", features = ["client", "server", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio", "http1", "server"] }
 jsonschema = { version = "0.60.2", default-features = false }
 nessa-auth = { path = "../nessa-auth" }
+nessa-auth-pairing = { path = "../nessa-auth-pairing" }
 nessa-deployment = { path = "../nessa-deployment" }
 nessa-deployment-core = { path = "../nessa-deployment-core" }
 nessa-enterprise-core = { path = "../nessa-enterprise-core" }

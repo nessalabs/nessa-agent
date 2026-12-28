@@ -115,6 +115,7 @@ export const NOT_SHARED = Object.freeze({
 const AUTH_CRATES = [
   "nessa-local-storage",
   "nessa-auth-ports",
+  "nessa-auth-pairing",
   "nessa-auth",
   "nessa-auth-adapters",
 ]

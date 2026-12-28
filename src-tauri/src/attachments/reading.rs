@@ -8,7 +8,7 @@ use tauri::State;
 use super::files::{answered_within, ChosenFiles, Kind, OnDisk, LONGEST_READ_WAIT};
 use super::refusal::{named, FileNotAttached};
 use super::tickets::{AttachmentTickets, Redeemed};
-use crate::composition::HostDependencies;
+use crate::composition::AttachmentDeps;
 
 pub const LARGEST_ATTACHMENT_BYTES: u64 = 64 * 1024 * 1024;
 
@@ -79,7 +79,7 @@ pub(super) async fn redeemed_bytes(
 
 #[tauri::command]
 pub async fn read_attachment_bytes(
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, AttachmentDeps>,
     ticket: String,
 ) -> Result<Response, FileNotAttached> {
     let tickets = deps.tickets.clone();

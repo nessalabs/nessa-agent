@@ -8,7 +8,8 @@ description = "How the record pages, the catalogue pages, a phone's introduction
 
 [dependencies]
 nessa-app-package = { path = "../nessa-app-package" }
-nessa-auth = { path = "../nessa-auth" }
+nessa-auth-pairing = { path = "../nessa-auth-pairing" }
+nessa-auth-ports = { path = "../nessa-auth-ports" }
 nessa-contract-machines = { path = "../nessa-contract-machines" }
 nessa-contract-sessions = { path = "../nessa-contract-sessions" }
 nessa-contract-work = { path = "../nessa-contract-work" }

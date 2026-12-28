@@ -179,7 +179,7 @@ function fixture(run) {
       "crates/nessa-agent-domain/src/agent_execution/questions/value_objects/question.rs",
       "crates/nessa-protocol/src/protocol/encode.rs",
       "crates/nessa-protocol/src/relay.rs",
-      "crates/nessa-auth/src/domain/pairing/value_objects/wire-values.json",
+      "crates/nessa-auth-pairing/src/domain/pairing/value_objects/wire-values.json",
     ]) {
       mkdirSync(dirname(join(path, name)), { recursive: true })
       cpSync(join(root, name), join(path, name), { recursive: true })
@@ -840,7 +840,7 @@ test("pairing owner changes derive auth constants and published shape before dri
   fixture((path) => {
     edit(
       path,
-      "crates/nessa-auth/src/domain/pairing/value_objects/wire-values.json",
+      "crates/nessa-auth-pairing/src/domain/pairing/value_objects/wire-values.json",
       (values) => {
         values.identityBytes += 1
         values.deviceKeyBytes += 2
@@ -849,14 +849,14 @@ test("pairing owner changes derive auth constants and published shape before dri
     )
     const values = JSON.parse(
       readFileSync(
-        join(path, "crates/nessa-auth/src/domain/pairing/value_objects/wire-values.json"),
+        join(path, "crates/nessa-auth-pairing/src/domain/pairing/value_objects/wire-values.json"),
         "utf8",
       ),
     )
     const result = generate(path, "generate-product-protocol")
     assert.equal(result.status, 0, result.stderr)
     const rust = readFileSync(
-      join(path, "crates/nessa-auth/src/domain/pairing/value_objects/wire_values.rs"),
+      join(path, "crates/nessa-auth-pairing/src/domain/pairing/value_objects/wire_values.rs"),
       "utf8",
     )
     assert.match(rust, new RegExp(`IDENTITY_BYTES: usize = ${values.identityBytes};`))
@@ -895,7 +895,7 @@ test("pairing owner changes derive auth constants and published shape before dri
     assert.ok(routes.includes(`pub invitation_id: [u8; ${values.identityBytes}],`))
     assert.equal(generate(path, "generate-product-protocol", ["--check"]).status, 0)
     writeFileSync(
-      join(path, "crates/nessa-auth/src/domain/pairing/value_objects/wire_values.rs"),
+      join(path, "crates/nessa-auth-pairing/src/domain/pairing/value_objects/wire_values.rs"),
       "stale publication\n",
     )
     const refused = unchanged(path, productOutputs, () =>
@@ -908,7 +908,7 @@ test("invalid pairing publication refuses every output before writes", () =>
   fixture((path) => {
     edit(
       path,
-      "crates/nessa-auth/src/domain/pairing/value_objects/wire-values.json",
+      "crates/nessa-auth-pairing/src/domain/pairing/value_objects/wire-values.json",
       (values) => {
         values.deviceKeyBytes = 0
       },

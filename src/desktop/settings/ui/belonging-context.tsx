@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react"
 import { useFeature } from "../../app-mode"
-import { useTeamRead } from "../../teams"
+import { useTeamRead } from "../../teams/ui/use-team-read"
 import { LOCAL_GATEWAY_ID, useActiveWorkspace } from "../../workspace"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 import { enterpriseFailure } from "../enterprise/adapters/enterprise-gateway"

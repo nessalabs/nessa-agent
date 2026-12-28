@@ -1,8 +1,9 @@
 use super::{completion, Device, Gateway, Time, Wall, REFUSED};
 use crate::composition::read_only_online_tests::fixtures::{Setup, WireClient};
-use nessa_auth::{
+use nessa_auth::domain::CredentialId;
+use nessa_auth_pairing::{
     adapters::pairing::{FilePairingState, GatewayTrust, NativeTransport},
-    domain::{pairing::TerminalCause, CredentialId},
+    domain::pairing::TerminalCause,
 };
 use nessa_client_core::{
     pairing::NativeClientError,

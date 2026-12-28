@@ -9,21 +9,25 @@ use crate::conversation::domain::Creation;
 use crate::conversation::domain::{Conversation, ConversationDeletion, ShareAccess};
 use crate::product::shared_chat::SharedChats;
 use crate::product::{ProductDependencies, ProductRouteState};
-use nessa_auth::adapters::pairing::{ManualCode, OsEntropy};
-use nessa_auth::application::credential_admin::RevokeCredentialRequest;
-use nessa_auth::application::dto::{
-    CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
-    OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
-};
-use nessa_auth::application::pairing::OwnerDecision;
-use nessa_auth::application::ports::Clock;
-use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
-use nessa_auth::domain::pairing::{ConsentClass, DeviceKey};
-use nessa_auth::domain::{
-    AudienceId, CredentialId, OrganizationId, PrincipalId, Resource, ResourceId,
+use nessa_auth::{
+    application::{
+        credential_admin::RevokeCredentialRequest,
+        dto::{
+            CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
+            OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
+        },
+        ports::Clock,
+        session::{AuthenticateSession, AuthenticatedSession},
+    },
+    domain::{AudienceId, CredentialId, OrganizationId, PrincipalId, Resource, ResourceId},
 };
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth_adapters::local::{BootstrapRequest, DeviceStore, RegistryFile, SignInStore};
+use nessa_auth_pairing::{
+    adapters::pairing::{ManualCode, OsEntropy},
+    application::pairing::OwnerDecision,
+    domain::pairing::{ConsentClass, DeviceKey},
+};
 use nessa_client_core::retained::{
     FollowRule, RetainedCache, FOLLOW_KEEP_MAX, FOLLOW_KEEP_MIN, HANDSHAKE,
 };

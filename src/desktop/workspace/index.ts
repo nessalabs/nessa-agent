@@ -216,10 +216,6 @@ export {
   useActiveWorkspace,
   useActiveWorkspaceController,
 } from "./ui/active-workspace-context"
-export {
-  WorkspaceFirstLaunch,
-  type WorkspaceFirstLaunchProps,
-} from "./ui/workspace-first-launch"
 export { WorkspaceSwitcher, type WorkspaceSwitcherProps } from "./ui/workspace-switcher"
 export { workspaceActions } from "./adapters/store/slice"
 export type { Transcript } from "./model/transcript"
@@ -230,4 +226,3 @@ export {
   useSharePeople,
   type ShareableWork,
 } from "./ui/share-people"
-export { CommandTerminal } from "./ui/terminals/command-terminal"

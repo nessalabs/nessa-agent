@@ -1,7 +1,7 @@
 use super::*;
 use crate::domain::ProviderSessionErasure;
 use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -25,7 +25,7 @@ fn audit_at(
 fn deletion() -> ConversationDeletionAuditRecord {
     ConversationDeletionAuditRecord {
         conversation_id: ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap(),
-        owner: nessa_auth::domain::Owner::person(
+        owner: nessa_auth_ports::domain::Owner::person(
             OrganizationId::new("org").unwrap(),
             PrincipalId::new("owner").unwrap(),
         ),
@@ -134,7 +134,7 @@ async fn a_repeated_deletion_is_acknowledged_and_a_contradicting_one_fails_close
         |record| record.provider_erasure = ProviderSessionErasure::Deleted,
         |record| record.requested_at_ms = 101,
         |record| {
-            record.owner = nessa_auth::domain::Owner::person(
+            record.owner = nessa_auth_ports::domain::Owner::person(
                 record.owner.organization().clone(),
                 PrincipalId::new("someone").unwrap(),
             )

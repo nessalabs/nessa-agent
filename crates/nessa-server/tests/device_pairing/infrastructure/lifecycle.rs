@@ -1,6 +1,7 @@
 use super::support::{pending, sockets, FaultyStore, Fixture, WAIT};
-use nessa_auth::domain::pairing::ConsentClass;
-use nessa_auth::{
+use nessa_auth::domain::{CredentialId, ResourceId};
+use nessa_auth_adapters::local::{DeviceStore, RegistryFile};
+use nessa_auth_pairing::{
     adapters::pairing::{
         rand::Error as EntropyError, CryptoRng, FilePairingState, GatewayTrust, ManualCode,
         NativeIdentity, NativeTransport, OsEntropy, RngCore,
@@ -9,12 +10,8 @@ use nessa_auth::{
         ClientPendingStore, DeviceCredential, PairingStore, PairingWorkerFault, PendingEnrollment,
         PrivateKeyMaterial, PrivateStateError,
     },
-    domain::{
-        pairing::{InvitationId, PublicIntent},
-        CredentialId, ResourceId,
-    },
+    domain::pairing::{ConsentClass, InvitationId, PublicIntent},
 };
-use nessa_auth_adapters::local::{DeviceStore, RegistryFile};
 use nessa_client_core::pairing::{NativeClientError, NativeEnrollmentClient};
 use nessa_device_pairing::infrastructure::{
     NativeConnectionFailure, NativeEnrollmentConnections, PairingRuntimeError,

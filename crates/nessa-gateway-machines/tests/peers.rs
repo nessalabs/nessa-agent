@@ -2,9 +2,8 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use nessa_auth::adapters::pairing::ManualCode;
-use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_pairing::{adapters::pairing::ManualCode, domain::pairing::DeviceKey};
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_client_core::retained::FollowRule;
 use nessa_contract_machines::methods::{
     PeerGatewaysAdd, PeerGatewaysList, PeerGatewaysRemove, PeerGatewaysSetCopied,

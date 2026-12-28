@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 
 import {
@@ -1709,6 +1709,14 @@ function protocolFile(path: string) {
   )
 }
 
+function schemaDefs() {
+  const areas = new URL("../../../../protocol/product/areas/", import.meta.url)
+  return Object.assign(
+    {},
+    ...readdirSync(areas).map((area) => protocolFile(`areas/${area}/schema.json`).$defs),
+  )
+}
+
 describe("the view's lease", () => {
   const withLease = (lease: unknown) => ({ ...view(), lease })
 
@@ -1873,7 +1881,7 @@ describe("the view's lease", () => {
   })
 
   it("knows every field and value the schema gives a view and its lease", () => {
-    const defs = protocolFile("areas/sessions/schema.json").$defs
+    const defs = schemaDefs()
     for (const key of Object.keys(defs.SessionView.properties)) {
       let error: unknown
       try {
@@ -2103,7 +2111,7 @@ describe("the view's artifacts", () => {
   })
 
   it("knows every field the schema gives an artifact", () => {
-    const defs = protocolFile("areas/shared/schema.json").$defs
+    const defs = schemaDefs()
     const keys = Object.keys(defs.SessionArtifact.properties).sort()
     expect(keys).toEqual(Object.keys(artifact).sort())
   })
@@ -2111,7 +2119,7 @@ describe("the view's artifacts", () => {
 
 describe("a share's policy revision", () => {
   it("starts where the schema says", () => {
-    const defs = protocolFile("areas/people/schema.json").$defs
+    const defs = schemaDefs()
     expect(defs.GrantsSetResult.properties.revision.minimum).toBe(minPolicyRevision)
     expect(defs.SessionShare.properties.revision.minimum).toBe(minPolicyRevision)
   })

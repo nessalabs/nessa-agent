@@ -20,8 +20,8 @@ use crate::read_only_sync::{
     infrastructure::cache::RecordCommitIntent,
 };
 pub use live::{LiveRecordDelivery, RetainedLiveRecords};
-use nessa_auth::adapters::pairing::NativeTransport;
-use nessa_auth::domain::CredentialId;
+use nessa_auth_pairing::adapters::pairing::NativeTransport;
+use nessa_auth_ports::domain::CredentialId;
 #[cfg(feature = "test-support")]
 use nessa_contract_sessions::limits::MAX_RECORD_PAGE_PAYLOAD_BYTES;
 #[cfg(feature = "test-support")]

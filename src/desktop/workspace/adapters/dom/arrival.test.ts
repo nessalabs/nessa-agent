@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, expect, it, vi, type Mock } from "vitest"
 import {
   arrivalWaitingAttribute,
   captureArrival,
@@ -12,7 +12,7 @@ let deliver: IntersectionObserverCallback
 let disconnect: ReturnType<typeof vi.fn>
 let finish: (() => void)[]
 let flights: { cancel: ReturnType<typeof vi.fn>; finished: Promise<void> }[]
-let animate: ReturnType<typeof vi.fn>
+let animate: Mock<Element["animate"]>
 
 const box = (left: number, top: number, width: number, height: number) =>
   ({ left, top, width, height }) as DOMRectReadOnly

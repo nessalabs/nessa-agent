@@ -5,7 +5,7 @@ import { SurfaceBoundary } from "../../lazy/lazy-surface"
 import { askingReplacedReducer, notAsking } from "../model/replaced"
 import { ReplacedAsked } from "./replaced-asked"
 import { WaitingApprovals } from "./waiting-approvals"
-import "./account-key.css"
+import "./account-key-layer.css"
 
 export function AccountKeyApprovals({
   sources,

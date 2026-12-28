@@ -36,7 +36,8 @@ nessa-conversation-core = { path = "../nessa-conversation-core" }
 nessa-agent-launch = { path = "../nessa-agent-launch" }
 nessa-changes = { path = "../nessa-changes" }
 nessa-deployment-core = { path = "../nessa-deployment-core" }
-nessa-auth = { path = "../nessa-auth" }
+nessa-auth-pairing = { path = "../nessa-auth-pairing" }
+nessa-auth-ports = { path = "../nessa-auth-ports" }
 nessa-auth-adapters = { path = "../nessa-auth-adapters", optional = true }
 nessa-browser-contracts = { path = "../nessa-browser-contracts" }
 nessa-types = { path = "../nessa-types" }

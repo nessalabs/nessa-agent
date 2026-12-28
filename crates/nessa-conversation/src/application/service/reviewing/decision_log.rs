@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use nessa_agent_domain::agent_execution::executions::Initiator;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::decision_explain::{cut_utf8_prefix, day_bucket_start, DAY_MS};
 use nessa_conversation_core::decision_helper::MAX_DECISION_CHANGE_BYTES;
 use nessa_conversation_core::project_rules::{RuleState, MAX_OVERVIEW_GUESSES};
@@ -1833,7 +1833,7 @@ mod tests {
             &self,
         ) -> crate::application::ConversationFuture<
             '_,
-            Vec<(ConversationId, nessa_auth::domain::PrincipalId)>,
+            Vec<(ConversationId, nessa_auth_ports::domain::PrincipalId)>,
         > {
             self.inner.asks_waiting()
         }
@@ -1849,8 +1849,8 @@ mod tests {
 
         fn stamp_call_pause_ended(
             &self,
-            organization: &nessa_auth::domain::OrganizationId,
-            owner: &nessa_auth::domain::PrincipalId,
+            organization: &nessa_auth_ports::domain::OrganizationId,
+            owner: &nessa_auth_ports::domain::PrincipalId,
             ended_at_ms: u64,
         ) -> crate::application::ConversationFuture<'_, Vec<ConversationId>> {
             self.inner
@@ -1859,8 +1859,8 @@ mod tests {
 
         fn waiting_asks_for_person(
             &self,
-            organization: &nessa_auth::domain::OrganizationId,
-            person: &nessa_auth::domain::PrincipalId,
+            organization: &nessa_auth_ports::domain::OrganizationId,
+            person: &nessa_auth_ports::domain::PrincipalId,
         ) -> crate::application::ConversationFuture<'_, Vec<crate::application::WaitingPersonAsk>>
         {
             self.inner.waiting_asks_for_person(organization, person)
@@ -1868,8 +1868,8 @@ mod tests {
 
         fn decision_log_all(
             &self,
-            organization: &nessa_auth::domain::OrganizationId,
-            principal: &nessa_auth::domain::PrincipalId,
+            organization: &nessa_auth_ports::domain::OrganizationId,
+            principal: &nessa_auth_ports::domain::PrincipalId,
             project_id: Option<&str>,
         ) -> crate::application::ConversationFuture<'_, Vec<StoredDecisionLogRow>> {
             let gate = self.gate.lock().unwrap().take();
@@ -1902,7 +1902,7 @@ mod tests {
             Provider, ProviderFactory, RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock,
             DELETION_BUDGETS,
         };
-        use nessa_auth::domain::{OrganizationId, PrincipalId};
+        use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 
         let (entered_tx, entered_rx) = tokio::sync::oneshot::channel();
         let (release_tx, release_rx) = tokio::sync::oneshot::channel();
@@ -1995,7 +1995,7 @@ mod tests {
             Provider, ProviderFactory, RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock,
             DELETION_BUDGETS,
         };
-        use nessa_auth::domain::{OrganizationId, PrincipalId};
+        use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 
         let provider = Arc::new(ProviderFactory::default());
         let repository = Arc::new(MemoryRepository::default());

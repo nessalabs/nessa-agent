@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use nessa_contract_machines::methods::{AwayKeysDelete, AwayKeysLend, AwayKeysList, AwayKeysSet};
 use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
 use nessa_types::agents::AgentId;

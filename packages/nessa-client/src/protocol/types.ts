@@ -27,4 +27,5 @@ export type ClientEventMap = {
   "projects.ruleChanged": import("../generated/product.js").RuleChanged
   "window.agentTabsChanged": import("../generated/product.js").BrowserAgentChanged
   "remoteGateways.listChanged": import("../generated/product.js").RemoteGatewaysChanged
+  "handovers.listChanged": import("../generated/product.js").HandoversChanged
 }

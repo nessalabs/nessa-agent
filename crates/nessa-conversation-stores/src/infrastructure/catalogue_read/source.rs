@@ -4,7 +4,7 @@ use crate::application::{
     CatalogueReadOperation, CatalogueReadResponse, CatalogueReadSource,
     ConversationAccessPolicyEvaluator, ConversationCatalogue, RecordReadLease,
 };
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_local_storage::read_workers::{ReadWorkerError, ReadWorkers};
 use nessa_sync::replication::domain::Id;
 use std::sync::Arc;

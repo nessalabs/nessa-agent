@@ -1,21 +1,25 @@
-use nessa_auth::application::ports::AccessError;
-use nessa_auth::application::session::EnterGuestSession;
-use nessa_auth::application::session::GuestEntry;
-use nessa_auth::application::session::GuestRefusal;
+use nessa_auth::application::{
+    ports::AccessError,
+    session::{EnterGuestSession, GuestEntry, GuestRefusal},
+};
 use std::sync::Arc;
 
 use crate::product::method_list::PRODUCT_READY_METHODS;
 use axum::extract::ws::Message;
 use axum::Error;
 use futures_util::{Sink, Stream, StreamExt};
-use nessa_auth::application::ports::{
-    CredentialEvidence, CredentialVerifier, PortFuture, SessionEvidence, VerifiedCredential,
+use nessa_auth::{
+    application::{
+        ports::{
+            CredentialEvidence, CredentialVerifier, PortFuture, SessionEvidence, VerifiedCredential,
+        },
+        session::{
+            AuthenticateSession, AuthenticatedSession, ResumeSession, ScopedAppSession, SessionKind,
+        },
+    },
+    domain::AudienceId,
 };
-use nessa_auth::application::session::{
-    AuthenticateSession, AuthenticatedSession, ResumeSession, ScopedAppSession, SessionKind,
-};
-use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::AudienceId;
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_product_codecs::owner_pairing::product_grant;
 use nessa_product_values::shapes::ConnectionCloseReason;
 use nessa_product_values::{
@@ -359,10 +363,12 @@ where
         return Ok((frame.id, Entered::Outside(identity, journal), handshake));
     }
     if !params.credential.is_empty()
-        && nessa_auth::adapters::org_statement::open(&params.credential).is_ok_and(|verified| {
-            verified.statement().kind()
-                == nessa_auth::domain::org_statement::StatementKind::VisitorSession
-        })
+        && nessa_auth_pairing::adapters::org_statement::open(&params.credential).is_ok_and(
+            |verified| {
+                verified.statement().kind()
+                    == nessa_auth::domain::org_statement::StatementKind::VisitorSession
+            },
+        )
     {
         return Err((frame.id, "not_signed_in"));
     }
@@ -519,7 +525,7 @@ async fn enter_guest(
 ) -> Option<Result<(AuthenticatedSession, SocketJournal), AccessError>> {
     let guests = Arc::clone(state.accounts.guests.as_ref()?);
     let proved = proved?;
-    let statement = nessa_auth::adapters::org_statement::open(credential).ok()?;
+    let statement = nessa_auth_pairing::adapters::org_statement::open(credential).ok()?;
     state.conversation.service.as_ref()?;
     let Some(journal) = state.accounts.sessions.clone() else {
         return Some(Err(AccessError::Unavailable));

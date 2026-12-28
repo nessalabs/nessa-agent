@@ -3,7 +3,7 @@ use nessa_agent_domain::agent_execution::executions::Initiation;
 use nessa_agent_ports::agent_execution::commands::{
     CreationStorage, MutationFailure, MutationOutcome,
 };
-use nessa_auth::{
+use nessa_auth_ports::{
     application::{
         authorization::AuthorizeAction,
         ports::{AccessError, AccessReader, Clock, Decision, PolicyEvaluator},

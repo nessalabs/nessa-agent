@@ -34,48 +34,107 @@ use crate::shortcuts::{ShortcutStore, ShortcutsFile};
 use crate::startup::StartupRefusal;
 use crate::surface_credential::{service_namespace, SurfaceCredential, SurfaceCredentials};
 #[cfg(desktop)]
-use crate::updater::{self, ReleaseSource};
+use crate::updater::ReleaseSource;
+use crate::updater::UpdateState;
 
 #[derive(Clone)]
-pub struct HostDependencies {
-    pub preview_transport: Arc<dyn crate::preview_forward::PreviewTransport>,
-    pub browser_commands: crate::preview_pane::BrowserCommands,
-    pub vault: Arc<dyn crate::vault::application::VaultConnection>,
-    pub biometrics: Arc<crate::vault::application::biometrics::KeptPassphrase>,
-    pub doc_keys: Arc<dyn crate::doc_keys::application::DocKeyStore>,
-    pub provider_login: Arc<dyn crate::provider_authentication::ProviderLogin>,
-    pub settings: Arc<dyn SettingsStore>,
+pub struct GatewayDeps {
+    pub gateway: Option<Arc<Gateway>>,
+    pub endpoint: Arc<GatewayEndpointAccess>,
+    pub credential: Arc<dyn SurfaceCredentials>,
+    pub gateway_config: Option<std::path::PathBuf>,
+    pub gateway_home: Option<Arc<str>>,
+}
+
+#[derive(Clone)]
+pub struct CredentialDeps {
     pub agent_credentials: Arc<dyn AgentCredentialStore>,
     pub credential_save_targets: Arc<dyn CredentialSaveTargets>,
     pub credential_save_ids: Arc<dyn CredentialSaveIds>,
     pub credential_save_audit: Arc<dyn CredentialSaveAudit>,
-    pub shortcuts: Arc<dyn ShortcutStore>,
-    pub credential: Arc<dyn SurfaceCredentials>,
-    pub endpoint: Arc<GatewayEndpointAccess>,
-    pub gateway_config: Option<std::path::PathBuf>,
+    pub provider_login: Arc<dyn crate::provider_authentication::ProviderLogin>,
+}
+
+#[derive(Clone)]
+pub struct VaultDeps {
+    pub vault: Arc<dyn crate::vault::application::VaultConnection>,
+    pub biometrics: Arc<crate::vault::application::biometrics::KeptPassphrase>,
+    pub doc_keys: Arc<dyn crate::doc_keys::application::DocKeyStore>,
+}
+
+#[derive(Clone)]
+pub struct AttachmentDeps {
     pub picker: Arc<dyn FilePicker>,
-    pub save_destination: Arc<dyn SaveDestination>,
-    pub save_sessions: Arc<SaveSessions>,
     pub files: Arc<dyn ChosenFiles>,
     pub types: Arc<dyn ContentTypes>,
     pub tickets: Arc<dyn AttachmentTickets>,
     pub readiness: Arc<Readiness>,
     pub dragging: Arc<DragBoard>,
-    pub gateway: Option<Arc<Gateway>>,
-    #[cfg(desktop)]
-    pub releases: Arc<dyn ReleaseSource>,
-    pub linger: Arc<dyn LingerOffer>,
-    pub permission_grants: PermissionGrants,
-    pub review_notices: Arc<ReviewNotices>,
-    pub tray_geometry: Arc<dyn crate::tray::TrayGeometry>,
-    pub call_pill: Arc<crate::call_pill::CallPill>,
-    pub installed_apps: Option<Arc<crate::installed_apps::InstalledApps>>,
-    pub app_folders: Arc<dyn crate::app_folder::AppFolders>,
-    pub ssh_hosts: Arc<crate::ssh_hosts::SshHosts>,
-    pub gateway_home: Option<Arc<str>>,
 }
 
-impl HostDependencies {
+#[derive(Clone)]
+pub struct SavingDeps {
+    pub save_destination: Arc<dyn SaveDestination>,
+    pub save_sessions: Arc<SaveSessions>,
+}
+
+#[derive(Clone)]
+pub struct BrowserDeps {
+    pub browser_commands: crate::preview_pane::BrowserCommands,
+    pub preview_transport: Arc<dyn crate::preview_forward::PreviewTransport>,
+    pub ssh_hosts: Arc<crate::ssh_hosts::SshHosts>,
+}
+
+#[derive(Clone)]
+pub struct InstalledAppDeps {
+    pub installed_apps: Option<Arc<crate::installed_apps::InstalledApps>>,
+    pub app_folders: Arc<dyn crate::app_folder::AppFolders>,
+}
+
+#[derive(Clone)]
+pub struct ShellDeps {
+    pub settings: Arc<dyn SettingsStore>,
+    pub shortcuts: Arc<dyn ShortcutStore>,
+    pub tray_geometry: Arc<dyn crate::tray::TrayGeometry>,
+    pub call_pill: Arc<crate::call_pill::CallPill>,
+    pub review_notices: Arc<ReviewNotices>,
+    pub permission_grants: PermissionGrants,
+    pub linger: Arc<dyn LingerOffer>,
+}
+
+#[derive(Clone)]
+pub struct UpdateDeps {
+    #[cfg(desktop)]
+    pub releases: Arc<dyn ReleaseSource>,
+    pub state: Arc<UpdateState>,
+}
+
+#[derive(Clone)]
+pub struct HostComposition {
+    pub gateway: GatewayDeps,
+    pub credentials: CredentialDeps,
+    pub vault: VaultDeps,
+    pub attachments: AttachmentDeps,
+    pub saving: SavingDeps,
+    pub browser: BrowserDeps,
+    pub installed_apps: InstalledAppDeps,
+    pub shell: ShellDeps,
+    pub update: UpdateDeps,
+}
+
+impl HostComposition {
+    pub fn manage_all(&self, app: &AppHandle) {
+        app.manage(self.gateway.clone());
+        app.manage(self.credentials.clone());
+        app.manage(self.vault.clone());
+        app.manage(self.attachments.clone());
+        app.manage(self.saving.clone());
+        app.manage(self.browser.clone());
+        app.manage(self.installed_apps.clone());
+        app.manage(self.shell.clone());
+        app.manage(self.update.clone());
+    }
+
     pub fn assemble(
         app: &AppHandle,
         stage: String,
@@ -341,48 +400,67 @@ impl HostDependencies {
         let doc_keys: Arc<dyn crate::doc_keys::application::DocKeyStore> =
             Arc::new(crate::doc_keys::application::NoDocKeys);
         Ok(Self {
-            preview_transport: Arc::new(crate::preview_forward::GatewayPreviewTransport),
-            browser_commands,
-            vault,
-            biometrics,
-            doc_keys,
-            provider_login: Arc::new(crate::platform::PlatformProviderLogin),
-            settings,
-            agent_credentials: Arc::new(LocalAgentCredentialStore::new(
-                service_configuration.credential_namespace().clone(),
-            )),
-            credential_save_targets: Arc::new(CanonicalCredentialSaveTargets::new(
-                service_configuration.credential_namespace().clone(),
-            )),
-            credential_save_ids: Arc::new(RandomCredentialSaveIds),
-            credential_save_audit,
-            shortcuts: Arc::new(ShortcutsFile::at(config_root)),
-            credential,
-            endpoint,
-            gateway_config,
-            picker: attachments::file_picker(app),
-            save_destination: saving::save_destination(app),
-            save_sessions: saving::save_sessions(),
-            files: attachments::chosen_files(),
-            types: attachments::content_types(),
-            tickets: attachments::attachment_tickets(),
-            readiness: attachments::readiness(),
-            dragging: attachments::drag_board(),
-            gateway,
-            #[cfg(desktop)]
-            releases: updater::release_source(app),
-            linger,
-            permission_grants: crate::permission_grant::infrastructure::assemble(
-                app,
-                std::env::current_exe().ok().as_deref(),
-            ),
-            review_notices: Arc::new(ReviewNotices::start(notice_center(app))),
-            tray_geometry: crate::tray::tray_geometry(app),
-            call_pill: crate::call_pill::call_pill(app),
-            installed_apps,
-            app_folders: crate::app_folder::native(app),
-            ssh_hosts,
-            gateway_home: run_home.map(Arc::from),
+            gateway: GatewayDeps {
+                gateway,
+                endpoint,
+                credential,
+                gateway_config,
+                gateway_home: run_home.map(Arc::from),
+            },
+            credentials: CredentialDeps {
+                agent_credentials: Arc::new(LocalAgentCredentialStore::new(
+                    service_configuration.credential_namespace().clone(),
+                )),
+                credential_save_targets: Arc::new(CanonicalCredentialSaveTargets::new(
+                    service_configuration.credential_namespace().clone(),
+                )),
+                credential_save_ids: Arc::new(RandomCredentialSaveIds),
+                credential_save_audit,
+                provider_login: Arc::new(crate::platform::PlatformProviderLogin),
+            },
+            vault: VaultDeps {
+                vault,
+                biometrics,
+                doc_keys,
+            },
+            attachments: AttachmentDeps {
+                picker: attachments::file_picker(app),
+                files: attachments::chosen_files(),
+                types: attachments::content_types(),
+                tickets: attachments::attachment_tickets(),
+                readiness: attachments::readiness(),
+                dragging: attachments::drag_board(),
+            },
+            saving: SavingDeps {
+                save_destination: saving::save_destination(app),
+                save_sessions: saving::save_sessions(),
+            },
+            browser: BrowserDeps {
+                browser_commands,
+                preview_transport: Arc::new(crate::preview_forward::GatewayPreviewTransport),
+                ssh_hosts,
+            },
+            installed_apps: InstalledAppDeps {
+                installed_apps,
+                app_folders: crate::app_folder::native(app),
+            },
+            shell: ShellDeps {
+                settings,
+                shortcuts: Arc::new(ShortcutsFile::at(config_root)),
+                tray_geometry: crate::tray::tray_geometry(app),
+                call_pill: crate::call_pill::call_pill(app),
+                review_notices: Arc::new(ReviewNotices::start(notice_center(app))),
+                permission_grants: crate::permission_grant::infrastructure::assemble(
+                    app,
+                    std::env::current_exe().ok().as_deref(),
+                ),
+                linger,
+            },
+            update: UpdateDeps {
+                #[cfg(desktop)]
+                releases: crate::updater::release_source(app),
+                state: Arc::new(UpdateState::default()),
+            },
         })
     }
 }
@@ -419,9 +497,4 @@ fn linger_offer(_app: &AppHandle, _config_root: Option<&std::path::Path>) -> Arc
 #[cfg(not(target_os = "linux"))]
 fn linger_offer(_app: &AppHandle, _config_root: Option<&std::path::Path>) -> Arc<dyn LingerOffer> {
     Arc::new(NotApplicableLinger)
-}
-
-pub fn resolve(app: &AppHandle) -> Option<HostDependencies> {
-    app.try_state::<HostDependencies>()
-        .map(|state| state.inner().clone())
 }

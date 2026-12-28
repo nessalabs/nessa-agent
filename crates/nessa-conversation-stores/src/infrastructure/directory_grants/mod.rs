@@ -6,7 +6,7 @@ use crate::domain::{
     DirectoryCommandRule, DirectoryConstraint, DirectoryGrant, DirectoryResource,
     DirectoryRuleEffect, DirectorySubject, DirectorySubjectKind,
 };
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use nessa_data::local::rusqlite::{
     params, Connection, OptionalExtension, Row, Transaction, TransactionBehavior,
 };

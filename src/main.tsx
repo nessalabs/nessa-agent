@@ -6,7 +6,7 @@ import "@fontsource-variable/geist"
 import "@fontsource-variable/geist-mono"
 import "./styles.css"
 
-import { AgentSetupProvider } from "./onboarding"
+import { AgentSetupProvider } from "./onboarding/ui/selected-agent-setup"
 import { nativeAgentApiKeys } from "./onboarding/adapters/agent-api-key"
 import { App } from "./panel"
 import { ClockProvider, monotonicElapsed } from "./clock"
@@ -14,7 +14,6 @@ import { ClipboardProvider, HeldFilesProvider } from "./conversation"
 import { SessionLifecycle } from "./session"
 import { makeStore } from "./store"
 import { createDependencies } from "./composition/dependencies"
-
 import { BrowserApplication } from "./composition/browser"
 import {
   hasNativeHost,
@@ -114,26 +113,25 @@ void hostStartup()
       )
       return
     }
-    if (windowSurface() !== "setup") return renderApplication(panelOrBrowser())
-    return import("./composition/setup-window").then(
-      ({ SetupWindow }) =>
-        renderApplication(<SetupWindow dependencies={dependencies} store={store} />),
-      (cause: unknown) => renderApplication(<NotLoaded cause={cause} />),
+    if (windowSurface() === "setup")
+      return import("./composition/setup-window").then(
+        ({ SetupWindow }) =>
+          renderApplication(<SetupWindow dependencies={dependencies} store={store} />),
+        (cause: unknown) => renderApplication(<NotLoaded cause={cause} />),
+      )
+    return renderApplication(
+      !hasNativeHost() && environment.conversation.backend === "local" ? (
+        <ClipboardProvider write={writeClipboardText}>
+          <BrowserApplication environment={environment} />
+        </ClipboardProvider>
+      ) : (
+        panel
+      ),
     )
   })
 
 function NotLoaded({ cause }: { cause: unknown }): never {
   throw cause
-}
-
-function panelOrBrowser() {
-  return !hasNativeHost() && environment.conversation.backend === "local" ? (
-    <ClipboardProvider write={writeClipboardText}>
-      <BrowserApplication environment={environment} />
-    </ClipboardProvider>
-  ) : (
-    panel
-  )
 }
 
 function renderApplication(window: React.ReactNode) {

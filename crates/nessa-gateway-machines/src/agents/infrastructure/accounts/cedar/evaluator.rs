@@ -137,7 +137,7 @@ impl AgentAccountManagementPolicyEvaluator for CedarAgentAccountPolicy {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nessa_auth::domain::PrincipalId;
+    use nessa_auth_ports::domain::PrincipalId;
     use nessa_types::agents::accounts::AgentAccountId;
     use nessa_types::agents::AgentId;
 

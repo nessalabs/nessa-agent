@@ -6,7 +6,7 @@ use nessa_agent_ports::agent_execution::{
     agents::{AgentError, AgentFuture},
     executions::{ExecutionAudit, ExecutionAuditRecord, TurnResumption},
 };
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use nessa_local_storage::{
     create_directory, open, physical_operation::Worker, sync_directory, OpenMode, PrivateTempFile,
 };

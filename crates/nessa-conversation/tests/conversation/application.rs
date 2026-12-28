@@ -34,7 +34,7 @@ use nessa_agent_ports::agent_execution::permissions::PermissionCaller;
 use nessa_agent_ports::agent_execution::providers::ApprovalMode as ProviderApprovalMode;
 use nessa_agent_ports::agent_execution::providers::HarnessHostIdentity;
 use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
-use nessa_auth::application::owner_moves::OwnerMoving;
+use nessa_auth_ports::application::owner_moves::OwnerMoving;
 use nessa_conversation_core::ConversationId;
 use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
@@ -890,7 +890,7 @@ async fn a_cold_open_recovers_an_unfinished_intent_from_the_committed_mode() {
         Conversation::new(
             conversation_id.clone(),
             Creation::new(
-                nessa_auth::domain::Owner::person(
+                nessa_auth_ports::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("person").unwrap(),
                 ),
@@ -1067,7 +1067,7 @@ use nessa_agent_ports::agent_execution::{
         StorageError, StorageFuture,
     },
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_session_store::InMemoryStorage;
 use std::{
     collections::HashMap,
@@ -1808,7 +1808,7 @@ async fn malformed_controls_do_not_open_a_dormant_owned_provider() {
         Conversation::new(
             id.clone(),
             Creation::new(
-                nessa_auth::domain::Owner::person(
+                nessa_auth_ports::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("person").unwrap(),
                 ),
@@ -2619,7 +2619,7 @@ fn ownership_and_creation_context_are_domain_state() {
     let record = Conversation::new(
         id(),
         Creation::new(
-            nessa_auth::domain::Owner::person(
+            nessa_auth_ports::domain::Owner::person(
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("person").unwrap(),
             ),
@@ -2633,11 +2633,11 @@ fn ownership_and_creation_context_are_domain_state() {
         ConversationModelId::new("test").unwrap(),
         ConversationApprovalMode::Ask,
     );
-    assert!(record.allows(&nessa_auth::domain::Owner::person(
+    assert!(record.allows(&nessa_auth_ports::domain::Owner::person(
         OrganizationId::new("org").unwrap().clone(),
         PrincipalId::new("person").unwrap().clone()
     )));
-    assert!(!record.allows(&nessa_auth::domain::Owner::person(
+    assert!(!record.allows(&nessa_auth_ports::domain::Owner::person(
         OrganizationId::new("elsewhere").unwrap().clone(),
         PrincipalId::new("person").unwrap().clone()
     )));
@@ -2914,7 +2914,7 @@ async fn first_read_caller_loss_cannot_leave_an_unstarted_shutdown_slot() {
         Conversation::new(
             id.clone(),
             Creation::new(
-                nessa_auth::domain::Owner::person(
+                nessa_auth_ports::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("person").unwrap(),
                 ),
@@ -3176,14 +3176,14 @@ impl ConversationRepository for GatedCreateRepository {
     }
     fn owned(
         &self,
-        owner: &nessa_auth::domain::Owner,
+        owner: &nessa_auth_ports::domain::Owner,
     ) -> ConversationFuture<'_, Vec<ConversationId>> {
         self.inner.owned(owner)
     }
     fn of_app(
         &self,
-        organization: &nessa_auth::domain::OrganizationId,
-        app: &nessa_auth::domain::PrincipalId,
+        organization: &nessa_auth_ports::domain::OrganizationId,
+        app: &nessa_auth_ports::domain::PrincipalId,
     ) -> ConversationFuture<'_, Vec<ConversationId>> {
         self.inner.of_app(organization, app)
     }
@@ -4755,7 +4755,7 @@ async fn a_context_only_fingerprint_change_opens_fresh_and_keeps_the_conversatio
         Conversation::new(
             id.clone(),
             Creation::new(
-                nessa_auth::domain::Owner::person(
+                nessa_auth_ports::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("person").unwrap(),
                 ),

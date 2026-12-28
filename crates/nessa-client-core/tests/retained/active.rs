@@ -1,14 +1,12 @@
 use super::*;
-use nessa_auth::{
+use nessa_auth_pairing::{
     application::pairing::{PendingEnrollment, PrivateKeyMaterial},
-    domain::{
-        pairing::{
-            AttemptId, ConsentClass, ConsentIntentId, DisclosedConsent, InvitationId, PublicIntent,
-            TerminalCause,
-        },
-        AudienceId, CredentialId, OrganizationId, Resource, ResourceId,
+    domain::pairing::{
+        AttemptId, ConsentClass, ConsentIntentId, DisclosedConsent, InvitationId, PublicIntent,
+        TerminalCause,
     },
 };
+use nessa_auth_ports::domain::{AudienceId, CredentialId, OrganizationId, Resource, ResourceId};
 use zeroize::Zeroizing;
 fn intent(attempt: u8) -> PublicIntent {
     PublicIntent::new(

@@ -14,8 +14,10 @@ use crate::domain::Conversation;
 use crate::domain::Creation;
 use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
 use nessa_agent_ports::agent_execution::sessions::StorageError;
-use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::{
+    application::ports::Clock,
+    domain::{OrganizationId, PrincipalId},
+};
 use nessa_conversation_core::ConversationId;
 use nessa_session_store::InMemoryStorage;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
@@ -96,7 +98,7 @@ fn historical(id: ConversationId) -> Conversation {
     Conversation::new(
         id,
         Creation::new(
-            nessa_auth::domain::Owner::person(
+            nessa_auth_ports::domain::Owner::person(
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("person").unwrap(),
             ),
@@ -178,7 +180,7 @@ async fn creation_metadata_target_refuses_foreign_acknowledgement_and_accepts_st
         assert!(!audits.is_empty());
         let expected = ConversationCreationAuditRecord {
             conversation_id: target.clone(),
-            owner: nessa_auth::domain::Owner::person(
+            owner: nessa_auth_ports::domain::Owner::person(
                 actor.organization_id.clone(),
                 actor.principal_id.clone(),
             ),
@@ -234,7 +236,7 @@ async fn creation_metadata_target_accepts_existing_historical_actor_and_separate
     let audits = fixture.audit.0.lock().unwrap().clone();
     let original_audit = ConversationCreationAuditRecord {
         conversation_id: target.clone(),
-        owner: nessa_auth::domain::Owner::person(
+        owner: nessa_auth_ports::domain::Owner::person(
             actor.organization_id.clone(),
             actor.principal_id.clone(),
         ),
@@ -249,7 +251,7 @@ async fn creation_metadata_target_accepts_existing_historical_actor_and_separate
     };
     let reopen_audit = ConversationCreationAuditRecord {
         conversation_id: target,
-        owner: nessa_auth::domain::Owner::person(
+        owner: nessa_auth_ports::domain::Owner::person(
             actor.organization_id.clone(),
             actor.principal_id.clone(),
         ),
@@ -321,7 +323,7 @@ async fn creation_created_acknowledgement_preserves_the_admitted_origin() {
         assert_eq!(stored.creation().action(), actor.action_id);
         let expected = ConversationCreationAuditRecord {
             conversation_id: target.clone(),
-            owner: nessa_auth::domain::Owner::person(
+            owner: nessa_auth_ports::domain::Owner::person(
                 actor.organization_id.clone(),
                 actor.principal_id.clone(),
             ),

@@ -1,5 +1,5 @@
 //! Nonnetwork original-key preparation. Persistence, crypto and correlation have one owner each.
-use nessa_auth::{
+use nessa_auth_pairing::{
     adapters::pairing::{
         relay_key, verify_owner_phone_request, CryptoRng, NativeIdentity, PairingCryptoError,
         RngCore,

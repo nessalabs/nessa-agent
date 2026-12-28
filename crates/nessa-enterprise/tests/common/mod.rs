@@ -1,8 +1,10 @@
 #![allow(dead_code)]
 
-use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::{GroupId, GroupName, OrganizationId, PersonName};
+use nessa_auth::{
+    application::ports::Clock,
+    domain::{GroupId, GroupName, OrganizationId, PersonName},
+};
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_enterprise::domain::{
     Binding, ClientId, EnterpriseId, EnterpriseName, EnterpriseOfOne, EnterpriseRecord, Founder,
     IdentitySource, InviteId, Issuer, MembershipSource, OrgKeys, OrgName, OrgPolicy,

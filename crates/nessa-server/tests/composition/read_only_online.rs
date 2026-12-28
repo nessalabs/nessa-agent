@@ -38,8 +38,8 @@ fn enrolled_peer_product_view_follows_only_its_current_grant() {
     let setup: Setup =
         serde_json::from_slice(&std::fs::read(root.join("setup.json")).unwrap()).unwrap();
     let (mut client, ready) = WireClient::connect_with_ready(&root);
-    let key = nessa_auth::domain::pairing::DeviceKey::new(setup.claimed_device_key);
-    let principal = nessa_auth::domain::pairing::peer_principal(&key).unwrap();
+    let key = nessa_auth_pairing::domain::pairing::DeviceKey::new(setup.claimed_device_key);
+    let principal = nessa_auth_pairing::domain::pairing::peer_principal(&key).unwrap();
     assert_eq!(
         ready["payload"]["principalId"],
         principal.as_str(),

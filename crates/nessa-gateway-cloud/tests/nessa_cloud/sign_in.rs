@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_account_key::application::SignIns as _;
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use nessa_cloud_client::{stand_in::Fault, DeviceToken};
 use nessa_vault::{
     application::{Caller as VaultCaller, Clock as VaultClock, ObservationClock, Vault},

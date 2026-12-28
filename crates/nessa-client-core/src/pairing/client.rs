@@ -1,7 +1,7 @@
 //! Native Rust enrollment/recovery, with one physically retained client KSF worker.
 #[cfg(feature = "joined-record-pilot")]
 use crate::retained::joined_status::{JoinedEpisode, JoinedStatusPlan};
-use nessa_auth::{
+use nessa_auth_pairing::{
     adapters::pairing::{
         spki_of, ClientAttempt, CryptoRng, GatewayTrust, ManualCode, NativeIdentity,
         NativeTransport, PairingCryptoError, RngCore,
@@ -9,13 +9,11 @@ use nessa_auth::{
     application::pairing::{
         ClientPendingStore, PairingWorkerFault, PendingEnrollment, PrivateStateError,
     },
-    domain::{
-        pairing::{
-            AttemptId, ConsentClass, DeviceKey, DisclosedConsent, IntroductionRefusal, PublicIntent,
-        },
-        CredentialId,
+    domain::pairing::{
+        AttemptId, ConsentClass, DeviceKey, DisclosedConsent, IntroductionRefusal, PublicIntent,
     },
 };
+use nessa_auth_ports::domain::CredentialId;
 use nessa_cloud_sealing::{introduction_statement, IntroductionStatement};
 use nessa_protocol::clock::Clock;
 use nessa_protocol::nessa_cloud::device_name::{validate_name, PHONE_PLATFORM};

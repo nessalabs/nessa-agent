@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use nessa_catalog::application::CatalogSnapshot;
 use nessa_contract_machines::methods::names::AGENTS_FOLLOW;
 use nessa_contract_machines::shapes::AgentsListResult;

@@ -21,7 +21,7 @@ use nessa_agent_ports::agent_execution::sessions::{
     CommittedSession, InvocationRecord, SessionLoad, SessionSaveGeneration, SessionSaveReceipt,
     SessionSaveUnit, SessionStorage, SessionStorageLease, StorageError, StorageFuture,
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_session_store::InMemoryStorage;
 use nessa_session_view::view::ConversationMessageStatus;
 use std::path::Path;
@@ -134,7 +134,7 @@ impl Durable {
         &self,
         storage: Arc<dyn SessionStorage>,
         backoff: FailureBackoff,
-        clock: Arc<dyn nessa_auth::application::ports::Clock>,
+        clock: Arc<dyn nessa_auth_ports::application::ports::Clock>,
     ) -> ConversationService {
         let summaries = Arc::new(MemorySummaries::default());
         let service = ConversationService::new(
@@ -732,7 +732,7 @@ impl crate::application::PrincipalAdmission for AdmitApps {
         &'a self,
         _: &'a ConversationCaller,
         _: crate::application::PrincipalUsage,
-    ) -> nessa_auth::application::ports::PortFuture<'a, bool, ()> {
+    ) -> nessa_auth_ports::application::ports::PortFuture<'a, bool, ()> {
         Box::pin(async { Ok(true) })
     }
 }
@@ -1352,7 +1352,7 @@ mod turn_snapshot_clones {
     use nessa_agent_engine::handles::{HostTurn, NewTurn};
     use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
     use nessa_agent_ports::agent_execution::sessions::{NoteDelivery, NoteState};
-    use nessa_auth::domain::{OrganizationId, PrincipalId};
+    use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
     use nessa_session_view::view::ConversationDisposition;
     use nessa_types::agents::AgentId;
     use std::sync::{Arc, Mutex};

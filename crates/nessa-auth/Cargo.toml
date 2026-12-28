@@ -12,28 +12,18 @@ contract-tests = ["nessa-auth-ports/contract-tests"]
 [dependencies]
 nessa-auth-core = { path = "../nessa-auth-core" }
 nessa-auth-ports = { path = "../nessa-auth-ports" }
-nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-types = { path = "../nessa-types" }
 serde = { version = "1", features = ["derive"] }
 
 serde_json = "1"
 tokio = { version = "1", features = ["sync", "time", "rt"] }
 base64 = "0.22"
-fs2 = "0.4"
-getrandom = "0.3"
 sha2 = "0.10"
-subtle = "2.6"
-
-# One reviewed protocol profile; parameters live in the pairing crypto owner.
-opaque-ke = { version = "=4.0.1", default-features = false, features = ["ristretto255", "argon2"] }
-zeroize = "=1.9.0"
-rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std"] }
 ring = "=0.17.14"
 
 [dev-dependencies]
 nessa-auth = { path = ".", features = ["contract-tests"] }
 nessa-product-values = { path = "../nessa-product-values" }
-tempfile = "3"
 tokio = { version = "1", features = ["sync", "time", "rt", "rt-multi-thread", "macros"] }
 
 [lints]

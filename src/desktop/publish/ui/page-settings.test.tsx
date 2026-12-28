@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { act } from "react"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi, type Mock } from "vitest"
 import {
   initialSidebarView,
+  type SidebarViewEvent,
   type SidebarViewState,
 } from "../../workspace/model/sidebar-view"
 import { CloudRefused } from "../../cloud/model/refusal"
@@ -16,12 +17,12 @@ import { LibraryPlace } from "./library-place"
 const tripPage = "page-trip-planner"
 
 let window_: ShareWindow
-let went: ReturnType<typeof vi.fn>
+let went: Mock<(event: SidebarViewEvent) => void>
 afterEach(() => window_.close())
 
 async function opened(scene: string, page = tripPage) {
   window_ = shareWindow(scene)
-  went = vi.fn()
+  went = vi.fn<(event: SidebarViewEvent) => void>()
   const state: SidebarViewState = {
     ...initialSidebarView,
     view: "library",

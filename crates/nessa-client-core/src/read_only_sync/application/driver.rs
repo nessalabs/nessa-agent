@@ -1,6 +1,6 @@
 //! Explicit finite scheduling; semantic admission and progress remain core-owned.
 use super::CacheError;
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use nessa_sync::replication::{
     application::{begin_pass, step, RecordSource, ReplicaStore, ScopeAuthorizer, SyncError},
     catalogue::{

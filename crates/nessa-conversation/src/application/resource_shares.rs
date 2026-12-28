@@ -1,7 +1,11 @@
 use super::ConversationFuture;
-use nessa_auth::application::org_link::OrgLink;
-use nessa_auth::application::resource_shares::{ShareRole, SharedKind};
-use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
+use nessa_auth_ports::{
+    application::{
+        org_link::OrgLink,
+        resource_shares::{ShareRole, SharedKind},
+    },
+    domain::{OrganizationId, Owner, OwnerRef, PrincipalId},
+};
 
 pub const MAX_RESOURCE_SHARES: i64 = 64;
 pub const MAX_RECEIVED_PAGE: usize = 32;
@@ -122,14 +126,14 @@ pub trait IssueShareAdmission: Send + Sync {
         organization: &'a OrganizationId,
         principal: &'a PrincipalId,
         issue: &'a str,
-        grantee: Option<&'a nessa_auth::domain::OwnerRef>,
+        grantee: Option<&'a nessa_auth_ports::domain::OwnerRef>,
     ) -> ConversationFuture<'a, ()>;
 
     fn shared_issue<'a>(
         &'a self,
         organization: &'a OrganizationId,
         issue: &'a str,
-    ) -> ConversationFuture<'a, Option<(nessa_auth::domain::Owner, String)>>;
+    ) -> ConversationFuture<'a, Option<(nessa_auth_ports::domain::Owner, String)>>;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -153,7 +157,7 @@ pub trait AgentBillings: Send + Sync {
         conversation: Option<&nessa_conversation_core::ConversationId>,
         owner: &Owner,
         agent: nessa_types::agents::AgentId,
-    ) -> Result<AgentBilling, nessa_auth::application::ports::AccessError>;
+    ) -> Result<AgentBilling, nessa_auth_ports::application::ports::AccessError>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -165,7 +169,7 @@ pub struct HeldOrgLink {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OrgLinkShares {
     pub link: OrgLink,
-    pub shared_with: Vec<nessa_auth::domain::OwnerRef>,
+    pub shared_with: Vec<nessa_auth_ports::domain::OwnerRef>,
     pub complete: bool,
 }
 

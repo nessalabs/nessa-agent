@@ -1,7 +1,8 @@
 use super::*;
-use nessa_auth::{
+use nessa_auth::application::ports::IssuePath;
+use nessa_auth_pairing::{
     adapters::pairing::verify_owner_phone_request,
-    application::{pairing::OwnerPhoneStore, ports::IssuePath},
+    application::pairing::OwnerPhoneStore,
     domain::pairing::{OwnerPhoneRequest, OwnerPhoneRequestId, OwnerPhoneSource},
 };
 struct SignedFixture {
@@ -10,7 +11,7 @@ struct SignedFixture {
     devices: Arc<DeviceStore>,
     session: AuthenticatedSession,
     request: OwnerPhoneRequest,
-    proof: nessa_auth::application::pairing::VerifiedOwnerPhoneDeviceProof,
+    proof: nessa_auth_pairing::application::pairing::VerifiedOwnerPhoneDeviceProof,
     initial: PairingRecord,
     identity: NativeIdentity,
 }
@@ -342,7 +343,7 @@ fn another_valid_owner_credential_cannot_stage_the_original_signed_consent() {
 
 #[test]
 fn a_replacement_owner_can_end_the_enrollment_and_cannot_stage_or_approve_it() {
-    use nessa_auth::domain::pairing::DeviceKey;
+    use nessa_auth_pairing::domain::pairing::DeviceKey;
 
     let f = signed_fixture();
     let approved = ready(f.devices.authorize_owner_phone(

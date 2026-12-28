@@ -18,6 +18,8 @@ const USES = [
   "use nessa_auth as auth;",
   "fn f() { nessa_auth::for_stores::admission_revision(&a); }",
   "fn f() { nessa_auth::r#for_stores::admission_revision(&a); }",
+  "use nessa_auth_pairing::for_stores::StageGate;",
+  "fn f() { nessa_auth_pairing::for_stores::admission_revision(&a); }",
 ]
 
 test("only nessa-auth-adapters may reference nessa_auth::for_stores", () => {
@@ -28,11 +30,13 @@ test("only nessa-auth-adapters may reference nessa_auth::for_stores", () => {
       "crates/nessa-auth-adapters/src/local/registry.rs",
       "crates/nessa-auth-adapters/tests/revocation.rs",
       "crates/nessa-auth/src/for_stores.rs",
+      "crates/nessa-auth-pairing/src/for_stores.rs",
     ])
       assert.equal(namesAuthForStores(allowed, source), false, source)
   }
   for (const source of [
     "use nessa_auth::domain::Resource;",
+    "use nessa_auth_pairing::domain::pairing::DeviceKey;",
     "use nessa_auth::{application::ports::AccessReader, domain::CredentialId};",
     "use nessa_conversation::for_stores::turn_span;",
     "// nessa_auth::for_stores::StageGate",
@@ -46,13 +50,16 @@ test("renaming the nessa-auth dependency in Cargo.toml is refused", () => {
   assert.deepEqual(
     authForStoresDependencyViolations([
       { name: "nessa-auth", rename: null },
+      { name: "nessa-auth-pairing", rename: null },
       { name: "serde", rename: "s" },
     ]),
     [],
   )
   const violations = authForStoresDependencyViolations([
     { name: "nessa-auth", rename: "auth_renamed" },
+    { name: "nessa-auth-pairing", rename: "pairing_renamed" },
   ])
-  assert.equal(violations.length, 1)
+  assert.equal(violations.length, 2)
   assert.match(violations[0], /auth_renamed/)
+  assert.match(violations[1], /pairing_renamed/)
 })

@@ -1,4 +1,4 @@
-use nessa_auth::application::org_relay::OrgRelayServe;
+use nessa_auth_ports::application::org_relay::OrgRelayServe;
 use nessa_device_pairing::tunnel::application::DeviceTunnelSecrets;
 use nessa_protocol::relay::wire::{next_frame, read_frame, write_frame};
 use nessa_protocol::relay::{

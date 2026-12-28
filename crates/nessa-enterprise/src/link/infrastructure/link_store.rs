@@ -3,8 +3,8 @@ use crate::application::Answer;
 use crate::domain::{Digest, EnterpriseId, PinnedKeys};
 use crate::infrastructure::wire::{decode_response, encode_response, Response};
 use base64::Engine as _;
-use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::OrganizationId;
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_data::{params, SqlSchema, SqlStore};
 use serde::{Deserialize, Serialize};
 

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth_ports::application::session::AuthenticatedSession;
 use nessa_builders::application::{BuildersParts, Caller, Handed, PageBuilders, Pages};
 use nessa_builders::domain::{digest_of, BuildersProblem, PageHosts, PagesProblem};
 use nessa_builders::infrastructure::stand_in::{

@@ -360,7 +360,7 @@ mod registry_adapters {
         AgentAccounts, ProcessGroups,
     };
     use crate::agents::infrastructure::accounts::RandomAccountIds;
-    use nessa_auth::domain::PrincipalId;
+    use nessa_auth_ports::domain::PrincipalId;
     use nessa_types::agents::accounts::AgentAccountId;
     use nessa_types::agents::launch::{OpeningLease, OpeningPurpose};
     use nessa_types::agents::{AccountKind, AgentId};

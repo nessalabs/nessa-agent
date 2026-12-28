@@ -5,22 +5,20 @@ use crate::{
     native_owner_recovery::{NativeOwnerSettlementFailureKind, NativeOwnerStatus},
     test_support::PrivateFixture,
 };
-use nessa_auth::{
+use nessa_auth_pairing::{
     adapters::pairing::NativeTransport,
     application::pairing::{
         DeviceCredential, OwnerPhoneAdoption, OwnerPhoneAdoptionFailure, OwnerPhoneEnrollmentKind,
         OwnerPhoneEnrollmentStore, OwnerPhoneOriginalCreation, OwnerPhonePrivateOriginal,
         PendingEnrollment, PrivateKeyMaterial,
     },
-    domain::{
-        pairing::{
-            AttemptId, ConsentClass, ConsentIntent, ConsentIntentId, InvitationId,
-            OwnerPhoneContext, OwnerPhoneRequest, OwnerPhoneRequestId, OwnerPhoneSource,
-            PairingEvent, PairingInitiator, PairingPolicy, PairingRecord,
-        },
-        AudienceId, MembershipId, OrganizationId, PrincipalId, Resource,
+    domain::pairing::{
+        AttemptId, ConsentClass, ConsentIntent, ConsentIntentId, InvitationId, OwnerPhoneContext,
+        OwnerPhoneRequest, OwnerPhoneRequestId, OwnerPhoneSource, PairingEvent, PairingInitiator,
+        PairingPolicy, PairingRecord,
     },
 };
+use nessa_auth_ports::domain::{AudienceId, MembershipId, OrganizationId, PrincipalId, Resource};
 use nessa_client_core::pairing::{OwnerPhoneSettlement, OwnerPhoneSettlementFailure};
 #[cfg(feature = "joined-record-pilot")]
 use nessa_client_core::retained::{
@@ -498,7 +496,7 @@ impl Fixture {
                         let ended = record
                             .transition(
                                 PairingEvent::end(
-                                    nessa_auth::domain::pairing::TerminalCause::Cancelled,
+                                    nessa_auth_pairing::domain::pairing::TerminalCause::Cancelled,
                                 ),
                                 PairingInitiator::Principal(
                                     proof.original().source().owner().clone(),
@@ -664,7 +662,7 @@ fn issued_owner_uses_the_explicit_relay_and_only_active_status_reaches_carrier()
     let saved = fs::read(fixture.enrollment()).unwrap();
     let original = fs::read(fixture.original()).unwrap();
     let pin = *fixture.proof.original().gateway_pin();
-    let key = nessa_auth::adapters::pairing::relay_key(&pin).unwrap();
+    let key = nessa_auth_pairing::adapters::pairing::relay_key(&pin).unwrap();
     let relay = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = relay.local_addr().unwrap();
     let clock = Arc::new(Monotonic::new());
@@ -1399,7 +1397,7 @@ fn readonly_recovery_refuses_otherwise_valid_complete_disclosure_in_another_orig
         value.recovery(),
         Err(OwnerPhoneRecoveryFailure::Native(NativeClientError::Wire(
             nessa_protocol::pairing::wire::NativeWireError::Correlation(
-                nessa_auth::domain::pairing::PairingError::Conflict
+                nessa_auth_pairing::domain::pairing::PairingError::Conflict
             )
         )))
     ));
@@ -1707,7 +1705,7 @@ fn substituted_actual_tcp_peer_refuses_original_recovery_without_tls_or_adoption
         value.recovery(),
         Err(OwnerPhoneRecoveryFailure::Native(NativeClientError::Wire(
             nessa_protocol::pairing::wire::NativeWireError::Correlation(
-                nessa_auth::domain::pairing::PairingError::Conflict
+                nessa_auth_pairing::domain::pairing::PairingError::Conflict
             )
         )))
     ));

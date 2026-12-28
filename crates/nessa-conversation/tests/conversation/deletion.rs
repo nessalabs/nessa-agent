@@ -49,7 +49,7 @@ use nessa_agent_ports::agent_execution::sessions::StorageFuture;
 use nessa_agent_ports::agent_execution::sessions::{
     SessionLoad, SessionLoadState, SessionSaveGeneration, SessionSaveReceipt, SessionSaveUnit,
 };
-use nessa_auth::application::owner_moves::OwnerMoving;
+use nessa_auth_ports::application::owner_moves::OwnerMoving;
 use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_store::{InMemoryStorage, RecordStorage};
 use nessa_session_view::domain::ConversationSummary;
@@ -552,7 +552,7 @@ async fn the_deletion_record_names_the_conversation_who_deleted_it_and_the_provi
         records,
         [ConversationDeletionAuditRecord {
             conversation_id: id.clone(),
-            owner: nessa_auth::domain::Owner::person(
+            owner: nessa_auth_ports::domain::Owner::person(
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("person").unwrap()
             ),
@@ -857,14 +857,14 @@ impl ConversationRepository for Unfenceable {
     }
     fn owned(
         &self,
-        owner: &nessa_auth::domain::Owner,
+        owner: &nessa_auth_ports::domain::Owner,
     ) -> ConversationFuture<'_, Vec<ConversationId>> {
         self.0.owned(owner)
     }
     fn of_app(
         &self,
-        organization: &nessa_auth::domain::OrganizationId,
-        app: &nessa_auth::domain::PrincipalId,
+        organization: &nessa_auth_ports::domain::OrganizationId,
+        app: &nessa_auth_ports::domain::PrincipalId,
     ) -> ConversationFuture<'_, Vec<ConversationId>> {
         self.0.of_app(organization, app)
     }
@@ -1121,14 +1121,14 @@ impl ConversationRepository for Faulty {
     }
     fn owned(
         &self,
-        owner: &nessa_auth::domain::Owner,
+        owner: &nessa_auth_ports::domain::Owner,
     ) -> ConversationFuture<'_, Vec<ConversationId>> {
         self.repository.owned(owner)
     }
     fn of_app(
         &self,
-        organization: &nessa_auth::domain::OrganizationId,
-        app: &nessa_auth::domain::PrincipalId,
+        organization: &nessa_auth_ports::domain::OrganizationId,
+        app: &nessa_auth_ports::domain::PrincipalId,
     ) -> ConversationFuture<'_, Vec<ConversationId>> {
         self.repository.of_app(organization, app)
     }
@@ -2273,14 +2273,14 @@ impl ConversationRepository for PausingRepository {
     }
     fn owned(
         &self,
-        owner: &nessa_auth::domain::Owner,
+        owner: &nessa_auth_ports::domain::Owner,
     ) -> ConversationFuture<'_, Vec<ConversationId>> {
         self.inner.owned(owner)
     }
     fn of_app(
         &self,
-        organization: &nessa_auth::domain::OrganizationId,
-        app: &nessa_auth::domain::PrincipalId,
+        organization: &nessa_auth_ports::domain::OrganizationId,
+        app: &nessa_auth_ports::domain::PrincipalId,
     ) -> ConversationFuture<'_, Vec<ConversationId>> {
         self.inner.of_app(organization, app)
     }
@@ -2629,7 +2629,7 @@ fn never_opened(fixture: &Deleting) -> ConversationId {
         Conversation::new(
             id.clone(),
             Creation::new(
-                nessa_auth::domain::Owner::person(
+                nessa_auth_ports::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("person").unwrap(),
                 ),
@@ -3159,7 +3159,7 @@ async fn a_history_that_names_another_session_is_refused_and_nothing_is_erased()
         Conversation::new(
             id.clone(),
             Creation::new(
-                nessa_auth::domain::Owner::person(
+                nessa_auth_ports::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("person").unwrap(),
                 ),
@@ -3306,7 +3306,7 @@ async fn deleting_a_conversation_that_never_opened_creates_no_history_lock() {
         .create(Conversation::new(
             id.clone(),
             Creation::new(
-                nessa_auth::domain::Owner::person(
+                nessa_auth_ports::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("person").unwrap(),
                 ),
@@ -3459,8 +3459,10 @@ async fn an_unmarked_chat_cannot_be_read_and_can_be_deleted() {
                         conversation_id: id,
                         principal_id: Some(PrincipalId::new("grantee-phone").unwrap()),
                         receiver_id: Some("phone".into()),
-                        credential_id: nessa_auth::domain::CredentialId::new("phone-credential")
-                            .unwrap(),
+                        credential_id: nessa_auth_ports::domain::CredentialId::new(
+                            "phone-credential"
+                        )
+                        .unwrap(),
                         expected_policy_revision: None,
                         initiator: caller(&action),
                         at_ms: 7,
@@ -5396,7 +5398,7 @@ async fn a_clock_stepped_back_since_creation_still_deletes() {
         Conversation::new(
             id.clone(),
             Creation::new(
-                nessa_auth::domain::Owner::person(
+                nessa_auth_ports::domain::Owner::person(
                     OrganizationId::new("org").unwrap(),
                     PrincipalId::new("person").unwrap(),
                 ),
@@ -5651,7 +5653,7 @@ async fn coordinator_channel(
     let store = Arc::new(LocalChannelStore::open(&private.join("channels.sqlite3")).unwrap());
     let channel = Channel::new(
         ChannelId::from_random([7; 10]),
-        nessa_auth::domain::Owner::person(
+        nessa_auth_ports::domain::Owner::person(
             caller("channel").organization_id,
             caller("channel").principal_id,
         ),

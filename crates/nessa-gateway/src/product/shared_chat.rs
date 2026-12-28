@@ -93,7 +93,7 @@ impl PeerCacheChats {
 }
 
 struct ActivePeer {
-    key: nessa_auth::domain::pairing::DeviceKey,
+    key: nessa_auth_pairing::domain::pairing::DeviceKey,
     receiver: String,
 }
 
@@ -1042,13 +1042,17 @@ mod tests {
 
     use async_trait::async_trait;
     use nessa_agent_domain::agent_execution::executions::Initiation;
-    use nessa_auth::application::dto::{
-        CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
-        OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
+    use nessa_auth::{
+        application::{
+            dto::{
+                CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
+                OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
+            },
+            ports::Clock,
+            session::AuthenticateSession,
+        },
+        domain::{AudienceId, OrganizationId, ResourceId},
     };
-    use nessa_auth::application::ports::Clock;
-    use nessa_auth::application::session::AuthenticateSession;
-    use nessa_auth::domain::{AudienceId, OrganizationId, ResourceId};
     use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
     use nessa_auth_adapters::local::{BootstrapRequest, DeviceStore, RegistryFile, SignInStore};
     use nessa_product_values::shapes::SessionSummary;

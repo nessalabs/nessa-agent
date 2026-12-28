@@ -3,9 +3,9 @@ use super::{
     ConversationAccessPolicyEvaluator, RequestShape,
 };
 use crate::domain::{Conversation, ReceiverBinding};
-use nessa_auth::{
+use nessa_auth_pairing::application::pairing::{OwnerPhonePurpose, OwnerPhonePurposeSource};
+use nessa_auth_ports::{
     application::{
-        pairing::{OwnerPhonePurpose, OwnerPhonePurposeSource},
         ports::{AccessError, Clock},
         session::AuthenticatedSession,
     },

@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use nessa_auth::domain::pairing::DeviceKey;
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_contract_people::methods::{GuestsDial, GuestsGetKey, GuestsHangUp};
 use nessa_contract_people::methods::{GuestsDialError, GuestsGetKeyError, GuestsHangUpError};
 use nessa_contract_people::shapes::{

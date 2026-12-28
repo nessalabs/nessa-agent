@@ -4,7 +4,7 @@ use super::owner_phone::{proof, validate, OwnerPhonePreparation, OwnerPhonePrepa
 use super::{NativeClientError, NativeEnrollmentClient};
 #[cfg(feature = "joined-record-pilot")]
 use crate::retained::joined_status::{JoinedEpisode, JoinedStatusPlan};
-use nessa_auth::{
+use nessa_auth_pairing::{
     adapters::pairing::{GatewayTrust, NativeIdentity, NativeTransport},
     application::pairing::{
         ClientPendingStore, DeviceCredential, OwnerPhoneAdoption, OwnerPhoneAdoptionFailure,

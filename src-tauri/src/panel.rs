@@ -7,7 +7,7 @@ use tauri::{
     WebviewWindow, WebviewWindowBuilder,
 };
 
-use crate::composition::HostDependencies;
+use crate::composition::ShellDeps;
 use crate::host;
 use crate::platform;
 use crate::settings::{Onboarding, Panel, Settings, SettingsStore};
@@ -17,7 +17,7 @@ pub const MIN_PANEL_HEIGHT: f64 = 320.0;
 pub const EDGE_PADDING: f64 = 20.0;
 
 fn settings(app: &AppHandle) -> Settings {
-    app.try_state::<HostDependencies>()
+    app.try_state::<ShellDeps>()
         .map(|deps| deps.settings.load())
         .unwrap_or_default()
 }
@@ -88,7 +88,7 @@ pub struct SetupHandoff {
 #[tauri::command]
 pub async fn finish_setup(
     app: AppHandle,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, ShellDeps>,
     completed: bool,
     agent: Option<String>,
 ) -> Result<SetupHandoff, String> {
@@ -123,7 +123,7 @@ fn record_and_announce(
 #[tauri::command]
 pub fn retry_setup_record(
     app: AppHandle,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, ShellDeps>,
     agent: Option<String>,
 ) -> SetupHandoff {
     tracing::info!(target: "nessa.retry", command = "retry_setup_record", "attempt");
@@ -228,7 +228,7 @@ fn set_onboarding(settings: &dyn SettingsStore, onboarding: Onboarding) -> io::R
 }
 
 #[tauri::command]
-pub fn chosen_agent(deps: State<'_, HostDependencies>) -> Option<String> {
+pub fn chosen_agent(deps: State<'_, ShellDeps>) -> Option<String> {
     deps.settings.load().onboarding.agent
 }
 

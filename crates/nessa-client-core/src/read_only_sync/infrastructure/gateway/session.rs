@@ -13,7 +13,7 @@ use crate::read_only_sync::application::{
     held_file::busy, Cancellation, FollowRefusal, GatewayConnector, GatewayError, GatewayOutcome,
     GatewayPolicy, GatewayStream, HeldFileRefusal,
 };
-use nessa_auth::adapters::pairing::{GatewayTrust, NativeIdentity, NativeTransport};
+use nessa_auth_pairing::adapters::pairing::{GatewayTrust, NativeIdentity, NativeTransport};
 use nessa_contract_desk::shapes::{FollowsChanged, FollowsEnded, FollowsStopParams};
 use nessa_contract_people::shapes::GrantsFollowParams;
 use nessa_contract_sessions::shapes::{

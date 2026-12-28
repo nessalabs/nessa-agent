@@ -5,7 +5,7 @@ use super::{
     ReviewNoticeClaim,
 };
 use nessa_agent_domain::agent_execution::{executions::ExecutionId, permissions::PermissionId};
-use nessa_auth::application::{
+use nessa_auth_ports::application::{
     ports::{AccessReader, Clock},
     session::{AuthenticatedSession, ReadCurrentSession},
 };

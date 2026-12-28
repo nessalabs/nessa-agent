@@ -10,10 +10,10 @@ use nessa_auth::{
         org_statement::{
             OrgStatement, StatementBody, MAX_REGISTRATION_LIFE_MS, MAX_SESSION_LIFE_MS,
         },
-        pairing::DeviceKey,
         OrganizationId, PrincipalId,
     },
 };
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use std::sync::Arc;
 
 pub trait OrgSeal: Send + Sync {

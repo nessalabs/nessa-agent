@@ -10,7 +10,8 @@ description = "What any client of the Nessa gateway needs to speak to it: wire f
 base64 = "0.22"
 hmac = "0.12"
 nessa-agent-launch = { path = "../nessa-agent-launch" }
-nessa-auth = { path = "../nessa-auth" }
+nessa-auth-pairing = { path = "../nessa-auth-pairing" }
+nessa-auth-ports = { path = "../nessa-auth-ports" }
 nessa-product-values = { path = "../nessa-product-values" }
 nessa-types = { path = "../nessa-types" }
 nessa-sync = { workspace = true }

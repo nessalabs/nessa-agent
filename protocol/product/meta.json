@@ -569,7 +569,7 @@
         "plugins.issueCredential"
       ],
       "crates/nessa-auth-adapters/src/local/registry.rs": ["credentials.issue"],
-      "crates/nessa-auth/src/application/pairing/admission.rs": ["pairings.create"],
+      "crates/nessa-auth-pairing/src/application/pairing/admission.rs": ["pairings.create"],
       "crates/nessa-conversation-stores/src/infrastructure/usage_limit_policy/cedar/policies.cedar": [
         "gateway.setAutoContinue"
       ],

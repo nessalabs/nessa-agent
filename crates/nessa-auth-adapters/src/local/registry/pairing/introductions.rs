@@ -4,18 +4,18 @@ use super::{super::windows::catalogue_membership, projection::StoredPairing};
 use nessa_auth::{
     application::{
         dto::{MembershipStateDto, PrincipalKindDto},
-        pairing::{
-            admit_introduction, Introduced, IntroductionEvidence, IntroductionFailure,
-            IntroductionOwner, IntroductionStore, PairingStoreError, VerifiedIntroduction,
-        },
         ports::{Clock, PortFuture},
     },
-    domain::{
-        pairing::{
-            validate_pairing_collection, DeviceKey, IntroductionRefusal, PairingError,
-            PairingEvent, PairingInitiator, PairingPhase, PairingRecord,
-        },
-        MembershipId, PrincipalId,
+    domain::{MembershipId, PrincipalId},
+};
+use nessa_auth_pairing::{
+    application::pairing::{
+        admit_introduction, Introduced, IntroductionEvidence, IntroductionFailure,
+        IntroductionOwner, IntroductionStore, PairingStoreError, VerifiedIntroduction,
+    },
+    domain::pairing::{
+        validate_pairing_collection, DeviceKey, IntroductionRefusal, PairingError, PairingEvent,
+        PairingInitiator, PairingPhase, PairingRecord,
     },
 };
 

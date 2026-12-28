@@ -16,11 +16,20 @@ test("workflow installs go through the shared pnpm action", () => {
   assert.equal(install.includes("continue-on-error"), false)
   assert.match(save, /continue-on-error: true/)
 
+  const setup = readFileSync(".github/actions/pnpm-setup/action.yml", "utf8")
+  assert.match(setup, /corepack enable/)
+  assert.match(setup, /corepack install/)
+  assert.match(action, /uses: \.\/\.github\/actions\/pnpm-setup/)
+  assert.equal(action.includes("corepack enable"), false)
+
   const localAuth = readFileSync(".github/workflows/local-auth.yml", "utf8")
   const release = readFileSync(".github/workflows/release.yml", "utf8")
+  const dependencyAudit = readFileSync(".github/workflows/dependency-audit.yml", "utf8")
+  assert.match(dependencyAudit, /uses: \.\/\.github\/actions\/pnpm-setup/)
   for (const [path, text] of [
     [".github/workflows/local-auth.yml", localAuth],
     [".github/workflows/release.yml", release],
+    [".github/workflows/dependency-audit.yml", dependencyAudit],
   ]) {
     assert.equal(text.includes("corepack enable"), false, path)
     assert.equal(text.includes("pnpm install --frozen-lockfile"), false, path)
@@ -56,10 +65,10 @@ test("workflow installs go through the shared pnpm action", () => {
     localAuth.match(/save: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}/g)?.length,
     2,
   )
-  assert.equal(release.match(/uses: \.\/\.github\/actions\/pnpm-install/g)?.length, 2)
+  assert.equal(release.match(/uses: \.\/\.github\/actions\/pnpm-install/g)?.length, 3)
   assert.equal(
     release.match(/save: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}/g)?.length,
-    2,
+    3,
   )
 
   const smoke = localAuth.slice(

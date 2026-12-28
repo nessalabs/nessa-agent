@@ -5,7 +5,7 @@ use crate::application::{
     WorkspaceWindows,
 };
 use crate::domain::ConversationRefusal;
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_conversation_core::ConversationId;
 use nessa_types::agents::AgentId;
 use nessa_workspace_windows::{
@@ -119,7 +119,7 @@ impl ConversationService {
             subject: AccessSubject::Person {
                 organization: &caller.organization_id,
                 principal: &caller.principal_id,
-                app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
+                app_namespace: &nessa_auth_ports::domain::AppNamespace::DEFAULT,
             },
             action,
             resource: AccessResource::Workspace {

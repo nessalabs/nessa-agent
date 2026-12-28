@@ -7,7 +7,7 @@ use crate::agents::application::{
     MAX_OWN_ACCOUNTS,
 };
 use crate::agents::domain::accounts::{AccountLabel, AccountState, AgentAccount};
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_data::local::rusqlite::{params, Connection, OptionalExtension, Row};
 use nessa_processes::groups;
 use nessa_types::agents::accounts::AccountPresence;

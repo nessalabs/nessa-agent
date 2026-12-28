@@ -1,15 +1,13 @@
 use super::receivers::{PairingReceivers, ReceiverDispatch, ReceiverError, ReceiverRequest};
 use super::recurrence::{receiver_error_recurs, store_error_recurs};
-use nessa_auth::{
-    application::{
-        pairing::{
-            resolve_terminal_stage, PairingStore, PairingStoreError, ReceiverOutcome,
-            StageOwnership, StageReceiptLookup, StageResolution,
-        },
-        ports::{Clock, PortFuture},
+use nessa_auth_pairing::{
+    application::pairing::{
+        resolve_terminal_stage, PairingStore, PairingStoreError, ReceiverOutcome, StageOwnership,
+        StageReceiptLookup, StageResolution,
     },
     domain::pairing::{InvitationId, PairingError, PairingRecord},
 };
+use nessa_auth_ports::application::ports::{Clock, PortFuture};
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

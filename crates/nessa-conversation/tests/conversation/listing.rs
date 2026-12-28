@@ -28,8 +28,10 @@ use nessa_agent_ports::agent_execution::{
     executions::{ExecutionUpdate, PlanProgress},
     sessions::{CommittedSession, SessionStorage, SessionStorageLease, StorageFuture},
 };
-use nessa_auth::application::owner_moves::OwnerMoves;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::{
+    application::owner_moves::OwnerMoves,
+    domain::{OrganizationId, PrincipalId},
+};
 use nessa_conversation_core::ConversationId;
 use nessa_data::local::rusqlite::{params, Connection};
 use nessa_session_store::InMemoryStorage;
@@ -269,7 +271,7 @@ async fn stored_put(
     let record = Conversation::new(
         id.clone(),
         Creation::new(
-            nessa_auth::domain::Owner::person(
+            nessa_auth_ports::domain::Owner::person(
                 OrganizationId::new(organization).unwrap(),
                 PrincipalId::new(principal).unwrap(),
             ),
@@ -323,7 +325,7 @@ fn put(listing: &Listing, id: &ConversationId, organization: &str, principal: &s
     let record = Conversation::new(
         id.clone(),
         Creation::new(
-            nessa_auth::domain::Owner::person(
+            nessa_auth_ports::domain::Owner::person(
                 OrganizationId::new(organization).unwrap(),
                 PrincipalId::new(principal).unwrap(),
             ),
@@ -1533,7 +1535,7 @@ impl ConversationListing for AskedLimit {
     }
     fn list(
         &self,
-        _: &nessa_auth::domain::Owner,
+        _: &nessa_auth_ports::domain::Owner,
         _: bool,
         limit: usize,
         _: &Reader,
@@ -1543,7 +1545,7 @@ impl ConversationListing for AskedLimit {
     }
     fn observe(
         &self,
-        _: &nessa_auth::domain::Owner,
+        _: &nessa_auth_ports::domain::Owner,
         _: bool,
         _: Option<ObservationCursor>,
         _: usize,
@@ -1561,10 +1563,10 @@ impl ConversationListing for AskedLimit {
         &self,
         _: &OrganizationId,
         _: &PrincipalId,
-    ) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
+    ) -> ConversationFuture<'_, Vec<nessa_auth_ports::domain::Owner>> {
         Box::pin(async { Ok(Vec::new()) })
     }
-    fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
+    fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth_ports::domain::Owner>> {
         Box::pin(async { Ok(Vec::new()) })
     }
 }
@@ -1634,7 +1636,7 @@ impl ConversationListing for Answering {
     }
     fn list(
         &self,
-        _: &nessa_auth::domain::Owner,
+        _: &nessa_auth_ports::domain::Owner,
         _: bool,
         _: usize,
         _: &Reader,
@@ -1650,7 +1652,7 @@ impl ConversationListing for Answering {
     }
     fn observe(
         &self,
-        _: &nessa_auth::domain::Owner,
+        _: &nessa_auth_ports::domain::Owner,
         _: bool,
         cursor: Option<ObservationCursor>,
         _: usize,
@@ -1673,10 +1675,10 @@ impl ConversationListing for Answering {
         &self,
         _: &OrganizationId,
         _: &PrincipalId,
-    ) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
+    ) -> ConversationFuture<'_, Vec<nessa_auth_ports::domain::Owner>> {
         Box::pin(async { Ok(Vec::new()) })
     }
-    fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth::domain::Owner>> {
+    fn owners(&self) -> ConversationFuture<'_, Vec<nessa_auth_ports::domain::Owner>> {
         Box::pin(async { Ok(Vec::new()) })
     }
 }
@@ -1685,7 +1687,7 @@ fn listed_record(organization: &str, principal: &str, deleted: bool) -> Conversa
     let record = Conversation::new(
         id(),
         Creation::new(
-            nessa_auth::domain::Owner::person(
+            nessa_auth_ports::domain::Owner::person(
                 OrganizationId::new(organization).unwrap(),
                 PrincipalId::new(principal).unwrap(),
             ),
@@ -2110,20 +2112,20 @@ async fn the_catalogue_names_every_owner() {
 
 struct InRootAndTeam;
 
-impl nessa_auth::application::group_admin::GroupClosureReader for InRootAndTeam {
+impl nessa_auth_ports::application::group_admin::GroupClosureReader for InRootAndTeam {
     fn closure(
         &self,
         _: &OrganizationId,
         principal: &PrincipalId,
     ) -> Result<
-        nessa_auth::application::group_admin::GroupClosure,
-        nessa_auth::application::ports::AccessError,
+        nessa_auth_ports::application::group_admin::GroupClosure,
+        nessa_auth_ports::application::ports::AccessError,
     > {
-        use nessa_auth::domain::GroupId;
+        use nessa_auth_ports::domain::GroupId;
         if principal.as_str() != "person" {
-            return Err(nessa_auth::application::ports::AccessError::Denied);
+            return Err(nessa_auth_ports::application::ports::AccessError::Denied);
         }
-        Ok(nessa_auth::application::group_admin::GroupClosure {
+        Ok(nessa_auth_ports::application::group_admin::GroupClosure {
             revision: 1,
             groups: vec![GroupId::new("team").unwrap(), GroupId::new("root").unwrap()],
             stands_for: None,
@@ -2133,7 +2135,7 @@ impl nessa_auth::application::group_admin::GroupClosureReader for InRootAndTeam 
 
 #[tokio::test]
 async fn an_observation_walks_the_callers_catalogue_then_each_group_they_are_in() {
-    use nessa_auth::domain::{GroupId, OwnerRef};
+    use nessa_auth_ports::domain::{GroupId, OwnerRef};
     let closure = Arc::new(InRootAndTeam);
     let policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(
         crate::infrastructure::CedarConversationAccessPolicy::new()
@@ -2261,8 +2263,10 @@ async fn changes_since(
     Vec<crate::application::ListChange>,
 ) {
     let person = PrincipalId::new("person").unwrap();
-    let catalogue =
-        nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), person.clone());
+    let catalogue = nessa_auth_ports::domain::Owner::person(
+        OrganizationId::new("org").unwrap(),
+        person.clone(),
+    );
     let scope = crate::application::ListScope {
         reader: &Reader::Owner,
         owner: &person,
@@ -2337,8 +2341,10 @@ async fn a_pass_reads_up_to_the_head_its_first_page_saw_and_the_next_pass_reads_
     let stored = stored(ConversationLimits::default());
     let mine = stored_many(&stored, "org", "person", 5, false, |n| 100 + n);
     let person = PrincipalId::new("person").unwrap();
-    let catalogue =
-        nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), person.clone());
+    let catalogue = nessa_auth_ports::domain::Owner::person(
+        OrganizationId::new("org").unwrap(),
+        person.clone(),
+    );
     let catalogue = crate::application::Catalogue::whole(catalogue);
     let scope = crate::application::ListScope {
         reader: &Reader::Owner,
@@ -2377,9 +2383,11 @@ async fn a_pass_reads_up_to_the_head_its_first_page_saw_and_the_next_pass_reads_
         .archive(mine[0].clone(), owner(), true)
         .await
         .unwrap());
-    let group = nessa_auth::domain::Owner::new(
+    let group = nessa_auth_ports::domain::Owner::new(
         OrganizationId::new("org").unwrap(),
-        nessa_auth::domain::OwnerRef::Group(nessa_auth::domain::GroupId::new("team").unwrap()),
+        nessa_auth_ports::domain::OwnerRef::Group(
+            nessa_auth_ports::domain::GroupId::new("team").unwrap(),
+        ),
     );
     let moves = OwnerMoves::default();
     let moving = moves.moving().await;
@@ -2443,8 +2451,10 @@ async fn an_unreadable_row_counts_toward_its_page_so_the_rows_after_it_are_still
         )
         .unwrap();
     let person = PrincipalId::new("person").unwrap();
-    let catalogue =
-        nessa_auth::domain::Owner::person(OrganizationId::new("org").unwrap(), person.clone());
+    let catalogue = nessa_auth_ports::domain::Owner::person(
+        OrganizationId::new("org").unwrap(),
+        person.clone(),
+    );
     let scope = crate::application::ListScope {
         reader: &Reader::Owner,
         owner: &person,
@@ -2492,7 +2502,7 @@ async fn an_unreadable_row_counts_toward_its_page_so_the_rows_after_it_are_still
 #[tokio::test]
 async fn a_pending_change_outlives_a_transfer_to_a_group_its_initiator_is_in() {
     use crate::application::OwnerTransfer;
-    use nessa_auth::domain::{GroupId, Owner, OwnerRef};
+    use nessa_auth_ports::domain::{GroupId, Owner, OwnerRef};
     let closure = Arc::new(InRootAndTeam);
     let policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(
         crate::infrastructure::CedarConversationAccessPolicy::new()

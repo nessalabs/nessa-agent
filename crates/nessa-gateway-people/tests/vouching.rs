@@ -5,20 +5,25 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
-use nessa_auth::adapters::org_statement::open;
-use nessa_auth::adapters::pairing::NativeIdentity;
-use nessa_auth::application::org_publication::{
-    LeaveOutcome, LeaveRequest, OrganizationRegistry, OrganizationSnapshot, RuleChangeError,
-    RuleChangeRequest,
+use nessa_auth::{
+    application::{
+        org_publication::{
+            LeaveOutcome, LeaveRequest, OrganizationRegistry, OrganizationSnapshot,
+            RuleChangeError, RuleChangeRequest,
+        },
+        people_admin::{PersonAdmin, PersonAdminError, PersonRenameRequest},
+        ports::{AccessError, Clock, PortFuture},
+        session::{SessionEvent, SessionJournal, SessionRecord},
+    },
+    domain::{
+        org_statement::{StatementBody, MAX_SESSION_LIFE_MS},
+        DirectoryListing, OrganizationId, OrganizationRule, PersonName, PrincipalId,
+    },
 };
-use nessa_auth::application::pairing::PrivateKeyMaterial;
-use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError, PersonRenameRequest};
-use nessa_auth::application::ports::{AccessError, Clock, PortFuture};
-use nessa_auth::application::session::{SessionEvent, SessionJournal, SessionRecord};
-use nessa_auth::domain::org_statement::{StatementBody, MAX_SESSION_LIFE_MS};
-use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::{
-    DirectoryListing, OrganizationId, OrganizationRule, PersonName, PrincipalId,
+use nessa_auth_pairing::{
+    adapters::{org_statement::open, pairing::NativeIdentity},
+    application::pairing::PrivateKeyMaterial,
+    domain::pairing::DeviceKey,
 };
 use nessa_contract_people::methods::{VisitorsAttest, VisitorsListOffers};
 use nessa_enterprise::application::{VisitorDecision, VisitorPolicyEvaluator};

@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::decision_explain::cut_utf8_prefix;
 use nessa_conversation_core::decision_helper::{
     MAX_DECISION_CHANGES, MAX_HELPER_NOTES, MAX_HELPER_NOTE_BYTES, MAX_HELPER_NOTE_SOURCE_BYTES,
@@ -10,7 +10,7 @@ use nessa_data::local::rusqlite::{params, Connection, OptionalExtension, Transac
 use nessa_session_view::view::OwnerAsk;
 
 use super::{decode_decision_log_row, next_revision, read, unreadable, DECISION_LOG_COLUMNS};
-use nessa_auth::domain::Owner;
+use nessa_auth_ports::domain::Owner;
 
 use crate::application::{
     ConversationError, DecisionChangeRecord, DueScreeningAsk, HelperConversationBinding,

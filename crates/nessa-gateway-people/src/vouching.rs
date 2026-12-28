@@ -1,14 +1,18 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_auth::application::org_publication::OrganizationSnapshot;
-use nessa_auth::application::ports::Clock;
-use nessa_auth::application::session::{
-    SessionEvent, SessionJournal, SessionKind, SessionRecord, VisitorRecordFacts,
+use nessa_auth::{
+    application::{
+        org_publication::OrganizationSnapshot,
+        ports::Clock,
+        session::{SessionEvent, SessionJournal, SessionKind, SessionRecord, VisitorRecordFacts},
+    },
+    domain::{
+        org_statement::{OrgStatement, StatementBody, MAX_SESSION_LIFE_MS},
+        GroupId, OrganizationId, PrincipalId,
+    },
 };
-use nessa_auth::domain::org_statement::{OrgStatement, StatementBody, MAX_SESSION_LIFE_MS};
-use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::{GroupId, OrganizationId, PrincipalId};
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_contract_people::methods::{
     VisitorsAttest, VisitorsAttestError, VisitorsListOffers, VisitorsListOffersError,
 };

@@ -8,7 +8,7 @@ use crate::application::model_accounts::{
 use crate::domain::ProfileId;
 use async_trait::async_trait;
 use nessa_agent_launch::spec::EgressProvider;
-use nessa_auth::domain::{GroupId, OrganizationId};
+use nessa_auth_ports::domain::{GroupId, OrganizationId};
 use nessa_conversation_core::ConversationId;
 use nessa_data::{params, Dialect, SqlError, SqlSchema, SqlStore, Tx};
 use nessa_deployment_core::Revision;
@@ -902,13 +902,15 @@ impl ModelAccountStore for TeamProfileStore {
 #[path = "../../../tests/conversation/agent_profiles_store.rs"]
 mod tests;
 
-impl nessa_auth::application::group_admin::GroupResources for TeamProfileStore {
+impl nessa_auth_ports::application::group_admin::GroupResources for TeamProfileStore {
     fn keeps(
         &self,
-        owner: &nessa_auth::domain::Owner,
-    ) -> Result<Option<nessa_auth::domain::GroupRefusal>, nessa_auth::application::ports::AccessError>
-    {
-        let nessa_auth::domain::OwnerRef::Group(group) = owner.subject() else {
+        owner: &nessa_auth_ports::domain::Owner,
+    ) -> Result<
+        Option<nessa_auth_ports::domain::GroupRefusal>,
+        nessa_auth_ports::application::ports::AccessError,
+    > {
+        let nessa_auth_ports::domain::OwnerRef::Group(group) = owner.subject() else {
             return Ok(None);
         };
         let organization = owner.organization().as_str();
@@ -928,7 +930,9 @@ impl nessa_auth::application::group_admin::GroupResources for TeamProfileStore {
                         .values()
                         .any(|connector| &connector.owner == group))
             })
-            .map_err(|_: SqlError| nessa_auth::application::ports::AccessError::Unavailable)?;
-        Ok(owned.then_some(nessa_auth::domain::GroupRefusal::OwnsResources))
+            .map_err(|_: SqlError| {
+                nessa_auth_ports::application::ports::AccessError::Unavailable
+            })?;
+        Ok(owned.then_some(nessa_auth_ports::domain::GroupRefusal::OwnsResources))
     }
 }

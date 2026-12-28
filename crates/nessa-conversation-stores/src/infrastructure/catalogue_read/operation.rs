@@ -139,7 +139,7 @@ mod tests {
         CatalogueHead, CataloguePage, CataloguePageRequest, CatalogueValue, ConversationError,
         ConversationFuture,
     };
-    use nessa_auth::domain::{OrganizationId, PrincipalId};
+    use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
     use nessa_conversation_core::ConversationId;
     use nessa_session_view::domain::conversation_catalogue_stream;
     use nessa_session_view::read_scope::ReadRefusal;
@@ -193,7 +193,7 @@ mod tests {
     impl ConversationCatalogue for CountingCatalogue {
         fn head(
             &self,
-            _: &nessa_auth::domain::Owner,
+            _: &nessa_auth_ports::domain::Owner,
             _: &crate::application::Reader,
         ) -> ConversationFuture<'_, CatalogueHead> {
             self.0.fetch_add(1, Ordering::SeqCst);
@@ -210,7 +210,7 @@ mod tests {
         }
         fn resolve(
             &self,
-            _: &nessa_auth::domain::Owner,
+            _: &nessa_auth_ports::domain::Owner,
             _: &crate::application::Reader,
             _: &str,
             _: &ConversationId,
@@ -228,7 +228,7 @@ mod tests {
     fn admitted() -> CatalogueReadScope {
         CatalogueReadScope {
             receiver_id: "receiver".into(),
-            owner: nessa_auth::domain::Owner::person(
+            owner: nessa_auth_ports::domain::Owner::person(
                 OrganizationId::new("org").unwrap(),
                 PrincipalId::new("owner").unwrap(),
             ),

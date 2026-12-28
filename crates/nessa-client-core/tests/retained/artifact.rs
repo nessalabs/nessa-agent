@@ -396,7 +396,7 @@ fn a_stopped_source_is_not_a_fresh_file_and_asks_nothing() {
 }
 
 struct Wall;
-impl nessa_auth::application::ports::Clock for Wall {
+impl nessa_auth_ports::application::ports::Clock for Wall {
     fn unix_milliseconds(&self) -> u64 {
         1
     }
@@ -422,7 +422,7 @@ fn cache() -> (tempfile::TempDir, super::super::RetainedCache) {
 fn access<'a>(
     address: std::net::SocketAddr,
     relay: Option<&'a nessa_protocol::relay::RelayAddress>,
-    identity: &'a nessa_auth::adapters::pairing::NativeIdentity,
+    identity: &'a nessa_auth_pairing::adapters::pairing::NativeIdentity,
     pin: &'a [u8; 44],
 ) -> super::super::ReaderAccess<'a> {
     super::super::ReaderAccess {
@@ -527,8 +527,8 @@ fn a_settled_gateway_fault_survives_a_later_stop() {
 
 #[test]
 fn a_spent_budget_is_unreachable_and_an_explicit_stop_stays_stopped() {
-    let identity = nessa_auth::adapters::pairing::NativeIdentity::generate(
-        &mut nessa_auth::adapters::pairing::OsEntropy,
+    let identity = nessa_auth_pairing::adapters::pairing::NativeIdentity::generate(
+        &mut nessa_auth_pairing::adapters::pairing::OsEntropy,
     )
     .unwrap();
     let pin = identity.public_spki();
@@ -578,8 +578,8 @@ fn a_stop_does_not_publish_a_local_match() {
     let request = request(&conversation, &digest, &output);
     let stop = ReadStop::new();
     stop.stop();
-    let identity = nessa_auth::adapters::pairing::NativeIdentity::generate(
-        &mut nessa_auth::adapters::pairing::OsEntropy,
+    let identity = nessa_auth_pairing::adapters::pairing::NativeIdentity::generate(
+        &mut nessa_auth_pairing::adapters::pairing::OsEntropy,
     )
     .unwrap();
     let pin = identity.public_spki();
@@ -659,8 +659,8 @@ fn a_failed_handshake_releases_the_socket_the_stop_registered() {
             listening.store(1, Ordering::SeqCst);
         }
     });
-    let identity = nessa_auth::adapters::pairing::NativeIdentity::generate(
-        &mut nessa_auth::adapters::pairing::OsEntropy,
+    let identity = nessa_auth_pairing::adapters::pairing::NativeIdentity::generate(
+        &mut nessa_auth_pairing::adapters::pairing::OsEntropy,
     )
     .unwrap();
     let pin = identity.public_spki();
@@ -699,8 +699,8 @@ fn an_offline_relay_makes_the_artifact_fetch_away() {
             .write_all(&nessa_protocol::relay::RelayFrame::Offline.encode())
             .unwrap();
     });
-    let identity = nessa_auth::adapters::pairing::NativeIdentity::generate(
-        &mut nessa_auth::adapters::pairing::OsEntropy,
+    let identity = nessa_auth_pairing::adapters::pairing::NativeIdentity::generate(
+        &mut nessa_auth_pairing::adapters::pairing::OsEntropy,
     )
     .unwrap();
     let pin = identity.public_spki();

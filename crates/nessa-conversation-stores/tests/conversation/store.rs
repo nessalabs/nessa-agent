@@ -15,8 +15,10 @@ use crate::{
     },
 };
 use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
-use nessa_auth::application::owner_moves::OwnerMoves;
-use nessa_auth::domain::{OrganizationId, PrincipalId, MAX_IDENTIFIER_BYTES};
+use nessa_auth_ports::{
+    application::owner_moves::OwnerMoves,
+    domain::{OrganizationId, PrincipalId, MAX_IDENTIFIER_BYTES},
+};
 use nessa_conversation_core::ConversationId;
 use nessa_data::local::rusqlite::{params, Connection, StatementStatus};
 use nessa_data::local::{OpenError, Schema};
@@ -76,7 +78,7 @@ fn owned_by(id: &ConversationId, organization: &str, owner: &str, at: u64) -> Co
     Conversation::new(
         id.clone(),
         Creation::new(
-            nessa_auth::domain::Owner::person(
+            nessa_auth_ports::domain::Owner::person(
                 OrganizationId::new(organization).unwrap(),
                 PrincipalId::new(owner).unwrap(),
             ),
@@ -160,7 +162,7 @@ async fn mode_intent_and_commit_survive_restart_without_reapplying() {
         opened
             .store
             .head(
-                &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                 &crate::application::Reader::Owner
             )
             .await
@@ -201,7 +203,7 @@ async fn mode_intent_and_commit_survive_restart_without_reapplying() {
     assert_eq!(
         reopened
             .head(
-                &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                 &crate::application::Reader::Owner
             )
             .await
@@ -306,7 +308,7 @@ fn catalogue_request(
     let scope = Scope::new(
         Id::new("metadata-test-receiver").unwrap(),
         Id::new("metadata-test-origin").unwrap(),
-        conversation_catalogue_stream(&nessa_auth::domain::Owner::person(
+        conversation_catalogue_stream(&nessa_auth_ports::domain::Owner::person(
             org().clone(),
             owner.clone(),
         )),
@@ -328,7 +330,7 @@ fn catalogue_request(
         max_entries: limit,
     };
     CataloguePageRequest {
-        owner: nessa_auth::domain::Owner::person(org(), owner),
+        owner: nessa_auth_ports::domain::Owner::person(org(), owner),
         reader: Reader::Owner,
         manifest,
     }
@@ -341,7 +343,7 @@ async fn listed(
 ) -> (Vec<ConversationId>, usize) {
     let listed = ConversationListing::list(
         store,
-        &nessa_auth::domain::Owner::person(org().clone(), owner.clone()),
+        &nessa_auth_ports::domain::Owner::person(org().clone(), owner.clone()),
         archived,
         limit,
         &Reader::Owner,
@@ -376,7 +378,7 @@ async fn ownership_is_create_once_and_survives_reopening() {
     let impostor = Conversation::new(
         id.clone(),
         Creation::new(
-            nessa_auth::domain::Owner::person(org(), PrincipalId::new("bob").unwrap()),
+            nessa_auth_ports::domain::Owner::person(org(), PrincipalId::new("bob").unwrap()),
             PrincipalId::new("bob").unwrap(),
             "other".into(),
             "overwrite".into(),
@@ -462,9 +464,9 @@ async fn a_conversation_with_no_agent_is_never_created() {
     let id = new_id();
     let unknown = Conversation::restore(
         id.clone(),
-        nessa_auth::domain::Owner::person(org(), alice()),
+        nessa_auth_ports::domain::Owner::person(org(), alice()),
         Creation::new(
-            nessa_auth::domain::Owner::person(org(), alice()),
+            nessa_auth_ports::domain::Owner::person(org(), alice()),
             alice(),
             "panel".into(),
             "create".into(),
@@ -508,7 +510,7 @@ async fn an_owner_holds_every_record_of_its_without_a_tombstone_summarized_or_no
         async move {
             ConversationRepository::owned(
                 store,
-                &nessa_auth::domain::Owner::person(
+                &nessa_auth_ports::domain::Owner::person(
                     organization.clone(),
                     PrincipalId::new("alice").unwrap().clone(),
                 ),
@@ -958,7 +960,7 @@ async fn the_list_asks_whose_a_conversation_is_as_the_domain_answers_it() {
             let owner = PrincipalId::new(owner).unwrap();
             let listed = ConversationListing::list(
                 &store,
-                &nessa_auth::domain::Owner::person(organization.clone(), owner.clone()),
+                &nessa_auth_ports::domain::Owner::person(organization.clone(), owner.clone()),
                 false,
                 100,
                 &Reader::Owner,
@@ -973,7 +975,7 @@ async fn the_list_asks_whose_a_conversation_is_as_the_domain_answers_it() {
             let mut allowed: Vec<String> = all
                 .iter()
                 .filter(|conversation| {
-                    conversation.allows(&nessa_auth::domain::Owner::person(
+                    conversation.allows(&nessa_auth_ports::domain::Owner::person(
                         organization.clone(),
                         owner.clone(),
                     ))
@@ -1123,7 +1125,7 @@ async fn oversized_text_costs_its_list_one_row_and_remains_refused_by_exact_read
         let head = opened
             .store
             .head(
-                &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                 &crate::application::Reader::Owner,
             )
             .await
@@ -1133,7 +1135,7 @@ async fn oversized_text_costs_its_list_one_row_and_remains_refused_by_exact_read
                 opened
                     .store
                     .resolve(
-                        &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                        &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                         &Reader::Owner,
                         &head.incarnation,
                         &damaged
@@ -1163,7 +1165,7 @@ async fn a_failed_list_query_is_not_reported_as_row_damage() {
     assert!(matches!(
         ConversationListing::list(
             &opened.store,
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             false,
             10,
             &Reader::Owner
@@ -1260,7 +1262,7 @@ async fn the_list_query_reads_only_its_owners_rows_however_many_others_there_are
 
 #[tokio::test]
 async fn extension_namespace_conversations_round_trip_and_stay_out_of_default_list() {
-    use nessa_auth::domain::AppNamespace;
+    use nessa_auth_ports::domain::AppNamespace;
 
     let Opened {
         _directory,
@@ -1443,7 +1445,7 @@ async fn catalogue_revisions_follow_owner_visible_changes_and_survive_restart() 
     let incarnation = opened
         .store
         .head(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &crate::application::Reader::Owner,
         )
         .await
@@ -1453,7 +1455,7 @@ async fn catalogue_revisions_follow_owner_visible_changes_and_survive_restart() 
         opened
             .store
             .head(
-                &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                 &crate::application::Reader::Owner
             )
             .await
@@ -1465,7 +1467,7 @@ async fn catalogue_revisions_follow_owner_visible_changes_and_survive_restart() 
     let first = opened
         .store
         .resolve(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &Reader::Owner,
             &incarnation,
             &id,
@@ -1481,7 +1483,7 @@ async fn catalogue_revisions_follow_owner_visible_changes_and_survive_restart() 
     assert!(opened
         .store
         .resolve(
-            &nessa_auth::domain::Owner::person(org().clone(), bob.clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), bob.clone()),
             &Reader::Owner,
             &incarnation,
             &id
@@ -1497,7 +1499,7 @@ async fn catalogue_revisions_follow_owner_visible_changes_and_survive_restart() 
     let second = opened
         .store
         .resolve(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &Reader::Owner,
             &incarnation,
             &id,
@@ -1523,7 +1525,7 @@ async fn catalogue_revisions_follow_owner_visible_changes_and_survive_restart() 
     let archived = opened
         .store
         .resolve(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &Reader::Owner,
             &incarnation,
             &id,
@@ -1541,7 +1543,7 @@ async fn catalogue_revisions_follow_owner_visible_changes_and_survive_restart() 
     let deleted = opened
         .store
         .resolve(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &Reader::Owner,
             &incarnation,
             &id,
@@ -1572,7 +1574,7 @@ async fn catalogue_revisions_follow_owner_visible_changes_and_survive_restart() 
         opened
             .store
             .head(
-                &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                 &crate::application::Reader::Owner
             )
             .await
@@ -1587,7 +1589,7 @@ async fn catalogue_revisions_follow_owner_visible_changes_and_survive_restart() 
     assert_eq!(
         reopened
             .head(
-                &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                 &crate::application::Reader::Owner
             )
             .await
@@ -1598,7 +1600,7 @@ async fn catalogue_revisions_follow_owner_visible_changes_and_survive_restart() 
     assert!(
         reopened
             .resolve(
-                &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                 &Reader::Owner,
                 &incarnation,
                 &id
@@ -1623,7 +1625,7 @@ async fn catalogue_pages_use_creation_keys_and_do_not_cut_off_newer_changes() {
     let incarnation = opened
         .store
         .head(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &crate::application::Reader::Owner,
         )
         .await
@@ -1646,7 +1648,7 @@ async fn catalogue_pages_use_creation_keys_and_do_not_cut_off_newer_changes() {
         opened
             .store
             .head(
-                &nessa_auth::domain::Owner::person(org().clone(), bob.clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), bob.clone()),
                 &crate::application::Reader::Owner
             )
             .await
@@ -1667,7 +1669,7 @@ async fn catalogue_pages_use_creation_keys_and_do_not_cut_off_newer_changes() {
     let boundary = opened
         .store
         .head(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &crate::application::Reader::Owner,
         )
         .await
@@ -1766,7 +1768,7 @@ async fn catalogue_refuses_its_owners_damaged_row_without_reading_another_owners
     let incarnation = opened
         .store
         .head(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &crate::application::Reader::Owner,
         )
         .await
@@ -1803,7 +1805,7 @@ async fn catalogue_resolves_a_deletion_that_raced_its_manifest_descriptor() {
     let incarnation = opened
         .store
         .head(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &crate::application::Reader::Owner,
         )
         .await
@@ -1824,7 +1826,7 @@ async fn catalogue_resolves_a_deletion_that_raced_its_manifest_descriptor() {
     let current = opened
         .store
         .resolve(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &Reader::Owner,
             &incarnation,
             &id,
@@ -1853,7 +1855,7 @@ async fn catalogue_resolves_a_deletion_that_raced_its_manifest_descriptor() {
     assert!(opened
         .store
         .resolve(
-            &nessa_auth::domain::Owner::person(org().clone(), other.clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), other.clone()),
             &Reader::Owner,
             &incarnation,
             &id
@@ -1871,7 +1873,7 @@ async fn a_failed_visible_write_rolls_back_its_owner_revision() {
     let incarnation = opened
         .store
         .head(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &crate::application::Reader::Owner,
         )
         .await
@@ -1890,7 +1892,7 @@ async fn a_failed_visible_write_rolls_back_its_owner_revision() {
         opened
             .store
             .head(
-                &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                 &crate::application::Reader::Owner
             )
             .await
@@ -1901,7 +1903,7 @@ async fn a_failed_visible_write_rolls_back_its_owner_revision() {
     assert!(opened
         .store
         .resolve(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &Reader::Owner,
             &incarnation,
             &id
@@ -1921,7 +1923,7 @@ async fn a_failed_visible_write_rolls_back_its_owner_revision() {
         opened
             .store
             .head(
-                &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                 &crate::application::Reader::Owner
             )
             .await
@@ -1938,7 +1940,7 @@ async fn a_failed_visible_write_rolls_back_its_owner_revision() {
         opened
             .store
             .head(
-                &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                 &crate::application::Reader::Owner
             )
             .await
@@ -1950,7 +1952,7 @@ async fn a_failed_visible_write_rolls_back_its_owner_revision() {
         !opened
             .store
             .resolve(
-                &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                 &Reader::Owner,
                 &incarnation,
                 &id
@@ -1971,7 +1973,7 @@ async fn a_failed_visible_write_rolls_back_its_owner_revision() {
         opened
             .store
             .head(
-                &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                 &crate::application::Reader::Owner
             )
             .await
@@ -1988,7 +1990,7 @@ async fn a_failed_creation_does_not_publish_an_owner_or_spend_a_revision() {
     let incarnation = opened
         .store
         .head(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &crate::application::Reader::Owner,
         )
         .await
@@ -2004,7 +2006,7 @@ async fn a_failed_creation_does_not_publish_an_owner_or_spend_a_revision() {
         opened
             .store
             .head(
-                &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                 &crate::application::Reader::Owner
             )
             .await
@@ -2015,7 +2017,7 @@ async fn a_failed_creation_does_not_publish_an_owner_or_spend_a_revision() {
     assert!(opened
         .store
         .resolve(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &Reader::Owner,
             &incarnation,
             &id
@@ -2028,7 +2030,7 @@ async fn a_failed_creation_does_not_publish_an_owner_or_spend_a_revision() {
     let current = opened
         .store
         .resolve(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &Reader::Owner,
             &incarnation,
             &id,
@@ -2063,7 +2065,7 @@ async fn a_missing_owner_head_cannot_publish_empty_or_reuse_a_revision() {
     let incarnation = opened
         .store
         .head(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &crate::application::Reader::Owner,
         )
         .await
@@ -2080,7 +2082,7 @@ async fn a_missing_owner_head_cannot_publish_empty_or_reuse_a_revision() {
         opened
             .store
             .head(
-                &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                 &crate::application::Reader::Owner
             )
             .await,
@@ -2097,7 +2099,7 @@ async fn a_missing_owner_head_cannot_publish_empty_or_reuse_a_revision() {
         opened
             .store
             .resolve(
-                &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                 &Reader::Owner,
                 &incarnation,
                 &live
@@ -2129,7 +2131,7 @@ async fn a_missing_owner_head_cannot_publish_empty_or_reuse_a_revision() {
         opened
             .store
             .head(
-                &nessa_auth::domain::Owner::person(org().clone(), bob.clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), bob.clone()),
                 &crate::application::Reader::Owner
             )
             .await
@@ -2140,7 +2142,7 @@ async fn a_missing_owner_head_cannot_publish_empty_or_reuse_a_revision() {
     assert!(opened
         .store
         .resolve(
-            &nessa_auth::domain::Owner::person(org().clone(), bob.clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), bob.clone()),
             &Reader::Owner,
             &incarnation,
             &foreign
@@ -2170,7 +2172,7 @@ async fn a_regressed_owner_head_is_unavailable_before_a_new_revision() {
         opened
             .store
             .head(
-                &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                 &crate::application::Reader::Owner
             )
             .await,
@@ -2201,7 +2203,7 @@ async fn catalogue_metadata_consumes_actual_request_owner_and_derives_one_incarn
     let head = opened
         .store
         .head(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &crate::application::Reader::Owner,
         )
         .await
@@ -2270,7 +2272,7 @@ async fn catalogue_acquisition_refuses_corruption_atomically_and_preserves_unkno
     let head = opened
         .store
         .head(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &crate::application::Reader::Owner,
         )
         .await
@@ -2300,7 +2302,7 @@ async fn catalogue_acquisition_refuses_corruption_atomically_and_preserves_unkno
     let value = opened
         .store
         .resolve(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &Reader::Owner,
             &head.incarnation,
             &second,
@@ -2332,7 +2334,7 @@ async fn catalogue_acquisition_refuses_corruption_atomically_and_preserves_unkno
         assert!(opened
             .store
             .resolve(
-                &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                 &Reader::Owner,
                 &head.incarnation,
                 &second
@@ -2367,7 +2369,7 @@ async fn catalogue_acquisition_refuses_corruption_atomically_and_preserves_unkno
     assert!(opened
         .store
         .resolve(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &Reader::Owner,
             &head.incarnation,
             &second
@@ -2386,7 +2388,7 @@ async fn catalogue_acquisition_refuses_corruption_atomically_and_preserves_unkno
     assert!(opened
         .store
         .resolve(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &Reader::Owner,
             &head.incarnation,
             &second
@@ -2402,7 +2404,7 @@ async fn catalogue_acquisition_refuses_corruption_atomically_and_preserves_unkno
     assert!(opened
         .store
         .head(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &crate::application::Reader::Owner
         )
         .await
@@ -2411,7 +2413,7 @@ async fn catalogue_acquisition_refuses_corruption_atomically_and_preserves_unkno
     assert!(opened
         .store
         .resolve(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &Reader::Owner,
             &head.incarnation,
             &first
@@ -2439,7 +2441,7 @@ async fn catalogue_acquisition_accepts_full_supported_multibyte_fields() {
     let conversation = Conversation::new(
         id.clone(),
         Creation::new(
-            nessa_auth::domain::Owner::person(organization.clone(), owner.clone()),
+            nessa_auth_ports::domain::Owner::person(organization.clone(), owner.clone()),
             owner.clone(),
             "é".repeat(Conversation::MAX_CREATOR_CONTEXT_BYTES / 2),
             "é".repeat(Conversation::MAX_CREATOR_CONTEXT_BYTES / 2),
@@ -2454,19 +2456,19 @@ async fn catalogue_acquisition_accepts_full_supported_multibyte_fields() {
     let head = opened
         .store
         .head(
-            &nessa_auth::domain::Owner::person(organization.clone(), owner.clone()),
+            &nessa_auth_ports::domain::Owner::person(organization.clone(), owner.clone()),
             &crate::application::Reader::Owner,
         )
         .await
         .unwrap();
     let mut request =
         catalogue_request(owner.clone(), &head.incarnation, 0, head.revision, None, 1);
-    request.owner = nessa_auth::domain::Owner::person(organization.clone(), owner.clone());
+    request.owner = nessa_auth_ports::domain::Owner::person(organization.clone(), owner.clone());
     let old_scope = &request.manifest.pass.scope;
     request.manifest.pass.scope = Scope::new(
         old_scope.receiver().clone(),
         old_scope.origin().clone(),
-        conversation_catalogue_stream(&nessa_auth::domain::Owner::person(
+        conversation_catalogue_stream(&nessa_auth_ports::domain::Owner::person(
             organization.clone(),
             owner.clone(),
         )),
@@ -2478,7 +2480,7 @@ async fn catalogue_acquisition_accepts_full_supported_multibyte_fields() {
     let value = opened
         .store
         .resolve(
-            &nessa_auth::domain::Owner::person(organization.clone(), owner.clone()),
+            &nessa_auth_ports::domain::Owner::person(organization.clone(), owner.clone()),
             &Reader::Owner,
             &head.incarnation,
             &id,
@@ -2495,7 +2497,7 @@ async fn catalogue_acquisition_accepts_full_supported_multibyte_fields() {
         opened
             .store
             .resolve(
-                &nessa_auth::domain::Owner::person(organization.clone(), owner.clone()),
+                &nessa_auth_ports::domain::Owner::person(organization.clone(), owner.clone()),
                 &Reader::Owner,
                 &"x".repeat(1_000_000),
                 &id
@@ -2538,7 +2540,7 @@ async fn catalogue_resolve_acquires_bounded_deletion_and_preserves_supported_pro
         let head = opened
             .store
             .head(
-                &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                 &crate::application::Reader::Owner,
             )
             .await
@@ -2546,7 +2548,7 @@ async fn catalogue_resolve_acquires_bounded_deletion_and_preserves_supported_pro
         let value = opened
             .store
             .resolve(
-                &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                 &Reader::Owner,
                 &head.incarnation,
                 &id,
@@ -2562,7 +2564,7 @@ async fn catalogue_resolve_acquires_bounded_deletion_and_preserves_supported_pro
     let head = opened
         .store
         .head(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &crate::application::Reader::Owner,
         )
         .await
@@ -2597,7 +2599,7 @@ async fn catalogue_resolve_acquires_bounded_deletion_and_preserves_supported_pro
             opened
                 .store
                 .resolve(
-                    &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                    &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                     &Reader::Owner,
                     &head.incarnation,
                     &id
@@ -2627,7 +2629,7 @@ async fn catalogue_resolve_acquires_bounded_deletion_and_preserves_supported_pro
         assert!(opened
             .store
             .resolve(
-                &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                 &Reader::Owner,
                 &head.incarnation,
                 &id
@@ -2657,11 +2659,11 @@ fn catalogue_watch_pending(watch: &mut CatalogueChangeWatch) {
 async fn catalogue_watch_tracks_only_committed_owner_revisions_and_tombstone_fence() {
     let opened = opened();
     let id = new_id();
-    let mut watch = opened.store.watch(&nessa_auth::domain::Owner::person(
+    let mut watch = opened.store.watch(&nessa_auth_ports::domain::Owner::person(
         org().clone(),
         alice().clone(),
     ));
-    let mut other = opened.store.watch(&nessa_auth::domain::Owner::person(
+    let mut other = opened.store.watch(&nessa_auth_ports::domain::Owner::person(
         org().clone(),
         PrincipalId::new("bob").unwrap().clone(),
     ));
@@ -2673,7 +2675,7 @@ async fn catalogue_watch_tracks_only_committed_owner_revisions_and_tombstone_fen
     catalogue_watch_pending(&mut other);
     opened.store.create(owned(&id)).await.unwrap();
     catalogue_watch_pending(&mut watch);
-    let mut late = opened.store.watch(&nessa_auth::domain::Owner::person(
+    let mut late = opened.store.watch(&nessa_auth_ports::domain::Owner::person(
         org().clone(),
         alice().clone(),
     ));
@@ -2681,7 +2683,7 @@ async fn catalogue_watch_tracks_only_committed_owner_revisions_and_tombstone_fen
         opened
             .store
             .head(
-                &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                 &crate::application::Reader::Owner
             )
             .await
@@ -2719,7 +2721,7 @@ async fn catalogue_watch_tracks_only_committed_owner_revisions_and_tombstone_fen
         opened
             .store
             .head(
-                &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                 &crate::application::Reader::Owner
             )
             .await
@@ -2753,7 +2755,7 @@ async fn catalogue_watch_tracks_only_committed_owner_revisions_and_tombstone_fen
 async fn catalogue_watch_refuses_to_publish_a_rolled_back_revision() {
     let opened = opened();
     let id = new_id();
-    let mut watch = opened.store.watch(&nessa_auth::domain::Owner::person(
+    let mut watch = opened.store.watch(&nessa_auth_ports::domain::Owner::person(
         org().clone(),
         alice().clone(),
     ));
@@ -2770,7 +2772,7 @@ async fn catalogue_watch_refuses_to_publish_a_rolled_back_revision() {
         opened
             .store
             .head(
-                &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                 &crate::application::Reader::Owner
             )
             .await
@@ -2792,7 +2794,7 @@ async fn catalogue_watch_refuses_to_publish_a_rolled_back_revision() {
 async fn cancelled_catalogue_receipt_keeps_commit_publication_alive() {
     let opened = opened();
     let id = new_id();
-    let mut watch = opened.store.watch(&nessa_auth::domain::Owner::person(
+    let mut watch = opened.store.watch(&nessa_auth_ports::domain::Owner::person(
         org().clone(),
         alice().clone(),
     ));
@@ -2825,7 +2827,7 @@ async fn catalogue_watch_mode_bookkeeping_stays_clean_until_visible_mode_commit(
     let opened = opened();
     let id = new_id();
     opened.store.create(owned(&id)).await.unwrap();
-    let mut watch = opened.store.watch(&nessa_auth::domain::Owner::person(
+    let mut watch = opened.store.watch(&nessa_auth_ports::domain::Owner::person(
         org().clone(),
         alice().clone(),
     ));
@@ -2876,11 +2878,11 @@ impl Wake for PanickingCatalogueWaker {
 async fn catalogue_watch_callback_panic_cannot_replace_a_durable_create_result() {
     let opened = opened();
     let id = new_id();
-    let mut faulty = opened.store.watch(&nessa_auth::domain::Owner::person(
+    let mut faulty = opened.store.watch(&nessa_auth_ports::domain::Owner::person(
         org().clone(),
         alice().clone(),
     ));
-    let mut healthy = opened.store.watch(&nessa_auth::domain::Owner::person(
+    let mut healthy = opened.store.watch(&nessa_auth_ports::domain::Owner::person(
         org().clone(),
         alice().clone(),
     ));
@@ -2914,7 +2916,7 @@ async fn catalogue_watch_callback_panic_cannot_replace_a_durable_create_result()
     drop(healthy);
     let registrations = (0..100)
         .map(|_| {
-            opened.store.watch(&nessa_auth::domain::Owner::person(
+            opened.store.watch(&nessa_auth_ports::domain::Owner::person(
                 org().clone(),
                 alice().clone(),
             ))
@@ -2940,7 +2942,7 @@ fn grant_change(
         conversation_id: id.clone(),
         principal_id: receiver.map(|id| PrincipalId::new(format!("grantee-{id}")).unwrap()),
         receiver_id: receiver.map(str::to_owned),
-        credential_id: nessa_auth::domain::CredentialId::new(credential).unwrap(),
+        credential_id: nessa_auth_ports::domain::CredentialId::new(credential).unwrap(),
         expected_policy_revision: None,
         initiator: crate::application::ConversationCaller {
             organization_id: org(),
@@ -2992,7 +2994,7 @@ async fn device_pass(
 ) -> Vec<(ConversationId, u64)> {
     let head = store
         .head(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &reader,
         )
         .await
@@ -3037,7 +3039,7 @@ async fn a_device_pages_only_the_conversations_granted_to_it() {
     let head = opened
         .store
         .head(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &crate::application::Reader::Owner,
         )
         .await
@@ -3046,7 +3048,7 @@ async fn a_device_pages_only_the_conversations_granted_to_it() {
         let resolved = opened
             .store
             .resolve(
-                &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                 &device("phone"),
                 &head.incarnation,
                 id,
@@ -3069,7 +3071,7 @@ async fn a_grant_moves_the_row_past_what_a_device_completed() {
     let completed = opened
         .store
         .head(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &crate::application::Reader::Owner,
         )
         .await
@@ -3079,7 +3081,7 @@ async fn a_grant_moves_the_row_past_what_a_device_completed() {
     let head = opened
         .store
         .head(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &crate::application::Reader::Owner,
         )
         .await
@@ -3101,7 +3103,7 @@ async fn a_revoke_takes_the_row_out_of_the_devices_catalogue() {
     let before = opened
         .store
         .head(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &crate::application::Reader::Owner,
         )
         .await
@@ -3111,7 +3113,7 @@ async fn a_revoke_takes_the_row_out_of_the_devices_catalogue() {
     let head = opened
         .store
         .head(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &crate::application::Reader::Owner,
         )
         .await
@@ -3123,7 +3125,7 @@ async fn a_revoke_takes_the_row_out_of_the_devices_catalogue() {
     assert!(opened
         .store
         .resolve(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &device("phone"),
             &head.incarnation,
             &id
@@ -3249,7 +3251,7 @@ async fn a_hand_built_comment_grant_lets_a_gateway_comment_and_not_drive() {
 #[tokio::test]
 async fn grants_are_keyed_by_receiver_or_principal_subject() {
     use crate::application::{ResourceKind, ShareGrantChange, ShareGrantTransition, ShareGrants};
-    use nessa_auth::domain::CredentialId;
+    use nessa_auth_ports::domain::CredentialId;
     let opened = opened();
     let id = new_id();
     opened.store.create(owned(&id)).await.unwrap();
@@ -3452,7 +3454,7 @@ async fn a_paired_readers_head_moves_only_with_what_it_was_granted() {
         let head = |reader: Reader| async move {
             store
                 .head(
-                    &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                    &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                     &reader,
                 )
                 .await
@@ -3524,7 +3526,7 @@ async fn a_repeated_share_or_unshare_changes_nothing() {
     let head = opened
         .store
         .head(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &crate::application::Reader::Owner,
         )
         .await
@@ -3535,7 +3537,7 @@ async fn a_repeated_share_or_unshare_changes_nothing() {
         opened
             .store
             .head(
-                &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                 &crate::application::Reader::Owner
             )
             .await
@@ -3574,7 +3576,7 @@ async fn a_retried_share_that_changed_nothing_never_undoes_a_later_unshare() {
     let head = opened
         .store
         .head(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &crate::application::Reader::Owner,
         )
         .await
@@ -3586,7 +3588,7 @@ async fn a_retried_share_that_changed_nothing_never_undoes_a_later_unshare() {
         opened
             .store
             .head(
-                &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                 &crate::application::Reader::Owner
             )
             .await
@@ -3786,7 +3788,7 @@ async fn every_grant_change_is_journaled_with_its_initiator() {
     let head = opened
         .store
         .head(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &crate::application::Reader::Owner,
         )
         .await
@@ -3905,7 +3907,7 @@ fn role_journal(path: &Path) -> Vec<RoleRow> {
 async fn owner_head(store: &LocalConversationStore) -> u64 {
     store
         .head(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &Reader::Owner,
         )
         .await
@@ -3928,7 +3930,7 @@ async fn a_comment_or_drive_grant_pages_and_resolves_as_read_does() {
         let head = opened
             .store
             .head(
-                &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                 &device("phone"),
             )
             .await
@@ -3939,7 +3941,7 @@ async fn a_comment_or_drive_grant_pages_and_resolves_as_read_does() {
                 opened
                     .store
                     .resolve(
-                        &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                        &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                         &device("phone"),
                         &head.incarnation,
                         id,
@@ -3981,7 +3983,7 @@ async fn a_change_of_role_or_policy_is_applied_journaled_and_moves_the_policy_re
     let head = owner_head(store).await;
     let device_head = store
         .head(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &device("phone"),
         )
         .await
@@ -4017,7 +4019,7 @@ async fn a_change_of_role_or_policy_is_applied_journaled_and_moves_the_policy_re
     assert_eq!(
         store
             .head(
-                &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                 &device("phone")
             )
             .await
@@ -4126,7 +4128,7 @@ async fn a_second_receiver_keeps_the_first_grant_and_takes_its_own_epoch() {
     assert_eq!(first.policy_revision, Some(epoch));
     let phone_head = store
         .head(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &device("phone"),
         )
         .await
@@ -4156,7 +4158,7 @@ async fn a_second_receiver_keeps_the_first_grant_and_takes_its_own_epoch() {
     assert!(store.is_granted(&id, "tablet").await.unwrap());
     let phone_after = store
         .head(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &device("phone"),
         )
         .await
@@ -4209,7 +4211,7 @@ async fn a_paired_list_reads_its_head_and_rows_from_one_snapshot() {
     assert!(grant(&store, &id, "phone").await);
     let before = store
         .head(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &device("phone"),
         )
         .await
@@ -4221,7 +4223,7 @@ async fn a_paired_list_reads_its_head_and_rows_from_one_snapshot() {
     let pending = tokio::spawn(async move {
         ConversationListing::list(
             reading.as_ref(),
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             false,
             10,
             &device("phone"),
@@ -4248,7 +4250,7 @@ async fn a_paired_list_reads_its_head_and_rows_from_one_snapshot() {
     assert_eq!(first.conversations[0].summary.updated_at_ms(), 1);
     let next = ConversationListing::list(
         store.as_ref(),
-        &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+        &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
         false,
         10,
         &device("phone"),
@@ -4386,7 +4388,7 @@ async fn a_revoked_receivers_head_stays_private_among_same_principal_subjects() 
     assert!(revoke(store, &id, "phone").await);
     let lost = store
         .head(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &device("phone"),
         )
         .await
@@ -4410,7 +4412,7 @@ async fn a_revoked_receivers_head_stays_private_among_same_principal_subjects() 
     assert_eq!(
         store
             .head(
-                &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                 &device("phone")
             )
             .await
@@ -4425,7 +4427,7 @@ async fn a_revoked_receivers_head_stays_private_among_same_principal_subjects() 
         assert_eq!(
             store
                 .head(
-                    &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                    &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                     &device(receiver)
                 )
                 .await
@@ -4465,7 +4467,7 @@ async fn a_revoked_receivers_head_does_not_follow_a_later_grant() {
     assert!(revoke(store, &id, "phone").await);
     let revoked = store
         .head(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &device("phone"),
         )
         .await
@@ -4482,7 +4484,7 @@ async fn a_revoked_receivers_head_does_not_follow_a_later_grant() {
     assert_eq!(
         store
             .head(
-                &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+                &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
                 &device("phone")
             )
             .await
@@ -4502,7 +4504,7 @@ async fn a_revoked_receivers_head_does_not_follow_a_later_grant() {
     );
     let returned = store
         .head(
-            &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
+            &nessa_auth_ports::domain::Owner::person(org().clone(), alice().clone()),
             &device("phone"),
         )
         .await
@@ -5436,7 +5438,7 @@ async fn a_cancelled_grant_change_keeps_its_permit_until_the_write_finishes() {
 #[tokio::test]
 async fn creations_count_each_creators_new_conversations_under_the_owner_they_were_made_for() {
     use crate::application::{ConversationCreations, CreationCount};
-    use nessa_auth::domain::{Owner, OwnerRef};
+    use nessa_auth_ports::domain::{Owner, OwnerRef};
     let Opened { store, path, .. } = &opened();
     let own = |name: &str| Owner::person(org(), PrincipalId::new(name).unwrap());
     let red = Owner::new(org(), OwnerRef::parse("group", "grp_red").unwrap());
@@ -5513,7 +5515,7 @@ mod grant_database_tests;
 #[path = "grant_log.rs"]
 mod grant_log_tests;
 
-async fn head_of(store: &LocalConversationStore, owner: &nessa_auth::domain::Owner) -> u64 {
+async fn head_of(store: &LocalConversationStore, owner: &nessa_auth_ports::domain::Owner) -> u64 {
     use crate::application::ConversationCatalogue;
     store.head(owner, &Reader::Owner).await.unwrap().revision
 }
@@ -5521,7 +5523,7 @@ async fn head_of(store: &LocalConversationStore, owner: &nessa_auth::domain::Own
 #[tokio::test]
 async fn an_owner_transfer_moves_one_conversation_between_catalogues_and_both_heads() {
     use crate::application::OwnerTransfer;
-    use nessa_auth::domain::{GroupId, Owner, OwnerRef};
+    use nessa_auth_ports::domain::{GroupId, Owner, OwnerRef};
     let opened = opened();
     let mine = Owner::person(org(), alice());
     let team = Owner::new(org(), OwnerRef::Group(GroupId::new("team").unwrap()));
@@ -5608,7 +5610,7 @@ async fn a_chat_that_moves_away_is_a_change_only_its_readers_are_told() {
     use crate::application::{
         Catalogue, ChangeCursor, Changed, ConversationListing, OwnerTransfer,
     };
-    use nessa_auth::domain::{GroupId, Owner, OwnerRef};
+    use nessa_auth_ports::domain::{GroupId, Owner, OwnerRef};
     let opened = opened();
     let store = &opened.store;
     let mine = Owner::person(org(), alice());
@@ -5670,7 +5672,7 @@ async fn a_chat_that_moves_away_is_a_change_only_its_readers_are_told() {
 #[tokio::test]
 async fn spec_answer_006_an_app_reads_its_part_of_a_catalogue_and_no_other_row() {
     use crate::application::{Catalogue, Changed, ConversationListing, OwnerTransfer};
-    use nessa_auth::domain::{GroupId, Owner, OwnerRef};
+    use nessa_auth_ports::domain::{GroupId, Owner, OwnerRef};
     let opened = opened();
     let store = &opened.store;
     let mine = Owner::person(org(), alice());

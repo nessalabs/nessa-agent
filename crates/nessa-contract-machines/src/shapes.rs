@@ -901,6 +901,9 @@ pub struct HandoverAsk {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HandoversChanged {}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct HandoverAskList {
     pub items: Vec<HandoverAsk>,
     pub complete: bool,

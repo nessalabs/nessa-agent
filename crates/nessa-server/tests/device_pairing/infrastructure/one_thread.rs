@@ -1,6 +1,6 @@
 use super::support::{pending, Fixture, WAIT};
 use futures_util::FutureExt;
-use nessa_auth::{
+use nessa_auth_pairing::{
     adapters::pairing::{
         FilePairingState, GatewayTrust, NativeIdentity, NativeTransport, OsEntropy,
     },

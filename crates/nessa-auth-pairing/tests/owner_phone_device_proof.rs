@@ -1,10 +1,10 @@
-use nessa_auth::{
+use nessa_auth_pairing::{
     adapters::pairing::{verify_owner_phone_request, NativeIdentity},
     application::pairing::PrivateKeyMaterial,
-    domain::{
-        pairing::{DeviceKey, OwnerPhoneRequest, OwnerPhoneRequestId, OwnerPhoneSource},
-        AudienceId, CredentialId, MembershipId, OrganizationId, PrincipalId, Resource, ResourceId,
-    },
+    domain::pairing::{DeviceKey, OwnerPhoneRequest, OwnerPhoneRequestId, OwnerPhoneSource},
+};
+use nessa_auth_ports::domain::{
+    AudienceId, CredentialId, MembershipId, OrganizationId, PrincipalId, Resource, ResourceId,
 };
 use zeroize::Zeroizing;
 fn identity(seed: u8) -> NativeIdentity {

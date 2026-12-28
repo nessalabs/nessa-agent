@@ -1,5 +1,5 @@
 //! Platform clock adapters supplied at the foreign composition entry point.
-use nessa_auth::application::ports::Clock as WallClock;
+use nessa_auth_ports::application::ports::Clock as WallClock;
 use nessa_protocol::clock::Clock;
 use std::time::{Instant, UNIX_EPOCH};
 pub(crate) struct Wall;

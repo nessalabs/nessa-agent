@@ -3,7 +3,9 @@ use crate::relay::{
     application::{Relay, RelayEntropy, RelayLimits, RelayProofs},
     infrastructure::Ed25519Proofs,
 };
-use nessa_auth::{adapters::pairing::NativeIdentity, application::pairing::PrivateKeyMaterial};
+use nessa_auth_pairing::{
+    adapters::pairing::NativeIdentity, application::pairing::PrivateKeyMaterial,
+};
 use nessa_timer::manual::ManualTimer;
 use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use tokio::{

@@ -78,7 +78,6 @@ use nessa_auth::{
         credential_registry::LocalStoreError,
         dto::OrganizationInputDto,
         group_admin::{OwnerWorkStores, WorkStore},
-        pairing::PairingStore,
         ports::{AccessError, Clock, PortFuture},
     },
     domain::{AudienceId, OrganizationId, Owner, OwnerRef, Resource, ResourceId},
@@ -90,6 +89,7 @@ use nessa_auth_adapters::{
         RegistryFile, SignInStore,
     },
 };
+use nessa_auth_pairing::application::pairing::PairingStore;
 use nessa_browser_session_store::PersistentSessions;
 #[cfg(unix)]
 use nessa_contract_machines::shapes::{AgentModelOption, AgentOption, AgentsListResult};
@@ -569,7 +569,7 @@ pub(super) async fn product_state(
     let guest_bridges = native.as_ref().map(|(prepared, _, _)| {
         Arc::new(crate::guest_bridge::application::GuestBridges::new(
             prepared.guest_key().device_key(),
-            nessa_auth::adapters::org_statement::open,
+            nessa_auth_pairing::adapters::org_statement::open,
             Arc::new(SystemClock),
             Arc::new(crate::guest_bridge::infrastructure::RelayGuestDialer::new(
                 prepared.guest_key(),
@@ -1147,13 +1147,21 @@ pub(super) async fn product_state(
         config.thread_machine(),
     );
     #[cfg(unix)]
+    let handovers_area;
+    #[cfg(unix)]
     {
         if let (Some(moving), Some(cloud)) = (&mut moving_chats, &nessa_cloud) {
             let handovers = moving.hands_over(&cloud.account_key);
+            cloud
+                .webhooks
+                .tells_of_invitations(Arc::new(super::away::HearsOfInvitations(handovers.clone())));
             leader
                 .scheduler()
                 .spawn("handed_chats", Box::pin(handovers.keep_looking()));
         }
+        handovers_area = moving_chats
+            .as_ref()
+            .and_then(|moving| moving.handovers.clone());
         product = product.with_areas(super::away::routes(moving_chats));
     }
     product = product.with_areas(away_key_routes).with_areas(
@@ -1264,7 +1272,7 @@ pub(super) async fn product_state(
     let organization_name = std::env::var("NESSA_ORGANIZATION_NAME")
         .ok()
         .filter(|name| !name.is_empty());
-    let statement_signer: Arc<dyn nessa_auth::adapters::org_statement::StatementSigner> =
+    let statement_signer: Arc<dyn nessa_auth_pairing::adapters::org_statement::StatementSigner> =
         match native.as_ref() {
             Some((prepared, _, _)) => prepared.statement_signer(),
             None => {
@@ -1726,15 +1734,19 @@ pub(super) async fn product_state(
     let (cloud, documents) = cloud.set_up(&product);
     let desk = super::desk_area::desk(&product, terminals, terminal_host, webhooks.clone());
     product = product.with_areas(vault.routes().join(cloud).join(desk.routes));
-    product = product.with_connection_work(
-        OnConnections::default()
-            .and("vault", vault)
-            .and("kept-remotes", kept_remotes)
-            .and("terminals", desk.terminals)
-            .and("windows", desk.windows)
-            .and("work", work.transfers)
-            .and("documents", documents),
-    );
+    let connection_work = OnConnections::default()
+        .and("vault", vault)
+        .and("kept-remotes", kept_remotes)
+        .and("terminals", desk.terminals)
+        .and("windows", desk.windows)
+        .and("work", work.transfers)
+        .and("documents", documents);
+    #[cfg(unix)]
+    let connection_work = match handovers_area {
+        Some(area) => connection_work.and("handovers", area),
+        None => connection_work,
+    };
+    product = product.with_connection_work(connection_work);
     let grants_follow = product
         .reads
         .passive_read

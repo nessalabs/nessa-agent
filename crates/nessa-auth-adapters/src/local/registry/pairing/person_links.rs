@@ -2,13 +2,15 @@ use super::super::{
     domain_credential, principal_kind, revocation_of, LocalStoreError, Registry, RegistryFile,
 };
 use super::DeviceStore;
-use nessa_auth::application::{
-    pairing::{PairingLinkEvidence, PairingLinkSource, PairingPersonLinks, PersonLinkError},
-    revocation::CredentialRevocation,
+use nessa_auth::{
+    application::revocation::CredentialRevocation,
+    domain::{Principal, PrincipalId},
 };
-use nessa_auth::domain::{
-    pairing::{ConsentIntent, PairingError, PairingRecord},
-    Principal, PrincipalId,
+use nessa_auth_pairing::{
+    application::pairing::{
+        PairingLinkEvidence, PairingLinkSource, PairingPersonLinks, PersonLinkError,
+    },
+    domain::pairing::{ConsentIntent, PairingError, PairingRecord},
 };
 use std::sync::Arc;
 

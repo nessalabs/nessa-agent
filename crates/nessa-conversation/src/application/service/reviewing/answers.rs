@@ -11,7 +11,7 @@ use nessa_agent_engine::handles::{Question, ReviewError};
 use nessa_agent_ports::agent_execution::permissions::{
     is_remember_option, ActionContext, PermissionCaller,
 };
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_conversation_core::ConversationId;
 use nessa_projection::{agent_question, agent_review};
 use nessa_session_view::view::{ConversationPermission, ConversationQuestion};

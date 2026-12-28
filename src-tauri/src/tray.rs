@@ -10,7 +10,7 @@ use std::io;
 use std::sync::Arc;
 
 use crate::app_link::{ToNessa, TrayRect};
-use crate::composition::HostDependencies;
+use crate::composition::ShellDeps;
 use crate::host;
 use crate::panel;
 use crate::roles;
@@ -32,7 +32,7 @@ fn toggle_quit_policy(settings: &dyn SettingsStore) -> io::Result<bool> {
         .map(|written| written.stop_agents_on_quit)
 }
 
-pub fn create(app: &AppHandle, deps: &HostDependencies) -> tauri::Result<()> {
+pub fn create(app: &AppHandle, deps: &ShellDeps) -> tauri::Result<()> {
     let open_window = MenuItemBuilder::with_id("open-window", "Open Nessa").build(app)?;
     let toggle = MenuItemBuilder::with_id("toggle", "Show Panel").build(app)?;
     let transparent = CheckMenuItemBuilder::with_id("surface", "Transparent")
@@ -165,7 +165,7 @@ pub fn tray_rect(app: &AppHandle) -> Option<TrayRect> {
 #[tauri::command]
 pub async fn setup_tray_point(
     app: AppHandle,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, ShellDeps>,
 ) -> Result<Option<TrayPoint>, String> {
     let tray = crate::roles::panel_tray_rect(&app).await;
     Ok(aim(deps.tray_geometry.as_ref(), tray))

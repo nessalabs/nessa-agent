@@ -1052,6 +1052,9 @@
     },
     "remoteGateways.listChanged": {
       "area": "machines"
+    },
+    "handovers.listChanged": {
+      "area": "machines"
     }
   }
 }

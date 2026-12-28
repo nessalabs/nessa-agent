@@ -2,7 +2,7 @@ use super::{FactsError, TeamTurnFacts};
 use crate::domain::ProfileId;
 use nessa_agent_domain::agent_execution::executions::HostTurnFacts;
 use nessa_agent_launch::protocol::{OriginKind, Payer, PayerKind, TurnAccounts, TurnPrices};
-use nessa_auth::domain::{GroupId, PrincipalId};
+use nessa_auth_ports::domain::{GroupId, PrincipalId};
 use nessa_deployment_core::Revision;
 use nessa_session_view::domain::ConversationModelId;
 use nessa_types::agents::AgentId;
@@ -218,7 +218,7 @@ fn decided(
         &start.profile.model,
         accounts,
         super::TurnBy {
-            organization: &nessa_auth::domain::OrganizationId::new("org_1").unwrap(),
+            organization: &nessa_auth_ports::domain::OrganizationId::new("org_1").unwrap(),
             initiator: &PrincipalId::new("p_ada").unwrap(),
             origin_kind: OriginKind::Person,
         },
@@ -277,7 +277,7 @@ fn spec_tturn_002_the_facts_name_the_profile_the_owner_and_the_initiator() {
             &session,
             &keyed(&[("g_root", nessa_agent_launch::spec::EgressProvider::Openai)]),
             super::TurnBy {
-                organization: &nessa_auth::domain::OrganizationId::new("org_1").unwrap(),
+                organization: &nessa_auth_ports::domain::OrganizationId::new("org_1").unwrap(),
                 initiator: &PrincipalId::new("p_ada").unwrap(),
                 origin_kind: OriginKind::Continued,
             },

@@ -15,7 +15,13 @@ use nessa_away_core::ChatPlace;
 use nessa_cloud_contract::{Invitation, InvitationState, ParcelState, ParcelWay};
 use nessa_cloud_sealing::{random_id, Entropy};
 use nessa_handover_core::{Back, GiverStep, SeatEvent, SeatStep, Stands, TakenBy};
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, OnceLock,
+    },
+    time::Duration,
+};
 use tokio::sync::Notify;
 
 const STEPS: usize = 16;
@@ -26,6 +32,8 @@ pub struct Handovers {
     parcels: Parcels,
     look_every: Duration,
     wakes: Notify,
+    is_news: AtomicBool,
+    on_change: OnceLock<Box<dyn Fn() + Send + Sync>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -136,6 +144,8 @@ impl Handovers {
             },
             look_every,
             wakes: Notify::new(),
+            is_news: AtomicBool::new(false),
+            on_change: OnceLock::new(),
         }
     }
 
@@ -155,8 +165,24 @@ impl Handovers {
         chat_of(invitation)
     }
 
-    pub fn wake(&self) {
+    fn wake(&self) {
         self.wakes.notify_one();
+    }
+
+    pub fn may_have_changed(&self) {
+        self.is_news.store(true, Ordering::SeqCst);
+        self.wake();
+        self.changed();
+    }
+
+    pub fn on_change(&self, run: impl Fn() + Send + Sync + 'static) {
+        let _ = self.on_change.set(Box::new(run));
+    }
+
+    fn changed(&self) {
+        if let Some(run) = self.on_change.get() {
+            run();
+        }
     }
 
     pub fn read(&self, chat: &str) -> Result<Option<ChatRecord>, AwayError> {
@@ -224,7 +250,9 @@ impl Handovers {
             failure: failure.map(Into::into),
             initiator: record.who.clone(),
         };
-        self.moves.ledger.keep(record, event)
+        self.moves.ledger.keep(record, event)?;
+        self.changed();
+        Ok(())
     }
 
     fn troubled(&self, chat: &str, error: &AwayError) {
@@ -504,6 +532,7 @@ impl Handovers {
         if stands != InvitationState::Declined {
             return Err(over());
         }
+        self.changed();
         ledger.note(&step("chat_declined", ENDED))
     }
 
@@ -633,8 +662,8 @@ impl Handovers {
     }
 
     fn rests(&self, mut record: ChatRecord) -> Result<(), AwayError> {
-        let look_every = u64::try_from(self.look_every.as_millis()).unwrap_or(u64::MAX);
-        record.waits_until_ms = now_ms().saturating_add(look_every);
+        let before = record.clone();
+        record.waits_until_ms = 0;
         let is_unread = |record: &ChatRecord| {
             matches!(&record.runs, ChatRuns::HandedTo(handed)
                 if handed.came_back.as_ref().is_some_and(|came| !came.is_saved))
@@ -643,7 +672,12 @@ impl Handovers {
             record.trouble = None;
         }
         record.failures = 0;
-        self.moves.ledger.save(&record)
+        if record == before {
+            return Ok(());
+        }
+        self.moves.ledger.save(&record)?;
+        self.changed();
+        Ok(())
     }
 
     async fn sends(&self, chat: &str, between: &Between, way: ParcelWay) -> Result<(), AwayError> {
@@ -689,6 +723,7 @@ impl Handovers {
             if record.trouble.take().is_some() {
                 record.failures = 0;
                 self.moves.ledger.save(&record)?;
+                self.changed();
             }
             return Ok(false);
         }
@@ -797,12 +832,15 @@ impl Handovers {
             failure: None,
             initiator: record.who.clone(),
         };
-        self.moves.ledger.end(record, event)
+        self.moves.ledger.end(record, event)?;
+        self.changed();
+        Ok(())
     }
 
     fn records(&self) -> Vec<ChatRecord> {
+        let is_news = self.is_news.swap(false, Ordering::SeqCst);
         let is_due = |record: &ChatRecord| {
-            now_ms() >= record.waits_until_ms || self.moves.called_off.has(&record.chat)
+            is_news || now_ms() >= record.waits_until_ms || self.moves.called_off.has(&record.chat)
         };
         match self.list() {
             Ok((records, _)) => records.into_iter().filter(is_due).collect(),

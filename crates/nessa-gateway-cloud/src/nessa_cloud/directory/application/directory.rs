@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 
 use nessa_account_key::application::Holding;
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use nessa_cloud_client::{is_reach_of, CallError, CallProblem};
 use nessa_cloud_contract::{Device, Refusal};
 use nessa_cloud_sealing::{from_text_32, to_text};

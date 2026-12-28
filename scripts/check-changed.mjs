@@ -90,6 +90,7 @@ const GROUPS = [
     prefixes: [
       "crates/nessa-local-storage/",
       "crates/nessa-auth-ports/",
+      "crates/nessa-auth-pairing/",
       "crates/nessa-auth/",
       "crates/nessa-auth-adapters/",
     ],

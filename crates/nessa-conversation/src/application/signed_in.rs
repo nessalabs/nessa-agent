@@ -1,6 +1,10 @@
-use nessa_auth::application::ports::{AccessError, AccessReader, Clock};
-use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
-use nessa_auth::domain::MembershipRole;
+use nessa_auth_ports::{
+    application::{
+        ports::{AccessError, AccessReader, Clock},
+        session::{AuthenticatedSession, ReadCurrentSession},
+    },
+    domain::MembershipRole,
+};
 
 use super::{ConversationCaller, RulePrincipal};
 

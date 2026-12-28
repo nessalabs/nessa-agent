@@ -17,7 +17,7 @@ use crate::domain::{
 use crate::infrastructure::{LocalChannelStore, LocalConversationStore};
 use nessa_agent_ports::agent_execution::providers::ApprovalMode;
 use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
-use nessa_auth::domain::OrganizationId;
+use nessa_auth_ports::domain::OrganizationId;
 use nessa_session_store::RecordStorage;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_types::agents::AgentId;
@@ -300,8 +300,8 @@ impl Fixture {
 
     fn knowing_apps<T>(apps: Arc<T>) -> Self
     where
-        T: nessa_auth::application::app_credential::AppReaches
-            + nessa_auth::application::group_admin::GroupClosureReader
+        T: nessa_auth_ports::application::app_credential::AppReaches
+            + nessa_auth_ports::application::group_admin::GroupClosureReader
             + 'static,
     {
         let policy = crate::infrastructure::CedarConversationAccessPolicy::new().unwrap();
@@ -554,9 +554,11 @@ fn a_channel_id_is_the_same_for_a_retry_and_differs_by_owner() {
         one,
         channel_id_for(&caller("person", "a").owner(), "request-2")
     );
-    let group = nessa_auth::domain::Owner::new(
+    let group = nessa_auth_ports::domain::Owner::new(
         OrganizationId::new("org").unwrap(),
-        nessa_auth::domain::OwnerRef::Group(nessa_auth::domain::GroupId::new("person").unwrap()),
+        nessa_auth_ports::domain::OwnerRef::Group(
+            nessa_auth_ports::domain::GroupId::new("person").unwrap(),
+        ),
     );
     assert_ne!(one, channel_id_for(&group, "request-1"));
     assert_eq!(ChannelId::new(one.as_str()), Ok(one));
@@ -1982,16 +1984,16 @@ async fn a_home_switch_is_recorded_before_and_after_and_an_audit_failure_blocks_
 
 struct NoTeams;
 
-impl nessa_auth::application::group_admin::GroupClosureReader for NoTeams {
+impl nessa_auth_ports::application::group_admin::GroupClosureReader for NoTeams {
     fn closure(
         &self,
-        _: &nessa_auth::domain::OrganizationId,
-        _: &nessa_auth::domain::PrincipalId,
+        _: &nessa_auth_ports::domain::OrganizationId,
+        _: &nessa_auth_ports::domain::PrincipalId,
     ) -> Result<
-        nessa_auth::application::group_admin::GroupClosure,
-        nessa_auth::application::ports::AccessError,
+        nessa_auth_ports::application::group_admin::GroupClosure,
+        nessa_auth_ports::application::ports::AccessError,
     > {
-        Ok(nessa_auth::application::group_admin::GroupClosure {
+        Ok(nessa_auth_ports::application::group_admin::GroupClosure {
             revision: 1,
             groups: Vec::new(),
             stands_for: None,
@@ -2005,27 +2007,29 @@ struct SharesFor {
     channel_of: Mutex<std::collections::HashMap<String, String>>,
 }
 
-impl nessa_auth::application::resource_shares::ShareRows for SharesFor {
+impl nessa_auth_ports::application::resource_shares::ShareRows for SharesFor {
     fn reaching(
         &self,
-        _: &nessa_auth::domain::OrganizationId,
-        resource: nessa_auth::application::resource_shares::SharedResource<'_>,
+        _: &nessa_auth_ports::domain::OrganizationId,
+        resource: nessa_auth_ports::application::resource_shares::SharedResource<'_>,
     ) -> Result<
-        Vec<nessa_auth::application::resource_shares::ShareRow>,
-        nessa_auth::application::ports::AccessError,
+        Vec<nessa_auth_ports::application::resource_shares::ShareRow>,
+        nessa_auth_ports::application::ports::AccessError,
     > {
         let shared = self.shared.lock().unwrap();
         let channel = self.channel_of.lock().unwrap().get(resource.id).cloned();
         Ok(shared
             .iter()
             .filter(|id| id.as_str() == resource.id || Some(id.as_str()) == channel.as_deref())
-            .map(|_| nessa_auth::application::resource_shares::ShareRow {
-                subject: nessa_auth::domain::OwnerRef::Person(
-                    nessa_auth::domain::PrincipalId::new("kai").unwrap(),
-                ),
-                role: nessa_auth::application::resource_shares::ShareRole::Read,
-                ends_at_ms: None,
-            })
+            .map(
+                |_| nessa_auth_ports::application::resource_shares::ShareRow {
+                    subject: nessa_auth_ports::domain::OwnerRef::Person(
+                        nessa_auth_ports::domain::PrincipalId::new("kai").unwrap(),
+                    ),
+                    role: nessa_auth_ports::application::resource_shares::ShareRole::Read,
+                    ends_at_ms: None,
+                },
+            )
             .collect())
     }
 }
@@ -2455,7 +2459,7 @@ impl crate::application::PrincipalAdmission for AppKeeps {
         &'a self,
         _: &'a ConversationCaller,
         usage: crate::application::PrincipalUsage,
-    ) -> nessa_auth::application::ports::PortFuture<'a, bool, ()> {
+    ) -> nessa_auth_ports::application::ports::PortFuture<'a, bool, ()> {
         let admitted = !usage.creates || usage.kept < self.0;
         Box::pin(async move { Ok(admitted) })
     }
@@ -4006,7 +4010,7 @@ mod linked_folders {
 
     struct Now;
 
-    impl nessa_auth::application::ports::Clock for Now {
+    impl nessa_auth_ports::application::ports::Clock for Now {
         fn unix_milliseconds(&self) -> u64 {
             1
         }

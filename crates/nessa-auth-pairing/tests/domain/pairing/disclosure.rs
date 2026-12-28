@@ -1,8 +1,8 @@
-use nessa_auth::domain::{
-    pairing::{
-        AttemptId, ConsentClass, ConsentIntent, ConsentIntentId, DisclosedConsent, InvitationId,
-        PairingError, PublicIntent,
-    },
+use nessa_auth_pairing::domain::pairing::{
+    AttemptId, ConsentClass, ConsentIntent, ConsentIntentId, DisclosedConsent, InvitationId,
+    PairingError, PublicIntent,
+};
+use nessa_auth_ports::domain::{
     Action, AudienceId, Grant, MembershipId, OrganizationId, PrincipalId, Resource, ResourceId,
 };
 fn resource(org: &str, id: &str) -> Resource {

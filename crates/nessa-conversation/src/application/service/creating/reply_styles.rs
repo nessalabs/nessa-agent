@@ -6,7 +6,7 @@ use crate::domain::{
     Channel, ChannelId, ReplyStyle, ReplyStyleSettings, RoleStyles, SettingsScope, StyleRole,
 };
 use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 
 pub trait ReplyStyleStore: Send + Sync {

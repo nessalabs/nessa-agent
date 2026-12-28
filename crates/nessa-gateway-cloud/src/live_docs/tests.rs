@@ -1,8 +1,12 @@
 use super::{DocDesk, DocHub, DocOwner, DocSignals, PersonKeys, PIECE_BYTES};
 use base64::{engine::general_purpose::STANDARD, Engine};
-use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError, PersonRenameRequest};
-use nessa_auth::application::ports::PortFuture;
-use nessa_auth::domain::{AppNamespace, OrganizationId, PersonName, PrincipalId};
+use nessa_auth_ports::{
+    application::{
+        people_admin::{PersonAdmin, PersonAdminError, PersonRenameRequest},
+        ports::PortFuture,
+    },
+    domain::{AppNamespace, OrganizationId, PersonName, PrincipalId},
+};
 use nessa_docs::application::{
     AccessAsk, DocMerge, DocPorts, LiveDocs, MergedDoc, NewText, OutsidePresence, Piece, Save,
 };

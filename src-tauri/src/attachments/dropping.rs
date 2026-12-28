@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde::Serialize;
-use tauri::{AppHandle, DragDropEvent, Emitter};
+use tauri::{AppHandle, DragDropEvent, Emitter, Manager};
 
 use super::batch::Batch;
 use super::choosing::{describe_each, ChosenFile};
@@ -13,6 +13,7 @@ use super::files::{answered_within, ChosenFiles, DirectoryEntries, Kind, NoAnswe
 use super::readiness::{Announce, Gesture, Readiness, Telling, LONGEST_READY_WAIT};
 use super::refusal::{named, FileNotAttached};
 use super::tickets::AttachmentTickets;
+use crate::composition::AttachmentDeps;
 
 pub(super) const MOST_FOLDER_FILES: usize = 10;
 
@@ -173,7 +174,10 @@ pub(super) fn attach_begun_by(event: &DragDropEvent) -> Option<Gesture> {
 }
 
 pub fn dropped_on_panel(app: &AppHandle, event: &DragDropEvent) {
-    let Some(deps) = crate::composition::resolve(app) else {
+    let Some(deps) = app
+        .try_state::<AttachmentDeps>()
+        .map(|state| state.inner().clone())
+    else {
         return;
     };
     let over = |dragging: bool| {

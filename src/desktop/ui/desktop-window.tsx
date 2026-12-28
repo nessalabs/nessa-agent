@@ -27,7 +27,6 @@ import {
   PlaceContentProvider,
   SessionsInSidebar,
   ThreeColumns,
-  WorkspaceFirstLaunch,
   useActiveWorkspace,
   useDecisionsOpening,
 } from "../workspace"
@@ -57,6 +56,14 @@ export const handoffsPage = lazySurface("Handoffs", loadHandoffsPage)
 export const mountedAppPage = lazySurface(
   "App",
   () => import("../installed-apps/ui/mounted-app-page"),
+)
+import type { WorkspaceFirstLaunchProps } from "../workspace/ui/workspace-first-launch"
+const workspaceFirstLaunchSurface = lazySurface<WorkspaceFirstLaunchProps>(
+  "First launch",
+  () =>
+    import("../workspace/ui/workspace-first-launch").then((module) => ({
+      default: module.WorkspaceFirstLaunch,
+    })),
 )
 
 const preloadAfterMs = 1500
@@ -249,7 +256,11 @@ export function DesktopWindow({
       <Toaster />
       {startup === null && firstLaunch ? (
         <div inert={connecting || undefined}>
-          <WorkspaceFirstLaunch />
+          <SurfaceBoundary place="inline">
+            <Suspense fallback={null}>
+              <workspaceFirstLaunchSurface.Surface />
+            </Suspense>
+          </SurfaceBoundary>
         </div>
       ) : null}
       <ConnectingSplash connecting={connecting} />

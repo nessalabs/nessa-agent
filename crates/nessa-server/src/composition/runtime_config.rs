@@ -4,8 +4,8 @@ use crate::{
     limits::ThreadLimits,
     product::{ConfiguredLimits, OperationalLimits, SessionSettings},
 };
-use nessa_auth::domain::pairing::OwnerPhoneRequest;
 use nessa_auth_adapters::local::LocalStoreConfig;
+use nessa_auth_pairing::domain::pairing::OwnerPhoneRequest;
 use nessa_conversation_stores::infrastructure::BoatRuntimeConfig;
 use nessa_device_pairing::tunnel::application::{TunnelMode, DEFAULT_TUNNEL_INGRESS};
 pub(super) use nessa_protocol::relay::RelayAddress;

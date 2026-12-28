@@ -1,7 +1,7 @@
 mod common;
 
 use common::TestClock;
-use nessa_auth::domain::pairing::DeviceKey;
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_data::{PostgresTarget, SqlStore};
 use nessa_deployment_core::Epoch;
 use nessa_deployment_core::Initiator;

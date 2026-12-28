@@ -143,9 +143,13 @@ export class PretendWebhookInbox {
     this.bells.close()
   }
 
-  private rings(): void {
+  tellsOfInvitations(): void {
+    this.rings("invitations")
+  }
+
+  private rings(about: "webhooks" | "invitations" = "webhooks"): void {
     for (const bell of this.bells.clients)
-      bell.send(JSON.stringify({ kind: "ring", last: this.last }))
+      bell.send(JSON.stringify({ kind: "ring", last: this.last, about }))
   }
 
   private answer(asked: URL, request: IncomingMessage, body: Record<string, unknown>) {

@@ -7,6 +7,7 @@ import { PretendInvitations } from "../pretend-invitations.ts"
 import { walkThroughSignIn } from "../sign-in-answer.ts"
 
 const HANDED_MS = 150_000
+const SOON_MS = 15_000
 const FIRST = "Begin with Ana."
 const THERE = "Go on with Ben."
 const BAR = "[data-handover-bar]"
@@ -81,7 +82,7 @@ const reads = (page: Page, text: string) =>
     .waitFor({ timeout: HANDED_MS })
 
 const stands = (page: Page, text: string) =>
-  bar(page).filter({ hasText: text }).waitFor({ timeout: HANDED_MS })
+  bar(page).filter({ hasText: text }).waitFor({ timeout: SOON_MS })
 
 export default story(
   {
@@ -149,11 +150,11 @@ export default story(
       await username.fill("ben")
       await username.press("Enter")
       await stands(hers, "Waiting for ben")
-      assert.equal(await dialog.count(), 0)
+      await dialog.waitFor({ state: "detached" })
       assert.equal(await composer(hers).count(), 0)
       await reads(hers, FIRST)
 
-      await tile.waitFor({ timeout: HANDED_MS })
+      await tile.waitFor({ timeout: SOON_MS })
       await tile.click()
       const ask = his.locator("[data-handover-ask]")
       await ask.getByText(/^ana · /).waitFor()
@@ -174,7 +175,7 @@ export default story(
       await pick(his, "Hand Back to ana")
       await stands(his, "Handed back to ana")
       assert.equal(await composer(his).count(), 0)
-      await composer(hers).waitFor({ timeout: HANDED_MS })
+      await composer(hers).waitFor({ timeout: SOON_MS })
       assert.equal(await bar(hers).count(), 0)
       await reads(hers, THERE)
       await reads(hers, "Ben's answer")

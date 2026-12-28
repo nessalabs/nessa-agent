@@ -1,4 +1,4 @@
-use nessa_auth::{
+use nessa_auth_ports::{
     application::ports::{
         AccessError, PortFuture, SessionEvidence, SessionVerifier, VerifiedSessionCredential,
     },

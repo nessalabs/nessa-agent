@@ -2,10 +2,8 @@ use crate::application::{
     CacheState, PeerAudit, PeerAuditFuture, PeerAuditRecord, PeerAuditUnavailable, PeerHolding,
     PeerState, PollerCause,
 };
-use nessa_auth::{
-    application::ports::Clock,
-    domain::{pairing::DeviceKey, PrincipalId},
-};
+use nessa_auth_pairing::domain::pairing::DeviceKey;
+use nessa_auth_ports::{application::ports::Clock, domain::PrincipalId};
 use nessa_local_storage::{sync_directory, PrivateTempFile};
 use nessa_protocol::clock::Clock as MonotonicClock;
 use nessa_protocol::pairing::socket::WAKE_TICK;

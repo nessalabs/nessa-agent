@@ -1129,8 +1129,8 @@ mod tests {
     use crate::domain::{
         JoiningPeople, JoiningPerson, Milliseconds, Revision, MAX_PUBLISHED_PEOPLE, MAX_REVISION,
     };
-    use nessa_auth::domain::pairing::DeviceKey;
     use nessa_auth::domain::{GroupId, GroupName};
+    use nessa_auth_pairing::domain::pairing::DeviceKey;
 
     fn org(name: &str) -> OrganizationId {
         OrganizationId::new(name).unwrap()

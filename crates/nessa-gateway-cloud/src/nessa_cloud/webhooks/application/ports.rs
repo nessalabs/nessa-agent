@@ -67,9 +67,21 @@ pub enum BellSilent {
     Lost,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RingAbout {
+    Anything,
+    Webhooks,
+    Invitations,
+    Unknown,
+}
+
+pub trait InvitationNews: Send + Sync {
+    fn may_have_changed(&self);
+}
+
 #[async_trait]
 pub trait InboxBell: Send {
-    async fn rings(&mut self) -> Result<(), BellSilent>;
+    async fn rings(&mut self) -> Result<RingAbout, BellSilent>;
 }
 
 #[async_trait]

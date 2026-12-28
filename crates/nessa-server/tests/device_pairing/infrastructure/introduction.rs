@@ -1,10 +1,8 @@
 use super::support::{sockets, Fixture, NOW_MS, WAIT};
-use nessa_auth::{
+use nessa_auth::application::ports::PortFuture;
+use nessa_auth_pairing::{
     adapters::pairing::{GatewayTrust, NativeIdentity, NativeTransport, OsEntropy},
-    application::{
-        pairing::{OwnerDecision, PairingStore, PrivateKeyMaterial, VerifiedIntroduction},
-        ports::PortFuture,
-    },
+    application::pairing::{OwnerDecision, PairingStore, PrivateKeyMaterial, VerifiedIntroduction},
     domain::pairing::{
         AttemptId, ConsentClass, DeviceKey, IntroductionRefusal, PairingInitiator, PairingPhase,
         TerminalCause,
@@ -158,7 +156,7 @@ async fn introduce(
     (reply, served)
 }
 
-fn claimed(reply: NativePairingReply) -> nessa_auth::domain::pairing::PublicIntent {
+fn claimed(reply: NativePairingReply) -> nessa_auth_pairing::domain::pairing::PublicIntent {
     match reply {
         NativePairingReply::Status(NativePairingStatus::Claimed(consent)) => consent.public(),
         other => panic!("expected a Claimed status, got {other:?}"),

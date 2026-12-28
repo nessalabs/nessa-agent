@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use nessa_account_key::application::{DeviceView, Holding};
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use nessa_cloud_client::CallError;
 use nessa_cloud_contract::{Device, DeviceKind};
 use nessa_device_pairing::application::MachineName;

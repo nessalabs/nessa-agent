@@ -1,6 +1,8 @@
 use super::{ConversationError, ConversationFuture, LiveChanges};
-use nessa_auth::application::session::SignedIn;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::{
+    application::session::SignedIn,
+    domain::{OrganizationId, PrincipalId},
+};
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::view::{
     CompanionLends, CompanionUse, CompanionUseNumber, ConversationCompanion,

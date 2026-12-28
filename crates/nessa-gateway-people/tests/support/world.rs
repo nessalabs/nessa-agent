@@ -3,13 +3,17 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 use async_trait::async_trait;
-use nessa_auth::application::org_publication::{
-    LeaveOutcome, LeaveRequest, OrganizationRegistry, OrganizationSnapshot, RegistryPerson,
-    RegistryTeam, RuleChangeError, RuleChangeRequest,
+use nessa_auth::{
+    application::{
+        org_publication::{
+            LeaveOutcome, LeaveRequest, OrganizationRegistry, OrganizationSnapshot, RegistryPerson,
+            RegistryTeam, RuleChangeError, RuleChangeRequest,
+        },
+        ports::{AccessError, Clock, PortFuture, RegistryFence},
+    },
+    domain::{MembershipRole, OrganizationId, PersonName, PrincipalId},
 };
-use nessa_auth::application::ports::{AccessError, Clock, PortFuture, RegistryFence};
-use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::{MembershipRole, OrganizationId, PersonName, PrincipalId};
+use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_enterprise::application::{
     AdminCaller, AdminChange, AdminPeopleAnswer, AdminRelayAnswer, ApplyAnswer, AuthorityAdmin,
     AuthorityApply, AuthorityFeed, EnterpriseWireCodec, FeedAnswer, JoinAnswer, JoinTarget,

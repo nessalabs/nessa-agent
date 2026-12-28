@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use nessa_account_key::application::{AccountKeeper, Caller as KeyCaller, Initiator};
 use nessa_account_key::infrastructure::vault_codes::VaultCodes;
-use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth_ports::application::session::AuthenticatedSession;
 use nessa_contract_cloud::shapes::{
     AccountKeyErrorCode, AccountKeyListUnlocksParams, AccountKeyListUnlocksResult,
 };

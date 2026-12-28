@@ -5,7 +5,7 @@ use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
 use nessa_agent_ports::agent_execution::permissions::{
     IdlePermissionRules, PermissionCaller, PermissionRules, RememberError, RememberRequest,
 };
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 
 use super::{
     open_browser_bridge, recheck_browser_send, BridgeRefusal, BrowserFacts, BrowserSend,
