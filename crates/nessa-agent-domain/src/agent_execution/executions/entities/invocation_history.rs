@@ -419,17 +419,15 @@ impl InvocationHistory {
                 "settled scheduling history has no invocation result",
             ));
         }
-        if let Some(last) = &self.last {
-            match last.cause() {
-                SchedulingCause::ExecutionSettled
-                    if self.settlement_cause() != Some(SchedulingCause::ExecutionSettled) =>
-                {
-                    return Err(InvocationHistoryError(
-                        "execution-settled history has no exact outcome",
-                    ));
-                }
-                _ => {}
-            }
+        if self
+            .last
+            .as_ref()
+            .is_some_and(|last| last.cause() == SchedulingCause::ExecutionSettled)
+            && self.settlement_cause() != Some(SchedulingCause::ExecutionSettled)
+        {
+            return Err(InvocationHistoryError(
+                "execution-settled history has no exact outcome",
+            ));
         }
         Ok(())
     }
