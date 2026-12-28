@@ -105,10 +105,13 @@ export function simMiddleware({ basePath, device, authToken }) {
       const ref = `@${JSON.parse(await text(asked)).ref}`
       if (dies) process.exit(1)
       if (!seen.has(ref)) return say(404, { error: "unknown_ref", message: "unknown" })
-      if (!nodes.some((each) => each.ref === ref))
+      const target = nodes.find((each) => each.ref === ref)
+      if (!target)
         return say(409, { error: "stale_ref", message: `${ref} is gone` })
       note({ tapped: ref })
-      return say(200, { ok: true })
+      const { x, y, w, h } = target.frame
+      const center = { x: x + w / 2, y: y + h / 2 }
+      return say(200, { ok: true, target: { role: target.role, center } })
     }
     if (asked.url === `${basePath}/pasteboard?device=${device}`) {
       note({ pasteboard: JSON.parse(await text(asked)).text })

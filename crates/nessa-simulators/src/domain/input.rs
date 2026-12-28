@@ -46,6 +46,12 @@ pub enum Ask {
     Press(Button),
 }
 
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Told {
+    pub elements: Vec<Element>,
+    pub at: Option<Spot>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Element {
     pub element: String,

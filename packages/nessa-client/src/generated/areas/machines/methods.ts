@@ -161,6 +161,7 @@ import type {
   SimulatorPowerParams,
   SimulatorPressParams,
   SimulatorScreen,
+  SimulatorSpot,
   SimulatorTapParams,
   SimulatorTypeParams,
   Simulators,
@@ -1294,7 +1295,7 @@ export interface AreaMethods {
   }
   "simulators.tap": {
     params: Omit<SimulatorTapParams, "requestId">
-    result: EmptyResult
+    result: SimulatorSpot
     requestId: true
     errors:
       | "simulator_element_gone"

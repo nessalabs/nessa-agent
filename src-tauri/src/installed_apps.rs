@@ -13,7 +13,7 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 use crate::app_grant_audit::FileGrantAudit;
 use crate::app_launchers::AppLaunchers;
-use crate::composition::HostDependencies;
+use crate::composition::InstalledAppDeps;
 use crate::desktop_window::DESKTOP_WINDOW;
 use crate::host;
 
@@ -656,7 +656,7 @@ pub(crate) fn only_desktop(window: &WebviewWindow) -> Result<(), String> {
     }
 }
 
-fn installed(deps: &HostDependencies) -> Result<Arc<InstalledApps>, String> {
+fn installed(deps: &InstalledAppDeps) -> Result<Arc<InstalledApps>, String> {
     deps.installed_apps
         .clone()
         .ok_or_else(|| "apps can't be placed on this computer".into())
@@ -665,7 +665,7 @@ fn installed(deps: &HostDependencies) -> Result<Arc<InstalledApps>, String> {
 #[tauri::command]
 pub async fn installed_app_accept(
     window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, InstalledAppDeps>,
     app_id: String,
     package: HandedPackage,
     digest: String,
@@ -702,7 +702,7 @@ fn runs_sentence(manifest: &PackageManifest) -> String {
 }
 
 async fn blocking<T: Send + 'static>(
-    deps: &HostDependencies,
+    deps: &InstalledAppDeps,
     work: impl FnOnce(&InstalledApps) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     let apps = installed(deps)?;
@@ -714,7 +714,7 @@ async fn blocking<T: Send + 'static>(
 #[tauri::command]
 pub async fn installed_app_place(
     window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, InstalledAppDeps>,
     app_id: String,
     package: HandedPackage,
     digest: String,
@@ -726,7 +726,7 @@ pub async fn installed_app_place(
 #[tauri::command]
 pub async fn installed_app_open(
     window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, InstalledAppDeps>,
     app_id: String,
     package: HandedPackage,
     digest: String,
@@ -738,7 +738,7 @@ pub async fn installed_app_open(
 #[tauri::command]
 pub async fn installed_app_stop(
     window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, InstalledAppDeps>,
     app_id: String,
 ) -> Result<(), String> {
     only_desktop(&window)?;
@@ -748,7 +748,7 @@ pub async fn installed_app_stop(
 #[tauri::command]
 pub async fn installed_app_remove(
     window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, InstalledAppDeps>,
     app_id: String,
 ) -> Result<(), String> {
     only_desktop(&window)?;
@@ -758,7 +758,7 @@ pub async fn installed_app_remove(
 #[tauri::command]
 pub async fn installed_app_keep_only(
     window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, InstalledAppDeps>,
     app_ids: Vec<String>,
 ) -> Result<Vec<String>, String> {
     only_desktop(&window)?;
@@ -768,7 +768,7 @@ pub async fn installed_app_keep_only(
 #[tauri::command]
 pub async fn installed_app_credential(
     window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, InstalledAppDeps>,
     app_id: String,
     credential: String,
     expires_at: Option<u64>,
@@ -783,7 +783,7 @@ pub async fn installed_app_credential(
 #[tauri::command]
 pub async fn installed_app_grants(
     window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, InstalledAppDeps>,
     app_id: String,
 ) -> Result<GrantsView, String> {
     only_desktop(&window)?;
@@ -793,7 +793,7 @@ pub async fn installed_app_grants(
 #[tauri::command]
 pub async fn installed_app_set_grant(
     window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, InstalledAppDeps>,
     app_id: String,
     request: String,
     on: bool,
@@ -816,7 +816,7 @@ pub async fn installed_app_set_grant(
 #[tauri::command]
 pub async fn installed_app_running(
     window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, InstalledAppDeps>,
 ) -> Result<Vec<String>, String> {
     only_desktop(&window)?;
     blocking(&deps, |apps| Ok(apps.running())).await

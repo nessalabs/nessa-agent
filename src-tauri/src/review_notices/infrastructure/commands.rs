@@ -3,7 +3,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
-use crate::composition::HostDependencies;
+use crate::composition::ShellDeps;
 use crate::review_notices::application::ReviewNotices;
 use crate::review_notices::domain::{review_notice_id, NoticeAccess, ReviewNotice};
 
@@ -59,9 +59,7 @@ async fn on_pool<T: Send + 'static>(
 }
 
 #[tauri::command]
-pub(crate) async fn review_notice_access(
-    deps: State<'_, HostDependencies>,
-) -> Result<AccessWire, String> {
+pub(crate) async fn review_notice_access(deps: State<'_, ShellDeps>) -> Result<AccessWire, String> {
     on_pool(Arc::clone(&deps.review_notices), |notices| {
         notices.access().into()
     })
@@ -69,9 +67,7 @@ pub(crate) async fn review_notice_access(
 }
 
 #[tauri::command]
-pub(crate) async fn review_notice_ask(
-    deps: State<'_, HostDependencies>,
-) -> Result<AccessWire, String> {
+pub(crate) async fn review_notice_ask(deps: State<'_, ShellDeps>) -> Result<AccessWire, String> {
     on_pool(Arc::clone(&deps.review_notices), |notices| {
         notices.ask().into()
     })
@@ -81,7 +77,7 @@ pub(crate) async fn review_notice_ask(
 #[tauri::command]
 pub(crate) async fn review_notice_sync(
     reviews: Vec<ReviewWire>,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, ShellDeps>,
 ) -> Result<(), String> {
     let waiting = reviews
         .iter()

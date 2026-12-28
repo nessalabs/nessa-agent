@@ -97,6 +97,22 @@ export default story(
         abort,
         "the agent's arrow to show where it tapped",
       )
+      await turn(
+        "Now tap General",
+        [
+          `items=$(${nessa} tool nessa/items)`,
+          `id=$(echo "$items" | grep -o '[0-9a-f]\\{8\\}-e2')`,
+          `${nessa} tool nessa/tap-item "{\\"elementId\\":\\"$id\\"}"`,
+        ].join("\n"),
+      )
+      assert.deepEqual(phone.did().at(-1), { tapped: "@e2" })
+      await waitFor(
+        async () => (await arrow.count()) && (await arrow.getAttribute("style")),
+        (style) => String(style).includes("translate(50%, 27.5%)"),
+        abort,
+        "the agent's arrow to show where the item was",
+      )
+
       const glassMoves = () =>
         arrow
           .locator("svg")

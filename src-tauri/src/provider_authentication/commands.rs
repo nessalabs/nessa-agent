@@ -3,7 +3,7 @@ use std::sync::Arc;
 use tauri::{State, WebviewWindow};
 
 use super::{checked, CheckedSignIn, LoginFailure, Provider, ProviderLogin, SignInCommand};
-use crate::{composition::HostDependencies, desktop_window, panel};
+use crate::{composition::CredentialDeps, desktop_window, panel};
 
 async fn launch(login: Arc<dyn ProviderLogin>, sign_in: CheckedSignIn) -> Result<(), LoginFailure> {
     tauri::async_runtime::spawn_blocking(move || login.open(&sign_in))
@@ -14,7 +14,7 @@ async fn launch(login: Arc<dyn ProviderLogin>, sign_in: CheckedSignIn) -> Result
 #[tauri::command]
 pub async fn sign_in_to_provider(
     window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, CredentialDeps>,
     provider: Provider,
     command: SignInCommand,
 ) -> Result<(), LoginFailure> {
@@ -26,7 +26,7 @@ pub async fn sign_in_to_provider(
 #[tauri::command]
 pub fn provider_login_available(
     window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, CredentialDeps>,
 ) -> Result<bool, LoginFailure> {
     admit(window.label())?;
     Ok(deps.provider_login.available())
