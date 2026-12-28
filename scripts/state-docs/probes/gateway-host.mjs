@@ -475,13 +475,20 @@ export const probes = [
   },
   {
     document: "host-startup-complete-setup-choose-an-agent-and-learn-the-shortcut",
-    name: "Select an agent without a ready report",
-    expectedRules: ["PickerHasReadyChoice"],
+    name: "Select an agent the report ruled out",
+    expectedRules: ["PickerHoldsNoRuledOutChoice"],
     mutate: (spec) =>
-      spec.replaceAll(
-        'phase = "Agent" /\\ ready /\\ chosen',
+      spec.replace(
+        'phase = "Agent" /\\ Choosable /\\ chosen',
         'phase = "Agent" /\\ chosen',
       ),
+  },
+  {
+    document: "host-startup-complete-setup-choose-an-agent-and-learn-the-shortcut",
+    name: "Keep the shortcut step after the first answer rules the early choice out",
+    expectedRules: ["SummonNeedsAChoiceThatStood"],
+    mutate: (spec) =>
+      spec.replace('(phase # "Summon" \\/ answer = "None")', 'phase # "Summon"'),
   },
   {
     document:
@@ -589,14 +596,20 @@ export const probes = [
     [
       "Publish early Ready before the plan is acknowledged",
       "ReadyNeedsPlan",
-      '    /\\ stage.plan = "Accepted"\n    /\\ identity = "Match"',
-      '    /\\ stage.plan # "Refused"\n    /\\ identity = "Match"',
+      '    /\\ stage.plan = "Accepted"\n    /\\ owner = "Current"',
+      '    /\\ (stage.plan = "Accepted" \\/ (stage.plan = "Pending" /\\ identity = "Match"))\n    /\\ owner = "Current"',
     ],
     [
       "Publish Ready without matching the live service",
       "ReadyNeedsIdentity",
-      '    /\\ identity = "Match"\n    /\\ owner = "Current"',
-      '    /\\ owner = "Current"',
+      'ELSE IF identity = "Match" /\\ ~AuditFailed THEN',
+      "ELSE IF ~AuditFailed THEN",
+    ],
+    [
+      "Plan and start the copy after registration failed",
+      "CopyNeedsIdentity",
+      '    /\\ identity = "Match"\n    /\\ stage.plan = "Pending"\n    /\\ candidate',
+      '    /\\ (identity = "Match" \\/ owner = "Unavailable")\n    /\\ stage.plan = "Pending"\n    /\\ candidate',
     ],
     [
       "Attempt dispatch after a refused plan",
@@ -611,16 +624,16 @@ export const probes = [
       "",
     ],
     [
-      "Record an outcome from a finished progress bar rather than a worker result",
+      "Record an outcome while the worker is still copying",
       "CompletionNeedsResult",
       '    /\\ stage.result # "None"',
-      '    /\\ (stage.result # "None" \\/ stage.progress = "Settled")',
+      '    /\\ (stage.result # "None" \\/ stage.worker = "Running")',
     ],
     [
-      "Change the Ready revision when the copy progress bar settles",
-      "EarlyReadySurvivesProgress",
-      '!.progress = "Settled"]',
-      '!.progress = "Settled", !.revision = @ + 1]',
+      "Change the Ready revision when the copy reports its result",
+      "EarlyReadySurvivesCopy",
+      '!.worker = "Reported", !.result = result]',
+      '!.worker = "Reported", !.result = result, !.revision = @ + 1]',
     ],
     [
       "Leave early Ready in place after outcome acknowledgement fails",

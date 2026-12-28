@@ -18,11 +18,29 @@ export function useReducedMotion(): boolean {
   )
 }
 
+function subscribeToVisibility(callback: () => void) {
+  document.addEventListener("visibilitychange", callback)
+  return () => document.removeEventListener("visibilitychange", callback)
+}
+
+function useOnScreen(): boolean {
+  return React.useSyncExternalStore(
+    subscribeToVisibility,
+    () => document.visibilityState === "visible",
+    () => false,
+  )
+}
+
 export function useOpening(): OpeningBeat {
   const reduced = useReducedMotion()
-  const [beat, setBeat] = React.useState<OpeningBeat>(reduced ? "open" : "glow")
+  const onScreen = useOnScreen()
+  const [beat, setBeat] = React.useState<OpeningBeat>("waiting")
 
   React.useEffect(() => {
+    if (beat === "waiting") {
+      if (onScreen) setBeat(reduced ? "open" : "glow")
+      return
+    }
     if (reduced) {
       setBeat("open")
       return
@@ -33,7 +51,7 @@ export function useOpening(): OpeningBeat {
       setBeat(nextBeat)
     }, length)
     return () => window.clearTimeout(timer)
-  }, [beat, reduced])
+  }, [beat, onScreen, reduced])
 
-  return reduced ? "open" : beat
+  return reduced && beat !== "waiting" ? "open" : beat
 }

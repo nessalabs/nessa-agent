@@ -7,6 +7,7 @@ import type { GatewayStartupStatus } from "../../startup/application/gateway-sta
 import {
   beginOnboarding,
   chooseAgent,
+  confirmAgent,
   recordReadiness,
   recordReadinessFailure,
   startAgentChoice,
@@ -43,7 +44,6 @@ describe("the agent picker with nothing to pick", () => {
       recordReadiness(asking, { claude: "needs-authentication" }),
     ],
     ["nothing is installed", recordReadiness(asking, { claude: "not-installed" })],
-    ["no answer has arrived yet", asking],
   ])("offers another ask when %s", (_reason, state) => {
     const markup = picker(state)
     expect(markup).toContain("Check again")
@@ -67,14 +67,17 @@ describe("the agent picker with nothing to pick", () => {
 })
 
 describe("the managed gateway while setup is open", () => {
-  it("shows startup as progress rather than an agent failure", () => {
-    const markup = picker(recordReadiness(asking, { claude: "ready" }), {
+  it("offers the agents while the gateway is still starting", () => {
+    const markup = picker(asking, {
       revision: 4,
       state: "starting",
       step: "preparing",
     })
 
-    expect(markup).toContain("starting nessa…")
+    expect(markup).toContain('aria-label="Claude"')
+    expect(markup).toContain('aria-label="Codex"')
+    expect(markup).not.toMatch(/aria-disabled="true"[^>]*aria-label="(Claude|Codex)/)
+    expect(markup).not.toContain("tarting")
     expect(markup).not.toContain("Can’t reach Nessa")
     expect(markup).not.toContain("Check again")
   })
@@ -98,10 +101,14 @@ describe("the managed gateway while setup is open", () => {
   ] satisfies [string, GatewayStartupStatus][])(
     "shows only a retry, in place of the list, when startup %s",
     (_reason, startup) => {
+      const summon = confirmAgent(chooseAgent(asking, "claude"))
+      expect(picker(summon, startup)).toContain("Nessa can’t start")
+      expect(picker(beginOnboarding(), startup)).toContain("Welcome to Nessa")
       const markup = picker(recordReadiness(asking, { claude: "ready" }), startup)
 
-      expect(markup).toContain("Nessa couldn’t start")
-      expect(markup).toContain("Try starting Nessa again")
+      expect(markup).toContain("Nessa can’t start")
+      expect(markup).toMatch(/<button[^>]*>Try again<\/button>/)
+      expect(markup).not.toContain("<svg")
       expect(markup).not.toContain(startup.message)
       expect(markup).not.toContain("Choose an agent")
       expect(markup).not.toContain("Continue")

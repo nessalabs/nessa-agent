@@ -43,6 +43,8 @@ pub trait Host: Send + Sync {
 
     fn reveal_overlay(&self, _window: &WebviewWindow) {}
 
+    fn settle_overlay(&self, _window: &WebviewWindow) {}
+
     fn set_above_overlay(&self, _window: &WebviewWindow, _above: bool) {}
 
     fn float_beside_fullscreen(&self, _window: &WebviewWindow) {}

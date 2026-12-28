@@ -1,4 +1,5 @@
 import { Suspense, useCallback, useEffect, useState } from "react"
+import type { HostKind } from "../../../../host/features"
 import { desktopEventBus } from "../../../adapters/desktop-event-bus"
 import { lazySurface, SurfaceBoundary } from "../../../lazy/lazy-surface"
 import type { ViewerTarget } from "../../model/decisions-viewer"
@@ -37,12 +38,16 @@ export function DecisionsHost({
   onClose,
   title = "Decisions",
   issueLink,
+  host,
+  surface,
 }: {
   open: boolean
   on: DecisionTarget | undefined
   onClose: () => void
   title?: string
   issueLink?: IssueLink
+  host: HostKind
+  surface: "browser" | "window"
 }) {
   if (!open) return null
   return (
@@ -53,6 +58,8 @@ export function DecisionsHost({
           onClose={onClose}
           title={title}
           issueLink={issueLink}
+          host={host}
+          surface={surface}
         />
       </Suspense>
     </SurfaceBoundary>
