@@ -44,7 +44,7 @@ const pulls: readonly SamplePull[] = [
 
 Now a worker holds a **lease** for 30 seconds and renews it while it works. A lease that runs out puts the job back in the queue.
 
-- \`Scheduler.next\` takes the worker's name and answers a \`Lease\`
+- a worker gives its name to \`Scheduler.next\` and gets a \`Lease\`
 - every handler renews its lease before it writes
 - the running set is gone
 

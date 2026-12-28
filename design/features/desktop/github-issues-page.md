@@ -20,7 +20,7 @@ Sources:
   Required scenarios: a-diagram-in-an-opened-issue
 - **GHPAGE-002**: The window's policy lets a page's own inline styles apply, as it is written, so a diagram keeps its colors in the installed app.
   Required scenarios: the-policy-as-written
-- **GHPAGE-003**: The Code row of an opened pull request tells the lines added and deleted. Pressing it puts the pull request's changed files in the review view in its place. Closing that view shows the pull request again, with Code focused. A file GitHub sent no lines for, or only the first lines of, says so. The page says when files are missing from the list.
+- **GHPAGE-003**: The Code row of an opened pull request tells the lines added and deleted. Pressing it puts the pull request's changed files in the review view in its place. Closing that view shows the pull request again, with Code focused. A file GitHub sent no lines for, or only the first lines of, says so. The lines told are those of the whole pull request, also while its files still arrive. The page says when files with changed lines are missing from the list.
   Required scenarios: a-large-pull-request-read-in-the-app
 - **GHPAGE-004**: The files shown belong to one commit. When the pull request moves on between two parts, all of them are read again; one that keeps moving is refused with that reason.
   Required scenarios: none

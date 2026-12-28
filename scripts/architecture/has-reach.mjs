@@ -1,5 +1,5 @@
 const comments = /\/\*[\s\S]*?\*\//g
-const ruleHead = /([^{};]*:has\([^{};]*)\{/g
+const ruleHead = /([^{};]*:has\([^{};]*)\{([^{}]*\{)?/g
 
 function pieces(text, at) {
   const found = []
@@ -31,7 +31,7 @@ function namesItself(compound) {
   if (compound === "body") return true
   const own = outsideParentheses(compound)
   if (/\.[\w-]/.test(own)) return true
-  if (/\[(?!data-slot\b)/.test(own)) return true
+  if (/\[(?!data-slot\b)(?:data-|[\w-]+[~|^$*]?=)/.test(own)) return true
   const choices = compound.match(/^:is\((.*)\)$/s)?.[1]
   return choices !== undefined && pieces(choices, /,/).every(namesItself)
 }
@@ -39,7 +39,11 @@ function namesItself(compound) {
 export function hasReachViolations(path, source) {
   if (!path.endsWith(".css")) return []
   const failures = []
-  for (const [, head] of source.replace(comments, "").matchAll(ruleHead)) {
+  for (const [, head, nested] of source.replace(comments, "").matchAll(ruleHead)) {
+    if (nested)
+      failures.push(
+        `"${head.trim()}" has rules inside it, and this check can't tell how far they reach. Write them out as rules of their own.`,
+      )
     for (const selector of pieces(head, /,/)) {
       const compounds = pieces(selector, /[\s>+~]/)
       const last = compounds.pop()

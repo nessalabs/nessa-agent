@@ -11,8 +11,14 @@ export interface PullFile {
   readonly mark: string
 }
 
+export interface PullLines {
+  readonly additions: number
+  readonly deletions: number
+}
+
 export interface PullFiles {
   readonly files: readonly PullFile[]
+  readonly lines: PullLines
   readonly complete: boolean
 }
 
@@ -56,14 +62,8 @@ export function changedFile(file: PullFile): ChangedFile {
   }
 }
 
-export function pullTotals(files: readonly PullFile[]): ChangeTotals {
-  let additions = 0
-  let deletions = 0
-  for (const file of files) {
-    additions += file.additions
-    deletions += file.deletions
-  }
-  return { files: files.length, additions, deletions }
+export function pullTotals({ files, lines }: PullFiles): ChangeTotals {
+  return { files: files.length, ...lines }
 }
 
 export interface PullRead<File> {
@@ -97,10 +97,12 @@ export function joinPullPart<File extends { readonly path: string }>(
     : { state: "more", read: joined, after: part.next }
 }
 
-export function holdsEveryLine(
-  files: readonly PullFile[],
-  told: { readonly additions: number; readonly deletions: number },
-): boolean {
-  const { additions, deletions } = pullTotals(files)
+export function holdsEveryLine(files: readonly PullFile[], told: PullLines): boolean {
+  let additions = 0
+  let deletions = 0
+  for (const file of files) {
+    additions += file.additions
+    deletions += file.deletions
+  }
   return additions === told.additions && deletions === told.deletions
 }

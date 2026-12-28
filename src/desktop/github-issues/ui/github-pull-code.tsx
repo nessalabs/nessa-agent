@@ -3,10 +3,9 @@ import { Button } from "@nessa-ui/react/button"
 import type { ChangeReviewMode } from "@nessa-ui/react/change-review"
 import type { DiffFileText } from "@nessa-ui/react/diff-file"
 import { EmptyState } from "@nessa-ui/react/empty-state"
-import { FocusView } from "@nessa-ui/react/focus-view"
 import { StatusLabel } from "@nessa-ui/react/status-label"
 import { useReviewMarks } from "../../adapters/review-marks-storage"
-import { ChangeReview } from "../../ui/change-review"
+import { ChangeReview, useReviewSidebar } from "../../ui/change-review"
 import { reviewMark } from "../../workspace/model/changes"
 import type { GithubPullItem } from "../model/github-issues-model"
 import {
@@ -18,8 +17,6 @@ import {
 } from "../model/pull-changes"
 import { GithubDescriptionText } from "./github-description"
 import { useGithubFeedGateway } from "./use-github-feed-gateway"
-
-const narrow = 960
 
 function oncePerFile() {
   const texts = new WeakMap<PullFile, DiffFileText>()
@@ -74,6 +71,39 @@ function usePullFiles(pull: GithubPullItem) {
   return { ...state, retry }
 }
 
+function NoCode({
+  read,
+  busy,
+  failure,
+  retry,
+}: Reading & { readonly retry: () => void }) {
+  const state = failure ? "failed" : busy ? "loading" : "empty"
+  return (
+    <div data-pull-code={state} className="h-full px-5">
+      {failure || (!busy && read?.complete === false) ? (
+        <EmptyState
+          title="The code could not be read"
+          description={failure ?? "GitHub listed no files for this pull request."}
+          action={
+            <Button variant="tinted" size="sm" onClick={retry}>
+              Try again
+            </Button>
+          }
+        />
+      ) : busy ? (
+        <p role="status" className="text-muted-foreground nessa-text-3">
+          Loading the code…
+        </p>
+      ) : (
+        <EmptyState
+          title="No changes to show"
+          description="This pull request changes no files."
+        />
+      )}
+    </div>
+  )
+}
+
 export function GithubPullCode({
   pull,
   onClose,
@@ -84,14 +114,17 @@ export function GithubPullCode({
   const { read, busy, failure, retry } = usePullFiles(pull)
   const [mode, setMode] = useState<ChangeReviewMode>("diff")
   const [layout, setLayout] = useState<"unified" | "split">("unified")
-  const [sidebarHidden, setSidebarHidden] = useState(() => window.innerWidth < narrow)
+  const [sidebarHidden, setSidebarHidden] = useReviewSidebar()
   const [wanted, setWanted] = useState<ReadonlySet<string>>(() => new Set())
   const [marks, mark] = useReviewMarks()
   const title = `#${pull.number} ${pull.title}`
   const root = `${pull.fullRepo.toLowerCase()}#${pull.number}`
 
   const files = useMemo(() => (read?.files ?? []).map(changedFile), [read])
-  const totals = useMemo(() => pullTotals(read?.files ?? []), [read])
+  const totals = useMemo(
+    () => (read ? pullTotals(read) : { files: 0, additions: 0, deletions: 0 }),
+    [read],
+  )
   const [textOf] = useState(oncePerFile)
   const texts = useMemo(() => {
     const shown = new Map<string, DiffFileText>()
@@ -112,40 +145,6 @@ export function GithubPullCode({
     [marked, marks],
   )
 
-  if (files.length === 0) {
-    return (
-      <FocusView
-        open
-        onOpenChange={(open) => {
-          if (!open) onClose()
-        }}
-        title={title}
-        data-pull-code={failure ? "failed" : busy ? "loading" : "empty"}
-      >
-        {failure ? (
-          <EmptyState
-            title="The code could not be read"
-            description={failure}
-            action={
-              <Button variant="tinted" size="sm" onClick={retry}>
-                Try again
-              </Button>
-            }
-          />
-        ) : busy ? (
-          <p role="status" className="text-muted-foreground nessa-text-3">
-            Loading the code…
-          </p>
-        ) : (
-          <EmptyState
-            title="No changes to show"
-            description="This pull request changes no files."
-          />
-        )}
-      </FocusView>
-    )
-  }
-
   return (
     <ChangeReview
       frame={{
@@ -153,6 +152,8 @@ export function GithubPullCode({
         onClose,
         sidebarHidden,
         onSidebarHiddenChange: setSidebarHidden,
+        hideEmptyControls: true,
+        loading: busy,
       }}
       repository={{ name: pull.fullRepo, branch: pull.branch, baseRef: pull.base }}
       totals={totals}
@@ -185,30 +186,34 @@ export function GithubPullCode({
       layout={layout}
       onLayoutChange={setLayout}
     >
-      {(main) => (
-        <div className="flex h-full min-h-0 flex-col">
-          {failure ? (
-            <div
-              data-pull-code-failure=""
-              className="flex shrink-0 items-center gap-3 px-5 py-2"
-            >
-              <StatusLabel tone="bad">{failure}</StatusLabel>
-              <Button variant="tinted" size="sm" onClick={retry}>
-                Try again
-              </Button>
-            </div>
-          ) : busy && read?.complete === false ? (
-            <p
-              role="status"
-              data-pull-code-more=""
-              className="shrink-0 px-6 pb-2 text-muted-foreground nessa-text-2"
-            >
-              Loading more files…
-            </p>
-          ) : null}
-          <div className="min-h-0 flex-1">{main}</div>
-        </div>
-      )}
+      {(main) =>
+        files.length === 0 ? (
+          <NoCode read={read} busy={busy} failure={failure} retry={retry} />
+        ) : (
+          <div className="flex h-full min-h-0 flex-col">
+            {failure ? (
+              <div
+                data-pull-code-failure=""
+                className="flex shrink-0 items-center gap-3 px-5 py-2"
+              >
+                <StatusLabel tone="bad">{failure}</StatusLabel>
+                <Button variant="tinted" size="sm" onClick={retry}>
+                  Try again
+                </Button>
+              </div>
+            ) : busy && read?.complete === false ? (
+              <p
+                role="status"
+                data-pull-code-more=""
+                className="shrink-0 px-5 pb-2 text-muted-foreground nessa-text-2"
+              >
+                Loading more files…
+              </p>
+            ) : null}
+            <div className="min-h-0 flex-1">{main}</div>
+          </div>
+        )
+      }
     </ChangeReview>
   )
 }

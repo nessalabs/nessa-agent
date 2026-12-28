@@ -214,7 +214,14 @@ describe("GithubIssuesView", () => {
     let reachable = false
     const readPullFiles = vi.fn(async () =>
       reachable
-        ? { ok: true as const, read: { files: [], complete: true } }
+        ? {
+            ok: true as const,
+            read: {
+              files: [],
+              lines: { additions: 0, deletions: 0 },
+              complete: true,
+            },
+          }
         : { ok: false as const, sentence: "Couldn’t reach GitHub." },
     )
     await renderView({

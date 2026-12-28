@@ -17,8 +17,14 @@ test("a rule that ends in a tag, anything, or a slot after :has() is refused", (
     '.view:has(.review) [data-slot="toolbar"]',
     ".row:has(.pill) .chip > :is(span:not([aria-hidden]), svg)",
     ".a:has(.b) .c, .d:has(.e) p",
+    ".a:has(.b) [role]",
   ])
     assert.equal(count(selector), 1, selector)
+})
+
+test("rules inside a rule with :has() are refused", () => {
+  const inside = ".a:has(.b) { top: 0; span { top: 0; } }"
+  assert.equal(hasReachViolations("src/a.css", inside).length, 1)
 })
 
 test("a rule that ends in a name of its own passes", () => {

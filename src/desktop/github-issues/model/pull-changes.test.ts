@@ -56,11 +56,11 @@ describe("a changed file in the review", () => {
     expect(mark(file("a"))).not.toBe(mark(file("a", { mark: "other" })))
   })
 
-  it("adds up the lines", () => {
-    expect(pullTotals([file("a"), file("b")])).toEqual({
-      files: 2,
-      additions: 4,
-      deletions: 2,
+  it("tells the lines of the whole pull request while its files still arrive", () => {
+    const lines = { additions: 400, deletions: 9 }
+    expect(pullTotals({ files: [file("a")], lines, complete: false })).toEqual({
+      files: 1,
+      ...lines,
     })
   })
 })

@@ -244,6 +244,8 @@ async function readPullOnce(
     issues.listGithubPullFiles(at),
   ])
   const { head } = told
+  const { additions, deletions } = told.pull
+  const lines = { additions, deletions }
   let answer = first
   let read: PullRead<PullFile> = { head, files: [], sure: true }
   for (;;) {
@@ -253,13 +255,14 @@ async function readPullOnce(
     read = part.read
     if (part.state === "end") break
     if (!wanted()) return { state: "left" }
-    onPart({ files: read.files, complete: false })
+    onPart({ files: read.files, lines, complete: false })
     answer = await issues.listGithubPullFiles({ ...at, after: part.after })
   }
   if (!read.sure && (await issues.getGithubPull(at)).head !== head)
     return { state: "moved" }
   const { files } = read
-  return { state: "read", read: { files, complete: holdsEveryLine(files, told.pull) } }
+  const complete = holdsEveryLine(files, lines)
+  return { state: "read", read: { files, lines, complete } }
 }
 
 async function readWholePull(

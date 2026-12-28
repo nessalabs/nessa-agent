@@ -1,4 +1,4 @@
-import { useLayoutEffect, type ReactNode } from "react"
+import { useLayoutEffect, useState, type ReactNode } from "react"
 import { ChangesView, type ChangesViewProps } from "@nessa-ui/react/change-review"
 import { FocusView, type FocusViewSideChat } from "@nessa-ui/react/focus-view"
 
@@ -9,8 +9,15 @@ type Frame = {
   sidebarHidden: boolean
   onSidebarHiddenChange: (hidden: boolean) => void
   hideEmptyControls?: boolean
+  loading?: boolean
   sideChat?: FocusViewSideChat
   container?: HTMLElement | null
+}
+
+const narrow = 960
+
+export function useReviewSidebar() {
+  return useState(() => window.innerWidth < narrow)
 }
 
 export function ChangeReview({
@@ -28,7 +35,9 @@ export function ChangeReview({
       delete page.dataset.covered
     }
   }, [])
-  const controls = changes.files.length > 0 || !frame.hideEmptyControls
+  const empty = changes.files.length === 0
+  const controls = !empty || !frame.hideEmptyControls
+  const awaited = empty && frame.loading === true
   return (
     <ChangesView {...changes}>
       {({ toolbar, sidebar, main }) => (
@@ -45,7 +54,7 @@ export function ChangeReview({
             content: controls ? sidebar : null,
             label: "Changed files",
             width: "21rem",
-            available: controls && sidebar !== null,
+            available: awaited || (controls && sidebar !== null),
             hidden: frame.sidebarHidden,
             onHiddenChange: frame.onSidebarHiddenChange,
           }}
