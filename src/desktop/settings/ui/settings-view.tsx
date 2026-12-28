@@ -1,7 +1,7 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react"
 import type { HostKind } from "../../../host/features"
 import { desktopEventBus } from "../../adapters/desktop-event-bus"
-import { searchSettings, type SettingsTabId } from "../model/settings-catalogue"
+import type { SettingsTabId } from "../model/settings-catalogue"
 import { isSettingsKey } from "../model/settings-keys"
 import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
 
@@ -9,15 +9,17 @@ export function openSettings(tab?: SettingsTabId, environment?: string) {
   desktopEventBus.emit("open-settings", { tab, environment })
 }
 
-export function openSettingsAbout(about: string): boolean {
-  desktopEventBus.emit("open-settings", { about })
-  return searchSettings(about).length > 0
+export function openSettingsAbout(about: string): Promise<boolean> {
+  return new Promise((onAbout) =>
+    desktopEventBus.emit("open-settings", { about, onAbout }),
+  )
 }
 
 export interface SettingsOpening {
   readonly tab?: SettingsTabId | undefined
   readonly environment?: string | undefined
   readonly about?: string | undefined
+  readonly onAbout?: ((found: boolean) => void) | undefined
 }
 
 const plainOpening: SettingsOpening = {}
@@ -35,11 +37,16 @@ export function useSettingsOpening(): {
 } {
   const [open, setOpen] = useState(false)
   const [{ at, opened }, setOpening] = useState({ at: plainOpening, opened: 0 })
+  const unanswered = useRef<SettingsOpening["onAbout"]>(undefined)
   const openAt = useCallback((at: SettingsOpening) => {
+    unanswered.current?.(false)
+    unanswered.current = at.onAbout
     setOpening((last) => ({ at, opened: last.opened + 1 }))
     setOpen(true)
   }, [])
   const close = useCallback(() => {
+    unanswered.current?.(false)
+    unanswered.current = undefined
     setOpen(false)
     desktopEventBus.emit("close-settings")
   }, [])
@@ -90,6 +97,7 @@ export function SettingsHost({
   tab?: unknown
   environment?: string | undefined
   about?: string | undefined
+  onAbout?: SettingsOpening["onAbout"]
   onClose: () => void
 }) {
   if (!open) return null

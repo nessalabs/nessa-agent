@@ -13,6 +13,7 @@ export default function SettingsSurface({
   tab?: unknown
   environment?: string | undefined
   about?: string | undefined
+  onAbout?: ((found: boolean) => void) | undefined
   onClose: () => void
 }) {
   const tab = isSettingsTab(asked) ? asked : undefined

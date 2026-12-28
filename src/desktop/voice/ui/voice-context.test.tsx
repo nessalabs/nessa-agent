@@ -86,7 +86,7 @@ function makeController(options: {
       webrtc: { connect: vi.fn(options.connect ?? (async () => new FakeConnection())) },
       scripted: { connect: vi.fn(options.connect ?? (async () => new FakeConnection())) },
     },
-    window: { openBrowserTab: () => "opened", openPlace: () => "opened" },
+    window: { openBrowserTab: () => "opened", openPlace: async () => "opened" },
     conversations: () => ({
       recentTurns: () => "",
       send: async () => ({ result: "sent" as const, turn: "t1" }),

@@ -34,7 +34,9 @@ export function windowActs(
     store.dispatch(list())
     return "opened"
   }
-  const open: Readonly<Record<VoicePlace, (about: string) => WindowActAnswer>> = {
+  const open: Readonly<
+    Record<VoicePlace, (about: string) => WindowActAnswer | Promise<WindowActAnswer>>
+  > = {
     [VoicePlace.Tasks]: () => showList(issuesActions.allShown),
     [VoicePlace.Projects]: () => showList(issuesActions.projectsListShown),
     [VoicePlace.Library]: () => {
@@ -47,8 +49,9 @@ export function windowActs(
       openPlace("devices")
       return "opened"
     },
-    [VoicePlace.Settings]: (about) => {
-      if (about !== "") return openSettingsAbout(about) ? "opened" : "nothing_found"
+    [VoicePlace.Settings]: async (about) => {
+      if (about !== "")
+        return (await openSettingsAbout(about)) ? "opened" : "nothing_found"
       openSettings()
       return "opened"
     },
@@ -64,6 +67,6 @@ export function windowActs(
       const page = { url, private: false, sessionId: null }
       return store.dispatch(landing.open(page)) === null ? "not_available" : "opened"
     },
-    openPlace: (place, about) => open[place](about),
+    openPlace: async (place, about) => open[place](about),
   }
 }

@@ -6,7 +6,7 @@ import { Provider } from "react-redux"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ClockProvider } from "../../../clock"
 import { chordEvent } from "../../model/keyboard"
-import { settingsCategories } from "../model/settings-catalogue"
+import { searchSettings, settingsCategories } from "../model/settings-catalogue"
 import { settingsCategoryPages } from "./settings-tabs"
 import {
   openSettings,
@@ -800,16 +800,38 @@ describe("[VOICECALL-005|test|settings-about] Settings opened about something", 
 
   it("shows the first match of its own search, again when already open, and closes for the workspace", async () => {
     await mount(1440, <Opening />)
-    await act(async () => openSettingsAbout("theme"))
+    const about = async (words: string) => {
+      let answer: Promise<boolean> | undefined
+      await act(async () => void (answer = openSettingsAbout(words)))
+      return answer
+    }
+    expect(await about("theme")).toBe(true)
     expect(page()).toBe("Appearance")
     expect(search()?.value).toBe("theme")
-    await act(async () => openSettingsAbout("browser"))
+    expect(await about("browser")).toBe(true)
     expect(page()).toBe("Browser")
-    await act(async () => openSettingsAbout("no such thing"))
+    expect(searchSettings("replay onboarding")).not.toEqual([])
+    expect(await about("replay onboarding"), "hidden in this host").toBe(false)
+    expect(await about("no such thing")).toBe(false)
     expect(document.querySelector(".settings-nav-empty")?.textContent).toContain(
       "No results",
     )
     await act(async () => desktopEventBus.emit("show-workspace"))
     expect(settings()).toBeNull()
+  })
+  it("answers a question the window never got to show", async () => {
+    await mount(1440, <Opening />)
+    let first: Promise<boolean> | undefined
+    await act(async () => {
+      first = openSettingsAbout("theme")
+      openSettings()
+    })
+    expect(await first).toBe(false)
+    let second: Promise<boolean> | undefined
+    await act(async () => {
+      second = openSettingsAbout("theme")
+      desktopEventBus.emit("show-workspace")
+    })
+    expect(await second).toBe(false)
   })
 })

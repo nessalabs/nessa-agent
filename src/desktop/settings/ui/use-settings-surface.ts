@@ -127,6 +127,7 @@ export function useSettingsSurface({
   tab: openedOn,
   environment: openedFor,
   about = "",
+  onAbout,
   onClose,
 }: {
   hostKind: HostKind
@@ -134,6 +135,7 @@ export function useSettingsSurface({
   tab?: SettingsTabId
   environment?: string | undefined
   about?: string | undefined
+  onAbout?: ((found: boolean) => void) | undefined
   onClose: () => void
 }): SettingsSurfaceModel {
   const [theme] = useThemePreference()
@@ -458,6 +460,8 @@ export function useSettingsSurface({
     setPicked(settingsResultKey(match))
   }
 
+  const [aboutFound] = useState(results.length > 0)
+  useEffect(() => onAbout?.(aboutFound), [aboutFound, onAbout])
   const [askedAbout, setAskedAbout] = useState(about !== "")
   if (askedAbout) {
     setAskedAbout(false)

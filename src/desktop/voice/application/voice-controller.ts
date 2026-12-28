@@ -761,12 +761,12 @@ export class VoiceController {
     if (this.current(call) && call.connection === connection) this.end()
   }
 
-  private windowTool(
+  private async windowTool(
     call: Call,
     name: string,
     given: Record<string, unknown>,
     prompt: Prompt,
-  ): string {
+  ): Promise<string> {
     const text = (value: unknown) => (typeof value === "string" ? value.trim() : "")
     let outcome: string
     if (name === VoiceToolName.OpenBrowserTab) {
@@ -775,7 +775,7 @@ export class VoiceController {
     } else {
       const place = placeOf(given.place)
       if (!place) return "no_such_place"
-      outcome = this.dependencies.window.openPlace(place, text(given.about))
+      outcome = await this.dependencies.window.openPlace(place, text(given.about))
     }
     const heard = prompt.heard === null ? undefined : call.heard.get(prompt.heard)
     if (heard && outcome === "opened") heard.actedOn = true
@@ -804,7 +804,7 @@ export class VoiceController {
           break
         case VoiceToolName.OpenBrowserTab:
         case VoiceToolName.OpenPlace:
-          outcome = this.windowTool(call, name, given, prompt)
+          outcome = await this.windowTool(call, name, given, prompt)
           break
         default:
           outcome = "unknown_tool"

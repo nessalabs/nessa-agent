@@ -24,6 +24,9 @@ beforeEach(() => {
   stops = [
     follow("show-workspace"),
     follow("open-settings"),
+    desktopEventBus.on("open-settings", (opening) =>
+      opening?.onAbout?.(opening.about === "theme"),
+    ),
     follow("open-library"),
     follow("open-place"),
   ]
@@ -85,31 +88,31 @@ describe("[VOICECALL-004|test|a-tab-in-front] a tab the voice opens", () => {
 describe("[VOICECALL-005|test|places] a page the voice shows", () => {
   it("is the one named", async () => {
     const { store, acts } = await window("issues")
-    expect(acts.openPlace("projects", "")).toBe("opened")
+    expect(await acts.openPlace("projects", "")).toBe("opened")
     expect(store.getState().issues.places.shown).toEqual({ kind: "projects" })
-    expect(acts.openPlace("tasks", "")).toBe("opened")
+    expect(await acts.openPlace("tasks", "")).toBe("opened")
     expect(store.getState().issues.places.shown).toEqual({ kind: "all" })
     heard.length = 0
-    expect(acts.openPlace("library", "")).toBe("opened")
-    expect(acts.openPlace("devices", "")).toBe("opened")
-    expect(acts.openPlace("settings", "")).toBe("opened")
-    expect(acts.openPlace("settings", "theme")).toBe("opened")
-    expect(acts.openPlace("settings", "no such thing")).toBe("nothing_found")
+    expect(await acts.openPlace("library", "")).toBe("opened")
+    expect(await acts.openPlace("devices", "")).toBe("opened")
+    expect(await acts.openPlace("settings", "")).toBe("opened")
+    expect(await acts.openPlace("settings", "theme")).toBe("opened")
+    expect(await acts.openPlace("settings", "no such thing")).toBe("nothing_found")
     expect(heard).toEqual([
       ["show-workspace", undefined],
       ["open-library", {}],
       ["show-workspace", undefined],
       ["open-place", "devices"],
       ["open-settings", { tab: undefined, environment: undefined }],
-      ["open-settings", { about: "theme" }],
-      ["open-settings", { about: "no such thing" }],
+      ["open-settings", { about: "theme", onAbout: expect.any(Function) }],
+      ["open-settings", { about: "no such thing", onAbout: expect.any(Function) }],
     ])
   })
 
   it("is said not to be there in a layout without it", async () => {
     const { store, acts } = await window("columns")
     const before = store.getState()
-    expect(acts.openPlace("tasks", "")).toBe("not_available")
+    expect(await acts.openPlace("tasks", "")).toBe("not_available")
     expect(store.getState()).toBe(before)
   })
 })

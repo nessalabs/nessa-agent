@@ -205,7 +205,7 @@ function setup(
     options.connect ?? (async (_call: VoiceCall, _signal: AbortSignal) => connection),
   )
   const openBrowserTab = vi.fn<VoiceWindow["openBrowserTab"]>(() => "opened")
-  const openPlace = vi.fn<VoiceWindow["openPlace"]>(() => "opened")
+  const openPlace = vi.fn<VoiceWindow["openPlace"]>(async () => "opened")
   const controller = new VoiceController({
     gateway: { startCall, startDecisionsCall, read, renewCall, endCall },
     window: { openBrowserTab, openPlace },
@@ -1671,7 +1671,7 @@ describe("VoiceController", () => {
       )
       await settle()
       expect(openPlace.mock.calls).toEqual([["settings", "theme"]])
-      expect(connection.outputs()).toEqual(["opened", "no_such_place"])
+      expect(connection.outputs().sort()).toEqual(["no_such_place", "opened"])
     })
 
     it("[VOICECALL-006|test|not-repeated-to-the-agent] V26: words a tool carried out are left out of the next message", async () => {

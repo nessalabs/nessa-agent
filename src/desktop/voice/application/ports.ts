@@ -90,7 +90,7 @@ export type WindowActAnswer =
 
 export interface VoiceWindow {
   openBrowserTab(address: string): WindowActAnswer
-  openPlace(place: VoicePlace, about: string): WindowActAnswer
+  openPlace(place: VoicePlace, about: string): Promise<WindowActAnswer>
 }
 
 export type TurnEnd = "finished" | "stopped" | "failed"
