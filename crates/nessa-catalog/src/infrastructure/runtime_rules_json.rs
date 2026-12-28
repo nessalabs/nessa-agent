@@ -1,6 +1,6 @@
 use crate::domain::{
     AgentRuntimeRules, Band, BandAdapter, CliVersion, Detection, Display, PlatformPaths,
-    PlatformText, RuntimeRules, RuntimeRulesError,
+    PlatformText, RuntimeRules, RuntimeRulesError, SelfUpdate,
 };
 use nessa_types::agents::{AgentId, AgentRegistry, RegistryEntry};
 use regex::Regex;
@@ -43,6 +43,7 @@ struct RulesEntry {
     detection: DetectionEntry,
     bands: Vec<BandEntry>,
     display: DisplayEntry,
+    update: UpdateEntry,
 }
 
 #[derive(Deserialize)]
@@ -75,7 +76,13 @@ struct BandEntry {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct DisplayEntry {
     install_command: TextEntry,
-    update_command: TextEntry,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct UpdateEntry {
+    arguments: Vec<String>,
+    takes_version: bool,
 }
 
 #[derive(Deserialize)]
@@ -104,13 +111,7 @@ impl RulesEntry {
                 return Err(invalid("detection.fallbackPaths"));
             }
         }
-        if detection.version_arguments.is_empty()
-            || detection.version_arguments.len() > MAX_ARGUMENTS
-            || !detection
-                .version_arguments
-                .iter()
-                .all(|argument| is_bounded_text(argument))
-        {
+        if !is_argument_list(&detection.version_arguments) {
             return Err(invalid("detection.versionArguments"));
         }
         if detection.version_pattern.len() > MAX_PATTERN_BYTES {
@@ -138,12 +139,10 @@ impl RulesEntry {
                 .install_command
                 .validate()
                 .ok_or_else(|| invalid("display.installCommand"))?,
-            update_command: self
-                .display
-                .update_command
-                .validate()
-                .ok_or_else(|| invalid("display.updateCommand"))?,
         };
+        if !is_argument_list(&self.update.arguments) {
+            return Err(invalid("update.arguments"));
+        }
         Ok(AgentRuntimeRules {
             detection: Detection {
                 names: detection.names,
@@ -156,6 +155,10 @@ impl RulesEntry {
             },
             bands,
             display,
+            update: SelfUpdate {
+                arguments: self.update.arguments,
+                takes_version: self.update.takes_version,
+            },
         })
     }
 }
@@ -201,6 +204,11 @@ impl TextEntry {
 
 fn is_bounded_text(text: &str) -> bool {
     !text.is_empty() && text.len() <= MAX_TEXT_BYTES && !text.chars().any(char::is_control)
+}
+
+fn is_argument_list(arguments: &[String]) -> bool {
+    (1..=MAX_ARGUMENTS).contains(&arguments.len())
+        && arguments.iter().all(|argument| is_bounded_text(argument))
 }
 
 fn is_basename(program: &str) -> bool {

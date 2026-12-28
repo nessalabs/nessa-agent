@@ -49,7 +49,10 @@ fn spec_catalog_014_baseline_rules_parse() {
         let band = adapter.unwrap_or_else(|| panic!("{} has no band", agent.name()));
         assert!(band.min_cli_version <= band.max_tested_cli_version);
         assert!(!rules.display.install_command.on(Platform::Macos).is_empty());
-        assert!(!rules.display.update_command.on(Platform::Linux).is_empty());
+        assert!(!rules.update.arguments.is_empty());
+        if band.enforce_max_tested {
+            assert!(rules.update.takes_version, "{}", agent.name());
+        }
     }
 }
 
@@ -176,8 +179,12 @@ fn spec_catalog_014_malformed_rules_refused() {
         (
             "display text too long",
             Box::new(|v| {
-                v["agents"]["kiro"]["display"]["updateCommand"]["linux"] = "x".repeat(257).into()
+                v["agents"]["kiro"]["display"]["installCommand"]["linux"] = "x".repeat(257).into()
             }),
+        ),
+        (
+            "no update arguments",
+            Box::new(|v| v["agents"]["kiro"]["update"]["arguments"] = serde_json::json!([])),
         ),
         (
             "no version arguments",
@@ -418,4 +425,33 @@ fn spec_agent_008_every_direct_agents_newest_tested_version_was_recorded() {
             agent.name()
         );
     }
+}
+
+#[test]
+fn spec_runupd_023_an_update_never_leaves_what_nessa_supports() {
+    let catalog = baseline().unwrap();
+    let snapshot = catalog.current();
+    let arguments = |agent, version: Option<&str>| {
+        let rules = snapshot.runtimes().agent(agent).unwrap();
+        let band = &rules.bands[0];
+        let version = version.map(|version| CliVersion::parse(version).unwrap());
+        rules
+            .update_arguments(band, version.as_ref())
+            .map(|arguments| arguments.join(" "))
+    };
+    let tested = snapshot.runtimes().agent(AgentId::OPENCODE).unwrap().bands[0]
+        .max_tested_cli_version
+        .to_string();
+    assert_eq!(
+        arguments(AgentId::KIRO, Some("2.36.0")).as_deref(),
+        Some("update")
+    );
+    assert_eq!(arguments(AgentId::KIRO, None).as_deref(), Some("update"));
+    assert_eq!(
+        arguments(AgentId::OPENCODE, Some("1.0.0")),
+        Some(format!("upgrade {tested}"))
+    );
+    assert_eq!(arguments(AgentId::OPENCODE, Some(&tested)), None);
+    assert_eq!(arguments(AgentId::OPENCODE, Some("99.0.0")), None);
+    assert_eq!(arguments(AgentId::OPENCODE, None), None);
 }

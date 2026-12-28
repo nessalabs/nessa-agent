@@ -1,5 +1,7 @@
 use nessa_catalog::domain::{AgentRuntimeRules, Band, CliVersion, Platform};
-use nessa_types::agents::runtimes::{AgentRuntimeStatus, InvalidReason, RuntimeNote, RuntimeState};
+use nessa_types::agents::runtimes::{
+    AgentRuntimeStatus, InvalidReason, RuntimeNote, RuntimeState, RuntimeUpdateState,
+};
 use nessa_types::agents::AgentId;
 use std::path::PathBuf;
 
@@ -219,6 +221,53 @@ fn verified_version(candidate: &ProbedCandidate) -> Option<&CliVersion> {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UpdatePlan {
+    pub program: PathBuf,
+    pub version: CliVersion,
+    pub arguments: Vec<String>,
+}
+
+pub fn update_plan(
+    candidates: &[ProbedCandidate],
+    decision: &Decision,
+    rules: &AgentRuntimeRules,
+    band: &Band,
+) -> Option<UpdatePlan> {
+    if decision.provisional {
+        return None;
+    }
+    let chosen = candidates.get(decision.chosen?)?;
+    let version = verified_version(chosen)?;
+    Some(UpdatePlan {
+        program: chosen.path.clone(),
+        version: version.clone(),
+        arguments: rules.update_arguments(band, Some(version))?,
+    })
+}
+
+fn update_command(
+    rules: &AgentRuntimeRules,
+    band: &Band,
+    version: Option<&CliVersion>,
+) -> Option<String> {
+    let arguments = rules.update_arguments(band, version)?;
+    let name = rules.detection.names.first()?;
+    Some(format!("{name} {}", arguments.join(" ")))
+}
+
+pub fn shown_update(
+    possible: bool,
+    mark: Option<RuntimeUpdateState>,
+) -> Option<RuntimeUpdateState> {
+    match mark {
+        Some(RuntimeUpdateState::Running) => mark,
+        _ if !possible => None,
+        Some(_) => mark,
+        None => Some(RuntimeUpdateState::Possible),
+    }
+}
+
 pub struct StatusInputs<'a> {
     pub agent: AgentId,
     pub generation: u64,
@@ -229,6 +278,7 @@ pub struct StatusInputs<'a> {
     pub platform: Platform,
     pub pinned: bool,
     pub notes: &'a [RuntimeNote],
+    pub update: Option<RuntimeUpdateState>,
 }
 
 pub fn status(inputs: StatusInputs<'_>) -> AgentRuntimeStatus {
@@ -242,16 +292,18 @@ pub fn status(inputs: StatusInputs<'_>) -> AgentRuntimeStatus {
         platform,
         pinned,
         notes,
+        update,
     } = inputs;
     let chosen = decision.chosen.and_then(|index| candidates.get(index));
     let shown = |candidate: &ProbedCandidate| candidate.path.display().to_string();
+    let version = chosen.and_then(verified_version);
     AgentRuntimeStatus {
         agent,
         state: decision.state,
         provisional: decision.provisional,
         pinned,
         path: chosen.map(shown),
-        version: chosen.and_then(verified_version).map(ToString::to_string),
+        version: version.map(ToString::to_string),
         required: band.map(|band| band.min_cli_version.to_string()),
         newer_path: decision
             .newer
@@ -259,7 +311,10 @@ pub fn status(inputs: StatusInputs<'_>) -> AgentRuntimeStatus {
             .map(shown),
         invalid_reason: decision.invalid_reason,
         install_command: rules.map(|rules| rules.display.install_command.on(platform).to_owned()),
-        update_command: rules.map(|rules| rules.display.update_command.on(platform).to_owned()),
+        update_command: rules
+            .zip(band)
+            .and_then(|(rules, band)| update_command(rules, band, version)),
+        update,
         notes: notes.to_vec(),
         generation,
     }

@@ -598,6 +598,11 @@ describe("Settings This device vs Workspace split", () => {
         gatewayEpoch: "ep-1",
         generations: [],
       })),
+      update: vi.fn(async () => ({
+        ok: true as const,
+        gatewayEpoch: "ep-1",
+        generations: [],
+      })),
       setPath: vi.fn(async () => ({
         ok: false as const,
         problem: { kind: "unanswered" as const },
@@ -676,6 +681,11 @@ describe("Settings This device vs Workspace split", () => {
     const resolvers: Array<(value: SetEnabledResult) => void> = []
     const runtimeGateway: AgentRuntimesGateway = {
       recheck: vi.fn(async () => ({
+        ok: true as const,
+        gatewayEpoch: "ep-1",
+        generations: [],
+      })),
+      update: vi.fn(async () => ({
         ok: true as const,
         gatewayEpoch: "ep-1",
         generations: [],

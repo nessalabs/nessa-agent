@@ -9,6 +9,7 @@ summary: Settings › Connections › Agents shows each agent's runtime status a
   command to copy. Re-check and a pinned path are commands; the row says
   "Checking" from the press until the settled status of the generation the
   command started arrives, and an older status never replaces a newer one.
+  Update has the gateway update one agent or all of them.
 sources:
   - docs/state/tla/services/desktop/workspace/DesktopAgentRuntimes.tla
   - src/desktop/workspace/model/agent-runtimes.ts
@@ -44,9 +45,9 @@ modelCheck:
 
 Nessa runs the agent programs installed where its gateway runs. When one is
 missing, too old, blocked, hidden behind an older copy or unusable, the person
-needs to see why and what to run, without Nessa running anything for them.
+needs to see why and to fix it, with one press where Nessa can do it.
 Settings › Connections › Agents lists every agent with its status; a row opens
-a dialog with the facts, the catalog's command to copy, Check again, and a way
+a dialog with the facts, Update, or the catalog's command to copy where Nessa can't update it, Check again, and a way
 to point the gateway at another copy.
 Rows show status as an icon, with the word only for a problem. A catalog
 agent nobody enabled shows as not enabled and opens the
@@ -89,7 +90,7 @@ from a connection that has since dropped ([catalog follow](catalog-follow.md)).
 
 ## Checking
 
-Check again (one agent from its dialog, every agent from Check all again under the list) and
+Check again (one agent from its dialog, every agent from Refresh beside the title) and
 a pin (Use newer copy, a chosen or typed path, Find it automatically instead)
 are commands under `agents.manage`. The row says "Checking" from the press.
 The answer names the generation the command started for each agent (a pin's
@@ -113,7 +114,20 @@ only for agents that are not checking (the model's `Press`): the provider
 refuses any other before sending it, and the tab's controls are off while a
 row is checking. A picker that
 fails opens the typed path instead. The copy button writes the catalog's command to the
-clipboard; nothing in the window runs it.
+clipboard and runs nothing.
+
+## Updating
+
+Update beside the title updates every agent, and Update in an agent's dialog
+that one (`agents.updateRuntimes`,
+[how an update runs](../../gateway/agent-runtimes/agent-runtime-update.md)).
+The row says "Updating" from the press until the status of the generation the
+answer names arrives, the same wait as Checking, and from then on for as long
+as the status itself says `running`. So a second window says it too, and a
+window opened in the middle. Agents the answer does not name had nothing to
+update and stop at once. A failed update says "Update failed" in the row and
+why in the dialog, with the command to run by hand. Update is off while no
+agent can be updated.
 
 ## Where the program is chosen
 
@@ -149,9 +163,12 @@ breaking its rule, and three witnesses).
 and the eval stories in a real window against a local gateway:
 [`runupd-agents-tab`](../../../../../verification/eval/desktop/stories/runupd-agents-tab.ts)
 (one presentation per state, a refused temporary path stores nothing, a
-pinned outdated program shows its update command, the pin cleared),
+pinned outdated program offers Update, the pin cleared),
 [`runupd-agents-tab-recheck`](../../../../../verification/eval/desktop/stories/runupd-agents-tab-recheck.ts)
 (Check again says "Checking" until its generation settles),
+[`runupd-agents-tab-update`](../../../../../verification/eval/desktop/stories/runupd-agents-tab-update.ts)
+(Update runs the program's own updater and the row ends Ready; one that fails
+says so and shows the command),
 [`runupd-agents-tab-picker`](../../../../../verification/eval/desktop/stories/runupd-agents-tab-picker.ts)
 (under the faked desktop host the system's picker chooses the program; a
 cancelled pick changes nothing) and

@@ -722,6 +722,12 @@
       "permission": "agents.manage",
       "right": "agents.change.everywhere"
     },
+    "agents.updateRuntimes": {
+      "area": "machines",
+      "client": "agents.updateRuntimes",
+      "permission": "agents.manage",
+      "right": "agents.change.everywhere"
+    },
     "agentAccounts.add": {
       "area": "machines",
       "client": "agents.addAccount",

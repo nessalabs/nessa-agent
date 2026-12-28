@@ -1,83 +1,114 @@
 ---
 id: gateway-agent-runtime-update
-title: Update an agent's CLI from Nessa (deferred)
+title: Update an agent's CLI from Nessa
 kind: statechart
-status: proposed
-summary: "Kept as the design for a later phase that would run only the vendor's
-  own self-update on a native user install. Alpha runs no vendor updater:
-  outdated shows the exact update command, Re-check and Use newer path, and no
-  maintenance fence is built."
+status: implemented
+summary: "agents.updateRuntimes has each agent's own program bring itself up to
+  date: one update per agent, one updater at a time, recorded before it runs and
+  again once HostRuntimes has looked at the program afterwards. The mark on the
+  agent's status says how it goes and is always taken off."
 parent: gateway-agent-runtime-status
 sources:
-  - crates/nessa-gateway-machines/src/agents/application/launch_sources.rs
-  - crates/nessa-gateway-machines/src/agents/application/accounts/admission.rs
+  - crates/nessa-gateway-machines/src/agents/application/runtime_updates.rs
+  - crates/nessa-gateway-machines/src/agents/application/local_host_runtimes.rs
+  - crates/nessa-gateway-machines/src/agents/domain/runtime_resolution.rs
+  - crates/nessa-gateway-machines/src/agents/infrastructure/runtime_probe.rs
+  - crates/nessa-gateway-machines/src/agents/infrastructure/update_audit.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/AgentRuntimeUpdate.tla
   config: tla/services/gateway/AgentRuntimeUpdate.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-10T05:17:48.977Z
+  date: 2026-12-28T22:05:18.142Z
   config: tla/services/gateway/AgentRuntimeUpdate.cfg
-  modelDigest: cd424182929cb5f00c208850da7dca254977c57d840a2793445b676f55dc8383
-  states: 1319
+  modelDigest: ae651f39bb9c79eab9aa3649edd5f3a0200820be2d2cce61060f5b240d8ce608
+  states: 1584
   held:
     - TypeOK
-    - NoOpenWhileUpdating
-    - OneUpdaterPerRequest
-    - DuplicateGetsFirstOutcome
-    - FenceNeverStuck
-    - AuditBeforeSuccess
-    - InUseLeavesStateUnchanged
-    - UpdatedWhatWasPinned
-    - NoTurnEndedByUpdate
+    - OneUpdaterAtATime
+    - RecordedBeforeItRuns
+    - RunningOnlyWhileItRuns
+    - UpdatedMeansFoundReady
+    - UpdatedMeansRecorded
     - Witness
   broke: []
   unchecked: []
 ---
-# Update an agent's CLI from Nessa (deferred)
+# Update an agent's CLI from Nessa
 
-If a later phase builds it: `agents.updateRuntime { agent, requestId }` under
-`agents.manage`; a per-agent maintenance slot shared with
-`setExecutablePath`; a fence in the AccountGate that refuses every opening of
-the agent; parking of idle chats only; refusal `agent_runtime_in_use` while a
-turn runs; one typed updater as an admitted opening; the answer only after
-HostRuntimes publishes a generation at or after the updater's exit; a durable
-journal so one request id runs at most one updater and a duplicate hears the
-first outcome; a start sweep that ends an updater left by an older run.
+The primitive is small: an agent's own program can bring itself up to date.
+The catalog says with which arguments (`update` in `runtimes.json`), and
+HostRuntimes says which program and whether there is a version to go to.
+`agents.updateRuntimes { agent?, requestId }` under `agents.manage` starts it
+for one agent or for every agent that can be updated, and answers at once with
+the generation each update began at. How it goes is read where everything else
+about the program is read: the `update` mark of the agent's status.
 
 ~~~mermaid card=lifecycle
 stateDiagram-v2
-    [*] --> Idle
-    Idle --> Idle: request [journal has an outcome] / answer the recorded outcome
-    Idle --> Draining: request [no record] / take slot, raise fence
-    Draining --> Draining: idle chat / park it (never a chat mid-turn)
-    Draining --> Idle: drain limit [a turn still runs] / lower fence, refuse agent_runtime_in_use
-    Draining --> Updating: no lease on the agent / record started, admit updater
-    Updating --> Reprobing: updater exits / HostRuntimes generation + 1
-    Reprobing --> Settling: status published for that generation
-    Settling --> Idle: terminal record written / lower fence, answer
-    Settling --> Idle: record not written / lower fence, answer not_confirmed
-    class Idle start
-    class Draining working
+    [*] --> Free
+    Free --> Queued: update asked for [a version to go to] / record the request, mark running
+    Free --> Free: request not recorded / mark not_recorded, run nothing
+    Queued --> Updating: no other updater runs / run the program's own updater
+    Updating --> Looking: it ends, or its time is up / HostRuntimes generation + 1
+    Looking --> Recording: the program is looked at again
+    Recording --> Free: outcome recorded / take the mark off, or say what went wrong
+    Recording --> Free: outcome not recorded / mark not_recorded
+    class Free start
+    class Queued waiting
     class Updating working
-    class Reprobing waiting
-    class Settling working
+    class Looking working
+    class Recording working
 ~~~
 
-| Rule (later phase) | Invariant |
-| --- | --- |
-| RUNUPD-010 No opening of the agent while its updater runs, across a restart | `NoOpenWhileUpdating` |
-| RUNUPD-011 One request id runs at most one updater | `OneUpdaterPerRequest` |
-| RUNUPD-012 A duplicate hears the first outcome, from the journal | `DuplicateGetsFirstOutcome` |
-| RUNUPD-013 The fence is lowered on every path | `FenceNeverStuck` |
-| RUNUPD-014 No outcome before its terminal record is durable | `AuditBeforeSuccess` |
-| RUNUPD-015 An in-use refusal records nothing and changes nothing | `InUseLeavesStateUnchanged` |
-| RUNUPD-006 A pin and an update on one agent never interleave | `UpdatedWhatWasPinned` |
-| RUNUPD-018 An update never ends a running turn (round 2, reviewer control U1) | `NoTurnEndedByUpdate` |
+## What can be updated
 
-What the later phase must add before it is built (review F9): the first probe
-after a restart runs after the start sweep; ending an orphan updater bumps the
-generation; other writers to the same file (the vendor's own auto-update in a
-terminal, a package manager, a second gateway sharing HOME) are covered by
-a-resolve's identity check and re-probe, not by the fence.
+| The program Nessa found | What happens |
+| --- | --- |
+| Ready or too old, below the newest version Nessa supports | it updates itself: to the newest there is, or to an exact version where the catalog sets an upper limit and the updater takes one |
+| At or above that limit, or with a limit its updater can't aim at | nothing. An update never goes back and never leaves what Nessa supports |
+| Missing, unusable, hidden behind an older copy, or still being looked for | nothing. The status says what to do |
+| Provided by this workspace | `agent_runtime_managed` |
+
+## The mark
+
+| `update` | Meaning |
+| --- | --- |
+| absent | nothing to update |
+| `possible` | an update can be asked for |
+| `running` | asked for and not over yet, also while it waits for another agent's |
+| `failed`, `timed_out` | the updater failed, or was stopped after ten minutes with everything it started |
+| `not_enough` | the updater ended well and the program still can't be used |
+| `not_recorded` | a record could not be written |
+
+The next look at the program (Re-check, a new pin, a restart) takes a mark of
+trouble off, because the status then speaks for itself.
+
+## What it does to chats
+
+Nothing. A running chat keeps the process it has; the next one starts the new
+program, which was checked like any other
+([launch](host-agent-runtime-launch.md)). There is no fence: an agent that is
+opened while its program is replaced is refused by the identity check when the
+file is not the one that was looked at, and looked at again.
+
+The updater runs as the person would run it in a terminal: the environment of
+the launch, the person's own folder, no input to read. One that asks a question
+gets no answer and ends, or is stopped.
+
+## Rules
+
+| Rule | Invariant |
+| --- | --- |
+| RUNUPD-024 One updater runs at a time, and one per agent | `OneUpdaterAtATime` |
+| RUNUPD-024 An updater runs only after its request was recorded | `RecordedBeforeItRuns` |
+| RUNUPD-025 The running mark is there exactly while the update is, also when its task dies | `RunningOnlyWhileItRuns` |
+| RUNUPD-025 An update counts as done only when the program was looked at again and is ready | `UpdatedMeansFoundReady` |
+| RUNUPD-025 An update counts as done only once that is recorded | `UpdatedMeansRecorded` |
+
+Bounds: two agents, three presses, one failure (a record that can't be written,
+or a task that dies) and one restart. A restart forgets the marks, and the
+start looks at every program. An updater that outlives a gateway that was
+killed is not modelled: it can end after that look, and the identity check
+notices the new file at the next launch.

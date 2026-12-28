@@ -252,6 +252,7 @@ fn spec_hostrt_024_status_from_inputs() {
     let band = standard();
     let decision = decide(&candidates, false, CaptureView::Ready, Some(&band));
     let status = status(StatusInputs {
+        update: None,
         agent: AgentId::CLAUDE,
         generation: 7,
         candidates: &candidates,
@@ -268,4 +269,17 @@ fn spec_hostrt_024_status_from_inputs() {
     assert_eq!(status.required.as_deref(), Some("1.0.0"));
     assert_eq!(status.newer_path.as_deref(), Some("/fallback/claude"));
     assert_eq!(status.generation, 7);
+}
+
+#[test]
+fn spec_runupd_023_a_running_update_shows_even_when_none_is_possible_any_more() {
+    use nessa_types::agents::runtimes::{RuntimeUpdateState, UpdateTrouble};
+    let running = Some(RuntimeUpdateState::Running);
+    let trouble = Some(RuntimeUpdateState::Trouble(UpdateTrouble::TimedOut));
+    assert_eq!(shown_update(false, running), running);
+    assert_eq!(shown_update(true, running), running);
+    assert_eq!(shown_update(false, trouble), None);
+    assert_eq!(shown_update(true, trouble), trouble);
+    assert_eq!(shown_update(false, None), None);
+    assert_eq!(shown_update(true, None), Some(RuntimeUpdateState::Possible));
 }

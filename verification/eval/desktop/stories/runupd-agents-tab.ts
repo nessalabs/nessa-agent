@@ -78,7 +78,13 @@ export default story(
       assert.ok(text.includes("Chosen by you"), text)
       assert.ok(text.includes("0.150.0"), text)
       assert.ok(text.includes(`needs ${pinned.required} or newer`), text)
-      assert.ok(pinned.updateCommand && text.includes(pinned.updateCommand), text)
+      assert.equal(pinned.update, "possible")
+      assert.ok(pinned.updateCommand && !text.includes(pinned.updateCommand), text)
+      assert.ok(
+        await dialog(page)
+          .getByRole("button", { name: "Update", exact: true })
+          .isEnabled(),
+      )
 
       await dialog(page)
         .getByRole("button", { name: "Find it automatically instead" })

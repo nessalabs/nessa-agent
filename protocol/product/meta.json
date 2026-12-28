@@ -305,6 +305,7 @@
     },
     "ownRequestIds": {
       "agents.checkRuntimes": "It runs the checks again, which is an action.",
+      "agents.updateRuntimes": "It runs the agents' updaters, which is an action.",
       "permissionRules.list": "The list answers it back and does nothing else with it.",
       "mcpApps.getResource": "Reading for an MCP app is written down as an action of its own."
     },

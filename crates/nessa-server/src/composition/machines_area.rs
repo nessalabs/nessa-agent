@@ -10,7 +10,9 @@ use nessa_gateway_frame::Routes;
 use nessa_gateway_host::core::self_restart::{RestartEnd, Scheduled, SelfRestart};
 use nessa_gateway_machines::{
     agent_programs::GatewayRestart,
-    agents::application::{AgentAccounts, CallerKindSource, EnablementCommands, StandardSignIns},
+    agents::application::{
+        AgentAccounts, CallerKindSource, EnablementCommands, StandardSignIns, UpdateCommands,
+    },
     compute::application::ComputeDesk,
     devices::application::Devices,
     machine_folders::infrastructure::LocalMachineFiles,
@@ -125,6 +127,7 @@ pub(super) fn agent_programs(
     agents: GatewayAgents,
     standard_sign_ins: Option<Arc<StandardSignIns>>,
     enablements: Option<Arc<EnablementCommands>>,
+    updates: Option<Arc<UpdateCommands>>,
     restart: Option<Arc<dyn GatewayRestart>>,
     caller_kinds: Arc<dyn CallerKindSource>,
 ) -> Routes {
@@ -133,10 +136,28 @@ pub(super) fn agent_programs(
         readiness: agents.readiness,
         standard_sign_ins,
         enablements,
+        updates,
         restart,
         caller_kinds,
     })
     .routes()
+}
+
+#[cfg(unix)]
+pub(super) fn agent_updates(
+    namespace: &std::path::Path,
+) -> Result<Arc<UpdateCommands>, nessa_gateway_machines::agents::application::UpdateAuditFailed> {
+    use nessa_gateway_machines::agents::{
+        application::HostRuntimeSettings,
+        infrastructure::{DurableUpdateAudit, LocalRuntimeUpdater},
+    };
+    let home = HostRuntimeSettings::of_this_process(Default::default()).home;
+    let audit = DurableUpdateAudit::new(namespace, Arc::new(super::local_auth::SystemClock))?;
+    let updater = LocalRuntimeUpdater::of_this_process(home);
+    Ok(Arc::new(UpdateCommands::new(
+        Arc::new(updater),
+        Arc::new(audit),
+    )))
 }
 
 pub(super) fn caller_kinds(

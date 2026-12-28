@@ -1,16 +1,18 @@
 use super::host_environment::{Capture, CaptureState, CapturedEnvironment, HostEnvironment};
 use super::host_runtimes::{
-    AdmittedRuntime, CandidateRefusal, HostRuntimes, RuntimeCommandRefusal,
+    AdmittedRuntime, CandidateRefusal, HostRuntimes, RuntimeCommandRefusal, RuntimeUpdate,
+    UpdateStart,
 };
 use super::reported_version::VerifiedVersion;
 use crate::agents::domain::runtime_resolution::{
-    decide, status, CandidateRank, CaptureView, Decision, FileIdentity, Probed, ProbedCandidate,
-    StatusInputs,
+    decide, shown_update, status, update_plan, CandidateRank, CaptureView, Decision, FileIdentity,
+    Probed, ProbedCandidate, StatusInputs, UpdatePlan,
 };
 use nessa_catalog::application::{CatalogAdmission, CatalogReader, CatalogSnapshot};
 use nessa_catalog::domain::{AgentRuntimeRules, BandAdapter, CliVersion, Platform};
 use nessa_types::agents::runtimes::{
-    AgentRuntimeStatus, InvalidReason, RuntimeNote, RuntimeRefusal,
+    AgentRuntimeStatus, InvalidReason, RuntimeNote, RuntimeRefusal, RuntimeUpdateState,
+    UpdateTrouble,
 };
 use nessa_types::agents::AgentId;
 use std::collections::{BTreeMap, HashMap};
@@ -134,6 +136,32 @@ struct Entry {
     generation: u64,
     status: AgentRuntimeStatus,
     resolved: Option<Arc<Resolved>>,
+    update: Option<RuntimeUpdateState>,
+}
+
+impl Entry {
+    fn unresolved(agent: AgentId) -> Self {
+        Self {
+            generation: 0,
+            status: AgentRuntimeStatus::resolving(agent, 0),
+            resolved: None,
+            update: None,
+        }
+    }
+
+    fn look_again(&mut self, agent: AgentId) -> u64 {
+        self.generation += 1;
+        self.resolved = None;
+        self.status = AgentRuntimeStatus {
+            update: shown_update(false, self.update),
+            ..AgentRuntimeStatus::resolving(agent, self.generation)
+        };
+        self.generation
+    }
+
+    fn updating(&self) -> bool {
+        self.update == Some(RuntimeUpdateState::Running)
+    }
 }
 
 struct Resolved {
@@ -171,16 +199,7 @@ impl LocalHostRuntimes {
         let listed: Vec<AgentId> = parts.catalog.current().agents().ids().collect();
         let entries = listed
             .iter()
-            .map(|agent| {
-                (
-                    *agent,
-                    Entry {
-                        generation: 0,
-                        status: AgentRuntimeStatus::resolving(*agent, 0),
-                        resolved: None,
-                    },
-                )
-            })
+            .map(|agent| (*agent, Entry::unresolved(*agent)))
             .collect();
         let shared = Arc::new(Shared {
             permits: Arc::new(Semaphore::new(parts.settings.probe_permits.max(1))),
@@ -255,19 +274,21 @@ impl Shared {
                 .iter()
                 .filter_map(|agent| {
                     let entry = entries.get_mut(agent)?;
-                    entry.generation += 1;
-                    entry.resolved = None;
-                    entry.status = AgentRuntimeStatus::resolving(*agent, entry.generation);
-                    Some((*agent, entry.generation))
+                    entry.update = entry.update.filter(|_| entry.updating());
+                    Some((*agent, entry.look_again(*agent)))
                 })
                 .collect::<Vec<_>>()
         };
+        self.look(&started);
+        started
+    }
+
+    fn look(self: &Arc<Self>, started: &[(AgentId, u64)]) {
         self.changes.send_replace(());
-        for (agent, generation) in &started {
+        for (agent, generation) in started {
             self.handle
                 .spawn(resolve(self.clone(), *agent, *generation));
         }
-        started
     }
 
     fn listed(&self) -> Vec<AgentId> {
@@ -279,15 +300,12 @@ impl Shared {
         let unresolved = {
             let mut entries = self.entries();
             for agent in snapshot.agents().ids() {
-                entries.entry(agent).or_insert_with(|| Entry {
-                    generation: 0,
-                    status: AgentRuntimeStatus::resolving(agent, 0),
-                    resolved: None,
-                });
+                entries
+                    .entry(agent)
+                    .or_insert_with(|| Entry::unresolved(agent));
             }
             let mut unresolved = Vec::new();
             for (agent, entry) in entries.iter_mut() {
-                entry.generation += 1;
                 let detection = snapshot.runtimes().agent(*agent).map(DetectionKey::of);
                 match entry
                     .resolved
@@ -295,21 +313,21 @@ impl Shared {
                     .filter(|resolved| resolved.detection == detection)
                 {
                     Some(resolved) => {
-                        entry.status = self.compute(*agent, entry.generation, resolved, &snapshot);
+                        entry.generation += 1;
+                        entry.status = self.compute(
+                            *agent,
+                            entry.generation,
+                            resolved,
+                            &snapshot,
+                            entry.update,
+                        );
                     }
-                    None => {
-                        entry.resolved = None;
-                        entry.status = AgentRuntimeStatus::resolving(*agent, entry.generation);
-                        unresolved.push((*agent, entry.generation));
-                    }
+                    None => unresolved.push((*agent, entry.look_again(*agent))),
                 }
             }
             unresolved
         };
-        self.changes.send_replace(());
-        for (agent, generation) in unresolved {
-            self.handle.spawn(resolve(self.clone(), agent, generation));
-        }
+        self.look(&unresolved);
     }
 
     fn decision(
@@ -338,9 +356,11 @@ impl Shared {
         generation: u64,
         resolved: &Resolved,
         snapshot: &CatalogSnapshot,
+        update: Option<RuntimeUpdateState>,
     ) -> AgentRuntimeStatus {
         let (decision, rules) = self.decision(agent, resolved, snapshot);
         let adapter = self.adapter(agent);
+        let possible = self.update_plan(agent, resolved, snapshot).is_some();
         status(StatusInputs {
             agent,
             generation,
@@ -351,7 +371,36 @@ impl Shared {
             platform: self.settings.platform,
             pinned: resolved.pin.is_some(),
             notes: &resolved.notes,
+            update: shown_update(possible, update),
         })
+    }
+
+    fn update_plan(
+        &self,
+        agent: AgentId,
+        resolved: &Resolved,
+        snapshot: &CatalogSnapshot,
+    ) -> Option<UpdatePlan> {
+        if launched_from_catalog(snapshot, agent) {
+            return None;
+        }
+        let (decision, rules) = self.decision(agent, resolved, snapshot);
+        let rules = rules?;
+        let band = rules.band(&self.adapter(agent))?;
+        update_plan(&resolved.candidates, &decision, &rules, band)
+    }
+
+    fn launch_environment(&self, capture: &Capture) -> Option<Arc<CapturedEnvironment>> {
+        match &capture.state {
+            CaptureState::InFlight => None,
+            CaptureState::Ready(environment) => Some(environment.clone()),
+            CaptureState::Failed(_) => Some(Arc::new(CapturedEnvironment::new(
+                self.launch_search_path(capture),
+                BTreeMap::new(),
+                BTreeMap::new(),
+                Vec::new(),
+            ))),
+        }
     }
 
     fn settle(&self, agent: AgentId, generation: u64, resolved: Resolved) {
@@ -364,7 +413,7 @@ impl Shared {
             if entry.generation != generation {
                 return;
             }
-            entry.status = self.compute(agent, generation, &resolved, &snapshot);
+            entry.status = self.compute(agent, generation, &resolved, &snapshot, entry.update);
             entry.resolved = Some(Arc::new(resolved));
         }
         self.changes.send_replace(());
@@ -463,6 +512,13 @@ impl Shared {
         };
         Ok(rules.detection.version(&text))
     }
+}
+
+fn launched_from_catalog(snapshot: &CatalogSnapshot, agent: AgentId) -> bool {
+    snapshot
+        .agents()
+        .described(agent)
+        .is_some_and(|entry| entry.standard().is_some())
 }
 
 struct FileMoved;
@@ -690,16 +746,10 @@ impl HostRuntimes for LocalHostRuntimes {
         if capture != resolved.capture {
             return Err(RuntimeRefusal::Resolving);
         }
-        let environment = match &capture.state {
-            CaptureState::InFlight => return Err(RuntimeRefusal::Resolving),
-            CaptureState::Ready(environment) => environment.clone(),
-            CaptureState::Failed(_) => Arc::new(CapturedEnvironment::new(
-                self.shared.launch_search_path(&capture),
-                BTreeMap::new(),
-                BTreeMap::new(),
-                Vec::new(),
-            )),
-        };
+        let environment = self
+            .shared
+            .launch_environment(&capture)
+            .ok_or(RuntimeRefusal::Resolving)?;
         if self.shared.pins.pin(agent) != resolved.pin {
             self.shared.reprobe(&[agent], false);
             return Err(RuntimeRefusal::Changed);
@@ -708,11 +758,7 @@ impl HostRuntimes for LocalHostRuntimes {
         if resolved.detection != snapshot.runtimes().agent(agent).map(DetectionKey::of) {
             return Err(RuntimeRefusal::Resolving);
         }
-        let catalog_launch = snapshot
-            .agents()
-            .described(agent)
-            .is_some_and(|entry| entry.standard().is_some());
-        if catalog_launch && resolved.pin.is_some() {
+        if launched_from_catalog(snapshot, agent) && resolved.pin.is_some() {
             return Err(RuntimeRefusal::Invalid);
         }
         let (decision, rules) = self.shared.decision(agent, &resolved, snapshot);
@@ -766,6 +812,97 @@ impl HostRuntimes for LocalHostRuntimes {
             environment,
             generation,
         })
+    }
+
+    fn begin_update(&self, agent: AgentId) -> UpdateStart {
+        loop {
+            let (generation, resolved) = {
+                let entries = self.shared.entries();
+                let Some(entry) = entries.get(&agent) else {
+                    return UpdateStart::Nothing;
+                };
+                if entry.updating() {
+                    return UpdateStart::Running(entry.generation);
+                }
+                let Some(resolved) = entry.resolved.clone() else {
+                    return UpdateStart::Nothing;
+                };
+                (entry.generation, resolved)
+            };
+            let snapshot = self.shared.catalog.current();
+            let plan = self.shared.update_plan(agent, &resolved, &snapshot);
+            let environment = self.shared.launch_environment(&resolved.capture);
+            let Some((plan, environment)) = plan.zip(environment) else {
+                return UpdateStart::Nothing;
+            };
+            if !matches!(
+                self.shared.probe.inspect(&plan.program),
+                Inspection::File { .. }
+            ) {
+                self.shared.reprobe(&[agent], false);
+                return UpdateStart::Nothing;
+            }
+            let generation = {
+                let mut entries = self.shared.entries();
+                let Some(entry) = entries
+                    .get_mut(&agent)
+                    .filter(|entry| entry.generation == generation)
+                else {
+                    continue;
+                };
+                entry.generation += 1;
+                entry.update = Some(RuntimeUpdateState::Running);
+                entry.status = self.shared.compute(
+                    agent,
+                    entry.generation,
+                    &resolved,
+                    &snapshot,
+                    entry.update,
+                );
+                entry.generation
+            };
+            self.shared.changes.send_replace(());
+            let search_path = self.shared.launch_search_path(&resolved.capture);
+            return UpdateStart::Started(RuntimeUpdate {
+                agent,
+                generation,
+                search_path: probe_search_path(&plan.program, &search_path),
+                program: plan.program,
+                version: plan.version.to_string(),
+                arguments: plan.arguments,
+                environment,
+            });
+        }
+    }
+
+    fn updater_ended(&self, agent: AgentId) {
+        self.shared.reprobe(&[agent], true);
+    }
+
+    fn finish_update(&self, agent: AgentId, trouble: Option<UpdateTrouble>) {
+        let snapshot = self.shared.catalog.current();
+        let unresolved = {
+            let mut entries = self.shared.entries();
+            let Some(entry) = entries.get_mut(&agent) else {
+                return;
+            };
+            entry.update = trouble.map(RuntimeUpdateState::Trouble);
+            match entry.resolved.clone() {
+                Some(resolved) => {
+                    entry.generation += 1;
+                    entry.status = self.shared.compute(
+                        agent,
+                        entry.generation,
+                        &resolved,
+                        &snapshot,
+                        entry.update,
+                    );
+                    None
+                }
+                None => Some((agent, entry.look_again(agent))),
+            }
+        };
+        self.shared.look(unresolved.as_slice());
     }
 }
 

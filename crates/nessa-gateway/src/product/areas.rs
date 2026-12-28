@@ -477,6 +477,7 @@ answered_by_areas! {
     AgentsListDetails
     AgentsListRuntimes
     AgentsCheckRuntimes
+    AgentsUpdateRuntimes
     AgentsSetExecutablePath
     AgentsSetEnabled
     AgentsSetNativeHooks

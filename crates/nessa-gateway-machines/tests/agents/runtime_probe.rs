@@ -250,3 +250,71 @@ fn spec_hostrt_042_a_folder_link_inside_an_open_folder_is_unsafe() {
         Inspection::Invalid(InvalidReason::UnsafeFolder)
     );
 }
+
+fn updating(program: PathBuf, arguments: &[&str]) -> RuntimeUpdate {
+    use crate::agents::application::CapturedEnvironment;
+    use std::collections::BTreeMap;
+    RuntimeUpdate {
+        agent: nessa_types::agents::AgentId::KIRO,
+        generation: 2,
+        program,
+        version: "1.0.0".into(),
+        arguments: arguments.iter().map(ToString::to_string).collect(),
+        search_path: vec!["/usr/bin".into(), "/bin".into()],
+        environment: std::sync::Arc::new(CapturedEnvironment::new(
+            Vec::new(),
+            BTreeMap::from([("TOOL_HOME".into(), "/tool".into())]),
+            BTreeMap::from([("HOME".into(), "/elsewhere".into())]),
+            Vec::new(),
+        )),
+    }
+}
+
+fn updater(home: &Path, deadline: Duration) -> LocalRuntimeUpdater {
+    LocalRuntimeUpdater {
+        home: Some(home.to_path_buf()),
+        person: vec![("USER", "sam".into())],
+        deadline,
+    }
+}
+
+#[tokio::test]
+async fn spec_runupd_024_the_updater_runs_as_the_person_would_and_answers_no_question() {
+    let root = root();
+    let path = program(
+        &root.path().join("bin"),
+        "kiro-cli",
+        "read answer; echo \"$*|$HOME|$PATH|$USER|$TOOL_HOME|$answer|${CARGO_MANIFEST_DIR-unset}\" > \"$HOME/ran\"; exit \"${2:-0}\"",
+        0o755,
+    );
+    let updater = updater(root.path(), Duration::from_secs(20));
+    let run = |arguments| updater.run(&updating(path.clone(), arguments));
+    assert_eq!(run(&["update"]).await, UpdaterEnd::Finished);
+    assert_eq!(
+        std::fs::read_to_string(root.path().join("ran")).unwrap(),
+        format!(
+            "update|{}|/usr/bin:/bin|sam|/tool||unset\n",
+            root.path().display()
+        )
+    );
+    assert_eq!(run(&["update", "3"]).await, UpdaterEnd::Failed);
+    let gone = updating(root.path().join("gone"), &["update"]);
+    assert_eq!(updater.run(&gone).await, UpdaterEnd::Failed);
+}
+
+#[tokio::test]
+async fn spec_runupd_024_an_updater_that_never_ends_is_stopped_with_what_it_started() {
+    let root = root();
+    let path = program(
+        &root.path().join("bin"),
+        "kiro-cli",
+        "(sleep 3; echo late > \"$HOME/late\") & echo up > \"$HOME/up\"; wait",
+        0o755,
+    );
+    let updater = updater(root.path(), Duration::from_secs(1));
+    let end = updater.run(&updating(path, &["update"])).await;
+    assert_eq!(end, UpdaterEnd::TimedOut);
+    assert!(root.path().join("up").exists());
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert!(!root.path().join("late").exists());
+}

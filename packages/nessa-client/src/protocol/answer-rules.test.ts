@@ -354,6 +354,12 @@ const cases: readonly Case[] = [
     { "names one twice": { generations: [generation, generation] } },
   ],
   [
+    "agents.updateRuntimes",
+    {},
+    { generations: [generation], gatewayEpoch: epoch },
+    { "names one twice": { generations: [generation, generation] } },
+  ],
+  [
     "agents.setEnabled",
     { agent: "claude" },
     { agent: "claude", enabled: true, snapshotId: 1, gatewayEpoch: epoch },

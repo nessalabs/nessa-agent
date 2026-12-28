@@ -281,6 +281,13 @@
       "destructive": false
     },
     {
+      "name": "agents.updateRuntimes",
+      "params": "AgentsUpdateRuntimesParams",
+      "grant": "agents.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "agents.setExecutablePath",
       "params": "AgentsSetExecutablePathParams",
       "grant": "agents.manage",

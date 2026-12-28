@@ -35,6 +35,7 @@ export const methodErrorEnums = {
     "agents.setLaunchSource",
     "agents.setNativeHooks",
     "agents.checkRuntimes",
+    "agents.updateRuntimes",
     "agents.setExecutablePath",
     "agents.setEnabled",
   ],

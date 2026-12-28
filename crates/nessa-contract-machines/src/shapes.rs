@@ -206,6 +206,33 @@ impl AgentRuntimeInvalidReason {
         }
     }
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AgentRuntimeUpdate {
+    #[serde(rename = "possible")]
+    Possible,
+    #[serde(rename = "running")]
+    Running,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "timed_out")]
+    TimedOut,
+    #[serde(rename = "not_enough")]
+    NotEnough,
+    #[serde(rename = "not_recorded")]
+    NotRecorded,
+}
+impl AgentRuntimeUpdate {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Possible => "possible",
+            Self::Running => "running",
+            Self::Failed => "failed",
+            Self::TimedOut => "timed_out",
+            Self::NotEnough => "not_enough",
+            Self::NotRecorded => "not_recorded",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentRuntimeNote {
@@ -249,6 +276,8 @@ pub struct AgentRuntimeStatus {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update_command: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update: Option<AgentRuntimeUpdate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<Vec<AgentRuntimeNote>>,
     pub generation: u64,
 }
@@ -279,6 +308,23 @@ pub struct AgentRuntimeGeneration {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentsCheckRuntimesResult {
+    pub generations: Vec<AgentRuntimeGeneration>,
+    pub gateway_epoch: GatewayEpoch,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentsUpdateRuntimesParams {
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub agent: Option<String>,
+    pub request_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentsUpdateRuntimesResult {
     pub generations: Vec<AgentRuntimeGeneration>,
     pub gateway_epoch: GatewayEpoch,
 }

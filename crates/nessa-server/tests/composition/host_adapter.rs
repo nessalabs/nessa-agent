@@ -923,9 +923,9 @@ fn quokka_members(
                 "blockedCliVersions": []
             }],
             "display": {
-                "installCommand": { "macos": "quokka install", "linux": "quokka install" },
-                "updateCommand": { "macos": "quokka update", "linux": "quokka update" }
-            }
+                "installCommand": { "macos": "quokka install", "linux": "quokka install" }
+            },
+            "update": { "arguments": ["update"], "takesVersion": false }
         }}
     });
     let enablements = enabled_for

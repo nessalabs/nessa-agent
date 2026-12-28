@@ -3,13 +3,6 @@ const resolutionInit = '/\\ ver["P"] = 2 /\\ ver["B"] /= 1'
 const launchInit =
   '/\\ ver \\in [Files -> Versions] /\\ ver["A"] /= 0 /\\ ver["Y"] = 2 /\\ ver["B"] = 0'
 
-const updateScope =
-  "ControlScope == crashes + auditFails <= 1 /\\ (crashes = 0 \\/ pathSets = 0)"
-
-const quietUpdate = "ControlScope == crashes + auditFails = 0"
-
-const crashUpdate = "ControlScope == crashes <= 1 /\\ auditFails = 0 /\\ pathSets = 0"
-
 const safetyOnly = (spec) =>
   spec.replace(/^(\w*Converges) == <>\[\].*$/gm, "$1 == []TypeOK")
 
@@ -363,71 +356,39 @@ const controls = [
   },
   {
     document: "gateway-agent-runtime-update",
-    name: "Open a chat while the agent's update runs",
-    expectedRules: ["NoOpenWhileUpdating"],
-    mutate: (spec) =>
-      swap(spec, [
-        ["\nFence == TRUE", "\nFence == FALSE"],
-        [updateScope, quietUpdate],
-      ]),
+    name: "Start every agent's updater at once",
+    expectedRules: ["OneUpdaterAtATime"],
+    mutate: (spec) => swap(spec, [["\nOneAtATime == TRUE", "\nOneAtATime == FALSE"]]),
   },
   {
     document: "gateway-agent-runtime-update",
-    name: "Serve before ending an updater an older run left running",
-    expectedRules: ["NoOpenWhileUpdating"],
-    mutate: (spec) => swap(spec, [["\nStartSweep == TRUE", "\nStartSweep == FALSE"]]),
+    name: "Start another update of an agent whose update still runs",
+    expectedRules: ["OneUpdaterAtATime"],
+    mutate: (spec) => swap(spec, [["\nOnePlace == TRUE", "\nOnePlace == FALSE"]]),
   },
   {
     document: "gateway-agent-runtime-update",
-    name: "Run a request again when its record says started and no worker owns it",
-    expectedRules: ["OneUpdaterPerRequest", "InUseLeavesStateUnchanged"],
-    mutate: (spec) =>
-      swap(spec, [
-        ["\nDedupJournal == TRUE", "\nDedupJournal == FALSE"],
-        [updateScope, crashUpdate],
-      ]),
+    name: "Run an updater whose request was not recorded",
+    expectedRules: ["RecordedBeforeItRuns"],
+    mutate: (spec) => swap(spec, [["\nRecordFirst == TRUE", "\nRecordFirst == FALSE"]]),
   },
   {
     document: "gateway-agent-runtime-update",
-    name: "Answer a duplicate from what is installed now",
-    expectedRules: ["DuplicateGetsFirstOutcome"],
-    mutate: (spec) =>
-      swap(spec, [["\nAnswerFromJournal == TRUE", "\nAnswerFromJournal == FALSE"]]),
+    name: "Believe an updater that says it worked",
+    expectedRules: ["UpdatedMeansFoundReady"],
+    mutate: (spec) => swap(spec, [["\nLookAgain == TRUE", "\nLookAgain == FALSE"]]),
   },
   {
     document: "gateway-agent-runtime-update",
-    name: "Lower the fence only after a successful updater",
-    expectedRules: ["FenceNeverStuck"],
-    mutate: (spec) => swap(spec, [["\nLowerAlways == TRUE", "\nLowerAlways == FALSE"]]),
+    name: "Say updated though the outcome was not recorded",
+    expectedRules: ["UpdatedMeansRecorded"],
+    mutate: (spec) => swap(spec, [["\nRecordLast == TRUE", "\nRecordLast == FALSE"]]),
   },
   {
     document: "gateway-agent-runtime-update",
-    name: "Answer before the terminal record is written",
-    expectedRules: ["AuditBeforeSuccess"],
-    mutate: (spec) => swap(spec, [["\nAuditFirst == TRUE", "\nAuditFirst == FALSE"]]),
-  },
-  {
-    document: "gateway-agent-runtime-update",
-    name: "Record started before the drain can refuse",
-    expectedRules: ["InUseLeavesStateUnchanged"],
-    mutate: (spec) =>
-      swap(spec, [["\nJournalAfterDrain == TRUE", "\nJournalAfterDrain == FALSE"]]),
-  },
-  {
-    document: "gateway-agent-runtime-update",
-    name: "Pin a path while an update runs",
-    expectedRules: ["UpdatedWhatWasPinned"],
-    mutate: (spec) => swap(spec, [["\nPathSlot == TRUE", "\nPathSlot == FALSE"]]),
-  },
-  {
-    document: "gateway-agent-runtime-update",
-    name: "Park a chat whose turn is still running",
-    expectedRules: ["NoTurnEndedByUpdate"],
-    mutate: (spec) =>
-      swap(spec, [
-        ["\nParkIdleOnly == TRUE", "\nParkIdleOnly == FALSE"],
-        [updateScope, quietUpdate],
-      ]),
+    name: "Leave the running mark on when the task dies",
+    expectedRules: ["RunningOnlyWhileItRuns"],
+    mutate: (spec) => swap(spec, [["\nAlwaysEnds == TRUE", "\nAlwaysEnds == FALSE"]]),
   },
   {
     document: "gateway-catalog-activation",

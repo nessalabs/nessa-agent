@@ -14,7 +14,9 @@ export interface AgentRuntimesSource {
   readonly listed: boolean
   readonly agents: readonly AgentRuntimeStatus[]
   isChecking(agent: string): boolean
+  isUpdating(agent: string): boolean
   recheck(agent?: string): Promise<RuntimeCommandProblem | undefined>
+  update(agent?: string): Promise<RuntimeCommandProblem | undefined>
   choosePath(
     agent: string,
     path: string | null,
@@ -27,6 +29,10 @@ export interface AgentRuntimesSource {
     enabled: boolean,
     launchDigest: string,
   ): Promise<RuntimeCommandProblem | undefined>
+}
+
+export function canUpdate(status: AgentRuntimeStatus): boolean {
+  return status.update !== undefined && status.update !== "running"
 }
 
 export const AgentRuntimesContext = createContext<AgentRuntimesSource | undefined>(

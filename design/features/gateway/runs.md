@@ -124,6 +124,7 @@ name is not a valid record, and `fact` in the other audits.
 | `agent.enable_requested`, `enabled`, `enable_failed`, `disable_requested`, `disabled`, `disable_failed` | an agent is turned on or off | `agent`, `failure` |
 | `agent.launch_source_change_requested`, `launch_source_set`, `program_pin_change_requested`, `program_pin_set`, `own_hooks_change_requested`, `own_hooks_set` | how an agent starts is chosen: its program or the mock, one program for good, its own hooks | `agent`, `to` |
 | `agent.restart_requested`, `restarting`, `restart_failed`, `restart_cancelled` | Nessa starts again so that agents start as chosen | |
+| `agent.update_requested`, `updated`, `update_failed` | an agent's own program is asked to bring itself up to date, and what was found afterwards | `agent`, `failure` |
 | `agent.warmed_up`, `warm_up_failed` | an agent was prepared before anybody asked for it | `provider` (its program), `cause`, `failure` |
 | `app.install_requested`, `installed`, `install_failed`, `update_asked`, `update_requested`, `updated`, `update_failed`, `uninstall_requested`, `uninstalled`, `uninstall_failed` | an app is installed, updated or removed | `trust`, `approvedBy`, `cause`, `failure`, `request` |
 | `app.setup_step_reached`, `setup_failed`, `mount_change_requested`, `mounted`, `unmounted`, `mount_change_failed` | an app is set up (`setup_step_reached` comes before the step is saved), or shown in the sidebar | `step`, `to`, `cause`, `failure`, `request` |

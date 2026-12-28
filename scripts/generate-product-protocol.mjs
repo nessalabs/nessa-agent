@@ -1006,6 +1006,7 @@ const bounds = {
   maxRecordResponseBytes: schema.$defs.SessionsListRecordsResult["x-maxEncodedBytes"],
   maxRuntimeRequestIdBytes: agreeing("runtime command request id bytes", [
     schema.$defs.AgentsCheckRuntimesParams.properties.requestId["x-utf8MaxBytes"],
+    schema.$defs.AgentsUpdateRuntimesParams.properties.requestId["x-utf8MaxBytes"],
     schema.$defs.AgentsSetExecutablePathParams.properties.requestId["x-utf8MaxBytes"],
   ]),
   maxCloudRequestIdBytes: agreeing(

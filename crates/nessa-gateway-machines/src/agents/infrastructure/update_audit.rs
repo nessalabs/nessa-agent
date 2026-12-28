@@ -1,0 +1,134 @@
+use super::command_records::{CommandRecords, RecordFailed};
+use crate::agents::application::{
+    RequestedUpdate, UpdateAudit, UpdateAuditFailed, UpdateOutcome, UpdaterEnd,
+};
+use nessa_auth_ports::application::ports::Clock;
+use nessa_telemetry::{Fact, Run};
+use nessa_types::agents::runtimes::RuntimeState;
+use serde_json::{json, Value};
+use std::path::Path;
+use std::sync::Arc;
+
+const REQUESTED: &str = "requested";
+const OUTCOME: &str = "outcome";
+
+pub struct DurableUpdateAudit {
+    records: CommandRecords,
+    clock: Arc<dyn Clock>,
+}
+
+impl From<RecordFailed> for UpdateAuditFailed {
+    fn from(_: RecordFailed) -> Self {
+        Self
+    }
+}
+
+impl DurableUpdateAudit {
+    pub fn new(namespace: &Path, clock: Arc<dyn Clock>) -> Result<Self, UpdateAuditFailed> {
+        let records = CommandRecords::new(namespace, "agent-updates", "update")?;
+        Ok(Self { records, clock })
+    }
+
+    fn name(&self, requested: &RequestedUpdate, phase: &str) -> String {
+        let RequestedUpdate { command, update } = requested;
+        self.records.name(&json!([
+            command.gateway_epoch,
+            update.agent.name(),
+            update.generation,
+            phase
+        ]))
+    }
+
+    fn write(
+        &self,
+        requested: &RequestedUpdate,
+        phase: &str,
+        transition: Value,
+    ) -> Result<(), UpdateAuditFailed> {
+        let RequestedUpdate { command, update } = requested;
+        let name = self.name(requested, phase);
+        let record = json!({
+            "recordId": name,
+            "kind": "agent_update",
+            "target": { "agent": update.agent.name(), "path": update.program.display().to_string() },
+            "transition": transition,
+            "cause": "caller_requested",
+            "initiator": {
+                "kind": command.initiator.caller_kind,
+                "principalId": command.initiator.principal_id,
+                "surfaceId": command.initiator.surface_id,
+                "organizationId": command.initiator.organization_id,
+            },
+            "correlationId":
+                json!([command.initiator.principal_id, command.request_id]).to_string(),
+            "gatewayEpoch": command.gateway_epoch,
+            "generation": update.generation,
+            "observedAtMs": self.clock.unix_milliseconds(),
+        });
+        Ok(self.records.write(&name, &record)?)
+    }
+}
+
+fn ended(end: UpdaterEnd) -> &'static str {
+    match end {
+        UpdaterEnd::Finished => "finished",
+        UpdaterEnd::Failed => "failed",
+        UpdaterEnd::TimedOut => "timed_out",
+    }
+}
+
+fn state(state: RuntimeState) -> &'static str {
+    state.refusal().map_or("ready", |refusal| refusal.code())
+}
+
+impl UpdateAudit for DurableUpdateAudit {
+    fn requested(&self, requested: &RequestedUpdate) -> Result<(), UpdateAuditFailed> {
+        let update = &requested.update;
+        self.write(
+            requested,
+            REQUESTED,
+            json!({
+                "phase": REQUESTED,
+                "observedBefore": { "version": update.version },
+                "requested": { "arguments": update.arguments },
+            }),
+        )?;
+        Run::here().raise(Fact::new("agent.update_requested").id("agent", update.agent.name()));
+        Ok(())
+    }
+
+    fn finished(
+        &self,
+        requested: &RequestedUpdate,
+        outcome: &UpdateOutcome,
+    ) -> Result<(), UpdateAuditFailed> {
+        let update = &requested.update;
+        self.write(
+            requested,
+            OUTCOME,
+            json!({
+                "phase": OUTCOME,
+                "outcome": outcome.trouble.map_or("updated", |trouble| trouble.name()),
+                "updater": ended(outcome.updater),
+                "before": { "version": update.version },
+                "after": {
+                    "path": outcome.found.path,
+                    "version": outcome.found.version,
+                    "state": state(outcome.found.state),
+                },
+            }),
+        )?;
+        let agent = update.agent.name();
+        Run::here().raise(match outcome.trouble {
+            None => Fact::new("agent.updated").id("agent", agent),
+            Some(trouble) => Fact::new("agent.update_failed")
+                .id("agent", agent)
+                .word("failure", trouble.name()),
+        });
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../tests/agents/update_audit.rs"]
+mod tests;

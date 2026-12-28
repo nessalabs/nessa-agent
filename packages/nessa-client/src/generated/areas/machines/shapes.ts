@@ -23,6 +23,7 @@ export type AreaShapeName =
   | "AgentRuntimeNoteKind"
   | "AgentRuntimeState"
   | "AgentRuntimeStatus"
+  | "AgentRuntimeUpdate"
   | "AgentStartedSource"
   | "AgentsApplyLaunchSourcesResult"
   | "AgentsCheckRuntimesResult"
@@ -34,6 +35,7 @@ export type AreaShapeName =
   | "AgentsSetExecutablePathResult"
   | "AgentsSetLaunchSourceResult"
   | "AgentsSetNativeHooksResult"
+  | "AgentsUpdateRuntimesResult"
   | "AwayKey"
   | "AwayKeys"
   | "AwsChange"
@@ -234,7 +236,9 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   AgentRuntimeState:
     '{"type":["string"],"enum":["resolving","ready","missing","unresolved","outdated","blocked","shadowed","invalid","managed"]}',
   AgentRuntimeStatus:
-    '{"type":["object"],"additionalProperties":false,"properties":{"agent":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"state":{"$ref":"AgentRuntimeState"},"provisional":{"type":["boolean"]},"pinned":{"type":["boolean"]},"path":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"version":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"required":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"newerPath":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"invalidReason":{"$ref":"AgentRuntimeInvalidReason"},"installCommand":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"updateCommand":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"notes":{"type":["array"],"maxItems":4,"items":{"$ref":"AgentRuntimeNote"}},"generation":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["agent","state","provisional","pinned","generation"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"agent":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"state":{"$ref":"AgentRuntimeState"},"provisional":{"type":["boolean"]},"pinned":{"type":["boolean"]},"path":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"version":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"required":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"newerPath":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"invalidReason":{"$ref":"AgentRuntimeInvalidReason"},"installCommand":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"updateCommand":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"update":{"$ref":"AgentRuntimeUpdate"},"notes":{"type":["array"],"maxItems":4,"items":{"$ref":"AgentRuntimeNote"}},"generation":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["agent","state","provisional","pinned","generation"]}',
+  AgentRuntimeUpdate:
+    '{"type":["string"],"enum":["possible","running","failed","timed_out","not_enough","not_recorded"]}',
   AgentStartedSource: '{"type":["string"],"enum":["default","mock","mockMissing"]}',
   AgentsApplyLaunchSourcesResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"restarting":{"type":["boolean"]}},"required":["restarting"]}',
@@ -256,6 +260,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"applied":{"type":["boolean"]}},"required":["applied"]}',
   AgentsSetNativeHooksResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"agent":{"$ref":"NativeHooksAgent"},"enabled":{"type":["boolean"]}},"required":["requestId","agent","enabled"]}',
+  AgentsUpdateRuntimesResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"generations":{"type":["array"],"items":{"$ref":"AgentRuntimeGeneration"},"maxItems":64},"gatewayEpoch":{"$ref":"GatewayEpoch"}},"required":["generations","gatewayEpoch"]}',
   AwayKey:
     '{"type":["object"],"additionalProperties":false,"properties":{"agent":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"saved":{"type":["boolean"]}},"required":["agent","saved"]}',
   AwayKeys:
@@ -599,6 +605,7 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "agents.follow": ["EmptyResult"],
   "agents.listRuntimes": ["AgentsListRuntimesResult"],
   "agents.checkRuntimes": ["AgentsCheckRuntimesResult"],
+  "agents.updateRuntimes": ["AgentsUpdateRuntimesResult"],
   "agents.setExecutablePath": ["AgentsSetExecutablePathResult"],
   "agents.setEnabled": ["AgentsSetEnabledResult"],
   "phones.getEndpoint": ["PhoneDiscovery"],

@@ -143,6 +143,10 @@
     "readOnly": false,
     "destructive": false
   },
+  "agents.updateRuntimes": {
+    "readOnly": false,
+    "destructive": false
+  },
   "agents.setExecutablePath": {
     "readOnly": false,
     "destructive": false

@@ -1164,6 +1164,7 @@ pub(super) async fn product_state(
     let standard_changes = agent_probe.1.as_ref().map(|sign_ins| sign_ins.changes());
     let standard_sign_ins = agent_probe.1;
     let mut enablements = None;
+    let mut agent_updates = None;
     #[cfg(unix)]
     {
         agents.readiness.follow(
@@ -1638,6 +1639,13 @@ pub(super) async fn product_state(
                 ),
             ),
         ));
+        #[cfg(unix)]
+        {
+            let updates =
+                super::machines_area::agent_updates(super::catalog::namespace(directory)?);
+            agent_updates =
+                Some(updates.map_err(|_| setup_error("agent update audit could not be opened"))?);
+        }
         if let Some((tickets, audit)) = resource_route {
             product = product.with_resource_tickets(tickets, audit);
         }
@@ -1700,6 +1708,7 @@ pub(super) async fn product_state(
         agents,
         standard_sign_ins,
         enablements,
+        agent_updates,
         run_restart,
         caller_kinds,
     );

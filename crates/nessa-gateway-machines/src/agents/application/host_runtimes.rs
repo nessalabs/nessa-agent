@@ -2,7 +2,9 @@ use super::host_environment::CapturedEnvironment;
 use super::reported_version::VerifiedVersion;
 pub use crate::agents::domain::runtime_resolution::FileIdentity;
 use nessa_catalog::application::CatalogAdmission;
-use nessa_types::agents::runtimes::{AgentRuntimeStatus, InvalidReason, RuntimeRefusal};
+use nessa_types::agents::runtimes::{
+    AgentRuntimeStatus, InvalidReason, RuntimeRefusal, UpdateTrouble,
+};
 use nessa_types::agents::AgentId;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -31,6 +33,24 @@ pub struct AdmittedRuntime {
     pub generation: u64,
 }
 
+#[derive(Clone, Debug)]
+pub struct RuntimeUpdate {
+    pub agent: AgentId,
+    pub generation: u64,
+    pub program: PathBuf,
+    pub version: String,
+    pub arguments: Vec<String>,
+    pub search_path: Vec<PathBuf>,
+    pub environment: Arc<CapturedEnvironment>,
+}
+
+#[derive(Clone, Debug)]
+pub enum UpdateStart {
+    Started(RuntimeUpdate),
+    Running(u64),
+    Nothing,
+}
+
 pub trait HostRuntimes: Send + Sync {
     fn status(&self, agent: AgentId) -> AgentRuntimeStatus;
     fn statuses(&self) -> Vec<AgentRuntimeStatus>;
@@ -44,6 +64,11 @@ pub trait HostRuntimes: Send + Sync {
         agent: AgentId,
         admission: &CatalogAdmission,
     ) -> Result<AdmittedRuntime, RuntimeRefusal>;
+    fn begin_update(&self, _agent: AgentId) -> UpdateStart {
+        UpdateStart::Nothing
+    }
+    fn updater_ended(&self, _agent: AgentId) {}
+    fn finish_update(&self, _agent: AgentId, _trouble: Option<UpdateTrouble>) {}
 }
 
 pub struct UnresolvedHostRuntimes {

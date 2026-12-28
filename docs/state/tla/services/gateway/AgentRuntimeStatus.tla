@@ -8,8 +8,8 @@
 \* external re-probe (a spawn whose identity check failed). HostRuntimes is
 \* the only writer. Every input bumps the generation; a probe reads the
 \* inputs of its generation and its result is published only if no newer
-\* generation began while it ran. Live updates (agents.updateRuntime) are
-\* deferred (C8) and are not inputs here. A gateway restart starts a new
+\* generation began while it ran. The end of an updater
+\* (AgentRuntimeUpdate) is an external re-probe here. A gateway restart starts a new
 \* process with a new gatewayEpoch and generations from 0 again; one window
 \* (the client) holds the last status it accepted and orders answers by
 \* (gatewayEpoch, generation), resetting on a new epoch (contracts N5).

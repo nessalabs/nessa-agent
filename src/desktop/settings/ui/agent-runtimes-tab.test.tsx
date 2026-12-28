@@ -21,15 +21,18 @@ import type {
 import { AgentRuntimesProvider } from "./agent-runtimes-provider"
 import { AgentRuntimesContext, type AgentRuntimesSource } from "./agent-runtimes-context"
 import { AgentRuntimesTab } from "./agent-runtimes-tab"
+import { SettingsHeaderPlace } from "./settings-controls"
 
 let root: Root
 let host: HTMLDivElement
+let header: HTMLSpanElement
 let store: ReturnType<typeof testStore>
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   host = document.createElement("div")
-  document.body.append(host)
+  header = document.createElement("span")
+  document.body.append(header, host)
   root = createRoot(host)
   store = testStore()
 })
@@ -65,6 +68,7 @@ const listed = (gatewayEpoch: string, ...statuses: AgentRuntimeStatus[]) =>
 
 const idle: AgentRuntimesGateway = {
   recheck: () => new Promise<RecheckAnswer>(() => undefined),
+  update: () => new Promise<RecheckAnswer>(() => undefined),
   setPath: () => new Promise<PinAnswer>(() => undefined),
   setEnabled: () => new Promise<EnableAnswer>(() => undefined),
 }
@@ -83,7 +87,9 @@ function render(
           pickFile={pickFile}
           newId={() => `request-${++next}`}
         >
-          <AgentRuntimesTab />
+          <SettingsHeaderPlace.Provider value={header}>
+            <AgentRuntimesTab />
+          </SettingsHeaderPlace.Provider>
         </AgentRuntimesProvider>
       </Provider>,
     ),
@@ -193,7 +199,7 @@ describe("Settings › Connections › Agents", () => {
       recheck: () => new Promise<RecheckAnswer>((resolve) => (answer = resolve)),
     })
     await listed("a", status("claude", 9, { state: "outdated" }))
-    await click(host.querySelector<HTMLButtonElement>('[aria-label="Check all again"]'))
+    await click(button("Refresh", header))
     await act(async () =>
       answer({
         ok: true,
@@ -217,12 +223,12 @@ describe("Settings › Connections › Agents", () => {
       }),
     })
     await listed("a", status("claude", 1, { state: "missing" }))
-    await click(host.querySelector<HTMLButtonElement>('[aria-label="Check all again"]'))
+    await click(button("Refresh", header))
     expect(host.textContent).toContain("Try again in 5 seconds.")
     expect(label("claude")?.textContent).toBe("Not installed")
   })
 
-  it("RUNUPD-022: copies the catalog's command and runs nothing", async () => {
+  it("RUNUPD-022: copies the command of an update Nessa can't run and runs nothing", async () => {
     const writeText = vi.fn(async () => undefined)
     Object.defineProperty(navigator, "clipboard", {
       value: { writeText },
@@ -231,6 +237,7 @@ describe("Settings › Connections › Agents", () => {
     const gateway = {
       ...idle,
       recheck: vi.fn(idle.recheck),
+      update: vi.fn(idle.update),
       setPath: vi.fn(idle.setPath),
     }
     await render(gateway)
@@ -249,7 +256,97 @@ describe("Settings › Connections › Agents", () => {
     await click(button("Copy command", dialog() ?? document))
     expect(writeText).toHaveBeenCalledWith("claude update")
     expect(gateway.recheck).not.toHaveBeenCalled()
+    expect(gateway.update).not.toHaveBeenCalled()
+    expect(button("Update", dialog() ?? document)).toBeUndefined()
     expect(gateway.setPath).not.toHaveBeenCalled()
+  })
+
+  const old = (generation: number, rest: Partial<AgentRuntimeStatus> = {}) =>
+    status("kiro", generation, {
+      state: "outdated",
+      version: "2.36.0",
+      required: "3.8.0",
+      path: "/usr/bin/kiro-cli",
+      updateCommand: "kiro-cli update",
+      update: "possible",
+      ...rest,
+    })
+
+  it("RUNUPD-026: Update updates every agent and says Updating until each has ended", async () => {
+    let answer: (value: RecheckAnswer) => void = () => undefined
+    const update = vi.fn(
+      () => new Promise<RecheckAnswer>((resolve) => (answer = resolve)),
+    )
+    await render({ ...idle, update })
+    await listed("a", status("claude", 1, { update: "possible" }), old(1))
+    await click(button("Update", header))
+    expect(update).toHaveBeenCalledWith(undefined, "request-1")
+    expect(label("claude")?.textContent).toBe("Updating")
+    expect(label("kiro")?.textContent).toBe("Updating")
+    expect(button("Updating…", header)?.disabled).toBe(true)
+    await act(async () =>
+      answer({
+        ok: true,
+        gatewayEpoch: "a",
+        generations: [{ agent: "kiro", generation: 2 }],
+      }),
+    )
+    expect(label("claude")?.textContent).toBe("Ready")
+    expect(label("kiro")?.textContent).toBe("Updating")
+    await listed("a", old(2, { update: "running" }))
+    expect(label("kiro")?.textContent).toBe("Updating")
+    await listed("a", status("kiro", 3, { state: "resolving", update: "running" }))
+    expect(label("kiro")?.textContent).toBe("Updating")
+    await listed("a", old(4, { state: "ready", version: "3.14.0" }))
+    expect(label("kiro")?.textContent).toBe("Ready")
+    expect(button("Update", header)?.disabled).toBe(false)
+    expect(update).toHaveBeenCalledTimes(1)
+  })
+
+  it("RUNUPD-026: an agent's dialog updates that agent alone and hides the command", async () => {
+    const update = vi.fn(idle.update)
+    await render({ ...idle, update })
+    await listed("a", status("claude", 1, { update: "possible" }), old(1))
+    await click(row("kiro"))
+    expect(dialog()?.textContent).not.toContain("kiro-cli update")
+    await click(button("Update", dialog() ?? document))
+    expect(update).toHaveBeenCalledWith("kiro", "request-1")
+    expect(label("claude")?.textContent).toBe("Ready")
+    expect(button("Updating…", dialog() ?? document)?.disabled).toBe(true)
+  })
+
+  it("RUNUPD-026: a failed update says why, shows the command and can be tried again", async () => {
+    await render(idle)
+    await listed("a", old(3, { update: "not_enough" }))
+    expect(row("kiro")?.textContent).toContain("Update failed")
+    await click(row("kiro"))
+    expect(dialog()?.textContent).toContain("Still not ready after updating.")
+    expect(dialog()?.textContent).toContain("kiro-cli update")
+    expect(button("Update", dialog() ?? document)?.disabled).toBe(false)
+  })
+
+  it("RUNUPD-026: a refused update stops saying Updating and says why", async () => {
+    await render({
+      ...idle,
+      update: async () => ({ ok: false, problem: { kind: "not-updated" } }),
+    })
+    await listed("a", old(1))
+    await click(button("Update", header))
+    expect(host.textContent).toContain("Couldn't update. Try again.")
+    expect(label("kiro")?.textContent).toBe("Needs update")
+  })
+
+  it("RUNUPD-026: a version newer than Nessa supports asks for no update", async () => {
+    await render(idle)
+    await listed(
+      "a",
+      status("opencode", 1, { state: "blocked", version: "1.19.4", required: "1.18.31" }),
+    )
+    expect(button("Update", header)?.disabled).toBe(true)
+    await click(row("opencode"))
+    expect(dialog()?.textContent).toContain("Nessa doesn't support this version yet.")
+    expect(dialog()?.textContent).not.toContain("or newer")
+    expect(button("Update", dialog() ?? document)).toBeUndefined()
   })
 
   it("pins the newer copy and waits for the status it started", async () => {
@@ -313,7 +410,7 @@ describe("Settings › Connections › Agents", () => {
     expect(
       host.querySelector('[aria-label="Looking for agents on this Mac"]'),
     ).not.toBeNull()
-    expect(button("Check all again", host)?.disabled).toBe(true)
+    expect(button("Refresh", header)?.disabled).toBe(true)
     await listed("a", status("claude", 1))
     expect(host.querySelector("[data-agent-runtimes-skeleton]")).toBeNull()
   })
@@ -329,7 +426,7 @@ describe("Settings › Connections › Agents", () => {
       true,
     )
     expect(button("Type another path", dialog() ?? document)?.disabled).toBe(true)
-    await click(button("Check all again", host))
+    await click(button("Refresh", header))
     expect(recheck).toHaveBeenCalledTimes(1)
     expect(setPath).not.toHaveBeenCalled()
   })
@@ -395,7 +492,7 @@ describe("Settings › Connections › Agents", () => {
   it("stops checking when the gateway port itself fails", async () => {
     await render({ ...idle, recheck: () => Promise.reject(new Error("broken")) })
     await listed("a", status("claude", 1))
-    await click(button("Check all again", host))
+    await click(button("Refresh", header))
     expect(label("claude")?.textContent).toBe("Ready")
     expect(host.textContent).toContain("Couldn't reach the gateway")
   })
