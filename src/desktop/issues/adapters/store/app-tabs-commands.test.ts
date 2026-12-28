@@ -44,6 +44,7 @@ import {
 import {
   chooseInNewTab,
   selectTab,
+  showArtifactChat,
   showProject,
   unparkTab,
 } from "./project-tabs-commands"
@@ -129,6 +130,20 @@ describe("[APPTAB-004|unit|opens-in-the-apps-place] a tab an app was allowed", (
     expect(tabsOf(places(), app).tabs).toContainEqual(
       expect.objectContaining({ kind: "artifact" }),
     )
+    const front = () =>
+      tabsOf(places(), app).tabs.find((tab) => tab.id === tabsOf(places(), app).front)
+    const tab = tabsOf(places(), app).front
+    store.dispatch(showArtifactChat(app, tab))
+    expect(front()).toMatchObject({ kind: "artifact", chat: { shown: true } })
+    store.dispatch(openView({ kind: "decisions", sessionId: session }))
+    expect(tabsOf(places(), app).front).toBe(tab)
+    store.dispatch(
+      workspaceActions.sessionRemoved({ sessionId: "side", revision: 2, draftId: "d2" }),
+    )
+    expect(front()).toMatchObject({ kind: "artifact", chat: { shown: false } })
+    store.dispatch(showProject("desktop"))
+    store.dispatch(showProject(app))
+    expect(store.getState().workspace.drafts).not.toHaveProperty("side")
   })
 
   it("says so when the chat is not loaded here", async () => {
