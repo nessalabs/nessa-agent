@@ -64,6 +64,8 @@ forks.").
 | Started, then a view of the chat from before it arrives | It stays | gateway-source.test.ts, "stays when a view from before it started arrives late" |
 | Closed in one window while open in another | The chat's view stops naming it and the other window lets it go | gateway-source.test.ts, "comes and goes with what its chat's view says" |
 | The agent fails to open, or Nessa stops, after a start is recorded | It is not named; the next start deletes it and makes another | `spec_sidechat_001_a_start_that_failed_halfway_is_replaced_by_the_next` |
+| A second start while the first one's agent is still opening | The second is refused and the first goes on | `spec_sidechat_001_a_start_whose_agent_is_still_opening_is_not_replaced` |
+| A backup asks for a pause while a chat with a side chat is archived or deleted, or a failed start is replaced | The side chat is closed under the admission its chat's request already holds, then the backup gets its pause | `spec_sidechat_004_closing_a_side_chat_does_not_wait_for_a_backup_that_waits_for_it` |
 | Its chat is archived while it starts | The chat's creation gate orders them: archived first, the start is refused; started first, the archive deletes it | `spec_sidechat_004_archiving_while_a_side_chat_starts_leaves_none_open` |
 | Archiving can't record the side chat's deletion | The chat is not archived, and archiving again finishes it | `spec_sidechat_004_an_archive_that_cannot_close_the_side_chat_is_refused_and_can_be_retried` |
 | Its chat is deleted while it is open | The side chat's own deletion is recorded and retried like any other; the chat's deletion isn't finished until it is recorded | `spec_sidechat_004_a_side_chat_goes_with_its_chat` |

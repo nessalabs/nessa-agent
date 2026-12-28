@@ -4,6 +4,7 @@
   min-height: 0;
   flex: 1;
   flex-direction: column;
+  container: workspace-pane / size;
   border-top: 1px solid var(--desktop-rim);
 }
 
@@ -26,7 +27,6 @@
   min-height: 0;
   flex: 1;
   flex-direction: column;
-  container: workspace-pane / size;
 }
 
 .workspace-pane-body[data-side-chat] > .workspace-conversation {

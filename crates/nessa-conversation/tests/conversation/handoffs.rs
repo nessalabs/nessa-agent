@@ -1114,6 +1114,97 @@ async fn spec_sidechat_001_a_start_that_failed_halfway_is_replaced_by_the_next()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_sidechat_001_a_start_whose_agent_is_still_opening_is_not_replaced() {
+    let fixture = Fixture::new();
+    let source = fixture.create().await;
+    fixture.turn(&source, "first").await;
+    let (open, gate) = tokio::sync::oneshot::channel();
+    *fixture.claude.open_gate.lock().unwrap() = Some(gate);
+    let side = new_id();
+    let opens = async {
+        while fixture
+            .metadata
+            .side_chats(&source)
+            .await
+            .unwrap()
+            .is_empty()
+        {
+            tokio::time::sleep(POLL).await;
+        }
+        let refused = beside(&fixture, &source, &new_id()).await;
+        open.send(()).unwrap();
+        refused
+    };
+    let (started, refused) = tokio::join!(beside(&fixture, &source, &side), opens);
+    assert!(matches!(
+        refused,
+        Err(CreationFailure::Target(ConversationError::RequestConflict))
+    ));
+    started.unwrap();
+    assert_eq!(side_chat(&fixture, &source).await, Some(side.to_string()));
+    fixture.retire().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_sidechat_004_closing_a_side_chat_does_not_wait_for_a_backup_that_waits_for_it() {
+    let fixture = Fixture::new();
+    for how in ["archive", "delete", "replace"] {
+        let source = fixture.create().await;
+        fixture.turn(&source, "first").await;
+        if how == "replace" {
+            *fixture.claude.open_failure.lock().unwrap() =
+                Some(AgentError::Protocol("will not open".into()));
+        }
+        let side = new_id();
+        let started = beside(&fixture, &source, &side).await;
+        assert_eq!(started.is_err(), how == "replace");
+
+        let service = &fixture.service;
+        let starts = service.inner.records.creation().lock(&source).await;
+        let closes = async {
+            match how {
+                "archive" => service
+                    .archive(source.clone(), caller("archive"), true)
+                    .await
+                    .map(|_| ())
+                    .unwrap(),
+                "delete" => service
+                    .delete(source.clone(), caller("delete"))
+                    .await
+                    .map(|_| ())
+                    .unwrap(),
+                _ => beside(&fixture, &source, &new_id()).await.unwrap(),
+            }
+        };
+        let backs_up = async {
+            while service
+                .inner
+                .records
+                .creation()
+                .holders_and_waiters(&source)
+                < 2
+            {
+                tokio::time::sleep(POLL).await;
+            }
+            let held = service.hold_for_export();
+            let releases = async {
+                while service.inner.admission.try_read().is_ok() {
+                    tokio::time::sleep(POLL).await;
+                }
+                drop(starts);
+            };
+            let (held, ()) = tokio::join!(held, releases);
+            drop(held.unwrap());
+        };
+        tokio::time::timeout(BOUND, async { tokio::join!(closes, backs_up) })
+            .await
+            .unwrap_or_else(|_| panic!("{how} and the backup wait for each other"));
+        assert!(is_deleted(&fixture, &side).await, "{how}");
+    }
+    fixture.retire().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn spec_sidechat_004_an_archive_that_cannot_close_the_side_chat_is_refused_and_can_be_retried(
 ) {
     let fixture = Fixture::new();

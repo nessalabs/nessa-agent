@@ -855,6 +855,7 @@ impl ConversationService {
         if id == source {
             return Err(target(ConversationError::InvalidInput));
         }
+        let _starting = self.inner.records.forks().try_lock(&id);
         match load_conversation(self.inner.metadata.as_ref(), &id)
             .await
             .map_err(target)?

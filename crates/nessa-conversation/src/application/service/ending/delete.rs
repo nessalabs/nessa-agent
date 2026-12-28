@@ -141,8 +141,14 @@ impl ConversationService {
         caller: ConversationCaller,
         artifacts: ChatArtifacts,
     ) -> Result<bool, ConversationError> {
-        self.delete_standing(id, caller, artifacts, Standing::Own)
-            .await
+        let service = self.clone();
+        supervised(async move {
+            let _admission = service.admit().await?;
+            service
+                .delete_admitted(id, caller, artifacts, Standing::Own)
+                .await
+        })
+        .await
     }
 
     pub(in crate::application::service) async fn delete_beside(
@@ -151,72 +157,64 @@ impl ConversationService {
         caller: ConversationCaller,
         artifacts: ChatArtifacts,
     ) -> Result<bool, ConversationError> {
-        self.delete_standing(id, caller, artifacts, Standing::Source)
+        self.delete_admitted(id, caller, artifacts, Standing::Source)
             .await
     }
 
-    async fn delete_standing(
+    async fn delete_admitted(
         &self,
         id: ConversationId,
         caller: ConversationCaller,
         artifacts: ChatArtifacts,
         standing: Standing,
     ) -> Result<bool, ConversationError> {
-        let service = self.clone();
-        supervised(async move {
-            let _admission = service.admit().await?;
-            let mode = service.inner.records.mode_changes().lock(&id).await;
-            let fenced = service
-                .fence_standing(&id, &caller, artifacts, standing)
-                .await?;
-            drop(mode);
-            service.inner.companions.forget(&id).await;
-            service.record_inventory().await;
-            let (record, applied, _deleting) = match fenced {
-                Fence::Written {
-                    record,
-                    applied,
-                    deleting,
-                } => (*record, applied, deleting),
-                Fence::FinishedByAnother { applied } => {
-                    if let Some(record) =
-                        load_conversation(service.inner.metadata.as_ref(), &id).await?
-                    {
-                        if let Some(deletion) = record.deletion() {
-                            service
-                                .end_deleted_ownership(&id, &deletion_actor(deletion)?)
-                                .await?;
-                        }
+        let mode = self.inner.records.mode_changes().lock(&id).await;
+        let fenced = self
+            .fence_standing(&id, &caller, artifacts, standing)
+            .await?;
+        drop(mode);
+        self.inner.companions.forget(&id).await;
+        self.record_inventory().await;
+        let (record, applied, _deleting) = match fenced {
+            Fence::Written {
+                record,
+                applied,
+                deleting,
+            } => (*record, applied, deleting),
+            Fence::FinishedByAnother { applied } => {
+                if let Some(record) = load_conversation(self.inner.metadata.as_ref(), &id).await? {
+                    if let Some(deletion) = record.deletion() {
+                        self.end_deleted_ownership(&id, &deletion_actor(deletion)?)
+                            .await?;
                     }
-                    return Ok(applied);
                 }
-                Fence::LeftByAnother => {
-                    return Err(ConversationError::DeletionIncomplete(Box::new(
-                        DeletionFailures {
-                            another_attempt: true,
-                            ..DeletionFailures::default()
-                        },
-                    )))
-                }
-            };
-            if let Some(source) = record.side_of() {
-                service.inner.live_changes.publish(source);
+                return Ok(applied);
             }
-            let deleted_by = deleter(&record);
-            let finished = service.finish_deletion(record, &deleted_by).await;
-            service.close_apps_for_good(&id, &deleted_by);
-            match finished {
-                Ok(()) => {
-                    service.inner.ending.retries.finished(&id);
-                    Ok(applied)
-                }
-                Err(error) => {
-                    service.carry_on_if_it_can_finish(&id, &error);
-                    Err(error)
-                }
+            Fence::LeftByAnother => {
+                return Err(ConversationError::DeletionIncomplete(Box::new(
+                    DeletionFailures {
+                        another_attempt: true,
+                        ..DeletionFailures::default()
+                    },
+                )))
             }
-        })
-        .await
+        };
+        if let Some(source) = record.side_of() {
+            self.inner.live_changes.publish(source);
+        }
+        let deleted_by = deleter(&record);
+        let finished = self.finish_deletion(record, &deleted_by).await;
+        self.close_apps_for_good(&id, &deleted_by);
+        match finished {
+            Ok(()) => {
+                self.inner.ending.retries.finished(&id);
+                Ok(applied)
+            }
+            Err(error) => {
+                self.carry_on_if_it_can_finish(&id, &error);
+                Err(error)
+            }
+        }
     }
 
     async fn record_inventory(&self) {

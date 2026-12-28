@@ -20,10 +20,10 @@ model:
   config: tla/services/storage/ConversationStoreReset.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-25T23:44:36.024Z
+  date: 2026-12-28T20:59:14.882Z
   config: tla/services/storage/ConversationStoreReset.cfg
-  modelDigest: fb316fc8f08b48c9e6113802b98d249cf90917c99d88212b7eeb4437357a7490
-  states: 133
+  modelDigest: a1eaf60a7026619796d49fac573d6988f509c4870a1b0cdee81c133167cc9a7f
+  states: 163
   held:
     - TypeOK
     - NeverOpensOld
