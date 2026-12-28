@@ -68,6 +68,7 @@ pub(super) fn people(
     };
     let enterprise = EnterpriseArea {
         linked: product.accounts.enterprise.clone(),
+        waiting: super::enterprise_link::waiting_invite(),
         access: product.access.clone(),
         clock: product.clock.clone(),
     };

@@ -105,12 +105,20 @@ function truth(stack: AwsStack, value: Json | undefined): boolean {
   return a !== undefined && b !== undefined && String(a) === String(b)
 }
 
-const MAKES_SIGN_IN = "MakesSignIn"
-
-export function withCompanySignIn(stack: AwsStack): AwsStack {
+export function madeFor(
+  stack: AwsStack,
+  form: { readonly company: boolean; readonly enterprise: boolean },
+): AwsStack {
+  const made: Readonly<Record<string, boolean>> = {
+    MakesSignIn: !form.company,
+    RunsEnterprise: form.company && form.enterprise,
+  }
   return {
     ...stack,
-    resources: stack.resources.filter(({ condition }) => condition !== MAKES_SIGN_IN),
+    resources: stack.resources.filter(
+      ({ condition }) =>
+        condition === undefined || !Object.hasOwn(made, condition) || made[condition],
+    ),
   }
 }
 

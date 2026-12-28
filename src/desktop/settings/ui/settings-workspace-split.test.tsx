@@ -397,7 +397,11 @@ describe("Settings This device vs Workspace split", () => {
     const join = vi.fn(async () => {
       ofOne = false
     })
-    const admin = { inspectInvite: async () => invite, join }
+    const admin = {
+      inspectInvite: async () => invite,
+      waitingInvite: async () => null,
+      join,
+    }
     await showSettings(
       "org:acme",
       "gateway",

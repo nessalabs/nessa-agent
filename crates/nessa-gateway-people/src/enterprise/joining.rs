@@ -1,12 +1,13 @@
 use async_trait::async_trait;
 use nessa_auth::application::org_publication::LeaveRequest;
 use nessa_contract_people::methods::{
-    EnterpriseGetInvite, EnterpriseGetInviteError, EnterpriseJoin, EnterpriseJoinError,
-    EnterpriseLeave, EnterpriseLeaveError, EnterpriseRenewLink, EnterpriseRenewLinkError,
+    EnterpriseGetInvite, EnterpriseGetInviteError, EnterpriseGetWaitingInvite,
+    EnterpriseGetWaitingInviteError, EnterpriseJoin, EnterpriseJoinError, EnterpriseLeave,
+    EnterpriseLeaveError, EnterpriseRenewLink, EnterpriseRenewLinkError,
 };
 use nessa_contract_people::shapes::{
-    EnterpriseGetInviteResult, EnterpriseJoinResult, EnterpriseLeaveResult,
-    EnterpriseRevisionResult, EnterpriseTokenParams,
+    EnterpriseGetInviteResult, EnterpriseGetWaitingInviteResult, EnterpriseJoinResult,
+    EnterpriseLeaveResult, EnterpriseRevisionResult, EnterpriseTokenParams,
 };
 use nessa_enterprise::domain::Refusal;
 use nessa_enterprise::link::application::{
@@ -41,6 +42,28 @@ impl Handle<EnterpriseGetInvite> for EnterpriseArea {
             expires_at_ms: inspected.expires_at_ms,
             authority_origin: inspected.authority_origin,
             fingerprint: inspected.fingerprint,
+        })
+    }
+}
+
+#[async_trait]
+impl Handle<EnterpriseGetWaitingInvite> for EnterpriseArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        _: NoParams,
+    ) -> Result<EnterpriseGetWaitingInviteResult, Refused<EnterpriseGetWaitingInviteError>> {
+        let linked = self.linked()?;
+        if !self.is_admin_here(caller).await? {
+            return Err(Refused::Shared(SharedRefusal::NotAllowed));
+        }
+        let token = match &self.waiting {
+            Some(waiting) => waiting.token().await,
+            None => None,
+        };
+        let now = self.clock.unix_milliseconds();
+        Ok(EnterpriseGetWaitingInviteResult {
+            token: token.filter(|token| linked.waits(token, now)),
         })
     }
 }

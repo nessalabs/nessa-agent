@@ -728,6 +728,12 @@
       "permission": "organization.manage",
       "right": null
     },
+    "enterprise.getWaitingInvite": {
+      "area": "people",
+      "client": "organization.getEnterpriseWaitingInvite",
+      "permission": "organization.manage",
+      "right": null
+    },
     "enterprise.join": {
       "area": "people",
       "client": "organization.joinEnterprise",

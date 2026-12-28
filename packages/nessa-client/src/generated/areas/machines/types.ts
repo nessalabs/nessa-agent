@@ -1830,6 +1830,8 @@ export interface AwsSetupSignIn {
   issuer: string
   /** The client id Nessa has there. It has no secret. */
   clientId: string
+  /** The name of the enterprise this stack also starts, for several organizations with this sign-in. Absent: it starts none. */
+  enterpriseName?: string
 }
 /** The EC2 instance type the gateway runs on. */
 export const AwsGatewaySize = {

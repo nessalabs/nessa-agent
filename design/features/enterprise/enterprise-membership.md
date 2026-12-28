@@ -91,6 +91,9 @@ nessa-agent#1884.
 - **ENTORG-034** [property]: An invite is enough to join: nobody registers the organization first. A new served enterprise names no admin; the first join makes the person who accepted it the only one, and is refused `acceptance_stale` when that person is not among the people it lists or is not Active. That first admin counts as listed until the enterprise's directory says otherwise, so an enterprise that follows a directory has an admin before it has read one. Later joins name no admin. A person keeps the standing their organization had for them: one it suspended, or its directory no longer lists, joins suspended, and so does one it removed, since removal from one organization is not removal from the enterprise; an enterprise admin can restore them. A join that lists someone as less than Active whom the enterprise holds as Active is refused `standing_relaxed`. A spent invite is refused before anything is written.
   Required scenarios: first-join-names-the-admin, first-join-needs-a-listed-active-person, later-join-names-no-admin, unknown-organization-joins-with-an-invite, unknown-organization-keeps-the-standings-it-brings, removed-by-the-organization-joins-suspended, spent-invite-leaves-no-audit
 
+- **ENTORG-035**: A gateway may be told where the first invite of an enterprise that was set up beside it is kept. An organization admin is then offered to start that enterprise, and sees its name and fingerprint before they do, without typing the invite. The invite is offered only while it can still be used: the organization is alone in its enterprise, and the invite decodes and has not expired. A member is refused, and a gateway that was told of none, or whose file is gone or unreadable, offers nothing and says no more. Starting is the same join as with a typed invite (ENTORG-034).
+  Required scenarios: start-what-waits, waiting-only-for-an-admin, nothing-waits-once-joined, expired-or-unreadable-offers-nothing, a-waiting-invite-is-read-whole
+
 - **ENTORG-024**: The organization's link reaches a served authority only through one client, which answers as the in-process adapters do for the same authority answer: retries outlasted by contention are `Busy`, an unavailable store, a holder lost after lookup and any broken transport are `Unreachable`, a missing holder is `NotJoined` or `NotHeld`, and every refusal is `Refused` with its code. The link's own rules hold over it unchanged.
   Required scenarios: same-answers-as-in-process, transport-down-unreachable, busy-after-retries, holder-gone-after-lookup-unreachable, malformed-answer-unreachable, unauthenticated-refused, pinned-from-invite, wrong-tls-root-unreachable, join-port-mapping
 
@@ -280,6 +283,11 @@ Models: `docs/state/services/enterprise/org-set.md` and `view.md`, controls in
   enterprise nobody has joined; `verification/eval/enterprise/stories/enterprise-join.ts`
   joins two gateways nobody registered with invites alone and finds the first
   admin running the enterprise, and `enterprise-admin-window.ts` does it in the window.
+- ENTORG-035: `spec_entorg_035_*` in `crates/nessa-gateway-people/tests/enterprise.rs`;
+  `model/join-flow.test.ts`, `adapters/enterprise-admin-gateway.test.ts` and
+  `ui/admin-sections.test.tsx` under `src/desktop/settings/enterprise/`;
+  `verification/eval/enterprise/stories/enterprise-start-waiting.ts` starts one
+  in the window from the invite a file holds.
 - ENTORG-023: `spec_entorg_023_*` in `crates/nessa-enterprise/tests/invite_token.rs`
   cover invite token round-trip, strict decoding (duplicate keys, extra fields,
   wrong version, out-of-bounds), key pinning and rotation following through

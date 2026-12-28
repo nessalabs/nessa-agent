@@ -1405,6 +1405,14 @@ impl LinkedOrganization {
         })
     }
 
+    pub fn waits(&self, raw_token: &str, now_ms: u64) -> bool {
+        let of_one = self.link.cache().held().is_some_and(|view| view.of_one());
+        let token = self.codec.as_ref().filter(|_| of_one);
+        token
+            .and_then(|codec| codec.decode_invite_token(raw_token))
+            .is_some_and(|token| now_ms < token.expires_at_ms.get())
+    }
+
     pub async fn local_person(&self, principal: &PrincipalId) -> Option<PersonId> {
         let view = self.link.cache().held()?;
         let resolved = self

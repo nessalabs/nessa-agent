@@ -108,6 +108,12 @@ export function enterpriseAdminGateway({
       }),
     inspectInvite: (token) =>
       ask(({ organization }) => organization.getEnterpriseInvite({ token })),
+    waitingInvite: () =>
+      ask(async ({ organization }) => {
+        const { token } = await organization.getEnterpriseWaitingInvite()
+        if (token === null) return null
+        return { token, invite: await organization.getEnterpriseInvite({ token }) }
+      }),
     join: (token) =>
       ask(async ({ organization }) => {
         await organization.joinEnterprise({ token })

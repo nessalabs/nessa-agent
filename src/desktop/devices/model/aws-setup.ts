@@ -322,11 +322,13 @@ export interface AwsFormFields {
   readonly signsIn: "aws" | "company"
   readonly issuer: string
   readonly clientId: string
+  readonly enterpriseName: string
 }
 
 export interface AwsSignInForm {
   readonly issuer: string
   readonly clientId: string
+  readonly enterpriseName?: string
 }
 
 interface AwsFormToSend<S extends AwsSizes> {
@@ -347,7 +349,9 @@ export function formToSend<S extends AwsSizes>(
   const issuer = fields.issuer.trim()
   const clientId = fields.clientId.trim()
   if (issuer === "" || clientId === "") return undefined
-  return { gatewayAddress, adminEmail, sizes, signIn: { issuer, clientId } }
+  const enterpriseName = fields.enterpriseName.trim()
+  const signIn = { issuer, clientId, ...(enterpriseName !== "" && { enterpriseName }) }
+  return { gatewayAddress, adminEmail, sizes, signIn }
 }
 
 export function returnAddresses(gatewayAddress: string): readonly string[] {

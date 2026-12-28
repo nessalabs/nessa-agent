@@ -156,6 +156,7 @@ impl Handle<AwsSetupPlan> for TeamSetupArea {
             sign_in: form.sign_in.map(|sign_in| SignInTyped {
                 issuer: sign_in.issuer,
                 client_id: sign_in.client_id,
+                enterprise_name: sign_in.enterprise_name,
             }),
         });
         let seen = AwsSetupPressParams {
@@ -341,6 +342,7 @@ fn form(form: Form) -> Option<AwsSetupForm> {
         sign_in: form.sign_in.map(|sign_in| AwsSetupSignIn {
             issuer: sign_in.issuer,
             client_id: sign_in.client_id,
+            enterprise_name: sign_in.enterprise_name,
         }),
     })
 }

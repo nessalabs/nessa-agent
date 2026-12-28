@@ -51,6 +51,40 @@ fn spec_awsdep_023_what_an_address_and_a_client_id_may_be() {
 }
 
 #[test]
+fn spec_awsdep_025_what_an_enterprise_may_be_called() {
+    let company = || CompanySignIn::new(ISSUER, "nessa").unwrap();
+    assert_eq!(company().enterprise_name(), None);
+    let longest = "é".repeat(64);
+    for name in [
+        "A",
+        "Acme Group",
+        "Café “Zoë” $HOME & Co.",
+        longest.as_str(),
+    ] {
+        let named = company().starting(Some(name)).unwrap();
+        assert_eq!(named.enterprise_name(), Some(name));
+        let spelled = named.as_the_provider_spells("https://acme.okta.com/");
+        assert_eq!(spelled.unwrap().enterprise_name(), Some(name));
+    }
+    let long = "a".repeat(65);
+    for name in [
+        "",
+        " Acme",
+        "Acme ",
+        "Bob's",
+        "two\nlines",
+        "a\tb",
+        long.as_str(),
+    ] {
+        assert_eq!(
+            company().starting(Some(name)),
+            Err(MisspeltSignIn::EnterpriseName),
+            "{name}"
+        );
+    }
+}
+
+#[test]
 fn spec_awsdep_023_only_a_last_slash_may_differ() {
     let at = |issuer: &str| CompanySignIn::new(issuer, "nessa").unwrap();
     let same = |one: &str, other: &str| at(one).is_the_same_place(&at(other));
@@ -71,6 +105,7 @@ fn spec_awsdep_023_the_stack_takes_what_the_published_spelling_takes() {
     for (name, parameter) in [
         ("issuer", "IdentityIssuer"),
         ("clientId", "IdentityClientId"),
+        ("enterpriseName", "EnterpriseName"),
     ] {
         let spelling = &spelled[name];
         let taken = &stack["Parameters"][parameter];

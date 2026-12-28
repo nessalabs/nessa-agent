@@ -7,12 +7,13 @@ import "../../ui/settings.css"
 import { EnterpriseProvider } from "../ui/enterprise-context"
 import { ClockProvider } from "../../../../clock"
 import { EnterpriseAdminProvider } from "../ui/enterprise-admin-context"
-import { confirmingAdmin, previewAdmin } from "./preview-admin"
+import { confirmingAdmin, previewAdmin, startingAdmin } from "./preview-admin"
 import { JoinEnterprise } from "../ui/admin-sections"
 import { EnterpriseTab } from "../ui/enterprise-tab"
 import { EnterprisePage } from "../ui/enterprise-page"
 import { enterprisePage } from "../model/enterprise-page"
 import { enterpriseFailure } from "../adapters/enterprise-gateway"
+import type { EnterpriseAdmin } from "../adapters/enterprise-admin"
 import type { EnterpriseGateway } from "../adapters/enterprise-gateway"
 import { alone, aloneGateway, own } from "./preview-alone"
 import { previewStates, type PreviewState } from "./states"
@@ -70,6 +71,7 @@ const answers: Readonly<Record<PreviewState, () => Promise<EnterpriseGetResult>>
   admin: async () => served(60_000, true, true, "admin"),
   confirming: async () => served(60_000, true, true, "admin"),
   join: async () => alone,
+  start: async () => alone,
   stale: async () => served(5 * 60_000, true),
   ofOneStale: async () => alone,
   old: async () => served(14 * 60_000, false),
@@ -89,6 +91,10 @@ const answers: Readonly<Record<PreviewState, () => Promise<EnterpriseGetResult>>
 const params = new URLSearchParams(window.location.search)
 const asked = params.get("state")
 const state = previewStates.find((each) => each === asked) ?? "served"
+const admins: Partial<Record<PreviewState, EnterpriseAdmin>> = {
+  confirming: confirmingAdmin,
+  start: startingAdmin,
+}
 const gateway: EnterpriseGateway = { ...aloneGateway, status: answers[state] }
 
 function Preview() {
@@ -120,10 +126,8 @@ function Preview() {
           </div>
         ) : (
           <EnterpriseProvider gateway={gateway}>
-            <EnterpriseAdminProvider
-              admin={state === "confirming" ? confirmingAdmin : previewAdmin}
-            >
-              {state === "join" ? (
+            <EnterpriseAdminProvider admin={admins[state] ?? previewAdmin}>
+              {state === "join" || state === "start" ? (
                 <div className="settings-enterprise" data-settings-enterprise="">
                   <JoinEnterprise onJoined={() => {}} />
                 </div>

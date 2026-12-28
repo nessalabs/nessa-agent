@@ -52,6 +52,38 @@ IDENTITY
   esac
 }
 
+enterprise_settings() {
+  cat <<ENTERPRISE
+NESSA_PORT=7421
+NESSA_DEPLOYMENT_ID=$NESSA_DEPLOYMENT_ID-enterprise
+NESSA_DATA_DIR=/var/lib/nessa/enterprise/data
+NESSA_WORKLOAD_IDENTITY_DIR=/var/lib/nessa/enterprise/identity
+NESSA_ENTERPRISE_LISTEN=0.0.0.0:$NESSA_ENTERPRISE_PORT
+NESSA_ENTERPRISE_PUBLIC_ORIGIN=https://$NESSA_GATEWAY_ADDRESS:$NESSA_ENTERPRISE_PORT
+ENTERPRISE
+}
+
+enterprise_certificate() {
+  local dir=$1 address=$2 deployment=$3 work
+  [ ! -s "$dir/cert.pem" ] || return 0
+  work=$(mktemp -d)
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 \
+    -subj "/CN=Nessa enterprise root" \
+    -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
+    -addext "keyUsage=critical,keyCertSign,cRLSign" \
+    -keyout "$work/root.key" -out "$work/root.pem"
+  openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+    -subj "/CN=Nessa enterprise" -keyout "$work/key.pem" -out "$work/leaf.csr"
+  printf 'subjectAltName=DNS:%s,DNS:%s.replicas.nessa.internal\nbasicConstraints=critical,CA:FALSE\nextendedKeyUsage=serverAuth,clientAuth\n' "$address" "$deployment" > "$work/leaf.ext"
+  openssl x509 -req -in "$work/leaf.csr" -CA "$work/root.pem" -CAkey "$work/root.key" -CAcreateserial \
+    -days 3650 -extfile "$work/leaf.ext" -out "$work/leaf.pem"
+  cat "$work/leaf.pem" "$work/root.pem" > "$work/cert.pem"
+  install -m 0600 "$work/key.pem" "$dir/key.pem"
+  install -m 0644 "$work/root.pem" "$dir/ca.pem"
+  install -m 0644 "$work/cert.pem" "$dir/cert.pem"
+  rm -rf "$work"
+}
+
 serves_release() {
   local pid
   pid=$(systemctl show --property MainPID --value nessa-gateway.service)
@@ -125,6 +157,9 @@ NESSA_BLOB_PREFIX=d_$NESSA_DEPLOYMENT_ID/
 NESSA_RUNNER_URL=https://$NESSA_GATEWAY_ADDRESS
 ENVIRONMENT
 identity_settings >> /etc/nessa/gateway.env
+if [ -n "$NESSA_ENTERPRISE_NAME" ]; then
+  echo "NESSA_ENTERPRISE_INVITE_FILE=/var/lib/nessa/enterprise/invite" >> /etc/nessa/gateway.env
+fi
 sandbox_settings >> /etc/nessa/gateway.env
 chmod 0644 /etc/nessa/gateway.env
 
@@ -141,7 +176,7 @@ quote = lambda value: urllib.parse.quote(value, safe="")
 print("postgres://%s:%s@%s/nessa?sslmode=require" % (quote(secret["username"]), quote(secret["password"]), os.environ["ENDPOINT"]))
 ')
 umask 077
-printf 'NESSA_DEPLOYMENT_DATABASE_URL=%s\n' "$url" > /run/nessa/database.env
+printf 'NESSA_DEPLOYMENT_DATABASE_URL=%s\n' "$url" > "$RUNTIME_DIRECTORY/database.env"
 SCRIPT
 chmod 0755 /opt/nessa/database-env
 
@@ -221,6 +256,71 @@ PrivateTmp=true
 WantedBy=multi-user.target
 UNIT
 
+if [ -n "$NESSA_ENTERPRISE_NAME" ]; then
+  install -d -m 0700 -o nessa -g nessa /var/lib/nessa/enterprise /var/lib/nessa/enterprise/data /var/lib/nessa/enterprise/identity
+  enterprise_certificate /var/lib/nessa/enterprise/identity "$NESSA_GATEWAY_ADDRESS" "$NESSA_DEPLOYMENT_ID-enterprise"
+  chown nessa:nessa /var/lib/nessa/enterprise/identity/*.pem
+  enterprise_settings > /etc/nessa/enterprise.env
+  chmod 0644 /etc/nessa/enterprise.env
+  printf '%s' "$NESSA_ENTERPRISE_NAME" > /etc/nessa/enterprise-name
+fi
+
+cat > /opt/nessa/enterprise-found <<'SCRIPT'
+#!/bin/bash
+set -euo pipefail
+invite=/var/lib/nessa/enterprise/invite
+[ ! -s "$invite" ] || exit 0
+umask 077
+year=31536000
+address=${NESSA_PUBLIC_ORIGIN#https://}
+made=$(mktemp "$invite.XXXXXX")
+trap 'rm -f "$made"' EXIT
+/opt/nessa/current/nessa enterprise found --if-absent --id "$NESSA_DEPLOYMENT_ID" --name "$(cat /etc/nessa/enterprise-name)" \
+  --issuer "$NESSA_IDENTITY_ISSUER" --client "$NESSA_IDENTITY_CLIENT_ID" --membership roster \
+  --first-organization-name "${address:0:64}" --invite-ttl-secs "$year" \
+  | python3 -c 'import json, sys; sys.stdout.write(json.load(sys.stdin)["invite"]["token"])' > "$made"
+mv "$made" "$invite"
+SCRIPT
+chmod 0755 /opt/nessa/enterprise-found
+
+cat > /etc/systemd/system/nessa-enterprise.service <<'UNIT'
+[Unit]
+Description=Nessa enterprise server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=nessa
+Group=nessa
+RuntimeDirectory=nessa-enterprise
+RuntimeDirectoryMode=0700
+EnvironmentFile=/etc/nessa/gateway.env
+EnvironmentFile=/etc/nessa/enterprise.env
+EnvironmentFile=-/run/nessa-enterprise/database.env
+ExecStartPre=/opt/nessa/database-env
+ExecStartPre=/opt/nessa/current/nessa deployment check
+ExecStartPre=/opt/nessa/enterprise-found
+ExecStart=/opt/nessa/current/nessa enterprise serve
+KillSignal=SIGINT
+Restart=always
+RestartSec=5s
+TimeoutStopSec=30s
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/nessa/enterprise
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
 systemctl daemon-reload
+if [ -n "$NESSA_ENTERPRISE_NAME" ]; then
+  systemctl enable nessa-enterprise.service
+  systemctl restart --no-block nessa-enterprise.service
+else
+  systemctl disable --now nessa-enterprise.service
+fi
 systemctl enable caddy.service nessa-gateway.service
 switch_front

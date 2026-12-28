@@ -1,23 +1,26 @@
 import { useEffect, useReducer, useRef } from "react"
 import { adminRefusalText } from "../model/admin-refusals"
 import { codeOf, type EnterpriseAdmin } from "../adapters/enterprise-admin"
+import type { WaitingInvite } from "../model/enterprise-admin"
 import { closedJoin, joinFlow, type JoinEvent, type JoinState } from "../model/join-flow"
 import { DialogStep, TextInput } from "./dialog-step"
 
-const opened = joinFlow(closedJoin, { kind: "open" })
-
 export function JoinDialog({
   admin,
+  waiting,
   onJoined,
   onChanged,
   onCancel,
 }: {
   admin: EnterpriseAdmin
+  waiting?: WaitingInvite
   onJoined: () => void
   onChanged: () => void
   onCancel: () => void
 }) {
-  const [state, dispatch] = useReducer(joinFlow, opened)
+  const [state, dispatch] = useReducer(joinFlow, closedJoin, (closed) =>
+    joinFlow(closed, { kind: "open", ...(waiting && { waiting }) }),
+  )
   const mounted = useRef(true)
   useEffect(() => {
     mounted.current = true
@@ -52,18 +55,27 @@ export function JoinDialog({
     )
   }
   return (
-    <Step state={state} send={send} inspect={inspect} join={join} onCancel={onCancel} />
+    <Step
+      state={state}
+      starts={waiting}
+      send={send}
+      inspect={inspect}
+      join={join}
+      onCancel={onCancel}
+    />
   )
 }
 
 function Step({
   state,
+  starts,
   send,
   inspect,
   join,
   onCancel,
 }: {
   state: JoinState
+  starts: WaitingInvite | undefined
   send: (event: JoinEvent) => void
   inspect: () => void
   join: () => void
@@ -80,12 +92,13 @@ function Step({
         <p className="teams-empty">This gateway can’t join an enterprise yet.</p>
       </DialogStep>
     )
-  if (state.kind === "review" || state.kind === "joining")
+  if (state.kind === "review" || state.kind === "joining") {
+    const verb = state.token === starts?.token ? "Start" : "Join"
     return (
       <DialogStep
-        title={`Join ${state.invite.enterpriseName}?`}
+        title={`${verb} ${state.invite.enterpriseName}?`}
         back={() => send({ kind: "back" })}
-        nextLabel="Join"
+        nextLabel={verb}
         next={state.kind === "review" ? join : undefined}
         onCancel={onCancel}
       >
@@ -112,6 +125,7 @@ function Step({
         ) : null}
       </DialogStep>
     )
+  }
   const token = state.kind === "token" || state.kind === "inspecting" ? state.token : ""
   return (
     <DialogStep

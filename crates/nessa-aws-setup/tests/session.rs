@@ -773,8 +773,8 @@ async fn spec_awsdep_013_a_first_plan_carries_the_form_the_release_and_the_deplo
     .expect("the stack takes a plan");
     assert_eq!(
         plan.changes.len(),
-        template().resources().len() - 1,
-        "everything but the DNS record, since no zone holds the name"
+        template().resources().len() - 2,
+        "everything but the DNS record and the enterprise's port: no zone holds the name, and no enterprise is named"
     );
     assert!(plan.changes.len() > 50, "the changes span pages");
     let stack = cloud.stack(STACK_NAME).expect("a stack in review");
@@ -1062,8 +1062,8 @@ async fn spec_awsdep_013_a_change_set_still_being_made_is_waited_for() {
     .expect("the stack takes a plan");
     assert_eq!(
         plan.changes.len(),
-        template().resources().len() - 1,
-        "everything but the DNS record, since no zone holds the name"
+        template().resources().len() - 2,
+        "everything but the DNS record and the enterprise's port: no zone holds the name, and no enterprise is named"
     );
     let asked = cloud
         .lock()
@@ -1864,6 +1864,7 @@ async fn company_planned(
         sign_in: company.map(|(issuer, client_id)| SignInTyped {
             issuer: issuer.to_owned(),
             client_id: client_id.to_owned(),
+            enterprise_name: None,
         }),
         ..form()
     };
@@ -1902,6 +1903,40 @@ async fn spec_awsdep_023_a_companys_own_sign_in_is_checked_and_handed_to_the_sta
     let parameters = cloud.lock().sets[0].parameters.clone();
     assert_eq!(parameters["IdentityIssuer"], "");
     assert_eq!(parameters["IdentityClientId"], "");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_awsdep_025_an_enterprise_is_named_to_the_stack_and_opens_its_port() {
+    let ports = |plan: &Plan| {
+        let opened = |change: &&Change| change.kind == "AWS::EC2::SecurityGroupIngress";
+        plan.changes.iter().filter(opened).count()
+    };
+    let asked = |enterprise_name: Option<&str>| Form {
+        sign_in: Some(SignInTyped {
+            issuer: "https://login.example.com".to_owned(),
+            client_id: "nessa-app".to_owned(),
+            enterprise_name: enterprise_name.map(str::to_owned),
+        }),
+        ..form()
+    };
+    let answered = |form: Form| async move {
+        let cloud = serve().await;
+        cloud.lock().company = Some("https://login.example.com".to_owned());
+        let client = client(&cloud);
+        let release = release("1.0.0");
+        let plan = planned(&client, Run::FIRST, Offer::Create, Some(&form), &release).await;
+        (cloud, plan)
+    };
+    let (alone, plan) = answered(asked(None)).await;
+    let closed = ports(&plan.unwrap().unwrap());
+    assert_eq!(alone.lock().sets[0].parameters["EnterpriseName"], "");
+    let (named, plan) = answered(asked(Some("Acme Group"))).await;
+    assert_eq!(ports(&plan.unwrap().unwrap()), closed + 1);
+    let given = named.lock().sets[0].parameters["EnterpriseName"].clone();
+    assert_eq!(given, "Acme Group");
+    let (refused, plan) = answered(asked(Some("Bob's"))).await;
+    assert!(matches!(plan, Err(StackError::Unavailable(told)) if told.contains("enterprise name")));
+    assert!(refused.lock().sets.is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]

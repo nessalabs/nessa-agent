@@ -26,6 +26,7 @@ pub(super) async fn admit(
         }
         Some(
             ProductMethod::EnterpriseGetInvite
+            | ProductMethod::EnterpriseGetWaitingInvite
             | ProductMethod::EnterpriseJoin
             | ProductMethod::EnterpriseRenewLink
             | ProductMethod::EnterpriseListInvites

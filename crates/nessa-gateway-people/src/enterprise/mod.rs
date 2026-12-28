@@ -7,24 +7,31 @@ mod refusals;
 
 use std::sync::Arc;
 
+use async_trait::async_trait;
 use nessa_auth::application::ports::{AccessReader, Clock};
 use nessa_auth::application::session::ReadCurrentSession;
 use nessa_auth::domain::MembershipRole;
 use nessa_contract_people::methods::{
-    EnterpriseCreateInvite, EnterpriseGet, EnterpriseGetInvite, EnterpriseJoin, EnterpriseLeave,
-    EnterpriseListAdmins, EnterpriseListInvites, EnterpriseListPeople, EnterpriseListTeams,
-    EnterprisePrepareChange, EnterpriseRemoveOrganization, EnterpriseRemovePerson,
-    EnterpriseRenamePerson, EnterpriseRenewLink, EnterpriseRestorePerson, EnterpriseRevokeInvite,
-    EnterpriseSearchPeople, EnterpriseSetAdmins, EnterpriseSetIdentity, EnterpriseSetPolicy,
-    EnterpriseSuspendPerson,
+    EnterpriseCreateInvite, EnterpriseGet, EnterpriseGetInvite, EnterpriseGetWaitingInvite,
+    EnterpriseJoin, EnterpriseLeave, EnterpriseListAdmins, EnterpriseListInvites,
+    EnterpriseListPeople, EnterpriseListTeams, EnterprisePrepareChange,
+    EnterpriseRemoveOrganization, EnterpriseRemovePerson, EnterpriseRenamePerson,
+    EnterpriseRenewLink, EnterpriseRestorePerson, EnterpriseRevokeInvite, EnterpriseSearchPeople,
+    EnterpriseSetAdmins, EnterpriseSetIdentity, EnterpriseSetPolicy, EnterpriseSuspendPerson,
 };
 use nessa_enterprise::domain::EnterpriseView;
 use nessa_enterprise::link::application::LinkedOrganization;
 use nessa_gateway_frame::{Caller, Refused, Routes};
 use nessa_product_values::SharedRefusal;
 
+#[async_trait]
+pub trait WaitingInvite: Send + Sync {
+    async fn token(&self) -> Option<String>;
+}
+
 pub struct EnterpriseArea {
     pub linked: Option<Arc<LinkedOrganization>>,
+    pub waiting: Option<Arc<dyn WaitingInvite>>,
     pub access: Arc<dyn AccessReader>,
     pub clock: Arc<dyn Clock>,
 }
@@ -36,6 +43,7 @@ impl EnterpriseArea {
             .on::<EnterpriseGet, _>(&area)
             .on::<EnterpriseLeave, _>(&area)
             .on::<EnterpriseGetInvite, _>(&area)
+            .on::<EnterpriseGetWaitingInvite, _>(&area)
             .on::<EnterpriseJoin, _>(&area)
             .on::<EnterpriseRenewLink, _>(&area)
             .on::<EnterpriseListInvites, _>(&area)

@@ -2436,6 +2436,12 @@
       "lane": "requests",
       "result": "EnterpriseGetInviteResult"
     },
+    "enterprise.getWaitingInvite": {
+      "params": null,
+      "grant": "organization.manage",
+      "lane": "requests",
+      "result": "EnterpriseGetWaitingInviteResult"
+    },
     "enterprise.join": {
       "params": "EnterpriseTokenParams",
       "grant": "organization.manage",

@@ -32,8 +32,8 @@ diagramLinks: {}
 # Join an enterprise and run its people in Settings
 
 Section 7 of `docs/design/enterprise-layer/contracts.md` names the product
-methods: `enterprise.getInvite` and `enterprise.join` for an organization
-admin, `enterprise.createInvite`, `enterprise.listInvites`, `enterprise.revokeInvite`,
+methods: `enterprise.getInvite`, `enterprise.getWaitingInvite` and
+`enterprise.join` for an organization admin, `enterprise.createInvite`, `enterprise.listInvites`, `enterprise.revokeInvite`,
 `enterprise.setAdmins` and `enterprise.listPeople` for an enterprise admin,
 and `enterprise.listAdmins` for every member. The window talks to them through
 the `EnterpriseAdmin` port, whose types the desktop owns;
@@ -49,6 +49,7 @@ Enterprise page, which appears once the joined enterprise's view arrives.
 | Fact | Owner | The window |
 | --- | --- | --- |
 | The invite's enterprise, organization, origin and fingerprint | the gateway (`enterprise.getInvite`, no network) | shows them; never derives the fingerprint |
+| Whether an invite waits for this organization | the gateway (`enterprise.getWaitingInvite`) | the header's button says Start instead of Join, and opens on the review |
 | Whether a join happened | the gateway (`enterprise.join`) | closes the dialog and reads the status again |
 | The invite token and its fingerprint after `enterprise.createInvite` | the gateway | shows both once, with Copy |
 | Who the admins are, the invites, the people | the gateway's held view and authority | shows the answer; rereads after a change |
@@ -63,6 +64,7 @@ Enterprise page, which appears once the joined enterprise's view arrives.
 stateDiagram-v2
     [*] --> Closed
     Closed --> Token: open
+    Closed --> Review: open with the invite that waits
     Token --> Inspecting: next (token not empty)
     Inspecting --> Review: inspected, same version
     Inspecting --> Token: failed, same version / refusal shown
@@ -77,7 +79,8 @@ stateDiagram-v2
 ```
 
 An answer arriving after Close or Back, or carrying another version, changes
-nothing. The join starts only from a Review of the token that was inspected.
+nothing. The join starts only from a Review of the token that was inspected. An
+invite that waits was read with what it says, so it opens on its Review.
 
 ## An admin change
 

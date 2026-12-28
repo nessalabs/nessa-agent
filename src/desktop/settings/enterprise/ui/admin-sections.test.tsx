@@ -59,6 +59,7 @@ function fake(over: Partial<EnterpriseAdmin> = {}): EnterpriseAdmin {
       authorityOrigin: "https://acme.example",
       fingerprint: "AAAA-BBBB-CCCC-DDDD",
     })),
+    waitingInvite: vi.fn(async () => null),
     join: vi.fn(async () => {}),
     run: vi.fn(async () => ({})),
     ...over,
@@ -291,6 +292,24 @@ it("[ENTORG-029|test|join-review-then-join] joining shows the fingerprint to com
   expect(admin.join).not.toHaveBeenCalled()
   await click(button("Join"))
   expect(admin.join).toHaveBeenCalledWith("NESSA-INVITE-1.abc")
+  expect(joined).toHaveBeenCalledTimes(1)
+})
+
+it("[ENTORG-035|test|start-what-waits] an enterprise set up beside the gateway is started without typing its invite", async () => {
+  const token = "NESSA-INVITE-1.own"
+  const invite = await fake().inspectInvite(token)
+  const admin = fake({ waitingInvite: async () => ({ token, invite }) })
+  const joined = vi.fn()
+  await show(admin, <JoinEnterprise onJoined={joined} />)
+  await click(button("Start enterprise…", host))
+  expect(document.body.textContent).toContain(`Start ${invite.enterpriseName}?`)
+  expect(document.body.textContent).toContain(invite.fingerprint)
+  await click(button("Back"))
+  expect(document.body.textContent).toContain("Join an enterprise")
+  await click(button("Cancel"))
+  await click(button("Start enterprise…", host))
+  await click(button("Start"))
+  expect(admin.join).toHaveBeenCalledWith(token)
   expect(joined).toHaveBeenCalledTimes(1)
 })
 

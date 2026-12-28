@@ -88,6 +88,7 @@ export class NessaStack extends Stack {
       }),
       people: peopleStatement(signIn.pool.userPoolArn),
       makesSignIn: parameters.makesSignIn,
+      runsEnterprise: parameters.runsEnterprise,
       blobBucketLogicalId: this.getLogicalId(data.blobs.node.defaultChild as CfnElement),
       environment: Gateway.environment({
         region: this.region,
@@ -101,6 +102,7 @@ export class NessaStack extends Stack {
         provider: signedInBy("cognito", "oidc"),
         issuer: signedInBy(signIn.issuer, parameters.identityIssuer),
         clientId: signedInBy(signIn.client.userPoolClientId, parameters.identityClientId),
+        enterpriseName: parameters.enterpriseName,
         userPoolId: signedInBy(signIn.pool.userPoolId, ""),
         cellKeyArn: data.cellKey.keyArn,
         organizationKeyArn: data.organizationKey.keyArn,

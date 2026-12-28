@@ -417,8 +417,13 @@ it("spec_awsdep_023_sets up with the company's own sign-in", async () => {
   expect(document.activeElement?.getAttribute("data-aws-field")).toBe("client-id")
   expect(asked.some((each) => each.startsWith("plan"))).toBe(false)
   await type("client-id", "nessa")
+  await type("enterprise-name", "Acme Group")
   await press("plan")
-  const signIn = { issuer: "https://company.okta.com", clientId: "nessa" }
+  const signIn = {
+    issuer: "https://company.okta.com",
+    clientId: "nessa",
+    enterpriseName: "Acme Group",
+  }
   expect(asked.at(-1)).toBe(`plan ${JSON.stringify({ ...form, signIn })}`)
 
   state.open = view("shown", {
@@ -428,6 +433,7 @@ it("spec_awsdep_023_sets up with the company's own sign-in", async () => {
   })
   await settle()
   expect(confirming()?.textContent).toContain("company.okta.com")
+  expect(confirming()?.textContent).toContain("Acme Group")
   state.open = view("ready")
   await click('[data-aws-confirm] [data-aws-action="approve"]')
   state.open = view("ready")

@@ -289,7 +289,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   AwsSetupResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"setup":{"$ref":"AwsSetupView"}},"required":["setup"]}',
   AwsSetupSignIn:
-    '{"type":["object"],"additionalProperties":false,"properties":{"issuer":{"type":["string"],"minLength":1},"clientId":{"type":["string"],"minLength":1}},"required":["issuer","clientId"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"issuer":{"type":["string"],"minLength":1},"clientId":{"type":["string"],"minLength":1},"enterpriseName":{"type":["string"],"minLength":1}},"required":["issuer","clientId"]}',
   AwsSetupSizes:
     '{"type":["object"],"additionalProperties":false,"properties":{"gateway":{"$ref":"AwsGatewaySize"},"database":{"$ref":"AwsDatabaseSize"},"twoZones":{"type":["boolean"]}},"required":["gateway","database","twoZones"]}',
   AwsSetupStep:

@@ -2584,6 +2584,13 @@
       "destructive": false
     },
     {
+      "name": "enterprise.getWaitingInvite",
+      "params": null,
+      "grant": "organization.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "enterprise.join",
       "params": "EnterpriseTokenParams",
       "grant": "organization.manage",

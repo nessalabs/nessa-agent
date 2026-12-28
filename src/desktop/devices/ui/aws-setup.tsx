@@ -43,13 +43,7 @@ import {
 } from "../model/aws-setup"
 import { roundDollars, total } from "../model/aws-costs"
 import { awsProgress } from "../model/aws-progress"
-import {
-  readStack,
-  sameSizes,
-  sizesOf,
-  withCompanySignIn,
-  type AwsStack,
-} from "../model/aws-stack"
+import { readStack, sameSizes, sizesOf, madeFor, type AwsStack } from "../model/aws-stack"
 import { awsProfileDetail, awsRegionHere } from "../model/aws-sign-in"
 import { AwsField } from "./aws-field"
 import { awsProfileMark } from "./aws-marks"
@@ -246,9 +240,16 @@ export function AwsSetup({
     }
   }, [gateway, listsStack, wantedKey, stackTry])
   const signsIn = edits.signsIn ?? (view?.form?.signIn ? "company" : "aws")
+  const enterpriseName = edits.enterpriseName ?? view?.form?.signIn?.enterpriseName ?? ""
   const offered: Read<AwsStack> =
-    stack.state === "known" && signsIn === "company"
-      ? { state: "known", value: withCompanySignIn(stack.value) }
+    stack.state === "known"
+      ? {
+          state: "known",
+          value: madeFor(stack.value, {
+            company: signsIn === "company",
+            enterprise: enterpriseName.trim() !== "",
+          }),
+        }
       : stack
   const file = offered.state === "known" ? offered.value : undefined
   const filed = file && sizesOf(file, awsSizesOffered)
@@ -261,6 +262,7 @@ export function AwsSetup({
     signsIn,
     issuer: edits.issuer ?? view?.form?.signIn?.issuer ?? "",
     clientId: edits.clientId ?? view?.form?.signIn?.clientId ?? "",
+    enterpriseName,
   }
   const keepForm = () => {
     setEdits(fields)
@@ -723,6 +725,9 @@ export function AwsSetup({
                 value: regions.find(({ id }) => id === view.region)?.name ?? view.region,
               },
               { label: "Sign-in", value: signInWords(view.form?.signIn?.issuer) },
+              ...(view.form?.signIn?.enterpriseName
+                ? [{ label: "Enterprise", value: view.form.signIn.enterpriseName }]
+                : []),
               ...(shownSizes
                 ? [
                     { label: "Gateway", value: shownSizes.gateway },

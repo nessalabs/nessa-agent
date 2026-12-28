@@ -23,11 +23,36 @@ use nessa_enterprise::link::infrastructure::{
 };
 use nessa_enterprise::link::publication::OwnFacts;
 use nessa_gateway_host::env::{Environment, HostedIdentity, HostedMembership};
+use nessa_gateway_people::WaitingInvite;
 use nessa_secrets::application::SecretStore;
 use nessa_secrets::infrastructure::SqlSealedRows;
 use nessa_types::http_origin::HttpOrigin;
 use std::fmt;
+use std::path::PathBuf;
 use std::sync::Arc;
+
+struct InviteFile(PathBuf);
+
+#[async_trait::async_trait]
+impl WaitingInvite for InviteFile {
+    async fn token(&self) -> Option<String> {
+        let path = self.0.clone();
+        let read = nessa_telemetry::blocking(move || std::fs::read_to_string(path)).await;
+        match read {
+            Ok(Ok(token)) => Some(token.trim().to_owned()),
+            Ok(Err(error)) if error.kind() == std::io::ErrorKind::NotFound => None,
+            failed => {
+                tracing::warn!(?failed, "the waiting enterprise invite could not be read");
+                None
+            }
+        }
+    }
+}
+
+pub(super) fn waiting_invite() -> Option<Arc<dyn WaitingInvite>> {
+    let path = std::env::var_os("NESSA_ENTERPRISE_INVITE_FILE").filter(|path| !path.is_empty())?;
+    Some(Arc::new(InviteFile(PathBuf::from(path))))
+}
 
 pub(super) struct OfOneLink {
     pub enterprise_id: EnterpriseId,

@@ -61,6 +61,7 @@ pub mod names {
     pub const ENTERPRISE_GET: &str = "enterprise.get";
     pub const ENTERPRISE_LEAVE: &str = "enterprise.leave";
     pub const ENTERPRISE_GET_INVITE: &str = "enterprise.getInvite";
+    pub const ENTERPRISE_GET_WAITING_INVITE: &str = "enterprise.getWaitingInvite";
     pub const ENTERPRISE_JOIN: &str = "enterprise.join";
     pub const ENTERPRISE_RENEW_LINK: &str = "enterprise.renewLink";
     pub const ENTERPRISE_LIST_INVITES: &str = "enterprise.listInvites";
@@ -154,6 +155,7 @@ pub mod names {
         ENTERPRISE_GET,
         ENTERPRISE_LEAVE,
         ENTERPRISE_GET_INVITE,
+        ENTERPRISE_GET_WAITING_INVITE,
         ENTERPRISE_JOIN,
         ENTERPRISE_RENEW_LINK,
         ENTERPRISE_LIST_INVITES,
@@ -1004,6 +1006,14 @@ impl ErrorCode for EnterpriseGetInviteError {
         match *self {
             Self::InviteTokenInvalid => "invite_token_invalid",
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnterpriseGetWaitingInviteError {}
+impl ErrorCode for EnterpriseGetWaitingInviteError {
+    fn code(&self) -> &'static str {
+        match *self {}
     }
 }
 
@@ -2219,6 +2229,17 @@ impl Method for EnterpriseGetInvite {
     type Params = shapes::EnterpriseTokenParams;
     type Answer = shapes::EnterpriseGetInviteResult;
     type Error = EnterpriseGetInviteError;
+}
+pub struct EnterpriseGetWaitingInvite;
+impl Method for EnterpriseGetWaitingInvite {
+    const NAME: &'static str = names::ENTERPRISE_GET_WAITING_INVITE;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("organization.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = shapes::EnterpriseGetWaitingInviteResult;
+    type Error = EnterpriseGetWaitingInviteError;
 }
 pub struct EnterpriseJoin;
 impl Method for EnterpriseJoin {

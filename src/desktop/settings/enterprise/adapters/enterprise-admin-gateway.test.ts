@@ -125,3 +125,17 @@ it("reads invites, admins and pages of people as the screens show them", async (
   await admin.people(" ada ", "p9")
   expect(listEnterprisePeople).toHaveBeenLastCalledWith({ query: "ada", after: "p9" })
 })
+
+it("[ENTORG-035|test|a-waiting-invite-is-read-whole] shows a waiting invite with what it says, and none when none waits", async () => {
+  const invite = { enterpriseName: "Acme" }
+  const getEnterpriseInvite = vi.fn(async () => invite)
+  const waits = (token: string | null) =>
+    gateway({
+      getEnterpriseWaitingInvite: async () => ({ token }),
+      getEnterpriseInvite,
+    }).admin.waitingInvite()
+  expect(await waits(null)).toBeNull()
+  expect(getEnterpriseInvite).not.toHaveBeenCalled()
+  expect(await waits("t")).toEqual({ token: "t", invite })
+  expect(getEnterpriseInvite).toHaveBeenCalledWith({ token: "t" })
+})

@@ -425,6 +425,20 @@ function CompanyFields({
           <code>xms_edov</code> to the app’s ID token.
         </p>
       )}
+      <AwsField
+        label="Enterprise name"
+        note="Optional. Lets other organizations with the same sign-in join yours."
+      >
+        <Input
+          value={fields.enterpriseName}
+          autoComplete="off"
+          disabled={held}
+          onChange={(event) =>
+            onFields({ ...fields, enterpriseName: event.target.value })
+          }
+          data-aws-field="enterprise-name"
+        />
+      </AwsField>
     </>
   )
 }

@@ -301,6 +301,22 @@
         }
       }
     },
+    "EnterpriseGetWaitingInviteResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["token"],
+      "description": "Result of enterprise.getWaitingInvite: the invite this gateway was set up with, for the enterprise that runs beside it.",
+      "properties": {
+        "token": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "x-whole": "crates/nessa-enterprise/src/infrastructure/wire.rs#MAX_INVITE_TOKEN_BYTES",
+          "description": "The invite token string, or null when none waits: none was set up, it expired, or the organization is in an enterprise."
+        }
+      }
+    },
     "EnterpriseGetInviteResult": {
       "type": "object",
       "additionalProperties": false,
@@ -22943,6 +22959,11 @@
         "clientId": {
           "type": "string",
           "description": "The client id Nessa has there. It has no secret.",
+          "minLength": 1
+        },
+        "enterpriseName": {
+          "type": "string",
+          "description": "The name of the enterprise this stack also starts, for several organizations with this sign-in. Absent: it starts none.",
           "minLength": 1
         }
       },

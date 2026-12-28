@@ -36,6 +36,7 @@ use nessa_types::http_origin::HttpOrigin;
 
 pub const NOW_MS: u64 = 150_000;
 pub const GOOD_TOKEN: &str = "good";
+pub const EXPIRED_TOKEN: &str = "expired";
 
 pub fn org(name: &str) -> OrganizationId {
     OrganizationId::new(name).unwrap()
@@ -257,8 +258,14 @@ struct Codec {
 
 impl EnterpriseWireCodec for Codec {
     fn decode_invite_token(&self, raw: &str) -> Option<InviteToken> {
-        (raw == GOOD_TOKEN).then(|| InviteToken {
+        let expires_at_ms = match raw {
+            GOOD_TOKEN => token().expires_at_ms,
+            EXPIRED_TOKEN => Milliseconds::new(NOW_MS).unwrap(),
+            _ => return None,
+        };
+        Some(InviteToken {
             view_key: self.view_key,
+            expires_at_ms,
             ..token()
         })
     }
@@ -431,6 +438,7 @@ impl World {
         };
         let area = EnterpriseArea {
             linked: Some(Arc::new(linked)),
+            waiting: None,
             access: Arc::new(self.access),
             clock: Arc::new(At(self.now_ms)),
         };
