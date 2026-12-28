@@ -252,9 +252,9 @@ impl CompositionRoot {
                     nessa_backup::infrastructure::CedarInventoryPolicy::new().map_err(|_| {
                         crate::core::RunError::Restore("restore policy could not be loaded".into())
                     })?;
-                Some(std::sync::Arc::new(super::GatewayDeferredOpen::new(
-                    namespace, binding, policy,
-                )))
+                Some(std::sync::Arc::new(
+                    nessa_server_backup::GatewayDeferredOpen::new(namespace, binding, policy),
+                ))
             }
             _ => None,
         };
@@ -271,7 +271,7 @@ impl CompositionRoot {
             dependencies.clock.clone(),
             bundle,
             &leader,
-            deferred_open.map(super::preparation_for),
+            deferred_open.map(nessa_server_backup::preparation_for),
         )
         .await?;
         let mut headless_vault_session = match options.vault_passphrase_file {

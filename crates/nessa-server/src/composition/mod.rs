@@ -1,22 +1,14 @@
 mod account_key;
 mod account_name;
 mod areas;
-pub use nessa_server_backup::backup;
 mod cloud_area;
 mod cloud_copies;
 pub mod conversation_receivers;
 mod root;
-use nessa_server_backup::serving_restore;
 mod sessions_area;
 
 #[cfg(test)]
 use leader::{lead_locally, ARTIFACTS};
-#[cfg(test)]
-pub(crate) use nessa_server_backup::{
-    bind_installed_owner, bind_restored_owner, exclude_deleted_streams, install_serving_stores,
-    merge_published_session, Merged,
-};
-pub(crate) use nessa_server_backup::{preparation_for, startup_authority, GatewayDeferredOpen};
 
 pub use root::CompositionRoot;
 
