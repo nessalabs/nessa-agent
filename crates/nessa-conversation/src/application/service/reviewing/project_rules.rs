@@ -1,7 +1,6 @@
 use nessa_agent_domain::agent_execution::executions::Initiator;
 use nessa_agent_domain::agent_execution::prompts::{ProjectRuleContext, UserMessage};
 use nessa_agent_ports::agent_execution::sessions::NoteDelivery;
-use nessa_auth_ports::application::app_credential::is_app_principal;
 use nessa_auth_ports::domain::{AppNamespace, OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_conversation_core::decision_explain::cut_utf8_prefix;
 use nessa_conversation_core::project_rules::{
@@ -408,6 +407,14 @@ impl ConversationService {
             }
             Err(error) => return Err(error),
         };
+        self.admits_reading(caller, &resolved)
+    }
+
+    fn admits_reading(
+        &self,
+        caller: &ConversationCaller,
+        resolved: &ResolvedProject,
+    ) -> Result<bool, ConversationError> {
         let decision = self.inner.access_policy.evaluate(&AccessAsk {
             subject: AccessSubject::Person {
                 organization: &caller.organization_id,
@@ -462,8 +469,17 @@ impl ConversationService {
                 include_history,
             )
             .await?;
-        if is_app_principal(&caller.principal_id) {
-            all_rules.retain(|rule| rule.project_id == project_id);
+        if all_rules.iter().any(|rule| rule.project_id != project_id) {
+            let for_all_projects = ResolvedProject {
+                project_id: ALL_PROJECTS.to_owned(),
+                channel_id: None,
+                owner: resolved.owner.clone(),
+                made_for: None,
+                coordinator_id: None,
+            };
+            if !self.admits_reading(&caller, &for_all_projects)? {
+                all_rules.retain(|rule| rule.project_id == project_id);
+            }
         }
         let proposals = self
             .inner
