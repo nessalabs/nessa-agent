@@ -275,10 +275,13 @@ impl ConversationService {
                         || Arc::new(NoAppsToDrop) as _,
                         |ports| ports.dropped.clone(),
                     );
-                    Arc::new(AppReviews::new(
-                        dropped,
-                        self.inner.live_changes.publisher(id),
-                    ))
+                    let shown = self.inner.live_changes.publisher(id);
+                    let every = self.inner.app_reviews_changed.clone();
+                    let changed = Arc::new(move || {
+                        shown();
+                        every.send_replace(());
+                    });
+                    Arc::new(AppReviews::new(dropped, changed))
                 })
                 .clone()
         })

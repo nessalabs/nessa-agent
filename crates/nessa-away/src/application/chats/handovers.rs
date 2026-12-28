@@ -18,7 +18,7 @@ use nessa_handover_core::{Back, GiverStep, SeatEvent, SeatStep, Stands, TakenBy}
 use std::{
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc, OnceLock,
+        Arc, Mutex, MutexGuard, PoisonError,
     },
     time::Duration,
 };
@@ -27,13 +27,15 @@ use tokio::sync::Notify;
 const STEPS: usize = 16;
 const HERE: &str = "here";
 
+type OnChange = Arc<dyn Fn() + Send + Sync>;
+
 pub struct Handovers {
     moves: Arc<ChatMoves>,
     parcels: Parcels,
     look_every: Duration,
     wakes: Notify,
     is_news: AtomicBool,
-    on_change: OnceLock<Box<dyn Fn() + Send + Sync>>,
+    on_change: Mutex<Vec<OnChange>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -145,7 +147,7 @@ impl Handovers {
             look_every,
             wakes: Notify::new(),
             is_news: AtomicBool::new(false),
-            on_change: OnceLock::new(),
+            on_change: Mutex::default(),
         }
     }
 
@@ -176,13 +178,20 @@ impl Handovers {
     }
 
     pub fn on_change(&self, run: impl Fn() + Send + Sync + 'static) {
-        let _ = self.on_change.set(Box::new(run));
+        self.listeners().push(Arc::new(run));
     }
 
     fn changed(&self) {
-        if let Some(run) = self.on_change.get() {
+        let listeners = self.listeners().clone();
+        for run in listeners {
             run();
         }
+    }
+
+    fn listeners(&self) -> MutexGuard<'_, Vec<OnChange>> {
+        self.on_change
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn read(&self, chat: &str) -> Result<Option<ChatRecord>, AwayError> {

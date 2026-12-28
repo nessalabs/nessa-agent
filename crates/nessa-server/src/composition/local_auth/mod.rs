@@ -1217,6 +1217,12 @@ pub(super) async fn product_state(
         config.thread_machine(),
     );
     #[cfg(unix)]
+    let alerts_by = nessa_cloud
+        .as_ref()
+        .map(|cloud| super::phone_alerts::ByAccount::from(&cloud.account_key));
+    #[cfg(unix)]
+    let mut handed_over = None;
+    #[cfg(unix)]
     let handovers_area;
     #[cfg(unix)]
     {
@@ -1225,6 +1231,7 @@ pub(super) async fn product_state(
             cloud
                 .webhooks
                 .tells_of_invitations(Arc::new(super::away::HearsOfInvitations(handovers.clone())));
+            handed_over = Some(handovers.clone());
             leader
                 .scheduler()
                 .spawn("handed_chats", Box::pin(handovers.keep_looking()));
@@ -1523,7 +1530,7 @@ pub(super) async fn product_state(
         }
         None => None,
     };
-    product = product.with_phone_alerts(phone_alerts);
+    product = product.with_phone_alerts(phone_alerts.clone());
     let linked = super::machines_area::linked_devices(&product, native_linking);
     product = product.with_areas(linked);
     let mut webhook_delivery = None;
@@ -1721,6 +1728,7 @@ pub(super) async fn product_state(
     let (cloud, documents) = cloud.set_up(&product);
     let desk = super::desk_area::desk(&product, terminals, terminal_host, webhooks.clone());
     product = product.with_areas(vault.routes().join(cloud).join(desk.routes));
+    let connected = Arc::new(nessa_gateway_machines::phone_alerts::Connected::default());
     let connection_work = OnConnections::default()
         .and("vault", vault)
         .and("kept-remotes", kept_remotes)
@@ -1729,6 +1737,7 @@ pub(super) async fn product_state(
         .and("local pages", desk.local_pages)
         .and("browser pages", desk.browser_pages)
         .and("work", work.transfers)
+        .and("phone alerts", connected.clone())
         .and("documents", documents);
     #[cfg(unix)]
     let connection_work = match handovers_area {
@@ -1736,6 +1745,18 @@ pub(super) async fn product_state(
         None => connection_work,
     };
     product = product.with_connection_work(connection_work);
+    #[cfg(unix)]
+    if let Some(account) = alerts_by {
+        let parts = super::phone_alerts::Parts {
+            product: &product,
+            phones: phone_alerts,
+            connected,
+            account,
+            handovers: handed_over,
+            clock: Arc::new(SystemClock),
+        };
+        super::phone_alerts::start(parts, leader.scheduler().as_ref());
+    }
     let grants_follow = product
         .reads
         .passive_read

@@ -69,6 +69,8 @@ mod native_pairing;
 mod nessa_cloud;
 mod pages;
 mod peer_discovery;
+#[cfg(unix)]
+mod phone_alerts;
 mod record_tools;
 mod relay_command;
 mod remote_gateways;

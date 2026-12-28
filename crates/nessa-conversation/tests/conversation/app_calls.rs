@@ -5,6 +5,7 @@ use crate::application::mcp_apps::TicketEnd;
 use crate::application::service::companions::with_companions;
 use crate::application::DeletionFailures;
 use crate::application::MAX_COMPANIONS;
+use crate::application::{AwaitedReview, ListScope, Reader};
 use nessa_agent_domain::agent_execution::permissions::MAX_OPEN_REVIEWS;
 use nessa_agent_domain::agent_execution::questions::MAX_OPEN_QUESTIONS;
 use nessa_agent_domain::mcp_apps::{ToolHints, ToolUi, UiCsp, UiResource, UiVisibility};
@@ -694,6 +695,36 @@ async fn a_view_holding_an_app_review_has_a_revision_of_its_own() {
     let after = revision().await;
     assert_ne!(after, during);
     assert_eq!(after, before);
+}
+
+#[tokio::test]
+async fn spec_phonealerts_009_an_open_row_names_the_app_reviews_its_chat_waits_on() {
+    let fixture = Fixture::new().await;
+    let who = caller("look");
+    let scope = ListScope {
+        reader: &Reader::Owner,
+        owner: &who.principal_id,
+        policy: None,
+    };
+    let ids = [fixture.id.clone()];
+    let look = || async {
+        let rows = fixture.service.open_rows(who.clone(), false, &scope, &ids);
+        rows.await.unwrap().remove(0).reviews
+    };
+    let mut changes = fixture.service.app_review_changes();
+    assert!(look().await.is_empty());
+    assert!(!changes.has_changed().unwrap());
+    let (task, asked) = fixture.held(fixture.call("delete_rows", None)).await;
+    changes.changed().await.unwrap();
+    let awaited = AwaitedReview {
+        execution: asked.execution_id,
+        permission: asked.permission_id,
+    };
+    assert_eq!(look().await, [awaited]);
+    task.abort();
+    let _ = task.await;
+    changes.changed().await.unwrap();
+    assert!(look().await.is_empty());
 }
 
 #[tokio::test]

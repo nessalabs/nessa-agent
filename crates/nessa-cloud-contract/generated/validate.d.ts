@@ -257,6 +257,12 @@ export declare const isPerson: Validator<Contract.Person>
 export declare const isPersonGoneMessage: Validator<Contract.PersonGoneMessage>
 export declare const isPersonHereMessage: Validator<Contract.PersonHereMessage>
 export declare const isPersonIsGoneRequest: Validator<Contract.PersonIsGoneRequest>
+export declare const isPhoneAlertAnswer: Validator<Contract.PhoneAlertAnswer>
+export declare const isPhoneAlertEnvironment: Validator<Contract.PhoneAlertEnvironment>
+export declare const isPhoneAlertKind: Validator<Contract.PhoneAlertKind>
+export declare const isPhoneAlertOutcome: Validator<Contract.PhoneAlertOutcome>
+export declare const isPhoneAlertPlace: Validator<Contract.PhoneAlertPlace>
+export declare const isPhoneToken: Validator<Contract.PhoneToken>
 export declare const isPlacedMessage: Validator<Contract.PlacedMessage>
 export declare const isPlan: Validator<Contract.Plan>
 export declare const isPrivateAccess: Validator<Contract.PrivateAccess>
@@ -315,6 +321,7 @@ export declare const isSaveWantedMessage: Validator<Contract.SaveWantedMessage>
 export declare const isSavedContent: Validator<Contract.SavedContent>
 export declare const isSavedMessage: Validator<Contract.SavedMessage>
 export declare const isSealed: Validator<Contract.Sealed>
+export declare const isSendPhoneAlertRequest: Validator<Contract.SendPhoneAlertRequest>
 export declare const isServerAccess: Validator<Contract.ServerAccess>
 export declare const isServerHolder: Validator<Contract.ServerHolder>
 export declare const isServerLock: Validator<Contract.ServerLock>

@@ -263,7 +263,8 @@ impl ConversationService {
             .map(|(row, entry)| {
                 let id = row.conversation.id();
                 let review_open = turns.get(id).is_some_and(|turn| {
-                    turn.reviewed && asks_for(&row.conversation, turn.initiator.as_deref())
+                    !turn.reviews.is_empty()
+                        && asks_for(&row.conversation, turn.initiator.as_deref())
                 });
                 let shown = entry.ask.filter(|ask| !ask.is_screening());
                 let questions: Vec<String> = shown

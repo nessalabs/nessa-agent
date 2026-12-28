@@ -19,6 +19,23 @@ pub enum TurnStanding {
 }
 
 impl ConversationService {
+    pub async fn last_turn_standing(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+    ) -> Result<TurnStanding, ConversationError> {
+        self.check_view_access(id, caller).await?;
+        let history = self.settled_history(id, caller).await;
+        let history = history.ok_or(ConversationError::Unavailable)?;
+        match history.last() {
+            Some(last) => {
+                let last = last.request.execution_id.as_str();
+                self.turn_standing(id, caller, last).await
+            }
+            None => Ok(TurnStanding::NoSuchTurn),
+        }
+    }
+
     pub async fn turn_standing(
         &self,
         id: &ConversationId,
