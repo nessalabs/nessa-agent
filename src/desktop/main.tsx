@@ -132,7 +132,7 @@ import { SecretsProvider } from "./secrets"
 import {
   bindConversationTitles,
   bindNoticeAccess,
-  openReviewEvent,
+  openReview,
   showWaitingReviews,
 } from "./workspace/adapters/gateway/review-notices"
 import { followFeature } from "./app-mode"
@@ -291,7 +291,7 @@ function startWindow(
         "Blocked in System Settings › Notifications. Allow Nessa there to turn them on.",
     })
     void onReviewNoticeOpened((conversationId) => {
-      window.dispatchEvent(openReviewEvent(conversationId))
+      openReview(conversationId)
     })
     window.addEventListener("focus", showWaitingReviews)
   }

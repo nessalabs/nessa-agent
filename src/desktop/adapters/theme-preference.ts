@@ -4,7 +4,6 @@ import { storedPreference } from "./stored-preference"
 
 const themePreference = storedPreference({
   key: "nessa.desktop.theme",
-  event: "nessa:desktop-theme",
   parse: parseDesktopTheme,
 })
 

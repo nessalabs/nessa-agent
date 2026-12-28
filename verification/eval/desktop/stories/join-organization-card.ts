@@ -16,7 +16,6 @@ const SIGN_IN = '[data-organization-action="sign-in"]'
 const BACK = '[data-organization-action="back"]'
 const NOTICE = "[data-organization-message]"
 const DEVICES_BACK = '[data-devices-action="back"]'
-const JOIN_EVENT = "nessa:join-organization"
 
 export default story(
   {
@@ -85,7 +84,8 @@ export default story(
         await page.locator(FIELD).fill(text)
       }
 
-      await page.evaluate((name) => window.dispatchEvent(new Event(name)), JOIN_EVENT)
+      await page.locator("[data-workspace-switcher]").click()
+      await page.locator('[data-workspace-action="join-organization"]').click()
       const dialog = page.getByRole("dialog", { name: "Join an organization" })
       await dialog.waitFor({ timeout: 15_000 })
       await dialog.locator(ART).waitFor()

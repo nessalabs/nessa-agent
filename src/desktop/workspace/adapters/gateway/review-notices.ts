@@ -1,3 +1,5 @@
+import { desktopEventBus } from "../../../adapters/desktop-event-bus"
+
 export interface WaitingReview {
   readonly conversationId: string
   readonly executionId: string
@@ -56,15 +58,8 @@ export interface NoticeAccessSource {
   readonly blocked: string
 }
 
-const OPEN_REVIEW_EVENT = "nessa-open-review"
-
-export function openReviewEvent(conversationId: string): CustomEvent<string> {
-  return new CustomEvent(OPEN_REVIEW_EVENT, { detail: conversationId })
-}
-
-export function reviewToOpen(event: Event): string | null {
-  if (event.type !== OPEN_REVIEW_EVENT || !(event instanceof CustomEvent)) return null
-  return typeof event.detail === "string" && event.detail.length > 0 ? event.detail : null
+export function openReview(conversationId: string): void {
+  if (conversationId.length > 0) desktopEventBus.emit("open-review", conversationId)
 }
 
 function text(record: object, name: string): string | null {

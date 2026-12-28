@@ -412,9 +412,8 @@ export const screens = [
     ready: "[data-workspace-switcher]",
     size: { width: 1440, height: 900 },
     open: async (page) => {
-      await page.evaluate(() =>
-        window.dispatchEvent(new Event("nessa:join-organization")),
-      )
+      await page.locator("[data-workspace-switcher]").click()
+      await page.locator('[data-workspace-action="join-organization"]').click()
       await page.locator(".organization-card-art svg").waitFor()
     },
     sources: joinCardSources,
@@ -438,9 +437,8 @@ export const screens = [
           }),
         }),
       )
-      await page.evaluate(() =>
-        window.dispatchEvent(new Event("nessa:join-organization")),
-      )
+      await page.locator("[data-workspace-switcher]").click()
+      await page.locator('[data-workspace-action="join-organization"]').click()
       await page
         .locator("[data-organization-address]")
         .fill("https://acme.example.test/invite/abc")
@@ -810,13 +808,20 @@ export const screens = [
     ready: css.workspace,
     size: { width: 1440, height: 900 },
     open: async (page) => {
-      await page.evaluate(
-        (from) =>
-          window.dispatchEvent(
-            new CustomEvent("nessa:open-decisions", { detail: from ? { from } : {} }),
-          ),
-        place === "modal" ? "chat" : undefined,
-      )
+      if (place === "modal") {
+        await page
+          .locator(css.sidebar)
+          .getByRole("button", { name: /^release(?!\s+settings\b)/i })
+          .first()
+          .click()
+        await page.locator(selectorFor.sessionListRowFor("tauri-bump")).click()
+        await page.locator("[data-owner-ask-decide]").first().click()
+      } else {
+        await page
+          .locator('.decisions-entry, button.issues-side-row[aria-label^="Needs you"]')
+          .first()
+          .click()
+      }
       await page
         .locator(`[data-decisions-view][data-place="${place}"] [data-decision-pill]`)
         .waitFor()
