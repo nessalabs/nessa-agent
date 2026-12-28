@@ -44,15 +44,6 @@
   list-style: none;
 }
 
-.folder-asks {
-  flex: none;
-  margin: 0;
-  padding: 14px 20px 0;
-  overflow-wrap: anywhere;
-  text-align: center;
-  font-weight: 500;
-}
-
 .folder-side {
   display: flex;
   flex-direction: column;
@@ -160,7 +151,7 @@
   padding: 0 16px;
 }
 
-.folder-steps {
+.folder-capsule {
   display: flex;
   flex: none;
   padding: 2px;
@@ -397,21 +388,14 @@
 
 .folder-path {
   display: flex;
-  flex: none;
+  flex: 1;
   align-items: center;
-  height: 30px;
+  height: 32px;
+  margin-inline-start: -4px;
   overflow: hidden;
   color: var(--desktop-muted);
-  font-size: var(--desktop-text-caption);
-  box-shadow: inset 0 1px 0 var(--folder-line);
-}
-
-.folder-sheet .folder-path {
-  padding: 0 13px;
-}
-
-.folder-path:empty {
-  box-shadow: none;
+  font-size: var(--desktop-text-footnote);
+  cursor: text;
 }
 
 .folder-path li,
@@ -461,10 +445,10 @@
 .folder-foot {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  height: 60px;
-  padding: 0 16px;
+  gap: 10px 8px;
+  padding: 14px 16px;
   box-shadow: inset 0 1px 0 var(--folder-line);
 }
 
@@ -475,9 +459,30 @@
 }
 
 .folder-foot p {
-  flex: 1;
+  flex: 1 0 100%;
   margin: 0;
   color: var(--destructive);
+}
+
+.folder-foot p:empty {
+  display: none;
+}
+
+.folder-typed {
+  flex: 1;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--desktop-radius-pill);
+  background: var(--folder-capsule);
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--folder-chosen);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.folder-typed::selection {
+  background: var(--folder-chosen);
+  color: white;
 }
 
 .folder-glyph-back {

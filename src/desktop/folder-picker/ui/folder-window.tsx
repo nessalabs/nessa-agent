@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react"
+import { useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { SearchField } from "@nessa-ui/react/search-field"
@@ -8,7 +8,6 @@ import {
 } from "@nessa-ui/react/segmented-control"
 import { dayLabel } from "../../model/day-label"
 import { IconButton } from "../../ui/icon-button"
-import { DesktopIcon } from "../../ui/icons"
 import type { MachineFoldersSource } from "../application/ports"
 import {
   back,
@@ -17,16 +16,16 @@ import {
   choiceState,
   chosenFolder,
   forward,
-  goTo,
   lastName,
   listedAt,
   pathTo,
   refusalNotes,
   shortenedPath,
   shownFolder,
+  typedRefusalNotes,
   visit,
 } from "../model/folder-view"
-import { FolderGlyph } from "./folder-glyph"
+import { FolderPath } from "./folder-path"
 import { FolderRows, type FolderLayout } from "./folder-rows"
 import type { PickerMachine } from "../model/picker-machines"
 import { FolderSide, type ProjectFolder } from "./folder-side"
@@ -85,11 +84,20 @@ export default function FolderWindow({
   const sought =
     !searching ||
     (found?.kind === "found" && found.entries.some(({ path }) => path === chosen))
-  const mayChoose = machine !== undefined && choice === "ready" && !naming && sought
+  const mayChoose =
+    machine !== undefined &&
+    (view.typed === null
+      ? choice === "ready" && !naming && sought
+      : !view.typed.going && view.typed.text.trim() !== "")
+  const connected = useRef(machines)
+  useLayoutEffect(() => {
+    connected.current = machines
+  }, [machines])
   const note =
     fresh?.refused ??
     (machine !== undefined &&
     !naming &&
+    view.typed === null &&
     spot?.pick != null &&
     choice !== "none" &&
     choice !== "loading" &&
@@ -97,6 +105,13 @@ export default function FolderWindow({
       ? choice
       : null)
   const choose = () => {
+    if (view.typed !== null) {
+      void view.goTyped().then((path) => {
+        const on = connected.current.find((each) => each.machineId === machineId)
+        if (path !== null && on !== undefined) onChoose({ machine: on, path })
+      })
+      return
+    }
     if (machine === undefined || chosen === null || !mayChoose) return
     const path = listedAt(listings, machineId, chosen)?.path ?? chosen
     onChoose({ machine, path })
@@ -117,7 +132,10 @@ export default function FolderWindow({
         if (!open) onCancel()
       }}
       onEscapeKeyDown={(event) => {
-        if ((searching || fresh !== null) && event.target instanceof HTMLInputElement)
+        if (
+          (searching || fresh !== null || view.typed !== null) &&
+          event.target instanceof HTMLInputElement
+        )
           event.preventDefault()
       }}
       data-folder-window=""
@@ -140,9 +158,8 @@ export default function FolderWindow({
           }}
         />
         <div className="folder-main">
-          {asks ? <p className="folder-asks">{asks}</p> : null}
           <div className="folder-bar">
-            <div className="folder-steps">
+            <div className="folder-capsule">
               <IconButton
                 shape="pill"
                 tone="ink"
@@ -195,6 +212,21 @@ export default function FolderWindow({
               value={words}
               onValueChange={view.search}
             />
+            <div className="folder-capsule">
+              <IconButton
+                shape="pill"
+                tone="ink"
+                icon="folderAdd"
+                label="New folder"
+                disabled={
+                  machine === undefined ||
+                  spot === null ||
+                  naming ||
+                  listedAt(listings, spot.machineId, shownFolder(spot)) === undefined
+                }
+                onClick={view.startFolder}
+              />
+            </div>
           </div>
           <FolderRows
             area={area}
@@ -204,52 +236,20 @@ export default function FolderWindow({
             dayLabel={(ms) => dayLabel(ms, now)}
             onChoose={choose}
           />
-          <ol className="folder-path" aria-label="Path">
-            {steps.map((step, at) => (
-              <li key={step?.path ?? "between"}>
-                {at > 0 ? <DesktopIcon name="chevronRight" size={10} /> : null}
-                {step === null ? (
-                  <span aria-label="More folders">…</span>
-                ) : (
-                  <button
-                    type="button"
-                    title={step.path}
-                    onClick={() => {
-                      view.search("")
-                      view.move((all) => goTo(all, step.path))
-                    }}
-                  >
-                    {at === 0 ? (
-                      <DesktopIcon
-                        name={machine?.cloud ? "cloudDevice" : "device"}
-                        size={13}
-                      />
-                    ) : (
-                      <FolderGlyph size={14} />
-                    )}
-                    <span>
-                      {at === 0 ? (machine?.name ?? "Not connected") : step.name}
-                    </span>
-                  </button>
-                )}
-              </li>
-            ))}
-          </ol>
           <div className="folder-foot">
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={
-                machine === undefined ||
-                spot === null ||
-                naming ||
-                listedAt(listings, spot.machineId, shownFolder(spot)) === undefined
-              }
-              onClick={view.startFolder}
-            >
-              New folder
-            </Button>
-            <p role="alert">{note === null ? "" : refusalNotes[note]}</p>
+            <p role="alert">
+              {view.typed?.refused != null
+                ? typedRefusalNotes[view.typed.refused]
+                : note === null
+                  ? ""
+                  : refusalNotes[note]}
+            </p>
+            <FolderPath
+              view={view}
+              machine={machine}
+              steps={steps}
+              onLeft={() => area.current?.focus()}
+            />
             <Button
               variant="secondary"
               size="sm"
@@ -261,7 +261,12 @@ export default function FolderWindow({
             >
               Cancel
             </Button>
-            <Button size="sm" disabled={!mayChoose} onClick={choose}>
+            <Button
+              size="sm"
+              disabled={!mayChoose}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={choose}
+            >
               Choose
             </Button>
           </div>

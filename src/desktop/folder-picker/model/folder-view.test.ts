@@ -19,6 +19,7 @@ import {
   shownFolder,
   spotOf,
   trailFrom,
+  typedPath,
   visit,
   type FolderEntry,
   type FolderTrail,
@@ -134,5 +135,21 @@ describe("rows and names", () => {
       "f",
     ])
     expect(shortenedPath(stepsOf("/a/b"))).toEqual(stepsOf("/a/b"))
+  })
+})
+
+describe("a typed path", () => {
+  it.each([
+    ["  /srv/data/ ", "/srv/data"],
+    ["/", "/"],
+    ["C:\\", "C:\\"],
+    ["C:\\work\\", "C:\\work"],
+    ["~", "/home/me"],
+    ["~/code", "/home/me/code"],
+    ["~other/code", "~other/code"],
+    ["'/srv/my data'", "/srv/my data"],
+    ["   ", null],
+  ])("[APPPICK-007|unit|reads-a-path] reads %j as %j", (text, path) => {
+    expect(typedPath(text, "/home/me")).toBe(path)
   })
 })
