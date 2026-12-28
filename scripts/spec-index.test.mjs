@@ -182,3 +182,83 @@ test("buildSpecIndex resolves real repo replay associations, inferred bindings, 
   assert.ok(allRustStep.args.includes("spec_"))
   assert.ok(allRustStep.args.includes("prop_"))
 })
+
+test("planSpecForDiff scopes Rust test-only edits to that crate and file prefixes while src edits expand fully", () => {
+  const dir = mkdtempSync(join(tmpdir(), "spec-index-test-only-"))
+  try {
+    mkdirSync(join(dir, "design/features/demo"), { recursive: true })
+    mkdirSync(join(dir, "crates/demo-a/src"), { recursive: true })
+    mkdirSync(join(dir, "crates/demo-a/tests"), { recursive: true })
+    mkdirSync(join(dir, "crates/demo-b/tests"), { recursive: true })
+    mkdirSync(join(dir, "src/demo"), { recursive: true })
+
+    writeFileSync(
+      join(dir, "design/features/demo/alpha.md"),
+      "- **ALPHA-001**: Alpha rule.\n- **BETA-001**: Beta rule.\n",
+    )
+    writeFileSync(join(dir, "crates/demo-a/src/lib.rs"), "pub fn run() {}\n")
+    writeFileSync(
+      join(dir, "crates/demo-a/tests/alpha.rs"),
+      "#[test]\nfn spec_alpha_001_works() {}\n",
+    )
+    writeFileSync(
+      join(dir, "crates/demo-a/tests/beta.rs"),
+      "#[test]\nfn spec_beta_001_works() {}\n",
+    )
+    writeFileSync(
+      join(dir, "crates/demo-a/tests/helper.rs"),
+      "pub fn shared_fixture() {}\n",
+    )
+    writeFileSync(
+      join(dir, "crates/demo-b/tests/alpha_other.rs"),
+      "#[test]\nfn spec_alpha_001_other() {}\n",
+    )
+    writeFileSync(
+      join(dir, "src/demo/alpha.test.ts"),
+      'test("[ALPHA-001|test|works] ok", () => {})\n',
+    )
+
+    const index = buildSpecIndex(dir)
+
+    const testOnly = planSpecForDiff(["crates/demo-a/tests/alpha.rs"], index)
+    assert.deepEqual(testOnly.rustCrates, ["demo-a"])
+    assert.deepEqual(testOnly.rulePrefixes, ["ALPHA"])
+    assert.deepEqual(testOnly.ruleIds, ["ALPHA-001"])
+    assert.deepEqual(testOnly.tsTestFiles, [])
+    assert.deepEqual(testOnly.features, [])
+
+    const helperAndTagged = planSpecForDiff(
+      ["crates/demo-a/tests/helper.rs", "crates/demo-a/tests/alpha.rs"],
+      index,
+    )
+    assert.deepEqual(helperAndTagged.rustCrates, ["demo-a"])
+    assert.deepEqual(helperAndTagged.rulePrefixes, ["ALPHA", "BETA"])
+    assert.deepEqual(helperAndTagged.ruleIds, ["ALPHA-001", "BETA-001"])
+    assert.deepEqual(helperAndTagged.tsTestFiles, [])
+
+    const srcEdit = planSpecForDiff(["crates/demo-a/src/lib.rs"], index)
+    assert.deepEqual(srcEdit.rustCrates, ["demo-a", "demo-b"])
+    assert.deepEqual(srcEdit.rulePrefixes, ["ALPHA", "BETA"])
+    assert.deepEqual(srcEdit.tsTestFiles, ["src/demo/alpha.test.ts"])
+    assert.deepEqual(srcEdit.features, ["design/features/demo/alpha.md"])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+
+  const repoIndex = buildSpecIndex(repoRoot)
+  const breadTestOnly = planSpecForDiff(
+    ["crates/nessa-conversation/tests/conversation/browser_reads.rs"],
+    repoIndex,
+  )
+  assert.deepEqual(breadTestOnly.rustCrates, ["nessa-conversation"])
+  assert.ok(breadTestOnly.rulePrefixes.includes("BREAD"))
+  assert.ok(breadTestOnly.rulePrefixes.length < 5)
+  assert.deepEqual(breadTestOnly.tsTestFiles, [])
+
+  const conversationSrc = planSpecForDiff(
+    ["crates/nessa-conversation/src/lib.rs"],
+    repoIndex,
+  )
+  assert.ok(conversationSrc.rustCrates.length > 10)
+  assert.ok(conversationSrc.ruleIds.length > 100)
+})

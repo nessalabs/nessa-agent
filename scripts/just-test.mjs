@@ -375,6 +375,16 @@ export function buildSteps(
   }
 
   if (command === "spec") {
+    const changedFeatureFiles = (plan.changedFiles ?? []).filter(
+      (file) => file.startsWith("design/features/") && file.endsWith(".md"),
+    )
+    if (changedFeatureFiles.length > 0) {
+      steps.push({
+        name: `spec-scenarios (${changedFeatureFiles.length} file${changedFeatureFiles.length === 1 ? "" : "s"})`,
+        cmd: process.execPath,
+        args: ["scripts/check-spec-scenarios.mjs", ...changedFeatureFiles],
+      })
+    }
     const specCrates = plan.spec.rustCrates ?? []
     const prefixes = (plan.spec.rulePrefixes ?? []).map((p) => p.toLowerCase())
     if (specCrates.length > 0) {
