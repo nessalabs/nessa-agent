@@ -41,6 +41,21 @@ describe("[THREAD-018|test|finds-the-message] the message a turn's address names
   })
 })
 
+describe("[MIDTURN-009] the address of an answer a message joined", () => {
+  const splitAnswer = { turnId: "first", ended: true }
+  const messages = [
+    said("first", { turn: 0 }),
+    said("joined", { turn: 1 }),
+    replied("joined", { turn: 0, splitAnswer }),
+  ]
+
+  it("finds the answer from the turn and from the message that joined it", () => {
+    for (const turnId of ["first", "joined"])
+      expect(messageAt(messages, { turnId, reply: true })).toBe(messages[2])
+    expect(messageAt(messages, { turnId: "first", reply: false })).toBe(messages[0])
+  })
+})
+
 describe("[THREAD-020|test|names-the-message] the turn a message's link names", () => {
   it.each(["one", "wake:1/a (é)", "a/reply"])("comes back to the message in %s", (id) => {
     const messages = [said(id, { turn: 1 }), replied(id, { turn: 1 })]

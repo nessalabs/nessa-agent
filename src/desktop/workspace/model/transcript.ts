@@ -180,6 +180,11 @@ export interface PersonWords {
   readonly text: string
 }
 
+export interface SplitAnswer {
+  readonly turnId: string
+  readonly ended: boolean
+}
+
 export interface TurnMessage {
   readonly id: string
   readonly role: "user" | "agent"
@@ -203,6 +208,7 @@ export interface TurnMessage {
   readonly personWords?: readonly PersonWords[]
   readonly threadAsk?: ThreadAskTurn
   readonly working?: true
+  readonly splitAnswer?: SplitAnswer
   readonly plan?: string
   readonly waiting?: true
   readonly setup?: MachineSetup
