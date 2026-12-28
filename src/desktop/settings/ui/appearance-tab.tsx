@@ -1,11 +1,7 @@
-import { useIconFamilyPreference } from "../../adapters/icon-family-preference"
 import { useTintFromPicture } from "../../adapters/header-image"
 import { useColorSchemePreference } from "../../adapters/color-scheme-preference"
-import { useThemePreference } from "../../adapters/theme-preference"
 import { useSwitchSurface } from "../../ui/surface-switch"
-import { iconFamilies } from "../../model/icon-family"
 import { colorSchemeChoices, type ColorSchemeChoice } from "../../model/color-scheme"
-import { desktopThemes } from "../../model/theme"
 import { useMotionPreference } from "../../adapters/motion-preference"
 import {
   useDriftPreference,
@@ -21,8 +17,8 @@ import { Section } from "./settings-section"
 export function AppearanceTab() {
   return (
     <>
-      <Section id="theme">
-        <ThemeSection />
+      <Section id="light-or-dark">
+        <ColorSchemeSection />
       </Section>
       <Section id="header">
         <HeaderSection />
@@ -43,10 +39,8 @@ const colorSchemeIcons: Record<ColorSchemeChoice, DesktopIconRole> = {
   dark: "night",
 }
 
-function ThemeSection() {
+function ColorSchemeSection() {
   const [colorScheme, setColorScheme] = useColorSchemePreference()
-  const [theme, setTheme] = useThemePreference()
-  const [family, setFamily] = useIconFamilyPreference()
   const switchSurface = useSwitchSurface()
   return (
     <Group>
@@ -57,17 +51,6 @@ function ThemeSection() {
           options={colorSchemeChoices}
           art={(id) => <DesktopIcon name={colorSchemeIcons[id]} />}
         />
-      </Row>
-      <Row id="theme-colour">
-        <Segmented
-          value={theme}
-          onChange={(next) => void switchSurface(() => setTheme(next))}
-          options={desktopThemes}
-          art={(id) => <span className="settings-theme-dot" data-desktop-theme={id} />}
-        />
-      </Row>
-      <Row id="icon-family">
-        <Segmented value={family} onChange={setFamily} options={iconFamilies} />
       </Row>
     </Group>
   )

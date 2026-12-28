@@ -1,6 +1,5 @@
 import type { ReactNode } from "react"
-import { useIconFamilyPreference } from "../../adapters/icon-family-preference"
-import type { IconFamilyId } from "../../model/icon-family"
+import { defaultIconFamily, type IconFamilyId } from "../../model/icon-family"
 import type { DesktopIconFamily } from "./icon-contract"
 import { DesktopIconProvider } from "./icon-provider"
 import { lucideIcons } from "./lucide-icons"
@@ -11,8 +10,13 @@ export const iconFamilyDrawings: Record<IconFamilyId, DesktopIconFamily> = {
   lucide: lucideIcons,
 }
 
-export function DesktopIconFamilyProvider({ children }: { children: ReactNode }) {
-  const [family] = useIconFamilyPreference()
+export function DesktopIconFamilyProvider({
+  family = defaultIconFamily,
+  children,
+}: {
+  family?: IconFamilyId
+  children: ReactNode
+}) {
   return (
     <DesktopIconProvider icons={iconFamilyDrawings[family]}>
       {children}

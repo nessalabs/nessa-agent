@@ -3,7 +3,7 @@ id: "desktop-workspace-open-search-and-change-desktop-settings"
 title: "open, search, and change desktop settings"
 kind: "statechart"
 status: "implemented"
-sourceRevision: "8fdac35e690cf63bc83772c8fbde3631352d3a63"
+sourceRevision: "c588a0cd23803dd2c32b283b0bc7d70d214acd00"
 summary: "Settings opens inside the desktop."
 parent: "desktop-workspace"
 sources:
@@ -103,7 +103,7 @@ apps and MCP servers are the workspace gateway's, while each agent's own
 hooks and the cookie helpers are this computer's. Those cards say "On this
 computer" as their author, as the Browser tab's helpers do.
 
-Choosing a theme changes every colour at once, so the window crossfades as one
+Choosing light or dark changes every colour at once, so the window crossfades as one
 surface instead of each part running its own transition. Setup can be replayed
 only where there is a native setup window to open; elsewhere the row says so
 instead of offering a button that does nothing.
