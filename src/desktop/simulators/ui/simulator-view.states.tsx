@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import type { Feature, State } from "@nessalabs/lightbox"
+import type { Feature, PlayContext, State } from "@nessalabs/lightbox"
 import { ClockProvider } from "../../../clock"
 import { drawOnCanvas } from "../adapters/browser/phone-picture"
 import type { PictureEnd, SimulatorsSource } from "../application/ports"
@@ -85,14 +85,19 @@ const withPower = (power: Phone["power"], ...also: readonly Phone[]) => ({
 export const Off = showing()
 export const Starting = showing(withPower("starting"))
 export const On = showing(withPower("on"), {}, "17")
-export const AgentTapped = showing(withPower("on"), {}, "17", {
-  number: 1,
-  tool: "tap",
-  sent: [
-    { name: "x", value: 6_000 },
-    { name: "y", value: 4_000 },
-  ],
-})
+export const AgentTapped: State = {
+  ...showing(withPower("on"), {}, "17", {
+    number: 1,
+    tool: "tap",
+    sent: [
+      { name: "x", value: 6_000 },
+      { name: "y", value: 4_000 },
+    ],
+  }),
+  play: async ({ find }: PlayContext) => {
+    await find(".agent-arrow")
+  },
+}
 export const TurningOff = showing(withPower("stopping"), {}, "17")
 export const Tablet = showing(
   { phones: samplePhones.map((phone) => ({ ...phone, power: "on" })) },

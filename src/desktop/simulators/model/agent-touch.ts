@@ -1,4 +1,5 @@
-import type { Spot } from "./phone-inputs"
+import type { InputLimits, Spot } from "./phone-inputs"
+import { whole } from "./touch"
 
 export interface AgentUse {
   readonly number: number
@@ -12,13 +13,14 @@ export interface AgentTouch {
   readonly milliseconds: number
 }
 
-const whole = 10_000
-const dragMs = 300
-const mostDragMs = 5_000
+const usualDragMs = 300
 
-export const arrowMs = { comes: 160, goes: 420, rests: 6_000 } as const
+export const arrowMs = { comes: 160, goes: 420, rests: 6_000, leaves: 160 } as const
 
-export function touchOf({ tool, sent }: AgentUse): AgentTouch | undefined {
+export function touchOf(
+  { tool, sent }: AgentUse,
+  { dragMs }: Pick<InputLimits, "dragMs">,
+): AgentTouch | undefined {
   const numbers = new Map(sent.map(({ name, value }) => [name, value]))
   const spot = (x: string, y: string): Spot | undefined => {
     const at = { x: numbers.get(x), y: numbers.get(y) }
@@ -33,24 +35,29 @@ export function touchOf({ tool, sent }: AgentUse): AgentTouch | undefined {
   if (tool !== "drag") return undefined
   const from = spot("fromX", "fromY")
   const to = spot("toX", "toY")
-  const milliseconds = numbers.get("milliseconds") ?? dragMs
+  const milliseconds = numbers.get("milliseconds") ?? usualDragMs
   return isOnPhone(from) && isOnPhone(to)
-    ? { from, to, milliseconds: Math.min(mostDragMs, Math.max(1, milliseconds)) }
+    ? { from, to, milliseconds: Math.min(dragMs, Math.max(1, milliseconds)) }
     : undefined
 }
 
 export type Arrow =
   | { readonly is: "away"; readonly seen: number }
   | {
-      readonly is: "going" | "dragging" | "resting"
+      readonly is: "going" | "dragging" | "resting" | "leaving"
       readonly seen: number
+      readonly touched: number
       readonly at: Spot
       readonly touch: AgentTouch
       readonly takesMs: number
     }
 
 export type ArrowStep =
-  | { readonly type: "used"; readonly use: AgentUse | undefined }
+  | {
+      readonly type: "used"
+      readonly use: AgentUse | undefined
+      readonly limits: Pick<InputLimits, "dragMs">
+    }
   | { readonly type: "passed"; readonly by: Arrow }
 
 export const arrowBefore = (use: AgentUse | undefined): Arrow => ({
@@ -62,12 +69,15 @@ export function arrowAfter(arrow: Arrow, step: ArrowStep): Arrow {
   if (step.type === "used") {
     const { use } = step
     if (use === undefined || use.number <= arrow.seen) return arrow
-    const touch = touchOf(use)
+    const touch = touchOf(use, step.limits)
     if (!touch) return { ...arrow, seen: use.number }
     const takesMs = arrow.is === "away" ? arrowMs.comes : arrowMs.goes
-    return { is: "going", seen: use.number, at: touch.from, touch, takesMs }
+    const { number } = use
+    return { is: "going", seen: number, touched: number, at: touch.from, touch, takesMs }
   }
-  if (step.by !== arrow) return arrow
+  const isLate =
+    arrow.is === "away" || step.by.is !== arrow.is || step.by.touched !== arrow.touched
+  if (isLate) return arrow
   switch (arrow.is) {
     case "going":
       return arrow.touch.to
@@ -81,7 +91,8 @@ export function arrowAfter(arrow: Arrow, step: ArrowStep): Arrow {
     case "dragging":
       return { ...arrow, is: "resting", takesMs: arrowMs.rests }
     case "resting":
-    case "away":
+      return { ...arrow, is: "leaving", takesMs: arrowMs.leaves }
+    case "leaving":
       return { is: "away", seen: arrow.seen }
   }
 }

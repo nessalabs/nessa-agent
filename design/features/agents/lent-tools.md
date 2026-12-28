@@ -99,8 +99,8 @@ Issue: [#2978](https://github.com/nessalabs/nessa-agent/issues/2978).
   Required scenarios: nessas-tools, signed-out, signed-out-of-the-browser, right-gone, chat-given-away, recorded-for-the-agent
 - **LENT-010** [test]: `sessions.setCompanion` may say what the view `lends`: `everything`, which it is when nothing is said, `reading`, only tools whose call needs a right that reads, or `nothing`. A tool that isn't lent is not listed, is refused `not_lent`, and is left out of what the agent is told.
   Required scenarios: everything, reading, nothing, changed-while-waiting
-- **LENT-011** [test]: A companion says which of its tools the chat's agent used last: a number that is new for each use, the tool's name, and the whole numbers the agent sent. What it sent as text is never there. Only a use that was let through and recorded counts. Everyone who follows the chat hears of it. It is kept when the title, the status or what is lent changes, and gone when the companion shows something else.
-  Required scenarios: told-to-followers, no-text, refused-not-told, kept-and-gone
+- **LENT-011** [test]: A companion says which of its tools the chat's agent used last: a number higher than for any use before, also after Nessa started again, the tool's name, and the whole numbers the agent sent. What it sent as text is never there. Only a use that was let through and recorded counts. Everyone who follows the chat hears of it. It is kept when the title, the status or what is lent changes, and gone when the companion shows something else.
+  Required scenarios: told-to-followers, higher-each-time, no-text, refused-not-told, kept-and-gone
 - **LENT-008**: A plugin puts its view beside a chat, and that chat's agent uses its tool from the shell with the page closed.
   Required scenarios: agent-uses-a-lent-tool
   Tier: pr

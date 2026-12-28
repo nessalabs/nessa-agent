@@ -498,8 +498,24 @@ it("[SIMVIEW-012|test|tap] shows the agent's arrow and a touch where it tapped, 
   await pass(450)
   await pass(5_900)
   expect(arrow()?.dataset.agentArrow).toBe("resting")
+  await pass(150)
+  expect(arrow()?.dataset.agentArrow).toBe("leaving")
   await pass(200)
   expect(arrow()).toBeNull()
+})
+
+it("[SIMVIEW-012|test|leaves] stays when the window is hidden and shown again", async () => {
+  const { source } = phones(on("17"))
+  const { draw } = await show(source, "17")
+  await draw("17", true, tapped(1, 5000, 2500))
+  await pass(200)
+  const visibility = vi.spyOn(document, "visibilityState", "get")
+  for (const now of ["hidden", "visible"] as const) {
+    visibility.mockReturnValue(now)
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")))
+  }
+  visibility.mockRestore()
+  expect(arrow()?.dataset.agentArrow).toBe("resting")
 })
 
 it("[SIMVIEW-012|test|not-the-past] shows nothing of what the agent did before the view opened", async () => {

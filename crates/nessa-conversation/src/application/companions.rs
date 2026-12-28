@@ -195,14 +195,17 @@ impl Companions {
         read: &KeptCompanion,
         tool: &str,
         sent: Vec<CompanionUseNumber>,
+        now_ms: u64,
     ) -> bool {
         self.with(|chats| {
             let kept = chats.get_mut(chat).into_iter().flatten();
             let Some(one) = kept.into_iter().find(|one| one.lends_as(read)) else {
                 return false;
             };
+            let number = now_ms.max(self.uses.load(Ordering::Relaxed) + 1);
+            self.uses.store(number, Ordering::Relaxed);
             one.last_use = Some(CompanionUse {
-                number: self.uses.fetch_add(1, Ordering::Relaxed) + 1,
+                number,
                 tool: tool.to_owned(),
                 sent,
             });

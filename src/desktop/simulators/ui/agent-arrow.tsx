@@ -1,5 +1,6 @@
 import { useEffect, useId, useReducer, type CSSProperties } from "react"
 import { useVisibilityPoll } from "../../../clock"
+import type { InputLimits } from "../model/phone-inputs"
 import { arrowAfter, arrowBefore, type AgentUse } from "../model/agent-touch"
 
 const shape =
@@ -63,36 +64,52 @@ function After({
   milliseconds: number
   onPassed: () => void
 }) {
-  useVisibilityPoll({ enabled: true, intervalMs: milliseconds, onPoll: onPassed })
+  useVisibilityPoll({
+    enabled: true,
+    intervalMs: milliseconds,
+    onPoll: onPassed,
+    refreshOnVisible: false,
+  })
   return null
 }
 
 const percent = (part: number) => `${part / 100}%`
 
-export function AgentArrow({ use }: { use: AgentUse | undefined }) {
+export function AgentArrow({
+  use,
+  limits,
+}: {
+  use: AgentUse | undefined
+  limits: Pick<InputLimits, "dragMs">
+}) {
   const [arrow, tell] = useReducer(arrowAfter, use, arrowBefore)
-  useEffect(() => tell({ type: "used", use }), [use])
+  useEffect(() => tell({ type: "used", use, limits }), [use, limits])
   if (arrow.is === "away") return null
   const { at, touch, takesMs } = arrow
   const style: CSSProperties & Record<`--${string}`, string> = {
     transform: `translate(${percent(at.x)}, ${percent(at.y)})`,
-    "--arrow-ms": `${arrow.is === "resting" ? 0 : takesMs}ms`,
+    "--arrow-ms": `${arrow.is === "resting" || arrow.is === "leaving" ? 0 : takesMs}ms`,
   }
   return (
     <>
       <After
-        key={`${arrow.seen} ${arrow.is}`}
+        key={`${arrow.touched} ${arrow.is}`}
         milliseconds={takesMs}
         onPassed={() => tell({ type: "passed", by: arrow })}
       />
       {arrow.is === "going" ? null : (
         <span
-          key={arrow.seen}
+          key={arrow.touched}
           className="phone-touched"
           style={{ left: percent(touch.from.x), top: percent(touch.from.y) }}
         />
       )}
-      <div className="agent-arrow" data-agent-arrow={arrow.is} style={style}>
+      <div
+        className="agent-arrow"
+        data-agent-arrow={arrow.is}
+        data-taps={touch.to ? undefined : ""}
+        style={style}
+      >
         <Glass />
       </div>
     </>

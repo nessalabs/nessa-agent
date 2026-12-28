@@ -80,7 +80,7 @@ what the person is doing.
   Required scenarios: buttons, turned-off, late-answer, another-picked
 - **SIMVIEW-010** [test]: An icon at the top says what the chat's agent may do with the phone: use it, only look, or nothing. A press on it opens the three to choose from. It is there only while a phone stands beside the chat, and starts at use. A choice and a change of phone made before the other is saved are both kept.
   Required scenarios: named, chosen, not-saved, only-beside, phone-changed-meanwhile, chosen-while-placed, changed-elsewhere, removed-while-saving
-- **SIMVIEW-012** [test]: When the chat's agent taps or drags, a gray glass arrow goes to that place on the phone, and the place shows a touch. It comes in where it is first used, follows a drag, and leaves after 6 seconds without another. What was done before the view opened is not shown. It is the same for everyone and has no choices.
+- **SIMVIEW-012** [test]: When the chat's agent taps or drags, a gray glass arrow goes to that place on the phone, and the place shows a touch. It comes in where it is first used, follows a drag, and leaves 6 seconds after the last one, whatever else the agent does. What was done before the view opened is not shown. It is the same for everyone and has no choices.
   Required scenarios: tap, drag, leaves, not-the-past, other-tools, no-motion
 - **SIMVIEW-011** [eval]: The chat's agent takes a picture of the phone and taps it from its shell, its arrow shows where, and it only looks once the person says so.
   Required scenarios: agent-uses-the-phone

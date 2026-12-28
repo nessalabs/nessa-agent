@@ -279,7 +279,8 @@ impl ConversationService {
         tool: &str,
         sent: Vec<CompanionUseNumber>,
     ) {
-        if self.inner.companions.used(id, read, tool, sent) {
+        let now = self.inner.clock.unix_milliseconds();
+        if self.inner.companions.used(id, read, tool, sent, now) {
             self.inner.live_changes.publish(id);
         }
     }

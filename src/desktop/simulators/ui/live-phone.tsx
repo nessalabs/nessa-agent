@@ -118,7 +118,7 @@ export function LivePhone({
             style={{ left: touch.x, top: touch.y }}
           />
         ) : null}
-        <AgentArrow use={agentUse} />
+        <AgentArrow use={agentUse} limits={here.source.limits} />
       </div>
       {state.is === "opening" && state.failures === 0 ? (
         <p className="phone-picture-first" role="status">

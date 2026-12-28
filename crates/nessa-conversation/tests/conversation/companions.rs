@@ -68,6 +68,18 @@ fn spec_companion_001_set_again_keeps_the_place() {
 }
 
 #[test]
+fn spec_lent_011_a_uses_number_is_the_time_or_one_more_than_the_last() {
+    let companions = Companions::default();
+    let phone = companion(None, "phone", "Phone");
+    companions.set(&chat(1), phone.clone()).unwrap();
+    for (now, number) in [(500, 500), (500, 501), (400, 502), (900, 900)] {
+        assert!(companions.used(&chat(1), &phone, "tap", Vec::new(), now));
+        let last = companions.kept(&chat(1)).remove(0).last_use.unwrap();
+        assert_eq!(last.number, number);
+    }
+}
+
+#[test]
 fn the_same_view_id_of_two_owners_is_two_companions() {
     let companions = Companions::default();
     companions
