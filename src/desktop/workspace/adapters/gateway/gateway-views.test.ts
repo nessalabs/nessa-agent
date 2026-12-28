@@ -675,6 +675,39 @@ describe("a conversation view as a transcript", () => {
       expect(after).toMatchObject({ terminal: { status: "cancelled" }, parts: [] })
     })
 
+    it("[MIDTURN-009|test|what-came-after-the-turn-stands-below-it] puts a note and a switch left after it below the whole answer", () => {
+      const transcript = drawn(
+        [
+          run({ parts: [textPart("One.", 0, "a"), textPart("Two.", 5, "b")] }),
+          joined("wait", 5),
+        ],
+        [],
+        {
+          notes: [note("left", { afterTurnId: "wait" })],
+          handoffs: [
+            {
+              handoffId: "h",
+              kind: "switch",
+              atMs: 2,
+              afterTurnId: "wait",
+              from: { model: "old" },
+              to: { model: "new" },
+            },
+          ],
+          unreadable: [{ id: "u", afterTurnId: "wait" }],
+        },
+      )
+      expect(transcript.messages.map((message) => message.role)).toEqual([
+        "user",
+        "agent",
+        "user",
+        "agent",
+        "unreadable",
+        "note",
+        "handoff",
+      ])
+    })
+
     it("keeps the call that was running when it arrived alive, and nothing finished", () => {
       const live = (status: SessionTool["status"]) =>
         drawn(

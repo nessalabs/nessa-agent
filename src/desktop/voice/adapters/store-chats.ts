@@ -37,8 +37,11 @@ export function turnState(transcript: Transcript | undefined, turn: string): Tur
   )
   if (replies.some((reply) => reply.working || reply.splitAnswer?.ended === false))
     return { kind: "open" }
+  const split = replies.at(-1)?.splitAnswer?.turnId
   const marked =
-    replies.at(-1) ??
+    (split === undefined
+      ? replies.at(-1)
+      : turns.filter((message) => message.splitAnswer?.turnId === split).at(-1)) ??
     turns.find((message) => message.terminal && message.executionId === turn)
   const input = turns.find((message) => message.id === inputId(turn))
   if (!marked) {

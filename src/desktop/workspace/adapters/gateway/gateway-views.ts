@@ -711,6 +711,15 @@ export function transcriptFrom(
   const drawnInAnswer = new Set(
     [...joinedTurns.values()].flatMap((list) => list.map(({ chain }) => chain)),
   )
+  const pushAfter = (chain: readonly SessionView["messages"][number][]) => {
+    for (const { turnId } of chain) {
+      pushUnreadable(unreadable.byExecution.get(turnId) ?? [])
+      pushNotes(notes.byExecution.get(turnId) ?? [])
+      pushHandoffs(switches.byExecution.get(turnId) ?? [])
+    }
+    for (const { turnId } of chain)
+      for (const joined of joinedTurns.get(turnId) ?? []) pushAfter(joined.chain)
+  }
   const pushTurn = (chain: readonly SessionView["messages"][number][]) => {
     const first = chain[0]
     const turn = chain.at(-1)
@@ -879,15 +888,14 @@ export function transcriptFrom(
       })
       ready = undefined
     }
-    for (const attempt of chain) {
-      pushUnreadable(unreadable.byExecution.get(attempt.turnId) ?? [])
-      pushNotes(notes.byExecution.get(attempt.turnId) ?? [])
-      pushHandoffs(switches.byExecution.get(attempt.turnId) ?? [])
-    }
     if (working && (view.postsOnly || parts[parts.length - 1]?.kind !== "text"))
       activity = { label: lastTool?.title || "Thinking", since: seen(input) }
   }
-  for (const chain of chains) if (!drawnInAnswer.has(chain)) pushTurn(chain)
+  for (const chain of chains) {
+    if (drawnInAnswer.has(chain)) continue
+    pushTurn(chain)
+    pushAfter(chain)
+  }
   const setting = runningSetup(setups)
   const step = setting?.steps.at(-1)
   if (setting && step)

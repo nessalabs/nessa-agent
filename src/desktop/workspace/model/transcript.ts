@@ -407,6 +407,13 @@ export interface Transcript {
   readonly revision: number
 }
 
+export const endsBelow = (message: TurnMessage): boolean =>
+  (message.terminal !== undefined && !message.terminal.onMessage) ||
+  (message.plan !== undefined && message.working !== true)
+
+export const drawsNothing = (message: Message): boolean =>
+  message.role === "agent" && message.parts.length === 0 && !endsBelow(message)
+
 export function atWork(transcript: Transcript | undefined): boolean {
   if (!transcript) return false
   return (

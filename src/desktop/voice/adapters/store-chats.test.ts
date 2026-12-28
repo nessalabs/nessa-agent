@@ -84,6 +84,25 @@ describe("turnState", () => {
     })
   })
 
+  it("[MIDTURN-009] ends a joined message as its turn ended, when another joined after it", () => {
+    const splitAnswer = { turnId: sent, ended: true }
+    const answer = transcript(
+      turn("user", "go", { id: sent }),
+      turn("user", "and this", { id: other }),
+      turn("agent", "Two.", { id: `${other}/reply`, splitAnswer }),
+      turn("user", "and that", { id: "third" }),
+      turn("agent", "Three.", {
+        id: "third/reply",
+        splitAnswer,
+        terminal: { status: "cancelled" },
+      }),
+    )
+    expect(turnState(answer, other)).toEqual({
+      kind: "ended",
+      reply: { text: "Two.", ended: "stopped" },
+    })
+  })
+
   it("is absent while missing, and open while waiting, queued or running", () => {
     expect(turnState(transcript(), sent)).toEqual({ kind: "absent" })
     const queued = {
