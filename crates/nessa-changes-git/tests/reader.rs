@@ -45,6 +45,8 @@ fn service_with(program: PathBuf) -> ChangesService {
 fn git(dir: &Path, args: &[&str]) {
     let status = Command::new("git")
         .current_dir(dir)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_AUTHOR_NAME", "t")
         .env("GIT_AUTHOR_EMAIL", "t@example.com")
         .env("GIT_COMMITTER_NAME", "t")
@@ -837,18 +839,47 @@ async fn would_push(dir: &Path, line: &str) -> Option<Push> {
 }
 
 async fn would_push_in(dir: &Path, named: Option<&Path>, line: &str) -> Option<Push> {
-    would_push_with(service(), dir, named, line).await
+    let place = TempDir::new().unwrap();
+    would_push_with(git_after(place.path(), ""), dir, named, line).await
+}
+
+#[cfg(unix)]
+fn git_after(place: &Path, first: &str) -> PathBuf {
+    let program = place.join("git");
+    let run = format!(
+        "#!/bin/sh\nexport GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null\n{first}\nexec git \"$@\"\n"
+    );
+    let written = Command::new("sh")
+        .args([
+            "-c",
+            r#"printf '%s' "$1" > "$2" && chmod +x "$2""#,
+            "sh",
+            &run,
+        ])
+        .arg(&program)
+        .status()
+        .unwrap();
+    assert!(written.success());
+    program
+}
+
+#[cfg(not(unix))]
+fn git_after(_: &Path, _: &str) -> PathBuf {
+    "git".into()
 }
 
 async fn would_push_with(
-    service: ChangesService,
+    program: PathBuf,
     dir: &Path,
     named: Option<&Path>,
     line: &str,
 ) -> Option<Push> {
     let argv: Vec<String> = line.split(' ').map(str::to_owned).collect();
     let command = PushCommand::read(&argv).unwrap();
-    service.push(dir, named, &command).await.unwrap()
+    service_with(program)
+        .push(dir, named, &command)
+        .await
+        .unwrap()
 }
 
 fn told(push: Option<Push>) -> Option<(String, Vec<String>, u64)> {
@@ -996,6 +1027,45 @@ async fn spec_pushreview_004_a_destination_that_may_be_a_tag() {
 }
 
 #[tokio::test]
+async fn spec_pushreview_004_names_git_would_refuse() {
+    let Pushable { work, _remote } = pushable();
+    let dir = work.path();
+    commit(dir, "second");
+    for line in [
+        "git push origin main:refs/heads/bad.lock",
+        "git push origin main~1",
+        "git push origin main@{0}",
+    ] {
+        assert_eq!(would_push(dir, line).await, None, "{line}");
+    }
+    git(dir, &["tag", "main", "HEAD:a.txt"]);
+    for line in ["git push origin main", "git push origin HEAD:main"] {
+        assert_eq!(would_push(dir, line).await, None, "a tag of a file: {line}");
+    }
+    let line = "git push origin HEAD:refs/heads/main";
+    assert!(would_push(dir, line).await.is_some());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_pushreview_004_a_remote_seen_anew_while_reading() {
+    let Pushable { work, _remote } = pushable();
+    let dir = work.path();
+    git(dir, &["checkout", "-q", "-b", "work"]);
+    commit(dir, "one");
+    commit(dir, "two");
+    let place = TempDir::new().unwrap();
+    let fetched =
+        r#"case " $* " in *" log "*) git update-ref refs/remotes/origin/main HEAD~1;; esac"#;
+    let program = git_after(place.path(), fetched);
+    let line = "git push origin work";
+    let push = would_push_with(program.clone(), dir, None, line).await;
+    assert_eq!(push, None);
+    let push = would_push_with(program, dir, None, line).await;
+    assert_eq!(told(push), to("origin/work", &["two"]));
+}
+
+#[tokio::test]
 async fn spec_pushreview_004_a_remote_kept_under_other_names() {
     let Pushable { work, _remote } = pushable();
     let dir = work.path();
@@ -1026,23 +1096,9 @@ async fn spec_pushreview_004_the_computers_own_settings_count() {
         "[remote]\n\tpushDefault = other\n[push]\n\tdefault = current\n",
     )
     .unwrap();
-    let program = place.path().join("git");
-    let run = format!(
-        "#!/bin/sh\nGIT_CONFIG_SYSTEM='{}' exec git \"$@\"\n",
-        settings.display()
-    );
-    let written = Command::new("sh")
-        .args([
-            "-c",
-            r#"printf '%s' "$1" > "$2" && chmod +x "$2""#,
-            "sh",
-            &run,
-        ])
-        .arg(&program)
-        .status()
-        .unwrap();
-    assert!(written.success());
-    let push = would_push_with(service_with(program), dir, None, "git push").await;
+    let first = format!("export GIT_CONFIG_SYSTEM='{}'", settings.display());
+    let program = git_after(place.path(), &first);
+    let push = would_push_with(program, dir, None, "git push").await;
     assert_eq!(told(push), to("other/main", &["sent to origin only"]));
 }
 

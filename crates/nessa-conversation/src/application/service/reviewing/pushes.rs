@@ -3,17 +3,15 @@ use super::super::{
 };
 use crate::application::drive_tools::{command_argv, literal_argv};
 use crate::application::AccessAction;
-use nessa_auth_ports::domain::PrincipalId;
 use nessa_changes::domain::{Push, PushCommand};
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::view::{
     ConversationPermission, ConversationPermissionAsk, ConversationPermissionOrigin,
     ConversationPush, ConversationPushedCommit,
 };
-use std::collections::HashMap;
 use std::future::Future;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::Arc;
 use std::time::Duration;
 
 const PUSH_READ_LIMIT: Duration = Duration::from_secs(3);
@@ -21,34 +19,18 @@ const SHELLS: [&str; 3] = ["bash", "sh", "zsh"];
 
 const FOLDER_ARGUMENTS: [&str; 3] = ["cwd", "workdir", "working_directory"];
 
-type Shown = HashMap<Reader, Option<ConversationPush>>;
-
-#[derive(Clone, PartialEq, Eq, Hash)]
-struct Reader {
-    review: String,
-    principal: PrincipalId,
-    surface: String,
-}
-
 #[derive(Clone, Default)]
 struct Turn(Arc<tokio::sync::Mutex<()>>);
 
 #[derive(Default)]
-pub(in crate::application::service) struct ShownPushes {
-    shown: Mutex<Shown>,
+pub(in crate::application::service) struct PushReads {
     admitting: Turn,
     reading: Turn,
 }
 
-struct AskedPush {
+pub(super) struct AskedPush {
     command: PushCommand,
     folder: Option<PathBuf>,
-}
-
-impl ShownPushes {
-    fn shown(&self) -> MutexGuard<'_, Shown> {
-        self.shown.lock().unwrap_or_else(PoisonError::into_inner)
-    }
 }
 
 impl Turn {
@@ -66,57 +48,28 @@ impl Turn {
 }
 
 impl ConversationService {
-    pub(super) async fn push_shown(
+    pub(super) async fn push_of(
         &self,
         id: &ConversationId,
         caller: &ConversationCaller,
-        review: &ConversationPermission,
-        offset: u64,
+        asked: AskedPush,
     ) -> Result<Option<ConversationPush>, ConversationError> {
-        let Some(asked) = asked_push(review) else {
-            return Ok(None);
-        };
         let Some(live) = self.live_now(id, caller).await? else {
             return Ok(None);
         };
-        let reader = Reader {
-            review: review.review.clone(),
-            principal: caller.principal_id.clone(),
-            surface: caller.surface_id.clone(),
-        };
-        let until = nessa_timer::clock::now() + PUSH_READ_LIMIT;
-        let may = self.may_read_push(id, caller, &live.shown_pushes.admitting);
-        let may = matches!(
-            nessa_timer::clock::timeout_at(until, may).await,
-            Ok(Some(true))
-        );
-        if offset > 0 {
-            let before = live.shown_pushes.shown().get(&reader).cloned();
-            return match before.ok_or(ConversationError::InvalidInput)? {
-                Some(_) if !may => Err(ConversationError::InvalidInput),
-                before => Ok(before),
-            };
-        }
-        let push = match may {
-            true => {
-                let read = self.read_push(id, &live.shown_pushes.reading, asked);
-                let read = nessa_timer::clock::timeout_at(until, read).await;
-                read.unwrap_or_else(|_| {
-                    tracing::warn!("a waiting push was not read in time");
-                    None
-                })
+        let read = async {
+            let may = self.may_read_push(id, caller, &live.push_reads.admitting);
+            match may.await {
+                Some(true) => self.read_push(id, &live.push_reads.reading, asked).await,
+                _ => None,
             }
-            false => None,
         };
-        let push = push.map(push_view);
-        let waits = |reader: &Reader| {
-            live.permission(|pending| pending.content.key() == reader.review)
-                .is_some()
-        };
-        let mut shown = live.shown_pushes.shown();
-        shown.insert(reader, push.clone());
-        shown.retain(|reader, _| waits(reader));
-        Ok(push)
+        let read = nessa_timer::clock::timeout(PUSH_READ_LIMIT, read).await;
+        let push = read.unwrap_or_else(|_| {
+            tracing::warn!("a waiting push was not read in time");
+            None
+        });
+        Ok(push.map(push_view))
     }
 
     async fn may_read_push(
@@ -152,7 +105,7 @@ impl ConversationService {
     }
 }
 
-fn asked_push(review: &ConversationPermission) -> Option<AskedPush> {
+pub(super) fn asked_push(review: &ConversationPermission) -> Option<AskedPush> {
     if review.ask != ConversationPermissionAsk::Tool
         || review.origin != ConversationPermissionOrigin::Harness
     {

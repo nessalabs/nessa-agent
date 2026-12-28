@@ -1,4 +1,5 @@
 use super::super::{supervised, ConversationCaller, ConversationService, QuestionChoiceInput};
+use super::pushes::asked_push;
 use crate::application::app_reviews::{ReviewAnswer, ReviewAnswerer};
 use crate::application::ConversationError;
 use nessa_agent_domain::agent_execution::executions::{ExecutionId, Initiation, Initiator};
@@ -242,11 +243,20 @@ impl ConversationService {
         let mut shown = self
             .waiting_review(id.clone(), caller.clone(), &review)
             .await?;
-        if let Some(push) = self.push_shown(&id, &caller, &shown, offset).await? {
-            shown = self.waiting_review(id, caller, &review).await?;
-            shown.push = Some(push);
-        }
-        range_of(&shown, offset, max_bytes)
+        let whole = |range: &(Vec<u8>, u64)| range.0.len() as u64 == range.1;
+        let range = range_of(&shown, offset, max_bytes)?;
+        let Some(asked) = asked_push(&shown).filter(|_| whole(&range)) else {
+            return Ok(range);
+        };
+        let push = self.push_of(&id, &caller, asked).await?;
+        shown = self.waiting_review(id, caller, &review).await?;
+        let alone = range_of(&shown, offset, max_bytes)?;
+        shown.push = push;
+        let told = range_of(&shown, offset, max_bytes)?;
+        Ok(match whole(&told) {
+            true => told,
+            false => alone,
+        })
     }
 
     pub async fn waiting_question(

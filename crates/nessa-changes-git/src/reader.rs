@@ -344,6 +344,24 @@ impl Git {
             }))
     }
 
+    fn is_branch_name(&self, repository: &RepositoryRoot, name: &str) -> Result<bool, SourceError> {
+        let name = format!("refs/heads/{name}");
+        let ran = self.run(&repository.root, None, &["check-ref-format", &name])?;
+        Ok(ran.success)
+    }
+
+    fn has_tag(&self, repository: &RepositoryRoot, name: &str) -> Result<bool, SourceError> {
+        let tag = format!("refs/tags/{name}");
+        let asked = ["show-ref", "--verify", "--quiet", &tag];
+        Ok(self.run(&repository.root, None, &asked)?.success)
+    }
+
+    fn known_of(&self, repository: &RepositoryRoot, remote: &str) -> Result<Vec<u8>, SourceError> {
+        let kept = format!("refs/remotes/{remote}/");
+        let asked = ["for-each-ref", "--format=%(objectname) %(refname)", &kept];
+        self.must(&repository.root, Some(repository.format), &asked)
+    }
+
     fn named_push(
         &self,
         repository: &RepositoryRoot,
@@ -363,9 +381,12 @@ impl Git {
             return Ok(None);
         }
         if let PushSource::Branch(name) = from {
-            let tag = format!("refs/tags/{name}");
-            let format = Some(repository.format);
-            if self.commit(&repository.root, format, &tag)?.is_some() {
+            if !self.is_branch_name(repository, name)? || self.has_tag(repository, name)? {
+                return Ok(None);
+            }
+        }
+        if let Some(to) = to {
+            if !self.is_branch_name(repository, to.name())? {
                 return Ok(None);
             }
         }
@@ -407,6 +428,7 @@ impl Git {
         {
             return Ok(None);
         }
+        let known = self.known_of(repository, &remote)?;
         let count = |tip: &str, without: &str| {
             let counted = self.must(
                 root,
@@ -427,8 +449,7 @@ impl Git {
         let branch = to.name();
         let there = self.commit(root, format, &format!("refs/remotes/{remote}/{branch}"))?;
         if let PushDestination::BranchOrTag(name) = &to {
-            let tag = self.commit(root, format, &format!("refs/tags/{name}"))?;
-            if there.is_none() || tag.is_some() {
+            if there.is_none() || self.has_tag(repository, name)? {
                 return Ok(None);
             }
         }
@@ -468,6 +489,9 @@ impl Git {
                 SourceError::GitFailed("git log answered what this cannot read".into())
             })?;
         let more = total.saturating_sub(commits.len() as u64);
+        if self.known_of(repository, &remote)? != known {
+            return Ok(None);
+        }
         Ok(Some(Push {
             remote,
             branch: to.name().to_owned(),

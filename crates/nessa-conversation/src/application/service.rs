@@ -766,7 +766,7 @@ struct LiveConversation {
     admitted_policies: Arc<AdmittedPolicies>,
     unsettled_raise: reviewing::raised_access::UnsettledRaise,
     opened_agent: AgentId,
-    shown_pushes: reviewing::pushes::ShownPushes,
+    push_reads: reviewing::pushes::PushReads,
 }
 struct ModelBudget {
     identity: ProviderIdentity,
