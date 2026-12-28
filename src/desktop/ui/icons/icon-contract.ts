@@ -103,6 +103,7 @@ const desktopRoles = [
   "openBeside",
   "newTab",
   "closePane",
+  "park",
   "moveLeft",
   "moveRight",
   "moveUp",

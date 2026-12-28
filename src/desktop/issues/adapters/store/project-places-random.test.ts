@@ -7,7 +7,7 @@ import type { TerminalEntry } from "../../../workspace/model/terminal"
 import { fakeSource, settle, testIndex, testStore } from "../../../workspace/testing"
 import { isGeneral } from "../../model/general-tabs"
 import { canPark } from "../../model/parked-tabs"
-import { leadTab, portable } from "../../model/project-tabs"
+import { chatTabId, leadTab, portable, terminalTabId } from "../../model/project-tabs"
 import { hasHome, librarySpace } from "../../model/space"
 import { issuesActions } from "./issues-store"
 import { shownTab, tabsOf } from "./places-slice"
@@ -18,6 +18,7 @@ import {
   newChatTab,
   openArtifactTab,
   openGeneralSpace,
+  parkPane,
   parkSpace,
   selectTab,
   showArtifactChat,
@@ -87,6 +88,24 @@ async function start() {
 }
 
 type Store = Awaited<ReturnType<typeof start>>
+
+function tabIdOfItem(item: PaneItem | null): string {
+  if (item?.kind === "session") return chatTabId(item.sessionId)
+  return item?.kind === "terminal" ? terminalTabId(item.terminalId) : ""
+}
+
+function keepsBeside(
+  store: Store,
+  gone: number,
+  panes: readonly { readonly key: number; readonly item: string }[],
+): void {
+  const left = panes.filter((pane) => pane.key !== gone).map((pane) => pane.item)
+  if (left.length === 0) return
+  const { workspace } = store.getState()
+  expect(
+    workspace.panes ? panesOf(workspace.panes).map((pane) => pane.item) : [],
+  ).toEqual(left)
+}
 
 function step(store: Store, next: (below: number) => number): string {
   const { workspace, issues } = store.getState()
@@ -171,8 +190,24 @@ function step(store: Store, next: (below: number) => number): string {
     closePane: () => {
       const panes = workspace.panes ? panesOf(workspace.panes) : []
       const pane = one(panes)
-      if (pane && panes.length > 1)
-        store.dispatch(workspaceActions.paneClosed({ pane: pane.key }))
+      if (!pane) return
+      store.dispatch(workspaceActions.paneClosed({ pane: pane.key, draftId: "last" }))
+      keepsBeside(store, pane.key, panes)
+    },
+    parkPane: () => {
+      const panes = workspace.panes ? panesOf(workspace.panes) : []
+      const pane = one(panes)
+      if (!pane || !store.dispatch(parkPane(pane.key))) return
+      keepsBeside(store, pane.key, panes)
+      const item = paneItemOf(pane.item)
+      expect(
+        store
+          .getState()
+          .issues.places.parking.parked.filter(
+            ({ tab }) =>
+              tab.id === (item?.kind === "page" ? item.pageId : tabIdOfItem(item)),
+          ),
+      ).toHaveLength(1)
     },
     deleteChat: () =>
       chat &&

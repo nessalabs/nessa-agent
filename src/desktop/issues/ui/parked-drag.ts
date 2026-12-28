@@ -4,7 +4,7 @@ import { marks } from "../../split-panes"
 export type ParkDrag =
   | { readonly kind: "idle" }
   | {
-      readonly kind: "tab" | "chip"
+      readonly kind: "tab" | "chip" | "pane"
       readonly label: string
       readonly x: number
       readonly y: number
@@ -34,7 +34,7 @@ const threshold = 5
 const landingMs = 320
 
 export interface ParkDragOptions {
-  kind: "tab" | "chip"
+  kind: "tab" | "chip" | "pane"
   label: string
   zone: string
   onDrop: () => void
@@ -81,16 +81,19 @@ export function createParkDrag(): ParkDragController {
       window.removeEventListener("pointermove", move)
       window.removeEventListener("pointerup", end)
       window.removeEventListener("pointercancel", cancel)
+      window.removeEventListener("keydown", escape, true)
+      window.removeEventListener("blur", stop)
       window.removeEventListener("dragstart", hold, true)
       window.removeEventListener("selectstart", hold, true)
       if (source.hasPointerCapture?.(pointer)) source.releasePointerCapture(pointer)
       document.body.classList.remove("is-parking")
       document.body.classList.remove("is-spinning-off")
       document.body.classList.remove("is-over-tabs")
+      document.body.classList.remove("is-over-park")
     }
     const carded = () => source.hasAttribute(marks.carrying)
     const capture = () => {
-      if (source.hasAttribute(marks.dragItem)) return
+      if (kind === "pane" || source.hasAttribute(marks.dragItem)) return
       try {
         source.setPointerCapture(pointer)
       } catch {
@@ -111,6 +114,7 @@ export function createParkDrag(): ParkDragController {
       const reordering = !over && !away && onMove?.(at.clientX, at.clientY) === true
       document.body.classList.toggle("is-parking", !reordering && !away)
       document.body.classList.toggle("is-over-tabs", reordering)
+      document.body.classList.toggle("is-over-park", over && kind !== "chip")
       document.body.classList.toggle("is-spinning-off", away)
       set({
         kind,
@@ -132,7 +136,7 @@ export function createParkDrag(): ParkDragController {
         elsewhere !== undefined &&
         overZone(elsewhere.zone, at.clientX, at.clientY)
       const target = dropped ? document.querySelector<HTMLElement>(landOn ?? zone) : null
-      if (target && kind === "tab") {
+      if (target && kind !== "chip") {
         const rect = target.getBoundingClientRect()
         set({
           kind: "landing",
@@ -160,14 +164,21 @@ export function createParkDrag(): ParkDragController {
       if (dropped) onDrop()
       else if (awayDrop) elsewhere?.onDrop()
     }
-    const cancel = (at: PointerEvent) => {
-      if (at.pointerId !== pointer) return
+    const stop = () => {
       release()
       set({ kind: "idle" })
+    }
+    const cancel = (at: PointerEvent) => {
+      if (at.pointerId === pointer) stop()
+    }
+    const escape = (key: KeyboardEvent) => {
+      if (key.key === "Escape") stop()
     }
     window.addEventListener("pointermove", move)
     window.addEventListener("pointerup", end)
     window.addEventListener("pointercancel", cancel)
+    window.addEventListener("keydown", escape, true)
+    window.addEventListener("blur", stop)
     window.addEventListener("dragstart", hold, true)
     window.addEventListener("selectstart", hold, true)
   }

@@ -18,7 +18,8 @@ import { workspaceActions } from "../../../workspace/adapters/store/slice"
 import type { LibraryOpening } from "../../../library"
 import type { NewTabChoice, OpenedArtifact } from "../../model/project-tabs"
 import { placesActions, selectMayOpen, type PlacesState } from "./places-slice"
-import { channelOfPlace, leadOf, selectHeldPages } from "./project-tabs-root"
+import type { PaneKey } from "../../../split-panes/model/pane-layout"
+import { channelOfPlace, leadOf, parkedPane, selectHeldPages } from "./project-tabs-root"
 import { stripTabs } from "../../model/page-panes"
 import { generalSpaceOf } from "../../model/general-tabs"
 import { librarySpace, placeOfProject, projectOfPlace } from "../../model/space"
@@ -156,6 +157,19 @@ export function showLead(project: string): WorkspaceCommand {
 export function selectTab(project: string, tab: string): WorkspaceCommand {
   return (dispatch, _getState, { newId }) =>
     void dispatch(placesActions.tabSelected({ project, tab, draftId: newId() }))
+}
+
+export function parkPane(pane: PaneKey): WorkspaceCommand<boolean> {
+  return (dispatch, getState) => {
+    const parked = parkedPane(getState() as unknown as PlacesRoot, pane)
+    if (parked) dispatch(parked as never)
+    return parked !== null
+  }
+}
+
+export function canParkPane(pane: PaneKey): WorkspaceCommand<boolean> {
+  return (_dispatch, getState) =>
+    parkedPane(getState() as unknown as PlacesRoot, pane) !== null
 }
 
 export function closeTab(project: string, tab: string): WorkspaceCommand {

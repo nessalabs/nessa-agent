@@ -48,7 +48,7 @@ export function ParkedDock({
   const [query, setQuery] = useState("")
   const pill = useRef<HTMLButtonElement>(null)
   const at = listOpen ? pill.current?.getBoundingClientRect() : undefined
-  const parkingTab = drag.kind === "tab" || drag.kind === "landing"
+  const parkingTab = drag.kind !== "idle" && drag.kind !== "chip"
   const count = parking.parked.length
   const shownParked = frontParked(parking)
   const faces = faceGroups(
@@ -77,7 +77,7 @@ export function ParkedDock({
     <div
       className="project-park"
       data-park-zone=""
-      data-over={(drag.kind === "tab" && drag.over) || undefined}
+      data-over={(parkingTab && drag.kind !== "landing" && drag.over) || undefined}
       data-landing={drag.kind === "landing" || undefined}
       data-dragging={parkingTab || undefined}
       aria-label="Parked"
@@ -162,7 +162,9 @@ export function ParkedDock({
           Park
         </span>
       ) : null}
-      {drag.kind !== "idle" && !(drag.kind === "tab" && (drag.reordering || drag.carded))
+      {drag.kind !== "idle" &&
+      drag.kind !== "pane" &&
+      !(drag.kind === "tab" && (drag.reordering || drag.carded))
         ? createPortal(
             <div
               className="project-park-ghost"

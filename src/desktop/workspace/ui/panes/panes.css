@@ -56,17 +56,17 @@
   margin: var(--workspace-pane-top) 0;
   align-items: center;
   gap: 8px;
-  padding: var(--desktop-control-inset) var(--desktop-control-inset)
+  padding: var(--desktop-control-inset)
+    calc(var(--desktop-control-inset) + var(--workspace-pane-end, 0px))
     var(--desktop-control-inset) 12px;
   -webkit-user-select: none;
   user-select: none;
   transition: opacity var(--desktop-base) ease;
 }
 
-.workspace[data-panel="closed"] .workspace-pane-header {
-  padding-right: calc(
-    var(--desktop-control-inset) + max(0, 1 - (var(--cn) - 1 - var(--ci))) *
-      max(0, 1 - var(--ri)) *
+.workspace[data-panel="closed"] .workspace-pane {
+  --workspace-pane-end: calc(
+    max(0, 1 - (var(--cn) - 1 - var(--ci))) * max(0, 1 - var(--ri)) *
       (
         var(--workspace-titlebar-extra, 0px) + var(--workspace-titlebar-toggle, 0px) +
           var(--desktop-gutter)
