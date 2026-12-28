@@ -99,8 +99,9 @@ function PathField({ view, onLeft }: { view: FolderViewHeld; onLeft: () => void 
         event.target.setSelectionRange(value.length > 1 ? 0 : 1, value.length)
       }}
       onChange={(event) => view.typePath(event.target.value)}
-      onBlur={() => {
-        if (document.hasFocus()) view.dropPath()
+      onBlur={({ relatedTarget, currentTarget }) => {
+        const row = currentTarget.closest(".folder-foot")
+        if (document.hasFocus() && !row?.contains(relatedTarget)) view.dropPath()
       }}
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing) return

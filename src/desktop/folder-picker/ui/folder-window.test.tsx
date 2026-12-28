@@ -334,6 +334,25 @@ describe("the folder window", () => {
     expect(onChoose.mock.calls).toEqual([[{ machine: mac, path: `${home}/code` }]])
   })
 
+  it("[APPPICK-007|unit|goes-to-a-path] keeps the typed path while Tab moves to Cancel and Choose, and drops it elsewhere", async () => {
+    const { onChoose } = await opened()
+    await press(row("Desktop"))
+    vi.spyOn(document, "hasFocus").mockReturnValue(true)
+    const [cancel] = the(".folder-foot").querySelectorAll("button")
+    await pressPath()
+    await write(pathField(), `${home}/code`)
+    await act(async () => cancel?.focus())
+    expect(pathField().value).toBe(`${home}/code`)
+    await choose()
+    expect(onChoose.mock.calls).toEqual([[{ machine: mac, path: `${home}/code` }]])
+    await pressPath()
+    await act(async () => {
+      pathField().focus()
+      the("[data-folder-area]").focus()
+    })
+    expect(document.querySelector(".folder-typed")).toBeNull()
+  })
+
   it("[APPPICK-007|unit|starts-with-a-key] begins a path when / or ~ is pressed in the list", async () => {
     await opened()
     row("code")
