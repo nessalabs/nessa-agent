@@ -8,6 +8,7 @@ import {
   clientAreaOutputs,
   productOutputs,
   protocolOutputs,
+  surfaceCatalogOutputs,
 } from "./product-protocol/outputs.mjs"
 
 const startsWith =
@@ -48,6 +49,7 @@ const PROTOCOL = either(
     "scripts/generate-product-protocol.mjs",
     ...Object.values(protocolOutputs).map(({ path }) => path),
     ...Object.values(productOutputs),
+    ...surfaceCatalogOutputs,
     ...clientAreaOutputs,
   ),
 )

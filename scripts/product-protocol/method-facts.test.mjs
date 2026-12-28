@@ -23,28 +23,33 @@ import {
   publishedTsSharedTypes,
 } from "./published-contract.mjs"
 import { commonTimeLimits, ownedTimeLimits } from "./time-limits.mjs"
+import { loadProductProtocol } from "./load-product.mjs"
 
 const at = (path) => new URL(`../../${path}`, import.meta.url)
 const read = (path) => readFileSync(at(path), "utf8")
-const json = (path) => JSON.parse(read(`protocol/product/${path}`))
-const table = json("method-facts.json").methods
-const sharedErrors = sharedErrorEntries(json("manifest.json").sharedErrors)
-const methods = json("manifest.json").methods
-const defs = json("v1.json").$defs
+const {
+  factTable,
+  manifest,
+  schema: { $defs: defs },
+  surfaceHints,
+} = loadProductProtocol()
+const table = factTable.methods
+const sharedErrors = sharedErrorEntries(manifest.sharedErrors)
+const methods = manifest.methods
 const product = await publishedTsSharedTypes()
 const budgets = JSON.parse(read("protocol/defaults/agent-startup-budgets.json"))
 const timeLimits = {
-  common: commonTimeLimits(json("method-facts.json").timeLimits),
+  common: commonTimeLimits(factTable.timeLimits),
   owned: ownedTimeLimits(product, budgets),
 }
 const real = {
   timeLimits,
   facts: table,
-  errorGroups: json("method-facts.json").errorGroups,
+  errorGroups: factTable.errorGroups,
   methods,
   defs,
   errorEnums: errorEnumsByMethod(Object.keys(methods), defs),
-  hints: json("surface-hints.json"),
+  hints: surfaceHints,
   sharedErrors,
 }
 const facts = methodFacts(real)
@@ -405,7 +410,7 @@ test("[CONTRACT-010|test|the-count-only-falls] a new method lists its errors", (
 test("[CONTRACT-017|test|details-are-declared] details of a shared refusal are a shape of the schema", () => {
   const fieldsOf = (details, shapes = defs) =>
     sharedErrorFields(details, sharedErrors, shapes)
-  assert.deepEqual(fieldsOf(json("method-facts.json").sharedErrorDetails), {
+  assert.deepEqual(fieldsOf(factTable.sharedErrorDetails), {
     revision_moved: ["revision"],
   })
   const same = Object.keys(defs).filter(
@@ -435,7 +440,7 @@ test("[CONTRACT-017|test|details-are-declared] details of a shared refusal are a
 
 test("[CONTRACT-021|test|what-a-code-says-is-in-its-type] a method's own refusal says what the table names", () => {
   const rust = publishedMethodTypes()
-  const { errorDetails } = json("method-facts.json")
+  const { errorDetails } = factTable
   const variants = (method) => {
     const type = `${methodTypeName(method)}Error`
     return rust.match(new RegExp(`pub enum ${type} \\{([^}]*)\\}`))[1]

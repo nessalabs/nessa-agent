@@ -297,10 +297,7 @@ async fn spec_follow_022_many_followers_read_the_agents_in_turn() {
 
 #[test]
 fn spec_follow_020_an_id_and_a_place_have_one_size_everywhere() {
-    let wire: Value = serde_json::from_str(include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../protocol/product/v1.json"
-    )))
+    let wire: Value = serde_json::from_str(nessa_product_values::schema::V1_JSON)
     .unwrap();
     let most = |name: &str| wire["$defs"][name]["maxLength"].as_u64().unwrap() as usize;
     assert_eq!(most("FollowId"), Limits::MOST_FOLLOW_ID_BYTES);

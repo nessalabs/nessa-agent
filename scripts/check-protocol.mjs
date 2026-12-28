@@ -8,6 +8,7 @@ import { dirname, join, relative } from "node:path"
 import { isDeepStrictEqual } from "node:util"
 import { fileURLToPath } from "node:url"
 import { protocolOutputs } from "./product-protocol/outputs.mjs"
+import { loadProductProtocol } from "./product-protocol/load-product.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const protocolDir = join(root, "protocol")
@@ -52,7 +53,7 @@ for (const [name, path] of Object.entries(manifest.schemas ?? {})) {
   if (!existsSync(full)) fail(full, `manifest.schemas.${name} missing`)
 }
 
-ajv.addSchema(readJson(join(protocolDir, "product/v1.json")))
+ajv.addSchema(loadProductProtocol(root).schema)
 
 const fixtureDir = join(protocolDir, "fixtures/v1")
 const fixtureSpecs = [

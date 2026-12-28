@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 
 fn manifest() -> serde_json::Map<String, Value> {
     let manifest: Value =
-        serde_json::from_str(include_str!("../../../../protocol/product/manifest.json")).unwrap();
+        serde_json::from_str(nessa_product_values::schema::MANIFEST_JSON).unwrap();
     manifest["methods"].as_object().unwrap().clone()
 }
 

@@ -45,7 +45,7 @@
         "scripts/architecture/vendor-placement.mjs",
         "scripts/architecture/vendor-placement.test.mjs",
         "scripts/architecture/fixtures/vendor-placement/",
-        "protocol/product/v1.json",
+        "protocol/product/meta.json",
         ".github/workflows/phase-lane.yml",
         "crates/nessa-product-values/src/shapes.rs",
         "packages/nessa-client/src/generated/product.ts",

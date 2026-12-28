@@ -1,0 +1,46 @@
+{
+  "connection.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "gateway.getHealth": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "gateway.getReach": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "gateway.getActivity": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "gateway.drain": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "gateway.reopen": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "gateway.setAutoContinue": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "window.publish": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "window.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "window.arrange": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "window.closePane": {
+    "readOnly": false,
+    "destructive": true
+  }
+}

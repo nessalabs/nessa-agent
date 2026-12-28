@@ -1,0 +1,337 @@
+{
+  "excluded": [
+    {
+      "method": "docs.join",
+      "reason": "Part of a live doc joined on one connection by the window. An agent changes a doc with its edit_artifact tool."
+    },
+    {
+      "method": "docs.keep",
+      "reason": "A window asks whether a document may stay on its computer. An agent reads documents through its own tools."
+    },
+    {
+      "method": "docs.getPersonKey",
+      "reason": "The key a window locks a person's live documents and unsaved typing with on its own disk. An agent saves with its edit_artifact tool."
+    },
+    {
+      "method": "docs.getPart",
+      "reason": "Part of a live doc joined on one connection by the window. An agent changes a doc with its edit_artifact tool."
+    },
+    {
+      "method": "docs.change",
+      "reason": "Part of a live doc joined on one connection by the window. An agent changes a doc with its edit_artifact tool."
+    },
+    {
+      "method": "docs.setPresence",
+      "reason": "Part of a live doc joined on one connection by the window. An agent changes a doc with its edit_artifact tool."
+    },
+    {
+      "method": "docs.saveVersion",
+      "reason": "Part of a live doc joined on one connection by the window. An agent changes a doc with its edit_artifact tool."
+    },
+    {
+      "method": "docs.leave",
+      "reason": "Part of a live doc joined on one connection by the window. An agent changes a doc with its edit_artifact tool."
+    },
+    {
+      "method": "pages.publish",
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
+    },
+    {
+      "method": "pages.restoreRelease",
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
+    },
+    {
+      "method": "pages.restoreSave",
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
+    },
+    {
+      "method": "pages.setAccess",
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
+    },
+    {
+      "method": "pages.replaceLink",
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
+    },
+    {
+      "method": "pages.setOptions",
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
+    },
+    {
+      "method": "pages.setLive",
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
+    },
+    {
+      "method": "pages.setServerUnlock",
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
+    },
+    {
+      "method": "pages.unpublish",
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
+    },
+    {
+      "method": "pages.delete",
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
+    },
+    {
+      "method": "pages.invite",
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
+    },
+    {
+      "method": "pages.setRole",
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
+    },
+    {
+      "method": "pages.removePerson",
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
+    },
+    {
+      "method": "pages.publishDraft",
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
+    },
+    {
+      "method": "pages.closeDraft",
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
+    },
+    {
+      "method": "pages.listPeople",
+      "reason": "Shows who can open the person's pages, by name and email. It is for the window's Share box."
+    },
+    {
+      "method": "pages.copy",
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
+    },
+    {
+      "method": "pages.createArtifact",
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
+    },
+    {
+      "method": "copies.set",
+      "reason": "Changes what leaves this computer, which is the person's own choice in the Library."
+    },
+    {
+      "method": "copies.setArtifact",
+      "reason": "Changes what leaves this computer, which is the person's own choice in the Library."
+    },
+    {
+      "method": "copies.list",
+      "reason": "Shows what the person keeps private on their other computers. It is for the window's Library."
+    },
+    {
+      "method": "copies.read",
+      "reason": "Shows what the person keeps private on their other computers. It is for the window's Library."
+    },
+    {
+      "method": "accountKey.getStatus",
+      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
+    },
+    {
+      "method": "accountKey.create",
+      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
+    },
+    {
+      "method": "accountKey.requestApproval",
+      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
+    },
+    {
+      "method": "accountKey.confirmRequest",
+      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
+    },
+    {
+      "method": "accountKey.cancelRequest",
+      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
+    },
+    {
+      "method": "accountKey.listApprovals",
+      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
+    },
+    {
+      "method": "accountKey.approve",
+      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
+    },
+    {
+      "method": "accountKey.deny",
+      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
+    },
+    {
+      "method": "accountKey.recover",
+      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
+    },
+    {
+      "method": "accountKey.listDevices",
+      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
+    },
+    {
+      "method": "accountKey.signOutDevice",
+      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
+    },
+    {
+      "method": "accountKey.removeDevice",
+      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
+    },
+    {
+      "method": "accountKey.replaceCode",
+      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
+    },
+    {
+      "method": "accountKey.acceptReplaced",
+      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
+    },
+    {
+      "method": "accountKey.setServerAccess",
+      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
+    },
+    {
+      "method": "accountKey.listUnlocks",
+      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
+    }
+  ],
+  "methods": [
+    {
+      "name": "cloud.getStatus",
+      "params": null,
+      "grant": "cloud.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "cloud.signIn",
+      "params": null,
+      "grant": "cloud.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "cloud.cancelSignIn",
+      "params": null,
+      "grant": "cloud.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "cloud.disconnect",
+      "params": null,
+      "grant": "cloud.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "webhooks.list",
+      "params": null,
+      "grant": "cloud.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "webhooks.create",
+      "params": "WebhooksCreateParams",
+      "grant": "cloud.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "webhooks.setSigningSecret",
+      "params": "WebhooksSetSigningSecretParams",
+      "grant": "cloud.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "webhooks.revoke",
+      "params": "WebhooksRevokeParams",
+      "grant": "cloud.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "webhooks.listDeadLetters",
+      "params": null,
+      "grant": "cloud.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "webhooks.removeDeadLetter",
+      "params": "WebhooksRemoveDeadLetterParams",
+      "grant": "cloud.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "pages.list",
+      "params": "PagesListParams",
+      "grant": "pages.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "pages.findByArtifact",
+      "params": "PagesFindByArtifactParams",
+      "grant": "pages.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "pages.get",
+      "params": "PagesGetParams",
+      "grant": "pages.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "pages.listReleases",
+      "params": "PagesListReleasesParams",
+      "grant": "pages.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "pages.listSaves",
+      "params": "PagesListSavesParams",
+      "grant": "pages.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "pages.listVisits",
+      "params": "PagesListVisitsParams",
+      "grant": "pages.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "pages.getStanding",
+      "params": "PagesGetStandingParams",
+      "grant": "pages.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "copies.getStatus",
+      "params": null,
+      "grant": "copies.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "copies.listComputers",
+      "params": "CopiesListComputersParams",
+      "grant": "copies.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "copies.find",
+      "params": "CopiesFindParams",
+      "grant": "copies.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "cloud.getUsage",
+      "params": null,
+      "grant": "cloud.manage",
+      "readOnly": true,
+      "destructive": false
+    }
+  ]
+}

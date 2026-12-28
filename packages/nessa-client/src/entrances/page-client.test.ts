@@ -1,6 +1,22 @@
 import { describe, expect, expectTypeOf, it, vi } from "vitest"
-import manifest from "../../../../protocol/product/manifest.json"
+import peopleManifest from "../../../../protocol/product/areas/people/manifest.json"
+import machinesManifest from "../../../../protocol/product/areas/machines/manifest.json"
+import sessionsManifest from "../../../../protocol/product/areas/sessions/manifest.json"
+import workManifest from "../../../../protocol/product/areas/work/manifest.json"
+import cloudManifest from "../../../../protocol/product/areas/cloud/manifest.json"
+import deskManifest from "../../../../protocol/product/areas/desk/manifest.json"
 import type { NessaPage } from "../presentation/nessa-page.js"
+
+const manifest = {
+  methods: {
+    ...peopleManifest.methods,
+    ...machinesManifest.methods,
+    ...sessionsManifest.methods,
+    ...workManifest.methods,
+    ...cloudManifest.methods,
+    ...deskManifest.methods,
+  },
+}
 import { PageLink } from "../application/page-link.js"
 import { PageSession } from "../application/page-session.js"
 import type { pluginGroups } from "../generated/product-groups.js"

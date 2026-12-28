@@ -27,6 +27,7 @@ tracing = "0.1"
 [dev-dependencies]
 nessa-policy-table = { path = "../nessa-policy-table" }
 nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-product-values = { path = "../nessa-product-values" }
 tempfile = "3"
 
 [lints]

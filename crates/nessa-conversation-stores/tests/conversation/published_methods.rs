@@ -15,9 +15,7 @@ struct Declared {
 
 fn declared() -> &'static BTreeMap<String, Declared> {
     static MANIFEST: OnceLock<Manifest> = OnceLock::new();
-    let read = || {
-        serde_json::from_str(include_str!("../../../../protocol/product/manifest.json")).unwrap()
-    };
+    let read = || serde_json::from_str(nessa_product_values::schema::MANIFEST_JSON).unwrap();
     &MANIFEST.get_or_init(read).methods
 }
 

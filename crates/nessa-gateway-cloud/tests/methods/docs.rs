@@ -194,8 +194,7 @@ async fn an_app_opens_no_live_document() {
 
 #[test]
 fn spec_livedoc_022_the_protocol_says_the_same_limit() {
-    let protocol: Value =
-        serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).unwrap();
+    let protocol: Value = serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
     let kinds = &protocol["$defs"];
     for limit in [
         &kinds["DocsKeepParams"]["properties"]["numbers"]["maximum"],

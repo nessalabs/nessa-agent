@@ -1,0 +1,362 @@
+{
+  "credentials.issue": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "credentials.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "credentials.revoke": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "shares.set": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "shares.revoke": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "shares.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "shares.listReceived": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "shares.getCandidates": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "shares.listSessions": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "organization.link": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "organization.proveGateway": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "organization.unlink": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "enterprise.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "organization.getLink": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "enterprise.leave": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "enterprise.getInvite": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "enterprise.join": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "enterprise.renewLink": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "enterprise.listInvites": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "enterprise.listAdmins": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "enterprise.prepareChange": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "enterprise.createInvite": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "enterprise.revokeInvite": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "enterprise.removeOrganization": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "enterprise.setPolicy": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "enterprise.setIdentity": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "enterprise.setAdmins": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "enterprise.renamePerson": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "enterprise.suspendPerson": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "enterprise.removePerson": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "enterprise.restorePerson": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "enterprise.listPeople": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "organization.getPolicy": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "enterprise.searchPeople": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "enterprise.listTeams": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "organization.setPolicy": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "guests.refresh": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "guests.getKey": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "guests.dial": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "guests.hangUp": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "visitors.attest": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "visitors.listOffers": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "organization.listKeys": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "organization.attestGateway": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "organization.attestGuest": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "shareOffers.create": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "shareOffers.revoke": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "shareOffers.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "groups.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "groups.listMembers": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "groups.create": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "people.rename": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "organization.getMembershipSource": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "invites.create": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "invites.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "invites.revoke": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "people.remove": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "people.restore": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "people.setRole": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "groups.rename": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "groups.move": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "groups.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "groups.addMember": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "groups.removeMember": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "credentials.createLoginCode": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "grants.set": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "grants.revoke": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "grants.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "linkedFolders.add": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "linkedFolders.remove": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "linkedFolders.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "folderAsks.answer": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "folderGrants.set": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "folderGrants.revoke": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "folderGrants.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "owners.set": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "owners.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "owners.listPeople": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "agentProfiles.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "agentProfiles.save": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "agentProfiles.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "agentProfiles.addConnector": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "agentProfiles.removeConnector": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "connectors.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "connectors.create": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "connectors.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "connectors.authorize": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "connectors.revoke": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "githubApp.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "githubApp.register": {
+    "readOnly": false,
+    "destructive": false
+  }
+}

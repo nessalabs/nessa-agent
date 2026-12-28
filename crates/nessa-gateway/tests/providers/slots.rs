@@ -53,8 +53,7 @@ fn a_link_the_contract_does_not_allow_makes_no_input() {
 
 #[test]
 fn the_page_bound_is_the_published_one() {
-    let product: Value =
-        serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).unwrap();
+    let product: Value = serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
     let html = &product["$defs"]["IssueSlotPage"]["properties"]["html"];
     assert_eq!(html["x-utf8MaxBytes"].as_u64(), Some(MAX_PAGE_BYTES as u64));
 }

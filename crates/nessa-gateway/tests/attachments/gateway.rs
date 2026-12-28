@@ -87,10 +87,7 @@ mod attachment_gateway {
                 "ticket"
             ]
         );
-        let schema: serde_json::Value = serde_json::from_str(include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../protocol/product/v1.json"
-        )))
+        let schema: serde_json::Value = serde_json::from_str(nessa_product_values::schema::V1_JSON)
         .unwrap();
         for required in schema["$defs"]["AttachmentsBeginUploadResult"]["required"]
             .as_array()
@@ -551,10 +548,7 @@ mod attachment_gateway {
 
     #[test]
     fn the_schema_bounds_a_range_where_the_reads_do() {
-        let schema: serde_json::Value = serde_json::from_str(include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../protocol/product/v1.json"
-        )))
+        let schema: serde_json::Value = serde_json::from_str(nessa_product_values::schema::V1_JSON)
         .unwrap();
         let max = nessa_attachments::application::HeldReads::MAX_RANGE_BYTES;
         let defs = &schema["$defs"];

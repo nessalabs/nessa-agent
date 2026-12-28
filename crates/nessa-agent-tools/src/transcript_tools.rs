@@ -18,8 +18,8 @@ pub(super) fn handles(tool: &str) -> bool {
 }
 
 pub(super) fn definitions() -> Vec<Value> {
-    let schema: Value = serde_json::from_str(include_str!("../../../protocol/product/v1.json"))
-        .expect("valid product schema");
+    let schema: Value =
+        serde_json::from_str(nessa_product_values::schema::V1_JSON).expect("valid product schema");
     let tools = [
             (WHOAMI, "SessionsGetIdentityParams", "Show this session’s title, selected model and access, fork ancestry, visible child agents, delegating chat and suggested tools. project names the project this chat is in, if any, leadThreadId the chat that leads it, and leads whether that is this one. ownerStartedTurn is false in a turn a report or another person started: create_thread, subscribe, stop_thread and close_thread are refused in it, and so is send_message, except from the chat that leads the project in a turn a report or a project notice started."),
             (READ, "SessionsGetTranscriptParams", "Read this chat newest first, or, from the chat that leads a project, another chat of that project by its threadId from list_threads. Copied fork text is included. Set includeTools for reported tool inputs and results. Pass next as before for older turns. A clipped turn has shortened text or tool activity. A turn's link opens its reply for the person, or what was said where nothing was answered: to point the person at it, make words of your reply a Markdown link to it, copied exactly, such as [what we decided](link)."),

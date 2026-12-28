@@ -72,7 +72,7 @@ pub(crate) fn validator(name: &str) -> Option<&'static Validator> {
                 serde_json::from_str(include_str!("../../../../protocol/providers/mcp/v1.json"))
                     .ok()?;
             let product: Value =
-                serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).ok()?;
+                serde_json::from_str(nessa_product_values::schema::V1_JSON).ok()?;
             let id = product["$id"].as_str()?.to_owned();
             let registry = Registry::new()
                 .add(&id, Resource::from_contents(product))

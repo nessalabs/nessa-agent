@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { execFileSync } from "node:child_process"
 import { dirname, join, relative } from "node:path"
 import { fileURLToPath } from "node:url"
+import { loadProductProtocol } from "./product-protocol/load-product.mjs"
 import {
   hasImmediateDesktopCfg,
   hasNoImmediateCfg,
@@ -600,14 +601,9 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
 }
 
 {
-  const product = (name) =>
-    JSON.parse(readFileSync(join(root, "protocol/product", name), "utf8"))
-  for (const violation of answerListViolations(
-    root,
-    product("v1.json"),
-    product("manifest.json"),
-  ))
-    failures.push(`protocol/product/v1.json: ${violation}`)
+  const { schema, manifest } = loadProductProtocol(root)
+  for (const violation of answerListViolations(root, schema, manifest))
+    failures.push(`protocol/product/areas/*/schema.json: ${violation}`)
 }
 
 {

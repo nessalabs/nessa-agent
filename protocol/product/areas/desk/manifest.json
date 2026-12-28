@@ -1,0 +1,220 @@
+{
+  "methods": {
+    "connection.authenticate": {
+      "params": "ConnectionAuthenticateParams",
+      "grant": null,
+      "lane": "requests",
+      "result": "ConnectionReady"
+    },
+    "connection.get": {
+      "params": null,
+      "grant": null,
+      "lane": "requests",
+      "result": "ConnectionReady",
+      "everyCaller": true
+    },
+    "connection.refresh": {
+      "params": "ConnectionRefreshParams",
+      "grant": null,
+      "lane": "requests",
+      "result": "ConnectionReady"
+    },
+    "gateway.getHealth": {
+      "params": null,
+      "grant": "machines.read",
+      "right": "machines.read.everywhere",
+      "lane": "requests",
+      "result": "ServerHealthResult"
+    },
+    "gateway.getReach": {
+      "params": null,
+      "grant": "machines.read",
+      "right": "machines.read.everywhere",
+      "lane": "requests",
+      "result": "GatewayGetReachResult"
+    },
+    "gateway.getActivity": {
+      "params": null,
+      "grant": "machines.manage",
+      "right": "machines.read.everywhere",
+      "lane": "requests",
+      "result": "GatewayGetActivityResult"
+    },
+    "gateway.drain": {
+      "params": null,
+      "result": "GatewayDrainResult",
+      "grant": "machines.manage",
+      "lane": "requests"
+    },
+    "gateway.reopen": {
+      "params": null,
+      "result": "EmptyResult",
+      "grant": "machines.manage",
+      "lane": "requests"
+    },
+    "window.openTab": {
+      "params": "WindowOpenTabParams",
+      "grant": "window.change",
+      "right": "window.change",
+      "lane": "controls",
+      "result": "WindowOpenTabResult"
+    },
+    "window.show": {
+      "params": "WindowShowParams",
+      "grant": "window.change",
+      "right": "window.change",
+      "lane": "controls",
+      "result": "WindowShowResult"
+    },
+    "follows.stop": {
+      "guest": true,
+      "params": "FollowsStopParams",
+      "grant": null,
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "gateway.setAutoContinue": {
+      "params": "GatewaySetAutoContinueParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "GatewaySetAutoContinueResult"
+    },
+    "window.publish": {
+      "params": "WindowPublishParams",
+      "grant": "window.change",
+      "lane": "requests",
+      "result": "WindowPublishResult"
+    },
+    "window.answer": {
+      "params": "WindowAnswerParams",
+      "grant": "window.change",
+      "lane": "requests",
+      "result": "WindowAnswerResult"
+    },
+    "window.get": {
+      "params": null,
+      "grant": "window.read",
+      "right": "window.read.everywhere",
+      "lane": "requests",
+      "result": "WorkspaceReadResult"
+    },
+    "window.arrange": {
+      "params": "WindowArrangeParams",
+      "grant": "window.change",
+      "right": "window.change.everywhere",
+      "lane": "requests",
+      "result": "WorkspaceControlResult"
+    },
+    "window.closePane": {
+      "params": "WindowClosePaneParams",
+      "grant": "window.change",
+      "right": "window.change.everywhere",
+      "lane": "requests",
+      "result": "WorkspaceControlResult"
+    },
+    "previews.open": {
+      "params": "PreviewsOpenParams",
+      "grant": "window.manage",
+      "lane": "requests",
+      "result": "PreviewOpenResult"
+    },
+    "terminals.open": {
+      "params": "TerminalsOpenParams",
+      "grant": "terminals.manage",
+      "right": "terminals.change.everywhere",
+      "lane": "requests",
+      "result": "TerminalsOpenResult"
+    },
+    "terminals.list": {
+      "params": null,
+      "grant": "terminals.manage",
+      "right": "terminals.read.everywhere",
+      "lane": "requests",
+      "result": "TerminalsListResult"
+    },
+    "terminals.attach": {
+      "params": "TerminalViewParams",
+      "grant": "terminals.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "terminals.focus": {
+      "params": "TerminalViewParams",
+      "grant": "terminals.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "terminals.fit": {
+      "params": "TerminalViewParams",
+      "grant": "terminals.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "terminals.detach": {
+      "params": "TerminalsDetachParams",
+      "grant": "terminals.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "terminals.write": {
+      "params": "TerminalsWriteParams",
+      "grant": "terminals.manage",
+      "right": "terminals.change.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "terminals.getHistory": {
+      "params": "TerminalsGetHistoryParams",
+      "grant": "terminals.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "terminals.getText": {
+      "params": "TerminalsGetTextParams",
+      "grant": "terminals.manage",
+      "right": "terminals.read.everywhere",
+      "lane": "requests",
+      "result": "TerminalsGetTextResult"
+    },
+    "terminals.close": {
+      "params": "TerminalsCloseParams",
+      "grant": "terminals.manage",
+      "right": "terminals.change.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "terminals.rename": {
+      "params": "TerminalsRenameParams",
+      "grant": "terminals.manage",
+      "right": "terminals.change.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "terminals.getResumeSettings": {
+      "params": null,
+      "grant": "terminals.manage",
+      "lane": "requests",
+      "result": "TerminalResumeState"
+    },
+    "terminals.setResumeSettings": {
+      "params": "TerminalsSetResumeSettingsParams",
+      "grant": "terminals.manage",
+      "lane": "requests",
+      "result": "TerminalResumeState"
+    },
+    "terminals.deleteSaved": {
+      "params": "TerminalsDeleteSavedParams",
+      "grant": "terminals.manage",
+      "lane": "requests",
+      "result": "TerminalResumeState"
+    }
+  },
+  "events": {
+    "follows.changed": "FollowsChanged",
+    "follows.ended": "FollowsEnded",
+    "window.asked": "WindowAsk",
+    "terminals.outputAdded": "TerminalOutput",
+    "window.agentTabsChanged": "BrowserAgentChanged",
+    "terminals.listChanged": "TerminalListed"
+  }
+}
