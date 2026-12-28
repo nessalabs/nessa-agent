@@ -111,16 +111,16 @@ pub enum DroppedKind {
 
 const KIND_WAIT: Duration = Duration::from_secs(2);
 
-const PRODUCT_PROTOCOL: &str = include_str!("../../protocol/product/v1.json");
+const PRODUCT_PROTOCOL: &str = include_str!("../../protocol/product/meta.json");
 
 fn most_dropped() -> usize {
     static MOST: std::sync::LazyLock<usize> = std::sync::LazyLock::new(|| {
         let rules: serde_json::Value =
             serde_json::from_str(PRODUCT_PROTOCOL).expect("bundled product protocol must parse");
-        rules["x-channelRules"]["maxResources"]
+        rules["schema"]["x-channelRules"]["maxResources"]
             .as_u64()
             .and_then(|most| usize::try_from(most).ok())
-            .expect("product protocol must say x-channelRules.maxResources")
+            .expect("product protocol must say schema.x-channelRules.maxResources")
     });
     *MOST
 }
