@@ -1310,7 +1310,18 @@ impl super::application::AuthorityConnector for DynConnector {
 
 #[tokio::test]
 async fn spec_entorg_028_join_reconciles_lost_response_against_destination_feed() {
-    use crate::application::{AdminRelayAnswer, JoinAnswer};
+    joined_there_already(crate::application::JoinAnswer::Unreachable).await;
+}
+
+#[tokio::test]
+async fn spec_entorg_028_a_join_cut_off_after_its_commit_is_finished_by_trying_again() {
+    use crate::application::JoinAnswer;
+    joined_there_already(JoinAnswer::Refused(Refusal::NotPermitted)).await;
+    joined_there_already(JoinAnswer::Refused(Refusal::InviteSpent)).await;
+}
+
+async fn joined_there_already(answer: crate::application::JoinAnswer) {
+    use crate::application::AdminRelayAnswer;
     use crate::domain::Revision;
 
     let solo = world(of_one_world(&org("o1")).await, "solo-o1", &[5]).await;
@@ -1341,7 +1352,7 @@ async fn spec_entorg_028_join_reconciles_lost_response_against_destination_feed(
         answer: Mutex::new(AdminRelayAnswer::Committed(Revision::new(11).unwrap())),
     });
     let lost_response_target = Arc::new(FakeJoinTarget {
-        answer: Mutex::new(JoinAnswer::Unreachable),
+        answer: Mutex::new(answer),
         seen: Mutex::new(Vec::new()),
     });
     let connector = Arc::new(FakeConnector {
@@ -1369,7 +1380,7 @@ async fn spec_entorg_028_join_reconciles_lost_response_against_destination_feed(
             super::application::JoinOutcome::Joined { ref enterprise, .. }
             if enterprise == &EnterpriseId::new("ent-e").unwrap()
         ),
-        "lost join response after destination commit must reconcile via destination feed"
+        "a join the destination committed must reconcile via the destination feed"
     );
     assert_eq!(
         linked.link.cache().held().unwrap().enterprise(),
