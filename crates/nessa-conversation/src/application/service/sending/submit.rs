@@ -555,7 +555,7 @@ impl ConversationService {
             let _sending = service
                 .inner
                 .setup
-                .get()
+                .as_ref()
                 .map(|steps| steps.sending(&id, &execution_id));
             let (mut owner, mut live) = service
                 .resolve_opening(&id, &caller, !writer.opens_nothing())
@@ -1004,7 +1004,7 @@ impl ConversationService {
                     &service
                         .inner
                         .drive
-                        .get()
+                        .as_ref()
                         .ok_or(ConversationError::DrivePolicyUnenforceable)?
                         .grants,
                 );
@@ -1098,7 +1098,7 @@ impl ConversationService {
                 .map_err(|_| ConversationError::InvalidInput)?
                 .with_project_rules(project_rules)
                 .map_err(|_| ConversationError::InvalidInput)?;
-            if let Some(rules) = service.inner.permission_rules.get() {
+            if let Some(rules) = service.inner.permission_rules.as_ref() {
                 rules.arm(
                     &id.to_string(),
                     &execution,

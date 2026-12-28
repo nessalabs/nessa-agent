@@ -1223,33 +1223,24 @@ fn act_json(outcome: &EffectOutcome<nessa_browser_contracts::bridge::Acted>) -> 
     }
 }
 
-impl ConversationService {
-    pub fn bind_browser_acts(
-        &self,
-        policy: Arc<dyn BrowserPolicyEvaluator>,
-        rules: Arc<dyn PermissionRules>,
-        audit: Arc<dyn BrowserAudit>,
-        link: Arc<dyn EffectLink>,
-    ) {
-        let _ = self
-            .inner
-            .tools
-            .browser_acts
-            .set(Arc::new(BrowserActs::connected(
-                policy,
-                rules,
-                Arc::new(RuntimeActClock::new()),
-                audit,
-                link,
-            )));
+impl BrowserActs {
+    pub(super) fn from_wiring(wiring: super::super::wiring::BrowserActsWiring) -> Arc<Self> {
+        Arc::new(Self::connected(
+            wiring.policy,
+            wiring.rules,
+            Arc::new(RuntimeActClock::new()),
+            wiring.audit,
+            wiring.link,
+        ))
     }
+}
 
+impl ConversationService {
     pub fn subscribe_browser_agent(&self) -> Option<BrowserAgentFeed> {
         self.inner
             .tools
             .browser_acts
-            .get()
-            .cloned()
+            .clone()
             .map(|acts| BrowserAgentFeed {
                 receiver: acts.subscribe(),
                 acts,
@@ -1267,8 +1258,7 @@ impl ConversationService {
             .inner
             .tools
             .browser_acts
-            .get()
-            .cloned()
+            .clone()
             .ok_or_else(|| "browser_unavailable".to_owned())?;
         let live = self
             .live(source)

@@ -202,6 +202,16 @@ impl nessa_conversation::application::AgentBillings for OnApiKey {
 }
 
 async fn linked() -> Linked {
+    linked_with_wiring(|_, _, _| {}).await
+}
+
+async fn linked_with_wiring(
+    extra: impl FnOnce(
+        &std::path::Path,
+        &Arc<LocalConversationStore>,
+        &mut crate::conversation::application::ConversationWiring,
+    ),
+) -> Linked {
     let organization = OrganizationId::new("organization").unwrap();
     let clock = Arc::new(LateClock::default());
     let roster = Arc::new(GuestRoster::new(
@@ -213,7 +223,7 @@ async fn linked() -> Linked {
     let asked = closures.clone();
     let made = Arc::new(std::sync::OnceLock::new());
     let kept = made.clone();
-    let fixture = SubscriptionFixture::open_with(
+    let fixture = SubscriptionFixture::open_with_wiring(
         |metadata| metadata.clone(),
         |storage| {
             storage.clone()
@@ -235,6 +245,15 @@ async fn linked() -> Linked {
             let _ = kept.set(policy.clone());
             policy
         },
+        move |private, metadata| {
+            let mut wiring = crate::conversation::application::ConversationWiring {
+                org_links: Some(metadata.clone()),
+                resource_shares: Some(metadata.clone()),
+                ..Default::default()
+            };
+            extra(private, metadata, &mut wiring);
+            wiring
+        },
     )
     .await;
     let _ = clock.0.set(fixture.state.clock.clone());
@@ -242,10 +261,6 @@ async fn linked() -> Linked {
         signer: OrgSigner(identity(41)),
         gateway: identity(42).device_key(),
     };
-    fixture.service.bind_org_links(fixture.metadata.clone());
-    fixture
-        .service
-        .bind_resource_shares(fixture.metadata.clone());
     let now = fixture.state.clock.unix_milliseconds();
     let link = OrgLink::restore(OrgLinkParts {
         organization: OrganizationId::new("acme").unwrap(),
@@ -1292,13 +1307,23 @@ async fn a_guest_lists_the_chats_of_a_project_shared_with_it() {
         ChannelParts, ChannelPath, ChannelResources,
     };
     use nessa_conversation_stores::infrastructure::LocalChannelFolders;
+    let kept_channels = Arc::new(std::sync::OnceLock::new());
+    let store_channels = kept_channels.clone();
     let Linked {
         fixture,
         state,
         org,
         journal: _journal,
         ..
-    } = linked().await;
+    } = linked_with_wiring(move |private, _, wiring| {
+        let channels = Arc::new(LocalChannelStore::open(&private.join("channels.sqlite3")).unwrap());
+        let _ = store_channels.set(channels.clone());
+        wiring.channels = Some(crate::conversation::application::ChannelsWiring {
+            store: channels,
+            folders: Arc::new(LocalChannelFolders::new(private, None).unwrap()),
+        });
+    })
+    .await;
     let outside = fixture.create().await;
     let folder = TempDir::new().unwrap();
     let sharing = SharingArea {
@@ -1318,11 +1343,7 @@ async fn a_guest_lists_the_chats_of_a_project_shared_with_it() {
     let ready = guest.authenticate(&org.session(&key, now, 1)).await;
     assert_eq!(ready["ok"], true, "{ready}");
     let private = fixture._directory.path().join("conversations");
-    let channels = Arc::new(LocalChannelStore::open(&private.join("channels.sqlite3")).unwrap());
-    fixture.service.bind_channels(
-        channels.clone(),
-        Arc::new(LocalChannelFolders::new(&private, None).unwrap()),
-    );
+    let channels = kept_channels.get().unwrap().clone();
     let channel = ChannelId::new("ch_aaaaaaaaaa").unwrap();
     channels
         .create(

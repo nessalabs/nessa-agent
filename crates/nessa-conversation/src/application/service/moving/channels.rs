@@ -1,8 +1,7 @@
 use super::super::{ConversationCaller, ConversationError, ConversationService};
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
-    ConversationFuture, HomeAt, RequestShape, SettingsAudit, SettingsAuditRecord, SettingsChange,
-    SettingsOutcome,
+    ConversationFuture, HomeAt, RequestShape, SettingsAuditRecord, SettingsChange, SettingsOutcome,
 };
 use crate::domain::{
     Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelParts, ChannelPath, ChannelPlace,
@@ -295,9 +294,23 @@ You are the main agent for this channel. Coordinate the user's work here. Use th
 
 #[derive(Default)]
 pub struct ChannelBinding {
-    store: std::sync::OnceLock<Arc<dyn ChannelStore>>,
-    folders: std::sync::OnceLock<Arc<dyn ChannelFolders>>,
+    store: Option<Arc<dyn ChannelStore>>,
+    folders: Option<Arc<dyn ChannelFolders>>,
     home_boxes: std::sync::OnceLock<Arc<dyn HomeBoxes>>,
+}
+
+impl ChannelBinding {
+    pub(super) fn new(channels: Option<super::super::wiring::ChannelsWiring>) -> Self {
+        let (store, folders) = match channels {
+            Some(channels) => (Some(channels.store), Some(channels.folders)),
+            None => (None, None),
+        };
+        Self {
+            store,
+            folders,
+            home_boxes: std::sync::OnceLock::new(),
+        }
+    }
 }
 
 fn channel_id_for(owner: &Owner, request_id: &str) -> ChannelId {
@@ -360,32 +373,13 @@ impl ConversationService {
             .moving
             .channels
             .store
-            .get()
-            .cloned()
+            .clone()
             .ok_or(ChannelError::NotConfigured)?;
         Ok(store.by_request(owner, request_id).await?)
     }
 }
 
 impl ConversationService {
-    pub fn bind_channels(&self, store: Arc<dyn ChannelStore>, folders: Arc<dyn ChannelFolders>) {
-        assert!(
-            self.inner.moving.channels.store.set(store).is_ok(),
-            "channels.store wired once"
-        );
-        assert!(
-            self.inner.moving.channels.folders.set(folders).is_ok(),
-            "folders wired once"
-        );
-    }
-
-    pub fn bind_settings_audit(&self, audit: Arc<dyn SettingsAudit>) {
-        assert!(
-            self.inner.moving.settings_audit.set(audit).is_ok(),
-            "settings_audit wired once"
-        );
-    }
-
     pub(in crate::application::service) async fn record_setting(
         &self,
         record: SettingsAuditRecord,
@@ -394,7 +388,7 @@ impl ConversationService {
             .inner
             .moving
             .settings_audit
-            .get()
+            .as_ref()
             .ok_or(ConversationError::Audit)?;
         audit.record(record).await
     }
@@ -443,13 +437,13 @@ impl ConversationService {
     }
 
     pub(in crate::application::service) fn channel_store(&self) -> Option<&Arc<dyn ChannelStore>> {
-        self.inner.moving.channels.store.get()
+        self.inner.moving.channels.store.as_ref()
     }
 
     pub(in crate::application::service) fn channel_folders(
         &self,
     ) -> Option<Arc<dyn ChannelFolders>> {
-        self.inner.moving.channels.folders.get().cloned()
+        self.inner.moving.channels.folders.clone()
     }
 
     pub(in crate::application::service) fn admit_channel(
@@ -501,8 +495,8 @@ impl ConversationService {
             },
         )?;
         let (Some(store), Some(folders)) = (
-            self.inner.moving.channels.store.get().cloned(),
-            self.inner.moving.channels.folders.get().cloned(),
+            self.inner.moving.channels.store.clone(),
+            self.inner.moving.channels.folders.clone(),
         ) else {
             return Err(ChannelError::NotConfigured);
         };

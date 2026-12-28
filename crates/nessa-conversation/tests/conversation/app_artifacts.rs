@@ -35,12 +35,14 @@ impl Files {
     fn new() -> Self {
         let credentials = Arc::new(Credentials(Mutex::new(Credential::Gone)));
         let held = Attachments::new(AttachmentLimits::default());
-        let fixture = Fixture::holding_under(
+        let fixture = Fixture::holding_under_with_wiring(
             policy(&credentials),
             Arc::new(ConversationHolds::new(held.service.clone(), held.reads())),
+            |_, _, wiring| {
+                wiring.app_reaches = Some(credentials.clone());
+                wiring.app_holdings = Some(credentials.clone());
+            },
         );
-        fixture.service.bind_app_reaches(credentials.clone());
-        fixture.service.bind_app_holdings(credentials.clone());
         let store = fixture.artifact_store.clone();
         Self {
             chats: Chats {

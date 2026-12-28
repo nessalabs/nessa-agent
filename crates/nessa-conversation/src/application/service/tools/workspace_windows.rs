@@ -157,16 +157,6 @@ impl ConversationService {
         })
     }
 
-    pub fn bind_window_control_audit(
-        &self,
-        audit: Arc<dyn crate::application::WindowControlAudit>,
-    ) {
-        assert!(
-            self.inner.tools.window_control_audit.set(audit).is_ok(),
-            "window_control_audit wired once"
-        );
-    }
-
     pub async fn control_window(
         &self,
         caller: &ConversationCaller,
@@ -179,8 +169,7 @@ impl ConversationService {
             .inner
             .tools
             .window_control_audit
-            .get()
-            .cloned()
+            .clone()
             .ok_or(WindowControlError::Conversation(ConversationError::Audit))?;
         let mut record = WindowControlAuditRecord {
             operation_id: uuid::Uuid::new_v4().to_string(),

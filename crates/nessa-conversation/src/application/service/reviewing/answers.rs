@@ -170,7 +170,7 @@ impl ConversationService {
             let option_id = PermissionOptionId::new(option.as_str())
                 .map_err(|_| ConversationError::InvalidInput)?;
             if is_remember_option(option_id.as_str()) {
-                if let Some(rules) = service.inner.permission_rules.get() {
+                if let Some(rules) = service.inner.permission_rules.as_ref() {
                     rules.note_answerer(
                         &id.to_string(),
                         &execution_id,

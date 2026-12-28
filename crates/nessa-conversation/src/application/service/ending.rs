@@ -9,7 +9,7 @@ use crate::application::provider_sessions::ProviderSessionErasers;
 use crate::application::retries::DeletionRetries;
 use crate::application::ConversationDeletionAudit;
 use nessa_session_view::fence_capture::FenceCapture;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use tokio::sync::Semaphore;
 
 pub(super) struct EndingState {
@@ -17,20 +17,21 @@ pub(super) struct EndingState {
     provider_sessions: ProviderSessionErasers,
     retries: Arc<DeletionRetries>,
     agents_asked: Arc<Semaphore>,
-    fence_capture: Arc<OnceLock<Arc<dyn FenceCapture>>>,
+    fence_capture: Option<Arc<dyn FenceCapture>>,
 }
 
 impl EndingState {
     pub(super) fn new(
         deletion_audit: Arc<dyn ConversationDeletionAudit>,
         provider_sessions: ProviderSessionErasers,
+        fence_capture: Option<Arc<dyn FenceCapture>>,
     ) -> Self {
         Self {
             deletion_audit,
             provider_sessions,
             retries: Arc::new(DeletionRetries::default()),
             agents_asked: Arc::new(Semaphore::new(MAX_AGENTS_ASKED_AT_ONCE)),
-            fence_capture: Arc::new(OnceLock::new()),
+            fence_capture,
         }
     }
 }

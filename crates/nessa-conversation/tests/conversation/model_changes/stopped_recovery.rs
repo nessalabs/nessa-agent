@@ -93,10 +93,17 @@ async fn a_recovered_model_change_cancels_the_open_continuation() {
         store.status("exec-1").await.unwrap().as_deref(),
         Some("scheduled")
     );
-    prepared.service.bind_scheduled_messages(store.clone());
+    let metadata = prepared.service.inner.metadata.clone();
+    prepared.service.shutdown().await.unwrap();
+    let (mut service, _, _, _, _) =
+        mode_fixture_with_wiring(crate::application::ConversationWiring {
+            scheduled_messages: Some(store.clone()),
+            ..Default::default()
+        });
+    Arc::get_mut(&mut service.inner).unwrap().metadata = metadata;
     let recovered = tokio::time::timeout(
         Duration::from_secs(5),
-        prepared.service.read(prepared.id.clone(), caller()),
+        service.read(prepared.id.clone(), caller()),
     )
     .await
     .unwrap()
@@ -106,7 +113,7 @@ async fn a_recovered_model_change_cancels_the_open_continuation() {
         store.status("exec-1").await.unwrap().as_deref(),
         Some("cancelled")
     );
-    prepared.service.shutdown().await.unwrap();
+    service.shutdown().await.unwrap();
 }
 
 #[tokio::test]

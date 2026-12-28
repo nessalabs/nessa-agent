@@ -27,12 +27,12 @@ use nessa_chat_artifacts::{
 };
 use nessa_conversation::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AgentPlace,
-    ChannelFolders, ConversationAccessPolicyEvaluator, ConversationAgent, ConversationAgentFuture,
-    ConversationAgentSource, ConversationAgents, ConversationCaller, ConversationDependencies,
-    ConversationError, ConversationFuture, ConversationLimits, ConversationListing,
-    ConversationRepository, ConversationService, FolderRefusal, ProviderSessionEraser,
-    ProviderSessionErasers, Reader, RequestedConversation, SubmissionMode, SubmittedMessage,
-    APP_ARTIFACT_READS, OWNER_ARTIFACT_READ, SHARE_READ,
+    ChannelFolders, ChannelsWiring, ConversationAccessPolicyEvaluator, ConversationAgent,
+    ConversationAgentFuture, ConversationAgentSource, ConversationAgents, ConversationCaller,
+    ConversationDependencies, ConversationError, ConversationFuture, ConversationLimits,
+    ConversationListing, ConversationRepository, ConversationService, ConversationWiring,
+    FolderRefusal, ProviderSessionEraser, ProviderSessionErasers, Reader, RequestedConversation,
+    SubmissionMode, SubmittedMessage, APP_ARTIFACT_READS, OWNER_ARTIFACT_READ, SHARE_READ,
 };
 use nessa_conversation::domain::{ChannelId, ChannelPath, ProviderSessionErasure};
 use nessa_conversation_core::ConversationId;
@@ -257,7 +257,7 @@ fn library(bound: bool) -> Library {
     );
     let mut erasers = ProviderSessionErasers::default();
     erasers.register(AgentId::CLAUDE, Arc::new(Erased));
-    let service = ConversationService::new(
+    let service = ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: policy,
@@ -280,12 +280,15 @@ fn library(bound: bool) -> Library {
         },
         ConversationLimits::default(),
         None,
+        ConversationWiring {
+            channels: Some(ChannelsWiring {
+                store: Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap()),
+                folders: Arc::new(Anywhere(directory.path().to_owned())),
+            }),
+            ..ConversationWiring::default()
+        },
     )
     .unwrap();
-    service.bind_channels(
-        Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap()),
-        Arc::new(Anywhere(directory.path().to_owned())),
-    );
     let (store, artifacts) = if bound {
         bind_memory_chat_artifacts(&service)
     } else {

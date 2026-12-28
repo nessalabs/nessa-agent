@@ -6,10 +6,10 @@ use super::project_messages::{messages_its_project, OWN_WORDS_ONLY, WAITS_FOR_PE
 use crate::application::source_permits::SourcePermit;
 use crate::application::{
     is_app_tool, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
-    AccessSubject, AgentToolAudit, AgentToolAuditRecord, AgentToolRequest, AgentToolSource,
-    AppHoldings, DecisionsRead, PlaceRefused, RequestShape, StoredHelperSettings, ThreadAccess,
-    CHANGE_WORKFLOWS_TOOL, LIST_RECORDS_TOOL, READ_MACHINES_TOOL, READ_RECORD_TOOL,
-    READ_WORKFLOWS_TOOL, USE_MACHINES_TOOL, WRITE_RECORD_TOOL,
+    AccessSubject, AgentToolAuditRecord, AgentToolRequest, AgentToolSource, DecisionsRead,
+    PlaceRefused, RequestShape, StoredHelperSettings, ThreadAccess, CHANGE_WORKFLOWS_TOOL,
+    LIST_RECORDS_TOOL, READ_MACHINES_TOOL, READ_RECORD_TOOL, READ_WORKFLOWS_TOOL,
+    USE_MACHINES_TOOL, WRITE_RECORD_TOOL,
 };
 use crate::domain::Channel;
 use nessa_agent_domain::agent_execution::executions::Initiator;
@@ -20,7 +20,6 @@ use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationSummary};
 use nessa_session_view::view::{OwnerAsk, RaisedAccess};
 use nessa_types::app_rights::PluginRight;
-use std::sync::Arc;
 use tokio::sync::watch;
 use tokio::sync::OwnedMutexGuard;
 
@@ -155,13 +154,6 @@ impl ConversationService {
         self.inner.tools.agent_tool_admissions.try_acquire(source)
     }
 
-    pub fn bind_app_holdings(&self, holdings: Arc<dyn AppHoldings>) {
-        assert!(
-            self.inner.tools.app_holdings.set(holdings).is_ok(),
-            "app_holdings wired once"
-        );
-    }
-
     pub async fn may_start_due_workflow(
         &self,
         owner: &Owner,
@@ -219,7 +211,7 @@ impl ConversationService {
         &self,
         app: &PrincipalId,
     ) -> Result<Vec<PluginRight>, ConversationError> {
-        let holdings = self.inner.tools.app_holdings.get();
+        let holdings = self.inner.tools.app_holdings.as_ref();
         holdings
             .ok_or(ConversationError::Unavailable)?
             .holds(app)
@@ -234,7 +226,7 @@ impl ConversationService {
         if !is_app_principal(app) {
             return Ok(None);
         }
-        let holdings = self.inner.tools.app_holdings.get();
+        let holdings = self.inner.tools.app_holdings.as_ref();
         let holdings = holdings.ok_or(ConversationError::Unavailable)?;
         let project = holdings.project_of(app).await?;
         match self.channel_for_creation(caller, project.as_ref()).await {
@@ -541,13 +533,6 @@ impl ConversationService {
             );
         }
         Ok(applied)
-    }
-
-    pub fn bind_agent_tool_audit(&self, audit: Arc<dyn AgentToolAudit>) {
-        assert!(
-            self.inner.tools.agent_tool_audit.set(audit).is_ok(),
-            "agent_tool_audit wired once"
-        );
     }
 
     pub async fn admit_agent_tool(
@@ -932,7 +917,7 @@ impl ConversationService {
             .inner
             .tools
             .agent_tool_audit
-            .get()
+            .as_ref()
             .ok_or(ConversationError::Audit)?;
         audit
             .record(AgentToolAuditRecord {

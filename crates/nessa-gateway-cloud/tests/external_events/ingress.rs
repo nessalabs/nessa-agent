@@ -309,6 +309,14 @@ struct Fixture {
 }
 impl Fixture {
     async fn new(container: &Path, target: ConversationId) -> Self {
+        Self::build(container, target, false).await
+    }
+
+    async fn with_commands(container: &Path, target: ConversationId) -> Self {
+        Self::build(container, target, true).await
+    }
+
+    async fn build(container: &Path, target: ConversationId, bind_commands: bool) -> Self {
         let root = container.join("private");
         nessa_local_storage::create_directory(&root).unwrap();
         let provider = Arc::new(ProviderFactory::default());
@@ -320,7 +328,24 @@ impl Fixture {
                     nessa_conversation_stores::conversation_test_support::access_policy(),
                 ),
         );
-        let service = ConversationService::new(
+        let commands = Arc::new(Store {
+            inner: records.clone(),
+            open_attempts: AtomicU64::new(0),
+            fail: AtomicBool::new(false),
+            damaged: AtomicBool::new(false),
+            fail_terminal: Arc::new(AtomicBool::new(false)),
+            gate: Mutex::new(None),
+            settled: tokio::sync::watch::channel(None).0,
+        });
+        let wiring = if bind_commands {
+            ConversationWiring {
+                commands: Some(commands.clone()),
+                ..ConversationWiring::default()
+            }
+        } else {
+            ConversationWiring::default()
+        };
+        let service = ConversationService::with_wiring(
             ConversationDependencies {
                 input_files: None,
                 access_policy: nessa_conversation_stores::conversation_test_support::access_policy(
@@ -345,6 +370,7 @@ impl Fixture {
             },
             ConversationLimits::default(),
             None,
+            wiring,
         )
         .unwrap();
         service
@@ -356,15 +382,6 @@ impl Fixture {
             .await
             .unwrap();
         let (authority, session) = authority().await;
-        let commands = Arc::new(Store {
-            inner: records.clone(),
-            open_attempts: AtomicU64::new(0),
-            fail: AtomicBool::new(false),
-            damaged: AtomicBool::new(false),
-            fail_terminal: Arc::new(AtomicBool::new(false)),
-            gate: Mutex::new(None),
-            settled: tokio::sync::watch::channel(None).0,
-        });
         Self {
             service,
             provider,

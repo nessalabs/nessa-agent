@@ -77,7 +77,7 @@ async fn conversation() -> Fixture {
         AgentId::CLAUDE,
     )
     .unwrap();
-    let service = ConversationService::new(
+    let service = ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
@@ -102,9 +102,12 @@ async fn conversation() -> Fixture {
         },
         ConversationLimits::default(),
         Some("/workspace".into()),
+        crate::application::ConversationWiring {
+            telemetry: Some(telemetry.clone()),
+            ..Default::default()
+        },
     )
     .unwrap();
-    service.bind_telemetry(telemetry.clone());
     let id = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();
     service
         .create(

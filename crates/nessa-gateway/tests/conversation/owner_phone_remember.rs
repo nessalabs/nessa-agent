@@ -49,14 +49,14 @@ impl nessa_protocol::clock::Clock for FixedClock {
     }
 }
 
-fn bind_command_store(service: &crate::conversation::application::ConversationService) {
+fn command_store() -> Arc<nessa_session_store::RecordStorage> {
     let directory = tempfile::tempdir().expect("command store");
     let storage = Arc::new(
         nessa_session_store::RecordStorage::new(directory.path().join("records"))
             .expect("command store"),
     );
-    service.bind_commands(storage);
     std::mem::forget(directory);
+    storage
 }
 
 fn response(message: OutgoingMessage) -> ResponseFrame {
@@ -87,9 +87,6 @@ async fn call(
 #[tokio::test]
 async fn owner_phone_remember_answer_stores_no_rule() {
     let phone = fixture().await;
-    let (service, _, repository, _) =
-        conversation_test_support::fixture(ConversationLimits::default());
-    bind_command_store(&service);
     let directory = tempfile::tempdir().expect("permission rules");
     let private = directory.path().join("rules");
     nessa_local_storage::create_directory(&private).unwrap();
@@ -97,7 +94,14 @@ async fn owner_phone_remember_answer_stores_no_rule() {
     let rules = Arc::new(
         PermissionMemory::open(&private.join("permission-rules.sqlite3"), clock.clone()).unwrap(),
     );
-    service.bind_permission_rules(rules.clone());
+    let (service, _, repository, _) = conversation_test_support::fixture_with_wiring(
+        ConversationLimits::default(),
+        crate::conversation::application::ConversationWiring {
+            commands: Some(command_store()),
+            permission_rules: Some(rules.clone()),
+            ..Default::default()
+        },
+    );
     let policy = Arc::new(CedarPolicyEvaluator::new().unwrap());
     let phone_policy = Arc::new(RecordPolicy {
         inner: CedarOwnerPhonePolicyEvaluator::new().unwrap(),

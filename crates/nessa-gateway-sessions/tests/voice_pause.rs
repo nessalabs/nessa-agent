@@ -8,7 +8,7 @@ use nessa_contract_sessions::shapes::{VoiceCallLeaseParams, VoiceCallPlace, Voic
 use nessa_conversation::application::{
     ConversationCaller, ConversationLimits, RequestedConversation,
 };
-use nessa_conversation_stores::conversation_test_support::fixture_with_summaries;
+use nessa_conversation_stores::conversation_test_support::fixture_with_summaries_and_wiring;
 use nessa_gateway_frame::testing::{owner, person, SignedIn};
 use nessa_gateway_frame::Handle;
 use nessa_gateway_sessions::contract_tests::an_ask;
@@ -76,7 +76,18 @@ impl Clock for Stopped {
 
 #[tokio::test]
 async fn spec_sessarea_018_the_service_knows_the_call() {
-    let (service, _, summaries) = fixture_with_summaries(ConversationLimits::default());
+    let calls = Arc::new(VoiceCalls::new(
+        Arc::new(Key),
+        Arc::new(Provider),
+        Arc::new(Audit),
+    ));
+    let (service, _, summaries) = fixture_with_summaries_and_wiring(
+        ConversationLimits::default(),
+        nessa_conversation::application::ConversationWiring {
+            voice_lease_authority: Some(calls.clone()),
+            ..Default::default()
+        },
+    );
     let by = ConversationCaller {
         organization_id: OrganizationId::new("org").unwrap(),
         principal_id: PrincipalId::new("person").unwrap(),
@@ -110,11 +121,7 @@ async fn spec_sessarea_018_the_service_knows_the_call() {
         times: Arc::new(StandInTimes::default()),
         places: Arc::new(StandInPlaces::default()),
         upload_door: Arc::new(StandInUploadDoor::default()),
-        calls: Some(Arc::new(VoiceCalls::new(
-            Arc::new(Key),
-            Arc::new(Provider),
-            Arc::new(Audit),
-        ))),
+        calls: Some(calls),
         service: Some(service.clone()),
         rules: None,
         issues: None,

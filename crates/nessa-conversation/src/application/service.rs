@@ -11,6 +11,7 @@ mod reviewing;
 mod sending;
 mod sharing;
 pub(super) mod tools;
+mod wiring;
 use self::records::SelectionHeld;
 use super::background_tasks::BackgroundTarget;
 use super::metadata_target::load_conversation;
@@ -21,7 +22,7 @@ use super::{
     drive_tools::{AdmittedPolicies, DriveTools},
     environment::{confirmed_despite, AgentEnd, LiveLease},
     live_changes::LiveChanges,
-    mcp_apps::{McpAppError, McpAppInitiator, McpAppPorts, McpAppRef},
+    mcp_apps::{McpAppError, McpAppInitiator, McpAppRef},
     placement::Environments,
     provider_sessions::ProviderSessionErasers,
     retries::{Claim, DeletionRetries, Waiting},
@@ -175,6 +176,10 @@ pub use tools::terminals::{ConversationFolder, TerminalOrigin, TerminalPlace};
 pub use tools::workspace_windows::{
     PaneConversation, WindowControlError, WindowControlled, WindowReading, WindowTarget,
     WINDOW_ANSWER_TIMEOUT,
+};
+pub use wiring::{
+    BackgroundTasksWiring, BrowserActsWiring, BrowserReadsWiring, ChannelsWiring,
+    ConversationWiring, DirectoryAccessWiring, SharedUseWiring, UnfinishedTurnsWiring,
 };
 
 use tokio::{
@@ -889,7 +894,7 @@ struct Inner {
     clock: Arc<dyn Clock>,
     ownership: OnceLock<creating::owned_threads::Ownership>,
 
-    telemetry: OnceLock<nessa_telemetry::Telemetry>,
+    telemetry: Option<nessa_telemetry::Telemetry>,
     owner_moves: OwnerMoves,
     helper_creation: tokio::sync::Mutex<()>,
     access_policy: Arc<dyn ConversationAccessPolicyEvaluator>,
@@ -901,11 +906,11 @@ struct Inner {
     retired: watch::Sender<bool>,
     tool_uis: Arc<dyn McpToolUis>,
     live_changes: Arc<LiveChanges>,
-    drive: Arc<OnceLock<DriveTools>>,
-    directory: Arc<OnceLock<Arc<super::DirectoryAccess>>>,
-    setup: OnceLock<Arc<super::SetupSteps>>,
+    drive: Option<Arc<DriveTools>>,
+    directory: Option<Arc<super::DirectoryAccess>>,
+    setup: Option<Arc<super::SetupSteps>>,
     companions: super::Companions,
-    permission_rules: Arc<OnceLock<Arc<dyn PermissionRules>>>,
+    permission_rules: Option<Arc<dyn PermissionRules>>,
     creating: creating::CreatingState,
     sending: sending::SendingState,
     tools: tools::ToolsState,
@@ -1270,31 +1275,19 @@ impl ConversationService {
         limits: ConversationLimits,
         workspace: Option<String>,
     ) -> Result<Self, ConversationError> {
-        Self::with_tool_uis(dependencies, limits, workspace, Arc::new(NoMcpToolUis))
+        Self::with_wiring(
+            dependencies,
+            limits,
+            workspace,
+            ConversationWiring::default(),
+        )
     }
-    pub fn with_tool_uis(
+
+    pub fn with_wiring(
         dependencies: ConversationDependencies,
         limits: ConversationLimits,
         workspace: Option<String>,
-        tool_uis: Arc<dyn McpToolUis>,
-    ) -> Result<Self, ConversationError> {
-        Self::build(dependencies, limits, workspace, tool_uis, None)
-    }
-    pub fn with_mcp_apps(
-        dependencies: ConversationDependencies,
-        limits: ConversationLimits,
-        workspace: Option<String>,
-        tool_uis: Arc<dyn McpToolUis>,
-        apps: McpAppPorts,
-    ) -> Result<Self, ConversationError> {
-        Self::build(dependencies, limits, workspace, tool_uis, Some(apps))
-    }
-    fn build(
-        dependencies: ConversationDependencies,
-        limits: ConversationLimits,
-        workspace: Option<String>,
-        tool_uis: Arc<dyn McpToolUis>,
-        mcp_apps: Option<McpAppPorts>,
+        wiring: ConversationWiring,
     ) -> Result<Self, ConversationError> {
         let ConversationDependencies {
             input_files,
@@ -1323,7 +1316,67 @@ impl ConversationService {
         {
             return Err(ConversationError::InvalidInput);
         }
-        Ok(Self {
+        let ConversationWiring {
+            tool_uis,
+            mcp_apps,
+            telemetry,
+            drive_tools,
+            directory_access,
+            setup_steps,
+            permission_rules,
+            companion_views,
+            lent_tools,
+            before_open,
+            reply_styles,
+            step_agents,
+            startable_agents,
+            thread_reports,
+            project_notices,
+            background_tasks,
+            scheduled_messages,
+            credential_devices,
+            sign_in_reports,
+            usage_limit_preference_policy,
+            commands,
+            note_authors,
+            note_gate,
+            unfinished_turns,
+            named_file_nudges,
+            agent_tool_audit,
+            window_control_audit,
+            browser_reads,
+            browser_acts,
+            app_holdings,
+            far_folders,
+            voice_lease_authority,
+            decision_helper_hook,
+            connector_use_audit,
+            team_profiles,
+            resource_shares,
+            org_links,
+            issue_shares,
+            shared_use,
+            principal_admission,
+            settings_audit,
+            channels,
+            group_closure,
+            app_reaches,
+            channel_work,
+            fence_capture,
+            changes,
+            changes_audit,
+            folder_files,
+        } = wiring;
+        let has_shared_use = shared_use.is_some();
+        let (directory, directory_files) = match directory_access {
+            Some(wiring) => (Some(wiring.access), Some(wiring.files)),
+            None => (None, None),
+        };
+        let live_changes = setup_steps
+            .as_ref()
+            .map(|steps| steps.changes())
+            .unwrap_or_default();
+        let service = Self {
             inner: Arc::new(Inner {
                 workspace,
                 input_files,
@@ -1341,7 +1394,7 @@ impl ConversationService {
                 clock,
                 ownership: OnceLock::new(),
                 owner_moves: Default::default(),
-                telemetry: OnceLock::new(),
+                telemetry,
                 helper_creation: tokio::sync::Mutex::new(()),
                 access_policy,
                 limits,
@@ -1350,26 +1403,77 @@ impl ConversationService {
                 admission: Arc::new(RwLock::new(())),
                 stops: watch::channel(0).0,
                 retired: watch::channel(false).0,
-                tool_uis,
-                live_changes: Arc::default(),
-                drive: Arc::new(OnceLock::new()),
-                directory: Arc::new(OnceLock::new()),
-                setup: OnceLock::new(),
-                companions: super::Companions::default(),
-                permission_rules: Arc::new(OnceLock::new()),
-                creating: creating::CreatingState::new(message_commit_clock, creation_audit),
-                sending: sending::SendingState::new(turn_origin_audit),
-                tools: tools::ToolsState::new(mcp_apps),
-                reviewing: reviewing::ReviewingState::new(),
-                sharing: sharing::SharingState::new(),
-                moving: moving::MovingState::new(),
-                ending: ending::EndingState::new(deletion_audit, provider_sessions),
-                reading: reading::ReadingState::new(),
-                publishing: publishing::PublishingState::new(),
+                tool_uis: tool_uis.unwrap_or_else(|| Arc::new(NoMcpToolUis)),
+                live_changes,
+                drive: drive_tools.map(Arc::new),
+                directory,
+                setup: setup_steps,
+                companions: super::Companions::new(companion_views, lent_tools),
+                permission_rules,
+                creating: creating::CreatingState::new(
+                    message_commit_clock,
+                    creation_audit,
+                    before_open,
+                    reply_styles,
+                    step_agents,
+                    startable_agents,
+                ),
+                sending: sending::SendingState::new(
+                    turn_origin_audit,
+                    thread_reports,
+                    project_notices,
+                    background_tasks,
+                    scheduled_messages,
+                    credential_devices,
+                    sign_in_reports,
+                    usage_limit_preference_policy,
+                    commands,
+                    note_authors,
+                    note_gate,
+                    unfinished_turns,
+                    named_file_nudges,
+                ),
+                tools: tools::ToolsState::new(
+                    mcp_apps,
+                    agent_tool_audit,
+                    window_control_audit,
+                    browser_reads,
+                    browser_acts,
+                    directory_files,
+                    app_holdings,
+                    far_folders,
+                ),
+                reviewing: reviewing::ReviewingState::new(
+                    voice_lease_authority,
+                    decision_helper_hook,
+                ),
+                sharing: sharing::SharingState::new(
+                    connector_use_audit,
+                    team_profiles,
+                    resource_shares,
+                    org_links,
+                    issue_shares,
+                    shared_use,
+                    principal_admission,
+                ),
+                moving: moving::MovingState::new(
+                    settings_audit,
+                    channels,
+                    group_closure,
+                    app_reaches,
+                    channel_work,
+                ),
+                ending: ending::EndingState::new(deletion_audit, provider_sessions, fence_capture),
+                reading: reading::ReadingState::new(changes, changes_audit),
+                publishing: publishing::PublishingState::new(folder_files),
                 tasks: nessa_deployment::TermTasks::new(),
             }),
             parts: Arc::new(OnceLock::new()),
-        })
+        };
+        if has_shared_use {
+            service.start_shared_use_settler();
+        }
+        Ok(service)
     }
 
     pub async fn admits_viewer(
@@ -1408,26 +1512,8 @@ impl ConversationService {
         Ok(record)
     }
 
-    pub fn bind_setup_steps(&self, steps: Arc<super::SetupSteps>) {
-        steps.publish_to(self.inner.live_changes.clone());
-        assert!(self.inner.setup.set(steps).is_ok(), "setup wired once");
-    }
-
-    pub fn bind_permission_rules(&self, rules: Arc<dyn PermissionRules>) {
-        assert!(
-            self.inner.permission_rules.set(rules).is_ok(),
-            "permission_rules wired once"
-        );
-    }
-
-    pub fn bind_telemetry(&self, telemetry: nessa_telemetry::Telemetry) {
-        assert!(
-            self.inner.telemetry.set(telemetry).is_ok(),
-            "telemetry wired once"
-        );
-    }
     pub(crate) fn telemetry(&self) -> nessa_telemetry::Telemetry {
-        self.inner.telemetry.get().cloned().unwrap_or_default()
+        self.inner.telemetry.clone().unwrap_or_default()
     }
 
     pub fn admits_shared_list(

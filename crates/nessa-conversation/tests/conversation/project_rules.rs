@@ -263,7 +263,13 @@ fn harness_inner(member: Option<(PrincipalId, GroupId)>, deny_rule_commits: bool
         }),
     )
     .unwrap();
-    let service = ConversationService::new(
+    let project_file = Arc::new(Mutex::new(None));
+    let folders = Arc::new(ScriptedFolders {
+        local: LocalChannelFolders::with_system(dir.path(), None, vec![]).unwrap(),
+        project_file: Arc::clone(&project_file),
+    });
+    let hook = Arc::new(RecordingHook::default());
+    let service = ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: policy,
@@ -286,20 +292,18 @@ fn harness_inner(member: Option<(PrincipalId, GroupId)>, deny_rule_commits: bool
         },
         ConversationLimits::default(),
         Some("/workspace".into()),
+        crate::application::ConversationWiring {
+            group_closure: group_reader,
+            channels: Some(crate::application::ChannelsWiring {
+                store: channels.clone(),
+                folders,
+            }),
+            decision_helper_hook: Some(hook.clone()),
+            ..Default::default()
+        },
     )
     .unwrap();
     service.disable_artifacts();
-    if let Some(reader) = group_reader {
-        service.bind_group_closure(reader);
-    }
-    let project_file = Arc::new(Mutex::new(None));
-    let folders = Arc::new(ScriptedFolders {
-        local: LocalChannelFolders::with_system(dir.path(), None, vec![]).unwrap(),
-        project_file: Arc::clone(&project_file),
-    });
-    service.bind_channels(channels.clone(), folders);
-    let hook = Arc::new(RecordingHook::default());
-    service.bind_decision_helper_hook(hook.clone());
     Harness {
         _dir: dir,
         store,

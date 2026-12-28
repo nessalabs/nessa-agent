@@ -298,7 +298,39 @@ impl Fixture {
         .expect("the turn ends")
     }
 
+    fn with_wiring(
+        configure: impl FnOnce(
+            &std::path::Path,
+            &Arc<LocalConversationStore>,
+            &mut crate::application::ConversationWiring,
+        ),
+    ) -> Self {
+        Self::built_with_wiring(
+            ProviderSessionErasers::default(),
+            None,
+            |_| crate::infrastructure::in_process_environment().into(),
+            crate::conversation_test_support::access_policy(),
+            configure,
+        )
+    }
+
     fn knowing_apps<T>(apps: Arc<T>) -> Self
+    where
+        T: nessa_auth::application::app_credential::AppReaches
+            + nessa_auth::application::group_admin::GroupClosureReader
+            + 'static,
+    {
+        Self::knowing_apps_with_wiring(apps, |_, _, _| {})
+    }
+
+    fn knowing_apps_with_wiring<T>(
+        apps: Arc<T>,
+        configure: impl FnOnce(
+            &std::path::Path,
+            &Arc<LocalConversationStore>,
+            &mut crate::application::ConversationWiring,
+        ),
+    ) -> Self
     where
         T: nessa_auth::application::app_credential::AppReaches
             + nessa_auth::application::group_admin::GroupClosureReader
@@ -306,9 +338,16 @@ impl Fixture {
     {
         let policy = crate::infrastructure::CedarConversationAccessPolicy::new().unwrap();
         let policy = policy.with_apps(apps.clone()).with_groups(apps.clone());
-        let fixture = Self::with_policy(Arc::new(policy));
-        fixture.service.bind_app_reaches(apps);
-        fixture
+        Self::built_with_wiring(
+            ProviderSessionErasers::default(),
+            None,
+            |_| crate::infrastructure::in_process_environment().into(),
+            Arc::new(policy),
+            |root, metadata, wiring| {
+                wiring.app_reaches = Some(apps);
+                configure(root, metadata, wiring);
+            },
+        )
     }
 
     fn built(
@@ -330,6 +369,26 @@ impl Fixture {
         environment: impl FnOnce(&std::path::Path) -> crate::application::Environments,
         policy: Arc<dyn crate::application::ConversationAccessPolicyEvaluator>,
     ) -> Self {
+        Self::built_with_wiring(
+            provider_sessions,
+            channel_store,
+            environment,
+            policy,
+            |_, _, _| {},
+        )
+    }
+
+    fn built_with_wiring(
+        provider_sessions: ProviderSessionErasers,
+        channel_store: Option<Arc<dyn ChannelStore>>,
+        environment: impl FnOnce(&std::path::Path) -> crate::application::Environments,
+        policy: Arc<dyn crate::application::ConversationAccessPolicyEvaluator>,
+        configure: impl FnOnce(
+            &std::path::Path,
+            &Arc<LocalConversationStore>,
+            &mut crate::application::ConversationWiring,
+        ),
+    ) -> Self {
         let directory = tempfile::tempdir().unwrap();
         let root = &directory.path().join("gateway");
         nessa_local_storage::create_directory(root).unwrap();
@@ -339,7 +398,7 @@ impl Fixture {
             styles: Mutex::new(Vec::new()),
             briefs: Mutex::new(Vec::new()),
         });
-        Self::over(
+        Self::over_with(
             directory,
             source,
             TableFolders::default(),
@@ -350,6 +409,7 @@ impl Fixture {
                 policy,
                 attachments: None,
             },
+            configure,
         )
     }
 
@@ -357,11 +417,37 @@ impl Fixture {
         self.restarted_under(crate::conversation_test_support::access_policy())
     }
 
+    fn restarted_with_wiring(
+        self,
+        configure: impl FnOnce(
+            &std::path::Path,
+            &Arc<LocalConversationStore>,
+            &mut crate::application::ConversationWiring,
+        ),
+    ) -> Self {
+        self.restarted_under_with_wiring(
+            crate::conversation_test_support::access_policy(),
+            configure,
+        )
+    }
+
     fn restarted_under(
         self,
         policy: Arc<dyn crate::application::ConversationAccessPolicyEvaluator>,
     ) -> Self {
-        Self::over(
+        self.restarted_under_with_wiring(policy, |_, _, _| {})
+    }
+
+    fn restarted_under_with_wiring(
+        self,
+        policy: Arc<dyn crate::application::ConversationAccessPolicyEvaluator>,
+        configure: impl FnOnce(
+            &std::path::Path,
+            &Arc<LocalConversationStore>,
+            &mut crate::application::ConversationWiring,
+        ),
+    ) -> Self {
+        Self::over_with(
             self._directory,
             self.source,
             self.folders,
@@ -372,6 +458,7 @@ impl Fixture {
                 policy,
                 attachments: None,
             },
+            configure,
         )
     }
 
@@ -384,9 +471,38 @@ impl Fixture {
     }
 
     #[cfg(unix)]
+    fn holding_with_wiring(
+        attachments: Arc<dyn crate::application::ConversationAttachments>,
+        configure: impl FnOnce(
+            &std::path::Path,
+            &Arc<LocalConversationStore>,
+            &mut crate::application::ConversationWiring,
+        ),
+    ) -> Self {
+        Self::holding_under_with_wiring(
+            crate::conversation_test_support::access_policy(),
+            attachments,
+            configure,
+        )
+    }
+
+    #[cfg(unix)]
     fn holding_under(
         policy: Arc<dyn crate::application::ConversationAccessPolicyEvaluator>,
         attachments: Arc<dyn crate::application::ConversationAttachments>,
+    ) -> Self {
+        Self::holding_under_with_wiring(policy, attachments, |_, _, _| {})
+    }
+
+    #[cfg(unix)]
+    fn holding_under_with_wiring(
+        policy: Arc<dyn crate::application::ConversationAccessPolicyEvaluator>,
+        attachments: Arc<dyn crate::application::ConversationAttachments>,
+        configure: impl FnOnce(
+            &std::path::Path,
+            &Arc<LocalConversationStore>,
+            &mut crate::application::ConversationWiring,
+        ),
     ) -> Self {
         let directory = tempfile::tempdir().unwrap();
         nessa_local_storage::create_directory(&directory.path().join("gateway")).unwrap();
@@ -396,7 +512,7 @@ impl Fixture {
             styles: Mutex::new(Vec::new()),
             briefs: Mutex::new(Vec::new()),
         });
-        Self::over(
+        Self::over_with(
             directory,
             source,
             TableFolders::default(),
@@ -407,10 +523,11 @@ impl Fixture {
                 policy,
                 attachments: Some(attachments),
             },
+            configure,
         )
     }
 
-    fn over(
+    fn over_with(
         directory: tempfile::TempDir,
         source: Arc<RecordingSource>,
         folders: TableFolders,
@@ -421,6 +538,11 @@ impl Fixture {
             policy,
             attachments,
         }: Bound,
+        configure: impl FnOnce(
+            &std::path::Path,
+            &Arc<LocalConversationStore>,
+            &mut crate::application::ConversationWiring,
+        ),
     ) -> Self {
         let root = &directory.path().join("gateway");
         let environment = environment(root);
@@ -437,12 +559,26 @@ impl Fixture {
         )
         .unwrap();
         let origins = Arc::new(RecordingTurnOriginAudit::default());
-        let service = ConversationService::new(
+        let kept = Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap());
+        let settings =
+            Arc::new(crate::conversation_test_support::RecordingSettingsAudit::default());
+        let mut wiring = crate::application::ConversationWiring {
+            commands: Some(storage.clone()),
+            reply_styles: Some(kept.clone()),
+            channels: Some(crate::application::ChannelsWiring {
+                store: channel_store.unwrap_or(kept),
+                folders: Arc::new(folders.clone()),
+            }),
+            settings_audit: Some(settings.clone()),
+            ..Default::default()
+        };
+        configure(root, &metadata, &mut wiring);
+        let service = ConversationService::with_wiring(
             ConversationDependencies {
                 input_files: None,
                 access_policy: policy,
                 agents,
-                storage: storage.clone(),
+                storage,
                 metadata: metadata.clone(),
                 mode_audit: Arc::new(AcceptingModeAudit),
                 creation_audit: Arc::new(AcceptingCreationAudit),
@@ -460,17 +596,11 @@ impl Fixture {
             },
             ConversationLimits::default(),
             Some(absolute("/work/default")),
+            wiring,
         )
         .unwrap();
         let (artifact_store, artifacts) =
             crate::conversation_test_support::bind_memory_chat_artifacts(&service);
-        service.bind_commands(storage);
-        let kept = Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap());
-        service.bind_reply_styles(kept.clone());
-        service.bind_channels(channel_store.unwrap_or(kept), Arc::new(folders.clone()));
-        let settings =
-            Arc::new(crate::conversation_test_support::RecordingSettingsAudit::default());
-        service.bind_settings_audit(settings.clone());
         Self {
             service,
             artifacts,
@@ -2515,14 +2645,13 @@ impl crate::application::AppHoldings for InstalledIn {
 #[tokio::test]
 async fn spec_plugin_016_a_workflows_step_the_app_began_counts_as_its_work() {
     let fixture = Fixture::new();
-    fixture
-        .service
-        .bind_principal_admission(Arc::new(AppKeeps(1)));
     let app = PrincipalId::new("app:person:notes").unwrap();
     let project = app_project(&fixture, &app).await;
-    fixture
-        .service
-        .bind_app_holdings(Arc::new(InstalledIn(project.id().clone())));
+    fixture.service.shutdown().await.unwrap();
+    let fixture = fixture.restarted_with_wiring(|_, _, wiring| {
+        wiring.principal_admission = Some(Arc::new(AppKeeps(1)));
+        wiring.app_holdings = Some(Arc::new(InstalledIn(project.id().clone())));
+    });
     let step = new_id();
     let asked = RequestedConversation {
         begun_by: Some(app.clone()),
@@ -2547,10 +2676,9 @@ async fn spec_plugin_016_a_workflows_step_the_app_began_counts_as_its_work() {
 
 #[tokio::test]
 async fn spec_plugin_016_chats_in_an_apps_project_count_toward_what_the_app_may_keep() {
-    let fixture = Fixture::new();
-    fixture
-        .service
-        .bind_principal_admission(Arc::new(AppKeeps(2)));
+    let fixture = Fixture::with_wiring(|_, _, wiring| {
+        wiring.principal_admission = Some(Arc::new(AppKeeps(2)));
+    });
     let app = PrincipalId::new("app:person:notes").unwrap();
     let project = app_project(&fixture, &app).await;
     let by_app = create_in(&fixture, app.as_str(), Some(&project))
@@ -2602,13 +2730,13 @@ async fn spec_plugin_016_work_a_restart_left_in_an_apps_project_chat_is_counted_
         most: std::time::Duration::ZERO,
         attempts: 8,
     };
-    let fixture = Fixture::new();
-    fixture
-        .service
-        .bind_unfinished_turns(fixture.metadata.clone(), backoff);
-    fixture
-        .service
-        .bind_principal_admission(Arc::new(AppKeeps(10)));
+    let fixture = Fixture::with_wiring(|_, metadata, wiring| {
+        wiring.unfinished_turns = Some(crate::application::UnfinishedTurnsWiring {
+            marks: metadata.clone(),
+            backoff,
+        });
+        wiring.principal_admission = Some(Arc::new(AppKeeps(10)));
+    });
     let app = PrincipalId::new("app:person:notes").unwrap();
     let project = app_project(&fixture, &app).await;
     let id = create_in(&fixture, app.as_str(), Some(&project))
@@ -2667,13 +2795,13 @@ async fn spec_plugin_016_work_a_restart_left_in_an_apps_project_chat_is_counted_
     .expect("the failed turn is owed a retry");
     fixture.service.shutdown().await.unwrap();
 
-    let fixture = fixture.restarted();
-    fixture
-        .service
-        .bind_unfinished_turns(fixture.metadata.clone(), backoff);
-    fixture
-        .service
-        .bind_principal_admission(Arc::new(AppKeeps(10)));
+    let fixture = fixture.restarted_with_wiring(|_, metadata, wiring| {
+        wiring.unfinished_turns = Some(crate::application::UnfinishedTurnsWiring {
+            marks: metadata.clone(),
+            backoff,
+        });
+        wiring.principal_admission = Some(Arc::new(AppKeeps(10)));
+    });
     let watching = caller(app.as_str(), "activity");
     let activity = || fixture.service.principal_activity(&watching);
     assert_eq!(
@@ -2709,13 +2837,13 @@ async fn spec_plugin_016_work_the_person_starts_in_an_apps_project_after_its_gat
         most: std::time::Duration::from_secs(3600),
         attempts: 8,
     };
-    let fixture = Fixture::new();
-    fixture
-        .service
-        .bind_unfinished_turns(fixture.metadata.clone(), backoff);
-    fixture
-        .service
-        .bind_principal_admission(Arc::new(AppKeeps(10)));
+    let fixture = Fixture::with_wiring(|_, metadata, wiring| {
+        wiring.unfinished_turns = Some(crate::application::UnfinishedTurnsWiring {
+            marks: metadata.clone(),
+            backoff,
+        });
+        wiring.principal_admission = Some(Arc::new(AppKeeps(10)));
+    });
     let app = PrincipalId::new("app:person:notes").unwrap();
     let project = app_project(&fixture, &app).await;
     let watching = caller(app.as_str(), "activity");
@@ -2986,10 +3114,9 @@ async fn spec_plugin_003_an_apps_issue_lead_is_the_persons_chat_made_for_the_app
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn spec_plugin_003_a_governed_apps_issue_lead_starts_before_its_gate_and_not_once_fenced() {
     use nessa_agent_ports::agent_execution::commands::CreationFailure;
-    let fixture = Fixture::new();
-    fixture
-        .service
-        .bind_principal_admission(Arc::new(AppKeeps(10)));
+    let fixture = Fixture::with_wiring(|_, _, wiring| {
+        wiring.principal_admission = Some(Arc::new(AppKeeps(10)));
+    });
     let app = PrincipalId::new("app:person:notes").unwrap();
     let project = app_project(&fixture, &app).await;
     let requested = || RequestedConversation {
@@ -3604,13 +3731,15 @@ async fn spec_plugin_010_a_governed_app_saves_into_a_chat_it_creates_and_not_onc
     let held = nessa_attachments::test_support::Fixture::new(
         nessa_attachments::application::AttachmentLimits::default(),
     );
-    let fixture = Fixture::holding(Arc::new(crate::attachments::ConversationHolds::new(
-        held.service.clone(),
-        held.reads(),
-    )));
-    fixture
-        .service
-        .bind_principal_admission(Arc::new(AppKeeps(10)));
+    let fixture = Fixture::holding_with_wiring(
+        Arc::new(crate::attachments::ConversationHolds::new(
+            held.service.clone(),
+            held.reads(),
+        )),
+        |_, _, wiring| {
+            wiring.principal_admission = Some(Arc::new(AppKeeps(10)));
+        },
+    );
     let app = PrincipalId::new("app:person:notes").unwrap();
     let project = app_project(&fixture, &app).await;
     let save = |content: &[u8]| crate::application::AppArtifactSave {
@@ -3734,13 +3863,15 @@ async fn spec_plugin_010_a_save_refused_before_its_chat_says_why_and_leaves_no_c
     let held = nessa_attachments::test_support::Fixture::new(
         nessa_attachments::application::AttachmentLimits::default(),
     );
-    let fixture = Fixture::holding(Arc::new(crate::attachments::ConversationHolds::new(
-        held.service.clone(),
-        held.reads(),
-    )));
-    fixture
-        .service
-        .bind_principal_admission(Arc::new(AppKeeps(0)));
+    let fixture = Fixture::holding_with_wiring(
+        Arc::new(crate::attachments::ConversationHolds::new(
+            held.service.clone(),
+            held.reads(),
+        )),
+        |_, _, wiring| {
+            wiring.principal_admission = Some(Arc::new(AppKeeps(0)));
+        },
+    );
     let app = PrincipalId::new("app:person:notes").unwrap();
     let project = app_project(&fixture, &app).await;
     let save = || crate::application::AppArtifactSave {
@@ -3840,17 +3971,11 @@ fn in_channel(channel: &Channel) -> RequestedConversation {
 
 #[tokio::test]
 async fn spec_whodoes_005_the_main_agent_starts_with_it() {
-    let fixture = Fixture::new();
-    let kept = LocalChannelStore::open(
-        &fixture
-            ._directory
-            .path()
-            .join("gateway")
-            .join("channels.sqlite3"),
-    )
-    .unwrap();
-    fixture.service.bind_step_agents(Arc::new(kept));
-    fixture.service.bind_startable_agents(Arc::new(Offered));
+    let fixture = Fixture::with_wiring(|root, _, wiring| {
+        let kept = LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap();
+        wiring.step_agents = Some(Arc::new(kept));
+        wiring.startable_agents = Some(Arc::new(Offered));
+    });
     let channel = fixture.channel("steps", None).await;
     for id in [channel.coordinator_id(), new_id()] {
         fixture.source.briefs.lock().unwrap().clear();
@@ -3983,8 +4108,11 @@ async fn spec_chatmove_002_a_restored_chat_fetches_its_history_before_it_leaves(
         )
         .await
         .unwrap();
+    real.service.shutdown().await.unwrap();
     let fetches = Arc::new(Fetches(Mutex::default()));
-    real.service.set_open_preparation(fetches.clone());
+    let real = real.restarted_with_wiring(|_, _, wiring| {
+        wiring.before_open = Some(fetches.clone());
+    });
     real.service.may_leave(&chat).await.unwrap();
     assert_eq!(*fetches.0.lock().unwrap(), [chat.to_string()]);
     real.service.shutdown().await.unwrap();
@@ -4064,10 +4192,14 @@ mod linked_folders {
                 Arc::new(grants.unwrap()),
                 Arc::new(CedarDirectoryPolicyEvaluator),
             );
-            let real = Fixture::new();
             let gate = Arc::default();
             let files = Arc::new(Gated(Arc::clone(&gate)));
-            real.service.bind_directory_access(Arc::new(access), files);
+            let real = Fixture::with_wiring(|_, _, wiring| {
+                wiring.directory_access = Some(crate::application::DirectoryAccessWiring {
+                    access: Arc::new(access),
+                    files,
+                });
+            });
             let project = real.channel("folders", None).await;
             let chat = new_id();
             real.service

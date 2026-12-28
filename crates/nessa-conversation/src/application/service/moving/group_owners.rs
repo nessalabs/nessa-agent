@@ -8,7 +8,7 @@ use crate::application::{
 use crate::domain::{Channel, ChannelId, Conversation, ConversationRefusal};
 use nessa_auth::application::owner_moves::{OwnerMoves, OwnerMoving, OwnersSteady};
 use nessa_auth::application::{
-    app_credential::{is_app_principal, AppReach, AppReaches},
+    app_credential::{is_app_principal, AppReach},
     group_admin::GroupClosureReader,
     ports::AccessError,
 };
@@ -60,14 +60,7 @@ impl ConversationService {
     pub(in crate::application::service) fn group_closure(
         &self,
     ) -> Option<&Arc<dyn GroupClosureReader>> {
-        self.inner.moving.group_closure.get()
-    }
-
-    pub fn bind_channel_work(&self, work: ChannelWorkStores) {
-        assert!(
-            self.inner.moving.channel_work.set(work).is_ok(),
-            "channel_work wired once"
-        );
+        self.inner.moving.group_closure.as_ref()
     }
 
     pub fn owner_moves(&self) -> &OwnerMoves {
@@ -88,25 +81,11 @@ impl ConversationService {
         })
     }
 
-    pub fn bind_group_closure(&self, groups: Arc<dyn GroupClosureReader>) {
-        assert!(
-            self.inner.moving.group_closure.set(groups).is_ok(),
-            "group_closure wired once"
-        );
-    }
-
-    pub fn bind_app_reaches(&self, apps: Arc<dyn AppReaches>) {
-        assert!(
-            self.inner.moving.app_reaches.set(apps).is_ok(),
-            "app_reaches wired once"
-        );
-    }
-
     fn app_reach(
         &self,
         caller: &ConversationCaller,
     ) -> Result<Option<AppReach>, ConversationError> {
-        let Some(apps) = self.inner.moving.app_reaches.get() else {
+        let Some(apps) = self.inner.moving.app_reaches.as_ref() else {
             return Ok(None);
         };
         apps.reach(
@@ -138,8 +117,7 @@ impl ConversationService {
         &self,
         caller: &ConversationCaller,
     ) -> Result<PrincipalId, ConversationError> {
-        if !is_app_principal(&caller.principal_id) || self.inner.moving.app_reaches.get().is_none()
-        {
+        if !is_app_principal(&caller.principal_id) || self.inner.moving.app_reaches.is_none() {
             return Ok(caller.principal_id.clone());
         }
         self.app_reach(caller)?
@@ -151,8 +129,7 @@ impl ConversationService {
         &self,
         caller: &ConversationCaller,
     ) -> Result<Option<ExtensionAppId>, ConversationError> {
-        if !is_app_principal(&caller.principal_id) || self.inner.moving.app_reaches.get().is_none()
-        {
+        if !is_app_principal(&caller.principal_id) || self.inner.moving.app_reaches.is_none() {
             return Ok(None);
         }
         match self.app_reach(caller)? {
@@ -280,7 +257,7 @@ impl ConversationService {
     ) -> Result<Vec<Owner>, ConversationError> {
         let mut owners = vec![first];
         owners.extend(self.listed_for_app(caller)?);
-        let Some(groups) = self.inner.moving.group_closure.get() else {
+        let Some(groups) = self.inner.moving.group_closure.as_ref() else {
             return Ok(owners);
         };
         match groups.closure(&caller.organization_id, &caller.principal_id) {
@@ -433,7 +410,7 @@ impl ConversationService {
                         .inner
                         .moving
                         .channel_work
-                        .get()
+                        .as_ref()
                         .ok_or(ChannelError::Unavailable)?;
                     if work.holds(&from, id)? {
                         return Err(ChannelError::HoldsIssues);

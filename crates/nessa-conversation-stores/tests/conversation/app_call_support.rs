@@ -409,23 +409,50 @@ impl Fixture {
         Self::for_owner(caller("fixture")).await
     }
 
+    pub async fn with_wiring(
+        configure: impl FnOnce(&mut crate::application::ConversationWiring),
+    ) -> Self {
+        let mut wiring = crate::application::ConversationWiring::default();
+        configure(&mut wiring);
+        Self::built(caller("fixture"), DELETION_BUDGETS, None, wiring).await
+    }
+
     pub async fn for_owner(owner: ConversationCaller) -> Self {
-        Self::built(owner, DELETION_BUDGETS, None).await
+        Self::built(
+            owner,
+            DELETION_BUDGETS,
+            None,
+            crate::application::ConversationWiring::default(),
+        )
+        .await
     }
 
     pub async fn with_deletion_budgets(budgets: ConversationDeletionBudgets) -> Self {
-        Self::built(caller("fixture"), budgets, None).await
+        Self::built(
+            caller("fixture"),
+            budgets,
+            None,
+            crate::application::ConversationWiring::default(),
+        )
+        .await
     }
 
     #[cfg(unix)]
     pub async fn dropping_to(dropped: Arc<dyn DroppedContexts>) -> Self {
-        Self::built(caller("fixture"), DELETION_BUDGETS, Some(dropped)).await
+        Self::built(
+            caller("fixture"),
+            DELETION_BUDGETS,
+            Some(dropped),
+            crate::application::ConversationWiring::default(),
+        )
+        .await
     }
 
     async fn built(
         owner: ConversationCaller,
         budgets: ConversationDeletionBudgets,
         dropped: Option<Arc<dyn DroppedContexts>>,
+        mut wiring: crate::application::ConversationWiring,
     ) -> Self {
         let as_owner = |action: &str| ConversationCaller {
             action_id: action.into(),
@@ -459,7 +486,7 @@ impl Fixture {
         let drops = Drops::recording_into(audit.clone());
         let repository = Arc::new(MemoryRepository::default());
         let execution_audit = Arc::new(ExecutionRecords::default());
-        let service = ConversationService::with_mcp_apps(
+        let service = ConversationService::with_wiring(
             ConversationDependencies {
  input_files: None,
                 access_policy: crate::conversation_test_support::access_policy(),
@@ -501,16 +528,19 @@ impl Fixture {
             },
             ConversationLimits::default(),
             None,
-            Arc::new(Uis(conversation_session(&id).as_str().to_owned())),
-            McpAppPorts {
-                apps: apps.clone(),
-                audit: audit.clone(),
-                tickets: tickets.clone(),
-                dropped: dropped.unwrap_or_else(|| drops.clone()),
-                policy: Arc::new(
-                    CedarAppCallPolicyEvaluator::new().expect("the checked-in bundle validates"),
-                ),
-                trusted: trusted.clone(),
+            {
+                wiring.tool_uis = Some(Arc::new(Uis(conversation_session(&id).as_str().to_owned())));
+                wiring.mcp_apps = Some(McpAppPorts {
+                    apps: apps.clone(),
+                    audit: audit.clone(),
+                    tickets: tickets.clone(),
+                    dropped: dropped.unwrap_or_else(|| drops.clone()),
+                    policy: Arc::new(
+                        CedarAppCallPolicyEvaluator::new().expect("the checked-in bundle validates"),
+                    ),
+                    trusted: trusted.clone(),
+                });
+                wiring
             },
         )
         .unwrap();

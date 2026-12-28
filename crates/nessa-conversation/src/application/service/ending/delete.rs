@@ -28,7 +28,6 @@ use nessa_agent_ports::agent_execution::sessions::{
 };
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_conversation_core::ConversationId;
-use nessa_session_view::fence_capture::FenceCapture;
 use std::future::Future;
 use std::mem;
 use std::panic::AssertUnwindSafe;
@@ -95,13 +94,6 @@ async fn carry_on(
 }
 
 impl ConversationService {
-    pub fn bind_fence_capture(&self, capture: Arc<dyn FenceCapture>) {
-        assert!(
-            self.inner.ending.fence_capture.set(capture).is_ok(),
-            "fence_capture wired once"
-        );
-    }
-
     pub async fn remove(
         &self,
         id: ConversationId,
@@ -196,7 +188,7 @@ impl ConversationService {
     }
 
     async fn record_inventory(&self) {
-        let Some(capture) = self.inner.ending.fence_capture.get() else {
+        let Some(capture) = self.inner.ending.fence_capture.as_ref() else {
             return;
         };
         if let Err(error) = capture.capture().await {

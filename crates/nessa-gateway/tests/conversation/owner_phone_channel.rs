@@ -27,14 +27,14 @@ impl nessa_protocol::clock::Clock for FixedClock {
     }
 }
 
-pub(super) fn bind_command_store(service: &crate::conversation::application::ConversationService) {
+pub(super) fn command_store() -> Arc<nessa_session_store::RecordStorage> {
     let directory = tempfile::tempdir().expect("command store");
     let storage = Arc::new(
         nessa_session_store::RecordStorage::new(directory.path().join("records"))
             .expect("command store"),
     );
-    service.bind_commands(storage);
     std::mem::forget(directory);
+    storage
 }
 
 fn response(message: OutgoingMessage) -> ResponseFrame {
@@ -96,20 +96,24 @@ impl crate::conversation::application::ChannelFolders for AnyFolder {
 #[tokio::test]
 async fn owner_phone_creation_in_a_channel_is_judged_by_the_channels_preset() {
     let phone = fixture().await;
-    let (service, _, repository, _) =
-        conversation_test_support::fixture(ConversationLimits::default());
-    bind_command_store(&service);
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("gateway");
     nessa_local_storage::create_directory(&root).unwrap();
-    service.bind_channels(
-        Arc::new(
-            nessa_conversation_stores::infrastructure::LocalChannelStore::open(
-                &root.join("channels.sqlite3"),
-            )
-            .unwrap(),
-        ),
-        Arc::new(AnyFolder),
+    let (service, _, repository, _) = conversation_test_support::fixture_with_wiring(
+        ConversationLimits::default(),
+        crate::conversation::application::ConversationWiring {
+            commands: Some(command_store()),
+            channels: Some(crate::conversation::application::ChannelsWiring {
+                store: Arc::new(
+                    nessa_conversation_stores::infrastructure::LocalChannelStore::open(
+                        &root.join("channels.sqlite3"),
+                    )
+                    .unwrap(),
+                ),
+                folders: Arc::new(AnyFolder),
+            }),
+            ..Default::default()
+        },
     );
     let context = phone.session.context();
     let owner = crate::conversation::application::ConversationCaller {

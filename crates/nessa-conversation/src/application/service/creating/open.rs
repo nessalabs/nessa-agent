@@ -1,6 +1,6 @@
 use super::super::{
     lifecycle_view, provider_approval_mode, report_opening_failure, AttachmentOwner,
-    ConversationService, LiveConversation, ModelBudget, OpenPreparation, OpeningFailure, Slot,
+    ConversationService, LiveConversation, ModelBudget, OpeningFailure, Slot,
 };
 use crate::application::background_tasks::BackgroundTarget;
 use crate::application::drive_tools::{checked_source, AdmittedPolicies, DriveToolHook};
@@ -51,13 +51,6 @@ impl Drop for SetupEnding {
 }
 
 impl ConversationService {
-    pub fn set_open_preparation(&self, preparation: Arc<dyn OpenPreparation>) {
-        assert!(
-            self.inner.creating.before_open.set(preparation).is_ok(),
-            "before_open wired once"
-        );
-    }
-
     pub(in crate::application::service) fn start_slot(
         &self,
         id: ConversationId,
@@ -76,7 +69,7 @@ impl ConversationService {
                 let setup_opening = service
                     .inner
                     .setup
-                    .get()
+                    .as_ref()
                     .map(|steps| (steps.clone(), steps.begin(&id, for_creation)));
                 let carried = std::sync::Mutex::new(None);
                 let result = owner
@@ -228,7 +221,7 @@ impl ConversationService {
                             )
                             .await;
                             if opening.refusal.is_none() {
-                                if let Some(steps) = service.inner.setup.get() {
+                                if let Some(steps) = service.inner.setup.as_ref() {
                                     steps.starting(&id);
                                 }
                             }
@@ -637,7 +630,7 @@ impl ConversationService {
         &self,
         id: &ConversationId,
     ) -> Result<(), ConversationError> {
-        if self.inner.creating.before_open.get().is_none() {
+        if self.inner.creating.before_open.is_none() {
             return Ok(());
         }
         let Some(record) = load_conversation(self.inner.metadata.as_ref(), id).await? else {
@@ -653,7 +646,7 @@ impl ConversationService {
         &self,
         id: &ConversationId,
     ) -> Result<(), ConversationError> {
-        let Some(prepare) = self.inner.creating.before_open.get() else {
+        let Some(prepare) = self.inner.creating.before_open.as_ref() else {
             return Ok(());
         };
         let conversation_id = id.to_string();

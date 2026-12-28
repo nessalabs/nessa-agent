@@ -8,7 +8,6 @@ use nessa_agent_ports::agent_execution::sessions::{
     NoteText, StorageError,
 };
 use nessa_conversation_core::ConversationId;
-use std::sync::Arc;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct HostNoteVerdicts {
@@ -38,13 +37,6 @@ pub trait HostNoteGate: Send + Sync {
 }
 
 impl ConversationService {
-    pub fn bind_note_gate(&self, gate: Arc<dyn HostNoteGate>) {
-        assert!(
-            self.inner.sending.note_gate.set(gate).is_ok(),
-            "note_gate wired once"
-        );
-    }
-
     pub(in crate::application::service) async fn host_note_candidates(
         &self,
         id: &ConversationId,
@@ -58,7 +50,7 @@ impl ConversationService {
         if marks.is_empty() {
             return;
         }
-        let Some(gate) = self.inner.sending.note_gate.get() else {
+        let Some(gate) = self.inner.sending.note_gate.as_ref() else {
             return;
         };
         let Ok(verdicts) = gate.check(id, &marks).await else {

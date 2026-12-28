@@ -777,12 +777,15 @@ async fn spec_model_032_s9_recover_applied() {
             .unwrap()
             .with_access_policy(access_policy()),
     );
-    let (mut service, provider, _, _, _) = mode_fixture();
-    Arc::get_mut(&mut service.inner).unwrap().metadata = metadata.clone();
     let schedule = private.join("scheduled.sqlite3");
-    service.bind_scheduled_messages(Arc::new(
-        crate::infrastructure::LocalScheduledMessages::open(&schedule).unwrap(),
-    ));
+    let (mut service, provider, _, _, _) =
+        mode_fixture_with_wiring(crate::application::ConversationWiring {
+            scheduled_messages: Some(Arc::new(
+                crate::infrastructure::LocalScheduledMessages::open(&schedule).unwrap(),
+            )),
+            ..Default::default()
+        });
+    Arc::get_mut(&mut service.inner).unwrap().metadata = metadata.clone();
     let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
     service
         .create(id.clone(), caller(), RequestedConversation::default())

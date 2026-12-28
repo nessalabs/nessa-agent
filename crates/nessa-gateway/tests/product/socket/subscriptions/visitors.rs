@@ -464,7 +464,17 @@ async fn spec_visit_015_a_statement_opens_only_a_dialed_connection_of_its_own_ke
 
 #[tokio::test]
 async fn spec_visit_015_a_visitor_is_not_sent_the_owners_notices() {
-    let linked = linked().await;
+    let linked = linked_with_wiring(|_, _, wiring| {
+        let policy = CedarBrowserPolicyEvaluator::validated().unwrap();
+        let (rules, quiet) = (Arc::new(IdlePermissionRules), Arc::new(Quiet));
+        wiring.browser_acts = Some(crate::conversation::application::BrowserActsWiring {
+            policy: Arc::new(policy),
+            rules,
+            audit: quiet.clone(),
+            link: quiet,
+        });
+    })
+    .await;
     let now = linked.visitors.now();
     let fixture = &linked.fixture;
     share_to(&ada_there(), ShareRole::Read, fixture, &fixture.id).await;
@@ -476,10 +486,6 @@ async fn spec_visit_015_a_visitor_is_not_sent_the_owners_notices() {
         tool: "Bash".into(),
     });
     let state = linked.state.clone().with_permission_rules(board);
-    let service = state.conversation.service.as_ref().unwrap();
-    let policy = CedarBrowserPolicyEvaluator::validated().unwrap();
-    let (rules, quiet) = (Arc::new(IdlePermissionRules), Arc::new(Quiet));
-    service.bind_browser_acts(Arc::new(policy), rules, quiet.clone(), quiet);
     let mut visitor = linked.visitors.arrives(state, 43);
     let ready = visitor.authenticate(&statement(43, now, 1)).await;
     assert_eq!(ready["ok"], true, "{ready}");

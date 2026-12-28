@@ -4,7 +4,7 @@ use nessa_conversation_core::ConversationId;
 use nessa_session_view::view::{ConversationSetup, ConversationSetupState, ConversationSetupStep};
 use std::{
     collections::{HashMap, VecDeque},
-    sync::{Arc, Mutex, OnceLock, PoisonError},
+    sync::{Arc, Mutex, PoisonError},
 };
 
 const MAX_CONVERSATIONS: usize = 1024;
@@ -107,28 +107,26 @@ impl State {
 pub struct SetupSteps {
     clock: Arc<dyn Clock>,
     state: Mutex<State>,
-    changes: OnceLock<Arc<LiveChanges>>,
+    changes: Arc<LiveChanges>,
     generations: std::sync::atomic::AtomicU64,
 }
 
 impl SetupSteps {
-    pub fn new(clock: Arc<dyn Clock>) -> Arc<Self> {
+    pub fn new(clock: Arc<dyn Clock>, changes: Arc<LiveChanges>) -> Arc<Self> {
         Arc::new(Self {
             clock,
             state: Mutex::default(),
-            changes: OnceLock::new(),
+            changes,
             generations: std::sync::atomic::AtomicU64::new(0),
         })
     }
 
-    pub fn publish_to(&self, changes: Arc<LiveChanges>) {
-        assert!(self.changes.set(changes).is_ok(), "changes wired once");
+    pub(crate) fn changes(&self) -> Arc<LiveChanges> {
+        self.changes.clone()
     }
 
     fn changed(&self, id: &ConversationId) {
-        if let Some(changes) = self.changes.get() {
-            changes.publish(id);
-        }
+        self.changes.publish(id);
     }
 
     fn with<R>(&self, f: impl FnOnce(&mut State) -> R) -> R {
@@ -359,7 +357,10 @@ mod tests {
 
     fn steps() -> (Arc<Fixed>, Arc<SetupSteps>) {
         let clock = Arc::new(Fixed(AtomicU64::new(1_000)));
-        (clock.clone(), SetupSteps::new(clock))
+        (
+            clock.clone(),
+            SetupSteps::new(clock, Arc::new(LiveChanges::default())),
+        )
     }
 
     #[test]
@@ -517,9 +518,9 @@ mod tests {
 
     #[test]
     fn a_step_is_a_change_to_its_conversation_s_view() {
-        let (_, steps) = steps();
+        let clock = Arc::new(Fixed(AtomicU64::new(1_000)));
         let changes = Arc::new(LiveChanges::default());
-        steps.publish_to(changes.clone());
+        let steps = SetupSteps::new(clock, changes.clone());
         let mut receiver = changes.subscribe(&id(6));
         let opening = steps.begin(&id(6), false);
         steps.step(&id(6), SetupStep::Creating);

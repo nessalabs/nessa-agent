@@ -735,6 +735,58 @@ async fn a_change_left_pending_is_settled_by_the_retry_of_the_turn_it_left_owed(
     failed_model_control_during_a_turn(true).await;
 }
 
+fn mode_fixture_with_wiring(
+    wiring: crate::application::ConversationWiring,
+) -> (
+    ConversationService,
+    Arc<crate::conversation_test_support::ProviderFactory>,
+    Arc<crate::conversation_test_support::MemoryRepository>,
+    Arc<crate::conversation_test_support::RecordingModeExecutionAudit>,
+    Arc<crate::conversation_test_support::RecordingModeAudit>,
+) {
+    let provider = Arc::new(crate::conversation_test_support::ProviderFactory::default());
+    let repository = Arc::new(crate::conversation_test_support::MemoryRepository::default());
+    let execution_audit =
+        Arc::new(crate::conversation_test_support::RecordingModeExecutionAudit::default());
+    let mode_audit = Arc::new(crate::conversation_test_support::RecordingModeAudit::default());
+    let service = ConversationService::with_wiring(
+        crate::application::ConversationDependencies {
+            input_files: None,
+            access_policy: access_policy(),
+            agents: crate::conversation_test_support::mode_agents(
+                provider.clone(),
+                execution_audit.clone(),
+            ),
+            storage: Arc::new(InMemoryStorage::new()),
+            metadata: repository.clone(),
+            mode_audit: mode_audit.clone(),
+            creation_audit: Arc::new(crate::conversation_test_support::AcceptingCreationAudit),
+            file_link_audit: Arc::new(
+                crate::conversation_test_support::RecordingFileLinkAudit::default(),
+            ),
+            turn_origin_audit: Arc::new(
+                crate::conversation_test_support::RecordingTurnOriginAudit::default(),
+            ),
+            deletion_audit: Arc::new(crate::conversation_test_support::AcceptingDeletionAudit),
+            attachments: None,
+            summaries: Arc::new(crate::conversation_test_support::MemorySummaries::default()),
+            listing: Arc::new(crate::conversation_test_support::Unlisted),
+            provider_sessions: crate::conversation_test_support::claude_erasers(),
+            deletion_budgets: crate::conversation_test_support::DELETION_BUDGETS,
+            message_commit_clock: Arc::new(
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
+            ),
+            clock: Arc::new(crate::conversation_test_support::TestClock),
+            environment: crate::infrastructure::in_process_environment().into(),
+        },
+        crate::application::ConversationLimits::default(),
+        None,
+        wiring,
+    )
+    .unwrap();
+    (service, provider, repository, execution_audit, mode_audit)
+}
+
 async fn failed_model_control_during_a_turn(reopen_fails_once: bool) {
     let directory = tempfile::tempdir().unwrap();
     let private = directory.path().join("conversations");
@@ -745,19 +797,22 @@ async fn failed_model_control_during_a_turn(reopen_fails_once: bool) {
             .with_access_policy(access_policy()),
     );
     let storage = Arc::new(InMemoryStorage::new());
-    let (mut service, provider, _, _, _) = mode_fixture();
+    let marks = Arc::new(OwedTurns::default());
+    let (mut service, provider, _, _, _) =
+        mode_fixture_with_wiring(crate::application::ConversationWiring {
+            unfinished_turns: Some(crate::application::UnfinishedTurnsWiring {
+                marks: marks.clone(),
+                backoff: crate::application::FailureBackoff {
+                    first: Duration::ZERO,
+                    most: Duration::ZERO,
+                    attempts: 8,
+                },
+            }),
+            ..Default::default()
+        });
     let inner = Arc::get_mut(&mut service.inner).expect("composition precedes any live work");
     inner.metadata = metadata.clone();
     inner.storage = storage.clone();
-    let marks = Arc::new(OwedTurns::default());
-    service.bind_unfinished_turns(
-        marks.clone(),
-        crate::application::FailureBackoff {
-            first: Duration::ZERO,
-            most: Duration::ZERO,
-            attempts: 8,
-        },
-    );
     let retries = {
         let service = service.clone();
         tokio::spawn(async move { service.run_failure_retries().await })

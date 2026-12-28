@@ -59,13 +59,16 @@ async fn source_admission_preserves_the_running_owner_actor_and_target() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
-    let (service, storage, metadata) = fixture(&root, provider.clone());
+    let audit = Arc::new(Audit::default());
+    let (service, storage, metadata) =
+        fixture_with_wiring(&root, provider.clone(), |_| ConversationWiring {
+            agent_tool_audit: Some(audit.clone()),
+            ..ConversationWiring::default()
+        });
     let source = id();
     let target = id();
     opened(&service, &provider, &source).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
-    let audit = Arc::new(Audit::default());
-    service.bind_agent_tool_audit(audit.clone());
     let (_, stop) = tokio::sync::watch::channel(false);
     let admitted = service
         .admit_agent_tool(
@@ -119,15 +122,20 @@ impl nessa_conversation::application::AppHoldings for Holds {
 
 #[tokio::test]
 async fn spec_plugrec_006_agent_writes_for_its_app_until_records_are_off() {
+    let audit = Arc::new(Audit::default());
+    let holdings = Arc::new(Holds(Mutex::new(vec![PluginRight::RecordsChange])));
     let (service, provider, metadata, _storage) =
-        nessa_conversation_stores::conversation_test_support::fixture(ConversationLimits::default());
+        nessa_conversation_stores::conversation_test_support::fixture_with_wiring(
+            ConversationLimits::default(),
+            ConversationWiring {
+                agent_tool_audit: Some(audit.clone()),
+                app_holdings: Some(holdings.clone()),
+                ..ConversationWiring::default()
+            },
+        );
     let source = id();
     opened(&service, &provider, &source).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
-    let audit = Arc::new(Audit::default());
-    service.bind_agent_tool_audit(audit.clone());
-    let holdings = Arc::new(Holds(Mutex::new(vec![PluginRight::RecordsChange])));
-    service.bind_app_holdings(holdings.clone());
     let write = |call: &str| {
         let (_, stop) = tokio::sync::watch::channel(false);
         service.admit_agent_tool(
@@ -203,9 +211,14 @@ async fn source_admission_reloads_metadata_after_waiting_for_live_evidence() {
         SourceChange::Cancelled,
         SourceChange::MetadataFailure,
     ] {
+        let audit = Arc::new(Audit::default());
         let (service, provider, metadata, _storage) =
-            nessa_conversation_stores::conversation_test_support::fixture(
+            nessa_conversation_stores::conversation_test_support::fixture_with_wiring(
                 ConversationLimits::default(),
+                ConversationWiring {
+                    agent_tool_audit: Some(audit.clone()),
+                    ..ConversationWiring::default()
+                },
             );
         let source = id();
         let target = id();
@@ -226,8 +239,6 @@ async fn source_admission_reloads_metadata_after_waiting_for_live_evidence() {
             .as_str()
             .to_owned();
         let opens = provider.open_calls.load(Ordering::SeqCst);
-        let audit = Arc::new(Audit::default());
-        service.bind_agent_tool_audit(audit.clone());
         let (entered, initial_read) = oneshot::channel();
         let (release, initial_release) = oneshot::channel();
         *metadata.metadata_load_gate.lock().unwrap() = Some((entered, initial_release));
@@ -371,11 +382,14 @@ async fn source_without_a_running_turn_and_a_cancelled_call_admit_nothing() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
-    let (service, storage, metadata) = fixture(&root, provider.clone());
+    let audit = Arc::new(Audit::default());
+    let (service, storage, metadata) =
+        fixture_with_wiring(&root, provider.clone(), |_| ConversationWiring {
+            agent_tool_audit: Some(audit.clone()),
+            ..ConversationWiring::default()
+        });
     let source = id();
     opened(&service, &provider, &source).await;
-    let audit = Arc::new(Audit::default());
-    service.bind_agent_tool_audit(audit.clone());
     for cancelled in [false, true] {
         let (_, stop) = tokio::sync::watch::channel(cancelled);
         assert!(service
@@ -402,14 +416,17 @@ async fn admission_audit_failure_is_visible_before_a_target_command_can_be_calle
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
-    let (service, storage, metadata) = fixture(&root, provider.clone());
+    let (service, storage, metadata) =
+        fixture_with_wiring(&root, provider.clone(), |_| ConversationWiring {
+            agent_tool_audit: Some(Arc::new(Audit {
+                fail: true,
+                ..Default::default()
+            })),
+            ..ConversationWiring::default()
+        });
     let source = id();
     opened(&service, &provider, &source).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
-    service.bind_agent_tool_audit(Arc::new(Audit {
-        fail: true,
-        ..Default::default()
-    }));
     let (_, stop) = tokio::sync::watch::channel(false);
     assert!(matches!(
         service
@@ -494,10 +511,14 @@ async fn create_thread_sends_its_first_message_once_at_an_access_within_the_call
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    super::parent_stop::bind(&service, &storage, &root, true).await;
     let audit = Arc::new(Audit::default());
-    service.bind_agent_tool_audit(audit.clone());
+    let (service, storage, metadata) =
+        fixture_with_wiring(&root, provider.clone(), |storage| ConversationWiring {
+            commands: Some(storage.clone()),
+            agent_tool_audit: Some(audit.clone()),
+            ..ConversationWiring::default()
+        });
+    super::parent_stop::bind(&service, &storage, &root, true).await;
     let source = id();
     opened(&service, &provider, &source).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
@@ -736,10 +757,14 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    super::parent_stop::bind(&service, &storage, &root, true).await;
     let audit = Arc::new(Audit::default());
-    service.bind_agent_tool_audit(audit.clone());
+    let (service, storage, metadata) =
+        fixture_with_wiring(&root, provider.clone(), |storage| ConversationWiring {
+            commands: Some(storage.clone()),
+            agent_tool_audit: Some(audit.clone()),
+            ..ConversationWiring::default()
+        });
+    super::parent_stop::bind(&service, &storage, &root, true).await;
     let source = id();
     opened(&service, &provider, &source).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
@@ -1293,17 +1318,20 @@ async fn admitted_agent_tool_audit_finishes_after_its_response_caller_is_lost() 
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    let source = id();
-    opened(&service, &provider, &source).await;
-    let release_turn = hold_turn(&service, &provider, &source, "source-turn").await;
     let (release, wait) = oneshot::channel();
     let audit = Arc::new(HeldAudit {
         entered: tokio::sync::Notify::new(),
         release: Mutex::new(Some(wait)),
         recorded: false.into(),
     });
-    service.bind_agent_tool_audit(audit.clone());
+    let (service, storage, metadata) =
+        fixture_with_wiring(&root, provider.clone(), |_| ConversationWiring {
+            agent_tool_audit: Some(audit.clone()),
+            ..ConversationWiring::default()
+        });
+    let source = id();
+    opened(&service, &provider, &source).await;
+    let release_turn = hold_turn(&service, &provider, &source, "source-turn").await;
     let entered = audit.entered.notified();
     let pending = {
         let service = service.clone();
@@ -1399,9 +1427,13 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
     provider.native_steering.store(true, Ordering::SeqCst);
-    let (service, storage, metadata) = fixture(&root, provider.clone());
+    let (service, storage, metadata) =
+        fixture_with_wiring(&root, provider.clone(), |storage| ConversationWiring {
+            commands: Some(storage.clone()),
+            agent_tool_audit: Some(Arc::new(Audit::default())),
+            ..ConversationWiring::default()
+        });
     super::parent_stop::bind(&service, &storage, &root, true).await;
-    service.bind_agent_tool_audit(Arc::new(Audit::default()));
     let source = id();
     opened(&service, &provider, &source).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
@@ -1735,9 +1767,13 @@ async fn one_subscribe_naming_the_sent_turn_returns_its_reply_in_place_of_the_re
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
-    let (service, storage, metadata) = fixture(&root, provider.clone());
+    let (service, storage, metadata) =
+        fixture_with_wiring(&root, provider.clone(), |storage| ConversationWiring {
+            commands: Some(storage.clone()),
+            agent_tool_audit: Some(Arc::new(Audit::default())),
+            ..ConversationWiring::default()
+        });
     super::parent_stop::bind(&service, &storage, &root, true).await;
-    service.bind_agent_tool_audit(Arc::new(Audit::default()));
     let source = id();
     opened(&service, &provider, &source).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
@@ -2011,9 +2047,13 @@ async fn a_relayed_message_reads_back_to_the_person_and_its_creator_closes_it() 
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
     provider.session_resume.store(true, Ordering::SeqCst);
-    let (service, storage, metadata) = fixture(&root, provider.clone());
+    let (service, storage, metadata) =
+        fixture_with_wiring(&root, provider.clone(), |storage| ConversationWiring {
+            commands: Some(storage.clone()),
+            agent_tool_audit: Some(Arc::new(Audit::default())),
+            ..ConversationWiring::default()
+        });
     super::parent_stop::bind(&service, &storage, &root, true).await;
-    service.bind_agent_tool_audit(Arc::new(Audit::default()));
     let source = id();
     opened(&service, &provider, &source).await;
     let stranger = id();
@@ -2163,10 +2203,14 @@ async fn an_ask_waits_on_the_list_until_the_person_writes() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    super::parent_stop::bind(&service, &storage, &root, true).await;
     let audit = Arc::new(Audit::default());
-    service.bind_agent_tool_audit(audit.clone());
+    let (service, storage, metadata) =
+        fixture_with_wiring(&root, provider.clone(), |storage| ConversationWiring {
+            commands: Some(storage.clone()),
+            agent_tool_audit: Some(audit.clone()),
+            ..ConversationWiring::default()
+        });
+    super::parent_stop::bind(&service, &storage, &root, true).await;
     let source = id();
     opened(&service, &provider, &source).await;
     settled_send(&service, &source, "first-turn", "first ask").await;
@@ -2395,10 +2439,39 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
     use nessa_session_view::view::{
         AskUndo, DecisionActor, OwnerAsk, OwnerAskChoice, OwnerDecisionOutcome,
     };
+    struct LiveVoiceGrant;
+    impl nessa_conversation::application::VoiceLeaseAuthority for LiveVoiceGrant {
+        fn grant_live(
+            &self,
+            _organization_id: &nessa_auth::domain::OrganizationId,
+            _principal_id: &PrincipalId,
+            grant_id: &str,
+        ) -> bool {
+            grant_id == "voice-grant-1"
+        }
+        fn lease_live(
+            &self,
+            _organization_id: &nessa_auth::domain::OrganizationId,
+            _principal_id: &PrincipalId,
+        ) -> bool {
+            false
+        }
+        fn expired_lease_end_ms(
+            &self,
+            _organization_id: &nessa_auth::domain::OrganizationId,
+            _principal_id: &PrincipalId,
+        ) -> Option<u64> {
+            None
+        }
+    }
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
-    let (service, storage, metadata) = fixture(&root, provider.clone());
+    let (service, storage, metadata) =
+        fixture_with_wiring(&root, provider.clone(), |_| ConversationWiring {
+            voice_lease_authority: Some(Arc::new(LiveVoiceGrant)),
+            ..ConversationWiring::default()
+        });
     let source = id();
     opened(&service, &provider, &source).await;
     settled_send(&service, &source, "first-turn", "first ask").await;
@@ -2465,32 +2538,6 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
         } => (settled_by, choice),
         other => panic!("an answer decides, got {other:?}"),
     };
-    struct LiveVoiceGrant;
-    impl nessa_conversation::application::VoiceLeaseAuthority for LiveVoiceGrant {
-        fn grant_live(
-            &self,
-            _organization_id: &nessa_auth::domain::OrganizationId,
-            _principal_id: &PrincipalId,
-            grant_id: &str,
-        ) -> bool {
-            grant_id == "voice-grant-1"
-        }
-        fn lease_live(
-            &self,
-            _organization_id: &nessa_auth::domain::OrganizationId,
-            _principal_id: &PrincipalId,
-        ) -> bool {
-            false
-        }
-        fn expired_lease_end_ms(
-            &self,
-            _organization_id: &nessa_auth::domain::OrganizationId,
-            _principal_id: &PrincipalId,
-        ) -> Option<u64> {
-            None
-        }
-    }
-    service.bind_voice_lease_authority(Arc::new(LiveVoiceGrant));
     let answer = |execution: &str, key: &str, text: &str, spoken: Option<bool>| {
         service.submit(
             source.clone(),
@@ -2681,10 +2728,44 @@ async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
     use nessa_conversation::application::{VoiceLeaseAuthority, VoiceReadFailure};
     use nessa_session_view::view::{AskUndo, AutoPick, OwnerAsk, OwnerAskChoice};
     use std::sync::atomic::{AtomicBool, Ordering};
+    struct StubLease {
+        live: AtomicBool,
+    }
+    impl VoiceLeaseAuthority for StubLease {
+        fn grant_live(
+            &self,
+            _organization_id: &nessa_auth::domain::OrganizationId,
+            _principal_id: &nessa_auth::domain::PrincipalId,
+            _grant_id: &str,
+        ) -> bool {
+            self.live.load(Ordering::Relaxed)
+        }
+        fn lease_live(
+            &self,
+            _organization_id: &nessa_auth::domain::OrganizationId,
+            _principal_id: &nessa_auth::domain::PrincipalId,
+        ) -> bool {
+            self.live.load(Ordering::Relaxed)
+        }
+        fn expired_lease_end_ms(
+            &self,
+            _organization_id: &nessa_auth::domain::OrganizationId,
+            _principal_id: &nessa_auth::domain::PrincipalId,
+        ) -> Option<u64> {
+            None
+        }
+    }
+    let lease = Arc::new(StubLease {
+        live: AtomicBool::new(true),
+    });
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
-    let (service, _storage, metadata) = fixture(&root, provider.clone());
+    let (service, _storage, metadata) =
+        fixture_with_wiring(&root, provider.clone(), |_| ConversationWiring {
+            voice_lease_authority: Some(lease.clone()),
+            ..ConversationWiring::default()
+        });
     let source = id();
     opened(&service, &provider, &source).await;
     settled_send(&service, &source, "first-turn", "first ask").await;
@@ -2719,37 +2800,6 @@ async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
         stakes: None,
         why_you: None,
     };
-    struct StubLease {
-        live: AtomicBool,
-    }
-    impl VoiceLeaseAuthority for StubLease {
-        fn grant_live(
-            &self,
-            _organization_id: &nessa_auth::domain::OrganizationId,
-            _principal_id: &nessa_auth::domain::PrincipalId,
-            _grant_id: &str,
-        ) -> bool {
-            self.live.load(Ordering::Relaxed)
-        }
-        fn lease_live(
-            &self,
-            _organization_id: &nessa_auth::domain::OrganizationId,
-            _principal_id: &nessa_auth::domain::PrincipalId,
-        ) -> bool {
-            self.live.load(Ordering::Relaxed)
-        }
-        fn expired_lease_end_ms(
-            &self,
-            _organization_id: &nessa_auth::domain::OrganizationId,
-            _principal_id: &nessa_auth::domain::PrincipalId,
-        ) -> Option<u64> {
-            None
-        }
-    }
-    let lease = Arc::new(StubLease {
-        live: AtomicBool::new(true),
-    });
-    service.bind_voice_lease_authority(lease.clone());
     record_ask(&service, metadata.as_ref(), &source, &ask).await;
     let calls = service.decisions_for_call(&caller("call")).await.unwrap();
     assert_eq!(calls.len(), 1);
@@ -3179,10 +3229,14 @@ async fn an_access_request_is_nessas_card_with_the_agents_reason() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    super::parent_stop::bind(&service, &storage, &root, true).await;
     let audit = Arc::new(Audit::default());
-    service.bind_agent_tool_audit(audit.clone());
+    let (service, storage, metadata) =
+        fixture_with_wiring(&root, provider.clone(), |storage| ConversationWiring {
+            commands: Some(storage.clone()),
+            agent_tool_audit: Some(audit.clone()),
+            ..ConversationWiring::default()
+        });
+    super::parent_stop::bind(&service, &storage, &root, true).await;
     let source = id();
     opened(&service, &provider, &source).await;
     settled_send(&service, &source, "first-turn", "set up the toolchain").await;
@@ -3323,10 +3377,13 @@ async fn saved_thread_reports_are_delivered_after_a_restart() {
     };
     {
         let provider = Arc::new(ProviderFactory::default());
-        let (service, storage, metadata) = fixture(&root, provider.clone());
-        service.bind_commands(storage.clone());
         let reports = Arc::new(LocalThreadReports::open(&saved).unwrap());
-        service.bind_thread_reports(reports.clone());
+        let (service, storage, metadata) =
+            fixture_with_wiring(&root, provider.clone(), |storage| ConversationWiring {
+                commands: Some(storage.clone()),
+                thread_reports: Some(reports.clone()),
+                ..ConversationWiring::default()
+            });
         opened(&service, &provider, &source).await;
         opened(&service, &provider, &worker).await;
         finish_turn(&service, &provider, &worker, "done").await;
@@ -3354,10 +3411,13 @@ async fn saved_thread_reports_are_delivered_after_a_restart() {
         retire(service, storage, metadata).await;
     }
     let provider = Arc::new(ProviderFactory::default());
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    service.bind_commands(storage.clone());
     let store = Arc::new(LocalThreadReports::open(&saved).unwrap());
-    service.bind_thread_reports(store.clone());
+    let (service, storage, metadata) =
+        fixture_with_wiring(&root, provider.clone(), |storage| ConversationWiring {
+            commands: Some(storage.clone()),
+            thread_reports: Some(store.clone()),
+            ..ConversationWiring::default()
+        });
     assert_eq!(
         service
             .report_thread_turn(worker.clone(), "never".into(), report("never"))
@@ -3499,14 +3559,17 @@ async fn a_start_reading_a_report_this_run_saved_leaves_it_to_its_send() {
     let private = directory.path().join("reports");
     nessa_local_storage::create_directory(&private).unwrap();
     let provider = Arc::new(ProviderFactory::default());
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    service.bind_commands(storage.clone());
     let store = Arc::new(HeldSave {
         store: Arc::new(LocalThreadReports::open(&private.join("thread-reports.sqlite3")).unwrap()),
         saved: tokio::sync::Notify::new(),
         release: tokio::sync::Semaphore::new(0),
     });
-    service.bind_thread_reports(store.clone());
+    let (service, storage, metadata) =
+        fixture_with_wiring(&root, provider.clone(), |storage| ConversationWiring {
+            commands: Some(storage.clone()),
+            thread_reports: Some(store.clone()),
+            ..ConversationWiring::default()
+        });
     let source = id();
     let worker = id();
     opened(&service, &provider, &source).await;
@@ -3552,14 +3615,17 @@ async fn a_second_registration_of_a_report_at_once_does_not_mark_it_restored() {
     let private = directory.path().join("reports");
     nessa_local_storage::create_directory(&private).unwrap();
     let provider = Arc::new(ProviderFactory::default());
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    service.bind_commands(storage.clone());
     let store = Arc::new(HeldSave {
         store: Arc::new(LocalThreadReports::open(&private.join("thread-reports.sqlite3")).unwrap()),
         saved: tokio::sync::Notify::new(),
         release: tokio::sync::Semaphore::new(0),
     });
-    service.bind_thread_reports(store.clone());
+    let (service, storage, metadata) =
+        fixture_with_wiring(&root, provider.clone(), |storage| ConversationWiring {
+            commands: Some(storage.clone()),
+            thread_reports: Some(store.clone()),
+            ..ConversationWiring::default()
+        });
     let source = id();
     let worker = id();
     opened(&service, &provider, &source).await;
@@ -3626,8 +3692,11 @@ async fn an_ask_auto_pick_will_answer_keeps_a_governed_chat_at_work_until_its_st
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
-    let (service, _storage, metadata) = fixture(&root, provider.clone());
-    service.bind_principal_admission(Arc::new(GovernAll));
+    let (service, _storage, metadata) =
+        fixture_with_wiring(&root, provider.clone(), |_| ConversationWiring {
+            principal_admission: Some(Arc::new(GovernAll)),
+            ..ConversationWiring::default()
+        });
     let source = id();
     opened(&service, &provider, &source).await;
     settled_send(&service, &source, "first-turn", "first ask").await;
@@ -3689,9 +3758,13 @@ async fn thread_tools_answer_temporarily_unavailable_while_thread_admission_stay
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
-    let (service, storage, _metadata) = fixture(&root, provider.clone());
+    let (service, storage, _metadata) =
+        fixture_with_wiring(&root, provider.clone(), |storage| ConversationWiring {
+            commands: Some(storage.clone()),
+            agent_tool_audit: Some(Arc::new(Audit::default())),
+            ..ConversationWiring::default()
+        });
     super::parent_stop::bind(&service, &storage, &root, true).await;
-    service.bind_agent_tool_audit(Arc::new(Audit::default()));
     let source = id();
     opened(&service, &provider, &source).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
@@ -4277,8 +4350,8 @@ async fn channel_lookup_harness() -> (
 
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
+    nessa_local_storage::create_directory(&root).unwrap();
     let provider = Arc::new(ProviderFactory::default());
-    let (service, _storage, metadata) = fixture(&root, provider.clone());
     let channel_store = Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap());
     let fail_channel_of = Arc::new(AtomicBool::new(false));
     let failing_store = Arc::new(FailingChannelLookupStore {
@@ -4286,6 +4359,14 @@ async fn channel_lookup_harness() -> (
         fail_channel_of: fail_channel_of.clone(),
         fail_list: Arc::new(AtomicBool::new(false)),
     });
+    let (service, _storage, metadata) =
+        fixture_with_wiring(&root, provider.clone(), |_| ConversationWiring {
+            channels: Some(ChannelsWiring {
+                store: failing_store,
+                folders: Arc::new(LocalChannelFolders::with_system(&root, None, vec![]).unwrap()),
+            }),
+            ..ConversationWiring::default()
+        });
     let channel_dir = directory.path().join("project-folder");
     std::fs::create_dir_all(&channel_dir).unwrap();
     let channel = Channel::new(
@@ -4310,10 +4391,6 @@ async fn channel_lookup_harness() -> (
     )
     .unwrap();
     channel_store.create(channel.clone()).await.unwrap();
-    service.bind_channels(
-        failing_store,
-        Arc::new(LocalChannelFolders::with_system(&root, None, vec![]).unwrap()),
-    );
 
     let channel_chat = id();
     opened(&service, &provider, &channel_chat).await;
@@ -4695,8 +4772,8 @@ async fn decision_overview_propagates_channel_store_failure_without_dropping_pro
 
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
+    nessa_local_storage::create_directory(&root).unwrap();
     let provider = Arc::new(ProviderFactory::default());
-    let (service, _storage, _metadata) = fixture(&root, provider.clone());
     let channel_store = Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap());
     let fail_list = Arc::new(AtomicBool::new(false));
     let failing_store = Arc::new(FailingChannelLookupStore {
@@ -4704,6 +4781,14 @@ async fn decision_overview_propagates_channel_store_failure_without_dropping_pro
         fail_channel_of: Arc::new(AtomicBool::new(false)),
         fail_list: fail_list.clone(),
     });
+    let (service, _storage, _metadata) =
+        fixture_with_wiring(&root, provider.clone(), |_| ConversationWiring {
+            channels: Some(ChannelsWiring {
+                store: failing_store,
+                folders: Arc::new(LocalChannelFolders::with_system(&root, None, vec![]).unwrap()),
+            }),
+            ..ConversationWiring::default()
+        });
 
     let payments_dir = directory.path().join("payments-folder");
     let billing_dir = directory.path().join("billing-folder");
@@ -4754,10 +4839,6 @@ async fn decision_overview_propagates_channel_store_failure_without_dropping_pro
     .unwrap();
     channel_store.create(payments.clone()).await.unwrap();
     channel_store.create(billing.clone()).await.unwrap();
-    service.bind_channels(
-        failing_store,
-        Arc::new(LocalChannelFolders::with_system(&root, None, vec![]).unwrap()),
-    );
 
     let billing_chat = id();
     opened(&service, &provider, &billing_chat).await;

@@ -5,7 +5,8 @@ use crate::workspaces::{
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation::application::{
-    ChannelError, ChannelStore, ConversationCaller, PlacedChannel,
+    ChannelError, ChannelStore, ChannelsWiring, ConversationCaller, ConversationWiring,
+    PlacedChannel,
 };
 use nessa_conversation::domain::{
     Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes, ChannelParts,
@@ -30,16 +31,21 @@ async fn a_box_that_is_a_home_is_not_deleted_and_only_a_held_box_becomes_one() {
     let directory = tempfile::tempdir().unwrap();
     let private = directory.path().join("conversations");
     nessa_local_storage::create_directory(&private).unwrap();
-    let (service, _, _, _) =
-        nessa_conversation_stores::conversation_test_support::fixture(Default::default());
     let channels = Arc::new(LocalChannelStore::open(&private.join("channels.sqlite3")).unwrap());
-    service.bind_channels(
-        channels.clone(),
-        Arc::new(LocalChannelFolders::new(&private, None).unwrap()),
-    );
-    service.bind_settings_audit(Arc::new(
-        nessa_conversation_stores::conversation_test_support::RecordingSettingsAudit::default(),
-    ));
+    let (service, _, _, _) =
+        nessa_conversation_stores::conversation_test_support::fixture_with_wiring(
+            Default::default(),
+            ConversationWiring {
+                channels: Some(ChannelsWiring {
+                    store: channels.clone(),
+                    folders: Arc::new(LocalChannelFolders::new(&private, None).unwrap()),
+                }),
+                settings_audit: Some(Arc::new(
+                    nessa_conversation_stores::conversation_test_support::RecordingSettingsAudit::default(),
+                )),
+                ..ConversationWiring::default()
+            },
+        );
     let root = ChannelId::new("ch_aaaaaaaaaa").unwrap();
     channels
         .create(

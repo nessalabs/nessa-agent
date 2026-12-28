@@ -7,26 +7,33 @@ pub(super) mod leaving;
 pub(super) mod model_changes;
 pub(super) mod selection;
 
-use std::sync::{Arc, OnceLock};
+use super::wiring::ChannelsWiring;
+use std::sync::Arc;
 
 pub(super) struct MovingState {
-    settings_audit: OnceLock<Arc<dyn crate::application::SettingsAudit>>,
+    settings_audit: Option<Arc<dyn crate::application::SettingsAudit>>,
     channels: channels::ChannelBinding,
     channel_switches: tokio::sync::Mutex<()>,
-    group_closure: OnceLock<Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>>,
-    app_reaches: OnceLock<Arc<dyn nessa_auth::application::app_credential::AppReaches>>,
-    channel_work: OnceLock<group_owners::ChannelWorkStores>,
+    group_closure: Option<Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>>,
+    app_reaches: Option<Arc<dyn nessa_auth::application::app_credential::AppReaches>>,
+    channel_work: Option<group_owners::ChannelWorkStores>,
 }
 
 impl MovingState {
-    pub(super) fn new() -> Self {
+    pub(super) fn new(
+        settings_audit: Option<Arc<dyn crate::application::SettingsAudit>>,
+        channels: Option<ChannelsWiring>,
+        group_closure: Option<Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>>,
+        app_reaches: Option<Arc<dyn nessa_auth::application::app_credential::AppReaches>>,
+        channel_work: Option<group_owners::ChannelWorkStores>,
+    ) -> Self {
         Self {
-            settings_audit: OnceLock::new(),
-            channels: Default::default(),
+            settings_audit,
+            channels: channels::ChannelBinding::new(channels),
             channel_switches: tokio::sync::Mutex::new(()),
-            group_closure: OnceLock::new(),
-            app_reaches: OnceLock::new(),
-            channel_work: OnceLock::new(),
+            group_closure,
+            app_reaches,
+            channel_work,
         }
     }
 }

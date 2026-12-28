@@ -6,10 +6,12 @@ use nessa_auth::domain::org_statement::StatementRefusal;
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation::application::{
-    ConversationError, ConversationFuture, ConversationLimits, HeldOrgLink, OrgLinkShares,
-    OrgLinkStore,
+    ConversationError, ConversationFuture, ConversationLimits, ConversationWiring, HeldOrgLink,
+    OrgLinkShares, OrgLinkStore,
 };
-use nessa_conversation_stores::conversation_test_support::fixture_with_summaries;
+use nessa_conversation_stores::conversation_test_support::{
+    fixture_with_summaries, fixture_with_summaries_and_wiring,
+};
 use nessa_gateway_people::{NotLinked, OrgLinkKeeper};
 
 const WORKS: u8 = 0;
@@ -92,20 +94,26 @@ fn acme() -> OrgLink {
 
 #[tokio::test]
 async fn what_the_chat_service_says_of_a_link_keeps_whether_it_happened() {
-    let (service, _, _) = fixture_with_summaries(ConversationLimits::default());
-    let keeper: &dyn OrgLinkKeeper = &service;
-    let link = || async {
+    let (unbound, _, _) = fixture_with_summaries(ConversationLimits::default());
+    async fn link(keeper: &dyn OrgLinkKeeper) -> Result<OrgLink, NotLinked> {
         let decide = |held: Option<&OrgLink>| {
             assert_eq!(held, Some(&acme()));
             Ok(acme())
         };
         keeper.link(Box::new(decide), &kai(), 1).await
-    };
-    assert_eq!(link().await, Err(NotLinked::OutcomeUnknown));
+    }
+    assert_eq!(link(&unbound).await, Err(NotLinked::OutcomeUnknown));
     let store = Arc::new(Store::default());
-    service.bind_org_links(store.clone());
+    let (service, _, _) = fixture_with_summaries_and_wiring(
+        ConversationLimits::default(),
+        ConversationWiring {
+            org_links: Some(store.clone()),
+            ..ConversationWiring::default()
+        },
+    );
+    let keeper: &dyn OrgLinkKeeper = &service;
 
-    assert_eq!(link().await, Ok(acme()));
+    assert_eq!(link(keeper).await, Ok(acme()));
     assert_eq!(keeper.current().await, Ok(Some(acme())));
     let shares = keeper.with_shares(1, 1).await.unwrap().unwrap();
     assert_eq!((shares.link, shares.complete), (acme(), true));
@@ -122,7 +130,7 @@ async fn what_the_chat_service_says_of_a_link_keeps_whether_it_happened() {
         (HOLDS_A_NEWER, NotLinked::Refused(stale)),
     ] {
         store.0.store(fault, Ordering::SeqCst);
-        assert_eq!(link().await, Err(said));
+        assert_eq!(link(keeper).await, Err(said));
     }
     assert!(keeper.unlink(&kai(), 1).await.is_err());
     store.0.store(CANT_READ, Ordering::SeqCst);

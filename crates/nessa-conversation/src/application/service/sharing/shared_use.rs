@@ -14,8 +14,7 @@ use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_agent_ports::agent_execution::providers::ApprovalMode as ProviderApprovalMode;
 use nessa_agent_ports::agent_execution::sessions::NoteDelivery;
 use nessa_auth::application::credential_admin::AuthRevisionSource;
-use nessa_auth::application::ports::RegistryFence;
-use nessa_auth::application::resource_shares::{ShareRows, SharedKind, SharedResource};
+use nessa_auth::application::resource_shares::{SharedKind, SharedResource};
 use nessa_auth::domain::PrincipalId;
 use nessa_conversation_core::ConversationId;
 use std::sync::Arc;
@@ -97,44 +96,38 @@ pub struct SharedSteady {
 
 const SETTLE_AT_MOST: Duration = Duration::from_secs(30);
 
+pub(super) fn follow_auth_revisions(
+    shared_turns: &Arc<tokio::sync::Notify>,
+    revisions: &dyn AuthRevisionSource,
+) {
+    let wake = Arc::downgrade(shared_turns);
+    match revisions.subscribe() {
+        Ok(notices) => {
+            let spawned = std::thread::Builder::new()
+                .name("share-notices".into())
+                .spawn(move || {
+                    while notices.recv().is_ok() {
+                        let Some(wake) = wake.upgrade() else {
+                            return;
+                        };
+                        wake.notify_one();
+                    }
+                });
+            if let Err(error) = spawned {
+                tracing::warn!(?error, "the registry's change notice could not be followed");
+            }
+        }
+        Err(error) => {
+            tracing::warn!(
+                ?error,
+                "the registry's change notice could not be subscribed"
+            );
+        }
+    }
+}
+
 impl ConversationService {
-    pub fn bind_shared_use(
-        &self,
-        fence: Arc<dyn RegistryFence>,
-        revisions: Arc<dyn AuthRevisionSource>,
-        rows: Arc<dyn ShareRows>,
-    ) {
-        if self.inner.sharing.registry_fence.set(fence).is_err() {
-            return;
-        }
-        assert!(
-            self.inner.sharing.share_rows.set(rows).is_ok(),
-            "share_rows wired once"
-        );
-        let wake = Arc::downgrade(&self.inner.sharing.shared_turns);
-        match revisions.subscribe() {
-            Ok(notices) => {
-                let spawned = std::thread::Builder::new()
-                    .name("share-notices".into())
-                    .spawn(move || {
-                        while notices.recv().is_ok() {
-                            let Some(wake) = wake.upgrade() else {
-                                return;
-                            };
-                            wake.notify_one();
-                        }
-                    });
-                if let Err(error) = spawned {
-                    tracing::warn!(?error, "the registry's change notice could not be followed");
-                }
-            }
-            Err(error) => {
-                tracing::warn!(
-                    ?error,
-                    "the registry's change notice could not be subscribed"
-                );
-            }
-        }
+    pub(in crate::application::service) fn start_shared_use_settler(&self) {
         let service = self.downgrade();
         self.spawn_task(settle_shared_turns(service));
     }
@@ -153,7 +146,7 @@ impl ConversationService {
     }
 
     pub async fn registry_steady(&self) -> Result<RegistrySteady, ConversationError> {
-        let registry = match self.inner.sharing.registry_fence.get() {
+        let registry = match self.inner.sharing.registry_fence.as_ref() {
             Some(fence) => Some(
                 fence
                     .steady()
@@ -302,7 +295,7 @@ impl ConversationService {
         let audit = self
             .inner
             .drive
-            .get()
+            .as_ref()
             .map(|drive| Arc::clone(&drive.audit))
             .ok_or(ConversationError::Audit)?;
         let _steady = self.shared_steady().await?;
@@ -650,7 +643,7 @@ impl ConversationService {
     }
 
     async fn next_share_end(&self) -> Option<u64> {
-        let rows = self.inner.sharing.share_rows.get()?;
+        let rows = self.inner.sharing.share_rows.as_ref()?;
         let now = self.inner.clock.unix_milliseconds();
         let ids: Vec<ConversationId> = self
             .inner

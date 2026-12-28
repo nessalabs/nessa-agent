@@ -8,10 +8,15 @@ use nessa_agent_domain::agent_execution::questions::{
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation::application::{
-    ConversationCaller, ConversationService, RequestedConversation, SubmissionMode,
-    SubmittedMessage,
+    ConversationCaller, ConversationDependencies, ConversationLimits, ConversationService,
+    ConversationWiring, RequestedConversation, SubmissionMode, SubmittedMessage,
 };
-use nessa_conversation_stores::conversation_test_support::{mode_fixture, ProviderFactory};
+use nessa_conversation_stores::conversation_test_support::{
+    access_policy, claude_erasers, in_process_environment, mode_agents,
+    runtime_message_commit_clock, AcceptingCreationAudit, AcceptingDeletionAudit, InMemoryStorage,
+    MemoryRepository, MemorySummaries, ProviderFactory, RecordingFileLinkAudit, RecordingModeAudit,
+    RecordingModeExecutionAudit, RecordingTurnOriginAudit, TestClock, Unlisted, DELETION_BUDGETS,
+};
 use nessa_gateway_sessions::contract_tests::{
     answering_contract, sending_contract, AnsweringHarness, SendingHarness,
 };
@@ -61,11 +66,42 @@ struct Real {
 
 impl Real {
     fn new() -> Self {
-        let (service, provider, ..) = mode_fixture();
-        provider.answer_succeeds.store(true, Ordering::SeqCst);
         let commands = tempfile::tempdir().unwrap();
         let storage = RecordStorage::new(commands.path().join("records")).unwrap();
-        service.bind_commands(Arc::new(storage));
+        let provider = Arc::new(ProviderFactory::default());
+        let repository = Arc::new(MemoryRepository::default());
+        let execution_audit = Arc::new(RecordingModeExecutionAudit::default());
+        let mode_audit = Arc::new(RecordingModeAudit::default());
+        let service = ConversationService::with_wiring(
+            ConversationDependencies {
+                input_files: None,
+                access_policy: access_policy(),
+                agents: mode_agents(provider.clone(), execution_audit),
+                storage: Arc::new(InMemoryStorage::new()),
+                metadata: repository,
+                mode_audit,
+                creation_audit: Arc::new(AcceptingCreationAudit),
+                file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+                turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
+                deletion_audit: Arc::new(AcceptingDeletionAudit),
+                attachments: None,
+                summaries: Arc::new(MemorySummaries::default()),
+                listing: Arc::new(Unlisted),
+                provider_sessions: claude_erasers(),
+                deletion_budgets: DELETION_BUDGETS,
+                message_commit_clock: runtime_message_commit_clock(),
+                clock: Arc::new(TestClock),
+                environment: in_process_environment(),
+            },
+            ConversationLimits::default(),
+            None,
+            ConversationWiring {
+                commands: Some(Arc::new(storage)),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        provider.answer_succeeds.store(true, Ordering::SeqCst);
         Self {
             sending: ServiceSending(service.clone()),
             answers: ServiceAnswers(service.clone()),

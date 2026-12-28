@@ -116,7 +116,24 @@ fn facts(role: &str) -> UsageLimitPreferenceFacts {
 }
 
 fn service(listing: Arc<dyn ConversationListing>, clock: Arc<dyn Clock>) -> ConversationService {
-    service_over(Arc::new(MemoryRepository::default()), listing, clock)
+    service_wired(
+        listing,
+        clock,
+        crate::application::ConversationWiring::default(),
+    )
+}
+
+fn service_wired(
+    listing: Arc<dyn ConversationListing>,
+    clock: Arc<dyn Clock>,
+    wiring: crate::application::ConversationWiring,
+) -> ConversationService {
+    service_over_wired(
+        Arc::new(MemoryRepository::default()),
+        listing,
+        clock,
+        wiring,
+    )
 }
 
 fn service_over(
@@ -124,7 +141,27 @@ fn service_over(
     listing: Arc<dyn ConversationListing>,
     clock: Arc<dyn Clock>,
 ) -> ConversationService {
-    service_stored(metadata, listing, clock, Arc::new(InMemoryStorage::new()))
+    service_over_wired(
+        metadata,
+        listing,
+        clock,
+        crate::application::ConversationWiring::default(),
+    )
+}
+
+fn service_over_wired(
+    metadata: Arc<MemoryRepository>,
+    listing: Arc<dyn ConversationListing>,
+    clock: Arc<dyn Clock>,
+    wiring: crate::application::ConversationWiring,
+) -> ConversationService {
+    service_stored_wired(
+        metadata,
+        listing,
+        clock,
+        Arc::new(InMemoryStorage::new()),
+        wiring,
+    )
 }
 
 fn service_stored(
@@ -133,8 +170,24 @@ fn service_stored(
     clock: Arc<dyn Clock>,
     storage: Arc<dyn SessionStorage>,
 ) -> ConversationService {
+    service_stored_wired(
+        metadata,
+        listing,
+        clock,
+        storage,
+        crate::application::ConversationWiring::default(),
+    )
+}
+
+fn service_stored_wired(
+    metadata: Arc<MemoryRepository>,
+    listing: Arc<dyn ConversationListing>,
+    clock: Arc<dyn Clock>,
+    storage: Arc<dyn SessionStorage>,
+    wiring: crate::application::ConversationWiring,
+) -> ConversationService {
     let provider = Arc::new(ProviderFactory::default());
-    let service = ConversationService::new(
+    let service = ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
@@ -157,6 +210,7 @@ fn service_stored(
         },
         ConversationLimits::default(),
         None,
+        wiring,
     )
     .unwrap();
     service.disable_artifacts();
@@ -757,9 +811,12 @@ impl ScheduledMessageStore for RecordingStore {
     }
 }
 
-fn bind(service: &ConversationService, store: Arc<RecordingStore>) {
-    service.bind_scheduled_messages(store);
-    service.bind_usage_limit_preference_policy(Arc::new(AdminOnly));
+fn admin_wiring(store: Arc<RecordingStore>) -> crate::application::ConversationWiring {
+    crate::application::ConversationWiring {
+        scheduled_messages: Some(store),
+        usage_limit_preference_policy: Some(Arc::new(AdminOnly)),
+        ..Default::default()
+    }
 }
 
 struct TwoOwners {
@@ -842,7 +899,7 @@ impl ConversationListing for TwoOwners {
 }
 
 struct NotifyOnDue {
-    wakeup: Arc<tokio::sync::Notify>,
+    wakeup: Arc<std::sync::OnceLock<Arc<tokio::sync::Notify>>>,
     scans: Arc<AtomicUsize>,
 }
 
@@ -936,7 +993,7 @@ impl ScheduledMessageStore for NotifyOnDue {
     fn next_due(&self, _: u64) -> ConversationFuture<'_, Option<u64>> {
         let scan = self.scans.fetch_add(1, Ordering::SeqCst);
         if scan == 0 {
-            self.wakeup.notify_waiters();
+            self.wakeup.get().unwrap().notify_waiters();
         }
         Box::pin(async { Ok(None) })
     }
@@ -1058,9 +1115,12 @@ async fn enabling_the_preference_scans_every_catalogue_owner() {
         seen: Mutex::new(Vec::new()),
         fail: false,
     });
-    let service = service(listing.clone(), Arc::new(TestClock));
     let store = Arc::new(RecordingStore::new(false));
-    bind(&service, store.clone());
+    let service = service_wired(
+        listing.clone(),
+        Arc::new(TestClock),
+        admin_wiring(store.clone()),
+    );
     let update = service
         .set_usage_limit_auto_continue(true, caller(), facts("admin"))
         .await
@@ -1082,9 +1142,8 @@ async fn a_failed_catalogue_scan_restores_an_off_preference() {
         seen: Mutex::new(Vec::new()),
         fail: true,
     });
-    let service = service(listing, Arc::new(TestClock));
     let store = Arc::new(RecordingStore::new(false));
-    bind(&service, store.clone());
+    let service = service_wired(listing, Arc::new(TestClock), admin_wiring(store.clone()));
     let error = service
         .set_usage_limit_auto_continue(true, caller(), facts("admin"))
         .await;
@@ -1102,10 +1161,9 @@ async fn a_failed_revert_stays_pending_until_a_replay_finishes_it() {
         seen: Mutex::new(Vec::new()),
         fail: true,
     });
-    let service = service(listing, Arc::new(TestClock));
     let store = Arc::new(RecordingStore::new(false));
     store.fail_revert.store(true, Ordering::SeqCst);
-    bind(&service, store.clone());
+    let service = service_wired(listing, Arc::new(TestClock), admin_wiring(store.clone()));
     let error = service
         .set_usage_limit_auto_continue(true, caller(), facts("admin"))
         .await;
@@ -1143,13 +1201,12 @@ async fn a_failed_scan_leaves_a_preference_that_was_already_on() {
         seen: Mutex::new(Vec::new()),
         fail: true,
     });
-    let service = service(listing, Arc::new(TestClock));
     let store = Arc::new(RecordingStore::new(false));
     store
         .set_preference(true, ScheduleActor::system(), 1)
         .await
         .unwrap();
-    bind(&service, store.clone());
+    let service = service_wired(listing, Arc::new(TestClock), admin_wiring(store.clone()));
     let error = service
         .set_usage_limit_auto_continue(true, caller(), facts("admin"))
         .await;
@@ -1172,10 +1229,9 @@ async fn a_lost_revision_settlement_fails_the_request_receipt() {
         seen: Mutex::new(Vec::new()),
         fail: false,
     });
-    let service = service(listing, Arc::new(TestClock));
     let store = Arc::new(RecordingStore::new(false));
     store.lose_settle.store(true, Ordering::SeqCst);
-    bind(&service, store.clone());
+    let service = service_wired(listing, Arc::new(TestClock), admin_wiring(store.clone()));
     let error = service
         .set_usage_limit_auto_continue(true, caller(), facts("admin"))
         .await;
@@ -1196,9 +1252,12 @@ async fn an_active_member_cannot_change_the_preference() {
         seen: Mutex::new(Vec::new()),
         fail: false,
     });
-    let service = service(listing.clone(), Arc::new(TestClock));
     let store = Arc::new(RecordingStore::new(false));
-    bind(&service, store.clone());
+    let service = service_wired(
+        listing.clone(),
+        Arc::new(TestClock),
+        admin_wiring(store.clone()),
+    );
     let update = service
         .set_usage_limit_auto_continue(true, caller(), facts("member"))
         .await
@@ -1215,18 +1274,25 @@ async fn an_active_member_cannot_change_the_preference() {
 
 #[tokio::test]
 async fn a_continuation_accepted_during_the_scan_wakes_the_loop() {
-    let service = service(
+    let scans = Arc::new(AtomicUsize::new(0));
+    let wakeup = Arc::new(std::sync::OnceLock::new());
+    let service = service_wired(
         Arc::new(TwoOwners {
             seen: Mutex::new(Vec::new()),
             fail: false,
         }),
         Arc::new(TestClock),
+        crate::application::ConversationWiring {
+            scheduled_messages: Some(Arc::new(NotifyOnDue {
+                wakeup: wakeup.clone(),
+                scans: scans.clone(),
+            })),
+            ..Default::default()
+        },
     );
-    let scans = Arc::new(AtomicUsize::new(0));
-    service.bind_scheduled_messages(Arc::new(NotifyOnDue {
-        wakeup: service.inner.sending.schedule_wakeup.clone(),
-        scans: scans.clone(),
-    }));
+    wakeup
+        .set(service.inner.sending.schedule_wakeup.clone())
+        .unwrap();
     let retired = service.inner.retired.clone();
     let task = tokio::spawn(async move {
         service.run_scheduled_messages().await;
@@ -1249,16 +1315,19 @@ async fn a_continuation_accepted_during_the_scan_wakes_the_loop() {
 #[tokio::test]
 async fn the_outcome_clock_is_read_after_submission() {
     let clock = Arc::new(ShiftClock(AtomicU64::new(1_000)));
-    let service = service(
+    let store = Arc::new(RecordingStore::new(false));
+    let service = service_wired(
         Arc::new(TwoOwners {
             seen: Mutex::new(Vec::new()),
             fail: false,
         }),
         clock.clone(),
+        crate::application::ConversationWiring {
+            scheduled_messages: Some(store.clone()),
+            commands: Some(Arc::new(ShiftStorage { clock })),
+            ..Default::default()
+        },
     );
-    let store = Arc::new(RecordingStore::new(false));
-    service.bind_scheduled_messages(store.clone());
-    service.bind_commands(Arc::new(ShiftStorage { clock }));
     let conversation = "11111111-1111-4111-8111-111111111111";
     let row = ScheduledMessage {
         command_evidence: None,
@@ -1339,7 +1408,8 @@ impl SessionStorage for UnreadableSessions {
 
 #[tokio::test]
 async fn a_failed_execution_read_does_not_settle_the_submission() {
-    let service = service_stored(
+    let store = Arc::new(RecordingStore::new(false));
+    let service = service_stored_wired(
         Arc::new(MemoryRepository::default()),
         Arc::new(TwoOwners {
             seen: Mutex::new(Vec::new()),
@@ -1347,12 +1417,14 @@ async fn a_failed_execution_read_does_not_settle_the_submission() {
         }),
         Arc::new(TestClock),
         Arc::new(UnreadableSessions),
+        crate::application::ConversationWiring {
+            scheduled_messages: Some(store.clone()),
+            commands: Some(Arc::new(ShiftStorage {
+                clock: Arc::new(ShiftClock(AtomicU64::new(0))),
+            })),
+            ..Default::default()
+        },
     );
-    let store = Arc::new(RecordingStore::new(false));
-    service.bind_scheduled_messages(store.clone());
-    service.bind_commands(Arc::new(ShiftStorage {
-        clock: Arc::new(ShiftClock(AtomicU64::new(0))),
-    }));
     let conversation = "11111111-1111-4111-8111-111111111111";
     let row = ScheduledMessage {
         command_evidence: None,
@@ -1405,7 +1477,10 @@ async fn a_failed_execution_read_does_not_settle_the_submission() {
 #[tokio::test]
 async fn an_unread_execution_waits_out_the_same_backoff() {
     let clock = Arc::new(ShiftClock(AtomicU64::new(5_000)));
-    let service = service_stored(
+    let store = Arc::new(RecordingStore::new(true));
+    store.submit_attempts.store(true, Ordering::SeqCst);
+    *store.due_row.lock().unwrap() = Some(due_row("owner"));
+    let service = service_stored_wired(
         Arc::new(MemoryRepository::default()),
         Arc::new(TwoOwners {
             seen: Mutex::new(Vec::new()),
@@ -1413,14 +1488,14 @@ async fn an_unread_execution_waits_out_the_same_backoff() {
         }),
         clock.clone(),
         Arc::new(UnreadableSessions),
+        crate::application::ConversationWiring {
+            scheduled_messages: Some(store.clone()),
+            commands: Some(Arc::new(ShiftStorage {
+                clock: Arc::new(ShiftClock(AtomicU64::new(0))),
+            })),
+            ..Default::default()
+        },
     );
-    let store = Arc::new(RecordingStore::new(true));
-    store.submit_attempts.store(true, Ordering::SeqCst);
-    *store.due_row.lock().unwrap() = Some(due_row("owner"));
-    service.bind_scheduled_messages(store.clone());
-    service.bind_commands(Arc::new(ShiftStorage {
-        clock: Arc::new(ShiftClock(AtomicU64::new(0))),
-    }));
 
     assert_eq!(
         service.deliver_due_scheduled().await,
@@ -1475,20 +1550,34 @@ fn delivering(
     store: &Arc<RecordingStore>,
     initiation: &str,
 ) -> ConversationService {
-    let service = service(
+    delivering_wired(
+        clock,
+        store,
+        initiation,
+        crate::application::ConversationWiring::default(),
+    )
+}
+
+fn delivering_wired(
+    clock: &Arc<ShiftClock>,
+    store: &Arc<RecordingStore>,
+    initiation: &str,
+    mut wiring: crate::application::ConversationWiring,
+) -> ConversationService {
+    store.submit_attempts.store(true, Ordering::SeqCst);
+    *store.due_row.lock().unwrap() = Some(due_row(initiation));
+    wiring.scheduled_messages = Some(store.clone());
+    wiring.commands = Some(Arc::new(ShiftStorage {
+        clock: clock.clone(),
+    }));
+    service_wired(
         Arc::new(TwoOwners {
             seen: Mutex::new(Vec::new()),
             fail: false,
         }),
         clock.clone(),
-    );
-    store.submit_attempts.store(true, Ordering::SeqCst);
-    *store.due_row.lock().unwrap() = Some(due_row(initiation));
-    service.bind_scheduled_messages(store.clone());
-    service.bind_commands(Arc::new(ShiftStorage {
-        clock: clock.clone(),
-    }));
-    service
+        wiring,
+    )
 }
 
 #[tokio::test]
@@ -1758,15 +1847,15 @@ async fn a_missing_row_drops_the_submit_attempt_this_process_kept() {
 
 #[tokio::test]
 async fn disabling_the_preference_publishes_every_followed_conversation() {
-    let service = service(
+    let store = Arc::new(RecordingStore::new(true));
+    let service = service_wired(
         Arc::new(TwoOwners {
             seen: Mutex::new(Vec::new()),
             fail: false,
         }),
         Arc::new(TestClock),
+        admin_wiring(store.clone()),
     );
-    let store = Arc::new(RecordingStore::new(true));
-    bind(&service, store.clone());
     let first = ConversationId::new("11111111-1111-4111-8111-111111111111").unwrap();
     let second = ConversationId::new("22222222-2222-4222-8222-222222222222").unwrap();
     let followed_first = service.inner.live_changes.subscribe(&first);
@@ -1782,15 +1871,15 @@ async fn disabling_the_preference_publishes_every_followed_conversation() {
 
 #[tokio::test]
 async fn a_denied_preference_does_not_publish() {
-    let service = service(
+    let store = Arc::new(RecordingStore::new(false));
+    let service = service_wired(
         Arc::new(TwoOwners {
             seen: Mutex::new(Vec::new()),
             fail: false,
         }),
         Arc::new(TestClock),
+        admin_wiring(store.clone()),
     );
-    let store = Arc::new(RecordingStore::new(false));
-    bind(&service, store.clone());
     let id = ConversationId::new("11111111-1111-4111-8111-111111111111").unwrap();
     let followed = service.inner.live_changes.subscribe(&id);
     let update = service
@@ -1807,9 +1896,12 @@ async fn a_retried_enable_after_a_later_disable_does_not_turn_the_preference_bac
         seen: Mutex::new(Vec::new()),
         fail: false,
     });
-    let service = service(listing.clone(), Arc::new(TestClock));
     let store = Arc::new(RecordingStore::new(false));
-    bind(&service, store.clone());
+    let service = service_wired(
+        listing.clone(),
+        Arc::new(TestClock),
+        admin_wiring(store.clone()),
+    );
     let enabled = service
         .set_usage_limit_auto_continue(true, caller_as("enable"), facts("admin"))
         .await
@@ -1840,15 +1932,15 @@ async fn a_retried_enable_after_a_later_disable_does_not_turn_the_preference_bac
 
 #[tokio::test]
 async fn a_preference_request_with_a_different_value_conflicts_and_writes_nothing() {
-    let service = service(
+    let store = Arc::new(RecordingStore::new(false));
+    let service = service_wired(
         Arc::new(TwoOwners {
             seen: Mutex::new(Vec::new()),
             fail: false,
         }),
         Arc::new(TestClock),
+        admin_wiring(store.clone()),
     );
-    let store = Arc::new(RecordingStore::new(false));
-    bind(&service, store.clone());
     service
         .set_usage_limit_auto_continue(true, caller_as("one"), facts("admin"))
         .await
@@ -1888,18 +1980,21 @@ async fn a_blank_or_unreadable_preference_request_is_rejected_before_the_decisio
             })
         }
     }
-    let service = service(
+    let store = Arc::new(RecordingStore::new(false));
+    let service = service_wired(
         Arc::new(TwoOwners {
             seen: Mutex::new(Vec::new()),
             fail: false,
         }),
         Arc::new(TestClock),
+        crate::application::ConversationWiring {
+            scheduled_messages: Some(store.clone()),
+            usage_limit_preference_policy: Some(Arc::new(Counting {
+                evaluations: evaluations.clone(),
+            })),
+            ..Default::default()
+        },
     );
-    let store = Arc::new(RecordingStore::new(false));
-    service.bind_scheduled_messages(store.clone());
-    service.bind_usage_limit_preference_policy(Arc::new(Counting {
-        evaluations: evaluations.clone(),
-    }));
     let oversized = "x".repeat(257);
     for action in ["", " ", "toggle\n", "toggle\u{0001}", oversized.as_str()] {
         let error = service
@@ -1922,9 +2017,12 @@ async fn a_reverted_enable_retries_as_the_same_failure() {
         seen: Mutex::new(Vec::new()),
         fail: true,
     });
-    let service = service(listing.clone(), Arc::new(TestClock));
     let store = Arc::new(RecordingStore::new(false));
-    bind(&service, store.clone());
+    let service = service_wired(
+        listing.clone(),
+        Arc::new(TestClock),
+        admin_wiring(store.clone()),
+    );
     let error = service
         .set_usage_limit_auto_continue(true, caller_as("enable"), facts("admin"))
         .await;
@@ -1943,15 +2041,15 @@ async fn a_reverted_enable_retries_as_the_same_failure() {
 
 #[tokio::test]
 async fn a_failed_preference_audit_leaves_the_preference_and_returns_an_error() {
-    let service = service(
+    let store = Arc::new(RecordingStore::new(false));
+    let service = service_wired(
         Arc::new(TwoOwners {
             seen: Mutex::new(Vec::new()),
             fail: false,
         }),
         Arc::new(TestClock),
+        admin_wiring(store.clone()),
     );
-    let store = Arc::new(RecordingStore::new(false));
-    bind(&service, store.clone());
     store.fail_decision.store(true, Ordering::SeqCst);
     let error = service
         .set_usage_limit_auto_continue(true, caller(), facts("admin"))
@@ -1999,16 +2097,19 @@ async fn a_failed_schedule_plan_does_not_submit() {
         )
         .unwrap(),
     );
-    let service = service_over(
+    let store = Arc::new(RecordingStore::new(true));
+    let service = service_over_wired(
         repository,
         Arc::new(TwoOwners {
             seen: Mutex::new(Vec::new()),
             fail: false,
         }),
         Arc::new(TestClock),
+        crate::application::ConversationWiring {
+            scheduled_messages: Some(store.clone()),
+            ..Default::default()
+        },
     );
-    let store = Arc::new(RecordingStore::new(true));
-    service.bind_scheduled_messages(store.clone());
     let row = ScheduledMessage {
         command_evidence: None,
         conversation: id.to_string(),
@@ -2068,20 +2169,23 @@ async fn a_failed_delivery_plan_waits_out_its_backoff() {
         )
         .unwrap(),
     );
-    let service = service_over(
+    let store = Arc::new(RecordingStore::new(true));
+    store.submit_attempts.store(true, Ordering::SeqCst);
+    *store.known_status.lock().unwrap() = Some(Some("delivering".into()));
+    store.fail_open.store(true, Ordering::SeqCst);
+    *store.due_row.lock().unwrap() = Some(due_row("owner"));
+    let service = service_over_wired(
         repository,
         Arc::new(TwoOwners {
             seen: Mutex::new(Vec::new()),
             fail: false,
         }),
         clock.clone(),
+        crate::application::ConversationWiring {
+            scheduled_messages: Some(store.clone()),
+            ..Default::default()
+        },
     );
-    let store = Arc::new(RecordingStore::new(true));
-    store.submit_attempts.store(true, Ordering::SeqCst);
-    *store.known_status.lock().unwrap() = Some(Some("delivering".into()));
-    store.fail_open.store(true, Ordering::SeqCst);
-    *store.due_row.lock().unwrap() = Some(due_row("owner"));
-    service.bind_scheduled_messages(store.clone());
 
     assert_eq!(
         service.deliver_due_scheduled().await,
@@ -2150,21 +2254,24 @@ async fn a_delivery_plan_the_database_refuses_does_not_spin() {
         )
         .unwrap(),
     );
-    let service = service_over(
-        repository,
-        Arc::new(TwoOwners {
-            seen: Mutex::new(Vec::new()),
-            fail: false,
-        }),
-        clock.clone(),
-    );
     let store = Arc::new(RecordingStore::new(true));
     store.submit_attempts.store(true, Ordering::SeqCst);
     *store.known_status.lock().unwrap() = Some(Some("delivering".into()));
     store.fail_open.store(true, Ordering::SeqCst);
     store.fail_reconcile_note.store(true, Ordering::SeqCst);
     *store.due_row.lock().unwrap() = Some(due_row("owner"));
-    service.bind_scheduled_messages(store.clone());
+    let service = service_over_wired(
+        repository,
+        Arc::new(TwoOwners {
+            seen: Mutex::new(Vec::new()),
+            fail: false,
+        }),
+        clock.clone(),
+        crate::application::ConversationWiring {
+            scheduled_messages: Some(store.clone()),
+            ..Default::default()
+        },
+    );
 
     assert!(service.deliver_due_scheduled().await.unwrap() >= SCHEDULE_RETRY_MS);
     assert!(store.reconciles.lock().unwrap().is_empty());
@@ -2235,19 +2342,22 @@ async fn a_model_request_records_absence_even_without_a_committed_session() {
         )
         .unwrap(),
     );
-    let service = service_over(
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("scheduled");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let path = private.join("scheduled-chat-messages.sqlite3");
+    let service = service_over_wired(
         repository,
         Arc::new(TwoOwners {
             seen: Mutex::new(Vec::new()),
             fail: false,
         }),
         Arc::new(TestClock),
+        crate::application::ConversationWiring {
+            scheduled_messages: Some(Arc::new(LocalScheduledMessages::open(&path).unwrap())),
+            ..Default::default()
+        },
     );
-    let directory = tempfile::tempdir().unwrap();
-    let private = directory.path().join("scheduled");
-    nessa_local_storage::create_directory(&private).unwrap();
-    let path = private.join("scheduled-chat-messages.sqlite3");
-    service.bind_scheduled_messages(Arc::new(LocalScheduledMessages::open(&path).unwrap()));
     service
         .invalidate_selection_usage_limit(
             SelectionChange::Model,
@@ -2318,16 +2428,19 @@ async fn a_terminal_model_receipt_never_reconciles_the_current_schedule() {
             requested_at_ms: 1,
         },
     );
-    let service = service_over(
+    let store = Arc::new(RecordingStore::new(false));
+    let service = service_over_wired(
         repository.clone(),
         Arc::new(TwoOwners {
             seen: Mutex::new(Vec::new()),
             fail: false,
         }),
         Arc::new(TestClock),
+        crate::application::ConversationWiring {
+            scheduled_messages: Some(store.clone()),
+            ..Default::default()
+        },
     );
-    let store = Arc::new(RecordingStore::new(false));
-    service.bind_scheduled_messages(store.clone());
     let caller = caller();
     for unavailable in [true, false] {
         store.fail_open.store(unavailable, Ordering::SeqCst);
@@ -2374,7 +2487,46 @@ async fn a_terminal_model_receipt_never_reconciles_the_current_schedule() {
 
 #[tokio::test]
 async fn a_failed_model_reconciliation_is_retried_when_nothing_is_pending() {
-    let (service, provider, _, _, _) = crate::conversation_test_support::mode_fixture();
+    let store = Arc::new(RecordingStore::new(false));
+    store.pass_open_once.store(true, Ordering::SeqCst);
+    let provider = Arc::new(ProviderFactory::default());
+    let repository = Arc::new(MemoryRepository::default());
+    let summaries = Arc::new(MemorySummaries::default());
+    let service = ConversationService::with_wiring(
+        ConversationDependencies {
+            input_files: None,
+            access_policy: crate::conversation_test_support::access_policy(),
+            agents: crate::conversation_test_support::mode_agents(
+                provider.clone(),
+                Arc::new(crate::conversation_test_support::RecordingModeExecutionAudit::default()),
+            ),
+            storage: Arc::new(InMemoryStorage::new()),
+            metadata: repository.clone(),
+            mode_audit: Arc::new(crate::conversation_test_support::RecordingModeAudit::default()),
+            creation_audit: Arc::new(AcceptingCreationAudit),
+            file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
+            attachments: None,
+            summaries: summaries.clone(),
+            listing: Arc::new(crate::conversation_test_support::MemoryListing {
+                repository,
+                summaries,
+            }),
+            deletion_audit: Arc::new(AcceptingDeletionAudit),
+            provider_sessions: crate::application::ProviderSessionErasers::default(),
+            deletion_budgets: DELETION_BUDGETS,
+            message_commit_clock: crate::conversation_test_support::runtime_message_commit_clock(),
+            clock: Arc::new(TestClock),
+            environment: crate::conversation_test_support::in_process_environment(),
+        },
+        ConversationLimits::default(),
+        None,
+        crate::application::ConversationWiring {
+            scheduled_messages: Some(store.clone()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let id = ConversationId::new("11111111-1111-4111-8111-111111111111").unwrap();
     service
         .create(
@@ -2385,9 +2537,6 @@ async fn a_failed_model_reconciliation_is_retried_when_nothing_is_pending() {
         .await
         .unwrap();
     let requested = ConversationModelId::new("second-model").unwrap();
-    let store = Arc::new(RecordingStore::new(false));
-    store.pass_open_once.store(true, Ordering::SeqCst);
-    service.bind_scheduled_messages(store.clone());
     let caller = caller();
     assert!(service
         .change_model(&id, &caller, requested.clone())
@@ -2505,13 +2654,13 @@ impl ConversationListing for SettleThenFail {
 #[tokio::test]
 async fn a_settled_enable_is_not_rolled_back_by_a_later_scan_failure() {
     let store = Arc::new(RecordingStore::new(false));
-    let service = service(
+    let service = service_wired(
         Arc::new(SettleThenFail {
             store: store.clone(),
         }),
         Arc::new(TestClock),
+        admin_wiring(store.clone()),
     );
-    bind(&service, store.clone());
     let error = service
         .set_usage_limit_auto_continue(true, caller(), facts("admin"))
         .await;
@@ -2750,8 +2899,14 @@ async fn a_store_error_retries_delivery_instead_of_parking() {
     assert_eq!(unbound.deliver_due_scheduled().await, None);
 
     let schedule = Arc::new(ScriptedSchedule::new(false));
-    let service = service(listing, Arc::new(TestClock));
-    service.bind_scheduled_messages(schedule.clone());
+    let service = service_wired(
+        listing,
+        Arc::new(TestClock),
+        crate::application::ConversationWiring {
+            scheduled_messages: Some(schedule.clone()),
+            ..Default::default()
+        },
+    );
 
     schedule.preference_failures.store(1, Ordering::SeqCst);
     assert_eq!(
@@ -3008,11 +3163,18 @@ async fn a_failed_catch_up_scan_schedules_the_skipped_owner_on_a_later_pass() {
         seen: Mutex::new(Vec::new()),
         failed_pages: AtomicUsize::new(0),
     });
-    let service = service_over(repository, listing.clone(), Arc::new(TestClock));
     let store = Arc::new(RecordingStore::new(true));
     store.fail_open.store(false, Ordering::SeqCst);
     store.idle_delivery.store(true, Ordering::SeqCst);
-    service.bind_scheduled_messages(store.clone());
+    let service = service_over_wired(
+        repository,
+        listing.clone(),
+        Arc::new(TestClock),
+        crate::application::ConversationWiring {
+            scheduled_messages: Some(store.clone()),
+            ..Default::default()
+        },
+    );
     let retired = service.inner.retired.clone();
     let task = tokio::spawn(async move {
         service.run_scheduled_messages().await;
@@ -3104,12 +3266,19 @@ async fn a_failed_preference_read_retries_catch_up_when_nothing_is_due() {
         seen: Mutex::new(Vec::new()),
         failed_pages: AtomicUsize::new(1),
     });
-    let service = service_over(repository, listing.clone(), Arc::new(TestClock));
     let store = Arc::new(RecordingStore::new(true));
     store.fail_open.store(false, Ordering::SeqCst);
     store.idle_delivery.store(true, Ordering::SeqCst);
     store.preference_failures.store(1, Ordering::SeqCst);
-    service.bind_scheduled_messages(store.clone());
+    let service = service_over_wired(
+        repository,
+        listing.clone(),
+        Arc::new(TestClock),
+        crate::application::ConversationWiring {
+            scheduled_messages: Some(store.clone()),
+            ..Default::default()
+        },
+    );
     let retired = service.inner.retired.clone();
     let task = tokio::spawn(async move {
         service.run_scheduled_messages().await;
@@ -3205,17 +3374,20 @@ async fn a_failed_settlement_is_retried_after_the_backoff() {
         origin: tokio::time::Instant::now(),
         base: 5_000,
     });
-    let service = service_over(
+    let store = Arc::new(RecordingStore::new(true));
+    store.idle_delivery.store(true, Ordering::SeqCst);
+    let service = service_over_wired(
         repository,
         Arc::new(TwoOwners {
             seen: Mutex::new(Vec::new()),
             fail: false,
         }),
         clock.clone(),
+        crate::application::ConversationWiring {
+            scheduled_messages: Some(store.clone()),
+            ..Default::default()
+        },
     );
-    let store = Arc::new(RecordingStore::new(true));
-    store.idle_delivery.store(true, Ordering::SeqCst);
-    service.bind_scheduled_messages(store.clone());
     service
         .consider_usage_limit(&id, false, ScheduleActor::system())
         .await;
@@ -3268,18 +3440,21 @@ async fn a_reconcile_debt_the_database_refuses_is_still_retried() {
         .unwrap()
         .insert(id.clone(), blocked_conversation(&id));
     let clock = Arc::new(ShiftClock(AtomicU64::new(5_000)));
-    let service = service_over(
+    let store = Arc::new(RecordingStore::new(true));
+    store.idle_delivery.store(true, Ordering::SeqCst);
+    store.fail_reconcile_note.store(true, Ordering::SeqCst);
+    let service = service_over_wired(
         repository,
         Arc::new(TwoOwners {
             seen: Mutex::new(Vec::new()),
             fail: false,
         }),
         clock.clone(),
+        crate::application::ConversationWiring {
+            scheduled_messages: Some(store.clone()),
+            ..Default::default()
+        },
     );
-    let store = Arc::new(RecordingStore::new(true));
-    store.idle_delivery.store(true, Ordering::SeqCst);
-    store.fail_reconcile_note.store(true, Ordering::SeqCst);
-    service.bind_scheduled_messages(store.clone());
     service
         .consider_usage_limit(&id, false, ScheduleActor::system())
         .await;
@@ -3307,17 +3482,20 @@ async fn a_later_reconcile_note_that_does_not_commit_keeps_its_backoff() {
         .unwrap()
         .insert(id.clone(), blocked_conversation(&id));
     let clock = Arc::new(ShiftClock(AtomicU64::new(5_000)));
-    let service = service_over(
+    let store = Arc::new(RecordingStore::new(true));
+    store.idle_delivery.store(true, Ordering::SeqCst);
+    let service = service_over_wired(
         repository,
         Arc::new(TwoOwners {
             seen: Mutex::new(Vec::new()),
             fail: false,
         }),
         clock.clone(),
+        crate::application::ConversationWiring {
+            scheduled_messages: Some(store.clone()),
+            ..Default::default()
+        },
     );
-    let store = Arc::new(RecordingStore::new(true));
-    store.idle_delivery.store(true, Ordering::SeqCst);
-    service.bind_scheduled_messages(store.clone());
     service
         .consider_usage_limit(&id, false, ScheduleActor::system())
         .await;
@@ -3403,13 +3581,6 @@ fn submitting_row(conversation: &str) -> ScheduledMessage {
 #[tokio::test]
 async fn a_retryable_submit_does_not_spin() {
     let clock = Arc::new(ShiftClock(AtomicU64::new(5_000)));
-    let service = service(
-        Arc::new(TwoOwners {
-            seen: Mutex::new(Vec::new()),
-            fail: false,
-        }),
-        clock.clone(),
-    );
     let store = Arc::new(RecordingStore::new(true));
     store.submit_attempts.store(true, Ordering::SeqCst);
     let conversation = "11111111-1111-4111-8111-111111111111";
@@ -3418,8 +3589,18 @@ async fn a_retryable_submit_does_not_spin() {
         .lock()
         .unwrap()
         .replace(submitting_row(conversation));
-    service.bind_scheduled_messages(store.clone());
-    service.bind_commands(Arc::new(BusyCommands));
+    let service = service_wired(
+        Arc::new(TwoOwners {
+            seen: Mutex::new(Vec::new()),
+            fail: false,
+        }),
+        clock.clone(),
+        crate::application::ConversationWiring {
+            scheduled_messages: Some(store.clone()),
+            commands: Some(Arc::new(BusyCommands)),
+            ..Default::default()
+        },
+    );
 
     assert_eq!(
         service.deliver_due_scheduled().await,
@@ -3457,13 +3638,6 @@ async fn a_retryable_submit_does_not_spin() {
 #[tokio::test]
 async fn a_retryable_submit_whose_retry_does_not_commit_still_waits() {
     let clock = Arc::new(ShiftClock(AtomicU64::new(5_000)));
-    let service = service(
-        Arc::new(TwoOwners {
-            seen: Mutex::new(Vec::new()),
-            fail: false,
-        }),
-        clock.clone(),
-    );
     let store = Arc::new(RecordingStore::new(true));
     store.submit_attempts.store(true, Ordering::SeqCst);
     store.fail_defer.store(true, Ordering::SeqCst);
@@ -3473,8 +3647,18 @@ async fn a_retryable_submit_whose_retry_does_not_commit_still_waits() {
         .lock()
         .unwrap()
         .replace(submitting_row(conversation));
-    service.bind_scheduled_messages(store.clone());
-    service.bind_commands(Arc::new(BusyCommands));
+    let service = service_wired(
+        Arc::new(TwoOwners {
+            seen: Mutex::new(Vec::new()),
+            fail: false,
+        }),
+        clock.clone(),
+        crate::application::ConversationWiring {
+            scheduled_messages: Some(store.clone()),
+            commands: Some(Arc::new(BusyCommands)),
+            ..Default::default()
+        },
+    );
 
     assert_eq!(
         service.deliver_due_scheduled().await,
@@ -3513,15 +3697,6 @@ async fn disabled_recovery_fixture(
 ) {
     let commands = Arc::new(RecordStorage::new(directory.join("records")).unwrap());
     let clock = Arc::new(ShiftClock(AtomicU64::new(5_000)));
-    let service = service_stored(
-        Arc::new(MemoryRepository::default()),
-        Arc::new(TwoOwners {
-            seen: Mutex::new(Vec::new()),
-            fail: false,
-        }),
-        clock.clone(),
-        commands.clone(),
-    );
     nessa_local_storage::create_directory(&directory.join("scheduled")).unwrap();
     let schedule = Arc::new(
         LocalScheduledMessages::open(&directory.join("scheduled/scheduled.sqlite3")).unwrap(),
@@ -3550,8 +3725,20 @@ async fn disabled_recovery_fixture(
     let schedule = Arc::new(
         LocalScheduledMessages::open(&directory.join("scheduled/scheduled.sqlite3")).unwrap(),
     );
-    service.bind_scheduled_messages(schedule.clone());
-    service.bind_commands(commands.clone());
+    let service = service_stored_wired(
+        Arc::new(MemoryRepository::default()),
+        Arc::new(TwoOwners {
+            seen: Mutex::new(Vec::new()),
+            fail: false,
+        }),
+        clock.clone(),
+        commands.clone(),
+        crate::application::ConversationWiring {
+            scheduled_messages: Some(schedule.clone()),
+            commands: Some(commands.clone()),
+            ..Default::default()
+        },
+    );
     (service, schedule, commands, clock, row)
 }
 
@@ -3874,7 +4061,11 @@ async fn a_scrubbed_live_submission_is_unconfirmed_when_adopted_after_restart() 
             drop(commands);
             drop(schedule);
             let commands = Arc::new(RecordStorage::new(directory.path().join("records")).unwrap());
-            let service = service_stored(
+            let schedule = Arc::new(
+                LocalScheduledMessages::open(&directory.path().join("scheduled/scheduled.sqlite3"))
+                    .unwrap(),
+            );
+            let service = service_stored_wired(
                 Arc::new(MemoryRepository::default()),
                 Arc::new(TwoOwners {
                     seen: Mutex::new(Vec::new()),
@@ -3882,13 +4073,12 @@ async fn a_scrubbed_live_submission_is_unconfirmed_when_adopted_after_restart() 
                 }),
                 clock.clone(),
                 commands.clone(),
+                crate::application::ConversationWiring {
+                    scheduled_messages: Some(schedule.clone()),
+                    commands: Some(commands.clone()),
+                    ..Default::default()
+                },
             );
-            let schedule = Arc::new(
-                LocalScheduledMessages::open(&directory.path().join("scheduled/scheduled.sqlite3"))
-                    .unwrap(),
-            );
-            service.bind_scheduled_messages(schedule.clone());
-            service.bind_commands(commands.clone());
             let expired = 5_000 + FENCE_LEASE_MS;
             clock.0.store(expired, Ordering::SeqCst);
             schedule
@@ -4071,7 +4261,13 @@ async fn deletion_recovers_original_command_outcomes_after_failed_audit_and_rest
                 drop(schedule);
                 let commands =
                     Arc::new(RecordStorage::new(directory.path().join("records")).unwrap());
-                let service = service_stored(
+                let schedule = Arc::new(
+                    LocalScheduledMessages::open(
+                        &directory.path().join("scheduled/scheduled.sqlite3"),
+                    )
+                    .unwrap(),
+                );
+                let service = service_stored_wired(
                     Arc::new(MemoryRepository::default()),
                     Arc::new(TwoOwners {
                         seen: Mutex::new(Vec::new()),
@@ -4079,15 +4275,12 @@ async fn deletion_recovers_original_command_outcomes_after_failed_audit_and_rest
                     }),
                     clock.clone(),
                     commands.clone(),
+                    crate::application::ConversationWiring {
+                        scheduled_messages: Some(schedule.clone()),
+                        commands: Some(commands.clone()),
+                        ..Default::default()
+                    },
                 );
-                let schedule = Arc::new(
-                    LocalScheduledMessages::open(
-                        &directory.path().join("scheduled/scheduled.sqlite3"),
-                    )
-                    .unwrap(),
-                );
-                service.bind_scheduled_messages(schedule.clone());
-                service.bind_commands(commands.clone());
                 clock
                     .0
                     .store(first_adoption + FENCE_LEASE_MS, Ordering::SeqCst);
@@ -4567,7 +4760,19 @@ async fn recovery_export_and_scheduled_delivery_share_one_admission_order() {
     let bound = Duration::from_secs(5);
     let clock = Arc::new(ShiftClock(AtomicU64::new(5_000)));
     let store = Arc::new(RecordingStore::new(true));
-    let service = delivering(&clock, &store, "owner");
+    let marks = Arc::new(AdmissionOrderMarks::default());
+    let service = delivering_wired(
+        &clock,
+        &store,
+        "owner",
+        crate::application::ConversationWiring {
+            unfinished_turns: Some(crate::application::UnfinishedTurnsWiring {
+                marks: marks.clone(),
+                backoff: crate::application::FailureBackoff::default(),
+            }),
+            ..Default::default()
+        },
+    );
     let id = ConversationId::new("22222222-2222-4222-8222-222222222222").unwrap();
     service
         .create(
@@ -4600,8 +4805,6 @@ async fn recovery_export_and_scheduled_delivery_share_one_admission_order() {
         }));
     }
     assert!(live.agent.state().unfinished().is_empty());
-    let marks = Arc::new(AdmissionOrderMarks::default());
-    service.bind_unfinished_turns(marks.clone(), crate::application::FailureBackoff::default());
     service.mark_unfinished(&id).await.unwrap();
 
     let initial = service.inner.admission.clone().write_owned().await;

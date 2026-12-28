@@ -96,6 +96,7 @@ struct Fixture {
     codex: Arc<ProviderFactory>,
     storage: Arc<RecordStorage>,
     metadata: Arc<LocalConversationStore>,
+    schedule: Arc<LocalScheduledMessages>,
     _directory: tempfile::TempDir,
 }
 
@@ -117,7 +118,28 @@ impl Fixture {
         Self::in_directory(tempfile::tempdir().unwrap())
     }
 
+    fn with_wiring(
+        configure: impl FnOnce(
+            &Arc<RecordStorage>,
+            &Arc<LocalConversationStore>,
+            &mut crate::application::ConversationWiring,
+        ),
+    ) -> Self {
+        Self::in_directory_with_wiring(tempfile::tempdir().unwrap(), configure)
+    }
+
     fn in_directory(directory: tempfile::TempDir) -> Self {
+        Self::in_directory_with_wiring(directory, |_, _, _| {})
+    }
+
+    fn in_directory_with_wiring(
+        directory: tempfile::TempDir,
+        configure: impl FnOnce(
+            &Arc<RecordStorage>,
+            &Arc<LocalConversationStore>,
+            &mut crate::application::ConversationWiring,
+        ),
+    ) -> Self {
         let root = &directory.path().join("gateway");
         nessa_local_storage::create_directory(root).unwrap();
         let storage = Arc::new(RecordStorage::new(root.join("records")).unwrap());
@@ -126,6 +148,8 @@ impl Fixture {
                 .unwrap()
                 .with_access_policy(crate::conversation_test_support::access_policy()),
         );
+        let schedule =
+            Arc::new(LocalScheduledMessages::open(&root.join("scheduled.sqlite3")).unwrap());
         let claude = Arc::new(ProviderFactory::default());
         let codex = Arc::new(ProviderFactory::default());
         let agent = |provider: Arc<
@@ -157,7 +181,13 @@ impl Fixture {
             AgentId::CLAUDE,
         )
         .unwrap();
-        let service = ConversationService::new(
+        let mut wiring = crate::application::ConversationWiring {
+            commands: Some(storage.clone()),
+            scheduled_messages: Some(schedule.clone()),
+            ..Default::default()
+        };
+        configure(&storage, &metadata, &mut wiring);
+        let service = ConversationService::with_wiring(
             ConversationDependencies {
                 input_files: None,
                 access_policy: crate::conversation_test_support::access_policy(),
@@ -180,10 +210,10 @@ impl Fixture {
             },
             ConversationLimits::default(),
             None,
+            wiring,
         )
         .unwrap();
         service.disable_artifacts();
-        service.bind_commands(storage.clone());
         Self {
             clock,
             service,
@@ -191,6 +221,7 @@ impl Fixture {
             codex,
             storage,
             metadata,
+            schedule,
             _directory: directory,
         }
     }
@@ -344,16 +375,11 @@ impl Fixture {
     }
 
     async fn schedules(&self, enabled: bool) -> Arc<LocalScheduledMessages> {
-        let schedule = Arc::new(
-            LocalScheduledMessages::open(&self._directory.path().join("gateway/scheduled.sqlite3"))
-                .unwrap(),
-        );
-        schedule
+        self.schedule
             .set_preference(enabled, ScheduleActor::system(), 1)
             .await
             .unwrap();
-        self.service.bind_scheduled_messages(schedule.clone());
-        schedule
+        self.schedule.clone()
     }
 
     async fn blocked(&self, id: &ConversationId, action: &str, agent: AgentId) {
@@ -438,6 +464,7 @@ impl Fixture {
             metadata,
             claude,
             codex,
+            schedule: _,
             _directory,
         } = self;
         service.shutdown().await.unwrap();
@@ -1177,18 +1204,19 @@ async fn a_fork_reaching_a_target_another_fork_just_made_is_refused() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_switch_is_refused_while_a_restart_left_a_turn_owed() {
-    let fixture = Fixture::new();
+    let fixture = Fixture::with_wiring(|_, metadata, wiring| {
+        wiring.unfinished_turns = Some(crate::application::UnfinishedTurnsWiring {
+            marks: metadata.clone(),
+            backoff: FailureBackoff {
+                first: Duration::ZERO,
+                most: Duration::ZERO,
+                attempts: 8,
+            },
+        });
+    });
     let id = fixture.create().await;
     fixture.turn(&id, "first").await;
     let marks: Arc<dyn UnfinishedTurns> = fixture.metadata.clone();
-    fixture.service.bind_unfinished_turns(
-        marks.clone(),
-        FailureBackoff {
-            first: Duration::ZERO,
-            most: Duration::ZERO,
-            attempts: 8,
-        },
-    );
     marks.mark(&id).await.unwrap();
 
     let owed = fixture.switch(&id, "owed").await;
@@ -2121,14 +2149,15 @@ async fn a_fork_fetches_deferred_source_history_before_copying_it() {
         .close(source.clone(), caller("close"))
         .await
         .unwrap();
+    fixture.service.shutdown().await.unwrap();
     let handle = tokio::runtime::Handle::current();
-    fixture
-        .service
-        .set_open_preparation(Arc::new(FetchingHistory {
+    let fixture = Fixture::in_directory_with_wiring(fixture._directory, |storage, _, wiring| {
+        wiring.before_open = Some(Arc::new(FetchingHistory {
             handle,
-            storage: fixture.storage.clone(),
+            storage: storage.clone(),
             source: source.to_string(),
         }));
+    });
     let fork = new_id();
     let store = fixture.service.commands().unwrap();
     fixture
@@ -2157,10 +2186,11 @@ async fn a_fork_fetches_deferred_source_history_before_copying_it() {
 async fn a_fork_stops_when_the_deferred_source_cannot_be_fetched() {
     let fixture = Fixture::new();
     let source = fixture.create().await;
+    fixture.service.shutdown().await.unwrap();
     let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    fixture
-        .service
-        .set_open_preparation(Arc::new(RefusingHistory(calls.clone())));
+    let fixture = Fixture::in_directory_with_wiring(fixture._directory, |_, _, wiring| {
+        wiring.before_open = Some(Arc::new(RefusingHistory(calls.clone())));
+    });
     let store = fixture.service.commands().unwrap();
     let error = fixture
         .service
@@ -2307,8 +2337,9 @@ async fn a_continuation_reads_back_to_the_persons_turn_and_its_device() {
     use crate::application::{
         ChainEnd, Device, TurnOrigin, EVENT_SURFACE_PREFIX, WORKFLOW_SURFACE_PREFIX,
     };
-    let fixture = Fixture::new();
-    fixture.service.bind_credential_devices(Arc::new(Devices));
+    let fixture = Fixture::with_wiring(|_, _, wiring| {
+        wiring.credential_devices = Some(Arc::new(Devices));
+    });
     let id = fixture.create().await;
     let schedule = fixture.schedules(true).await;
     fixture.blocked(&id, "typed-turn", AgentId::CLAUDE).await;

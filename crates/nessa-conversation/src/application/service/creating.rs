@@ -15,14 +15,14 @@ use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_ports::agent_execution::sessions::MessageCommitClock;
 use std::collections::HashMap;
 use std::sync::atomic::AtomicUsize;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use tokio::sync::{Mutex, Semaphore};
 
 pub(super) struct CreatingState {
     input_file_slots: Arc<Semaphore>,
     message_commit_clock: Arc<dyn MessageCommitClock>,
     creation_audit: Arc<dyn ConversationCreationAudit>,
-    before_open: OnceLock<Arc<dyn OpenPreparation>>,
+    before_open: Option<Arc<dyn OpenPreparation>>,
     ownership_preparations: Mutex<HashMap<SessionId, owned_threads::PendingPreparation>>,
     reply_styles: reply_styles::ReplyStyleBinding,
     step_agents: step_agents::StepAgentBinding,
@@ -33,15 +33,19 @@ impl CreatingState {
     pub(super) fn new(
         message_commit_clock: Arc<dyn MessageCommitClock>,
         creation_audit: Arc<dyn ConversationCreationAudit>,
+        before_open: Option<Arc<dyn OpenPreparation>>,
+        reply_styles: Option<Arc<dyn reply_styles::ReplyStyleStore>>,
+        step_agents: Option<Arc<dyn step_agents::StepAgentStore>>,
+        startable_agents: Option<Arc<dyn step_agents::StartableAgents>>,
     ) -> Self {
         Self {
             input_file_slots: Arc::new(Semaphore::new(16)),
             message_commit_clock,
             creation_audit,
-            before_open: OnceLock::new(),
+            before_open,
             ownership_preparations: Mutex::new(HashMap::new()),
-            reply_styles: Default::default(),
-            step_agents: Default::default(),
+            reply_styles: reply_styles::ReplyStyleBinding::new(reply_styles),
+            step_agents: step_agents::StepAgentBinding::new(step_agents, startable_agents),
             creating: AtomicUsize::new(0),
         }
     }

@@ -109,12 +109,18 @@ fn accepted_child_crash_probe() {
         .unwrap()
         .block_on(async {
             let provider = Arc::new(ProviderFactory::default());
-            let (service, storage, metadata) = fixture(&root, provider.clone());
-            service.bind_commands(Arc::new(BeforeChildInitialization {
-                storage: storage.clone(),
-                marker: root.join("creation-before-initialization"),
-                attempted: std::env::var("NESSA_CHILD_CRASH_PREFIX").unwrap() == "attempted",
-            }));
+            let (service, storage, metadata) =
+                fixture_wired(&root, provider.clone(), |storage, _| {
+                    crate::application::ConversationWiring {
+                        commands: Some(Arc::new(BeforeChildInitialization {
+                            storage: storage.clone(),
+                            marker: root.join("creation-before-initialization"),
+                            attempted: std::env::var("NESSA_CHILD_CRASH_PREFIX").unwrap()
+                                == "attempted",
+                        })),
+                        ..Default::default()
+                    }
+                });
             bind_with_capacity(&service, &storage, &root, true, 1).await;
             let parent = ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap();
             opened(&service, &provider, &parent).await;
@@ -244,11 +250,9 @@ async fn child_crash_recovery(attempted: bool, observation: RecoveryObservation)
         .unwrap();
     assert_eq!(original.progress, SpawnProgress::Reserved);
     let lifetime = original.child_lifetime.clone();
-    let provider = Arc::new(ProviderFactory::default());
-    let (service, storage, metadata) = fixture(&root, provider.clone());
     let target = ConversationId::new("00000000-0000-4000-8000-000000000002").unwrap();
-    assert!(metadata.load(&target).await.unwrap().is_none());
-    let receipt = storage
+    let pre = Arc::new(RecordStorage::new(root.join("records")).unwrap());
+    let receipt = pre
         .open_creation("person".into(), "accepted-child".into(), false)
         .await
         .unwrap()
@@ -263,8 +267,10 @@ async fn child_crash_recovery(attempted: bool, observation: RecoveryObservation)
         }
     );
     drop(receipt);
+    pre.shutdown().await.unwrap();
+    drop(pre);
     let mut alternate_commands = None;
-    if !matches!(observation, RecoveryObservation::Current) {
+    let preloaded = if !matches!(observation, RecoveryObservation::Current) {
         let actual = original.binding();
         let actor = actual.actor();
         let observed = CreationBinding::new(
@@ -294,9 +300,7 @@ async fn child_crash_recovery(attempted: bool, observation: RecoveryObservation)
             },
         );
         let observed = CreationReceipt::accepted(observed);
-        let commands = if matches!(observation, RecoveryObservation::StaleAccepted) {
-            storage.clone()
-        } else {
+        if !matches!(observation, RecoveryObservation::StaleAccepted) {
             let commands = Arc::new(RecordStorage::new(root.join("mismatched-commands")).unwrap());
             let actor = observed.binding().actor();
             let lease = commands
@@ -306,15 +310,31 @@ async fn child_crash_recovery(attempted: bool, observation: RecoveryObservation)
                 .unwrap();
             lease.save(observed.clone()).await.unwrap();
             drop(lease);
-            alternate_commands = Some(commands.clone());
-            commands
-        };
-        service.bind_commands(Arc::new(PreloadedCreationObservation {
-            storage: storage.clone(),
-            commands,
-            receipt: observed,
-        }));
-    }
+            alternate_commands = Some(commands);
+        }
+        Some(observed)
+    } else {
+        None
+    };
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, storage, metadata) = fixture_wired(&root, provider.clone(), |storage, _| {
+        if let Some(observed) = preloaded {
+            let commands = alternate_commands
+                .clone()
+                .unwrap_or_else(|| storage.clone());
+            crate::application::ConversationWiring {
+                commands: Some(Arc::new(PreloadedCreationObservation {
+                    storage: storage.clone(),
+                    commands,
+                    receipt: observed,
+                })),
+                ..Default::default()
+            }
+        } else {
+            crate::application::ConversationWiring::default()
+        }
+    });
+    assert!(metadata.load(&target).await.unwrap().is_none());
     let coordinator = bind_with_capacity(&service, &storage, &root, true, 1).await;
     let recovered = coordinator.lifetime_state(&lifetime);
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 0);
@@ -349,8 +369,12 @@ async fn child_crash_recovery(attempted: bool, observation: RecoveryObservation)
             "only the new parent and legitimate new child open"
         );
         let provider = Arc::new(ProviderFactory::default());
-        let (service, storage, metadata) = fixture(&root, provider.clone());
-        service.bind_commands(Arc::new(CreationLookupOnly(storage.clone())));
+        let (service, storage, metadata) = fixture_wired(&root, provider.clone(), |storage, _| {
+            crate::application::ConversationWiring {
+                commands: Some(Arc::new(CreationLookupOnly(storage.clone()))),
+                ..Default::default()
+            }
+        });
         let restored = bind_with_capacity(&service, &storage, &root, true, 1).await;
         assert_eq!(
             restored.lifetime_state(&lifetime),
@@ -550,7 +574,6 @@ async fn closing_recovery_after_rebind(withheld: bool) {
             "the actual lease history retains lost cleanup acknowledgement"
         );
     }
-    service.bind_commands(storage.clone());
     let room = Arc::new(LiveCapacity::new(1));
     let coordinator = OwnershipCoordinator::new(OwnershipDependencies {
         store: Arc::new(SqliteOwnershipStore::open(&root.join("ownership.sqlite3")).unwrap()),
@@ -707,8 +730,14 @@ async fn a_parent_hears_that_a_child_ended_when_it_is_cleaned_up_without_opening
     drop((storage, metadata));
 
     let provider = Arc::new(ProviderFactory::default());
-    let (service, storage, metadata) = fixture_in(&root, provider.clone(), environment().into());
     let reports = Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
+    let (service, storage, metadata) =
+        fixture_in_wired(&root, provider.clone(), environment().into(), |_, _| {
+            crate::application::ConversationWiring {
+                thread_reports: Some(reports.clone()),
+                ..Default::default()
+            }
+        });
     let listener = id();
     opened(&service, &provider, &listener).await;
     reports
@@ -723,7 +752,6 @@ async fn a_parent_hears_that_a_child_ended_when_it_is_cleaned_up_without_opening
         })
         .await
         .unwrap();
-    service.bind_thread_reports(reports);
     service.resume_thread_reports().await.unwrap();
     let coordinator = bind_with_capacity(&service, &storage, &root, true, 1).await;
     tokio::time::sleep(Duration::from_millis(300)).await;

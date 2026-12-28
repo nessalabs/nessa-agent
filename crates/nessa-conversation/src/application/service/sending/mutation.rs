@@ -61,13 +61,6 @@ impl ConversationService {
         })
     }
 
-    pub fn bind_commands(&self, storage: Arc<dyn CreationStorage>) {
-        assert!(
-            self.inner.sending.commands.set(storage).is_ok(),
-            "commands wired once"
-        );
-    }
-
     pub async fn may_submit(
         &self,
         id: &ConversationId,
@@ -77,7 +70,7 @@ impl ConversationService {
     }
 
     pub fn commands(&self) -> Option<Arc<dyn CreationStorage>> {
-        self.inner.sending.commands.get().cloned()
+        self.inner.sending.commands.clone()
     }
 
     #[allow(clippy::too_many_arguments)]

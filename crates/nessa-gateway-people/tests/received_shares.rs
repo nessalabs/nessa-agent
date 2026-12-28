@@ -3,9 +3,10 @@ use std::sync::Arc;
 use nessa_auth::application::resource_shares::{ShareRole, SharedKind};
 use nessa_auth::domain::{OrganizationId, OwnerRef, PrincipalId};
 use nessa_conversation::application::{
-    ConversationCaller, RequestedConversation, ResourceShareTransition, ShareAnswer, ShareAsk,
+    ConversationCaller, ConversationLimits, ConversationWiring, RequestedConversation,
+    ResourceShareTransition, ShareAnswer, ShareAsk,
 };
-use nessa_conversation_stores::conversation_test_support::{access_policy, fixture_with_policy};
+use nessa_conversation_stores::conversation_test_support::{access_policy, fixture_with_wiring};
 use nessa_conversation_stores::infrastructure::LocalConversationStore;
 use nessa_gateway_frame::testing::{admitted, owner, person};
 use nessa_gateway_frame::AdmittedAs;
@@ -24,9 +25,14 @@ async fn a_plugin_gets_the_shares_of_its_person_and_nobody_elses() {
     nessa_local_storage::create_directory(&place).unwrap();
     let store = LocalConversationStore::open(&place.join("metadata.sqlite3")).unwrap();
     let store = Arc::new(store.with_access_policy(access_policy()));
-    let (service, _) = fixture_with_policy(access_policy());
-    service.bind_org_links(store.clone());
-    service.bind_resource_shares(store);
+    let (service, _, _, _) = fixture_with_wiring(
+        ConversationLimits::default(),
+        ConversationWiring {
+            org_links: Some(store.clone()),
+            resource_shares: Some(store),
+            ..ConversationWiring::default()
+        },
+    );
     let mut sent = Vec::new();
     for (number, receiver) in [(1, "grace"), (2, "kim")] {
         let id = uuid::Uuid::from_u128(number).to_string();

@@ -8,7 +8,7 @@ use crate::domain::{
 };
 use nessa_agent_ports::agent_execution::sessions::NoteCandidates;
 use nessa_conversation_core::{step_agents::Step, ConversationId};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 pub trait StepAgentStore: Send + Sync {
     fn picks(&self, channel: &ChannelId) -> ConversationFuture<'_, StepPicks>;
@@ -29,37 +29,34 @@ pub trait StartableAgents: Send + Sync {
 type Bound<'a> = (&'a Arc<dyn StepAgentStore>, &'a Arc<dyn StartableAgents>);
 
 impl StepAgentBinding {
+    pub(super) fn new(
+        store: Option<Arc<dyn StepAgentStore>>,
+        agents: Option<Arc<dyn StartableAgents>>,
+    ) -> Self {
+        Self {
+            store,
+            agents,
+            changes: tokio::sync::Mutex::new(()),
+        }
+    }
+
     fn bound(&self) -> Option<Bound<'_>> {
-        Some((self.store.get()?, self.agents.get()?))
+        Some((self.store.as_ref()?, self.agents.as_ref()?))
     }
 }
 
 #[derive(Default)]
 pub struct StepAgentBinding {
-    store: OnceLock<Arc<dyn StepAgentStore>>,
-    agents: OnceLock<Arc<dyn StartableAgents>>,
+    store: Option<Arc<dyn StepAgentStore>>,
+    agents: Option<Arc<dyn StartableAgents>>,
     changes: tokio::sync::Mutex<()>,
 }
 
 pub(in crate::application::service) const KEY: &str = "who_does_what";
 
 impl ConversationService {
-    pub fn bind_step_agents(&self, store: Arc<dyn StepAgentStore>) {
-        assert!(
-            self.inner.creating.step_agents.store.set(store).is_ok(),
-            "step_agents.store wired once"
-        );
-    }
-
-    pub fn bind_startable_agents(&self, agents: Arc<dyn StartableAgents>) {
-        assert!(
-            self.inner.creating.step_agents.agents.set(agents).is_ok(),
-            "agents wired once"
-        );
-    }
-
     pub async fn startable_agents(&self) -> Result<Option<Vec<StartableAgent>>, ConversationError> {
-        match self.inner.creating.step_agents.agents.get() {
+        match self.inner.creating.step_agents.agents.as_ref() {
             Some(agents) => agents.startable().await,
             None => Ok(None),
         }

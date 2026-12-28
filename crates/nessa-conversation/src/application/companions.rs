@@ -10,7 +10,7 @@ use std::{
     collections::HashMap,
     fmt,
     sync::atomic::{AtomicU64, Ordering},
-    sync::{Arc, Mutex, OnceLock, PoisonError},
+    sync::{Arc, Mutex, PoisonError},
 };
 
 pub const MAX_COMPANIONS: usize = 8;
@@ -160,17 +160,24 @@ pub struct Companions {
     by_chat: Mutex<ByChat>,
     uses: AtomicU64,
     order: tokio::sync::Mutex<()>,
-    views: OnceLock<Arc<dyn CompanionViews>>,
-    pub(super) lent_tools: OnceLock<Arc<dyn LentToolNames>>,
+    views: Option<Arc<dyn CompanionViews>>,
+    pub(super) lent_tools: Option<Arc<dyn LentToolNames>>,
 }
 
 impl Companions {
-    pub fn bind_views(&self, views: Arc<dyn CompanionViews>) {
-        assert!(self.views.set(views).is_ok(), "views wired once");
+    pub(super) fn new(
+        views: Option<Arc<dyn CompanionViews>>,
+        lent_tools: Option<Arc<dyn LentToolNames>>,
+    ) -> Self {
+        Self {
+            views,
+            lent_tools,
+            ..Default::default()
+        }
     }
 
     pub fn views(&self) -> Option<Arc<dyn CompanionViews>> {
-        self.views.get().cloned()
+        self.views.clone()
     }
 
     fn with<R>(&self, f: impl FnOnce(&mut ByChat) -> R) -> R {

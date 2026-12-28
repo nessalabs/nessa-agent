@@ -1,7 +1,7 @@
 use super::super::{
     conversation_session, load_conversation, ConversationService, LiveConversation,
 };
-use crate::application::{note_candidates, ConversationCaller, ConversationError, ShareGrants};
+use crate::application::{note_candidates, ConversationCaller, ConversationError};
 use nessa_agent_domain::agent_execution::executions::Initiator;
 use nessa_agent_engine::agent_execution::sessions::NoteRecordError;
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
@@ -11,7 +11,6 @@ use nessa_agent_ports::agent_execution::sessions::{
 };
 use nessa_auth::domain::PrincipalId;
 use nessa_conversation_core::ConversationId;
-use std::sync::Arc;
 
 const TOLD_KEYS: &[&str] = &[
     super::super::creating::step_agents::KEY,
@@ -19,13 +18,6 @@ const TOLD_KEYS: &[&str] = &[
 ];
 
 impl ConversationService {
-    pub fn bind_note_authors(&self, grants: Arc<dyn ShareGrants>) {
-        assert!(
-            self.inner.sending.note_authors.set(grants).is_ok(),
-            "note_authors wired once"
-        );
-    }
-
     pub(in crate::application::service) async fn note_candidates(
         &self,
         id: &ConversationId,
@@ -60,7 +52,7 @@ impl ConversationService {
                 .collect(),
             revoked: Vec::new(),
         };
-        let Some(grants) = self.inner.sending.note_authors.get() else {
+        let Some(grants) = self.inner.sending.note_authors.as_ref() else {
             return owners_only();
         };
         note_candidates(

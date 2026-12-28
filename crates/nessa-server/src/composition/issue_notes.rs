@@ -117,6 +117,12 @@ impl IssueNotes {
         })
     }
 
+    pub(super) fn note_gate(&self) -> Arc<dyn HostNoteGate> {
+        Arc::new(IssueNoteGate {
+            outbox: self.outbox.clone(),
+        })
+    }
+
     pub(super) fn attach(
         self: &Arc<Self>,
         service: ConversationService,
@@ -125,9 +131,6 @@ impl IssueNotes {
         if self.conversations.set(service.clone()).is_err() {
             return;
         }
-        service.bind_note_gate(Arc::new(IssueNoteGate {
-            outbox: self.outbox.clone(),
-        }));
         let relay = self.clone();
         scheduler.spawn("issue_notes", Box::pin(async move { relay.run().await }));
     }

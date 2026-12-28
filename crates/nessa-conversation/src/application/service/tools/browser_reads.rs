@@ -12,44 +12,15 @@ use super::browser_card::{ask_browser_card, browser_tool, BrowserCard};
 use crate::application::app_reviews::ReviewAsk;
 use crate::application::{
     load_conversation, perform_browser_tool, AgentToolSource, BrowserAnswer, BrowserAnswered,
-    BrowserAudit, BrowserCardAnswer, BrowserFailed, BrowserPolicyEvaluator, BrowserPorts,
-    BrowserReadBridge, BrowserReadReview, BrowserTurn, ChatAccessNow, ConversationCaller,
-    ConversationError, ConversationFuture, ConversationRepository, ReadReviewShown, RulePrincipal,
+    BrowserCardAnswer, BrowserFailed, BrowserPorts, BrowserReadReview, BrowserTurn, ChatAccessNow,
+    ConversationCaller, ConversationError, ConversationFuture, ConversationRepository,
+    ReadReviewShown, RulePrincipal,
 };
 use crate::domain::{ChatAccess, Conversation, GrantInitiator};
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::view::ConversationBrowserAsk;
 
-pub(in crate::application::service) struct BrowserReadBinding {
-    bridge: Arc<dyn BrowserReadBridge>,
-    audit: Arc<dyn BrowserAudit>,
-    policy: Arc<dyn BrowserPolicyEvaluator>,
-    gateway_local: bool,
-}
-
 impl ConversationService {
-    pub fn bind_browser_reads(
-        &self,
-        bridge: Arc<dyn BrowserReadBridge>,
-        audit: Arc<dyn BrowserAudit>,
-        policy: Arc<dyn BrowserPolicyEvaluator>,
-        gateway_local: bool,
-    ) {
-        assert!(
-            self.inner
-                .tools
-                .browser_reads
-                .set(BrowserReadBinding {
-                    bridge,
-                    audit,
-                    policy,
-                    gateway_local,
-                })
-                .is_ok(),
-            "browser_reads wired once"
-        );
-    }
-
     pub async fn browser_tool(
         &self,
         admitted: &AgentToolSource,
@@ -58,7 +29,7 @@ impl ConversationService {
         arguments: Value,
         stop: watch::Receiver<bool>,
     ) -> Result<BrowserAnswer, BrowserFailed> {
-        let Some(binding) = self.inner.tools.browser_reads.get() else {
+        let Some(binding) = self.inner.tools.browser_reads.as_ref() else {
             return Err("browser_unavailable".into());
         };
         let caller = admitted.caller();
@@ -75,7 +46,7 @@ impl ConversationService {
         let initiator = GrantInitiator::new(caller.principal_id.as_str(), &caller.surface_id, call)
             .ok_or(BrowserFailed::from("invalid_request"))?;
         let (workspace, source) = self.rule_scope(&record).await;
-        let rules = self.inner.permission_rules.get().cloned();
+        let rules = self.inner.permission_rules.clone();
         let idle = IdlePermissionRules;
         let rules: &dyn PermissionRules = match rules.as_ref() {
             Some(rules) => rules.as_ref(),

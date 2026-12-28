@@ -828,7 +828,7 @@ fn service_with_cached_tool_uis(
     audit: Arc<RecordingModeAudit>,
     listed: Arc<ListedUis>,
 ) -> ConversationService {
-    ConversationService::with_tool_uis(
+    ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
@@ -851,7 +851,10 @@ fn service_with_cached_tool_uis(
         },
         ConversationLimits::default(),
         None,
-        listed,
+        crate::application::ConversationWiring {
+            tool_uis: Some(listed),
+            ..Default::default()
+        },
     )
     .unwrap()
 }

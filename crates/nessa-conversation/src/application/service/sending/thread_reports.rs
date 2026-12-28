@@ -25,7 +25,7 @@ use std::{
     collections::{HashMap, HashSet},
     sync::{
         atomic::{AtomicUsize, Ordering},
-        Arc, Mutex, OnceLock, PoisonError,
+        Arc, Mutex, PoisonError,
     },
     time::Duration,
 };
@@ -85,7 +85,7 @@ pub struct ThreadReports {
     looking: Mutex<HashMap<ConversationId, Option<bool>>>,
     fresh: Mutex<HashSet<String>>,
     registering: tokio::sync::Mutex<()>,
-    pub(in crate::application::service) store: OnceLock<Arc<dyn ThreadReportStore>>,
+    pub(in crate::application::service) store: Option<Arc<dyn ThreadReportStore>>,
     queuing: Arc<Mutex<HashMap<String, Queuing>>>,
 }
 
@@ -141,12 +141,19 @@ struct Taken {
 }
 
 impl ThreadReports {
+    pub(super) fn new(store: Option<Arc<dyn ThreadReportStore>>) -> Self {
+        Self {
+            store,
+            ..Default::default()
+        }
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<ConversationId, Vec<Watch>>> {
         self.watches.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn store(&self) -> Option<&Arc<dyn ThreadReportStore>> {
-        self.store.get()
+        self.store.as_ref()
     }
 
     pub(in crate::application::service) fn watched(&self, child: &ConversationId) -> bool {
@@ -478,13 +485,6 @@ impl ConversationService {
         }
     }
 
-    pub fn bind_thread_reports(&self, store: Arc<dyn ThreadReportStore>) {
-        assert!(
-            self.inner.sending.thread_reports.store.set(store).is_ok(),
-            "thread_reports.store wired once"
-        );
-    }
-
     pub async fn report_thread_turn(
         &self,
         child: ConversationId,
@@ -800,7 +800,7 @@ impl ConversationService {
         let report = taken.report.clone();
         let text = taken.text.clone();
         let retain_for_stop = self.inner.ownership.get().is_some()
-            && self.inner.sending.thread_reports.store.get().is_some();
+            && self.inner.sending.thread_reports.store.is_some();
         let pending = PendingReport {
             child: taken.child.clone(),
             execution: taken.watched_execution.clone(),
@@ -902,8 +902,7 @@ impl ConversationService {
                 }
             }
             if !paused
-                && (delivered
-                    || (waiting && self.inner.sending.thread_reports.store.get().is_none()))
+                && (delivered || (waiting && self.inner.sending.thread_reports.store.is_none()))
             {
                 break;
             }

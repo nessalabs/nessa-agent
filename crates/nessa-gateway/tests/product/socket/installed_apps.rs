@@ -3213,25 +3213,68 @@ mod admission {
         nessa_local_storage::create_directory(&root).unwrap();
         let app_store = Arc::new(local::AppStore::new(Arc::clone(&gateway.file)));
         let reaches = Arc::new(ReachesNow(app_store.clone()));
-        let (conversations, _) = crate::conversation_test_support::fixture_with_policy(Arc::new(
-            CedarConversationAccessPolicy::new()
-                .unwrap()
-                .with_apps(reaches.clone()),
-        ));
+        let access_policy: Arc<dyn crate::conversation::application::ConversationAccessPolicyEvaluator> =
+            Arc::new(
+                CedarConversationAccessPolicy::new()
+                    .unwrap()
+                    .with_apps(reaches.clone()),
+            );
         let channels: Arc<dyn crate::conversation::application::ChannelStore> =
             Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap());
-        conversations.bind_channels(
-            channels.clone(),
-            Arc::new(LocalChannelFolders::new(&root, None).unwrap()),
-        );
-        conversations.bind_settings_audit(Arc::new(
-            crate::conversation_test_support::RecordingSettingsAudit::default(),
-        ));
-        conversations.bind_app_reaches(reaches);
-        conversations.bind_app_holdings(Arc::new(HoldsNothing));
-        conversations.bind_commands(Arc::new(
-            nessa_session_store::RecordStorage::new(root.join("records")).unwrap(),
-        ));
+        let provider = Arc::new(crate::conversation_test_support::ProviderFactory::default());
+        let repository = Arc::new(crate::conversation_test_support::MemoryRepository::default());
+        let summaries = Arc::new(crate::conversation_test_support::MemorySummaries::default());
+        let conversations = crate::conversation::application::ConversationService::with_wiring(
+            crate::conversation::application::ConversationDependencies {
+                input_files: None,
+                access_policy,
+                agents: crate::conversation_test_support::mode_agents(
+                    provider,
+                    Arc::new(crate::conversation_test_support::AcceptingAudit),
+                ),
+                storage: Arc::new(crate::conversation_test_support::InMemoryStorage::new()),
+                metadata: repository.clone(),
+                mode_audit: Arc::new(crate::conversation_test_support::AcceptingModeAudit),
+                creation_audit: Arc::new(crate::conversation_test_support::AcceptingCreationAudit),
+                file_link_audit: Arc::new(
+                    crate::conversation_test_support::RecordingFileLinkAudit::default(),
+                ),
+                turn_origin_audit: Arc::new(
+                    crate::conversation_test_support::RecordingTurnOriginAudit::default(),
+                ),
+                deletion_audit: Arc::new(crate::conversation_test_support::AcceptingDeletionAudit),
+                attachments: None,
+                summaries: summaries.clone(),
+                listing: Arc::new(crate::conversation_test_support::MemoryListing {
+                    repository,
+                    summaries,
+                }),
+                provider_sessions: crate::conversation_test_support::claude_erasers(),
+                deletion_budgets: crate::conversation_test_support::DELETION_BUDGETS,
+                message_commit_clock:
+                    crate::conversation_test_support::runtime_message_commit_clock(),
+                clock: Arc::new(crate::conversation_test_support::TestClock),
+                environment: crate::conversation_test_support::in_process_environment(),
+            },
+            crate::conversation::application::ConversationLimits::default(),
+            None,
+            crate::conversation::application::ConversationWiring {
+                channels: Some(crate::conversation::application::ChannelsWiring {
+                    store: channels.clone(),
+                    folders: Arc::new(LocalChannelFolders::new(&root, None).unwrap()),
+                }),
+                settings_audit: Some(Arc::new(
+                    crate::conversation_test_support::RecordingSettingsAudit::default(),
+                )),
+                app_reaches: Some(reaches),
+                app_holdings: Some(Arc::new(HoldsNothing)),
+                commands: Some(Arc::new(
+                    nessa_session_store::RecordStorage::new(root.join("records")).unwrap(),
+                )),
+                ..Default::default()
+            },
+        )
+        .unwrap();
         let person = ConversationCaller {
             organization_id: OrganizationId::new("organization").unwrap(),
             principal_id: PrincipalId::new("owner").unwrap(),

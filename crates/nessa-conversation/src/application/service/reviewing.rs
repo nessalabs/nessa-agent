@@ -11,12 +11,12 @@ pub(super) mod voice_reads;
 
 use project_rules::{DecisionHelperHook, RuleChangeNotice};
 use std::collections::HashMap;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use tokio::sync::Notify;
 
 pub(super) struct ReviewingState {
-    voice_lease: OnceLock<Arc<dyn crate::application::VoiceLeaseAuthority>>,
-    decision_helper_hook: OnceLock<Arc<dyn DecisionHelperHook>>,
+    voice_lease: Option<Arc<dyn crate::application::VoiceLeaseAuthority>>,
+    decision_helper_hook: Option<Arc<dyn DecisionHelperHook>>,
     rule_changes: tokio::sync::broadcast::Sender<RuleChangeNotice>,
     auto_pick_wakeup: Notify,
     screening_wakeup: Notify,
@@ -26,10 +26,13 @@ pub(super) struct ReviewingState {
 }
 
 impl ReviewingState {
-    pub(super) fn new() -> Self {
+    pub(super) fn new(
+        voice_lease: Option<Arc<dyn crate::application::VoiceLeaseAuthority>>,
+        decision_helper_hook: Option<Arc<dyn DecisionHelperHook>>,
+    ) -> Self {
         Self {
-            voice_lease: OnceLock::new(),
-            decision_helper_hook: OnceLock::new(),
+            voice_lease,
+            decision_helper_hook,
             rule_changes: tokio::sync::broadcast::channel(64).0,
             auto_pick_wakeup: Notify::new(),
             screening_wakeup: Notify::new(),

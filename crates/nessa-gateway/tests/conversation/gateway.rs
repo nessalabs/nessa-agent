@@ -210,14 +210,14 @@ mod gateway {
         };
         response
     }
-    fn bind_command_store(service: &crate::conversation::application::ConversationService) {
+    fn command_store() -> Arc<nessa_session_store::RecordStorage> {
         let directory = tempfile::tempdir().expect("command store");
         let storage = Arc::new(
             nessa_session_store::RecordStorage::new(directory.path().join("records"))
                 .expect("command store"),
         );
-        service.bind_commands(storage);
         std::mem::forget(directory);
+        storage
     }
     fn chat_fixture() -> (
         crate::conversation::application::ConversationService,
@@ -225,9 +225,60 @@ mod gateway {
         Arc<conversation_support::MemoryRepository>,
         Arc<nessa_session_store::InMemoryStorage>,
     ) {
-        let built = conversation_support::fixture(ConversationLimits::default());
-        bind_command_store(&built.0);
-        built
+        conversation_support::fixture_with_wiring(
+            ConversationLimits::default(),
+            crate::conversation::application::ConversationWiring {
+                commands: Some(command_store()),
+                ..Default::default()
+            },
+        )
+    }
+    fn mode_fixture_with_wiring(
+        storage: Arc<dyn nessa_agent_ports::agent_execution::sessions::SessionStorage>,
+        wiring: crate::conversation::application::ConversationWiring,
+    ) -> (
+        crate::conversation::application::ConversationService,
+        Arc<conversation_support::ProviderFactory>,
+        Arc<conversation_support::MemoryRepository>,
+        Arc<conversation_support::RecordingModeExecutionAudit>,
+        Arc<conversation_support::RecordingModeAudit>,
+    ) {
+        let provider = Arc::new(conversation_support::ProviderFactory::default());
+        let repository = Arc::new(conversation_support::MemoryRepository::default());
+        let execution_audit = Arc::new(conversation_support::RecordingModeExecutionAudit::default());
+        let mode_audit = Arc::new(conversation_support::RecordingModeAudit::default());
+        let service = crate::conversation::application::ConversationService::with_wiring(
+            crate::conversation::application::ConversationDependencies {
+                input_files: None,
+                access_policy: crate::conversation_test_support::access_policy(),
+                agents: conversation_support::mode_agents(
+                    provider.clone(),
+                    execution_audit.clone(),
+                ),
+                storage,
+                metadata: repository.clone(),
+                mode_audit: mode_audit.clone(),
+                creation_audit: Arc::new(conversation_support::AcceptingCreationAudit),
+                file_link_audit: Arc::new(conversation_support::RecordingFileLinkAudit::default()),
+                turn_origin_audit: Arc::new(
+                    conversation_support::RecordingTurnOriginAudit::default(),
+                ),
+                deletion_audit: Arc::new(conversation_support::AcceptingDeletionAudit),
+                attachments: None,
+                summaries: Arc::new(conversation_support::MemorySummaries::default()),
+                listing: Arc::new(conversation_support::Unlisted),
+                provider_sessions: conversation_support::claude_erasers(),
+                deletion_budgets: conversation_support::DELETION_BUDGETS,
+                message_commit_clock: conversation_support::runtime_message_commit_clock(),
+                clock: Arc::new(conversation_support::TestClock),
+                environment: conversation_support::in_process_environment(),
+            },
+            ConversationLimits::default(),
+            None,
+            wiring,
+        )
+        .unwrap();
+        (service, provider, repository, execution_audit, mode_audit)
     }
     #[tokio::test]
     async fn conversation_requires_chat_grant_and_a_gateway_that_runs_conversations() {
@@ -533,7 +584,7 @@ mod gateway {
     #[tokio::test]
     async fn read_joins_the_fixed_selection_to_the_authenticated_catalog() {
         let (_, provider, repository, storage) = chat_fixture();
-        let service = crate::conversation::application::ConversationService::new(
+        let service = crate::conversation::application::ConversationService::with_wiring(
             crate::conversation::application::ConversationDependencies {
                 input_files: None,
                 access_policy: crate::conversation_test_support::access_policy(),
@@ -564,9 +615,12 @@ mod gateway {
             },
             ConversationLimits::default(),
             Some("/workspace".into()),
+            crate::conversation::application::ConversationWiring {
+                commands: Some(command_store()),
+                ..Default::default()
+            },
         )
         .unwrap();
-        bind_command_store(&service);
         let state = chat_state();
         let state = state
             .clone()

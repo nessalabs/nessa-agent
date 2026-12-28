@@ -3,8 +3,8 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use nessa_conversation::application::{
-    ChangesAudit, ChangesAuditRecord, ConversationCaller, ConversationFuture, HomeBoxHold,
-    HomeBoxes,
+    ChangesAudit, ChangesAuditRecord, ConversationCaller, ConversationFuture, ConversationWiring,
+    HomeBoxHold, HomeBoxes,
 };
 use nessa_conversation::domain::{Channel, PlaceBox};
 use nessa_conversation_stores::conversation_test_support::RecordingSettingsAudit;
@@ -39,11 +39,13 @@ struct Real {
 
 impl Real {
     fn new() -> Self {
-        let kept = OnDisk::new();
+        let audit = Arc::new(RecordingSettingsAudit::default());
+        let kept = OnDisk::with_wiring(ConversationWiring {
+            settings_audit: Some(audit),
+            ..Default::default()
+        });
         let boxes = Arc::new(Boxes::default());
         kept.service.bind_home_boxes(boxes.clone());
-        let audit = Arc::new(RecordingSettingsAudit::default());
-        kept.service.bind_settings_audit(audit);
         Self {
             projects: ServiceProjects(kept.service.clone()),
             boxes,
@@ -134,10 +136,12 @@ struct RealChanges {
 
 impl RealChanges {
     fn new() -> Self {
-        let kept = OnDisk::new();
         let repository = Arc::new(SmallRepository::default());
-        kept.service.bind_changes_audit(Arc::new(Accepting));
-        kept.service.bind_changes(Arc::new(repository.service()));
+        let kept = OnDisk::with_wiring(ConversationWiring {
+            changes_audit: Some(Arc::new(Accepting)),
+            changes: Some(Arc::new(repository.service())),
+            ..Default::default()
+        });
         Self {
             changes: ServiceChanges(kept.service.clone()),
             repository,

@@ -17,6 +17,55 @@ use std::sync::atomic::Ordering;
 use std::sync::Mutex;
 use uuid::Uuid;
 
+fn fixture_with_policy_and_wiring(
+    access_policy: Arc<dyn crate::application::ConversationAccessPolicyEvaluator>,
+    wiring: crate::application::ConversationWiring,
+) -> (
+    ConversationService,
+    Arc<crate::conversation_test_support::ProviderFactory>,
+) {
+    use crate::conversation_test_support::{
+        mode_agents, AcceptingAudit, AcceptingCreationAudit, AcceptingDeletionAudit,
+        AcceptingModeAudit, MemoryListing, MemoryRepository, MemorySummaries, ProviderFactory,
+        RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock, DELETION_BUDGETS,
+    };
+    let summaries = Arc::new(MemorySummaries::default());
+    let repository = Arc::new(MemoryRepository::default());
+    let provider = Arc::new(ProviderFactory::default());
+    let service = ConversationService::with_wiring(
+        crate::application::ConversationDependencies {
+            input_files: None,
+            access_policy,
+            agents: mode_agents(provider.clone(), Arc::new(AcceptingAudit)),
+            storage: Arc::new(nessa_session_store::InMemoryStorage::new()),
+            metadata: repository.clone(),
+            mode_audit: Arc::new(AcceptingModeAudit),
+            creation_audit: Arc::new(AcceptingCreationAudit),
+            file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
+            attachments: None,
+            summaries: summaries.clone(),
+            listing: Arc::new(MemoryListing {
+                repository,
+                summaries,
+            }),
+            deletion_audit: Arc::new(AcceptingDeletionAudit),
+            provider_sessions: crate::application::ProviderSessionErasers::default(),
+            deletion_budgets: DELETION_BUDGETS,
+            message_commit_clock: Arc::new(
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
+            ),
+            clock: Arc::new(TestClock),
+            environment: crate::infrastructure::in_process_environment().into(),
+        },
+        crate::application::ConversationLimits::default(),
+        None,
+        wiring,
+    )
+    .unwrap();
+    (service, provider)
+}
+
 struct SharedWithKai;
 
 impl ShareRows for SharedWithKai {
@@ -243,9 +292,14 @@ impl ResourceShares for CountedShares {
 
 #[tokio::test]
 async fn a_share_change_waits_for_an_owner_move_to_finish() {
-    let (service, _) = fixture_with_policy(crate::conversation_test_support::access_policy());
     let shares = Arc::new(CountedShares::default());
-    service.bind_resource_shares(shares.clone());
+    let (service, _) = fixture_with_policy_and_wiring(
+        crate::conversation_test_support::access_policy(),
+        crate::application::ConversationWiring {
+            resource_shares: Some(shares.clone()),
+            ..Default::default()
+        },
+    );
     let id = ConversationId::new(&uuid::Uuid::from_u128(82).to_string()).unwrap();
     service
         .create(
@@ -299,9 +353,14 @@ async fn never_asked() -> Result<bool, ConversationError> {
 }
 
 async fn shared_chat(n: u128) -> (ConversationService, Arc<CountedShares>, ConversationId) {
-    let (service, _) = fixture_with_policy(crate::conversation_test_support::access_policy());
     let shares = Arc::new(CountedShares::default());
-    service.bind_resource_shares(shares.clone());
+    let (service, _) = fixture_with_policy_and_wiring(
+        crate::conversation_test_support::access_policy(),
+        crate::application::ConversationWiring {
+            resource_shares: Some(shares.clone()),
+            ..Default::default()
+        },
+    );
     let id = ConversationId::new(&uuid::Uuid::from_u128(n).to_string()).unwrap();
     service
         .create(
@@ -630,11 +689,16 @@ fn following_the_registry_never_holds_the_runtime_open() {
     let registry = Arc::new(LastingNotices::default());
     let runtime = tokio::runtime::Runtime::new().unwrap();
     runtime.block_on(async {
-        let (service, _) = fixture_with_policy(crate::conversation_test_support::access_policy());
-        service.bind_shared_use(
-            Arc::new(StillRegistry),
-            registry.clone(),
-            Arc::new(SharedWithKai),
+        let (service, _) = fixture_with_policy_and_wiring(
+            crate::conversation_test_support::access_policy(),
+            crate::application::ConversationWiring {
+                shared_use: Some(crate::application::SharedUseWiring {
+                    fence: Arc::new(StillRegistry),
+                    revisions: registry.clone(),
+                    rows: Arc::new(SharedWithKai),
+                }),
+                ..Default::default()
+            },
         );
         service.shutdown().await.unwrap();
     });
@@ -725,13 +789,20 @@ async fn a_shared_calls_decision_is_recorded_with_its_policies_before_it_answers
         .with_groups(Arc::new(Members))
         .with_shares(rows.clone())
         .with_billings(Arc::new(OnApiKey));
-    let (service, _) = fixture_with_policy(Arc::new(policy));
     let audit = Arc::new(KeptDecisions::default());
-    service.bind_drive_tools(crate::application::DriveTools {
-        grants: Arc::new(NoGrants),
-        evaluator: Arc::new(crate::infrastructure::CedarToolPolicyEvaluator::new().unwrap()),
-        audit: audit.clone(),
-    });
+    let (service, _) = fixture_with_policy_and_wiring(
+        Arc::new(policy),
+        crate::application::ConversationWiring {
+            drive_tools: Some(crate::application::DriveTools {
+                grants: Arc::new(NoGrants),
+                evaluator: Arc::new(
+                    crate::infrastructure::CedarToolPolicyEvaluator::new().unwrap(),
+                ),
+                audit: audit.clone(),
+            }),
+            ..Default::default()
+        },
+    );
     let id = ConversationId::new(&uuid::Uuid::from_u128(87).to_string()).unwrap();
     service
         .create(
@@ -1120,9 +1191,14 @@ async fn an_owners_window_lists_and_reads_a_chat_shared_with_the_owner_person() 
         .unwrap()
         .with_groups(groups.clone())
         .with_shares(shares.clone());
-    let (service, provider) = fixture_with_policy(Arc::new(policy));
-    service.bind_group_closure(groups);
-    service.bind_resource_shares(shares);
+    let (service, provider) = fixture_with_policy_and_wiring(
+        Arc::new(policy),
+        crate::application::ConversationWiring {
+            group_closure: Some(groups),
+            resource_shares: Some(shares),
+            ..Default::default()
+        },
+    );
 
     service
         .create(

@@ -48,6 +48,6 @@ async fn a_person_cannot_send_an_input_under_a_nudge_id() {
 #[should_panic(expected = "wired once")]
 fn binding_a_service_slot_twice_panics() {
     let (service, _, _, _, _) = mode_fixture();
-    service.bind_telemetry(nessa_telemetry::Telemetry::default());
-    service.bind_telemetry(nessa_telemetry::Telemetry::default());
+    service.disable_artifacts();
+    service.disable_artifacts();
 }

@@ -1,5 +1,5 @@
 use super::*;
-use nessa_conversation::application::ConversationLimits;
+use nessa_conversation::application::{ChannelsWiring, ConversationLimits, ConversationWiring};
 use nessa_conversation_stores::conversation_test_support;
 use nessa_conversation_stores::infrastructure::{LocalChannelFolders, LocalChannelStore};
 
@@ -9,15 +9,20 @@ struct Rooms {
 }
 
 fn rooms() -> Rooms {
-    let (service, _, _, _) = conversation_test_support::fixture(ConversationLimits::default());
-    service.disable_artifacts();
     let folder = tempfile::tempdir().unwrap();
     let root = folder.path().join("gateway");
     nessa_local_storage::create_directory(&root).unwrap();
-    service.bind_channels(
-        Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap()),
-        Arc::new(LocalChannelFolders::new(&root, None).unwrap()),
+    let (service, _, _, _) = conversation_test_support::fixture_with_wiring(
+        ConversationLimits::default(),
+        ConversationWiring {
+            channels: Some(ChannelsWiring {
+                store: Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap()),
+                folders: Arc::new(LocalChannelFolders::new(&root, None).unwrap()),
+            }),
+            ..ConversationWiring::default()
+        },
     );
+    service.disable_artifacts();
     Rooms {
         service: Arc::new(service),
         _folder: folder,

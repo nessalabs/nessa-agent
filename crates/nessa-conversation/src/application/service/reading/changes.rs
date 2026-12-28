@@ -4,7 +4,7 @@ use super::super::{
 };
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
-    AgentToolSource, ChangesAudit, ChangesAuditRecord, RequestShape,
+    AgentToolSource, ChangesAuditRecord, RequestShape,
 };
 use nessa_changes::application::{
     ChangesError, ChangesRead, ChangesService, FileAnswer, FileRequest, StoredGuide,
@@ -44,20 +44,6 @@ pub enum ConversationChanges {
 }
 
 impl ConversationService {
-    pub fn bind_changes_audit(&self, audit: Arc<dyn ChangesAudit>) {
-        assert!(
-            self.inner.reading.changes_audit.set(audit).is_ok(),
-            "changes_audit wired once"
-        );
-    }
-
-    pub fn bind_changes(&self, changes: Arc<ChangesService>) {
-        assert!(
-            self.inner.reading.changes.set(changes).is_ok(),
-            "changes wired once"
-        );
-    }
-
     pub async fn read_changes(
         &self,
         caller: &ConversationCaller,
@@ -181,8 +167,7 @@ impl ConversationService {
         self.inner
             .reading
             .changes
-            .get()
-            .cloned()
+            .clone()
             .ok_or(ChangesFailure::Unavailable)
     }
 
@@ -232,7 +217,7 @@ impl ConversationService {
             .inner
             .reading
             .changes_audit
-            .get()
+            .as_ref()
             .ok_or(ChangesFailure::Unavailable)?;
         audit
             .record(ChangesAuditRecord {

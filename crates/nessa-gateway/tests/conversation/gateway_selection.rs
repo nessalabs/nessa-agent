@@ -6,10 +6,15 @@ mod selection {
 
     #[tokio::test]
     async fn spec_model_070_requested_audit_refusal_replays_the_same_details() {
-        let (service, provider, _, _, audit) = conversation_support::mode_fixture();
         let dir = tempfile::tempdir().unwrap();
         let commands = Arc::new(RecordStorage::new(dir.path().join("records")).unwrap());
-        service.bind_commands(commands.clone());
+        let (service, provider, _, _, audit) = mode_fixture_with_wiring(
+            Arc::new(nessa_session_store::InMemoryStorage::new()),
+            crate::conversation::application::ConversationWiring {
+                commands: Some(commands.clone()),
+                ..Default::default()
+            },
+        );
         let state = chat_state().with_conversations(Arc::new(service.clone()));
         let session = chat_session(&state, "owner-panel").await;
         let id = "00000000-0000-4000-8000-00000000000b";
@@ -42,10 +47,14 @@ mod selection {
         let sessions = Arc::new(conversation_support::ColdHistory::new(
             dir.path().join("sessions"),
         ));
-        let (service, provider, _, _, audit) =
-            conversation_support::mode_fixture_with_storage(Arc::default(), sessions.clone());
         let commands = Arc::new(RecordStorage::new(dir.path().join("records")).unwrap());
-        service.bind_commands(commands.clone());
+        let (service, provider, _, _, audit) = mode_fixture_with_wiring(
+            sessions.clone(),
+            crate::conversation::application::ConversationWiring {
+                commands: Some(commands.clone()),
+                ..Default::default()
+            },
+        );
         let state = chat_state().with_conversations(Arc::new(service.clone()));
         let session = chat_session(&state, "owner-panel").await;
         let id = "00000000-0000-4000-8000-00000000000b";

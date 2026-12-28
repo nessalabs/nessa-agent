@@ -1,7 +1,7 @@
 use super::super::super::close_release_tests;
 use super::*;
 use crate::application::{ConversationLimits, RequestedConversation};
-use crate::conversation_test_support::{fixture, TestClock};
+use crate::conversation_test_support::{fixture, fixture_with_wiring, TestClock};
 use crate::infrastructure::{DurableOwnershipAudit, LocalThreadReports};
 use nessa_agent_domain::agent_execution::executions::{ExecutionOutcome, MessageChunk};
 use nessa_agent_engine::agent_execution::subagents::{
@@ -28,8 +28,13 @@ async fn thread_report_cleanup_preserves_other_ownership_and_clears_an_absent_ro
     let private = directory.path().join("reports");
     nessa_local_storage::create_directory(&private).unwrap();
     let store = Arc::new(LocalThreadReports::open(&private.join("reports.sqlite3")).unwrap());
-    let (service, _, _, _) = fixture(ConversationLimits::default());
-    service.bind_thread_reports(store.clone());
+    let (service, _, _, _) = fixture_with_wiring(
+        ConversationLimits::default(),
+        crate::application::ConversationWiring {
+            thread_reports: Some(store.clone()),
+            ..Default::default()
+        },
+    );
     let child = ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap();
     let parent = ConversationId::new("00000000-0000-4000-8000-000000000002").unwrap();
     let other = ConversationId::new("00000000-0000-4000-8000-000000000003").unwrap();
@@ -312,7 +317,22 @@ async fn unavailable_stop_receipts_cannot_acknowledge_a_declined_failed_report()
     let directory = tempfile::tempdir().unwrap();
     let private = directory.path().join("reports");
     nessa_local_storage::create_directory(&private).unwrap();
-    let (service, provider, _, _) = fixture(ConversationLimits::default());
+    let store = Arc::new(ObservedReportSettlement {
+        inner: Arc::new(LocalThreadReports::open(&private.join("reports.sqlite3")).unwrap()),
+        calls: AtomicUsize::new(0),
+    });
+    let commands = Arc::new(UnavailableReportCommands {
+        observing: AtomicBool::new(false),
+        observed: AtomicBool::new(false),
+    });
+    let (service, provider, _, _) = fixture_with_wiring(
+        ConversationLimits::default(),
+        crate::application::ConversationWiring {
+            thread_reports: Some(store.clone()),
+            commands: Some(commands.clone()),
+            ..Default::default()
+        },
+    );
     let coordinator = OwnershipCoordinator::new(OwnershipDependencies {
         store: Arc::new(MemoryOwnershipStore::new()),
         audit: Arc::new(
@@ -324,11 +344,6 @@ async fn unavailable_stop_receipts_cannot_acknowledge_a_declined_failed_report()
     });
     coordinator.resume().await.unwrap();
     service.bind_owned_threads(coordinator, true).unwrap();
-    let store = Arc::new(ObservedReportSettlement {
-        inner: Arc::new(LocalThreadReports::open(&private.join("reports.sqlite3")).unwrap()),
-        calls: AtomicUsize::new(0),
-    });
-    service.bind_thread_reports(store.clone());
     let child = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();
     let parent = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();
     let caller = ConversationCaller {
@@ -440,11 +455,6 @@ async fn unavailable_stop_receipts_cannot_acknowledge_a_declined_failed_report()
         .decline(owed.id())
         .await
         .unwrap();
-    let commands = Arc::new(UnavailableReportCommands {
-        observing: AtomicBool::new(false),
-        observed: AtomicBool::new(false),
-    });
-    service.bind_commands(commands.clone());
     let mut delivery = Box::pin(service.deliver_report(taken));
     tokio::time::timeout(
         Duration::from_secs(60),
@@ -481,8 +491,13 @@ async fn an_awaited_report_is_held_and_a_claim_calls_off_one_being_queued() {
     let private = directory.path().join("reports");
     nessa_local_storage::create_directory(&private).unwrap();
     let store = Arc::new(LocalThreadReports::open(&private.join("reports.sqlite3")).unwrap());
-    let (service, provider, _, _) = fixture(ConversationLimits::default());
-    service.bind_thread_reports(store.clone());
+    let (service, provider, _, _) = fixture_with_wiring(
+        ConversationLimits::default(),
+        crate::application::ConversationWiring {
+            thread_reports: Some(store.clone()),
+            ..Default::default()
+        },
+    );
     let child = ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap();
     let parent = ConversationId::new("00000000-0000-4000-8000-000000000002").unwrap();
     let caller = ConversationCaller {

@@ -18,7 +18,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
-    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
 use tokio::sync::Notify;
@@ -62,9 +62,18 @@ pub trait ProjectNoticeStore: Send + Sync {
 
 #[derive(Default)]
 pub(in crate::application::service) struct ProjectNotices {
-    store: OnceLock<Arc<dyn ProjectNoticeStore>>,
+    store: Option<Arc<dyn ProjectNoticeStore>>,
     telling: Mutex<HashMap<ConversationId, Telling>>,
     being_sent: Mutex<HashSet<(ConversationId, String)>>,
+}
+
+impl ProjectNotices {
+    pub(super) fn new(store: Option<Arc<dyn ProjectNoticeStore>>) -> Self {
+        Self {
+            store,
+            ..Default::default()
+        }
+    }
 }
 
 pub(in crate::application::service) struct BeingSent {
@@ -291,15 +300,8 @@ fn ids<'a>(notices: impl IntoIterator<Item = &'a WaitingNotice>) -> Vec<i64> {
 }
 
 impl ConversationService {
-    pub fn bind_project_notices(&self, store: Arc<dyn ProjectNoticeStore>) {
-        assert!(
-            self.inner.sending.project_notices.store.set(store).is_ok(),
-            "project_notices.store wired once"
-        );
-    }
-
     fn project_notices(&self) -> Option<&Arc<dyn ProjectNoticeStore>> {
-        self.inner.sending.project_notices.store.get()
+        self.inner.sending.project_notices.store.as_ref()
     }
 
     pub(in crate::application::service) async fn person_writes(
