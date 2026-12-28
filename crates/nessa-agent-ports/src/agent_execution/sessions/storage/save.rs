@@ -253,23 +253,51 @@ impl SessionLoad {
         }
         self.into_checked(id)
     }
-    fn check_binding(&self, id: &SessionId) -> Result<(), StorageError> {
+    fn into_checked_parts(
+        self,
+        id: &SessionId,
+    ) -> Result<
+        (
+            Option<(
+                SessionSnapshot,
+                crate::agent_execution::sessions::validation::ValidatedContinuation,
+            )>,
+            SessionSaveGeneration,
+        ),
+        StorageError,
+    > {
         let matches_session = match self.binding.backend() {
             SessionSaveBackend::Record { stream, .. } => stream == id,
             SessionSaveBackend::Snapshot { session, .. } => session == id,
         };
         if !matches_session {
+            if let Some(snapshot) = self.snapshot {
+                snapshot.discard_rejected_errors();
+            }
             return Err(StorageError::IdentityMismatch);
         }
         if matches!(self.binding.backend(), SessionSaveBackend::Record { .. })
             && ((self.snapshot.is_none() != (self.binding.base() == 0))
                 || ((self.binding.base() == 0) != (self.binding.generation() == 0)))
         {
+            if let Some(snapshot) = self.snapshot {
+                snapshot.discard_rejected_errors();
+            }
             return Err(StorageError::Corrupt(
                 "record binding contradicts its snapshot".into(),
             ));
         }
-        Ok(())
+        let checked = match self.snapshot {
+            Some(snapshot) => match snapshot.check_saved(id) {
+                Ok(validated) => Some((snapshot, validated)),
+                Err(error) => {
+                    snapshot.discard_rejected_errors();
+                    return Err(error);
+                }
+            },
+            None => None,
+        };
+        Ok((checked, self.binding))
     }
     /// The same identity, binding and history checks as [`Self::into_published`]
     /// without its unfinished refusal. For an unfinished load this returns the
@@ -279,21 +307,8 @@ impl SessionLoad {
         self,
         id: &SessionId,
     ) -> Result<(Option<SessionSnapshot>, SessionSaveGeneration), StorageError> {
-        if let Err(error) = self.check_binding(id) {
-            if let Some(snapshot) = self.snapshot {
-                snapshot.discard_rejected_errors();
-            }
-            return Err(error);
-        }
-        if let Some(snapshot) = &self.snapshot {
-            if let Err(error) = snapshot.check_saved(id) {
-                self.snapshot
-                    .expect("checked saved evidence")
-                    .discard_rejected_errors();
-                return Err(error);
-            }
-        }
-        Ok((self.snapshot, self.binding))
+        let (checked, binding) = self.into_checked_parts(id)?;
+        Ok((checked.map(|(snapshot, _)| snapshot), binding))
     }
     /// The same checks as [`Self::into_checked`], returning the validated
     /// continuation and built queue so reopening reuses them in one pass.
@@ -301,31 +316,12 @@ impl SessionLoad {
         self,
         id: &SessionId,
     ) -> Result<(Continuation, SessionSaveGeneration), StorageError> {
-        if let Err(error) = self.check_binding(id) {
-            if let Some(snapshot) = self.snapshot {
-                snapshot.discard_rejected_errors();
-            }
-            return Err(error);
-        }
-        let Some(snapshot) = self.snapshot else {
-            return Ok((Continuation::empty(), self.binding));
+        let (checked, binding) = self.into_checked_parts(id)?;
+        let continuation = match checked {
+            Some((snapshot, validated)) => Continuation::from_validated(snapshot, validated),
+            None => Continuation::empty(),
         };
-        let (invocations, queue, evidence) =
-            match crate::agent_execution::sessions::validation::continuation(&snapshot) {
-                Ok(validated) => validated,
-                Err(error) => {
-                    snapshot.discard_rejected_errors();
-                    return Err(error);
-                }
-            };
-        if snapshot.id != *id {
-            snapshot.discard_rejected_errors();
-            return Err(StorageError::IdentityMismatch);
-        }
-        Ok((
-            Continuation::from_validated(snapshot, invocations, queue, evidence),
-            self.binding,
-        ))
+        Ok((continuation, binding))
     }
 }
 

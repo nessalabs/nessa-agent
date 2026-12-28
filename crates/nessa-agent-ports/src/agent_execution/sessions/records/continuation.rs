@@ -55,15 +55,18 @@ impl Continuation {
         let Some(snapshot) = snapshot else {
             return Ok(Self::empty());
         };
-        let (invocations, queue, evidence) = validation::continuation(&snapshot)?;
-        Ok(Self::from_validated(snapshot, invocations, queue, evidence))
+        let validated = validation::continuation(&snapshot)?;
+        Ok(Self::from_validated(snapshot, validated))
     }
     pub(in crate::agent_execution::sessions) fn from_validated(
         snapshot: SessionSnapshot,
-        mut invocations: Vec<InvocationContinuation>,
-        queue: QueueReplay,
-        evidence: ProviderEvidence,
+        validated: validation::ValidatedContinuation,
     ) -> Self {
+        let validation::ValidatedContinuation {
+            mut invocations,
+            queue,
+            evidence,
+        } = validated;
         let mut positions = HashMap::with_capacity(snapshot.invocations.len());
         let mut histories = HashMap::with_capacity(snapshot.invocations.len());
         for (index, (record, state)) in snapshot

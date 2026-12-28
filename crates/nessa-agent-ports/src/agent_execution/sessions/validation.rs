@@ -193,16 +193,15 @@ pub fn validate(snapshot: &SessionSnapshot) -> Result<(), StorageError> {
     continuation(snapshot).map(drop)
 }
 
+pub(in crate::agent_execution::sessions) struct ValidatedContinuation {
+    pub(in crate::agent_execution::sessions) invocations: Vec<InvocationContinuation>,
+    pub(in crate::agent_execution::sessions) queue: super::queue_validation::QueueReplay,
+    pub(in crate::agent_execution::sessions) evidence: super::records::ProviderEvidence,
+}
+
 pub(super) fn continuation(
     snapshot: &SessionSnapshot,
-) -> Result<
-    (
-        Vec<InvocationContinuation>,
-        super::queue_validation::QueueReplay,
-        super::records::ProviderEvidence,
-    ),
-    StorageError,
-> {
+) -> Result<ValidatedContinuation, StorageError> {
     if snapshot.model_change.as_ref().is_some_and(|record| {
         let chosen = record.change().after();
         chosen.name() != snapshot.provider.name()
@@ -307,7 +306,11 @@ pub(super) fn continuation(
         positions.insert(&invocation.request.execution_id, states.len());
         states.push(state);
     }
-    Ok((states, queue, evidence))
+    Ok(ValidatedContinuation {
+        invocations: states,
+        queue,
+        evidence,
+    })
 }
 
 pub(super) fn validate_admission_actor(
