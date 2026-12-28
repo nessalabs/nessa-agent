@@ -374,6 +374,10 @@
   font-size: var(--desktop-text-footnote);
 }
 
+.workspace-message-body:empty + .workspace-turn-terminal {
+  margin-top: 0;
+}
+
 .workspace-turn-terminal-error {
   color: var(--desktop-muted);
 }

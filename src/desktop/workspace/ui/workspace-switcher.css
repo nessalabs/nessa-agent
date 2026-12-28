@@ -137,7 +137,3 @@
   align-self: center;
   color: var(--foreground);
 }
-
-.workspace-join-dialog {
-  z-index: 1050;
-}

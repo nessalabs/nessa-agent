@@ -119,7 +119,7 @@ export function FolderRows({
       >
         <EntryGlyph
           folder={entry.folder}
-          size={layout === "icons" && !searching ? 56 : 16}
+          size={layout === "icons" && !searching ? 64 : 16}
         />
         <span className="folder-name">{entry.name}</span>
         {extra}
@@ -130,7 +130,7 @@ export function FolderRows({
   const namingRow = (parent: string) =>
     fresh?.parent === parent ? (
       <li key="new" data-chosen="" role="option" aria-selected="true">
-        <EntryGlyph folder size={layout === "icons" ? 56 : 16} />
+        <EntryGlyph folder size={layout === "icons" ? 64 : 16} />
         <NewFolderName
           fresh={fresh}
           onName={view.nameFolder}
@@ -198,6 +198,8 @@ export function FolderRows({
       if (first) view.move((now) => openFrom(now, parent, first))
     } else if (key === "ArrowLeft" && layout === "columns" && !searching) {
       view.move((now) => outward(now))
+    } else if (key === "/" || key === "~") {
+      view.startPath(key)
     } else if (key === "Enter" && event.target === area.current) onChoose()
     else return
     event.preventDefault()

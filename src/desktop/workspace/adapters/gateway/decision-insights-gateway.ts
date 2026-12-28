@@ -13,6 +13,7 @@ import {
 } from "@nessa/client/internal"
 import type { DecisionInsightsSource, WorkspaceUpdate } from "../../application/ports"
 import {
+  allProjectsRules,
   emptyHelperQueue,
   joinHelperQueues,
   type DecisionInsights,
@@ -52,7 +53,7 @@ function helperFlagsFromWire(flags: DecisionHelperFlags): HelperSettings {
   }
 }
 
-function ruleFromWire(rule: ProjectRuleRecord): ProjectRule {
+function ruleFromWire(gatewayId: string, rule: ProjectRuleRecord): ProjectRule {
   const from =
     rule.source.askId === undefined
       ? undefined
@@ -68,6 +69,9 @@ function ruleFromWire(rule: ProjectRuleRecord): ProjectRule {
     text: rule.text,
     source: rule.source.label,
     ...(from === undefined ? {} : { from }),
+    ...(rule.projectId === allProjectsRules
+      ? { allProjectsId: workspaceProjectId(gatewayId, allProjectsRules) }
+      : {}),
   }
 }
 
@@ -191,6 +195,10 @@ export function decisionInsightsGateway({
   const helperTarget = (projectId: string | null, gatewayOf = activeWorkspaceId) =>
     projectId === null
       ? { gatewayId: gatewayOf(), rawId: undefined }
+      : parseQualifiedId(projectId)
+  const rulesTarget = (projectId: string | null) =>
+    projectId === null
+      ? { gatewayId: activeWorkspaceId(), rawId: allProjectsRules }
       : parseQualifiedId(projectId)
   const refreshQueue = (gatewayId: string) => {
     if (!workspaceGatewayIds().includes(gatewayId)) return
@@ -490,8 +498,8 @@ export function decisionInsightsGateway({
       }
     },
 
-    async rules(projectId: string): Promise<ProjectRulesList> {
-      const { gatewayId, rawId } = parseQualifiedId(projectId)
+    async rules(projectId: string | null): Promise<ProjectRulesList> {
+      const { gatewayId, rawId } = rulesTarget(projectId)
       readGatewayId = gatewayId
       attachPush(gatewayId)
       const calls = await connected(gatewayId)
@@ -501,7 +509,7 @@ export function decisionInsightsGateway({
       return {
         rules: result.items
           .filter((rule) => rule.state === "confirmed")
-          .map(ruleFromWire),
+          .map((rule) => ruleFromWire(gatewayId, rule)),
         truncated: result.truncated,
       }
     },
@@ -541,7 +549,7 @@ export function decisionInsightsGateway({
     },
 
     async changeRule(projectId, change): Promise<RuleAnswer> {
-      const { gatewayId, rawId } = parseQualifiedId(projectId)
+      const { gatewayId, rawId } = rulesTarget(projectId)
       const wireProject = gatewayChannelRef(rawId)
       let params: ProjectsChangeRuleParams
       switch (change.kind) {
@@ -565,7 +573,10 @@ export function decisionInsightsGateway({
                     ? {}
                     : { assumption: change.from.assumption }),
                 }
-              : { kind: "manual", label: "Project rule" },
+              : {
+                  kind: "manual",
+                  label: rawId === allProjectsRules ? "Your rule" : "Project rule",
+                },
           }
           break
         case "accept":

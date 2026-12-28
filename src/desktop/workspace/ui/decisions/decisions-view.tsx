@@ -166,6 +166,10 @@ export default function DecisionsSurface({
       ? overviewProject
       : null,
   )
+  const goPlace = (next: "queue" | "overview") => {
+    setHelperOpen(false)
+    setPlace(next)
+  }
   const chooseProject = (next: string | null) => {
     overviewProject = next
     setProject(next)
@@ -177,6 +181,8 @@ export default function DecisionsSurface({
     }
   }, [activeGatewayId, project])
   const overview = place === "overview" && insights !== null && !modal
+  const [helperOpen, setHelperOpen] = useState(false)
+  const helper = overview && helperOpen
   const talk = useTalk()
   const call = useCallState()
   const [transcript, setTranscript] = useState(false)
@@ -305,7 +311,7 @@ export default function DecisionsSurface({
           if (
             event.target instanceof Element &&
             event.target.closest(
-              '[data-decision-pill] input, [data-decisions-project-filter="open"], .decisions-overview-edit',
+              '[data-decision-pill] input, [data-decisions-project-filter="open"], .decisions-overview-edit, .decisions-rule-add[data-typed] input',
             )
           )
             event.preventDefault()
@@ -349,7 +355,7 @@ export default function DecisionsSurface({
                   aria-label="Decisions"
                   value={place}
                   onValueChange={(next) => {
-                    if (next === "queue" || next === "overview") setPlace(next)
+                    if (next === "queue" || next === "overview") goPlace(next)
                   }}
                 >
                   <SegmentedControlOption value="queue" data-decisions-place="queue">
@@ -401,8 +407,9 @@ export default function DecisionsSurface({
                 <Button
                   variant="plain"
                   size="icon-sm"
-                  aria-label="Back to the chat"
-                  onClick={close}
+                  aria-label={helper ? "Back to the overview" : "Back to the chat"}
+                  data-decisions-back=""
+                  onClick={helper ? () => setHelperOpen(false) : close}
                 >
                   <DesktopIcon name="chevronLeft" />
                 </Button>
@@ -412,18 +419,34 @@ export default function DecisionsSurface({
                 <span className="decisions-view-crumb-sep" aria-hidden="true">
                   /
                 </span>
+                {helper ? (
+                  <>
+                    <button
+                      type="button"
+                      className="decisions-view-crumb-up decisions-view-crumb-link"
+                      onClick={() => setHelperOpen(false)}
+                    >
+                      Overview
+                    </button>
+                    <span className="decisions-view-crumb-sep" aria-hidden="true">
+                      /
+                    </span>
+                  </>
+                ) : null}
                 <span className="decisions-view-crumb-here">
-                  {overview
-                    ? "Overview"
-                    : accepting
-                      ? "Accept all"
-                      : decision
-                        ? decision.title
-                        : shown.length
-                          ? ""
-                          : viewer.answered.length
-                            ? "All done"
-                            : "Nothing waiting"}
+                  {helper
+                    ? "Decision helper"
+                    : overview
+                      ? "Overview"
+                      : accepting
+                        ? "Accept all"
+                        : decision
+                          ? decision.title
+                          : shown.length
+                            ? ""
+                            : viewer.answered.length
+                              ? "All done"
+                              : "Nothing waiting"}
                 </span>
               </p>
               <div className="decisions-view-step">
@@ -491,7 +514,7 @@ export default function DecisionsSurface({
                   aria-label="Decisions"
                   value={place}
                   onValueChange={(next) => {
-                    if (next === "queue" || next === "overview") setPlace(next)
+                    if (next === "queue" || next === "overview") goPlace(next)
                   }}
                 >
                   <SegmentedControlOption
@@ -511,7 +534,9 @@ export default function DecisionsSurface({
               {overview ? (
                 <DecisionsOverview
                   projectId={project}
+                  helper={helper}
                   onProject={chooseProject}
+                  onHelper={() => setHelperOpen(true)}
                   onAnswer={goTo}
                 />
               ) : accepting ? (

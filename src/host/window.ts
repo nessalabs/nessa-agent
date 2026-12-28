@@ -1210,6 +1210,11 @@ function fromBase64(value: unknown): Uint8Array<ArrayBuffer> | undefined {
 }
 
 export type PreviewBounds = { left: number; top: number; width: number; height: number }
+export type PageMemory = {
+  readonly process: number
+  readonly used: number
+  readonly room: number
+}
 export type BrowserPage = {
   url: string
   favicon: string | null
@@ -1222,6 +1227,7 @@ export type BrowserPage = {
   canGoForward: boolean
   blocked?: string | null
   passkeyAsks?: number
+  memory?: PageMemory
 }
 
 export type ProfileQuery = { kind: "signIns" } | { kind: "signOut" } | { kind: "helpers" }

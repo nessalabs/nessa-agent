@@ -123,7 +123,12 @@ impl nessa_gateway_machines::agent_programs::AgentsListing for ComposedAgentsLis
             .map(|(agent, configured_model, one_model)| {
                 let provider = catalog_provider(agent, snapshot);
                 let default_model = &match snapshot.account_default(agent) {
-                    Some(own) if !snapshot.offered(provider, &configured_model) => own.to_owned(),
+                    Some(own)
+                        if !snapshot.offered(provider, &configured_model)
+                            || snapshot.unlisted(provider, &configured_model) =>
+                    {
+                        own.to_owned()
+                    }
                     _ => configured_model,
                 };
                 let options = models
@@ -159,6 +164,7 @@ impl nessa_gateway_machines::agent_programs::AgentsListing for ComposedAgentsLis
                                 .collect(),
                             effort_levels,
                             fast_mode: model.fast_mode,
+                            unlisted: snapshot.unlisted(provider, &model.model_id).then_some(true),
                         }
                     })
                     .collect::<Vec<_>>();

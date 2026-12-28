@@ -270,11 +270,11 @@ export interface DecisionSource {
 export interface DecisionInsightsSource {
   workspaceId?(): string
   read(projectId: string | null): Promise<DecisionInsights>
-  rules(projectId: string): Promise<ProjectRulesList>
+  rules(projectId: string | null): Promise<ProjectRulesList>
   queue(): HelperQueue
   readQueueAgain(): void
   explain(sessionId: string, askId: string, reason: string): Promise<ReasonAnswer>
-  changeRule(projectId: string, change: RuleChange): Promise<RuleAnswer>
+  changeRule(projectId: string | null, change: RuleChange): Promise<RuleAnswer>
   helper(projectId: string | null): Promise<HelperScopeState>
   setHelper(
     projectId: string | null,

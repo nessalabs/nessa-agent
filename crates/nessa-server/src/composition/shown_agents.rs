@@ -116,6 +116,7 @@ fn startable_agent(
                 Ok(StartableModel {
                     model: ConversationModelId::new(&model.model_id).map_err(unreadable)?,
                     name: model.display_name.clone(),
+                    listed: model.unlisted.is_none(),
                     modes: model
                         .approval_modes
                         .iter()

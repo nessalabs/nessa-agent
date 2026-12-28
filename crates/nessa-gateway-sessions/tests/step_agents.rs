@@ -88,7 +88,7 @@ fn asked(agent: &str, model: &str, effort: Option<&str>) -> StepPick {
 }
 
 fn sol(effort: Option<&str>) -> StepPick {
-    asked("codex", "gpt-6.1-sol", effort)
+    asked("codex", "gpt-6.2-sol", effort)
 }
 
 fn shown(value: impl Serialize) -> Value {
@@ -137,10 +137,10 @@ async fn spec_whodoes_009_each_step_is_answered_as_it_is_kept() {
 async fn spec_whodoes_003_refused_picks() {
     let setup = setup();
     for (steps, pick) in [
-        (&EVERY_STEP[..], asked("nobody", "gpt-6.1-sol", None)),
-        (&EVERY_STEP[..], asked("Not a name", "gpt-6.1-sol", None)),
+        (&EVERY_STEP[..], asked("nobody", "gpt-6.2-sol", None)),
+        (&EVERY_STEP[..], asked("Not a name", "gpt-6.2-sol", None)),
         (&EVERY_STEP[..], asked("codex", "", None)),
-        (&EVERY_STEP[..], asked("codex", "claude-opus-5-5", None)),
+        (&EVERY_STEP[..], asked("codex", "claude-opus-5-6", None)),
         (&EVERY_STEP[..], sol(Some("most"))),
         (&EVERY_STEP[..], sol(Some("Not A Level"))),
         (&[], sol(None)),

@@ -38,6 +38,21 @@ export const screens = [
     sources: [...appPickSources, "src/desktop/folder-picker/"],
   },
   {
+    name: "app-folder-pick-path",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await openAppPick(page, "Choose a folder", '[data-folder-window] [role="option"]')
+      await page.getByRole("button", { name: "As icons" }).click()
+      await page.locator("[data-folder-here]").click()
+      await page.getByRole("textbox", { name: "Path of the folder" }).fill("~/nowhere")
+      await page.keyboard.press("Enter")
+      await page.getByText("There's no folder at this path.").waitFor()
+    },
+    sources: ["src/desktop/folder-picker/"],
+  },
+  {
     name: "app-model-pick",
     page: "/desktop.html",
     ready: css.workspace,
@@ -51,6 +66,23 @@ export const screens = [
       "src/desktop/ui/catalogue-model-picker.tsx",
     ],
   },
+  ...[
+    ["app-account-pick-boat", "boat", 1280],
+    ["app-account-pick-boat-waiting", "boat-waiting", 1280],
+    ["app-account-pick-boat-unread", "boat-unread", 480],
+    ["app-account-pick-lambda", "lambda", 1280],
+  ].map(([name, state, width]) => ({
+    name,
+    page: `/__lightbox/?state=settings-connect-an-account--${state}`,
+    ready: '[role="dialog"]',
+    size: { width, height: 800 },
+    sources: [
+      "src/desktop/settings/ui/connect-account.",
+      "src/desktop/settings/ui/connect-cloud-dialog.tsx",
+      "src/desktop/settings/ui/boat-row.tsx",
+      "src/desktop/installed-apps/ui/app-pick.tsx",
+    ],
+  })),
   {
     name: "app-pane-narrow",
     page: "/desktop.html",

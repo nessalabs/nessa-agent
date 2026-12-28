@@ -142,9 +142,10 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
     sign_in_art: named("claude"),
     key_hint: None,
     terminal_apps: &[named("claude"), named("claude-code")],
-    composer_default_model: Some(named("claude-opus-5")),
+    composer_default_model: Some(named("claude-opus-5-6")),
+    former_default_models: &[named("claude-opus-5")],
     usual_model: Some(UsualModel {
-        model: named("claude-opus-5-5"),
+        model: named("claude-opus-5-6"),
         plans: false,
     }),
 };

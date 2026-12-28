@@ -18,27 +18,131 @@ fn session(rows: Value) -> Value {
     json!({"models":null,"configOptions":[{"category":"model","id":"model","type":"select","options":rows}]})
 }
 
+fn claude_list(rows: Value) -> Value {
+    json!(rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| json!({
+            "value":row[0],"resolvedModel":row[1],
+            "supportedEffortLevels":["low","medium","high","xhigh","max"],
+            "supportsFastMode":row[2]
+        }))
+        .collect::<Vec<_>>())
+}
+
 #[test]
 fn spec_catalog_016_advertised_choices() {
     let options = session(json!([
         {"value":"default","name":"Default"},
-        {"value":"fable","name":"Fable 5.2"},
-        {"value":"haiku","name":"Haiku 5.5"},
+        {"value":"fable","name":"Fable 5.9"},
+        {"value":"opus[1m]","name":"Opus 5.9"},
+        {"value":"again","name":"Opus 5.9 again"},
+        {"value":"haiku","name":"Haiku 5.9"},
+        {"value":"elsewhere","name":"Opus 5.9"},
         {"value":"same","name":"A"},{"value":"same","name":"B"},
-        {"value":"bad id","name":"Other"},{"value":"x","name":"x".repeat(257)}
+        {"value":"bad","name":"Other"},{"value":"long","name":"x".repeat(257)}
     ]));
-    let result = read_model_choices(AgentId::CLAUDE, &options, true, None).unwrap();
-    let models = result.models();
-    assert_eq!(models.len(), 2);
-    assert_eq!(models[0].model_id, "fable");
-    assert_eq!(models[0].display_name, "Fable 5.2");
-    assert_eq!(models[1].model_id, "haiku");
-    assert!(models
+    let native = claude_list(json!([
+        ["default", "claude-opus-5-9", false],
+        ["fable", "claude-fable-5-9", true],
+        ["opus[1m]", "claude-opus-5-9[1m]", false],
+        ["again", "claude-opus-5-9", false],
+        ["elsewhere", "us.anthropic.claude-opus-5-9", false],
+        ["same", "claude-same", false],
+        ["bad", "claude-bad id", false],
+        ["long", "claude-long", false]
+    ]));
+    let result = read_model_choices(AgentId::CLAUDE, &options, true, Some(&native)).unwrap();
+    let listed: Vec<_> = result
+        .models()
         .iter()
-        .all(|m| !m.input.image && m.image_input.is_none()));
+        .map(|m| (m.model_id.as_str(), m.display_name.as_str(), m.fast_mode))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("claude-fable-5-9", "Claude Fable 5.9", true),
+            ("claude-opus-5-9", "Claude Opus 5.9", false),
+        ]
+    );
+    assert!(result.models().iter().all(|m| {
+        !m.input.image
+            && m.image_input.is_none()
+            && m.reasoning.as_ref().unwrap().effort_levels
+                == ["low", "medium", "high", "xhigh", "max"]
+    }));
     let duplicate =
         json!({"configOptions":[options["configOptions"][0],options["configOptions"][0]]});
-    assert!(read_model_choices(AgentId::CLAUDE, &duplicate, true, None).is_none());
+    assert!(read_model_choices(AgentId::CLAUDE, &duplicate, true, Some(&native)).is_none());
+}
+
+#[test]
+fn spec_catalog_037_claude_choices_need_the_exact_id() {
+    let rows = session(json!([{"value":"fable","name":"Fable 5.9"}]));
+    for native in [
+        None,
+        Some(json!(null)),
+        Some(json!([{"value":"fable"}])),
+        Some(json!([{"value":"opus","resolvedModel":"claude-opus-5-9"}])),
+    ] {
+        let choices = read_model_choices(AgentId::CLAUDE, &rows, true, native.as_ref()).unwrap();
+        assert!(choices.models().is_empty(), "{native:?}");
+    }
+    let malformed = json!([{"value":"fable","resolvedModel":"claude-fable-5-9",
+        "supportedEffortLevels":["high","high"]}]);
+    let choices = read_model_choices(AgentId::CLAUDE, &rows, true, Some(&malformed)).unwrap();
+    assert_eq!(choices.models()[0].reasoning, None);
+}
+
+#[test]
+fn spec_catalog_037_a_new_claude_model_joins_the_list_once() {
+    let ns = private_namespace();
+    let service = service(ns.path(), recorded());
+    let anthropic = |service: &CatalogService| -> Vec<ModelMetadataDto> {
+        let models = service.catalog().current().models().models();
+        models
+            .into_iter()
+            .filter(|m| m.provider == "anthropic")
+            .collect()
+    };
+    let compiled = anthropic(&service);
+    let rows = session(json!([
+        {"value":"opus","name":"Opus 5.9"},{"value":"fable","name":"Fable 5.2"}
+    ]));
+    let native = claude_list(json!([
+        ["opus", "claude-opus-5-9", false],
+        ["fable", "claude-fable-5-2", true]
+    ]));
+    service
+        .replace_choices(
+            AgentId::CLAUDE,
+            read_model_choices(AgentId::CLAUDE, &rows, true, Some(&native)),
+        )
+        .unwrap();
+    let now = anthropic(&service);
+    assert_eq!(now[..compiled.len()], compiled);
+    let added: Vec<_> = now[compiled.len()..]
+        .iter()
+        .map(|m| (m.model_id.as_str(), m.display_name.as_str()))
+        .collect();
+    assert_eq!(added, [("claude-opus-5-9", "Claude Opus 5.9")]);
+    let current = service.catalog().current();
+    assert!(now
+        .iter()
+        .all(|m| current.offered("anthropic", &m.model_id)));
+    assert!(current
+        .members()
+        .configured_models()
+        .select("anthropic", "claude-opus-5-9")
+        .is_err());
+    assert_eq!(
+        approval_modes(AgentId::CLAUDE, "claude-opus-5-9")
+            .iter()
+            .map(|choice| choice.id)
+            .collect::<Vec<_>>(),
+        [ApprovalMode::Ask]
+    );
 }
 
 fn codex(id: &str, images: bool, native: Option<&Value>) -> ModelChoices {
@@ -357,24 +461,55 @@ fn spec_catalog_035_provider_ids_are_unique() {
 }
 
 #[test]
-fn spec_catalog_018_claude_aliases_hide_nothing() {
+fn spec_catalog_038_an_older_claude_model_is_unlisted_and_still_runs() {
     let ns = private_namespace();
     let service = service(ns.path(), recorded());
-    let aliases = read_model_choices(
-        AgentId::CLAUDE,
-        &session(json!([{"value":"fable","name":"Fable 5.2"}])),
-        true,
-        None,
-    )
-    .unwrap();
-    assert!(!aliases.is_whole_list());
+    let mut rows = session(json!([
+        {"value":"default","name":"Default"},{"value":"fable","name":"Fable 5.2"}
+    ]));
+    rows["configOptions"][0]["currentValue"] = json!("default");
+    let native = claude_list(json!([
+        ["default", "claude-fable-5-2", true],
+        ["fable", "claude-fable-5-2", true]
+    ]));
+    let read = |native: Option<&Value>| read_model_choices(AgentId::CLAUDE, &rows, true, native);
+    let state = |id: &str| {
+        let current = service.catalog().current();
+        (
+            current.unlisted("anthropic", id),
+            current.offered("anthropic", id),
+            current.models().select("anthropic", id).is_ok(),
+        )
+    };
     service
-        .replace_choices(AgentId::CLAUDE, Some(aliases))
+        .replace_choices(AgentId::CLAUDE, read(Some(&native)))
         .unwrap();
-    assert!(service
+    assert_eq!(state("claude-fable-5-2"), (false, true, true));
+    assert_eq!(state("claude-fable-5-1"), (true, true, true));
+    assert!(!service
         .catalog()
         .current()
-        .offered("anthropic", "claude-opus-5"));
+        .unlisted("openai", "gpt-6-astra"));
+    assert_eq!(
+        service.catalog().current().account_default(AgentId::CLAUDE),
+        Some("claude-fable-5-2")
+    );
+
+    for failed in [read(None), None] {
+        service.replace_choices(AgentId::CLAUDE, failed).unwrap();
+        assert_eq!(state("claude-fable-5-1"), (false, true, true));
+    }
+}
+
+#[test]
+fn spec_catalog_038_a_claude_row_without_an_id_unlists_nothing() {
+    let rows = session(json!([
+        {"value":"fable","name":"Fable 5.2"},{"value":"opus","name":"Opus 5.9"}
+    ]));
+    let native = claude_list(json!([["fable", "claude-fable-5-2", true]]));
+    let choices = read_model_choices(AgentId::CLAUDE, &rows, true, Some(&native)).unwrap();
+    assert_eq!(choices.models().len(), 1);
+    assert!(!choices.is_lineup() && !choices.is_whole_list());
 }
 
 #[test]
@@ -546,40 +681,34 @@ fn spec_catalog_010_discovered_images_use_the_same_binding_limits() {
 }
 
 #[test]
-fn spec_catalog_017_an_alias_can_change_without_rewriting_history() {
+fn spec_catalog_017_a_replaced_choice_leaves_a_held_snapshot_alone() {
     let ns = private_namespace();
     let service = service(ns.path(), recorded());
     let agent = AgentId::CLAUDE;
-    let advertised = |id: &str, label: &str| {
+    let advertised = |id: &str| {
         read_model_choices(
             agent,
-            &session(json!([{"value":id,"name":label}])),
+            &session(json!([{"value":"fable","name":"Fable"}])),
             true,
-            None,
+            Some(&claude_list(json!([["fable", id, true]]))),
         )
         .unwrap()
     };
-    let first = advertised("fable", "Fable 5.2");
+    let first = advertised("claude-fable-5-8");
     assert!(service
         .replace_choices(AgentId::CODEX, Some(first.clone()))
         .is_err());
     service.replace_choices(agent, Some(first)).unwrap();
     let held = service.catalog().current();
-    let exact = "claude-fable-5-2[1m]";
     service
-        .replace_choices(agent, Some(advertised(exact, "Fable 5.2")))
+        .replace_choices(agent, Some(advertised("claude-fable-5-9")))
         .unwrap();
     let current = service.catalog().current();
-    assert!(held.models().select("anthropic", "fable").is_ok());
-    assert!(current.models().select("anthropic", "fable").is_err());
-    assert_eq!(
-        current
-            .models()
-            .select("anthropic", exact)
-            .unwrap()
-            .model_id,
-        exact
-    );
+    let has = |snapshot: &nessa_catalog::application::CatalogSnapshot, id: &str| {
+        snapshot.models().select("anthropic", id).is_ok()
+    };
+    assert!(has(&held, "claude-fable-5-8") && !has(&held, "claude-fable-5-9"));
+    assert!(!has(&current, "claude-fable-5-8") && has(&current, "claude-fable-5-9"));
     assert!(current
         .models()
         .select("anthropic", "claude-fable-5-1")

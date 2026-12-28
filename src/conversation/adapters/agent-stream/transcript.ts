@@ -5,7 +5,13 @@ import type {
   ToolKind,
 } from "@nessalabs/agent-stream"
 import { TranscriptBuilder, type Transcript } from "@nessalabs/agent-stream/transcript"
-import { contentText, type Turn, type UserTurn } from "../../model"
+import {
+  answerRuns,
+  contentText,
+  joinedByTurn,
+  type Turn,
+  type UserTurn,
+} from "../../model"
 import type { ConversationView } from "../../application/view"
 
 function toolKind(kind: string): ToolKind {
@@ -63,20 +69,10 @@ export function agentTranscript(
       answers.add(turn.turnId)
     }
   }
-  const steeringByTarget = new Map<string, (UserTurn & { steeringOffset: number })[]>()
-  for (const turn of turns) {
-    if (turn.from !== "user" || !turn.steeringTarget || !answers.has(turn.steeringTarget))
-      continue
-    if (turn.steeringOffset === undefined)
-      throw new Error("Injected input has no observation offset")
-    const entry = { ...turn, steeringOffset: turn.steeringOffset }
-    const list = steeringByTarget.get(turn.steeringTarget)
-    if (list) list.push(entry)
-    else steeringByTarget.set(turn.steeringTarget, [entry])
-  }
-  for (const list of steeringByTarget.values()) {
-    if (list.length > 1) list.sort((a, b) => a.steeringOffset - b.steeringOffset)
-  }
+  const steeringByTarget = joinedByTurn(
+    turns.filter((turn): turn is UserTurn => turn.from === "user"),
+    answers,
+  )
   const toolsByExecution = new Map<
     string,
     Map<string, ConversationView["tools"][number]>
@@ -101,11 +97,12 @@ export function agentTranscript(
       continue
     }
     if (turn.status === "injected") continue
-    const inputs =
-      turn.turnId !== undefined ? (steeringByTarget.get(turn.turnId) ?? []) : []
+    const runs = answerRuns(
+      turn.parts,
+      turn.turnId === undefined ? undefined : steeringByTarget.get(turn.turnId),
+    )
     const turnTools =
       turn.turnId !== undefined ? toolsByExecution.get(turn.turnId) : undefined
-    let inputIndex = 0
     let buffered = ""
     let bufferKind: "text" | "thought" = "text"
     let bufferOffset = 0
@@ -132,94 +129,90 @@ export function agentTranscript(
         )
       buffered = ""
     }
-    const insertInputs = (offset: number) => {
-      while (inputIndex < inputs.length) {
-        const input = inputs[inputIndex]
-        if (!input) break
-        if (input.steeringOffset > offset) break
-        flush()
+    for (const run of runs) {
+      flush()
+      for (const input of run.joined)
         push(input.id, {
           type: "user_message",
           text: contentText(input.content),
           synthetic: false,
         })
-        inputIndex++
-      }
-    }
-    for (const part of turn.parts) {
-      insertInputs(part.offset)
-      if (part.kind === "local_notice") {
-        flush()
-        const noticeId = part.noticeId
-        if (!noticeId) throw new Error("Local notice has no identity")
-        const noticeKind =
-          part.noticeKind === "hook" || part.noticeKind === "deadline"
-            ? part.noticeKind
-            : "review"
-        push(
-          `${turn.id}:notice:${noticeKind}:${noticeId}`,
-          {
-            type: "unknown",
-            wireType: "nessa.local_review_declined",
-            subtype: null,
-          },
-          {
-            ...execution,
-            localNotice: { id: noticeId, kind: noticeKind, text: part.text },
-          },
-        )
-        continue
-      }
-      if (part.kind !== "tool") {
-        if (buffered && (bufferKind !== part.kind || bufferMessageId !== part.messageId))
+      for (const part of run.parts) {
+        if (part.kind === "local_notice") {
           flush()
-        if (!buffered) bufferOffset = part.offset
-        bufferMessageId = part.messageId
-        bufferKind = part.kind
-        buffered += part.text
-        continue
-      }
-      const tool = turnTools?.get(part.toolId)
-      if (!tool) {
-        if (bufferMessageId === undefined) flush()
-        continue
-      }
-      flush()
-      const callId = JSON.stringify([tool.turnId, tool.toolId])
-      let input: JsonValue = tool.input || null
-      if (tool.input) {
-        try {
-          input = JSON.parse(tool.input) as JsonValue
-        } catch (ignored) {
-          void ignored
+          const noticeId = part.noticeId
+          if (!noticeId) throw new Error("Local notice has no identity")
+          const noticeKind =
+            part.noticeKind === "hook" || part.noticeKind === "deadline"
+              ? part.noticeKind
+              : "review"
+          push(
+            `${turn.id}:notice:${noticeKind}:${noticeId}`,
+            {
+              type: "unknown",
+              wireType: "nessa.local_review_declined",
+              subtype: null,
+            },
+            {
+              ...execution,
+              localNotice: { id: noticeId, kind: noticeKind, text: part.text },
+            },
+          )
+          continue
         }
-      }
-      push(
-        `${callId}:start`,
-        {
-          type: "tool_call_started",
-          callId,
-          name: tool.title,
-          kind: toolKind(tool.kind),
-          title: tool.title,
-          input,
-        },
-        { ...tool, ...execution },
-      )
-      if (tool.status === "completed" || tool.status === "failed")
-        push(`${callId}:result`, {
-          type: "tool_call_completed",
-          callId,
-          result: {
-            text: tool.details,
-            isError: tool.status === "failed",
-            structured: structured(tool.structuredContent),
-            images: [],
+        if (part.kind !== "tool") {
+          if (
+            buffered &&
+            (bufferKind !== part.kind || bufferMessageId !== part.messageId)
+          )
+            flush()
+          if (!buffered) bufferOffset = part.offset
+          bufferMessageId = part.messageId
+          bufferKind = part.kind
+          buffered += part.text
+          continue
+        }
+        const tool = turnTools?.get(part.toolId)
+        if (!tool) {
+          if (bufferMessageId === undefined) flush()
+          continue
+        }
+        flush()
+        const callId = JSON.stringify([tool.turnId, tool.toolId])
+        let input: JsonValue = tool.input || null
+        if (tool.input) {
+          try {
+            input = JSON.parse(tool.input) as JsonValue
+          } catch (ignored) {
+            void ignored
+          }
+        }
+        push(
+          `${callId}:start`,
+          {
+            type: "tool_call_started",
+            callId,
+            name: tool.title,
+            kind: toolKind(tool.kind),
+            title: tool.title,
+            input,
           },
-        })
+          { ...tool, ...execution },
+        )
+        if (tool.status === "completed" || tool.status === "failed")
+          push(`${callId}:result`, {
+            type: "tool_call_completed",
+            callId,
+            result: {
+              text: tool.details,
+              isError: tool.status === "failed",
+              structured: structured(tool.structuredContent),
+              images: [],
+            },
+          })
+      }
     }
     flush()
-    insertInputs(Infinity)
     if (turn.status && !["running", "queued"].includes(turn.status)) {
       push(
         `${turn.id}:end`,

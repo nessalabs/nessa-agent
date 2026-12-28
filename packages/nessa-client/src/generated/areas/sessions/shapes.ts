@@ -425,7 +425,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   ProjectsListResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"minItems":0,"maxItems":1001,"items":{"$ref":"Project"}},"complete":{"type":["boolean"]},"next":{"type":["string"],"minLength":13,"maxLength":13,"pattern":"^ch_[a-z2-7]{10}$"}},"required":["items","complete"]}',
   ProjectsListRulesResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"projectId":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"items":{"type":["array"],"maxItems":64,"items":{"$ref":"ProjectRuleRecord"}},"proposals":{"type":["array"],"maxItems":64,"items":{"$ref":"ProjectRuleProposal"}},"truncated":{"type":["boolean"]}},"required":["projectId","items","proposals","truncated"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"projectId":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"items":{"type":["array"],"maxItems":128,"items":{"$ref":"ProjectRuleRecord"}},"proposals":{"type":["array"],"maxItems":64,"items":{"$ref":"ProjectRuleProposal"}},"truncated":{"type":["boolean"]}},"required":["projectId","items","proposals","truncated"]}',
   ProjectsPackFolderResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"pack":{"$ref":"ProjectFolderPack"}},"required":["pack"]}',
   ProjectsReadFolderPackResult:

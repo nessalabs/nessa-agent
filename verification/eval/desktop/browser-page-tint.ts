@@ -90,7 +90,7 @@ const pages: Readonly<Record<string, readonly [string, string | null]>> = {
 
 export async function pageTopColor(
   engine: Engine,
-  { people }: CheckContext,
+  { people, abort }: CheckContext,
 ): Promise<void> {
   const probe = await readFile(PROBE, "utf8")
   const opened = await people.owner.window(engine)
@@ -107,8 +107,10 @@ export async function pageTopColor(
       await page.goto("http://top-color.test/page")
       const answer = (await page.evaluate(probe)) as readonly unknown[]
       assert.equal(answer[4], color, `${engine}: ${name}`)
+      assert.equal(answer[5], name.startsWith("picture"), `${engine}: ${name}, a picture`)
       if (name === "page that breaks the read") assert.equal(answer[3], "Still named")
     }
+    await stillLoadingAnswers(engine, page, probe, abort)
   } finally {
     await page.close()
   }
@@ -258,14 +260,71 @@ export async function headerTakesPageColor(
   )
 }
 
+const loadingPages = [
+  { name: "plain page", html: "<p>hi", color: "#ffffff", pictured: false },
+  {
+    name: "page topped by a picture",
+    html: `<title>x</title><style>body{margin:0}img{display:block;width:100%;height:300px}</style><img src="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='9' height='9'><rect width='9' height='9' fill='red'/></svg>"><p>hi`,
+    color: "#ffffff",
+    pictured: true,
+  },
+] as const
+
+async function stillLoadingAnswers(
+  engine: Engine,
+  page: Page,
+  probe: string,
+  abort: AbortSignal,
+): Promise<void> {
+  for (const { name, html, color, pictured } of loadingPages) {
+    await page.route("**/slow.png", () => undefined)
+    await page.route("**/loading", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: `<!doctype html>${html}<img style="width:1px;height:1px" src="/slow.png">`,
+      }),
+    )
+    await page.goto("http://top-color.test/loading", { waitUntil: "commit" })
+    const answer = await waitFor(
+      () => page.evaluate(probe) as Promise<readonly unknown[]>,
+      (each) => each[4] !== null,
+      abort,
+      `${engine}: a colour for a ${name} that is still loading`,
+    )
+    assert.notEqual(await page.evaluate("document.readyState"), "complete")
+    assert.deepEqual([answer[4], answer[5]], [color, pictured], `${engine}: ${name}`)
+    await page.unroute("**/loading")
+  }
+}
+
 const followedPage = `<!doctype html><title>Followed</title>
 <style>body{margin:0;background:#f0f2f5}header{height:60px;background:#fff}main{height:4000px}</style>
 <header>top</header><main>rest</main>`
 const lateHeader = `<!doctype html><title>Followed</title>
 <style>body{margin:0;height:4000px}header{position:fixed;inset:0 0 auto;height:60px;background:#fff}.down{background:#f0f2f5}</style>
 <header>top</header><script>addEventListener("scroll",()=>setTimeout(()=>document.querySelector("header").classList.toggle("down",scrollY>0),50))</script>`
-const FOLLOWS_WITHIN_MS = 400
-const SCROLLS = 6
+const shadedPage = `<!doctype html><title>Followed</title>
+<style>body{margin:0;background:#fff}main{height:4000px}.shade{position:fixed;inset:0;background:rgba(0,0,0,.5);animation:shade .1s}@keyframes shade{from{opacity:0}}</style>
+<main>rest</main>`
+const FOLLOWS_WITHIN_MS = 200
+const TURNS = 6
+const scrollTurn = (away: boolean) =>
+  new Promise<number>((resolve) => {
+    window.addEventListener(
+      "scroll",
+      (event) => resolve(performance.timeOrigin + event.timeStamp),
+      { once: true },
+    )
+    window.scrollTo(0, away ? 200 : 0)
+  })
+const shadeTurn = (away: boolean) => {
+  if (away)
+    document.body.append(
+      Object.assign(document.createElement("div"), { className: "shade" }),
+    )
+  else document.querySelector(".shade")?.remove()
+  return performance.timeOrigin + new Event("turned").timeStamp
+}
 
 export async function headerFollowsPage(
   engine: Engine,
@@ -361,31 +420,27 @@ export async function headerFollowsPage(
         ),
       ).observe(bar, { attributes: true, attributeFilter: ["style"] })
     }, TOOLBAR)
-    for (const [name, html] of [
-      ["a page that scrolls under", followedPage],
-      ["a page that changes its header after a scroll", lateHeader],
+    const gray = "rgb(240, 242, 245)"
+    for (const [name, html, awayColor, act] of [
+      ["a page that scrolls under", followedPage, gray, scrollTurn],
+      ["a page that changes its header after a scroll", lateHeader, gray, scrollTurn],
+      [
+        "a page that opens a box over itself",
+        shadedPage,
+        "rgb(128, 128, 128)",
+        shadeTurn,
+      ],
     ] as const) {
       body = html
       await visited.goto("https://followed.test/")
       await header("rgb(255, 255, 255)", `the white top of ${name}`)
       const waits: { away: number[]; back: number[] } = { away: [], back: [] }
-      for (let turn = 0; turn < SCROLLS; turn += 1) {
+      for (let turn = 0; turn < TURNS; turn += 1) {
         const away = turn % 2 === 0
-        const color = away ? "rgb(240, 242, 245)" : "rgb(255, 255, 255)"
+        const color = away ? awayColor : "rgb(255, 255, 255)"
         await new Promise((resolve) => setTimeout(resolve, 150 + turn * 90))
-        const began = await visited.evaluate(
-          (top) =>
-            new Promise<number>((resolve) => {
-              window.addEventListener(
-                "scroll",
-                (event) => resolve(performance.timeOrigin + event.timeStamp),
-                { once: true },
-              )
-              window.scrollTo(0, top)
-            }),
-          away ? 200 : 0,
-        )
-        await header(color, `the page's top after scroll ${turn + 1}`)
+        const began = await visited.evaluate(act, away)
+        await header(color, `the page's top after change ${turn + 1}`)
         const shown = await waitFor(
           () =>
             page.evaluate(

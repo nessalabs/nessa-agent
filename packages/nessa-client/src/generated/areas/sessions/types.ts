@@ -1644,7 +1644,7 @@ export interface ProjectRuleHistoryEntry {
 export interface ProjectRuleRecord {
   /** Stable identifier of the rule within the project. */
   ruleId: string
-  /** Project identifier owning this rule. */
+  /** Project identifier owning this rule, or all for a person's own rule in every project. */
   projectId: string
   /** Short statement agents follow without asking. */
   text: string
@@ -1682,7 +1682,7 @@ export interface ProjectRuleProposal {
 }
 /** Parameters for reading a project's rules and pending proposals. */
 export interface ProjectsListRulesParams {
-  /** Project identifier (project id or default). */
+  /** Project identifier (project id, default, or all for the person's own rules in every project). */
   projectId: string
   /** Filter the response to one rule identifier and its matching proposals. */
   ruleId?: string
@@ -1695,7 +1695,7 @@ export interface ProjectsListRulesParams {
 export interface ProjectsListRulesResult {
   /** Project identifier. */
   projectId: string
-  /** Matching project rules at their current revisions. */
+  /** Matching rules in force in the project at their current revisions: its own, then the person's own for all projects. */
   items: ProjectRuleRecord[]
   /** Open proposals waiting for review in this project. */
   proposals: ProjectRuleProposal[]
@@ -1715,7 +1715,7 @@ export const RuleChangeAction = {
 export type RuleChangeAction = (typeof RuleChangeAction)[keyof typeof RuleChangeAction]
 /** Parameters for changing a project rule, proposal, or opening a rule question. */
 export interface ProjectsChangeRuleParams {
-  /** Project identifier (project id or default). */
+  /** Project identifier (project id, default, or all for the person's own rules in every project). */
   projectId: string
   /** Mutation to perform under Cedar action projects.changeRule. */
   action: RuleChangeAction

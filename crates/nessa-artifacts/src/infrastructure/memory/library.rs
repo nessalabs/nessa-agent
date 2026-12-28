@@ -5,6 +5,7 @@ use crate::application::{
 };
 use crate::domain::{FoldedName, Refusal};
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
+use nessa_auth_ports::domain::OrganizationId;
 use nessa_conversation_core::ConversationId;
 use std::collections::{HashMap, HashSet};
 
@@ -55,6 +56,11 @@ impl State {
         let mut places: Vec<(LibraryPlace, ArtifactId)> = self
             .artifacts
             .values()
+            .filter(|(_, kept)| {
+                walk.organization
+                    .as_ref()
+                    .is_none_or(|org| kept.owner.owner.organization() == org)
+            })
             .filter_map(|(id, _)| Some((self.place(id, &walk.person)?, *id)))
             .filter(|(place, _)| match walk.order {
                 LibraryOrder::Newest { below } => below.is_none_or(|seq| place.seq < seq),
@@ -76,10 +82,18 @@ impl State {
 
     pub(super) fn facets(
         &self,
+        organization: Option<&OrganizationId>,
         name_holds: Option<&FoldedName>,
         bound: FacetsBound,
     ) -> Option<Vec<LibraryFacet>> {
-        if self.artifacts.len() > bound.artifacts {
+        let count = self
+            .artifacts
+            .values()
+            .filter(|(_, kept)| {
+                organization.is_none_or(|org| kept.owner.owner.organization() == org)
+            })
+            .count();
+        if count > bound.artifacts {
             return None;
         }
         let mut links: HashMap<ArtifactId, Vec<Option<ConversationId>>> = HashMap::new();
@@ -90,6 +104,9 @@ impl State {
         let mut met = HashSet::new();
         let mut facets: Vec<LibraryFacet> = Vec::new();
         for (id, kept) in self.artifacts.values() {
+            if organization.is_some_and(|org| kept.owner.owner.organization() != org) {
+                continue;
+            }
             if name_holds.is_some_and(|holds| !named_with(&kept.name, kept.title(), holds)) {
                 continue;
             }

@@ -19,7 +19,7 @@ use nessa_auth_ports::{
     application::group_admin::GroupResources,
     domain::{AppNamespace, GroupRefusal, OrganizationId, Owner, PrincipalId},
 };
-use nessa_data::Epoch;
+use nessa_data::{params, Epoch, SqlError};
 use nessa_timer::clock;
 use std::time::Duration;
 
@@ -2004,6 +2004,145 @@ async fn spec_copy_022_an_owners_artifacts_are_walked_once_each_through_every_ap
         for one in walked {
             let artifact = world.store.artifact(one.id).await.unwrap().unwrap();
             assert_eq!(one.change, artifact.change, "{}", world.kind);
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_035_single_version_lookup_matches_history() {
+    for world in worlds() {
+        let first = world.publish(1, "notes.md", "v1 body").await;
+        world.publish(1, "notes.md", "v2 body longer").await;
+        let all = world.store.versions(first.id).await.unwrap();
+        assert_eq!(all.len(), 2, "{}", world.kind);
+        for expected in &all {
+            let got = world
+                .store
+                .version(first.id, expected.number)
+                .await
+                .unwrap();
+            assert_eq!(got.as_ref(), Some(expected), "{}", world.kind);
+        }
+        assert_eq!(world.store.version(first.id, 0).await.unwrap(), None);
+        assert_eq!(world.store.version(first.id, 3).await.unwrap(), None);
+        assert_eq!(world.store.version(fresh(), 1).await.unwrap(), None);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_036_materialized_quotas_track_writes_deletes_and_owner_moves() {
+    for world in worlds() {
+        let one = world.publish(1, "one.txt", "12345").await;
+        let two = world.publish(1, "two.txt", "1234567890").await;
+        world.publish(1, "one.txt", "1234567").await;
+        // Total held in chat(1) & ann(): 5 + 10 + 7 = 22 bytes.
+        let room_before = world
+            .store
+            .room_left(one.id, Some(chat(1)))
+            .await
+            .unwrap()
+            .unwrap();
+
+        // Transfer chat(1) artifacts from ann() to team(): chat quota stays, owner quota moves.
+        world
+            .store
+            .move_owner(chat(1), team().owner, by("move"), 10)
+            .await
+            .unwrap();
+        let room_after_move = world
+            .store
+            .room_left(one.id, Some(chat(1)))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(room_after_move.bytes, room_before.bytes, "{}", world.kind);
+
+        // Delete one.txt (12 bytes): chat(1) and team() quotas must both decrease by 12 bytes.
+        world.store.delete(one.id, by("del"), 11).await.unwrap();
+        let room_after_delete = world
+            .store
+            .room_left(two.id, Some(chat(1)))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            room_after_delete.bytes, room_before.bytes,
+            "capped by per-file max: {}",
+            world.kind
+        );
+
+        // Verify SQLite materialized quota tables exactly match SUM(held) over artifacts.
+        if let Some(sql) = &world.sql {
+            let (owner_sum, owner_mat, chat_sum, chat_mat): (u64, u64, u64, u64) = sql
+                .read(|tx| -> Result<_, SqlError> {
+                    let owner_sum: u64 = tx
+                        .query_one(
+                            "SELECT CAST(COALESCE(SUM(held), 0) AS BIGINT) FROM artifacts
+                             WHERE organization = ? AND owner_kind = ? AND owner = ?",
+                            params![
+                                team().owner.organization().as_str(),
+                                team().owner.subject().kind(),
+                                team().owner.subject().id()
+                            ],
+                        )?
+                        .get(0)?;
+                    let owner_mat: u64 = tx
+                        .query_one(
+                            "SELECT held FROM owner_quotas
+                             WHERE organization = ? AND owner_kind = ? AND owner = ?",
+                            params![
+                                team().owner.organization().as_str(),
+                                team().owner.subject().kind(),
+                                team().owner.subject().id()
+                            ],
+                        )?
+                        .get(0)?;
+                    let chat_sum: u64 = tx
+                        .query_one(
+                            "SELECT CAST(COALESCE(SUM(held), 0) AS BIGINT) FROM artifacts
+                             WHERE made_in = ?",
+                            params![chat(1).to_string()],
+                        )?
+                        .get(0)?;
+                    let chat_mat: u64 = tx
+                        .query_one(
+                            "SELECT held FROM chat_quotas WHERE conversation = ?",
+                            params![chat(1).to_string()],
+                        )?
+                        .get(0)?;
+                    // ann() should have its zeroed quota row pruned.
+                    let ann_row = tx.query_opt(
+                        "SELECT held FROM owner_quotas
+                         WHERE organization = ? AND owner_kind = ? AND owner = ?",
+                        params![
+                            ann().owner.organization().as_str(),
+                            ann().owner.subject().kind(),
+                            ann().owner.subject().id()
+                        ],
+                    )?;
+                    assert!(ann_row.is_none());
+                    Ok((owner_sum, owner_mat, chat_sum, chat_mat))
+                })
+                .unwrap();
+            assert_eq!((owner_sum, owner_mat), (10, 10));
+            assert_eq!((chat_sum, chat_mat), (10, 10));
+        }
+
+        // Delete remaining artifact: both quota rows should be pruned.
+        world.store.delete(two.id, by("del2"), 12).await.unwrap();
+        if let Some(sql) = &world.sql {
+            let (owners, chats): (u64, u64) = sql
+                .read(|tx| -> Result<_, SqlError> {
+                    let owners: u64 = tx
+                        .query_one("SELECT COUNT(*) FROM owner_quotas", &[])?
+                        .get(0)?;
+                    let chats: u64 = tx
+                        .query_one("SELECT COUNT(*) FROM chat_quotas", &[])?
+                        .get(0)?;
+                    Ok((owners, chats))
+                })
+                .unwrap();
+            assert_eq!((owners, chats), (0, 0));
         }
     }
 }

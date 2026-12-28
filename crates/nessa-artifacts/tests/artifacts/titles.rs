@@ -48,6 +48,7 @@ async fn titles(world: &World, id: ArtifactId) -> Option<String> {
     let linked = world.store.in_chat(chat(1)).await.unwrap();
     let in_chat = linked.iter().find(|row| row.artifact.id == id).unwrap();
     let walk = LibraryWalk {
+        organization: None,
         person: "ann".into(),
         order: LibraryOrder::Newest { below: None },
         limit: 10,
@@ -67,7 +68,7 @@ async fn found(world: &World, part: &str) -> usize {
     let part = Some(FoldedName::of(part));
     world
         .store
-        .facets(part, bound)
+        .facets(None, part, bound)
         .await
         .unwrap()
         .unwrap()

@@ -68,6 +68,7 @@ const joinCardSources = [
   "src/desktop/devices/ui/join-organization.css",
   "src/desktop/devices/model/join-organization.ts",
   "src/desktop/workspace/ui/workspace-switcher.",
+  "src/desktop/workspace/ui/join-organization-host.",
   "nessa-ui-revision",
 ]
 
@@ -906,7 +907,7 @@ async function answerBrowserPane(page) {
           faviconSettled: true,
           title: "Example Domain",
           color: "#0d1117",
-          audible: false,
+          audible: window.__coherenceLoud === true,
           snapshot: null,
           canGoBack: false,
           canGoForward: false,

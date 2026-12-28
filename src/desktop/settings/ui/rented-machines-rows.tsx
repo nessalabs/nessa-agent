@@ -1,15 +1,14 @@
-import { useCallback, useContext, useEffect, useRef, useState } from "react"
-import type { ComputeGroupSummary } from "@nessa/client/internal"
+import { useContext, useEffect, useRef, useState } from "react"
+import type { ComputeConnectParams, ComputeGroupSummary } from "@nessa/client/internal"
 import { useNow } from "../../../clock"
 import { useVaultUnlock } from "../../../vault"
-import type { RentedMachinesGateway, Told } from "../adapters/rented-machines-gateway"
+import type { RentedMachinesGateway } from "../adapters/rented-machines-gateway"
 import {
   accountWords,
   boatMachines,
   groupWords,
   leaveWords,
   lookingWords,
-  overrunWarning,
   providerWontSay,
   refusedWords,
   rentingCloud,
@@ -18,59 +17,23 @@ import {
   stopWords,
   type Provider,
   type Refused,
-  type RentingCloud,
   type RentingCloudId,
   type Stopped,
 } from "../model/rented-machines"
 import { setting } from "../model/settings-catalogue"
-import { ConnectDialog, type Fact } from "./connect-dialog"
+import { ConnectCloudDialog } from "./connect-cloud-dialog"
 import { Question } from "./question"
 import { GlyphMark, ServiceMark } from "./service-mark"
 import { FoundSetting, Group, ItemRow, RowAction } from "./settings-controls"
 import { RentedMachinesContext } from "./settings-wiring"
 import {
   useComputeAccounts,
+  useComputeAct,
   useComputeGroups,
   type ComputeAccountsRead,
 } from "./use-rented-machines"
 
 const MINUTE = 60_000
-
-type ConnectParams = Parameters<RentedMachinesGateway["connect"]>[0]
-
-type Act = (
-  call: (gateway: RentedMachinesGateway) => Promise<Told<unknown>>,
-  done?: () => void,
-) => Promise<Told<unknown> | undefined>
-
-function useAct(
-  gateway: RentedMachinesGateway | undefined,
-  after: () => Promise<unknown>,
-) {
-  const ensure = useVaultUnlock()
-  const acting = useRef(false)
-  const [busy, setBusy] = useState(false)
-  const [refused, setRefused] = useState<Refused>()
-  const act: Act = async (call, done) => {
-    if (!gateway || acting.current) return undefined
-    acting.current = true
-    setBusy(true)
-    setRefused(undefined)
-    try {
-      if (!(await ensure())) return undefined
-      const told = await call(gateway)
-      if (told.ok) done?.()
-      else setRefused(told.refused)
-      await after()
-      return told
-    } finally {
-      acting.current = false
-      setBusy(false)
-    }
-  }
-  const clear = useCallback(() => setRefused(undefined), [])
-  return { act, busy, refused, clear }
-}
 
 export function RentedMachinesRows() {
   const gateway = useContext(RentedMachinesContext)
@@ -136,7 +99,7 @@ function CloudRows({
   const locked = accounts.refused?.refusal === "vault_locked"
   const connected = !locked && account?.connected === true
   const groups = useComputeGroups(gateway, id, connected)
-  const { act, busy, refused, clear } = useAct(gateway, () =>
+  const { act, busy, refused, clear } = useComputeAct(gateway, () =>
     Promise.all([accounts.look(), groups.look()]),
   )
   const [asking, setAsking] = useState(false)
@@ -164,7 +127,7 @@ function CloudRows({
     )
     if (told?.ok === false && providerWontSay(told.refused)) setLeaving(told.refused)
   }
-  const connect = async (params: ConnectParams) => {
+  const connect = async (params: ComputeConnectParams) => {
     setConnecting(true)
     try {
       await act(
@@ -317,7 +280,7 @@ function GroupRow({
   after: () => Promise<void>
 }) {
   const now = useNow(MINUTE)
-  const { act, busy, refused, clear } = useAct(gateway, after)
+  const { act, busy, refused, clear } = useComputeAct(gateway, after)
   const [confirming, setConfirming] = useState(false)
   const [stopped, setStopped] = useState<Stopped>()
   const stopping = busy || stillStopping(group, stopped, now)
@@ -367,67 +330,5 @@ function GroupRow({
         />
       ) : null}
     </>
-  )
-}
-
-function ConnectCloudDialog({
-  cloud,
-  warns,
-  connect,
-  busy,
-  refused,
-  onClose,
-}: {
-  cloud: RentingCloud
-  warns: boolean
-  connect: (params: ConnectParams) => Promise<void>
-  busy: boolean
-  refused: Refused | undefined
-  onClose: () => void
-}) {
-  const [keyId, setKeyId] = useState("")
-  const [key, setKey] = useState("")
-  const facts: readonly Fact[] = [
-    { icon: "privacy", says: "Your key is kept in your vault." },
-    { icon: "tag", says: `${cloud.name} bills you for the machines.` },
-    ...(warns
-      ? [{ icon: "timer", says: overrunWarning, "data-compute-warning": "" } as const]
-      : []),
-  ]
-  return (
-    <ConnectDialog
-      service={cloud.id}
-      title={`Connect ${cloud.name}`}
-      description={setting(cloud.id).detail}
-      facts={facts}
-      data-compute-dialog={cloud.id}
-      keysPage={cloud.keysPage}
-      keysFrom={cloud.name}
-      fields={[
-        ...(cloud.keyId === undefined
-          ? []
-          : [
-              {
-                label: cloud.keyId,
-                hint: cloud.keyIdHint,
-                value: keyId,
-                onChange: setKeyId,
-                shown: true,
-              },
-            ]),
-        { label: cloud.key, hint: cloud.keyHint, value: key, onChange: setKey },
-      ]}
-      confirm={`Connect ${cloud.name}`}
-      busy={busy}
-      problem={refused && refusedWords(cloud, refused)}
-      onConnect={() =>
-        void connect({
-          cloud: cloud.id,
-          ...(cloud.keyId === undefined ? {} : { keyId: keyId.trim() }),
-          key: key.trim(),
-        })
-      }
-      onClose={onClose}
-    />
   )
 }

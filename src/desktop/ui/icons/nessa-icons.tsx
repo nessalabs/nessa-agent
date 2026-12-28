@@ -155,6 +155,15 @@ export const nessaIcons: DesktopIconFamily = {
   ),
   update: drawn(<path d="M10 13V4.5M6.75 7.75 10 4.5l3.25 3.25M4.5 15.5h11" />),
   downloads: drawn(<path d="M10 3.75v8.5M6.5 8.75L10 12.25l3.5-3.5M4.25 15.75h11.5" />),
+  desktopPlace: drawn(
+    <path d="M4.2 3.7h11.6c1.1 0 1.7.6 1.7 1.7v9.2c0 1.1-.6 1.7-1.7 1.7H4.2c-1.1 0-1.7-.6-1.7-1.7V5.4c0-1.1.6-1.7 1.7-1.7ZM5.7 13.2h8.6" />,
+  ),
+  documentsPlace: drawn(
+    <path d="M6 2.5h5.3l4.2 4.2v9.1c0 1.1-.6 1.7-1.7 1.7H6.2c-1.1 0-1.7-.6-1.7-1.7V4.2c0-1.1.6-1.7 1.7-1.7ZM11.3 2.5v3.2c0 .7.3 1 1 1h3.2" />,
+  ),
+  downloadsPlace: drawn(
+    <path d="M10 2.5a7.5 7.5 0 1 1 0 15 7.5 7.5 0 0 1 0-15ZM10 6.3v7M7.2 10.7l2.8 2.8 2.8-2.8" />,
+  ),
   history: drawn(
     <path d="M3.75 10a6.25 6.25 0 1 0 1.83-4.42M3.75 3.5v2.25H6M10 6.75V10l2.25 1.5" />,
   ),

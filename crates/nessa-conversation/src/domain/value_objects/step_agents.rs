@@ -43,6 +43,7 @@ impl StepPicks {
 pub struct StartableModel {
     pub model: ConversationModelId,
     pub name: String,
+    pub listed: bool,
     pub modes: Vec<ConversationApprovalMode>,
     pub efforts: Vec<EffortLevel>,
 }
@@ -68,7 +69,17 @@ impl StartableAgent {
     }
 
     fn is_standard(&self, model: &str) -> bool {
-        self.composer_default() == Some(model) || self.default_model.as_str() == model
+        let compiled = vendors::compiled(self.agent);
+        self.composer_default() == Some(model)
+            || self.default_model.as_str() == model
+            || compiled.is_some_and(|agent| {
+                agent.former_default_models.contains(&model)
+                    || agent
+                        .launch
+                        .bundled
+                        .as_ref()
+                        .is_some_and(|bundled| bundled.default_model == model)
+            })
     }
 
     fn suggested_model(&self, project: &ChannelDefaults) -> Option<&StartableModel> {
@@ -77,16 +88,20 @@ impl StartableAgent {
         let chosen = (project.agent == self.agent
             && (self.usual().is_none() || !self.is_standard(own)))
         .then_some(own);
-        [
-            chosen,
+        let listed = |model: &&StartableModel| model.listed && starts(model);
+        let chosen = chosen.and_then(|id| self.model(id)).filter(starts);
+        let usual = [
             self.usual().map(|usual| usual.model),
             self.composer_default(),
             Some(self.default_model.as_str()),
         ]
         .into_iter()
         .flatten()
-        .find_map(|id| self.model(id).filter(starts))
-        .or_else(|| self.models.iter().find(starts))
+        .find_map(|id| self.model(id).filter(listed));
+        chosen
+            .or(usual)
+            .or_else(|| self.models.iter().find(listed))
+            .or_else(|| self.models.iter().find(starts))
     }
 }
 

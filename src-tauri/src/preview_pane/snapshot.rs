@@ -197,3 +197,124 @@ fn read_jpeg(stream: &windows::Win32::System::Com::IStream) -> Option<String> {
 pub(super) fn take(_: &WebView, _: bool) -> Option<Receiver<String>> {
     None
 }
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+const STRIP_SAMPLES: usize = 64;
+
+#[cfg(target_os = "linux")]
+pub(super) fn top_color(view: &WebView) -> Option<Receiver<String>> {
+    use webkit2gtk::{SnapshotOptions, SnapshotRegion, WebViewExt};
+    use wry::WebViewExtUnix;
+    let (sender, receiver) = channel(1);
+    view.webview().snapshot(
+        SnapshotRegion::Visible,
+        SnapshotOptions::NONE,
+        None::<&gtk::gio::Cancellable>,
+        move |result| {
+            if let Some(color) = result.ok().and_then(top_row) {
+                let _ = sender.try_send(color);
+            }
+        },
+    );
+    Some(receiver)
+}
+
+#[cfg(target_os = "linux")]
+fn top_row(surface: cairo::Surface) -> Option<String> {
+    let image = cairo::ImageSurface::try_from(surface).ok()?;
+    let width = usize::try_from(image.width()).ok()?;
+    let mut row = cairo::ImageSurface::create(cairo::Format::Rgb24, image.width(), 1).ok()?;
+    {
+        let pen = cairo::Context::new(&row).ok()?;
+        pen.set_source_surface(&image, 0.0, 0.0).ok()?;
+        pen.paint().ok()?;
+    }
+    let bytes = row.data().ok()?;
+    let pixels: Vec<[u8; 3]> = (0..STRIP_SAMPLES)
+        .filter_map(|at| {
+            let start = (2 * at + 1) * width / (2 * STRIP_SAMPLES) * 4;
+            let pixel = u32::from_ne_bytes(bytes.get(start..start + 4)?.try_into().ok()?);
+            let [_, red, green, blue] = pixel.to_be_bytes();
+            Some([red, green, blue])
+        })
+        .collect();
+    super::page_color::painted_color(&pixels)
+}
+
+#[cfg(target_os = "macos")]
+pub(super) fn top_color(view: &WebView) -> Option<Receiver<String>> {
+    use block2::RcBlock;
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::NSImage;
+    use objc2_foundation::{NSError, NSPoint, NSRect, NSSize};
+    use objc2_web_kit::WKSnapshotConfiguration;
+    use wry::WebViewExtMacOS;
+    let main = MainThreadMarker::new()?;
+    let (sender, receiver) = channel(1);
+    let view = view.webview();
+    let strip = NSRect::new(
+        NSPoint::new(0.0, 0.0),
+        NSSize::new(view.frame().size.width, 1.0),
+    );
+    let configuration = unsafe { WKSnapshotConfiguration::new(main) };
+    unsafe { configuration.setRect(strip) };
+    let done = RcBlock::new(move |image: *mut NSImage, _: *mut NSError| {
+        // SAFETY: WebKit passes a live image or null for the call's duration.
+        if let Some(color) = unsafe { image.as_ref() }.and_then(top_row) {
+            let _ = sender.try_send(color);
+        }
+    });
+    unsafe { view.takeSnapshotWithConfiguration_completionHandler(Some(&configuration), &done) };
+    Some(receiver)
+}
+
+#[cfg(target_os = "macos")]
+fn top_row(image: &objc2_app_kit::NSImage) -> Option<String> {
+    use objc2_app_kit::{NSBitmapImageRep, NSColorRenderingIntent, NSColorSpace};
+    let tiff = image.TIFFRepresentation()?;
+    let bitmap = NSBitmapImageRep::imageRepWithData(&tiff)?
+        .bitmapImageRepByConvertingToColorSpace_renderingIntent(
+            &NSColorSpace::sRGBColorSpace(),
+            NSColorRenderingIntent::Default,
+        )?;
+    let width = usize::try_from(bitmap.pixelsWide()).ok()?;
+    let pixels: Vec<[u8; 3]> = (0..STRIP_SAMPLES)
+        .filter_map(|at| {
+            let x = isize::try_from((2 * at + 1) * width / (2 * STRIP_SAMPLES)).ok()?;
+            let color = bitmap.colorAtX_y(x, 0)?;
+            Some(
+                [
+                    color.redComponent(),
+                    color.greenComponent(),
+                    color.blueComponent(),
+                ]
+                .map(|part| (part.clamp(0.0, 1.0) * 255.0).round() as u8),
+            )
+        })
+        .collect();
+    super::page_color::painted_color(&pixels)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+pub(super) fn top_color(_: &WebView) -> Option<Receiver<String>> {
+    None
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::top_row;
+
+    #[test]
+    fn the_top_row_answers_and_not_the_page_below_it() {
+        let image = cairo::ImageSurface::create(cairo::Format::ARgb32, 300, 40).unwrap();
+        {
+            let pen = cairo::Context::new(&image).unwrap();
+            pen.set_source_rgb(0.0, 0.0, 1.0);
+            pen.paint().unwrap();
+            pen.set_source_rgb(224.0 / 255.0, 83.0 / 255.0, 55.0 / 255.0);
+            pen.rectangle(0.0, 0.0, 300.0, 1.0);
+            pen.fill().unwrap();
+        }
+        assert_eq!(top_row((*image).clone()).as_deref(), Some("#e05337"));
+    }
+}

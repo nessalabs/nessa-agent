@@ -7,6 +7,7 @@ use crate::application::{
     OpenedMark, RecordsError,
 };
 use crate::domain::{heading_shows, shown_title, FoldedName, Refusal};
+use nessa_auth_ports::domain::OrganizationId;
 use nessa_conversation_core::ConversationId;
 use nessa_data::{params, Row, Tx};
 use nessa_types::app_identity::ExtensionAppId;
@@ -77,13 +78,25 @@ pub(super) fn walk(
 ) -> Result<Vec<ListedArtifact>, RecordsError> {
     let limit = walk.limit as u64;
     let person = &walk.person;
+    let org = walk.organization.as_ref().map(|org| org.as_str());
     let mut page = match walk.order {
-        LibraryOrder::Newest { below } => rows_of(
-            tx,
-            "artifacts.seq < ?",
-            "artifacts.seq DESC",
-            params![person, reachable(below.unwrap_or(u64::MAX)), limit],
-        )?,
+        LibraryOrder::Newest { below } => {
+            let seq = reachable(below.unwrap_or(u64::MAX));
+            match org {
+                Some(org) => rows_of(
+                    tx,
+                    "artifacts.organization = ? AND artifacts.seq < ?",
+                    "artifacts.seq DESC",
+                    params![person, org, seq, limit],
+                )?,
+                None => rows_of(
+                    tx,
+                    "artifacts.seq < ?",
+                    "artifacts.seq DESC",
+                    params![person, seq, limit],
+                )?,
+            }
+        }
         LibraryOrder::Recent { below } => {
             let below = below.map_or(
                 LibraryPlace {
@@ -95,20 +108,44 @@ pub(super) fn walk(
                     seq: reachable(below.seq),
                 },
             );
-            let mut page = rows_of(
-                tx,
-                "(opened.at IS NULL OR opened.at <= artifacts.recent_at)
-                   AND (artifacts.recent_at < ? OR (artifacts.recent_at = ? AND artifacts.seq < ?))",
-                "artifacts.recent_at DESC, artifacts.seq DESC",
-                params![person, below.at, below.at, below.seq, limit],
-            )?;
-            page.extend(rows_of(
-                tx,
-                "opened.at > artifacts.recent_at
-                   AND (opened.at < ? OR (opened.at = ? AND artifacts.seq < ?))",
-                "opened.at DESC, artifacts.seq DESC",
-                params![person, below.at, below.at, below.seq, limit],
-            )?);
+            let mut page = match org {
+                Some(org) => {
+                    let mut rows = rows_of(
+                        tx,
+                        "artifacts.organization = ?
+                           AND (opened.at IS NULL OR opened.at <= artifacts.recent_at)
+                           AND (artifacts.recent_at < ? OR (artifacts.recent_at = ? AND artifacts.seq < ?))",
+                        "artifacts.recent_at DESC, artifacts.seq DESC",
+                        params![person, org, below.at, below.at, below.seq, limit],
+                    )?;
+                    rows.extend(rows_of(
+                        tx,
+                        "artifacts.organization = ?
+                           AND opened.at > artifacts.recent_at
+                           AND (opened.at < ? OR (opened.at = ? AND artifacts.seq < ?))",
+                        "opened.at DESC, artifacts.seq DESC",
+                        params![person, org, below.at, below.at, below.seq, limit],
+                    )?);
+                    rows
+                }
+                None => {
+                    let mut rows = rows_of(
+                        tx,
+                        "(opened.at IS NULL OR opened.at <= artifacts.recent_at)
+                           AND (artifacts.recent_at < ? OR (artifacts.recent_at = ? AND artifacts.seq < ?))",
+                        "artifacts.recent_at DESC, artifacts.seq DESC",
+                        params![person, below.at, below.at, below.seq, limit],
+                    )?;
+                    rows.extend(rows_of(
+                        tx,
+                        "opened.at > artifacts.recent_at
+                           AND (opened.at < ? OR (opened.at = ? AND artifacts.seq < ?))",
+                        "opened.at DESC, artifacts.seq DESC",
+                        params![person, below.at, below.at, below.seq, limit],
+                    )?);
+                    rows
+                }
+            };
             page.sort_by_key(|row| std::cmp::Reverse(row.at));
             page.truncate(walk.limit);
             page
@@ -150,16 +187,26 @@ fn chats_of(
 
 pub(super) fn facets(
     tx: &mut dyn Tx,
+    organization: Option<&OrganizationId>,
     name_holds: Option<&FoldedName>,
     bound: FacetsBound,
 ) -> Result<Option<Vec<LibraryFacet>>, RecordsError> {
     let past = (bound.artifacts + 1) as u64;
-    let listed: u64 = tx
-        .query_one(
-            "SELECT CAST(COUNT(*) AS BIGINT) FROM (SELECT id FROM artifacts LIMIT ?) AS listed",
-            params![past],
-        )?
-        .get(0)?;
+    let listed: u64 = match organization {
+        Some(org) => tx
+            .query_one(
+                "SELECT CAST(COUNT(*) AS BIGINT)
+                 FROM (SELECT id FROM artifacts WHERE organization = ? LIMIT ?) AS listed",
+                params![org.as_str(), past],
+            )?
+            .get(0)?,
+        None => tx
+            .query_one(
+                "SELECT CAST(COUNT(*) AS BIGINT) FROM (SELECT id FROM artifacts LIMIT ?) AS listed",
+                params![past],
+            )?
+            .get(0)?,
+    };
     if listed >= past {
         return Ok(None);
     }
@@ -176,22 +223,41 @@ pub(super) fn facets(
             holds.as_str(),
         ),
     };
-    let found = tx.query(
-        &format!(
-            "SELECT artifacts.organization, artifacts.owner_kind, artifacts.owner, artifacts.app,
-                    links.conversation, versions.media_type, versions.app, artifacts.folder,
-                    COALESCE(folders.project, artifacts.project)
-             FROM artifacts {NEWEST_VERSION}
-             LEFT JOIN folders ON folders.id = artifacts.folder
-             LEFT JOIN links ON links.artifact = artifacts.id
-             WHERE {named}
-             GROUP BY artifacts.organization, artifacts.owner_kind, artifacts.owner, artifacts.app,
-                      links.conversation, versions.media_type, versions.app, artifacts.folder,
-                      COALESCE(folders.project, artifacts.project)
-             LIMIT ?"
-        ),
-        params![holds, holds, (bound.facets + 1) as u64],
-    )?;
+    let limit = (bound.facets + 1) as u64;
+    let found = match organization {
+        Some(org) => tx.query(
+            &format!(
+                "SELECT artifacts.organization, artifacts.owner_kind, artifacts.owner, artifacts.app,
+                        links.conversation, versions.media_type, versions.app, artifacts.folder,
+                        COALESCE(folders.project, artifacts.project)
+                 FROM artifacts {NEWEST_VERSION}
+                 LEFT JOIN folders ON folders.id = artifacts.folder
+                 LEFT JOIN links ON links.artifact = artifacts.id
+                 WHERE artifacts.organization = ? AND {named}
+                 GROUP BY artifacts.organization, artifacts.owner_kind, artifacts.owner, artifacts.app,
+                          links.conversation, versions.media_type, versions.app, artifacts.folder,
+                          COALESCE(folders.project, artifacts.project)
+                 LIMIT ?"
+            ),
+            params![org.as_str(), holds, holds, limit],
+        )?,
+        None => tx.query(
+            &format!(
+                "SELECT artifacts.organization, artifacts.owner_kind, artifacts.owner, artifacts.app,
+                        links.conversation, versions.media_type, versions.app, artifacts.folder,
+                        COALESCE(folders.project, artifacts.project)
+                 FROM artifacts {NEWEST_VERSION}
+                 LEFT JOIN folders ON folders.id = artifacts.folder
+                 LEFT JOIN links ON links.artifact = artifacts.id
+                 WHERE {named}
+                 GROUP BY artifacts.organization, artifacts.owner_kind, artifacts.owner, artifacts.app,
+                          links.conversation, versions.media_type, versions.app, artifacts.folder,
+                          COALESCE(folders.project, artifacts.project)
+                 LIMIT ?"
+            ),
+            params![holds, holds, limit],
+        )?,
+    };
     if found.len() > bound.facets {
         return Ok(None);
     }

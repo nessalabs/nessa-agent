@@ -217,7 +217,8 @@ export {
   useActiveWorkspace,
   useActiveWorkspaceController,
 } from "./ui/active-workspace-context"
-export { WorkspaceSwitcher, type WorkspaceSwitcherProps } from "./ui/workspace-switcher"
+export { JoinOrganizationHost, openJoinOrganization } from "./ui/join-organization-host"
+export { WorkspaceSwitcher } from "./ui/workspace-switcher"
 export { workspaceActions } from "./adapters/store/slice"
 export type { Transcript } from "./model/transcript"
 export {

@@ -2,8 +2,52 @@
   "items": [
     {
       "agent": "claude",
-      "defaultModel": "claude-opus-5",
+      "defaultModel": "claude-opus-5-6",
       "models": [
+        {
+          "modelId": "claude-fable-5-2",
+          "displayName": "Claude Fable 5.2",
+          "maxContextWindowTokens": 1000000,
+          "reasoning": true,
+          "imageInput": true,
+          "approvalModes": [],
+          "effortLevels": ["low", "medium", "high", "xhigh", "max"],
+          "startLevels": ["low", "medium", "high", "xhigh", "max"],
+          "fastMode": true
+        },
+        {
+          "modelId": "claude-opus-5-6",
+          "displayName": "Claude Opus 5.6",
+          "maxContextWindowTokens": 1000000,
+          "reasoning": true,
+          "imageInput": true,
+          "approvalModes": [],
+          "effortLevels": ["low", "medium", "high", "xhigh", "max"],
+          "startLevels": ["low", "medium", "high", "xhigh", "max"],
+          "fastMode": false
+        },
+        {
+          "modelId": "claude-sonnet-5-6",
+          "displayName": "Claude Sonnet 5.6",
+          "maxContextWindowTokens": 1000000,
+          "reasoning": true,
+          "imageInput": true,
+          "approvalModes": [],
+          "effortLevels": ["low", "medium", "high", "xhigh", "max"],
+          "startLevels": ["low", "medium", "high", "xhigh", "max"],
+          "fastMode": false
+        },
+        {
+          "modelId": "claude-haiku-5-5",
+          "displayName": "Claude Haiku 5.5",
+          "maxContextWindowTokens": 1000000,
+          "reasoning": true,
+          "imageInput": true,
+          "approvalModes": [],
+          "effortLevels": ["low", "medium", "high", "xhigh", "max"],
+          "startLevels": ["low", "medium", "high", "xhigh", "max"],
+          "fastMode": false
+        },
         {
           "modelId": "claude-fable-5-1",
           "displayName": "Claude Fable 5.1",
@@ -64,8 +108,52 @@
     },
     {
       "agent": "codex",
-      "defaultModel": "gpt-6-astra",
+      "defaultModel": "gpt-6.3-astra",
       "models": [
+        {
+          "modelId": "gpt-6.3-astra",
+          "displayName": "GPT-6.3 Astra",
+          "maxContextWindowTokens": 1050000,
+          "reasoning": true,
+          "imageInput": true,
+          "approvalModes": [],
+          "effortLevels": ["low", "medium", "high", "xhigh", "max"],
+          "startLevels": ["low", "medium", "high", "xhigh", "max"],
+          "fastMode": true
+        },
+        {
+          "modelId": "gpt-6.2-sol",
+          "displayName": "GPT-6.2 Sol",
+          "maxContextWindowTokens": 1050000,
+          "reasoning": true,
+          "imageInput": true,
+          "approvalModes": [],
+          "effortLevels": ["low", "medium", "high", "xhigh", "max"],
+          "startLevels": ["low", "medium", "high", "xhigh", "max"],
+          "fastMode": true
+        },
+        {
+          "modelId": "gpt-6.1-terra",
+          "displayName": "GPT-6.1 Terra",
+          "maxContextWindowTokens": 1050000,
+          "reasoning": true,
+          "imageInput": true,
+          "approvalModes": [],
+          "effortLevels": ["none", "low", "medium", "high", "xhigh", "max"],
+          "startLevels": ["low", "medium", "high", "xhigh", "max"],
+          "fastMode": true
+        },
+        {
+          "modelId": "gpt-6-luna",
+          "displayName": "GPT-6 Luna",
+          "maxContextWindowTokens": 1050000,
+          "reasoning": true,
+          "imageInput": true,
+          "approvalModes": [],
+          "effortLevels": ["none", "low", "medium", "high", "xhigh", "max"],
+          "startLevels": ["low", "medium", "high", "xhigh", "max"],
+          "fastMode": true
+        },
         {
           "modelId": "gpt-6-astra",
           "displayName": "GPT-6 Astra",

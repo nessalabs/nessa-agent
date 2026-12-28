@@ -41,7 +41,9 @@ export default story(
 
     await app.getByRole("button", { name: "Pick a folder" }).click()
     await folders.waitFor({ state: "visible" })
-    await folders.getByText("Where is the code?").last().waitFor({ state: "visible" })
+    await page
+      .getByRole("dialog", { name: "Where is the code?" })
+      .waitFor({ state: "visible" })
     await folders.getByRole("button", { name: "New folder" }).click()
     await folders
       .getByRole("textbox", { name: "Name of the new folder" })

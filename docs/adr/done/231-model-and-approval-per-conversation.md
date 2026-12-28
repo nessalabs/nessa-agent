@@ -234,6 +234,14 @@ fixed profile; new OpenCode mode switching and paid-provider probes are deferred
   these models until their own matrix is verified. Haiku Auto and unknown models remain unavailable.
   The report records the pinned adapters, failed probe attempts, repeated
   evidence, current Codex approval shapes and remaining platform limits.
+- **Newest models (2026-12-28, issue #3135).** The same matrix ran on macOS 26.6
+  with the installed Claude Code 2.1.358 and Codex 0.180.0 behind the pinned
+  adapters. Claude Fable 5.2, Opus 5.6, Sonnet 5.6 and Haiku 5.5, and GPT-6.3
+  Astra, GPT-6.2 Sol and GPT-6.1 Terra ran every action in Auto and Full and
+  asked again for each guarded action after going back to Ask, so they offer
+  both on macOS. GPT-6 Luna stays on Ask: after Full it wrote outside the
+  workspace through its shell, and that one approval request could not be read
+  and was declined without being shown.
 - **Newly enabled presets require behaviour tests**, not
   just a configuration acknowledgement. Exercise reads, edits, shell, network,
   MCP and denied tools where the binding exposes them, using the complete Nessa

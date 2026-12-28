@@ -1,6 +1,7 @@
 use super::super::{
-    agent_review_entries, asked_of, list_entries, listed_ids, question_entries, ConversationCaller,
-    ConversationService, LiveConversation, LiveTurn, ObservationPage, MAX_LISTED_CONVERSATIONS,
+    asked_of, awaited_reviews, is_of_a_guest, list_entries, listed_ids, question_entries,
+    ConversationCaller, ConversationService, LiveConversation, LiveTurn, ObservationPage,
+    MAX_LISTED_CONVERSATIONS,
 };
 use crate::application::{
     CatalogueHead, ConversationAccessPolicyEvaluator, ConversationError, ListedConversation,
@@ -42,11 +43,17 @@ fn live_turn(snapshot: &SessionSnapshot) -> LiveTurn {
     LiveTurn {
         running: running_edge.is_some(),
         since_ms: running_edge.and_then(|edge| edge.at_ms),
+        ended_ms: turn.result.as_ref().and_then(|_| last_noted_ms(turn)),
         plan,
         questions: Vec::new(),
-        reviewed: false,
+        reviews: Vec::new(),
         initiator: asked_of(turn).map(str::to_owned),
+        of_a_guest: is_of_a_guest(turn),
     }
+}
+
+fn last_noted_ms(turn: &InvocationRecord) -> Option<u64> {
+    turn.scheduling.iter().rev().find_map(|edge| edge.at_ms)
 }
 
 fn row_turn(snapshot: &SessionSnapshot) -> Option<&InvocationRecord> {
@@ -322,8 +329,7 @@ impl ConversationService {
                 .session()
                 .read_snapshot(|snapshot| LiveTurn {
                     questions: question_entries(&pending, Some(snapshot), &|_| true),
-                    reviewed: !live.app_reviews.entries().is_empty()
-                        || !agent_review_entries(&live, Some(snapshot)).is_empty(),
+                    reviews: awaited_reviews(&live, snapshot),
                     ..live_turn(snapshot)
                 })
                 .await;
