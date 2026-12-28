@@ -14,7 +14,6 @@ import type { DesktopIconRole } from "../../ui/icons"
 
 export const computerFilterPreference = storedPreference({
   key: "nessa.desktop.computer-filter",
-  event: "nessa:computer-filter",
   parse: parseComputerFilter,
   serialize: serializeComputerFilter,
 })

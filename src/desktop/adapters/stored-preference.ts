@@ -14,7 +14,6 @@ export function storedPreference<T>({
   storage = () => window.localStorage,
 }: {
   key: string
-  event?: string
   parse: (stored: unknown) => T
   serialize?: (value: T) => string
   storage?: () => Pick<Storage, "getItem" | "setItem">

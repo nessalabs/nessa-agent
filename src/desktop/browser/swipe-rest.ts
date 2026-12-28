@@ -20,7 +20,6 @@ export function restMs(rest: SwipeRest): number | null {
 
 export const swipeRestPreference = storedPreference<SwipeRest>({
   key: "nessa.browser-swipe-rest",
-  event: "nessa:browser-swipe-rest",
   parse: parseSwipeRest,
 })
 

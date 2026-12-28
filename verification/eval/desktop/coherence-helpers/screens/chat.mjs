@@ -809,6 +809,7 @@ export const screens = [
     size: { width: 1440, height: 900 },
     open: async (page) => {
       if (place === "modal") {
+        await page.locator(selectorFor.sessionListRowFor("tauri-bump")).click()
         await page.locator("[data-owner-ask-decide]").first().click()
       } else {
         await page
