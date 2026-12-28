@@ -41,6 +41,8 @@ pub mod names {
     pub const TERMINALS_DELETE_SAVED: &str = "terminals.deleteSaved";
     pub const LOCAL_PAGES_REQUEST: &str = "localPages.request";
     pub const LOCAL_PAGES_READ: &str = "localPages.read";
+    pub const WINDOW_PUBLISH_BROWSER_PAGES: &str = "window.publishBrowserPages";
+    pub const BROWSER_PAGES_LIST: &str = "browserPages.list";
     pub const ALL: &[&str] = &[
         CONNECTION_AUTHENTICATE,
         CONNECTION_GET,
@@ -76,6 +78,8 @@ pub mod names {
         TERMINALS_DELETE_SAVED,
         LOCAL_PAGES_REQUEST,
         LOCAL_PAGES_READ,
+        WINDOW_PUBLISH_BROWSER_PAGES,
+        BROWSER_PAGES_LIST,
     ];
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -475,6 +479,26 @@ impl ErrorCode for LocalPagesReadError {
         }
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowPublishBrowserPagesError {}
+impl ErrorCode for WindowPublishBrowserPagesError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BrowserPagesListError {
+    ProjectNotFound,
+}
+impl ErrorCode for BrowserPagesListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ProjectNotFound => "project_not_found",
+        }
+    }
+}
 pub struct ConnectionAuthenticate;
 impl Method for ConnectionAuthenticate {
     const NAME: &'static str = names::CONNECTION_AUTHENTICATE;
@@ -848,4 +872,26 @@ impl Method for LocalPagesRead {
     type Params = shapes::LocalPagesReadParams;
     type Answer = shapes::LocalPagesReadResult;
     type Error = LocalPagesReadError;
+}
+pub struct WindowPublishBrowserPages;
+impl Method for WindowPublishBrowserPages {
+    const NAME: &'static str = names::WINDOW_PUBLISH_BROWSER_PAGES;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("window.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::WindowPublishBrowserPagesParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = WindowPublishBrowserPagesError;
+}
+pub struct BrowserPagesList;
+impl Method for BrowserPagesList {
+    const NAME: &'static str = names::BROWSER_PAGES_LIST;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("projects.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::BrowserPagesListParams;
+    type Answer = shapes::BrowserPagesListResult;
+    type Error = BrowserPagesListError;
 }

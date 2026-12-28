@@ -541,6 +541,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "terminals.deleteSaved",
     "localPages.request",
     "localPages.read",
+    "window.publishBrowserPages",
+    "browserPages.list",
 ];
 
 pub fn action_for_method(method: &str) -> Option<&'static str> {
@@ -1089,6 +1091,8 @@ pub enum ProductMethod {
     TerminalsDeleteSaved,
     LocalPagesRequest,
     LocalPagesRead,
+    WindowPublishBrowserPages,
+    BrowserPagesList,
 }
 
 impl ProductMethod {
@@ -1634,6 +1638,8 @@ impl ProductMethod {
         ProductMethod::TerminalsDeleteSaved,
         ProductMethod::LocalPagesRequest,
         ProductMethod::LocalPagesRead,
+        ProductMethod::WindowPublishBrowserPages,
+        ProductMethod::BrowserPagesList,
     ];
 
     pub fn parse(method: &str) -> Option<Self> {
@@ -2181,6 +2187,8 @@ impl ProductMethod {
             "terminals.deleteSaved" => Some(ProductMethod::TerminalsDeleteSaved),
             "localPages.request" => Some(ProductMethod::LocalPagesRequest),
             "localPages.read" => Some(ProductMethod::LocalPagesRead),
+            "window.publishBrowserPages" => Some(ProductMethod::WindowPublishBrowserPages),
+            "browserPages.list" => Some(ProductMethod::BrowserPagesList),
             _ => None,
         }
     }
@@ -2728,6 +2736,8 @@ impl ProductMethod {
             ProductMethod::TerminalsDeleteSaved => "terminals.deleteSaved",
             ProductMethod::LocalPagesRequest => "localPages.request",
             ProductMethod::LocalPagesRead => "localPages.read",
+            ProductMethod::WindowPublishBrowserPages => "window.publishBrowserPages",
+            ProductMethod::BrowserPagesList => "browserPages.list",
         }
     }
 
@@ -3274,6 +3284,8 @@ impl ProductMethod {
             ProductMethod::TerminalsDeleteSaved => Some("terminals.manage"),
             ProductMethod::LocalPagesRequest => Some("terminals.manage"),
             ProductMethod::LocalPagesRead => Some("terminals.manage"),
+            ProductMethod::WindowPublishBrowserPages => Some("window.change"),
+            ProductMethod::BrowserPagesList => Some("projects.read"),
         }
     }
 
@@ -4474,6 +4486,8 @@ impl ProductMethod {
             ProductMethod::TerminalsDeleteSaved => None,
             ProductMethod::LocalPagesRequest => None,
             ProductMethod::LocalPagesRead => None,
+            ProductMethod::WindowPublishBrowserPages => None,
+            ProductMethod::BrowserPagesList => None,
         }
     }
 
@@ -5020,6 +5034,8 @@ impl ProductMethod {
             ProductMethod::TerminalsDeleteSaved => false,
             ProductMethod::LocalPagesRequest => false,
             ProductMethod::LocalPagesRead => false,
+            ProductMethod::WindowPublishBrowserPages => false,
+            ProductMethod::BrowserPagesList => false,
         }
     }
 
@@ -5566,6 +5582,8 @@ impl ProductMethod {
             ProductMethod::TerminalsDeleteSaved => false,
             ProductMethod::LocalPagesRequest => false,
             ProductMethod::LocalPagesRead => false,
+            ProductMethod::WindowPublishBrowserPages => false,
+            ProductMethod::BrowserPagesList => false,
         }
     }
 
@@ -6112,6 +6130,8 @@ impl ProductMethod {
             ProductMethod::TerminalsDeleteSaved => true,
             ProductMethod::LocalPagesRequest => true,
             ProductMethod::LocalPagesRead => false,
+            ProductMethod::WindowPublishBrowserPages => true,
+            ProductMethod::BrowserPagesList => false,
         }
     }
 
@@ -6658,6 +6678,8 @@ impl ProductMethod {
             ProductMethod::TerminalsDeleteSaved => false,
             ProductMethod::LocalPagesRequest => true,
             ProductMethod::LocalPagesRead => false,
+            ProductMethod::WindowPublishBrowserPages => true,
+            ProductMethod::BrowserPagesList => false,
         }
     }
 
@@ -7204,6 +7226,8 @@ impl ProductMethod {
             ProductMethod::TerminalsDeleteSaved => ProductLane::Requests,
             ProductMethod::LocalPagesRequest => ProductLane::Requests,
             ProductMethod::LocalPagesRead => ProductLane::Requests,
+            ProductMethod::WindowPublishBrowserPages => ProductLane::Requests,
+            ProductMethod::BrowserPagesList => ProductLane::Requests,
         }
     }
 
@@ -9219,6 +9243,12 @@ impl ProductMethod {
             }
             ProductMethod::LocalPagesRead => {
                 decodes::<nessa_contract_desk::methods::LocalPagesRead>(params)
+            }
+            ProductMethod::WindowPublishBrowserPages => {
+                decodes::<nessa_contract_desk::methods::WindowPublishBrowserPages>(params)
+            }
+            ProductMethod::BrowserPagesList => {
+                decodes::<nessa_contract_desk::methods::BrowserPagesList>(params)
             }
         }
     }

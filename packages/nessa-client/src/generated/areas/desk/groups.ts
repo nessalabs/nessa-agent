@@ -36,6 +36,8 @@ export const areaProductGroups = {
     deleteSavedTerminal: "terminals.deleteSaved",
     requestLocalPage: "localPages.request",
     readLocalPage: "localPages.read",
+    publishBrowserPages: "window.publishBrowserPages",
+    listBrowserPages: "browserPages.list",
   },
 } as const
 export const areaPluginGroups = {

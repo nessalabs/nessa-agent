@@ -1,6 +1,8 @@
 /* eslint-disable */
 /* Generated from protocol/product/manifest.json. Do not edit. */
 import type {
+  BrowserPagesListParams,
+  BrowserPagesListResult,
   FollowsStopParams,
   GatewayDrainResult,
   GatewayGetActivityResult,
@@ -34,6 +36,7 @@ import type {
   WindowClosePaneParams,
   WindowOpenTabParams,
   WindowOpenTabResult,
+  WindowPublishBrowserPagesParams,
   WindowPublishParams,
   WindowPublishResult,
   WindowShowParams,
@@ -238,6 +241,17 @@ export interface AreaMethods {
     result: LocalPagesReadResult
     errors: "local_page_answer_gone"
   }
+  "window.publishBrowserPages": {
+    params: Omit<WindowPublishBrowserPagesParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors: never
+  }
+  "browserPages.list": {
+    params: BrowserPagesListParams
+    result: BrowserPagesListResult
+    errors: "project_not_found"
+  }
 }
 
 export const areaMethodNames = {
@@ -275,6 +289,8 @@ export const areaMethodNames = {
   TerminalsDeleteSaved: "terminals.deleteSaved",
   LocalPagesRequest: "localPages.request",
   LocalPagesRead: "localPages.read",
+  WindowPublishBrowserPages: "window.publishBrowserPages",
+  BrowserPagesList: "browserPages.list",
 } as const
 export const areaReadyMethods = [
   "connection.get",
@@ -310,6 +326,8 @@ export const areaReadyMethods = [
   "terminals.deleteSaved",
   "localPages.request",
   "localPages.read",
+  "window.publishBrowserPages",
+  "browserPages.list",
 ] as const
 export const areaMethodGrants = {
   "connection.authenticate": null,
@@ -346,4 +364,6 @@ export const areaMethodGrants = {
   "terminals.deleteSaved": "terminals.manage",
   "localPages.request": "terminals.manage",
   "localPages.read": "terminals.manage",
+  "window.publishBrowserPages": "window.change",
+  "browserPages.list": "projects.read",
 } as const

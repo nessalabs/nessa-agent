@@ -594,6 +594,7 @@
     "notGuards": {
       "DecisionsSetHelperParams.change": "What to change.",
       "WindowPublishParams.revision": "The number of the state it reports.",
+      "WindowPublishBrowserPagesParams.revision": "The number of the state it reports.",
       "WindowAnswerParams.revision": "The number of the state that shows the change.",
       "ArtifactsAddCommentParams.version": "The version the comment is on.",
       "ChangesReadFileParams.version": "The listing the file is in.",

@@ -785,3 +785,71 @@ export interface LocalPagesReadResult {
   /** The part's bytes, standard base64 with padding. The next part starts where it ends. */
   body: string
 }
+/** Why a project's browser pages can't be listed (browserPages.list). */
+export const BrowserPageErrorCode = { ProjectNotFound: "project_not_found" } as const
+export type BrowserPageErrorCode =
+  (typeof BrowserPageErrorCode)[keyof typeof BrowserPageErrorCode]
+/** A page open in a tab of a project. */
+export interface BrowserOpenTab {
+  /** The project the tab is in. */
+  projectId: string
+  /** Names the page in this list, for as long as it is listed. */
+  pageId: string
+  /** The page's own title, cut to 256 characters. Empty when it has none. */
+  title: string
+  /** The page's address. */
+  address: string
+  /** When the page was last visited. */
+  visitedAtMs: number
+}
+/** A page of the browser's history. The history is one for all projects. */
+export interface BrowserVisitedPage {
+  /** Names the page in this list, for as long as it is listed. */
+  pageId: string
+  /** The page's own title, cut to 256 characters. Empty when it has none. */
+  title: string
+  /** The page's address. */
+  address: string
+  /** When the page was last visited. */
+  visitedAtMs: number
+}
+/** What the desktop's browser has open and visited last (window.publishBrowserPages), sent by the desktop window whenever it changes. Each call replaces what the same window said before, and all of it is forgotten when the connection ends. Private tabs are never sent. */
+export interface WindowPublishBrowserPagesParams {
+  /** Names this call. A repeat says the same again. */
+  requestId: string
+  /** The window, as window.publish names it. What an older connection of the same window told is forgotten. */
+  windowId: string
+  /** Grows with each telling of this window. A telling older than the one held changes nothing. */
+  revision: number
+  /** The open tabs of every project of this gateway. */
+  tabs: BrowserOpenTab[]
+  /** The pages visited last, one for each address. */
+  visits: BrowserVisitedPage[]
+  /** False when tabs or visits were left out. */
+  complete: boolean
+}
+/** List a project's browser pages (browserPages.list): its open tabs, then what the browser visited last, for the caller's own desktop. Empty while Nessa isn't running there; a window that is only hidden still counts. */
+export interface BrowserPagesListParams {
+  /** The project, one projects.list returns. */
+  projectId: string
+}
+/** A page of the desktop's browser. */
+export interface BrowserPage {
+  /** Names the page in this list, for as long as it is listed. */
+  pageId: string
+  /** The page's own title, cut to 256 characters. Empty when it has none. */
+  title: string
+  /** The page's address. */
+  address: string
+  /** True for a tab open in this project. */
+  open: boolean
+  /** When the page was last visited. */
+  visitedAtMs: number
+}
+/** Open tabs first, then visited pages, each the latest first. */
+export interface BrowserPagesListResult {
+  /** The pages. */
+  items: BrowserPage[]
+  /** False when pages were left out. */
+  complete: boolean
+}

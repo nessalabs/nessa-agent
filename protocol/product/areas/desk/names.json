@@ -44,6 +44,13 @@
       "area": "desk",
       "client": "window",
       "permission": "terminals"
+    },
+    "browserPages": {
+      "one": "browserPage",
+      "many": "browserPages",
+      "area": "desk",
+      "client": "window",
+      "permission": "projects"
     }
   },
   "methods": {
@@ -252,6 +259,18 @@
       "area": "desk",
       "client": "window.readLocalPage",
       "permission": "terminals.manage",
+      "right": null
+    },
+    "window.publishBrowserPages": {
+      "area": "desk",
+      "client": "window.publishBrowserPages",
+      "permission": "window.change",
+      "right": null
+    },
+    "browserPages.list": {
+      "area": "desk",
+      "client": "window.listBrowserPages",
+      "permission": "projects.read",
       "right": null
     }
   },

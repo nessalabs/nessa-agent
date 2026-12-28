@@ -301,6 +301,7 @@ export const methodErrorEnums = {
   ],
   ProfileErrorCode: ["agentProfiles."],
   LocalPageErrorCode: ["localPages."],
+  BrowserPageErrorCode: ["browserPages."],
   PreviewErrorCode: ["previews."],
   ProviderProbeErrorCode: ["issueProviders.check"],
   RecordReadErrorCode: ["sessions.getRecordsHead", "sessions.listRecords"],

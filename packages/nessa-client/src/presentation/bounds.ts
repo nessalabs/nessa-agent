@@ -20,6 +20,17 @@ export const issueBounds = {
   textBytes: bounds.maxIssueTextBytes,
 } as const
 
+export const browserPageBounds = {
+  pages: bounds.maxBrowserPages,
+  idCharacters: bounds.maxBrowserPageIdCharacters,
+  titleCharacters: bounds.maxBrowserPageTitleCharacters,
+  addressCharacters: bounds.maxBrowserPageAddressCharacters,
+  isProject(id: string): boolean {
+    const shape = productShape("Project")?.properties?.projectId
+    return shape !== undefined && mismatch(id, shape, "projectId") === undefined
+  },
+} as const
+
 export const artifactBounds = {
   nameBytes: bounds.maxArtifactNameBytes,
   quoteBytes: bounds.maxArtifactQuoteBytes,

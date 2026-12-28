@@ -587,6 +587,13 @@ function agreeing(name, values) {
     throw new Error(`${name} disagree: ${JSON.stringify(values)}`)
   return first
 }
+function browserPageLimit(field) {
+  const pages = ["BrowserOpenTab", "BrowserVisitedPage", "BrowserPage"]
+  return agreeing(
+    `browser page ${field} length`,
+    pages.map((page) => schema.$defs[page].properties[field].maxLength),
+  )
+}
 const maxPeers = schema.$defs.PeerGatewaysListResult.properties.items.maxItems
 if (!Number.isSafeInteger(maxPeers) || maxPeers <= 0)
   throw new Error("Invalid peer list bound")
@@ -1029,6 +1036,14 @@ const bounds = {
     schema.$defs.AgentsApplyLaunchSourcesParams.properties.requestId["x-utf8MaxBytes"],
   ]),
   maxSavedTerminalPrograms: schema.$defs.TerminalResumeState.properties.saved.maxItems,
+  maxBrowserPages: agreeing("browser pages", [
+    schema.$defs.WindowPublishBrowserPagesParams.properties.tabs.maxItems,
+    schema.$defs.WindowPublishBrowserPagesParams.properties.visits.maxItems,
+    schema.$defs.BrowserPagesListResult.properties.items.maxItems,
+  ]),
+  maxBrowserPageIdCharacters: browserPageLimit("pageId"),
+  maxBrowserPageTitleCharacters: browserPageLimit("title"),
+  maxBrowserPageAddressCharacters: browserPageLimit("address"),
   maxListedCredentials: schema.$defs.CredentialsListResult.properties.items.maxItems,
   maxListedDirectoryGrants: schema.$defs.FolderGrantsListResult.properties.items.maxItems,
   maxConfiguredAgents: schema.$defs.AgentsListResult.properties.items.maxItems,
@@ -1252,6 +1267,10 @@ for (const name of [
   "maxRecordPagePayloadBytes",
   "maxRecordResponseBytes",
   "maxSavedTerminalPrograms",
+  "maxBrowserPages",
+  "maxBrowserPageIdCharacters",
+  "maxBrowserPageTitleCharacters",
+  "maxBrowserPageAddressCharacters",
   "maxListedCredentials",
   "maxListedDirectoryGrants",
   "maxSharePage",

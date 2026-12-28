@@ -34,6 +34,8 @@ import type { FolderSource } from "./library"
 import { readsFrom } from "./workspace/model/gateway-id"
 import { foldersWhenUsed } from "./library/adapters/gateway/folders-when-used"
 import type { BrowserAgentListener } from "./browser/agent-activity"
+import { listenHistory, listHistory } from "./browser/browser-everyday"
+import { pageTeller, type BrowserPagesClient } from "./browser/page-teller"
 import { createBrowserRuntime, type BrowserRuntime } from "./browser/browser-runtime"
 import { chatPlaces } from "./workspace/adapters/gateway/chat-places"
 import { handovers } from "./workspace/adapters/gateway/handovers"
@@ -592,17 +594,28 @@ export function createDesktopDependencies(
         retryMs: defaultGatewayTiming.retryMs,
       })
     : undefined
+  const browserPages =
+    windowClients && publisher
+      ? pageTeller({
+          windowId: publisher.windowId,
+          connected: async () =>
+            (await windowClients.connected()) as unknown as BrowserPagesClient,
+          after,
+          retryMs: defaultGatewayTiming.retryMs,
+          now,
+          history: () => listHistory(""),
+          onHistory: (changed) => void listenHistory(changed),
+        })
+      : undefined
   const linkedDevices = source
     ? (() => {
         const load = cachedLoad(() =>
-          settingsGatewaysCode
-            .request()
-            .then((gateways) =>
-              gateways.linkedDevicesGateway({
-                connected: () => source.connected(),
-                after,
-              }),
-            ),
+          settingsGatewaysCode.request().then((gateways) =>
+            gateways.linkedDevicesGateway({
+              connected: () => source.connected(),
+              after,
+            }),
+          ),
         )
         return lazyAsyncGateway<LinkedDevicesGateway>(load, {
           pollMs: LINKED_DEVICES_POLL_MS,
@@ -1068,6 +1081,7 @@ export function createDesktopDependencies(
       ? multiTerminalGateway(gatewayRegistry, chats)
       : (samples?.terminals ?? options.terminals),
     windowPublisher: publisher,
+    browserPages,
     windowCommands:
       windowClients && publisher
         ? windowCommandInbox({ clients: windowClients.follow, publisher })

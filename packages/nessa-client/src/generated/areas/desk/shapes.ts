@@ -2,6 +2,8 @@
 /* Generated from protocol/product/v1.json and manifest.json. Do not edit. */
 export type AreaShapeName =
   | "BrowserAgentChanged"
+  | "BrowserPage"
+  | "BrowserPagesListResult"
   | "FollowRefusal"
   | "FollowsChanged"
   | "FollowsEnded"
@@ -58,6 +60,10 @@ export type AreaShapeName =
 export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   BrowserAgentChanged:
     '{"type":["object"],"additionalProperties":false,"properties":{"tab":{"type":["string"],"maxLength":24},"active":{"type":["boolean"]},"reset":{"type":["boolean"]},"tabs":{"type":["array"],"items":{"type":["string"],"maxLength":24}}},"required":["tab","active","reset","tabs"]}',
+  BrowserPage:
+    '{"type":["object"],"additionalProperties":false,"properties":{"pageId":{"type":["string"],"minLength":1,"maxLength":256},"title":{"type":["string"],"minLength":0,"maxLength":256},"address":{"type":["string"],"minLength":1,"maxLength":2048},"open":{"type":["boolean"]},"visitedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["pageId","title","address","open","visitedAtMs"]}',
+  BrowserPagesListResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":200,"items":{"$ref":"BrowserPage"}},"complete":{"type":["boolean"]}},"required":["items","complete"]}',
   FollowRefusal:
     '{"type":["object"],"additionalProperties":false,"properties":{"code":{"type":["string"],"minLength":1,"maxLength":64},"details":{}},"required":["code"]}',
   FollowsChanged:
@@ -211,5 +217,7 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "terminals.deleteSaved": ["TerminalResumeState"],
   "localPages.request": ["LocalPagesRequestResult"],
   "localPages.read": ["LocalPagesReadResult"],
+  "window.publishBrowserPages": ["EmptyResult"],
+  "browserPages.list": ["BrowserPagesListResult"],
 }
 export const areaMethodChanges = {} as const
