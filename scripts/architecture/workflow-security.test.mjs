@@ -75,3 +75,23 @@ test("rejects workflow-level and job-level env blocks that reference secrets", (
   assert.match(violations[0], /workflow-level env/)
   assert.match(violations[1], /job-level env/)
 })
+
+test("rejects conditional, function-wrapped, and bracket-indexed secrets in job-level env", () => {
+  const workflow = [
+    "jobs:",
+    "  build:",
+    "    runs-on: ubuntu-latest",
+    "    env:",
+    "      COND: ${{ github.ref == 'refs/heads/main' && secrets.SIGNING_KEY || '' }}",
+    "      FMT: ${{ format('{0}', secrets.TOKEN) }}",
+    "      IDX: ${{ secrets['KEY'] }}",
+    "    steps:",
+    "      - run: echo ok",
+  ].join("\n")
+
+  const violations = workflowSecurityViolations(".github/workflows/release.yml", workflow)
+  assert.equal(violations.length, 3)
+  assert.match(violations[0], /job-level env/)
+  assert.match(violations[1], /job-level env/)
+  assert.match(violations[2], /job-level env/)
+})

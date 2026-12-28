@@ -1,6 +1,14 @@
 const EXTERNAL_SHA_PATTERN = /^[^@\s]+@[0-9a-f]{40}$/
 const USES_LINE_PATTERN = /^\s*(?:-\s+)?uses:\s*([^\s#]+)/
-const SECRET_EXPR_PATTERN = /\$\{\{\s*secrets\./
+const EXPR_BLOCK_PATTERN = /\$\{\{([\s\S]*?)\}\}/g
+const SECRET_REF_PATTERN = /\bsecrets(?:\.|\[)/
+
+function referencesSecret(line) {
+  for (const match of line.matchAll(EXPR_BLOCK_PATTERN)) {
+    if (SECRET_REF_PATTERN.test(match[1])) return true
+  }
+  return false
+}
 
 function stripInlineComment(line) {
   let inSingle = false
@@ -62,7 +70,7 @@ export function workflowSecurityViolations(relativePath, text) {
       }
     }
 
-    if (envScope !== null && indent > envIndent && SECRET_EXPR_PATTERN.test(stripped)) {
+    if (envScope !== null && indent > envIndent && referencesSecret(stripped)) {
       violations.push(
         `${relativePath}:${lineNumber}: ${envScope}-level env must not reference secrets.*; scope secrets to individual steps`,
       )
