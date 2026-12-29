@@ -1,5 +1,5 @@
 use super::{CreatedInvitation, GatewayPairing, PairingRuntimeError};
-use crate::application::Approval;
+use crate::application::{AccountDevices, AccountDevicesChoice, Approval};
 use nessa_auth_pairing::{
     adapters::pairing::{rand, CryptoRng, RngCore},
     application::pairing::OwnerDecision,
@@ -99,9 +99,15 @@ impl PairingOwnerCommands {
         session: &AuthenticatedSession,
         id: InvitationId,
         key: DeviceKey,
+        choice: &AccountDevicesChoice,
     ) -> Result<Approval, PairingRuntimeError> {
         self.gateway.record_allowed(session, id, key).await?;
-        self.approve(session, id, key).await
+        let choice = choice.clone();
+        self.gateway
+            .approve_while(session, id, key, Entropy((self.entropy)()), move || {
+                choice.get() == AccountDevices::Always
+            })
+            .await
     }
     pub fn tell_introductions_again(&self) {
         self.gateway.tell_introductions_again();

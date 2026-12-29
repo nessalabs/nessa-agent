@@ -48,7 +48,7 @@ use std::{
 pub(super) struct Linking {
     asked: std::sync::Mutex<Vec<(LinkingCaller, bool)>>,
     tunnels: std::sync::Mutex<Vec<TunnelRequest>>,
-    devices: AccountDevicesChoice,
+    pub(super) devices: AccountDevicesChoice,
     answer: Result<LinkingApply, LinkingError>,
 }
 

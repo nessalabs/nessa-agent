@@ -227,12 +227,19 @@ async fn spec_ndev_079_an_unrecorded_choice_allows_nobody() {
         refuse: Some(|phase| !matches!(phase, LinkingAuditPhase::Requested)),
         ..Audit::default()
     };
-    let linking = linking_with(files, true, audit);
+    let linking = linking_with(files.clone(), true, audit);
     assert_eq!(
         linking.choose(AccountDevices::Always).await,
         Err(LinkingError::AuditUnavailable)
     );
     assert_eq!(linking.linking.account_devices(), AccountDevices::Ask);
+    let bytes = files.bytes.lock().unwrap().clone().unwrap();
+    let document = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(
+        account_devices_of(&document),
+        AccountDevices::Ask,
+        "the next start must not allow either"
+    );
     linking.linking.account_devices.set(AccountDevices::Always);
     assert_eq!(
         linking.choose(AccountDevices::Ask).await,

@@ -1,7 +1,7 @@
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth_pairing::domain::pairing::{PairingPhase, PairingRecord};
 use nessa_contract_machines::shapes::PairingWaiting;
-use nessa_device_pairing::application::{AccountDevices, OwnerError};
+use nessa_device_pairing::application::{AccountDevices, AccountDevicesChoice, OwnerError};
 use nessa_device_pairing::infrastructure::{PairingOwnerCommands, PairingRuntimeError};
 use nessa_product_codecs::owner_pairing::owner_status;
 
@@ -21,9 +21,13 @@ pub(super) async fn waiting(
         .await
         .map_err(waiting_admission)?;
     let mut records = introduced(pairing, session).await?;
-    if state.linking.account_devices.get() == AccountDevices::Always && !records.is_empty() {
+    let choice = &state.linking.account_devices;
+    if choice.get() == AccountDevices::Always && !records.is_empty() {
         for record in &records {
-            allow(pairing, session, record).await;
+            if choice.get() != AccountDevices::Always {
+                break;
+            }
+            allow(pairing, session, record, choice).await;
         }
         records = introduced(pairing, session).await?;
     }
@@ -56,11 +60,15 @@ async fn allow(
     pairing: &PairingOwnerCommands,
     session: &AuthenticatedSession,
     record: &PairingRecord,
+    choice: &AccountDevicesChoice,
 ) {
     let Some((_, device)) = record.claim_binding() else {
         return;
     };
-    match pairing.allow_introduced(session, record.id(), device).await {
+    match pairing
+        .allow_introduced(session, record.id(), device, choice)
+        .await
+    {
         Ok(_) => tracing::info!("a device of the account was allowed without asking"),
         Err(error) => {
             tracing::warn!(?error, "a device of the account still waits for the owner");

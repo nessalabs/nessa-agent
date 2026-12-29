@@ -234,14 +234,20 @@ impl ConfigLinking {
         if recorded.is_err() && *initiator == LinkingInitiator::SignIn {
             self.unchoose().await;
         }
-        recorded?;
-        if matches!(
+        let always = matches!(
             change,
             Change::AccountDevices {
                 devices: AccountDevices::Always,
                 ..
             }
-        ) {
+        );
+        if recorded.is_err() && always && self.account_devices.get() == AccountDevices::Ask {
+            if let Err(error) = self.write_account_devices(AccountDevices::Ask).await {
+                tracing::error!(?error, "an unrecorded choice for the account's devices could not be taken back from config.json");
+            }
+        }
+        recorded?;
+        if always {
             self.account_devices.set(AccountDevices::Always);
         }
         if saved.applies == LinkingApply::Restarting
@@ -505,8 +511,21 @@ impl ConfigLinking {
         } else {
             LinkingApply::Started
         };
+        let written = self.write_account_devices(devices).await?;
+        Ok(Saved {
+            applies,
+            written,
+            moved: None,
+            mode: None,
+            tunnel: None,
+            relay_named: None,
+            socket: None,
+        })
+    }
+
+    async fn write_account_devices(&self, devices: AccountDevices) -> Result<bool, LinkingError> {
         let config = self.config.clone();
-        let written = nessa_telemetry::blocking(move || {
+        nessa_telemetry::blocking(move || {
             let mut document = config.document().map_err(refusal)?;
             if account_devices_of(&document) == devices {
                 return Ok(false);
@@ -527,16 +546,7 @@ impl ConfigLinking {
             Ok(true)
         })
         .await
-        .map_err(|_| LinkingError::Unavailable)??;
-        Ok(Saved {
-            applies,
-            written,
-            moved: None,
-            mode: None,
-            tunnel: None,
-            relay_named: None,
-            socket: None,
-        })
+        .map_err(|_| LinkingError::Unavailable)?
     }
 
     async fn read_tunnel(&self) -> Result<SavedTunnel, LinkingError> {

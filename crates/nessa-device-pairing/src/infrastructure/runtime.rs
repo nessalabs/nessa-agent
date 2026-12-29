@@ -665,7 +665,17 @@ impl GatewayPairing {
         session: &AuthenticatedSession,
         id: InvitationId,
         key: DeviceKey,
+        entropy: R,
+    ) -> Result<Approval, PairingRuntimeError> {
+        self.approve_while(session, id, key, entropy, || true).await
+    }
+    pub(super) async fn approve_while<R: RngCore + CryptoRng + Send + 'static>(
+        &self,
+        session: &AuthenticatedSession,
+        id: InvitationId,
+        key: DeviceKey,
         mut entropy: R,
+        holds: impl Fn() -> bool + Send + Sync + 'static,
     ) -> Result<Approval, PairingRuntimeError> {
         let mut bytes = [0; 32];
         entropy
@@ -682,7 +692,7 @@ impl GatewayPairing {
         let session = session.clone();
         let approval = self
             .owner_command(move |owner, handle| {
-                handle.block_on(owner.approve(&session, id, key, fresh))
+                handle.block_on(owner.approve(&session, id, key, fresh, &holds))
             })
             .await?;
         self.announce_if_introduced(&approval.record);
