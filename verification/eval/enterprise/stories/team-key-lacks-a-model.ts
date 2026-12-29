@@ -122,7 +122,9 @@ export default story(
         )?.trim(),
         "Model not available",
       )
-      assert.equal(await page.locator(`[data-profile="${gone.profileId}"]`).count(), 0)
+      await page
+        .locator(`[data-profile="${gone.profileId}"]`)
+        .waitFor({ state: "detached", timeout: STEP_MS })
       assert.equal(await saved(text), false)
 
       await agents.codex.queueTurn({
@@ -186,7 +188,12 @@ export default story(
       const choices = page.locator('[data-slot="model-level-picker-row-label"]')
       await choices.first().waitFor({ timeout: STEP_MS })
       assert.equal(await choices.count(), 1, "the editor offers only the key's model")
-      await page.locator("input:focus").waitFor()
+      await waitFor(
+        () => sheet.evaluate((element) => getComputedStyle(element).pointerEvents),
+        (events) => events === "none",
+        abort,
+        "the profile editor to be under the model picker",
+      )
       await page.keyboard.press("Escape")
       await choices.first().waitFor({ state: "detached", timeout: STEP_MS })
       await sheet.getByRole("button", { name: "Cancel" }).click({ timeout: STEP_MS })

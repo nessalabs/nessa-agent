@@ -72,9 +72,7 @@ use super::linking_reserve::LinkingReserve;
 #[cfg(unix)]
 use super::warm_up::{CurrentKeyedWarmUp, PreparedRuntime};
 #[cfg(unix)]
-use crate::agents::application::{
-    RefusedSignIns, SignInEvidenceStore, SignInObserver, UpdateCommands,
-};
+use crate::agents::application::{RefusedSignIns, SignInEvidenceStore, SignInObserver};
 use crate::conversation::application::{ChannelWorkStore, ChannelWorkStores};
 use crate::webhooks::infrastructure::{DeliveryDependencies, WebhookRuntime};
 #[cfg(unix)]
@@ -203,7 +201,7 @@ pub(super) struct LocalProduct {
     pub(super) workflows: Option<Arc<nessa_workflows::application::Workflows>>,
     pub(super) vault: Arc<nessa_vault::application::Vault>,
     pub(super) desk: super::desk_area::DeskAtWork,
-    pub(super) agent_updates: Option<Arc<UpdateCommands>>,
+    pub(super) agent_updates: Option<Arc<crate::agents::application::UpdateCommands>>,
     pub(super) webhooks: Option<Arc<WebhookRuntime>>,
     pub(super) webhook_delivery: Option<DeliveryDependencies>,
     pub(super) record_reader: Option<Arc<NessaRecordReadSource>>,
@@ -538,7 +536,7 @@ pub(super) async fn product_state(
     let linking_config = Arc::new(linking_config(namespace));
     #[cfg(unix)]
     let reserved = match (&settings.native, config.hosted_identity()) {
-        (None, None) => super::native_linking::when_turned_on(
+        (None, None) if leader.is_local() => super::native_linking::when_turned_on(
             &linking_config,
             super::runtime_config::DEFAULT_NATIVE_LISTEN,
         ),

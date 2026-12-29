@@ -13,6 +13,8 @@ const SURFACES = {
 }
 
 interface Frame {
+  readonly at: number
+  readonly sliding: boolean
   readonly sidebarRight: number
   readonly surfaceLeft: number
   readonly surfaceRight: number
@@ -47,6 +49,8 @@ async function toggle(
           ),
         ).filter((each) => !each.parentElement?.closest("svg"))
         return {
+          at: Number(document.timeline.currentTime),
+          sliding: document.documentElement.hasAttribute("data-split-flipping"),
           sidebarRight: find("#workspace-sidebar").getBoundingClientRect().right,
           surfaceLeft: surface.left,
           surfaceRight: surface.right,
@@ -77,13 +81,13 @@ async function toggle(
         press()
       }
       const flipping = () => document.documentElement.hasAttribute("data-split-flipping")
-      const same = (one: unknown, other: unknown) =>
-        JSON.stringify(one) === JSON.stringify(other)
+      const drawnAs = (frame: ReturnType<typeof read> | undefined) =>
+        JSON.stringify({ ...frame, at: 0 })
       let begun = flipping()
       let waited = 0
       do {
         const frame = read()
-        const still = !begun && waited > 0 && same(frame, frames.at(-1))
+        const still = !begun && waited > 0 && drawnAs(frame) === drawnAs(frames.at(-1))
         if (!still) frames.push(frame)
         await nextFrame()
         begun ||= flipping()
@@ -129,6 +133,16 @@ function controlsKeepTheirEdges(frames: readonly Frame[], where: string) {
   }
 }
 
+function whatItSaw(frames: readonly Frame[]): string {
+  return frames
+    .slice(0, 6)
+    .map(
+      ({ at, sliding, surfaceLeft }) =>
+        `${Math.round(at - frames[0].at)} ms ${sliding ? "sliding" : "still"} at ${surfaceLeft}`,
+    )
+    .join(", ")
+}
+
 function leavesFromRest(frames: readonly Frame[], where: string) {
   const [rest, first, second] = frames
   for (const [before, after] of [
@@ -139,7 +153,7 @@ function leavesFromRest(frames: readonly Frame[], where: string) {
     assert.deepEqual(
       before.filter((left, at) => Math.abs(after[at] - left) > 1),
       [],
-      `${where}: everything beside the sidebar leaves from its place`,
+      `${where}: everything beside the sidebar leaves from its place (${whatItSaw(frames)})`,
     )
   }
 }
@@ -149,7 +163,7 @@ function movesAsOne(frames: readonly Frame[], where: string, fills = true) {
   const after = frames[frames.length - 1]
   assert.ok(
     Math.abs(before.surfaceLeft - after.surfaceLeft) > 100,
-    `${where}: the page takes the sidebar's room (${before.surfaceLeft} to ${after.surfaceLeft})`,
+    `${where}: the page takes the sidebar's room (${before.surfaceLeft} to ${after.surfaceLeft}: ${whatItSaw(frames)})`,
   )
   assert.ok(
     Math.abs(frames[1].surfaceLeft - before.surfaceLeft) <= 1,
