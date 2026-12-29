@@ -163,7 +163,7 @@ async fn spec_acctkey_034_the_record_names_each_thing_also_when_it_stops_halfway
         [
             Outcome::Requested,
             Outcome::Failed {
-                cause: "cloud_unreachable"
+                cause: "unavailable"
             },
             Outcome::Requested,
             Outcome::Done

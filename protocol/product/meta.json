@@ -604,7 +604,8 @@
       "PagesPublishParams.version": "The version to publish.",
       "PagesPublishDraftParams.version": "The version to try.",
       "CopiesReadParams.version": "The version to read.",
-      "AccountKeyAcceptReplacedParams.version": "The key the person saw and accepts."
+      "AccountKeyAcceptReplacedParams.version": "The key the person saw and accepts.",
+      "AccountKeyStartOverParams.version": "The key the person saw and gives up."
     },
     "sharedErrors": {
       "invalid_request": "The request is malformed, or a value in it is not allowed.",

@@ -147,7 +147,10 @@ export default story(
       await getsReady()
 
       const startsOver = (requestId: string, confirmed: boolean) =>
-        owner.cloud.startAccountKeyOver({ confirmed }, { requestId })
+        owner.cloud.startAccountKeyOver(
+          { version: cloud.keys.shared?.version ?? 1, confirmed },
+          { requestId },
+        )
       assert.equal(await refusal(startsOver("unsure", false)), "not_confirmed")
       assert.equal(await refusal(startsOver("in-already", true)), "account_key_exists")
       await owner.account.lockVault()
