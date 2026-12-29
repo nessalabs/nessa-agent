@@ -69,7 +69,10 @@ it("[CHATVIDEO-003|test|a-large-video-waits-for-play] a large video is read only
   expect(video()).toBeNull()
   let arrive = (_: Blob) => {}
   read.mockImplementation(() => new Promise((resolve) => (arrive = resolve)))
+  const started = vi.fn()
+  container.addEventListener("play", started, { capture: true })
   await React.act(async () => button("Play walkthrough.mp4")?.click())
+  expect(started).toHaveBeenCalledOnce()
   expect(container.textContent).toContain("Loading video…")
   expect(document.activeElement?.getAttribute("aria-label")).toBe(
     "walkthrough.mp4 player",
@@ -86,4 +89,19 @@ it("[CHATVIDEO-004|test|an-unplayable-video-says-so] a video that can't be playe
   expect(video()).toBeNull()
   expect(container.textContent).toContain("This video can’t play here")
   expect(button("Save walkthrough.mp4")).not.toBeNull()
+})
+
+it("[CHATVIDEO-003|test|retry-keeps-the-keyboards-place] Retry on a video that could not be read keeps the keyboard's place", async () => {
+  read.mockRejectedValueOnce(new Error("away"))
+  await render(clip)
+  const retry = [...container.querySelectorAll("button")].find(
+    (each) => each.textContent === "Retry",
+  )
+  retry?.focus()
+  await React.act(async () => retry?.click())
+  await settle()
+  expect(video()).not.toBeNull()
+  expect(document.activeElement?.getAttribute("aria-label")).toBe(
+    "walkthrough.mp4 player",
+  )
 })

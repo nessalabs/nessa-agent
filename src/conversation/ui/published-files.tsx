@@ -265,6 +265,7 @@ function PublishedVideo({
   const [asked, setAsked] = useKeptState(`video:${file.digest}`, readUnasked(file))
   const [playAtOnce, setPlayAtOnce] = useState(false)
   const player = useRef<HTMLDivElement>(null)
+  const holdFocus = () => player.current?.focus({ preventScroll: true })
   return (
     <div ref={player} role="group" aria-label={`${file.name} player`} tabIndex={-1}>
       {asked ? (
@@ -272,6 +273,7 @@ function PublishedVideo({
           conversationId={conversationId}
           file={file}
           playAtOnce={playAtOnce}
+          holdFocus={holdFocus}
         />
       ) : (
         <span className={videoArea} data-held-file="unasked">
@@ -280,7 +282,8 @@ function PublishedVideo({
             variant="tinted"
             aria-label={`Play ${file.name}`}
             onClick={() => {
-              player.current?.focus({ preventScroll: true })
+              holdFocus()
+              player.current?.dispatchEvent(new Event("play"))
               setPlayAtOnce(true)
               setAsked(true)
             }}
@@ -298,10 +301,12 @@ function VideoPlayer({
   conversationId,
   file,
   playAtOnce,
+  holdFocus,
 }: {
   conversationId: string | undefined
   file: PublishedFile
   playAtOnce: boolean
+  holdFocus: () => void
 }) {
   const shown = useHeldFile(conversationId, file)
   const retry = useRetryHeldFile(conversationId, file)
@@ -311,7 +316,13 @@ function VideoPlayer({
       <NotShown
         area={videoArea}
         shown={shown}
-        retry={retry}
+        retry={
+          retry &&
+          (() => {
+            holdFocus()
+            retry()
+          })
+        }
         waiting={readUnasked(file) ? undefined : "Loading video…"}
       />
     )
@@ -357,7 +368,7 @@ function NotShown({
     )
   return (
     <span
-      className={`${area} animate-pulse font-sans nessa-text-1 text-muted-foreground`}
+      className={`${area} ${waiting ? "" : "animate-pulse"} font-sans nessa-text-1 text-muted-foreground`}
       role={waiting ? "status" : undefined}
       aria-busy={shown ? true : undefined}
       data-held-file={shown?.state ?? "unread"}

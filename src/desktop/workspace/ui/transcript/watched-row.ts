@@ -10,7 +10,7 @@ export function useWatchedRow(
     if (!within) return
     const started = (event: Event) => {
       const row =
-        event.target instanceof HTMLVideoElement
+        event.target instanceof Element
           ? event.target.closest<HTMLElement>("[data-virtual-row]")
           : null
       if (row?.dataset.key !== undefined) setWatched(row.dataset.key)
