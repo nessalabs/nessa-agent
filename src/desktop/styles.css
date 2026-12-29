@@ -947,6 +947,10 @@ html:not(.dark) [data-surface] {
   background: transparent;
 }
 
+.desktop-popover.desktop-slim-scroll::-webkit-scrollbar-track {
+  margin-block: 10px;
+}
+
 .desktop-slim-scroll::-webkit-scrollbar-thumb {
   min-height: 32px;
   border: 2px solid transparent;
