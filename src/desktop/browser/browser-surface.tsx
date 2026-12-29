@@ -453,9 +453,9 @@ export function BrowserSurface({
   const visitRef = useRef<(text: string) => Promise<void>>(async () => {})
   const session = useRef({
     close: async () => {
+      forget()
       const key = owner.current
       if (!key || !native.current) return
-      forget()
       await closePage(key)
       native.current = false
       navigation.current++
@@ -879,6 +879,7 @@ export function BrowserSurface({
     privateRef.current = next
     setPriv(next)
     onPrivateChange?.(next)
+    if (leaving) forget()
     const key = owner.current
     const url = current.current
     if (!key || !native.current) return

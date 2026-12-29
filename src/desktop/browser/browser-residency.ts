@@ -12,7 +12,7 @@ export class BrowserResidency {
   private readonly hidden = new Set<() => void>()
   private readonly uses = new Map<() => void, PageUse>()
   private readonly farewells = new Map<() => void, Farewell>()
-  private leaving: (() => void) | null = null
+  private leaving: { readonly park: () => void } | null = null
   private trimming = false
 
   constructor(private readonly unmeasured = 10) {}
@@ -44,7 +44,7 @@ export class BrowserResidency {
     this.hidden.delete(park)
     this.uses.delete(park)
     this.farewells.delete(park)
-    if (this.leaving !== park) return
+    if (this.leaving?.park !== park) return
     this.leaving = null
     this.settle()
   }
@@ -66,18 +66,20 @@ export class BrowserResidency {
         this.letGo(oldest)
         continue
       }
-      this.leaving = oldest
+      const attempt = { park: oldest }
+      this.leaving = attempt
       void farewell().then(
-        (gone) => this.finish(oldest, gone),
-        () => this.finish(oldest),
+        (gone) => this.finish(attempt, gone),
+        () => this.finish(attempt),
       )
       return
     }
   }
 
-  private finish(park: () => void, gone?: () => void) {
-    if (this.leaving !== park) return
+  private finish(attempt: { readonly park: () => void }, gone?: () => void) {
+    if (this.leaving !== attempt) return
     this.leaving = null
+    const { park } = attempt
     if (this.oldestOver() === park) {
       gone?.()
       this.letGo(park)

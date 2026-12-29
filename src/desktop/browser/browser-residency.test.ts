@@ -215,3 +215,41 @@ it("[BROWTAB-008|unit|next] turns to the next page when the one leaving is close
   await end()
   expect(park).not.toHaveBeenCalled()
 })
+
+it("[BROWTAB-008|unit|own-attempt] never ends a page's farewell with one it began before it was opened again", async () => {
+  const pages = new BrowserResidency()
+  const park = vi.fn()
+  const last = vi.fn()
+  const kept: string[] = []
+  const ends: (() => void)[] = []
+  const farewell = () => {
+    const name = `farewell ${ends.length}`
+    return new Promise<() => void>((done) =>
+      ends.push(() => done(() => void kept.push(name))),
+    )
+  }
+  const weigh = (view: () => void, process: number) =>
+    pages.weigh(view, { memory: { process, used: 900, room }, audible: false })
+  const open = () => {
+    pages.attach(park, true, farewell)
+    weigh(park, 0)
+    pages.visibility(park, false)
+    pages.visibility(last, true)
+    pages.visibility(last, false)
+  }
+  pages.attach(last)
+  weigh(last, 1)
+  open()
+  await settled()
+  pages.release(park)
+  open()
+  await settled()
+  expect(ends).toHaveLength(2)
+  ends[0]?.()
+  await settled()
+  await settled()
+  expect(park).not.toHaveBeenCalled()
+  ends[1]?.()
+  await vi.waitFor(() => expect(park).toHaveBeenCalledTimes(1))
+  expect(kept).toEqual(["farewell 1"])
+})

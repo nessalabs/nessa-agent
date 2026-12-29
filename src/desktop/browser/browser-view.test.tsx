@@ -1261,6 +1261,45 @@ it("[BROWTAB-008|component|signed-out] leaves no picture or color of a page afte
   expect(barColor()).not.toContain("rgb(225, 82, 52)")
 })
 
+it("[BROWTAB-008|component|signed-out-while-opening] takes the picture and color away when the person signs out before the page has opened again", async () => {
+  const { render, runtime } = await letGoAndBack()
+  const each = invoke.getMockImplementation()
+  let open = () => {}
+  invoke.mockImplementation(async (key, action) => {
+    if (action.kind === "show") await new Promise<void>((done) => (open = done))
+    return (await each?.(key, action)) ?? null
+  })
+  await render(true)
+  expect(leftPicture()).not.toBeNull()
+  await act(async () => {
+    await runtime.session.signOutAll(async () => ({
+      kind: "refused",
+      code: "views-open",
+      message: "",
+    }))
+  })
+  expect(leftPicture()).toBeNull()
+  expect(barColor()).not.toContain("rgb(225, 82, 52)")
+  await act(async () => open())
+})
+
+it("[BROWTAB-008|component|left-private-while-opening] takes a private page's picture away before the page has opened again", async () => {
+  const { render } = await letGoAndBack(undefined, { privateTab: true })
+  const each = invoke.getMockImplementation()
+  let open = () => {}
+  invoke.mockImplementation(async (key, action) => {
+    if (action.kind === "show") await new Promise<void>((done) => (open = done))
+    return (await each?.(key, action)) ?? null
+  })
+  await render(true)
+  expect(leftPicture()).not.toBeNull()
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>(".workspace-browser-private")?.click(),
+  )
+  expect(leftPicture()).toBeNull()
+  await act(async () => open())
+})
+
 it("[BROWTAB-008|component|signed-out-while-leaving] keeps no picture asked for before signing out", async () => {
   const kept: unknown[] = []
   const at = await letGoAndBack(async (_, own) => {
