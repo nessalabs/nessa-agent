@@ -72,7 +72,11 @@ export function ChatViews() {
       onShownChange: (shown) => dispatch(setViewSideChat({ shown })),
       content: view.sideChat ? (
         <div className="chat-views-side-chat" data-chat-views-side={view.sessionId}>
-          <Conversation sessionId={view.sessionId} onHeadingVisible={ignoreHeading} />
+          <Conversation
+            key={view.sessionId}
+            sessionId={view.sessionId}
+            onHeadingVisible={ignoreHeading}
+          />
         </div>
       ) : null,
     },

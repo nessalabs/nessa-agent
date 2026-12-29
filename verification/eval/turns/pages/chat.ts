@@ -25,10 +25,14 @@ export const chat = {
   paneHome: ".workspace-pane-home",
   modelChip: '[data-slot="model-level-picker-trigger"]',
   modelPicker: '[data-slot="model-level-picker"]',
-  modelRail: '[data-slot="model-level-picker-rail-item"]',
+  modelEvery: '[data-slot="model-level-picker-all"]',
+  modelTab: (id?: string) =>
+    `[data-slot="model-level-picker-tab"]${id ? `[data-tab="${id}"]` : ""}`,
+  modelNamed: (name: string) =>
+    `[data-slot="model-level-picker-row"][aria-label=${JSON.stringify(name)}]`,
+  modelLevel: '[data-slot="model-level-picker"] [role="slider"]',
   modelSearch: '[data-slot="model-level-picker-search"] input',
   modelOption: '[data-slot="model-level-picker-row"]',
-  modelOptionLabel: '[data-slot="model-level-picker-row-label"]',
   switchingModel: "[data-switching-model]",
   pendingModelSwitch: "[data-pending-model-switch]",
   handoffLine: '[data-role="handoff"]',
@@ -39,8 +43,8 @@ export const chat = {
   reviewCard: (review: string) =>
     `:is(.workspace-approval, .publish-ask)[data-review="${review}"]`,
   needsYou: '[data-list-group="needs-you"]',
-  accessShield: '[data-slot="composer-access-mode"]',
-  accessMenu: '[data-slot="composer-access-mode-content"]',
+  accessShield: ":is(.desktop-composer-more, .desktop-composer-access)[data-access-mode]",
+  accessMenu: '[role="menu"]:has([data-access])',
   decisionsView: "[data-decisions-view]",
   composerSaid:
     ".desktop-composer > :not(.desktop-composer-body, .desktop-composer-row, .desktop-composer-wake), .desktop-composer [role=status], .desktop-composer [role=alert], .desktop-composer [aria-live]",
@@ -57,15 +61,17 @@ export async function openChat(page: Page, id: string): Promise<Locator> {
 }
 
 export async function openModelPicker(page: Page, dock: Locator): Promise<Locator> {
-  const chip = dock.locator(chat.modelChip)
-  if ((await chip.count()) > 0 && (await chip.first().isVisible())) {
-    await chip.first().click({ timeout: STEP_MS })
-  } else {
-    await dock.getByRole("button", { name: "More" }).click({ timeout: STEP_MS })
-    await page.getByRole("menuitem", { name: /^Model/ }).click({ timeout: STEP_MS })
-  }
+  await dock.locator(chat.modelChip).first().click({ timeout: STEP_MS })
   const picker = page.locator(chat.modelPicker)
   await picker.waitFor({ state: "visible", timeout: STEP_MS })
+  return picker
+}
+
+export async function openEveryModel(page: Page, dock: Locator): Promise<Locator> {
+  const picker = await openModelPicker(page, dock)
+  if ((await picker.getAttribute("data-page")) === "short")
+    await picker.locator(chat.modelEvery).click({ timeout: STEP_MS })
+  await picker.locator(chat.modelSearch).waitFor({ state: "visible", timeout: STEP_MS })
   return picker
 }
 
@@ -74,15 +80,9 @@ export async function pickModel(
   dock: Locator,
   displayName: string,
 ): Promise<void> {
-  const picker = await openModelPicker(page, dock)
-  const search = picker.locator(chat.modelSearch)
-  await search.waitFor({ state: "visible", timeout: STEP_MS })
-  await search.fill(displayName)
-  const option = picker.locator(chat.modelOption).filter({
-    has: page.locator(chat.modelOptionLabel).getByText(displayName, { exact: true }),
-  })
-  await option.first().waitFor({ state: "visible", timeout: STEP_MS })
-  await option.first().locator(chat.modelOptionLabel).click({ timeout: STEP_MS })
+  const picker = await openEveryModel(page, dock)
+  await picker.locator(chat.modelSearch).fill(displayName)
+  await picker.locator(chat.modelNamed(displayName)).first().click({ timeout: STEP_MS })
   await picker.waitFor({ state: "hidden", timeout: STEP_MS })
 }
 

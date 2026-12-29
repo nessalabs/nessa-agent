@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import type { Page } from "playwright"
 import { advancedMode, gateway, mock, story, waitFor } from "../../src/index.ts"
 import { closeSettings } from "../../src/window-settings.ts"
+import { chat } from "../../turns/pages/chat.ts"
 import { chatRow } from "../pages/rows.ts"
 import { createChatInWindow, sendAndExpectReply } from "../pages/workspace.ts"
 
@@ -108,23 +109,18 @@ export default story(
     await page.keyboard.press("Escape")
     await waitMenuGone("Escape to close pane actions menu")
 
-    const access = page.locator(
-      `${FOCUSED_PANE} .workspace-dock [data-slot="composer-access-mode"]`,
-    )
+    const access = page.locator(`${FOCUSED_PANE} .workspace-dock ${chat.accessShield}`)
     await access.click()
-    const accessMenu = page.locator('[data-slot="composer-access-mode-content"]')
+    const accessMenu = page.locator(chat.accessMenu)
     await accessMenu.waitFor()
-    const edges = await access.evaluate((control) => ({
-      menu: document
-        .querySelector('[data-slot="composer-access-mode-content"]')
-        ?.getBoundingClientRect().right,
-      composer: control.closest(".desktop-composer")?.getBoundingClientRect().right,
-    }))
+    const edges = await access.evaluate((control, selector) => {
+      const menu = document.querySelector(selector)?.getBoundingClientRect()
+      const own = control.getBoundingClientRect()
+      return { menu: menu?.left, control: own.left }
+    }, chat.accessMenu)
     assert.ok(
-      typeof edges.menu === "number" &&
-        typeof edges.composer === "number" &&
-        Math.abs(edges.menu - edges.composer) <= 1,
-      `access menu right edge aligns with composer: ${JSON.stringify(edges)}`,
+      typeof edges.menu === "number" && Math.abs(edges.menu - edges.control) <= 1,
+      `access menu left edge aligns with its control: ${JSON.stringify(edges)}`,
     )
     await page.keyboard.press("Escape")
     await waitFor(

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { openVoiceChatPage } from "../pages/voice-chat.ts"
+import { startVoiceCall } from "../pages/workspace.ts"
 
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
 const VOICE_KEY_DIALOG = '[data-voice-key="dialog"]'
@@ -42,15 +43,15 @@ export default story(
       await scripted.openChat(abort)
 
       const pane = page.locator(FOCUSED_PANE)
-      const talkBtn = pane.getByRole("button", { name: "Talk", exact: true })
+      const more = pane.locator(".desktop-composer-more")
       await waitFor(
-        () => talkBtn.count(),
+        () => more.count(),
         (count) => count === 1,
         abort,
-        "Talk button to render in composer",
+        "+ to render in composer",
       )
 
-      await talkBtn.click()
+      await startVoiceCall(page, pane)
       const keyDialog = page.locator(VOICE_KEY_DIALOG)
       await waitFor(
         () => keyDialog.count(),
@@ -137,12 +138,12 @@ export default story(
         abort,
         "End call to close voice dock",
       )
-      await waitFor(
-        () => talkBtn.count(),
-        (count) => count === 1,
-        abort,
-        "Talk button to reappear after ending call",
-      )
+      await more.click()
+      const again = page.getByRole("menuitem", { name: "Start a voice call" })
+      await again.waitFor()
+      assert.equal(await again.getAttribute("aria-disabled"), null)
+      await page.keyboard.press("Escape")
+      await again.waitFor({ state: "detached" })
 
       await openSettings(page, abort, "Accounts")
       await waitFor(

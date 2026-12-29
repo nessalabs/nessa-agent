@@ -3,7 +3,7 @@
 ## User intent
 
 Each chat carries its own access mode (Ask, Auto, Full), chosen from the
-composer's shield. The chat runs at the mode the person last committed, and the
+composer's access control. The chat runs at the mode the person last committed, and the
 window never shows a choice as made before it is. The sources:
 
 - A chat carries its own tool approval mode; a change is recorded, applied to
@@ -12,8 +12,8 @@ window never shows a choice as made before it is. The sources:
   ([ADR 231](../../../docs/adr/done/231-model-and-approval-per-conversation.md) §4, #712).
   ADR 231 refuses a change while a turn runs (`turnRunning`); the product now
   takes one mid-turn, which is divergence row D1 below.
-- A choice the chat's agent or model cannot take is refused, says why on the
-  shield, and the chat stays at the mode it had; the refused mode never reaches
+- A choice the chat's agent or model cannot take is refused, says why beside
+  the choice, and the chat stays at the mode it had; the refused mode never reaches
   the agent (ADR 231 §3).
 - An agent may ask the person to raise its chat's access with
   `request_access`. Only a turn the person started may ask; the card is in
@@ -35,10 +35,10 @@ window never shows a choice as made before it is. The sources:
 
 ## Requirements
 
-- **ACCESS-001**: A mode picked on the shield is the chat's mode once the gateway confirms it, the next turn runs at it, and the shield never shows a mode the gateway has not confirmed.
+- **ACCESS-001**: A mode picked in the composer is the chat's mode once the gateway confirms it, the next turn runs at it, and the composer never shows a mode the gateway has not confirmed.
   Required scenarios: pick-auto-then-full, pick-while-idle-applies-to-next-turn
   Tier: pr
-- **ACCESS-002**: A mode the chat's agent or model cannot take is refused with a reason on the shield, the chat stays at its mode, and the agent never runs at the refused mode. The menu keeps such a mode in its list, dimmed, with "Not on this model", so it can't be picked: a chat goes by what the gateway says it offers, a chat not yet started by what its next model offers, and with neither known nothing is dimmed.
+- **ACCESS-002**: A mode the chat's agent or model cannot take is refused with a reason beside the choice, the chat stays at its mode, and the agent never runs at the refused mode. The menu keeps such a mode in its list, dimmed, with "Not on this model", so it can't be picked: a chat goes by what the gateway says it offers, a chat not yet started by what its next model offers, and with neither known nothing is dimmed.
   Required scenarios: unavailable-mode-refused, unavailable-mode-cannot-be-picked, unavailable-mode-cannot-be-picked-webkit
   Tier: pr
 - **ACCESS-003**: Raising the mode while a turn waits on a review allows that review without a click, and the rest of the turn asks nothing the new mode allows (held on divergence row D1).

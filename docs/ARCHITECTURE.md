@@ -94,22 +94,20 @@ shows in the Customize menu, and the theme tints the window, over the
 light theme and fading in, unless "Tint app from picture" is turned off; the same picture shows as a quiet, still sliver at the top of each conversation pane — `HeaderSliver`, one decoded file shared by every reader in the window, a GIF moving only in the focused pane — unless Settings › Appearance › Header › "Show picture in conversations" is off), the greeting
 by the hour (`model/greeting.ts`)
 and the composer (`ui/composer.tsx`), which takes text but cannot send, and says so on its send button, until conversations
-are wired in. Beneath the text sit the choices a turn will carry, in one
-row: on the left where and with what — a project chip, which will choose the
-folder a conversation works in (this window has no native folder picker yet,
-so its Open folder item is shown disabled), and the model, in the design
-system's ModelPicker, from the chat gateway's catalog snapshot
-grouped by provider (`model/composer-options.ts`). The desktop follows
-the agents with `agents.follow`, so it changes when an installed adapter advertises new choices, with each provider marked on a glass tile by its agent's `AgentMark`
-from onboarding, and the chip showing the selected model's mark without its
-tile; on the right how — the design system's access mode, as its shield alone,
-redrawn in `styles.css` as Lucide outlines (shield, shield-check, shield-off) masked over
-its own icon so nothing in `nessa_ui` changes, and
-beside send the thinking level, as a brain icon whose slider names the level,
-offering exactly the effort levels the catalog lists for the model (ADR 302),
-with the control's Fast toggle where the catalog records `fastMode` and a small bolt
-beside the brain while Fast is on. They rest as quiet
-text chips in one colour, open frosted menus that spring into place, and hold
+are wired in. It stands as one line, + then the text then the model then Send, and
+takes two rows while the text, an attachment, or a narrow pane needs them.
+`model/composer-layout.ts` holds the three layouts and the default, and
+`ui/composer-fit.ts` measures the fit. The model is the design system's
+ModelLevelPicker, from the chat gateway's catalog snapshot
+grouped by provider (`model/composer-options.ts`): the starred models first, every
+model behind All models, and under both a thinking slider with exactly the
+effort levels the catalog lists for the model (ADR 302) and Fast where the
+catalog records `fastMode`. The desktop follows
+the agents with `agents.follow`, so it changes when an installed adapter advertises new choices.
+Files, a voice call and the chat's access live in the + menu
+(`ui/composer-more.tsx`). Choosing Full access raises a red shade under the
+composer once (`ui/full-access-shade.ts`), and a thin red line stays while it is on.
+The menus are solid and hold
 no state beyond the page yet. The composer has no rim and does not change when
 focused, and its text area grows with what is typed up to 40% of the window. A draft that outgrows the card dissolves it into
 a page (`model/page-mode.ts`, which holds the thresholds and their table): the
@@ -117,8 +115,7 @@ card's surface, shadow and corners go, the greeting stays as the page's
 heading, the text sits on the window beneath it and scrolls, with a thin
 translucent scrollbar kept for orientation and dragging, and the toolbar rests at the foot. It opens at seven
 lines and closes at three, apart so a draft near one threshold does not flip
-the layout, and the change is immediate, with no animation. In a narrow composer the project shows only its folder, so the model keeps
-its name.
+the layout, and the change is immediate, with no animation.
 The workspace keeps navigation in the window's top row, with New session there
 in a layout without a session list, and at the head of the session list in one
 with it.
@@ -219,10 +216,8 @@ families draw every role: Nessa's own 20-unit drawings (the built-in default)
 and Lucide. Settings does not offer the choice: `main.tsx` mounts the root
 `DesktopIconFamilyProvider`, which draws `defaultIconFamily` unless it is given
 another `family`. The home header's
-Customize control and picture toolbar draw through it too. The composer's access
-shield is the one icon the window does not resolve: nessa_ui's
-ComposerAccessMode has no icon slot, so `styles.css` still masks Lucide
-outlines over it. Light or dark, workspace layout, tint, motion and the
+Customize control and picture toolbar draw through it too. The access marks come
+from nessa_ui's ComposerAccessModeIcon. Light or dark, workspace layout, tint, motion and the
 window's on-or-off preferences are each a `storedPreference`
 (`adapters/stored-preference.ts`): remembered in the webview's storage,
 applied at once to every reader in the window, falling back when storage

@@ -41,6 +41,7 @@ import { probes as liveDoc } from "./probes/live-doc.mjs"
 import { probes as clientCall } from "./probes/client-call.mjs"
 import { probes as artifactView } from "./probes/artifact-view.mjs"
 import { probes as artifactDraft } from "./probes/artifact-draft.mjs"
+import { probes as composerDictation } from "./probes/composer-dictation.mjs"
 import { probes as artifactAsk } from "./probes/artifact-ask.mjs"
 import { probes as artifactThreadWorking } from "./probes/artifact-thread-working.mjs"
 import { probes as namedFileNudge } from "./probes/named-file-nudge.mjs"
@@ -250,6 +251,7 @@ const probes = [
   ...clientCall,
   ...artifactView,
   ...artifactDraft,
+  ...composerDictation,
   ...artifactAsk,
   ...artifactThreadWorking,
   ...namedFileNudge,

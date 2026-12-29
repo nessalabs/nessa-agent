@@ -1,3 +1,4 @@
+import type { RefObject } from "react"
 import type { AgentId } from "../../onboarding/model/onboarding"
 import {
   ModelLevelPicker,
@@ -78,7 +79,7 @@ function levelPickerGroups(
       id: provider.id,
       label: mock ? `${provider.label} mock` : provider.label,
       icon: <ProviderGlyph id={provider.id} label={provider.label} />,
-      ...(branded ? { accent: fill, accentForeground: "#fff" } : {}),
+      ...(branded ? { accent: fill } : {}),
       models: provider.models.map((model) => ({
         id: model.modelId,
         label: model.displayName,
@@ -88,7 +89,6 @@ function levelPickerGroups(
         levels: levelsOf(model).map((level) => ({
           value: level.value,
           label: level.label,
-          ...(level.value === "none" ? { unlit: true } : {}),
         })),
       })),
     }
@@ -104,8 +104,9 @@ export function ComposerModelPicker({
   fast,
   disabled,
   className,
-  open,
-  onOpenChange,
+  alignTo,
+  side,
+  align,
 }: {
   models: readonly ComposerModel[]
   value: ModelRef | null | undefined
@@ -115,8 +116,9 @@ export function ComposerModelPicker({
   fast: { pressed: boolean; onPressedChange: (pressed: boolean) => void }
   disabled?: boolean
   className: string
-  open?: boolean
-  onOpenChange?: (open: boolean) => void
+  alignTo?: RefObject<HTMLElement | null>
+  side: "top" | "bottom"
+  align: "start" | "end"
 }) {
   const [starred, setStarred] = useStarredModels()
   useDescribedAgents()
@@ -125,6 +127,11 @@ export function ComposerModelPicker({
     useMockedAgents(),
   )
   const current = value ? listedModel(models, value.provider, value.modelId) : undefined
+  const levelShownFor = (model: ComposerModel | undefined) => {
+    const levels = thinkingLevelsFor(model)
+    return levels[offeredLevelIndex(levels, thinking)]?.value
+  }
+  const shownLevel = levelShownFor(current)
   const groups = onModelChange
     ? levelGroups
     : levelGroups.map((group) => ({
@@ -138,25 +145,17 @@ export function ComposerModelPicker({
   return (
     <ModelLevelPicker
       disabled={disabled}
-      open={open}
-      onOpenChange={onOpenChange}
-      swipeLevels
       groups={groups}
       value={value ? { providerId: value.provider, modelId: value.modelId } : undefined}
-      levelFor={(model, group) => {
-        const levels = thinkingLevelsFor(listedModel(models, group.id, model.id))
-        return levels.length
-          ? levels[offeredLevelIndex(levels, thinking)]?.value
-          : undefined
-      }}
+      levelFor={(model, group) => levelShownFor(listedModel(models, group.id, model.id))}
       onValueChange={({ providerId, modelId, level }) => {
         const next = listedModel(models, providerId, modelId)
         if (!next) return
-        if (onModelChange) {
-          onModelChange({ provider: next.provider, modelId: next.modelId })
-        } else if (next.provider !== value?.provider || next.modelId !== value?.modelId) {
-          return
-        }
+        const same = next.provider === value?.provider && next.modelId === value?.modelId
+        if (!same && !onModelChange) return
+        const levelAlone = same && level !== undefined && level !== shownLevel
+        if (!levelAlone)
+          onModelChange?.({ provider: next.provider, modelId: next.modelId })
         if (level !== undefined) onThinkingChange(level)
       }}
       starred={starred.map(({ provider, modelId }) => ({
@@ -175,6 +174,10 @@ export function ComposerModelPicker({
       }}
       placeholder="Choose model"
       className={className}
+      contentClassName="desktop-popover"
+      alignTo={alignTo}
+      side={side}
+      align={align}
     />
   )
 }
@@ -239,7 +242,6 @@ export function CatalogueModelPicker({
       disabled={disabled || !onChange}
       open={open}
       onOpenChange={onOpenChange}
-      swipeLevels={levelled}
       groups={groups}
       value={value ? { providerId: value.provider, modelId: value.modelId } : undefined}
       levelFor={(model, group) => levelFor(group.id, model.id)}
@@ -262,6 +264,7 @@ export function CatalogueModelPicker({
       }
       placeholder="Choose model"
       className={`desktop-catalogue-model ${className}`}
+      contentClassName="desktop-popover"
     />
   )
 }

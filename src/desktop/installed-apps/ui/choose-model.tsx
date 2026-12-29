@@ -46,7 +46,7 @@ export default function ChooseModel({
         }
         setShown(picked.current)
       }}
-      className="sr-only"
+      className="mounted-app-model-ask"
     />
   )
 }

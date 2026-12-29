@@ -6,7 +6,6 @@ import { sendAndExpectReply } from "../pages/workspace.ts"
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
 const MODEL_CHIP = '[data-slot="model-level-picker-trigger"]'
 const MODEL_PICKER = '[data-slot="model-level-picker"]'
-const MODEL_RAIL = '[data-slot="model-level-picker-rail-item"]'
 const MODEL_OPTION = '[data-slot="model-level-picker-row"]'
 const MODEL_OPTION_LABEL = '[data-slot="model-level-picker-row-label"]'
 
@@ -50,7 +49,6 @@ export default story(
       abort,
       "model picker dialog to open",
     )
-    await page.locator(MODEL_RAIL, { hasText: "All models" }).click()
     await waitFor(
       () => page.locator(MODEL_OPTION).count(),
       (count) => count >= 1,

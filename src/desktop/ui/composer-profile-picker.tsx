@@ -1,3 +1,4 @@
+import { useClearsComposer } from "./clears-composer"
 import { AgentMark } from "../../onboarding/ui/agent-mark"
 import { agentName } from "../workspace/model/workspace-index"
 import type { ChatProfile } from "../workspace/model/team-chat-profile"
@@ -32,12 +33,22 @@ function ProfileMark({ profile }: { profile: ChatProfile }) {
   )
 }
 
-export function ComposerProfilePicker({ profile }: { profile: ComposerProfile }) {
+export function ComposerProfilePicker({
+  profile,
+  side: asked,
+  align,
+}: {
+  profile: ComposerProfile
+  side: "top" | "bottom"
+  align: "start" | "end"
+}) {
   const { profiles, shown, open, onOpenChange, onPick, onManage } = profile
+  const { trigger, side, sideOffset } = useClearsComposer(open, asked)
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
         <button
+          ref={trigger}
           type="button"
           className="desktop-chip desktop-chip-model desktop-chip-profile"
           data-profile-picker=""
@@ -51,9 +62,9 @@ export function ComposerProfilePicker({ profile }: { profile: ComposerProfile })
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        side="top"
-        align="start"
-        sideOffset={6}
+        side={side}
+        align={align}
+        sideOffset={sideOffset}
         className="desktop-profile-menu"
       >
         {profiles === undefined ? null : profiles === "failed" ? (

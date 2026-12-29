@@ -2,25 +2,26 @@
 import { listedModels } from "../../test/listed-models"
 import { act } from "react"
 import { createRoot } from "react-dom/client"
-import { afterEach, beforeEach, expect, it } from "vitest"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { Composer, type ComposerImages } from "./composer"
 
 let host: HTMLDivElement
 
-const appModeKey = "nessa.desktop.app-mode"
-const advanced = JSON.stringify({ mode: "advanced", picks: {} })
-
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  localStorage.setItem(appModeKey, advanced)
   host = document.createElement("div")
   document.body.append(host)
 })
 
-afterEach(() => {
-  host.remove()
-  localStorage.removeItem(appModeKey)
-})
+afterEach(() => host.remove())
+
+const press = (control: HTMLElement | null | undefined, key = "Enter") =>
+  act(async () => {
+    control?.focus()
+    control?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }))
+  })
+const moreButton = () => host.querySelector<HTMLButtonElement>(".desktop-composer-more")
+const menuItems = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
 
 it("does not measure an empty draft, closes its page, and still measures nonempty drafts", async () => {
   const root = createRoot(host)
@@ -227,14 +228,12 @@ it("offers files picked with Attach to its owner, and shows a file by its name, 
     )
   await render([])
   const input = host.querySelector<HTMLInputElement>('input[type="file"]')
-  const attach = host.querySelector<HTMLButtonElement>(
-    'button[aria-label="Attach files"]',
-  )
-  if (!input || !attach) throw new Error("no Attach")
+  if (!input) throw new Error("no file input")
   expect(input.multiple).toBe(true)
   let opened = 0
   input.addEventListener("click", () => opened++)
-  await act(async () => attach.click())
+  await press(moreButton())
+  await act(async () => menuItems()[0]?.click())
   expect(opened).toBe(1)
   const pdf = new File(["%PDF"], "plan.pdf", { type: "application/pdf" })
   Object.defineProperty(input, "files", { value: [pdf], configurable: true })
@@ -272,7 +271,9 @@ it("offers no Attach without an owner for attachments", async () => {
       />,
     ),
   )
-  expect(host.querySelector('button[aria-label="Attach files"]')).toBeNull()
+  await press(moreButton())
+  expect(menuItems()).toEqual([])
+  expect(document.querySelectorAll('[role="menuitemradio"]')).toHaveLength(3)
   await act(async () => root.unmount())
 })
 
@@ -415,28 +416,30 @@ it("offers Fast and the levels only where the catalogue records them for the mod
         />,
       ),
     )
-  const fast = () => host.querySelector<HTMLButtonElement>(".desktop-composer-fast")
-  const level = () =>
-    host.querySelector(
-      '.desktop-chip-model [data-slot="model-level-picker-trigger-level"]',
-    )?.textContent ?? null
+  const chip = () => host.querySelector<HTMLButtonElement>(".desktop-chip-model")
+  const fast = () =>
+    document.querySelector<HTMLButtonElement>(
+      '[data-slot="model-level-picker-foot"] [aria-pressed]',
+    )
+  const shown = () => chip()?.getAttribute("aria-label")
   await render("claude-opus-5")
+  expect(shown()).toBe("Change model, currently Claude Opus 5, Medium")
+  await act(async () => chip()?.click())
   expect(fast()?.disabled).toBe(false)
-  expect(level()).toBe("Medium")
   await act(async () => fast()?.click())
   expect(fast()?.getAttribute("aria-pressed")).toBe("true")
+  expect(shown()).toBe("Change model, currently Claude Opus 5, Medium, Fast")
   await render("claude-sonnet-5")
   expect(fast()?.disabled).toBe(true)
-  expect(fast()?.getAttribute("aria-pressed")).toBe("false")
-  expect(level()).toBe("Medium")
+  expect(shown()).toBe("Change model, currently Claude Sonnet 5, Medium")
   await render("claude-haiku-4-5-20251001")
-  expect(level()).toBeNull()
+  expect(shown()).toBe("Change model, currently Claude Haiku 4.5")
   await render("claude-opus-5")
-  expect(fast()?.getAttribute("aria-pressed")).toBe("true")
+  expect(shown()).toBe("Change model, currently Claude Opus 5, Medium, Fast")
   await act(async () => root.unmount())
 })
 
-it("chooses a model and its level with one press of a bar, which keeps the picker open, and a name keeps the level", async () => {
+it("chooses a model from every model, which closes the picker, and keeps the level across models", async () => {
   const root = createRoot(host)
   const picks: { provider: string; modelId: string }[] = []
   let model = { provider: "anthropic", modelId: "claude-opus-5" }
@@ -460,74 +463,141 @@ it("chooses a model and its level with one press of a bar, which keeps the picke
   await render()
   const chip = () => host.querySelector<HTMLButtonElement>(".desktop-chip-model")
   const dialog = () => document.querySelector('[data-slot="model-level-picker"]')
+  const row = (id: string) =>
+    document.querySelector<HTMLElement>(
+      `[data-slot="model-level-picker-row"][data-model="${id}"]`,
+    )
+  const pick = async (tab: string, id: string) => {
+    await act(async () => chip()?.click())
+    await act(async () =>
+      document
+        .querySelector<HTMLButtonElement>('[data-slot="model-level-picker-all"]')
+        ?.click(),
+    )
+    await act(async () =>
+      document.querySelector<HTMLButtonElement>(`[data-tab="${tab}"]`)?.click(),
+    )
+    await act(async () => row(id)?.click())
+    await render()
+  }
+  const said = () => chip()?.getAttribute("aria-label")
   try {
     await act(async () => chip()?.click())
     expect(dialog()).not.toBeNull()
-    await act(async () =>
-      document.querySelector<HTMLButtonElement>('[aria-label="All models"]')?.click(),
-    )
-    await act(async () =>
-      document
-        .querySelector<HTMLButtonElement>('[aria-label="Claude Sonnet 5, High"]')
-        ?.click(),
-    )
-    await render()
-    expect(picks).toEqual([{ provider: "anthropic", modelId: "claude-sonnet-5" }])
+    await press(document.querySelector<HTMLElement>('[role="slider"]'), "ArrowRight")
+    expect(said()).toBe("Change model, currently Claude Opus 5, High")
     expect(dialog()).not.toBeNull()
-    expect(chip()?.getAttribute("aria-label")).toBe(
-      "Change model, currently Claude Sonnet 5, High",
-    )
-    await act(async () =>
-      document
-        .querySelector<HTMLElement>(
-          '[data-slot="model-level-picker-row"][data-model="gpt-5.6-sol"]',
-        )
-        ?.click(),
-    )
-    await render()
-    expect(dialog()).toBeNull()
-    expect(chip()?.getAttribute("aria-label")).toBe(
-      "Change model, currently GPT-5.6 Sol, High",
-    )
     await act(async () => chip()?.click())
-    await act(async () =>
-      document.querySelector<HTMLButtonElement>('[aria-label="All models"]')?.click(),
-    )
-    await act(async () =>
-      document
-        .querySelector<HTMLElement>(
-          '[data-slot="model-level-picker-row"][data-model="gpt-5.6-sol"]',
-        )
-        ?.click(),
-    )
+    await pick("anthropic", "claude-sonnet-5")
+    expect(picks).toEqual([{ provider: "anthropic", modelId: "claude-sonnet-5" }])
+    expect(dialog()).toBeNull()
+    expect(said()).toBe("Change model, currently Claude Sonnet 5, High")
+    await pick("openai", "gpt-5.6-sol")
+    expect(said()).toBe("Change model, currently GPT-5.6 Sol, High")
     expect(picks.at(-1)).toEqual({ provider: "openai", modelId: "gpt-5.6-sol" })
-    expect(picks).toHaveLength(3)
   } finally {
     await act(async () => root.unmount())
   }
 })
 
-it("keeps the model and Fast in its row, and offers no project there", async () => {
+it.each([
+  ["below", false],
+  ["line", true],
+  ["rows", true],
+] as const)(
+  "[COMPOSER-002|component|one-prop-places-the-controls] places the model and access for the %s layout",
+  async (layout, inside) => {
+    const root = createRoot(host)
+    await act(async () =>
+      root.render(
+        <Composer
+          layout={layout}
+          page={false}
+          text=""
+          onTextChange={() => {}}
+          model={undefined}
+          models={listedModels()}
+          onModelChange={() => {}}
+          access={{ value: "auto-approval", onChange: () => {} }}
+        />,
+      ),
+    )
+    try {
+      const form = host.querySelector<HTMLElement>("form.desktop-composer")
+      const strip = host.querySelector(".desktop-composer-strip")
+      expect(form?.dataset.shape).toBe(layout === "rows" ? "rows" : "line")
+      expect(form?.querySelector(".desktop-chip-model") !== null).toBe(inside)
+      expect(moreButton() !== null).toBe(inside)
+      expect(strip !== null).toBe(!inside)
+      expect(strip?.querySelector(".desktop-composer-access")?.textContent).toBe(
+        inside ? undefined : "Auto approval",
+      )
+      expect(host.querySelectorAll(".desktop-chip-model")).toHaveLength(1)
+    } finally {
+      await act(async () => root.unmount())
+    }
+  },
+)
+
+it.each([
+  [90, "rows"],
+  [240, "line"],
+] as const)(
+  "[COMPOSER-002|component|narrow-field] an empty field %d px wide is drawn as %s",
+  async (width, shape) => {
+    const clientWidth = vi
+      .spyOn(HTMLElement.prototype, "clientWidth", "get")
+      .mockReturnValue(width)
+    const root = createRoot(host)
+    await act(async () =>
+      root.render(
+        <Composer
+          page={false}
+          text=""
+          onTextChange={() => {}}
+          model={undefined}
+          models={listedModels()}
+          onModelChange={() => {}}
+        />,
+      ),
+    )
+    try {
+      expect(
+        host.querySelector<HTMLElement>("form.desktop-composer")?.dataset.shape,
+      ).toBe(shape)
+    } finally {
+      await act(async () => root.unmount())
+      clientWidth.mockRestore()
+    }
+  },
+)
+
+it("starts a voice call from +, and says one is on instead of starting another", async () => {
+  let started = 0
   const root = createRoot(host)
-  await act(async () =>
-    root.render(
-      <Composer
-        page={false}
-        onPageChange={() => {}}
-        text=""
-        onTextChange={() => {}}
-        placeholder="Reply"
-        model={undefined}
-        models={listedModels()}
-        onModelChange={() => {}}
-      />,
-    ),
-  )
+  const render = (active: boolean) =>
+    act(async () =>
+      root.render(
+        <Composer
+          page={false}
+          text=""
+          onTextChange={() => {}}
+          model={undefined}
+          models={listedModels()}
+          voice={{ active, start: () => started++ }}
+        />,
+      ),
+    )
   try {
-    const row = host.querySelector(".desktop-composer-row")
-    expect(row?.querySelector(".desktop-chip-model")).not.toBeNull()
-    expect(row?.querySelector(".desktop-composer-fast")).not.toBeNull()
-    expect(host.querySelector('[aria-label^="Project"]')).toBeNull()
+    await render(false)
+    await press(moreButton())
+    expect(menuItems().map((item) => item.textContent)).toEqual(["Start a voice call"])
+    await act(async () => menuItems()[0]?.click())
+    expect(started).toBe(1)
+    await render(true)
+    await press(moreButton())
+    expect(menuItems()[0]?.textContent).toBe("In a voice call")
+    expect(menuItems()[0]?.hasAttribute("data-disabled")).toBe(true)
   } finally {
     await act(async () => root.unmount())
   }
@@ -623,12 +693,8 @@ it("says nothing of its own: every note is its control's tooltip, and the form h
       control?.getAttribute("data-attention"),
     ]
   }
-  expect(said('button[aria-label="Attach files"]')).toEqual([
-    "An image can be 5 MiB at most.",
-    "warning",
-  ])
-  expect(said("[data-access-mode]")).toEqual([
-    "This model doesn’t offer that access.",
+  expect(said(".desktop-composer-more")).toEqual([
+    "An image can be 5 MiB at most.\nThis model doesn’t offer that access.",
     "warning",
   ])
   expect(said(".desktop-composer-wake")).toEqual([
@@ -641,215 +707,4 @@ it("says nothing of its own: every note is its control's tooltip, and the form h
     picker?.getAttribute("data-attention"),
   ]).toEqual(["Model didn’t change. Choose again to try.", "warning"])
   await act(async () => root.unmount())
-})
-
-it("keeps the model and access under + in Simple, where + opens the same picker", async () => {
-  localStorage.removeItem(appModeKey)
-  Object.assign(globalThis, {
-    ResizeObserver: class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    },
-  })
-  const picked: string[] = []
-  const root = createRoot(host)
-  await act(async () =>
-    root.render(
-      <Composer
-        page={false}
-        onPageChange={() => {}}
-        text=""
-        onTextChange={() => {}}
-        model={{ provider: "anthropic", modelId: "claude-opus-5" }}
-        models={listedModels()}
-        onModelChange={(model) => picked.push(model.modelId)}
-        access={{ value: "auto-approval", onChange: () => {} }}
-        images={{ images: [], onPaste: () => {}, onRemove: () => {} }}
-      />,
-    ),
-  )
-  try {
-    const row = host.querySelector(".desktop-composer-row")
-    expect(row?.querySelector(".desktop-composer-attach")).toBeNull()
-    expect(row?.querySelector(".desktop-composer-fast")).toBeNull()
-    expect(row?.querySelector('[data-slot="composer-access-mode"]')).toBeNull()
-    expect(row?.querySelector(".desktop-composer-divider")).toBeNull()
-    const chip = row?.querySelector<HTMLElement>(".desktop-chip-model")
-    expect(chip?.closest("[hidden]")).not.toBeNull()
-    const more = row?.querySelector<HTMLButtonElement>(".desktop-composer-more")
-    expect(more?.getAttribute("aria-label")).toBe("More")
-    await act(async () => {
-      more?.focus()
-      more?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
-    })
-    const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
-    expect(items.map((item) => item.textContent)).toEqual([
-      "Attach files",
-      expect.stringMatching(/^Model.+/),
-      "AccessAuto approval",
-    ])
-    await act(async () => items[1]?.click())
-    expect(document.querySelector('[data-slot="model-level-picker"]')).not.toBeNull()
-
-    await act(async () => {
-      localStorage.setItem(appModeKey, advanced)
-      window.dispatchEvent(new StorageEvent("storage", { key: appModeKey }))
-    })
-    expect(host.querySelector(".desktop-composer-more")).toBeNull()
-    expect(host.querySelector(".desktop-composer-attach")).not.toBeNull()
-    expect(host.querySelector(".desktop-chip-model")?.closest("[hidden]")).toBeNull()
-    expect(host.querySelector(".desktop-composer-divider")).not.toBeNull()
-  } finally {
-    await act(async () => root.unmount())
-  }
-})
-
-it("chooses access from + in Simple, through its submenu", async () => {
-  localStorage.removeItem(appModeKey)
-  const chosen: string[] = []
-  const root = createRoot(host)
-  await act(async () =>
-    root.render(
-      <Composer
-        page={false}
-        onPageChange={() => {}}
-        text=""
-        onTextChange={() => {}}
-        model={{ provider: "anthropic", modelId: "claude-opus-5" }}
-        models={listedModels()}
-        onModelChange={() => {}}
-        access={{ value: "auto-approval", onChange: (value) => chosen.push(value) }}
-      />,
-    ),
-  )
-  try {
-    const more = host.querySelector<HTMLButtonElement>(".desktop-composer-more")
-    await act(async () => {
-      more?.focus()
-      more?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
-    })
-    const access = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-      (item) => item.textContent?.startsWith("Access"),
-    )
-    expect(access?.getAttribute("aria-haspopup")).toBe("menu")
-    await act(async () => {
-      access?.focus()
-      access?.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
-      )
-    })
-    const options = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')]
-    expect(options.map((each) => each.textContent)).toEqual([
-      "Ask for approval",
-      "Auto approval",
-      "Full access",
-    ])
-    expect(
-      options.find((each) => each.getAttribute("aria-checked") === "true")?.textContent,
-    ).toBe("Auto approval")
-    await act(async () => options[0]?.click())
-    expect(chosen).toEqual(["ask-approval"])
-  } finally {
-    await act(async () => root.unmount())
-  }
-})
-
-it("says every note in Simple on +, and each on its own item", async () => {
-  localStorage.removeItem(appModeKey)
-  Object.assign(globalThis, {
-    ResizeObserver: class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    },
-  })
-  const root = createRoot(host)
-  await act(async () =>
-    root.render(
-      <Composer
-        page={false}
-        onPageChange={() => {}}
-        text=""
-        onTextChange={() => {}}
-        model={{ provider: "anthropic", modelId: "claude-opus-5" }}
-        models={listedModels()}
-        onModelChange={() => {}}
-        modelNote={{ tone: "warning", text: "The model change is not confirmed." }}
-        images={{
-          images: [],
-          onPaste: () => {},
-          onRemove: () => {},
-          note: { tone: "warning", text: "An image can be 5 MiB at most." },
-        }}
-      />,
-    ),
-  )
-  try {
-    const more = host.querySelector<HTMLButtonElement>(".desktop-composer-more")
-    expect(more?.getAttribute("data-attention")).toBe("warning")
-    expect(more?.getAttribute("aria-description")).toContain("5 MiB")
-    expect(more?.getAttribute("aria-description")).toContain("not confirmed")
-    await act(async () => {
-      more?.focus()
-      more?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
-    })
-    const [attach, model] = [...document.querySelectorAll('[role="menuitem"]')]
-    expect(attach?.getAttribute("aria-description")).toBe(
-      "An image can be 5 MiB at most.",
-    )
-    expect(model?.getAttribute("aria-description")).toBe(
-      "The model change is not confirmed.",
-    )
-  } finally {
-    await act(async () => root.unmount())
-  }
-})
-
-it("never opens the picker on its own when the mode changes while it is open", async () => {
-  localStorage.removeItem(appModeKey)
-  const root = createRoot(host)
-  await act(async () =>
-    root.render(
-      <Composer
-        page={false}
-        onPageChange={() => {}}
-        text=""
-        onTextChange={() => {}}
-        model={{ provider: "anthropic", modelId: "claude-opus-5" }}
-        models={listedModels()}
-        onModelChange={() => {}}
-      />,
-    ),
-  )
-  const switchTo = (mode: "simple" | "advanced") =>
-    act(async () => {
-      localStorage.setItem(appModeKey, JSON.stringify({ mode, picks: {} }))
-      window.dispatchEvent(new StorageEvent("storage", { key: appModeKey }))
-    })
-  const picker = () => document.querySelector('[data-slot="model-level-picker"]')
-  try {
-    const more = host.querySelector<HTMLButtonElement>(".desktop-composer-more")
-    await act(async () => {
-      more?.focus()
-      more?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
-    })
-    const model = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-      (item) => item.textContent?.startsWith("Model"),
-    )
-    await act(async () => model?.click())
-    expect(picker()).not.toBeNull()
-    await switchTo("advanced")
-    expect(picker()).not.toBeNull()
-    await act(async () =>
-      document.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-      ),
-    )
-    expect(picker()).toBeNull()
-    await switchTo("simple")
-    expect(picker()).toBeNull()
-  } finally {
-    await act(async () => root.unmount())
-  }
 })

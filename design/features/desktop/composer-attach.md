@@ -2,7 +2,7 @@
 
 ## User intent
 
-A person uses the composer's Attach files button to pick both a text file and a
+A person uses Attach files in the composer's + menu to pick both a text file and a
 PNG image (multiple selection), sees the text file staged by name and the image
 by thumbnail, sends them with text so the gateway persists both and forwards
 the image and workspace file bytes to the agent while the user bubble renders
