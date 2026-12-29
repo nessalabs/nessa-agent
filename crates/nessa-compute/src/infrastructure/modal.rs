@@ -303,7 +303,7 @@ impl ModalProvider {
             ask,
         })
         .map_err(|error| ComputeError::Unavailable(error.to_string()))?;
-        let mut env = (self.config.env)();
+        let mut env = (self.config.env)().await;
         env.push((
             "MODAL_CONFIG_PATH".into(),
             self.config.folder.join("no-modal-config").into(),

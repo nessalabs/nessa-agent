@@ -19,7 +19,7 @@ use nessa_gateway_machines::compute::infrastructure::SavedBoat;
 #[cfg(unix)]
 use nessa_gateway_machines::workspaces::application::Settings;
 use nessa_gateway_machines::{
-    agents::application::{launch_search_path, HostEnvironment},
+    agents::application::{launch_search_path, settled, HostEnvironment},
     compute::{
         application::{AccountKey, AccountMaker, ComputeAccount, ComputeDesk},
         infrastructure::{
@@ -56,14 +56,18 @@ pub(super) fn program(named_by: &str, usual: &str) -> PathBuf {
 
 pub(super) fn program_env(host: Arc<dyn HostEnvironment>) -> ProgramEnv {
     Arc::new(move || {
-        let inherited = std::env::var_os("PATH").unwrap_or_default();
-        let process: Vec<_> = std::env::split_paths(&inherited).collect();
-        let path = std::env::join_paths(launch_search_path(&host.current(), &process));
-        KEPT_VARIABLES
-            .into_iter()
-            .filter_map(|name| Some((OsString::from(name), std::env::var_os(name)?)))
-            .chain([("PATH".into(), path.unwrap_or(inherited))])
-            .collect()
+        let host = host.clone();
+        Box::pin(async move {
+            let inherited = std::env::var_os("PATH").unwrap_or_default();
+            let process: Vec<_> = std::env::split_paths(&inherited).collect();
+            let captured = settled(&*host).await;
+            let path = std::env::join_paths(launch_search_path(&captured, &process));
+            KEPT_VARIABLES
+                .into_iter()
+                .filter_map(|name| Some((OsString::from(name), std::env::var_os(name)?)))
+                .chain([("PATH".into(), path.unwrap_or(inherited))])
+                .collect()
+        })
     })
 }
 
@@ -152,3 +156,7 @@ pub(super) fn compose(
     let prices = Arc::new(DownloadedPrices::new(url, folder.join("prices.json")));
     Arc::new(ComputeDesk::new(accounts, audit).with_prices(prices))
 }
+
+#[cfg(all(test, unix))]
+#[path = "../../tests/composition/compute.rs"]
+mod tests;

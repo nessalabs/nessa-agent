@@ -47,12 +47,30 @@ impl Xcode {
 
     pub fn program_env(self: &Arc<Self>) -> ProgramEnv {
         let xcode = self.clone();
-        Arc::new(move || xcode.env().unwrap_or_else(|_| (xcode.env)()))
+        Arc::new(move || {
+            let xcode = xcode.clone();
+            Box::pin(async move {
+                xcode
+                    .with_developer_folder()
+                    .await
+                    .unwrap_or_else(|(env, _)| env)
+            })
+        })
     }
 
-    pub(crate) fn env(&self) -> Result<Vec<(OsString, OsString)>, Missing> {
-        let mut env = (self.env)();
-        let folder = self.found(&env).ok_or_else(|| self.instead())?;
+    pub(crate) async fn env(&self) -> Result<Vec<(OsString, OsString)>, Missing> {
+        self.with_developer_folder()
+            .await
+            .map_err(|(_, missing)| missing)
+    }
+
+    async fn with_developer_folder(
+        &self,
+    ) -> Result<Vec<(OsString, OsString)>, (Vec<(OsString, OsString)>, Missing)> {
+        let mut env = (self.env)().await;
+        let Some(folder) = self.found(&env) else {
+            return Err((env, self.instead()));
+        };
         env.retain(|(name, _)| name != DEVELOPER_DIR);
         env.push((DEVELOPER_DIR.into(), folder.into()));
         Ok(env)
