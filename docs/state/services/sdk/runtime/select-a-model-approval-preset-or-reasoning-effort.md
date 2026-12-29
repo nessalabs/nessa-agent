@@ -4,7 +4,7 @@ title: "select a model, approval preset, or reasoning effort"
 kind: "operation"
 status: "mixed"
 summary: "A conversation can change to a supported model on the same provider session."
-sourceRevision: "aa91831b5331d3461969f6a7be723a6d3325f29b"
+sourceRevision: "3e6f5e91dc9b4b2dea5473e8a93b7fd4c239b028"
 parent: "sdk-runtime"
 sources:
   - "crates/nessa-conversation/src/application/service.rs"
@@ -30,7 +30,7 @@ model:
   spec: tla/services/sdk/Configuration.tla
   config: tla/services/sdk/Configuration.cfg
 modelCheck:
-  sourceRevision: "aa91831b5331d3461969f6a7be723a6d3325f29b"
+  sourceRevision: "3e6f5e91dc9b4b2dea5473e8a93b7fd4c239b028"
   checker: tlc-1.7.4
   date: 2026-11-03T03:28:44.267Z
   config: tla/services/sdk/Configuration.cfg
@@ -50,7 +50,7 @@ A conversation can change to a supported model on the same provider session. The
 
 In the desktop workspace, choosing a model stages it locally. Send applies that choice before submitting the next message; refusal or uncertainty prevents that send. Picking the current model again clears the staged choice. A native acknowledgement without a reconciled source view also keeps the message unsent. A cross-provider choice uses the separate agent-switch path; the model chart below covers same-provider changes. Approval-preset changes have their own idle checks and durable request journal. The Rust SDK also supports verified reasoning-effort changes for supported agents, but that alone does not establish a product control. A requested change is separate from the agent confirming that it applied it.
 
-An agent can keep its approval preset across a live model change. When it keeps one the new model is not verified for on this platform (Ask is verified for every model), the SDK sets the agent to Ask in the same change, so the acknowledged selection is the new model at Ask rather than an unconfirmable change. The desktop then says in the composer that access is now Ask for approval and which access the model does not offer. This step happens only between turns, as a model change does; a preset change on its own can also land during a turn (the desktop sends one at once, and a raise to Full allows the reviews the turn already waits on), and one during a turn at an unverified preset stays unconfirmed.
+An agent can keep its approval preset across a live model change. When it keeps one the new model is not verified for on this platform (Ask is offered by every model, and Full by every Claude and Codex model), the SDK sets the agent to Ask in the same change, so the acknowledged selection is the new model at Ask rather than an unconfirmable change. The desktop then says in the composer that access is now Ask for approval and which access the model does not offer. This step happens only between turns, as a model change does; a preset change on its own can also land during a turn (the desktop sends one at once, and a raise to Full allows the reviews the turn already waits on), and one during a turn at an unverified preset stays unconfirmed.
 
 ```mermaid
 stateDiagram-v2
