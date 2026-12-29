@@ -112,6 +112,11 @@ impl PullRead<'_> {
             .ok_or(GithubReadError::Api(GithubReadFailure::InvalidAnswer))
     }
 
+    async fn moved(&self, at: &PullAt) -> Result<bool, GithubReadError> {
+        let now = self.at().await?;
+        Ok((now.head, now.base) != (at.head.clone(), at.base.clone()))
+    }
+
     pub async fn whole<Kept>(
         &self,
         at: &PullAt,
@@ -132,8 +137,7 @@ impl PullRead<'_> {
             files.extend(read.items.into_iter().map(&keep));
             after = read.next.and_then(|next| u32::try_from(next).ok());
         }
-        let now = self.at().await?;
-        Ok(if (&now.head, &now.base) != (&at.head, &at.base) {
+        Ok(if self.moved(at).await? {
             PullWhole::Moved
         } else if (files.len() as u64) < at.files {
             PullWhole::Cut
@@ -148,11 +152,9 @@ impl PullRead<'_> {
         part: PullPart,
     ) -> Result<Option<GithubListPullFilesResult>, GithubReadError> {
         let read = self.part(part).await?;
-        let head = match &read.head {
-            Some(head) => head.clone(),
-            None => self.at().await?.head,
-        };
-        Ok((head == at.head).then_some(read))
+        let moved =
+            read.head.as_ref().is_some_and(|head| *head != at.head) || self.moved(at).await?;
+        Ok((!moved).then_some(read))
     }
 
     pub async fn part(&self, part: PullPart) -> Result<GithubListPullFilesResult, GithubReadError> {

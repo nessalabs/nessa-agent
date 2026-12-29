@@ -2250,7 +2250,7 @@ async fn spec_ghpage_008_a_whole_pull_request_is_of_one_commit_or_is_not_told() 
 }
 
 #[tokio::test]
-async fn spec_ghpage_007_a_part_that_names_no_commit_is_told_only_while_the_head_stays() {
+async fn spec_ghpage_007_a_part_is_told_only_while_the_head_and_the_base_stay() {
     let desk = Desk::signed_in().await;
     let on = GithubRepository::new("nessalabs", "nessa-agent").unwrap();
     let (stop, _held) = tokio::sync::watch::channel(false);
@@ -2270,5 +2270,12 @@ async fn spec_ghpage_007_a_part_that_names_no_commit_is_told_only_while_the_head
     let mut moved = open_pull();
     moved["head"]["sha"] = json!(COMMIT);
     pull_is(&desk.github, &moved);
+    assert!(pull.part_of(&now, part).await.unwrap().is_none());
+
+    let mut retargeted = open_pull();
+    retargeted["base"]["ref"] = json!("next");
+    pull_is(&desk.github, &retargeted);
+    desk.github
+        .says(FILES, Ok(json!([file("a.rs", "@@ -1 +1 @@\n-a\n+b")])));
     assert!(pull.part_of(&now, part).await.unwrap().is_none());
 }
