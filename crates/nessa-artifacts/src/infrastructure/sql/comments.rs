@@ -15,7 +15,8 @@ const REPLY_COLUMNS: &str =
     "id, position, author_kind, author_person, author_surface, author_execution, body, created_at";
 
 const THREAD_COLUMNS: &str = "id, version, quote, prefix, suffix, author_kind, author_person,
-    author_surface, author_execution, body, created_at, resolved, position";
+    author_surface, author_execution, body, created_at, resolved, position,
+    anchor_start_relpos, anchor_end_relpos";
 
 fn author_kind(kind: CommentAuthorKind) -> &'static str {
     match kind {
@@ -184,15 +185,26 @@ fn thread_count(tx: &mut dyn Tx, artifact: &str) -> Result<usize, RecordsError> 
 
 fn thread_from_row(row: &Row, reply_count: usize) -> Result<CommentThread, RecordsError> {
     let id: String = row.get(0)?;
+    let start_relpos: Option<Vec<u8>> = row.get(13)?;
+    let end_relpos: Option<Vec<u8>> = row.get(14)?;
     let anchor = match (
         row.get::<Option<String>>(2)?,
         row.get::<Option<String>>(3)?,
         row.get::<Option<String>>(4)?,
     ) {
-        (None, None, None) => None,
-        (Some(quote), Some(prefix), Some(suffix)) => Some(
-            CommentAnchor::new(quote, prefix, suffix).map_err(|_| corrupt("a comment's place"))?,
-        ),
+        (None, None, None) if start_relpos.is_none() && end_relpos.is_none() => None,
+        (Some(quote), Some(prefix), Some(suffix)) => {
+            let anchor = CommentAnchor::new(quote, prefix, suffix)
+                .map_err(|_| corrupt("a comment's place"))?;
+            let anchor = match (start_relpos, end_relpos) {
+                (None, None) => anchor,
+                (Some(start), Some(end)) => anchor
+                    .with_relative_positions(start, end)
+                    .map_err(|_| corrupt("a comment's relative position"))?,
+                _ => return Err(corrupt("a comment's relative position")),
+            };
+            Some(anchor)
+        }
         _ => return Err(corrupt("a comment's place")),
     };
     Ok(CommentThread {
@@ -421,9 +433,10 @@ pub(super) fn write(tx: &mut dyn Tx, write: &CommentWrite) -> Result<CommentWrit
             let position = next_position(tx, &artifact, None)?;
             tx.execute(
                 "INSERT INTO comment_threads(artifact, id, position, version, quote, prefix, suffix,
+                                             anchor_start_relpos, anchor_end_relpos,
                                              author_kind, author_person, author_surface,
                                              author_execution, body, created_at, resolved)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)",
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)",
                 params![
                     artifact,
                     id.to_string(),
@@ -432,6 +445,8 @@ pub(super) fn write(tx: &mut dyn Tx, write: &CommentWrite) -> Result<CommentWrit
                     anchor.as_ref().map(CommentAnchor::quote),
                     anchor.as_ref().map(CommentAnchor::prefix),
                     anchor.as_ref().map(CommentAnchor::suffix),
+                    anchor.as_ref().and_then(CommentAnchor::start_relpos),
+                    anchor.as_ref().and_then(CommentAnchor::end_relpos),
                     kind,
                     author.person,
                     author.surface,

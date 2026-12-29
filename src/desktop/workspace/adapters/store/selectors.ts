@@ -38,7 +38,8 @@ import {
   type SessionView,
 } from "../../model/session-groups"
 import type { WorkspaceFailureReason } from "../../model/failure"
-import type { AccessChoice, AccessMode } from "../../model/access"
+import { refusedAccess, type AccessChoice, type AccessMode } from "../../model/access"
+import { listedModel } from "../../../model/composer-options"
 import { accessOf } from "../../application/usecases/access"
 import {
   agentsGlance,
@@ -67,6 +68,7 @@ import {
   paneIds,
   sessionIn,
   sessionOf,
+  sideChatOf,
   paneShowingItem,
   windowWidget,
   contentKind,
@@ -282,6 +284,9 @@ export const selectRunsInTheCloud = (state: Root, sessionId: string): boolean =>
     : cloudItIsListedOn(state, sessionId) !== undefined
 }
 
+export const selectSideChatId = (state: Root, sessionId: string) =>
+  sideChatOf(state.workspace, sessionId)?.id
+
 export const selectSession = (
   state: Root,
   sessionId: string,
@@ -289,7 +294,8 @@ export const selectSession = (
 
 export function selectSessionListing(state: Root, sessionId: string): SessionListing {
   if (state.workspace.status !== "ready") return "unread"
-  return entry(state.workspace.sessions, sessionId) ? "listed" : "absent"
+  const { sessions, sideChats } = state.workspace
+  return entry(sessions, sessionId) || entry(sideChats, sessionId) ? "listed" : "absent"
 }
 export const selectDraft = (state: Root, sessionId: string): Draft | undefined =>
   entry(state.workspace.drafts, sessionId)
@@ -340,6 +346,22 @@ export const selectCanChooseModel = (state: Root, sessionId: string): boolean =>
 export const selectAccess = (state: Root, sessionId: string): AccessMode =>
   accessOf(state.workspace, sessionId).mode
 
+export const selectRefusedAccess = createSelector(
+  [
+    (state: Root, sessionId: string) =>
+      entry(state.workspace.transcripts, sessionId)?.access,
+    (state: Root, sessionId: string) => {
+      const model = selectNextModel(state, sessionId)
+      return (
+        model &&
+        listedModel(selectSessionModels(state, sessionId), model.provider, model.modelId)
+          ?.approvalModes
+      )
+    },
+  ],
+  refusedAccess,
+)
+
 export const selectAccessNotice = (
   state: Root,
   sessionId: string,
@@ -370,25 +392,50 @@ export const selectTranscriptFailure = (
 export const selectChannel = (state: Root, channelId: string): Channel | undefined =>
   channelOf(state.workspace, channelId)
 
-const listed = createSelector(
-  [
-    selectSessions,
-    selectActiveGatewayId,
-    selectOrganizationGatewayIds,
-    selectKnownGatewayIds,
-  ],
-  (sessions, activeGatewayId, orgIds, knownGatewayIds) =>
-    Object.values(sessions).filter((session) =>
-      belongsToActiveWorkspace(
-        session.gatewayId,
-        activeGatewayId,
-        orgIds,
-        knownGatewayIds,
+const inActiveWorkspace = (sessions: (state: Root) => Record<string, SessionSummary>) =>
+  createSelector(
+    [
+      sessions,
+      selectActiveGatewayId,
+      selectOrganizationGatewayIds,
+      selectKnownGatewayIds,
+    ],
+    (held, activeGatewayId, orgIds, knownGatewayIds) =>
+      Object.values(held).filter((session) =>
+        belongsToActiveWorkspace(
+          session.gatewayId,
+          activeGatewayId,
+          orgIds,
+          knownGatewayIds,
+        ),
       ),
-    ),
-)
+  )
+const listed = inActiveWorkspace(selectSessions)
+const beside = inActiveWorkspace((state) => state.workspace.sideChats)
 
 export const selectWaitingDecisions = createSelector([listed], waitingDecisions)
+
+const selectSideDecisions = createSelector([beside], waitingDecisions)
+
+export const selectAnswerableDecisions = createSelector(
+  [selectWaitingDecisions, selectSideDecisions],
+  (waiting, aside) => (aside.length === 0 ? waiting : [...waiting, ...aside]),
+)
+
+export const selectDecisionsShownFor = createSelector(
+  [
+    selectWaitingDecisions,
+    selectSideDecisions,
+    (state: Root, sessionId: string | undefined) =>
+      sessionId !== undefined && Object.hasOwn(state.workspace.sideChats, sessionId)
+        ? sessionId
+        : undefined,
+  ],
+  (waiting, aside, sideChatId) =>
+    sideChatId === undefined
+      ? waiting
+      : aside.filter((each) => each.sessionId === sideChatId),
+)
 
 export const selectWaitingDecisionCount = (
   state: Parameters<typeof selectWaitingDecisions>[0],

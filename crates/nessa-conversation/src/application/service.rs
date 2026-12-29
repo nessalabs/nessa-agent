@@ -288,6 +288,7 @@ pub struct RequestedConversation {
     pub channel: Option<crate::domain::ChannelId>,
     pub begun_by: Option<PrincipalId>,
     pub fork: bool,
+    pub side_of: Option<ConversationId>,
     pub base: Option<crate::application::Base>,
 }
 

@@ -19,9 +19,10 @@ pub use enablement::{
 };
 pub use members::{format_sha256_hex, parse_sha256_hex, OverrideState};
 pub use runtimes::{
-    evaluate_band, tighten_band, tighten_min_version, validate_band_bounds, BandAdapterCore,
-    BandCore, BandFit, BandTightenError, Display, Platform, PlatformPaths, PlatformText,
-    RuntimeTighteningCore, SemverCore, MAX_BLOCKED_VERSIONS,
+    evaluate_band, tighten_band, tighten_min_version, update_target, validate_band_bounds,
+    BandAdapterCore, BandCore, BandFit, BandTightenError, Display, Platform, PlatformPaths,
+    PlatformText, RuntimeTighteningCore, SelfUpdate, SemverCore, UpdateTarget,
+    MAX_BLOCKED_VERSIONS,
 };
 pub use snapshot::{
     decide_publish, CatalogOutcome, CatalogRevisionNumber, CatalogSource, PublishRefusal,

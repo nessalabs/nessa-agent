@@ -22,40 +22,44 @@ import {
   sketchPicture,
   terminalSources,
   openTerminal,
-  appPaneSources,
-  openAppPane,
   companionScreens,
   simulatorScreens,
   reloadedInTheme,
 } from "../shared.mjs"
 
+const sideChatSources = [
+  "src/desktop/workspace/ui/panes/side-chat.tsx",
+  "src/desktop/workspace/ui/panes/side-chat.css",
+]
+
+async function openSideChat(page) {
+  await page.getByRole("button", { name: "Pane actions" }).first().click()
+  await page.getByRole("menuitem", { name: "Start side chat" }).click()
+  await page
+    .getByRole("region", { name: "Side chat" })
+    .getByRole("textbox", { name: "Message" })
+    .waitFor()
+  await page.waitForTimeout(400)
+}
+
 export const screens = [
   {
-    name: "side-chat-page",
+    name: "side-chat",
     page: "/desktop.html",
     ready: css.workspace,
+    scope: ".workspace-pane",
     size: { width: 1280, height: 800 },
-    open: (page) => openAppPane(page, "Side chat"),
-    sources: [...appPaneSources, "packages/nessa-client/examples/side-chat/index.html"],
+    open: openSideChat,
+    sources: sideChatSources,
   },
   {
-    name: "side-chat-refused",
+    name: "side-chat-narrow",
     page: "/desktop.html",
     ready: css.workspace,
-    size: { width: 1280, height: 800 },
-    open: async (page) => {
-      await page.locator("[data-session-row]").first().click({ button: "right" })
-      await page.getByRole("menuitem", { name: "Start side chat" }).click()
-      await page
-        .locator(".workspace-app-pane")
-        .frameLocator("iframe[data-mounted-app-frame]")
-        .frameLocator("iframe")
-        .getByRole("button", { name: "Try again" })
-        .waitFor()
-      await page.mouse.move(900, 500)
-      await page.waitForTimeout(400)
-    },
-    sources: [...appPaneSources, "packages/nessa-client/examples/side-chat/index.html"],
+    scope: ".workspace-pane",
+    size: { width: 760, height: 800 },
+    open: openSideChat,
+    sources: sideChatSources,
   },
   {
     name: "terminal-pane",

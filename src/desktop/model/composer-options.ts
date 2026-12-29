@@ -1,3 +1,4 @@
+import type { AccessMode } from "../workspace/model/access"
 import {
   agentChoice,
   agentForCatalogProvider,
@@ -12,6 +13,7 @@ export interface ComposerModel {
   reasoning: { effortLevels: readonly string[]; startLevels: readonly string[] } | null
   fastMode: boolean
   maxContextWindowTokens: number
+  approvalModes?: readonly AccessMode[]
   unlisted?: true
   agentDefault?: true
 }

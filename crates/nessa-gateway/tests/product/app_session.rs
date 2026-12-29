@@ -22,7 +22,7 @@ fn spec_appright_001_every_method_open_to_an_app_is_a_real_product_method() {
         .map(|method| method.as_str())
         .filter(|method| right_of(method).is_some())
         .collect();
-    assert_eq!(open.len(), 161);
+    assert_eq!(open.len(), 162);
     for method in open {
         assert!(action_for_method(method).is_some(), "{method}");
     }
@@ -224,6 +224,7 @@ fn spec_appright_011_changing_an_agent_reaches_everywhere_and_seeing_one_does_no
     for method in [
         "agents.setEnabled",
         "agents.setExecutablePath",
+        "agents.updateRuntimes",
         "agents.setLaunchSource",
         "agents.applyLaunchSources",
         "agents.setNativeHooks",
@@ -537,6 +538,7 @@ fn spec_appright_011_a_refused_agent_change_is_a_refusal_and_a_failure_is_not() 
         let response = failure("1", code);
         for method in [
             "agents.setExecutablePath",
+            "agents.updateRuntimes",
             "agents.setEnabled",
             "agents.setLaunchSource",
             "agents.checkRuntimes",

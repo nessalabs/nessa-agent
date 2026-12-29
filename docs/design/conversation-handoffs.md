@@ -161,8 +161,11 @@ nothing, and the caller's retry of the same request seeds it again. The summary 
 rule, and one that breaks it is refused before anything is copied. A retry does
 not rename the fork. A fork given a title is listed by it even when its source
 has no summary, and a retry lists one that a stop left unlisted. A side chat's
-summary has no preview, since the last words are the source's. `side` makes it a side chat of the source: the fork record
-keeps that (`HandoffKind::Fork::side`), its agent is given the copied turns as
+summary has no preview, since the last words are the source's. `side` makes it a
+side chat of the source. Its conversation record keeps whose it is
+(`Conversation::side_of`), so no list names it, the source's view does, a source
+has one per person, and it is deleted with the source. The fork record keeps
+that its turns are not shown (`HandoffKind::Fork::side`): its agent is given the copied turns as
 any fork's is, and its views and earlier pages leave them out
 ([side chat](../../design/features/desktop/side-chat.md), SIDECHAT-003).
 

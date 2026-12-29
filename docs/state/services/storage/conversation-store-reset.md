@@ -10,6 +10,7 @@ parent: storage
 sources:
   - crates/nessa-conversation-stores/src/infrastructure/store_reset.rs
   - crates/nessa-conversation-stores/src/infrastructure/schema.sql
+  - crates/nessa-conversation-stores/src/infrastructure/schema_from_27.sql
   - crates/nessa-conversation-stores/src/infrastructure/channels.sql
   - crates/nessa-conversation-stores/src/infrastructure/channels_from_14.sql
   - crates/nessa-server/src/composition/leader.rs
@@ -19,10 +20,10 @@ model:
   config: tla/services/storage/ConversationStoreReset.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-25T23:44:36.024Z
+  date: 2026-12-28T20:59:14.882Z
   config: tla/services/storage/ConversationStoreReset.cfg
-  modelDigest: fb316fc8f08b48c9e6113802b98d249cf90917c99d88212b7eeb4437357a7490
-  states: 133
+  modelDigest: a1eaf60a7026619796d49fac573d6988f509c4870a1b0cdee81c133167cc9a7f
+  states: 163
   held:
     - TypeOK
     - NeverOpensOld
@@ -42,8 +43,8 @@ move when the schema's does: a schema that no unbroken steps reach from there
 opens nothing, so a forgotten step fails every test of the store instead of
 deleting chats ([saved data](../../../../design/features/gateway/saved-data.md)). A
 store at a version some step starts from is brought to the current version in
-place and keeps what it holds. The channels file has one such step, from 14 to
-15; the metadata file has none.
+place and keeps what it holds. Each file has one such step: channels from 14 to
+15, metadata from 27 to 28.
 
 The conversations folder holds two versioned files, `metadata.sqlite3` and
 `channels.sqlite3`, and the session records that belong to them. Before
@@ -76,8 +77,14 @@ Artifacts, their versions and their comments left the session records for the
 artifact store, so a session record of version 4 is not read. Starting this
 build with version 25 or 26 removes the conversations folder, and the artifacts that
 lived in those chats go with it. The artifact store is a file of its own, which
-this reset does not touch. The regression `versions_25_and_26_reset_to_version_27`
-exercises the reset and reopens an empty store.
+this reset does not touch. The regression
+`versions_25_and_26_start_again_at_the_current_version` exercises the reset and reopens an empty store.
+
+Metadata version 28 adds the chat a [side chat](../../../../design/features/desktop/side-chat.md)
+belongs to. Version 27 is carried forward: every chat stays, and none of them is
+a side chat. The regression
+`spec_sidechat_004_version_27_gains_side_chats_and_keeps_its_chats` runs it on
+the version 27 schema.
 
 Channels version 15 adds the agents a person picked for each step of the work,
 and what a coordinator was told about them when it started. Version 14 is carried
@@ -105,7 +112,8 @@ stateDiagram-v2
 ## Model coverage
 
 Direct model: the metadata and channels files each start absent, older,
-current or newer, and the channels file also at a version an upgrade reaches, with session records from the metadata's generation. Reset is
+at a version an upgrade reaches, current or newer, with session records from the
+metadata's generation. Reset is
 one rename; creating files, removing the moved-aside folder and crashes between
 any two steps are separate actions. The model checks that an open store is
 never older (`NeverOpensOld`), never keeps session records from an older store

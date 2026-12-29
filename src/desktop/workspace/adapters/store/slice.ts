@@ -55,6 +55,7 @@ import {
   entry,
   initialWorkspace,
   keepShownFailures,
+  sessionOf,
   without,
   type ComposerSelection,
   type ContentView,
@@ -622,7 +623,7 @@ const workspaceSlice = createSlice({
       { payload }: Payload<{ sessionId: string; model: ModelRef }>,
     ) => sessions.stagedModelSettled(state, payload),
     askConfirmed: (state, { payload }: Payload<{ sessionId: string }>) => {
-      if (Object.hasOwn(state.sessions, payload.sessionId))
+      if (sessionOf(state, payload.sessionId))
         state.confirmedAsk[payload.sessionId] = true
     },
     accessChosen: (

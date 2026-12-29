@@ -4,28 +4,43 @@ import { heldStamp, reaches } from "../../workspace/model/agent-runtimes"
 export interface RuntimeChecks {
   readonly asking: ReadonlyMap<string, string>
   readonly waiting: ReadonlyMap<string, RuntimeStamp>
+  readonly updates: ReadonlySet<string>
 }
 
-export const noChecks: RuntimeChecks = { asking: new Map(), waiting: new Map() }
+export const noChecks: RuntimeChecks = {
+  asking: new Map(),
+  waiting: new Map(),
+  updates: new Set(),
+}
 
 export function isChecking(checks: RuntimeChecks, agent: string): boolean {
   return checks.asking.has(agent) || checks.waiting.has(agent)
+}
+
+export function isUpdating(checks: RuntimeChecks, agent: string): boolean {
+  return checks.updates.has(agent) && isChecking(checks, agent)
 }
 
 export function asked(
   checks: RuntimeChecks,
   agents: readonly string[],
   held: HeldRuntimes,
+  update = false,
 ): RuntimeChecks {
   const asking = new Map(checks.asking)
-  for (const agent of agents) asking.set(agent, held.gatewayEpoch)
-  return { asking, waiting: checks.waiting }
+  const updates = new Set(checks.updates)
+  for (const agent of agents) {
+    asking.set(agent, held.gatewayEpoch)
+    if (update) updates.add(agent)
+    else updates.delete(agent)
+  }
+  return { asking, waiting: checks.waiting, updates }
 }
 
 export function unasked(checks: RuntimeChecks, agents: readonly string[]): RuntimeChecks {
   const asking = new Map(checks.asking)
   for (const agent of agents) asking.delete(agent)
-  return { asking, waiting: checks.waiting }
+  return { ...checks, asking }
 }
 
 export function answered(
@@ -48,7 +63,7 @@ export function answered(
     if (take) waiting.set(agent, target)
     else waiting.delete(agent)
   }
-  return { asking, waiting }
+  return { ...checks, asking, waiting }
 }
 
 export function settled(checks: RuntimeChecks, held: HeldRuntimes): RuntimeChecks {
@@ -62,5 +77,5 @@ export function settled(checks: RuntimeChecks, held: HeldRuntimes): RuntimeCheck
     waiting ??= new Map(checks.waiting)
     waiting.delete(agent)
   }
-  return waiting ? { asking: checks.asking, waiting } : checks
+  return waiting ? { ...checks, waiting } : checks
 }

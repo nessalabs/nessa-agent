@@ -868,6 +868,22 @@ describe("the in-memory source", () => {
     })
   })
 
+  it("starts one side chat with nothing shown, out of the index, that goes with its chat", async () => {
+    const { source, updates } = started()
+    const side = await source.startSideChat("frost", "person")
+    expect(updates.at(-1)).toMatchObject({
+      kind: "session",
+      session: { id: side, sideOf: "frost", status: "idle" },
+    })
+    expect((await source.transcript(side)).messages).toEqual([])
+    expect((await source.index()).sessions.map(({ id }) => id)).not.toContain(side)
+    await expect(source.startSideChat("frost", "person")).rejects.toMatchObject({
+      reason: "unavailable",
+    })
+    await source.archive("frost", "person")
+    await expect(source.chatFate?.(side)).resolves.toBe("deleted")
+  })
+
   it("pins, archives and marks read, emitting each change", async () => {
     const { source, updates } = started()
     await source.setPinned("frost", false, "agent")

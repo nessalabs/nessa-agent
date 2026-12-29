@@ -1625,6 +1625,7 @@
         "version": "2.0.1",
         "required": "2.1.0",
         "updateCommand": "claude update",
+        "update": "possible",
         "generation": 3
       }
     ],
@@ -1640,6 +1641,19 @@
       {
         "agent": "claude",
         "generation": 4
+      }
+    ],
+    "gatewayEpoch": "0123456789abcdef0123456789abcdef"
+  },
+  "AgentsUpdateRuntimesParams": {
+    "agent": "claude",
+    "requestId": "update-1"
+  },
+  "AgentsUpdateRuntimesResult": {
+    "generations": [
+      {
+        "agent": "claude",
+        "generation": 5
       }
     ],
     "gatewayEpoch": "0123456789abcdef0123456789abcdef"

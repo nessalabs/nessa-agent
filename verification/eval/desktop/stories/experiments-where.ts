@@ -90,6 +90,10 @@ export default story(
       await ownDialog.getByRole("combobox", { name: "GPU" }).waitFor()
       await says("On this computer")
       await ownDialog.getByRole("button", { name: "Use this GPU" }).click()
+      await app
+        .getByRole("dialog", { name: "Keep Nessa open" })
+        .getByRole("button", { name: "Got it" })
+        .click()
       await says("On a rented GPU")
       assert.ok(
         lambda.running() <= before,

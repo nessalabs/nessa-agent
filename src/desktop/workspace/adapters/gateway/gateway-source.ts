@@ -628,10 +628,11 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
 
   const prepareSummary = (
     sessionId: string,
-  ): { readonly summary: SessionSummary; readonly guest: boolean } | undefined => {
+  ): { readonly summary: SessionSummary; readonly listed: boolean } | undefined => {
     const own = rows.get(sessionId)
     const guest = own ? undefined : guestChats.get(sessionId)
-    const row = own ?? guest?.row
+    const sideOf = own || guest ? undefined : sideChats.get(sessionId)
+    const row = own ?? guest?.row ?? (sideOf && sideChatRow(sessionId, sideOf))
     if (!row) return undefined
     const said = {
       ...summaryFrom(row, {
@@ -640,6 +641,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         onWindowClock: (gatewayMs) => gatewayMs + gatewayOffsetMs,
         questionDetails: rowQuestionDetails(sessionId, row),
       }),
+      ...(sideOf === undefined ? {} : { sideOf }),
       ...(guest ? { access: guest.access } : {}),
       ...(guest?.ownerName === undefined ? {} : { ownerName: guest.ownerName }),
       ...(guest?.away === undefined ? {} : { away: guest.away }),
@@ -651,7 +653,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     const summary: SessionSummary = { ...said, revision }
     summaries.set(sessionId, summary)
     removedIds.delete(sessionId)
-    return { summary, guest: guest !== undefined }
+    return { summary, listed: own !== undefined }
   }
 
   const emitSummaryBatch = (batch: readonly SessionSummary[]): void => {
@@ -664,7 +666,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     const prepared = prepareSummary(sessionId)
     if (!prepared) return
     emit({ kind: "session", session: prepared.summary })
-    if (indexAnswered && !prepared.guest) askForUnknownChannel(prepared.summary.channelId)
+    if (indexAnswered && prepared.listed) askForUnknownChannel(prepared.summary.channelId)
   }
 
   const publishMany = (sessionIds: Iterable<string>): void => {
@@ -674,7 +676,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       const prepared = prepareSummary(sessionId)
       if (!prepared) continue
       batch.push(prepared.summary)
-      if (indexAnswered && !prepared.guest)
+      if (indexAnswered && prepared.listed)
         unknownCandidates.push(prepared.summary.channelId)
       if (batch.length >= SESSION_BATCH_LIMIT) {
         emitSummaryBatch(batch)
@@ -698,6 +700,30 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   const views = new Map<string, FollowedView>()
   let kept: string | null = null
   const guestChats = new Map<string, GuestChat & { readonly row: SessionRow }>()
+  const sideChats = new Map<string, string>()
+  const sideChatRow = (sessionId: string, sideOf: string): SessionRow | undefined => {
+    const source = rows.get(sideOf) ?? guestChats.get(sideOf)?.row
+    if (!source) return undefined
+    const { projectId, title, createdAtMs } = source
+    const said = reads.get(sessionId)?.sent
+    return {
+      sessionId,
+      ...(projectId === undefined ? {} : { projectId }),
+      title,
+      preview: null,
+      createdAtMs,
+      updatedAtMs: createdAtMs,
+      running: false,
+      archived: false,
+      ...(said?.sideAsk === undefined ? {} : { ask: said.sideAsk }),
+      ...(said?.questions.length ? { questions: said.questions } : {}),
+    }
+  }
+  const holdSideChat = (sessionId: string, sideOf: string) => {
+    if (takenOut(sessionId)) return
+    sideChats.set(sessionId, sideOf)
+    publish(sessionId)
+  }
   const guestRefusals = new Map<string, number>()
   const guestRetries = new Map<string, () => void>()
   const notes = new Map<string, { text: string; requestId: string }>()
@@ -755,6 +781,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     summaryCounts.set(sessionId, revision)
     removedIds.add(sessionId)
     rows.delete(sessionId)
+    sideChats.delete(sessionId)
     unfollow(sessionId, new WorkspaceSourceError("unknown-session"))
     reads.delete(sessionId)
     forget(sessionId)
@@ -762,6 +789,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     dropReviews(sessionId)
     letQuestionsGo(sessionId, "all")
     emit({ kind: "session-removed", sessionId, revision })
+    for (const [side, sideOf] of sideChats) if (sideOf === sessionId) remove(side)
   }
 
   const applyList = (result: ListedRows, clock: number): void => {
@@ -781,7 +809,8 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       return
     }
     for (const sessionId of summaries.keys()) {
-      if (listed.has(sessionId) || onlyGuest(sessionId)) continue
+      if (listed.has(sessionId) || onlyGuest(sessionId) || sideChats.has(sessionId))
+        continue
       omittedAt.set(sessionId, Math.max(omittedAt.get(sessionId) ?? 0, clock))
       if (takenOut(sessionId)) continue
       if ((namedAt.get(sessionId) ?? 0) > clock) continue
@@ -1166,6 +1195,9 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     emit({ kind: "transcript", transcript })
     guestRefusals.delete(sessionId)
     publish(sessionId)
+    const before = held?.sent.sideSession
+    if (before !== undefined && before !== sent.sideSession) remove(before)
+    if (sent.sideSession !== undefined) holdSideChat(sent.sideSession, sessionId)
     return transcript
   }
 
@@ -1468,13 +1500,16 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         if (!indexAnswered) {
           indexAnswered = true
           for (const summary of summaries.values())
-            if (summary.access === undefined) askForUnknownChannel(summary.channelId)
+            if (rows.has(summary.id)) askForUnknownChannel(summary.channelId)
         }
         const index: WorkspaceIndex = {
           sections: [gatewaySection],
           channels,
           sessions: [...summaries.values()].filter(
-            (summary) => summary.access === undefined && !takenOut(summary.id),
+            (summary) =>
+              summary.access === undefined &&
+              summary.sideOf === undefined &&
+              !takenOut(summary.id),
           ),
         }
         return index
@@ -2011,6 +2046,20 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         listing = settled
         await turn
         return conversationId
+      }),
+    startSideChat: (sessionId) =>
+      within(async (live) => {
+        const sideChatId = crypto.randomUUID()
+        await dispatch(live, (connected) => {
+          held(sessionId)
+          return connected.sessions.fork({
+            sourceSessionId: sessionId,
+            sessionId: sideChatId,
+            side: true,
+          })
+        })
+        holdSideChat(sideChatId, sessionId)
+        return sideChatId
       }),
     delete: (sessionId) =>
       within(async (live) => {

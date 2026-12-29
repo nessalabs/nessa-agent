@@ -32,16 +32,6 @@ const BUNDLES: &[Bundle] = &[
         )],
     },
     Bundle {
-        app: "side-chat",
-        manifest: include_bytes!(
-            "../../../../packages/nessa-client/examples/side-chat/manifest.json"
-        ),
-        assets: &[(
-            "index.html",
-            include_bytes!("../../../../packages/nessa-client/examples/side-chat/index.html"),
-        )],
-    },
-    Bundle {
         app: "workflows",
         manifest: include_bytes!(
             "../../../../packages/nessa-client/examples/workflows/manifest.json"

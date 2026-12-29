@@ -231,7 +231,7 @@ pub use ports::{
     HelperSettingsChange, HelperSettingsFlags, HelperSettingsKey, HelperTurnKind,
     ListedConversation, ListedConversations, ObservationCursor, ObservedConversations,
     OwedHelperTurn, OwedHelperTurns, OwnerTransfer, ProjectRuleWrite, ProjectRuleWriteOutcome,
-    ReopenReturnedAsk, RuleQuestionResolution, RuntimeReadiness, SentFrom, SettledChoice,
+    ReopenReturnedAsk, RuleQuestionResolution, RuntimeReadiness, SentFrom, SettledChoice, SideChat,
     StoredDecisionLogRow, StoredHelperNote, StoredHelperNotes, StoredHelperQueue,
     StoredHelperSettings, StoredProjectRule, StoredProjectRuleHistoryEntry,
     StoredProjectRuleProposal, StoredRuleQuestion, StoredRuleSource, SubmittedArtifact,

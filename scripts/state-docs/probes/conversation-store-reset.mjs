@@ -43,6 +43,16 @@ export const probes = [
   },
   {
     document: page,
+    name: "Reset metadata an upgrade step reaches",
+    expectedRules: ["NearKept"],
+    mutate: (spec) =>
+      spec.replace(
+        `Older == meta = "old" \\/ chan = "old"`,
+        `Older == meta \\in {"old", "near"} \\/ chan = "old"`,
+      ),
+  },
+  {
+    document: page,
     name: "Reset a current store too",
     expectedRules: ["CurrentKept"],
     mutate: (spec) =>

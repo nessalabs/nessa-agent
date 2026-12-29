@@ -76,6 +76,7 @@ export function workspaceEffects(
     predicate: (_action: UnknownAction, current, previous) =>
       current.workspace.panes !== previous.workspace.panes ||
       current.workspace.sessions !== previous.workspace.sessions ||
+      current.workspace.sideChats !== previous.workspace.sideChats ||
       current.workspace.content !== previous.workspace.content ||
       current.workspace.overview !== previous.workspace.overview ||
       current.workspace.view !== previous.workspace.view ||

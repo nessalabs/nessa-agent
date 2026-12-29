@@ -631,6 +631,9 @@
       "layer": "adapters",
       "only": ["nessa-vault"]
     },
+    "nessa-artifacts-s3": {
+      "layer": "adapters"
+    },
     "nessa-kms-aws": {
       "layer": "adapters"
     },

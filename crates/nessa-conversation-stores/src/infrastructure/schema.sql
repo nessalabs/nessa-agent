@@ -48,12 +48,15 @@ CREATE TABLE conversations (
     creation_owner_id TEXT NOT NULL,
     made_for TEXT,
     role TEXT NOT NULL DEFAULT 'standard' CHECK (role IN ('standard', 'decision_helper')),
+    -- The chat it is a side chat of, for good. No list names one.
+    side_of TEXT,
     FOREIGN KEY (organization_id, owner_kind, owner_id)
         REFERENCES catalogue_owners (organization_id, owner_kind, owner_id)
 ) STRICT;
 CREATE INDEX conversations_by_owner ON conversations (organization_id, owner_kind, owner_id);
 CREATE INDEX conversations_by_made_for ON conversations (organization_id, made_for)
     WHERE made_for IS NOT NULL;
+CREATE INDEX conversations_by_side_of ON conversations (side_of) WHERE side_of IS NOT NULL;
 CREATE INDEX conversations_by_owner_namespace ON conversations
     (organization_id, owner_kind, owner_id, app_namespace);
 CREATE INDEX conversations_catalogue ON conversations
@@ -406,4 +409,4 @@ CREATE INDEX helper_notes_by_topic ON helper_notes (organization_id, project_id,
     WHERE topic_key IS NOT NULL;
 CREATE INDEX helper_notes_by_owner_note ON helper_notes (organization_id, owner_id, note_id);
 
-PRAGMA user_version = 27;
+PRAGMA user_version = 28;

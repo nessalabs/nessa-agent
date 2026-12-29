@@ -150,6 +150,7 @@ it.each<[string, (sessionId: string) => ReactNode, string]>([
         sessionId={sessionId}
         moves={false}
         onChooseHeaderPicture={() => {}}
+        onStartSideChat={() => {}}
       />
     ),
     "Close pane",

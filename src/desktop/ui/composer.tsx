@@ -58,6 +58,7 @@ export interface ComposerNote {
 export interface ComposerAccess {
   readonly value: ComposerAccessModeValue
   readonly onChange: (value: ComposerAccessModeValue) => void
+  readonly unavailable?: Partial<Record<ComposerAccessModeValue, string>>
   readonly note?: ComposerNote
 }
 
@@ -312,6 +313,7 @@ export function Composer({
               <ComposerAccessMode
                 value={access?.value ?? "ask-approval"}
                 onValueChange={access?.onChange}
+                unavailable={access?.unavailable}
                 alignTo={formRef}
                 disabled={!access}
                 className="desktop-chip"
@@ -547,9 +549,17 @@ function MoreMenu({
                     }}
                   >
                     {accessModes.map((mode) => (
-                      <MenuRadioItem key={mode} value={mode} data-access={mode}>
+                      <MenuRadioItem
+                        key={mode}
+                        value={mode}
+                        data-access={mode}
+                        disabled={access?.unavailable?.[mode] !== undefined}
+                      >
                         <ComposerAccessModeIcon value={mode} />
                         {composerAccessModeLabels[mode]}
+                        {access?.unavailable?.[mode] ? (
+                          <MenuShortcut>{access.unavailable[mode]}</MenuShortcut>
+                        ) : null}
                       </MenuRadioItem>
                     ))}
                   </MenuRadioGroup>

@@ -90,6 +90,25 @@ describe("AGENT-042: agents.setEnabled through the Agents tab", () => {
     })
   })
 
+  it("RUNUPD-026: asks for one agent's update or every agent's, and names a failed one", async () => {
+    const answer = {
+      gatewayEpoch: "0".repeat(32),
+      generations: [{ agent: "kiro", generation: 3 }],
+    }
+    const { calls, asked } = answeringClient({ "agents.updateRuntimes": () => answer })
+    const gateway = agentRuntimesGateway({ connected: async () => calls })
+    expect(await gateway.update("kiro", "r1")).toEqual({ ok: true, ...answer })
+    await gateway.update(undefined, "r2")
+    expect(asked.map(({ params }) => params)).toEqual([
+      { agent: "kiro", requestId: "r1" },
+      { requestId: "r2" },
+    ])
+    for (const code of ["agent_runtime_audit_failed", "request_reused", "busy"])
+      expect(runtimeProblemOf("update", new NessaRpcError(code, code))).toEqual({
+        kind: "not-updated",
+      })
+  })
+
   it("names a changed launch", () => {
     expect(
       runtimeProblemOf("enable", new NessaRpcError("launch_changed", "launch_changed")),

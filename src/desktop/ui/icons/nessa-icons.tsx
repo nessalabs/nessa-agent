@@ -497,6 +497,12 @@ export const nessaIcons: DesktopIconFamily = {
       <path d="M8.25 8.25l3.5 3.5M11.75 8.25l-3.5 3.5" />
     </>,
   ),
+  park: drawn(
+    <>
+      {pane}
+      <path d="M10.75 7.5h2.5M13.25 7.5a.75.75 0 0 1 0 1.5h-2.5a.75.75 0 0 1 0-1.5" />
+    </>,
+  ),
   moveLeft: drawn(<path d="M4.5 4.5v11M15.5 10H8M11.25 6.75 8 10l3.25 3.25" />),
   moveRight: drawn(<path d="M15.5 4.5v11M4.5 10H12M8.75 6.75 12 10l-3.25 3.25" />),
   moveUp: drawn(<path d="M4.5 4.5h11M10 15.5V8M6.75 11.25 10 8l3.25 3.25" />),
@@ -540,6 +546,12 @@ export const nessaIcons: DesktopIconFamily = {
       <circle cx="14" cy="5" r="1.75" />
       <circle cx="10" cy="15" r="1.75" />
       <path d="M6 6.75v.75A2.5 2.5 0 0 0 8.5 10h3A2.5 2.5 0 0 0 14 7.5v-.75M10 10v3.25" />
+    </>,
+  ),
+  sideChat: drawn(
+    <>
+      {pane}
+      <path d="M11.5 4v12M14 7.5h.5M14 10h.5" />
     </>,
   ),
   share: drawn(

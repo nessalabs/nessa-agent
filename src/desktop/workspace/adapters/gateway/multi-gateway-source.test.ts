@@ -96,6 +96,7 @@ function fakeWorkspaceSource(
     setCompanion: vi.fn(async () => {}),
     removeCompanion: vi.fn(async () => {}),
     fork: vi.fn(async (id: string) => `${id}-fork`),
+    startSideChat: vi.fn(async (id: string) => `${id}-side`),
     delete: vi.fn(async () => {}),
     markRead: vi.fn(async () => {}),
     keepFollowing: vi.fn(),
@@ -317,6 +318,19 @@ describe("multiGatewaySource (ADR 1417 G1, G2, G6, G9, G10, G11)", () => {
 
     const forked = await composite.fork(qualifyEntityId("cloud-1", "sess-1"), "person")
     expect(forked).toBe(qualifyEntityId("cloud-1", "sess-1-fork"))
+
+    const source = qualifyEntityId("cloud-1", "sess-1")
+    const side = await composite.startSideChat(source, "person")
+    expect(side).toBe(qualifyEntityId("cloud-1", "sess-1-side"))
+    const [session] = (await cloud.source.index()).sessions
+    cloud.emit({
+      kind: "session",
+      session: { ...session, id: "sess-1-side", sideOf: "sess-1", revision: 1 },
+    })
+    expect(updates.at(-1)).toMatchObject({
+      kind: "session",
+      session: { id: side, sideOf: source, gatewayId: "cloud-1" },
+    })
 
     setEntries([
       {

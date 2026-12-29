@@ -25,7 +25,7 @@ import {
 import { agentName, agentOf } from "../../model/workspace-index"
 import { answerText, suggested, toPick } from "../../model/waiting-decisions"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
-import { selectSession, selectWaitingDecisions } from "../../adapters/store/selectors"
+import { selectSession, selectAnswerableDecisions } from "../../adapters/store/selectors"
 import { openSettings, useAutoPickWords } from "../../../settings"
 import { DesktopIcon } from "../../../ui/icons"
 import {
@@ -107,7 +107,7 @@ function DecisionsFocus({
 }) {
   const title = useWorkspaceSelector((state) => selectSession(state, sessionId)?.title)
   const model = useWorkspaceSelector((state) => selectSession(state, sessionId)?.model)
-  const waitingDecisions = useWorkspaceSelector(selectWaitingDecisions)
+  const waitingDecisions = useWorkspaceSelector(selectAnswerableDecisions)
   const { viewer, change, send } = useDecisionAnswers()
   const projectId = useWorkspaceSelector(
     (state) => selectSession(state, sessionId)?.channelId,

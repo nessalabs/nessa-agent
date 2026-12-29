@@ -153,7 +153,11 @@ merges those choices after validating configured models and prices, then
 publishes through the same audit and admission gate as an override.
 `agents/application/gateway_catalog.rs` holds the snapshot and
 the per-process gateway epoch, `agents/application/runtime_commands.rs` holds
-the Re-check budget and the pin command. `agent_programs/` in
+the Re-check budget and the pin command.
+`agents/application/runtime_updates.rs` runs the agents' own updaters one at a
+time; `runtime_probe.rs` beside the probe starts each, and `update_audit.rs`
+records it through `command_records.rs`, which the enable command's audit uses
+too. `agent_programs/` in
 `nessa-gateway-machines` answers the `agents.*` methods, and its `ShownAgents` is
 what both `agents.list` and `agents.follow` show. It asks for the gateway's own
 restart through the port `GatewayRestart`, which nessa-server fills in.

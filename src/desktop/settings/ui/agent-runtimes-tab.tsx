@@ -7,11 +7,13 @@ import type {
   AgentRuntimeInvalidReason,
   AgentRuntimeNote,
   AgentRuntimeStatus,
+  AgentRuntimeUpdateTrouble,
 } from "@nessa/client/internal"
 import type { RuntimeCommandProblem } from "../adapters/agent-runtimes-gateway"
 import type { CatalogLaunch } from "../model/catalog-enable"
 import {
   AgentRuntimesContext,
+  canUpdate,
   type AgentRuntimesHost,
   type AgentRuntimesSource,
 } from "./agent-runtimes-context"
@@ -21,6 +23,7 @@ import { DesktopIcon } from "../../ui/icons"
 import { SkeletonBar } from "../../ui/skeleton"
 import "./agent-runtimes.css"
 import { MarkTile } from "../../ui/mark-tile"
+import { SettingsHeaderAction } from "./settings-controls"
 
 const home = /^\/(?:Users|home)\/[^/]+/
 
@@ -86,6 +89,8 @@ export function problemText(problem: RuntimeCommandProblem): string {
       return "Still checking. Try again soon."
     case "busy":
       return "Couldn't check. Try again."
+    case "not-updated":
+      return "Couldn't update. Try again."
     case "not-a-path":
       return "Use a full path starting with /."
     case "no-agents":
@@ -97,6 +102,17 @@ export function problemText(problem: RuntimeCommandProblem): string {
     case "launch-changed":
       return "Its command changed. Enable it again."
   }
+}
+
+const updateTroubles: Record<AgentRuntimeUpdateTrouble, string> = {
+  failed: "The update failed.",
+  timed_out: "The update took too long.",
+  not_enough: "Still not ready after updating.",
+  not_recorded: "Nessa couldn't record the update.",
+}
+
+function troubleOf(status: AgentRuntimeStatus): string | undefined {
+  return status.updateTrouble && updateTroubles[status.updateTrouble]
 }
 
 const shown: Record<AgentRuntimeStatus["state"], Shown> = {
@@ -135,12 +151,16 @@ const shown: Record<AgentRuntimeStatus["state"], Shown> = {
   },
 }
 
+const updatingWord = "Updating"
+
 function rowDetail(
   label: { tone: StatusLabelTone; word: string },
   fromCatalog: boolean | undefined,
 ): string {
   const problem =
-    label.tone === "bad" || label.tone === "warning" ? label.word : undefined
+    label.tone === "bad" || label.tone === "warning" || label.word === updatingWord
+      ? label.word
+      : undefined
   if (!fromCatalog) return problem ?? ""
   return problem ? joined(problem, "from the catalog") : "From the catalog"
 }
@@ -194,10 +214,16 @@ function Mark({ agent, name }: { agent: string; name: string }) {
   )
 }
 
-function statusOf(status: AgentRuntimeStatus, checking: boolean) {
-  if (checking) return { tone: "active" as const, word: "Checking" }
+function statusOf(
+  source: AgentRuntimesSource,
+  status: AgentRuntimeStatus,
+): { tone: StatusLabelTone; word: string } {
+  if (source.isUpdating(status.agent)) return { tone: "active", word: updatingWord }
+  const checking = source.isChecking(status.agent)
+  if (checking) return { tone: "active", word: "Checking" }
   if (status.state === "ready" && status.provisional)
-    return { tone: "active" as const, word: "Almost ready" }
+    return { tone: "active", word: "Almost ready" }
+  if (troubleOf(status)) return { tone: "warning", word: "Update failed" }
   return shown[status.state]
 }
 
@@ -230,7 +256,15 @@ export function AgentRuntimesTab() {
       </div>
     )
   const where = whereOf(source.host)
-  const all = source.agents.some((each) => source.isChecking(each.agent))
+  const updating = source.agents.some((each) => source.isUpdating(each.agent))
+  const asking = source.agents.some((each) => source.isChecking(each.agent))
+  const checking = source.agents.some(
+    (each) => source.isChecking(each.agent) && !source.isUpdating(each.agent),
+  )
+  const run = (command: () => Promise<RuntimeCommandProblem | undefined>) => {
+    setRefused(undefined)
+    void command().then(setRefused)
+  }
   const refusedAfterClose =
     (shown: OpenDialog | undefined) => (problem: RuntimeCommandProblem) => {
       if (opened.current !== shown) setRefused(problem)
@@ -239,6 +273,24 @@ export function AgentRuntimesTab() {
   const unenabledCatalog = (source.catalog ?? []).filter((launch) => !launch.enabled)
   return (
     <div className="agent-runtimes">
+      <SettingsHeaderAction>
+        <IconButton
+          icon="refresh"
+          label="Refresh"
+          data-spinning={checking || undefined}
+          disabled={asking || !source.listed}
+          onClick={() => run(() => source.recheck())}
+        />
+        <Button
+          variant="tinted"
+          size="28"
+          data-update-agents=""
+          disabled={asking || updating || !source.agents.some(canUpdate)}
+          onClick={() => run(() => source.update())}
+        >
+          {updating ? "Updating…" : "Update"}
+        </Button>
+      </SettingsHeaderAction>
       {refused ? <Problem text={problemText(refused)} /> : null}
       {source.listed ? null : (
         <div aria-label={`Looking for agents ${where}`} role="status">
@@ -254,8 +306,7 @@ export function AgentRuntimesTab() {
         <ul className="agent-runtimes-list">
           {listedAgents.map((status) => {
             const name = nameOf(source, status.agent)
-            const checking = source.isChecking(status.agent)
-            const label = statusOf(status, checking)
+            const label = statusOf(source, status)
             return (
               <li key={status.agent}>
                 <button
@@ -264,7 +315,8 @@ export function AgentRuntimesTab() {
                   data-state={status.state}
                   data-agent-runtime={status.agent}
                   data-generation={status.generation}
-                  data-checking={checking || undefined}
+                  data-checking={source.isChecking(status.agent) || undefined}
+                  data-updating={source.isUpdating(status.agent) || undefined}
                   onClick={() => setOpen({ kind: "runtime", agent: status.agent })}
                 >
                   <Mark agent={status.agent} name={name} />
@@ -290,7 +342,7 @@ export function AgentRuntimesTab() {
                   <StatusMark
                     tone={label.tone}
                     word={label.word}
-                    spoken={label.tone !== "bad" && label.tone !== "warning"}
+                    spoken={rowDetail(label, false) === ""}
                   />
                 </button>
               </li>
@@ -319,23 +371,6 @@ export function AgentRuntimesTab() {
           })}
         </ul>
       ) : null}
-      <div className="agent-runtimes-foot">
-        <Button
-          variant="plain"
-          size="28"
-          className="agent-runtime-recheck"
-          aria-label="Check all again"
-          data-spinning={all || undefined}
-          disabled={all || !source.listed}
-          onClick={() => {
-            setRefused(undefined)
-            void source.recheck().then(setRefused)
-          }}
-        >
-          <DesktopIcon name="refresh" />
-          {all ? "Checking…" : "Check all again"}
-        </Button>
-      </div>
       {offered ? (
         <EnableDialog
           launch={offered}
@@ -606,7 +641,8 @@ function AgentRuntimeDialog({
 }) {
   const name = nameOf(source, status.agent)
   const where = whereOf(source.host)
-  const checking = source.isChecking(status.agent)
+  const updating = source.isUpdating(status.agent)
+  const checking = updating || source.isChecking(status.agent)
   const [typing, setTyping] = useState(false)
   const [refused, setRefused] = useState<RuntimeCommandProblem | undefined>(undefined)
   useFadingProblem(refused, setRefused)
@@ -635,6 +671,7 @@ function AgentRuntimeDialog({
     setRefused(await source.choosePath(status.agent, path))
   }
   const headline = (() => {
+    if (updating) return "Updating…"
     if (checking) return "Checking…"
     switch (status.state) {
       case "resolving":
@@ -648,7 +685,9 @@ function AgentRuntimeDialog({
       case "outdated":
         return "Too old. Update it."
       case "blocked":
-        return "This version doesn't work. Update it."
+        return status.updateCommand
+          ? "This version doesn't work. Update it."
+          : "Nessa doesn't support this version yet."
       case "shadowed":
         return "A newer copy is installed."
       case "invalid":
@@ -657,10 +696,14 @@ function AgentRuntimeDialog({
         return "Provided by this workspace."
     }
   })()
+  const trouble = troubleOf(status)
+  const needsUpdate =
+    status.state === "outdated" || status.state === "blocked" || trouble !== undefined
+  const updates = updating || canUpdate(status)
   const command =
     status.state === "missing"
       ? status.installCommand
-      : status.state === "outdated" || status.state === "blocked"
+      : needsUpdate && (trouble || !updates)
         ? status.updateCommand
         : undefined
   return (
@@ -683,7 +726,7 @@ function AgentRuntimeDialog({
               variant="plain"
               size="28"
               className="agent-runtime-recheck"
-              data-spinning={checking || resolving || undefined}
+              data-spinning={(checking && !updating) || resolving || undefined}
               disabled={checking || resolving}
               onClick={() => {
                 setRefused(undefined)
@@ -691,14 +734,28 @@ function AgentRuntimeDialog({
               }}
             >
               <DesktopIcon name="refresh" />
-              {checking ? "Checking…" : "Check again"}
+              {checking && !updating ? "Checking…" : "Check again"}
             </Button>
           )}
           <DialogClose asChild>
-            <Button variant="tinted" size="28">
+            <Button variant={updates && needsUpdate ? "plain" : "tinted"} size="28">
               Done
             </Button>
           </DialogClose>
+          {updates ? (
+            <Button
+              variant={needsUpdate ? "tinted" : "plain"}
+              size="28"
+              data-update-agent={status.agent}
+              disabled={checking}
+              onClick={() => {
+                setRefused(undefined)
+                void source.update(status.agent).then(setRefused)
+              }}
+            >
+              {updating ? "Updating…" : "Update"}
+            </Button>
+          ) : null}
         </>
       }
     >
@@ -710,7 +767,9 @@ function AgentRuntimeDialog({
                 {status.version ? (
                   <Fact label="Version">
                     <span>{status.version}</span>
-                    {status.required && status.state !== "ready" ? (
+                    {status.required &&
+                    status.state !== "ready" &&
+                    status.state !== "blocked" ? (
                       <span className="agent-runtime-muted">
                         needs {status.required} or newer
                       </span>
@@ -775,6 +834,7 @@ function AgentRuntimeDialog({
                 }
               />
             ) : null}
+            {trouble && !updating ? <Problem text={trouble} /> : null}
             {refused ? <Problem text={problemText(refused)} /> : null}
             {command ? (
               <Command

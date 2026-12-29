@@ -12,6 +12,7 @@ import type {
   AgentsListDetailsResult,
   AgentsListResult,
   AgentsCheckRuntimesResult,
+  AgentsUpdateRuntimesResult,
   AgentsListRuntimesResult,
   AgentsSetExecutablePathResult,
   ApprovalModeChoice,
@@ -233,7 +234,9 @@ export function agentsRuntimeStatus(value: unknown): AgentsListRuntimesResult {
   return result as unknown as AgentsListRuntimesResult
 }
 
-export function agentsRecheckRuntimes(value: unknown): AgentsCheckRuntimesResult {
+export function agentRuntimeGenerations(
+  value: unknown,
+): AgentsCheckRuntimesResult & AgentsUpdateRuntimesResult {
   const result = object(value) as unknown as AgentsCheckRuntimesResult
   const agents = new Set(result.generations.map((each) => each.agent))
   if (agents.size !== result.generations.length)

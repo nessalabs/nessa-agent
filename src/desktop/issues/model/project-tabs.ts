@@ -521,6 +521,13 @@ export function close(state: ProjectTabs, id: string): ProjectTabs {
   }
 }
 
+export function handOn(state: ProjectTabs, id: string, to: ProjectTab): ProjectTabs {
+  if (id === to.id) return select(state, id)
+  if (has(state, to.id)) return select(close(state, id), to.id)
+  if (!has(state, id)) return select(ensure(state, to), to.id)
+  return { tabs: state.tabs.map((tab) => (tab.id === id ? to : tab)), front: to.id }
+}
+
 export function followChat(state: ProjectTabs, sessionId: string): ProjectTabs {
   const id = chatTabId(sessionId)
   const next = ensure(state, { kind: "chat", id, sessionId })

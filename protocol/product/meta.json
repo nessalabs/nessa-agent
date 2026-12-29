@@ -282,10 +282,6 @@
         "how": "plugin page",
         "file": "crates/nessa-app-package/shipped/experiments/index.html"
       },
-      "side-chat": {
-        "how": "plugin page",
-        "file": "packages/nessa-client/examples/side-chat/index.html"
-      },
       "student-workspace": {
         "how": "plugin page",
         "file": "packages/nessa-client/examples/student-workspace/app/host.ts"

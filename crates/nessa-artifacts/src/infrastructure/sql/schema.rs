@@ -75,9 +75,18 @@ GROUP BY made_in
 ON CONFLICT(conversation) DO UPDATE SET held = excluded.held;",
 };
 
+const TO_SIXTH: SqlStep = SqlStep {
+    from: 5,
+    sqlite: "ALTER TABLE comment_threads ADD COLUMN anchor_start_relpos BLOB;
+ALTER TABLE comment_threads ADD COLUMN anchor_end_relpos BLOB;
+PRAGMA user_version = 6;",
+    postgres: "ALTER TABLE comment_threads ADD COLUMN IF NOT EXISTS anchor_start_relpos bytea;
+ALTER TABLE comment_threads ADD COLUMN IF NOT EXISTS anchor_end_relpos bytea;",
+};
+
 pub const SCHEMA: SqlSchema = SqlSchema {
     name: "artifacts",
-    sqlite: "PRAGMA user_version = 5;
+    sqlite: "PRAGMA user_version = 6;
 CREATE TABLE scopes(
     scope TEXT PRIMARY KEY,
     gone_at INTEGER);
@@ -194,6 +203,8 @@ CREATE TABLE comment_threads(
     quote TEXT,
     prefix TEXT,
     suffix TEXT,
+    anchor_start_relpos BLOB,
+    anchor_end_relpos BLOB,
     author_kind TEXT NOT NULL CHECK(author_kind IN ('person', 'agent')),
     author_person TEXT NOT NULL,
     author_surface TEXT NOT NULL,
@@ -394,6 +405,8 @@ CREATE TABLE comment_threads(
     quote text,
     prefix text,
     suffix text,
+    anchor_start_relpos bytea,
+    anchor_end_relpos bytea,
     author_kind text NOT NULL CHECK(author_kind IN ('person', 'agent')),
     author_person text NOT NULL,
     author_surface text NOT NULL,
@@ -478,5 +491,5 @@ CREATE TABLE owner_quotas(
 CREATE TABLE chat_quotas(
     conversation text PRIMARY KEY,
     held bigint NOT NULL CHECK(held >= 0));",
-    steps: &[TO_SECOND, TO_THIRD, TO_FOURTH, TO_FIFTH],
+    steps: &[TO_SECOND, TO_THIRD, TO_FOURTH, TO_FIFTH, TO_SIXTH],
 };

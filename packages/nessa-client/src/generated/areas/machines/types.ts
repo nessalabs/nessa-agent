@@ -164,6 +164,19 @@ export const AgentRuntimeInvalidReason = {
 } as const
 export type AgentRuntimeInvalidReason =
   (typeof AgentRuntimeInvalidReason)[keyof typeof AgentRuntimeInvalidReason]
+/** Where updating one agent's program stands: possible when it can be updated; running from the start of an update, its wait for its turn included, until the program was looked for again and the outcome was recorded. */
+export const AgentRuntimeUpdate = { Possible: "possible", Running: "running" } as const
+export type AgentRuntimeUpdate =
+  (typeof AgentRuntimeUpdate)[keyof typeof AgentRuntimeUpdate]
+/** Why the last update of one agent's program did not end well: failed when the updater did not run, was stopped with the gateway or reported a failure; timed_out when it took too long and was stopped; not_enough when it ended well and the program found afterwards is still not ready; not_recorded when the update's record could not be written. */
+export const AgentRuntimeUpdateTrouble = {
+  Failed: "failed",
+  TimedOut: "timed_out",
+  NotEnough: "not_enough",
+  NotRecorded: "not_recorded",
+} as const
+export type AgentRuntimeUpdateTrouble =
+  (typeof AgentRuntimeUpdateTrouble)[keyof typeof AgentRuntimeUpdateTrouble]
 /** One note on an agent's runtime status. */
 export interface AgentRuntimeNote {
   /** What the note is about. */
@@ -200,11 +213,15 @@ export interface AgentRuntimeStatus {
   invalidReason?: AgentRuntimeInvalidReason
   /** The catalog's install command for this platform, to show and copy. Nessa never runs it. */
   installCommand?: string
-  /** The catalog's update command for this platform, to show and copy. Nessa never runs it. */
+  /** The command that updates the program in a terminal, to show and copy. Absent when no update leads to a version Nessa supports. */
   updateCommand?: string
+  /** Whether agents.updateRuntimes can update this program or is updating it. Absent when this gateway cannot update it. */
+  update?: AgentRuntimeUpdate
+  /** Why the last update did not end well, whether or not the program can be updated now. Stays until the program is looked for again or updated. */
+  updateTrouble?: AgentRuntimeUpdateTrouble
   /** Things in the person's own setup that the agent's launch does not use, each shown as one line. A note never stops a launch. */
   notes?: AgentRuntimeNote[]
-  /** Grows with every input that can change this agent's status (capture, snapshot, pin, Re-check, re-probe) within one gatewayEpoch. A status with an older generation never replaces a newer one. */
+  /** Grows with every input that can change this agent's status (capture, snapshot, pin, Re-check, update, re-probe) within one gatewayEpoch. A status with an older generation never replaces a newer one. */
   generation: number
 }
 /** Every agent's runtime status, read from what HostRuntimes published. Starts no process. */
@@ -223,7 +240,7 @@ export interface AgentsCheckRuntimesParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
 }
-/** The generation a Re-check started for one agent. */
+/** The generation a command started for one agent. */
 export interface AgentRuntimeGeneration {
   /** The agent's wire name. */
   agent: string
@@ -233,6 +250,20 @@ export interface AgentRuntimeGeneration {
 /** The generations the Re-check started. */
 export interface AgentsCheckRuntimesResult {
   /** One entry per agent the Re-check covers. */
+  generations: AgentRuntimeGeneration[]
+  /** The gateway process this answer came from. A client orders answers by (gatewayEpoch, snapshotId) and by (gatewayEpoch, generation), and drops everything it held when the epoch changes. */
+  gatewayEpoch: GatewayEpoch
+}
+/** Bring each agent's program up to date by running the program's own updater on the gateway's computer. The answer comes as soon as the updates are recorded and started; each agent's status then says how its update goes (update, updateTrouble). Updaters run one at a time. An agent already being updated is joined, not updated twice. An agent that has nothing to update to, or that this gateway cannot update, is left out of the answer. Chats that are running keep the program they started with. Refusals carry an AgentRuntimeCommandErrorCode. */
+export interface AgentsUpdateRuntimesParams {
+  /** Only this agent; every agent that can be updated when absent. */
+  agent?: string
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+}
+/** The generations at which the updates started. */
+export interface AgentsUpdateRuntimesResult {
+  /** One entry per agent being updated; empty when none can be. */
   generations: AgentRuntimeGeneration[]
   /** The gateway process this answer came from. A client orders answers by (gatewayEpoch, snapshotId) and by (gatewayEpoch, generation), and drops everything it held when the epoch changes. */
   gatewayEpoch: GatewayEpoch
@@ -277,7 +308,7 @@ export interface AgentsSetEnabledResult {
   /** The gateway process this enablement was applied in (on a retry after a restart, the earlier process, so the answer names the snapshot of that process; read agents.listDetails for this process's state). A client orders answers by (gatewayEpoch, snapshotId). */
   gatewayEpoch: GatewayEpoch
 }
-/** Why the gateway refused a method of the agents group. For agents.setEnabled (keyed by principal and requestId), request_reused is another agent, choice or launch, or an earlier attempt with that requestId that never finished because the gateway stopped (read agents.listDetails, then send a new requestId); a refused attempt may be sent again with the same requestId; launch_changed: the catalog's launch for the agent is no longer the one ifLaunchDigest names, and nothing was stored (enabled true without an ifLaunchDigest is invalid_request), so read agents.listDetails and ask the admin again; agent_runtime_storage_failed and agent_runtime_audit_failed mean the change may still be in effect, so read agents.listDetails again; not_a_catalog_agent: the agent is not a standard-acp agent the catalog lists now (and, for disabling, has no enablement stored), and nothing was stored. request_reused: nothing was done because the requestId was used before for another command. For agents.checkRuntimes, that is the same principal's requestId among the gateway's last x-recheckBudget.remembered Re-checks, asked for another agent. For agents.setExecutablePath (keyed by agent, principal and requestId), it is another path, a launch-source choice, or an unfinished first attempt whose pin has since been changed by another command. A retry of the same command with the same requestId is answered as the first one was. agent_executable_invalid: the path is not a program this gateway would start, and nothing was stored (details: AgentExecutableInvalidDetails). rate_limited: the Re-check budget is spent, and nothing was started (details: AgentRuntimeRateLimitedDetails). agent_runtime_managed: the agent's program belongs to the image this gateway runs in, so it is neither pinned nor looked for again. agent_runtime_storage_failed: the pin could not be made durable; it may still be in effect, so read the status again. agent_runtime_audit_failed: the pin's record could not be written; the pin may still be in effect, so read the status again. not_supported: this gateway runs no agents, so it has none to list, pin or change. busy: the gateway could not do it right now, and the same request may be sent again; the refusal's `applied` says whether something may have changed. For agents.setNativeHooks and agents.setLaunchSource, agent_runtime_storage_failed and agent_runtime_audit_failed mean the choice may still be in effect, so read agents.list again, and request_reused is another choice sent with a requestId that was used before. For agents.applyLaunchSources, agent_runtime_audit_failed means the restart could not be recorded, so it does not happen, and gateway_cannot_restart means this gateway cannot start itself again, so a stored choice takes effect the next time somebody starts it. */
+/** Why the gateway refused a method of the agents group. For agents.setEnabled (keyed by principal and requestId), request_reused is another agent, choice or launch, or an earlier attempt with that requestId that never finished because the gateway stopped (read agents.listDetails, then send a new requestId); a refused attempt may be sent again with the same requestId; launch_changed: the catalog's launch for the agent is no longer the one ifLaunchDigest names, and nothing was stored (enabled true without an ifLaunchDigest is invalid_request), so read agents.listDetails and ask the admin again; agent_runtime_storage_failed and agent_runtime_audit_failed mean the change may still be in effect, so read agents.listDetails again; not_a_catalog_agent: the agent is not a standard-acp agent the catalog lists now (and, for disabling, has no enablement stored), and nothing was stored. request_reused: nothing was done because the requestId was used before for another command. For agents.checkRuntimes, that is the same principal's requestId among the gateway's last x-recheckBudget.remembered Re-checks, asked for another agent; for agents.updateRuntimes, the same among its own last x-recheckBudget.remembered updates. For agents.setExecutablePath (keyed by agent, principal and requestId), it is another path, a launch-source choice, or an unfinished first attempt whose pin has since been changed by another command. A retry of the same command with the same requestId is answered as the first one was. agent_executable_invalid: the path is not a program this gateway would start, and nothing was stored (details: AgentExecutableInvalidDetails). rate_limited: the Re-check budget is spent, and nothing was started (details: AgentRuntimeRateLimitedDetails). agent_runtime_managed: the agent's program belongs to the image this gateway runs in, so it is neither pinned, updated nor looked for again. agent_runtime_storage_failed: the pin could not be made durable; it may still be in effect, so read the status again. agent_runtime_audit_failed: the pin's record could not be written; the pin may still be in effect, so read the status again; for agents.updateRuntimes no update was started. not_supported: this gateway runs no agents, so it has none to list, pin or change. busy: the gateway could not do it right now, and the same request may be sent again; the refusal's `applied` says whether something may have changed. For agents.setNativeHooks and agents.setLaunchSource, agent_runtime_storage_failed and agent_runtime_audit_failed mean the choice may still be in effect, so read agents.list again, and request_reused is another choice sent with a requestId that was used before. For agents.applyLaunchSources, agent_runtime_audit_failed means the restart could not be recorded, so it does not happen, and gateway_cannot_restart means this gateway cannot start itself again, so a stored choice takes effect the next time somebody starts it. */
 export const AgentRuntimeCommandErrorCode = {
   RequestReused: "request_reused",
   AgentExecutableInvalid: "agent_executable_invalid",

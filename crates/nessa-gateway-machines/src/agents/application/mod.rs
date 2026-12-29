@@ -35,7 +35,7 @@ pub use login_shell::{CaptureCancel, CaptureRequest, LoginShell, ShellError, She
 mod host_runtimes;
 pub use host_runtimes::{
     AdmittedRuntime, CandidateRefusal, FileIdentity, HostRuntimes, RuntimeCommandRefusal,
-    SharedHostRuntimes, UnresolvedHostRuntimes,
+    RuntimeUpdate, SharedHostRuntimes, UnresolvedHostRuntimes, UpdatePlan, UpdateStart,
 };
 mod reported_version;
 pub use reported_version::{BandVersion, VerifiedVersion};
@@ -64,6 +64,11 @@ pub use ports::{
 pub use runtime_commands::{
     pin_executable, PinRefusal, PinStore, PinStoreFailure, RecheckCommands, RecheckRefusal,
     RECHECKS_PER_WINDOW, RECHECK_WINDOW,
+};
+mod runtime_updates;
+pub use runtime_updates::{
+    RequestedUpdate, RuntimeUpdater, UpdateAudit, UpdateAuditFailed, UpdateCommand, UpdateCommands,
+    UpdateOutcome, UpdateRefusal, UpdateResult, UpdaterEnd, UpdaterRun, FOUND_AGAIN_LIMIT,
 };
 mod readiness;
 pub use readiness::ReadAgentReadiness;

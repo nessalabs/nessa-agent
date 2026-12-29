@@ -268,11 +268,14 @@ test("[NAMES-005|test|own-callers] what our plugins and examples call is marked"
     /issues\.get: is called/,
   )
   finds(
-    ({ calls }) => calls.get("side-chat").add("groups.rename"),
+    ({ calls }) => calls.get("student-workspace").add("groups.rename"),
     /which plugins cannot/,
   )
   finds(({ programs }) => programs.push("examples/new"), /examples\/new is not among/)
-  finds(({ calls }) => calls.set("side-chat", new Set()), /side-chat calls nothing/)
+  finds(
+    ({ calls }) => calls.set("student-workspace", new Set()),
+    /student-workspace calls nothing/,
+  )
 })
 
 test("[NAMES-005|test|reading-sources] calls are read, and an unknown one is not skipped", () => {

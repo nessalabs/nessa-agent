@@ -25,13 +25,14 @@ export const dragCard: SplitPanesDragOptions["copyOf"] = (
   return card
 }
 
-export function sideColumns(root: HTMLElement): readonly Element[] {
+export function coveringPanes(root: HTMLElement): readonly Element[] {
   const { sidebar, list } = root.dataset
   return [
     sidebar === "open" || "peek" in root.dataset
       ? root.querySelector(".workspace-sidebar")
       : null,
     list === "open" ? root.querySelector(".workspace-list") : null,
+    root.querySelector("body.may-park [data-park-spot]"),
   ].flatMap((column) => (column ? [column] : []))
 }
 
@@ -43,7 +44,7 @@ export function workspaceDragOptions(): SplitPanesDragOptions {
     copyOf: dragCard,
     copySize: dragCardSize,
     previewPanes: false,
-    covered: sideColumns,
+    covered: coveringPanes,
     stripped: [focusedPaneAttribute],
     clearOf: titlebarOf,
   }

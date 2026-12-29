@@ -7,10 +7,12 @@ import {
   openSession as openChat,
   showContent,
   openView,
+  openWidget,
 } from "../../../workspace/adapters/store/commands"
 import type { ArtifactSource, TerminalSource } from "../../../workspace/application/ports"
 import { TerminalOpenError } from "../../../workspace/model/terminal"
 import { ArtifactRefused } from "../../../workspace/model/artifacts"
+import type { FilePart } from "../../../workspace/model/transcript"
 import { workspaceActions } from "../../../workspace/adapters/store/slice"
 import {
   fakeSource,
@@ -43,6 +45,7 @@ import {
 import {
   chooseInNewTab,
   selectTab,
+  showArtifactChat,
   showProject,
   unparkTab,
 } from "./project-tabs-commands"
@@ -107,6 +110,47 @@ describe("[APPTAB-004|unit|opens-in-the-apps-place] a tab an app was allowed", (
     store.dispatch(selectTab(app, leadTab))
     expect(places().shown).toEqual({ kind: "project", project: app })
     expect(tabsOf(places(), app).front).toBe(leadTab)
+  })
+
+  it("SIDECHAT-001: opens a side chat's artifact, and its chat for the side chat itself", async () => {
+    const { store, places, session } = await window()
+    const held = store.getState().workspace.sessions[session]!
+    store.dispatch(
+      workspaceActions.updatesReceived({
+        sessions: [{ ...held, id: "side", sideOf: session }],
+      }),
+    )
+    store.dispatch(showProject(app))
+    const chat = { kind: "session", sessionId: "side" } as const
+    expect(store.dispatch(openAppTab(ask({ tab: chat })))).toBe(true)
+    expect(tabsOf(places(), app).front).toBe(`chat:${session}`)
+    store.dispatch(placesActions.leadShown({ project: app, draftId: "d" }))
+    const file = { kind: "file", artifactId: "a1", name: "Plan" } as unknown as FilePart
+    const artifact = { kind: "artifact", gatewayId: "local", sessionId: "side", file }
+    expect(store.dispatch(openAppTab(ask({ tab: artifact as ReadyTab })))).toBe(true)
+    expect(tabsOf(places(), app).tabs).toContainEqual(
+      expect.objectContaining({ kind: "artifact" }),
+    )
+    const front = () =>
+      tabsOf(places(), app).tabs.find((tab) => tab.id === tabsOf(places(), app).front)
+    const tab = tabsOf(places(), app).front
+    store.dispatch(showArtifactChat(app, tab))
+    expect(front()).toMatchObject({ kind: "artifact", chat: { shown: true } })
+    store.dispatch(
+      openWidget({
+        widget: { plugin: "files", id: "readme" },
+        place: "panel",
+        origin: "side",
+      }),
+    )
+    expect(tabsOf(places(), app).front).toBe(tab)
+    store.dispatch(
+      workspaceActions.sessionRemoved({ sessionId: "side", revision: 2, draftId: "d2" }),
+    )
+    expect(front()).toMatchObject({ kind: "artifact", chat: { shown: false } })
+    store.dispatch(showProject("desktop"))
+    store.dispatch(showProject(app))
+    expect(store.getState().workspace.drafts).not.toHaveProperty("side")
   })
 
   it("says so when the chat is not loaded here", async () => {

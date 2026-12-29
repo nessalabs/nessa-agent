@@ -8,9 +8,10 @@ export type ThreadOf = (sessionId: string) => SessionSummary | undefined
 export function useThreadOf(): ThreadOf {
   const sessions = useWorkspaceSelector((state) => state.workspace.sessions)
   const guests = useWorkspaceSelector((state) => state.workspace.guests)
+  const sideChats = useWorkspaceSelector((state) => state.workspace.sideChats)
   return useMemo(
-    () => (sessionId: string) => sessionOf({ sessions, guests } as never, sessionId),
-    [sessions, guests],
+    () => (sessionId: string) => sessionOf({ sessions, guests, sideChats }, sessionId),
+    [sessions, guests, sideChats],
   )
 }
 

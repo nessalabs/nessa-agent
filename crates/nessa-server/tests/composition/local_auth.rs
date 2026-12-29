@@ -284,7 +284,7 @@ fn agent_catalog_uses_binding_choices_for_each_catalog_model() {
                 ],
                 _ if !cfg!(target_os = "macos") => vec![WireApprovalMode::Ask],
                 "claude-haiku-4-5-20251001" => vec![WireApprovalMode::Ask, WireApprovalMode::Full],
-                "claude-opus-5-5" | "gpt-6-luna" | "gpt-6.1-sol" => vec![WireApprovalMode::Ask],
+                "gpt-6.1-sol" => vec![WireApprovalMode::Ask],
                 _ => vec![
                     WireApprovalMode::Ask,
                     WireApprovalMode::Auto,

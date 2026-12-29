@@ -30,12 +30,25 @@ export function fakeProgram(
   name: string,
   version: string,
   temporary: string,
+  updatesTo?: string,
 ): FakeProgram {
   const folder = join(repoRoot, "target", "eval", "agent-programs", randomUUID())
   mkdirSync(folder, { recursive: true, mode: 0o755 })
   const log = join(folder, "runs.log")
   const path = join(folder, name)
-  const script = `#!/bin/sh\necho "$*" >> "${log}"\necho "${name} ${version}"\n`
+  const says = (text: string, then = "") =>
+    `#!/bin/sh\necho "$*" >> "${log}"\n${then}echo "${name} ${text}"\n`
+  const next = join(folder, "next")
+  const script = says(
+    version,
+    `if [ "$1" = update ]; then\n${
+      updatesTo === undefined ? "exit 1" : `mv "${next}" "$0"\nexit 0`
+    }\nfi\n`,
+  )
+  if (updatesTo !== undefined) {
+    writeFileSync(next, says(updatesTo))
+    chmodSync(next, 0o755)
+  }
   writeFileSync(path, script)
   chmodSync(path, 0o755)
   const temporaryFolder = join(temporary, `agent-program-${randomUUID()}`)
@@ -83,3 +96,6 @@ export async function settled(page: Page, agent: string, abort: AbortSignal) {
     `${agent}'s row to stop checking`,
   )
 }
+
+export const headerButton = (page: Page, name: "Update" | "Refresh") =>
+  page.locator(".settings-header-actions").getByRole("button", { name, exact: true })

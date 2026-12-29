@@ -93,7 +93,7 @@ fn a_folder_left_aside_by_a_stopped_start_is_removed() {
 }
 
 #[test]
-fn versions_25_and_26_reset_to_version_27() {
+fn versions_25_and_26_start_again_at_the_current_version() {
     for before in [25, 26] {
         let (_directory, root) = folder();
         let path = root.join(METADATA_FILE);
@@ -105,7 +105,7 @@ fn versions_25_and_26_reset_to_version_27() {
             .unwrap()
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 27);
+        assert_eq!(version, metadata());
     }
 }
 
@@ -118,6 +118,27 @@ fn a_channels_file_an_upgrade_reaches_keeps_its_folder_and_its_rows() {
     for retired in ["", RETIRED_DEFAULTS] {
         keeps_version_14(retired);
     }
+}
+
+fn shape(connection: &Connection) -> Vec<(String, String, String, i64, i64)> {
+    connection
+        .prepare(
+            "SELECT t.name, c.name, c.type, c.\"notnull\", c.pk FROM sqlite_schema t \
+             JOIN pragma_table_info(t.name) c WHERE t.type = 'table' ORDER BY t.name, c.cid",
+        )
+        .unwrap()
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, i64>(3)?,
+                row.get::<_, i64>(4)?,
+            ))
+        })
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap()
 }
 
 fn keeps_version_14(retired: &str) {
@@ -137,26 +158,6 @@ fn keeps_version_14(retired: &str) {
     assert!(!reset_older_stores(&root).unwrap());
     assert!(path.is_file());
     drop(LocalChannelStore::open(&path).unwrap());
-    let shape = |connection: &Connection| {
-        connection
-            .prepare(
-                "SELECT t.name, c.name, c.type, c.\"notnull\", c.pk FROM sqlite_schema t \
-                 JOIN pragma_table_info(t.name) c WHERE t.type = 'table' ORDER BY t.name, c.cid",
-            )
-            .unwrap()
-            .query_map([], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                    row.get::<_, i64>(3)?,
-                    row.get::<_, i64>(4)?,
-                ))
-            })
-            .unwrap()
-            .collect::<Result<Vec<_>, _>>()
-            .unwrap()
-    };
     let upgraded = Connection::open(&path).unwrap();
     let kept: (String, Option<String>) = upgraded
         .query_row(
@@ -168,5 +169,39 @@ fn keeps_version_14(retired: &str) {
     assert_eq!(kept, ("its job".to_owned(), None));
     let fresh = root.join("fresh.sqlite3");
     drop(LocalChannelStore::open(&fresh).unwrap());
+    assert_eq!(shape(&upgraded), shape(&Connection::open(fresh).unwrap()));
+}
+
+#[test]
+fn spec_sidechat_004_version_27_gains_side_chats_and_keeps_its_chats() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("conversations");
+    nessa_local_storage::create_directory(&root).unwrap();
+    let path = root.join(METADATA_FILE);
+    drop(nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate).unwrap());
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch(&format!(
+            "{}INSERT INTO catalogue_owners (organization_id, owner_kind, owner_id, head) \
+             VALUES ('org', 'person', 'me', 1); \
+             INSERT INTO conversations (id, organization_id, owner_kind, owner_id, creator_surface, \
+             creator_id, creation_action, creation_requested_at_ms, agent, model, approval_mode, \
+             creation_revision, change_revision, creation_owner_kind, creation_owner_id) \
+             VALUES ('kept', 'org', 'person', 'me', 's', 'me', 'a', 1, 'claude', 'm', 'ask', 1, 1, \
+             'person', 'me');",
+            include_str!("metadata_27.sql")
+        ))
+        .unwrap();
+    assert!(!reset_older_stores(&root).unwrap());
+    drop(LocalConversationStore::open(&path).unwrap());
+    let upgraded = Connection::open(&path).unwrap();
+    let kept: (String, Option<String>) = upgraded
+        .query_row("SELECT id, side_of FROM conversations", [], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
+        .unwrap();
+    assert_eq!(kept, ("kept".to_owned(), None));
+    let fresh = root.join("fresh.sqlite3");
+    drop(LocalConversationStore::open(&fresh).unwrap());
     assert_eq!(shape(&upgraded), shape(&Connection::open(fresh).unwrap()));
 }

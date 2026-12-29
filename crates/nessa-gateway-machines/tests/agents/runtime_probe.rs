@@ -1,4 +1,5 @@
 use super::*;
+use nessa_catalog::domain::CliVersion;
 use std::os::unix::fs::PermissionsExt;
 
 fn root() -> tempfile::TempDir {
@@ -249,4 +250,114 @@ fn spec_hostrt_042_a_folder_link_inside_an_open_folder_is_unsafe() {
         probe(root.path()).inspect(&open.join("linked/claude")),
         Inspection::Invalid(InvalidReason::UnsafeFolder)
     );
+}
+
+fn updating(program: PathBuf, arguments: &[&str]) -> RuntimeUpdate {
+    use crate::agents::application::{CaptureState, UpdatePlan};
+    RuntimeUpdate {
+        agent: AgentId::KIRO,
+        generation: 2,
+        plan: UpdatePlan {
+            program,
+            identity: FileIdentity {
+                device: 1,
+                inode: 1,
+                length: 1,
+                modified_nanoseconds: 0,
+            },
+            version: CliVersion::parse("1.0.0").unwrap(),
+            arguments: arguments.iter().map(ToString::to_string).collect(),
+        },
+        search_path: vec!["/usr/bin".into(), "/bin".into()],
+        capture: Capture {
+            generation: crate::agents::application::CaptureGeneration::FIRST,
+            state: CaptureState::InFlight,
+        },
+    }
+}
+
+fn updater(home: &Path, deadline: Duration) -> LocalRuntimeUpdater {
+    LocalRuntimeUpdater {
+        home: Some(home.to_path_buf()),
+        environment: Arc::new(|agent, _| {
+            BTreeMap::from([
+                ("AGENT".into(), agent.name().into()),
+                ("HOME".into(), "/elsewhere".into()),
+                ("PATH".into(), "/elsewhere".into()),
+            ])
+        }),
+        deadline,
+    }
+}
+
+#[tokio::test]
+async fn spec_runupd_024_the_updater_runs_as_the_person_would_and_answers_no_question() {
+    let root = root();
+    let path = program(
+        &root.path().join("bin"),
+        "kiro-cli",
+        "read answer; echo \"$*|$HOME|$PATH|$AGENT|$answer|${CARGO_MANIFEST_DIR-unset}\" > \"$HOME/ran\"; exit \"${2:-0}\"",
+        0o755,
+    );
+    let updater = updater(root.path(), Duration::from_secs(20));
+    let run = |arguments| updater.run(&updating(path.clone(), arguments));
+    assert_eq!(run(&["update"]).await, UpdaterEnd::Finished);
+    assert_eq!(
+        std::fs::read_to_string(root.path().join("ran")).unwrap(),
+        format!(
+            "update|{}|/usr/bin:/bin|kiro||unset\n",
+            root.path().display()
+        )
+    );
+    assert_eq!(run(&["update", "3"]).await, UpdaterEnd::Failed);
+    let gone = updating(root.path().join("gone"), &["update"]);
+    assert_eq!(updater.run(&gone).await, UpdaterEnd::Failed);
+}
+
+#[tokio::test]
+async fn spec_runupd_024_an_updater_that_never_ends_is_stopped_with_what_it_started() {
+    let root = root();
+    let path = program(
+        &root.path().join("bin"),
+        "kiro-cli",
+        "(sleep 3; echo late > \"$HOME/late\") & echo up > \"$HOME/up\"; wait",
+        0o755,
+    );
+    let updater = updater(root.path(), Duration::from_secs(1));
+    let end = updater.run(&updating(path, &["update"])).await;
+    assert_eq!(end, UpdaterEnd::TimedOut);
+    assert!(root.path().join("up").exists());
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert!(!root.path().join("late").exists());
+}
+
+#[tokio::test]
+async fn spec_runupd_024_an_updater_has_ended_only_with_what_it_started() {
+    let root = root();
+    let path = program(
+        &root.path().join("bin"),
+        "kiro-cli",
+        "(sleep 1; echo done > \"$HOME/done\") & exit 0",
+        0o755,
+    );
+    let updater = updater(root.path(), Duration::from_secs(20));
+    let end = updater.run(&updating(path, &["update"])).await;
+    assert_eq!(end, UpdaterEnd::Finished);
+    assert!(root.path().join("done").exists());
+}
+
+#[tokio::test]
+async fn spec_runupd_024_what_an_updater_leaves_past_its_time_is_stopped_and_told() {
+    let root = root();
+    let path = program(
+        &root.path().join("bin"),
+        "kiro-cli",
+        "(sleep 3; echo late > \"$HOME/late\") & exit 0",
+        0o755,
+    );
+    let updater = updater(root.path(), Duration::from_secs(1));
+    let end = updater.run(&updating(path, &["update"])).await;
+    assert_eq!(end, UpdaterEnd::TimedOut);
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert!(!root.path().join("late").exists());
 }
