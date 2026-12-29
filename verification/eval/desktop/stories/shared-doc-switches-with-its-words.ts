@@ -67,7 +67,7 @@ export default story(
       assert.notEqual(second, first, "a switch gives the page a new room")
       await wordsArrive(second)
       assert.equal(cloud.reachOf(pageId), "private")
-      assert.ok(cloud.served(pageId, "index.html")?.includes(WORDS))
+      assert.ok(cloud.served(pageId, "index.md")?.includes(WORDS))
 
       await owner.cloud.setPageAccess(
         {

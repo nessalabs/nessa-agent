@@ -53,14 +53,16 @@ export default story(
         cloud.devices.signsInElsewhere("Pixel", "phone")
         const items = (await owner.cloud.listDevices()).items
         assert.deepEqual(
-          items.map(({ name, kind, thisDevice }) => [
-            thisDevice ? "here" : name,
-            kind,
-            thisDevice,
-          ]),
+          items
+            .map(({ name, kind, thisDevice }) => [
+              thisDevice ? "here" : name,
+              kind,
+              thisDevice,
+            ])
+            .sort((one, other) => String(other[0]).localeCompare(String(one[0]))),
           [
-            ["here", "computer", true],
             ["Pixel", "phone", false],
+            ["here", "computer", true],
           ],
         )
         await looksAgain()

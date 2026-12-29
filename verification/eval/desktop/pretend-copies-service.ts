@@ -58,7 +58,7 @@ export class PretendCopiesService {
       req.on("data", (chunk: Buffer) => chunks.push(chunk))
       req.on("end", () => {
         const body = Buffer.concat(chunks)
-        const [, first, , artifact = "", ...rest] = path.split("/")
+        const [, first, artifact = "", ...rest] = path.split("/")
         if (first === "shelves") this.changes(path, body.toString("utf8"), res)
         else this.changesCopy(artifact, rest, body, res)
       })
@@ -74,7 +74,7 @@ export class PretendCopiesService {
   }
 
   private shows(path: string, res: ServerResponse): void {
-    const [, , , artifact = "", , digest] = path.split("/")
+    const [, , artifact = "", , digest] = path.split("/")
     const kept = this.kept.get(artifact)
     const part = digest === undefined ? undefined : kept?.parts.get(digest)
     if (part !== undefined) {
