@@ -1,8 +1,3 @@
-export interface ClickPoint {
-  readonly x: number
-  readonly y: number
-}
-
 export interface LinkPreview {
   readonly id: string
   readonly asked: string
@@ -12,7 +7,6 @@ export interface LinkPreview {
   readonly title: string | null
   readonly private: boolean
   readonly sessionId: string | null
-  readonly from: ClickPoint | null
 }
 
 export type LinkPreviewEvent =
@@ -22,7 +16,6 @@ export type LinkPreviewEvent =
       readonly url: string
       readonly private?: boolean
       readonly sessionId?: string | null
-      readonly from?: ClickPoint | null
     }
   | {
       readonly kind: "moved"
@@ -47,7 +40,6 @@ export function stepPreview(
       title: null,
       private: event.private === true,
       sessionId: event.sessionId ?? null,
-      from: event.from ?? null,
     }
   if (preview === null || preview.id !== event.id) return preview
   if (event.kind === "closed") return null

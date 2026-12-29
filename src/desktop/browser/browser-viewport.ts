@@ -17,15 +17,20 @@ function wholeOverlay(overlay: Element, slot: Element): Element {
   return whole && !whole.contains(slot) ? whole : overlay
 }
 
-export function browserPlace(slot: HTMLElement): BrowserPlace {
-  if (slot.closest("[inert], [hidden]")) return none
-  const rect = slot.getBoundingClientRect()
+export interface VisibleBox {
+  readonly left: number
+  readonly top: number
+  readonly right: number
+  readonly bottom: number
+}
+
+export function visibleBox(element: HTMLElement, rect: DOMRect): VisibleBox | null {
   let left = Math.max(0, rect.left)
   let top = Math.max(0, rect.top)
   let right = Math.min(innerWidth, rect.right)
   let bottom = Math.min(innerHeight, rect.bottom)
-  if (right - left < 2 || bottom - top < 2) return none
-  for (let parent = slot.parentElement; parent; parent = parent.parentElement) {
+  if (right - left < 2 || bottom - top < 2) return null
+  for (let parent = element.parentElement; parent; parent = parent.parentElement) {
     const style = getComputedStyle(parent)
     const clipsX = /^(auto|scroll|hidden|clip|overlay)$/.test(
       style.overflowX || style.overflow,
@@ -35,7 +40,7 @@ export function browserPlace(slot: HTMLElement): BrowserPlace {
     )
     if (!clipsX && !clipsY) continue
     const box = parent.getBoundingClientRect()
-    if (!parent.offsetWidth || !parent.offsetHeight) return none
+    if (!parent.offsetWidth || !parent.offsetHeight) return null
     if (clipsX) {
       const scale = box.width / parent.offsetWidth
       const edge = box.left + parent.clientLeft * scale
@@ -48,8 +53,16 @@ export function browserPlace(slot: HTMLElement): BrowserPlace {
       top = Math.max(top, edge)
       bottom = Math.min(bottom, edge + parent.clientHeight * scale)
     }
-    if (right - left < 2 || bottom - top < 2) return none
+    if (right - left < 2 || bottom - top < 2) return null
   }
+  return { left, top, right, bottom }
+}
+
+export function browserPlace(slot: HTMLElement): BrowserPlace {
+  if (slot.closest("[inert], [hidden], [data-page-flight]")) return none
+  const seen = visibleBox(slot, slot.getBoundingClientRect())
+  if (!seen) return none
+  const { left, top, right, bottom } = seen
   const overlays = document.querySelectorAll(
     '[role="dialog"],[role="menu"],[role="listbox"],[data-browser-card],.split-panes-shield',
   )
