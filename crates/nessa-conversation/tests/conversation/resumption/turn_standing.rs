@@ -178,7 +178,7 @@ async fn spec_answer_002_a_continued_turn_ends_with_its_continuation() {
     let desk = Desk::new(true).await;
     let id = desk.limited().await;
     assert_eq!(standing(&desk.service, &id, "work").await, WORKING);
-    let next = desk.schedule.open(&id.to_string()).await.unwrap().unwrap();
+    let next = desk.continuation(&id).await;
     answers(&desk.durable);
     desk.clock.0.fetch_add(RESET_AFTER_MS, Ordering::SeqCst);
     desk.service.deliver_due_scheduled().await;
