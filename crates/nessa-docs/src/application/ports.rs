@@ -1,5 +1,6 @@
 use crate::domain::{
-    Author, Caller, DocId, NoRoom, PersonId, Request, RequestId, SessionNumber, ThreadId, WriterId,
+    Author, Caller, DocId, DocLeaseGrant, LeaseEpoch, LeaseRefusal, NoRoom, PersonId, Request,
+    RequestId, SessionNumber, ThreadId, WorkerId, WriterId,
 };
 use async_trait::async_trait;
 use nessa_docs_core::edits::Splice;
@@ -232,6 +233,41 @@ pub trait DocAccess: Send + Sync {
 
 pub trait DocClock: Send + Sync {
     fn now_ms(&self) -> u64;
+}
+
+#[async_trait]
+pub trait DocLeases: Send + Sync {
+    async fn acquire(
+        &self,
+        doc: &DocId,
+        worker: &WorkerId,
+        now_ms: u64,
+        ttl_ms: u64,
+    ) -> Result<DocLeaseGrant, LeaseRefusal>;
+
+    async fn renew(
+        &self,
+        doc: &DocId,
+        worker: &WorkerId,
+        epoch: LeaseEpoch,
+        now_ms: u64,
+        ttl_ms: u64,
+    ) -> Result<DocLeaseGrant, LeaseRefusal>;
+
+    async fn release(
+        &self,
+        doc: &DocId,
+        worker: &WorkerId,
+        epoch: LeaseEpoch,
+    ) -> Result<(), LeaseRefusal>;
+
+    async fn verify(
+        &self,
+        doc: &DocId,
+        worker: &WorkerId,
+        epoch: LeaseEpoch,
+        now_ms: u64,
+    ) -> Result<(), LeaseRefusal>;
 }
 
 #[derive(Clone)]
