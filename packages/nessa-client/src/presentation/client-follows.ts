@@ -106,8 +106,10 @@ export type PluginFollows = {
   >
 }
 
-export const pluginClientFollows: (follower: Follower) => PluginFollows = (follower) =>
-  clientFollows(follower)
+export const pluginClientFollows: (follower: Follower) => PluginFollows = (follower) => {
+  const { window: _window, ...open } = clientFollows(follower)
+  return open
+}
 
 const followTurnView = (
   follower: Follower,
