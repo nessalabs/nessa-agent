@@ -39,10 +39,10 @@ async fn spec_copy_027_copies_made_by_an_older_nessa_are_sent_again() {
         panic!("no start is asked for");
     };
     assert_eq!(request.as_str().len(), "request_".len() + 32);
-    assert!(asked_at_ms > 1_700_000_000_000);
+    assert_eq!(asked_at_ms, 9_007_199_254_740_991);
 
     let world = World::keeping((dir, store), Arc::new(StandInCloud::new(ME)), DESK);
-    world.clock.advance(asked_at_ms);
+    world.clock.advance(1_800_000_000_000);
     world.source.write(PERSON, "sent", vec![1]);
     world.source.write(PERSON, "kept_here", vec![2]);
     let copies = world.copies();

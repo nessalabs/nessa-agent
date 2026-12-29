@@ -25,7 +25,7 @@ DELETE FROM seen;
 UPDATE standings SET phase = 'off', asked_at = NULL, start_request = NULL, run = NULL
 WHERE phase = 'stopping';
 UPDATE standings SET phase = 'starting', run = NULL,
-    asked_at = CAST(strftime('%s', 'now') AS INTEGER) * 1000,
+    asked_at = 9007199254740991,
     start_request = 'request_' || lower(hex(randomblob(16)))
 WHERE phase IN ('starting', 'on');
 PRAGMA user_version = 2;",
@@ -38,7 +38,7 @@ DELETE FROM seen;
 UPDATE standings SET phase = 'off', asked_at = NULL, start_request = NULL, run = NULL
 WHERE phase = 'stopping';
 UPDATE standings SET phase = 'starting', run = NULL,
-    asked_at = (extract(epoch FROM now()) * 1000)::bigint,
+    asked_at = 9007199254740991,
     start_request = 'request_' || replace(gen_random_uuid()::text, '-', '')
 WHERE phase IN ('starting', 'on');",
 };

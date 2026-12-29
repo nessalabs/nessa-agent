@@ -143,7 +143,7 @@ and the database.
   Required scenarios: another-admin, only-the-person, a-new-sign-in-in-between, a-new-sign-in-while-reading, another-admins-window, another-admins-window-in-webkit
 - **COPY-026**: Every call about copies holds the pass of the sign-in it is made for. Once somebody is signing out no new call is made for them, except the ones that end this computer's copies.
   Required scenarios: leaving-at-any-step-of-sending-a-copy-sends-nothing-more
-- **COPY-027**: Copies that an older Nessa made with keys of its own are made again. After the update, copies that were on start again by themselves and everything is sent anew. Copies that were being ended are off. What a person left out stays left out.
+- **COPY-027**: Copies that an older Nessa made with keys of its own are made again. After the update, copies that were on start again by themselves, however long after the update the cloud is first reached, and everything is sent anew. Copies that were being ended are off. What a person left out stays left out.
   Required scenarios: copies-made-by-an-older-nessa-are-sent-again
 
 ## Order
