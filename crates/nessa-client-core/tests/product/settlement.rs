@@ -224,11 +224,29 @@ fn direct_return_requires_idle_calls() {
     let owner = owner(None);
     let active = ticket(&owner, 1, 1);
     lock(&owner.state).calls.wait(active.ticket.clone());
-    assert!(!owner.return_to_direct());
+    assert!(!owner.return_to_direct(1_000));
     lock(&owner.state).calls.send_next().unwrap();
-    assert!(!owner.return_to_direct());
+    assert!(!owner.return_to_direct(1_000));
     lock(&owner.state).calls.answered("1").unwrap().unwrap();
-    assert!(owner.return_to_direct());
+    assert!(owner.return_to_direct(1_000));
     assert!(lock(&owner.state).closing);
-    assert!(!owner.return_to_direct());
+    assert!(!owner.return_to_direct(1_000));
+}
+
+#[test]
+fn direct_probe_expires_before_a_suspended_worker_can_switch() {
+    struct Paused(AtomicUsize);
+    impl Clock for Paused {
+        fn elapsed_ms(&self) -> u64 {
+            self.0.load(Ordering::SeqCst) as u64
+        }
+    }
+    let clock = Arc::new(Paused(AtomicUsize::new(0)));
+    let mut owner = owner(None);
+    Arc::get_mut(&mut owner).unwrap().clock = clock.clone();
+    let deadline = owner.clock.elapsed_ms() + 1_000;
+    clock.0.store(1_000, Ordering::SeqCst);
+    assert!(!owner.return_to_direct(deadline));
+    assert!(!lock(&owner.state).closing);
+    assert!(owner.return_to_direct(deadline + 1_000));
 }

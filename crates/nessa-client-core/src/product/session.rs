@@ -213,7 +213,10 @@ fn store_failure(state: &mut State, cause: ProductFailure) {
     }
 }
 impl Owner {
-    pub(super) fn return_to_direct(&self) -> bool {
+    pub(super) fn return_to_direct(&self, deadline: u64) -> bool {
+        if self.clock.elapsed_ms() >= deadline {
+            return false;
+        }
         let mut state = lock(&self.state);
         if state.closing || !state.calls.idle() || !state.events.is_empty() {
             return false;

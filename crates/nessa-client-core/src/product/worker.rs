@@ -81,7 +81,7 @@ impl Connector<'_> {
         }
         Box::new(Stream {
             inner: connected.stream,
-            owner: self.owner.clone(),
+            owner: Some(self.owner.clone()),
         })
     }
 }
@@ -97,36 +97,38 @@ impl GatewayConnector for Connector<'_> {
 }
 struct Stream {
     inner: Box<dyn ProductStream>,
-    owner: Arc<Owner>,
+    owner: Option<Arc<Owner>>,
 }
-fn guarded<T>(owner: &Owner, operation: impl FnOnce() -> IoResult<T>) -> IoResult<T> {
+fn guarded<T>(owner: Option<&Owner>, operation: impl FnOnce() -> IoResult<T>) -> IoResult<T> {
     catch_unwind(AssertUnwindSafe(operation)).unwrap_or_else(|_| {
-        owner.record(ProductFailure::WorkerPanicked);
+        if let Some(owner) = owner {
+            owner.record(ProductFailure::WorkerPanicked);
+        }
         Err(Error::other("native product stream callback panicked"))
     })
 }
 impl Read for Stream {
     fn read(&mut self, bytes: &mut [u8]) -> IoResult<usize> {
-        guarded(&self.owner, || self.inner.read(bytes))
+        guarded(self.owner.as_deref(), || self.inner.read(bytes))
     }
 }
 impl Write for Stream {
     fn write(&mut self, bytes: &[u8]) -> IoResult<usize> {
-        guarded(&self.owner, || self.inner.write(bytes))
+        guarded(self.owner.as_deref(), || self.inner.write(bytes))
     }
     fn flush(&mut self) -> IoResult<()> {
-        guarded(&self.owner, || self.inner.flush())
+        guarded(self.owner.as_deref(), || self.inner.flush())
     }
 }
 impl GatewayStream for Stream {
     fn read_timeout(&self, timeout: Duration) -> IoResult<()> {
-        guarded(&self.owner, || self.inner.read_timeout(timeout))
+        guarded(self.owner.as_deref(), || self.inner.read_timeout(timeout))
     }
     fn write_timeout(&self, timeout: Duration) -> IoResult<()> {
-        guarded(&self.owner, || self.inner.write_timeout(timeout))
+        guarded(self.owner.as_deref(), || self.inner.write_timeout(timeout))
     }
     fn shutdown(&self) -> IoResult<()> {
-        guarded(&self.owner, || self.inner.shutdown())
+        guarded(self.owner.as_deref(), || self.inner.shutdown())
     }
 }
 pub(super) fn run(owner: Arc<Owner>, open: Open) {
@@ -223,11 +225,8 @@ fn exchange(
             channel.send(&ticket.text)?;
             continue;
         }
-        if let Some(direct) = direct {
-            if direct.available(now)
-                && !channel.transport.stream_mut().is_mid_frame()
-                && owner.return_to_direct()
-            {
+        if let Some(deadline) = direct.as_mut().and_then(|probe| probe.verified_until(now)) {
+            if !channel.transport.stream_mut().is_mid_frame() && owner.return_to_direct(deadline) {
                 return Err(ProductFailure::Closed(Some(
                     ConnectionCloseReason::TransportInterrupted,
                 )));
@@ -329,6 +328,12 @@ mod tests {
             0,
         )
         .unwrap()
+    }
+
+    #[test]
+    fn probe_callback_panic_is_an_isolated_io_failure() {
+        let result = super::guarded::<()>(None, || panic!("probe failed"));
+        assert_eq!(result.unwrap_err().kind(), std::io::ErrorKind::Other);
     }
 
     #[test]

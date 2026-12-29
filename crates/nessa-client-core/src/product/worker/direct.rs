@@ -58,24 +58,23 @@ impl Return {
         })
     }
 
-    pub(super) fn available(&mut self, now: u64) -> bool {
+    pub(super) fn verified_until(&mut self, now: u64) -> Option<u64> {
         if let Some(check) = &self.checking {
             if !check.is_finished() {
-                return false;
+                return None;
             }
             let verified = self
                 .checking
                 .take()
-                .and_then(|handle| handle.join().ok().flatten())
-                .is_some_and(|deadline| fresh(now, deadline));
-            if verified {
+                .and_then(|handle| handle.join().ok().flatten());
+            if verified.is_some() {
                 self.delay = FIRST_MS;
                 self.next = now.saturating_add(FIRST_MS);
             }
             return verified;
         }
         if now < self.next {
-            return false;
+            return None;
         }
         self.delay = (self.delay * 2).min(MAX_MS);
         self.next = now.saturating_add(self.delay);
@@ -95,17 +94,14 @@ impl Return {
                 let inner = connector
                     .probe_direct(address, Duration::from_millis(left))
                     .ok()?;
-                let stream = Box::new(Stream {
-                    inner,
-                    owner: owner.clone(),
-                });
+                let stream = Box::new(Stream { inner, owner: None });
                 let clock = owner.clock.clone();
                 let stream = DeadlineStream::new(stream, clock, Arc::new(Probe(owner)), deadline);
                 NativeTransport::connect(stream, &identity, GatewayTrust::Pinned(pin)).ok()?;
                 Some(deadline)
             })
             .ok();
-        false
+        None
     }
 }
 
@@ -114,19 +110,5 @@ impl Drop for Return {
         if let Some(check) = self.checking.take() {
             let _ = check.join();
         }
-    }
-}
-
-fn fresh(now: u64, deadline: u64) -> bool {
-    now < deadline
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn direct_probe_expires_before_a_suspended_worker_can_switch() {
-        assert!(super::fresh(999, 1_000));
-        assert!(!super::fresh(1_000, 1_000));
-        assert!(!super::fresh(61_000, 1_000));
     }
 }
