@@ -30,6 +30,7 @@ function Notice() {
     if (signedInAt === undefined || deviceId === undefined || label === undefined) return
     raise({
       key: noticeKey,
+      mark: "device",
       title: `${label} signed in to your account`,
       body: "Not you? Sign it out.",
       seen: () => setLastSeen({ signedInAt, deviceId }),

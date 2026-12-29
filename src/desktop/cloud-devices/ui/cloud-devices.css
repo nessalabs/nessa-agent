@@ -14,7 +14,8 @@
   padding-block: 12px;
 }
 .cloud-devices li + li {
-  border-top: 1px solid var(--desktop-rim);
+  border-top: 1px solid
+    var(--desktop-rim, color-mix(in oklab, var(--foreground) 7%, transparent));
 }
 [data-cloud-devices] [data-slot="dialog-title"] {
   overflow-wrap: anywhere;

@@ -84,6 +84,7 @@ const press = async (name: string) => {
 it("[NDEV-083|test|notice-signs-out] tells of a new sign-in, and signs it out from there", async () => {
   const devices = await shown()
   expect(said()).toContain("Old laptop signed in to your account")
+  expect(host.querySelector("[data-toast] [data-mark=device]")).not.toBeNull()
   await press("See devices")
   expect(said()).toContain("This Mac")
   await press("Sign Old laptop out")

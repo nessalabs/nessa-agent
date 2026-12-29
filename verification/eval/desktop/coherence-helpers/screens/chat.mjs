@@ -195,6 +195,19 @@ export const screens = [
     },
     sources: artifactSources,
   },
+  ...["toast", "devices"].map((shows) => ({
+    name: `new-sign-in-${shows}`,
+    page: "/desktop.html?cloud=new-sign-in",
+    ready: "[data-toast] [data-mark='device']",
+    size: { width: 1280, height: 900 },
+    ...(shows === "devices" && {
+      open: async (page) => {
+        await page.getByRole("button", { name: "See devices" }).click()
+        await page.locator('[data-cloud-devices="list"]').waitFor()
+      },
+    }),
+    sources: ["src/desktop/cloud-devices/", "src/desktop/toasts/ui/"],
+  })),
   ...["together", "away", "closed"].map((liveDoc) => ({
     name: `live-document-${liveDoc}`,
     page: `/desktop.html?cloud=doc-live&liveDoc=${liveDoc}`,
