@@ -54,6 +54,12 @@ writing the full defaults on first launch is buying.
   hook; rendering takes props and has no idea where they came from.
   `src/panel/ui/app.tsx` is the chrome. Conversation UI lives in
   `src/conversation/ui/`. Host subscriptions live in `src/panel/adapters/`.
+  A permission question is `src/conversation/ui/permission-question.tsx`, drawn on
+  top of the panel's message box ([rules](../../design/features/desktop/panel-permission-question.md)).
+  Its sentences, choices and order are pure files in `src/conversation/model/`
+  (`permission-words.ts`, `permission-choices.ts`, `panel-asks.ts`), beside the ones
+  the desktop's review card reads too (`command-gist.ts`, `browser-ask.ts`,
+  `publish-ask.ts`, `tool-input.ts`).
   Clock-driven labels share the provider-scoped publication in
   `src/clock/ui/provider.tsx`; `src/clock/index.ts` is its public module map.
   Conversation and workspace supply both clocks at their composition roots:

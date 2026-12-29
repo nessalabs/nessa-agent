@@ -14,7 +14,7 @@ const PANEL_COMPOSER = '.nessa-panel [data-slot="chat-composer-editor"]'
 export async function allowInPanel(panel: Page, question: string): Promise<void> {
   const allow = panel
     .getByRole("group", { name: question })
-    .getByRole("button", { name: "Allow", exact: true, disabled: false })
+    .getByRole("button", { name: /^Allow: /, disabled: false })
   await allow.waitFor({ timeout: STEP_MS })
   await allow.click({ timeout: STEP_MS })
 }

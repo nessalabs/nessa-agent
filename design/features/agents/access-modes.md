@@ -44,7 +44,7 @@ window never shows a choice as made before it is. The sources:
 - **ACCESS-003**: Raising the mode while a turn waits on a review allows that review without a click, and the rest of the turn asks nothing the new mode allows (held on divergence row D1).
   Required scenarios: raise-allows-the-open-review
   Tier: merge
-- **ACCESS-004**: An agent's request for more access shows Nessa's question and the agent's reason with Not now recommended; Approve raises the chat by the person's own command, the agent's next turn runs at the raised mode, and the card lists what was allowed.
+- **ACCESS-004**: An agent's request for more access shows Nessa's question and the agent's reason with Not now recommended; Approve raises the chat by the person's own command, the agent's next turn runs at the raised mode, and the card lists what was allowed. In the menu-bar panel the same request is asked on top of the message box ([PANELASK-007](../desktop/panel-permission-question.md)).
   Required scenarios: approve-raises-the-chat, not-now-keeps-the-mode
   Tier: merge
 - **ACCESS-005**: A thread an agent starts begins at the access the agent asked for when it is within its parent's, and asking above it makes nothing; with none asked, it begins in Ask outside a channel and at the channel's current preset inside one, never above its parent's access.

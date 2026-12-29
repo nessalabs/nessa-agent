@@ -16,3 +16,30 @@ export const Ask = {
 export const Screening = {
   render: page("/tray-preview.html?ask=screening", { height: 520, ready: "main" }),
 }
+export const CommandQuestion = {
+  render: page("/tray-preview.html?permission=command", { height: 520, ready: "main" }),
+}
+export const PushQuestion = {
+  render: page("/tray-preview.html?permission=push", { height: 520, ready: "main" }),
+}
+export const SecretQuestion = {
+  render: page("/tray-preview.html?permission=secret", { height: 520, ready: "main" }),
+}
+export const SeveralQuestion = {
+  render: page("/tray-preview.html?permission=several", { height: 520, ready: "main" }),
+}
+export const LastMinuteQuestion = {
+  render: page("/tray-preview.html?permission=ending", { height: 520, ready: "main" }),
+}
+export const LoadingQuestion = {
+  render: page("/tray-preview.html?permission=loading", { height: 520, ready: "main" }),
+}
+export const LoadFailedQuestion = {
+  render: page("/tray-preview.html?permission=failed", { height: 520, ready: "main" }),
+}
+export const AutoAccessQuestion = {
+  render: page("/tray-preview.html?permission=auto", { height: 520, ready: "main" }),
+}
+export const FullAccessQuestion = {
+  render: page("/tray-preview.html?permission=full", { height: 520, ready: "main" }),
+}

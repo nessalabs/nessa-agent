@@ -33,7 +33,8 @@ Each row names the rule to pass to `pnpm eval --only <rule>`.
 | widgets: `src/desktop/widgets/`, a widget's pane or the window, Escape for the widget in front | `WIDGET-001` |
 | MCP Apps: `src/desktop/widgets/app/`, the sandbox proxy, `src-tauri/src/app_sandbox.rs` | `MCPHOST-001` |
 | an app's review: reading it while the app's call or message waits, and who asks, and what | `APPREV-001` |
-| an agent's command in a review, including bidi (`said.tsx`, `ApprovalCommand`) | `REVIEW-008` |
+| an agent's command in a review, including bidi (`said.ts`, `ApprovalCommand`) | `REVIEW-008` |
+| a permission question in the menu-bar panel (`question-dock.tsx`, `permission-words.ts`) | `PANELASK-008`, `MENUPNL-002` |
 | a file an agent published, its card, a held picture and saving it | `PUBFILES-001` |
 | a session row's own actions (`session-list.tsx`, `session-row-actions.tsx`) | `SESSROW-001` |
 | widths: approval card, composer, column titles, Settings sidebar | `RESP-001` |
