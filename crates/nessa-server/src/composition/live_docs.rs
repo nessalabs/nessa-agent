@@ -66,7 +66,7 @@ mod tests {
         };
         let leader = tokio::time::timeout(Duration::from_secs(10), leading);
         let leader = leader.await.unwrap();
-        let store = artifacts::open(&leader, &at.join("conversations"));
+        let store = artifacts::open(&leader, &at.join("conversations"), None);
         let store = store.unwrap().unwrap();
         let policy = Arc::new(CedarConversationAccessPolicy::new().unwrap());
         let docs = open(&leader, &store, policy).unwrap();
