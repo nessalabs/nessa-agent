@@ -17,6 +17,7 @@ import { clockTime } from "../../model/day-label"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { IconButton } from "../../ui/icon-button"
 import { ListRow } from "../../ui/list-row"
+import { ListScroll } from "./list-scroll"
 import "./project-chats.css"
 import "./project-history.css"
 
@@ -81,34 +82,32 @@ export function ProjectHistory({ onOpen }: { onOpen: (url: string) => void }) {
   const searched = query.trim()
   return (
     <div className="project-chats project-history">
-      <div className="project-chats-in">
-        <div className="project-chats-head">
-          <h1 className="project-chats-title">History</h1>
-          <SearchField
-            className="project-chats-search"
-            aria-label="Search history"
-            placeholder="Search"
-            value={query}
-            onValueChange={setQuery}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                setQuery("")
-                event.currentTarget.blur()
-              }
-            }}
-          />
-          <Button
-            variant="tinted"
-            size="30"
-            className="project-history-clear"
-            disabled={
-              unavailable || (rows !== null && rows.length === 0 && !query.trim())
+      <div className="project-chats-head">
+        <h1 className="project-chats-title">History</h1>
+        <SearchField
+          className="project-chats-search"
+          aria-label="Search history"
+          placeholder="Search"
+          value={query}
+          onValueChange={setQuery}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              setQuery("")
+              event.currentTarget.blur()
             }
-            onClick={() => setClearing(true)}
-          >
-            Clear browsing data…
-          </Button>
-        </div>
+          }}
+        />
+        <Button
+          variant="tinted"
+          size="30"
+          className="project-history-clear"
+          disabled={unavailable || (rows !== null && rows.length === 0 && !query.trim())}
+          onClick={() => setClearing(true)}
+        >
+          Clear browsing data…
+        </Button>
+      </div>
+      <ListScroll query={query}>
         {rows === null ? null : groups.length === 0 ? (
           <EmptyState
             className="project-chats-empty"
@@ -151,7 +150,7 @@ export function ProjectHistory({ onOpen }: { onOpen: (url: string) => void }) {
             </Button>
           </div>
         ) : null}
-      </div>
+      </ListScroll>
       {clearing ? <ClearBrowsingDialog onClose={() => setClearing(false)} /> : null}
     </div>
   )

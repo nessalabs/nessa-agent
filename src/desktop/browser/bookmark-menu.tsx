@@ -25,7 +25,10 @@ export function BookmarksSubmenu({
   return (
     <MenuSub>
       <MenuSubTrigger>Bookmarks</MenuSubTrigger>
-      <MenuSubContent sideOffset={4} className="workspace-browser-bookmarks">
+      <MenuSubContent
+        sideOffset={4}
+        className="workspace-browser-bookmarks desktop-slim-scroll"
+      >
         {onShowAll ? (
           <>
             <MenuItem onSelect={onShowAll}>Show all bookmarks</MenuItem>

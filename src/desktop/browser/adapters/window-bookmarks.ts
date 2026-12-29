@@ -5,9 +5,11 @@ import {
   type BookmarksStore,
   type WindowStore,
 } from "../application/bookmarks"
+import { browserFavicons } from "../favicon-cache"
 import type { Bookmarks } from "../model/bookmarks"
 import { withoutBookmarks } from "../model/window-bookmarks"
 import { gatewayBookmarks, type BookmarksClient } from "./gateway-bookmarks"
+import { withKeptIcons } from "./kept-icons"
 import { sampleBookmarks } from "./sample-bookmarks"
 
 const limits: BookmarkLimits = {
@@ -66,7 +68,7 @@ export function windowBookmarksStore(options: {
   readonly raise: (failure: { key: string; title: string; body: string }) => void
 }): BookmarksStore {
   const { connected } = options
-  return createBookmarks({
+  const store = createBookmarks({
     port: connected ? gatewayBookmarks({ ...options, connected }) : sampleBookmarks(),
     limits,
     newId: options.newId,
@@ -75,6 +77,7 @@ export function windowBookmarksStore(options: {
     notKept: (code) => options.raise(notKept(code)),
     fromWindow: connected ? oldStore : { read: oldStore.read, forget: () => undefined },
   })
+  return withKeptIcons(store, browserFavicons)
 }
 
 export function bookmarksInMemory(first?: Bookmarks): BookmarksStore {

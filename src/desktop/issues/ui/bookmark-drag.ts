@@ -46,14 +46,16 @@ export function dragBookmark(
 ): BookmarkDrag | null {
   if (event.button !== 0 || event.pointerType === "touch") return null
   const { clientX: startX, clientY: startY, pointerId, currentTarget: source } = event
-  const scroller = source.closest<HTMLElement>(".project-chats")
+  const scroller = source.closest<HTMLElement>(".project-chats-scroll")
   let moving = false
   let at = { x: startX, y: startY }
   let frame = 0
   const hold = (native: Event) => native.preventDefault()
   const place = () => {
     ports.ghost()?.style.setProperty("translate", `${at.x + 12}px ${at.y + 10}px`)
-    ports.onMove(pointIn(ports, at.x, at.y, startX))
+    const box = scroller?.getBoundingClientRect()
+    const y = box ? Math.min(Math.max(at.y, box.top), box.bottom - 1) : at.y
+    ports.onMove(pointIn(ports, at.x, y, startX))
   }
   const scroll = () => {
     frame = requestAnimationFrame(scroll)
