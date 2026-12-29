@@ -367,7 +367,6 @@ export function createPeople(options: PeopleOptions): People {
                 openHostPage(page, {
                   url: gateway.url,
                   credential,
-                  firstLaunch: windowOptions.firstLaunch,
                   engine: chosen,
                 }),
               {

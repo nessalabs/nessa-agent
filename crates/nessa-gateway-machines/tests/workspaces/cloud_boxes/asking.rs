@@ -251,6 +251,11 @@ async fn spec_boxmachine_011_try_again_while_the_first_machine_goes_makes_no_sec
     let unclear = CloudBoxError::Machine(MachineError::ProvisioningUncertain);
     assert_eq!(error, unclear);
     assert_eq!(world.store.records.lock().unwrap().len(), 1);
+    world.helper.no_release.store(true, Ordering::SeqCst);
+    let unreleased = world.boxes.ensure(Cloud::Boat, WHO).await.unwrap_err();
+    assert_eq!(unreleased, CloudBoxError::NotActive);
+    assert!(!unreleased.changed_nothing());
+    world.helper.no_release.store(false, Ordering::SeqCst);
     world
         .clouds
         .boat
@@ -288,10 +293,12 @@ async fn spec_boxmachine_007_a_machine_without_its_label_is_not_called_gone() {
 }
 
 #[tokio::test]
-async fn a_build_without_a_release_makes_nothing() {
+async fn spec_boxmachine_012_a_build_without_a_release_makes_nothing() {
     let world = World::new();
     world.helper.no_release.store(true, Ordering::SeqCst);
-    world.create(&box_id(1)).await.unwrap_err();
+    let error = world.create(&box_id(1)).await.unwrap_err();
+    assert!(matches!(error, CloudBoxError::NoRelease(_)));
+    assert!(error.changed_nothing());
     assert!(world.billed().is_empty());
     assert!(world.store.history.lock().unwrap().is_empty());
 }

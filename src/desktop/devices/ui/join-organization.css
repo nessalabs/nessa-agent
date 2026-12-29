@@ -32,8 +32,7 @@
   border-radius: inherit;
 }
 
-.organization-join[data-surface-kind="page"] .organization-card,
-.organization-join[data-surface-kind="cover"] .organization-card {
+.organization-join[data-surface-kind="page"] .organization-card {
   width: min(448px, 100%);
   align-self: center;
   border-radius: var(--desktop-radius-lg, 16px);

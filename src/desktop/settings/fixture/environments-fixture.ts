@@ -150,8 +150,7 @@ export function environmentsFixture(
     registry,
     workspace: createActiveWorkspaceController({
       registry: { ...registry, organizations: () => registry.organizations?.() ?? [] },
-      store: memoryActiveWorkspaceStore({ activeWorkspaceId: "local", chosen: true }),
-      initialChosen: true,
+      store: memoryActiveWorkspaceStore({ activeWorkspaceId: "local" }),
     }),
     decisions,
     descriptionsOf,

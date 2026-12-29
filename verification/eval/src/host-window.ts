@@ -33,7 +33,6 @@ export async function openHostPage(
   options: {
     readonly url: string
     readonly credential: string
-    readonly firstLaunch?: boolean
     readonly engine?: "chromium" | "webkit"
   },
 ): Promise<void> {
@@ -43,7 +42,6 @@ export async function openHostPage(
     credential: options.credential,
     notices: true,
     zoomSteps: zoom.steps,
-    firstLaunch: options.firstLaunch === true,
   })
   if (options.engine === "webkit") {
     await page.route(`${options.url}${HOST_PAGE}`, async (route) => {

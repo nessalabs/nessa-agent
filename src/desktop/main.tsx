@@ -347,7 +347,6 @@ function startWindow(
     reviewNotices: nativeNotices ? { sync: syncReviewNotices } : undefined,
     workspace: seeded?.workspace,
     sample,
-    initialWorkspaceChosen: backend === "host" ? undefined : true,
     now: seeded?.now,
     issues: seeded?.issues,
     terminals: seeded?.terminals,
@@ -842,8 +841,8 @@ function startWindow(
 }
 
 function previewActiveWorkspace(search: string): ActiveWorkspacePort | undefined {
-  const mode = new URLSearchParams(search).get("workspace-preview")
-  if (mode !== "switcher" && mode !== "first-launch") return undefined
+  if (new URLSearchParams(search).get("workspace-preview") !== "switcher")
+    return undefined
   const localGateway: GatewaySnapshot = {
     gatewayId: LOCAL_GATEWAY_ID,
     label: "This Mac",
@@ -852,28 +851,25 @@ function previewActiveWorkspace(search: string): ActiveWorkspacePort | undefined
     status: "connected",
     updatedAtMs: 0,
   }
-  let gateways: readonly GatewaySnapshot[] =
-    mode === "switcher"
-      ? [
-          localGateway,
-          {
-            gatewayId: "org-acme",
-            label: "Acme Corp",
-            url: "wss://acme.example.com/",
-            isLocal: false,
-            status: "connected",
-            updatedAtMs: 0,
-          },
-          {
-            gatewayId: "org-beta",
-            label: "Beta Labs",
-            url: "wss://beta.example.com/",
-            isLocal: false,
-            status: "auth-refused",
-            updatedAtMs: 0,
-          },
-        ]
-      : [localGateway]
+  let gateways: readonly GatewaySnapshot[] = [
+    localGateway,
+    {
+      gatewayId: "org-acme",
+      label: "Acme Corp",
+      url: "wss://acme.example.com/",
+      isLocal: false,
+      status: "connected",
+      updatedAtMs: 0,
+    },
+    {
+      gatewayId: "org-beta",
+      label: "Beta Labs",
+      url: "wss://beta.example.com/",
+      isLocal: false,
+      status: "auth-refused",
+      updatedAtMs: 0,
+    },
+  ]
   const listeners = new Set<(list: readonly GatewaySnapshot[]) => void>()
   const registry: ActiveWorkspaceRegistry = {
     list: () => gateways,
@@ -890,12 +886,7 @@ function previewActiveWorkspace(search: string): ActiveWorkspacePort | undefined
   }
   return createActiveWorkspaceController({
     registry,
-    store: memoryActiveWorkspaceStore(
-      mode === "switcher"
-        ? { activeWorkspaceId: LOCAL_GATEWAY_ID, chosen: true }
-        : undefined,
-    ),
-    initialChosen: mode === "switcher",
+    store: memoryActiveWorkspaceStore(),
   })
 }
 

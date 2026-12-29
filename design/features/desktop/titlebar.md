@@ -39,7 +39,7 @@ the next page, so it is one rule of the window and not something a page provides
   `src/desktop`.
 - [x] `eval` Stories that open every page and press its row for real. The places
   and the Settings tabs are read from the window, so a new one is covered as it
-  is added. The connecting splash, first launch and a shared project have no step
+  is added. The connecting splash and a shared project have no step
   of their own; the same listener serves them.
 
 ## Verification

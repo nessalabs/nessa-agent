@@ -874,6 +874,7 @@ export interface AreaMethods {
       | "box_not_found"
       | "box_exists"
       | "box_image_missing"
+      | "box_no_release"
   }
   "boxes.ensure": {
     params: BoxesEnsureParams
@@ -900,6 +901,7 @@ export interface AreaMethods {
       | "box_admission_refused"
       | "box_bootstrap_failed"
       | "box_image_missing"
+      | "box_no_release"
   }
   "boxes.wake": {
     params: CloudBoxIdParams

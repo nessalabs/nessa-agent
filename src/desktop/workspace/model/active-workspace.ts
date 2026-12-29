@@ -7,12 +7,12 @@ import {
 
 export interface ActiveWorkspaceState {
   readonly activeWorkspaceId: string
-  readonly chosen: boolean
 }
+
+export const PERSONAL_SPACE = "Personal"
 
 export const initialActiveWorkspaceState: ActiveWorkspaceState = {
   activeWorkspaceId: LOCAL_GATEWAY_ID,
-  chosen: false,
 }
 
 export type WorkspaceConnectionLabel =
@@ -57,18 +57,6 @@ export function workspaceGateways(
   return [...local, ...orgs]
 }
 
-export function resolveInitialActiveWorkspace(
-  stored: ActiveWorkspaceState,
-  validOrgIds: ReadonlySet<string>,
-  initialChosen?: boolean,
-): ActiveWorkspaceState {
-  const chosen = stored.chosen || validOrgIds.size > 0 || initialChosen === true
-  return reconcileActiveWorkspace(
-    { activeWorkspaceId: stored.activeWorkspaceId, chosen },
-    validOrgIds,
-  )
-}
-
 export function reconcileActiveWorkspace(
   state: ActiveWorkspaceState,
   validIds: ReadonlySet<string>,
@@ -79,11 +67,14 @@ export function reconcileActiveWorkspace(
   ) {
     return state
   }
-  return { ...state, activeWorkspaceId: LOCAL_GATEWAY_ID }
+  return initialActiveWorkspaceState
+}
+
+export function spaceName(gateway: Pick<GatewaySnapshot, "isLocal" | "label">): string {
+  return gateway.isLocal ? PERSONAL_SPACE : gateway.label
 }
 
 export type ActiveWorkspaceEvent =
-  | { readonly type: "choose-local" }
   | { readonly type: "switch"; readonly gatewayId: string }
   | { readonly type: "join-succeeded"; readonly gatewayId: string }
   | { readonly type: "gateways-updated" }
@@ -95,20 +86,18 @@ export function stepActiveWorkspace(
   validIds: ReadonlySet<string>,
 ): ActiveWorkspaceState {
   switch (event.type) {
-    case "choose-local":
-      return { activeWorkspaceId: LOCAL_GATEWAY_ID, chosen: true }
     case "switch":
       if (event.gatewayId === LOCAL_GATEWAY_ID || validIds.has(event.gatewayId)) {
-        return { activeWorkspaceId: event.gatewayId, chosen: true }
+        return { activeWorkspaceId: event.gatewayId }
       }
       return state
     case "join-succeeded":
-      return { activeWorkspaceId: event.gatewayId, chosen: true }
+      return { activeWorkspaceId: event.gatewayId }
     case "gateways-updated":
       return reconcileActiveWorkspace(state, validIds)
     case "sign-out":
       if (state.activeWorkspaceId === event.gatewayId) {
-        return { ...state, activeWorkspaceId: LOCAL_GATEWAY_ID }
+        return initialActiveWorkspaceState
       }
       return state
   }

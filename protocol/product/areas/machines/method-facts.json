@@ -743,7 +743,8 @@
         },
         "box_not_found",
         "box_exists",
-        "box_image_missing"
+        "box_image_missing",
+        "box_no_release"
       ]
     },
     "boxes.ensure": {
@@ -757,7 +758,8 @@
         {
           "group": "cloudBoxMachine"
         },
-        "box_image_missing"
+        "box_image_missing",
+        "box_no_release"
       ]
     },
     "boxes.wake": {

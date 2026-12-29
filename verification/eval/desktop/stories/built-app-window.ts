@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, systemProcesses, waitFor } from "../../src/index.ts"
-import { builtApp, NESSA, VAULT_SETUP, WORK_HERE } from "../native-app/built-app.ts"
+import { builtApp, NESSA, VAULT_SETUP } from "../native-app/built-app.ts"
 
 const PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
@@ -34,7 +34,6 @@ export default story(
         "the built app to mount its desktop workspace",
       )
       await window.click(`${VAULT_SETUP} button`, "Later")
-      await window.click(WORK_HERE)
       await agents.claude.queueTurn({
         steps: [
           { do: "text", chunks: ["built app saw ${prompt.images}"] },

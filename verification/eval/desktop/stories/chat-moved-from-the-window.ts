@@ -105,7 +105,35 @@ export default story(
         signs: 0,
         rows: 1,
       })
+      const noteReads = (words: RegExp) =>
+        waitFor(
+          () => page.locator(`${PLACE} [data-chat-place-note]`).innerText(),
+          (note) => words.test(note),
+          AbortSignal.any([abort, AbortSignal.timeout(BOX_MS)]),
+          `the note to read ${words}`,
+        )
+      const button = (name: string) => page.locator(PLACE).getByRole("button", { name })
+      cloud.release("unpublished")
       await pick(page, "cloud")
+      await noteReads(/No machine was made/)
+      assert.equal(await button("See boxes").count(), 0)
+      assert.deepEqual(cloud.machines(), [])
+
+      cloud.release("broken")
+      await button("Try again").click()
+      await noteReads(/machine is there and costs money/)
+      assert.equal(cloud.machines().length, 1)
+      await button("See boxes").click()
+      const box = page.locator('[data-cloud-box-state="setting_up"]')
+      await box.waitFor()
+      await box.getByRole("button").first().click()
+      await page.getByRole("menuitem", { name: "Delete box" }).waitFor()
+      await page.keyboard.press("Escape")
+      await page.getByRole("button", { name: "Back to nessa Studio" }).click()
+
+      cloud.release("published")
+      await openDetails(page)
+      await button("Try again").click()
       await waitFor(
         () => shownPlace(page, sessionId),
         (place) => place.at === "cloud" && place.doing !== null,
@@ -142,7 +170,7 @@ export default story(
       await reads("It holds: made there")
       const unexpected = windowHandle
         .errors()
-        .filter((error) => !/Git 2\.44 or newer/.test(error))
+        .filter((error) => !/Git 2\.44 or newer|failed at box/.test(error))
       assert.deepEqual(unexpected, [])
     } finally {
       await cloud.close()

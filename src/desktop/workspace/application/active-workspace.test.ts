@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest"
 import {
   createActiveWorkspaceController,
   type ActiveWorkspaceRegistry,
-  type ActiveWorkspaceSnapshot,
   type ActiveWorkspaceStore,
 } from "./active-workspace"
 import {
@@ -77,41 +76,30 @@ function fakeRegistry(
 }
 
 describe("createActiveWorkspaceController", () => {
-  it("starts unchosen on first launch with no joined orgs and marks chosen on chooseLocal", () => {
+  it("[WORKSP-002|test|starts-in-personal] starts in Personal the first time, with nothing to choose", () => {
     const local = gateway(LOCAL_GATEWAY_ID)
     const registry = fakeRegistry([local])
-    const store = fakeStore()
-    const controller = createActiveWorkspaceController({ registry, store })
+    const controller = createActiveWorkspaceController({ registry, store: fakeStore() })
 
     expect(controller.snapshot()).toEqual({
       activeWorkspaceId: LOCAL_GATEWAY_ID,
-      chosen: false,
       activeGateway: local,
       workspaces: [local],
       isLocal: true,
-      activeLabel: "This Mac",
+      activeLabel: "Personal",
     })
-
-    const seen: ActiveWorkspaceSnapshot[] = []
-    controller.subscribe((snap) => seen.push(snap))
-    controller.chooseLocal()
-
-    expect(controller.snapshot().chosen).toBe(true)
-    expect(store.read()).toEqual({ activeWorkspaceId: LOCAL_GATEWAY_ID, chosen: true })
-    expect(seen.at(-1)?.chosen).toBe(true)
     controller.dispose()
   })
 
-  it("treats existing joined users as chosen=true on init", () => {
+  it("starts in the team the person left off in", () => {
     const local = gateway(LOCAL_GATEWAY_ID)
     const org = gateway("org-acme", { label: "Acme" })
     const registry = fakeRegistry([local, org], ["org-acme"])
-    const store = fakeStore({ activeWorkspaceId: "org-acme", chosen: false })
+    const store = fakeStore({ activeWorkspaceId: "org-acme" })
     const controller = createActiveWorkspaceController({ registry, store })
 
     expect(controller.snapshot()).toMatchObject({
       activeWorkspaceId: "org-acme",
-      chosen: true,
       isLocal: false,
       activeLabel: "Acme",
       workspaces: [local, org],
@@ -127,7 +115,7 @@ describe("createActiveWorkspaceController", () => {
       sshHost: { alias: "devbox", registrationId: "r1" },
     })
     const registry = fakeRegistry([local, org, ssh], ["org-acme"])
-    const store = fakeStore({ chosen: true })
+    const store = fakeStore()
     const controller = createActiveWorkspaceController({ registry, store })
 
     expect(controller.snapshot().workspaces).toEqual([local, org])
@@ -150,7 +138,7 @@ describe("createActiveWorkspaceController", () => {
     const local = gateway(LOCAL_GATEWAY_ID)
     const org = gateway("org-acme", { label: "Acme" })
     const registry = fakeRegistry([local, org], ["org-acme"])
-    const store = fakeStore({ activeWorkspaceId: "org-acme", chosen: true })
+    const store = fakeStore({ activeWorkspaceId: "org-acme" })
     const controller = createActiveWorkspaceController({ registry, store })
 
     await controller.signOutOrganization("org-acme")
@@ -195,7 +183,7 @@ describe("createActiveWorkspaceController", () => {
         })
       },
     }
-    const store = fakeStore({ activeWorkspaceId: "org-acme", chosen: true })
+    const store = fakeStore({ activeWorkspaceId: "org-acme" })
     const controller = createActiveWorkspaceController({ registry, store })
 
     const pendingSignOut = controller.signOutOrganization("org-acme")
@@ -218,7 +206,7 @@ describe("createActiveWorkspaceController", () => {
       status: "auth-refused",
     })
     const registry = fakeRegistry([local, org], ["org-acme"])
-    const store = fakeStore({ activeWorkspaceId: "org-acme", chosen: true })
+    const store = fakeStore({ activeWorkspaceId: "org-acme" })
     const controller = createActiveWorkspaceController({ registry, store })
 
     const snap = controller.snapshot()
@@ -240,7 +228,7 @@ describe("createActiveWorkspaceController", () => {
     expect(listener).toHaveBeenCalledTimes(1)
 
     controller.dispose()
-    controller.chooseLocal()
+    controller.switchWorkspace(LOCAL_GATEWAY_ID)
     expect(listener).toHaveBeenCalledTimes(1)
   })
 })
