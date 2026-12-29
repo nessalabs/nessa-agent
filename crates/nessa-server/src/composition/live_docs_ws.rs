@@ -3,15 +3,20 @@ use axum::{
         ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade},
         State,
     },
-    http::{HeaderMap, StatusCode},
+    http::{header, HeaderMap, StatusCode},
     response::{IntoResponse, Response},
-    routing::get,
-    Router,
+    routing::{get, post},
+    Json, Router,
+};
+use nessa_auth::{
+    application::ports::{AccessReader, CredentialEvidence, CredentialVerifier, PersonStanding},
+    domain::{AppNamespace, AudienceId},
 };
 use nessa_browser_sessions::served_origin::{BearerOrigin, ServedOrigin};
 use nessa_docs_core::binary_sync::{MAX_DOC_ID_BYTES, MAX_FRAME_PAYLOAD};
 use nessa_gateway_cloud::live_docs::{DocHub, DocOwner};
 use nessa_timer::clock::{self, Instant};
+use serde::Serialize;
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, PoisonError},
@@ -20,10 +25,23 @@ use std::{
 use uuid::Uuid;
 
 pub const LIVE_DOCS_WS_PATH: &str = "/ws/live-docs";
+pub const LIVE_DOCS_TICKET_PATH: &str = "/ws/live-docs/ticket";
 const MAX_WS_MESSAGE_BYTES: usize = MAX_FRAME_PAYLOAD + MAX_DOC_ID_BYTES + 16;
 const TICKET_TTL: Duration = Duration::from_secs(30);
 const MAX_PENDING_TICKETS: usize = 4096;
 const POLICY_CLOSE_CODE: u16 = 1008;
+
+#[derive(Clone)]
+pub struct BinaryWsAuth {
+    pub verifier: Arc<dyn CredentialVerifier>,
+    pub access: Arc<dyn AccessReader>,
+    pub audience: AudienceId,
+}
+
+#[derive(Serialize)]
+struct TicketResponse {
+    ticket: String,
+}
 
 #[derive(Default)]
 pub struct BinaryDocTickets {
@@ -59,6 +77,7 @@ impl BinaryDocTickets {
 struct LiveDocsWsState {
     hub: DocHub,
     tickets: Arc<BinaryDocTickets>,
+    auth: Option<BinaryWsAuth>,
     served: ServedOrigin,
     said_within: Duration,
 }
@@ -66,18 +85,70 @@ struct LiveDocsWsState {
 pub fn router(
     hub: DocHub,
     tickets: Arc<BinaryDocTickets>,
+    auth: Option<BinaryWsAuth>,
     served: ServedOrigin,
     said_within: Duration,
 ) -> Router {
     let state = LiveDocsWsState {
         hub,
         tickets,
+        auth,
         served,
         said_within,
     };
     Router::new()
+        .route(LIVE_DOCS_TICKET_PATH, post(issue_ticket))
         .route(LIVE_DOCS_WS_PATH, get(upgrade))
         .with_state(state)
+}
+
+async fn issue_ticket(headers: HeaderMap, State(state): State<LiveDocsWsState>) -> Response {
+    if state.served.bearer(&headers) == BearerOrigin::Refused {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Some(auth) = &state.auth else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    let Some(token) = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    let Ok(evidence) = CredentialEvidence::new(token.as_bytes().to_vec()) else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    let Ok(verified) = auth.verifier.verify(&evidence, &auth.audience).await else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    let Ok(snapshot) = auth.access.read(&verified.credential_id).await else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    if !matches!(snapshot.revocation_fact(), Ok(None))
+        || !snapshot.membership.is_active()
+        || snapshot.standing != PersonStanding::Active
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let owner = DocOwner {
+        organization: snapshot.credential.organization_id().clone(),
+        principal: snapshot.credential.principal_id().clone(),
+        app: AppNamespace::DEFAULT,
+        surface: "binary-ws".into(),
+    };
+    let Some(ticket) = state.tickets.mint(owner) else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    (
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(TicketResponse {
+            ticket: ticket.to_string(),
+        }),
+    )
+        .into_response()
 }
 
 async fn upgrade(
@@ -205,6 +276,7 @@ mod tests {
         let app = router(
             hub,
             tickets.clone(),
+            None,
             ServedOrigin::Loopback,
             Duration::from_secs(5),
         );

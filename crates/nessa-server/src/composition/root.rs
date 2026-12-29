@@ -488,6 +488,11 @@ impl CompositionRoot {
         });
         let shutdown_product = product.clone();
         let (feeds, within) = (product.feeds.clone(), product.settings.handshake_timeout());
+        let binary_ws_auth = super::live_docs_ws::BinaryWsAuth {
+            verifier: product.verifier.clone(),
+            access: product.access.clone(),
+            audience: product.audience.clone(),
+        };
         let live = live_route(feeds, served.clone(), within);
         let mut router = http::router(product).merge(preview_routes(desk.previews).merge(live));
         if let Some(hub) = documents {
@@ -495,6 +500,7 @@ impl CompositionRoot {
             router = router.merge(super::live_docs_ws::router(
                 hub,
                 tickets,
+                Some(binary_ws_auth),
                 served.clone(),
                 within,
             ));
