@@ -251,6 +251,7 @@ impl AccountKeys {
                     server_access: None,
                     new_code_waits: false,
                     joining: None,
+                    closed_version: None,
                 })
             }
             found => found?,
@@ -266,12 +267,14 @@ impl AccountKeys {
                 },
                 server_access: Some(now.has_servers()),
                 joining: None,
+                closed_version: None,
             });
         }
         let joining = joining_view(&open)?;
+        let record = open.line.account_key().await?;
         let status = if joining.is_some() {
             Status::Waiting
-        } else if open.line.account_key().await?.is_some() {
+        } else if record.is_some() {
             Status::Missing
         } else {
             Status::NoneYet
@@ -281,6 +284,7 @@ impl AccountKeys {
             server_access: None,
             new_code_waits: false,
             joining,
+            closed_version: record.map(|record| record.public_key.version),
         })
     }
 

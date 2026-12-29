@@ -32,7 +32,7 @@ const create = { kind: "create" } as const
 const lost: CloudRefusal = { kind: "unanswered" }
 const standingOf = {
   none: { kind: "none" },
-  elsewhere: { kind: "locked", devices: [] },
+  elsewhere: { kind: "locked", version: 1, devices: [] },
   here: { kind: "open", servers: "only_me", requests: [] },
 } as const satisfies Record<World["key"], AccountKeyStanding>
 

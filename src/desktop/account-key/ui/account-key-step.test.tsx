@@ -149,13 +149,13 @@ describe("making the account key before something is kept private", () => {
   })
 
   it("ACCOUNTKEY-019 key-there-already: says nothing", async () => {
-    await starts({ kind: "locked", devices: [] }, undefined, true, false)
+    await starts({ kind: "locked", version: 1, devices: [] }, undefined, true, false)
     expect(isTelling()).toBe(false)
   })
 
   it("ACCOUNTKEY-020 without-a-code: keeps a recovery code first, then starts over and goes on", async () => {
     vault.codeSetAt = undefined
-    const { sent, ends } = await starts({ kind: "locked", devices: [] })
+    const { sent, ends } = await starts({ kind: "locked", version: 1, devices: [] })
     await press("Use recovery code")
     await press("I lost it")
     await act(async () => new Promise((resolve) => setTimeout(resolve, 550)))
@@ -396,7 +396,11 @@ describe("making the account key before something is kept private", () => {
   })
 
   it("ACCOUNTKEY-011 key-elsewhere: opens it here instead of making another", async () => {
-    const { sent, ends } = await starts({ kind: "locked", devices: ["MacBook Pro"] })
+    const { sent, ends } = await starts({
+      kind: "locked",
+      version: 1,
+      devices: ["MacBook Pro"],
+    })
     expect(said()).toContain("Approve this computer on MacBook Pro")
     await press("Use recovery code")
     await type(sampleRecoveryCode)
@@ -431,7 +435,7 @@ describe("making the account key before something is kept private", () => {
   })
 
   it("ACCOUNTKEY-011 opening-closed: ends as cancelled", async () => {
-    const { ends } = await starts({ kind: "locked", devices: [] })
+    const { ends } = await starts({ kind: "locked", version: 1, devices: [] })
     await act(async () =>
       document.activeElement?.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),

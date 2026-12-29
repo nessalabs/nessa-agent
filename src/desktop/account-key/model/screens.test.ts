@@ -30,6 +30,7 @@ const open = (
 ): AccountKeyStanding => ({ kind: "open", servers, requests })
 const waiting = {
   kind: "waiting",
+  version: 1,
   requestId: "r",
   devices: ["MacBook Pro"],
   confirmed: false,
@@ -39,8 +40,8 @@ const waiting = {
 const standings: readonly (AccountKeyStanding | undefined)[] = [
   undefined,
   { kind: "none" },
-  { kind: "locked", devices: [] },
-  { kind: "locked", devices: ["MacBook Pro"] },
+  { kind: "locked", version: 1, devices: [] },
+  { kind: "locked", version: 1, devices: ["MacBook Pro"] },
   waiting,
   { ...waiting, number: "418207" },
   { ...waiting, number: "418207", confirmed: true },
@@ -163,7 +164,10 @@ describe("opening things on a new computer", () => {
     const lateStop = { ...stop, kind: "refused", refusal: { kind: "offline" } } as const
     expect(
       openingView(
-        { value: { kind: "locked", devices: ["MacBook Pro"] }, refusal: undefined },
+        {
+          value: { kind: "locked", version: 1, devices: ["MacBook Pro"] },
+          refusal: undefined,
+        },
         lateStop,
         "ask",
         over,

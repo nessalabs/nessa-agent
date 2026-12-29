@@ -1762,6 +1762,7 @@ pub struct AccountKeyAcceptReplacedParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AccountKeyStartOverParams {
     pub request_id: String,
+    pub version: u64,
     pub confirmed: bool,
 }
 #[derive(Deserialize, Serialize)]

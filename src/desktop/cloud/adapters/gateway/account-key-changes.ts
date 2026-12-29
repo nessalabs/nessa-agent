@@ -22,7 +22,10 @@ export function send(
     case "use_recovery_code":
       return api.recoverAccountKey({ recoveryCode: change.code }, once)
     case "start_over":
-      return api.startAccountKeyOver({ confirmed: change.understood }, once)
+      return api.startAccountKeyOver(
+        { version: change.version, confirmed: change.understood },
+        once,
+      )
     case "accept_replaced":
       return api.acceptAccountKeyReplaced({ version: change.version }, once)
     case "replace_code":

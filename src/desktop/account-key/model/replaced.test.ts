@@ -43,7 +43,7 @@ interface World {
 
 const lost: CloudRefusal = { kind: "unanswered" }
 const open = { kind: "open", servers: "only_me", requests: [] } as const
-const locked = { kind: "locked", devices: [] } as const
+const locked = { kind: "locked", version: 1, devices: [] } as const
 const waits = { ...open, codeWaits: true } as const
 const replaced = (version: number) => ({ kind: "replaced", version }) as const
 

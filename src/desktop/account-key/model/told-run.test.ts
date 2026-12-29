@@ -24,6 +24,7 @@ const request: KeyRequest = {
 }
 const waiting = {
   kind: "waiting",
+  version: 1,
   requestId: "r",
   devices: ["MacBook Pro"],
   confirmed: false,
@@ -32,7 +33,7 @@ const waiting = {
 const standings: readonly (AccountKeyStanding | undefined)[] = [
   undefined,
   { kind: "none" },
-  { kind: "locked", devices: [] },
+  { kind: "locked", version: 1, devices: [] },
   waiting,
   { ...waiting, number: "418207" },
   { kind: "replaced", version: 2 },

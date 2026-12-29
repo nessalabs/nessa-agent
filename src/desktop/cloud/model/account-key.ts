@@ -19,9 +19,14 @@ export type ServerAccess = "only_me" | "servers" | "changing"
 
 export type AccountKeyStanding =
   | { readonly kind: "none" }
-  | { readonly kind: "locked"; readonly devices: readonly string[] }
+  | {
+      readonly kind: "locked"
+      readonly version: number
+      readonly devices: readonly string[]
+    }
   | {
       readonly kind: "waiting"
+      readonly version: number
       readonly requestId: string
       readonly devices: readonly string[]
       readonly number?: string
@@ -43,7 +48,7 @@ export type AccountKeyChange =
   | { readonly kind: "confirm"; readonly requestId: string; readonly number: string }
   | { readonly kind: "stop_asking" }
   | { readonly kind: "use_recovery_code"; readonly code: string }
-  | { readonly kind: "start_over"; readonly understood: true }
+  | { readonly kind: "start_over"; readonly version: number; readonly understood: true }
   | { readonly kind: "accept_replaced"; readonly version: number }
   | { readonly kind: "replace_code"; readonly old: "lost" | { readonly typed: string } }
   | { readonly kind: "approve"; readonly requestId: string; readonly number: string }

@@ -59,7 +59,10 @@ export function OpenHere({
   useEffect(() => {
     if (done) onClose()
   }, [done, onClose])
-  const startOver = () => send({ kind: "start_over", understood: true })
+  const startOver = () => {
+    if (heard.value?.kind === "locked" || heard.value?.kind === "waiting")
+      send({ kind: "start_over", version: heard.value.version, understood: true })
+  }
   if (view.kind === "done") return null
   if (view.kind === "make_code")
     return <VaultRecoveryCodeDialog onConfirmed={startOver} onCancel={dismiss} />

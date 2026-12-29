@@ -128,6 +128,7 @@ pub(super) async fn start_over(
     asked: AccountKeyStartOverParams,
 ) -> Changed {
     let change = Change::StartOver {
+        version: a_version(asked.version)?,
         confirmed: asked.confirmed,
     };
     changes::<methods::AccountKeyStartOver>(area, caller, asked.request_id, change).await

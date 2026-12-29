@@ -69,6 +69,7 @@ pub struct StatusView {
     pub server_access: Option<bool>,
     pub new_code_waits: bool,
     pub joining: Option<JoiningView>,
+    pub closed_version: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1063,17 +1064,19 @@ impl AccountKeys {
         Ok(sent)
     }
 
-    pub async fn start_over(&self, order: Order) -> Result<(), AccountKeyProblem> {
+    pub async fn start_over(&self, order: Order, lost: u32) -> Result<(), AccountKeyProblem> {
         let action = Action::StartOver;
         let turn = self.turn.lock().await;
         let (open, by) = self.open_for(&order, &action).await?;
         drop(turn);
         let line = open.line;
         self.audited(&line, by, action, async |on| {
-            let lost = {
+            {
                 let _turn = self.turn.lock().await;
-                self.may_start_over(&line).await?.1.version
-            };
+                if self.may_start_over(&line).await?.1.version != lost {
+                    return Err(AccountKeyProblem::AlreadyExists);
+                }
+            }
             on.sends();
             self.remove_everything(&line, order.initiator(), lost)
                 .await?;

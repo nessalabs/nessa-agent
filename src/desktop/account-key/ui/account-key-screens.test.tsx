@@ -131,7 +131,11 @@ async function type(value: string, within = dialog()) {
 }
 
 const onlyMe: AccountKeyStanding = { kind: "open", servers: "only_me", requests: [] }
-const locked: AccountKeyStanding = { kind: "locked", devices: ["MacBook Pro"] }
+const locked: AccountKeyStanding = {
+  kind: "locked",
+  version: 1,
+  devices: ["MacBook Pro"],
+}
 const request = (requestId: string, name: string, number: string): KeyRequest => ({
   requestId,
   name,
@@ -258,7 +262,7 @@ describe("starting over", () => {
     expect(sent).toEqual([])
     await press("Delete and start over")
     expect(sent.map(({ change }) => change)).toEqual([
-      { kind: "start_over", understood: true },
+      { kind: "start_over", version: 1, understood: true },
     ])
     expect(dialog()).toBeNull()
     expect(said()).toContain("Nessa can’t read them")
@@ -314,7 +318,7 @@ describe("when Nessa Cloud can't be reached", () => {
   })
 
   it("ACCOUNTKEY-004 names-unknown: asks the other devices also when their names are not known here", async () => {
-    await shows({ kind: "locked", devices: [] })
+    await shows({ kind: "locked", version: 1, devices: [] })
     await press("Open them…")
     expect(said()).toContain("Approve this computer on one of your other devices")
     await press("Ask my devices")

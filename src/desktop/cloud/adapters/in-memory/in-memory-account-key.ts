@@ -42,7 +42,7 @@ function refuse(
 
 function asOf(standing: AccountKeyStanding, now: number): AccountKeyStanding {
   if (standing.kind === "waiting" && now >= standing.until)
-    return { kind: "locked", devices: standing.devices }
+    return { kind: "locked", version: standing.version, devices: standing.devices }
   return standing.kind === "open"
     ? { ...standing, requests: standing.requests.filter(({ until }) => now < until) }
     : standing
@@ -67,6 +67,7 @@ function step(
       return standing.kind === "locked"
         ? {
             kind: "waiting",
+            version: standing.version,
             requestId,
             devices: standing.devices,
             confirmed: false,
@@ -81,16 +82,16 @@ function step(
         : refuse("wrong_code")
     case "stop_asking":
       return standing.kind === "waiting"
-        ? { kind: "locked", devices: standing.devices }
+        ? { kind: "locked", version: standing.version, devices: standing.devices }
         : refuse("not_allowed")
     case "use_recovery_code":
       if (standing.kind === "none" || standing.kind === "open")
         return refuse("not_allowed")
       return isSampleCode(change.code) ? opened : refuse("wrong_code")
     case "start_over":
-      return standing.kind === "locked" || standing.kind === "waiting"
-        ? opened
-        : refuse("not_allowed")
+      if (standing.kind !== "locked" && standing.kind !== "waiting")
+        return refuse("not_allowed")
+      return standing.version === change.version ? opened : refuse("changed_since")
     case "accept_replaced":
       if (standing.kind !== "replaced") return refuse("not_allowed")
       return standing.version === change.version ? opened : refuse("unavailable")

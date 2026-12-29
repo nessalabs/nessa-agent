@@ -10,7 +10,12 @@ use tokio::sync::Notify;
 use support::{by_person, lets_in, order, Cloud, Device};
 
 async fn starts_over(device: &Device) -> Result<(), AccountKeyProblem> {
-    device.keys().start_over(order(device.keys())).await
+    let seen = device.keys().status_for(&order(device.keys())).await;
+    let version = seen.ok().and_then(|seen| seen.closed_version).unwrap_or(1);
+    device
+        .keys()
+        .start_over(order(device.keys()), version)
+        .await
 }
 
 async fn status(device: &Device) -> Status {
@@ -191,6 +196,34 @@ async fn spec_acctkey_034_a_key_made_meanwhile_by_another_computer_stays() {
     assert!(cloud.copies.stored.lock().unwrap().contains_key("new"));
     assert_eq!(cloud.service.history(&faster.account).len(), 2);
     assert_eq!(status(&faster).await, Status::Ready);
+}
+
+#[tokio::test]
+async fn spec_acctkey_034_a_yes_counts_only_for_the_key_it_was_said_for() {
+    let cloud = Cloud::new();
+    let lost = cloud.first_device(1, 1, 1).await;
+    let old = lost.new_key().await;
+    cloud.copies.put("plan", &old, 1);
+    let faster = cloud.device(1, 2, Some(2));
+    let mut slower = cloud.device(1, 3, Some(3));
+    cloud.copies.fail.store(true, Ordering::SeqCst);
+    let first = slower.keys().start_over(order(slower.keys()), 1).await;
+    assert_eq!(first, Err(KeyServiceProblem::Unavailable.into()));
+    cloud.copies.fail.store(false, Ordering::SeqCst);
+    starts_over(&faster).await.unwrap();
+    let key = faster.new_key().await;
+    cloud.copies.put("new", &key, 2);
+    for restarts in [false, true] {
+        if restarts {
+            slower.restart();
+        }
+        let again = slower.keys().start_over(order(slower.keys()), 1).await;
+        assert_eq!(again, Err(AccountKeyProblem::AlreadyExists));
+        assert!(cloud.copies.stored.lock().unwrap().contains_key("new"));
+        assert_eq!(cloud.service.history(&faster.account).len(), 2);
+    }
+    let seen = slower.keys().status_for(&order(slower.keys())).await;
+    assert_eq!(seen.unwrap().closed_version, Some(2));
 }
 
 #[tokio::test]
