@@ -7,6 +7,7 @@ import {
   openSession as openChat,
   showContent,
   openView,
+  openWidget,
 } from "../../../workspace/adapters/store/commands"
 import type { ArtifactSource, TerminalSource } from "../../../workspace/application/ports"
 import { TerminalOpenError } from "../../../workspace/model/terminal"
@@ -135,7 +136,13 @@ describe("[APPTAB-004|unit|opens-in-the-apps-place] a tab an app was allowed", (
     const tab = tabsOf(places(), app).front
     store.dispatch(showArtifactChat(app, tab))
     expect(front()).toMatchObject({ kind: "artifact", chat: { shown: true } })
-    store.dispatch(openView({ kind: "decisions", sessionId: session }))
+    store.dispatch(
+      openWidget({
+        widget: { plugin: "files", id: "readme" },
+        place: "panel",
+        origin: "side",
+      }),
+    )
     expect(tabsOf(places(), app).front).toBe(tab)
     store.dispatch(
       workspaceActions.sessionRemoved({ sessionId: "side", revision: 2, draftId: "d2" }),
