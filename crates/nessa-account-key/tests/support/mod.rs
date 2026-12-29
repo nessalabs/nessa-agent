@@ -693,13 +693,18 @@ impl Cloud {
             }),
             readers: self.readers.clone(),
         };
+        device.directory.asks_as(&device.name);
         device.restart();
         device
     }
 
     pub async fn first_device(&self, person: u8, number: u8, code: u8) -> Device {
         let device = self.device(person, number, Some(code));
-        device.keys().create(order(device.keys())).await.unwrap();
+        device
+            .keys()
+            .create(order(device.keys()), false)
+            .await
+            .unwrap();
         device.keys().keep_up().await.unwrap();
         device
     }
@@ -890,6 +895,7 @@ pub fn next_draft(
                 revision: newest.revision,
             },
             server_access: follows.server_access,
+            nessa: None,
             next,
             code: halves(new_code),
             devices: &staying_in(follows),

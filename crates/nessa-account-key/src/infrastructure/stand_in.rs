@@ -6,16 +6,19 @@ use std::time::Duration;
 use async_trait::async_trait;
 use nessa_cloud_client::{stand_in::StandInCloud, DeviceCard, DeviceToken};
 use nessa_cloud_contract::{
-    AccountKey, AccountKeyHolder, AccountKeyLock, AccountPublicKey, AnswerApprovalRequest,
-    Approval, ApprovalAnswer, ApprovalShown, ArtifactKey, AskForApprovalRequest,
-    ChangeArtifactKeyRequest, CloseApprovalRequest, DeviceKind, DeviceTokenClaims, KeyHolder,
-    KeyRef, KeyUse, LockForServersRequest, LockedKey, MakeArtifactKeyRequest, OwnedKey,
+    AccountKey, AccountKeyHolder, AccountKeyLock, AccountKeyOpening, AccountKeyOpenings,
+    AccountPublicKey, AnswerApprovalRequest, Approval, ApprovalAnswer, ApprovalShown, ArtifactKey,
+    AskForApprovalRequest, ChangeArtifactKeyRequest, CloseApprovalRequest, DeviceKind,
+    DeviceTokenClaims, KeyHolder, KeyRef, KeyUse, LockForServersRequest, LockedKey,
+    MakeArtifactKeyRequest, NessaKey, OpenAccountKeyRequest, OpenedAccountKey, OwnedKey,
     OwnedKeyPage, RemoveArtifactKeyRequest, SaveAccountKeyRequest, ServerAccess, ServerLock,
     ShowApprovalRequest,
 };
 use nessa_cloud_sealing::{
     account_key_statement, approval_promise, artifact_key_statement, can_be_locked_for, from_text,
-    from_text_32, signed_by, to_text, ApprovalNonce, Asking, Entropy, SealingSecret, SigningSecret,
+    from_text_32, lock_account_secret, open_account_secret, public_half, signed_by, to_text,
+    AccountSecretFor, AccountSecretLock, ApprovalNonce, Asking, Entropy, SealingSecret,
+    SigningSecret,
 };
 use ring::digest::{digest, SHA256};
 use serde::{de::DeserializeOwned, Serialize};
@@ -89,6 +92,8 @@ struct Stored {
     in_use: Vec<KeyRef>,
     holds_back: bool,
     held_back: Vec<AccountKey>,
+    nessa: Option<SealingSecret>,
+    openings: BTreeMap<String, Vec<AccountKeyOpening>>,
 }
 
 pub struct StandInKeyService {
@@ -100,6 +105,7 @@ pub struct StandInKeyService {
 pub struct StandInDirectory {
     service: Arc<StandInKeyService>,
     account: String,
+    device: Mutex<String>,
     faults: Mutex<VecDeque<Fault>>,
     lie: Mutex<Lie>,
     gate: Arc<Semaphore>,
@@ -145,6 +151,7 @@ impl StandInKeyService {
         Arc::new(StandInDirectory {
             service: self.clone(),
             account: account.to_owned(),
+            device: Mutex::default(),
             faults: Mutex::default(),
             lie: Mutex::default(),
             gate: Arc::new(Semaphore::new(1)),
@@ -188,6 +195,17 @@ impl StandInKeyService {
         hold(&self.stored).keys.insert(key.to_owned(), versions);
     }
 
+    pub fn helps(&self, with: Option<SealingSecret>) {
+        hold(&self.stored).nessa = with;
+    }
+
+    pub fn nessas_locks(&self, account: &str) -> usize {
+        let newest = self.history(account).pop();
+        let locks = newest.map(|record| record.locks).unwrap_or_default();
+        let nessas = |one: &&AccountKeyLock| matches!(one.holder, AccountKeyHolder::Nessa { .. });
+        locks.iter().filter(nessas).count()
+    }
+
     pub fn hold_back_saves(&self, holds_back: bool) {
         hold(&self.stored).holds_back = holds_back;
     }
@@ -208,6 +226,10 @@ impl StandInKeyService {
 impl StandInDirectory {
     pub fn fail_next(&self, faults: impl IntoIterator<Item = Fault>) {
         hold(&self.faults).extend(faults);
+    }
+
+    pub fn asks_as(&self, device: &str) {
+        device.clone_into(&mut hold(&self.device));
     }
 
     pub fn no_more_faults(&self) {
@@ -479,6 +501,7 @@ fn save_account_key(
             AccountKeyHolder::Device { device, .. } => device.as_str(),
             AccountKeyHolder::Recovery { .. } => "recovery",
             AccountKeyHolder::Password { .. } => "password",
+            AccountKeyHolder::Nessa { .. } => "nessa",
         })
         .collect();
     names.sort_unstable();
@@ -847,6 +870,73 @@ impl KeyDirectory for StandInDirectory {
             hook();
         }
         saved
+    }
+
+    async fn nessa_key(&self) -> Answer<Option<NessaKey>> {
+        self.answers(|stored, _| {
+            let half = stored.nessa.as_ref().map(public_half).transpose();
+            Ok(half.map_err(refused)?.map(|half| NessaKey {
+                sealing: to_text(&half),
+            }))
+        })
+        .await
+    }
+
+    async fn open_account_key(&self, request: &OpenAccountKeyRequest) -> Answer<OpenedAccountKey> {
+        let device = hold(&self.device).clone();
+        self.answers(|stored, now| {
+            let newest = stored.accounts.get(&self.account);
+            let newest = newest.and_then(|history| history.last());
+            let newest = newest.ok_or(KeyServiceProblem::NotFound)?;
+            if newest.revision != request.revision {
+                let current = newest.revision;
+                return Err(KeyServiceProblem::Changed { current });
+            }
+            let nessas =
+                |one: &&AccountKeyLock| matches!(one.holder, AccountKeyHolder::Nessa { .. });
+            let lock = newest.locks.iter().find(nessas);
+            let (Some(lock), Some(nessa)) = (lock, &stored.nessa) else {
+                return Err(KeyServiceProblem::Forbidden);
+            };
+            let version = newest.public_key.version;
+            let lock_for = |holder| AccountSecretLock {
+                account: &self.account,
+                version,
+                holder,
+            };
+            let secret =
+                open_account_secret(nessa, lock_for(AccountSecretFor::Nessa), &lock.locked);
+            let half = from_text_32(&request.sealing).map_err(refused)?;
+            let holder = AccountSecretFor::Device(&device);
+            let entropy = &*self.service.entropy;
+            let locked = secret
+                .and_then(|secret| lock_account_secret(entropy, &secret, lock_for(holder), &half))
+                .map_err(refused)?;
+            let opening = AccountKeyOpening {
+                device: device.clone(),
+                version,
+                at_ms: now,
+            };
+            let openings = stored.openings.entry(self.account.clone()).or_default();
+            openings.insert(0, opening);
+            Ok(OpenedAccountKey {
+                device,
+                version,
+                revision: request.revision,
+                locked,
+            })
+        })
+        .await
+    }
+
+    async fn account_key_openings(&self) -> Answer<AccountKeyOpenings> {
+        self.answers(|stored, _| {
+            let openings = stored.openings.get(&self.account).cloned();
+            Ok(AccountKeyOpenings {
+                openings: openings.unwrap_or_default(),
+            })
+        })
+        .await
     }
 
     async fn account_public_key(

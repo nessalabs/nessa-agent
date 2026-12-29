@@ -20,6 +20,7 @@ pub use limits::{APPROVAL_LASTS_MS, LONGEST_CHAIN_MS, MOST_VERSIONS_BEHIND};
 pub use link_key::{is_for_a_link, LINK_KEY_START};
 pub use problem::{AccountKeyProblem, KeyServiceProblem};
 pub use records::{
-    device_lock, device_of, devices_of, earlier_secret, first_record, names_each_device_once,
-    next_version, own_secret, same_key, staying, with_device, Draft, Replacing,
+    device_lock, device_of, devices_of, earlier_secret, first_record, is_nessas,
+    names_each_device_once, nessa_half, next_version, opened_by_nessa, own_secret, same_key,
+    staying, with_device, with_nessa, Draft, Replacing,
 };

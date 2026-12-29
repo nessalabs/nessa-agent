@@ -23,6 +23,12 @@
   line-height: 1.45;
   color: var(--desktop-muted, var(--muted-foreground));
 }
+.account-key-opener {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
 .account-key-number {
   padding-block: 14px;
   border: 1px solid var(--border);
@@ -87,6 +93,10 @@
   padding: 20px 40px 32px;
 }
 @media (max-width: 480px) {
+  .account-key-three-ways [data-slot="dialog-footer"] {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
   .account-key-devices
     :is(
       [data-slot="dialog-header"],

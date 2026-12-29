@@ -17,7 +17,14 @@ use crate::domain::{AccountKeyProblem, KeyServiceProblem};
 const LOOKS_AT_THE_VAULT_EVERY: Duration = Duration::from_secs(5);
 
 pub enum Change {
-    Create,
+    Create {
+        nessa_helps: bool,
+    },
+    SetNessaHelp {
+        on: bool,
+        confirmed: bool,
+    },
+    GetInWithNessa,
     Ask,
     ConfirmNumber {
         approval: String,
@@ -61,7 +68,11 @@ fn words_of(code: &Option<Zeroizing<String>>) -> &str {
 impl Change {
     fn action(&self) -> Action {
         match self {
-            Self::Create => Action::MakeAccountKey,
+            Self::Create { nessa_helps } => Action::MakeAccountKey {
+                nessa_helps: *nessa_helps,
+            },
+            Self::SetNessaHelp { on, .. } => Action::SetNessaHelp { on: *on },
+            Self::GetInWithNessa => Action::GetInWithNessa,
             Self::Ask => Action::AskToBeLetIn,
             Self::ConfirmNumber { approval, .. } => Action::ConfirmNumber {
                 approval: approval.clone(),
@@ -89,7 +100,9 @@ impl Change {
 
     fn words(&self) -> Zeroizing<String> {
         Zeroizing::new(match self {
-            Self::Create => "create".to_owned(),
+            Self::Create { nessa_helps } => format!("create {nessa_helps}"),
+            Self::SetNessaHelp { on, confirmed } => format!("nessa helps {on} {confirmed}"),
+            Self::GetInWithNessa => "get in with nessa".to_owned(),
             Self::Ask => "ask".to_owned(),
             Self::ConfirmNumber { approval, number } => format!("confirm {approval} {number}"),
             Self::StopAsking => "stop asking".to_owned(),
@@ -216,6 +229,9 @@ impl AccountKeeper {
             Change::SetServerAccess {
                 on: true,
                 confirmed: false
+            } | Change::SetNessaHelp {
+                on: true,
+                confirmed: false
             } | Change::StartOver {
                 confirmed: false,
                 ..
@@ -237,8 +253,15 @@ impl AccountKeeper {
             let removes = matches!(change, Change::RemoveDevice { .. });
             let gets_in = matches!(
                 change,
-                Change::Create | Change::Recover { .. } | Change::StartOver { .. }
+                Change::Create { .. }
+                    | Change::Recover { .. }
+                    | Change::StartOver { .. }
+                    | Change::GetInWithNessa
             );
+            let helps = match &change {
+                Change::Create { nessa_helps } => Some(*nessa_helps),
+                _ => None,
+            };
             let mut changed = self.makes(order.clone(), change).await;
             *hold(&self.known) = None;
             self.looks_soon();
@@ -246,7 +269,7 @@ impl AccountKeeper {
                 changed = match changed {
                     Err(AccountKeyProblem::DeviceNotFound) if removes => Ok(()),
                     Err(AccountKeyProblem::AlreadyExists)
-                        if gets_in && self.is_in(&order).await? =>
+                        if gets_in && self.is_in_as_asked(&order, helps).await? =>
                     {
                         Ok(())
                     }
@@ -296,14 +319,22 @@ impl AccountKeeper {
         self.keys.records_refusal(session, by, action, cause).await
     }
 
-    async fn is_in(&self, order: &Order) -> Result<bool, AccountKeyProblem> {
-        Ok(self.keys.status_for(order).await?.status.is_in())
+    async fn is_in_as_asked(
+        &self,
+        order: &Order,
+        helps: Option<bool>,
+    ) -> Result<bool, AccountKeyProblem> {
+        let now = self.keys.status_for(order).await?;
+        let as_asked = helps.is_none_or(|helps| helps == (now.nessa_helps == Some(true)));
+        Ok(now.status.is_in() && as_asked)
     }
 
     async fn makes(&self, order: Order, change: Change) -> Result<(), AccountKeyProblem> {
         let keys = &self.keys;
         match change {
-            Change::Create => keys.create(order).await?,
+            Change::Create { nessa_helps } => keys.create(order, nessa_helps).await?,
+            Change::SetNessaHelp { on, .. } => keys.set_nessa_help(order, on).await?,
+            Change::GetInWithNessa => keys.get_in_with_nessa(order).await?,
             Change::Ask => keys.ask_to_be_let_in(order).await.map(drop)?,
             Change::ConfirmNumber { approval, number } => {
                 keys.confirm_number(order, &approval, &number).await?;

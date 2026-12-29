@@ -440,7 +440,7 @@ async fn spec_acctkey_018_nothing_happens_while_locked_signed_out_or_unaudited()
     let earlier = order(laptop.keys());
     laptop.vault.lock(true);
     assert_eq!(
-        laptop.keys().create(earlier).await,
+        laptop.keys().create(earlier, false).await,
         Err(AccountKeyProblem::VaultLocked)
     );
     let admitted = laptop.keys().admits(by_person()).await;
@@ -451,7 +451,7 @@ async fn spec_acctkey_018_nothing_happens_while_locked_signed_out_or_unaudited()
         .full
         .store(true, std::sync::atomic::Ordering::SeqCst);
     assert_eq!(
-        laptop.keys().create(order(laptop.keys())).await,
+        laptop.keys().create(order(laptop.keys()), false).await,
         Err(AccountKeyProblem::AuditUnavailable)
     );
     laptop

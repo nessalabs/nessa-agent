@@ -224,6 +224,7 @@ fn account_lock(input: &Value) -> AccountSecretLock<'_> {
         holder: match text(&input["kind"]) {
             "device" => AccountSecretFor::Device(text(&input["device"])),
             "recovery" => AccountSecretFor::Recovery,
+            "nessa" => AccountSecretFor::Nessa,
             "newest" => AccountSecretFor::Newest(number(&input["newest"])),
             other => panic!("{other}"),
         },

@@ -194,7 +194,12 @@ async fn spec_keyrun_002_work_left_by_a_change_is_done_without_being_asked() {
     let gateway = Gateway::over(&laptop);
     gateway.runs();
     seconds(1).await;
-    assert_eq!(gateway.asks("one", Change::Create).await, Ok(Status::Ready));
+    assert_eq!(
+        gateway
+            .asks("one", Change::Create { nessa_helps: false })
+            .await,
+        Ok(Status::Ready)
+    );
     seconds(1).await;
     assert!(!laptop.vault.code().unwrap().needs_locking);
     let rested = asked(&laptop);
@@ -291,7 +296,9 @@ async fn spec_keyrun_003_a_named_pause_outlives_whatever_happens_here() {
     gateway.runs();
     seconds(20).await;
     laptop.directory.fail_next([Fault::SlowDown]);
-    let slowed = gateway.asks("one", Change::Create).await;
+    let slowed = gateway
+        .asks("one", Change::Create { nessa_helps: false })
+        .await;
     let slow_down = KeyServiceProblem::SlowDown {
         seconds: SLOWED_SECONDS,
     };
@@ -566,16 +573,55 @@ async fn spec_keyrun_006_a_refused_request_does_not_succeed_through_another_devi
     let laptop = cloud.device(1, 1, None);
     let gateway = Gateway::over(&laptop);
     let no_code = Err(AccountKeyProblem::RecoveryCodeMissing.into());
-    assert_eq!(gateway.asks("make", Change::Create).await, no_code);
+    assert_eq!(
+        gateway
+            .asks("make", Change::Create { nessa_helps: false })
+            .await,
+        no_code
+    );
     laptop.vault.new_code(1);
     let offline = [Fault::NotYet, Fault::NotYet, Fault::Offline, Fault::Offline];
     laptop.directory.fail_next(offline);
     let unavailable = Err(AccountKeyProblem::Service(KeyServiceProblem::Unavailable).into());
-    assert_eq!(gateway.asks("again", Change::Create).await, unavailable);
+    assert_eq!(
+        gateway
+            .asks("again", Change::Create { nessa_helps: false })
+            .await,
+        unavailable
+    );
     cloud.first_device(1, 2, 1).await;
     let exists = Err(AccountKeyProblem::AlreadyExists.into());
-    assert_eq!(gateway.asks("make", Change::Create).await, exists);
-    assert_eq!(gateway.asks("again", Change::Create).await, exists);
+    assert_eq!(
+        gateway
+            .asks("make", Change::Create { nessa_helps: false })
+            .await,
+        exists
+    );
+    assert_eq!(
+        gateway
+            .asks("again", Change::Create { nessa_helps: false })
+            .await,
+        exists
+    );
+}
+
+#[tokio::test]
+async fn spec_keyrun_006_a_key_with_the_other_answer_about_nessa_is_not_the_one_asked_for() {
+    let cloud = Cloud::new();
+    cloud.service.helps(Some(support::code(200)));
+    let laptop = cloud.device(1, 1, Some(1));
+    let gateway = Gateway::over(&laptop);
+    let make = |nessa_helps| Change::Create { nessa_helps };
+    let offline = [Fault::NotYet, Fault::NotYet, Fault::Offline, Fault::Offline];
+    laptop.directory.fail_next(offline);
+    assert!(gateway.asks("only me", make(false)).await.is_err());
+    laptop.directory.no_more_faults();
+    assert_eq!(
+        gateway.asks("with nessa", make(true)).await,
+        Ok(Status::Ready)
+    );
+    let exists = Err(AccountKeyProblem::AlreadyExists.into());
+    assert_eq!(gateway.asks("only me", make(false)).await, exists);
 }
 
 #[tokio::test]
@@ -583,16 +629,28 @@ async fn spec_keyrun_006_the_same_request_makes_one_change() {
     let cloud = Cloud::new();
     let laptop = cloud.device(1, 1, Some(1));
     let gateway = Gateway::over(&laptop);
-    assert_eq!(gateway.asks("one", Change::Create).await, Ok(Status::Ready));
+    assert_eq!(
+        gateway
+            .asks("one", Change::Create { nessa_helps: false })
+            .await,
+        Ok(Status::Ready)
+    );
     let saves = laptop.directory.saves_sent();
-    assert_eq!(gateway.asks("one", Change::Create).await, Ok(Status::Ready));
+    assert_eq!(
+        gateway
+            .asks("one", Change::Create { nessa_helps: false })
+            .await,
+        Ok(Status::Ready)
+    );
     assert_eq!(laptop.directory.saves_sent(), saves);
     assert_eq!(
         gateway.asks("one", Change::Ask).await,
         Err(ChangeProblem::RequestReused)
     );
     assert_eq!(
-        gateway.asks("two", Change::Create).await,
+        gateway
+            .asks("two", Change::Create { nessa_helps: false })
+            .await,
         Err(AccountKeyProblem::AlreadyExists.into())
     );
     let phone = cloud.next_device(&laptop, 3).await;
@@ -873,5 +931,8 @@ async fn spec_copy_025_a_refused_change_is_kept_in_the_history() {
     assert_eq!(last.outcome, Outcome::Failed { cause: "forbidden" });
     laptop.audit.full.store(true, Ordering::SeqCst);
     let unwritten = Err(AccountKeyProblem::AuditUnavailable);
-    assert_eq!(refuses(Change::Create).await, unwritten);
+    assert_eq!(
+        refuses(Change::Create { nessa_helps: false }).await,
+        unwritten
+    );
 }

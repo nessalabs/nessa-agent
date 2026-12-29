@@ -410,6 +410,12 @@
       "permission": "accountKey.change",
       "right": null
     },
+    "accountKey.recoverWithNessa": {
+      "area": "cloud",
+      "client": "cloud.recoverAccountKeyWithNessa",
+      "permission": "accountKey.change",
+      "right": null
+    },
     "accountKey.removeDevice": {
       "area": "cloud",
       "client": "cloud.removeAccountKeyDevice",
@@ -437,6 +443,12 @@
     "accountKey.setServerAccess": {
       "area": "cloud",
       "client": "cloud.setAccountKeyServerAccess",
+      "permission": "accountKey.change",
+      "right": null
+    },
+    "accountKey.setNessaHelp": {
+      "area": "cloud",
+      "client": "cloud.setAccountKeyNessaHelp",
       "permission": "accountKey.change",
       "right": null
     },

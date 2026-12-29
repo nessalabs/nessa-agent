@@ -97,6 +97,7 @@ pub(super) async fn devices(
         kind: kind(one.named.kind),
         this_device: one.is_this_one,
         opens: one.opens,
+        let_in_by_nessa_at_ms: one.let_in_by_nessa_ms,
         signed_in: one.is_signed_in,
     });
     Ok(AccountKeyListDevicesResult {

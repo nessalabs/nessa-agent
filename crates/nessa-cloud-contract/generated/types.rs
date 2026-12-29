@@ -72,6 +72,8 @@ pub enum AccountKeyHolder {
         passes: u32,
         lanes: u32,
     },
+    #[serde(rename = "nessa", rename_all = "camelCase")]
+    Nessa { sealing: Bytes32 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,6 +81,20 @@ pub enum AccountKeyHolder {
 pub struct AccountKeyLock {
     pub holder: AccountKeyHolder,
     pub locked: LockedSecret,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountKeyOpening {
+    pub device: DeviceId,
+    pub version: AccountKeyVersion,
+    pub at_ms: TimeMs,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountKeyOpenings {
+    pub openings: Vec<AccountKeyOpening>,
 }
 
 pub type AccountKeyVersion = u32;
@@ -1374,6 +1390,12 @@ pub enum Mode {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct NessaKey {
+    pub sealing: Bytes32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct NewAccountLimits {
     pub days: u32,
     pub tier: TierLimits,
@@ -1415,6 +1437,13 @@ pub type OneLine = String;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct OpenAccountKeyRequest {
+    pub revision: Revision,
+    pub sealing: Bytes32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct OpenForTaskRequest {
     pub task: TaskId,
     pub secret: Bytes32,
@@ -1427,6 +1456,15 @@ pub struct OpenPageRequest {
     pub value_digest: Digest,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sealing: Option<Bytes32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenedAccountKey {
+    pub device: DeviceId,
+    pub version: AccountKeyVersion,
+    pub revision: Revision,
+    pub locked: LockedSecret,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -3092,6 +3130,16 @@ pub const GET_APPROVED_ACCOUNT_KEY: Route = Route {
     path: "/_api/v1/keys/account/approved",
 };
 
+pub const OPEN_ACCOUNT_KEY: Route = Route {
+    method: "POST",
+    path: "/_api/v1/keys/account/open",
+};
+
+pub const LIST_ACCOUNT_KEY_OPENINGS: Route = Route {
+    method: "GET",
+    path: "/_api/v1/keys/account/openings",
+};
+
 pub const LIST_APPROVALS: Route = Route {
     method: "GET",
     path: "/_api/v1/keys/approvals",
@@ -3145,6 +3193,11 @@ pub const CHANGE_ARTIFACT_KEY: Route = Route {
 pub const REMOVE_ARTIFACT_KEY: Route = Route {
     method: "POST",
     path: "/_api/v1/keys/artifacts/{key}/{version}/remove",
+};
+
+pub const GET_NESSA_KEY: Route = Route {
+    method: "GET",
+    path: "/_api/v1/keys/nessa",
 };
 
 pub const GET_ACCOUNT_PUBLIC_KEY: Route = Route {

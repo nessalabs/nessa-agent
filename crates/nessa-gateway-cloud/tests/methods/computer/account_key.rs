@@ -3,8 +3,10 @@ use crate::methods::the_page_after;
 use crate::nessa_cloud::account_key::application::{AccountDeviceView, NamedDevice, NamedKind};
 use crate::nessa_cloud::publish::AccountPageKeys;
 use nessa_cloud_contract::KeyRef;
+use nessa_cloud_sealing::SealingSecret;
 use nessa_publish::application::{Caller as Publisher, KeyProblem, PageKeys};
 use nessa_shared_docs::domain::key_for_room;
+use zeroize::Zeroizing;
 
 #[tokio::test]
 async fn spec_keyrun_005_a_second_computer_is_let_in_with_the_number_both_show() {
@@ -300,6 +302,75 @@ async fn spec_keyrun_007_servers_open_things_only_after_the_person_confirmed() {
 }
 
 #[tokio::test]
+async fn spec_keyrun_007_nessa_helps_only_after_the_person_confirmed() {
+    let (cloud, first, second, code) = computers_and_clouds().await;
+    let nessas = SealingSecret::from_bytes(Zeroizing::new([9; 32]));
+    cloud.keys.helps(Some(nessas));
+    has_a_key(&first).await;
+    assert_eq!(first.state().await["nessaHelps"], false);
+    let gets_in = |request: &str| json!({ "requestId": request });
+    has_code(
+        &second,
+        "accountKey.recoverWithNessa",
+        gets_in("early"),
+        "nessa_cannot_help",
+    )
+    .await;
+    let on = |request: &str, confirmed: bool| json!({"requestId": request, "on": true, "confirmed": confirmed});
+    has_code(
+        &first,
+        "accountKey.setNessaHelp",
+        on("a", false),
+        "not_confirmed",
+    )
+    .await;
+    assert_eq!(first.state().await["nessaHelps"], false);
+    first.asks("accountKey.setNessaHelp", on("b", true)).await;
+    assert_eq!(first.state().await["nessaHelps"], true);
+
+    second
+        .asks("accountKey.recoverWithNessa", gets_in("in"))
+        .await;
+    second.settles().await;
+    let listed = first.asks("accountKey.listDevices", json!({})).await;
+    let items = listed["items"].as_array().unwrap();
+    let let_in: Vec<_> = items
+        .iter()
+        .filter(|one| one.get("letInByNessaAtMs").is_some())
+        .map(|one| one["deviceId"].clone())
+        .collect();
+    assert_eq!(let_in, [json!(second.device())]);
+    let done = |computer: &Computer, action: &str| {
+        let records = computer.records();
+        let of = |one: &&Value| one["action"] == action && one["outcome"] == "done";
+        records.iter().filter(of).count()
+    };
+    assert_eq!(done(&first, "set-nessa-help"), 1);
+    assert_eq!(done(&second, "get-in-with-nessa"), 1);
+
+    let removes = json!({"requestId": "out", "deviceId": second.device(), "code": code});
+    first.asks("accountKey.removeDevice", removes).await;
+    first.settles().await;
+    assert_eq!(first.state().await["nessaHelps"], false);
+    has_code(
+        &second,
+        "accountKey.recoverWithNessa",
+        gets_in("back"),
+        "nessa_cannot_help",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn spec_keyrun_007_where_nessa_offers_no_help_no_key_is_made_for_it() {
+    let (first, _, _) = two_computers().await;
+    assert!(first.state().await.get("nessaHelps").is_none());
+    let asked = json!({"requestId": "make", "nessaHelps": true});
+    has_code(&first, "accountKey.create", asked, "nessa_cannot_help").await;
+    assert_eq!(first.state().await["state"], "none");
+}
+
+#[tokio::test]
 async fn spec_keyrun_008_the_history_names_who_did_what_and_holds_no_secret() {
     let (first, second, code) = two_computers().await;
     has_a_key(&first).await;
@@ -488,6 +559,7 @@ fn spec_keyrun_010_a_list_longer_than_a_page_is_read_once_each() {
             },
             is_this_one: false,
             opens: Some(true),
+            let_in_by_nessa_ms: None,
             is_signed_in: true,
         })
         .collect();

@@ -30,10 +30,12 @@ type Context = Pick<CheckContext, "world" | "people" | "abort">
 export async function withAccountKey(
   { world, people, abort }: Context,
   check: (account: Awaited<ReturnType<typeof signedIn>>) => Promise<void>,
+  { offersHelp = false, makesKey = true } = {},
 ) {
   const cloud = await pretendAccountCloud(world.server.directory)
+  if (offersHelp) cloud.keys.offersHelp()
   try {
-    await check(await signedIn({ world, people, abort }, cloud))
+    await check(await signedIn({ world, people, abort }, cloud, makesKey))
   } finally {
     await cloud.close()
   }
@@ -42,6 +44,7 @@ export async function withAccountKey(
 async function signedIn(
   { world, people, abort }: Context,
   { config, devices, keys, copies }: Awaited<ReturnType<typeof pretendAccountCloud>>,
+  makesKey: boolean,
 ) {
   const restarted = async () => {
     await world.server.restart({ env: { NESSA_CLOUD_APP: config } })
@@ -84,7 +87,7 @@ async function signedIn(
   await owner.account.createVault({ passphrase: PASSPHRASE })
   await signsIn()
   const code = await newCode()
-  await owner.cloud.createAccountKey({}, { requestId: "make" })
+  if (makesKey) await owner.cloud.createAccountKey({}, { requestId: "make" })
   return {
     code,
     devices,

@@ -1,4 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http"
+import { realTimer } from "../src/time.ts"
+import { PretendNessaKey } from "./nessa-lock.ts"
 
 const KEYS = "/_api/v1/keys/account"
 const ARTIFACT_KEYS = "/_api/v1/keys/artifacts"
@@ -12,10 +14,23 @@ interface SentAccountKey {
   readonly requestId: string
   readonly revision?: number
   readonly publicKey: PublicKey
+  readonly locks: readonly AccountKeyLock[]
+}
+
+interface AccountKeyLock {
+  readonly holder: { readonly kind: string; readonly sealing?: string }
+  readonly locked: string
+}
+
+interface Opening {
+  readonly device: string
+  readonly version: number
+  readonly atMs: number
 }
 
 interface StoredAccountKey {
   readonly revision: number
+  readonly locks: readonly AccountKeyLock[]
   readonly publicKey: PublicKey
 }
 
@@ -43,8 +58,22 @@ export class PretendKeyService {
   private readonly account: string
   private beforeSaving: (() => Promise<void>) | undefined
 
-  constructor(account: string) {
+  private readonly openings: Opening[] = []
+  private nessa: PretendNessaKey | undefined
+
+  private readonly now: () => number
+
+  constructor(account: string, now = () => realTimer().wallNow!()) {
     this.account = account
+    this.now = now
+  }
+
+  offersHelp() {
+    this.nessa = new PretendNessaKey()
+  }
+
+  get nessasLock(): AccountKeyLock | undefined {
+    return this.stored?.locks.find(({ holder }) => holder.kind === "nessa")
   }
 
   get shared(): PublicKey | undefined {
@@ -66,13 +95,19 @@ export class PretendKeyService {
     return { arrived: arrived.promise, release: () => released.resolve() }
   }
 
-  answers(req: IncomingMessage, res: ServerResponse): boolean {
+  answers(req: IncomingMessage, res: ServerResponse, device = ""): boolean {
     const { pathname } = new URL(req.url ?? "/", "http://127.0.0.1")
     if (!pathname.startsWith("/_api/v1/keys/")) return false
     const removal = /^\/_api\/v1\/keys\/artifacts\/([^/]+)\/\d+\/remove$/.exec(pathname)
     if (pathname === KEYS && req.method === "POST") {
       const held = this.beforeSaving?.() ?? Promise.resolve()
       this.reads(req, (body) => void held.then(() => this.saves(body, res)))
+    } else if (pathname === "/_api/v1/keys/nessa" && this.nessa !== undefined) {
+      this.says(res, 200, { sealing: this.nessa.sealing })
+    } else if (pathname === `${KEYS}/openings`) {
+      this.says(res, 200, { openings: this.openings })
+    } else if (pathname === `${KEYS}/open` && req.method === "POST") {
+      this.reads(req, (body) => this.opens(body, device, res))
     } else if (pathname === KEYS && this.stored !== undefined) {
       this.says(res, 200, this.stored)
     } else if (pathname === `${KEYS}/approved` && this.approved !== undefined) {
@@ -138,6 +173,28 @@ export class PretendKeyService {
     }
     this.artifacts.delete(name)
     res.writeHead(204).end()
+  }
+
+  private opens(body: string, device: string, res: ServerResponse): void {
+    this.bodies.push(body)
+    const { revision, sealing } = JSON.parse(body) as {
+      readonly revision: number
+      readonly sealing: string
+    }
+    const { stored, nessa, nessasLock } = this
+    if (stored === undefined || revision !== stored.revision) {
+      this.refuses(res, 409, { code: "changed", current: stored?.revision ?? 0 })
+      return
+    }
+    if (nessa === undefined || nessasLock === undefined) {
+      this.refuses(res, 403, { code: "forbidden" })
+      return
+    }
+    const { version } = stored.publicKey
+    const holder = { account: this.account, version, device }
+    const locked = nessa.locksAgain(nessasLock.locked, holder, sealing)
+    this.openings.unshift({ device, version, atMs: this.now() })
+    this.says(res, 200, { device, version, revision, locked })
   }
 
   private saves(body: string, res: ServerResponse): void {
