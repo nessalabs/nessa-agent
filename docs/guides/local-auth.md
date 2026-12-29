@@ -16,7 +16,7 @@ no registry, and the panel's own credential at
 `auth/surfaces/nessa-panel.token` if that file is absent. Both checks are
 guards. An existing registry is never re-initialized and an existing surface
 credential is never rotated, so restarting the server cannot invalidate a token
-in use. If either step fails, the server reports which step and why, and exits
+in use. It also gives those credentials the permissions that are new in this Nessa. If either step fails, the server reports which step and why, and exits
 without serving.
 
 Credentials make the gateway reachable; they do not give it an agent. So the
@@ -126,9 +126,14 @@ this protocol and automatically loads its own credential through the native host
 every one of administration, and of a person's own reading and
 work (below). The owner credential `auth init` writes carries the same; `sessions.history`
 and `artifacts.read` are what let it pair a device, whose consent is to read
-conversations. Credentials issued before keep the grants they were issued with. A
+conversations. A gateway started with `--provision-local`, as the desktop app does, adds
+what a newer Nessa gives to the owner's, the panel's and the `nessa-mcp` credential, and to
+the browsers signed in as the panel. Their token files stay the same. Credentials whose
+permissions you listed yourself, and every other one, keep the grants they were issued with.
+Nessa remembers that you listed them since 29 December 2026. A panel you restricted before that,
+but left a permission to manage something, gets every permission once, so restrict it again. A
 permission this gateway does not know allows nothing, and the gateway names it once in
-its log when it starts: run `auth recover-owner`
+its log when it starts. With a plain `nessa server`, run `auth recover-owner`
 (below) to bring the owner credential to the current grants, and re-provision the
 panel with `auth provision-surface --local --surface-id nessa-panel`. Do the same for
 `nessa-mcp`, for every other surface with the `--grants` it needs, and make outside apps' keys and phone pairings again.

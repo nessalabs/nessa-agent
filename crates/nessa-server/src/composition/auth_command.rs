@@ -4,6 +4,7 @@ use crate::{core::RunError, env::Environment};
 use nessa_auth::{
     application::{
         credential_admin::IssueCredentialOutcome,
+        credential_registry::LocalStoreError,
         dto::{
             CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
             OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
@@ -13,8 +14,10 @@ use nessa_auth::{
     domain::{Action, Grant, OrganizationId, PrincipalKind, Resource, ResourceId},
 };
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
-use nessa_auth_adapters::local::{BootstrapRequest, SignInStore};
-use nessa_types::permissions::{owner, person_and, GATEWAY_READER};
+use nessa_auth_adapters::local::{
+    given_to, BootstrapRequest, PermissionUpdate, SignInStore, PANEL_SURFACE,
+};
+use nessa_types::permissions::owner;
 use std::{
     fs::File,
     io::Write,
@@ -47,10 +50,9 @@ pub(super) fn execute_with_leader(
         },
     )?;
     let expires_at = expiry_option(extra)?;
-    let chat_grants = option_value(&args[args.len().min(4)..], "--chat-grants")?
-        .map_or_else(owner_grants, str::to_owned);
+    let chat = Permissions::of(PANEL_SURFACE, option_value(extra, "--chat-grants")?);
     let policy = grant_policy()?;
-    validate_grants(policy.as_ref(), &chat_grants)?;
+    validate_grants(policy.as_ref(), &chat.list)?;
     let directory = Environment::auth_directory_from_system()?;
     prepare_auth_directory(&directory)?;
     let settings = super::runtime_config::RuntimeConfig::load(&directory)?;
@@ -148,7 +150,7 @@ pub(super) fn execute_with_leader(
         nessa_local_storage::sync_directory(parent).map_err(failure)?;
     }
     if !recover {
-        provision(&store, &directory, "nessa-panel", &chat_grants, None, now)?;
+        provision(&store, &directory, PANEL_SURFACE, &chat, None, now)?;
         let org_id = OrganizationId::new(outcome.metadata.organization_id.clone())
             .map_err(|error| RunError::Agent(format!("organization id: {error}")))?;
         let gateway_id = outcome
@@ -239,8 +241,42 @@ fn validate_options(args: &[String], allowed: &[&str]) -> Result<(), RunError> {
     }
     Ok(())
 }
-fn owner_grants() -> String {
-    owner().join(",")
+struct Permissions {
+    list: String,
+    chosen: bool,
+}
+
+impl Permissions {
+    fn of(surface: &str, chosen: Option<&str>) -> Self {
+        Self {
+            list: chosen.map_or_else(|| given_to(surface).join(","), str::to_owned),
+            chosen: chosen.is_some(),
+        }
+    }
+}
+
+pub(super) fn give_new_permissions(
+    directory: &Path,
+    registry_context: RegistryOpenContext,
+    source: &RegistrySource,
+) -> Result<Vec<PermissionUpdate>, RunError> {
+    let settings = super::runtime_config::RuntimeConfig::load(directory)?;
+    let store = SignInStore::new(credential_registry::open(
+        directory,
+        settings.registry,
+        grant_policy()?,
+        registry_context,
+        source,
+    )?);
+    match store.give_new_permissions(SystemClock.unix_seconds()) {
+        Err(LocalStoreError::Capacity) => {
+            tracing::warn!(
+                "no room to record new permissions; local credentials keep what they hold"
+            );
+            Ok(Vec::new())
+        }
+        given => given.map_err(failure),
+    }
 }
 
 fn validate_grants(policy: &dyn GrantPolicyEvaluator, grants: &str) -> Result<(), RunError> {
@@ -316,14 +352,9 @@ fn provision_command(
     validate_options(args, &["--surface-id", "--grants", "--expires-at"])?;
     let surface =
         option_value(args, "--surface-id")?.ok_or_else(|| failure("--surface-id is required"))?;
-    let defaults = match surface {
-        "nessa-panel" => owner_grants(),
-        "nessa-mcp" => person_and(&[]).join(","),
-        _ => GATEWAY_READER.join(","),
-    };
-    let grants = option_value(args, "--grants")?.unwrap_or(&defaults);
+    let permissions = Permissions::of(surface, option_value(args, "--grants")?);
     let policy = grant_policy()?;
-    validate_grants(policy.as_ref(), grants)?;
+    validate_grants(policy.as_ref(), &permissions.list)?;
     let directory = Environment::auth_directory_from_system()?;
     prepare_auth_directory(&directory)?;
     let settings = super::runtime_config::RuntimeConfig::load(&directory)?;
@@ -338,7 +369,7 @@ fn provision_command(
         &store,
         &directory,
         surface,
-        grants,
+        &permissions,
         expiry_option(args)?,
         SystemClock.unix_seconds(),
     )
@@ -348,7 +379,7 @@ fn provision(
     store: &SignInStore,
     directory: &Path,
     surface: &str,
-    grants: &str,
+    permissions: &Permissions,
     expires_at: Option<u64>,
     now: u64,
 ) -> Result<(), RunError> {
@@ -367,11 +398,17 @@ fn provision(
     let output = surfaces.join(format!("{surface}.token"));
     let temporary = surfaces.join(format!(".{}.token", Uuid::new_v4()));
     let mut file = private_output(&temporary).map_err(failure)?;
-    let result = store.provision_surface(
+    let issue = if permissions.chosen {
+        SignInStore::provision_chosen_surface
+    } else {
+        SignInStore::provision_surface
+    };
+    let result = issue(
+        store,
         surface,
         Uuid::new_v4().to_string(),
         Uuid::new_v4().to_string(),
-        grants.split(',').map(str::to_owned).collect(),
+        permissions.list.split(',').map(str::to_owned).collect(),
         now,
         expires_at,
     );
@@ -433,6 +470,7 @@ fn failure(error: impl std::fmt::Display) -> RunError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nessa_auth_adapters::local::MCP_SURFACE;
 
     #[test]
     fn first_run_prepares_a_private_auth_root() {
@@ -470,8 +508,9 @@ mod tests {
     fn spec_authz_008_holds_all_work() {
         let browser = nessa_browser_sessions::domain::value_objects::browser_actions();
         for (who, held) in [
-            ("the owner and the window", owner()),
-            ("nessa mcp", person_and(&[])),
+            ("the owner", owner()),
+            ("the window", given_to(PANEL_SURFACE)),
+            ("nessa mcp", given_to(MCP_SURFACE)),
             ("a browser", browser),
         ] {
             for permission in nessa_types::permissions::WORK {
@@ -480,14 +519,14 @@ mod tests {
             let manages = nessa_types::permissions::MANAGE
                 .iter()
                 .any(|permission| held.contains(permission));
-            assert_eq!(manages, who == "the owner and the window", "{who}");
+            assert_eq!(manages, ["the owner", "the window"].contains(&who), "{who}");
         }
     }
 
     #[test]
     fn a_surface_grant_the_policy_refuses_is_refused_before_anything_is_written() {
         let policy = grant_policy().unwrap();
-        assert!(validate_grants(policy.as_ref(), &owner_grants()).is_ok());
+        assert!(validate_grants(policy.as_ref(), &given_to(PANEL_SURFACE).join(",")).is_ok());
         assert!(validate_grants(policy.as_ref(), "machines.read").is_ok());
         for grants in [
             "machines.read,environment.serve",
