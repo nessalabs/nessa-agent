@@ -114,15 +114,21 @@ impl VendorWire for super::super::Kiro {
     const DELETES_IN_CONTEXT: bool = false;
     const DELETED: ProviderSessionDeletion = ProviderSessionDeletion::Acknowledged;
 
-    /// Ask alone: Kiro asks before every shell command and file write, and
-    /// each ask is answered by Nessa's permission owner.
+    /// Kiro asks before every shell command and file write, and each ask is
+    /// answered by Nessa's permission owner: by the person in Ask, by the
+    /// preset in Full.
     fn approval_modes(_model_id: &str) -> &'static [ApprovalModeChoice] {
         const ASK: ApprovalModeChoice = ApprovalModeChoice {
             id: ApprovalMode::Ask,
             name: "Ask",
             description: "Kiro asks before it runs a command or changes a file.",
         };
-        &[ASK]
+        const FULL: ApprovalModeChoice = ApprovalModeChoice {
+            id: ApprovalMode::Full,
+            name: "Full access",
+            description: "Kiro acts without asking you. Nessa allows everything it asks for.",
+        };
+        &[ASK, FULL]
     }
 
     fn prepare(config: AcpConfig) -> AcpConfig {
@@ -140,7 +146,7 @@ impl VendorWire for super::super::Kiro {
     }
 
     fn profile(binding: &AcpBinding<Self>, _hooks: LaunchHooks) -> KiroProfile {
-        KiroProfile::new(binding.effective().model().model_id())
+        KiroProfile::new(binding.effective().model().model_id(), binding.preset())
     }
 
     fn launch_environment(

@@ -19,7 +19,7 @@ impl VendorWire for Antigravity {
     const DELETED: ProviderSessionDeletion = ProviderSessionDeletion::Acknowledged;
 
     fn approval_modes(_model_id: &str) -> &'static [ApprovalModeChoice] {
-        &[ASK, AUTO]
+        &[ASK, AUTO, FULL]
     }
 
     fn prepare(config: AcpConfig) -> AcpConfig {

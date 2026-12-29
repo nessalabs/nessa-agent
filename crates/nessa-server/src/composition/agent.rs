@@ -440,7 +440,7 @@ pub(super) fn offered_modes(
     };
     modes
         .iter()
-        .filter(|choice| !added || choice.id == ApprovalMode::Ask)
+        .filter(|choice| !added || choice.id != ApprovalMode::Auto)
         .copied()
         .collect()
 }
@@ -668,6 +668,7 @@ pub(super) fn provider_for(
     agent: AgentId,
     config: &AgentsConfig,
     runtime: &AgentRuntime,
+    mode: ApprovalMode,
     dependencies: &ProviderDependencies,
     sign_in: KeyedLaunchSignIn,
     policy: &ValidatedKeyedPolicy,
@@ -682,7 +683,7 @@ pub(super) fn provider_for(
         agent,
         config,
         runtime,
-        ApprovalMode::Ask,
+        mode,
         dependencies,
         build::signed_in(agent, &dependencies.capture, sign_in),
         Some(policy),
@@ -1014,24 +1015,21 @@ fn team_context(team_homes: &Path, agent: AgentId) -> Option<Vec<(OsString, OsSt
 }
 
 #[cfg(unix)]
-pub(super) fn remembered_rules(
+pub(super) fn permission_ports(
     agent: AgentId,
     dependencies: &ProviderDependencies,
 ) -> (
     Arc<dyn nessa_sdk::permissions::PermissionRules>,
     Arc<dyn nessa_sdk::permissions::ReviewNotices>,
 ) {
-    use nessa_sdk::permissions::{IdlePermissionRules, IdleReviewNotices};
-    if nessa_types::agents::vendors::compiled(agent)
-        .is_some_and(|descriptor| descriptor.launch.remembers_rules)
-    {
-        (
-            dependencies.permission_rules.clone(),
-            dependencies.review_notices.clone(),
-        )
+    let remembers = nessa_types::agents::vendors::compiled(agent)
+        .is_some_and(|descriptor| descriptor.launch.remembers_rules);
+    let notices: Arc<dyn nessa_sdk::permissions::ReviewNotices> = if remembers {
+        dependencies.review_notices.clone()
     } else {
-        (Arc::new(IdlePermissionRules), Arc::new(IdleReviewNotices))
-    }
+        Arc::new(nessa_sdk::permissions::IdleReviewNotices)
+    };
+    (dependencies.permission_rules.clone(), notices)
 }
 #[cfg(unix)]
 pub(super) mod build {
@@ -1526,7 +1524,7 @@ pub(super) mod build {
             acp.provider_settings.model_ids =
                 snapshot.served_ids(super::catalog_provider(agent, &snapshot));
         }
-        let (permission_rules, review_notices) = super::remembered_rules(agent, dependencies);
+        let (permission_rules, review_notices) = super::permission_ports(agent, dependencies);
         acp.permission_rules = permission_rules;
         acp.review_notices = review_notices;
         acp.clock = dependencies.agent_clock.clone();

@@ -16,6 +16,7 @@
 //! ```
 
 use crate::agent_execution::permissions::{ActionContext, ApprovalRuleReference};
+use crate::agent_execution::providers::ApprovalMode;
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::agent_execution::permissions::{
     PermissionEffect, PermissionId, PermissionOption, PermissionScope,
@@ -168,6 +169,14 @@ pub trait PermissionRules: Send + Sync {
         _call: &ReviewedMcpCall,
     ) -> Option<SettledRule> {
         None
+    }
+
+    /// Whether the access `preset` a session runs in allows its reviews with
+    /// no person asked, for a turn of `caller`. It is asked only when no rule
+    /// answered. The default is a host whose presets allow nothing by
+    /// themselves.
+    fn preset_allows(&self, _caller: PermissionCaller, _preset: ApprovalMode) -> bool {
+        false
     }
 
     /// Whether this execution in `conversation_id` may be offered Nessa's

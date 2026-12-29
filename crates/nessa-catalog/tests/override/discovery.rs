@@ -141,7 +141,7 @@ fn spec_catalog_037_a_new_claude_model_joins_the_list_once() {
             .iter()
             .map(|choice| choice.id)
             .collect::<Vec<_>>(),
-        [ApprovalMode::Ask]
+        [ApprovalMode::Ask, ApprovalMode::Full]
     );
 }
 
@@ -676,7 +676,7 @@ fn spec_catalog_010_discovered_images_use_the_same_binding_limits() {
             .iter()
             .map(|mode| mode.id)
             .collect::<Vec<_>>(),
-        [ApprovalMode::Ask]
+        [ApprovalMode::Ask, ApprovalMode::Full]
     );
 }
 

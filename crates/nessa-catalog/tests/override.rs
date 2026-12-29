@@ -185,7 +185,7 @@ fn spec_catalog_007_an_added_model_is_published_with_its_price_without_a_restart
 }
 
 #[test]
-fn spec_catalog_004_a_model_the_override_adds_is_ask_only_for_every_agent() {
+fn spec_catalog_004_an_override_cannot_grant_a_mode() {
     let namespace = private_namespace();
     let service = service(namespace.path(), recorded());
     write_override(namespace.path(), &adds("gpt-test-1"));
