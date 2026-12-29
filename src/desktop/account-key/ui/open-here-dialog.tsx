@@ -65,7 +65,12 @@ export function OpenHere({
   }
   if (view.kind === "done") return null
   if (view.kind === "make_code")
-    return <VaultRecoveryCodeDialog onConfirmed={startOver} onCancel={dismiss} />
+    return (
+      <VaultRecoveryCodeDialog
+        onConfirmed={() => send(view.confirmed)}
+        onCancel={dismiss}
+      />
+    )
 
   const asked = view.kind === "reading" || view.kind === "unread" ? undefined : view
   const busy = opening || asked?.busy === true

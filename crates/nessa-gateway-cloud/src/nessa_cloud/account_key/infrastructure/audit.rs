@@ -139,7 +139,7 @@ fn action_json(action: &Action) -> (&'static str, Value) {
         }
         Action::TurnAway { approval } => ("turn-away", json!({ "approval": approval })),
         Action::Recover => ("recover", nothing),
-        Action::StartOver => ("start-over", nothing),
+        Action::StartOver { version } => ("start-over", json!({ "version": version })),
         Action::DeleteLocked { thing } => ("delete-locked", thing_json(thing)),
         Action::RemoveDevice { device } => ("remove-device", json!({ "device": device })),
         Action::LeaveOutDevices { devices } => ("leave-out-devices", json!({ "devices": devices })),
@@ -222,6 +222,12 @@ mod tests {
         ] {
             assert_eq!(fact(&record(outcome)), expected);
         }
+    }
+
+    #[test]
+    fn spec_acctkey_034_the_stored_record_names_the_lost_version() {
+        let stored = action_json(&Action::StartOver { version: 3 });
+        assert_eq!(stored, ("start-over", json!({ "version": 3 })));
     }
 
     #[tokio::test]

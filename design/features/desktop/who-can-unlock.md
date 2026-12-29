@@ -254,8 +254,8 @@ happened the first time.
   Required scenarios: without-the-key, still-signed-in, this-computer-without-the-key, a-second-press-is-not-the-answer, through-the-gateway
 - **ACCOUNTKEY-019**: Nobody gets a first account key without having read that only they can open their things, and that even Nessa can't get them back. Closing that question makes no key. It does not come up when the account has a key.
   Required scenarios: before-the-first-key, not-now, key-there-already
-- **ACCOUNTKEY-020**: Starting over is sent only from the screen that says what it deletes, never by the press that opened it. A person without a recovery code keeps one first. A lost answer goes on under the same id.
-  Required scenarios: start-over, without-a-code, lost-answer, through-the-gateway
+- **ACCOUNTKEY-020**: Starting over is sent only from the screen that says what it deletes, never by the press that opened it. A person without a recovery code keeps one first; what goes on after that is the same yes, for the key they saw, and a key made meanwhile asks for a new one. A lost answer goes on under the same id.
+  Required scenarios: start-over, without-a-code, a-key-made-while-saving-the-code, lost-answer, through-the-gateway
 
 ## Alternatives
 

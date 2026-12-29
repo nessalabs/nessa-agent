@@ -119,15 +119,27 @@ async fn spec_acctkey_034_starting_over_is_on_record() {
     let cloud = Cloud::new();
     cloud.first_device(1, 1, 1).await;
     let new = cloud.device(1, 2, Some(2));
+    let stale = new.keys().start_over(order(new.keys()), 7).await;
+    assert_eq!(stale, Err(AccountKeyProblem::AlreadyExists));
     starts_over(&new).await.unwrap();
     let records = new.audit.records.lock().unwrap();
     let mine: Vec<_> = records
         .iter()
-        .filter(|one| one.action == Action::StartOver)
+        .filter(|one| matches!(one.action, Action::StartOver { .. }))
         .collect();
+    let refused = Outcome::Failed {
+        cause: "account_key_exists",
+    };
     assert_eq!(
-        mine.iter().map(|one| one.outcome).collect::<Vec<_>>(),
-        [Outcome::Requested, Outcome::Done]
+        mine.iter()
+            .map(|one| (one.action.clone(), one.outcome))
+            .collect::<Vec<_>>(),
+        [
+            (Action::StartOver { version: 7 }, Outcome::Requested),
+            (Action::StartOver { version: 7 }, refused),
+            (Action::StartOver { version: 1 }, Outcome::Requested),
+            (Action::StartOver { version: 1 }, Outcome::Done),
+        ]
     );
     assert!(mine.iter().all(|one| one.initiator == by_person()));
 }

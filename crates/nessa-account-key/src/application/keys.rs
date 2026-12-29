@@ -1065,7 +1065,7 @@ impl AccountKeys {
     }
 
     pub async fn start_over(&self, order: Order, lost: u32) -> Result<(), AccountKeyProblem> {
-        let action = Action::StartOver;
+        let action = Action::StartOver { version: lost };
         let turn = self.turn.lock().await;
         let (open, by) = self.open_for(&order, &action).await?;
         drop(turn);

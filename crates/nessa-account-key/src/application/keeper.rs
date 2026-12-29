@@ -75,7 +75,7 @@ impl Change {
                 approval: approval.clone(),
             },
             Self::Recover { .. } => Action::Recover,
-            Self::StartOver { .. } => Action::StartOver,
+            Self::StartOver { version, .. } => Action::StartOver { version: *version },
             Self::RemoveDevice { device, .. } => Action::RemoveDevice {
                 device: device.clone(),
             },

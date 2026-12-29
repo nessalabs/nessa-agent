@@ -318,7 +318,9 @@ pub enum Action {
         approval: String,
     },
     Recover,
-    StartOver,
+    StartOver {
+        version: u32,
+    },
     DeleteLocked {
         thing: LockedThing,
     },

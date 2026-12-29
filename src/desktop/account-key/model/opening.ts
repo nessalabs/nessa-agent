@@ -47,7 +47,7 @@ export type OpeningView =
   | (Asked & { readonly kind: "ask" })
   | (Asked & { readonly kind: "code" })
   | (Asked & { readonly kind: "lost" })
-  | { readonly kind: "make_code" }
+  | { readonly kind: "make_code"; readonly confirmed: AccountKeyChange }
   | (Asked & { readonly kind: "asking" })
   | (Asked & {
       readonly kind: "compare"
@@ -94,8 +94,10 @@ export function openingView(
   if (step === "lost")
     return outcome.kind === "refused" &&
       outcome.refusal.kind === "recovery_code_missing" &&
+      change.kind === "refused" &&
+      change.change.kind === "start_over" &&
       vaultHere
-      ? { kind: "make_code" }
+      ? { kind: "make_code", confirmed: change.change }
       : { ...base, kind: "lost" }
   if (standing.kind === "locked") return { ...base, kind: "ask" }
   const { number, requestId, confirmed } = standing
