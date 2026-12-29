@@ -11,11 +11,17 @@ use nessa_data::{params, Dialect, Row, SqlError, SqlSchema, SqlStep, SqlStore, T
 use nessa_docs_core::admission::{number_from, FIRST_PERSON_NUMBER};
 use nessa_docs_core::version_ledger::{OwedVersion, VersionBy};
 use nessa_sync::shared_log::domain::FIRST_OUTSIDE_WRITER;
-use std::sync::Arc;
-use tokio::sync::Semaphore;
+use std::{
+    collections::VecDeque,
+    sync::{Arc, Mutex, PoisonError},
+};
+use tokio::sync::{oneshot, Semaphore};
 
 const SQLITE_BLOCKING: usize = 4;
 const POSTGRES_BLOCKING: usize = 16;
+const SQLITE_WRITE_SHARDS: usize = 1;
+const POSTGRES_WRITE_SHARDS: usize = 4;
+const MAX_WRITE_BATCH: usize = 64;
 const NUMBER_DRAWS: usize = 8;
 const _: () = assert!(2 * FIRST_PERSON_NUMBER == FIRST_OUTSIDE_WRITER);
 
@@ -145,11 +151,25 @@ CREATE INDEX doc_leases_by_expiry ON doc_leases(expires_at_ms);",
     steps: &[TO_SECOND, TO_THIRD],
 };
 
+struct PendingWrite {
+    doc: String,
+    session: SessionNumber,
+    entry: LogEntry,
+    reply: oneshot::Sender<Result<(), DocLogError>>,
+}
+
+#[derive(Default)]
+struct WriteShardState {
+    pending: VecDeque<PendingWrite>,
+    flushing: bool,
+}
+
 #[derive(Clone)]
 pub struct SqlDocLog {
     store: SqlStore,
     draws: Arc<dyn Draws>,
     blocking: Arc<Semaphore>,
+    write_shards: Arc<[Mutex<WriteShardState>]>,
 }
 
 struct Failure(DocLogError);
@@ -164,16 +184,29 @@ impl From<SqlError> for Failure {
     }
 }
 
+fn shard_index(doc: &str, shard_count: usize) -> usize {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in doc.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    (hash as usize) % shard_count
+}
+
 impl SqlDocLog {
     pub fn new(store: SqlStore, draws: Arc<dyn Draws>) -> Self {
-        let blocking = match store.dialect() {
-            Dialect::Postgres => POSTGRES_BLOCKING,
-            Dialect::Sqlite => SQLITE_BLOCKING,
+        let (blocking, shard_count) = match store.dialect() {
+            Dialect::Postgres => (POSTGRES_BLOCKING, POSTGRES_WRITE_SHARDS),
+            Dialect::Sqlite => (SQLITE_BLOCKING, SQLITE_WRITE_SHARDS),
         };
+        let write_shards: Vec<Mutex<WriteShardState>> = (0..shard_count)
+            .map(|_| Mutex::new(WriteShardState::default()))
+            .collect();
         Self {
             store,
             draws,
             blocking: Arc::new(Semaphore::new(blocking)),
+            write_shards: Arc::from(write_shards),
         }
     }
 
@@ -192,6 +225,148 @@ impl SqlDocLog {
         .await
         .map_err(|error| unavailable(error.to_string()))?
         .map_err(|Failure(error)| error)
+    }
+
+    async fn enqueue_write(
+        &self,
+        doc: &DocId,
+        session: SessionNumber,
+        entry: LogEntry,
+    ) -> Result<(), DocLogError> {
+        let doc = doc.to_string();
+        let shard_idx = shard_index(&doc, self.write_shards.len());
+        let (tx, rx) = oneshot::channel();
+        let should_spawn = {
+            let mut state = self.write_shards[shard_idx]
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            state.pending.push_back(PendingWrite {
+                doc,
+                session,
+                entry,
+                reply: tx,
+            });
+            if state.flushing {
+                false
+            } else {
+                state.flushing = true;
+                true
+            }
+        };
+        if should_spawn {
+            let log = self.clone();
+            tokio::spawn(async move {
+                log.flush_write_shard(shard_idx).await;
+            });
+        }
+        rx.await
+            .map_err(|_| DocLogError::Unavailable("write flusher exited".into()))?
+    }
+
+    async fn flush_write_shard(&self, shard_idx: usize) {
+        struct FlushGuard<'a> {
+            shard: &'a Mutex<WriteShardState>,
+            armed: bool,
+        }
+        impl Drop for FlushGuard<'_> {
+            fn drop(&mut self) {
+                if self.armed {
+                    let mut state = self.shard.lock().unwrap_or_else(PoisonError::into_inner);
+                    state.flushing = false;
+                }
+            }
+        }
+        let mut guard = FlushGuard {
+            shard: &self.write_shards[shard_idx],
+            armed: true,
+        };
+        loop {
+            let batch: Vec<PendingWrite> = {
+                let mut state = self.write_shards[shard_idx]
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                if state.pending.is_empty() {
+                    state.flushing = false;
+                    guard.armed = false;
+                    return;
+                }
+                let take = state.pending.len().min(MAX_WRITE_BATCH);
+                state.pending.drain(..take).collect()
+            };
+            self.commit_write_batch(batch).await;
+        }
+    }
+
+    async fn commit_write_batch(&self, batch: Vec<PendingWrite>) {
+        if batch.len() == 1 {
+            let item = batch.into_iter().next().unwrap();
+            let doc = item.doc;
+            let session = item.session;
+            let entry = item.entry;
+            let result = self
+                .run(move |store| {
+                    store.write(|tx| {
+                        hold(tx, &doc, session)?;
+                        write_entry(tx, &doc, entry)
+                    })
+                })
+                .await;
+            let _ = item.reply.send(result);
+            return;
+        }
+        let mut replies = Vec::with_capacity(batch.len());
+        let mut items = Vec::with_capacity(batch.len());
+        for item in batch {
+            replies.push(item.reply);
+            items.push((item.doc, item.session, item.entry));
+        }
+        let fallback_items = items.clone();
+        let outcome = self
+            .run(move |store| {
+                store.write(|tx| {
+                    let mut results = Vec::with_capacity(items.len());
+                    for (doc, session, entry) in items {
+                        if let Err(Failure(error)) = hold(tx, &doc, session) {
+                            match error {
+                                DocLogError::Superseded | DocLogError::Gone => {
+                                    results.push(Err(error));
+                                    continue;
+                                }
+                                other => return Err(Failure(other)),
+                            }
+                        }
+                        match write_entry(tx, &doc, entry) {
+                            Ok(()) => results.push(Ok(())),
+                            Err(Failure(error @ DocLogError::Corrupt(_))) => {
+                                results.push(Err(error));
+                            }
+                            Err(other) => return Err(other),
+                        }
+                    }
+                    Ok(results)
+                })
+            })
+            .await;
+        match outcome {
+            Ok(results) => {
+                for (reply, result) in replies.into_iter().zip(results) {
+                    let _ = reply.send(result);
+                }
+            }
+            Err(_) => {
+                for (reply, (doc, session, entry)) in replies.into_iter().zip(fallback_items) {
+                    let result = self
+                        .run(move |store| {
+                            store.write(|tx| {
+                                hold(tx, &doc, session)?;
+                                write_entry(tx, &doc, entry)
+                            })
+                        })
+                        .await;
+                    let _ = reply.send(result);
+                }
+            }
+        }
     }
 
     async fn write_as<T: Send + 'static>(
@@ -463,8 +638,7 @@ impl DocLog for SqlDocLog {
         session: SessionNumber,
         entry: LogEntry,
     ) -> Result<(), DocLogError> {
-        self.write_as(doc, session, move |tx, doc| write_entry(tx, doc, entry))
-            .await
+        self.enqueue_write(doc, session, entry).await
     }
 
     async fn new_writer(
