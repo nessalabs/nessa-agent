@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, useLayoutEffect, useRef, useSyncExternalStore } from "react"
+import { act, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 import { arrivalWaitingAttribute } from "./arrival"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -51,7 +51,15 @@ function manualClock(): FocusClock & { time: number } {
   }
 }
 
+const windowCode = { late: false, arrive: () => {} }
+
+afterEach(() => {
+  windowCode.late = false
+})
+
 function Page() {
+  const [windowLoaded, setWindowLoaded] = useState(!windowCode.late)
+  windowCode.arrive = () => setWindowLoaded(true)
   const root = useRef<HTMLDivElement>(null)
   const store = useWorkspaceStore()
   useFocusFollowsPane(store, root)
@@ -89,7 +97,7 @@ function Page() {
       <button type="button" data-list-row>
         A row in a list
       </button>
-      {windowWidget ? (
+      {windowWidget && windowLoaded ? (
         <section data-widget-window>
           <div
             {...{ [widgetBodyAttribute]: "" }}
@@ -521,6 +529,40 @@ it("waits for a window widget's body rather than focusing the pane beneath it", 
   } finally {
     stop()
   }
+})
+
+const widgetWindow = {
+  widget: { plugin: "test", id: "window" },
+  place: "window",
+} as const
+
+const runFrames = async (count: number) => {
+  for (let frame = 0; frame < count; frame++) await act(async () => animation.runFrame())
+}
+
+it("puts the caret in a widget's window once its code has loaded", async () => {
+  windowCode.late = true
+  const store = await page()
+  const row = host.querySelector<HTMLElement>("[data-list-row]")
+  await act(async () => row?.focus())
+  await act(async () => store.dispatch(openWidget(widgetWindow)))
+  await runFrames(4)
+  expect(document.activeElement).toBe(row)
+  await act(async () => windowCode.arrive())
+  await runFrames(2)
+  expect(caretIn()).toBe("Window widget")
+})
+
+it("leaves the caret where the person took it while a widget's window loads", async () => {
+  windowCode.late = true
+  const store = await page()
+  await act(async () => store.dispatch(openWidget(widgetWindow)))
+  await runFrames(4)
+  const row = host.querySelector<HTMLElement>("[data-list-row]")
+  await act(async () => row?.focus())
+  await act(async () => windowCode.arrive())
+  await runFrames(2)
+  expect(document.activeElement).toBe(row)
 })
 
 async function queueSettlement(store: ReturnType<typeof testStore>, cause: string) {

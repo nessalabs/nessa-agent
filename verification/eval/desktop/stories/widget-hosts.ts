@@ -52,6 +52,16 @@ async function openSampleWidgetPage(
     "quick switcher field to open",
   )
   await page.keyboard.type("Widget hosts, every state")
+  await waitFor(
+    () =>
+      page
+        .getByRole("option", { selected: true })
+        .filter({ hasText: "Widget hosts, every state", hasNotText: "new chat" })
+        .count(),
+    (count) => count === 1,
+    abort,
+    "the sample chat to be the switcher's first answer",
+  )
   await page.keyboard.press("Enter")
   await waitFor(
     () => page.locator(SAMPLE_CARD).count(),
