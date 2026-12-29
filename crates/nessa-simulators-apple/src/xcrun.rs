@@ -368,9 +368,11 @@ impl Xcrun {
         reached: &(dyn Fn(u8) + Send + Sync),
         mut cancel: Cancel,
     ) -> Result<(), NotInstalled> {
-        let child = self
-            .begin(&["xcodebuild", "-downloadPlatform", "iOS"])
-            .await;
+        let child = tokio::select! {
+            biased;
+            () = cancel.asked() => return Err(NotInstalled::Cancelled),
+            child = self.begin(&["xcodebuild", "-downloadPlatform", "iOS"]) => child,
+        };
         let mut child = child.map_err(why)?;
         let (told, wrong) = (child.stdout.take(), child.stderr.take());
         let said = async {

@@ -66,7 +66,7 @@ install.
   Required scenarios: starts, not-missing, something-before-it, joins, busy
 - **SIMSETUP-004** [test]: While an install runs the list says which part and, once it is known, how many percent. After it failed the list says so with the reason, until the next install begins or the part is there. One whose program ended well is looked for during 10 seconds. When it is still not found, or nothing could be looked at, it failed too. When iOS is missing the list says how much space is free.
   Required scenarios: percent, failed-reason, not-found-after, look-fails-after, forgotten-when-there, free-space
-- **SIMSETUP-005** [test]: `simulators.cancelInstall` ends the install that runs or begins, and answers once it has ended. What was done before it could be ended stays, and is recorded as installed. Nothing half made is used. With none running it does nothing.
+- **SIMSETUP-005** [test]: `simulators.cancelInstall` ends the install that runs or begins, and answers once it has ended. One that still waits for the login shell's `PATH` ends without starting Apple's program. What was done before it could be ended stays, and is recorded as installed. Nothing half made is used. With none running it does nothing.
   Required scenarios: ends-the-program, while-it-begins, done-before, nothing-running
 - **SIMSETUP-006** [test]: serve-sim is used only when what was downloaded has the size and hash Nessa was built with. It is put in place whole or not at all, and only in the folder Nessa made for it.
   Required scenarios: whole, wrong-hash, no-network, cut-short, cancelled, own-copy-left-alone
