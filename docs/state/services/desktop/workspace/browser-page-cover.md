@@ -76,6 +76,14 @@ drawn after that dialog. What the dialog stands over never hides it. While a
 tab or a pane is dragged, the drag's shield covers the whole window, so every
 page shown is pictured and the card and the drop outline stay visible over it.
 
+The link pop-up uses the same swap to close
+([links pop up first](../../../../../design/features/desktop/link-preview.md)).
+Asking its page to `leave` counts as an overlay that never goes, and answers
+once the page is covered, or bare. While the pop-up itself is flying it carries
+`data-page-flight`, and `browserPlace` gives its page no place. The copy that
+flies back to the link is a `[data-browser-card]`, so a page under it stays
+pictured until it has landed.
+
 ## Who owns what
 
 | Fact | Owner | How it changes |

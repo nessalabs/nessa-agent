@@ -54,6 +54,9 @@ it("[LINKPOP-003|unit|stacking] is covered by what is over it, never by what its
   })
   try {
     expect(browserPlace(slot).kind).toBe("shown")
+    popUp.setAttribute("data-page-flight", "")
+    expect(browserPlace(slot).kind).toBe("none")
+    popUp.removeAttribute("data-page-flight")
     const menu = box("menu")
     expect(browserPlace(slot)).toEqual({ kind: "overlay", over: [menu] })
     menu.remove()

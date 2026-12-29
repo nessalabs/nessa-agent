@@ -30,6 +30,7 @@ export interface PageCoverControls {
   readonly rect: CoverRect | null
   step(event: PageCoverEvent): void
   prepare(): void
+  leave(): Promise<boolean>
   follow(place: BrowserPlace | null): Promise<PreviewBounds | null>
   replace(): void
   reset(): void
@@ -57,6 +58,7 @@ export function usePageCover(
   const [rect, setRect] = useState<CoverRect | null>(null)
   const issued = useRef(new Set<string>())
   const placed = useRef("")
+  const leaving = useRef<((covered: boolean) => void) | null>(null)
 
   const step = useCallback(
     (event: PageCoverEvent) => {
@@ -65,6 +67,8 @@ export function usePageCover(
       if (next === previous) return
       coverRef.current = next
       setCover(next)
+      if (next.kind === "covered" || next.kind === "bare")
+        leaving.current?.(next.kind === "covered")
       const key = view.current.key()
       if (key) overlays.hold(key, holdsOverlay(next) ? overlaysOver.current : [])
       if (next.kind === "painting" && previous.kind !== "painting" && slot.current) {
@@ -153,7 +157,7 @@ export function usePageCover(
       overlaysOver.current = place?.kind === "overlay" ? place.over : []
       step({
         kind: "over",
-        over: place?.kind === "overlay",
+        over: place?.kind === "overlay" || leaving.current !== null,
         generation: view.current.generation(),
         now: now(),
       })
@@ -178,6 +182,15 @@ export function usePageCover(
     step({ kind: "prepare", generation: view.current.generation() })
   }, [step])
 
+  const leave = useCallback(() => {
+    if (coverRef.current.kind === "covered") return Promise.resolve(true)
+    if (!view.current.settled() || !view.current.shown()) return Promise.resolve(false)
+    return new Promise<boolean>((resolve) => {
+      leaving.current = resolve
+      over(null)
+    })
+  }, [over])
+
   const follow = useCallback(
     async (place: BrowserPlace | null) => {
       const bounds = place?.kind === "shown" ? place.bounds : null
@@ -185,7 +198,7 @@ export function usePageCover(
       const key = view.current.key()
       const following =
         coverRef.current.kind === "live" || coverRef.current.kind === "asking"
-      if (key && following && place?.kind !== "overlay") {
+      if (key && following && place?.kind !== "overlay" && !leaving.current) {
         const geometry = JSON.stringify(bounds)
         if (geometry !== placed.current) {
           placed.current = geometry
@@ -212,5 +225,5 @@ export function usePageCover(
 
   const uncovered = useCallback(() => coverRef.current.kind === "live", [])
 
-  return { cover, rect, step, prepare, follow, replace, reset, uncovered }
+  return { cover, rect, step, prepare, leave, follow, replace, reset, uncovered }
 }
