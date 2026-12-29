@@ -1,5 +1,5 @@
 import { ChannelCreationError, type CloudPlaces } from "../../application/ports"
-import { cloudBoxRefusalWords } from "../../model/cloud-box"
+import { cloudBoxMayBeLeft, cloudBoxRefusalWords } from "../../model/cloud-box"
 import type { PlaceEffect, PlaceEvent, PlaceFailure } from "../../model/project-place"
 
 const notConnected = {
@@ -49,13 +49,15 @@ export async function takeCloudStep({
       step === "twin" &&
       error instanceof ChannelCreationError &&
       error.reason === "folder-too-large"
+    const isAboutBox = step === "box" || step === "reach"
     return {
       kind: "failed",
       v,
       step,
       cause: isTooLarge ? "tooLarge" : failsAs[step],
       cloud: asked,
-      said: step === "box" || step === "reach" ? cloudBoxRefusalWords(error) : undefined,
+      said: isAboutBox ? cloudBoxRefusalWords(error) : undefined,
+      boxMayBeLeft: isAboutBox && cloudBoxMayBeLeft(error),
     }
   }
 }

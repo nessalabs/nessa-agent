@@ -2935,6 +2935,8 @@ pub enum CloudBoxErrorCode {
     BoxLostItsLabel,
     #[serde(rename = "box_image_missing")]
     BoxImageMissing,
+    #[serde(rename = "box_no_release")]
+    BoxNoRelease,
     #[serde(rename = "box_bootstrap_failed")]
     BoxBootstrapFailed,
     #[serde(rename = "unavailable")]
@@ -2970,6 +2972,7 @@ impl CloudBoxErrorCode {
             Self::BoxAnotherMachine => "box_another_machine",
             Self::BoxLostItsLabel => "box_lost_its_label",
             Self::BoxImageMissing => "box_image_missing",
+            Self::BoxNoRelease => "box_no_release",
             Self::BoxBootstrapFailed => "box_bootstrap_failed",
             Self::Unavailable => "unavailable",
         }

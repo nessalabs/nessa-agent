@@ -51,7 +51,7 @@ computer.
   Required scenarios: each-step-is-recorded, a-failed-step-is-recorded
 - **CHATMOVE-012**: Deleting a chat that moved deletes both. It is gone here at once. This computer then asks every box the chat was on to delete its copy, also one that never arrived whole, and tries again until the box answers or is deleted.
   Required scenarios: both-copies-go, every-box-it-was-on-forgets-it, a-delete-ends-a-move-on-its-way
-- **CHATMOVE-013**: Environment in Chat details says where the chat runs and moves it. The default cloud comes first. A move shows its step and can be called off until the chat is there.
+- **CHATMOVE-013**: Environment in Chat details says where the chat runs and moves it. The default cloud comes first. A move shows its step and can be called off until the chat is there. When a move fails and a box may be left, it opens the list where boxes are deleted. When no machine was made, it says so.
   Required scenarios: a-person-moves-a-chat-there-and-back
 - **CHATMOVE-014**: A person moves a chat to a box, sends a message there, closes and opens the app, moves it back, and finds the messages and the files.
   Required scenarios: a-chat-there-and-back

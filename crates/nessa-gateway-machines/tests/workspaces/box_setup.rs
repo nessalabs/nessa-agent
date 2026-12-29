@@ -70,7 +70,11 @@ impl IConnection for Machine {
 struct Releases(Option<BoxRelease>);
 impl BoxReleases for Releases {
     fn release(&self) -> BoxFuture<'_, Result<BoxRelease, CloudBoxError>> {
-        Box::pin(async { self.0.clone().ok_or_else(|| failed("no release")) })
+        Box::pin(async {
+            self.0
+                .clone()
+                .ok_or_else(|| CloudBoxError::NoRelease("no release".into()))
+        })
     }
 }
 
@@ -169,8 +173,10 @@ async fn only_a_whole_answer_of_the_helper_is_taken() {
 async fn a_build_without_a_release_says_so_before_anything_runs() {
     let machine = Machine::saying("");
     let unreleased = HelperBoxSetup::new(Arc::new(Releases(None)));
-    assert!(unreleased.check().await.is_err());
-    assert!(unreleased.install(&machine, MadeFor::Person).await.is_err());
+    let unmade = unreleased.check().await.unwrap_err();
+    assert!(matches!(unmade, CloudBoxError::NoRelease(_)));
+    let made = unreleased.install(&machine, MadeFor::Person).await;
+    assert!(matches!(made, Err(CloudBoxError::SetupFailed(_))));
     assert!(machine.ran.lock().unwrap().is_empty());
     assert!(setup().check().await.is_ok());
 }

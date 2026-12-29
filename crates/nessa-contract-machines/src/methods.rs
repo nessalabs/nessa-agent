@@ -1843,6 +1843,7 @@ pub enum BoxesCreateError {
     BoxNotFound,
     BoxExists,
     BoxImageMissing,
+    BoxNoRelease,
 }
 impl ErrorCode for BoxesCreateError {
     fn code(&self) -> &'static str {
@@ -1870,6 +1871,7 @@ impl ErrorCode for BoxesCreateError {
             Self::BoxNotFound => "box_not_found",
             Self::BoxExists => "box_exists",
             Self::BoxImageMissing => "box_image_missing",
+            Self::BoxNoRelease => "box_no_release",
         }
     }
 }
@@ -1897,6 +1899,7 @@ pub enum BoxesEnsureError {
     BoxAdmissionRefused,
     BoxBootstrapFailed,
     BoxImageMissing,
+    BoxNoRelease,
 }
 impl ErrorCode for BoxesEnsureError {
     fn code(&self) -> &'static str {
@@ -1922,6 +1925,7 @@ impl ErrorCode for BoxesEnsureError {
             Self::BoxAdmissionRefused => "box_admission_refused",
             Self::BoxBootstrapFailed => "box_bootstrap_failed",
             Self::BoxImageMissing => "box_image_missing",
+            Self::BoxNoRelease => "box_no_release",
         }
     }
 }
