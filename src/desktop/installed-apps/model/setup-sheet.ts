@@ -107,7 +107,7 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
     critical: false,
   },
   "sharing.change": {
-    label: "Share its project and chats with people and teams",
+    label: "Share its project and chats with people and groups",
     group: "Its project",
     critical: false,
   },
@@ -187,11 +187,11 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
   ),
   "sharing.read.everywhere": everywhere(
     "See who you share with",
-    "It can see who each of your chats and projects is shared with, the titles of what others share with you, and the people and teams you could share with",
+    "It can see who each of your chats and projects is shared with, the titles of what others share with you, and the people and groups you could share with",
   ),
   "sharing.change.everywhere": everywhere(
     "Share your chats and projects",
-    "It can see everything the permission to see who you share with shows, give anyone in your organization access to any of your chats or projects, and take it away",
+    "It can see everything the permission to see who you share with shows, give anyone in your team access to any of your chats or projects, and take it away",
   ),
   "voice.read.everywhere": everywhere(
     "See whether voice calls are set up",

@@ -137,7 +137,7 @@ export default story(
       "Remove limit to take the organization's limit off the gateway",
     )
 
-    await openSettingsTab(page, abort, "Teams", "All teams")
+    await openSettingsTab(page, abort, "Groups", "Groups")
     await page
       .locator(usage.teamsList)
       .getByText(teamName, { exact: true })

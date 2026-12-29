@@ -12,5 +12,5 @@ export const usage = {
 export const METER = ':is([role="meter"], [role="progressbar"], meter, progress)'
 
 export async function openUsage(page: Page, abort: AbortSignal): Promise<void> {
-  await openSettingsTab(page, abort, "Teams", "Usage and limits")
+  await openSettingsTab(page, abort, "Usage and limits", "Usage and limits")
 }

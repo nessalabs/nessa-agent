@@ -150,7 +150,7 @@ export function subjectOrganization(
 export function subjectName(subject: ShareSubject, candidates?: Candidates): string {
   return (
     knownSubjectName(subject, candidates) ??
-    (subject.kind === "group" ? "A team" : "Someone")
+    (subject.kind === "group" ? "A group" : "Someone")
   )
 }
 

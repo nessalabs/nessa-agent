@@ -958,6 +958,7 @@ export const screens = [
       "src/desktop/settings/enterprise/ui/join-dialog.tsx",
       "src/desktop/settings/enterprise/model/admin-refusals.ts",
       "src/desktop/settings/enterprise/fixture/preview-admin.ts",
+      "src/desktop/settings/enterprise/fixture/preview.states.tsx",
       "src/desktop/settings/enterprise/ui/enterprise.css",
       "src/desktop/settings/enterprise/fixture/preview.tsx",
       "src/desktop/settings/enterprise/fixture/states.ts",
@@ -976,7 +977,7 @@ export const screens = [
       await page.getByRole("switch").first().waitFor()
       if (view === "org") return
       await page.getByRole("button", { name: /actions$/ }).click()
-      await page.getByRole("menuitem", { name: "Leave enterprise…" }).click()
+      await page.getByRole("menuitem", { name: "Leave company…" }).click()
       await page.getByRole("dialog").waitFor()
     },
     sources: [

@@ -96,7 +96,7 @@ export default story(
       }
 
       assert.equal(await page.locator("[data-workspace-switcher]").count(), 0)
-      await openSettings(page, abort, "People")
+      await openSettings(page, abort, "Teams")
       await page.locator("[data-join-organization]").click()
       const dialog = page.getByRole("dialog", { name: "Join a team" })
       await dialog.waitFor({ timeout: 15_000 })

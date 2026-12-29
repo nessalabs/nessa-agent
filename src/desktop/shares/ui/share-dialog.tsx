@@ -408,8 +408,8 @@ function Picker({
         <input
           className="shares-find"
           data-share-find
-          aria-label="Add people or teams"
-          placeholder={picked.length === 0 ? "Add people or teams" : ""}
+          aria-label="Add people or groups"
+          placeholder={picked.length === 0 ? "Add people or groups" : ""}
           value={text}
           disabled={disabled}
           onFocus={() => setOpen(true)}
@@ -439,7 +439,7 @@ function Picker({
         <div
           className="teams-card shares-offers"
           role="listbox"
-          aria-label="People and teams"
+          aria-label="People and groups"
         >
           {candidates.kind === "failed" ? (
             <ReadFailure

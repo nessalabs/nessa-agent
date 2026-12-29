@@ -216,7 +216,7 @@ it("[USAGE-004|test|one-button-filters] the period and the grouping are one butt
   expect(period?.tagName).toBe("BUTTON")
   expect(period?.textContent).toBe("This month")
   expect(grouping?.tagName).toBe("BUTTON")
-  expect(grouping?.textContent).toBe("Teams")
+  expect(grouping?.textContent).toBe("Groups")
   expect(host.textContent).not.toContain("Last month")
   expect(host.textContent).not.toContain("People")
   expect(host.querySelector('[role="radiogroup"], [role="tablist"]')).toBeNull()
@@ -233,7 +233,7 @@ it("[USAGE-005|test|team-opens-people] a team row opens that team's people", asy
 })
 
 it("[USAGE-007|test|chat-line] the words name whose limit it was and no amount", () => {
-  expect(costLimitWords("team")).toBe("This team reached its cost limit.")
-  expect(costLimitWords("organization")).toBe("This organization reached its cost limit.")
+  expect(costLimitWords("team")).toBe("This group reached its cost limit.")
+  expect(costLimitWords("organization")).toBe("This team reached its cost limit.")
   expect(costLimitWords("person")).toBe("A personal cost limit was reached.")
 })

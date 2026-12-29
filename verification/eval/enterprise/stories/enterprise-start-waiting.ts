@@ -64,8 +64,8 @@ export default story(
         { bypassCSP: true },
       )
       const dialog = page.locator(".enterprise-dialog")
-      const start = page.getByRole("button", { name: "Start enterprise…" })
-      await openSettings(page, abort, "Organization")
+      const start = page.getByRole("button", { name: "Start company…" })
+      await openSettings(page, abort, "Details")
       await start.click({ timeout: LOOK_MS })
       await dialog
         .getByText(`Start ${known.enterpriseName}?`)
@@ -88,7 +88,7 @@ export default story(
       assert.equal(readFileSync(inviteFile, "utf8"), "", "a used invite is put away")
       assert.equal(await waits(), null, "nothing waits once the organization is in it")
       await start.waitFor({ state: "detached", timeout: LOOK_MS })
-      await openSettings(page, abort, "Enterprise")
+      await openSettings(page, abort, "Company")
       await page
         .locator(settingsPanel)
         .locator(".enterprise-meta", { hasText: "Admin · Updated" })

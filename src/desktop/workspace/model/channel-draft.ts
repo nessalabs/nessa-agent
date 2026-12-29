@@ -146,7 +146,7 @@ export function failureText(failure: ChannelFailure): string {
     case "invalid":
       return "Something here isn’t one a project can hold. Check the name and instructions."
     case "not_allowed":
-      return "This window can’t make projects, or give one to that team."
+      return "This window can’t make projects, or give one to that group."
     case "unavailable":
       return "Nessa didn’t answer. Try again."
     case "place-changed":

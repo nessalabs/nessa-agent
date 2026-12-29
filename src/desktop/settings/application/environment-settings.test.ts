@@ -146,9 +146,9 @@ it("the registry's gateways are the environments, online when Settings can read 
     subscribe: () => () => {},
   } as unknown as Parameters<typeof registryEnvironments>[0])
   expect(list.list()).toEqual([
-    { id: "local", name: "local", online: true, keepsPeople: true },
-    { id: "org:acme", name: "org:acme", online: true, keepsPeople: true },
-    { id: "box", name: "box", online: false, keepsPeople: false },
+    { id: "local", name: "local", online: true },
+    { id: "org:acme", name: "org:acme", online: true },
+    { id: "box", name: "box", online: false },
   ])
 })
 
@@ -160,7 +160,6 @@ function environments(...offline: string[]) {
       id,
       name: id,
       online: !down.has(id),
-      keepsPeople: id === "local",
     }))
   return {
     list,

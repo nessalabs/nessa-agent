@@ -6,7 +6,7 @@ const refused = (refusal: ShareRefused["refusal"]) =>
 
 it("says why a share was refused, and to try again when nobody knows why", () => {
   expect(shareRefusalText(refused("not_allowed"))).toBe(
-    "Only someone in the owning team can share it.",
+    "Only someone in the owning group can share it.",
   )
   expect(shareRefusalText(refused("full"))).toBe(
     "This is shared with as many people as it can be.",

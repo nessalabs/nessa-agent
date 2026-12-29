@@ -35,7 +35,7 @@ export const keys = {
 
 export const names = {
   devicesPlace: "Devices",
-  teams: "Teams",
+  groups: "Groups",
   modelWithLeastLevel: "GPT-5.6 Sol",
 }
 
@@ -56,7 +56,7 @@ export const costLimits = {
   cap: "[data-usage-cap]",
   editor: "[data-usage-editor]",
   tab: "Usage and limits",
-  allTeams: "All teams",
+  groups: "Groups",
   section: "[data-usage-cost-limit]",
   stop: "[data-usage-stop]",
 }

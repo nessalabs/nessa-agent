@@ -2,15 +2,16 @@ import type { SettingsPageShape } from "../settings-shape"
 
 export const organizationPage = {
   id: "organization",
-  label: "Organization",
+  label: "Details",
   scope: "teams",
   kind: "workspace",
-  group: "Organization",
+  group: "Team",
   tabs: [
     {
       id: "organization",
-      label: "Organization",
-      keywords: "organization company model keys api key profiles agents owns shared",
+      label: "Details",
+      keywords:
+        "team organization company model keys api key profiles agents owns shared",
       settings: [],
     },
   ],

@@ -31,7 +31,7 @@ describe("the settings catalogue", () => {
     expect(new Set(settings).size).toBe(settings.length)
   })
 
-  it("organizes settings into three scopes: General, Agents, and Teams", () => {
+  it("organizes settings into three scopes: General, Agents, and Team", () => {
     expect(settingsScopes.map((scope) => scope.id)).toEqual([
       "general",
       "agents",
@@ -49,6 +49,7 @@ describe("the settings catalogue", () => {
       "terminal",
       "browser",
       "accounts",
+      "spaces",
       "security",
       "devices",
       "privacy",
@@ -64,7 +65,7 @@ describe("the settings catalogue", () => {
       settingsCategories
         .filter((category) => category.scope === "teams")
         .map((category) => category.id),
-    ).toEqual(["people", "teams", "organization", "enterprise", "usage"])
+    ).toEqual(["people", "teams", "usage", "organization", "enterprise"])
     expect(categoryGroup("accounts")).toBe("Account")
     expect(categoryGroup("security")).toBe("Account")
     expect(categoryGroup("devices")).toBe("Account")
@@ -202,6 +203,7 @@ describe("the settings catalogue", () => {
       "workspace",
       "terminal",
       "browser",
+      "spaces",
       "security",
       "devices",
       "privacy",
@@ -218,9 +220,9 @@ describe("the settings catalogue", () => {
       "webhooks",
       "people",
       "teams",
+      "usage",
       "organization",
       "enterprise",
-      "usage",
     ])
   })
 })

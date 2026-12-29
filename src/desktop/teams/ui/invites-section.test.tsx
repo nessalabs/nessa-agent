@@ -263,7 +263,7 @@ describe("inviting from the People page", () => {
     press("Invite")
     await flush()
     expect(document.querySelector('[role="dialog"] .teams-refusal')?.textContent).toBe(
-      "Only an admin of this organization invites people.",
+      "Only an admin of this team invites people.",
     )
   })
 

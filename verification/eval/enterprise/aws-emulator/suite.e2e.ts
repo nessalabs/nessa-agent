@@ -592,7 +592,7 @@ describe("AWS emulator end-to-end", () => {
           await stopBanner.first().waitFor({ timeout: UI_TIMEOUT_MS })
           assert.equal(
             ((await stopBanner.first().locator("span").textContent()) ?? "").trim(),
-            "This team reached its cost limit.",
+            "This group reached its cost limit.",
           )
 
           await admin.client.account.setBudget(
