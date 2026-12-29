@@ -4723,14 +4723,17 @@ name = "nessa-bookmarks-store"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "cedar-policy",
  "nessa-bookmarks",
  "nessa-data",
  "nessa-local-storage",
+ "nessa-policy-table",
  "nessa-telemetry",
  "nessa-timer",
  "serde_json",
  "tempfile",
  "tokio",
+ "tracing",
 ]
 
 [[package]]

@@ -4,7 +4,7 @@ pub mod wire;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_bookmarks::application::{By, PeoplesBookmarks, StoreProblem};
+use nessa_bookmarks::application::{Admission, By, PeoplesBookmarks, StoreProblem};
 use nessa_bookmarks::domain::Owner;
 use nessa_contract_desk::methods::{
     BookmarksChange, BookmarksChangeError, BookmarksList, BookmarksListError,
@@ -34,16 +34,40 @@ impl BookmarksArea {
     }
 
     fn open(&self, caller: &Caller) -> Result<(&PeoplesBookmarks, Owner), SharedRefusal> {
-        if !matches!(caller.admitted_as(), AdmittedAs::Owner) {
-            return Err(SharedRefusal::NotAllowed);
-        }
         let owner = Owner {
             organization: caller.organization().as_str().into(),
             person: caller.principal().as_str().into(),
         };
         let bookmarks = self.bookmarks.as_ref().ok_or(SharedRefusal::NotSupported)?;
+        let who = caller.principal().as_str();
+        admit(bookmarks, &owner, who, admission(caller.admitted_as()))?;
         Ok((bookmarks, owner))
     }
+}
+
+fn admission(admitted_as: &AdmittedAs) -> Admission {
+    match admitted_as {
+        AdmittedAs::Owner => Admission::Owner,
+        AdmittedAs::Grant { .. } => Admission::Grant,
+        AdmittedAs::Share { .. } => Admission::Share,
+        AdmittedAs::Visitor { .. } => Admission::Visitor,
+        AdmittedAs::App { .. } => Admission::App,
+    }
+}
+
+fn admit(
+    bookmarks: &PeoplesBookmarks,
+    owner: &Owner,
+    who: &str,
+    admission: Admission,
+) -> Result<(), SharedRefusal> {
+    let decided = bookmarks.may_use(owner, who, admission);
+    let decided = decided.map_err(|_| SharedRefusal::Unavailable)?;
+    if decided.allowed {
+        return Ok(());
+    }
+    tracing::info!(?admission, policies = ?decided.policies, "bookmarks were refused");
+    Err(SharedRefusal::NotAllowed)
 }
 
 fn unavailable(StoreProblem(why): &StoreProblem) -> SharedRefusal {

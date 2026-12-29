@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use nessa_bookmarks::application::{Answer, By, ByAgent, ChangeProblem, PeoplesBookmarks};
 use nessa_bookmarks::domain::{Item, ItemId, Owner, Refusal, Refused, Step, Unfit, MAX_BOOKMARKS};
-use nessa_bookmarks_store::SqlBookmarks;
+use nessa_bookmarks_store::{CedarBookmarkPolicy, SqlBookmarks};
 use nessa_data::local::rusqlite::Connection;
 use tempfile::TempDir;
 
@@ -19,7 +19,10 @@ fn file(folder: &TempDir) -> PathBuf {
 fn opened(folder: TempDir) -> Kept {
     let store = SqlBookmarks::open(&file(&folder)).unwrap();
     Kept {
-        bookmarks: PeoplesBookmarks::new(Arc::new(store)),
+        bookmarks: PeoplesBookmarks::new(
+            Arc::new(store),
+            Arc::new(CedarBookmarkPolicy::new().unwrap()),
+        ),
         folder,
     }
 }

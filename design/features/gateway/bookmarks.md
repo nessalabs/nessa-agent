@@ -72,8 +72,8 @@ Issue `#3198`. The window's side is [the Bookmarks page](../desktop/bookmarks-pa
   Required scenarios: a-refusal-names-the-step, an-agent-files-bookmarks-into-folders-in-one-call
 - **BOOKMARKS-014**: A long list is read in parts of one revision. A part asked for after a change is refused. A step with something its kind does not take is refused.
   Required scenarios: a-long-list-comes-in-pages-of-one-revision, what-a-step-does-not-take-is-refused
-- **BOOKMARKS-015**: Only the person themselves reads, changes and follows their bookmarks. A plugin, a guest, a visitor and a device with a grant are refused.
-  Required scenarios: only-the-person-themselves-is-answered
+- **BOOKMARKS-015**: Only the person themselves reads, changes and follows their bookmarks. A plugin, a guest, a visitor and a device with a grant are refused. The bookmarks' Cedar policy decides this from who asks, how they were admitted and whose bookmarks they are, for reading, changing and following alike, and a refusal by it is logged. When the policy gives no answer, nothing is shown.
+  Required scenarios: only-the-person-themselves-is-answered, the-policy-admits-only-the-person-themselves, a-policy-without-a-name-is-refused
 
 ## Not here
 

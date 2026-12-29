@@ -665,8 +665,9 @@ A person's bookmarks ([bookmarks](../../design/features/gateway/bookmarks.md)) a
 one tree of folders and pages. `crates/nessa-bookmarks-core/` decides where a step
 may land, with no I/O and Kani proofs. `crates/nessa-bookmarks/` says what a name
 and an address may be, makes a list of steps whole or not at all, and owns the
-port `BookmarkStore`. `crates/nessa-bookmarks-store/` keeps the tree, its revision
-and the record of changes in `bookmarks.sqlite3`. `nessa-gateway-desk/src/bookmarks.rs`
+ports `BookmarkStore` and `BookmarkPolicyEvaluator`. `crates/nessa-bookmarks-store/`
+keeps the tree, its revision and the record of changes in `bookmarks.sqlite3`, and
+its `src/cedar/` holds the policy for who may use them. `nessa-gateway-desk/src/bookmarks.rs`
 answers `bookmarks.list`, `bookmarks.change` and `bookmarks.follow`, and
 `nessa-server/src/composition/bookmark_tools.rs` gives agents the same steps as the
 built-in `nessa-bookmarks` tools.

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use nessa_auth_ports::domain::PrincipalId;
 use nessa_bookmarks::application::PeoplesBookmarks;
-use nessa_bookmarks_store::SqlBookmarks;
+use nessa_bookmarks_store::{CedarBookmarkPolicy, SqlBookmarks};
 use nessa_contract_desk::methods::names::BOOKMARKS_FOLLOW;
 use nessa_contract_desk::methods::{BookmarksChange, BookmarksList};
 use nessa_gateway_desk::{BookmarkFollows, BookmarksArea};
@@ -24,7 +24,10 @@ fn desk() -> Desk {
     let private = folder.path().join("private");
     nessa_local_storage::create_directory(&private).unwrap();
     let store = SqlBookmarks::open(&private.join("bookmarks.sqlite3")).unwrap();
-    let bookmarks = PeoplesBookmarks::new(Arc::new(store));
+    let bookmarks = PeoplesBookmarks::new(
+        Arc::new(store),
+        Arc::new(CedarBookmarkPolicy::new().unwrap()),
+    );
     Desk {
         follows: BookmarkFollows::new(Some(bookmarks.clone())),
         area: BookmarksArea::new(Some(bookmarks)),

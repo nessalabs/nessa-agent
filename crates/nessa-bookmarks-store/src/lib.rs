@@ -1,5 +1,7 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 
+mod cedar;
+
 use std::{
     fmt::Display,
     path::Path,
@@ -20,6 +22,8 @@ use nessa_bookmarks::application::{
     BookmarkStore, By, ChangeProblem, Decided, Decides, Kept, Recorded, StoreProblem,
 };
 use nessa_bookmarks::domain::{Bookmarks, Item, ItemId, Node, Owner, LIMITS};
+
+pub use cedar::CedarBookmarkPolicy;
 
 const SCHEMA: &str = include_str!("schema.sql");
 

@@ -2,8 +2,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use nessa_auth_ports::application::session::AuthenticatedSession;
-use nessa_bookmarks::application::PeoplesBookmarks;
+use nessa_auth_ports::application::session::{AuthenticatedSession, VISITOR_CREDENTIAL_PREFIX};
+use nessa_bookmarks::application::{Admission, PeoplesBookmarks};
 use nessa_bookmarks::domain::Owner;
 use nessa_contract_desk::methods::names::BOOKMARKS_FOLLOW;
 use nessa_contract_desk::shapes::{BookmarksFollowParams, BookmarksFollowed};
@@ -12,7 +12,7 @@ use nessa_gateway_frame::{FollowAsk, OpensFollows, ReadyFollow};
 use nessa_product_values::{ErrorCode, SharedRefusal};
 use tokio::sync::watch;
 
-use super::{unavailable, wire};
+use super::{admit, unavailable, wire};
 
 const GATHERS: Duration = Duration::from_millis(50);
 
@@ -32,17 +32,24 @@ impl OpensFollows for BookmarkFollows {
     }
 
     fn open(&self, ask: FollowAsk) -> Result<ReadyFollow, &'static str> {
-        if ask.app.is_some() {
-            return Err(SharedRefusal::NotAllowed.code());
-        }
+        let context = ask.session.context();
+        let credential = context.credential_id().as_str();
+        let admission = if ask.app.is_some() {
+            Admission::App
+        } else if credential.starts_with(VISITOR_CREDENTIAL_PREFIX) {
+            Admission::Visitor
+        } else {
+            Admission::Owner
+        };
         let follow: BookmarksFollowParams =
             serde_json::from_value(ask.params).map_err(|_| SharedRefusal::InvalidRequest.code())?;
         let bookmarks = self.bookmarks.clone();
         let bookmarks = bookmarks.ok_or_else(|| SharedRefusal::NotSupported.code())?;
         let owner = Owner {
-            organization: ask.session.context().organization_id().as_str().into(),
+            organization: context.organization_id().as_str().into(),
             person: ask.person.as_str().into(),
         };
+        admit(&bookmarks, &owner, ask.person.as_str(), admission).map_err(|why| why.code())?;
         let source = Following {
             changes: bookmarks.changes(),
             bookmarks,

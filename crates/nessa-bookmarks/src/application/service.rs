@@ -4,7 +4,10 @@ use sha2::{Digest, Sha256};
 use tokio::sync::watch;
 
 use super::journal;
-use super::ports::{BookmarkStore, Decided, Kept, Recorded, StoreProblem};
+use super::ports::{
+    Admission, BookmarkDecision, BookmarkPolicyEvaluator, BookmarkStore, Decided, Kept,
+    PolicyUnavailable, Recorded, StoreProblem,
+};
 use crate::domain::{change, ItemId, Owner, Refused, Step};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,11 +45,24 @@ impl From<StoreProblem> for ChangeProblem {
 
 pub struct PeoplesBookmarks {
     store: Arc<dyn BookmarkStore>,
+    policy: Arc<dyn BookmarkPolicyEvaluator>,
 }
 
 impl PeoplesBookmarks {
-    pub fn new(store: Arc<dyn BookmarkStore>) -> Arc<Self> {
-        Arc::new(Self { store })
+    pub fn new(
+        store: Arc<dyn BookmarkStore>,
+        policy: Arc<dyn BookmarkPolicyEvaluator>,
+    ) -> Arc<Self> {
+        Arc::new(Self { store, policy })
+    }
+
+    pub fn may_use(
+        &self,
+        owner: &Owner,
+        who: &str,
+        admission: Admission,
+    ) -> Result<BookmarkDecision, PolicyUnavailable> {
+        self.policy.may_use(owner, who, admission)
     }
 
     pub fn changes(&self) -> watch::Receiver<u64> {

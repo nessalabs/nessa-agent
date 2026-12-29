@@ -31,6 +31,33 @@ pub enum Decided {
     },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Admission {
+    Owner,
+    Grant,
+    Share,
+    Visitor,
+    App,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BookmarkDecision {
+    pub allowed: bool,
+    pub policies: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PolicyUnavailable;
+
+pub trait BookmarkPolicyEvaluator: Send + Sync {
+    fn may_use(
+        &self,
+        owner: &Owner,
+        who: &str,
+        admission: Admission,
+    ) -> Result<BookmarkDecision, PolicyUnavailable>;
+}
+
 pub type Decides =
     Box<dyn FnOnce(&Kept, Option<Recorded>) -> Result<Decided, ChangeProblem> + Send>;
 

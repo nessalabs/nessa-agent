@@ -5,7 +5,7 @@ use nessa_bookmarks::application::{By, ByAgent, PeoplesBookmarks};
 use nessa_bookmarks::domain::{
     Owner, Step, MAX_ADDRESS_CHARACTERS, MAX_ID_CHARACTERS, MAX_NAME_CHARACTERS, MAX_STEPS,
 };
-use nessa_bookmarks_store::SqlBookmarks;
+use nessa_bookmarks_store::{CedarBookmarkPolicy, SqlBookmarks};
 use nessa_contract_desk::shapes::BookmarkStep;
 use nessa_conversation::application::{
     ConversationError, CHANGE_BOOKMARKS_TOOL, READ_BOOKMARKS_TOOL,
@@ -28,8 +28,12 @@ const CHANGE: &str = "change_bookmarks";
 const PAGE_BYTES: usize = nessa_sdk::tools::MAX_STRUCTURED_RESULT_BYTES / 2 - 512;
 
 pub(super) fn compose(namespace: &Path) -> Option<Arc<PeoplesBookmarks>> {
+    let Ok(policy) = CedarBookmarkPolicy::new() else {
+        tracing::error!("bookmarks are off this run: their policy could not be read");
+        return None;
+    };
     match SqlBookmarks::open(&namespace.join("bookmarks.sqlite3")) {
-        Ok(store) => Some(PeoplesBookmarks::new(Arc::new(store))),
+        Ok(store) => Some(PeoplesBookmarks::new(Arc::new(store), Arc::new(policy))),
         Err(error) => {
             tracing::error!(
                 ?error,
