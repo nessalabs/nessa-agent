@@ -52,7 +52,37 @@ async function openPanelTab(beside: Page): Promise<Page> {
     .getByRole("button", { name: "Open", exact: true })
     .click({ timeout: 15_000 })
   await page.locator(PANEL_TAB).waitFor({ timeout: 10_000 })
+  await page.getByRole("button", { name: "Open Notes" }).first().click()
+  await page.locator(PANEL_TAB).nth(1).waitFor({ timeout: 10_000 })
+  await page.mouse.move(0, 0)
   return page
+}
+
+async function assertNameWholeAtRest(tab: Locator, parts: Parts) {
+  const shown = await tab.evaluate((node, parts) => {
+    const label = node.querySelector(parts.label)
+    if (!label) throw new Error(`no ${parts.label} in the tab`)
+    const style = getComputedStyle(label)
+    const fade = /100% - ([\d.]+)px/.exec(style.maskImage)
+    const words = document.createRange()
+    words.selectNodeContents(label)
+    const width = words.getBoundingClientRect().width
+    return {
+      selected: node.querySelector('[role="tab"]')?.getAttribute("aria-selected"),
+      close: node.querySelector(parts.close)?.getBoundingClientRect().width ?? 0,
+      width,
+      room:
+        label.getBoundingClientRect().right -
+        words.getBoundingClientRect().left -
+        Number(fade?.[1] ?? 0),
+    }
+  }, parts)
+  assert.equal(shown.selected, "false", "the panel's first tab is still selected")
+  assert.equal(shown.close, 0, "the panel's tab at rest keeps room for its close")
+  assert.ok(
+    shown.width <= shown.room,
+    `the panel's tab at rest: its ${shown.width} wide name fades after ${shown.room}`,
+  )
 }
 
 async function measure(tab: Locator, parts: Parts) {
@@ -120,7 +150,9 @@ export async function tabAndRowMatch(
   const side = await measure(row, ROW)
 
   const sample = await openPanelTab(page)
-  const panel = await measure(sample.locator(PANEL_TAB), PANEL)
+  const panelTab = sample.locator(PANEL_TAB).first()
+  await assertNameWholeAtRest(panelTab, PANEL)
+  const panel = await measure(panelTab, PANEL)
   await sample.close()
 
   for (const [where, shown] of [
