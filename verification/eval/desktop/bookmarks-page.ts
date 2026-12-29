@@ -41,6 +41,67 @@ async function carry(
   await page.mouse.move(x + aside, end.y + end.height * down, { steps: 12 })
 }
 
+async function showBookmarks(page: Page): Promise<void> {
+  await page.locator(BAR).hover({ position: { x: 100, y: 16 } })
+  await page.locator(BAR).getByRole("button", { name: "More", exact: true }).click()
+  await page.getByRole("menuitem", { name: "Bookmarks", exact: true }).press("Enter")
+  await page.getByRole("menuitem", { name: "Show all bookmarks" }).click()
+  await page.getByRole("heading", { name: "Bookmarks" }).waitFor()
+}
+
+export async function headerStays(engine: Engine, context: CheckContext): Promise<void> {
+  const many = Array.from({ length: 40 }, (_, at) => ({
+    id: `old-${at}`,
+    url: `https://site${at}.test/`,
+    name: `Site ${at}`,
+    folder: "Bookmarks",
+  }))
+  const opened = await openWindow(engine, context, many)
+  const { page } = opened
+  await openPage(page, "one.test/start")
+  await showBookmarks(page)
+  await rowOf(page, "Site 39").waitFor({ state: "attached" })
+  const title = page.getByRole("heading", { name: "Bookmarks" })
+  const list = page.locator(".project-bookmarks .project-chats-scroll")
+  const before = await title.boundingBox()
+
+  await list.evaluate((box) => box.scrollTo(0, 48 * 20))
+  assert.deepEqual(await title.boundingBox(), before, "the title stays")
+  const search = page.getByRole("searchbox", { name: "Search bookmarks" })
+  await search.fill("site")
+  await waitFor(
+    () => list.evaluate((box) => box.scrollTop),
+    (top) => top === 0,
+    context.abort,
+    "the results to start at the top",
+  )
+  await search.fill("")
+
+  await list.evaluate((box) => box.scrollTo(0, 48 * 20))
+  const from = await rowOf(page, "Site 25").boundingBox()
+  const box = await list.boundingBox()
+  assert.ok(from && before && box)
+  await page.mouse.move(from.x + 200, from.y + 24)
+  await page.mouse.down()
+  await page.mouse.move(from.x + 200, before.y + 10, { steps: 6 })
+  const gap = page.locator(".project-bookmarks-gap")
+  await waitFor(
+    async () => {
+      const [line, top] = await Promise.all([
+        gap.boundingBox(),
+        list.evaluate((scroller) => scroller.scrollTop),
+      ])
+      return { line: line?.y ?? 0, top }
+    },
+    ({ line, top }) => line >= box.y - 48 && top < 48 * 20,
+    context.abort,
+    "the list to scroll up under the carried row, aiming at what is seen",
+  )
+  await page.keyboard.press("Escape")
+  await page.mouse.up()
+  assert.deepEqual(opened.errors(), [])
+}
+
 export async function bookmarksPage(
   engine: Engine,
   context: CheckContext,
@@ -68,13 +129,7 @@ export async function bookmarksPage(
       `${what}: ${want.join(" | ")}`,
     )
   }
-  const showAll = async () => {
-    await page.locator(BAR).hover({ position: { x: 100, y: 16 } })
-    await page.locator(BAR).getByRole("button", { name: "More", exact: true }).click()
-    await page.getByRole("menuitem", { name: "Bookmarks", exact: true }).press("Enter")
-    await page.getByRole("menuitem", { name: "Show all bookmarks" }).click()
-    await page.getByRole("heading", { name: "Bookmarks" }).waitFor()
-  }
+  const showAll = () => showBookmarks(page)
 
   await openPage(page, "one.test/start")
   await showAll()
@@ -200,7 +255,7 @@ export async function bookmarksPage(
     rowOf(page, name).locator(".desktop-list-row-leading > img")
   assert.equal(await iconOf("News").count(), 0, "a site never visited has no icon")
   const bar = await page
-    .locator(".project-bookmarks")
+    .locator(".project-bookmarks .project-chats-scroll")
     .evaluate((list) => getComputedStyle(list, "::-webkit-scrollbar").width)
   assert.equal(bar, "8px", "the scroll bar is the slim one")
 

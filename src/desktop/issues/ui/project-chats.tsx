@@ -40,6 +40,7 @@ import { newChatTab, peekChat, pickChat } from "../adapters/store/project-tabs-c
 import { issuesActions, selectChatsSort } from "../adapters/store/issues-store"
 import { inNewTab } from "./open-issue"
 import { isGeneral } from "../model/general-tabs"
+import { ListScroll } from "./list-scroll"
 import "./project-chats.css"
 
 import { type WithIssues, useIssuesSelector } from "./issues-selector"
@@ -181,7 +182,7 @@ export function ChatsList({
   }
   return (
     <div
-      className="project-chats desktop-slim-scroll"
+      className="project-chats"
       data-project={project}
       onKeyDown={onListKey}
       ref={
@@ -190,35 +191,35 @@ export function ChatsList({
           : undefined
       }
     >
-      <div className="project-chats-in">
-        <div className="project-chats-head">
-          <h1 className="project-chats-title">Chats</h1>
-          <SearchField
-            className="project-chats-search"
-            aria-label="Search chats"
-            placeholder="Search"
-            value={query}
-            onValueChange={setQuery}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                setQuery("")
-                event.currentTarget.blur()
-              }
-            }}
-          />
-          <SortMenu sort={sort} onSort={onSort} />
-          {onNew && (groups.length > 0 || query.trim()) ? (
-            <Button
-              variant="inverse"
-              size="30"
-              className="project-chats-new"
-              onClick={onNew}
-            >
-              <DesktopIcon name="add" />
-              New chat
-            </Button>
-          ) : null}
-        </div>
+      <div className="project-chats-head">
+        <h1 className="project-chats-title">Chats</h1>
+        <SearchField
+          className="project-chats-search"
+          aria-label="Search chats"
+          placeholder="Search"
+          value={query}
+          onValueChange={setQuery}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              setQuery("")
+              event.currentTarget.blur()
+            }
+          }}
+        />
+        <SortMenu sort={sort} onSort={onSort} />
+        {onNew && (groups.length > 0 || query.trim()) ? (
+          <Button
+            variant="inverse"
+            size="30"
+            className="project-chats-new"
+            onClick={onNew}
+          >
+            <DesktopIcon name="add" />
+            New chat
+          </Button>
+        ) : null}
+      </div>
+      <ListScroll query={query}>
         {notice ? <div className="project-chats-notice">{notice}</div> : null}
         {groups.length === 0 && notice ? null : groups.length === 0 ? (
           <EmptyState
@@ -260,7 +261,7 @@ export function ChatsList({
             </section>
           ))
         )}
-      </div>
+      </ListScroll>
       {children?.(order)}
     </div>
   )
