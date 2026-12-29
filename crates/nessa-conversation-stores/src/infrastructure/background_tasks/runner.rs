@@ -46,20 +46,17 @@ impl BackgroundRunner for ShepherdBackgroundTasks {
                 result.error = Some("this runner starts tasks on this machine only".to_owned());
                 return result;
             };
-            if stop.borrow().is_some() {
-                result.cause = TaskCause::Cancelled;
-                return result;
-            }
             let mut environment = self.environment.clone();
             if environment.iter().all(|(name, _)| name != "PATH") {
                 let path = tokio::select! {
                     path = self.search_path.search_path() => path,
-                    Ok(_) = stop.wait_for(Option::is_some) => {
-                        result.cause = TaskCause::Cancelled;
-                        return result;
-                    }
+                    Ok(_) = stop.wait_for(Option::is_some) => None,
                 };
                 environment.extend(path.map(|path| ("PATH".into(), path)));
+            }
+            if stop.borrow().is_some() {
+                result.cause = TaskCause::Cancelled;
+                return result;
             }
             let spec = ProcessSpec::new("/bin/bash")
                 .arg("--noprofile")

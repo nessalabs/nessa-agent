@@ -995,6 +995,38 @@ async fn stopping_or_revoking_while_the_search_path_is_awaited_launches_nothing(
     }
 }
 
+#[tokio::test]
+async fn a_server_changed_while_the_search_path_is_awaited_is_not_launched_as_it_was() {
+    let mut changed = launch("fixture");
+    changed.environment.insert("MODE".into(), "new".into());
+    for (now, ended) in [
+        (vec![changed], McpError::ConfigurationChanged),
+        (Vec::new(), McpError::NotConfigured),
+    ] {
+        for by_name in [true, false] {
+            let (servers, launcher, _) = servers(Behaviour::default());
+            let finding = Finding::given_to(&servers);
+            let admitted = servers.configured()[0].clone();
+            let open = tokio::spawn({
+                let servers = servers.clone();
+                async move {
+                    let opened = if by_name {
+                        servers.open("fixture", super::owner()).await
+                    } else {
+                        servers.open_as(&admitted, super::owner()).await
+                    };
+                    opened.map(|_| ())
+                }
+            });
+            eventually("asked for the path", || finding.0.receiver_count() == 1).await;
+            servers.replace(now.clone()).unwrap();
+            finding.0.send_replace(Some(None));
+            assert_eq!(open.await.unwrap(), Err(ended.clone()));
+            assert_eq!(launcher.launches(), 0);
+        }
+    }
+}
+
 /// A sign-in that changes between openings, as a gateway's does.
 struct SignIn(std::sync::Mutex<Option<&'static str>>);
 impl nessa_agent_ports::agent_execution::providers::OpenCredentialSource for SignIn {

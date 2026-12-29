@@ -455,7 +455,9 @@ impl McpServers {
     /// when the process cannot be launched, [`McpError::Handshake`] for a
     /// refused or unreadable `initialize` (an unsupported protocol version
     /// among them), [`McpError::Timeout`], [`McpError::ServerGone`] for a
-    /// server that ends during it, and [`McpError::Closed`] when `owner`'s
+    /// server that ends during it, [`McpError::ConfigurationChanged`] when
+    /// the server is configured differently once its `PATH` is known
+    /// ([`Self::give_search_path`]), and [`McpError::Closed`] when `owner`'s
     /// grant is revoked — before it launches anything, or while it opens. The
     /// process is stopped on each. Nothing else makes it [`McpError::Closed`].
     pub async fn open(&self, server: &str, owner: McpOwner) -> Result<McpSession, McpError> {
@@ -487,14 +489,17 @@ impl McpServers {
         admitted: &McpServerLaunch,
         owner: McpOwner,
     ) -> Result<McpSession, McpError> {
-        let launches = self.launches();
-        let launch = launches
-            .get(&admitted.server.name)
-            .ok_or(McpError::NotConfigured)?;
-        if launch != admitted {
-            return Err(McpError::ConfigurationChanged);
+        self.still_configured(admitted)?;
+        self.open_launch(admitted, Some(owner), MAX_FRAME_BYTES)
+            .await
+    }
+
+    fn still_configured(&self, launch: &McpServerLaunch) -> Result<(), McpError> {
+        match self.launches().get(&launch.server.name) {
+            None => Err(McpError::NotConfigured),
+            Some(current) if current != launch => Err(McpError::ConfigurationChanged),
+            Some(_) => Ok(()),
         }
-        self.open_launch(launch, Some(owner), MAX_FRAME_BYTES).await
     }
 
     /// Open a session on `launch` once, for no SDK session: a host's look at
@@ -787,14 +792,18 @@ impl McpServers {
         frame_limit: usize,
     ) -> Result<McpSession, McpError> {
         let inner = &self.inner;
-        let on_path = self.with_search_path(launch).await?;
-        let launch = on_path.as_ref().unwrap_or(launch);
+        let asked = launch;
+        let on_path = self.with_search_path(asked).await?;
+        let launch = on_path.as_ref().unwrap_or(asked);
         let server = launch.server.name.as_str();
         if *inner.stopping.borrow() {
             return Err(McpError::Stopped);
         }
         if owner.as_ref().is_some_and(McpOwner::revoked) {
             return Err(McpError::Closed);
+        }
+        if owner.is_some() {
+            self.still_configured(asked)?;
         }
         let deadline = inner.clock.now() + INITIALIZE_TIMEOUT;
         let mut given = owner

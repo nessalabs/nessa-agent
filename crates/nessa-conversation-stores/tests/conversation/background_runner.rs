@@ -68,3 +68,21 @@ async fn spec_hostrt_011_a_task_stopped_while_it_waits_never_starts() {
     assert_eq!(outcome.cause, TaskCause::Cancelled);
     assert_eq!(outcome.os_pid, None);
 }
+
+#[tokio::test]
+async fn spec_hostrt_011_a_task_stopped_as_the_search_path_arrives_never_starts() {
+    for _ in 0..32 {
+        let (runner, finding) = runner(Vec::new());
+        let (stop, stopping) = watch::channel(None);
+        let task = started(&runner, stopping);
+        while finding.0.receiver_count() == 0 {
+            tokio::task::yield_now().await;
+        }
+        let by = TaskInitiator::new("nessa".into(), "gateway".into(), "stop".into()).unwrap();
+        finding.0.send_replace(Some("/login/bin".into()));
+        stop.send_replace(Some(TaskStop::GatewayStopped(by)));
+        let outcome = task.await.unwrap();
+        assert_eq!(outcome.cause, TaskCause::Cancelled);
+        assert_eq!(outcome.scope, None, "nothing was handed to the supervisor");
+    }
+}
