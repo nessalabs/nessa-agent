@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { chat, openChat } from "../pages/chat.ts"
+import { cardFitsPane, chat, openChat } from "../pages/chat.ts"
 import { STEP_MS, seedConversation, sendFromDock, waitForTurn } from "../turns.ts"
 
 const TOGGLE_LABEL = "Auto-continue this project's threads when limits reset"
@@ -95,14 +95,7 @@ export default story(
         ).trim()
         assert.equal(detail, "Reset time unknown")
 
-        const cardBox = await card.boundingBox()
-        const paneBox = await pane.boundingBox()
-        assert.ok(cardBox && paneBox, "card and pane must have bounding boxes")
-        assert.ok(
-          cardBox.x >= paneBox.x - 1 &&
-            cardBox.x + cardBox.width <= paneBox.x + paneBox.width + 1,
-          `usage-limit card overflows pane at ${width}px`,
-        )
+        await cardFitsPane(card, `the usage-limit card at ${width}px`, abort)
       }
 
       const bodyText = (await pane.textContent()) ?? ""

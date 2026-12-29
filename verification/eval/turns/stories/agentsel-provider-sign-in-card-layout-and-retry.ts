@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { chat, openChat } from "../pages/chat.ts"
+import { cardFitsPane, chat, openChat } from "../pages/chat.ts"
 import {
   STEP_MS,
   replyText,
@@ -82,19 +82,11 @@ export default story(
           await frame()
           await frame()
         })
+        await cardFitsPane(card, `the sign-in card at ${width}px`, abort)
         const cardBox = await card.boundingBox()
-        const paneBox = await pane.boundingBox()
         const buttonBox = await signInButton.boundingBox()
-        assert.ok(
-          cardBox && paneBox && buttonBox,
-          "card, pane, and sign-in button must have boxes",
-        )
+        assert.ok(cardBox && buttonBox, "card and sign-in button must have boxes")
         assert.ok(cardBox.height <= 130, `card height ${cardBox.height} exceeds 130px`)
-        assert.ok(
-          cardBox.x >= paneBox.x - 1 &&
-            cardBox.x + cardBox.width <= paneBox.x + paneBox.width + 1,
-          `card overflows pane at viewport width ${width}`,
-        )
         assert.ok(
           buttonBox.x + buttonBox.width <= cardBox.x + cardBox.width + 1,
           `sign-in button overflows card at width ${width}`,

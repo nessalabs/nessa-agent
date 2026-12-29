@@ -292,3 +292,33 @@ export async function waitForNoticeTakenBack(
     what,
   )
 }
+
+export async function cardFitsPane(
+  card: Locator,
+  what: string,
+  abort: AbortSignal,
+): Promise<void> {
+  await waitFor(
+    () =>
+      card.evaluate((element, focusedPane) => {
+        const box = element.getBoundingClientRect()
+        const room = element.closest(focusedPane)?.getBoundingClientRect()
+        return {
+          card: [box.left, box.right],
+          pane: room ? [room.left, room.right] : null,
+        }
+      }, chat.focusedPane),
+    ({ card: [left = 0, right = 0], pane }) => {
+      const [from, to] = pane ?? []
+      return (
+        from !== undefined &&
+        to !== undefined &&
+        right > left &&
+        left >= from - 1 &&
+        right <= to + 1
+      )
+    },
+    AbortSignal.any([abort, AbortSignal.timeout(STEP_MS)]),
+    `${what} to fit inside its pane`,
+  )
+}
