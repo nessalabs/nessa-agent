@@ -32,5 +32,28 @@ export function originBox({ link, line }: LinkOrigin): DOMRect | null {
   return box && visibleBox(link, box) ? box : null
 }
 
-export const onOneLine = ({ link }: LinkOrigin): boolean =>
-  link.getClientRects().length === 1
+export function lineText({ link, line }: LinkOrigin): {
+  readonly text: string
+  readonly left: number
+} | null {
+  const boxes = link.getClientRects()
+  const box = boxes[line]
+  if (boxes.length < 2 || !box) return null
+  const middle = (box.top + box.bottom) / 2
+  const texts = document.createTreeWalker(link, NodeFilter.SHOW_TEXT)
+  const range = document.createRange()
+  let text = ""
+  let left = box.left
+  while (texts.nextNode()) {
+    const { data } = texts.currentNode as Text
+    for (let at = 0; at < data.length; at++) {
+      range.setStart(texts.currentNode, at)
+      range.setEnd(texts.currentNode, at + 1)
+      const letter = range.getBoundingClientRect()
+      if (!letter.width || letter.top > middle || letter.bottom < middle) continue
+      if (!text) left = letter.left
+      text += data[at]
+    }
+  }
+  return { text, left }
+}

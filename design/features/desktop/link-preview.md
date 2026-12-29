@@ -57,6 +57,7 @@ stateDiagram-v2
     [*] --> Open: no link to fly from, or reduced motion
     Opening --> Open: landed, the live page may be drawn
     Opening --> Flying: closed, turns round where it is
+    Opening --> Closed: closed before it moved, or the link is gone
     Open --> Leaving: closed, ask for the page's picture
     Open --> Closed: closed, but the link is gone
     Leaving --> Flying: picture drawn and live page hidden
@@ -69,7 +70,8 @@ The pop-up itself is closed the moment `Flying` starts: the keyboard is back on 
 
 | While | This happens | Then |
 | --- | --- | --- |
-| Opening | close asked | the copy starts from the size reached, the live page is never drawn |
+| Opening | a live browser page lies under the pop-up | it keeps still and unseen until that page is pictured, then grows |
+| Opening | close asked after it has started to grow | the copy starts from the size reached, the live page is never drawn |
 | Opening, Open or Leaving | kept as a tab, panel or pane | the flight stops, the live page goes to its tab |
 | Leaving | the picture is late, fails, or a sign-in window is open over the page | closes at once |
 | Leaving | close asked again | closes at once |
@@ -87,7 +89,7 @@ The pop-up itself is closed the moment `Flying` starts: the keyboard is back on 
 | LINKPOP-005 | In the project view a chat link pops up over the chat, and a link a web page opens pops up over that page, a link inside the pop-up stays in it, Open as a tab shows that page as the project's front tab without loading it again, Open Beside puts it in a pane, and Esc, Close and a click outside each leave the chat as it was. | `spec-test: verification/eval/desktop/stories/link-preview-project.ts` |
 | LINKPOP-006 | In the three-pane view the same pop-up offers Open in panel, which shows the page as a tab of that chat's right panel without loading it again. | `spec-test: verification/eval/desktop/stories/link-preview-panes.ts` |
 | LINKPOP-007 | Escape and command-Enter pressed inside the pop-up's page close it and keep it, as they do from its bar, and the keyboard returns to the window. The page hands on no other key, and keeps one it handled, one held down, one used while composing text, and Escape while something is full screen. | `src/desktop/browser/browser-page-script.test.ts`, `src-tauri/src/preview_pane/everyday/tests.rs`; driven by LINKPOP-005's story |
-| LINKPOP-008 | The pop-up grows out of the clicked link, and Close, Esc and a click outside shrink it back onto that link where the link now is. The live page is never drawn while anything flies. Closing halfway turns round from the size reached. With the link out of sight or gone, no picture of the page in time, or reduced motion, it opens and closes without flying. | `src/desktop/browser/model/link-flight.test.ts` (every reachable state), `src/desktop/browser/browser-viewport.test.ts`, `src/desktop/workspace/adapters/dom/link-flight.test.ts`; `spec-test: verification/eval/desktop/stories/link-preview-flight.ts`, `verification/eval/desktop/stories/link-preview-flight-webkit.ts` |
+| LINKPOP-008 | The pop-up grows out of the clicked link, and Close, Esc and a click outside shrink it back onto that link where the link now is. The live page is never drawn while anything flies. Closing halfway turns round from the size reached. With the link out of sight or gone, no picture of the page in time, or reduced motion, it opens and closes without flying. | `src/desktop/browser/model/link-flight.test.ts` (every reachable state), `src/desktop/browser/browser-viewport.test.ts`, `src/desktop/browser/overlay-hold.test.ts`, `src/desktop/workspace/adapters/dom/link-flight.test.ts`, `src/desktop/workspace/ui/link-preview/use-link-flight.test.tsx`; `spec-test: verification/eval/desktop/stories/link-preview-flight.ts`, `verification/eval/desktop/stories/link-preview-flight-webkit.ts` |
 
 ## Scenarios
 

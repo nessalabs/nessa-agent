@@ -1,5 +1,5 @@
 import { durationToken, motionToken } from "../../../adapters/motion"
-import { onOneLine, originBox, type LinkOrigin } from "./link-origin"
+import { lineText, originBox, type LinkOrigin } from "./link-origin"
 
 const linkRadius = 4
 const copiedStyles = [
@@ -69,7 +69,7 @@ function copyLook(from: Element, to: Element): void {
   })
 }
 
-const names = /^(id|role|tabindex|href|aria-.*|data-link-preview)$/
+const names = /^(id|role|tabindex|href|aria-.*|data-link-(preview|away))$/
 
 function anonymous(root: HTMLElement): void {
   for (const element of [root, ...root.querySelectorAll<HTMLElement>("*")]) {
@@ -79,30 +79,47 @@ function anonymous(root: HTMLElement): void {
   }
 }
 
-function wordsOf({ link }: LinkOrigin, box: DOMRect, panel: DOMRect): HTMLElement {
-  const words = link.cloneNode(true) as HTMLElement
+function wordsOf(origin: LinkOrigin, box: DOMRect, panel: DOMRect): HTMLElement {
+  const { link } = origin
+  const part = lineText(origin)
+  const words = link.cloneNode(part === null) as HTMLElement
   copyLook(link, words)
+  if (part) {
+    words.textContent = part.text
+    words.style.marginLeft = `${part.left - box.left}px`
+  }
   anonymous(words)
-  if (getComputedStyle(link).display === "inline") words.style.display = "block"
-  const layer = document.createElement("div")
-  layer.setAttribute("aria-hidden", "true")
-  layer.className = "link-flight-words"
-  Object.assign(words.style, {
-    boxSizing: "border-box",
+  const look = getComputedStyle(link)
+  const inline = look.display === "inline"
+  const lineHeight = Number.parseFloat(look.lineHeight) || box.height
+  const line = document.createElement("div")
+  Object.assign(line.style, {
+    display: inline ? "block" : "flex",
+    font: look.font,
+    lineHeight: `${lineHeight}px`,
+    whiteSpace: "nowrap",
+    marginTop: inline ? `${(box.height - lineHeight) / 2}px` : "0px",
+  })
+  line.append(words)
+  const enlarged = document.createElement("div")
+  Object.assign(enlarged.style, {
+    display: "flow-root",
     width: `${box.width}px`,
     height: `${box.height}px`,
-    lineHeight: `${box.height}px`,
-    whiteSpace: "nowrap",
     transform: `scale(${panel.width / box.width})`,
     transformOrigin: "0 0",
   })
+  enlarged.append(line)
+  const layer = document.createElement("div")
+  layer.setAttribute("aria-hidden", "true")
+  layer.className = "link-flight-words"
   Object.assign(layer.style, {
     left: `${panel.left}px`,
     top: `${panel.top}px`,
     width: `${panel.width}px`,
     height: `${panel.height}px`,
   })
-  layer.append(words)
+  layer.append(enlarged)
   return layer
 }
 
@@ -129,60 +146,72 @@ function stillCopy(surface: HTMLElement): HTMLElement {
   return copy
 }
 
-function whenOver(flights: readonly Animation[], done: () => void): void {
-  void Promise.all(flights.map((flight) => flight.finished)).then(done, () => undefined)
+function whenOver(
+  flights: readonly Animation[],
+  done: () => void,
+  stopped: () => void = done,
+): void {
+  void Promise.all(flights.map((flight) => flight.finished)).then(done, stopped)
 }
 
 export function flyFromLink(
   panel: HTMLElement,
   origin: LinkOrigin,
+  whenFree: (overlay: HTMLElement, then: () => void) => () => void,
   landed: () => void,
 ): () => void {
   const surface = surfaceOf(panel)
   const overlay = overlayOf(panel)
-  const link = originBox(origin)
   const duration = durationToken(panel, "--link-flight-out")
-  if (!surface || !overlay || !link || !duration) {
+  if (!surface || !overlay || !duration) {
     landed()
     return () => {}
   }
-  const box = surface.getBoundingClientRect()
-  const timing = {
-    duration,
-    easing: motionToken(panel, "--desktop-ease") ?? "ease-out",
-    fill: "both" as const,
-  }
-  const path = [
-    poseAt(link, box),
-    restingPose(getComputedStyle(surface).borderTopLeftRadius),
-  ]
-  surface.setAttribute("data-page-flight", "")
-  const flights = [
-    surface.animate(path, timing),
-    overlay.animate([noBackdrop, backdropOf(getComputedStyle(overlay))], timing),
-  ]
-  const words = onOneLine(origin) ? wordsOf(origin, link, box) : null
-  if (words) {
-    overlay.after(words)
-    flights.push(
-      words.animate(path, timing),
-      words.animate(
-        [{ opacity: 1 }, { opacity: 0, offset: 0.7 }, { opacity: 0 }],
-        timing,
-      ),
-    )
-  }
+  let words: HTMLElement | null = null
+  let flights: readonly Animation[] = []
   const clear = () => {
     words?.remove()
     flights.forEach((flight) => flight.cancel())
     surface.removeAttribute("data-page-flight")
   }
-  whenOver(flights, () => {
+  const land = () => {
     clear()
     landed()
+  }
+  surface.setAttribute("data-page-flight", "")
+  const stopWaiting = whenFree(overlay, () => {
+    const link = originBox(origin)
+    if (!link) return land()
+    const box = surface.getBoundingClientRect()
+    const timing = {
+      duration,
+      easing: motionToken(panel, "--desktop-ease") ?? "ease-out",
+      fill: "both" as const,
+    }
+    const path = [
+      poseAt(link, box),
+      restingPose(getComputedStyle(surface).borderTopLeftRadius),
+    ]
+    words = wordsOf(origin, link, box)
+    overlay.after(words)
+    flights = [
+      surface.animate(path, timing),
+      overlay.animate([noBackdrop, backdropOf(getComputedStyle(overlay))], timing),
+      words.animate(path, timing),
+      words.animate(
+        [{ opacity: 1 }, { opacity: 0, offset: 0.7 }, { opacity: 0 }],
+        timing,
+      ),
+    ]
+    whenOver(flights, land, () => undefined)
   })
-  return clear
+  return () => {
+    stopWaiting()
+    clear()
+  }
 }
+
+let trips = 0
 
 export function flyToLink(
   panel: HTMLElement,
@@ -202,6 +231,7 @@ export function flyToLink(
     easing: motionToken(panel, "--desktop-ease") ?? "ease-out",
     fill: "both" as const,
   }
+  const fade = { ...timing, easing: "linear" }
   const dim = backdropOf(getComputedStyle(overlay))
   const ghost = overlay.cloneNode(false) as HTMLElement
   const frame = panel.cloneNode(false) as HTMLElement
@@ -210,33 +240,35 @@ export function flyToLink(
     anonymous(each)
     each.removeAttribute("data-slot")
   }
+  for (const each of [ghost, frame, page]) each.style.pointerEvents = "none"
   ghost.setAttribute("aria-hidden", "true")
   ghost.setAttribute("data-link-flight", "")
   ghost.setAttribute("data-browser-card", "")
   frame.append(page)
-  ghost.append(frame)
-  const words = onOneLine(origin) ? wordsOf(origin, link, box) : null
-  if (words) {
-    ghost.append(words)
-    origin.link.setAttribute("data-link-away", "")
-  }
+  const words = wordsOf(origin, link, box)
+  ghost.append(frame, words)
+  const trip = String(++trips)
+  origin.link.setAttribute("data-link-away", trip)
   overlay.after(ghost)
   const flights = [
     page.animate(path, timing),
-    page.animate([{ opacity: 1 }, { opacity: 1, offset: 0.85 }, { opacity: 0 }], timing),
+    page.animate([{ opacity: 1 }, { opacity: 1, offset: 0.5 }, { opacity: 0 }], fade),
     ghost.animate([dim, noBackdrop], timing),
+    words.animate(path, timing),
+    words.animate(
+      [
+        { opacity: 0 },
+        { opacity: 0, offset: 0.45 },
+        { opacity: 1, offset: 0.8 },
+        { opacity: 1 },
+      ],
+      fade,
+    ),
   ]
-  if (words)
-    flights.push(
-      words.animate(path, timing),
-      words.animate(
-        [{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }],
-        timing,
-      ),
-    )
   whenOver(flights, () => {
     ghost.remove()
-    origin.link.removeAttribute("data-link-away")
+    if (origin.link.getAttribute("data-link-away") === trip)
+      origin.link.removeAttribute("data-link-away")
     landed()
   })
 }

@@ -31,6 +31,7 @@ export function useLinkFlight({
   )
   const [fromLink] = useState(flies)
   const flight = useRef<LinkFlight>(firstFlight(fromLink))
+  const held = useRef(false)
   const wait = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   const send = useCallback(
@@ -49,13 +50,22 @@ export function useLinkFlight({
 
   useLayoutEffect(() => {
     if (!panel || !origin || flight.current.kind !== "opening") return
-    return flyFromLink(panel, origin, () => send({ kind: "landed" }))
-  }, [origin, panel, send])
+    const whenFree = (overlay: HTMLElement, then: () => void) => {
+      held.current = true
+      overlays.changed()
+      return overlays.whenFree(overlay, () => {
+        held.current = false
+        then()
+      })
+    }
+    return flyFromLink(panel, origin, whenFree, () => send({ kind: "landed" }))
+  }, [origin, overlays, panel, send])
 
   useEffect(() => () => clearTimeout(wait.current), [])
 
   const askClose = useCallback(() => {
-    if (send({ kind: "closeAsked", flies: flies() }).kind !== "leaving") return
+    if (send({ kind: "closeAsked", flies: !held.current && flies() }).kind !== "leaving")
+      return
     wait.current = setTimeout(() => send({ kind: "uncovered" }), coverWaitMs)
     void coverPage().then((covered) => {
       if (panel?.isConnected) send({ kind: covered ? "covered" : "uncovered" })

@@ -80,7 +80,9 @@ The link pop-up uses the same swap to close
 ([links pop up first](../../../../../design/features/desktop/link-preview.md)).
 Asking its page to `leave` counts as an overlay that never goes, and answers
 once the page is covered, or bare. While the pop-up itself is flying it carries
-`data-page-flight`, and `browserPlace` gives its page no place. The copy that
+`data-page-flight`, and `browserPlace` gives its page no place. It starts to
+move only when no page beneath holds it: `whenFree` in `overlay-hold.ts` waits
+for the last hold on it to end. The copy that
 flies back to the link is a `[data-browser-card]`, so a page under it stays
 pictured until it has landed.
 

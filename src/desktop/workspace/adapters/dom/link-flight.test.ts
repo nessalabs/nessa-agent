@@ -41,6 +41,10 @@ afterEach(() => {
   Reflect.deleteProperty(Element.prototype, "animate")
 })
 
+const atOnce = (_: HTMLElement, then: () => void) => {
+  then()
+  return () => {}
+}
 const origin = () => {
   rememberOrigin("a", link, { x: 110, y: 60 })
   return originOf("a")!
@@ -73,7 +77,7 @@ it("[LINKPOP-008|unit|own-link] knows only the last pop-up's link, on the line c
 it("[LINKPOP-008|unit|page-waits] marks the pop-up as flying until it lands, and stops when it is taken away", async () => {
   const landed = vi.fn()
   const surface = panel.firstElementChild!
-  flyFromLink(panel, origin(), landed)
+  flyFromLink(panel, origin(), atOnce, landed)
   expect(surface.hasAttribute("data-page-flight")).toBe(true)
   expect(landed).not.toHaveBeenCalled()
   await land()
@@ -82,7 +86,7 @@ it("[LINKPOP-008|unit|page-waits] marks the pop-up as flying until it lands, and
   expect(document.querySelector(".link-flight-words")).toBeNull()
 
   const never = vi.fn()
-  flyFromLink(panel, origin(), never)()
+  flyFromLink(panel, origin(), atOnce, never)()
   await land()
   expect(never).not.toHaveBeenCalled()
   expect(surface.hasAttribute("data-page-flight")).toBe(false)
@@ -102,4 +106,66 @@ it("[LINKPOP-008|unit|copy] flies a copy that is no dialog and has no names, and
   expect(landed).toHaveBeenCalledOnce()
   expect(copy.isConnected).toBe(false)
   expect(link.hasAttribute("data-link-away")).toBe(false)
+})
+
+it("[LINKPOP-008|unit|held] keeps the page waiting while the pop-up is held, and never starts once taken away", () => {
+  let free = () => {}
+  const stopped = vi.fn()
+  const surface = panel.firstElementChild!
+  const stop = flyFromLink(
+    panel,
+    origin(),
+    (_, then) => {
+      free = then
+      return stopped
+    },
+    vi.fn(),
+  )
+  expect(surface.hasAttribute("data-page-flight")).toBe(true)
+  expect(document.querySelector(".link-flight-words")).toBeNull()
+  free()
+  expect(document.querySelector(".link-flight-words")).not.toBeNull()
+  stop()
+  expect(stopped).toHaveBeenCalledOnce()
+  expect(surface.hasAttribute("data-page-flight")).toBe(false)
+})
+
+it("[LINKPOP-008|unit|presses] takes no presses, even where the pop-up said it takes them", () => {
+  panel.style.pointerEvents = "auto"
+  panel.parentElement!.style.pointerEvents = "auto"
+  flyToLink(panel, origin(), () => {})
+  const copy = document.querySelector<HTMLElement>("[data-link-flight]")!
+  expect(copy.style.pointerEvents).toBe("none")
+  expect((copy.firstElementChild as HTMLElement).style.pointerEvents).toBe("none")
+})
+
+it("[LINKPOP-008|unit|same-link] brings the link back only when its latest copy lands", async () => {
+  flyToLink(panel, origin(), () => {})
+  const first = finish.splice(0)
+  flyToLink(panel, origin(), () => {})
+  expect(document.querySelectorAll("[data-link-flight] [data-link-away]").length).toBe(0)
+  first.forEach((done) => done())
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(link.hasAttribute("data-link-away")).toBe(true)
+  await land()
+  expect(link.hasAttribute("data-link-away")).toBe(false)
+})
+
+it("[LINKPOP-008|unit|wrapped] shows only the clicked line's words of a link over two lines", () => {
+  link.getClientRects = () =>
+    [box(400, 50, 40, 20), box(10, 70, 90, 20)] as unknown as DOMRectList
+  link.textContent = "ab cd"
+  const at = vi.spyOn(document, "createRange").mockImplementation(() => {
+    let start = 0
+    return {
+      setStart: (_: Node, to: number) => (start = to),
+      setEnd: () => {},
+      getBoundingClientRect: () =>
+        start < 3 ? box(400 + start * 10, 50, 10, 20) : box(start * 10 - 20, 70, 10, 20),
+    } as unknown as Range
+  })
+  rememberOrigin("a", link, { x: 20, y: 80 })
+  flyToLink(panel, originOf("a")!, () => {})
+  at.mockRestore()
+  expect(document.querySelector(".link-flight-words")!.textContent).toBe("cd")
 })

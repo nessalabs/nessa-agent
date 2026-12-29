@@ -2,12 +2,14 @@ export interface OverlayHold {
   hold(surface: string, overlays: readonly Element[]): void
   listen(listener: () => void): () => void
   changed(): void
+  whenFree(overlay: Element, then: () => void): () => void
 }
 
 export function createOverlayHold(): OverlayHold {
   const held = new Map<string, readonly Element[]>()
   const marked = new Set<Element>()
   const listeners = new Set<() => void>()
+  const waiting = new Map<() => void, Element>()
 
   function publish() {
     const now = new Set<Element>()
@@ -22,6 +24,8 @@ export function createOverlayHold(): OverlayHold {
         overlay.setAttribute("data-browser-held", "")
         marked.add(overlay)
       }
+    for (const [then, overlay] of [...waiting])
+      if (!marked.has(overlay) && waiting.delete(then)) then()
   }
 
   function hold(surface: string, overlays: readonly Element[]): void {
@@ -44,5 +48,13 @@ export function createOverlayHold(): OverlayHold {
     for (const listener of [...listeners]) listener()
   }
 
-  return { hold, listen, changed }
+  function whenFree(overlay: Element, then: () => void): () => void {
+    if (marked.has(overlay)) waiting.set(then, overlay)
+    else then()
+    return () => {
+      waiting.delete(then)
+    }
+  }
+
+  return { hold, listen, changed, whenFree }
 }

@@ -314,7 +314,10 @@ export function BrowserSurface({
         void takePicture()
       },
       prepareCover,
-      leave: () => (popupsNow.current.length > 0 ? Promise.resolve(false) : leaveCover()),
+      leave: async () => {
+        const alone = () => popupsNow.current.length === 0
+        return alone() && (await leaveCover()) && alone()
+      },
     }),
     [leaveCover, prepareCover, takePicture],
   )

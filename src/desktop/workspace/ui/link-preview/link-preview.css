@@ -7,7 +7,8 @@
   --link-flight-back: 220ms;
 }
 
-.link-preview[data-from-link] [data-slot="dialog-surface"] {
+.link-preview[data-from-link] [data-slot="dialog-surface"],
+[data-link-flight] .link-preview [data-slot="dialog-surface"] {
   transform-origin: 0 0;
   animation: none;
   transition: box-shadow var(--desktop-base) ease;

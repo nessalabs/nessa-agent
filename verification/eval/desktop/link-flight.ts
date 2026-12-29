@@ -16,6 +16,8 @@ interface Frame {
   readonly height: number
   readonly drawn: number
   readonly linkSeen: boolean
+  readonly held: boolean
+  readonly pressable: boolean
 }
 
 async function watchFrames(page: Page): Promise<() => Promise<readonly Frame[]>> {
@@ -55,6 +57,10 @@ async function watchFrames(page: Page): Promise<() => Promise<readonly Frame[]>>
         height: (box?.height ?? 0) - Number(cut ?? 0) * scale,
         drawn: Object.values(win.__livePages.live).filter((each) => each.bounds).length,
         linkSeen: !document.querySelector("[data-link-away]"),
+        held: !!surface?.closest("[data-browser-held]"),
+        pressable: !document
+          .elementFromPoint(window.innerWidth / 2, window.innerHeight / 2)
+          ?.closest("[data-link-flight]"),
       })
       requestAnimationFrame(look)
     }
@@ -151,6 +157,10 @@ export async function flyBetweenLinkAndPage(
     back.every((frame) => !frame.linkSeen),
     "the link's words are drawn once while its copy flies",
   )
+  assert.ok(
+    back.every((frame) => frame.pressable),
+    "the window takes presses while the copy flies over it",
+  )
   assert.equal(
     await link.evaluate((element) => getComputedStyle(element).opacity),
     "1",
@@ -192,13 +202,16 @@ export async function flyBetweenLinkAndPage(
   )
   await link.evaluate((element) => (element.style.display = ""))
 
-  await page.emulateMedia({ reducedMotion: "reduce" })
-  await waitFor(
-    () => page.evaluate(() => document.documentElement.dataset.motion),
-    (motion) => motion === "reduced",
-    abort,
-    "the window to move less",
-  )
+  const moveLess = async (less: boolean) => {
+    await page.emulateMedia({ reducedMotion: less ? "reduce" : "no-preference" })
+    await waitFor(
+      () => page.evaluate(() => document.documentElement.dataset.motion === "reduced"),
+      (reduced) => reduced === less,
+      abort,
+      less ? "the window to move less" : "the window to move again",
+    )
+  }
+  await moveLess(true)
   const calm = await watchFrames(page)
   await link.click()
   await shownPage(page, NOTES, abort)
@@ -210,4 +223,36 @@ export async function flyBetweenLinkAndPage(
     "with reduced motion nothing flies",
   )
   assert.equal((await livePages(page)).length, 0)
+
+  await link.click()
+  await shownPage(page, NOTES, abort)
+  await moveLess(false)
+  const stillOpened = await watchFrames(page)
+  await page.keyboard.press("Escape")
+  await settled()
+  near(
+    (await stillOpened()).filter((frame) => frame.stage === "back").at(-1),
+    "a pop-up that opened without flying still ends on its link",
+  )
+
+  await link.click()
+  await shownPage(page, NOTES, abort)
+  await preview.getByRole("button", { name: "Open in panel" }).click()
+  await preview.waitFor({ state: "detached" })
+  await shownPage(page, NOTES, abort)
+  const over = await watchFrames(page)
+  await link.click()
+  await page.locator("[data-page-flight]").waitFor()
+  await page.locator("[data-page-flight]").waitFor({ state: "detached" })
+  const flown = (await over()).filter((frame) => frame.stage === "out")
+  const moving = flown.filter((frame) => frame.width < wide)
+  assert.ok(
+    moving.length > 2 && moving.some((frame) => frame.width < wide / 2),
+    `it grows over a live page beneath, for ${moving.length} frames`,
+  )
+  assert.deepEqual(
+    moving.filter((frame) => frame.held || frame.drawn > 0),
+    [],
+    "it moves only once the page beneath is pictured",
+  )
 }
