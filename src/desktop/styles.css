@@ -14,6 +14,10 @@ body,
   display: contents;
 }
 
+textarea {
+  resize: none;
+}
+
 body {
   margin: 0;
   overflow: hidden;
@@ -790,7 +794,6 @@ html:not(.dark) [data-surface] {
 .desktop-composer [data-composer-field] {
   display: block;
   width: 100%;
-  resize: none;
   border: 0;
   outline: none;
   background: transparent;

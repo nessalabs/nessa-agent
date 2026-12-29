@@ -111,14 +111,14 @@
 .split-panes-layer {
   position: fixed;
   z-index: 60;
-  inset: var(--desktop-titlebar-height) 0 0 0;
+  inset: 0;
   overflow: clip;
   pointer-events: none;
 }
 
 .split-panes-carrier {
   position: absolute;
-  top: calc(-1 * var(--desktop-titlebar-height));
+  top: 0;
   left: 0;
   width: 0;
   height: 0;

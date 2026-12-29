@@ -10051,6 +10051,10 @@
         "place": {
           "$ref": "#/$defs/VoiceCallPlace",
           "description": "A Decisions session call: one call grant over the person's waiting, shown asks, with a 30-second call lease pausing auto-pick. Mutually exclusive with sessionId."
+        },
+        "windowTools": {
+          "type": "boolean",
+          "description": "The caller carries out end_call, open_browser_tab and open_place itself, so a chat call may be offered them. Left out or false: the call is only told send_to_agent and stop_agent."
         }
       },
       "required": []
@@ -10105,9 +10109,17 @@
         "decide",
         "undo",
         "later",
-        "rethink"
+        "rethink",
+        "end_call",
+        "open_browser_tab",
+        "open_place"
       ],
-      "description": "The functions a voice call may call. A chat call: send_to_agent sends what the person asked, in their own transcribed words, to the session as a message; stop_agent stops the agent's running turn, as the Stop button does. A Decisions session call: every tool names its askId; the six reads are answered by voice.callTool; open_decision, pick_choice, decide, undo, later, and rethink act through the window's Decisions viewer."
+      "description": "The functions a voice call may call. A chat call: send_to_agent sends what the person asked, in their own transcribed words, to the session as a message; stop_agent stops the agent's running turn, as the Stop button does. A chat call started with windowTools, carried out by the window that started it: end_call hangs the call up; open_browser_tab opens a web page or a search in a new browser tab; open_place shows a VoicePlace. A Decisions session call: end_call too; every tool names its askId; the six reads are answered by voice.callTool; open_decision, pick_choice, decide, undo, later, and rethink act through the window's Decisions viewer."
+    },
+    "VoicePlace": {
+      "type": "string",
+      "enum": ["tasks", "projects", "library", "devices", "settings"],
+      "description": "A page of the app a voice call can show with open_place. settings can be opened at one setting, named by its about words."
     },
     "VoiceReadTool": {
       "type": "string",

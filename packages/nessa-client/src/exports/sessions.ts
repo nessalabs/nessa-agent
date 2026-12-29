@@ -175,6 +175,7 @@ export {
   type VoiceCallToolResult,
   VoiceErrorCode,
   type VoiceReadArguments,
+  VoicePlace,
   VoiceReadTool,
   type VoiceStatus,
   VoiceToolName,
