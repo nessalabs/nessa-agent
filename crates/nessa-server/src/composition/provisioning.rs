@@ -1,5 +1,6 @@
 use super::credential_registry::RegistrySource;
 use crate::{core::RunError, env::Environment};
+use nessa_auth_adapters::local::PermissionUpdate;
 
 pub(super) trait AuthCommand {
     fn execute(&self, args: &[String]) -> Result<(), RunError>;
@@ -7,6 +8,11 @@ pub(super) trait AuthCommand {
     fn initialized(&self, auth: &std::path::Path) -> Result<bool, RunError> {
         Ok(auth.join("credentials.v1.json").exists())
     }
+
+    fn give_new_permissions(
+        &self,
+        auth: &std::path::Path,
+    ) -> Result<Vec<PermissionUpdate>, RunError>;
 }
 
 pub(super) struct NessaAuth<'a>(
@@ -26,6 +32,17 @@ impl AuthCommand for NessaAuth<'_> {
 
     fn initialized(&self, auth: &std::path::Path) -> Result<bool, RunError> {
         self.0.initialized(auth)
+    }
+
+    fn give_new_permissions(
+        &self,
+        auth: &std::path::Path,
+    ) -> Result<Vec<PermissionUpdate>, RunError> {
+        super::auth_command::give_new_permissions(
+            auth,
+            super::credential_registry::RegistryOpenContext::AutomaticProvisioning,
+            &self.0,
+        )
     }
 }
 
@@ -117,6 +134,19 @@ fn provision_with(auth_command: &dyn AuthCommand, config: &Environment) -> Resul
                 )
             })?;
     }
+    let updates = auth_command.give_new_permissions(auth).map_err(|error| {
+        context(
+            "could not give local credentials their new permissions",
+            error,
+        )
+    })?;
+    for update in updates {
+        tracing::info!(
+            credential = %update.credential_id,
+            added = ?update.added,
+            "a local credential now holds what this Nessa gives it",
+        );
+    }
     Ok(())
 }
 
@@ -135,7 +165,7 @@ fn failure(error: impl std::fmt::Display) -> RunError {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{minting_tests::FakeAuth, *};
     use crate::env::{MockEnv, Stage, STAGE};
     use std::io::Write;
 
@@ -173,7 +203,9 @@ mod tests {
         mcp.write_all(b"mcp-token").unwrap();
         drop((registry, token, mcp));
 
-        ensure_local_credentials(&environment(auth.clone()), RegistrySource::File, None).unwrap();
+        let nothing_new = FakeAuth::succeeding();
+        provision_with(&nothing_new, &environment(auth.clone())).unwrap();
+        assert!(nothing_new.invocations().is_empty());
 
         assert_eq!(
             std::fs::read_to_string(auth.join("surfaces/nessa-panel.token")).unwrap(),
@@ -214,13 +246,13 @@ mod minting_tests {
     use crate::env::{MockEnv, Stage, STAGE};
     use std::sync::Mutex;
 
-    struct FakeAuth {
+    pub(super) struct FakeAuth {
         asked: Mutex<Vec<Vec<String>>>,
         outcome: Result<(), RunError>,
     }
 
     impl FakeAuth {
-        fn succeeding() -> Self {
+        pub(super) fn succeeding() -> Self {
             Self {
                 asked: Mutex::new(Vec::new()),
                 outcome: Ok(()),
@@ -234,7 +266,7 @@ mod minting_tests {
             }
         }
 
-        fn invocations(&self) -> Vec<Vec<String>> {
+        pub(super) fn invocations(&self) -> Vec<Vec<String>> {
             self.asked.lock().unwrap().clone()
         }
     }
@@ -252,6 +284,13 @@ mod minting_tests {
                 }
                 Err(other) => Err(failure(other.to_string())),
             }
+        }
+
+        fn give_new_permissions(
+            &self,
+            _auth: &std::path::Path,
+        ) -> Result<Vec<PermissionUpdate>, RunError> {
+            Ok(Vec::new())
         }
     }
 

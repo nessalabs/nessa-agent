@@ -1,7 +1,38 @@
 .link-preview [data-slot="dialog-surface"] {
   overflow: hidden;
-  transform-origin: calc(var(--link-preview-x, 50vw) - 2rem)
-    calc(var(--link-preview-y, 50vh) - 2rem);
+}
+
+.link-preview {
+  --link-flight-out: 260ms;
+  --link-flight-back: 220ms;
+}
+
+.link-preview[data-from-link] [data-slot="dialog-surface"],
+[data-link-flight] .link-preview [data-slot="dialog-surface"] {
+  transform-origin: 0 0;
+  animation: none;
+  transition: box-shadow var(--desktop-base) ease;
+}
+
+.link-preview [data-page-flight],
+[data-link-flight] .link-preview [data-slot="dialog-surface"] {
+  box-shadow: none;
+}
+
+[data-link-flight] {
+  pointer-events: none;
+}
+
+[data-link-away] {
+  opacity: 0;
+}
+
+.link-flight-words {
+  position: fixed;
+  z-index: 50;
+  overflow: hidden;
+  pointer-events: none;
+  transform-origin: 0 0;
 }
 
 .link-preview [data-slot="dialog-body"] {

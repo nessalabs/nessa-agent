@@ -3,7 +3,7 @@ id: desktop-workspace-browser-page-cover
 title: Keep the page still under a card or menu
 kind: statechart
 status: implemented
-sourceRevision: "95d3128b2fcfbd33adb9c699c2b2830776d914d0"
+sourceRevision: "4951413c1288fdcb0915363034fc9d889af62b46"
 parent: desktop-workspace
 summary: The native page is drawn above the window, so anything shown over it is
   hidden underneath. Before a tab card or the browser's More menu shows, the
@@ -75,6 +75,16 @@ A page inside a dialog, such as the link pop-up, is covered only by what is
 drawn after that dialog. What the dialog stands over never hides it. While a
 tab or a pane is dragged, the drag's shield covers the whole window, so every
 page shown is pictured and the card and the drop outline stay visible over it.
+
+The link pop-up uses the same swap to close
+([links pop up first](../../../../../design/features/desktop/link-preview.md)).
+Asking its page to `leave` counts as an overlay that never goes, and answers
+once the page is covered, or bare. While the pop-up itself is flying it carries
+`data-page-flight`, and `browserPlace` gives its page no place. It starts to
+move only when no page beneath holds it: `whenFree` in `overlay-hold.ts` waits
+for the last hold on it to end. The copy that
+flies back to the link is a `[data-browser-card]`, so a page under it stays
+pictured until it has landed.
 
 ## Who owns what
 

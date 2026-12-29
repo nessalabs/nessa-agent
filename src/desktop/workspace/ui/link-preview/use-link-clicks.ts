@@ -4,6 +4,7 @@ import { isMac } from "../../../adapters/platform"
 import { answerLinkClick } from "../../../browser/model/link-click"
 import { projectMockOn } from "../../../model/project-mock"
 import { previewLink, type LinkLanding } from "../../adapters/store/link-commands"
+import { rememberOrigin } from "../../adapters/dom/link-origin"
 import { useWorkspaceStore } from "../../adapters/store/hooks"
 import { selectFocusedSessionId } from "../../adapters/store/selectors"
 
@@ -43,9 +44,10 @@ export function useLinkClicks(
           }),
         )
       else
-        store.dispatch(
-          previewLink({ url: answer.url, from: { x: event.clientX, y: event.clientY } }),
-        )
+        rememberOrigin(store.dispatch(previewLink({ url: answer.url })), link, {
+          x: event.clientX,
+          y: event.clientY,
+        })
     }
     document.addEventListener("click", onClick)
     return () => document.removeEventListener("click", onClick)
