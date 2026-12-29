@@ -1,7 +1,21 @@
-pub(super) const SILENCE_STEP_MS: u64 = 5_000;
-const QUIET_STEPS_BEFORE_ASKING: u64 = 4;
-const QUIET_STEPS_FOR_AN_ANSWER: u64 = 3;
-const SLOWEST_BYTES_PER_STEP: u64 = 40_000;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Cadence {
+    step_ms: u64,
+    before_ask: u64,
+    for_answer: u64,
+}
+
+pub(super) const STANDARD: Cadence = Cadence {
+    step_ms: 5_000,
+    before_ask: 4,
+    for_answer: 3,
+};
+pub(super) const DIRECT: Cadence = Cadence {
+    step_ms: 200,
+    before_ask: 3,
+    for_answer: 5,
+};
+const UPLOAD_BYTES_PER_MS: u64 = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Quiet {
@@ -12,16 +26,25 @@ pub(super) enum Quiet {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Silence {
+    cadence: Cadence,
     step_ends_ms: u64,
     quiet_steps: u64,
     asked: bool,
 }
 impl Silence {
-    pub(super) fn from(now_ms: u64) -> Self {
+    pub(super) fn new(now_ms: u64, cadence: Cadence) -> Self {
         Self {
-            step_ends_ms: now_ms.saturating_add(SILENCE_STEP_MS),
+            cadence,
+            step_ends_ms: now_ms.saturating_add(cadence.step_ms),
             quiet_steps: 0,
             asked: false,
+        }
+    }
+
+    pub(super) fn path_changed(&mut self, now_ms: u64) {
+        if !self.asked {
+            self.quiet_steps = self.cadence.before_ask - 1;
+            self.step_ends_ms = now_ms;
         }
     }
 
@@ -30,11 +53,12 @@ impl Silence {
             return (self, Quiet::Wait);
         }
         let next = Self {
-            step_ends_ms: now_ms.saturating_add(SILENCE_STEP_MS),
+            cadence: self.cadence,
+            step_ends_ms: now_ms.saturating_add(self.cadence.step_ms),
             quiet_steps: self.quiet_steps.saturating_add(1),
             asked: self.asked,
         };
-        if !next.asked && next.quiet_steps >= QUIET_STEPS_BEFORE_ASKING {
+        if !next.asked && next.quiet_steps >= self.cadence.before_ask {
             let asked = Self {
                 quiet_steps: 0,
                 asked: true,
@@ -42,7 +66,8 @@ impl Silence {
             };
             return (asked, Quiet::Ask);
         }
-        let patience = QUIET_STEPS_FOR_AN_ANSWER + undelivered_bytes / SLOWEST_BYTES_PER_STEP;
+        let patience = self.cadence.for_answer
+            + undelivered_bytes / (UPLOAD_BYTES_PER_MS * self.cadence.step_ms);
         if next.asked && next.quiet_steps >= patience {
             return (next, Quiet::Gone);
         }
@@ -51,62 +76,5 @@ impl Silence {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{Quiet, Silence, SILENCE_STEP_MS};
-
-    fn told(silence: &mut Silence, now_ms: u64, undelivered: u64) -> Quiet {
-        let (next, quiet) = silence.at(now_ms, undelivered);
-        *silence = next;
-        quiet
-    }
-
-    fn asked_at(now_ms: u64) -> Silence {
-        let mut silence = Silence::from(now_ms - 4 * SILENCE_STEP_MS);
-        for step in 1..4 {
-            let at = now_ms - (4 - step) * SILENCE_STEP_MS;
-            assert_eq!(told(&mut silence, at, 0), Quiet::Wait);
-        }
-        assert_eq!(told(&mut silence, now_ms, 0), Quiet::Ask);
-        silence
-    }
-
-    #[test]
-    fn spec_call_012_gone_gateway_is_asked_first() {
-        let mut silence = asked_at(20_000);
-        let answers =
-            [25_000, 29_999, 30_000, 34_999, 35_000].map(|now_ms| told(&mut silence, now_ms, 0));
-        assert_eq!(
-            answers,
-            [
-                Quiet::Wait,
-                Quiet::Wait,
-                Quiet::Wait,
-                Quiet::Wait,
-                Quiet::Gone
-            ]
-        );
-    }
-
-    #[test]
-    fn spec_call_012_slept() {
-        let mut silence = asked_at(20_000);
-        let woke = 3_600_000;
-        assert_eq!(told(&mut silence, woke, 0), Quiet::Wait);
-        assert_eq!(told(&mut silence, woke + 5_000, 0), Quiet::Wait);
-        assert_eq!(told(&mut silence, woke + 9_999, 0), Quiet::Wait);
-        assert_eq!(told(&mut silence, woke + 10_000, 0), Quiet::Gone);
-    }
-
-    #[test]
-    fn spec_call_012_long_upload() {
-        let mut silence = asked_at(20_000);
-        let upload = 400_000;
-        for step in 1..13 {
-            assert_eq!(
-                told(&mut silence, 20_000 + step * SILENCE_STEP_MS, upload),
-                Quiet::Wait
-            );
-        }
-        assert_eq!(told(&mut silence, 85_000, upload), Quiet::Gone);
-    }
-}
+#[path = "../../tests/product/heartbeat.rs"]
+mod tests;

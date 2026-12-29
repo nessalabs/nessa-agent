@@ -88,10 +88,10 @@ use nessa_sync::replication::{
     domain::{Id, Limits, Scope},
 };
 pub use relay::dial_pinned;
-use relay::dial_with_relay;
+use relay::race;
 #[cfg(feature = "joined-record-pilot")]
 pub(crate) use relay::TokioJoinedDial;
-pub(crate) use relay::{race, relay_leg, RelayRoute};
+pub(crate) use relay::{dial_with_relay, relay_leg, RelayRoute};
 use std::cell::Cell;
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, ErrorKind, Read, Result as IoResult, Write};
@@ -552,14 +552,22 @@ pub fn dial_native(
     tunnel: Option<(&TunnelAddress, &TunnelSecret)>,
     timeout: Duration,
 ) -> IoResult<TcpStream> {
+    dial_native_route(address, tunnel, timeout).map(|(socket, _)| socket)
+}
+
+pub(crate) fn dial_native_route(
+    address: SocketAddr,
+    tunnel: Option<(&TunnelAddress, &TunnelSecret)>,
+    timeout: Duration,
+) -> IoResult<(TcpStream, Option<SocketAddr>)> {
     let Some((tunnel, secret)) = tunnel else {
-        return TcpStream::connect_timeout(&address, timeout);
+        return TcpStream::connect_timeout(&address, timeout).map(|s| (s, None));
     };
     let tunnel = tunnel.clone();
     let secret = *secret;
     race(
-        move |left| TcpStream::connect_timeout(&address, left),
-        move |left| crate::tunnel::dial(&tunnel, &secret, left),
+        move |left| TcpStream::connect_timeout(&address, left).map(|s| (s, None)),
+        move |left| crate::tunnel::dial(&tunnel, &secret, left).map(|s| (s, Some(address))),
         timeout,
         DIRECT_HEAD_START,
         &|| false,

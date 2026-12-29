@@ -141,7 +141,11 @@ describe("single-owner gateway defaults", () => {
     expect(githubGateway({ connected: neverConnected }).pollMs).toBe(GITHUB_POLL_MS)
     expect(nessaCloudGateway(neverConnected, noop).pollMs).toBe(NESSA_CLOUD_POLL_MS)
 
-    const linked = linkedDevicesGateway({ connected: neverConnected, after })
+    const linked = linkedDevicesGateway({
+      connected: neverConnected,
+      after,
+      newId: () => "attempt",
+    })
     expect(linked.pollMs).toBe(LINKED_DEVICES_POLL_MS)
     expect(linked.switchWaitMs).toBe(LINKED_DEVICES_SWITCH_WAIT_MS)
 

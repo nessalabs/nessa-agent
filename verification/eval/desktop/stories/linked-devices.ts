@@ -5,11 +5,13 @@ import { gateway, mock, openAddDevice, story, waitFor } from "../../src/index.ts
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 import { managePermissions, pairedReaderPermissions } from "../../src/permissions.ts"
 
+const GB = 1024 ** 3
 const SETTINGS_PANEL = "#settings-panel"
 const LINKED = "[data-linked]"
 const LINKING_SWITCH = "[data-linking-switch] [role='switch']"
 const TUNNEL = "[data-tunnel]"
 const TUNNEL_MORE = "[data-tunnel-more]"
+const ACCOUNT_DEVICES = "[data-account-devices]"
 const TUNNEL_SWITCH = "[data-tunnel] [role='switch']"
 const TUNNEL_ADDRESS = "[data-tunnel-address]"
 const PAIRING_DIALOG = '[data-slot="dialog"]:has([data-linked-pairing])'
@@ -89,6 +91,7 @@ export default story(
       mode: "off" as "off" | "on" | "refused",
       tunnelEnabled: false,
       tunnelMode: "quick",
+      accountDevices: "ask",
       invitations: [] as Record<string, unknown>[],
       devices: [
         makeCredential("owner-credential", ["sessions.history", ...managePermissions]),
@@ -129,6 +132,26 @@ export default story(
             payload: { credentialId: params.credentialId, revision: 1 },
           }
         }
+        if (method === "machines.getOverview") {
+          return {
+            ok: true,
+            payload: {
+              hub: {
+                hostname: "Studio",
+                os: "macos",
+                osVersion: "26.1",
+                arch: "aarch64",
+                cpus: 16,
+                cpuPermille: 240,
+                memoryTotalBytes: 64 * GB,
+                memoryUsedBytes: 21 * GB,
+                diskTotalBytes: 1024 * GB,
+                diskUsedBytes: 312 * GB,
+              },
+              ...(scenario.mode === "on" ? { listening: "0.0.0.0:47650" } : {}),
+            },
+          }
+        }
         if (!method.startsWith("pairings.")) {
           return undefined
         }
@@ -151,6 +174,13 @@ export default story(
         }
         if (scenario.mode === "refused") {
           return { ok: false, error: { code: "not_allowed", message: "no" } }
+        }
+        if (method === "pairings.getAccountDevices") {
+          return { ok: true, payload: { allow: scenario.accountDevices } }
+        }
+        if (method === "pairings.setAccountDevices") {
+          scenario.accountDevices = String(params.allow)
+          return { ok: true, payload: { allow: scenario.accountDevices } }
         }
         if (method === "pairings.setTunnel") {
           scenario.tunnelEnabled = params.enabled === true
@@ -328,6 +358,15 @@ export default story(
         abort,
         "revoked device to disappear from list",
       )
+      await page.locator('[data-devices-action="back"]').click()
+      await page.locator(ACCOUNT_DEVICES).getByRole("switch").click()
+      await waitFor(
+        () => page.locator(ACCOUNT_DEVICES).getAttribute("data-account-devices"),
+        (saved) => saved === "always",
+        abort,
+        "Always allow my devices to be saved",
+      )
+      assert.equal(scenario.accountDevices, "always")
       assertNoWireCodes(await page.locator(SETTINGS_PANEL).innerText())
       assert.deepEqual(scripted.pageErrors, [])
       assert.deepEqual(

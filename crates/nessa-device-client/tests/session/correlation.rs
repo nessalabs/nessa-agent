@@ -146,6 +146,7 @@ fn a_catalogue_presence_id_that_is_not_a_conversation_dials_nothing() {
         "private".to_owned(),
         Some(address.to_string()),
         None,
+        false,
     )
     .unwrap();
     let stamp = Arc::new(NativePhoneStamp {
@@ -249,6 +250,7 @@ fn a_malformed_artifact_name_is_an_invalid_argument_and_dials_nothing() {
         "private".to_owned(),
         Some(address.to_string()),
         None,
+        false,
     )
     .unwrap();
     let stamp = Arc::new(NativePhoneStamp {
@@ -298,6 +300,7 @@ fn an_unreadable_relay_is_an_invalid_argument() {
         "private".to_owned(),
         Some(address.to_string()),
         None,
+        false,
     )
     .unwrap();
     for bad in ["not a relay", "https://relay.example", "relay.example"] {

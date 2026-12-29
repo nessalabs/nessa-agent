@@ -17,7 +17,6 @@ use tokio::io::{stdin, AsyncBufReadExt, BufReader};
 
 pub(super) async fn serve(setup: &Setup, metadata: Arc<LocalConversationStore>) {
     let main = ConversationId::new(&setup.conversation).unwrap();
-    let empty = ConversationId::new(&setup.empty).unwrap();
     let hidden = ConversationId::new(&uuid()).unwrap();
     for index in 0..=MAX_LISTED_CONVERSATIONS {
         let id = if index == 0 {
@@ -47,8 +46,7 @@ pub(super) async fn serve(setup: &Setup, metadata: Arc<LocalConversationStore>) 
             .unwrap();
         summary(&metadata, &id, 1000 + index as u64, false).await;
     }
-    summary(&metadata, &main, 2, false).await;
-    summary(&metadata, &empty, 1, false).await;
+    seed_visible(setup, &metadata).await;
     println!("ONLINE_READY");
     io::stdout().flush().unwrap();
     let mut lines = BufReader::new(stdin()).lines();
@@ -124,6 +122,13 @@ pub(super) async fn serve(setup: &Setup, metadata: Arc<LocalConversationStore>) 
         io::stdout().flush().unwrap();
     }
     std::future::pending::<()>().await;
+}
+
+pub(super) async fn seed_visible(setup: &Setup, metadata: &LocalConversationStore) {
+    let main = ConversationId::new(&setup.conversation).unwrap();
+    let empty = ConversationId::new(&setup.empty).unwrap();
+    summary(metadata, &main, 2, false).await;
+    summary(metadata, &empty, 1, false).await;
 }
 
 async fn summary(metadata: &LocalConversationStore, id: &ConversationId, at: u64, archived: bool) {

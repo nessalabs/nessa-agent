@@ -228,6 +228,7 @@ fn local_enrollment_real_private_record_survives_retry_reopen_and_issued_replace
         Path::new("private"),
         Some("127.0.0.1:9".parse().unwrap()),
         None,
+        false,
     )
     .unwrap();
     let original = session.local_enrollment().unwrap().unwrap();
@@ -254,6 +255,7 @@ fn local_enrollment_real_private_record_survives_retry_reopen_and_issued_replace
         Path::new("private"),
         Some("127.0.0.1:9".parse().unwrap()),
         None,
+        false,
     )
     .unwrap();
     let retry = session.local_enrollment().unwrap().unwrap();
@@ -272,6 +274,7 @@ fn local_enrollment_real_private_record_survives_retry_reopen_and_issued_replace
         Path::new("private"),
         Some("127.0.0.1:9".parse().unwrap()),
         None,
+        false,
     )
     .unwrap();
     assert!(session.local_enrollment().unwrap().is_none());

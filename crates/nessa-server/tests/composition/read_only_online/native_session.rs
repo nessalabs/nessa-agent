@@ -98,6 +98,7 @@ fn native_refusal_rechecks_pinned_status_without_purging_confirmed_partial_histo
         Some(address),
         None,
         Arc::new(ManualClock::default()),
+        false,
     )
     .unwrap();
     let stop = ReadStop::new();
@@ -137,7 +138,8 @@ fn native_refusal_rechecks_pinned_status_without_purging_confirmed_partial_histo
     assert!(partial.progress().facts() <= partial.progress().applied());
     native.close().unwrap();
     drop(gateway);
-    let offline = NativeSession::open(state_root, state_directory, Some(address), None).unwrap();
+    let offline =
+        NativeSession::open(state_root, state_directory, Some(address), None, false).unwrap();
     let offline_stamp = offline.bind_saved_receiver().unwrap();
     let RetainedTranscript::Retained(saved) = offline
         .published_transcript(&offline_stamp, &conversation, Uuid::nil())
@@ -170,6 +172,7 @@ fn native_budget_after_catalogue_progress_is_incomplete_without_a_refusal_rechec
         Some(address),
         None,
         clock.clone(),
+        false,
     )
     .unwrap();
     let stop = ReadStop::new();
@@ -228,6 +231,7 @@ fn native_session_keeps_paired_records_offline_reopens_and_purges_on_terminal() 
             Some(address),
             None,
             Arc::new(ManualClock::default()),
+            false,
         )
         .unwrap()
     };

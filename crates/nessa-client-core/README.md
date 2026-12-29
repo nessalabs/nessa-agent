@@ -39,6 +39,15 @@ the gateway whether it is there and ends if it is not
 ([CALL-012 and CALL-013](../../design/features/client/calls.md)). This transport does not grant OwnerPhone permission or
 change retained-cache authority.
 
+A direct paired session with a configured fallback uses the
+[short heartbeat](../../docs/state/services/client/connection.md#is-the-gateway-still-there).
+A network change prompts a liveness check. For a remote paired connection
+with a known direct address, it also advances the next direct check.
+
+`src/product/worker/direct.rs` checks for the pinned gateway in the background.
+An idle worker can then close with a retryable outcome. The app opens a fresh
+session. See [live connection checks](../../docs/design/auth/tunnel.md#recovering-a-live-connection).
+
 The public enrollment/retained API is `pairing::{NativeEnrollmentClient, NativeClientError,
 NativeRetryOutcome}`, `retained::{RetainedCache, ReaderAccess, ReaderRole, ReadStop,
 ReadReport, ReadFailure, ConversationFeed, FeedView, FeedError}` and its typed saved catalogue/transcript/progress values,
@@ -92,7 +101,9 @@ borrowed accessors; its compile-fail example checks that the view cannot be muta
 | `examples/read_only_sync.rs` | Standalone executable using `composition::run_read_only_example`. |
 | `examples/weak_link_measure.rs` | Prints the #262 schedule report: one real record source, paced and unpaced, reopened. |
 | `tests/protected/` | Shared physical deadline/first-cause and cancellation evidence for the protected byte stream. |
-| `tests/product/` | Real pinned TLS opening, idle/partial traffic, original request IDs, permit retention, typed deadlines/failures and independent physical drain. |
+| `tests/tunnel/` | WebSocket bridge and [two-process route checks](../../docs/design/auth/tunnel.md#local-two-process-check) for paired product connections. |
+| `tests/retained/carrier.rs` | Carrier selection and bind error classification. |
+| `tests/product/` | Heartbeat cadence, worker termination, real pinned TLS opening, idle/partial traffic, original request IDs, permit retention, typed deadlines/failures and independent physical drain. |
 | `tests/outbox/` | Phone outbox ordering, canonical bytes, and product-frame evidence, included by the library with `#[path]`. `departure.rs` selects initial-read and lease orderings; `lease_wait.rs` tests real SQLite bounded lock refusal. |
 | `tests/read_only_sync/` | Matching domain, application, gateway and private-cache boundary evidence, included by the library with `#[path]`. |
 | `tests/support/` | Records of one session saved in a real store, for the weak-link example and its test. |

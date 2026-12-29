@@ -163,6 +163,12 @@ owns the chart. The desktop approval is
 - **NDEV-077**: While the computer is signed in to Nessa Cloud and nobody has turned linking on or off here, the gateway turns it on, by the sign-in and without a question. The record says so. A choice that a person made is left as it is, also linking turned off before the sign-in, and signed out nothing is turned on, also when the sign-out comes while linking is being turned on. The sign-in never restarts the gateway. One that could not turn linking on is tried again ten minutes later. When the start itself fails, or its outcome cannot be recorded, the setting is taken back, and the next start of the gateway asks again.
   Required scenarios: a-signed-in-computer-turns-linking-on-and-is-reached-at-once, signed-out-nothing-turns-linking-on, linking-that-could-not-be-turned-on-is-asked-again-later, the-sign-in-leaves-a-choice-the-person-made, the-sign-in-turns-on-linking-nobody-chose, a-start-whose-outcome-is-not-recorded-still-serves, the-sign-in-takes-back-a-start-that-failed, a-change-by-the-sign-in-names-no-caller, linking-turned-off-before-the-sign-in-stays-off, a-sign-out-meanwhile-leaves-linking-off, a-sign-out-after-the-setting-is-written-takes-it-back
 
+- **NDEV-078**: The owner may choose `always` for the account's devices. Then a phone that introduced itself is approved for its proved key as soon as an owner's window or phone is connected, by the existing approval, with that owner's session and Cedar's answer, and never by the gateway itself. That it was the choice is recorded first, with the owner and the phone; a phone whose record or approval fails keeps waiting and asks as before. With `ask`, the default, nothing is approved without a person. The choice is looked at again before each phone and once more right before its approval is committed.
+  Required scenarios: with-always-an-account-phone-is-allowed-in-the-owners-name, an-allowance-that-cannot-be-recorded-still-asks, ask-saved-while-a-phone-is-being-allowed-holds-for-every-phone
+
+- **NDEV-079**: `pairings.setAccountDevices` saves the choice in `config.json` `native.accountDevices`, records it with the request id the caller gave, and the running gateway follows it at once, also for phones that already wait. The choice is kept when linking is turned off. It is refused while linking was never turned on. `always` holds only once its outcome is recorded, and is taken back from `config.json` when it can't be; `ask` holds as soon as it is saved. Phones that are linked stay linked.
+  Required scenarios: the-choice-for-the-accounts-devices-is-saved-and-followed-at-once, the-choice-outlives-linking-turned-off, always-is-refused-before-linking-was-ever-on, an-unrecorded-choice-allows-nobody, the-choice-for-the-accounts-devices-looks-at-who-waits-again, the-choices-record-names-its-request, a-choice-carries-its-request-id
+
 ## Plan
 
 - [x] `protocol` Freeze the introduction envelope, `pairings.waitingChanged` and the directory status (NDEV-008 to NDEV-014).
@@ -179,6 +185,7 @@ owns the chart. The desktop approval is
 - [x] `one-introduction` Remove the introduction by token, its token and signature code, and the signed gateway and phone records of the older device directory.
 - [x] `sign-out` End what waits for the owner with the sign-in it was asked under (NDEV-073 to NDEV-075; `IntroducedPhoneSignOut.tla`; #2159).
 - [x] `linking-with-sign-in` Turn linking on with the sign-in, in the running gateway (NDEV-076, NDEV-077; #3207).
+- [x] `account-devices` Let the owner allow every device of the account (NDEV-078, NDEV-079; #3207).
 
 ## Verification
 
@@ -188,4 +195,5 @@ owns the chart. The desktop approval is
 - Gateway: `crates/nessa-gateway-cloud/tests/nessa_cloud/{device_introduction,directory}.rs`, `tests/methods/computer/account_key.rs`, `crates/nessa-gateway/tests/product/socket/vault.rs`, `src/product/pairing_waiting.rs` (NDEV-057, NDEV-061) and `src/product/pairing.rs` (NDEV-060), `src/product/socket.rs` (NDEV-062, NDEV-063); auth: `src/application/ports.rs` (NDEV-063).
 - Models: [`AccountIntroducedPhone.tla`](../../../docs/state/tla/services/gateway/AccountIntroducedPhone.tla) and [`PairingWaiting.tla`](../../../docs/state/tla/services/gateway/PairingWaiting.tla) and [`AdmissionAnswers.tla`](../../../docs/state/tla/services/gateway/AdmissionAnswers.tla), with their negative controls in `scripts/state-docs/probes/account-introduced-phone.mjs` and `admission-answers.mjs`.
 - Linking with the sign-in: `crates/nessa-server/tests/composition/native_pairing.rs`, `crates/nessa-gateway-cloud/tests/nessa_cloud/directory.rs`, `crates/nessa-gateway-machines/tests/{linking_devices,peers}.rs` and `crates/nessa-device-pairing/src/infrastructure/linking_audit.rs` (NDEV-076, NDEV-077).
+- The choice for the account's devices: `crates/nessa-server/tests/device_pairing/account_introduction.rs` (NDEV-078), `crates/nessa-server/src/composition/native_linking.rs` and `crates/nessa-gateway-machines/tests/linking_devices.rs` (NDEV-079).
 - End to end: `crates/nessa-server/tests/device_pairing/{account_introduction,device_introduction}.rs`.

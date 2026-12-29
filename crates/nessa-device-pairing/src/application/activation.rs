@@ -1,5 +1,5 @@
 use super::cleanup::{CleanupError, SettleCleanup};
-use super::owner::{OwnerError, PairingOwner};
+use super::owner::{Holds, OwnerError, PairingOwner};
 use super::receivers::{ReceiverDispatch, ReceiverError, ReceiverRequest};
 use super::recurrence::{access_refusal_kind, phase_kind, receiver_error_kind, store_error_kind};
 use nessa_auth_pairing::{
@@ -62,9 +62,10 @@ impl PairingOwner<'_> {
         id: InvitationId,
         key: DeviceKey,
         fresh: FreshStage,
+        holds: Holds<'_>,
     ) -> Result<Approval, OwnerError> {
         let decided = self
-            .decide(session, id, OwnerDecision::Approve(key))
+            .decide_while(session, id, OwnerDecision::Approve(key), holds)
             .await?;
         self.activate_approved(session, decided, Some(fresh)).await
     }

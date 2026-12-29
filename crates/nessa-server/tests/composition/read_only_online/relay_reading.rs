@@ -1,5 +1,7 @@
 #[path = "relay_reading/completion.rs"]
 mod completion;
+#[path = "relay_reading/product.rs"]
+mod product;
 #[path = "relay_reading/record_head.rs"]
 mod record_head;
 #[path = "relay_reading/transport.rs"]
@@ -200,21 +202,27 @@ impl Device {
         }
     }
     fn wait_registered(&self) {
-        let relay = self.relay();
-        let key = relay_key(&self.pin).unwrap();
-        let registered = Instant::now() + Duration::from_secs(20);
-        loop {
-            if ask(&relay, key).1 == RelayFrame::Joined {
-                return;
-            }
-            assert!(Instant::now() < registered, "never registered at the relay");
-            thread::sleep(Duration::from_millis(100));
+        wait_registered(&self.relay(), &self.pin);
+    }
+}
+
+fn wait_registered(relay: &RelayAddress, pin: &[u8; 44]) {
+    let key = relay_key(pin).unwrap();
+    let registered = Instant::now() + Duration::from_secs(20);
+    loop {
+        if ask(relay, key).1 == RelayFrame::Joined {
+            return;
         }
+        assert!(Instant::now() < registered, "never registered at the relay");
+        thread::sleep(Duration::from_millis(100));
     }
 }
 
 fn ask(relay: &RelayAddress, key: [u8; 32]) -> (TcpStream, RelayFrame) {
-    let mut stream = TcpStream::connect(relay.as_str()).unwrap();
+    let limit = Duration::from_secs(10);
+    let mut stream = TcpStream::connect_timeout(&relay.as_str().parse().unwrap(), limit).unwrap();
+    stream.set_read_timeout(Some(limit)).unwrap();
+    stream.set_write_timeout(Some(limit)).unwrap();
     stream
         .write_all(&RelayFrame::Connect { key }.encode())
         .unwrap();
@@ -336,14 +344,23 @@ enum Tamper {
     AlterAfterHandshake,
 }
 
-fn forward(mut from: transport::Stream, mut to: transport::Stream, chunks: Arc<AtomicUsize>) {
+fn forward(from: transport::Stream, to: transport::Stream, chunks: Arc<AtomicUsize>) {
+    forward_when(from, to, chunks, || true)
+}
+
+fn forward_when(
+    mut from: transport::Stream,
+    mut to: transport::Stream,
+    chunks: Arc<AtomicUsize>,
+    enabled: impl Fn() -> bool,
+) {
     let mut buffer = [0; 16 * 1024];
     while let Ok(read) = from.read(&mut buffer) {
         if read == 0 {
             break;
         }
         chunks.fetch_add(1, Ordering::SeqCst);
-        if to.write_all(&buffer[..read]).is_err() {
+        if enabled() && to.write_all(&buffer[..read]).is_err() {
             break;
         }
     }

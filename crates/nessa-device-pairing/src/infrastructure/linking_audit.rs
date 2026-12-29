@@ -60,6 +60,7 @@ fn fact(record: &LinkingAuditRecord) -> Fact {
         "setting",
         match record.subject {
             LinkingSubject::Linking => "linking",
+            LinkingSubject::AccountDevices { .. } => "account_devices_always",
             LinkingSubject::Tunnel { .. } => "tunnel",
         },
     )
@@ -121,6 +122,10 @@ fn stored(record: &LinkingAuditRecord) -> Value {
     };
     let (kind, target) = match &record.subject {
         LinkingSubject::Linking => ("native_linking", vec![]),
+        LinkingSubject::AccountDevices { request_id } => (
+            "account_devices_always",
+            vec![("correlationId", json!(request_id))],
+        ),
         LinkingSubject::Tunnel { mode } => (
             "native_tunnel",
             vec![(
@@ -171,6 +176,7 @@ impl LinkingAudit for DurableLinkingAudit {
         create_directory(&self.directory).map_err(|_| LinkingAuditUnavailable)?;
         let subject = match record.subject {
             LinkingSubject::Linking => "native-linking",
+            LinkingSubject::AccountDevices { .. } => "account-devices",
             LinkingSubject::Tunnel { .. } => "native-tunnel",
         };
         let id = format!("{subject}-{}-{phase}", record.operation_id);
@@ -303,6 +309,32 @@ mod tests {
         assert_eq!(outcome["cause"], "nessa_cloud_sign_in");
         assert_eq!(outcome["initiator"], json!({ "kind": "system" }));
         assert_eq!(outcome["outcome"]["applies"], "started");
+    }
+
+    #[test]
+    fn spec_ndev_079_the_choices_record_names_its_request() {
+        let directory = tempfile::tempdir().unwrap();
+        let audit = DurableLinkingAudit::new(directory.path().join("audit"), Arc::new(Fixed));
+        let record = LinkingAuditRecord {
+            operation_id: "op".into(),
+            initiator: owner(),
+            subject: LinkingSubject::AccountDevices {
+                request_id: "request-1".into(),
+            },
+            enabled: true,
+            running: false,
+            phase: LinkingAuditPhase::Requested,
+        };
+        audit.record(&record).unwrap();
+        let kept = std::fs::read(
+            directory
+                .path()
+                .join("audit/account-devices-op-requested.json"),
+        );
+        let requested: Value = serde_json::from_slice(&kept.unwrap()).unwrap();
+        assert_eq!(requested["kind"], "account_devices_always");
+        assert_eq!(requested["correlationId"], "request-1");
+        assert_eq!(requested["initiator"]["principalId"], "owner");
     }
 
     #[test]

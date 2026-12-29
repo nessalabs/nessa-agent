@@ -448,6 +448,8 @@ answered_by_areas! {
     PairingsSetLinking
     PairingsSetTunnel
     PairingsGetTunnel
+    PairingsGetAccountDevices
+    PairingsSetAccountDevices
     PhonesGetEndpoint
     PhonesAuthorize
     PhonesGetAuthorization

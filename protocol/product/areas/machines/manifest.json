@@ -324,6 +324,18 @@
       "lane": "requests",
       "result": "PairingsGetTunnelResult"
     },
+    "pairings.getAccountDevices": {
+      "params": null,
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "PairingsGetAccountDevicesResult"
+    },
+    "pairings.setAccountDevices": {
+      "params": "PairingsSetAccountDevicesParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "PairingsSetAccountDevicesResult"
+    },
     "machines.getOverview": {
       "params": null,
       "grant": "machines.read",

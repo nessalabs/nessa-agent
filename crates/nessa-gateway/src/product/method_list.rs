@@ -146,6 +146,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "pairings.setLinking",
     "pairings.setTunnel",
     "pairings.getTunnel",
+    "pairings.getAccountDevices",
+    "pairings.setAccountDevices",
     "machines.getOverview",
     "peerGateways.add",
     "peerGateways.list",
@@ -710,6 +712,8 @@ pub enum ProductMethod {
     PairingsSetLinking,
     PairingsSetTunnel,
     PairingsGetTunnel,
+    PairingsGetAccountDevices,
+    PairingsSetAccountDevices,
     MachinesGetOverview,
     PeerGatewaysAdd,
     PeerGatewaysList,
@@ -1272,6 +1276,8 @@ impl ProductMethod {
         ProductMethod::PairingsSetLinking,
         ProductMethod::PairingsSetTunnel,
         ProductMethod::PairingsGetTunnel,
+        ProductMethod::PairingsGetAccountDevices,
+        ProductMethod::PairingsSetAccountDevices,
         ProductMethod::MachinesGetOverview,
         ProductMethod::PeerGatewaysAdd,
         ProductMethod::PeerGatewaysList,
@@ -1836,6 +1842,8 @@ impl ProductMethod {
             "pairings.setLinking" => Some(ProductMethod::PairingsSetLinking),
             "pairings.setTunnel" => Some(ProductMethod::PairingsSetTunnel),
             "pairings.getTunnel" => Some(ProductMethod::PairingsGetTunnel),
+            "pairings.getAccountDevices" => Some(ProductMethod::PairingsGetAccountDevices),
+            "pairings.setAccountDevices" => Some(ProductMethod::PairingsSetAccountDevices),
             "machines.getOverview" => Some(ProductMethod::MachinesGetOverview),
             "peerGateways.add" => Some(ProductMethod::PeerGatewaysAdd),
             "peerGateways.list" => Some(ProductMethod::PeerGatewaysList),
@@ -2400,6 +2408,8 @@ impl ProductMethod {
             ProductMethod::PairingsSetLinking => "pairings.setLinking",
             ProductMethod::PairingsSetTunnel => "pairings.setTunnel",
             ProductMethod::PairingsGetTunnel => "pairings.getTunnel",
+            ProductMethod::PairingsGetAccountDevices => "pairings.getAccountDevices",
+            ProductMethod::PairingsSetAccountDevices => "pairings.setAccountDevices",
             ProductMethod::MachinesGetOverview => "machines.getOverview",
             ProductMethod::PeerGatewaysAdd => "peerGateways.add",
             ProductMethod::PeerGatewaysList => "peerGateways.list",
@@ -2963,6 +2973,8 @@ impl ProductMethod {
             ProductMethod::PairingsSetLinking => Some("machines.manage"),
             ProductMethod::PairingsSetTunnel => Some("machines.manage"),
             ProductMethod::PairingsGetTunnel => Some("machines.manage"),
+            ProductMethod::PairingsGetAccountDevices => Some("machines.manage"),
+            ProductMethod::PairingsSetAccountDevices => Some("machines.manage"),
             ProductMethod::MachinesGetOverview => Some("machines.read"),
             ProductMethod::PeerGatewaysAdd => Some("machines.manage"),
             ProductMethod::PeerGatewaysList => Some("machines.manage"),
@@ -3594,6 +3606,8 @@ impl ProductMethod {
             ProductMethod::PairingsSetLinking => None,
             ProductMethod::PairingsSetTunnel => None,
             ProductMethod::PairingsGetTunnel => None,
+            ProductMethod::PairingsGetAccountDevices => None,
+            ProductMethod::PairingsSetAccountDevices => None,
             ProductMethod::MachinesGetOverview => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Machines,
                 access: nessa_types::app_rights::AppRightAccess::Read,
@@ -4767,6 +4781,8 @@ impl ProductMethod {
             ProductMethod::PairingsSetLinking => false,
             ProductMethod::PairingsSetTunnel => false,
             ProductMethod::PairingsGetTunnel => false,
+            ProductMethod::PairingsGetAccountDevices => false,
+            ProductMethod::PairingsSetAccountDevices => false,
             ProductMethod::MachinesGetOverview => false,
             ProductMethod::PeerGatewaysAdd => false,
             ProductMethod::PeerGatewaysList => false,
@@ -5330,6 +5346,8 @@ impl ProductMethod {
             ProductMethod::PairingsSetLinking => false,
             ProductMethod::PairingsSetTunnel => false,
             ProductMethod::PairingsGetTunnel => false,
+            ProductMethod::PairingsGetAccountDevices => false,
+            ProductMethod::PairingsSetAccountDevices => false,
             ProductMethod::MachinesGetOverview => false,
             ProductMethod::PeerGatewaysAdd => false,
             ProductMethod::PeerGatewaysList => false,
@@ -5893,6 +5911,8 @@ impl ProductMethod {
             ProductMethod::PairingsSetLinking => true,
             ProductMethod::PairingsSetTunnel => true,
             ProductMethod::PairingsGetTunnel => false,
+            ProductMethod::PairingsGetAccountDevices => false,
+            ProductMethod::PairingsSetAccountDevices => true,
             ProductMethod::MachinesGetOverview => false,
             ProductMethod::PeerGatewaysAdd => true,
             ProductMethod::PeerGatewaysList => false,
@@ -6456,6 +6476,8 @@ impl ProductMethod {
             ProductMethod::PairingsSetLinking => false,
             ProductMethod::PairingsSetTunnel => false,
             ProductMethod::PairingsGetTunnel => false,
+            ProductMethod::PairingsGetAccountDevices => false,
+            ProductMethod::PairingsSetAccountDevices => true,
             ProductMethod::MachinesGetOverview => false,
             ProductMethod::PeerGatewaysAdd => false,
             ProductMethod::PeerGatewaysList => false,
@@ -7019,6 +7041,8 @@ impl ProductMethod {
             ProductMethod::PairingsSetLinking => ProductLane::Requests,
             ProductMethod::PairingsSetTunnel => ProductLane::Requests,
             ProductMethod::PairingsGetTunnel => ProductLane::Requests,
+            ProductMethod::PairingsGetAccountDevices => ProductLane::Requests,
+            ProductMethod::PairingsSetAccountDevices => ProductLane::Requests,
             ProductMethod::MachinesGetOverview => ProductLane::Requests,
             ProductMethod::PeerGatewaysAdd => ProductLane::Requests,
             ProductMethod::PeerGatewaysList => ProductLane::Requests,
@@ -8280,6 +8304,12 @@ impl ProductMethod {
             }
             ProductMethod::PairingsGetTunnel => {
                 decodes::<nessa_contract_machines::methods::PairingsGetTunnel>(params)
+            }
+            ProductMethod::PairingsGetAccountDevices => {
+                decodes::<nessa_contract_machines::methods::PairingsGetAccountDevices>(params)
+            }
+            ProductMethod::PairingsSetAccountDevices => {
+                decodes::<nessa_contract_machines::methods::PairingsSetAccountDevices>(params)
             }
             ProductMethod::MachinesGetOverview => {
                 decodes::<nessa_contract_machines::methods::MachinesGetOverview>(params)

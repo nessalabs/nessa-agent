@@ -6,7 +6,7 @@ status: implemented
 summary: The Swift product worker serializes short native handoffs while ticket
   waits remain concurrent.
 parent: client
-sourceRevision: "719dfce93892e09dcb95e86a060b6d2f42c8f3cc"
+sourceRevision: "b1b576914ae3284f6ccf9dc07a862187faf5ee4d"
 sources:
   - crates/nessa-device-client/swift/ProductSubmitLane.swift
   - crates/nessa-device-client/swift/NativeProductWorker.swift
@@ -110,7 +110,22 @@ event and session calls still have separate try-once rules that can return Busy.
 The model uses three attempts to explore ordering and cancellation. Three is an
 analysis bound, not a limit enforced by the Swift queue.
 
+## Returning to direct
+
+A [paired route change](connection.md#when-the-phone-returns-to-the-local-network)
+checks the Rust queue and outstanding requests under the admission lock.
+Contention defers the switch. A caller still waiting in the Swift lane has
+no Rust ticket yet. A handoff that reaches Rust after admission closes gets
+the original failure. The transport never resends an uncertain command.
+
 ## Source and executed evidence
+
+The current review covers the submission lane, the native admission fence
+and the worker’s close outcome. Both Swift probes passed again with strict
+concurrency checks. The product probe supplies a stand-in for the hosted
+gateway type that the shared worker also references. The route checks use
+the real paired client and gateway. They do not exercise hosted sign-in or
+extend the model to cover routing.
 
 The bounded narrative was reconciled to main source `719dfce93892e09dcb95e86a060b6d2f42c8f3cc`. The actual production Swift lane and worker were compiled with Swift 6 complete concurrency checking and warnings as errors. The lane probe uses a concurrent dispatch queue, holds a body, admits eight waiters, cancels a middle waiter, exercises body failure, closes with queued callers and cancels after close during a started body. Both focused Swift executables passed. The worker probe uses stand-in generated session types to check throwing capture with one and three outstanding requests and retained ticket/drain ownership after closing and cancelling an active native handoff. Native UniFFI, live gateway, iOS vendor package, simulator and physical-phone execution are excluded.
 

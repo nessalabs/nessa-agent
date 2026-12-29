@@ -23,6 +23,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 use uuid::Uuid;
 
+const PAIRED_PRODUCT: &str = "paired-product";
 const GATEWAY: &str = "composition::read_only_online_tests::fixtures::gateway::gateway_child";
 const CLIENT: &str = "composition::read_only_online_tests::fixtures::client::client_child";
 #[cfg(unix)]
@@ -76,6 +77,7 @@ enum GatewayOutput {
 
 #[derive(Debug, Eq, PartialEq)]
 enum RecordPilotReply {
+    Invitation,
     Ready,
     Committed,
     Revoked,
@@ -93,6 +95,7 @@ impl RecordPilotOutput {
             for line in BufReader::new(stdout).lines() {
                 let Ok(line) = line else { return };
                 let reply = match line.trim() {
+                    "ONLINE_INVITATION" => RecordPilotReply::Invitation,
                     "ONLINE_READY" => RecordPilotReply::Ready,
                     "DONE commit" => RecordPilotReply::Committed,
                     "DONE revoke" => RecordPilotReply::Revoked,
@@ -128,6 +131,22 @@ impl Gateway {
     pub(super) fn start_relayed(root: &Path, mode: &str) -> Self {
         Self::spawn(root, mode, Stdio::null(), Some("here"))
     }
+    pub(super) fn start_pairing(root: &Path) -> Self {
+        Self::spawn(root, PAIRED_PRODUCT, Stdio::piped(), Some("here"))
+    }
+
+    pub(super) fn approve_claim(&mut self) {
+        self.send_control("claimed");
+        let GatewayOutput::RecordPilot(output) = &self.output else {
+            panic!("missing pairing control");
+        };
+        output.expect(RecordPilotReply::Ready);
+    }
+
+    pub(super) fn pid(&self) -> u32 {
+        self.child.id()
+    }
+
     pub(super) fn start_relayed_record_pilot(root: &Path) -> Self {
         Self::spawn(
             root,
@@ -207,7 +226,10 @@ impl Gateway {
         let stdout = child.stdout.take().unwrap();
         if matches!(
             mode,
-            "record-head-native-pilot" | "record-head-owner-pilot" | "granted-peer-view"
+            "record-head-native-pilot"
+                | "record-head-owner-pilot"
+                | "granted-peer-view"
+                | PAIRED_PRODUCT
         ) {
             let output = RecordPilotOutput::spawn(stdout);
             let gateway = Self {
@@ -217,7 +239,11 @@ impl Gateway {
                 stderr,
             };
             if let GatewayOutput::RecordPilot(output) = &gateway.output {
-                output.expect(RecordPilotReply::Ready);
+                output.expect(if mode == PAIRED_PRODUCT {
+                    RecordPilotReply::Invitation
+                } else {
+                    RecordPilotReply::Ready
+                });
             }
             return gateway;
         }

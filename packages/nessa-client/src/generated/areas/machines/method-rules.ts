@@ -314,6 +314,18 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
     ],
   },
   "pairings.getTunnel": { changes: false, repeat: "safe", requestId: false, errors: [] },
+  "pairings.getAccountDevices": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: [],
+  },
+  "pairings.setAccountDevices": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: ["pairing_linking_off", "audit_unavailable"],
+  },
   "machines.getOverview": {
     changes: false,
     repeat: "safe",

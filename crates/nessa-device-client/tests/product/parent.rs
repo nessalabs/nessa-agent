@@ -212,6 +212,7 @@ fn foreign_last_parent_drop_closes_child_and_preserves_original_ready_response_e
         "private".into(),
         Some(address.to_string()),
         None,
+        false,
     )
     .unwrap();
     let child = parent.open_product("phone-instance".into()).unwrap();
@@ -1818,6 +1819,7 @@ fn open_names_no_relay_and_remember_relay_sets_or_clears_it() {
         Path::new("private"),
         Some("127.0.0.1:9".parse().unwrap()),
         None,
+        false,
     )
     .unwrap();
     {

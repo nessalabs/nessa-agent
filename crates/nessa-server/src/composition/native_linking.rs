@@ -7,10 +7,11 @@ use crate::mcp_servers::application::StoreError;
 use crate::timer::clock;
 use nessa_conversation_local::mcp_servers::infrastructure::{ConfigJson, Published};
 use nessa_device_pairing::application::{
-    LinkingApply, LinkingAudit, LinkingAuditPhase, LinkingAuditRecord, LinkingCaller,
-    LinkingChange, LinkingError, LinkingFollowed, LinkingFollowsSignIn, LinkingInitiator,
-    LinkingRestart, LinkingSubject, LinkingSwitch, ListenMoved, NativeLinking, SavedTunnel,
-    StillSignedIn, TunnelChange, TunnelReplaced, TunnelRequest, TunnelSnapshot,
+    AccountDevices, AccountDevicesChoice, LinkingApply, LinkingAudit, LinkingAuditPhase,
+    LinkingAuditRecord, LinkingCaller, LinkingChange, LinkingError, LinkingFollowed,
+    LinkingFollowsSignIn, LinkingInitiator, LinkingRestart, LinkingSubject, LinkingSwitch,
+    ListenMoved, NativeLinking, SavedTunnel, StillSignedIn, TunnelChange, TunnelReplaced,
+    TunnelRequest, TunnelSnapshot,
 };
 use nessa_device_pairing::tunnel::application::{
     CloudflareTunnel, TunnelMode, TunnelProvider, TunnelSetting, TunnelToken,
@@ -29,6 +30,7 @@ pub(super) struct ConfigLinking {
     config: Arc<ConfigJson>,
     audit: Arc<dyn LinkingAudit>,
     served: LinkingSwitch,
+    account_devices: AccountDevicesChoice,
     reserve: Option<Arc<LinkingReserve>>,
     new_listen: SocketAddr,
     restart: Arc<SelfRestart>,
@@ -42,6 +44,10 @@ enum Change {
     Linking(bool),
     SignedIn(StillSignedIn),
     Tunnel(TunnelRequest),
+    AccountDevices {
+        request_id: String,
+        devices: AccountDevices,
+    },
 }
 
 impl Change {
@@ -49,6 +55,9 @@ impl Change {
         match self {
             Self::Linking(_) | Self::SignedIn(_) => LinkingSubject::Linking,
             Self::Tunnel(request) => LinkingSubject::Tunnel { mode: request.mode },
+            Self::AccountDevices { request_id, .. } => LinkingSubject::AccountDevices {
+                request_id: request_id.clone(),
+            },
         }
     }
     fn enabled(&self) -> bool {
@@ -56,6 +65,7 @@ impl Change {
             Self::Linking(enabled) => *enabled,
             Self::SignedIn(_) => true,
             Self::Tunnel(request) => request.enabled,
+            Self::AccountDevices { devices, .. } => *devices == AccountDevices::Always,
         }
     }
 }
@@ -71,6 +81,7 @@ impl ConfigLinking {
             config,
             audit,
             served,
+            account_devices: AccountDevicesChoice::default(),
             reserve: None,
             new_listen: DEFAULT_NATIVE_LISTEN,
             restart,
@@ -82,6 +93,11 @@ impl ConfigLinking {
 
     pub(super) fn with_reserve(mut self, reserve: Option<Arc<LinkingReserve>>) -> Self {
         self.reserve = reserve;
+        self
+    }
+
+    pub(super) fn with_account_devices(mut self, choice: AccountDevicesChoice) -> Self {
+        self.account_devices = choice;
         self
     }
 
@@ -109,6 +125,7 @@ impl ConfigLinking {
         match change {
             Change::Linking(_) | Change::SignedIn(_) => self.served.is_on(),
             Change::Tunnel(_) => self.running_tunnel.borrow().is_some(),
+            Change::AccountDevices { .. } => self.account_devices.get() == AccountDevices::Always,
         }
     }
 
@@ -161,6 +178,9 @@ impl ConfigLinking {
             (Ok(_), Change::Linking(enabled)) => self.save(*enabled, None).await,
             (Ok(_), Change::SignedIn(still)) => self.save(true, Some(still.clone())).await,
             (Ok(_), Change::Tunnel(request)) => self.save_tunnel(request).await,
+            (Ok(_), Change::AccountDevices { devices, .. }) => {
+                self.save_account_devices(*devices).await
+            }
             (Err(error), _) => Err(*error),
         };
         let started = match saved {
@@ -180,6 +200,15 @@ impl ConfigLinking {
                 return Err(error);
             }
         };
+        if matches!(
+            change,
+            Change::AccountDevices {
+                devices: AccountDevices::Ask,
+                ..
+            }
+        ) {
+            self.account_devices.set(AccountDevices::Ask);
+        }
         let Saved {
             applies,
             written,
@@ -205,7 +234,22 @@ impl ConfigLinking {
         if recorded.is_err() && *initiator == LinkingInitiator::SignIn {
             self.unchoose().await;
         }
+        let always = matches!(
+            change,
+            Change::AccountDevices {
+                devices: AccountDevices::Always,
+                ..
+            }
+        );
+        if recorded.is_err() && always && self.account_devices.get() == AccountDevices::Ask {
+            if let Err(error) = self.write_account_devices(AccountDevices::Ask).await {
+                tracing::error!(?error, "an unrecorded choice for the account's devices could not be taken back from config.json");
+            }
+        }
         recorded?;
+        if always {
+            self.account_devices.set(AccountDevices::Always);
+        }
         if saved.applies == LinkingApply::Restarting
             && self
                 .restart
@@ -458,6 +502,53 @@ impl ConfigLinking {
         })
     }
 
+    async fn save_account_devices(&self, devices: AccountDevices) -> Result<Saved, LinkingError> {
+        if !self.restart.serving() {
+            return Err(LinkingError::Busy);
+        }
+        let applies = if self.account_devices.get() == devices {
+            LinkingApply::Unchanged
+        } else {
+            LinkingApply::Started
+        };
+        let written = self.write_account_devices(devices).await?;
+        Ok(Saved {
+            applies,
+            written,
+            moved: None,
+            mode: None,
+            tunnel: None,
+            relay_named: None,
+            socket: None,
+        })
+    }
+
+    async fn write_account_devices(&self, devices: AccountDevices) -> Result<bool, LinkingError> {
+        let config = self.config.clone();
+        nessa_telemetry::blocking(move || {
+            let mut document = config.document().map_err(refusal)?;
+            if account_devices_of(&document) == devices {
+                return Ok(false);
+            }
+            let Some(Value::Object(native)) = document.get_mut("native") else {
+                return Err(LinkingError::LinkingOff);
+            };
+            let word = match devices {
+                AccountDevices::Ask => "ask",
+                AccountDevices::Always => "always",
+            };
+            native.insert(ACCOUNT_DEVICES.into(), word.into());
+            if config.publish(document).map_err(refusal)? == Published::NotDurable {
+                tracing::warn!(
+                    "the choice for the account's devices saved, but config.json's directory could not be synced"
+                );
+            }
+            Ok(true)
+        })
+        .await
+        .map_err(|_| LinkingError::Unavailable)?
+    }
+
     async fn read_tunnel(&self) -> Result<SavedTunnel, LinkingError> {
         let files = self.tunnel_files.clone().ok_or(LinkingError::Unavailable)?;
         let config = self.config.clone();
@@ -539,8 +630,46 @@ impl NativeLinking for ConfigLinking {
         })
     }
 
+    fn account_devices(&self) -> AccountDevices {
+        self.account_devices.get()
+    }
+
+    fn set_account_devices(
+        &self,
+        caller: LinkingCaller,
+        request_id: String,
+        devices: AccountDevices,
+    ) -> Answer<'_, AccountDevices> {
+        Box::pin(async move {
+            let principal = caller.principal_id.clone();
+            self.request(
+                &LinkingInitiator::Caller(caller),
+                &Change::AccountDevices {
+                    request_id,
+                    devices,
+                },
+            )
+            .await?;
+            tracing::info!(?devices, %principal, "the choice for the account's devices changed");
+            Ok(devices)
+        })
+    }
+
     fn tunnel(&self) -> Answer<'_, SavedTunnel> {
         Box::pin(self.read_tunnel())
+    }
+}
+
+const ACCOUNT_DEVICES: &str = "accountDevices";
+
+pub(super) fn account_devices_of(document: &Map<String, Value>) -> AccountDevices {
+    let saved = document
+        .get("native")
+        .and_then(|native| native.get(ACCOUNT_DEVICES));
+    if saved.and_then(Value::as_str) == Some("always") {
+        AccountDevices::Always
+    } else {
+        AccountDevices::Ask
     }
 }
 

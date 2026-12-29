@@ -464,6 +464,18 @@
       "permission": "machines.manage",
       "right": null
     },
+    "pairings.getAccountDevices": {
+      "area": "machines",
+      "client": "machines.getPairingAccountDevices",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "pairings.setAccountDevices": {
+      "area": "machines",
+      "client": "machines.setPairingAccountDevices",
+      "permission": "machines.manage",
+      "right": null
+    },
     "pairings.list": {
       "area": "machines",
       "client": "machines.listPairings",

@@ -61,6 +61,7 @@ function gatewayWith() {
         },
       }
     },
+    alwaysAllow: async () => (asked.push("always"), { ok: true, value: "always" }),
     decline: async (each) => {
       asked.push(`decline ${each.invitationId}`)
       return {

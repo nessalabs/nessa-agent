@@ -2,9 +2,9 @@ use nessa_auth_pairing::{application::pairing::PairingStoreError, domain::pairin
 use nessa_auth_ports::application::ports::{AccessError, AccessRefusal};
 use nessa_contract_machines::methods::{
     PairingsApproveError, PairingsCancelError, PairingsCreateError, PairingsDenyError,
-    PairingsGetError, PairingsGetTunnelError, PairingsListError, PairingsSetLinkingError,
-    PairingsSetTunnelError, PhonesAuthorizeError, PhonesGetAuthorizationError,
-    PhonesGetEndpointError,
+    PairingsGetError, PairingsGetTunnelError, PairingsListError, PairingsSetAccountDevicesError,
+    PairingsSetLinkingError, PairingsSetTunnelError, PhonesAuthorizeError,
+    PhonesGetAuthorizationError, PhonesGetEndpointError,
 };
 use nessa_device_pairing::application::{LinkingError, OwnerError};
 use nessa_device_pairing::infrastructure::{PairingRuntimeError, RegistrationError};
@@ -246,6 +246,14 @@ from_linking_error! {
         Unavailable => Unknown Unavailable,
         AuditUnavailable => Unknown AuditUnavailable,
     } never {}
+    PairingsSetAccountDevicesError {
+        Busy => Because Busy,
+        LinkingOff => Because PairingLinkingOff,
+        Unavailable => Unknown Unavailable,
+        AuditUnavailable => Unknown AuditUnavailable,
+    } never {
+        AddressInUse TunnelIncomplete
+    }
     PairingsGetTunnelError {
         Busy => Because Busy,
         Unavailable => Because Unavailable,

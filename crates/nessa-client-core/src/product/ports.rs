@@ -1,15 +1,32 @@
 //! Injected socket/independent stop/wake effects for the product owner.
 use crate::local_product::HostedAddress;
+use crate::retained::{dial_with_relay, relay_leg, RelayRoute};
+use crate::tunnel::{self, OriginLookup};
 use nessa_auth_pairing::application::pairing::ClientPendingStore;
-use nessa_protocol::relay::RelayAddress;
+use nessa_protocol::relay::{RelayAddress, DIRECT_HEAD_START};
 use nessa_protocol::tunnel::{TunnelAddress, TunnelSecret};
-use std::io::{Read, Result as IoResult, Write};
+use std::io::{Error, ErrorKind, Read, Result as IoResult, Write};
 use std::net::{Shutdown, SocketAddr, TcpStream};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::Duration;
+
+/// Path selected by the physical dial and the alternative it can check.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ProductPath {
+    /// No alternative is known.
+    Single,
+    /// A local socket won against a configured remote alternative.
+    DirectWithFallback,
+    /// A remote leg won and the original direct address is known.
+    Remote(SocketAddr),
+}
 
 /// The sole worker's physical byte stream.
 pub trait ProductStream: Read + Write + Send {
+    /// Selected path, used only for liveness and return to direct.
+    fn path(&self) -> ProductPath {
+        ProductPath::Single
+    }
     /// Bound the next read wait.
     fn read_timeout(&self, timeout: Duration) -> IoResult<()>;
     /// Bound the next write wait.
@@ -35,6 +52,14 @@ pub trait ProductConnector: Send + Sync {
     /// only the connector's relay when there is no address.
     fn connect(&self, address: Option<SocketAddr>, timeout: Duration)
         -> IoResult<ConnectedProduct>;
+    /// Dial only the saved direct address for a bounded background TLS check.
+    fn probe_direct(
+        &self,
+        _address: SocketAddr,
+        _timeout: Duration,
+    ) -> IoResult<Box<dyn ProductStream>> {
+        Err(ErrorKind::Unsupported.into())
+    }
     /// Open a hosted organization gateway's link within the handshake
     /// budget: its WebSocket, bridged to a loopback socket that carries the
     /// same frames a paired gateway's channel does.
@@ -44,9 +69,9 @@ pub trait ProductConnector: Send + Sync {
         timeout: Duration,
     ) -> IoResult<ConnectedProduct> {
         let socket = crate::hosted_link::dial(address, timeout)?;
-        let interrupt = Arc::new(Socket(socket.try_clone()?));
+        let interrupt = Arc::new(Socket(socket.try_clone()?, ProductPath::Single));
         Ok(ConnectedProduct {
-            stream: Box::new(Socket(socket)),
+            stream: Box::new(Socket(socket, ProductPath::Single)),
             interrupt,
         })
     }
@@ -93,18 +118,9 @@ impl ProductWake for ThreadProductWake {
     }
 }
 /// Real TCP composition adapter; the stop handle owns a cloned descriptor.
-/// With a tunnel it dials direct first, then the gateway's web tunnel once
-/// the direct dial has not connected within the head start or was refused
-/// (`retained::dial_native`). When a relay is known, reaching the gateway
-/// through the relay starts on that same head start and shares the one
-/// connect budget, so a direct dial that hangs cannot spend it: with a
-/// tunnel secret it looks up a signed published tunnel origin first (dialed
-/// only after its signature matches the paired gateway) and falls back to
-/// `Connect{K}` over the relay when the gateway published no web tunnel;
-/// without a tunnel secret it joins `Connect{K}` over the relay directly.
-/// Either way the socket carries the same pinned TLS.
 #[derive(Default)]
 pub struct LocalProductConnector {
+    cloud_signed_in: bool,
     tunnel: Option<TunnelAddress>,
     /// The device's saved tunnel secret, read on each connect.
     secrets: Option<Arc<dyn ClientPendingStore>>,
@@ -122,6 +138,7 @@ impl LocalProductConnector {
         relay: Arc<Mutex<Option<RelayAddress>>>,
     ) -> Self {
         Self {
+            cloud_signed_in: false,
             tunnel,
             secrets,
             relay,
@@ -138,9 +155,13 @@ impl LocalProductConnector {
         Some(TunnelSecret::new(bytes))
     }
 
-    /// What a relay fallback needs. `None` when this connector has no relay
-    /// or no paired gateway key.
-    fn relay_fallback(&self) -> Option<RelayFallback> {
+    /// Prefer the configured relay for a phone signed in to Nessa Cloud.
+    pub fn with_cloud_sign_in(mut self, signed_in: bool) -> Self {
+        self.cloud_signed_in = signed_in;
+        self
+    }
+
+    fn relay_route(&self) -> Option<RelayRoute> {
         let address = self
             .relay
             .lock()
@@ -148,54 +169,96 @@ impl LocalProductConnector {
             .clone()?;
         let credential = self.secrets.as_ref()?.load_credential().ok()??;
         let key = nessa_auth_pairing::adapters::pairing::relay_key(credential.gateway_pin())?;
-        Some(RelayFallback {
-            route: crate::retained::RelayRoute { address, key },
-            secret: self.secret(),
-        })
+        Some(RelayRoute { address, key })
     }
 }
 
-/// One relay leg for a paired gateway: when the device holds a tunnel secret,
-/// look up any signed tunnel origin the gateway published and dial it;
-/// every other answer (no origin, unlisted, offline) joins `Connect{K}`, so
-/// an offline gateway is refused as on the path without a secret. An origin
-/// not signed by the paired gateway is refused and nothing is dialed.
-/// Without a secret it joins `Connect{K}` directly. Every step shares the
-/// duration `dial` is given.
-struct RelayFallback {
-    route: crate::retained::RelayRoute,
+struct RemoteDial {
+    route: RelayRoute,
+    saved: Option<TunnelAddress>,
     secret: Option<TunnelSecret>,
+    cloud_signed_in: bool,
 }
 
-impl RelayFallback {
-    fn dial(self, timeout: Duration) -> IoResult<TcpStream> {
-        let Some(secret) = self.secret else {
-            return crate::retained::relay_leg(&self.route, timeout);
-        };
+impl RemoteDial {
+    fn dial(self, timeout: Duration, active: Weak<()>) -> IoResult<TcpStream> {
         let deadline = nessa_timer::clock::os::now()
             .checked_add(timeout)
-            .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
-        let origin = crate::tunnel::published_address(
-            &self.route.address,
-            &self.route.key,
-            &secret,
-            timeout,
-        )?;
-        let left = deadline.saturating_duration_since(nessa_timer::clock::os::now());
-        if left.is_zero() {
-            return Err(std::io::Error::from(std::io::ErrorKind::TimedOut));
-        }
-        match origin {
-            crate::tunnel::OriginLookup::Signed(origin) => {
-                crate::tunnel::dial(&origin, &secret, left)
+            .ok_or_else(|| Error::from(ErrorKind::InvalidInput))?;
+        let stopped = || active.strong_count() == 0;
+        let remaining = || {
+            if stopped() {
+                return Err(Error::from(ErrorKind::ConnectionAborted));
             }
-            crate::tunnel::OriginLookup::NoTunnel
-            | crate::tunnel::OriginLookup::Unlisted
-            | crate::tunnel::OriginLookup::Offline => crate::retained::relay_leg(&self.route, left),
+            deadline
+                .checked_duration_since(nessa_timer::clock::os::now())
+                .filter(|left| !left.is_zero())
+                .ok_or_else(|| Error::from(ErrorKind::TimedOut))
+        };
+        let Some(secret) = self.secret else {
+            return relay_leg(&self.route, remaining()?);
+        };
+        let relay_error = if self.cloud_signed_in {
+            let route = self.route.clone();
+            match bounded(remaining()? / 2, &stopped, move |left| {
+                relay_leg(&route, left)
+            }) {
+                Ok(socket) => return Ok(socket),
+                Err(error) => Some(error),
+            }
+        } else {
+            None
+        };
+        if let Some(saved) = &self.saved {
+            if let Ok(socket) = tunnel::dial(saved, &secret, remaining()? / 2) {
+                return Ok(socket);
+            }
+        }
+        let route = self.route.clone();
+        let origin = bounded(remaining()? / 2, &stopped, move |left| {
+            tunnel::published_address(&route.address, &route.key, &secret, left)
+        });
+        match origin {
+            Ok(OriginLookup::Signed(origin)) if self.saved.as_ref() != Some(&origin) => {
+                let left = remaining()?;
+                if relay_error.is_some() {
+                    return tunnel::dial(&origin, &secret, left);
+                }
+                if let Ok(socket) = tunnel::dial(&origin, &secret, left / 2) {
+                    return Ok(socket);
+                }
+            }
+            Err(error) if error.kind() == ErrorKind::InvalidData => return Err(error),
+            Ok(
+                OriginLookup::Signed(_)
+                | OriginLookup::NoTunnel
+                | OriginLookup::Unlisted
+                | OriginLookup::Offline,
+            )
+            | Err(_) => {}
+        }
+        match relay_error {
+            Some(error) => Err(error),
+            None => relay_leg(&self.route, remaining()?),
         }
     }
 }
-struct Socket(TcpStream);
+
+fn bounded<T: Send + 'static>(
+    timeout: Duration,
+    stopped: &dyn Fn() -> bool,
+    operation: impl FnOnce(Duration) -> IoResult<T> + Send + 'static,
+) -> IoResult<T> {
+    dial_with_relay(
+        None::<fn(Duration) -> IoResult<T>>,
+        operation,
+        timeout,
+        Duration::ZERO,
+        stopped,
+    )
+}
+
+struct Socket(TcpStream, ProductPath);
 impl Read for Socket {
     fn read(&mut self, bytes: &mut [u8]) -> IoResult<usize> {
         self.0.read(bytes)
@@ -210,6 +273,9 @@ impl Write for Socket {
     }
 }
 impl ProductStream for Socket {
+    fn path(&self) -> ProductPath {
+        self.1
+    }
     fn read_timeout(&self, timeout: Duration) -> IoResult<()> {
         self.0.set_read_timeout(Some(timeout))
     }
@@ -226,37 +292,66 @@ impl ProductInterrupt for Socket {
     }
 }
 impl ProductConnector for LocalProductConnector {
+    fn probe_direct(
+        &self,
+        address: SocketAddr,
+        timeout: Duration,
+    ) -> IoResult<Box<dyn ProductStream>> {
+        Ok(Box::new(Socket(
+            TcpStream::connect_timeout(&address, timeout)?,
+            ProductPath::Single,
+        )))
+    }
+
     fn connect(
         &self,
         address: Option<SocketAddr>,
         timeout: Duration,
     ) -> IoResult<ConnectedProduct> {
-        let saved = self.tunnel.clone().zip(self.secret());
-        let direct = address.map(|address| {
-            move |left| {
-                crate::retained::dial_native(
-                    address,
-                    saved.as_ref().map(|(tunnel, secret)| (tunnel, secret)),
-                    left,
-                )
+        let secret = self.secret();
+        let relay = self.relay_route();
+        let has_fallback = relay.is_some() || (self.tunnel.is_some() && secret.is_some());
+        let (socket, candidate) = match relay {
+            Some(route) => {
+                let remote = RemoteDial {
+                    route,
+                    saved: self.tunnel.clone(),
+                    secret,
+                    cloud_signed_in: self.cloud_signed_in,
+                };
+                let active = Arc::new(());
+                let attempt = Arc::downgrade(&active);
+                dial_with_relay(
+                    address.map(|address| {
+                        move |left| TcpStream::connect_timeout(&address, left).map(|s| (s, None))
+                    }),
+                    move |left| remote.dial(left, attempt).map(|s| (s, address)),
+                    timeout,
+                    DIRECT_HEAD_START,
+                    &|| false,
+                )?
             }
-        });
-        let socket = match (direct, self.relay_fallback()) {
-            (Some(direct), Some(fallback)) => crate::retained::race(
-                direct,
-                move |left| fallback.dial(left),
-                timeout,
-                nessa_protocol::relay::DIRECT_HEAD_START,
-                &|| false,
-            )?,
-            (Some(direct), None) => direct(timeout)?,
-            (None, Some(fallback)) => fallback.dial(timeout)?,
-            (None, None) => return Err(std::io::Error::from(std::io::ErrorKind::AddrNotAvailable)),
+            None => match (address, self.tunnel.as_ref().zip(secret.as_ref())) {
+                (Some(address), saved) => {
+                    crate::retained::dial_native_route(address, saved, timeout)?
+                }
+                (None, Some((origin, secret))) => (tunnel::dial(origin, secret, timeout)?, None),
+                (None, None) => return Err(Error::from(ErrorKind::AddrNotAvailable)),
+            },
         };
-        let interrupt = Arc::new(Socket(socket.try_clone()?));
+        let path = match candidate {
+            Some(address) => ProductPath::Remote(address),
+            None if address.is_some() && has_fallback => ProductPath::DirectWithFallback,
+            None => ProductPath::Single,
+        };
+        let interrupt = Arc::new(Socket(socket.try_clone()?, ProductPath::Single));
         Ok(ConnectedProduct {
-            stream: Box::new(Socket(socket)),
+            stream: Box::new(Socket(socket, path)),
             interrupt,
         })
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/product/remote_dial.rs"]
+mod remote_dial;

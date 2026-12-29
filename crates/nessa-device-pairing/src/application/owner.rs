@@ -24,6 +24,7 @@ pub enum OwnerError {
     Domain(PairingError),
     Entropy,
 }
+pub type Holds<'a> = &'a (dyn Fn() -> bool + Send + Sync);
 pub struct PreparedInvitation {
     record: PairingRecord,
     admission: PairingAdmission,
@@ -155,9 +156,21 @@ impl PairingOwner<'_> {
         id: InvitationId,
         decision: OwnerDecision,
     ) -> Result<PairingRecord, OwnerError> {
+        self.decide_while(session, id, decision, &|| true).await
+    }
+    pub(super) async fn decide_while(
+        &self,
+        session: &AuthenticatedSession,
+        id: InvitationId,
+        decision: OwnerDecision,
+        holds: Holds<'_>,
+    ) -> Result<PairingRecord, OwnerError> {
         self.admit(session, id).await?;
         self.expire(id).await?;
         let admission = self.admit(session, id).await?;
+        if !holds() {
+            return Err(OwnerError::Authorization(AccessError::Denied));
+        }
         self.enrollments
             .decide_pairing(id, decision, &admission, self.clock)
             .await

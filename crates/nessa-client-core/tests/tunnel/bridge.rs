@@ -744,3 +744,190 @@ async fn every_unsigned_lookup_answer_falls_back_to_connect_over_the_relay() {
         }
     }
 }
+
+mod product_routes {
+    use super::{echo, edge, gateway, Paired};
+    use crate::product::{LocalProductConnector, ProductConnector};
+    use nessa_protocol::relay::{
+        read_frame, write_frame, PublishedOrigin, RelayAddress, RelayFrame,
+    };
+    use nessa_protocol::tunnel::TunnelAddress;
+    use std::io::{Read, Write};
+    use std::net::{SocketAddr, TcpListener, TcpStream};
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+
+    fn listener() -> TcpListener {
+        TcpListener::bind("127.0.0.1:0").unwrap()
+    }
+
+    fn connect(
+        relay: &TcpListener,
+        saved: Option<TunnelAddress>,
+        signed_in: bool,
+        direct: Option<SocketAddr>,
+    ) -> std::thread::JoinHandle<u8> {
+        let address = RelayAddress::try_from(relay.local_addr().unwrap().to_string()).unwrap();
+        let store = Arc::new(Paired {
+            pin: gateway().public_spki(),
+            secret: [9; 32],
+        });
+        std::thread::spawn(move || {
+            let mut product = LocalProductConnector::reaching(
+                saved,
+                Some(store),
+                Arc::new(Mutex::new(Some(address))),
+            )
+            .with_cloud_sign_in(signed_in)
+            .connect(direct, Duration::from_secs(3))
+            .unwrap();
+            product.stream.read_timeout(Duration::from_secs(2)).unwrap();
+            product.stream.write_all(b"T").unwrap();
+            let mut byte = [0];
+            product.stream.read_exact(&mut byte).unwrap();
+            byte[0]
+        })
+    }
+
+    fn accept(listener: &TcpListener) -> TcpStream {
+        listener.set_nonblocking(true).unwrap();
+        let start = std::time::Instant::now();
+        loop {
+            if let Ok((stream, _)) = listener.accept() {
+                stream.set_nonblocking(false).unwrap();
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(3)))
+                    .unwrap();
+                return stream;
+            }
+            assert!(start.elapsed() < Duration::from_secs(4));
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn untouched(listener: &TcpListener) {
+        listener.set_nonblocking(true).unwrap();
+        assert_eq!(
+            listener.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
+    }
+
+    fn origin(listener: &TcpListener) -> TunnelAddress {
+        TunnelAddress::try_from(format!("http://{}", listener.local_addr().unwrap())).unwrap()
+    }
+
+    fn join(relay: &TcpListener, reply: RelayFrame) {
+        let mut stream = accept(relay);
+        assert!(
+            matches!(read_frame(&mut stream).unwrap(), RelayFrame::Connect { key } if key == gateway().public_key())
+        );
+        write_frame(&mut stream, &reply).unwrap();
+        if matches!(reply, RelayFrame::Joined) {
+            stream.write_all(b"R").unwrap();
+            let mut byte = [0];
+            stream.read_exact(&mut byte).unwrap();
+        }
+    }
+
+    #[test]
+    fn direct_wins() {
+        for signed_in in [false, true] {
+            let (direct, relay, tunnel) = (listener(), listener(), listener());
+            let client = connect(
+                &relay,
+                Some(origin(&tunnel)),
+                signed_in,
+                Some(direct.local_addr().unwrap()),
+            );
+            let mut stream = accept(&direct);
+            stream.write_all(b"D").unwrap();
+            assert_eq!(client.join().unwrap(), b'D');
+            untouched(&relay);
+            untouched(&tunnel);
+        }
+    }
+
+    #[test]
+    fn signed_in_relay() {
+        let (relay, tunnel) = (listener(), listener());
+        let client = connect(&relay, Some(origin(&tunnel)), true, None);
+        join(&relay, RelayFrame::Joined);
+        assert_eq!(client.join().unwrap(), b'R');
+        untouched(&tunnel);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn signed_out_tunnel() {
+        let relay = listener();
+        let client = connect(&relay, Some(edge(echo).await), false, None);
+        assert_eq!(client.join().unwrap(), b'T');
+        untouched(&relay);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn relay_unavailable() {
+        let relay = listener();
+        let client = connect(&relay, Some(edge(echo).await), true, None);
+        join(&relay, RelayFrame::NoAnswer);
+        assert_eq!(client.join().unwrap(), b'T');
+        untouched(&relay);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn slow_relay() {
+        let relay = listener();
+        let client = connect(&relay, Some(edge(echo).await), true, None);
+        let mut stream = accept(&relay);
+        assert!(matches!(
+            read_frame(&mut stream).unwrap(),
+            RelayFrame::Connect { .. }
+        ));
+        let header = RelayFrame::Joined.encode();
+        for byte in &header[..3] {
+            if stream.write_all(&[*byte]).is_err() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(850));
+        }
+        assert_eq!(client.join().unwrap(), b'T');
+    }
+
+    fn published_failure(silent: bool) {
+        let (relay, tunnel) = (listener(), listener());
+        let published = origin(&tunnel);
+        let client = connect(&relay, None, false, None);
+        let mut lookup = accept(&relay);
+        assert!(matches!(
+            read_frame(&mut lookup).unwrap(),
+            RelayFrame::Lookup { .. }
+        ));
+        write_frame(&mut lookup, &RelayFrame::Challenge { nonce: [3; 32] }).unwrap();
+        assert!(matches!(
+            read_frame(&mut lookup).unwrap(),
+            RelayFrame::Seal { .. }
+        ));
+        let signature = gateway()
+            .sign_tunnel_origin(published.as_str().as_bytes())
+            .unwrap();
+        let origin = Box::new(PublishedOrigin::signed(&signature, published.as_str()).unwrap());
+        write_frame(&mut lookup, &RelayFrame::Located { origin }).unwrap();
+        let held = accept(&tunnel);
+        let _held = silent.then_some(held);
+        join(&relay, RelayFrame::Joined);
+        assert_eq!(client.join().unwrap(), b'R');
+    }
+
+    #[test]
+    fn unreachable_origin() {
+        published_failure(false);
+    }
+
+    #[test]
+    fn silent_origin() {
+        published_failure(true);
+    }
+}
+
+#[path = "two_process.rs"]
+mod two_process;

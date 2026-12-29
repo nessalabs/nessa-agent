@@ -24,6 +24,7 @@ use nessa_auth::{
 };
 use nessa_auth_pairing::application::pairing::OwnerPhonePurposeSource;
 pub use nessa_conversation::limit_log::note_limit;
+use nessa_device_pairing::application::AccountDevicesChoice;
 use nessa_device_pairing::infrastructure::PairingOwnerCommands;
 use nessa_mcp_authorization::application::team_owner::TeamConnectorOwner;
 use nessa_mcp_authorization::infrastructure::central_callback::ConsentCallbackHost;
@@ -168,6 +169,7 @@ pub struct LinkingRoutes {
     pub phone_alerts: Option<Arc<dyn nessa_device_pairing::alerts::application::PhoneAlerts>>,
     pub peers: Option<Arc<PeerCommands>>,
     pub shared_chats: Option<Arc<dyn super::shared_chat::SharedChats>>,
+    pub account_devices: AccountDevicesChoice,
 }
 
 #[derive(Clone, Default)]
@@ -679,6 +681,11 @@ impl ProductRouteState {
 
     pub fn with_peers(mut self, peers: Arc<PeerCommands>) -> Self {
         self.linking.peers = Some(peers);
+        self
+    }
+
+    pub fn with_account_devices(mut self, choice: AccountDevicesChoice) -> Self {
+        self.linking.account_devices = choice;
         self
     }
 

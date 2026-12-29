@@ -13,6 +13,8 @@ use nessa_auth_ports::{
 };
 use nessa_protocol::pairing::wire::PhoneOnListIntroduction;
 
+use super::LinkingCaller;
+
 pub trait IntroductionVerifier: Send + Sync {
     fn verify<'a>(
         &'a self,
@@ -27,6 +29,10 @@ pub enum IntroductionAuditOutcome {
     Introduced {
         invitation: InvitationId,
         phone_key: [u8; 32],
+    },
+    AllowedByChoice {
+        invitation: InvitationId,
+        owner: LinkingCaller,
     },
     Refused(IntroductionRefusal),
 }

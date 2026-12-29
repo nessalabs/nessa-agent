@@ -78,6 +78,7 @@ function world(start: readonly GatewaySnapshot[]) {
     list: async () => ({ ok: true, value: {} }),
     linked: async () => ({ ok: true, value: [] }),
     allow: async () => ({ ok: false, failure: { kind: "unanswered" } }),
+    alwaysAllow: async () => ({ ok: false, failure: { kind: "unanswered" } }),
     decline: async () => ({ ok: false, failure: { kind: "unanswered" } }),
     onWaiting: (listener) => {
       waiting = listener

@@ -1,8 +1,8 @@
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth_pairing::domain::pairing::{PairingPhase, PairingRecord};
 use nessa_contract_machines::shapes::PairingWaiting;
-use nessa_device_pairing::application::OwnerError;
-use nessa_device_pairing::infrastructure::PairingRuntimeError;
+use nessa_device_pairing::application::{AccountDevices, AccountDevicesChoice, OwnerError};
+use nessa_device_pairing::infrastructure::{PairingOwnerCommands, PairingRuntimeError};
 use nessa_product_codecs::owner_pairing::owner_status;
 
 use super::pairing_waiting::WaitingRefusal;
@@ -20,14 +20,17 @@ pub(super) async fn waiting(
     super::socket::admit_action(state, session, "pairings.list")
         .await
         .map_err(waiting_admission)?;
-    let mut records: Vec<_> = pairing
-        .pending(session)
-        .await
-        .map_err(|error| waiting_refusal(&error))?
-        .into_vec()
-        .into_iter()
-        .filter(|record| record.account_introduced() && record.phase() == PairingPhase::Claimed)
-        .collect();
+    let mut records = introduced(pairing, session).await?;
+    let choice = &state.linking.account_devices;
+    if choice.get() == AccountDevices::Always && !records.is_empty() {
+        for record in &records {
+            if choice.get() != AccountDevices::Always {
+                break;
+            }
+            allow(pairing, session, record, choice).await;
+        }
+        records = introduced(pairing, session).await?;
+    }
     records.sort_by_key(|record| (record.created_at_ms(), *record.id().bytes()));
     let expires = records.iter().map(PairingRecord::expires_at_ms).min();
     Ok((
@@ -36,6 +39,41 @@ pub(super) async fn waiting(
         },
         expires,
     ))
+}
+
+async fn introduced(
+    pairing: &PairingOwnerCommands,
+    session: &AuthenticatedSession,
+) -> Result<Vec<PairingRecord>, WaitingRefusal> {
+    let pending = pairing
+        .pending(session)
+        .await
+        .map_err(|error| waiting_refusal(&error))?;
+    Ok(pending
+        .into_vec()
+        .into_iter()
+        .filter(|record| record.account_introduced() && record.phase() == PairingPhase::Claimed)
+        .collect())
+}
+
+async fn allow(
+    pairing: &PairingOwnerCommands,
+    session: &AuthenticatedSession,
+    record: &PairingRecord,
+    choice: &AccountDevicesChoice,
+) {
+    let Some((_, device)) = record.claim_binding() else {
+        return;
+    };
+    match pairing
+        .allow_introduced(session, record.id(), device, choice)
+        .await
+    {
+        Ok(_) => tracing::info!("a device of the account was allowed without asking"),
+        Err(error) => {
+            tracing::warn!(?error, "a device of the account still waits for the owner");
+        }
+    }
 }
 
 pub(super) fn waiting_admission(code: &'static str) -> WaitingRefusal {

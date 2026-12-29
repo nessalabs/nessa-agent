@@ -134,6 +134,7 @@ export type AreaShapeName =
   | "ModelUsageRow"
   | "ModelUsageTokens"
   | "NativeHooksAgent"
+  | "PairingAccountDevices"
   | "PairingActivationStop"
   | "PairingInitiator"
   | "PairingInitiatorKind"
@@ -149,8 +150,10 @@ export type AreaShapeName =
   | "PairingWaiting"
   | "PairingsApproveResult"
   | "PairingsCreateResult"
+  | "PairingsGetAccountDevicesResult"
   | "PairingsGetTunnelResult"
   | "PairingsListResult"
+  | "PairingsSetAccountDevicesResult"
   | "PairingsSetLinkingResult"
   | "PairingsSetTunnelResult"
   | "PeerGateway"
@@ -445,6 +448,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   ModelUsageTokens:
     '{"type":["object"],"additionalProperties":false,"properties":{"uncachedInput":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"output":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"reasoning":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"cacheRead":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"cacheWrite5m":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"cacheWrite30m":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"cacheWrite1h":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"cacheWrite12h":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"unsplitInput":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"unsplitCeiling":{"type":["string"],"enum":["uncached","cacheWrite5m","cacheWrite30m","cacheWrite1h","cacheWrite12h"]},"serverToolUses":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["uncachedInput","output","reasoning","cacheRead","cacheWrite5m","cacheWrite30m","cacheWrite1h","cacheWrite12h","unsplitInput","serverToolUses"]}',
   NativeHooksAgent: '{"type":["string"],"enum":["claude","codex"]}',
+  PairingAccountDevices: '{"type":["string"],"enum":["ask","always"]}',
   PairingActivationStop: '{"type":["string"],"enum":["retryable","permanent"]}',
   PairingInitiator:
     '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"PairingInitiatorKind"},"principalId":{"type":["string"],"minLength":1,"maxLength":256},"deviceKey":{"type":["array"],"items":{"type":["integer"],"minimum":0,"maximum":255},"maxItems":32,"minItems":32}},"required":["kind"]}',
@@ -471,10 +475,14 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"status":{"$ref":"PairingOwnerStatus"},"activationStopped":{"$ref":"PairingActivationStop"}},"required":["status"]}',
   PairingsCreateResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"code":{"type":["string"],"maxLength":9,"minLength":9},"status":{"$ref":"PairingOwnerStatus"}},"required":["code","status"]}',
+  PairingsGetAccountDevicesResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"allow":{"$ref":"PairingAccountDevices"}},"required":["allow"]}',
   PairingsGetTunnelResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"enabled":{"type":["boolean"]},"mode":{"$ref":"PairingTunnelMode"},"hostname":{"type":["string"],"maxLength":270},"hasToken":{"type":["boolean"]},"ingress":{"type":["string"],"maxLength":64},"status":{"$ref":"PairingTunnelStatus"},"address":{"type":["string"],"maxLength":270},"failure":{"type":["string"],"maxLength":32},"relay":{"type":["string"],"minLength":3,"maxLength":255,"x-utf8MaxBytes":255}},"required":["enabled","mode","hasToken","ingress","status"]}',
   PairingsListResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"complete":{"type":["boolean"],"const":true},"items":{"type":["array"],"items":{"$ref":"PairingOwnerStatus"}}},"required":["complete","items"]}',
+  PairingsSetAccountDevicesResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"allow":{"$ref":"PairingAccountDevices"}},"required":["allow"]}',
   PairingsSetLinkingResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"enabled":{"type":["boolean"]},"applies":{"$ref":"PairingLinkingApply"}},"required":["enabled","applies"]}',
   PairingsSetTunnelResult:
@@ -624,6 +632,8 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "pairings.setLinking": ["PairingsSetLinkingResult"],
   "pairings.setTunnel": ["PairingsSetTunnelResult"],
   "pairings.getTunnel": ["PairingsGetTunnelResult"],
+  "pairings.getAccountDevices": ["PairingsGetAccountDevicesResult"],
+  "pairings.setAccountDevices": ["PairingsSetAccountDevicesResult"],
   "machines.getOverview": ["MachinesGetOverviewResult"],
   "peerGateways.add": ["PeerGateway"],
   "peerGateways.list": ["PeerGatewaysListResult"],

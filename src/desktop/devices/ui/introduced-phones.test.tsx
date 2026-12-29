@@ -82,6 +82,7 @@ function gatewayWith(overrides: Partial<DevicesGateway> = {}) {
         value: { invitationId: each.invitationId, phase: "terminal", expiresAtMs: 0 },
       }
     },
+    alwaysAllow: async () => (asked.push("always"), { ok: true, value: "always" }),
     onWaiting: (listener) => {
       waiting = listener
       return () => {
@@ -181,6 +182,60 @@ it("keeps the dialog open when its request leaves the waiting list and no other 
   expect(tile()).toBeNull()
   expect(dialog()).not.toBeNull()
   expect(document.querySelector(".devices-section")?.contains(dialog())).toBe(false)
+  await act(async () => root.unmount())
+})
+
+const always = () =>
+  document.querySelector<HTMLElement>("[data-allow-phone] [role=switch]")
+
+it("[NINTRO-011|test|always-allow-is-saved-after-the-phone-is-allowed] Always allow is off at first, and saved only after this phone was allowed", async () => {
+  const fake = gatewayWith()
+  const root = await mount(fake.gateway)
+  await act(async () => fake.push([phone]))
+  await click(tile())
+  expect(always()?.getAttribute("aria-checked")).toBe("false")
+  await click(always())
+  expect(fake.asked).not.toContain("always")
+  await click(action("allow"))
+  expect(fake.asked.filter((each) => /^(allow|always)/.test(each))).toEqual([
+    `allow ${phone.invitationId} ${phone.deviceKey}`,
+    "always",
+  ])
+  expect(dialog()).toBeNull()
+  await act(async () => root.unmount())
+})
+
+it("[NINTRO-011|test|a-refused-phone-saves-no-choice] a refused Allow and a Decline save no choice", async () => {
+  const fake = gatewayWith({
+    allow: async () => ({ ok: false, failure: { kind: "ineligible" } }),
+  })
+  const root = await mount(fake.gateway)
+  await act(async () => fake.push([phone]))
+  await click(tile())
+  await click(always())
+  await click(action("allow"))
+  expect(dialog()?.getAttribute("data-allow-phone-state")).toBe("failed")
+  await click(action("decline"))
+  expect(fake.asked).not.toContain("always")
+  await act(async () => root.unmount())
+})
+
+it("[NINTRO-011|test|a-choice-that-was-not-saved-is-said] a choice that was not saved is said, with the phone allowed", async () => {
+  const fake = gatewayWith({
+    alwaysAllow: async () => ({ ok: false, failure: { kind: "auditUnavailable" } }),
+  })
+  const root = await mount(fake.gateway)
+  await act(async () => fake.push([phone]))
+  await click(tile())
+  await click(always())
+  await click(action("allow"))
+  expect(dialog()?.textContent).toContain(allowPhoneText.alwaysUnsaved)
+  expect(dialog()?.textContent).toContain(allowPhoneText.allowedTitle(phone.deviceName))
+  expect(dialog()?.textContent).not.toContain(allowPhoneText.check)
+  expect(action("allow")).toBeNull()
+  expect(action("decline")).toBeNull()
+  await click(action("close"))
+  expect(dialog()).toBeNull()
   await act(async () => root.unmount())
 })
 
