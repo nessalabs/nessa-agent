@@ -1,0 +1,48 @@
+name: launchd probe
+on:
+  push:
+    branches: [claude/project-thread-jitkk2]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: Bootstrap right after bootout, and after the label is gone
+        shell: bash
+        run: |
+          set +e
+          label=so.nessa.probe
+          uid=$(id -u)
+          domain=gui/$uid
+          launchctl print "$domain" >/dev/null 2>&1 || domain=user/$uid
+          sw_vers; echo "domain $domain"
+          cat > /tmp/slow.sh <<'S'
+          #!/bin/bash
+          trap 'sleep 0.3; exit 31' TERM
+          while :; do sleep 0.05; done
+          S
+          chmod +x /tmp/slow.sh
+          cat > /tmp/$label.plist <<P
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict><key>Label</key><string>$label</string>
+          <key>ProgramArguments</key><array><string>/tmp/slow.sh</string></array>
+          <key>RunAtLoad</key><true/><key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+          <key>ExitTimeOut</key><integer>30</integer></dict></plist>
+          P
+          for mode in at-once waited; do
+            for i in $(seq 1 15); do
+              launchctl bootstrap $domain /tmp/$label.plist; sleep 0.4
+              out=$(launchctl bootout $domain/$label 2>&1); code=$?
+              launchctl print $domain/$label >/dev/null 2>&1; listed=$?
+              polls=0
+              if [ $mode = waited ]; then
+                while launchctl print $domain/$label >/dev/null 2>&1; do polls=$((polls+1)); sleep 0.05; done
+              fi
+              again=$(launchctl bootstrap $domain /tmp/$label.plist 2>&1); acode=$?
+              echo "$mode $i bootout=$code [$out] print-after=$listed polls=$polls bootstrap=$acode [$again]"
+              while launchctl print $domain/$label >/dev/null 2>&1; do launchctl bootout $domain/$label >/dev/null 2>&1; sleep 0.2; done
+            done
+          done
