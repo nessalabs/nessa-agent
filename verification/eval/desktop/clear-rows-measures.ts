@@ -33,6 +33,7 @@ export async function clearRowsAreEven(engine: Engine, context: CheckContext) {
               style.borderBottomLeftRadius,
             ].map(parseFloat),
             before: (mark?.left ?? 0) - box.left,
+            after: parseFloat(style.paddingRight),
             off: (mark?.left ?? 0) - (title?.left ?? 0),
           }
         }),
@@ -42,6 +43,7 @@ export async function clearRowsAreEven(engine: Engine, context: CheckContext) {
     )
     assert.ok((seen.corners[0] ?? 0) > 0, `row ${at} has square corners`)
     assert.equal(new Set(seen.corners).size, 1, `row ${at}: ${seen.corners.join(", ")}`)
+    assert.equal(seen.before, seen.after, `row ${at}: uneven sides`)
     assert.ok(seen.before >= 8, `row ${at}: ${seen.before} before its checkbox`)
     assert.ok(Math.abs(seen.off) <= 1, `row ${at}: ${seen.off} from the title's edge`)
   }

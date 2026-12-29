@@ -110,6 +110,7 @@
 }
 
 .project-tab[data-private] .project-tab-icon,
+.project-tab[data-private] .project-tab-icon .app-face,
 .project-tab[data-private] .browser-tab-favicon {
   color: var(--desktop-private-ink);
 }

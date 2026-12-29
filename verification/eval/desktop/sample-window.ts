@@ -1,5 +1,6 @@
 import type { Page } from "playwright"
 import type { CheckContext } from "../src/index.ts"
+import { answerBrowserPane } from "./coherence-helpers/shared.mjs"
 
 export type Engine = "chromium" | "webkit"
 
@@ -19,6 +20,7 @@ export async function sampleIssuesWindow(
 }
 
 export async function openSampleHistory(page: Page): Promise<void> {
+  await answerBrowserPane(page)
   await page.locator(".issues-side .issues-side-new").click()
   const field = page.locator(".project-new-tab-field input:visible")
   await field.fill("example.com")

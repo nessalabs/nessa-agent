@@ -111,7 +111,7 @@ export function useTabLabel(
     icon: icon ? (
       <img alt="" className="browser-tab-favicon" src={icon} draggable={false} />
     ) : (
-      <DesktopIcon name="site" />
+      tiled(<DesktopIcon name="site" />)
     ),
   }
 }

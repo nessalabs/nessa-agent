@@ -6,6 +6,7 @@ import {
   type Engine,
 } from "../desktop/sample-window.ts"
 
+const PAGES = ["Tasks", "Chats", "Artifacts"]
 const ROW = ".issues-side .issues-side-row[data-space]"
 
 export async function stackedIconsAreSolid(engine: Engine, context: CheckContext) {
@@ -41,6 +42,23 @@ export async function stackedIconsAreSolid(engine: Engine, context: CheckContext
       `${theme}: an icon in the stack lets the one behind it through`,
     )
   }
-  const tab = page.locator('.project-tabs [role="tab"]', { hasText: "History" })
-  assert.equal(await tab.locator(".project-tab-icon .app-face").count(), 1)
+  const tab = (name: string) =>
+    page.locator('.project-tabs [role="tab"]:visible', { hasText: name })
+  assert.equal(await tab("History").locator(".project-tab-icon .app-face").count(), 1)
+
+  await page.locator(".issues-side").getByText("desktop-app", { exact: true }).click()
+  for (const name of PAGES) {
+    await page.keyboard.press("ControlOrMeta+t")
+    const tile = page
+      .locator(".project-new-tab-open:visible")
+      .getByRole("button", { name: new RegExp(`^${name}`) })
+    await page.locator(".project-new-tab-open:visible").waitFor()
+    await tile.first().click()
+    await tab(name).first().waitFor()
+    assert.equal(
+      await tab(name).first().locator(".project-tab-icon .app-face").count(),
+      1,
+      `${name} has no tile`,
+    )
+  }
 }
