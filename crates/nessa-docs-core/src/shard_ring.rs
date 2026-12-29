@@ -12,8 +12,6 @@ fn fnv1a_64(bytes: &[u8]) -> u64 {
     hash
 }
 
-/// Lamping & Veach Jump Consistent Hash: O(ln N), zero allocations, and moves only ~1/N keys
-/// when scaling from N to N+1 buckets.
 pub fn jump_consistent_hash(mut key: u64, num_buckets: u32) -> Option<u32> {
     if num_buckets == 0 {
         return None;
@@ -30,13 +28,10 @@ pub fn jump_consistent_hash(mut key: u64, num_buckets: u32) -> Option<u32> {
     u32::try_from(b).ok()
 }
 
-/// Deterministic shard assignment for a `DocId` across `shard_count` stateful `DocWorker` pods.
 pub fn doc_worker_for(doc_id: &str, shard_count: u32) -> Option<u32> {
     jump_consistent_hash(fnv1a_64(doc_id.as_bytes()), shard_count)
 }
 
-/// Routes `organization_id` to a multi-tenant Nessa Cloud cell (or an explicit dedicated
-/// Enterprise cell override).
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct CellRouter {
     shared_cells: Vec<String>,
@@ -94,7 +89,6 @@ mod tests {
                 "unexpected shard skew: {counts:?}"
             );
         }
-        // Theoretical 1/9 = 11.1% (~1,111 keys); verify tight band.
         assert!(
             (950..=1_300).contains(&moved),
             "unexpected remap count when scaling 8 -> 9: {moved}"
