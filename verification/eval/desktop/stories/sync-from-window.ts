@@ -73,6 +73,7 @@ export default story(
         await sync.waitFor({ timeout: STEP_MS })
         assert.equal(await sync.isChecked(), false)
         await sync.click()
+        await press("I understand")
         const shown = page.locator("[data-recovery-code]")
         const code = await shown.innerText({ timeout: STEP_MS })
         assert.equal((await owner.cloud.getCopyStatus()).state, "off")

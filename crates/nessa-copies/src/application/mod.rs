@@ -8,6 +8,7 @@ mod reading;
 mod sealing;
 mod signed_in;
 mod status;
+mod stop_everywhere;
 
 pub use control::ChangeProblem;
 pub use copies::Copies;

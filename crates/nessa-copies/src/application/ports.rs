@@ -33,6 +33,7 @@ pub trait CopyService: Send + Sync {
     async fn stop_copies(
         &self,
         signed_in: &SignedIn,
+        gateway: &str,
         run: u64,
         request: &str,
     ) -> Result<(), CloudProblem>;

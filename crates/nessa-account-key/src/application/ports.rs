@@ -252,6 +252,15 @@ pub trait LockedCopies: Send + Sync {
     ) -> Result<Uploaded, KeyServiceProblem>;
 }
 
+#[async_trait]
+pub trait LockedThings: Send + Sync {
+    async fn remove_all(
+        &self,
+        holding: &Arc<Holding>,
+        by: &Initiator,
+    ) -> Result<(), KeyServiceProblem>;
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Uploaded {
     Yes,
@@ -300,6 +309,7 @@ pub enum Action {
         approval: String,
     },
     Recover,
+    StartOver,
     RemoveDevice {
         device: String,
     },

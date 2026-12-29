@@ -95,6 +95,8 @@ This file holds what the gateway decides. The charts and models are in
   Required scenarios: a-links-key-stays-the-same-and-goes-to-no-server, a-removed-device-can-not-choose-a-links-key
 - **ACCTKEY-033**: What one person sends another under an invitation opens only for that person, on any of their devices, and only when the sender's account key signed exactly it, for that invitation and that way. A person whose key changed is asked about again first, by the rule for sharing. What was locked for a key that was replaced since still opens. What the older key signed doesn't open, and says so. Work that comes back is then sent again; a chat that is offered has to be cancelled and offered again.
   Required scenarios: a-parcel-opens-for-the-person-it-is-for-and-only-from-who-sent-it, a-key-that-was-replaced-since-opens-what-was-locked-and-signs-nothing
+- **ACCTKEY-034**: A person who lost every device and the code can start over. It needs their yes and a recovery code in the vault, and only a device that is not in can do it. It first deletes what only the old key opens: every synced copy of every computer, and every locked page the person owns. Then it removes the artifact keys and makes the next version of the account key, for this device alone, with nothing earlier. Pages open to anyone, other people's pages and what is on the computers stay. A try that stopped halfway goes on where it was. Other devices of the account are told that the key was replaced and are let in again with the number.
+  Required scenarios: starting-over-gives-a-new-key-with-every-device-and-code-lost, the-new-code-opens-and-the-old-one-does-not, nothing-is-removed-while-this-device-is-in-or-has-no-code, a-try-that-stopped-halfway-goes-on, another-device-asks-and-gets-in-again-with-the-number, starting-over-is-on-record, a-lost-answer-leaves-a-key-to-go-on-from, every-computer-stops-and-nothing-stays-on-the-shelves, only-locked-pages-are-deleted, a-page-somebody-else-owns-stays, starting-over-deletes-what-nobody-opens-and-makes-a-new-key
 
 ## Known limits
 
@@ -119,7 +121,7 @@ This file holds what the gateway decides. The charts and models are in
 - A person who reads a page can't open it with an earlier version of its key after the owner's account key changed. The page has to be published again with the newest one.
 - When the list names a newer key for a person than the one this device keeps, and the service doesn't show how they belong together, the person here has to stop sharing and share again.
 - A service can hide the newest record from a device, or show two devices different ones. Each device keeps to what it accepted.
-- No Nessa app offers starting over with a new account key when every device and the code are lost (KEYS-013). Devices of the old account refuse the new one.
+- Starting over deletes what the old key opened. Whoever signs in as the person can do it too: it deletes things, and shows them to nobody.
 
 ## Plan
 

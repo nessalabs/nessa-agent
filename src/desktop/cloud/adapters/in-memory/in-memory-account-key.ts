@@ -87,6 +87,10 @@ function step(
       if (standing.kind === "none" || standing.kind === "open")
         return refuse("not_allowed")
       return isSampleCode(change.code) ? opened : refuse("wrong_code")
+    case "start_over":
+      return standing.kind === "locked" || standing.kind === "waiting"
+        ? opened
+        : refuse("not_allowed")
     case "accept_replaced":
       if (standing.kind !== "replaced") return refuse("not_allowed")
       return standing.version === change.version ? opened : refuse("unavailable")
@@ -111,6 +115,7 @@ function whileOpen(
         | "confirm"
         | "stop_asking"
         | "use_recovery_code"
+        | "start_over"
         | "accept_replaced"
     }
   >,
@@ -162,7 +167,10 @@ function devicesAfter(
   }
   if (change.kind === "sign_out_device")
     return devices.filter((each) => each.deviceId !== change.deviceId || each.here)
-  if (change.kind === "use_recovery_code" && standing.kind === "replaced")
+  if (
+    change.kind === "start_over" ||
+    (change.kind === "use_recovery_code" && standing.kind === "replaced")
+  )
     return devices.filter(({ here }) => here)
   if (change.kind === "approve" && standing.kind === "open") {
     const asked = standing.requests.find((each) => each.requestId === change.requestId)
@@ -218,7 +226,8 @@ export function inMemoryAccountKey(
     return () => stops.forEach((stop) => stop())
   }
   const part = standIn<AccountKeyChange>(ports, (change) => {
-    if (change.kind === "create" && !vaultHasCode()) refuse("recovery_code_missing")
+    if (["create", "start_over"].includes(change.kind) && !vaultHasCode())
+      refuse("recovery_code_missing")
     made += 1
     const before = current()
     const after = step(before, change, ports.now(), `asked-${made}`)

@@ -116,16 +116,18 @@ describe("opening things on a new computer", () => {
   it("always offers a way on, and never two answers at once", () => {
     for (const standing of standings)
       for (const change of changes)
-        for (const [typing, refusal] of [
-          [false, undefined],
-          [true, undefined],
-          [false, refusals[0]],
+        for (const [step, refusal] of [
+          ["ask", undefined],
+          ["code", undefined],
+          ["lost", undefined],
+          ["ask", refusals[0]],
         ] as const) {
           const view = openingView(
             { value: standing, refusal },
             change,
-            typing,
+            step,
             newSession,
+            false,
           )
           expect(view.kind === "reading").toBe(
             standing === undefined && refusal === undefined,
@@ -140,7 +142,7 @@ describe("opening things on a new computer", () => {
           expect(view.busy && view.again !== undefined).toBe(false)
           if (change.kind === "unsure" || change.kind === "refused")
             expect(view.alert).toBeDefined()
-          if (standing?.kind === "locked" && !typing) expect(view.kind).toBe("ask")
+          if (standing?.kind === "locked" && step === "ask") expect(view.kind).toBe("ask")
         }
   })
 
@@ -163,8 +165,9 @@ describe("opening things on a new computer", () => {
       openingView(
         { value: { kind: "locked", devices: ["MacBook Pro"] }, refusal: undefined },
         lateStop,
-        false,
+        "ask",
         over,
+        true,
       ),
     ).toMatchObject({ alert: expect.stringContaining("None of your devices") })
     expect(sawStanding(sawStanding(asked, "locked", none), "waiting", none).ended).toBe(

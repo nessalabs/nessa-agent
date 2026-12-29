@@ -158,7 +158,7 @@ impl Copies {
         Ok(self.publisher.send_again(&place, key).await?)
     }
 
-    async fn now_signed_in(&self) -> Result<SignedIn, LockProblem> {
+    pub(super) async fn now_signed_in(&self) -> Result<SignedIn, LockProblem> {
         let signed_in = self.ports.signed_in().await?;
         signed_in.ok_or(LockProblem::NotSignedIn)
     }

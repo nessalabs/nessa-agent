@@ -18,6 +18,11 @@ impl CloudCopyLocks {
         let _ = self.copies.set(Arc::downgrade(copies));
     }
 
+    pub async fn stop_everywhere(&self, account: &str) -> Result<(), KeyServiceProblem> {
+        let stopped = self.copies()?.stop_everywhere(account).await;
+        stopped.map_err(problem_of)
+    }
+
     fn copies(&self) -> Result<Arc<Copies>, KeyServiceProblem> {
         let copies = self.copies.get().and_then(Weak::upgrade);
         copies.ok_or(KeyServiceProblem::Unavailable)

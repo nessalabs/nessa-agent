@@ -316,7 +316,10 @@ async fn a_start_too_old_to_repeat_is_learned_from_the_shelf() {
         if stopped_elsewhere {
             let service = &world.ports.service;
             let desk = signed_in(ME, DESK);
-            service.stop_copies(&desk, 1, "stop-it").await.unwrap();
+            service
+                .stop_copies(&desk, &desk.gateway, 1, "stop-it")
+                .await
+                .unwrap();
         }
         world.clock.advance(8 * 24 * 60 * 60 * 1000);
         world.cloud.forget_requests();

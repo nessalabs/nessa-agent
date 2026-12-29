@@ -513,6 +513,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "accountKey.signOutDevice",
     "accountKey.replaceCode",
     "accountKey.acceptReplaced",
+    "accountKey.startOver",
     "accountKey.setServerAccess",
     "accountKey.listUnlocks",
     "cloud.getUsage",
@@ -1070,6 +1071,7 @@ pub enum ProductMethod {
     AccountKeySignOutDevice,
     AccountKeyReplaceCode,
     AccountKeyAcceptReplaced,
+    AccountKeyStartOver,
     AccountKeySetServerAccess,
     AccountKeyListUnlocks,
     CloudGetUsage,
@@ -1625,6 +1627,7 @@ impl ProductMethod {
         ProductMethod::AccountKeySignOutDevice,
         ProductMethod::AccountKeyReplaceCode,
         ProductMethod::AccountKeyAcceptReplaced,
+        ProductMethod::AccountKeyStartOver,
         ProductMethod::AccountKeySetServerAccess,
         ProductMethod::AccountKeyListUnlocks,
         ProductMethod::CloudGetUsage,
@@ -2182,6 +2185,7 @@ impl ProductMethod {
             "accountKey.signOutDevice" => Some(ProductMethod::AccountKeySignOutDevice),
             "accountKey.replaceCode" => Some(ProductMethod::AccountKeyReplaceCode),
             "accountKey.acceptReplaced" => Some(ProductMethod::AccountKeyAcceptReplaced),
+            "accountKey.startOver" => Some(ProductMethod::AccountKeyStartOver),
             "accountKey.setServerAccess" => Some(ProductMethod::AccountKeySetServerAccess),
             "accountKey.listUnlocks" => Some(ProductMethod::AccountKeyListUnlocks),
             "cloud.getUsage" => Some(ProductMethod::CloudGetUsage),
@@ -2739,6 +2743,7 @@ impl ProductMethod {
             ProductMethod::AccountKeySignOutDevice => "accountKey.signOutDevice",
             ProductMethod::AccountKeyReplaceCode => "accountKey.replaceCode",
             ProductMethod::AccountKeyAcceptReplaced => "accountKey.acceptReplaced",
+            ProductMethod::AccountKeyStartOver => "accountKey.startOver",
             ProductMethod::AccountKeySetServerAccess => "accountKey.setServerAccess",
             ProductMethod::AccountKeyListUnlocks => "accountKey.listUnlocks",
             ProductMethod::CloudGetUsage => "cloud.getUsage",
@@ -3295,6 +3300,7 @@ impl ProductMethod {
             ProductMethod::AccountKeySignOutDevice => Some("accountKey.change"),
             ProductMethod::AccountKeyReplaceCode => Some("accountKey.change"),
             ProductMethod::AccountKeyAcceptReplaced => Some("accountKey.change"),
+            ProductMethod::AccountKeyStartOver => Some("accountKey.change"),
             ProductMethod::AccountKeySetServerAccess => Some("accountKey.change"),
             ProductMethod::AccountKeyListUnlocks => Some("accountKey.read"),
             ProductMethod::CloudGetUsage => Some("cloud.manage"),
@@ -4473,6 +4479,7 @@ impl ProductMethod {
             ProductMethod::AccountKeySignOutDevice => None,
             ProductMethod::AccountKeyReplaceCode => None,
             ProductMethod::AccountKeyAcceptReplaced => None,
+            ProductMethod::AccountKeyStartOver => None,
             ProductMethod::AccountKeySetServerAccess => None,
             ProductMethod::AccountKeyListUnlocks => None,
             ProductMethod::CloudGetUsage => None,
@@ -5085,6 +5092,7 @@ impl ProductMethod {
             ProductMethod::AccountKeySignOutDevice => false,
             ProductMethod::AccountKeyReplaceCode => false,
             ProductMethod::AccountKeyAcceptReplaced => false,
+            ProductMethod::AccountKeyStartOver => false,
             ProductMethod::AccountKeySetServerAccess => false,
             ProductMethod::AccountKeyListUnlocks => false,
             ProductMethod::CloudGetUsage => false,
@@ -5641,6 +5649,7 @@ impl ProductMethod {
             ProductMethod::AccountKeySignOutDevice => false,
             ProductMethod::AccountKeyReplaceCode => false,
             ProductMethod::AccountKeyAcceptReplaced => false,
+            ProductMethod::AccountKeyStartOver => false,
             ProductMethod::AccountKeySetServerAccess => false,
             ProductMethod::AccountKeyListUnlocks => false,
             ProductMethod::CloudGetUsage => false,
@@ -6197,6 +6206,7 @@ impl ProductMethod {
             ProductMethod::AccountKeySignOutDevice => true,
             ProductMethod::AccountKeyReplaceCode => true,
             ProductMethod::AccountKeyAcceptReplaced => true,
+            ProductMethod::AccountKeyStartOver => true,
             ProductMethod::AccountKeySetServerAccess => true,
             ProductMethod::AccountKeyListUnlocks => false,
             ProductMethod::CloudGetUsage => false,
@@ -6753,6 +6763,7 @@ impl ProductMethod {
             ProductMethod::AccountKeySignOutDevice => true,
             ProductMethod::AccountKeyReplaceCode => true,
             ProductMethod::AccountKeyAcceptReplaced => true,
+            ProductMethod::AccountKeyStartOver => true,
             ProductMethod::AccountKeySetServerAccess => true,
             ProductMethod::AccountKeyListUnlocks => false,
             ProductMethod::CloudGetUsage => false,
@@ -7309,6 +7320,7 @@ impl ProductMethod {
             ProductMethod::AccountKeySignOutDevice => ProductLane::Requests,
             ProductMethod::AccountKeyReplaceCode => ProductLane::Requests,
             ProductMethod::AccountKeyAcceptReplaced => ProductLane::Requests,
+            ProductMethod::AccountKeyStartOver => ProductLane::Requests,
             ProductMethod::AccountKeySetServerAccess => ProductLane::Requests,
             ProductMethod::AccountKeyListUnlocks => ProductLane::Requests,
             ProductMethod::CloudGetUsage => ProductLane::Requests,
@@ -9278,6 +9290,9 @@ impl ProductMethod {
             }
             ProductMethod::AccountKeyAcceptReplaced => {
                 decodes::<nessa_contract_cloud::methods::AccountKeyAcceptReplaced>(params)
+            }
+            ProductMethod::AccountKeyStartOver => {
+                decodes::<nessa_contract_cloud::methods::AccountKeyStartOver>(params)
             }
             ProductMethod::AccountKeySetServerAccess => {
                 decodes::<nessa_contract_cloud::methods::AccountKeySetServerAccess>(params)

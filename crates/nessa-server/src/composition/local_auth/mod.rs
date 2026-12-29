@@ -837,6 +837,7 @@ pub(super) async fn product_state(
             let pages = nessa_cloud.as_ref().map(|cloud| ConversationPagesSettings {
                 accounts: cloud.accounts.clone(),
                 account_key: Some(cloud.account_key.parts.keeper.clone()),
+                locked_things: Some(cloud.account_key.things.clone()),
                 pages_url: cloud.pages_url.clone(),
                 approvers: Approvers {
                     audience: audience.clone(),
@@ -1851,6 +1852,8 @@ struct BuiltCloud {
 struct ConversationPagesSettings {
     accounts: Arc<nessa_gateway_cloud::nessa_cloud::publish::SignedInAccounts>,
     account_key: Option<Arc<nessa_account_key::application::AccountKeeper>>,
+    locked_things:
+        Option<Arc<nessa_gateway_cloud::nessa_cloud::account_key::infrastructure::CopiesAndPages>>,
     pages_url: url::Url,
     approvers: Approvers,
     builders_store: Option<nessa_data::SqlStore>,
@@ -2855,6 +2858,7 @@ async fn conversations(
                                 directory: &pages_directory,
                                 accounts: pages.accounts,
                                 account_key: pages.account_key,
+                                locked_things: pages.locked_things,
                                 pages_url: pages.pages_url,
                                 artifacts: chat_artifacts.clone(),
                                 builders_store: pages.builders_store,

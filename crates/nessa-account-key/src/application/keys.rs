@@ -15,8 +15,8 @@ use super::line::{By, Line, Pauses, Progress, Reached, Ready, Recorded};
 use super::upkeep::code_waits;
 use super::{
     AccountKeyAudit, Action, AuditRecord, Clock, Holding, Initiator, JoiningView, KeptStore,
-    KeyReaders, KeyServices, KeysSeen, LockedCopies, Outcome, Over, Pass, PeopleStore,
-    RecoveryCodes, Session, SignedIn, StoreProblem, TypedCode, VaultCode,
+    KeyReaders, KeyServices, KeysSeen, LockedCopies, LockedThings, Outcome, Over, Pass,
+    PeopleStore, RecoveryCodes, Session, SignedIn, StoreProblem, TypedCode, VaultCode,
 };
 use crate::domain::{
     code_of, devices_of, earlier_secret, first_record, is_for_a_link, names_each_device_once,
@@ -36,6 +36,7 @@ pub struct World {
     pub codes: Arc<dyn RecoveryCodes>,
     pub services: Arc<dyn KeyServices>,
     pub copies: Arc<dyn LockedCopies>,
+    pub things: Arc<dyn LockedThings>,
     pub readers: Arc<dyn KeyReaders>,
     pub audit: Arc<dyn AccountKeyAudit>,
     pub clock: Arc<dyn Clock>,
@@ -812,22 +813,30 @@ impl AccountKeys {
         if open.kept.firsts.is_empty() {
             return Ok(None);
         }
-        let stored = if record.public_key.version == 1 {
-            record.public_key.clone()
-        } else {
-            open.line
-                .account_public_key(&open.line.session().account, Some(1))
-                .await?
-                .ok_or(KeyServiceProblem::Malformed)?
-        };
-        let stored = KnownKey::read(&stored)?;
+        let newest = record.public_key.version;
+        let mut stored = vec![KnownKey::read(&record.public_key)?];
         for first in &open.kept.firsts {
-            if stored == first.known()? {
+            if first.version > newest {
+                continue;
+            }
+            if !stored.iter().any(|one| one.version == first.version) {
+                let account = &open.line.session().account;
+                let key = open.line.account_public_key(account, Some(first.version));
+                let key = KnownKey::read(&key.await?.ok_or(KeyServiceProblem::Malformed)?)?;
+                if key.version != first.version {
+                    return Err(KeyServiceProblem::Malformed.into());
+                }
+                stored.push(key);
+            }
+            if stored.contains(&first.known()?) {
                 return Trusted::alone(first).map(Some);
             }
         }
-        open.kept.firsts.clear();
-        self.save(open).await?;
+        let before = open.kept.firsts.len();
+        open.kept.firsts.retain(|first| first.version > newest);
+        if open.kept.firsts.len() < before {
+            self.save(open).await?;
+        }
         Ok(None)
     }
 
@@ -969,17 +978,18 @@ impl AccountKeys {
     async fn first_key(
         &self,
         open: &mut Open,
+        version: u32,
         code: CodeHalves,
     ) -> Result<OwnKey, AccountKeyProblem> {
-        if let Some(first) = open.kept.first_with(&code) {
+        if let Some(first) = open.kept.first_with(version, &code) {
             return Ok(first.clone());
         }
-        let secret = match open.kept.firsts.last() {
+        let secret = match open.kept.firsts.iter().rfind(|one| one.version == version) {
             Some(before) => before.secret.clone(),
             None => AccountSecret::random(&*self.world.entropy)?,
         };
         let first = OwnKey {
-            version: 1,
+            version,
             secret,
             code,
             earlier: Vec::new(),
@@ -1018,24 +1028,8 @@ impl AccountKeys {
                 .vault_code(&line)
                 .await?
                 .ok_or(AccountKeyProblem::RecoveryCodeMissing)?;
-            let first = self.first_key(&mut open, recovery.halves).await?;
-            let mine = line.card()?;
-            let draft = first_record(
-                &*self.world.entropy,
-                &line.session().account,
-                &first.secret,
-                &mine,
-                &first.code,
-            )?;
-            match self.send(&on, &mut open, draft, &first).await? {
-                Sent::Stored(made) => {
-                    open.kept.settled = Some(Settled {
-                        version: made.version(),
-                        server_access: made.has_servers(),
-                        doubts: open.kept.doubts,
-                    });
-                    self.save(&open).await
-                }
+            match self.begins(&on, &mut open, None, recovery.halves).await? {
+                Sent::Stored(_) => Ok(()),
                 _ => match self.refresh(&mut open).await? {
                     Some(_) => Ok(()),
                     None => Err(AccountKeyProblem::AlreadyExists),
@@ -1043,6 +1037,84 @@ impl AccountKeys {
             }
         })
         .await
+    }
+
+    async fn begins(
+        &self,
+        on: &Recorded,
+        open: &mut Open,
+        before: Option<Seen>,
+        code: CodeHalves,
+    ) -> Result<Sent, AccountKeyProblem> {
+        let version = before.map_or(1, |before| before.version + 1);
+        let first = self.first_key(open, version, code).await?;
+        let mine = open.line.card()?;
+        let account = &open.line.session().account;
+        let draft = first_record(&*self.world.entropy, account, &first, before, &mine)?;
+        let sent = self.send(on, open, draft, &first).await?;
+        if let Sent::Stored(made) = &sent {
+            open.kept.settled = Some(Settled {
+                version: made.version(),
+                server_access: made.has_servers(),
+                doubts: open.kept.doubts,
+            });
+            self.save(open).await?;
+        }
+        Ok(sent)
+    }
+
+    pub async fn start_over(&self, order: Order) -> Result<(), AccountKeyProblem> {
+        let action = Action::StartOver;
+        let turn = self.turn.lock().await;
+        let (open, by) = self.open_for(&order, &action).await?;
+        drop(turn);
+        let line = open.line;
+        self.audited(&line, by, action, async |on| {
+            {
+                let _turn = self.turn.lock().await;
+                self.may_start_over(&line).await?;
+            }
+            on.sends();
+            let removed = self
+                .world
+                .things
+                .remove_all(&line.holding, order.initiator());
+            line.ask(removed).await?;
+            self.remove_every_key(&on, &line).await?;
+            let _turn = self.turn.lock().await;
+            for _ in 0..MOST_TRIES {
+                let (mut open, before, code) = self.may_start_over(&line).await?;
+                let sent = self.begins(&on, &mut open, Some(before), code).await?;
+                if matches!(sent, Sent::Stored(_)) {
+                    return Ok(());
+                }
+            }
+            Err(KeyServiceProblem::Unavailable.into())
+        })
+        .await
+    }
+
+    async fn may_start_over(
+        &self,
+        line: &Line,
+    ) -> Result<(Open, Seen, CodeHalves), AccountKeyProblem> {
+        let mut open = self.open(&line.holding).await?;
+        if self.refresh(&mut open).await?.is_some() {
+            return Err(AccountKeyProblem::AlreadyExists);
+        }
+        let newest = line
+            .account_key()
+            .await?
+            .ok_or(AccountKeyProblem::Missing)?;
+        let newest = accepted(&newest);
+        if !open.kept.takes(&newest) {
+            return Err(KeyServiceProblem::Unavailable.into());
+        }
+        let code = self
+            .vault_code(line)
+            .await?
+            .ok_or(AccountKeyProblem::RecoveryCodeMissing)?;
+        Ok((open, newest.seen, code.halves))
     }
 
     pub async fn recover(&self, order: Order, code: &str) -> Result<(), AccountKeyProblem> {

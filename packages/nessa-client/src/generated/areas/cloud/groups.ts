@@ -66,6 +66,7 @@ export const areaProductGroups = {
     signOutAccountKeyDevice: "accountKey.signOutDevice",
     replaceAccountKeyCode: "accountKey.replaceCode",
     acceptAccountKeyReplaced: "accountKey.acceptReplaced",
+    startAccountKeyOver: "accountKey.startOver",
     setAccountKeyServerAccess: "accountKey.setServerAccess",
     listAccountKeyUnlocks: "accountKey.listUnlocks",
     getUsage: "cloud.getUsage",

@@ -166,11 +166,31 @@ export const screens = [
       },
     },
     {
+      name: "account-key-start-over",
+      cloud: "library-new-computer",
+      open: async (page) => {
+        await page.getByRole("button", { name: "Open them…" }).click()
+        await page.getByRole("button", { name: "Use recovery code" }).click()
+        await page.getByRole("button", { name: "I lost it" }).click()
+        await page.locator('[data-account-key-opening="lost"]').waitFor()
+      },
+    },
+    {
+      name: "account-key-only-you",
+      cloud: "library-offer",
+      ready: '[data-setting="cloud-sync"] [role="switch"]',
+      open: async (page) => {
+        await page.getByRole("switch", { name: "Sync my artifacts" }).click()
+        await page.locator("[data-account-key-only-you]").waitFor()
+      },
+    },
+    {
       name: "account-key-make-code",
       cloud: "library-offer&vault=no-code",
       ready: '[data-setting="cloud-sync"] [role="switch"]',
       open: async (page) => {
         await page.getByRole("switch", { name: "Sync my artifacts" }).click()
+        await page.getByRole("button", { name: "I understand" }).click()
         await page.locator('[data-vault-code="shown"]').waitFor()
       },
     },
@@ -180,6 +200,7 @@ export const screens = [
       ready: '[data-setting="cloud-sync"] [role="switch"]',
       open: async (page) => {
         await page.getByRole("switch", { name: "Sync my artifacts" }).click()
+        await page.getByRole("button", { name: "I understand" }).click()
         await page.locator("[data-account-key-step]").waitFor()
       },
     },

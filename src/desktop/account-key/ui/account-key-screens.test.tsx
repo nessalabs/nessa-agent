@@ -243,6 +243,51 @@ describe("opening things on a new computer", () => {
   })
 })
 
+describe("starting over", () => {
+  it("ACCOUNTKEY-020 start-over: says what is deleted first, and sends nothing before the answer", async () => {
+    const { sent } = await shows(locked)
+    await press("Open them…")
+    await press("Use recovery code")
+    await press("I lost it")
+    expect(said()).toContain("every page that isn’t public")
+    expect(said()).toContain("What’s on your computers stays")
+    expect(button("Delete and start over")?.disabled).toBe(true)
+    await press("Back")
+    await press("I lost it")
+    await rest()
+    expect(sent).toEqual([])
+    await press("Delete and start over")
+    expect(sent.map(({ change }) => change)).toEqual([
+      { kind: "start_over", understood: true },
+    ])
+    expect(dialog()).toBeNull()
+    expect(said()).toContain("Nessa can’t read them")
+  })
+
+  it("ACCOUNTKEY-020 lost-answer: goes on under the same id", async () => {
+    let lose = true
+    const { sent } = await shows(locked, (source) => ({
+      ...source,
+      change: async (id, change) => {
+        if (lose) {
+          lose = false
+          throw new CloudRefused({ kind: "unanswered" })
+        }
+        await source.change(id, change)
+      },
+    }))
+    await press("Open them…")
+    await press("Use recovery code")
+    await press("I lost it")
+    await rest()
+    await press("Delete and start over")
+    expect(said()).toContain("Nessa Cloud didn’t answer")
+    await press("Try again")
+    expect(sent.map(({ id }) => id)).toEqual(["id-1"])
+    expect(dialog()).toBeNull()
+  })
+})
+
 describe("when Nessa Cloud can't be reached", () => {
   it("ACCOUNTKEY-006 wrong-code-after-lost-answer: the code can still be corrected", async () => {
     let lose = true

@@ -84,9 +84,9 @@ impl Shelf<CopyHost> for CloudShelf {
     }
 
     async fn stop(&self, session: &Session, run: u64, request: &Id) -> Result<(), ShelfProblem> {
-        let stopped = self
-            .service
-            .stop_copies(who(session), run, request.as_str());
+        let stopped =
+            self.service
+                .stop_copies(who(session), &who(session).gateway, run, request.as_str());
         stopped.await.map_err(failed)
     }
 

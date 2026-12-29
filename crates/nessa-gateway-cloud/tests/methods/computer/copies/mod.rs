@@ -30,6 +30,7 @@ use nessa_copies::domain::SourceProblem;
 use nessa_session_view::domain::ConversationId;
 use std::collections::BTreeMap;
 
+use super::super::publish::Publishing;
 use crate::nessa_cloud::copies::infrastructure::written;
 use crate::nessa_cloud::copies::infrastructure::{ChatFacts, CopiedComments};
 use crate::NoCopies;
@@ -1014,4 +1015,41 @@ async fn spec_copy_012_computers_are_not_shown_after_signing_out_while_names_wer
         .unwrap();
     let still = second.copies.reader.still(&reading).await;
     assert_eq!(still, Err(ReadProblem::VaultLocked));
+}
+
+#[tokio::test]
+async fn spec_acctkey_034_starting_over_deletes_what_nobody_opens_and_makes_a_new_key() {
+    let (clouds, first, second, plan) = a_computer_with_copies().await;
+    let pages = Publishing::of(USER).await;
+    pages.publishes_privately().await;
+    let unsaid = json!({"requestId": "over", "confirmed": false});
+    let said = json!({"requestId": "yes", "confirmed": true});
+    let starts = "accountKey.startOver";
+    has_code(&second, starts, unsaid, "not_confirmed").await;
+    has_code(&second, starts, said, "recovery_code_missing").await;
+    second.makes_a_code();
+    let early = json!({"requestId": "early", "confirmed": true});
+    has_code(&second, starts, early, "cloud_unreachable").await;
+    assert_eq!(clouds.copies.copies_held(), 1);
+
+    second.things.bind(&pages.pages);
+    let over = json!({"requestId": "over again", "confirmed": true});
+    let made = second.asks(starts, over).await;
+    assert_eq!(made["status"]["state"], "ready");
+    assert_eq!(clouds.copies.copies_held(), 0);
+    assert_eq!(pages.pages_there().await, 0);
+
+    first.rewrites(plan, 1, "two").await;
+    let waits = first.copies.copies.work().await;
+    assert!(matches!(waits, Turn::Wait(_)), "{waits:?}");
+    assert_eq!(first.copies_state().await["state"], "waiting");
+    assert_eq!(clouds.copies.copies_held(), 0);
+    assert_eq!(first.state().await["state"], "replaced");
+
+    let kept = second.writes("new.md", "new").await;
+    second.turns_copies_on("on again").await;
+    assert_eq!(second.reads(&second.device(), kept, 1).await, b"new");
+    let over = json!({"requestId": "twice", "confirmed": true});
+    has_code(&second, starts, over, "account_key_exists").await;
+    assert_eq!(clouds.copies.copies_held(), 1);
 }

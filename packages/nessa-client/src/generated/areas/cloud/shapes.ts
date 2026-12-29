@@ -338,6 +338,7 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "accountKey.signOutDevice": ["AccountKeyChangeResult"],
   "accountKey.replaceCode": ["AccountKeyChangeResult"],
   "accountKey.acceptReplaced": ["AccountKeyChangeResult"],
+  "accountKey.startOver": ["AccountKeyChangeResult"],
   "accountKey.setServerAccess": ["AccountKeyChangeResult"],
   "accountKey.listUnlocks": ["AccountKeyListUnlocksResult"],
   "cloud.getUsage": ["CloudUsage"],

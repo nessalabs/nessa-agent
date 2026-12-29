@@ -34,6 +34,9 @@ pub enum Change {
     Recover {
         code: Zeroizing<String>,
     },
+    StartOver {
+        confirmed: bool,
+    },
     RemoveDevice {
         device: String,
         code: Option<Zeroizing<String>>,
@@ -71,6 +74,7 @@ impl Change {
                 approval: approval.clone(),
             },
             Self::Recover { .. } => Action::Recover,
+            Self::StartOver { .. } => Action::StartOver,
             Self::RemoveDevice { device, .. } => Action::RemoveDevice {
                 device: device.clone(),
             },
@@ -91,6 +95,7 @@ impl Change {
             Self::LetIn { approval, number } => format!("let in {approval} {number}"),
             Self::TurnAway { approval } => format!("turn away {approval}"),
             Self::Recover { code } => format!("recover {}", code.as_str()),
+            Self::StartOver { confirmed } => format!("start over {confirmed}"),
             Self::RemoveDevice { device, code } => format!("remove {device} {}", words_of(code)),
             Self::ReplaceCode { code } => format!("replace the code {}", words_of(code)),
             Self::AcceptReplaced { version } => format!("accept {version}"),
@@ -208,7 +213,7 @@ impl AccountKeeper {
             Change::SetServerAccess {
                 on: true,
                 confirmed: false
-            }
+            } | Change::StartOver { confirmed: false }
         ) {
             return Err(ChangeProblem::NotConfirmed);
         }
@@ -224,7 +229,10 @@ impl AccountKeeper {
             .map_err(|ForSomethingElse| ChangeProblem::RequestReused)?;
         if before != Progress::Done {
             let removes = matches!(change, Change::RemoveDevice { .. });
-            let gets_in = matches!(change, Change::Create | Change::Recover { .. });
+            let gets_in = matches!(
+                change,
+                Change::Create | Change::Recover { .. } | Change::StartOver { .. }
+            );
             let mut changed = self.makes(order.clone(), change).await;
             *hold(&self.known) = None;
             self.looks_soon();
@@ -300,6 +308,7 @@ impl AccountKeeper {
             }
             Change::TurnAway { approval } => keys.turn_away(order, &approval).await?,
             Change::Recover { code } => keys.recover(order, &code).await?,
+            Change::StartOver { .. } => keys.start_over(order).await?,
             Change::RemoveDevice { device, code } => {
                 let code = code.as_ref().map(|code| code.as_str());
                 keys.remove_device(order, &device, code).await?;

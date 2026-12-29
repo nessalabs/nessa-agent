@@ -22,8 +22,8 @@ pub use parcels::{OpenedParcel, ParcelKey, ParcelOf};
 pub use ports::{
     AccountKeyAudit, Action, AuditRecord, AuditUnavailable, Caller, Clock, Initiator, KeptStore,
     KeyDirectory, KeyReaders, KeySecret, KeySeen, KeyServices, KeysSeen, KnownPerson, LockedCopies,
-    Outcome, PeopleStore, Person, RecoveryCodes, SeenKey, Session, Sessions, StillReads,
-    StoreProblem, Trust, TypedCode, Uploaded, VaultCode,
+    LockedThings, Outcome, PeopleStore, Person, RecoveryCodes, SeenKey, Session, Sessions,
+    StillReads, StoreProblem, Trust, TypedCode, Uploaded, VaultCode,
 };
 pub use signed_in::{Holding, Over, Pass, SignIn, SignIns, SignedIn};
 pub use upkeep::Upkept;

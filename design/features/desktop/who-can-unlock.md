@@ -120,7 +120,7 @@ nothing about which computers have it, so an open list is read again by itself e
 ## Making the key
 
 A person has no account key until something needs one: syncing, or a private page.
-Any screen can put `AccountKeyStep` in front of that. It shows nothing when there is
+Any screen can put `AccountKeyStep` in front of that. It asks nothing when there is
 nothing to ask, and ends once with **ready**, **cancelled** or **failed**. Only
 **ready** means that this computer holds the key, so only then does the screen go on.
 
@@ -135,13 +135,15 @@ stateDiagram-v2
     Checking --> Ready: it was them, or the code took it back
     Checking --> OpenHere: the new key is not here
     Checking --> Cancelled: closed
-    Looking --> Making: nobody has one
+    Looking --> Telling: nobody has one
+    Telling --> Making: the person understands that only they can open things
+    Telling --> Cancelled: closed
     Making --> Ready: made
     Making --> Code: no recovery code yet
     Code --> Making: the code was typed back
     Code --> Cancelled: closed
     Making --> OpenHere: another computer was first
-    OpenHere --> Ready: approved, or the recovery code
+    OpenHere --> Ready: approved, the recovery code, or started over
     OpenHere --> Cancelled: closed
     Looking --> Problem: no answer
     Making --> Problem: refused, or the answer was lost
@@ -152,6 +154,14 @@ stateDiagram-v2
     Cancelled --> [*]
     Failed --> [*]
 ```
+
+Before the first key is made, one short question says that only the person can open
+these things, and that nobody, Nessa included, gets them back without a device or the
+recovery code.
+
+Someone with no device and no code left presses **I lost it** where the code is asked
+for. The next screen says what [starting over](../gateway/account-key.md) deletes. Only
+its own button starts it.
 
 The gateway says whether a recovery code is missing. The step never judges that
 itself, and asks for one code at most. Waiting for the vault counts as making, so
@@ -242,6 +252,10 @@ happened the first time.
   Required scenarios: parts-that-do-not-load
 - **ACCOUNTKEY-018**: The list says of each device what it is, whether it signed out, and whether it can open synced artifacts. One that can't open them is removed by signing it out, with no code. One that lost the key and is still signed in stays on the screen, which says so, until it is signed out too. A computer without the key shows the list too, and can sign the others out. The press that opens the question never answers it.
   Required scenarios: without-the-key, still-signed-in, this-computer-without-the-key, a-second-press-is-not-the-answer, through-the-gateway
+- **ACCOUNTKEY-019**: Nobody gets a first account key without having read that only they can open their things, and that even Nessa can't get them back. Closing that question makes no key. It does not come up when the account has a key.
+  Required scenarios: before-the-first-key, not-now, key-there-already
+- **ACCOUNTKEY-020**: Starting over is sent only from the screen that says what it deletes, never by the press that opened it. A person without a recovery code keeps one first. A lost answer goes on under the same id.
+  Required scenarios: start-over, without-a-code, lost-answer, through-the-gateway
 
 ## Alternatives
 

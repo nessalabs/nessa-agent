@@ -63,7 +63,7 @@ impl Recorded {
         Self(reached)
     }
 
-    fn sends(&self) {
+    pub(super) fn sends(&self) {
         self.0.reaches(Progress::Sent);
     }
 }

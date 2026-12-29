@@ -34,6 +34,8 @@ export function sawStanding(
   }
 }
 
+export type OpeningStep = "ask" | "code" | "lost"
+
 export type OpeningView =
   | { readonly kind: "reading" }
   | {
@@ -44,6 +46,8 @@ export type OpeningView =
   | { readonly kind: "done" }
   | (Asked & { readonly kind: "ask" })
   | (Asked & { readonly kind: "code" })
+  | (Asked & { readonly kind: "lost" })
+  | { readonly kind: "make_code" }
   | (Asked & { readonly kind: "asking" })
   | (Asked & {
       readonly kind: "compare"
@@ -63,8 +67,9 @@ interface Asked {
 export function openingView(
   { value: standing, refusal }: HeardStanding,
   change: HeldChange<AccountKeyChange>,
-  typing: boolean,
+  step: OpeningStep,
   session: OpeningSession,
+  vaultHere: boolean,
 ): OpeningView {
   if (standing === undefined)
     return refusal
@@ -76,7 +81,7 @@ export function openingView(
   const base: Asked = {
     devices,
     busy: outcome.kind === "busy",
-    alert: alertFor(change, outcome, session.ended && !typing),
+    alert: alertFor(change, outcome, session.ended && step === "ask"),
     runId: runAfter(outcome),
     again:
       outcome.kind === "unsure"
@@ -85,7 +90,13 @@ export function openingView(
           ? "read"
           : undefined,
   }
-  if (typing) return { ...base, kind: "code" }
+  if (step === "code") return { ...base, kind: "code" }
+  if (step === "lost")
+    return outcome.kind === "refused" &&
+      outcome.refusal.kind === "recovery_code_missing" &&
+      vaultHere
+      ? { kind: "make_code" }
+      : { ...base, kind: "lost" }
   if (standing.kind === "locked") return { ...base, kind: "ask" }
   const { number, requestId, confirmed } = standing
   if (number === undefined) return { ...base, kind: "asking" }
