@@ -7,6 +7,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react"
+import type { LeftPage } from "./model/left-page"
 import type { ChordEvent } from "../model/keyboard"
 import { BrowserForwards, type BrowserForwardSource } from "./browser-forwards"
 import { BrowserBoundary } from "./browser-failure"
@@ -195,6 +196,7 @@ function OwnedBrowser({
     listener.current = onLocationChange
   }, [onLocationChange])
   const [parked, setParked] = useState(!active)
+  const shown = useRef(active)
   const tell = useCallback((location: BrowserLocation) => {
     const cloud = forwards.current?.cloudAddress(location.url) ?? null
     listener.current?.(cloud === null ? location : { ...location, cloud })
@@ -209,11 +211,30 @@ function OwnedBrowser({
         parked: true,
       })
   }, [tell])
+  const attached = useRef(false)
+  const leave = useRef<(() => Promise<LeftPage | null>) | null>(null)
+  const [left, setLeft] = useState<LeftPage | null>(null)
+  const makeRoom = useCallback(() => {
+    void (async () => {
+      const page = (await leave.current?.()) ?? null
+      if (!attached.current) return
+      if (shown.current) {
+        residency.attach(makeRoom, true)
+        return
+      }
+      setLeft(page)
+      park()
+    })()
+  }, [park])
   const attach = useCallback(
-    (visible: boolean) => residency.attach(park, visible),
-    [park],
+    (visible: boolean) => {
+      attached.current = true
+      setLeft(null)
+      residency.attach(makeRoom, visible)
+    },
+    [makeRoom],
   )
-  const weigh = useCallback((use: PageUse) => residency.weigh(park, use), [park])
+  const weigh = useCallback((use: PageUse) => residency.weigh(makeRoom, use), [makeRoom])
   const remember = useCallback(
     (location: BrowserLocation) => {
       if (disconnect !== generation.current) return
@@ -222,8 +243,10 @@ function OwnedBrowser({
     },
     [disconnect, tell],
   )
-  const detach = useCallback(() => residency.release(park), [park])
-  const shown = useRef(active)
+  const detach = useCallback(() => {
+    attached.current = false
+    residency.release(makeRoom)
+  }, [makeRoom])
   useLayoutEffect(() => {
     shown.current = active
   }, [active])
@@ -233,14 +256,17 @@ function OwnedBrowser({
     (cause: unknown, unseen: boolean) => {
       if (!unseen) failing.current(cause)
       else if (shown.current) setReopened((times) => times + 1)
-      else park()
+      else {
+        setLeft(null)
+        park()
+      }
     },
     [park],
   )
   useLayoutEffect(() => {
-    residency.visibility(park, active)
+    residency.visibility(makeRoom, active)
     if (active) setParked(false)
-  }, [active, park])
+  }, [active, makeRoom])
   if (parked) return null
   return (
     <BrowserBoundary
@@ -286,6 +312,8 @@ function OwnedBrowser({
             onAttach={attach}
             onUse={weigh}
             onDetach={detach}
+            left={left?.url === address.current ? left : null}
+            leaveRef={leave}
             onFailure={failed}
           />
         )

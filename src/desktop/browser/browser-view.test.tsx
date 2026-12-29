@@ -1133,3 +1133,75 @@ it("[BROWTAB-005|component|reopened-out-of-sight] raises no failure for a hidden
   await render(true)
   expect(host.querySelector('[role="alert"]')).toBeNull()
 })
+
+async function letGoAndBack(
+  during: (render: (active: boolean) => Promise<void>) => Promise<void>,
+) {
+  const url = "https://a.test/"
+  const answer = {
+    url,
+    favicon: null,
+    faviconSettled: true,
+    title: null,
+    color: "#e15234" as string | null,
+    audible: false,
+    snapshot: null as string | null,
+    canGoBack: false,
+    canGoForward: false,
+  }
+  let release = () => {}
+  invoke.mockImplementation(async (_, action) => {
+    if (action.kind === "snapshot") {
+      await new Promise<void>((done) => (release = done))
+      return { ...answer, snapshot: "data:image/jpeg;base64,left" }
+    }
+    return action.kind === "read" ? answer : null
+  })
+  const render = (active: boolean) =>
+    act(async () => show(<BrowserView initialUrl={url} active={active} />))
+  await render(true)
+  await act(async () => vi.advanceTimersByTimeAsync(1_000))
+  await render(false)
+  await makeRoom()
+  await during(render)
+  await act(async () => release())
+  answer.color = null
+  return { render, answer }
+}
+const kinds = () => invoke.mock.calls.map(([, action]) => action.kind)
+const leftPicture = () => host.querySelector('[data-cover="left-page"]')
+const barColor = () =>
+  host.querySelector(".workspace-browser-toolbar")?.getAttribute("style") ?? ""
+
+it("[BROWTAB-008|component|return] shows a page that was let go as it was left, with its color, until it moves on", async () => {
+  const { render, answer } = await letGoAndBack(async () => {})
+  expect(kinds()).toContain("close")
+  await render(true)
+  expect(leftPicture()?.getAttribute("src")).toBe("data:image/jpeg;base64,left")
+  expect(barColor()).toContain("rgb(225, 82, 52)")
+  await act(async () => vi.advanceTimersByTimeAsync(2_000))
+  expect(leftPicture()).not.toBeNull()
+  expect(barColor()).toContain("rgb(225, 82, 52)")
+  answer.url = "https://a.test/sign-in"
+  await act(async () => vi.advanceTimersByTimeAsync(1_000))
+  expect(leftPicture()).toBeNull()
+})
+
+it("[BROWTAB-008|component|time] takes the picture away after ten seconds", async () => {
+  const { render } = await letGoAndBack(async () => {})
+  await render(true)
+  await act(async () => vi.advanceTimersByTimeAsync(9_900))
+  expect(leftPicture()).not.toBeNull()
+  await act(async () => vi.advanceTimersByTimeAsync(200))
+  expect(leftPicture()).toBeNull()
+})
+
+it("[BROWTAB-008|component|back-in-time] keeps a page that is shown again while its picture is taken", async () => {
+  invoke.mockClear()
+  const { render } = await letGoAndBack((render) => render(true))
+  expect(leftPicture()).toBeNull()
+  expect(invoke.mock.calls.filter(([, a]) => a.kind === "show")).toHaveLength(2)
+  await render(false)
+  await makeRoom()
+  expect(kinds().filter((kind) => kind === "snapshot").length).toBeGreaterThan(1)
+})

@@ -560,6 +560,19 @@ fn spec_tabsplit_006_a_press_needs_the_pages_channel() {
 }
 
 #[test]
+fn spec_browtab_009_a_first_paint_needs_the_pages_channel() {
+    let ask = |channel: &str| {
+        parse_page_message(
+            "https://example.com/",
+            &serde_json::json!({ "kind": "painted", "channel": channel }).to_string(),
+            "abc",
+        )
+    };
+    assert_eq!(ask("abc"), Some(PageEvent::Painted));
+    assert_eq!(ask("other"), None);
+}
+
+#[test]
 fn spec_browsertint_006_a_repaint_needs_the_pages_channel() {
     let ask = |channel: &str| {
         parse_page_message(

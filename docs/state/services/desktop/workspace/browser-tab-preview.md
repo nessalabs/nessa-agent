@@ -20,10 +20,13 @@ sources:
   - src/desktop/issues/ui/page-row-card.tsx
   - src/desktop/issues/ui/tab-strip.tsx
   - src/desktop/browser/browser-surface.tsx
+  - src/desktop/browser/browser-view.tsx
   - src/desktop/browser/browser-viewport.ts
+  - src/desktop/browser/model/left-page.ts
   - src/desktop/browser/page-cover.ts
   - src-tauri/src/preview_pane.rs
   - src-tauri/src/preview_pane/snapshot.rs
+  - src-tauri/src/browser-page.js
   - src-tauri/src/browser-probe.js
 diagramLinks: {}
 model:
@@ -84,6 +87,19 @@ lets the page go without a failure screen, and showing the tab loads it again;
 a shown one that fails shows the failure screen. A parked tab
 (one whose native view was let go to make room) has no page and
 reports no sound.
+
+A page let go to make room is pictured once more, whole, just before it goes,
+and the browser view keeps that picture with the bar's color
+(`src/desktop/browser/model/left-page.ts`). When the tab is shown again, the
+picture stands where the page will be and the bar starts in that color, until
+the page paints over it. The picture goes when the page moves to another
+address, when its tab is left, or after ten seconds. A page shown again while
+it is being pictured is not let go.
+
+On macOS a new native view is see-through until its page first paints
+(`painted`, sent by `src-tauri/src/browser-page.js`) or has loaded, so what
+stands behind it, that picture or the window's own color, shows instead of
+WebKit's gray or white.
 
 ## The card
 

@@ -35,6 +35,11 @@ Sources, each quoted where a rule below rests on it:
   Check: `src/desktop/issues/ui/kept-pages.test.tsx`.
 - **BROWTAB-007**: An agent acts only on a page of the place on screen. A page that stays open out of sight is not published, and the host refuses to act on it.
   Check: `src-tauri/src/preview_pane/agent.rs`.
+- **BROWTAB-008**: A page that was let go to make room comes back looking as it was left: its last picture and its bar color show at once, and the page loads over them. They go when the page moves to another address, when its tab is left, or after ten seconds. A page shown again before it was let go stays.
+  Required scenarios: browser-pages-kept-chromium, browser-pages-kept-webkit
+  Check: `src/desktop/browser/model/left-page.test.ts`, `src/desktop/browser/browser-view.test.tsx`.
+- **BROWTAB-009**: On macOS a page that has painted nothing yet is see-through, so the area under the bar has the window's own color, or the last picture, never WebKit's gray or white. From its first paint, or once it has loaded, it is opaque (Saurav, 2026-12-29: "the header is of different color and there's nothing underneath it").
+  Check: `src/desktop/browser/browser-page-script.test.ts`, `src-tauri/src/preview_pane/everyday/tests.rs`.
 
 ## Plan
 

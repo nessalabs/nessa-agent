@@ -431,6 +431,15 @@ it("[BROWSERTINT-006|unit|unseen] reads at most every 100ms for what a look can'
   expect(framed.page.sent).toEqual([])
 })
 
+it("[BROWTAB-009|unit|first-paint] says when the page first shows something, not before", () => {
+  const { page, settle } = topOf()
+  const told = () => page.sent.filter((each) => each.kind === "painted").length
+  settle()
+  expect(told()).toBe(0)
+  page.paint()
+  expect(told()).toBe(1)
+})
+
 it("[BROWSERTINT-006|unit|first-paint] reads when the page first shows something", () => {
   const { page, asks, frames, settle } = topOf()
   settle()

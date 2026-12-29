@@ -115,7 +115,8 @@ Recents row or Tasks hides the page and coming back shows the same one.
 each page's process uses and how much room hidden pages have
 (`src-tauri/src/preview_pane/memory.rs`); once they no longer fit, the one
 hidden longest goes, never the one hidden last or one that
-plays sound.
+plays sound. A page let go this way leaves its last picture, shown while it
+loads again; see [the page's picture](browser-tab-preview.md).
 
 ## Bounded rule model
 

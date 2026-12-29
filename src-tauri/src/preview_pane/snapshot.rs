@@ -94,6 +94,22 @@ fn png(surface: cairo::Surface, full: bool) -> Option<String> {
 }
 
 #[cfg(target_os = "macos")]
+pub(super) fn opaque(view: &WebView, opaque: bool) {
+    use objc2_foundation::{ns_string, NSNumber, NSObjectNSKeyValueCoding};
+    use wry::WebViewExtMacOS;
+    // SAFETY: WKWebView has taken a boolean for `drawsBackground` since macOS 10.12; wry sets the same key.
+    unsafe {
+        view.webview().setValue_forKey(
+            Some(&NSNumber::new_bool(opaque)),
+            ns_string!("drawsBackground"),
+        );
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(super) fn opaque(_: &WebView, _: bool) {}
+
+#[cfg(target_os = "macos")]
 pub(super) fn take(view: &WebView, full: bool) -> Option<Receiver<String>> {
     use block2::RcBlock;
     use objc2::MainThreadMarker;
