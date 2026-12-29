@@ -416,6 +416,7 @@ async fn spec_ndev_068_settings_shows_the_one_list_and_who_may_open_the_key() {
     let holds_the_key = |device: &str, this: bool| DeviceView {
         device: device.into(),
         this,
+        let_in_by_nessa_ms: None,
     };
     let may_open = || {
         vec![
@@ -434,6 +435,7 @@ async fn spec_ndev_068_settings_shows_the_one_list_and_who_may_open_the_key() {
             named,
             is_this_one,
             opens,
+            let_in_by_nessa_ms: None,
             is_signed_in,
         }
     };

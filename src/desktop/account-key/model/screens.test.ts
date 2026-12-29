@@ -27,7 +27,7 @@ const request = (requestId: string, number = "418207"): KeyRequest => ({
 const open = (
   servers: ServerAccess,
   requests: readonly KeyRequest[] = [],
-): AccountKeyStanding => ({ kind: "open", servers, requests })
+): Extract<AccountKeyStanding, { kind: "open" }> => ({ kind: "open", servers, requests })
 const waiting = {
   kind: "waiting",
   version: 1,
@@ -48,10 +48,17 @@ const standings: readonly (AccountKeyStanding | undefined)[] = [
   open("only_me"),
   open("servers"),
   open("changing", [request("a")]),
+  { ...open("only_me"), nessaHelps: false },
+  { ...open("only_me"), nessaHelps: true },
+  { ...open("changing"), nessaHelps: true },
+  { kind: "locked", version: 1, devices: [], nessaHelps: true },
 ]
 const wanted: readonly AccountKeyChange[] = [
   { kind: "let_servers_unlock", understood: true },
   { kind: "stop_servers" },
+  { kind: "let_nessa_help", understood: true },
+  { kind: "stop_nessa_help" },
+  { kind: "open_with_nessa" },
   { kind: "ask_devices" },
   { kind: "stop_asking" },
   { kind: "use_recovery_code", code: "x" },
@@ -87,18 +94,22 @@ describe("who can unlock my things", () => {
             view.kind === "choice" &&
             value?.kind === "open" &&
             value.servers === "changing" &&
-            view.text !== "Letting Nessa’s servers in…"
+            !view.text.startsWith("Letting Nessa")
           )
             expect(view.text).toMatch(/can still unlock|may (still )?be able to unlock/)
           if (!("text" in view) || !view.text.includes(onlyMeText)) continue
           promised += 1
           expect(refusal).toBeUndefined()
           expect(value).toMatchObject({ kind: "open", servers: "only_me" })
+          expect(value).not.toMatchObject({ nessaHelps: true })
           expect(["unsure", "refused"]).not.toContain(change.kind)
           if (change.kind !== "none")
-            expect(["let_servers_unlock", "stop_servers"]).not.toContain(
-              change.change.kind,
-            )
+            expect([
+              "let_servers_unlock",
+              "stop_servers",
+              "let_nessa_help",
+              "stop_nessa_help",
+            ]).not.toContain(change.change.kind)
         }
     expect(promised).toBeGreaterThan(0)
   })
@@ -111,6 +122,20 @@ describe("who can unlock my things", () => {
       text: expect.stringContaining("may still be able to unlock"),
     })
   })
+})
+
+describe("ending Nessa's access", () => {
+  it.each([
+    [{ ...open("only_me"), nessaHelps: true }, "stop_nessa_help"],
+    [{ ...open("servers"), nessaHelps: true }, "stop_servers"],
+    [{ ...open("servers"), nessaHelps: false }, "stop_servers"],
+  ] as const)(
+    "ACCOUNTKEY-021 settings: one Only me ends all of it (%#)",
+    (value, stops) => {
+      const view = whoCanUnlock({ value, refusal: undefined }, { kind: "none" })
+      expect(view).toMatchObject({ value: "servers", stops: { kind: stops } })
+    },
+  )
 })
 
 describe("opening things on a new computer", () => {

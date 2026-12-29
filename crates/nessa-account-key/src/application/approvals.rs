@@ -252,12 +252,14 @@ impl AccountKeys {
                     new_code_waits: false,
                     joining: None,
                     closed_version: None,
+                    nessa_helps: None,
                 })
             }
             found => found?,
         };
         if let Some(now) = found {
             let code = self.vault_code(&open.line).await?;
+            let nessa_helps = self.nessa_helps(&open.line, Some(&now.record)).await?;
             return Ok(StatusView {
                 new_code_waits: code_waits(code, now.code()),
                 status: if open.kept.keys_left() {
@@ -268,6 +270,7 @@ impl AccountKeys {
                 server_access: Some(now.has_servers()),
                 joining: None,
                 closed_version: None,
+                nessa_helps,
             });
         }
         let joining = joining_view(&open)?;
@@ -279,12 +282,14 @@ impl AccountKeys {
         } else {
             Status::NoneYet
         };
+        let nessa_helps = self.nessa_helps(&open.line, record.as_ref()).await?;
         Ok(StatusView {
             status,
             server_access: None,
             new_code_waits: false,
             joining,
             closed_version: record.map(|record| record.public_key.version),
+            nessa_helps,
         })
     }
 

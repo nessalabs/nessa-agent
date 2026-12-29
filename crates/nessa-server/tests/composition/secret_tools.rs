@@ -87,11 +87,15 @@ fn turn() -> Turn<'static> {
 
 fn shells() -> Runners {
     let supervisor = shepherd::SupervisorBuilder::new().build();
-    Box::new(move |mut environment| {
-        environment.push(("PATH".into(), std::env::var_os("PATH").unwrap()));
+    let search_path = crate::composition::startup_capture::StartupSearchPath::of(
+        Arc::new(crate::agents::application::UncapturedEnvironment::default()),
+        std::env::var_os("PATH"),
+    );
+    Box::new(move |environment| {
         Arc::new(ShepherdBackgroundTasks::new(
             supervisor.clone(),
             environment,
+            search_path.clone(),
             Arc::new(shepherd::SystemClock),
         ))
     })

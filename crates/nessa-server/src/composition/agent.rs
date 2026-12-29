@@ -533,6 +533,18 @@ impl nessa_attachments::infrastructure::ModelImageLimits for CatalogImageLimits 
 }
 
 #[cfg(unix)]
+pub(super) fn built_at_start<'a>(
+    config: &'a AgentsConfig,
+    deferred: &HashSet<AgentId>,
+) -> Vec<(AgentId, &'a AgentRuntime)> {
+    config
+        .agents()
+        .into_iter()
+        .filter(|(agent, _)| !super::keyed_profile::is_keyed(*agent) && !deferred.contains(agent))
+        .collect()
+}
+
+#[cfg(unix)]
 #[allow(clippy::too_many_arguments)]
 pub(super) fn providers(
     config: &AgentsConfig,
@@ -595,10 +607,7 @@ pub(super) fn providers(
         catalog,
         capture,
     };
-    for (agent, runtime) in config.agents() {
-        if super::keyed_profile::is_keyed(agent) || deferred.contains(&agent) {
-            continue;
-        }
+    for (agent, runtime) in built_at_start(config, deferred) {
         let build::ProviderComposition {
             workspace,
             provider,

@@ -50,7 +50,15 @@ interface Scene {
   readonly stopped?: "signed_out" | "paused"
   readonly pausedForEveryone?: boolean
   readonly key?:
-    "none" | "locked" | "asking" | "asked" | "servers" | "replaced" | "new_code"
+    | "none"
+    | "locked"
+    | "asking"
+    | "asked"
+    | "servers"
+    | "replaced"
+    | "new_code"
+    | "none_offered"
+    | "locked_helped"
   readonly keeping?: boolean
   readonly notYours?: boolean
   readonly asleep?: boolean
@@ -122,6 +130,8 @@ const scenes = {
   "library-copy": { asleep: true },
   "library-offer": noCopies,
   "library-password": noCopies,
+  "library-offer-help": { ...noCopies, key: "none_offered" },
+  "library-new-computer-help": { key: "locked_helped", asleep: true },
   "library-new-computer": { key: "locked", asleep: true },
   "library-approve": { key: "asked" },
   "app-unused": { unused: true },
@@ -690,6 +700,10 @@ function accountKey(scene: Scene, now: number): AccountKeyStanding {
   switch (scene.key) {
     case "none":
       return { kind: "none" }
+    case "none_offered":
+      return { kind: "none", nessaHelps: false }
+    case "locked_helped":
+      return { kind: "locked", version: 1, devices, nessaHelps: true }
     case "locked":
       return { kind: "locked", version: 1, devices }
     case "asking":

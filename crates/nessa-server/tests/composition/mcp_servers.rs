@@ -1,5 +1,7 @@
 use super::super::agent::AgentsConfig;
-use super::{compose, relay_socket, server_environment, stand_ins, GatewayServers, StandIns};
+use super::{
+    compose, relay_socket, server_environment, stand_ins, GatewayServers, ServerBase, StandIns,
+};
 use crate::core::RunError;
 use crate::mcp_servers::application::BuiltInServer;
 use crate::mcp_servers::domain::{
@@ -50,6 +52,16 @@ fn agents(servers: Vec<StdioMcpServer>) -> AgentsConfig {
         review_deadlines: crate::composition::agent::review_deadlines(),
         selected: None,
         runtimes: HashMap::new(),
+    }
+}
+
+fn bare() -> ServerBase {
+    ServerBase {
+        environment: BTreeMap::new(),
+        search_path: crate::composition::startup_capture::StartupSearchPath::of(
+            Arc::new(crate::agents::application::UncapturedEnvironment::default()),
+            None,
+        ),
     }
 }
 
@@ -204,7 +216,7 @@ fn a_non_utf8_gateway_or_socket_path_has_no_stand_ins() {
 }
 
 #[test]
-fn a_server_is_started_with_the_users_variables_and_the_agents_search_path() {
+fn a_servers_configured_launch_holds_the_users_variables_and_no_search_path() {
     let variables = BTreeMap::from([
         ("HOME", "/home/me"),
         ("USER", "me"),
@@ -214,35 +226,16 @@ fn a_server_is_started_with_the_users_variables_and_the_agents_search_path() {
         ("CODEX_HOME", "/codex"),
     ]);
     let lookup = |key: &str| variables.get(key).map(OsString::from);
-    use crate::agents::application::{
-        Capture, CaptureGeneration, CaptureState, CapturedEnvironment, HostEnvironment,
-        UncapturedEnvironment,
-    };
-    let captured = Capture {
-        generation: CaptureGeneration::FIRST,
-        state: CaptureState::Ready(std::sync::Arc::new(CapturedEnvironment::new(
-            vec!["/login/shell/path".into()],
-            BTreeMap::new(),
-            BTreeMap::new(),
-            Vec::new(),
-        ))),
-    };
-    let environment = server_environment(&captured, lookup);
+    let environment = server_environment(lookup);
     let expected: BTreeMap<OsString, OsString> = [
         ("HOME", "/home/me"),
         ("USER", "me"),
         ("LANG", "en_US.UTF-8"),
-        ("PATH", "/login/shell/path:/usr/bin"),
     ]
     .into_iter()
     .map(|(key, value)| (key.into(), value.into()))
     .collect();
     assert_eq!(environment, expected);
-    let without = |key: &str| (key == "PATH").then(|| OsString::from("/usr/bin"));
-    assert_eq!(
-        server_environment(&UncapturedEnvironment::default().current(), without),
-        BTreeMap::from([(OsString::from("PATH"), OsString::from("/usr/bin"))])
-    );
 }
 
 fn opened(config: &AgentsConfig) -> Vec<String> {
@@ -266,7 +259,7 @@ async fn the_agents_get_stand_ins_and_the_relay_is_bound_privately() {
         &mut config,
         &socket,
         Path::new("/nessa"),
-        BTreeMap::new(),
+        bare(),
         false,
         GatewayServers::default(),
         Default::default(),
@@ -296,7 +289,7 @@ async fn the_agents_get_stand_ins_and_the_relay_is_bound_privately() {
             &mut again,
             &socket,
             Path::new("/nessa"),
-            BTreeMap::new(),
+            bare(),
             false,
             GatewayServers::default(),
             Default::default(),
@@ -356,7 +349,7 @@ async fn the_agents_grants_are_the_ones_the_composed_relay_lets_through() {
         &mut config,
         &socket,
         Path::new("/nessa"),
-        BTreeMap::new(),
+        bare(),
         false,
         GatewayServers::default(),
         Default::default(),
@@ -416,7 +409,7 @@ async fn a_relay_that_cannot_be_bound_leaves_mcp_servers_off() {
         &mut config,
         &socket,
         Path::new("/nessa"),
-        BTreeMap::new(),
+        bare(),
         false,
         GatewayServers::default(),
         Default::default(),
@@ -432,7 +425,7 @@ async fn a_relay_that_cannot_be_bound_leaves_mcp_servers_off() {
         &mut config,
         &deep,
         Path::new("/nessa"),
-        BTreeMap::new(),
+        bare(),
         false,
         GatewayServers::default(),
         Default::default(),
@@ -464,7 +457,7 @@ async fn servers_that_cannot_be_launched_as_configured_are_an_agent_error_naming
             &mut config,
             &std::env::temp_dir(),
             Path::new("/nessa"),
-            BTreeMap::new(),
+            bare(),
             false,
             GatewayServers::default(),
             Default::default(),
@@ -546,7 +539,7 @@ async fn s18_with_no_server_configured_the_relay_exists_and_a_server_added_reach
         &mut config,
         &socket,
         Path::new("/nessa"),
-        BTreeMap::new(),
+        bare(),
         false,
         GatewayServers::default(),
         Default::default(),
@@ -579,7 +572,7 @@ async fn s11_to_s13_a_replaced_set_reaches_the_next_open_and_old_stand_ins_are_r
         &mut config,
         &socket,
         Path::new("/nessa"),
-        BTreeMap::new(),
+        bare(),
         false,
         GatewayServers::default(),
         Default::default(),
@@ -681,7 +674,7 @@ async fn stored_entries_parse_with_their_defaults_and_a_disabled_one_is_not_laun
         &mut config,
         &socket,
         Path::new("/nessa"),
-        BTreeMap::new(),
+        bare(),
         false,
         GatewayServers::default(),
         Default::default(),
@@ -721,7 +714,7 @@ async fn composed_settings_publish_privately_under_the_lock_and_audit_without_va
         &mut config,
         &namespace.join("mcp").join("relay.sock"),
         Path::new("/nessa"),
-        BTreeMap::new(),
+        bare(),
         true,
         GatewayServers::default(),
         Default::default(),
@@ -905,7 +898,7 @@ async fn composed_in(
         &mut config,
         &namespace.join("mcp").join("relay.sock"),
         Path::new("/nessa"),
-        BTreeMap::new(),
+        bare(),
         false,
         GatewayServers::default(),
         Default::default(),
@@ -1667,7 +1660,7 @@ async fn a_composed_gateways_apps_drops_are_written_to_its_audit_before_it_exits
         &mut config,
         &socket,
         Path::new("/nessa"),
-        BTreeMap::new(),
+        bare(),
         false,
         GatewayServers::default(),
         Default::default(),
@@ -1788,7 +1781,7 @@ async fn a_composed_gateways_dropped_context_is_written_by_its_recorder() {
         &mut config,
         &socket,
         Path::new("/nessa"),
-        BTreeMap::new(),
+        bare(),
         false,
         GatewayServers::default(),
         Default::default(),
@@ -1858,7 +1851,7 @@ async fn duplicate_built_in_names_are_refused_before_configured_servers_are_take
         &mut config,
         &namespace.path().join("relay.sock"),
         Path::new("/nessa"),
-        BTreeMap::new(),
+        bare(),
         false,
         GatewayServers {
             offered: vec![tools.clone(), tools],

@@ -83,7 +83,7 @@ impl Ssh {
             .run(Program {
                 path: self.program.clone(),
                 args,
-                env: (self.env)(),
+                env: (self.env)().await,
                 input: Zeroizing::new(command.input().to_vec()),
                 time: command.time(),
                 keep: MOST_OUTPUT_BYTES + REACHED.len(),

@@ -80,6 +80,8 @@ function gateway(first: AccountKeyStatus) {
     "accountKey.removeDevice": takes("removeDevice"),
     "accountKey.signOutDevice": takes("signOutDevice"),
     "accountKey.setServerAccess": takes("setServerAccess"),
+    "accountKey.setNessaHelp": takes("setNessaHelp"),
+    "accountKey.recoverWithNessa": takes("recoverWithNessa"),
   })
   const comesBack = new Set<() => void>()
   const source = gatewayAccountKey({
@@ -151,6 +153,18 @@ describe("the account key through the gateway", () => {
       { kind: "open", servers: "servers", requests: [] },
     ],
     [
+      { state: "none", serverAccess: false, nessaHelps: false },
+      { kind: "none", nessaHelps: false },
+    ],
+    [
+      { state: "missing", serverAccess: false, version: 1, nessaHelps: true },
+      { kind: "locked", version: 1, devices: [], nessaHelps: true },
+    ],
+    [
+      { ...ready, nessaHelps: true },
+      { kind: "open", servers: "only_me", requests: [], nessaHelps: true },
+    ],
+    [
       { ...ready, newCodeWaiting: true },
       { kind: "open", servers: "only_me", requests: [], codeWaits: true },
     ],
@@ -193,14 +207,14 @@ describe("the account key through the gateway", () => {
       [device(id("a")), device(id("b"), { kind: "browser", opens: false })],
       [
         device(id("b"), { kind: "browser", opens: false }),
-        device(id("c"), { thisDevice: true }),
+        device(id("c"), { thisDevice: true, letInByNessaAtMs: 5 }),
       ],
     ]
     const shown = { name: "Mac mini", opens: true, signedIn: true }
     expect(await source.devices()).toEqual([
       { ...shown, deviceId: id("a"), kind: "computer", here: false },
       { ...shown, deviceId: id("b"), kind: "browser", here: false, opens: false },
-      { ...shown, deviceId: id("c"), kind: "computer", here: true },
+      { ...shown, deviceId: id("c"), kind: "computer", here: true, nessaLetInAt: 5 },
     ])
     world.refusal = refusal("account_key_missing")
     expect(await refused(source.devices())).toEqual({ kind: "changed_since" })
@@ -216,6 +230,19 @@ describe("the account key through the gateway", () => {
       ["signOutDevice", { requestId: "id", deviceId: "a" }],
     ],
     [{ kind: "create" }, ["create", { requestId: "id" }]],
+    [
+      { kind: "create", nessaHelps: true },
+      ["create", { requestId: "id", nessaHelps: true }],
+    ],
+    [
+      { kind: "let_nessa_help", understood: true },
+      ["setNessaHelp", { requestId: "id", on: true, confirmed: true }],
+    ],
+    [
+      { kind: "stop_nessa_help" },
+      ["setNessaHelp", { requestId: "id", on: false, confirmed: false }],
+    ],
+    [{ kind: "open_with_nessa" }, ["recoverWithNessa", { requestId: "id" }]],
     [{ kind: "ask_devices" }, ["requestApproval", { requestId: "id" }]],
     [
       { kind: "confirm", requestId: "a", number: "1" },

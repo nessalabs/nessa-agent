@@ -8,10 +8,14 @@ const ACCOUNT = "user_eval_account_key"
 export async function pretendAccountCloud(directory: string) {
   const keys = new PretendKeyService(ACCOUNT)
   const copies = new PretendCopiesService(ACCOUNT)
+  const deviceOf = (origin: string, req: IncomingMessage) =>
+    cloud.devices.signedInWith(origin, req)?.device.device
   const cloud = await startStandInCloud({
     person: { account: ACCOUNT, name: "eval-keys", email: "eval-keys@example.com" },
-    routes: (_, req, res) =>
-      keys.answers(req, res) || copies.answers(req, res) || listsNoPages(req, res),
+    routes: (asked, req, res) =>
+      keys.answers(req, res, deviceOf(asked.origin, req)) ||
+      copies.answers(req, res) ||
+      listsNoPages(req, res),
   })
   return {
     config: cloud.writeConfig(directory),

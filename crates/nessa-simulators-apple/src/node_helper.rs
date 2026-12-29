@@ -95,11 +95,11 @@ enum Why {
 }
 
 impl NodeHelpers {
-    fn finds_node(&self) -> bool {
+    async fn finds_node(&self) -> bool {
         if self.node.components().count() > 1 {
             return self.node.is_file();
         }
-        let env = (self.env)();
+        let env = (self.env)().await;
         let path = env.iter().rfind(|(name, _)| name == "PATH");
         path.is_some_and(|(_, path)| {
             std::env::split_paths(path).any(|folder| folder.join(&self.node).is_file())
@@ -121,8 +121,8 @@ impl NodeHelpers {
 
 #[async_trait]
 impl Helpers for NodeHelpers {
-    fn missing(&self) -> Option<Missing> {
-        if !self.finds_node() {
+    async fn missing(&self) -> Option<Missing> {
+        if !self.finds_node().await {
             return Some(Missing::Node);
         }
         let program = self.serve_sim.join("dist").join("middleware.js");
@@ -138,7 +138,7 @@ impl Helpers for NodeHelpers {
             .arg(&self.serve_sim)
             .arg(id.as_str())
             .env_clear()
-            .envs((self.env)())
+            .envs((self.env)().await)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())

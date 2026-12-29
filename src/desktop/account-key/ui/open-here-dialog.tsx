@@ -24,6 +24,7 @@ const opensThings = [
   "stop_asking",
   "use_recovery_code",
   "start_over",
+  "open_with_nessa",
 ] as const
 
 export function OpenHereDialog({
@@ -74,6 +75,7 @@ export function OpenHere({
 
   const asked = view.kind === "reading" || view.kind === "unread" ? undefined : view
   const busy = opening || asked?.busy === true
+  const withNessa = change.kind !== "none" && change.change.kind === "open_with_nessa"
   const again = asked?.again !== undefined
   const shows = asked !== undefined && !["ask", "asking", "lost"].includes(asked.kind)
   const show = (next: OpeningStep) => {
@@ -103,9 +105,18 @@ export function OpenHere({
         return (
           <>
             {useCode}
-            <Button disabled={busy} onClick={() => send({ kind: "ask_devices" })}>
-              {busy ? "Asking…" : "Ask my devices"}
+            <Button
+              variant={view.nessaHelps ? "tinted" : undefined}
+              disabled={busy}
+              onClick={() => send({ kind: "ask_devices" })}
+            >
+              {busy && !withNessa ? "Asking…" : "Ask my devices"}
             </Button>
+            {view.nessaHelps ? (
+              <Button disabled={busy} onClick={() => send({ kind: "open_with_nessa" })}>
+                {busy && withNessa ? "Opening…" : "Open with Nessa"}
+              </Button>
+            ) : null}
           </>
         )
       case "code":
@@ -173,6 +184,9 @@ export function OpenHere({
     <Dialog
       open
       size="md"
+      className={
+        view.kind === "ask" && view.nessaHelps ? "account-key-three-ways" : undefined
+      }
       title={titleOf(view)}
       description={aboutOpening(view)}
       data-account-key-opening={view.kind}
@@ -221,6 +235,8 @@ function aboutOpening(view: ShownView): string {
     case "unread":
       return view.text
     case "ask":
+      if (view.nessaHelps)
+        return "You let Nessa open them, so it can bring them back here."
       return `Approve this computer on ${anyOf(view.devices)}, or use your recovery code.`
     case "code":
       return "Paste the recovery code you saved."

@@ -3,10 +3,11 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_account_key_core::CopyLock;
 use nessa_cloud_contract::{
-    AccountKey, AccountPublicKey, AnswerApprovalRequest, Approval, ArtifactKey,
+    AccountKey, AccountKeyOpenings, AccountPublicKey, AnswerApprovalRequest, Approval, ArtifactKey,
     AskForApprovalRequest, ChangeArtifactKeyRequest, CloseApprovalRequest, KeyRef,
-    LockForServersRequest, MakeArtifactKeyRequest, OwnedKeyPage, RemoveArtifactKeyRequest,
-    SaveAccountKeyRequest, ServerLock, ShowApprovalRequest,
+    LockForServersRequest, MakeArtifactKeyRequest, NessaKey, OpenAccountKeyRequest,
+    OpenedAccountKey, OwnedKeyPage, RemoveArtifactKeyRequest, SaveAccountKeyRequest, ServerLock,
+    ShowApprovalRequest,
 };
 use nessa_cloud_sealing::{ArtifactSecret, Halves, SealingSecret};
 
@@ -162,6 +163,15 @@ pub trait KeyDirectory: Send + Sync {
         request: &SaveAccountKeyRequest,
     ) -> Result<AccountKey, KeyServiceProblem>;
 
+    async fn nessa_key(&self) -> Result<Option<NessaKey>, KeyServiceProblem>;
+
+    async fn open_account_key(
+        &self,
+        request: &OpenAccountKeyRequest,
+    ) -> Result<OpenedAccountKey, KeyServiceProblem>;
+
+    async fn account_key_openings(&self) -> Result<AccountKeyOpenings, KeyServiceProblem>;
+
     async fn account_public_key(
         &self,
         account: &str,
@@ -304,7 +314,13 @@ pub enum Initiator {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Action {
-    MakeAccountKey,
+    MakeAccountKey {
+        nessa_helps: bool,
+    },
+    SetNessaHelp {
+        on: bool,
+    },
+    GetInWithNessa,
     AskToBeLetIn,
     ConfirmNumber {
         approval: String,

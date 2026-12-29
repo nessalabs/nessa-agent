@@ -118,6 +118,20 @@ pub fn router(directory: Arc<StandInDirectory>) -> Router {
             get(|State(to): Served| async move { found(to.approved_account_key().await) }),
         )
         .route(
+            "/account/open",
+            post(|State(to): Served, bytes: Bytes| async move {
+                answered(to.open_account_key(&body!(bytes)).await)
+            }),
+        )
+        .route(
+            "/account/openings",
+            get(|State(to): Served| async move { answered(to.account_key_openings().await) }),
+        )
+        .route(
+            "/nessa",
+            get(|State(to): Served| async move { found(to.nessa_key().await) }),
+        )
+        .route(
             "/people/{account}",
             get(
                 |State(to): Served, Path(account): Path<String>, Query(asked): Asked| async move {

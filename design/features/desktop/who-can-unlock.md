@@ -159,6 +159,27 @@ Before the first key is made, one short question says that only the person can o
 these things, and that nobody, Nessa included, gets them back without a device or the
 recovery code.
 
+Where Nessa offers to help, the same question has two answers: **Only me**, which is
+picked, and **Me and Nessa**. The second says that Nessa can open things too. The
+answer goes along with making the key, so there is never a key without its choice.
+[What the help is](../gateway/account-key.md#letting-nessa-help) and who else it lets
+in belongs to the gateway's page.
+
+```mermaid
+stateDiagram-v2
+    [*] --> OnlyMe
+    OnlyMe --> MeAndNessa: chosen before the first key, or Allow in Settings
+    MeAndNessa --> OnlyMe: Only me in Settings, starting over, or removing a device
+    MeAndNessa --> MeAndNessa: a new computer opens things with one press
+```
+
+Where Nessa offers its help, the row in Settings is called "Who can open my things",
+in the words of that question.
+
+A new computer then offers **Open with Nessa** first. The list of devices says which
+ones Nessa let in, and when. In Settings the choice **Me and Nessa** switches this
+help wherever Nessa offers it.
+
 Someone with no device and no code left presses **I lost it** where the code is asked
 for. The next screen says what [starting over](../gateway/account-key.md) deletes. Only
 its own button starts it.
@@ -256,6 +277,8 @@ happened the first time.
   Required scenarios: before-the-first-key, not-now, key-there-already
 - **ACCOUNTKEY-020**: Starting over is sent only from the screen that says what it deletes, never by the press that opened it. A person without a recovery code keeps one first; what goes on after that is the same yes, for the key they saw, and a key made meanwhile asks for a new one. A lost answer goes on under the same id.
   Required scenarios: start-over, without-a-code, a-key-made-while-saving-the-code, lost-answer, through-the-gateway
+- **ACCOUNTKEY-021**: Only the person can open things until they choose that Nessa can too. The question starts on "Only me", and the other answer says that Nessa can open them. Settings asks before it lets Nessa in, and saying "Only me" there needs no question. Only a computer whose person chose the help offers to open things with it. The list says which devices Nessa let in, and when.
+  Required scenarios: only-me-unless-chosen, chosen, settings, opens-here, not-chosen, each-opening, through-the-gateway
 
 ## Alternatives
 

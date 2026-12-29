@@ -13,6 +13,8 @@ export declare const isAccountKey: Validator<Contract.AccountKey>
 export declare const isAccountKeyHalves: Validator<Contract.AccountKeyHalves>
 export declare const isAccountKeyHolder: Validator<Contract.AccountKeyHolder>
 export declare const isAccountKeyLock: Validator<Contract.AccountKeyLock>
+export declare const isAccountKeyOpening: Validator<Contract.AccountKeyOpening>
+export declare const isAccountKeyOpenings: Validator<Contract.AccountKeyOpenings>
 export declare const isAccountKeyReplaced: Validator<Contract.AccountKeyReplaced>
 export declare const isAccountKeyVersion: Validator<Contract.AccountKeyVersion>
 export declare const isAccountPerson: Validator<Contract.AccountPerson>
@@ -194,6 +196,8 @@ export declare const isMemberPage: Validator<Contract.MemberPage>
 export declare const isMemberRoleRequest: Validator<Contract.MemberRoleRequest>
 export declare const isMemberState: Validator<Contract.MemberState>
 export declare const isMode: Validator<Contract.Mode>
+export declare const isNessaHolder: Validator<Contract.NessaHolder>
+export declare const isNessaKey: Validator<Contract.NessaKey>
 export declare const isNewAccountLimits: Validator<Contract.NewAccountLimits>
 export declare const isNewPageReach: Validator<Contract.NewPageReach>
 export declare const isNewParcel: Validator<Contract.NewParcel>
@@ -203,9 +207,11 @@ export declare const isNotLinkOnly: Validator<Contract.NotLinkOnly>
 export declare const isNotLive: Validator<Contract.NotLive>
 export declare const isOfferInvitationRequest: Validator<Contract.OfferInvitationRequest>
 export declare const isOneLine: Validator<Contract.OneLine>
+export declare const isOpenAccountKeyRequest: Validator<Contract.OpenAccountKeyRequest>
 export declare const isOpenContent: Validator<Contract.OpenContent>
 export declare const isOpenForTaskRequest: Validator<Contract.OpenForTaskRequest>
 export declare const isOpenPageRequest: Validator<Contract.OpenPageRequest>
+export declare const isOpenedAccountKey: Validator<Contract.OpenedAccountKey>
 export declare const isOpenedCopy: Validator<Contract.OpenedCopy>
 export declare const isOpenedPage: Validator<Contract.OpenedPage>
 export declare const isOrder: Validator<Contract.Order>

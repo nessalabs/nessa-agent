@@ -291,7 +291,7 @@ mod tests {
 
     #[async_trait]
     impl Helpers for World {
-        fn missing(&self) -> Option<Missing> {
+        async fn missing(&self) -> Option<Missing> {
             None
         }
 

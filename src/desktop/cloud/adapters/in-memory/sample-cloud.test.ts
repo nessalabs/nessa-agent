@@ -122,6 +122,8 @@ describe("the sample window's cloud", () => {
   it.each([
     ["library-offer", "none"],
     ["library-new-computer", "locked"],
+    ["library-offer-help", "none"],
+    ["library-new-computer-help", "locked"],
     ["library-asking", "waiting"],
     ["library-approve", "open"],
   ])("[CLOUDUI-006|test|key-standing] %s has its key %s", async (name, kind) => {

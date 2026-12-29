@@ -556,6 +556,7 @@ answered_by_areas! {
     AccountKeyApprove
     AccountKeyDeny
     AccountKeyRecover
+    AccountKeyRecoverWithNessa
     AccountKeyStartOver
     AccountKeyListDevices
     AccountKeyRemoveDevice
@@ -563,6 +564,7 @@ answered_by_areas! {
     AccountKeyReplaceCode
     AccountKeyAcceptReplaced
     AccountKeySetServerAccess
+    AccountKeySetNessaHelp
     AccountKeyListUnlocks
     CloudGetUsage
     SessionCopiesGet

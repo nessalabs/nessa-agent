@@ -6489,6 +6489,136 @@
       }
     },
     {
+      "operation": "getNessaKey",
+      "name": "Nessa can help",
+      "request": {},
+      "answer": {
+        "status": 200,
+        "body": {
+          "sealing": "ijKxxrKyu1O4Oq2fuyaKkRDcNeoTIUkQEmzTEmLSkjY"
+        }
+      }
+    },
+    {
+      "operation": "getNessaKey",
+      "name": "no help here",
+      "request": {},
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "openAccountKey",
+      "name": "on a new device of someone who asked for help",
+      "request": {
+        "body": {
+          "revision": 3,
+          "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "device": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "version": 1,
+          "revision": 3,
+          "locked": "gIr6vVMwacCBPQ7DhmpGGnT6xCVHfedvygBckmE3WhW8LoQopqf1_BaelT5qeHnhjaerYi73KH5WxQN1gOzWZOjiNcZJzWeTBBPDleJRFx0"
+        }
+      }
+    },
+    {
+      "operation": "openAccountKey",
+      "name": "no key yet",
+      "request": {
+        "body": {
+          "revision": 3,
+          "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "openAccountKey",
+      "name": "the person keeps it to themselves",
+      "request": {
+        "body": {
+          "revision": 3,
+          "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "openAccountKey",
+      "name": "the key changed meanwhile",
+      "request": {
+        "body": {
+          "revision": 3,
+          "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ"
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "changed",
+            "current": 4,
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "listAccountKeyOpenings",
+      "name": "opened once",
+      "request": {},
+      "answer": {
+        "status": 200,
+        "body": {
+          "openings": [
+            {
+              "device": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "version": 1,
+              "atMs": 1798000000000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operation": "listAccountKeyOpenings",
+      "name": "never opened",
+      "request": {},
+      "answer": {
+        "status": 200,
+        "body": {
+          "openings": []
+        }
+      }
+    },
+    {
       "operation": "getAccountPublicKey",
       "name": "to share with them",
       "request": {

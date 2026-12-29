@@ -114,7 +114,7 @@ it("[DEVRUN-008|property|account-key] tells a code with every outage, and with n
               const view = makingView(
                 heard,
                 change,
-                { told: true, sent, code },
+                { nessaHelps: false, told: true, sent, code },
                 { opening: false, vaultHere },
               )
               if (view.kind === "problem")

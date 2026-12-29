@@ -307,7 +307,7 @@
       "result": "AccountKeyStatus"
     },
     "accountKey.create": {
-      "params": "AccountKeyRequestParams",
+      "params": "AccountKeyCreateParams",
       "grant": "accountKey.change",
       "lane": "requests",
       "result": "AccountKeyChangeResult"
@@ -354,6 +354,12 @@
       "lane": "requests",
       "result": "AccountKeyChangeResult"
     },
+    "accountKey.recoverWithNessa": {
+      "params": "AccountKeyRequestParams",
+      "grant": "accountKey.change",
+      "lane": "requests",
+      "result": "AccountKeyChangeResult"
+    },
     "accountKey.listDevices": {
       "params": "AccountKeyListDevicesParams",
       "grant": "accountKey.read",
@@ -392,6 +398,12 @@
     },
     "accountKey.setServerAccess": {
       "params": "AccountKeySetServerAccessParams",
+      "grant": "accountKey.change",
+      "lane": "requests",
+      "result": "AccountKeyChangeResult"
+    },
+    "accountKey.setNessaHelp": {
+      "params": "AccountKeySetNessaHelpParams",
       "grant": "accountKey.change",
       "lane": "requests",
       "result": "AccountKeyChangeResult"

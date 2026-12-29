@@ -216,14 +216,15 @@ function said(answer: Answer): string {
 }
 
 async function standingOf(api: Api): Promise<AccountKeyStanding> {
-  const { state, serverAccess, request, version, newCodeWaiting } =
+  const { state, serverAccess, request, version, newCodeWaiting, nessaHelps } =
     await api.getAccountKeyStatus()
+  const help = nessaHelps === undefined ? {} : { nessaHelps }
   switch (state) {
     case AccountKeyState.None:
-      return { kind: "none" }
+      return { kind: "none", ...help }
     case AccountKeyState.Missing:
       if (version === undefined) throw new CloudRefused({ kind: "malformed" })
-      return { kind: "locked", version, devices: [] }
+      return { kind: "locked", version, devices: [], ...help }
     case AccountKeyState.Waiting:
       if (!request || version === undefined) throw new CloudRefused({ kind: "malformed" })
       return {
@@ -234,6 +235,7 @@ async function standingOf(api: Api): Promise<AccountKeyStanding> {
         ...(request.number === undefined ? {} : { number: request.number }),
         confirmed: request.confirmed,
         until: request.expiresAtMs,
+        ...help,
       }
     case AccountKeyState.Ready:
     case AccountKeyState.Changing:
@@ -246,6 +248,7 @@ async function standingOf(api: Api): Promise<AccountKeyStanding> {
             : "only_me",
         ...(await askingOf(api)),
         ...(newCodeWaiting ? { codeWaits: true } : {}),
+        ...help,
       }
     case AccountKeyState.Replaced:
       if (version === undefined) throw new CloudRefused({ kind: "malformed" })
@@ -306,6 +309,9 @@ function deviceOf(device: AccountDevice): KeyDevice {
     here: device.thisDevice,
     ...(device.opens === undefined ? {} : { opens: device.opens }),
     signedIn: device.signedIn,
+    ...(device.letInByNessaAtMs === undefined
+      ? {}
+      : { nessaLetInAt: device.letInByNessaAtMs }),
   }
 }
 
@@ -335,6 +341,7 @@ const refusals: Readonly<Record<AccountKeyErrorCode, CloudRefusal>> = {
   [AccountKeyErrorCode.AccountKeyReplaced]: { kind: "changed_since" },
   [AccountKeyErrorCode.DeviceNotFound]: { kind: "gone" },
   [AccountKeyErrorCode.LastDevice]: { kind: "not_allowed" },
+  [AccountKeyErrorCode.NessaCannotHelp]: { kind: "changed_since" },
   [AccountKeyErrorCode.NotConfirmed]: { kind: "not_allowed" },
   [AccountKeyErrorCode.RequestReused]: { kind: "not_allowed" },
   [AccountKeyErrorCode.Unavailable]: { kind: "unavailable" },

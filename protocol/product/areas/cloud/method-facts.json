@@ -673,7 +673,8 @@
           "group": "changingTheAccountKey"
         },
         "account_key_exists",
-        "recovery_code_missing"
+        "recovery_code_missing",
+        "nessa_cannot_help"
       ]
     },
     "accountKey.requestApproval": {
@@ -780,6 +781,21 @@
         "recovery_code_wrong"
       ]
     },
+    "accountKey.recoverWithNessa": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "changingTheAccountKey"
+        },
+        "account_key_exists",
+        "nessa_cannot_help"
+      ]
+    },
     "accountKey.listDevices": {
       "changes": false,
       "repeat": "safe",
@@ -879,6 +895,21 @@
         },
         "not_confirmed",
         "recovery_code_missing"
+      ]
+    },
+    "accountKey.setNessaHelp": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "changingTheAccountKey"
+        },
+        "not_confirmed",
+        "nessa_cannot_help"
       ]
     },
     "accountKey.listUnlocks": {

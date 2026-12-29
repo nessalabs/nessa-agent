@@ -346,6 +346,7 @@ impl Computer {
         ));
         let codes = VaultCodes::new(vault.clone());
         let service = cloud.keys.directory(USER);
+        service.asks_as(&device);
         let locks = Arc::new(CloudCopyLocks::default());
         let things = Arc::new(CopiesAndPages::new(locks.clone()));
         let keys = Arc::new(AccountKeys::new(World {
