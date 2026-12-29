@@ -16,20 +16,27 @@ import {
 } from "../../adapters/store/paint-with-panes"
 import { selectChrome, selectColumnCount } from "../../adapters/store/selectors"
 
-export function FoldMark({ root }: { root: RefObject<HTMLElement | null> }) {
+export function FoldMark({
+  root,
+  windowOpen,
+}: {
+  root: RefObject<HTMLElement | null>
+  windowOpen: boolean
+}) {
   const chrome = usePaintedWithPanes(selectChrome, spareFoldFrame)
   const open = drawn(chrome.sidebar)
   const was = useRef(open)
   useLayoutEffect(() => {
     const workspace = root.current
     const frame = workspace?.closest<HTMLElement>(".workspace-window")
-    const value = open ? "open" : "closed"
+    const spareHeld = workspace?.hasAttribute("data-spare-held") ?? false
+    const value = (spareHeld ? open : windowOpen) ? "open" : "closed"
     workspace?.setAttribute("data-sidebar", value)
     frame?.setAttribute("data-sidebar", value)
-    const folding = was.current && !open && workspace?.hasAttribute("data-spare-held")
+    const folding = was.current && !open && spareHeld
     was.current = open
     if (folding) workspace?.setAttribute("data-folding", "")
-  }, [open, root])
+  }, [open, windowOpen, root])
   return null
 }
 

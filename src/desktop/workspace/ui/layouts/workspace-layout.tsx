@@ -229,7 +229,7 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                         listWidth={listWidth}
                       />
                       <ListMeasureHold root={root} />
-                      <FoldMark root={root} />
+                      <FoldMark root={root} windowOpen={sidebarOpen} />
                       <Covered by={covered}>
                         <Columns
                           region={region}
