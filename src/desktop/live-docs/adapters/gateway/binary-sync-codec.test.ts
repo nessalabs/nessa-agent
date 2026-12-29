@@ -90,4 +90,26 @@ describe("binary-sync-codec", () => {
       }),
     ).toThrow(RangeError)
   })
+
+  it("preserves leading U+FEFF BOM characters in document IDs", () => {
+    for (const docId of ["\ufeffdoc", "\ufeff"]) {
+      const frame: SyncFrame = { docId, message: { kind: "ack", seq: 7n } }
+      expect(decodeSyncFrame(encodeSyncFrame(frame))).toEqual({ ok: true, frame })
+    }
+  })
+
+  it("keeps generated protocol limits synchronized with Rust owners", async () => {
+    const { readFileSync } = await import("node:fs")
+    const { resolve } = await import("node:path")
+    const { renderLiveDocsLimits } =
+      await import("../../../../../scripts/generate-live-docs-limits.mjs")
+    const generated = readFileSync(
+      resolve(
+        process.cwd(),
+        "src/desktop/live-docs/adapters/generated/protocol-limits.ts",
+      ),
+      "utf8",
+    )
+    expect(generated).toBe(renderLiveDocsLimits())
+  })
 })

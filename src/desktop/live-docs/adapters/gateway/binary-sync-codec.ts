@@ -1,10 +1,14 @@
-export const FRAME_VERSION = 1
-export const MAX_DOC_ID_BYTES = 128
-export const MAX_FRAME_PAYLOAD = 16 * 1024 * 1024
+import {
+  FRAME_VERSION,
+  MAX_DOC_ID_BYTES,
+  MAX_FRAME_PAYLOAD,
+} from "../generated/protocol-limits"
+
+export { FRAME_VERSION, MAX_DOC_ID_BYTES, MAX_FRAME_PAYLOAD }
 
 const HEADER_FIXED_BYTES = 8
 const encoder = new TextEncoder()
-const decoder = new TextDecoder("utf-8", { fatal: true })
+const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
 
 export type SyncMessage =
   | { readonly kind: "sync_step_1"; readonly payload: Uint8Array }

@@ -1,6 +1,7 @@
 import * as Y from "yjs"
+import { MAX_RELPOS_BYTES } from "../generated/protocol-limits"
 
-export const MAX_RELPOS_BYTES = 256
+export { MAX_RELPOS_BYTES }
 
 export interface RelativeRangeAnchor {
   readonly startRelPos: Uint8Array
