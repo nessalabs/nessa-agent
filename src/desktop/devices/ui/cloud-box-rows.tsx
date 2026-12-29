@@ -13,10 +13,10 @@ import {
   type CloudMachine,
   type GatewaySnapshot,
 } from "../../workspace"
-import { MachineGlyph } from "./ssh-hosts-group"
-import { RowActions, type RowChoice } from "./row-actions"
-import { Group, ItemRow } from "./settings-controls"
-import { useNewestRead } from "./use-rented-machines"
+import { MachineGlyph } from "./machine-glyph"
+import { RowActions, type RowChoice } from "../../settings/ui/row-actions"
+import { Group, ItemRow } from "../../settings/ui/settings-controls"
+import { useNewestRead } from "../../settings/ui/use-rented-machines"
 
 const nothing: CloudBoxListing = { items: [], otherMachines: [], unread: [] }
 

@@ -6,6 +6,8 @@ import { ClockProvider } from "../../../clock"
 import type { IntroducedPhone } from "../model/introduced-phones"
 import type { DevicesGateway, DevicesRead } from "../adapters/devices-gateway"
 import { SettingsFrame } from "../fixture/settings-frame"
+import type { GatewayRegistryPort, GatewaySnapshot } from "../../workspace"
+import { GatewayRegistryProvider } from "../../settings/ui/settings-wiring"
 import { DevicesProvider } from "./devices-context"
 import DevicesView from "./devices-view"
 
@@ -66,8 +68,30 @@ function fakeGateway(overrides: Partial<DevicesGateway> = {}) {
   return { gateway, calls }
 }
 
+const box: GatewaySnapshot = {
+  gatewayId: "gw-box",
+  label: "Box",
+  url: "wss://box.example.com",
+  isLocal: false,
+  status: "connected",
+  updatedAtMs: 1,
+}
+
+function fakeRegistry(): GatewayRegistryPort {
+  return {
+    list: () => [box],
+    subscribe: () => () => {},
+    add: vi.fn(async () => box),
+    remove: vi.fn(async () => {}),
+    rename: vi.fn(),
+    reconnect: vi.fn(),
+    dispose: vi.fn(),
+  }
+}
+
 async function mount(
-  gateway: DevicesGateway,
+  gateway: DevicesGateway | undefined,
+  registry?: GatewayRegistryPort,
 ): Promise<{ host: HTMLElement; root: Root }> {
   const host = document.createElement("div")
   document.body.append(host)
@@ -75,9 +99,11 @@ async function mount(
   const view = (
     <ClockProvider now={() => 1_000_000} elapsed={() => 1_000_000}>
       <DevicesProvider gateway={gateway}>
-        <SettingsFrame title="Devices">
-          <DevicesView />
-        </SettingsFrame>
+        <GatewayRegistryProvider registry={registry}>
+          <SettingsFrame title="Devices">
+            <DevicesView />
+          </SettingsFrame>
+        </GatewayRegistryProvider>
       </DevicesProvider>
     </ClockProvider>
   )
@@ -124,6 +150,40 @@ it("[DEVICELIST-001|test|add-offers-no-team-or-cloud] offers a phone and no team
   await press(host, '[data-devices-action="back"]')
   expect(host.querySelector('[data-devices-page="list"]')).not.toBeNull()
   await act(async () => root.unmount())
+})
+
+it("[DEVICELIST-004|test|servers-without-this-mac] still lists servers and connects one while this Mac's Nessa is away", async () => {
+  const { host, root } = await mount(undefined, fakeRegistry())
+  expect(host.querySelector("[data-devices-none]")).not.toBeNull()
+  expect(host.querySelector('[data-gateway-row="gw-box"]')).not.toBeNull()
+  await press(host, '[data-devices-action="add"]')
+  expect(
+    [...host.querySelectorAll("[data-devices-add]")].map((each) =>
+      each.getAttribute("data-devices-add"),
+    ),
+  ).toEqual(["server"])
+  await press(host, '[data-devices-add="server"]')
+  expect(document.querySelector("[data-gateway-dialog]")).not.toBeNull()
+  await act(async () => root.unmount())
+})
+
+it("[DEVICELIST-003|test|servers-without-an-answer] lists servers when this Mac's Nessa refuses to answer, and after a wait when it never does", async () => {
+  const refused = await mount(
+    fakeGateway({ list: async () => ({ ok: false, failure: { kind: "unanswered" } }) })
+      .gateway,
+    fakeRegistry(),
+  )
+  expect(refused.host.querySelector('[data-gateway-row="gw-box"]')).not.toBeNull()
+  await act(async () => refused.root.unmount())
+  const silent = await mount(
+    fakeGateway({ list: () => new Promise(() => {}) }).gateway,
+    fakeRegistry(),
+  )
+  const row = () => silent.host.querySelector('[data-gateway-row="gw-box"]')
+  expect(row()).toBeNull()
+  await act(async () => vi.advanceTimersByTime(3_000))
+  expect(row()).not.toBeNull()
+  await act(async () => silent.root.unmount())
 })
 
 it("opens the phones page from a linked phone, where it can be removed", async () => {

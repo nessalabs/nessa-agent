@@ -14,6 +14,7 @@ import {
   settingsHeadingId,
   useOwnHeader,
 } from "../../settings/ui/settings-controls"
+import { useGatewayRegistry } from "../../settings/ui/settings-wiring"
 import { usePageFocus } from "../../settings/ui/use-page-focus"
 import type { DevicesGateway } from "../adapters/devices-gateway"
 import { hubCard, type HubCard } from "../model/devices"
@@ -25,8 +26,10 @@ import "./devices.css"
 import { BackButton } from "./back-button"
 import { DevicesGatewayContext as Gateway } from "./devices-context"
 import { AddSshHost, SshHostPage, sshHostStatus, useSshHosts } from "./ssh-hosts"
+import { ConnectServer } from "./connect-server"
+import { Servers } from "./servers"
 import { newestRead } from "../model/newest-read"
-import type { SshHostRow } from "../../workspace"
+import type { GatewayRegistryPort, SshHostRow } from "../../workspace"
 
 interface Read {
   readonly hub?: HubCard | null
@@ -100,6 +103,12 @@ function useSettingsPage(phonesAsked: number): [Page, (page: Page) => void] {
   return [page, setPage]
 }
 
+function shownPage(page: Page, adds: Readonly<Record<AddKind, boolean>>): Page {
+  if (page.kind === "phones" && !adds.phone) return listPage
+  if (page.kind === "add-gateway" && !adds.gateway) return listPage
+  return page
+}
+
 function pageKey(page: Page): string {
   return page.kind === "ssh-host" ? `ssh-host ${page.alias}` : page.kind
 }
@@ -118,16 +127,18 @@ export default function DevicesView({ phonesAsked = 0 }: { phonesAsked?: number 
   const [page, setPage] = useSettingsPage(phonesAsked)
   const addsSshHosts = useFeature("ssh-hosts")
   const ssh = useSshHosts(true, false)
+  const registry = useGatewayRegistry()
   const list = () => setPage(listPage)
-  usePageFocus(pageKey(page), (left) => openerOf(page.kind, left))
-  useOwnHeader(gateway !== undefined && page.kind !== "list")
-  if (!gateway)
-    return (
-      <div className="devices-none" data-devices-page="none">
-        <p>Nessa isn’t connected on this Mac.</p>
-      </div>
-    )
-  if (page.kind === "add-gateway" && gateway.gatewayPairing)
+  const adds: Readonly<Record<AddKind, boolean>> = {
+    gateway: gateway?.gatewayPairing !== undefined,
+    phone: gateway !== undefined,
+    ssh: ssh.hosts !== undefined && addsSshHosts,
+    server: registry !== undefined,
+  }
+  const shown = shownPage(page, adds)
+  usePageFocus(pageKey(shown), (left) => openerOf(shown.kind, left))
+  useOwnHeader(shown.kind !== "list")
+  if (shown.kind === "add-gateway" && gateway?.gatewayPairing)
     return (
       <AddGateway
         gateway={gateway.gatewayPairing}
@@ -137,24 +148,25 @@ export default function DevicesView({ phonesAsked = 0 }: { phonesAsked?: number 
         linking={devices.listening !== null}
       />
     )
-  if (page.kind === "ssh-host") return <SshHostPage alias={page.alias} onBack={list} />
-  if (page.kind === "add-ssh")
+  if (shown.kind === "ssh-host") return <SshHostPage alias={shown.alias} onBack={list} />
+  if (shown.kind === "add-ssh")
     return (
       <AddSshHost
         onBack={() => setPage({ kind: "add" })}
         onAdded={(alias) => setPage({ kind: "ssh-host", alias })}
       />
     )
-  if (page.kind === "add")
+  if (shown.kind === "add")
     return (
       <AddDevice
         onBack={list}
-        gateways={gateway.gatewayPairing !== undefined}
-        sshHosts={ssh.hosts !== undefined && addsSshHosts}
+        adds={adds}
+        registry={registry}
+        onConnected={list}
         onPick={(kind) => setPage({ kind: addPages[kind] })}
       />
     )
-  if (page.kind === "phones")
+  if (shown.kind === "phones")
     return (
       <div className="devices-page" data-devices-page="phones">
         <BackButton onBack={list} />
@@ -175,7 +187,10 @@ export default function DevicesView({ phonesAsked = 0 }: { phonesAsked?: number 
       sshHosts={ssh.view?.rows.filter((row) => row.added) ?? []}
       onSshHost={(alias) => setPage({ kind: "ssh-host", alias })}
       onPhone={() => setPage({ kind: "phones" })}
-      onAdd={() => setPage({ kind: "add" })}
+      onAdd={
+        Object.values(adds).some(Boolean) ? () => setPage({ kind: "add" }) : undefined
+      }
+      registry={registry}
     />
   )
 }
@@ -203,66 +218,83 @@ function DevicesList({
   onSshHost,
   onPhone,
   onAdd,
+  registry,
 }: {
   read: Read
-  gateway: DevicesGateway
+  gateway: DevicesGateway | undefined
   onSettled: () => void
   sshHosts: readonly SshHostRow[]
   onSshHost: (alias: string) => void
   onPhone: () => void
-  onAdd: () => void
+  onAdd: (() => void) | undefined
+  registry: GatewayRegistryPort | undefined
 }) {
-  const loaded = read.hub !== undefined
+  const waiting = gateway !== undefined && read.hub === undefined
+  const long = useLongWait(waiting)
   return (
     <div className="devices-page" data-devices-page="list">
-      <SettingsHeaderAction>
-        <Button
-          className="devices-primary"
-          variant="inverse"
-          size="30"
-          onClick={onAdd}
-          data-devices-action="add"
-        >
-          {plus}
-          Add device
-        </Button>
-      </SettingsHeaderAction>
+      {onAdd ? (
+        <SettingsHeaderAction>
+          <Button
+            className="devices-primary"
+            variant="inverse"
+            size="30"
+            onClick={onAdd}
+            data-devices-action="add"
+          >
+            {plus}
+            Add device
+          </Button>
+        </SettingsHeaderAction>
+      ) : null}
+      {gateway ? null : (
+        <p className="devices-muted" role="status" data-devices-none>
+          Nessa isn’t connected on this Mac.
+        </p>
+      )}
       {read.unreachable ? (
         <p className="devices-muted" role="status" data-devices-unreachable>
           The hub isn&apos;t answering. Showing what it last said.
         </p>
       ) : null}
-      {!loaded ? (
-        <DelayedLoading />
+      {waiting ? (
+        long ? (
+          <LoadingText className="devices-loading">Loading devices</LoadingText>
+        ) : null
       ) : (
         <>
-          <HubSection hub={read.hub ?? null} />
+          {gateway ? <HubSection hub={read.hub ?? null} /> : null}
           <section className="devices-section" aria-label="Your devices">
             <div className="devices-grid" data-devices-list>
-              <IntroducedPhones
-                phones={read.introduced ?? []}
-                gateway={gateway}
-                onSettled={onSettled}
-              />
+              {gateway ? (
+                <IntroducedPhones
+                  phones={read.introduced ?? []}
+                  gateway={gateway}
+                  onSettled={onSettled}
+                />
+              ) : null}
               <SshHostTiles rows={sshHosts} onOpen={onSshHost} />
               <LinkedTiles linked={read.linked} onOpen={onPhone} />
             </div>
           </section>
         </>
       )}
+      {registry && (!waiting || long) ? <Servers registry={registry} /> : null}
     </div>
   )
 }
 
-function DelayedLoading() {
+function useLongWait(waiting: boolean): boolean {
   const [long, setLong] = useState(false)
   useEffect(() => {
+    if (!waiting) return
     const timer = window.setTimeout(() => setLong(true), 3000)
-    return () => window.clearTimeout(timer)
-  }, [])
-  return long ? (
-    <LoadingText className="devices-loading">Loading devices</LoadingText>
-  ) : null
+    return () => {
+      window.clearTimeout(timer)
+      setLong(false)
+    }
+  }, [waiting])
+  return long
 }
 
 function HubSection({ hub }: { hub: HubCard | null }) {
@@ -330,13 +362,13 @@ function SshHostTiles({
   ))
 }
 
-type AddKind = "gateway" | "phone" | "ssh"
+type AddKind = "gateway" | "phone" | "ssh" | "server"
 
 const addPages = {
   gateway: "add-gateway",
   phone: "phones",
   ssh: "add-ssh",
-} as const satisfies Record<AddKind, Page["kind"]>
+} as const satisfies Record<Exclude<AddKind, "server">, Page["kind"]>
 
 const addKinds: readonly {
   kind: AddKind
@@ -357,19 +389,28 @@ const addKinds: readonly {
     name: "Computer over SSH",
     detail: "A server or Linux machine you reach with ssh",
   },
+  {
+    kind: "server",
+    art: "server",
+    name: "Server by address",
+    detail: "One that already runs Nessa",
+  },
 ]
 
 function AddDevice({
-  gateways,
-  sshHosts,
+  adds,
+  registry,
   onBack,
   onPick,
+  onConnected,
 }: {
+  adds: Readonly<Record<AddKind, boolean>>
+  registry: GatewayRegistryPort | undefined
   onBack: () => void
-  onPick: (kind: AddKind) => void
-  gateways: boolean
-  sshHosts: boolean
+  onPick: (kind: Exclude<AddKind, "server">) => void
+  onConnected: () => void
 }) {
+  const [connecting, setConnecting] = useState(false)
   return (
     <div className="devices-page" data-devices-page="add-device">
       <BackButton onBack={onBack} />
@@ -379,14 +420,15 @@ function AddDevice({
       </div>
       <div className="devices-grid">
         {addKinds
-          .filter((each) => each.kind !== "gateway" || gateways)
-          .filter((each) => each.kind !== "ssh" || sshHosts)
+          .filter(({ kind }) => adds[kind])
           .map((each) => (
             <button
               key={each.kind}
               type="button"
               className="devices-tile"
-              onClick={() => onPick(each.kind)}
+              onClick={() =>
+                each.kind === "server" ? setConnecting(true) : onPick(each.kind)
+              }
               data-devices-add={each.kind}
             >
               <div className="devices-stage">
@@ -399,6 +441,14 @@ function AddDevice({
             </button>
           ))}
       </div>
+      {registry ? (
+        <ConnectServer
+          registry={registry}
+          open={connecting}
+          onClose={() => setConnecting(false)}
+          onConnected={onConnected}
+        />
+      ) : null}
     </div>
   )
 }

@@ -79,7 +79,7 @@ describe("SSH host rows", () => {
       }),
     ).toMatchObject({
       state: "connected",
-      detail: expect.not.stringContaining("Could not"),
+      said: "Connected",
     })
     const pi = sshHostRows(input()).find((row) => row.alias === "pi")
     expect(pi).toMatchObject({ state: "notAdded" })
@@ -92,14 +92,15 @@ describe("SSH host rows", () => {
     expect(lab).toMatchObject({
       alias: "lab",
       added: true,
-      detail: "lab.example.com · Connected · Nessa 0.2.1, 0.2.2 is out",
+      resolves: "lab.example.com",
+      version: "0.2.1",
       buttons: ["update", "open", "remove"],
       updateTo: "0.2.2",
     })
-    expect(pi).toMatchObject({ alias: "pi", added: false, detail: "", buttons: ["add"] })
+    expect(pi).toMatchObject({ alias: "pi", added: false, buttons: ["add"] })
     const [current] = sshHostRows(input({ appVersion: "0.2.1" }))
     expect(current.buttons).toEqual(["open", "remove"])
-    expect(current.detail).toBe("lab.example.com · Connected · Nessa 0.2.1")
+    expect(current.updateTo).toBeUndefined()
   })
 
   it("says what the forward needs: sign in, or retry after it gave up", () => {
@@ -116,14 +117,18 @@ describe("SSH host rows", () => {
         forwards: new Map([["gw-lab", forward({ phase: "unreachable", fails: 5 })]]),
       }),
     )
-    expect(gaveUp.detail).toBe("lab.example.com · Not reachable after 5 tries")
+    expect(gaveUp.why).toBe("Not reachable after 5 tries")
     expect(gaveUp.buttons).toEqual(["retry", "remove"])
   })
 
   it("offers Add again for a refused credential or another gateway at the host", () => {
-    for (const status of ["auth-refused", "refused"] as const) {
+    for (const [status, why] of [
+      ["auth-refused", "reinstalled"],
+      ["refused", "Another Nessa"],
+    ] as const) {
       const [row] = sshHostRows(input({ statuses: new Map([["gw-lab", status]]) }))
       expect(row.buttons).toEqual(["addAgain", "remove"])
+      expect(row.why).toContain(why)
     }
   })
 
@@ -132,7 +137,7 @@ describe("SSH host rows", () => {
       input({ forwards: new Map([["gw-lab", forward({ phase: "backoff" })]]) }),
     )
     expect(starting).toMatchObject({
-      detail: "lab.example.com · Connecting…",
+      said: "Connecting…",
       buttons: ["remove"],
     })
     const [entry] = sshHostRows(input({ statuses: new Map([["gw-lab", "connecting"]]) }))
@@ -143,7 +148,7 @@ describe("SSH host rows", () => {
     const [, busy] = sshHostRows(
       input({ runs: new Map([["pi", { kind: "running", action: "add" }]]) }),
     )
-    expect(busy).toMatchObject({ detail: "Installing Nessa…", buttons: [], busy: "add" })
+    expect(busy).toMatchObject({ said: "Installing Nessa…", buttons: [], busy: "add" })
     const [, failed] = sshHostRows(
       input({
         runs: new Map([
@@ -159,7 +164,7 @@ describe("SSH host rows", () => {
         ]),
       }),
     )
-    expect(failed).toMatchObject({ detail: "", buttons: ["add"] })
+    expect(failed).toMatchObject({ said: "Not added", buttons: ["add"] })
     expect(JSON.stringify(failed)).not.toContain("musl")
   })
 

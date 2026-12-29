@@ -153,6 +153,8 @@ function Spaces({ aws, onAws }: { aws: AwsSetupGateway | undefined; onAws: () =>
             const marks = {
               className: "teams-item settings-space",
               "data-space": workspace.gatewayId,
+              "data-space-status": workspace.status,
+              "data-space-url": workspace.url,
               "aria-current": here ? ("true" as const) : undefined,
             }
             if (workspaces.length < 2)

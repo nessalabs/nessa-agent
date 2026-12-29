@@ -879,6 +879,7 @@ function previewActiveWorkspace(search: string): ActiveWorkspacePort | undefined
       listener(gateways)
       return () => listeners.delete(listener)
     },
+    reconnect: () => {},
     async remove(gatewayId) {
       gateways = gateways.filter((gateway) => gateway.gatewayId !== gatewayId)
       for (const listener of listeners) listener(gateways)

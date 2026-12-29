@@ -14,7 +14,7 @@ An environment is one gateway in the window's registry (`DesktopGatewayRegistry`
 | --- | --- | --- |
 | every | Chat | All environments, then each one |
 | one | Accounts, Installed agents, MCP servers, Webhooks | Each environment; starts on the workspace the window is in |
-| window | Appearance, Workspace, Plugins, Terminal, Browser, Teams, Security, Devices, Privacy and permissions, Advanced, About, Gateways, and the Team tab (People, Groups, Usage and limits, Details, Company) | None; the Team tab names its team ([WORKSP-005](workspaces.md)) |
+| window | Appearance, Workspace, Plugins, Terminal, Browser, Teams, Security, Devices, Privacy and permissions, Advanced, About, and the Team tab (People, Groups, Usage and limits, Details, Company) | None; the Team tab names its team ([WORKSP-005](workspaces.md)) |
 
 "All environments" is offered only where a change can reach all of them. A sign-in or an installed program belongs to one environment, so those pages name it. Usage and limits is listed only when the workspace the window is in lets the person read it (USAGE-006). A setting only this Mac has, such as Voice, is found by search from any environment and opens on this Mac, for that visit only: the pick is as it was on the next page. With a single environment there is nothing to pick and no picker.
 

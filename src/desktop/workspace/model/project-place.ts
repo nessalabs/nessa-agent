@@ -26,7 +26,7 @@ export type PlaceFailure =
 export function placeFailureWords(cause: PlaceFailure, cloud = "your cloud"): string {
   const words: Record<PlaceFailure, string> = {
     signIn: `Sign-in to ${cloud} didn’t finish.`,
-    notConnected: `${cloud} isn’t connected. Connect it in Devices first.`,
+    notConnected: `${cloud} isn’t connected. Connect it in Settings › Accounts first.`,
     cloud: `Nessa couldn’t connect to ${cloud}.`,
     locked: "Your saved sign-ins are locked. Unlock them first.",
     box: `Your cloud box couldn’t be set up on ${cloud}.`,

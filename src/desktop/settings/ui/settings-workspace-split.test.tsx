@@ -94,6 +94,7 @@ function makeRegistry(gateways: readonly GatewaySnapshot[]): ActiveWorkspaceRegi
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
+    reconnect: () => {},
     remove: async (gatewayId) => {
       current = current.filter((g) => g.gatewayId !== gatewayId)
       for (const listener of listeners) listener(current)

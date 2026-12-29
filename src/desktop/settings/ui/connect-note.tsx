@@ -10,7 +10,7 @@ export function ConnectNote() {
     <div className="settings-connect-note" role="status">
       <span>Connect to Nessa to change these.</span>
       {registry ? (
-        <Button size="sm" type="button" onClick={() => openTab("gateways")}>
+        <Button size="sm" type="button" onClick={() => openTab("devices")}>
           Connect
         </Button>
       ) : null}

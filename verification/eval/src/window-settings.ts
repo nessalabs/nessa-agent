@@ -25,7 +25,6 @@ const SCOPE = ".settings-scope"
 const PAGE_SCOPE: Readonly<Record<string, string>> = {
   "Installed agents": "agents",
   "MCP servers": "agents",
-  Gateways: "agents",
   Webhooks: "agents",
   People: "teams",
   Groups: "teams",
@@ -39,7 +38,6 @@ const TAB_PAGE: Readonly<Record<string, string>> = {
   "MCP servers": "MCP servers",
   Accounts: "Accounts",
   "Linked devices": "Devices",
-  Gateways: "Gateways",
   Webhooks: "Webhooks",
   Groups: "Groups",
   "Usage and limits": "Usage and limits",
@@ -99,7 +97,7 @@ export async function openSettings(
 export async function openAddDevice(
   page: Page,
   abort: AbortSignal,
-  kind: "gateway" | "phone" | "ssh",
+  kind: "gateway" | "phone" | "ssh" | "server",
 ): Promise<void> {
   await openSettings(page, abort, "Devices")
   await page.locator('[data-devices-action="add"]').click()

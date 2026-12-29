@@ -51,7 +51,6 @@ const box: SshHostRow = {
   resolves: "10.0.0.7",
   version: "0.2.1",
   gatewayId: "gw-box",
-  detail: "",
   buttons: ["update", "open", "remove"],
   updateTo: "0.2.2",
 }
@@ -62,7 +61,6 @@ const gpu: SshHostRow = {
   said: "Needs sign-in",
   version: "0.2.2",
   gatewayId: "gw-gpu",
-  detail: "",
   command: "ssh gpu",
   buttons: ["retry", "remove"],
 }
@@ -72,7 +70,6 @@ const pi: SshHostRow = {
   state: "notAdded",
   said: "Not added",
   resolves: "pi.local",
-  detail: "",
   buttons: ["add"],
 }
 
@@ -176,6 +173,18 @@ it("opens a host's page, where its actions go to the one SSH hosts controller", 
   await act(async () => show([{ ...pi, alias: "box" }, gpu]))
   expect(host.querySelector('[data-devices-page="list"]')).not.toBeNull()
   expect(host.querySelector('[data-devices-ssh-host="box"]')).toBeNull()
+  await act(async () => root.unmount())
+})
+
+it("a host that needs adding again says why on its page", async () => {
+  const { hosts } = controller([
+    { ...gpu, state: "refused", why: "Another Nessa answers there now. Add it again." },
+  ])
+  const { host, root } = await mount(hosts)
+  await click(host, '[data-devices-ssh-host="gpu"]')
+  expect(host.querySelector("[data-ssh-host-why]")?.textContent).toContain(
+    "Another Nessa answers there now",
+  )
   await act(async () => root.unmount())
 })
 

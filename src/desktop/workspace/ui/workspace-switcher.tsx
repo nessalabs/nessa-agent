@@ -8,6 +8,7 @@ import {
   useActiveWorkspace,
   useActiveWorkspaceController,
 } from "./active-workspace-context"
+import { canReconnect } from "../model/gateway-id"
 import { openJoinOrganization } from "./join-organization-host"
 import { WorkspaceMenu } from "./workspace-menu"
 import "./workspace-switcher.css"
@@ -67,6 +68,16 @@ function SwitcherMenu({
         >
           Join a team…
         </MenuItem>
+        {activeWorkspace.activeGateway && canReconnect(activeWorkspace.activeGateway) ? (
+          <MenuItem
+            data-workspace-action="reconnect-organization"
+            onSelect={() =>
+              controller.reconnectOrganization(activeWorkspace.activeWorkspaceId)
+            }
+          >
+            Reconnect to {activeWorkspace.activeLabel}
+          </MenuItem>
+        ) : null}
         {!activeWorkspace.isLocal ? (
           <MenuItem
             data-workspace-action="sign-out-organization"

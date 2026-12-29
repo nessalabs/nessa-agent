@@ -8,7 +8,6 @@ import { AppearanceTab } from "./appearance-tab"
 import { BrowserTab } from "./browser-settings"
 import { ChatTab } from "./chat-tab"
 import { EnterpriseTab } from "../enterprise/ui/enterprise-tab"
-import { GatewaysTab } from "./gateways-tab"
 import { IntegrationsTab } from "./integrations-tab"
 import { DevicesTab } from "./devices-tab"
 import { OrganizationTab } from "./organization-tab"
@@ -39,7 +38,6 @@ export const settingsCategoryPages: Record<SettingsCategoryId, ComponentType> = 
   about: AboutTab,
   agents: AgentRuntimesTab,
   integrations: IntegrationsTab,
-  gateways: GatewaysTab,
   webhooks: WebhooksTab,
   people: PeopleTab,
   teams: TeamsTab,

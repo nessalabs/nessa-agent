@@ -3,7 +3,7 @@ import {
   advancedMode,
   gateway,
   mock,
-  openSettingsTab,
+  openAddDevice,
   story,
   waitFor,
 } from "../../src/index.ts"
@@ -92,7 +92,7 @@ export default story(
         "workspace to mount",
       )
       await advancedMode(page, abort)
-      await openSettingsTab(page, abort, "Connections", "Gateways")
+      await openAddDevice(page, abort, "ssh")
       await waitFor(
         () => page.locator(ADD).count(),
         (count) => count === 1,

@@ -39,6 +39,7 @@ it("[ORGCARD-004|test|a-failed-card-can-be-closed] keeps the window when the car
     list: () => [],
     organizations: () => [],
     subscribe: () => () => {},
+    reconnect: () => {},
     remove: async () => {},
   }
   const controller = createActiveWorkspaceController({

@@ -143,6 +143,7 @@ describe("active workspace Redux sync and selector scoping", () => {
         listener(gateways)
         return () => listeners.delete(listener)
       },
+      reconnect: () => {},
       async remove() {},
     }
     const activeWorkspace = createActiveWorkspaceController({
@@ -223,6 +224,7 @@ describe("active workspace Redux sync and selector scoping", () => {
         listener(gateways)
         return () => {}
       },
+      reconnect: () => {},
       async remove() {},
     }
     const activeWorkspace = createActiveWorkspaceController({
@@ -280,6 +282,7 @@ describe("active workspace Redux sync and selector scoping", () => {
         listener(gateways)
         return () => {}
       },
+      reconnect: () => {},
       async remove() {},
     }
     const activeWorkspace = createActiveWorkspaceController({
@@ -341,6 +344,7 @@ describe("active workspace Redux sync and selector scoping", () => {
         listener(gateways)
         return () => {}
       },
+      reconnect: () => {},
       async remove() {},
     }
     const activeWorkspace = createActiveWorkspaceController({
@@ -399,6 +403,7 @@ describe("active workspace Redux sync and selector scoping", () => {
         listener(gateways)
         return () => {}
       },
+      reconnect: () => {},
       async remove() {},
     }
     const activeWorkspace = createActiveWorkspaceController({

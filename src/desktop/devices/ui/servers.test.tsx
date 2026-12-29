@@ -10,22 +10,16 @@ import {
   type GatewayRegistryPort,
   type GatewaySnapshot,
 } from "../../workspace"
-import { GatewaysTab } from "./gateways-tab"
-import { SettingsHeaderPlace } from "./settings-controls"
-import { GatewayRegistryProvider } from "./settings-wiring"
+import { Servers } from "./servers"
 
 let root: Root
 let host: HTMLDivElement
-let header: HTMLDivElement
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   host = document.createElement("div")
   document.body.append(host)
-  header = document.createElement("div")
-  const page = document.createElement("div")
-  host.append(header, page)
-  root = createRoot(page)
+  root = createRoot(host)
 })
 
 afterEach(async () => {
@@ -56,23 +50,7 @@ function stubRegistry(overrides: Partial<GatewayRegistryPort> = {}): GatewayRegi
   }
 }
 
-function inputFor(dialog: Element | null, labelText: string): HTMLInputElement | null {
-  if (!dialog) return null
-  const label = [...dialog.querySelectorAll("label")].find(
-    (node) => node.textContent?.trim() === labelText,
-  )
-  const id = label?.getAttribute("for")
-  return id ? dialog.querySelector<HTMLInputElement>(`#${CSS.escape(id)}`) : null
-}
-
-function setInput(input: HTMLInputElement | null, value: string) {
-  expect(input).not.toBeNull()
-  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
-  setter?.call(input, value)
-  input?.dispatchEvent(new Event("input", { bubbles: true }))
-}
-
-describe("GatewaysTab", () => {
+describe("Servers", () => {
   it("leaves a cloud's answer to the box's own row, and says anything else once", async () => {
     const box: GatewaySnapshot = {
       ...localGateway,
@@ -86,15 +64,7 @@ describe("GatewaysTab", () => {
       .mockRejectedValueOnce(new GatewayRegistryError("said-on-row", "Still at work"))
       .mockRejectedValueOnce(new GatewayRegistryError("offline", "Not now"))
     const registry = stubRegistry({ list: () => [box], sleepCloudBox })
-    await act(async () =>
-      root.render(
-        <GatewayRegistryProvider registry={registry}>
-          <SettingsHeaderPlace.Provider value={header}>
-            <GatewaysTab />
-          </SettingsHeaderPlace.Provider>
-        </GatewayRegistryProvider>,
-      ),
-    )
+    await act(async () => root.render(<Servers registry={registry} />))
     const sleep = () => press("sleep")
     await sleep()
     expect(sleepCloudBox).toHaveBeenCalledTimes(1)
@@ -103,170 +73,6 @@ describe("GatewaysTab", () => {
     expect(host.querySelector('[data-gateway-row="box"]')?.textContent).toContain(
       "Not now",
     )
-  })
-
-  it("places Connect on the title line, opens a modal dialog, and submits a remote gateway", async () => {
-    const add = vi.fn(async () => localGateway)
-    const registry = stubRegistry({ add })
-    await act(async () =>
-      root.render(
-        <GatewayRegistryProvider registry={registry}>
-          <SettingsHeaderPlace.Provider value={header}>
-            <GatewaysTab />
-          </SettingsHeaderPlace.Provider>
-        </GatewayRegistryProvider>,
-      ),
-    )
-
-    expect(host.querySelector("[data-gateway-advanced]")).toBeNull()
-    expect(host.querySelector(".settings-group > h2")).toBeNull()
-
-    const connectBtn = host.querySelector<HTMLButtonElement>("[data-gateway-connect]")
-    expect(connectBtn?.textContent).toBe("Connect")
-    expect(header.contains(connectBtn)).toBe(true)
-    await act(async () => connectBtn?.click())
-
-    const dialog = document.querySelector("[data-gateway-dialog]")
-    expect(dialog).not.toBeNull()
-    const submit = dialog?.querySelector<HTMLButtonElement>("[data-gateway-submit]")
-    expect(submit?.disabled).toBe(true)
-
-    await act(async () => {
-      setInput(inputFor(dialog, "Name"), "Devbox")
-      setInput(inputFor(dialog, "Address"), "wss://box.example.com")
-      setInput(inputFor(dialog, "Credential"), "tok_123")
-    })
-
-    expect(submit?.disabled).toBe(false)
-    await act(async () => submit?.click())
-
-    expect(add).toHaveBeenCalledWith(
-      expect.objectContaining({
-        label: "Devbox",
-        url: "wss://box.example.com",
-        credential: "tok_123",
-        wanted: expect.any(Function),
-      }),
-    )
-    expect(document.querySelector("[data-gateway-dialog]")).toBeNull()
-  })
-
-  it("shows connection errors inside the modal and keeps it open", async () => {
-    const add = vi.fn(async () => {
-      throw new Error("Handshake refused")
-    })
-    const registry = stubRegistry({ add })
-    await act(async () =>
-      root.render(
-        <GatewayRegistryProvider registry={registry}>
-          <SettingsHeaderPlace.Provider value={header}>
-            <GatewaysTab />
-          </SettingsHeaderPlace.Provider>
-        </GatewayRegistryProvider>,
-      ),
-    )
-
-    await act(async () =>
-      host.querySelector<HTMLButtonElement>("[data-gateway-connect]")?.click(),
-    )
-    const dialog = document.querySelector("[data-gateway-dialog]")
-    await act(async () => {
-      setInput(inputFor(dialog, "Name"), "Devbox")
-      setInput(inputFor(dialog, "Address"), "box.example.com")
-      setInput(inputFor(dialog, "Credential"), "bad")
-    })
-    await act(async () => {
-      dialog
-        ?.querySelector<HTMLFormElement>("[data-gateway-add]")
-        ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
-    })
-
-    expect(add).toHaveBeenCalledTimes(1)
-    expect(document.querySelector("[data-gateway-dialog]")).not.toBeNull()
-    expect(document.querySelector('[role="alert"]')?.textContent).toContain(
-      "Handshake refused",
-    )
-  })
-
-  it("clears draft fields and credentials when cancelled and reopened", async () => {
-    const registry = stubRegistry()
-    await act(async () =>
-      root.render(
-        <GatewayRegistryProvider registry={registry}>
-          <SettingsHeaderPlace.Provider value={header}>
-            <GatewaysTab />
-          </SettingsHeaderPlace.Provider>
-        </GatewayRegistryProvider>,
-      ),
-    )
-
-    await act(async () =>
-      host.querySelector<HTMLButtonElement>("[data-gateway-connect]")?.click(),
-    )
-    const dialog = document.querySelector("[data-gateway-dialog]")
-    await act(async () => {
-      setInput(inputFor(dialog, "Name"), "Temp")
-      setInput(inputFor(dialog, "Address"), "wss://temp.example.com")
-      setInput(inputFor(dialog, "Credential"), "secret-token")
-    })
-
-    const cancel = [...(dialog?.querySelectorAll("button") ?? [])].find(
-      (btn) => btn.textContent?.trim() === "Cancel",
-    )
-    await act(async () => cancel?.click())
-    expect(document.querySelector("[data-gateway-dialog]")).toBeNull()
-
-    await act(async () =>
-      host.querySelector<HTMLButtonElement>("[data-gateway-connect]")?.click(),
-    )
-    const reopened = document.querySelector("[data-gateway-dialog]")
-    expect(inputFor(reopened, "Name")?.value).toBe("")
-    expect(inputFor(reopened, "Address")?.value).toBe("")
-    expect(inputFor(reopened, "Credential")?.value).toBe("")
-  })
-
-  it("blocks concurrent double-submit and cancels wanted() on unmount", async () => {
-    let resolveAdd!: (snapshot: GatewaySnapshot) => void
-    let wantedRef: (() => boolean) | undefined
-    const add = vi.fn(
-      (input: { wanted?: () => boolean }) =>
-        new Promise<GatewaySnapshot>((resolve) => {
-          wantedRef = input.wanted
-          resolveAdd = resolve
-        }),
-    )
-    const registry = stubRegistry({ add })
-    await act(async () =>
-      root.render(
-        <GatewayRegistryProvider registry={registry}>
-          <SettingsHeaderPlace.Provider value={header}>
-            <GatewaysTab />
-          </SettingsHeaderPlace.Provider>
-        </GatewayRegistryProvider>,
-      ),
-    )
-
-    await act(async () =>
-      host.querySelector<HTMLButtonElement>("[data-gateway-connect]")?.click(),
-    )
-    const dialog = document.querySelector("[data-gateway-dialog]")
-    await act(async () => {
-      setInput(inputFor(dialog, "Name"), "Devbox")
-      setInput(inputFor(dialog, "Address"), "wss://box.example.com")
-      setInput(inputFor(dialog, "Credential"), "tok_123")
-    })
-
-    const form = dialog?.querySelector<HTMLFormElement>("[data-gateway-add]")
-    await act(async () => {
-      form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
-      form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
-    })
-    expect(add).toHaveBeenCalledTimes(1)
-    expect(wantedRef?.()).toBe(true)
-
-    await act(async () => root.unmount())
-    expect(wantedRef?.()).toBe(false)
-    await act(async () => resolveAdd(localGateway))
   })
 
   const studio: CloudBox = {
@@ -300,15 +106,7 @@ describe("GatewaysTab", () => {
       ...port,
     }
     const registry = stubRegistry({ cloudBoxes, list: () => gateways, wake: vi.fn() })
-    await act(async () =>
-      root.render(
-        <GatewayRegistryProvider registry={registry}>
-          <SettingsHeaderPlace.Provider value={header}>
-            <GatewaysTab />
-          </SettingsHeaderPlace.Provider>
-        </GatewayRegistryProvider>,
-      ),
-    )
+    await act(async () => root.render(<Servers registry={registry} />))
     return cloudBoxes
   }
 
@@ -483,6 +281,72 @@ describe("GatewaysTab", () => {
     const rows = host.querySelectorAll("[data-cloud-box]")
     expect(rows).toHaveLength(1)
     expect(rows[0].textContent).toContain("vm-9")
+  })
+
+  it("[DEVICELIST-003|test|a-server-connects-again-and-goes] lists a server by address with Reconnect and Remove, and no team, SSH host or this Mac", async () => {
+    const devbox: GatewaySnapshot = {
+      ...localGateway,
+      gatewayId: "gw-devbox",
+      label: "Devbox",
+      url: "wss://devbox.example.com",
+      isLocal: false,
+      status: "disconnected",
+    }
+    const registry = stubRegistry({
+      list: () => [
+        localGateway,
+        devbox,
+        { ...devbox, gatewayId: "gw-acme", label: "Acme", isOrganization: true },
+        {
+          ...devbox,
+          gatewayId: "gw-ssh",
+          label: "build",
+          sshHost: { alias: "build", registrationId: "r1" },
+        },
+      ],
+    })
+    await act(async () => root.render(<Servers registry={registry} />))
+    expect(
+      [...host.querySelectorAll("[data-gateway-row]")].map((row) =>
+        row.getAttribute("data-gateway-row"),
+      ),
+    ).toEqual(["gw-devbox"])
+    const choose = async (action: string) => {
+      await settle()
+      const more = host.querySelector<HTMLElement>("[data-gateway-row] [data-row-more]")
+      await act(async () => more?.focus())
+      await act(async () => {
+        more?.dispatchEvent(
+          new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 }),
+        )
+      })
+      await click(`[data-row-action="${action}"]`)
+    }
+    await choose("reconnect")
+    expect(registry.reconnect).toHaveBeenCalledWith("gw-devbox")
+    await choose("remove")
+    expect(registry.remove).toHaveBeenCalledWith("gw-devbox")
+  })
+
+  it("keeps a box on the list when its gateway is also a team", async () => {
+    const team: GatewaySnapshot = {
+      ...localGateway,
+      gatewayId: "gw-team",
+      label: "Acme",
+      isLocal: false,
+      isOrganization: true,
+      cloudBox: { boxId: studio.boxId, cloud: "boat" },
+    }
+    const port = await show({ items: [{ ...studio, state: "running" }] }, {}, [team])
+    expect(host.querySelectorAll("[data-cloud-box]")).toHaveLength(1)
+    await press("delete")
+    await click('[data-row-action="confirm"]')
+    expect(port.delete).toHaveBeenCalledWith(studio.boxId)
+  })
+
+  it("draws nothing while there is no server and no box", async () => {
+    await show({})
+    expect(host.textContent).toBe("")
   })
 
   it("lists machines that nobody Nessa knows has, with a link to their cloud", async () => {

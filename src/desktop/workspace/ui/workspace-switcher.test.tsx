@@ -103,6 +103,7 @@ function makeRegistry(initial: readonly GatewaySnapshot[]) {
       return () => listeners.delete(listener)
     },
     remove,
+    reconnect: vi.fn(),
     add,
   }
   return { registry, add, remove }
@@ -177,6 +178,37 @@ it("[WORKSP-003|test|switch-workspaces] lists Personal and every team with conne
 
   expect(remove).toHaveBeenCalledWith("org-acme")
   expect(controller.snapshot().activeWorkspaceId).toBe(LOCAL_GATEWAY_ID)
+  controller.dispose()
+})
+
+it("[WORKSP-003|test|reconnects-a-team] offers Reconnect for the team the window works in, only while it is not connected", async () => {
+  const { registry } = makeRegistry([
+    localGateway,
+    { ...acmeGateway, status: "disconnected" },
+    betaGateway,
+  ])
+  const controller = createActiveWorkspaceController({
+    registry,
+    store: memoryActiveWorkspaceStore({ activeWorkspaceId: "org-acme" }),
+  })
+  await act(async () =>
+    root.render(
+      <ActiveWorkspaceProvider controller={controller}>
+        <WorkspaceSwitcher />
+      </ActiveWorkspaceProvider>,
+    ),
+  )
+  const again = () =>
+    document.body.querySelector<HTMLElement>(
+      '[data-workspace-action="reconnect-organization"]',
+    )
+  await openSwitcherMenu()
+  expect(again()?.textContent).toBe("Reconnect to Acme Corp")
+  await act(async () => again()?.click())
+  expect(registry.reconnect).toHaveBeenCalledWith("org-acme")
+  await act(async () => controller.switchWorkspace("org-beta"))
+  await openSwitcherMenu()
+  expect(again()).toBeNull()
   controller.dispose()
 })
 
