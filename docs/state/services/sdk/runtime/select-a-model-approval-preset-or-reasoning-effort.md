@@ -4,7 +4,7 @@ title: "select a model, approval preset, or reasoning effort"
 kind: "operation"
 status: "mixed"
 summary: "A conversation can change to a supported model on the same provider session."
-sourceRevision: "27e626cd89e5fafd5f191acbd1f932a1ed59e9f3"
+sourceRevision: "e919885120442ebca83ead0c29d65e07ad7ad60c"
 parent: "sdk-runtime"
 sources:
   - "crates/nessa-conversation/src/application/service.rs"
