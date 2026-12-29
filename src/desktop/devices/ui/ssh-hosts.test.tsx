@@ -100,7 +100,11 @@ function controller(rows: readonly SshHostRow[]) {
 
 async function mount(
   hosts?: SshHostsController,
-  outside: { terminals?: TerminalSource; copy?: (text: string) => Promise<void> } = {},
+  outside: {
+    terminals?: TerminalSource
+    copy?: (text: string) => Promise<void>
+    devices?: DevicesGateway
+  } = {},
 ): Promise<{ host: HTMLElement; root: Root }> {
   const host = document.createElement("div")
   document.body.append(host)
@@ -111,7 +115,7 @@ async function mount(
         <ClipboardProvider write={outside.copy ?? (async () => {})}>
           <TerminalSourceProvider source={outside.terminals}>
             <SshHostsProvider hosts={hosts}>
-              <DevicesProvider gateway={gateway}>
+              <DevicesProvider gateway={outside.devices ?? gateway}>
                 <SettingsFrame title="Devices">
                   <DevicesView />
                 </SettingsFrame>
@@ -146,6 +150,20 @@ it("shows each added SSH host as a device, and not the ones only in ~/.ssh/confi
   expect(hosts.sync).toHaveBeenCalled()
   expect(hosts.list).not.toHaveBeenCalled()
   await act(async () => root.unmount())
+})
+
+it("[DEVICELIST-003|test|ssh-hosts-without-an-answer] lists SSH hosts after a wait when this Mac's Nessa never answers, and they open", async () => {
+  vi.useFakeTimers()
+  const { host, root } = await mount(controller([box]).hosts, {
+    devices: { ...gateway, list: () => new Promise(() => {}) },
+  })
+  expect(host.querySelector('[data-devices-ssh-host="box"]')).toBeNull()
+  await act(async () => vi.advanceTimersByTime(3_000))
+  expect(host.querySelector("[data-devices-hub]")).toBeNull()
+  await click(host, '[data-devices-ssh-host="box"]')
+  expect(host.querySelector('[data-ssh-host-page="box"]')).not.toBeNull()
+  await act(async () => root.unmount())
+  vi.useRealTimers()
 })
 
 it("opens a host's page, where its actions go to the one SSH hosts controller", async () => {

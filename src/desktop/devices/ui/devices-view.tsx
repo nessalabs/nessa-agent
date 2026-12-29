@@ -231,6 +231,7 @@ function DevicesList({
 }) {
   const waiting = gateway !== undefined && read.hub === undefined
   const long = useLongWait(waiting)
+  const drawn = !waiting || long
   return (
     <div className="devices-page" data-devices-page="list">
       {onAdd ? (
@@ -257,29 +258,26 @@ function DevicesList({
           The hub isn&apos;t answering. Showing what it last said.
         </p>
       ) : null}
-      {waiting ? (
-        long ? (
-          <LoadingText className="devices-loading">Loading devices</LoadingText>
-        ) : null
-      ) : (
-        <>
-          {gateway ? <HubSection hub={read.hub ?? null} /> : null}
-          <section className="devices-section" aria-label="Your devices">
-            <div className="devices-grid" data-devices-list>
-              {gateway ? (
-                <IntroducedPhones
-                  phones={read.introduced ?? []}
-                  gateway={gateway}
-                  onSettled={onSettled}
-                />
-              ) : null}
-              <SshHostTiles rows={sshHosts} onOpen={onSshHost} />
-              <LinkedTiles linked={read.linked} onOpen={onPhone} />
-            </div>
-          </section>
-        </>
-      )}
-      {registry && (!waiting || long) ? <Servers registry={registry} /> : null}
+      {waiting && long ? (
+        <LoadingText className="devices-loading">Loading devices</LoadingText>
+      ) : null}
+      {gateway && !waiting ? <HubSection hub={read.hub ?? null} /> : null}
+      {drawn ? (
+        <section className="devices-section" aria-label="Your devices">
+          <div className="devices-grid" data-devices-list>
+            {gateway ? (
+              <IntroducedPhones
+                phones={read.introduced ?? []}
+                gateway={gateway}
+                onSettled={onSettled}
+              />
+            ) : null}
+            <SshHostTiles rows={sshHosts} onOpen={onSshHost} />
+            <LinkedTiles linked={read.linked} onOpen={onPhone} />
+          </div>
+        </section>
+      ) : null}
+      {registry && drawn ? <Servers registry={registry} /> : null}
     </div>
   )
 }
