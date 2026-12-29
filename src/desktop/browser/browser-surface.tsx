@@ -638,7 +638,8 @@ export function BrowserSurface({
         title.current !== named ||
         audible.current !== observed.audible
       ) {
-        if (observed.faviconSettled) browserFavicons.remember(observed.url, icon)
+        if (observed.faviconSettled)
+          browserFavicons.remember(observed.url, icon, privateRef.current)
         favicon.current = icon
         title.current = named
         audible.current = observed.audible
