@@ -3,6 +3,7 @@ import type { AgentRuntimeStatus } from "@nessa/client/internal"
 import type { CatalogLaunch } from "../model/catalog-enable"
 import {
   AgentRuntimesContext,
+  canUpdate,
   type AgentRuntimesHost,
   type AgentRuntimesSource,
 } from "../ui/agent-runtimes-context"
@@ -49,7 +50,13 @@ const claudeStates: Record<string, Partial<AgentRuntimeStatus>> = {
     version: "2.1.4",
     path: "/Users/sam/.local/bin/claude",
   },
-  ready: { state: "ready", version: "2.1.4", path: "/Users/sam/.local/bin/claude" },
+  ready: {
+    state: "ready",
+    version: "2.1.4",
+    path: "/Users/sam/.local/bin/claude",
+    updateCommand: "claude update",
+    update: "possible",
+  },
   missing: {
     state: "missing",
     installCommand: "curl -fsSL https://claude.ai/install.sh | bash",
@@ -61,6 +68,30 @@ const claudeStates: Record<string, Partial<AgentRuntimeStatus>> = {
     required: "2.1.0",
     path: "/usr/local/bin/claude",
     updateCommand: "claude update",
+    update: "possible",
+  },
+  updating: {
+    state: "outdated",
+    version: "2.0.3",
+    required: "2.1.0",
+    path: "/usr/local/bin/claude",
+    updateCommand: "claude update",
+    update: "running",
+  },
+  "update-failed": {
+    state: "outdated",
+    version: "2.0.3",
+    required: "2.1.0",
+    path: "/usr/local/bin/claude",
+    updateCommand: "claude update",
+    update: "possible",
+    updateTrouble: "not_enough",
+  },
+  "too-new": {
+    state: "blocked",
+    version: "3.0.0",
+    required: "2.1.0",
+    path: "/usr/local/bin/claude",
   },
   blocked: {
     state: "blocked",
@@ -165,6 +196,7 @@ export function AgentRuntimesFixture({
   )
   const [moved, setMoved] = useState(catalog === "changed")
   const [checking, setChecking] = useState<ReadonlySet<string>>(new Set())
+  const [updating, setUpdating] = useState<ReadonlySet<string>>(new Set())
   const [enabling, setEnabling] = useState<ReadonlySet<string>>(new Set())
   const source = useMemo<AgentRuntimesSource>(() => {
     const settle = (ids: readonly string[]) => {
@@ -185,6 +217,20 @@ export function AgentRuntimesFixture({
       listed,
       agents: listed ? agents : [],
       isChecking: (agent) => checking.has(agent),
+      isUpdating: (agent) =>
+        updating.has(agent) ||
+        agents.some((each) => each.agent === agent && each.update === "running"),
+      update: async (agent) => {
+        const ids = agents
+          .filter((each) => (agent ? each.agent === agent : canUpdate(each)))
+          .map((each) => each.agent)
+        setUpdating(new Set(ids))
+        setTimeout(() => {
+          setUpdating(new Set())
+          for (const id of ids) replace(id, { state: "ready", version: "2.1.4" })
+        }, 1600)
+        return undefined
+      },
       recheck: async (agent) => {
         settle(agent ? [agent] : agents.map((each) => each.agent))
         return undefined
@@ -246,7 +292,7 @@ export function AgentRuntimesFixture({
         pickFile: async () => "/opt/tools/claude/bin/claude",
       }),
     }
-  }, [agents, checking, enabling, host, listed, catalog, launches, moved])
+  }, [agents, checking, updating, enabling, host, listed, catalog, launches, moved])
   return (
     <AgentRuntimesContext.Provider value={source}>
       {children}

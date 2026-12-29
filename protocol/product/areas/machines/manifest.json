@@ -219,6 +219,13 @@
       "lane": "requests",
       "result": "AgentsCheckRuntimesResult"
     },
+    "agents.updateRuntimes": {
+      "params": "AgentsUpdateRuntimesParams",
+      "grant": "agents.manage",
+      "right": "agents.change.everywhere",
+      "lane": "requests",
+      "result": "AgentsUpdateRuntimesResult"
+    },
     "agents.setExecutablePath": {
       "params": "AgentsSetExecutablePathParams",
       "grant": "agents.manage",

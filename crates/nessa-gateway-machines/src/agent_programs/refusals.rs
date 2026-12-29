@@ -1,7 +1,7 @@
 use nessa_contract_machines::methods::{
     AgentsApplyLaunchSourcesError, AgentsCheckRuntimesError, AgentsListError,
     AgentsSetEnabledError, AgentsSetExecutablePathError, AgentsSetLaunchSourceError,
-    AgentsSetNativeHooksError,
+    AgentsSetNativeHooksError, AgentsUpdateRuntimesError,
 };
 use nessa_contract_machines::shapes::{
     AgentExecutableInvalidDetails, AgentRuntimeRateLimitedDetails,
@@ -12,7 +12,7 @@ use nessa_product_values::SharedRefusal;
 use super::shown::NotListed;
 use super::told;
 use crate::agents::application::{
-    EnablementRefusal, NativeHooksError, PinRefusal, PinStoreFailure, RecheckRefusal,
+    EnablementRefusal, NativeHooksError, PinRefusal, PinStoreFailure, RecheckRefusal, UpdateRefusal,
 };
 use crate::agents::infrastructure::LaunchSourceError;
 
@@ -45,6 +45,18 @@ impl From<RecheckRefusal> for Refused<AgentsCheckRuntimesError> {
             ),
             RecheckRefusal::RequestReused => Self::Shared(SharedRefusal::RequestReused),
             RecheckRefusal::Unavailable => Self::UnknownShared(SharedRefusal::Unavailable),
+        }
+    }
+}
+
+impl From<UpdateRefusal> for Refused<AgentsUpdateRuntimesError> {
+    fn from(refused: UpdateRefusal) -> Self {
+        use AgentsUpdateRuntimesError as Error;
+        match refused {
+            UpdateRefusal::Managed => Self::Because(Error::AgentRuntimeManaged),
+            UpdateRefusal::RequestReused => Self::Shared(SharedRefusal::RequestReused),
+            UpdateRefusal::Stopping => Self::Shared(SharedRefusal::Unavailable),
+            UpdateRefusal::Audit => Self::Because(Error::AgentRuntimeAuditFailed),
         }
     }
 }

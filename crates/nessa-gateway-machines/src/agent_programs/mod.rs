@@ -5,12 +5,12 @@ use async_trait::async_trait;
 use nessa_contract_machines::methods::{
     AgentsApplyLaunchSources, AgentsCheckRuntimes, AgentsList, AgentsListDetails,
     AgentsListRuntimes, AgentsSetEnabled, AgentsSetExecutablePath, AgentsSetLaunchSource,
-    AgentsSetNativeHooks,
+    AgentsSetNativeHooks, AgentsUpdateRuntimes,
 };
 use nessa_contract_machines::methods::{
     AgentsApplyLaunchSourcesError, AgentsCheckRuntimesError, AgentsListDetailsError,
     AgentsListError, AgentsListRuntimesError, AgentsSetEnabledError, AgentsSetExecutablePathError,
-    AgentsSetLaunchSourceError, AgentsSetNativeHooksError,
+    AgentsSetLaunchSourceError, AgentsSetNativeHooksError, AgentsUpdateRuntimesError,
 };
 use nessa_contract_machines::{
     limits::{
@@ -23,7 +23,8 @@ use nessa_contract_machines::{
         AgentsListDetailsResult, AgentsListResult, AgentsListRuntimesResult,
         AgentsSetEnabledParams, AgentsSetEnabledResult, AgentsSetExecutablePathParams,
         AgentsSetExecutablePathResult, AgentsSetLaunchSourceParams, AgentsSetLaunchSourceResult,
-        AgentsSetNativeHooksParams, AgentsSetNativeHooksResult,
+        AgentsSetNativeHooksParams, AgentsSetNativeHooksResult, AgentsUpdateRuntimesParams,
+        AgentsUpdateRuntimesResult,
     },
 };
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
@@ -35,7 +36,8 @@ use tokio::sync::Mutex;
 use crate::agents::application::{
     pin_executable, AgentReadinessCache, CallerKindSource, CommandInitiator, EnablementCommand,
     EnablementCommands, ExecutablePin, LaunchSourceChange, LaunchSourceChoice, LaunchSourceSetting,
-    NativeHooksAgent, NativeHooksChange, RecheckCommands, StandardSignIns,
+    NativeHooksAgent, NativeHooksChange, RecheckCommands, StandardSignIns, UpdateCommand,
+    UpdateCommands,
 };
 
 mod changes;
@@ -58,6 +60,7 @@ pub struct AgentProgramsParts {
     pub readiness: Arc<AgentReadinessCache>,
     pub standard_sign_ins: Option<Arc<StandardSignIns>>,
     pub enablements: Option<Arc<EnablementCommands>>,
+    pub updates: Option<Arc<UpdateCommands>>,
     pub restart: Option<Arc<dyn GatewayRestart>>,
     pub caller_kinds: Arc<dyn CallerKindSource>,
 }
@@ -88,6 +91,7 @@ impl AgentProgramsArea {
             .on::<AgentsListDetails, _>(&area)
             .on::<AgentsListRuntimes, _>(&area)
             .on::<AgentsCheckRuntimes, _>(&area)
+            .on::<AgentsUpdateRuntimes, _>(&area)
             .on::<AgentsSetExecutablePath, _>(&area)
             .on::<AgentsSetEnabled, _>(&area)
             .on::<AgentsSetNativeHooks, _>(&area)
@@ -223,14 +227,44 @@ impl Handle<AgentsCheckRuntimes> for AgentProgramsArea {
             )
         })
         .await?;
-        let generations = started.into_iter();
-        let generations = generations.map(|(agent, generation)| AgentRuntimeGeneration {
-            agent: agent.name().into(),
-            generation,
-        });
         Ok(AgentsCheckRuntimesResult {
-            generations: generations.collect(),
+            generations: generations(started),
             gateway_epoch: self.parts.shown.gateway_catalog.wire().gateway_epoch,
+        })
+    }
+}
+
+fn generations(started: Vec<(AgentId, u64)>) -> Vec<AgentRuntimeGeneration> {
+    let named = |(agent, generation): (AgentId, u64)| AgentRuntimeGeneration {
+        agent: agent.name().into(),
+        generation,
+    };
+    started.into_iter().map(named).collect()
+}
+
+#[async_trait]
+impl Handle<AgentsUpdateRuntimes> for AgentProgramsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: AgentsUpdateRuntimesParams,
+    ) -> Result<AgentsUpdateRuntimesResult, Refused<AgentsUpdateRuntimesError>> {
+        within(&params.request_id, MAX_RUNTIME_REQUEST_ID_BYTES)?;
+        let agent = params.agent.as_deref().map(known).transpose()?;
+        let updates = self.parts.updates.clone();
+        let updates = updates.ok_or(Refused::Shared(SharedRefusal::NotSupported))?;
+        let gateway_epoch = self.parts.shown.gateway_catalog.wire().gateway_epoch;
+        let command = UpdateCommand {
+            agent,
+            request_id: params.request_id,
+            initiator: self.initiator(caller),
+            gateway_epoch: gateway_epoch.clone(),
+        };
+        let runtimes = self.parts.shown.runtimes.0.clone();
+        let started = unblocked(move || updates.start(&runtimes, &command)).await?;
+        Ok(AgentsUpdateRuntimesResult {
+            generations: generations(started),
+            gateway_epoch,
         })
     }
 }

@@ -41,7 +41,15 @@ export default story(
         abort,
         "the outdated copy to be pinned",
       )
+      await dialog(page).getByRole("button", { name: "Update", exact: true }).click()
+      await waitFor(
+        () => dialog(page).innerText(),
+        (text) => text.includes("The update failed."),
+        abort,
+        "the dialog to say that the program's own updater failed",
+      )
       const runs = program.runs()
+      assert.equal(runs.filter((run) => run === "update").length, 1)
       await dialog(page).getByRole("button", { name: "Copy command" }).click()
       const copied = await page.evaluate(
         () => (window as unknown as { copied: string[] }).copied,
@@ -49,8 +57,6 @@ export default story(
       assert.deepEqual(copied, [outdated.updateCommand])
       await new Promise((resolve) => setTimeout(resolve, 500))
       assert.deepEqual(program.runs(), runs, "copying ran nothing")
-      for (const run of program.runs())
-        assert.equal(run, "--version", "only versions were read")
       await dialog(page)
         .getByRole("button", { name: "Find it automatically instead" })
         .click()

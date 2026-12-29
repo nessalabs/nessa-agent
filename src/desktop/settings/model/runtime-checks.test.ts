@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest"
 import type { HeldRuntimes } from "../../workspace/model/agent-runtimes"
-import { answered, asked, isChecking, noChecks, unasked, settled } from "./runtime-checks"
+import {
+  answered,
+  asked,
+  isChecking,
+  isUpdating,
+  noChecks,
+  unasked,
+  settled,
+} from "./runtime-checks"
 
 const held = (
   gatewayEpoch: string,
@@ -40,6 +48,18 @@ describe("waiting on a Re-check", () => {
     let checks = asked(noChecks, ["claude"], held("a", 2))
     checks = answered(checks, "a", [{ agent: "claude", generation: 3 }], held("a", 5))
     expect(isChecking(checks, "claude")).toBe(false)
+  })
+
+  it("RUNUPD-026: says updating only while an update it asked for is not answered by a status", () => {
+    let checks = asked(noChecks, ["claude"], held("a", 2), true)
+    expect(isUpdating(checks, "claude")).toBe(true)
+    checks = answered(checks, "a", [{ agent: "claude", generation: 3 }], held("a", 2))
+    expect(isUpdating(checks, "claude")).toBe(true)
+    checks = settled(checks, held("a", 3))
+    expect(isUpdating(checks, "claude")).toBe(false)
+    checks = asked(checks, ["claude"], held("a", 3))
+    expect(isChecking(checks, "claude")).toBe(true)
+    expect(isUpdating(checks, "claude")).toBe(false)
   })
 
   it("stops when the command is unasked", () => {

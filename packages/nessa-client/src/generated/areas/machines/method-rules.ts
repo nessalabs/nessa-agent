@@ -195,6 +195,12 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
     requestId: true,
     errors: ["agent_runtime_managed", "rate_limited"],
   },
+  "agents.updateRuntimes": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: ["agent_runtime_audit_failed", "agent_runtime_managed"],
+  },
   "agents.setExecutablePath": {
     changes: true,
     repeat: "once",

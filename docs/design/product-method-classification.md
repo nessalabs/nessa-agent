@@ -185,6 +185,7 @@ as described above; unknown names are absent and retain Requests/Ordinary refusa
 | `agents.listRuntimes` | `agent_runtime` | Ordinary | Requests | Manifest |
 | `agents.checkRuntimes` | `agent_runtime` | Ordinary | Requests | Manifest |
 | `agents.setExecutablePath` | `agent_runtime` | Ordinary | Requests | Manifest |
+| `agents.updateRuntimes` | `agent_runtime` | Ordinary | Requests | Manifest |
 | `sessions.getCatalogHead` | `catalogue_read` | Record | RecordReads | PassiveCatalogue |
 | `sessions.listCatalog` | `catalogue_read` | Record | RecordReads | PassiveCatalogue |
 | `sessions.getCatalogEntry` | `catalogue_read` | Record | RecordReads | PassiveCatalogue |

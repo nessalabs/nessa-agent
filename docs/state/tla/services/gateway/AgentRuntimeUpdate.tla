@@ -1,281 +1,170 @@
 ------------------------- MODULE AgentRuntimeUpdate -------------------------
-\* DEFERRED (contract C8): alpha runs no vendor updater. This model is
-\* kept as the design for a later phase that would run only the vendor's own
-\* self-update on a native user install. Nothing here is built now.
-\* agents.updateRuntime for one agent with two conversations and one request
-\* id that may be delivered twice. The worker raises the agent's fence, parks
-\* idle conversations, refuses while a turn still runs, runs one typed
-\* updater, waits for the resolver's re-probe, writes the terminal journal
-\* record (the audit), lowers the fence and answers every waiter still there.
-\* One setExecutablePath may arrive at any time; the gateway may restart once.
-\* The published status and its generations are AgentRuntimeStatus's model.
-EXTENDS Naturals, TLC
+\* agents.updateRuntimes for two agents. A press takes each agent's one place,
+\* records the request and queues its updater. Updaters run one at a time. When
+\* one ends, HostRuntimes looks at the program again, the outcome is recorded
+\* and only then is the running mark taken off. An updater can fail or leave
+\* the program unusable, a record can fail to be written, the task can die at
+\* any step, and the gateway may stop once: it stops its updaters and records
+\* them first. While an update waits for its turn, a pin, a published catalog or
+\* a replaced file can make it one nobody wants any more. A gateway that is
+\* killed is outside the model: the next start looks at every program anyway.
+\* The status itself and its generations are AgentRuntimeStatus's model.
+EXTENDS Naturals, FiniteSets, TLC
 
-CONSTANTS C1, C2
+CONSTANTS A1, A2
 
-Fence == TRUE             \* FALSE: an opening ignores the fence
-DedupJournal == TRUE      \* FALSE: a restart leaves "started", and a request whose record says started with no worker runs again
-LowerAlways == TRUE       \* FALSE: the fence is lowered only when the updater succeeded
-AuditFirst == TRUE        \* FALSE: the waiters are answered before the terminal record is written
-StartSweep == TRUE        \* FALSE: the start serves before ending an updater an older run left running
-JournalAfterDrain == TRUE \* FALSE: the started record is written at admission, before the drain can refuse
-PathSlot == TRUE          \* FALSE: setExecutablePath does not wait for the agent's maintenance slot
-AnswerFromJournal == TRUE \* FALSE: a duplicate after the end is answered from what is installed now
-ParkIdleOnly == TRUE      \* FALSE: the drain also parks a chat whose turn is still running
+OneAtATime == TRUE   \* FALSE: every agent's updater starts at once
+OnePlace == TRUE     \* FALSE: a press while the agent's update runs starts another
+RecordFirst == TRUE  \* FALSE: an updater is queued though its request was not recorded
+LookAgain == TRUE    \* FALSE: an updater that says it worked is believed
+RecordLast == TRUE   \* FALSE: the outcome is shown though its record was not written
+AskAgain == TRUE     \* FALSE: an update runs as it was asked for, though that changed while it waited
+StopFirst == TRUE    \* FALSE: a gateway that restarts itself leaves its updaters running
+AlwaysEnds == TRUE   \* FALSE: a task that dies leaves its agent marked as running
 
-Convs == {C1, C2}
-Paths == {"A", "B"}
-ConvStates == {"Parked", "Idle", "Busy"}
-Phases == {"Idle", "Draining", "Updating", "Reprobing", "Settling", "Auditing"}
-Active == Phases \ {"Idle"}
-UpdaterOutcomes == {"ok", "fail", "timeout"}
-Terminal == UpdaterOutcomes \cup {"interrupted"}
-Journal == {"none", "started"} \cup Terminal
-Replies == UpdaterOutcomes \cup {"in_use", "not_confirmed", "interrupted"}
+Agents == {A1, A2}
+Stages == {"Free", "Queued", "Updating", "Looking", "Recording"}
+Marks == {"none", "running", "trouble"}
+Records == {"none", "requested", "ended"}
 
-VARIABLES conv, phase, fenced, updater, outcome, target, path, ver,
-          journal, runs, arrivals, waiters, replies,
-          crashes, starting, auditFails, pathSets, dirtyRefusal, turnEnded
+VARIABLES stage, mark, record, updaters, worked, usable, updated, wanted,
+          presses, restarts, failures
 
-vars == <<conv, phase, fenced, updater, outcome, target, path, ver,
-          journal, runs, arrivals, waiters, replies,
-          crashes, starting, auditFails, pathSets, dirtyRefusal, turnEnded>>
+vars == <<stage, mark, record, updaters, worked, usable, updated, wanted,
+          presses, restarts, failures>>
 
 TypeOK ==
-  /\ conv \in [Convs -> ConvStates]
-  /\ phase \in Phases
-  /\ fenced \in BOOLEAN
-  /\ updater \in {"None", "Running"}
-  /\ outcome \in UpdaterOutcomes \cup {"none"}
-  /\ target \in Paths
-  /\ path \in Paths
-  /\ ver \in [Paths -> 0..1]
-  /\ journal \in Journal
-  /\ runs \in 0..2
-  /\ arrivals \in 0..2
-  /\ waiters \in 0..2
-  /\ replies \subseteq Replies
-  /\ crashes \in 0..1
-  /\ starting \in BOOLEAN
-  /\ auditFails \in 0..1
-  /\ pathSets \in 0..1
-  /\ dirtyRefusal \in BOOLEAN
+  /\ stage \in [Agents -> Stages]
+  /\ mark \in [Agents -> Marks]
+  /\ record \in [Agents -> Records]
+  /\ updaters \in [Agents -> 0..2]
+  /\ worked \in [Agents -> BOOLEAN]
+  /\ usable \in [Agents -> BOOLEAN]
+  /\ updated \in [Agents -> BOOLEAN]
+  /\ wanted \in [Agents -> BOOLEAN]
+  /\ presses \in 0..2
+  /\ restarts \in 0..1
+  /\ failures \in 0..1
 
 Init ==
-  /\ conv = [c \in Convs |-> "Parked"]
-  /\ phase = "Idle"
-  /\ fenced = FALSE
-  /\ updater = "None"
-  /\ outcome = "none"
-  /\ target = "A"
-  /\ path = "A"
-  /\ ver = [p \in Paths |-> IF p = "A" THEN 0 ELSE 1]
-  /\ journal = "none"
-  /\ runs = 0
-  /\ arrivals = 0
-  /\ waiters = 0
-  /\ replies = {}
-  /\ crashes = 0
-  /\ starting = FALSE
-  /\ auditFails = 0
-  /\ pathSets = 0
-  /\ dirtyRefusal = FALSE
-  /\ turnEnded = FALSE
+  /\ stage = [a \in Agents |-> "Free"]
+  /\ mark = [a \in Agents |-> "none"]
+  /\ record = [a \in Agents |-> "none"]
+  /\ updaters = [a \in Agents |-> 0]
+  /\ worked = [a \in Agents |-> FALSE]
+  /\ usable = [a \in Agents |-> FALSE]
+  /\ updated = [a \in Agents |-> FALSE]
+  /\ wanted = [a \in Agents |-> TRUE]
+  /\ presses = 0
+  /\ restarts = 0
+  /\ failures = 0
 
-\* One restart or one failed audit write, and no path change in a behavior with a restart.
-ControlScope == crashes + auditFails <= 1 /\ (crashes = 0 \/ pathSets = 0)
+Set(f, a, x) == [f EXCEPT ![a] = x]
 
-Serving == ~starting
-Answer(x) == IF waiters > 0 THEN replies \cup {x} ELSE replies
+Press(a) ==
+  /\ presses < 2
+  /\ presses' = presses + 1
+  /\ OnePlace => stage[a] = "Free"
+  /\ updated' = Set(updated, a, FALSE)
+  /\ worked' = Set(worked, a, FALSE)
+  /\ wanted' = Set(wanted, a, TRUE)
+  /\ \/ /\ record' = Set(record, a, "requested")
+        /\ stage' = Set(stage, a, "Queued")
+        /\ mark' = Set(mark, a, "running")
+        /\ UNCHANGED failures
+     \/ /\ failures = 0
+        /\ failures' = 1
+        /\ record' = Set(record, a, "none")
+        /\ stage' = Set(stage, a, IF RecordFirst THEN "Free" ELSE "Queued")
+        /\ mark' = Set(mark, a, IF RecordFirst THEN "trouble" ELSE "running")
+  /\ UNCHANGED <<updaters, usable, restarts>>
 
-Open(c) ==
-  /\ Serving
-  /\ conv[c] = "Parked"
-  /\ Fence => ~fenced
-  /\ conv' = [conv EXCEPT ![c] = "Idle"]
-  /\ UNCHANGED <<phase, fenced, updater, outcome, target, path, ver, journal, runs, arrivals, waiters, replies, crashes, starting, auditFails, pathSets, dirtyRefusal>>
+NoLongerWanted(a) ==
+  /\ stage[a] = "Queued"
+  /\ wanted[a]
+  /\ wanted' = Set(wanted, a, FALSE)
+  /\ UNCHANGED <<stage, mark, record, updaters, worked, usable, updated, presses, restarts, failures>>
 
-Send(c) ==
-  /\ conv[c] = "Idle"
-  /\ conv' = [conv EXCEPT ![c] = "Busy"]
-  /\ UNCHANGED <<phase, fenced, updater, outcome, target, path, ver, journal, runs, arrivals, waiters, replies, crashes, starting, auditFails, pathSets, dirtyRefusal>>
+Skip(a) ==
+  /\ AskAgain
+  /\ stage[a] = "Queued"
+  /\ ~wanted[a]
+  /\ \A b \in Agents : stage[b] # "Updating"
+  /\ stage' = Set(stage, a, "Looking")
+  /\ UNCHANGED <<mark, record, updaters, worked, usable, updated, wanted, presses, restarts, failures>>
 
-TurnEnd(c) ==
-  /\ conv[c] = "Busy"
-  /\ conv' = [conv EXCEPT ![c] = "Idle"]
-  /\ UNCHANGED <<phase, fenced, updater, outcome, target, path, ver, journal, runs, arrivals, waiters, replies, crashes, starting, auditFails, pathSets, dirtyRefusal>>
+StartUpdater(a) ==
+  /\ stage[a] = "Queued"
+  /\ OneAtATime => \A b \in Agents : stage[b] # "Updating"
+  /\ AskAgain => wanted[a]
+  /\ stage' = Set(stage, a, "Updating")
+  /\ updaters' = Set(updaters, a, updaters[a] + 1)
+  /\ UNCHANGED <<mark, record, worked, usable, updated, wanted, presses, restarts, failures>>
 
-BeginWorker ==
-  /\ phase' = "Draining"
-  /\ fenced' = TRUE
-  /\ waiters' = waiters + 1
-  /\ target' = path
-  /\ outcome' = "none"
-  /\ journal' = IF JournalAfterDrain THEN journal ELSE "started"
+UpdaterEnds(a) ==
+  /\ stage[a] = "Updating"
+  /\ stage' = Set(stage, a, IF LookAgain THEN "Looking" ELSE "Recording")
+  /\ updaters' = Set(updaters, a, updaters[a] - 1)
+  /\ \E w \in BOOLEAN : worked' = Set(worked, a, w)
+  /\ \E u \in BOOLEAN : usable' = Set(usable, a, u)
+  /\ UNCHANGED <<mark, record, updated, wanted, presses, restarts, failures>>
 
-Arrive ==
-  /\ Serving
-  /\ arrivals < 2
-  /\ arrivals' = arrivals + 1
-  /\ \/ /\ journal \in Terminal
-        /\ replies' = replies \cup {IF AnswerFromJournal THEN journal
-                                     ELSE IF ver[path] = 1 THEN "ok" ELSE "fail"}
-        /\ UNCHANGED <<phase, fenced, waiters, target, outcome, journal>>
-     \/ /\ journal \in {"none", "started"}
-        /\ phase # "Idle"
-        /\ waiters' = waiters + 1
-        /\ UNCHANGED <<phase, fenced, target, outcome, journal, replies>>
-     \/ /\ journal = "started"
-        /\ phase = "Idle"
-        /\ IF DedupJournal
-             THEN /\ replies' = replies \cup {"not_confirmed"}
-                  /\ UNCHANGED <<phase, fenced, waiters, target, outcome, journal>>
-             ELSE /\ BeginWorker
-                  /\ UNCHANGED replies
-     \/ /\ journal = "none"
-        /\ phase = "Idle"
-        /\ BeginWorker
-        /\ UNCHANGED replies
-  /\ UNCHANGED <<conv, updater, path, ver, runs, crashes, starting, auditFails, pathSets, dirtyRefusal>>
+Look(a) ==
+  /\ stage[a] = "Looking"
+  /\ stage' = Set(stage, a, "Recording")
+  /\ worked' = Set(worked, a, worked[a] /\ usable[a])
+  /\ UNCHANGED <<mark, record, updaters, usable, updated, wanted, presses, restarts, failures>>
 
-Leave ==
-  /\ waiters > 0
-  /\ waiters' = waiters - 1
-  /\ UNCHANGED <<conv, phase, fenced, updater, outcome, target, path, ver, journal, runs, arrivals, replies, crashes, starting, auditFails, pathSets, dirtyRefusal>>
+RecordOutcome(a) ==
+  /\ stage[a] = "Recording"
+  /\ stage' = Set(stage, a, "Free")
+  /\ \/ /\ record' = Set(record, a, "ended")
+        /\ updated' = Set(updated, a, worked[a])
+        /\ mark' = Set(mark, a, IF worked[a] THEN "none" ELSE "trouble")
+        /\ UNCHANGED failures
+     \/ /\ failures = 0
+        /\ failures' = 1
+        /\ UNCHANGED record
+        /\ updated' = Set(updated, a, worked[a] /\ ~RecordLast)
+        /\ mark' = Set(mark, a, IF worked[a] /\ ~RecordLast THEN "none" ELSE "trouble")
+  /\ UNCHANGED <<updaters, worked, usable, wanted, presses, restarts>>
 
-ParkForUpdate(c) ==
-  /\ phase = "Draining"
-  /\ conv[c] \in IF ParkIdleOnly THEN {"Idle"} ELSE {"Idle", "Busy"}
-  /\ conv' = [conv EXCEPT ![c] = "Parked"]
-  /\ turnEnded' = (turnEnded \/ conv[c] = "Busy")
-  /\ UNCHANGED <<phase, fenced, updater, outcome, target, path, ver, journal, runs, arrivals, waiters, replies, crashes, starting, auditFails, pathSets, dirtyRefusal>>
+Die(a) ==
+  /\ failures = 0
+  /\ stage[a] # "Free"
+  /\ failures' = 1
+  /\ stage' = Set(stage, a, "Free")
+  /\ updaters' = Set(updaters, a, 0)
+  /\ mark' = Set(mark, a, IF AlwaysEnds THEN "trouble" ELSE mark[a])
+  /\ UNCHANGED <<record, worked, usable, updated, wanted, presses, restarts>>
 
-DrainDone ==
-  /\ phase = "Draining"
-  /\ \A c \in Convs : conv[c] = "Parked"
-  /\ updater = "None"
-  /\ phase' = "Updating"
-  /\ updater' = "Running"
-  /\ runs' = runs + 1
-  /\ journal' = "started"
-  /\ UNCHANGED <<conv, fenced, outcome, target, path, ver, arrivals, waiters, replies, crashes, starting, auditFails, pathSets, dirtyRefusal>>
-
-DrainRefuse ==
-  /\ phase = "Draining"
-  /\ \E c \in Convs : conv[c] = "Busy"
-  /\ phase' = "Idle"
-  /\ fenced' = FALSE
-  /\ replies' = Answer("in_use")
-  /\ waiters' = 0
-  /\ dirtyRefusal' = (dirtyRefusal \/ journal # "none")
-  /\ UNCHANGED <<conv, updater, outcome, target, path, ver, journal, runs, arrivals, crashes, starting, auditFails, pathSets>>
-
-UpdaterExit(o) ==
-  /\ updater = "Running"
-  /\ updater' = "None"
-  /\ ver' = IF o = "ok" THEN [ver EXCEPT ![target] = 1] ELSE ver
-  /\ IF phase = "Updating"
-       THEN outcome' = o /\ phase' = "Reprobing"
-       ELSE UNCHANGED <<outcome, phase>>
-  /\ UNCHANGED <<conv, fenced, target, path, journal, runs, arrivals, waiters, replies, crashes, starting, auditFails, pathSets, dirtyRefusal>>
-
-Reprobed ==
-  /\ phase = "Reprobing"
-  /\ phase' = "Settling"
-  /\ UNCHANGED <<conv, fenced, updater, outcome, target, path, ver, journal, runs, arrivals, waiters, replies, crashes, starting, auditFails, pathSets, dirtyRefusal>>
-
-Settle ==
-  /\ phase = "Settling"
-  /\ AuditFirst
-  /\ journal' = outcome
-  /\ fenced' = IF LowerAlways \/ outcome = "ok" THEN FALSE ELSE fenced
-  /\ phase' = "Idle"
-  /\ replies' = Answer(outcome)
-  /\ waiters' = 0
-  /\ UNCHANGED <<conv, updater, outcome, target, path, ver, runs, arrivals, crashes, starting, auditFails, pathSets, dirtyRefusal>>
-
-SettleAuditFails ==
-  /\ phase = "Settling"
-  /\ auditFails < 1
-  /\ auditFails' = auditFails + 1
-  /\ fenced' = FALSE
-  /\ phase' = "Idle"
-  /\ replies' = Answer("not_confirmed")
-  /\ waiters' = 0
-  /\ UNCHANGED <<conv, updater, outcome, target, path, ver, journal, runs, arrivals, crashes, starting, pathSets, dirtyRefusal>>
-
-ReplyEarly ==
-  /\ phase = "Settling"
-  /\ ~AuditFirst
-  /\ phase' = "Auditing"
-  /\ replies' = Answer(outcome)
-  /\ waiters' = 0
-  /\ UNCHANGED <<conv, fenced, updater, outcome, target, path, ver, journal, runs, arrivals, crashes, starting, auditFails, pathSets, dirtyRefusal>>
-
-AuditLate ==
-  /\ phase = "Auditing"
-  /\ journal' = outcome
-  /\ fenced' = FALSE
-  /\ phase' = "Idle"
-  /\ UNCHANGED <<conv, updater, outcome, target, path, ver, runs, arrivals, waiters, replies, crashes, starting, auditFails, pathSets, dirtyRefusal>>
-
-SetPath ==
-  /\ Serving
-  /\ pathSets = 0
-  /\ PathSlot => phase = "Idle"
-  /\ path' = "B"
-  /\ pathSets' = 1
-  /\ UNCHANGED <<conv, phase, fenced, updater, outcome, target, ver, journal, runs, arrivals, waiters, replies, crashes, starting, auditFails, dirtyRefusal>>
-
-Crash ==
-  /\ crashes = 0
-  /\ crashes' = 1
-  /\ starting' = TRUE
-  /\ conv' = [c \in Convs |-> "Parked"]
-  /\ phase' = "Idle"
-  /\ fenced' = FALSE
-  /\ outcome' = "none"
-  /\ waiters' = 0
-  /\ UNCHANGED <<updater, target, path, ver, journal, runs, arrivals, replies, auditFails, pathSets, dirtyRefusal>>
-
-EndOrphan ==
-  /\ starting
-  /\ StartSweep
-  /\ updater = "Running"
-  /\ updater' = "None"
-  /\ \E v \in {ver[target], 1} : ver' = [ver EXCEPT ![target] = v]
-  /\ UNCHANGED <<conv, phase, fenced, outcome, target, path, journal, runs, arrivals, waiters, replies, crashes, starting, auditFails, pathSets, dirtyRefusal>>
-
-StartDone ==
-  /\ starting
-  /\ StartSweep => updater = "None"
-  /\ starting' = FALSE
-  /\ journal' = IF DedupJournal /\ journal = "started" THEN "interrupted" ELSE journal
-  /\ UNCHANGED <<conv, phase, fenced, updater, outcome, target, path, ver, runs, arrivals, waiters, replies, crashes, auditFails, pathSets, dirtyRefusal>>
-
-NextOther ==
-  \/ \E c \in Convs : Open(c) \/ Send(c) \/ TurnEnd(c)
-  \/ Arrive \/ Leave \/ DrainDone \/ DrainRefuse
-  \/ \E o \in UpdaterOutcomes : UpdaterExit(o)
-  \/ Reprobed \/ Settle \/ SettleAuditFails \/ ReplyEarly \/ AuditLate
-  \/ SetPath \/ Crash \/ EndOrphan \/ StartDone
+Restart ==
+  /\ restarts = 0
+  /\ restarts' = 1
+  /\ stage' = [a \in Agents |-> "Free"]
+  /\ mark' = [a \in Agents |-> "none"]
+  /\ updaters' = IF StopFirst THEN [a \in Agents |-> 0] ELSE updaters
+  /\ record' = [a \in Agents |->
+                  IF StopFirst /\ stage[a] # "Free" THEN "ended" ELSE record[a]]
+  /\ updated' = [a \in Agents |-> FALSE]
+  /\ UNCHANGED <<worked, usable, wanted, presses, failures>>
 
 Next ==
-  \/ NextOther /\ UNCHANGED turnEnded
-  \/ \E c \in Convs : ParkForUpdate(c)
+  \/ \E a \in Agents :
+       \/ Press(a) \/ NoLongerWanted(a) \/ Skip(a) \/ StartUpdater(a) \/ UpdaterEnds(a)
+       \/ Look(a) \/ RecordOutcome(a) \/ Die(a)
+  \/ Restart
 
-Symmetry == Permutations(Convs)
+Symmetry == Permutations(Agents)
 
 Spec == Init /\ [][Next]_vars
 
-NoOpenWhileUpdating == updater = "Running" => \A c \in Convs : conv[c] = "Parked"
-OneUpdaterPerRequest == runs <= 1
-DuplicateGetsFirstOutcome ==
-  journal \in Terminal => \A x \in replies \cap UpdaterOutcomes : x = journal
-FenceNeverStuck == fenced => phase \in Active
-AuditBeforeSuccess == \A x \in replies \cap UpdaterOutcomes : journal \in Terminal
-InUseLeavesStateUnchanged == ~dirtyRefusal
-UpdatedWhatWasPinned == phase \in Active => target = path
-NoTurnEndedByUpdate == ~turnEnded
+OneUpdaterAtATime == updaters[A1] + updaters[A2] <= 1
+RecordedBeforeItRuns == \A a \in Agents : updaters[a] > 0 => record[a] = "requested"
+RunsOnlyWhatIsWanted == \A a \in Agents : updaters[a] > 0 => wanted[a]
+NoUpdaterWithoutOwner == \A a \in Agents : updaters[a] > 0 => stage[a] = "Updating"
+RunningOnlyWhileItRuns == \A a \in Agents : mark[a] = "running" <=> stage[a] # "Free"
+UpdatedMeansFoundReady == \A a \in Agents : updated[a] => usable[a]
+UpdatedMeansRecorded == \A a \in Agents : updated[a] => record[a] = "ended"
 Witness == TRUE
 =============================================================================

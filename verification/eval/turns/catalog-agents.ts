@@ -113,8 +113,8 @@ function rules(agent: CatalogAgent) {
     ],
     display: {
       installCommand: { macos: "quokka install", linux: "quokka install" },
-      updateCommand: { macos: "quokka update", linux: "quokka update" },
     },
+    update: { arguments: ["update"], takesVersion: false },
   }
 }
 

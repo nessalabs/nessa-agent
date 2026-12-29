@@ -4,7 +4,7 @@ use nessa_catalog::application::CatalogSnapshot;
 use nessa_contract_machines::methods::{
     AgentsApplyLaunchSources, AgentsCheckRuntimes, AgentsList, AgentsListDetails,
     AgentsListRuntimes, AgentsSetEnabled, AgentsSetExecutablePath, AgentsSetLaunchSource,
-    AgentsSetNativeHooks,
+    AgentsSetNativeHooks, AgentsUpdateRuntimes,
 };
 use nessa_contract_machines::shapes::AgentsListResult;
 use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
@@ -53,6 +53,7 @@ fn parts() -> AgentProgramsParts {
         readiness: Arc::new(AgentReadinessCache::new(Arc::new(NoAgents))),
         standard_sign_ins: None,
         enablements: None,
+        updates: None,
         restart: None,
         caller_kinds: Arc::new(AnAgent),
     }
