@@ -184,6 +184,26 @@ fn spec_agent_020_antigravity_model_and_thinking_model_change_reads_auto_back() 
 }
 
 #[test]
+fn full_runs_in_the_default_mode_and_survives_a_model_change() {
+    let reply = recorded()["frames"]["modelChangedToCarbon"].clone();
+    let carbon = capabilities("gemini-4-carbon");
+    let mut profile = profile(ApprovalMode::Auto, None);
+    let request = profile
+        .change_approval_mode("<session-1>", ApprovalMode::Full)
+        .unwrap()
+        .unwrap();
+    assert_eq!(request["value"], "default");
+    assert_eq!(profile.host_preset(), Some(ApprovalMode::Full));
+    profile.change_model("<session-1>", &carbon, None).unwrap();
+    let (mode, _, _) = profile.confirm_model(&reply, &carbon).unwrap();
+    assert_eq!(mode, ApprovalMode::Full);
+    for mode in [ApprovalMode::Ask, ApprovalMode::Auto] {
+        profile.change_approval_mode("<session-1>", mode).unwrap();
+        assert_eq!(profile.host_preset(), Some(mode));
+    }
+}
+
+#[test]
 fn spec_agent_020_antigravity_model_and_thinking_model_change_refuses_other_modes() {
     let carbon = capabilities("gemini-4-carbon");
     for mode in ["plan", "accept-edits"] {

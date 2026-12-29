@@ -10,7 +10,7 @@ import { ChatTab } from "./chat-tab"
 import { EnterpriseTab } from "../enterprise/ui/enterprise-tab"
 import { GatewaysTab } from "./gateways-tab"
 import { IntegrationsTab } from "./integrations-tab"
-import { LinkedDevicesTab } from "./linked-devices-tab"
+import { DevicesTab } from "./devices-tab"
 import { OrganizationTab } from "./organization-tab"
 import { PeopleTab } from "./people-tab"
 import { PluginsTab } from "./plugins-tab"
@@ -32,7 +32,7 @@ export const settingsCategoryPages: Record<SettingsCategoryId, ComponentType> = 
   browser: BrowserTab,
   accounts: AccountsTab,
   security: SecurityTab,
-  devices: LinkedDevicesTab,
+  devices: DevicesTab,
   spaces: SpacesTab,
   privacy: PrivacyTab,
   advanced: AdvancedTab,

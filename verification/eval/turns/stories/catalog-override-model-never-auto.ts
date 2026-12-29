@@ -12,7 +12,7 @@ import { newChat } from "../../src/client-steps.ts"
 export default story(
   {
     rule: "CATALOG-004",
-    scenario: "override-model-ask-only",
+    scenario: "override-model-never-auto",
     needs: ["world.local", "agent.mock"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
@@ -23,8 +23,10 @@ export default story(
       (agent) => agent.agent === "codex",
     )
     assert.ok(
-      baseline?.models.some((model) => model.approvalModes.length > 1),
-      "a baseline Codex model offers more than Ask, so Ask only is the override's doing",
+      baseline?.models.some((model) =>
+        model.approvalModes.some((mode) => mode.id === "ask"),
+      ),
+      "a baseline Codex model is listed",
     )
     writeOverride(world.gateway.namespace, addedModelOverride())
     const listed = await listedWhen(
@@ -35,13 +37,11 @@ export default story(
     )
     assert.deepEqual(
       addedModel(listed)?.model.approvalModes.map((mode) => mode.id),
-      ["ask"],
+      ["ask", "full"],
     )
-    for (const approvalMode of ["auto", "full"] as const) {
-      await assert.rejects(
-        newChat(client, { agent: "codex", model: ADDED_MODEL, approvalMode }),
-        { code: "approval_mode_unavailable" },
-      )
-    }
+    await assert.rejects(
+      newChat(client, { agent: "codex", model: ADDED_MODEL, approvalMode: "auto" }),
+      { code: "approval_mode_unavailable" },
+    )
   },
 )

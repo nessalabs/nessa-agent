@@ -56,11 +56,12 @@ use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
 use nessa_agent_domain::effective_capabilities::value_objects::EffectiveCapabilities;
 use nessa_agent_ports::agent_execution::permissions::{
     admit_configured_outcome, once_option, remember_effect, ApprovalAttribution, ApprovalBasis,
-    ApprovalRuleReference, CancellationOrigin, ConfiguredRefusal, DeclinedReview, PermissionAnswer,
-    PermissionAnswerDelivery, PermissionAnswerRecord, PermissionCaller, PermissionCancellation,
-    PermissionCancellationRequest, PermissionResolution, PermissionSelectionState, QuestionAnswer,
-    QuestionAnswerRecord, QuestionRefusalRecord, RefusedAsk, RememberError, RememberRequest,
-    ReviewDeclineRecord, ReviewNotice, ReviewedMcpCall, StopKind,
+    ApprovalModeSnapshot, ApprovalRuleReference, CancellationOrigin, ConfiguredRefusal,
+    DeclinedReview, PermissionAnswer, PermissionAnswerDelivery, PermissionAnswerRecord,
+    PermissionCaller, PermissionCancellation, PermissionCancellationRequest, PermissionResolution,
+    PermissionSelectionState, QuestionAnswer, QuestionAnswerRecord, QuestionRefusalRecord,
+    RefusedAsk, RememberError, RememberRequest, ReviewDeclineRecord, ReviewNotice, ReviewedMcpCall,
+    SettledRule, StopKind,
 };
 use nessa_agent_ports::agent_execution::providers::{
     ApprovalMode, CleanupReport, ExecutionReport, ImageInputRefusal, ModelChange, ModelChangeCause,
@@ -520,6 +521,13 @@ struct PermissionContext {
     mcp: Option<ReviewedMcpCall>,
 }
 
+fn by_rule(rule: &SettledRule) -> ApprovalAttribution {
+    ApprovalAttribution::new(
+        rule.reference().granted_by().clone(),
+        ApprovalBasis::Rule(rule.reference().clone()),
+    )
+}
+
 /// The once option a remember choice may store, when this review offered it
 /// for this execution. Anything else is refused and nothing is stored.
 fn accepted_remember<'a>(
@@ -588,6 +596,12 @@ struct Worker<P> {
     /// permission-review hooks allow the tool. A direct session execution
     /// leaves this clear and may answer an owner turn immediately.
     hold_remembered_allows: Arc<AtomicBool>,
+    /// How many preset changes this session has confirmed: the revision a
+    /// review allowed by the preset is attributed to.
+    preset_revision: u64,
+    /// A preset change is on the wire. Until it is confirmed no preset allows
+    /// a review.
+    preset_changing: bool,
     /// One path classification at a time. A read that outlasts its wait keeps
     /// the permit until the read returns, so the next review does not start
     /// another (`a_classification_still_running_is_not_started_again`).
@@ -734,6 +748,8 @@ pub(crate) async fn run<P: AcpProfile>(
         permission_context: HashMap::new(),
         armed_permissions: HashMap::new(),
         hold_remembered_allows,
+        preset_revision: 0,
+        preset_changing: false,
         path_classification: Arc::new(Semaphore::new(1)),
         startup_advisory_session: None,
         questions: AskedQuestions::default(),
@@ -2079,6 +2095,10 @@ impl<P: AcpProfile> Worker<P> {
         let params = self
             .profile
             .change_approval_mode(execution.id().as_str(), ApprovalMode::Ask)?;
+        self.preset_revision += 1;
+        let Some(params) = params else {
+            return Ok(());
+        };
         let result = self
             .control_rpc(
                 "session/set_config_option",
@@ -2107,7 +2127,13 @@ impl<P: AcpProfile> Worker<P> {
                 return Ok(());
             }
         };
+        let Some(params) = params else {
+            self.preset_revision += 1;
+            let _ = reply.send(Ok(()));
+            return Ok(());
+        };
         let deadline = self.config.clock.now() + super::steering::RESPONSE_TIMEOUT;
+        self.preset_changing = true;
         let result = self
             .control_rpc(
                 "session/set_config_option",
@@ -2122,6 +2148,10 @@ impl<P: AcpProfile> Worker<P> {
                     .verify_session(&result, &self.capabilities, true)
                     .map_err(WorkerFailure::from)
             });
+        if result.is_ok() {
+            self.preset_revision += 1;
+            self.preset_changing = false;
+        }
         let _ = reply.send(
             result
                 .as_ref()
@@ -3389,7 +3419,12 @@ impl<P: AcpProfile> Worker<P> {
             PermissionEffect::Allow => once_allow.clone(),
             PermissionEffect::Deny => once_deny.clone(),
         });
-        if let Some((rule, once)) = ruled.zip(once) {
+        let settled = match ruled {
+            Some(rule) => once.map(|once| (by_rule(&rule), once)),
+            None if hold => None,
+            None => self.allowed_by_preset(&permission_id, &execution_id, once_allow.as_ref())?,
+        };
+        if let Some((attribution, once)) = settled {
             let event = execution.request_permission(
                 &asked,
                 permission_id.clone(),
@@ -3413,10 +3448,7 @@ impl<P: AcpProfile> Worker<P> {
             );
             let answer = PermissionAnswer {
                 key: None,
-                attribution: ApprovalAttribution::new(
-                    rule.reference().granted_by().clone(),
-                    ApprovalBasis::Rule(rule.reference().clone()),
-                ),
+                attribution,
                 execution_id: asked,
                 id: permission_id.clone(),
                 option_id: once,
@@ -3467,50 +3499,91 @@ impl<P: AcpProfile> Worker<P> {
         Ok(())
     }
 
+    /// The once allow the session's preset gives review `id`, and who that
+    /// answer is attributed to. `None` when the agent carries out its presets
+    /// itself, the host's policy does not let this one answer, a preset change
+    /// is unconfirmed, or the review offers no allow for this one request.
+    fn allowed_by_preset(
+        &self,
+        id: &PermissionId,
+        execution: &ExecutionId,
+        once_allow: Option<&PermissionOptionId>,
+    ) -> Result<Option<(ApprovalAttribution, PermissionOptionId)>, AgentError> {
+        if self.preset_changing {
+            return Ok(None);
+        }
+        let Some((preset, once)) = self.profile.host_preset().zip(once_allow) else {
+            return Ok(None);
+        };
+        let caller = self.turn_caller(execution);
+        if !self.config.permission_rules.preset_allows(caller, preset) {
+            return Ok(None);
+        }
+        let preset = ApprovalModeSnapshot::new(preset.as_str(), self.preset_revision.to_string())?;
+        Ok(Some((
+            ApprovalAttribution::preset(id, preset)?,
+            once.clone(),
+        )))
+    }
+
     fn conversation_scope(&self) -> &str {
         self.session_key.as_deref().unwrap_or("")
     }
 
     /// Read a remembered rule for a review whose permission-review hooks have
     /// already allowed the tool. This is the consultation those hooks gate:
-    /// it is not called when they refuse. `None` when no rule answers, and
+    /// it is not called when they refuse. With no rule, the session's preset may
+    /// allow it. `None` when neither answers, and
     /// nothing is sent. The caller is the turn the service armed: an owner
     /// turn is the owner, and any other turn is a grant.
     fn consult_remembered(&self, id: &PermissionId) -> Option<PermissionAnswer> {
         let context = self.permission_context.get(id)?;
-        let source = self.profile.native_hooks_launch().map(|(name, _)| name)?;
-        let workspace = self.config.workspace.to_str().unwrap_or("");
-        let caller = if self
+        let (attribution, option_id) = match self.consult_rules(context) {
+            Some(rule) => {
+                let once = match rule.effect() {
+                    PermissionEffect::Allow => context.once_allow.clone(),
+                    PermissionEffect::Deny => context.once_deny.clone(),
+                }?;
+                (by_rule(&rule), once)
+            }
+            None => self
+                .allowed_by_preset(id, &context.execution, context.once_allow.as_ref())
+                .ok()
+                .flatten()?,
+        };
+        Some(PermissionAnswer {
+            key: None,
+            attribution,
+            execution_id: context.execution.clone(),
+            id: id.clone(),
+            option_id,
+        })
+    }
+
+    /// Whose turn `execution` is: a turn the service armed as the owner's, and
+    /// a grant's otherwise.
+    fn turn_caller(&self, execution: &ExecutionId) -> PermissionCaller {
+        let owner = self
             .config
             .permission_rules
-            .offers_remember(self.conversation_scope(), &context.execution)
-        {
+            .offers_remember(self.conversation_scope(), execution);
+        if owner {
             PermissionCaller::Owner
         } else {
             PermissionCaller::Grant
-        };
+        }
+    }
+
+    fn consult_rules(&self, context: &PermissionContext) -> Option<SettledRule> {
+        let source = self.profile.native_hooks_launch().map(|(name, _)| name)?;
+        let workspace = self.config.workspace.to_str().unwrap_or("");
+        let caller = self.turn_caller(&context.execution);
         let rules = &self.config.permission_rules;
-        let rule = context
+        context
             .specific
             .then(|| rules.settle(caller, workspace, source, &context.tool, None))
             .flatten()
-            .or_else(|| {
-                rules.settle_own_history(caller, workspace, source, context.mcp.as_ref()?)
-            })?;
-        let once = match rule.effect() {
-            PermissionEffect::Allow => context.once_allow.clone(),
-            PermissionEffect::Deny => context.once_deny.clone(),
-        }?;
-        Some(PermissionAnswer {
-            key: None,
-            attribution: ApprovalAttribution::new(
-                rule.reference().granted_by().clone(),
-                ApprovalBasis::Rule(rule.reference().clone()),
-            ),
-            execution_id: context.execution.clone(),
-            id: id.clone(),
-            option_id: once,
-        })
+            .or_else(|| rules.settle_own_history(caller, workspace, source, context.mcp.as_ref()?))
     }
 
     /// Answer one review "no" without offering it, and leave the turn running.

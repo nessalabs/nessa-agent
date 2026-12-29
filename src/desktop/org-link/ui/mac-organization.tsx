@@ -10,6 +10,7 @@ import {
 } from "../application/link-mac"
 import { fingerprint, macLinkView, type OrganizationFacts } from "../model/mac-link"
 import { sentences } from "../../settings/model/linked-device-words"
+import { Group, ItemRow } from "../../settings/ui/settings-controls"
 import { linkRefusalText } from "./refusal-text"
 import { useMacLinkStatus, useOrgLink } from "./org-link-context"
 import "./org-link.css"
@@ -99,25 +100,25 @@ function MacOrganizationRows({ ports, kept }: { ports: OrgLinkPorts; kept: () =>
   }
   return (
     <section className="org-link" data-mac-organization={view.kind}>
-      <SettingsGroup title="Organization">
+      <Group title="This Mac">
         {view.kind === "linked" ? (
-          <SettingsRow
+          <ItemRow
             label={view.name}
             detail={`Shares from this Mac reach people in ${view.name}`}
             control={
               <Button
-                variant="ghost"
-                size="30"
+                variant="tinted"
+                size="28"
                 data-mac-organization-action="unlink"
                 onClick={() => setAsking({ kind: "unlink", name: view.name })}
               >
-                Unlink
+                Unlink…
               </Button>
             }
           />
         ) : view.kind === "off" ? (
           view.organizations.map((organization) => (
-            <SettingsRow
+            <ItemRow
               key={organization.gatewayId}
               label="Not linked"
               detail={sentences.linkingForOrganization(organization.name)}
@@ -125,14 +126,14 @@ function MacOrganizationRows({ ports, kept }: { ports: OrgLinkPorts; kept: () =>
           ))
         ) : (
           view.organizations.map((organization) => (
-            <SettingsRow
+            <ItemRow
               key={organization.gatewayId}
               label="Not linked"
               detail={`Link it to share chats here with people in ${organization.name}`}
               control={
                 <Button
-                  variant="ghost"
-                  size="30"
+                  variant="tinted"
+                  size="28"
                   data-mac-organization-action="link"
                   data-organization={organization.organizationId}
                   onClick={() => setAsking({ kind: "link", organization })}
@@ -143,7 +144,7 @@ function MacOrganizationRows({ ports, kept }: { ports: OrgLinkPorts; kept: () =>
             />
           ))
         )}
-      </SettingsGroup>
+      </Group>
       {asking?.kind === "link" ? (
         <Dialog
           open
@@ -180,11 +181,11 @@ function MacOrganizationRows({ ports, kept }: { ports: OrgLinkPorts; kept: () =>
           </p>
           <SettingsGroup className="org-link-facts">
             <SettingsRow
-              label="Organization"
+              label="Team"
               control={<span className="org-link-value">{asking.organization.name}</span>}
             />
             <SettingsRow
-              label="Organization key"
+              label="Team key"
               control={
                 <span className="org-link-value org-link-key">
                   {fingerprint(asking.organization.keys[0] ?? "")}

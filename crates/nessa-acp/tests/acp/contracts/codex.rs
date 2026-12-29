@@ -43,7 +43,7 @@ async fn codex_verified_presets_are_selected_on_open_and_resume() {
         )
         .unwrap()
         .with_approval_mode(choice);
-        if !cfg!(target_os = "macos") && model_id != "gpt-6-astra" {
+        if !cfg!(target_os = "macos") && choice == ApprovalMode::Auto && model_id != "gpt-6-astra" {
             assert!(matches!(binding, Err(AgentError::Unsupported(_))));
             assert!(!root.path().join("pid").exists());
             continue;
@@ -108,7 +108,7 @@ async fn codex_live_mode_is_verified_before_the_next_turn() {
 }
 
 #[test]
-fn unverified_codex_models_cannot_select_elevated_presets() {
+fn unverified_codex_models_offer_full_but_not_auto() {
     for model_id in ["unknown-model", "gpt-5.6-luna-unverified"] {
         for mode in [ApprovalMode::Ask, ApprovalMode::Auto, ApprovalMode::Full] {
             let (_root, config, fixture_model) = codex_configuration("echo", 16);
@@ -127,7 +127,7 @@ fn unverified_codex_models_cannot_select_elevated_presets() {
             )
             .unwrap();
             let result = binding.with_approval_mode(mode);
-            if mode == ApprovalMode::Ask {
+            if mode != ApprovalMode::Auto {
                 assert!(result.is_ok(), "{model_id}");
             } else {
                 assert!(

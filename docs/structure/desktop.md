@@ -247,6 +247,11 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   (PLUGIN-020: `updateFor` in `installed-apps/model/app-catalogue.ts`), and
   Update goes through the installed apps context's `update`. A card's page
   takes the place of the Settings page title (`useOwnHeader`).
+  Devices has two views (`DEVICELIST-001`, `DEVICELIST-002`):
+  `devices/ui/devices-view.tsx`, which `settings/ui/devices-tab.tsx` draws in
+  Settings, and `devices/ui/machines-view.tsx`, the sidebar's, over
+  `devices/model/machines.ts`. Setting a team server up on AWS
+  (`devices/ui/aws-setup.tsx`) opens from `settings/ui/spaces-tab.tsx`.
   Devices' PeerRead gateway entry (#893) is `devices/ui/add-gateway.tsx`, drawn
   by `devices/ui/add-gateway-cards.tsx`,
   with an explicitly bounded Human reauthentication scope in

@@ -63,7 +63,7 @@ function SwitcherMenu({
         <MenuSeparator />
         <MenuItem
           data-workspace-action="join-organization"
-          onSelect={openJoinOrganization}
+          onSelect={() => openJoinOrganization()}
         >
           Join a team…
         </MenuItem>

@@ -133,7 +133,10 @@ fn spec_catalog_004_a_model_the_override_adds_is_never_offered_auto_at_launch() 
             .iter()
             .any(|choice| choice.id == ApprovalMode::Auto)
     );
-    assert_eq!(ids("gemini-test-1"), vec![ApprovalMode::Ask]);
+    assert_eq!(
+        ids("gemini-test-1"),
+        vec![ApprovalMode::Ask, ApprovalMode::Full]
+    );
     let baseline = catalog
         .models()
         .models()
@@ -146,7 +149,7 @@ fn spec_catalog_004_a_model_the_override_adds_is_never_offered_auto_at_launch() 
 }
 
 #[test]
-fn spec_catalog_004_a_model_the_override_adds_is_listed_ask_only_and_never_a_default() {
+fn spec_catalog_004_a_model_the_override_adds_never_offers_auto_and_is_never_a_default() {
     use nessa_catalog::application::{CatalogInputs, CatalogReader};
     let inputs = nessa_catalog::infrastructure::CompiledBaseline::load().unwrap();
     let document = serde_json::json!({
@@ -211,7 +214,10 @@ fn spec_catalog_004_a_model_the_override_adds_is_listed_ask_only_and_never_a_def
             .map(|mode| mode.id)
             .collect::<Vec<_>>()
     };
-    assert_eq!(modes("claude-test-1"), vec![WireApprovalMode::Ask]);
+    assert_eq!(
+        modes("claude-test-1"),
+        vec![WireApprovalMode::Ask, WireApprovalMode::Full]
+    );
     assert_eq!(modes("claude-sonnet-5").len(), 3);
     let defaulted: AgentsConfig = serde_json::from_value(serde_json::json!({
         "workspace": "/workspace",
@@ -282,9 +288,12 @@ fn agent_catalog_uses_binding_choices_for_each_catalog_model() {
                     WireApprovalMode::Auto,
                     WireApprovalMode::Full,
                 ],
-                _ if !cfg!(target_os = "macos") => vec![WireApprovalMode::Ask],
-                "claude-haiku-4-5-20251001" => vec![WireApprovalMode::Ask, WireApprovalMode::Full],
-                "gpt-6.1-sol" => vec![WireApprovalMode::Ask],
+                "claude-haiku-4-5-20251001" | "gpt-6.1-sol" => {
+                    vec![WireApprovalMode::Ask, WireApprovalMode::Full]
+                }
+                _ if !cfg!(target_os = "macos") => {
+                    vec![WireApprovalMode::Ask, WireApprovalMode::Full]
+                }
                 _ => vec![
                     WireApprovalMode::Ask,
                     WireApprovalMode::Auto,
@@ -1650,7 +1659,7 @@ fn spec_catalog_010_discovered_model_listing_agrees_with_launch_and_upload() {
         .find(|m| m.model_id == "new-choice")
         .unwrap();
     assert!(choice.image_input);
-    assert_eq!(choice.approval_modes.len(), 1);
+    assert_eq!(choice.approval_modes.len(), 2);
     let runtime = super::super::agent::AgentRuntime {
         model: choice.model_id.clone(),
         ..config.runtime(agent).unwrap().clone()

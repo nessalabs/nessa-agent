@@ -1,8 +1,6 @@
 import assert from "node:assert/strict"
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 
-const SIDEBAR_VIEW_TOGGLE = ".sidebar-view-toggle"
-const SIDEBAR_PLACE = ".sidebar-place"
 const DEVICES_BACK = '[data-devices-action="back"]'
 const DEVICES_ADD_ACTION = '[data-devices-action="add"]'
 const DEVICES_ADD_TILE = "[data-devices-add]"
@@ -20,33 +18,7 @@ export default story(
     const windowHandle = await people.owner.window("chromium", { host: "desktop" })
     const { page } = windowHandle
 
-    const toggle = page.locator(SIDEBAR_VIEW_TOGGLE).first()
-    await waitFor(
-      () => toggle.count(),
-      (count) => count === 1,
-      abort,
-      "sidebar Places toggle to render",
-    )
-    if ((await toggle.getAttribute("data-view")) !== "places") {
-      await toggle.click()
-      await waitFor(
-        async () =>
-          (await toggle.count()) > 0 ? toggle.getAttribute("data-view") : null,
-        (view) => view === "places",
-        abort,
-        "sidebar to switch to Places view",
-      )
-    }
-
-    const devicesRow = page.locator(SIDEBAR_PLACE, { hasText: "Devices" }).first()
-    await waitFor(
-      () => devicesRow.count(),
-      (count) => count === 1,
-      abort,
-      "Devices place row to render",
-    )
-    await devicesRow.click()
-
+    await openSettings(page, abort, "Devices")
     const addButton = page.locator(DEVICES_ADD_ACTION).first()
     await waitFor(
       () => addButton.count(),
@@ -58,14 +30,14 @@ export default story(
 
     await waitFor(
       () => page.locator(DEVICES_ADD_TILE).count(),
-      (count) => count === 4,
+      (count) => count === 3,
       abort,
-      "Add device view to list four device tiles",
+      "Add device view to list three device tiles",
     )
     const kinds = await page
       .locator(DEVICES_ADD_TILE)
       .evaluateAll((buttons) => buttons.map((b) => b.getAttribute("data-devices-add")))
-    assert.deepEqual(kinds, ["gateway", "organization", "phone", "cloud"])
+    assert.deepEqual(kinds, ["gateway", "phone", "ssh"])
 
     await page.locator(DEVICES_GATEWAY_TILE).click()
     await waitFor(

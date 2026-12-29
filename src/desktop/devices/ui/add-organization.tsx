@@ -5,7 +5,6 @@ import { useEffect, useId, useReducer, useRef, useState, type ReactNode } from "
 import { useClock } from "../../../clock"
 import { DesktopIcon } from "../../ui/icons"
 import { attempts } from "./attempts"
-import { BackButton } from "./back-button"
 import { JoinArt } from "./join-art"
 import { hostedCredential } from "../../workspace/adapters/gateway/hosted-credential"
 import type { GatewayRegistryPort } from "../../workspace/application/gateway-registry"
@@ -48,16 +47,12 @@ export function socketUrl(origin: string): string {
   return origin.replace(/^https:/, "wss:").replace(/^http:/, "ws:") + "/"
 }
 
-export type AddOrganizationSurface = "dialog" | "page"
-
 export interface AddOrganizationProps {
   registry: GatewayRegistryPort | undefined
   hostedReturn: HostedReturnPort
   openInBrowser: (url: string) => void
   address?: string
-  onBack?: () => void
   onDone: (gatewayId?: string) => void
-  surface: AddOrganizationSurface
 }
 
 function noticeText(notice: JoinNotice): string {
@@ -84,9 +79,7 @@ export function AddOrganization({
   hostedReturn,
   openInBrowser,
   address: given = "",
-  onBack,
   onDone,
-  surface,
 }: AddOrganizationProps) {
   const titleId = useId()
   const card = useRef<HTMLElement>(null)
@@ -191,29 +184,21 @@ export function AddOrganization({
   }
 
   function back() {
-    if (joinCanGoBack(step)) {
-      letGo()
-      dispatch({ type: "back" })
-    } else onBack?.()
+    letGo()
+    dispatch({ type: "back" })
   }
-
-  const stepBack = joinCanGoBack(step)
-  const first = step.kind === "address"
-  const pageBack = surface === "page" && onBack !== undefined && first
 
   return (
     <div
       className="organization-join"
-      data-surface-kind={surface}
       data-devices-page="add-organization"
       data-organization-step={step.kind}
     >
-      {pageBack ? <BackButton onBack={onBack} /> : null}
       <section className="organization-card" aria-labelledby={titleId} ref={card}>
         <div className="organization-card-art">
           <JoinArt />
         </div>
-        {stepBack ? (
+        {joinCanGoBack(step) ? (
           <Button
             variant="plain"
             size="icon"

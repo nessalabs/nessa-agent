@@ -2,8 +2,8 @@
 
 ## User intent
 
-Places › Devices › Add device offers the four device tiles (`gateway`,
-`organization`, `phone`, `cloud`), and choosing Gateway opens the add-gateway
+Settings › Devices › Add device offers the device tiles (`gateway`, `phone`,
+`ssh`), and choosing Gateway opens the add-gateway
 pairing page where the same-person choice checkbox toggles cleanly and Back
 returns without errors.
 
@@ -14,7 +14,7 @@ Sources:
 
 ## Requirements
 
-- **GWPAIR-001**: Places › Devices › Add device offers `gateway`, `organization`, `phone`, and `cloud`, and the Gateway pairing flow renders its same-person option and navigates cleanly. An invitation's create, cancel, same-person sign-in and resume after a reload leave no browser error in Chromium or WebKit.
+- **GWPAIR-001**: Settings › Devices › Add device offers `gateway`, `phone` and `ssh`, and the Gateway pairing flow renders its same-person option and navigates cleanly. An invitation's create, cancel, same-person sign-in and resume after a reload leave no browser error in Chromium or WebKit.
   Required scenarios: devices-add-gateway-tiles-and-choice, gateway-pairing-invitation-lifecycle-and-resume, gateway-pairing-invitation-lifecycle-and-resume-webkit
 
 ## Plan

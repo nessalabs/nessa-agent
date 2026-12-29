@@ -118,7 +118,7 @@ A coverage run of this tree reports 305 direct models and 389 documents. The 108
 | [Configure native harness hooks](services/desktop/workspace/configure-native-hooks.md) | Shared owner; partial scope | [Finish or retire a settings action](services/desktop/workspace/settings-action-owners.md) |
 | [Share a conversation and revoke its grant](services/desktop/workspace/conversation-sharing.md) | Direct model | 3 rules held; 26 states |
 | [Create a channel](services/desktop/workspace/create-a-channel.md) | Direct model | 2 rules held; 41 states |
-| [Inspect devices and add a computer](services/desktop/workspace/devices-dashboard.md) | Direct model | 2 rules held; 16 states |
+| [Inspect machines and add a device](services/desktop/workspace/devices-dashboard.md) | Direct model | 2 rules held; 16 states |
 | [discover subagents and experimental features](services/desktop/workspace/discover-subagents-and-experimental-features.md) | Value or representation contract | Not a checked lifecycle |
 | [drag or move a session or pane](services/desktop/workspace/drag-or-move-a-session-or-pane.md) | Shared owner; partial scope | [open, split, resize, and close panes](services/desktop/workspace/open-split-resize-and-close-panes.md) |
 | [Enable waiting-review notifications](services/desktop/workspace/enable-review-notices.md) | Shared owner; partial scope | [Finish or retire a settings action](services/desktop/workspace/settings-action-owners.md) |

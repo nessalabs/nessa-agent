@@ -1,9 +1,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
-import { waitFor, type CheckContext } from "../src/index.ts"
+import { openAddDevice, waitFor, type CheckContext } from "../src/index.ts"
 
-const SIDEBAR_VIEW_TOGGLE = ".sidebar-view-toggle"
-const SIDEBAR_PLACE = ".sidebar-place"
 const DEVICES_BACK = '[data-devices-action="back"]'
 const DEVICES_ADD_ACTION = '[data-devices-action="add"]'
 const DEVICES_GATEWAY_TILE = '[data-devices-add="gateway"]'
@@ -24,46 +22,7 @@ export async function invitationLifecycle(
   const { page } = opened
 
   const enterAddGateway = async () => {
-    const toggle = page.locator(SIDEBAR_VIEW_TOGGLE).first()
-    await waitFor(
-      () => toggle.count(),
-      (count) => count === 1,
-      abort,
-      "sidebar Places toggle to render",
-    )
-    if ((await toggle.getAttribute("data-view")) !== "places") {
-      await toggle.click()
-      await waitFor(
-        async () =>
-          (await toggle.count()) > 0 ? toggle.getAttribute("data-view") : null,
-        (view) => view === "places",
-        abort,
-        "sidebar to switch to Places view",
-      )
-    }
-    const devicesRow = page.locator(SIDEBAR_PLACE, { hasText: "Devices" }).first()
-    await waitFor(
-      () => devicesRow.count(),
-      (count) => count === 1,
-      abort,
-      "Devices row to render",
-    )
-    await devicesRow.click()
-    const addButton = page.locator(DEVICES_ADD_ACTION).first()
-    await waitFor(
-      () => addButton.count(),
-      (count) => count === 1,
-      abort,
-      "Add device button to render",
-    )
-    await addButton.click()
-    await waitFor(
-      () => page.locator(DEVICES_GATEWAY_TILE).count(),
-      (count) => count === 1,
-      abort,
-      "Add gateway tile to render",
-    )
-    await page.locator(DEVICES_GATEWAY_TILE).click()
+    await openAddDevice(page, abort, "gateway")
     await waitFor(
       () => page.locator(GATEWAY_PAIRING_PAGE).count(),
       (count) => count === 1,

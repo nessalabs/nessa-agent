@@ -39,7 +39,7 @@ it("asks the Mac for its link, its proof and to unlink", async () => {
     })
     .catch((error: unknown) => error)
   expect(linkRefusalText(refused)).toBe(
-    "This Mac is linked to another organization. Unlink it there first.",
+    "This Mac is linked to another team. Unlink it there first.",
   )
 })
 

@@ -11,11 +11,14 @@ export interface DeviceMachine {
   readonly diskUsedBytes: number
 }
 
-export type DeviceStatus = "online" | "offline" | "ready" | "waiting"
-
 export interface HubCard {
   readonly name: string
   readonly system: string
+}
+
+export type DeviceStatus = "online" | "offline" | "ready" | "waiting"
+
+export interface MachineLoad {
   readonly cpu: Usage
   readonly memory: Usage
   readonly disk: Usage
@@ -64,9 +67,11 @@ export function systemName(machine: DeviceMachine): string {
 }
 
 export function hubCard(machine: DeviceMachine): HubCard {
+  return { name: machine.hostname || "This Mac", system: systemName(machine) }
+}
+
+export function machineLoad(machine: DeviceMachine): MachineLoad {
   return {
-    name: machine.hostname || "This Mac",
-    system: systemName(machine),
     cpu: cpu(machine),
     memory: usage(machine.memoryUsedBytes, machine.memoryTotalBytes),
     disk: usage(machine.diskUsedBytes, machine.diskTotalBytes),
@@ -84,10 +89,4 @@ export function statusWord(status: DeviceStatus): string {
     case "waiting":
       return "Waiting"
   }
-}
-
-export function cloudListed<State extends string>(
-  state: State | null | undefined,
-): state is Extract<State, "connected"> {
-  return state === "connected"
 }
