@@ -151,28 +151,33 @@ export function pullRequestCode(engine: WindowEngine, context: Context) {
 }
 
 export async function pullRequestGuide(engine: WindowEngine, context: Context) {
-  const ask = async (page: Page, offer: string, working: string) => {
+  const ask = async (page: Page, offer: string) => {
     await page.getByRole("button", { name: "Guide", exact: true }).click()
-    await page.getByRole("button", { name: offer }).click()
-    const busy = page.getByRole("button", { name: working })
-    await busy.waitFor()
-    assert.ok(await busy.isDisabled(), "a second agent cannot be asked")
+    await page.getByRole("button", { name: offer }).focus()
+    await page.keyboard.press("Enter")
+    const chat = page.getByRole("button", { name: "Open chat" })
+    await chat.waitFor()
+    assert.ok(
+      await chat.evaluate((button) => button === document.activeElement),
+      "the button that takes its place keeps the focus",
+    )
+    assert.equal(
+      await page.getByRole("button", { name: offer }).count(),
+      0,
+      "a second agent cannot be asked",
+    )
     assert.equal(
       await page.locator("[data-changes-view]").count(),
       1,
       "the pull request's code stays open",
     )
-    await busy.waitFor({ state: "detached" })
+    await chat.waitFor({ state: "detached" })
     await page.locator("[data-slot=change-guide-part]").first().waitFor()
     assert.equal(await page.getByRole("button", { name: offer }).count(), 0)
   }
-  await withLargePull(engine, context, (page) =>
-    ask(page, "Create guide", "Writing guide"),
-  )
-  await withLargePull(
-    engine,
-    context,
-    (page) => ask(page, "Update guide", "Updating guide"),
-    { title: GUIDED, files: "2 files" },
-  )
+  await withLargePull(engine, context, (page) => ask(page, "Create guide"))
+  await withLargePull(engine, context, (page) => ask(page, "Update guide"), {
+    title: GUIDED,
+    files: "2 files",
+  })
 }

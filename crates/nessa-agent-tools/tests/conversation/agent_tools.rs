@@ -1044,6 +1044,22 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
     let denied = audit.records.lock().unwrap().last().unwrap().clone();
     assert_eq!(denied.execution, active_execution);
     assert!(!denied.owner_initiated && !denied.allowed);
+    let (_stop, stopped) = tokio::sync::watch::channel(false);
+    let guide = service
+        .admit_agent_tool(
+            worker_id.clone(),
+            "pull-guide-call".into(),
+            "nessa-github.set_pull_guide:nessalabs/nessa".into(),
+            None,
+            AgentToolRequest {
+                logical: "agent-attempt-pull-guide".into(),
+                command: "pull-guide".into(),
+            },
+            stopped,
+        )
+        .await;
+    assert!(matches!(guide, Err(ConversationError::NotFound)));
+    assert!(!audit.records.lock().unwrap().last().unwrap().allowed);
     for tool in [
         "read_artifact",
         "edit_artifact",

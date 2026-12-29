@@ -50,6 +50,13 @@
       "client": "sessions",
       "permission": "projects"
     },
+    "pullGuides": {
+      "one": "pullGuide",
+      "many": "pullGuides",
+      "area": "sessions",
+      "client": "sessions",
+      "permission": "issues"
+    },
     "projects": {
       "one": "project",
       "many": "projects",
@@ -466,9 +473,9 @@
       "permission": "projects.read",
       "right": "projects.read"
     },
-    "changes.getPullGuide": {
+    "pullGuides.get": {
       "area": "sessions",
-      "client": "sessions.getChangePullGuide",
+      "client": "sessions.getPullGuide",
       "permission": "issues.manage",
       "right": null
     },

@@ -1740,7 +1740,7 @@
       },
       "required": ["sessionId"]
     },
-    "ChangesGetPullGuideParams": {
+    "PullGuidesGetParams": {
       "type": "object",
       "additionalProperties": false,
       "description": "Read the guide an agent wrote for a pull request.",
@@ -1768,7 +1768,7 @@
       },
       "required": ["repository", "number", "head"]
     },
-    "ChangesGetPullGuideResult": {
+    "PullGuidesGetResult": {
       "type": "object",
       "additionalProperties": false,
       "description": "The latest guide written for a pull request. It is kept on this machine and is never sent to GitHub.",

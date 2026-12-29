@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
-use nessa_changes::application::SourceError;
+use nessa_changes::application::{ChangesError, SourceError};
 use nessa_changes::domain::{ChangedStatus, PullChange, PullFile, PullName};
 use nessa_contract_sessions::methods::{
-    ChangesGetGuide, ChangesGetPullGuide, ChangesList, ChangesReadFile, ChangesSetGuide,
+    ChangesGetGuide, ChangesList, ChangesReadFile, ChangesSetGuide, PullGuidesGet,
 };
 use nessa_conversation::application::ConversationCaller;
 use nessa_gateway_frame::testing::{owner, person};
@@ -197,28 +197,28 @@ async fn the_area_answers_its_four_methods() {
 async fn spec_ghpage_009_a_pull_request_tells_its_guide_and_whether_it_is_for_that_commit() {
     let setup = setup().await;
     let asked = |head: &str| json!({ "repository": "Nessalabs/Nessa", "number": 7, "head": head.repeat(40) });
-    let told = by::<ChangesGetPullGuide>(&setup.area, asked("a")).await;
+    let told = by::<PullGuidesGet>(&setup.area, asked("a")).await;
     assert_eq!(told, Ok(json!({ "current": false })));
     let name = PullName::new("nessalabs/nessa", 7);
     let head = "a".repeat(40);
     let version = name.version(&head).to_string();
     let file = PullFile::new("notes.txt".to_owned(), ChangedStatus::Modified, None);
-    let pull = PullChange::new(name, &head, vec![file]);
+    let pull = PullChange::new(&name, &head, vec![file]);
     let guide = serde_json::to_value(a_guide("notes.txt")).unwrap();
     setup
         .kept
         .repository
         .service()
-        .set_pull_guide(&pull, CHAT, &version, guide)
+        .set_pull_guide::<ChangesError>(&name, async { Ok(pull) }, CHAT, &version, guide)
         .await
         .unwrap();
     for (head, current) in [("a", true), ("b", false)] {
-        let told = by::<ChangesGetPullGuide>(&setup.area, asked(head)).await;
+        let told = by::<PullGuidesGet>(&setup.area, asked(head)).await;
         let told = told.unwrap();
         assert_eq!(told["current"], current);
         assert_eq!(told["guide"]["overview"]["title"], "A note is added");
     }
     setup.kept.next(BookFault::Breaks);
-    let told = by::<ChangesGetPullGuide>(&setup.area, asked("a")).await;
+    let told = by::<PullGuidesGet>(&setup.area, asked("a")).await;
     assert_eq!(told, Err(("unavailable", Applied::No, None)));
 }

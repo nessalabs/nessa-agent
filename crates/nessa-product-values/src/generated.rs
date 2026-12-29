@@ -114,7 +114,7 @@ impl ProductLane {
             "changes.list"
             | "changes.readFile"
             | "changes.getGuide"
-            | "changes.getPullGuide"
+            | "pullGuides.get"
             | "changes.setGuide"
             | "projectFiles.list"
             | "projectFiles.search"
@@ -200,7 +200,7 @@ impl TimeLimit {
             | "changes.list"
             | "changes.readFile"
             | "changes.getGuide"
-            | "changes.getPullGuide"
+            | "pullGuides.get"
             | "changes.setGuide"
             | "workflows.runScript" => Self::Always(Duration::from_millis(60000)),
             "vault.create"

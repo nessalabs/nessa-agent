@@ -1,5 +1,5 @@
 use super::*;
-use nessa_changes::application::{BaseFacts, ReadyChange};
+use nessa_changes::application::{BaseFacts, ChangesError, ReadyChange};
 use nessa_changes::domain::{
     ChangeVersion, ChangedFile, ChangedStatus, GuideRefusal, Listing, NewSide, RepoPath,
 };

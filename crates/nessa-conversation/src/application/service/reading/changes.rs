@@ -12,6 +12,7 @@ use nessa_changes::application::{
 use nessa_changes::domain::{ChangeVersion, PullChange, PullName};
 use nessa_conversation_core::ConversationId;
 use serde_json::Value;
+use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -115,19 +116,20 @@ impl ConversationService {
         Ok(self.changes_service()?.pull_guide(pull).await?)
     }
 
-    pub async fn agent_set_pull_guide(
+    pub async fn agent_set_pull_guide<Failed: From<ChangesFailure> + From<ChangesError>>(
         &self,
         source: &AgentToolSource,
-        pull: &PullChange,
+        name: &PullName,
+        read: impl Future<Output = Result<PullChange, Failed>> + Send,
         version: &str,
         guide: Value,
-    ) -> Result<(), ChangesFailure> {
+    ) -> Result<(), Failed> {
         let changes = self.changes_service()?;
         let id = source.conversation();
         changes
-            .set_pull_guide(pull, &id.to_string(), version, guide)
+            .set_pull_guide(name, read, &id.to_string(), version, guide)
             .await?;
-        self.kept_while_there(&changes, id).await
+        Ok(self.kept_while_there(&changes, id).await?)
     }
 
     async fn changes_of(

@@ -3,12 +3,9 @@ import {
   openSession,
   startChatOutOfSight,
 } from "../../../workspace/adapters/store/commands"
-import {
-  isDefaultChannel,
-  sessionOf,
-  type WorkspaceState,
-} from "../../../workspace/application/workspace-state"
-import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../../workspace/model/gateway-id"
+import { sessionOf } from "../../../workspace/application/workspace-state"
+import { DEFAULT_CHANNEL_ID } from "../../../workspace/model/gateway-id"
+import { itemKey } from "../../model/github-issues-model"
 import { guideRequest, type GuideWork } from "../../model/pull-guide"
 
 export interface GuideWriter {
@@ -16,16 +13,6 @@ export interface GuideWriter {
   work(repository: string, number: number): GuideWork
   write(repository: string, number: number): boolean
   openChat(repository: string, number: number): void
-}
-
-const pullKey = (repository: string, number: number) =>
-  `${repository.toLowerCase()}#${number}`
-
-function homeHere({ channels }: WorkspaceState): string | undefined {
-  const here = channels.filter(
-    ({ id }) => parseQualifiedId(id).gatewayId === LOCAL_GATEWAY_ID,
-  )
-  return (here.find((channel) => isDefaultChannel(channel.id)) ?? here[0])?.id
 }
 
 export function guideWriter(store: DesktopStore): GuideWriter {
@@ -39,21 +26,22 @@ export function guideWriter(store: DesktopStore): GuideWriter {
   }
   return {
     subscribe: (listener) => store.subscribe(listener),
-    work: (repository, number) => workOf(pullKey(repository, number)),
+    work: (repository, number) => workOf(itemKey(repository, number)),
     write(repository, number) {
-      const key = pullKey(repository, number)
+      const key = itemKey(repository, number)
       if (workOf(key) === "writing" || workOf(key) === "asking") return true
-      const channelId = homeHere(store.getState().workspace)
-      if (channelId === undefined) return false
       const sessionId = store.dispatch(
-        startChatOutOfSight({ channelId, text: guideRequest(repository, number) }),
+        startChatOutOfSight({
+          channelId: DEFAULT_CHANNEL_ID,
+          text: guideRequest(repository, number),
+        }),
       )
       if (sessionId === null) return false
       chats.set(key, sessionId)
       return true
     },
     openChat(repository, number) {
-      const sessionId = chats.get(pullKey(repository, number))
+      const sessionId = chats.get(itemKey(repository, number))
       if (sessionId !== undefined) store.dispatch(openSession({ sessionId }))
     },
   }

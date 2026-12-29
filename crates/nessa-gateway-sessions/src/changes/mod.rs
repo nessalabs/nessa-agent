@@ -63,7 +63,7 @@ impl ChangesArea {
             .on::<nessa_contract_sessions::methods::ChangesList, _>(&area)
             .on::<nessa_contract_sessions::methods::ChangesReadFile, _>(&area)
             .on::<nessa_contract_sessions::methods::ChangesGetGuide, _>(&area)
-            .on::<nessa_contract_sessions::methods::ChangesGetPullGuide, _>(&area)
+            .on::<nessa_contract_sessions::methods::PullGuidesGet, _>(&area)
             .on::<nessa_contract_sessions::methods::ChangesSetGuide, _>(&area)
     }
 }

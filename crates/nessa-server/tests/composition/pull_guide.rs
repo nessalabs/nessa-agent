@@ -1,4 +1,5 @@
 use super::*;
+use nessa_changes::domain::GuideRefusal;
 
 fn asked(more: Value) -> Value {
     let mut asked = json!({"owner": "Nessalabs", "repository": "nessa-agent", "number": 8});
@@ -43,11 +44,9 @@ fn spec_ghpage_008_a_guide_outside_its_shape_never_reaches_github() {
 #[test]
 fn spec_ghpage_008_a_guide_for_older_commits_is_told_the_version_to_write_for() {
     let current = PullName::new("a/b", 1).version("head");
-    let refusal = refused(&ChangesFailure::Changes(ChangesError::Guide(
-        GuideRefusal::Stale {
-            current: current.clone(),
-        },
-    )));
+    let refusal = refused(Unset::from(ChangesError::Guide(GuideRefusal::Stale {
+        current: current.clone(),
+    })));
     assert_eq!(refusal["isError"], true);
     assert_eq!(refusal["structuredContent"]["error"], "revision_moved");
     assert_eq!(

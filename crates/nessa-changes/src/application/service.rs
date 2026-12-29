@@ -11,6 +11,7 @@ use crate::domain::{
 };
 use serde_json::Value;
 use std::collections::HashMap;
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -385,24 +386,29 @@ impl ChangesService {
             .map_err(|_| ChangesError::StoreUnavailable)
     }
 
-    pub async fn set_pull_guide(
+    pub async fn set_pull_guide<Failed: From<ChangesError>>(
         &self,
-        pull: &PullChange,
+        name: &PullName,
+        read: impl Future<Output = Result<PullChange, Failed>> + Send,
         conversation: &str,
         version: &str,
         guide: Value,
-    ) -> Result<(), ChangesError> {
+    ) -> Result<(), Failed> {
         let (written_for, shown) = self.outlined(version, &guide)?;
+        let lock = self.guide_lock(&name.root());
+        let _held = lock.lock().await;
+        let pull = read.await?;
         let ranges = shown
-            .check_against(&written_for, pull)
+            .check_against(&written_for, &pull)
             .map_err(ChangesError::Guide)?;
         shown.check_parts().map_err(ChangesError::Guide)?;
         for range in &ranges {
             check_range(range, pull.last_line(range)).map_err(ChangesError::Guide)?;
         }
         shown.check_sequences().map_err(ChangesError::Guide)?;
-        self.keep(&pull.name().root(), &written_for, conversation, guide)
-            .await
+        self.keep(&name.root(), &written_for, conversation, guide)
+            .await?;
+        Ok(())
     }
 
     fn outlined(

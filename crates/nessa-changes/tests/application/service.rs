@@ -668,7 +668,7 @@ fn at_most_sixteen_listings_are_kept_across_roots() {
 fn pull(head: &str) -> PullChange {
     let file = |path: &str, status, patch: Option<&str>| PullFile::new(path.into(), status, patch);
     PullChange::new(
-        PullName::new("Nessalabs/nessa", 7),
+        &PullName::new("Nessalabs/nessa", 7),
         head,
         vec![
             file(
@@ -693,7 +693,7 @@ async fn spec_ghpage_008_a_guide_for_a_pull_request_is_kept_beside_those_for_fol
     let version = name.version("one");
     assert_eq!(service.pull_guide(&name).await.unwrap(), None);
     service
-        .set_pull_guide(&pull("one"), "chat-1", version.as_str(), whole())
+        .set_pull_guide(&name, read("one"), "chat-1", version.as_str(), whole())
         .await
         .unwrap();
     let kept = service.pull_guide(&name).await.unwrap().unwrap();
@@ -704,16 +704,49 @@ async fn spec_ghpage_008_a_guide_for_a_pull_request_is_kept_beside_those_for_fol
     assert_eq!(service.pull_guide(&name).await.unwrap(), None);
 }
 
+async fn read(head: &str) -> Result<PullChange, ChangesError> {
+    Ok(pull(head))
+}
+
+#[tokio::test]
+async fn spec_ghpage_008_a_guide_for_older_commits_never_replaces_a_newer_one() {
+    let (_, _, service) = fixture();
+    let name = PullName::new("nessalabs/nessa", 7);
+    let (one, two) = (name.version("one"), name.version("two"));
+    let (reading, started) = tokio::sync::oneshot::channel();
+    let (answer, answered) = tokio::sync::oneshot::channel::<()>();
+    let slow = async {
+        reading.send(()).unwrap();
+        answered.await.unwrap();
+        read("one").await
+    };
+    let first = service.set_pull_guide(&name, slow, "chat-1", one.as_str(), whole());
+    let second = async {
+        started.await.unwrap();
+        let second = service.set_pull_guide(&name, read("two"), "chat-2", two.as_str(), whole());
+        tokio::pin!(second);
+        let early = tokio::time::timeout(std::time::Duration::from_millis(20), &mut second);
+        assert!(early.await.is_err());
+        answer.send(()).unwrap();
+        second.await
+    };
+    let (first, second) = tokio::join!(first, second);
+    first.unwrap();
+    second.unwrap();
+    let kept = service.pull_guide(&name).await.unwrap().unwrap();
+    assert_eq!(kept.version, two);
+}
+
 #[tokio::test]
 async fn spec_ghpage_008_a_guide_that_does_not_fit_the_pull_request_is_refused() {
     let (_, guides, service) = fixture();
     let name = PullName::new("nessalabs/nessa", 7);
     let version = name.version("one").to_string();
     let set = |head: &'static str, guide: Value| {
-        let (service, version) = (&service, version.as_str());
+        let (service, name, version) = (&service, &name, version.as_str());
         async move {
             service
-                .set_pull_guide(&pull(head), "chat", version, guide)
+                .set_pull_guide(name, read(head), "chat", version, guide)
                 .await
                 .map(|()| unreachable!("it is refused"))
         }

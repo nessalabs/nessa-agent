@@ -14,14 +14,12 @@ const at = { failure: null, refused: false, canWrite: true }
 
 describe("guideOffer", () => {
   it("offers to create a missing guide and to update an earlier one", () => {
-    expect(guideOffer({ ...at, held: none, work: "none" })?.action).toEqual({
-      label: "Create guide",
-      step: "write",
-    })
-    expect(guideOffer({ ...at, held: earlier, work: "none" })?.action).toEqual({
-      label: "Update guide",
-      step: "write",
-    })
+    expect(guideOffer({ ...at, held: none, work: "none" })?.actions).toEqual([
+      { label: "Create guide", step: "write" },
+    ])
+    expect(guideOffer({ ...at, held: earlier, work: "none" })?.actions).toEqual([
+      { label: "Update guide", step: "write" },
+    ])
   })
 
   it("offers nothing over a guide for the changes shown, whatever the agent does", () => {
@@ -33,21 +31,32 @@ describe("guideOffer", () => {
     for (const held of [none, earlier, null])
       for (const failure of [null, "failed"])
         for (const work of ["writing", "asking"] as const)
-          expect(guideOffer({ ...at, held, work, failure })?.action?.step).not.toBe(
-            "write",
-          )
+          expect(guideOffer({ ...at, held, work, failure })?.actions).toEqual([
+            { label: "Open chat", step: "openChat" },
+          ])
   })
 
-  it("leads to the chat when the agent waits for the person", () => {
-    expect(guideOffer({ ...at, held: none, work: "asking" })?.action?.step).toBe(
-      "openChat",
+  it("leads to the chat of an agent that stopped, and says what is shown", () => {
+    const missing = guideOffer({ ...at, held: none, work: "ended" })
+    expect(missing?.message).toBe("The agent stopped without saving a guide.")
+    expect(missing?.actions?.map(({ step }) => step)).toEqual(["write", "openChat"])
+    const older = guideOffer({ ...at, held: earlier, work: "ended" })
+    expect(older?.message).toBe(
+      "The agent stopped. This guide was written for earlier changes.",
     )
+    expect(older?.actions?.map(({ step }) => step)).toEqual(["write", "openChat"])
+  })
+
+  it("does not call an unread guide a missing one", () => {
+    expect(
+      guideOffer({ ...at, held: null, work: "none", failure: "No answer." }),
+    ).toMatchObject({ title: "The guide could not be read", message: "No answer." })
   })
 
   it("offers no button where no agent can be asked", () => {
     expect(
-      guideOffer({ ...at, held: none, work: "none", canWrite: false })?.action,
-    ).toBeUndefined()
+      guideOffer({ ...at, held: none, work: "none", canWrite: false })?.actions,
+    ).toEqual([])
   })
 })
 

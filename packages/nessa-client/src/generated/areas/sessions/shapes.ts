@@ -17,7 +17,6 @@ export type AreaShapeName =
   | "ChangedFile"
   | "ChangedStatus"
   | "ChangesGetGuideResult"
-  | "ChangesGetPullGuideResult"
   | "ChangesListResult"
   | "ChangesPath"
   | "ChangesReadFileResult"
@@ -103,6 +102,7 @@ export type AreaShapeName =
   | "ProjectsSetDefaultsResult"
   | "ProjectsSetHomeResult"
   | "ProjectsWriteFolderPackResult"
+  | "PullGuidesGetResult"
   | "QuestionsReadResult"
   | "RecordPageRequest"
   | "RecordWireRecord"
@@ -273,8 +273,6 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["string"],"enum":["added","modified","deleted","renamed","submodule"]}',
   ChangesGetGuideResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"root":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"guide":{"$ref":"ChangeGuide"},"version":{"$ref":"ChangesVersion"}},"required":[],"allOf":[{"oneOf":[{"required":["root","guide","version"]},{"not":{"anyOf":[{"required":["guide"]},{"required":["version"]}]}}]}]}',
-  ChangesGetPullGuideResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"guide":{"$ref":"ChangeGuide"},"current":{"type":["boolean"]}},"required":["current"]}',
   ChangesListResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"state":{"type":["string"],"enum":["ready","moved","notRepository","elsewhere","folderMissing"]},"version":{"$ref":"ChangesVersion"},"root":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"repository":{"$ref":"ChangesRepository"},"items":{"type":["array"],"items":{"$ref":"ChangedFile"},"maxItems":256},"offset":{"type":["integer"],"minimum":0,"maximum":1999},"next":{"type":["integer"],"minimum":1,"maximum":1999},"totals":{"$ref":"ChangesTotals"},"truncated":{"type":["boolean"]}},"required":["state"],"allOf":[{"if":{"properties":{"state":{"const":"ready"}},"required":["state"]},"then":{"required":["version","root","repository","items","offset","totals","truncated"]},"else":{"not":{"anyOf":[{"required":["version"]},{"required":["root"]},{"required":["repository"]},{"required":["items"]},{"required":["offset"]},{"required":["next"]},{"required":["totals"]},{"required":["truncated"]}]}}}]}',
   ChangesPath:
@@ -441,6 +439,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"project":{"$ref":"Project"}},"required":["project"]}',
   ProjectsWriteFolderPackResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"received":{"type":["integer"],"minimum":0,"maximum":67108864},"seeded":{"type":["boolean"]}},"required":["received","seeded"]}',
+  PullGuidesGetResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"guide":{"$ref":"ChangeGuide"},"current":{"type":["boolean"]}},"required":["current"]}',
   QuestionsReadResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"offset":{"type":["integer"],"minimum":0},"totalBytes":{"type":["integer"],"minimum":0,"maximum":268435456},"data":{"type":["string"],"maxLength":43692}},"required":["offset","totalBytes","data"]}',
   RecordPageRequest:
@@ -799,7 +799,7 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "changes.list": ["ChangesListResult"],
   "changes.readFile": ["ChangesReadFileResult"],
   "changes.getGuide": ["ChangesGetGuideResult"],
-  "changes.getPullGuide": ["ChangesGetPullGuideResult"],
+  "pullGuides.get": ["PullGuidesGetResult"],
   "changes.setGuide": ["ChangesSetGuideResult"],
   "projectFiles.list": ["ProjectFilesListResult"],
   "projectFiles.search": ["ProjectFilesSearchResult"],

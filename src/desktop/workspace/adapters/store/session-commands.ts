@@ -399,7 +399,9 @@ export function startChatOutOfSight({
     const sessionId = Object.keys(drafts).find((id) => !Object.hasOwn(before, id))
     if (sessionId === undefined) return null
     void dispatch(sendMessage({ sessionId, text, initiator: "person" }))
-    return sessionOf(getState().workspace, sessionId) ? sessionId : null
+    if (sessionOf(getState().workspace, sessionId)) return sessionId
+    dispatch(workspaceActions.draftLetGo({ draftId: sessionId }))
+    return null
   }
 }
 

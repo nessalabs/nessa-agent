@@ -14,8 +14,9 @@ export type GuideWork = "none" | "writing" | "asking" | "ended"
 export type GuideStep = "write" | "openChat" | "readAgain"
 
 export interface GuideOffer {
+  readonly title?: string
   readonly message: string
-  readonly action?: { readonly label: string; readonly step?: GuideStep }
+  readonly actions?: readonly { readonly label: string; readonly step: GuideStep }[]
 }
 
 export function guideRequest(repository: string, number: number): string {
@@ -34,6 +35,13 @@ export function shownPullGuide(
   return held.current
     ? { guide: held.guide, stale: false }
     : { guide: earlierGuide(held.guide, files), stale: true }
+}
+
+const openChat = { label: "Open chat", step: "openChat" } as const
+
+export const guideSought: GuideOffer = {
+  title: "Looking for a guide…",
+  message: "Guides are kept on this computer.",
 }
 
 export function guideOffer({
@@ -56,34 +64,41 @@ export function guideOffer({
       message: earlier
         ? "An agent is updating the guide."
         : "An agent is reading the changes and writing the guide.",
-      action: { label: earlier ? "Updating guide" : "Writing guide" },
+      actions: [openChat],
     }
   if (work === "asking")
     return {
       message: "The agent writing the guide is waiting for you.",
-      action: { label: "Open chat", step: "openChat" },
+      actions: [openChat],
     }
   if (failure)
-    return { message: failure, action: { label: "Try again", step: "readAgain" } }
+    return {
+      title: "The guide could not be read",
+      message: failure,
+      actions: [{ label: "Try again", step: "readAgain" }],
+    }
   const write = canWrite
-    ? {
-        action: {
-          label: earlier ? "Update guide" : "Create guide",
-          step: "write" as const,
-        },
-      }
-    : {}
+    ? [{ label: earlier ? "Update guide" : "Create guide", step: "write" as const }]
+    : []
   if (refused)
     return {
       message: "No agent on this computer can write it yet. Set one up in Settings.",
-      ...write,
+      actions: write,
     }
-  if (work === "ended")
-    return { message: "The agent stopped without saving a guide.", ...write }
+  const actions = work === "ended" ? [...write, openChat] : write
+  if (earlier)
+    return {
+      message:
+        work === "ended"
+          ? "The agent stopped. This guide was written for earlier changes."
+          : "This guide was written for earlier changes.",
+      actions,
+    }
   return {
-    message: earlier
-      ? "This guide was written for earlier changes."
-      : "An agent on this computer can write a guide to this pull request.",
-    ...write,
+    message:
+      work === "ended"
+        ? "The agent stopped without saving a guide."
+        : "An agent on this computer can write a guide to this pull request.",
+    actions,
   }
 }

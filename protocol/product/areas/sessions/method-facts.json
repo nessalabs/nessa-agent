@@ -877,7 +877,7 @@
       "anyErrorDetails": "ChangesErrorDetails",
       "answeredWithin": 60
     },
-    "changes.getPullGuide": {
+    "pullGuides.get": {
       "changes": false,
       "repeat": "safe",
       "errors": [],

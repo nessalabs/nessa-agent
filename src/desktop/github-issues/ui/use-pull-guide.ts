@@ -11,6 +11,7 @@ import type { ChangedFile } from "../../workspace/model/changes"
 import type { GithubPullItem } from "../model/github-issues-model"
 import {
   guideOffer,
+  guideSought,
   shownPullGuide,
   type GuideStep,
   type PullGuide,
@@ -82,23 +83,18 @@ export function usePullGuide(
         refused,
         canWrite: guides !== undefined,
       })
-    : { message: "Looking for a guide…" }
-  const step = offer?.action?.step
+    : guideSought
   return {
     guide: shown.guide,
     guideStale: shown.stale,
     ...(offer && {
       guideOffer: {
+        ...(offer.title !== undefined && { title: offer.title }),
         message: offer.message,
-        ...(offer.action && {
-          action: {
-            label: offer.action.label,
-            busy: step === undefined,
-            onPress: () => {
-              if (step) take(step)
-            },
-          },
-        }),
+        actions: (offer.actions ?? []).map(({ label, step }) => ({
+          label,
+          onPress: () => take(step),
+        })),
       },
     }),
   }

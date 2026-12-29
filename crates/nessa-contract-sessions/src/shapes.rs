@@ -779,14 +779,14 @@ pub struct ChangesGetGuideParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ChangesGetPullGuideParams {
+pub struct PullGuidesGetParams {
     pub repository: String,
     pub number: u64,
     pub head: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ChangesGetPullGuideResult {
+pub struct PullGuidesGetResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guide: Option<ChangeGuide>,
     pub current: bool,

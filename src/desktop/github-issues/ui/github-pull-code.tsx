@@ -7,7 +7,7 @@ import { StatusLabel } from "@nessa-ui/react/status-label"
 import { useReviewMarks } from "../../adapters/review-marks-storage"
 import { ChangeReview, useReviewSidebar } from "../../ui/change-review"
 import { reviewMark } from "../../workspace/model/changes"
-import type { GithubPullItem } from "../model/github-issues-model"
+import { itemKey, type GithubPullItem } from "../model/github-issues-model"
 import {
   changedFile,
   pullFileText,
@@ -115,7 +115,7 @@ export function GithubPullCode({
   const [wanted, setWanted] = useState<ReadonlySet<string>>(() => new Set())
   const [marks, mark] = useReviewMarks()
   const title = `#${pull.number} ${pull.title}`
-  const root = `${pull.fullRepo.toLowerCase()}#${pull.number}`
+  const root = itemKey(pull.fullRepo, pull.number)
 
   const files = useMemo(() => (read?.files ?? []).map(changedFile), [read])
   const guide = usePullGuide(pull, read?.head ?? null, files, retry)

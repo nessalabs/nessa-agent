@@ -286,7 +286,7 @@ export function sampleGithubFeed({
     removeGithubReaction: async () => ({ removed: true }),
   }
   const sessions: GithubFeedCalls["sessions"] = {
-    async getChangePullGuide({ repository, number, head }) {
+    async getPullGuide({ repository, number, head }) {
       await wait()
       const pull = pullOf(repository, number)?.pull
       const held = pull && written.get(pull)

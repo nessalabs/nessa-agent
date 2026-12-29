@@ -1320,7 +1320,7 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
     ],
     answeredWithin: { ms: 60000 },
   },
-  "changes.getPullGuide": {
+  "pullGuides.get": {
     changes: false,
     repeat: "safe",
     requestId: false,

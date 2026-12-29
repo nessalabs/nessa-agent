@@ -628,7 +628,7 @@ export interface ChangesGetGuideParams {
   sessionId: string
 }
 /** Read the guide an agent wrote for a pull request. */
-export interface ChangesGetPullGuideParams {
+export interface PullGuidesGetParams {
   /** Repository full name in owner/repo form. */
   repository: string
   /** Pull request number within its repository. */
@@ -637,7 +637,7 @@ export interface ChangesGetPullGuideParams {
   head: string
 }
 /** The latest guide written for a pull request. It is kept on this machine and is never sent to GitHub. */
-export interface ChangesGetPullGuideResult {
+export interface PullGuidesGetResult {
   /** The guide; left out when none was written. */
   guide?: ChangeGuide
   /** Whether the guide was written for the head commit asked about. False when there is no guide. */

@@ -29,7 +29,7 @@ fn one_pull_request_has_one_place_however_its_repository_is_written() {
 fn the_last_line_is_the_last_one_the_patch_shows_on_that_side() {
     let patch = "@@ -1,3 +1,4 @@ fn one()\n a\n+@@ -90 +90 @@\n b\n c\n@@ -20,2 +21 @@\n-x\n-y\n+z";
     let change = PullChange::new(
-        PullName::new("a/b", 1),
+        &PullName::new("a/b", 1),
         "head",
         vec![
             PullFile::new("a.rs".into(), ChangedStatus::Modified, Some(patch)),

@@ -1,5 +1,6 @@
 use crate::owner_ask::parse;
-use nessa_changes::application::{ChangesError, ChangesRead};
+use nessa_changes::application::ChangesRead;
+use nessa_changes::domain::{MAX_GUIDE_PARTS, MIN_GUIDE_PARTS};
 use nessa_conversation::application::{
     AgentToolRequest, ChangesFailure, ConversationChanges, ConversationService, READ_CHANGES_TOOL,
     SET_CHANGE_GUIDE_TOOL,
@@ -38,7 +39,7 @@ pub(super) fn definitions() -> Vec<Value> {
         }),
         json!({
             "name": SET_CHANGE_GUIDE_TOOL,
-            "description": "Write the guide a reviewer reads for this change: an overview (title, summary, 3 to 5 points, the flow before and after as sequence diagrams, or why the flow did not change), 1 to 6 core parts in reading order each with the files that do it, and smaller changes in labelled groups. Every changed file must be in a part or a group. version is the version read_changes answered; if anything changed since, this answers revision_moved with the current version: read the changes again and write the guide for it. Lines are 1-based and inclusive, on the new side (the old side for a deleted file). Refusals name what to fix.",
+            "description": format!("Write the guide a reviewer reads for this change: an overview (title, summary, 3 to 5 points, the flow before and after as sequence diagrams, or why the flow did not change), {MIN_GUIDE_PARTS} to {MAX_GUIDE_PARTS} core parts in reading order each with the files that do it, and smaller changes in labelled groups. Every changed file must be in a part or a group. version is the version read_changes answered; if anything changed since, this answers revision_moved with the current version: read the changes again and write the guide for it. Lines are 1-based and inclusive, on the new side (the old side for a deleted file). Refusals name what to fix."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -215,14 +216,7 @@ fn refused(failure: &ChangesFailure, failed: fn(&str) -> Value) -> Value {
         ChangesFailure::Unavailable => return failed("agent_tools_unavailable"),
         ChangesFailure::Changes(error) => error,
     };
-    let Some(code) = wire::error_code(error) else {
-        return failed("busy");
-    };
-    let mut value = json!({"error": code.as_str(), "message": wire::error_message(error)});
-    if let ChangesError::Guide(nessa_changes::domain::GuideRefusal::Stale { current }) = error {
-        value["currentVersion"] = json!(current.as_str());
-    }
-    json!({"content":[{"type":"text","text":value.to_string()}],"structuredContent":value,"isError":true})
+    wire::told_to_agent(error).unwrap_or_else(|| failed("busy"))
 }
 
 #[cfg(test)]

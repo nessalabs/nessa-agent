@@ -2,13 +2,13 @@ use async_trait::async_trait;
 use nessa_changes::application::{FileRequest, FileSide};
 use nessa_changes::domain::PullName;
 use nessa_contract_sessions::methods::{
-    ChangesGetGuide, ChangesGetPullGuide, ChangesList, ChangesReadFile, ChangesSetGuide,
+    ChangesGetGuide, ChangesList, ChangesReadFile, ChangesSetGuide, PullGuidesGet,
 };
 use nessa_contract_sessions::shapes::ChangesErrorDetails;
 use nessa_contract_sessions::shapes::{
-    ChangeGuide, ChangesErrorCode, ChangesGetGuideParams, ChangesGetGuideResult,
-    ChangesGetPullGuideParams, ChangesGetPullGuideResult, ChangesListParams, ChangesReadFileParams,
-    ChangesSetGuideParams, ChangesSetGuideResult,
+    ChangeGuide, ChangesErrorCode, ChangesGetGuideParams, ChangesGetGuideResult, ChangesListParams,
+    ChangesReadFileParams, ChangesSetGuideParams, ChangesSetGuideResult, PullGuidesGetParams,
+    PullGuidesGetResult,
 };
 use nessa_conversation::application::{ChangesFailure, ConversationChanges};
 use nessa_conversation::changes_wire;
@@ -124,12 +124,8 @@ impl Handle<ChangesGetGuide> for ChangesArea {
 }
 
 #[async_trait]
-impl Handle<ChangesGetPullGuide> for ChangesArea {
-    async fn handle(
-        &self,
-        _: &Caller,
-        params: ChangesGetPullGuideParams,
-    ) -> Answer<ChangesGetPullGuide> {
+impl Handle<PullGuidesGet> for ChangesArea {
+    async fn handle(&self, _: &Caller, params: PullGuidesGetParams) -> Answer<PullGuidesGet> {
         let pull = PullName::new(&params.repository, params.number);
         let kept = self
             .changes
@@ -140,7 +136,7 @@ impl Handle<ChangesGetPullGuide> for ChangesArea {
             .as_ref()
             .is_some_and(|kept| kept.version == pull.version(&params.head));
         let guide = kept.and_then(|kept| serde_json::from_value::<ChangeGuide>(kept.guide).ok());
-        Ok(ChangesGetPullGuideResult {
+        Ok(PullGuidesGetResult {
             current: current && guide.is_some(),
             guide,
         })

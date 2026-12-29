@@ -30,11 +30,11 @@ Sources:
   Required scenarios: none
 - **GHPAGE-007**: An agent reads the files a pull request changes in parts, each with its lines when it asks for them. Every part names the version the guide is saved with.
   Required scenarios: none
-- **GHPAGE-008**: An agent saves a guide to a pull request. One that names files or lines the change does not have is refused with the reason. One written for older commits is refused with the version to write for. The guide stays on the gateway's machine and is not sent to GitHub.
+- **GHPAGE-008**: An agent saves a guide to a pull request. One that names files or lines the change does not have is refused with the reason. One written for older commits is refused with the version to write for. A guide saved while an agent wrote for older commits never replaces a newer one. Saving needs the same yes as an agent's other tools, and an agent-started turn cannot give it. The guide stays on the gateway's machine, is not sent to GitHub, and goes when the chat that wrote it is deleted.
   Required scenarios: none
 - **GHPAGE-009**: The app reads the latest guide saved for a pull request, and is told whether it was written for the commit it shows.
   Required scenarios: none
-- **GHPAGE-010**: Guide offers to create a guide where there is none and to update one written for earlier commits. Only a press starts an agent, in a chat of its own on this computer, and the pull request stays open. While that agent works no second one can be started. When it waits for the person, Guide leads to its chat. When it ends, the guide it saved is shown, or Guide says that it saved none.
+- **GHPAGE-010**: Guide offers to create a guide where there is none and to update one written for earlier commits. Only a press starts an agent, in a chat of its own on this computer, and the pull request stays open. While that agent works no second one can be started. While it works, waits for the person, or has stopped without a guide, Guide leads to its chat, and so does Overview when it shows a guide written for earlier commits. When it ends, the guide it saved is shown, or Guide says that the agent stopped. A guide that could not be read is not called missing.
   Required scenarios: a-guide-asked-for-in-the-app, a-guide-asked-for-in-the-app-webkit
 
 ## Plan

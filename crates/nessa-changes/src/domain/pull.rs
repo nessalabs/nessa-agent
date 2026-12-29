@@ -69,25 +69,19 @@ fn last_of(span: &str) -> Option<u64> {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PullChange {
-    name: PullName,
     version: ChangeVersion,
     files: BTreeMap<String, PullFile>,
 }
 
 impl PullChange {
-    pub fn new(name: PullName, head: &str, files: Vec<PullFile>) -> Self {
+    pub fn new(name: &PullName, head: &str, files: Vec<PullFile>) -> Self {
         Self {
             version: name.version(head),
-            name,
             files: files
                 .into_iter()
                 .map(|file| (file.path.clone(), file))
                 .collect(),
         }
-    }
-
-    pub fn name(&self) -> &PullName {
-        &self.name
     }
 
     pub fn last_line(&self, range: &RangeCheck) -> Option<u64> {

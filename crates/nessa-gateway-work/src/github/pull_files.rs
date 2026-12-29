@@ -69,11 +69,6 @@ pub struct PullPart {
     pub patches: bool,
 }
 
-pub struct WholePull {
-    pub head: String,
-    pub files: Vec<GithubPullFile>,
-}
-
 pub struct PullRead<'a> {
     pub connections: &'a GithubConnections,
     pub on: &'a GithubRepository,
@@ -96,7 +91,11 @@ impl PullRead<'_> {
             .ok_or(GithubReadError::Api(GithubReadFailure::InvalidAnswer))
     }
 
-    pub async fn whole(&self, head: String) -> Result<Option<WholePull>, GithubReadError> {
+    pub async fn whole<Kept>(
+        &self,
+        head: &str,
+        keep: impl Fn(GithubPullFile) -> Kept,
+    ) -> Result<Option<Vec<Kept>>, GithubReadError> {
         let mut files = Vec::new();
         let mut after = Some(0);
         let mut sure = true;
@@ -111,11 +110,11 @@ impl PullRead<'_> {
                 Some(at) if *at != head => return Ok(None),
                 at => sure &= at.is_some(),
             }
-            files.extend(read.items);
+            files.extend(read.items.into_iter().map(&keep));
             after = read.next.and_then(|next| u32::try_from(next).ok());
         }
         let still = sure || self.head().await? == head;
-        Ok(still.then_some(WholePull { head, files }))
+        Ok(still.then_some(files))
     }
 
     pub async fn part(&self, part: PullPart) -> Result<GithubListPullFilesResult, GithubReadError> {

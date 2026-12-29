@@ -2217,16 +2217,16 @@ async fn spec_ghpage_008_a_whole_pull_request_is_of_one_commit_or_is_not_told() 
     desk.github.says(pull_files(2), Ok(json!([gone])));
     let pull = reading(&desk, &on, &stop);
     assert_eq!(pull.head().await.unwrap(), HEAD);
-    let whole = pull.whole(HEAD.to_owned()).await.unwrap().unwrap();
-    assert_eq!((whole.head.as_str(), whole.files.len()), (HEAD, 31));
+    let paths = pull.whole(HEAD, |file| file.path).await.unwrap().unwrap();
+    assert_eq!((paths.len(), paths[30].as_str()), (31, "gone.rs"));
 
     let mut moved = open_pull();
     moved["head"]["sha"] = json!(COMMIT);
     pull_is(&desk.github, &moved);
-    assert!(pull.whole(HEAD.to_owned()).await.unwrap().is_none());
+    assert!(pull.whole(HEAD, |file| file.path).await.unwrap().is_none());
 
     pull_is(&desk.github, &open_pull());
     desk.github
         .says(pull_files(2), Ok(json!([at("late.rs", COMMIT)])));
-    assert!(pull.whole(HEAD.to_owned()).await.unwrap().is_none());
+    assert!(pull.whole(HEAD, |file| file.path).await.unwrap().is_none());
 }
