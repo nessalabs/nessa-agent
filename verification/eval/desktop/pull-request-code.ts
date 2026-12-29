@@ -17,18 +17,28 @@ const HELD_BACK = [
 ] as const
 const STEP_MS = 20_000
 
-async function lineNumbers(page: Page, path: string) {
+async function lineNumbers(page: Page, path: string, abort: AbortSignal) {
   const file = page.locator(`[data-slot=diff-file][data-path="${path}"]`)
   await file.evaluate((section) => section.scrollIntoView({ block: "start" }))
   const numbers = file.locator("[data-column-number]")
   await numbers.first().waitFor()
-  return numbers.evaluateAll((cells) =>
-    cells.map((cell) => ({
-      digits: cell.textContent?.trim().length ?? 0,
-      over: cell.scrollWidth - cell.clientWidth,
-      top: cell.getBoundingClientRect().top,
-      left: cell.getBoundingClientRect().left,
-    })),
+  return waitFor(
+    () =>
+      numbers.evaluateAll((cells) =>
+        cells.map((cell) => {
+          const { top, left, height } = cell.getBoundingClientRect()
+          return {
+            digits: cell.textContent?.trim().length ?? 0,
+            over: cell.scrollWidth - cell.clientWidth,
+            top,
+            left,
+            height,
+          }
+        }),
+      ),
+    (cells) => cells.length > 0 && cells.every(({ height }) => height > 0),
+    abort,
+    "every line number to be drawn",
   )
 }
 
@@ -82,7 +92,7 @@ export function pullRequestLineNumbers(engine: WindowEngine, context: Context) {
   return withLargePull(engine, context, async (page) => {
     for (const layout of ["Unified", "Split"]) {
       await page.getByRole("button", { name: layout, exact: true }).click()
-      const cells = await lineNumbers(page, LONG_NUMBERS)
+      const cells = await lineNumbers(page, LONG_NUMBERS, context.abort)
       assert.ok(
         cells.some(({ digits }) => digits === 6),
         `${layout}: six digits`,

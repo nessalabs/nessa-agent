@@ -15,18 +15,33 @@ fn left(deadline: Instant) -> io::Result<Duration> {
 impl Stream {
     pub(super) fn accept(listener: &TcpListener, deadline: Instant) -> io::Result<Self> {
         listener.set_nonblocking(true)?;
+        let mut silent: Vec<TcpStream> = Vec::new();
         loop {
             let remaining = left(deadline)?;
             match listener.accept() {
                 Ok((socket, _)) => {
-                    socket.set_nonblocking(false)?;
-                    return Ok(Self { socket, deadline });
+                    socket.set_nonblocking(true)?;
+                    silent.push(socket);
                 }
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    std::thread::sleep(remaining.min(Duration::from_millis(5)));
-                }
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
                 Err(error) => return Err(error),
             }
+            let mut still_silent = Vec::new();
+            for socket in silent {
+                match socket.peek(&mut [0; 1]) {
+                    Ok(0) => {}
+                    Ok(_) => {
+                        socket.set_nonblocking(false)?;
+                        return Ok(Self { socket, deadline });
+                    }
+                    Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                        still_silent.push(socket);
+                    }
+                    Err(_) => {}
+                }
+            }
+            silent = still_silent;
+            std::thread::sleep(remaining.min(Duration::from_millis(5)));
         }
     }
     pub(super) fn connect(address: SocketAddr, deadline: Instant) -> io::Result<Self> {
@@ -80,6 +95,20 @@ mod tests {
         let started = Instant::now();
         let result = Stream::accept(&listener, started + Duration::from_millis(30));
         assert!(matches!(result, Err(error) if error.kind() == io::ErrorKind::TimedOut));
+    }
+    #[test]
+    fn a_connection_given_up_before_it_spoke_is_passed_over() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        drop(TcpStream::connect(address).unwrap());
+        let _open = TcpStream::connect(address).unwrap();
+        let mut speaks = TcpStream::connect(address).unwrap();
+        speaks.write_all(b"hello").unwrap();
+        let mut accepted =
+            Stream::accept(&listener, Instant::now() + Duration::from_secs(5)).unwrap();
+        let mut heard = [0; 5];
+        accepted.read_exact(&mut heard).unwrap();
+        assert_eq!(&heard, b"hello");
     }
     #[test]
     fn a_connected_silent_proxy_read_ends_at_its_original_deadline() {

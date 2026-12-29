@@ -232,6 +232,13 @@ impl PrivateTempFile {
     pub fn as_file_mut(&mut self) -> &mut File {
         self.file.as_mut().expect("temporary file is open")
     }
+    pub fn close(&mut self) -> io::Result<()> {
+        if self.beneath.is_some() {
+            return Err(unsafe_file());
+        }
+        drop(self.file.take());
+        Ok(())
+    }
     pub fn persist(mut self, destination: &Path) -> io::Result<()> {
         replace(&self.path, destination)?;
         self.cleanup_required = false;
@@ -380,6 +387,7 @@ mod tests {
         let destination = Path::new("audit/refusals/record.json");
 
         let mut first = PrivateTempFile::new_beneath(&root, Path::new("audit/refusals")).unwrap();
+        assert!(first.close().is_err());
         first.as_file_mut().write_all(b"first").unwrap();
         first.as_file().sync_all().unwrap();
         first.publish_new_beneath(destination).unwrap();

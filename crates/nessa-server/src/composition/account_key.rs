@@ -38,10 +38,12 @@ pub(super) struct Inputs<'a> {
 pub(super) struct AccountKey {
     pub(super) parts: Arc<AccountKeyParts>,
     pub(super) keys: Arc<AccountKeys>,
+    #[cfg(unix)]
     pub(super) readers: Arc<ReadersOnceKnown>,
     pub(super) things: Arc<CopiesAndPages>,
     pub(super) signed_in: Arc<SignedIn>,
     pub(super) calls: CloudCalls,
+    #[cfg(unix)]
     pub(super) entropy: Arc<OsEntropy>,
 }
 
@@ -103,10 +105,12 @@ pub(super) fn compose(inputs: Inputs<'_>) -> AccountKey {
             remover: Arc::new(DeviceRemover::new(devices, cloud_audit, clock)),
         }),
         keys,
+        #[cfg(unix)]
         readers,
         things,
         signed_in,
         calls,
+        #[cfg(unix)]
         entropy,
     }
 }

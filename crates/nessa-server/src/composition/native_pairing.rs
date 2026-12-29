@@ -135,6 +135,7 @@ impl PreparedNative {
         self
     }
 
+    #[cfg(any(unix, test))]
     pub(super) fn on_socket(mut self, socket: TcpListener) -> Self {
         self.bound_socket = Some(socket);
         self

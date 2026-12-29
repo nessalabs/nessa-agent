@@ -43,6 +43,7 @@ impl SecretTools {
         })
     }
 
+    #[cfg(unix)]
     pub(super) fn attach(&self, service: ConversationService, runners: Runners) {
         assert!(
             self.attached.set((service, Arc::new(runners))).is_ok(),

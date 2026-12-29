@@ -54,7 +54,8 @@ pub fn open_encrypted(
     if plaintext {
         let source = super::open_existing(path, schema)?;
         source.pragma_update(None, "temp_store", "MEMORY")?;
-        let temporary = PrivateTempFile::new_in(parent).map_err(OpenError::File)?;
+        let mut temporary = PrivateTempFile::new_in(parent).map_err(OpenError::File)?;
+        temporary.close().map_err(OpenError::File)?;
         let destination = temporary
             .path()
             .to_str()
@@ -74,7 +75,9 @@ pub fn open_encrypted(
             Some(raw.as_str()),
         )?;
         drop(verified);
-        temporary.as_file().sync_all().map_err(OpenError::File)?;
+        open(temporary.path(), OpenMode::ReadWrite)
+            .and_then(|written| written.sync_all())
+            .map_err(OpenError::File)?;
         temporary.persist(path).map_err(OpenError::File)?;
         sync_directory(parent).map_err(OpenError::File)?;
     }

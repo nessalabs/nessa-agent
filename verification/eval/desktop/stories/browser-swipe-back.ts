@@ -130,7 +130,12 @@ export default story(
     await drag(page, key, 0, -44, 6)
     await swipe(page, key, "lifted")
     const chosen = page.getByRole("option", { selected: true })
-    assert.equal(await chosen.textContent(), "Second page", "one scroll is one row")
+    await waitFor(
+      () => chosen.textContent(),
+      (title) => title === "Second page",
+      abort,
+      "one scroll to choose the next row",
+    )
     assert.equal((await swipedPages(page)).at, 3, "letting go of the list opens nothing")
     await page.waitForTimeout(1_200)
     assert.equal((await swipedPages(page)).at, 3, "it waits on that row first")

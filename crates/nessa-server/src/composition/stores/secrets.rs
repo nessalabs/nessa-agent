@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use nessa_agent_launch::spec::EgressProvider;
 use nessa_aws::AwsCredentials;
 use nessa_deployment::Epoch;
+#[cfg(unix)]
 use nessa_gateway_cloud::live_docs::PersonKeys;
 use nessa_gateway_host::env::Environment;
 use nessa_kms_aws::{Kms, KmsConfig, DEFAULT_CALL_TIMEOUT};
@@ -31,6 +32,7 @@ pub(crate) const LOCAL: &str = "local";
 const KEY_FOLDER: &str = "secret-keys";
 const ATTEMPTS: usize = 8;
 const CONNECTOR_ROW_KEY: &str = "connector-credentials-key";
+#[cfg(unix)]
 const DOC_PERSON_KEY: &str = "live-document-person-key";
 const SIGNING_KEY: &str = "the signing key did not open; the store was sealed with another key (restore that key, or remove the secrets store to start empty)";
 const RUNNER_TOKENS: SigningDomain = SigningDomain::new(b"nessa-sandbox-runner-token/v1");
@@ -289,6 +291,7 @@ impl DeploymentSecrets {
         .map_err(|error| failed("connector key")(&error))?
     }
 
+    #[cfg(unix)]
     pub(crate) async fn doc_person_keys(&self) -> Result<PersonKeys, RunError> {
         let secrets = self.clone();
         nessa_telemetry::blocking(move || {
