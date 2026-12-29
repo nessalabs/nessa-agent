@@ -165,11 +165,7 @@ pub fn panel_ready(
         platform::bind_window(&window, settings);
     }
     if let Some(link) = app.try_state::<PanelLink>() {
-        link.listen(
-            own,
-            app.package_info().version.to_string(),
-            deps.gateway.gateway_home.clone(),
-        );
+        link.listen(own, deps.gateway.gateway_home.clone());
     }
 }
 
