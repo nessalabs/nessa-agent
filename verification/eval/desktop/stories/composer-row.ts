@@ -165,9 +165,11 @@ export default story(
       abort,
       "a long paragraph to grow the composer",
     )
-    assert.ok(
-      (await fromEnd()) <= 1,
-      `the chat keeps its end in sight while a paragraph is written: ${await fromEnd()} px`,
+    await waitFor(
+      fromEnd,
+      (gap) => gap <= 1,
+      abort,
+      "the chat to keep its end in sight while a paragraph is written",
     )
     await field.fill("")
     const narrowed = new Set<string | undefined>()
