@@ -1,4 +1,5 @@
 import {
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
   Suspense,
   useCallback,
@@ -33,8 +34,11 @@ import {
 import { type ProjectTab, leadTab, shownFront } from "../model/project-tabs"
 import { pagesOf, stripTabs } from "../model/page-panes"
 import {
+  canParkPane,
   closeTab,
+  itemOfPane,
   openArtifactTab,
+  parkPane,
   selectTab,
 } from "../adapters/store/project-tabs-commands"
 import {
@@ -53,13 +57,14 @@ import { NewTab } from "./new-tab"
 import { LibraryNewTab } from "./library-new-tab"
 import { ChatBubble } from "./chat-bubble"
 import { canPark, frontParked, heldBrowsers, parkingIn } from "../model/parked-tabs"
-import { panesOf } from "../../split-panes/model/pane-layout"
+import { paneCount, type PaneKey } from "../../split-panes/model/pane-layout"
 import { paneItemOf } from "../../workspace/model/pane-item"
 import { closePane } from "../../workspace/adapters/store/commands"
 import {
   type TabCommand,
   type TabSurface,
   closeKeys,
+  parkChord,
   keysFor,
   tabNumberOf,
 } from "./tab-keys"
@@ -81,6 +86,9 @@ import { useKeptPages } from "./kept-pages"
 import { type WithIssues, useIssuesSelector } from "./issues-selector"
 import { isStripless, stripShown, useHeldPages } from "./strip-shown"
 import { panelId, tabId } from "./tab-ids"
+import { ParkedDock } from "./parked-dock"
+import { dragToZone } from "./parked-drag"
+import { PaneParkingContext } from "../../workspace/ui/panes/pane-parking"
 import { TabStrip } from "./tab-strip"
 import "./project-page.css"
 
@@ -213,6 +221,10 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         else focusInFront(document, performanceFocusClock)
       } else if (command === "newTab") dispatch(issuesActions.newTabAdded({ project }))
       else if (command === "parkTab") {
+        if (event.repeat) return
+        const { panes: split } = now.workspace
+        if (split !== null && holdsPanes(front) && paneCount(split) > 1)
+          return workspaceDispatch(parkPane(split.focused)) || false
         const shown = shownTabOf((now as unknown as WithIssues).issues.places)
         const tab =
           (shown?.project === project && !shown.parked && shown.tab) || undefined
@@ -223,7 +235,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         const shown = shownTabOf((now as unknown as WithIssues).issues.places)
         if (shown === null || shown.project !== project) return false
         const { panes: split } = now.workspace
-        if (frontPage !== null && split !== null && panesOf(split).length > 1) {
+        if (holdsPanes(shown.tab) && split !== null && paneCount(split) > 1) {
           workspaceDispatch(closePane())
           return
         }
@@ -242,6 +254,29 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
     },
     { over: true },
   )
+  const paneParking = useMemo(
+    () => ({
+      shortcut: chordLabel(parkChord, isMac),
+      offers: (pane: PaneKey) => workspaceDispatch(canParkPane(pane)),
+      park: (pane: PaneKey) => void workspaceDispatch(parkPane(pane)),
+    }),
+    [workspaceDispatch],
+  )
+  const dragPane = (event: ReactPointerEvent<HTMLElement>) => {
+    const target = event.target as HTMLElement
+    const handle = target.closest<HTMLElement>("[data-drag-pane]")
+    if (!handle || target.closest("button, input, textarea, a, [role='menuitem']")) return
+    const pane = Number(handle.dataset.dragPane)
+    const carried = workspaceDispatch(itemOfPane(pane))
+    if (carried === null || !paneParking.offers(pane)) return
+    dragToZone(event, {
+      kind: "pane",
+      label: handle.querySelector(".workspace-pane-title")?.textContent ?? "",
+      zone: "[data-park-zone]",
+      landOn: ".project-park",
+      onDrop: () => void workspaceDispatch(parkPane(pane, carried)),
+    })
+  }
   const { listing } = useContext(InstalledAppsContext)
   const space = spaceOf(project)
   const ownNewTab =
@@ -273,7 +308,13 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
       data-parked-front={parked ? "" : undefined}
       data-stripless={stripless ? "" : undefined}
     >
-      {stripless ? null : (
+      {stripless ? (
+        holdsPanes(front) ? (
+          <div className="project-park-spot" data-park-zone="" data-park-spot="">
+            <ParkedDock project={project} parking={parking} favicons={favicons} />
+          </div>
+        ) : null
+      ) : (
         <TabStrip
           project={project}
           tabs={strip}
@@ -306,7 +347,9 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         {front === null && library ? null : front === null && homeless ? (
           <GeneralStart onNew={() => dispatch(issuesActions.newTabAdded({ project }))} />
         ) : appHome ? null : holdsPanes(front) ? (
-          <div className="project-chat">{panes}</div>
+          <div className="project-chat" onPointerDown={dragPane}>
+            <PaneParkingContext value={paneParking}>{panes}</PaneParkingContext>
+          </div>
         ) : front.kind === "artifact" ? (
           <SurfaceBoundary place="inline">
             <Suspense fallback={null}>

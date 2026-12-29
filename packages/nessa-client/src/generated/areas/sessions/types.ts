@@ -3486,6 +3486,8 @@ export interface VoiceStartCallParams {
   sessionId?: string
   /** A Decisions session call: one call grant over the person's waiting, shown asks, with a 30-second call lease pausing auto-pick. Mutually exclusive with sessionId. */
   place?: VoiceCallPlace
+  /** The caller carries out end_call, open_browser_tab and open_place itself, so a chat call may be offered them. Left out or false: the call is only told send_to_agent and stop_agent. */
+  windowTools?: boolean
 }
 /** Renew or end a Decisions voice session grant and its auto-pick lease (voice.renewCall, voice.endCall). */
 export interface VoiceCallLeaseParams {
@@ -3500,7 +3502,7 @@ export interface VoiceRenewCallResult {
 /** How the window connects a call. webrtc: OpenAI's realtime calls over WebRTC, with the microphone and spoken audio. scripted: a WebSocket carrying the same realtime events and no audio, served by a scripted provider the gateway was started with (the stress check's fake). */
 export const VoiceTransport = { Webrtc: "webrtc", Scripted: "scripted" } as const
 export type VoiceTransport = (typeof VoiceTransport)[keyof typeof VoiceTransport]
-/** The functions a voice call may call. A chat call: send_to_agent sends what the person asked, in their own transcribed words, to the session as a message; stop_agent stops the agent's running turn, as the Stop button does. A Decisions session call: every tool names its askId; the six reads are answered by voice.callTool; open_decision, pick_choice, decide, undo, later, and rethink act through the window's Decisions viewer. */
+/** The functions a voice call may call. A chat call: send_to_agent sends what the person asked, in their own transcribed words, to the session as a message; stop_agent stops the agent's running turn, as the Stop button does. A chat call started with windowTools, carried out by the window that started it: end_call hangs the call up; open_browser_tab opens a web page or a search in a new browser tab; open_place shows a VoicePlace. A Decisions session call: end_call too; every tool names its askId; the six reads are answered by voice.callTool; open_decision, pick_choice, decide, undo, later, and rethink act through the window's Decisions viewer. */
 export const VoiceToolName = {
   SendToAgent: "send_to_agent",
   StopAgent: "stop_agent",
@@ -3516,8 +3518,20 @@ export const VoiceToolName = {
   Undo: "undo",
   Later: "later",
   Rethink: "rethink",
+  EndCall: "end_call",
+  OpenBrowserTab: "open_browser_tab",
+  OpenPlace: "open_place",
 } as const
 export type VoiceToolName = (typeof VoiceToolName)[keyof typeof VoiceToolName]
+/** A page of the app a voice call can show with open_place. settings can be opened at one setting, named by its about words. */
+export const VoicePlace = {
+  Tasks: "tasks",
+  Projects: "projects",
+  Library: "library",
+  Devices: "devices",
+  Settings: "settings",
+} as const
+export type VoicePlace = (typeof VoicePlace)[keyof typeof VoicePlace]
 /** What a decision call reads. read_session: earlier turns of the session, newest first, a page at a time. list_changes: the files the session changed. read_change: one changed file's diff. list_files: a folder inside the session's folder. read_file: a text file inside the session's folder. search_files: lines that contain a word, inside the session's folder. */
 export const VoiceReadTool = {
   ReadSession: "read_session",

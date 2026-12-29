@@ -36,10 +36,25 @@ modelCheck:
 A project page's front tab draws one chat. The person can open another chat
 beside it, from this project or another one, and click between the two. The
 tab strip and the sidebar's marked project stay as they are while the drawn
-chat is still in a pane. They move only when that chat leaves the window: its
-pane closes, or something opens another chat in its place. Then the tabs
-follow the focused chat, as they always did
-([project-tabs](project-tabs.md)).
+chat is still in a pane. They move only when that chat leaves the window.
+When something opens another chat in its place, the tabs follow the focused
+chat, as they always did ([project-tabs](project-tabs.md)).
+
+When its pane closes, the other panes stay. The tab is handed on, where it
+stands in the row, to a pane that belongs in this place: the focused one
+first, else the first of the others (`leftBeside`, `handedOn`). A chat whose
+own tab holds a split with more in it is passed over (`ownSplit`), so that
+split is not lost. When every chat left is such a one, the page goes to that
+tab and shows its split, without the pane that closed. A Recents entry
+keeps every chat and terminal except a project's lead, which goes to its project. In a project a chat of
+another project does not belong; when none of this one is free do the panes
+move together to that chat's project (`carryPanes`). The lead has a tab of its
+own and keeps it. Closing the last pane of a chat's or terminal's tab closes
+the tab (`lastPaneIsItsTab`).
+
+Parking a pane is closing it and parking what it showed, in one reduction
+(`parkingPanes`), so the split and the parking spot never disagree
+([split-chats](../../../../../design/features/desktop/split-chats.md)).
 
 Before this, focusing the pane beside a split switched the whole page to that
 chat's project, so the tab strip and the pinned lead flickered on every click
@@ -61,7 +76,8 @@ stateDiagram-v2
     Drawn --> Split: open a chat beside
     Split --> Split: focus either pane
     Split --> Drawn: close the pane beside
-    Split --> Followed: close the drawn chat's pane
+    Split --> Drawn: close the drawn chat's pane, another of this place takes the tab
+    Split --> Followed: close the drawn chat's pane, none of this place is left
     Drawn --> Followed: another chat replaces the drawn one
     Followed --> Drawn: the tabs now draw the focused chat
 ```
@@ -121,7 +137,11 @@ owner slice and finite abstraction.
 Excluded: All exclusions stated in the owning Bounded rule model section
 remain outside verification.
 
-Browser pages are outside this model. `page-panes.test.ts` checks every
+The model follows the front tab only: that the closed chat's own tab leaves the
+row is outside it, and so are more than two panes. `split-chats.test.ts` closes
+and parks each of three, and `project-places-random.test.ts` checks after each
+close and park that every other pane is still there. Browser pages are outside
+this model. `page-panes.test.ts` checks every
 arrangement of two pages over three tabs, and the random runs in
 `project-tabs-root.test.ts` open, drop, close and park pages.
 

@@ -123,6 +123,7 @@ import {
   keepCallChat,
   lazyTransports,
   storeConversations,
+  windowActs,
   useVoiceStartDecisions,
   VoiceController,
   voiceDecisionsCallAdapter,
@@ -404,6 +405,7 @@ function startWindow(
         gateway: dependencies.voice,
         transports: lazyTransports(createCaptureArbiter()),
         conversations: storeConversations(store),
+        window: windowActs(store),
         timers: {
           setTimeout: (run, ms) => window.setTimeout(run, ms),
           clearTimeout: (handle) => window.clearTimeout(handle as number),

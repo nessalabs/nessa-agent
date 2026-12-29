@@ -12,6 +12,8 @@ export default function SettingsSurface({
   browserSurface: boolean
   tab?: unknown
   environment?: string | undefined
+  about?: string | undefined
+  onAbout?: ((found: boolean) => void) | undefined
   onClose: () => void
 }) {
   const tab = isSettingsTab(asked) ? asked : undefined

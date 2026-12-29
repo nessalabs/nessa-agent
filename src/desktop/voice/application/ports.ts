@@ -1,5 +1,6 @@
 import type {
   VoiceCall,
+  VoicePlace,
   VoiceReadArguments,
   VoiceReadTool,
   VoiceTransport,
@@ -82,6 +83,14 @@ export interface VoiceDecisionsSession {
     act: import("../../workspace/model/decisions-call").CallAct,
   ): import("../../workspace/model/decisions-call").CallActAnswer
   active?(): boolean
+}
+
+export type WindowActAnswer =
+  "opened" | "nothing_found" | "not_an_address" | "not_available"
+
+export interface VoiceWindow {
+  openBrowserTab(address: string): WindowActAnswer
+  openPlace(place: VoicePlace, about: string): Promise<WindowActAnswer>
 }
 
 export type TurnEnd = "finished" | "stopped" | "failed"

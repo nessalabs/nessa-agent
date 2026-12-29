@@ -9,6 +9,7 @@ import { isDefaultChannel } from "../../../workspace/model/gateway-id"
 import type { LibraryOpening } from "../../../library"
 import type { ArtifactChoices } from "../../../workspace/model/chat-details"
 import type { ChatFate } from "../../../workspace/model/session-lifecycle"
+import type { PaneKey } from "../../../split-panes/model/pane-layout"
 import type { FilePart } from "../../../workspace/model/transcript"
 import {
   appSpaceOf,
@@ -348,7 +349,7 @@ function movedIntoApp(
   }
 }
 
-function without<T>(
+export function without<T>(
   record: Readonly<Record<string, T>>,
   key: string,
 ): Readonly<Record<string, T>> {
@@ -571,6 +572,18 @@ const placesSlice = createSlice({
         parking: parkingModel.park(state.parking, payload.project, tab),
       }
     },
+    paneParked: (
+      state,
+      { payload }: PayloadAction<Opening & { pane: PaneKey; tab: tabsModel.ProjectTab }>,
+    ) => ({
+      ...state,
+      projects: withoutConversations(state.projects, new Set([payload.tab.id])),
+      parking: parkingModel.park(
+        parkedWithout(state.parking, (tab) => tab.id === payload.tab.id),
+        payload.project,
+        payload.tab,
+      ),
+    }),
     splitToTab: (state, { payload }: PayloadAction<FollowedTarget>) =>
       follow(state, payload),
     parkedShown: (state, { payload }: PayloadAction<{ key: string }>) => {
@@ -756,6 +769,7 @@ const keepsParkedFront: ReadonlySet<string> = new Set([
   placesActions.parkedRetitled.type,
   placesActions.parkedClosed.type,
   placesActions.tabParked.type,
+  placesActions.paneParked.type,
   placesActions.browserMoved.type,
   placesActions.browserPrivacy.type,
   placesActions.chatsSorted.type,
@@ -875,6 +889,35 @@ export function frontsUnheld(state: PlacesState, held: HeldPages): PlacesState {
     if (next !== tabs) projects = { ...projects, [project]: next }
   }
   return projects === state.projects ? state : { ...state, projects }
+}
+
+export function followedTab(
+  state: PlacesState,
+  at: FollowedTarget,
+): tabsModel.ProjectTab | null {
+  if (at.kind === "page") return pageTabOf(state, at.pageId)
+  return at.kind === "chat" && at.lead ? null : tabsModel.arrivingTab(at)
+}
+
+export function handedOn(state: PlacesState, at: FollowedTarget | null): PlacesState {
+  const from = shownTab(state)
+  if (from === null || from.tab === null || !tabsModel.portable(from.tab))
+    return followed(state, at)
+  const { tab, project, parked } = from
+  if (parked)
+    return followed(
+      { ...state, parking: parkingModel.unpark(state.parking, parked.key) },
+      at,
+    )
+  const to = at?.project === project ? followedTab(state, at) : null
+  return unlessRefused(state, () =>
+    to === null
+      ? follow(
+          change(state, project, (tabs) => tabsModel.close(tabs, tab.id)),
+          at,
+        )
+      : change(state, project, (tabs) => tabsModel.handOn(tabs, tab.id, to)),
+  )
 }
 
 export function followed(state: PlacesState, at: FollowedTarget | null): PlacesState {

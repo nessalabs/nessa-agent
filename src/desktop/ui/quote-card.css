@@ -70,7 +70,6 @@
   background: transparent;
   color: var(--foreground);
   font: inherit;
-  resize: none;
   outline: none;
   field-sizing: content;
 }

@@ -114,6 +114,10 @@ stateDiagram-v2
 7. **Lease expires** (`LeaseExpires`). A call lease that is not renewed expires
    in bounded time so auto-pick is never stranded paused.
 
+The person can end the call by asking for it (`end_call`). An answer still held
+for its Undo is waited for, at most ten seconds, before the call ends, so ending
+never drops what the person chose. Opening tabs and pages is not offered here.
+
 ## Bounded rule model
 
 The model follows one Decisions voice session across two asks (`a1` easy to undo

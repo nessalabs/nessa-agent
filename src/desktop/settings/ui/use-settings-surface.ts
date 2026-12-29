@@ -125,12 +125,16 @@ export function useSettingsSurface({
   browserSurface,
   tab: openedOn,
   environment: openedFor,
+  about = "",
+  onAbout,
   onClose,
 }: {
   hostKind: HostKind
   browserSurface: boolean
   tab?: SettingsTabId
   environment?: string | undefined
+  about?: string | undefined
+  onAbout?: ((found: boolean) => void) | undefined
   onClose: () => void
 }): SettingsSurfaceModel {
   const theme = defaultDesktopTheme
@@ -283,7 +287,7 @@ export function useSettingsSurface({
   const [chosenTabs, setChosenTabs] = useState<
     Partial<Record<SettingsCategoryId, SettingsTabId>>
   >(() => (openedOn ? { [settingsTab(openedOn).category]: openedOn } : {}))
-  const [query, setQuery] = useState("")
+  const [query, setQuery] = useState(about)
   const [ownHeader, setOwnHeader] = useState(false)
   const [pageChosen, setPageChosen] = useState(0)
   const [found, setFound] = useState<SettingId | null>(null)
@@ -453,6 +457,14 @@ export function useSettingsSurface({
     show(match)
     if (match.setting && setting(match.setting).localOnly) setVisitingLocal(true)
     setPicked(settingsResultKey(match))
+  }
+
+  const [aboutFound] = useState(results.length > 0)
+  useEffect(() => onAbout?.(aboutFound), [aboutFound, onAbout])
+  const [askedAbout, setAskedAbout] = useState(about !== "")
+  if (askedAbout) {
+    setAskedAbout(false)
+    if (results[0]) go(results[0])
   }
 
   const openTab = (id: SettingsTabId) => {
