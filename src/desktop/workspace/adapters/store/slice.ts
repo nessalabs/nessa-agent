@@ -41,8 +41,11 @@ import type { PaneRoom } from "../../../split-panes/model/pane-sizing"
 import type { FilePart, Transcript, TurnMessage } from "../../model/transcript"
 import { keptPins, pinOutput, unpinOutput } from "../../model/output-pins"
 import type { DraftImage } from "../../model/draft-images"
+import type { KeptDraft } from "../../model/kept-draft"
+import type { ChatFate } from "../../model/session-lifecycle"
 import type { QuotedSelection } from "../../model/quoted-selections"
 import type {
+  DraftsRehomed,
   Initiator,
   WorkspaceDependencies,
   WorkspaceUpdate,
@@ -77,6 +80,7 @@ import type {
   FileTabs,
 } from "../../model/chat-details"
 import * as sessions from "../../application/usecases/sessions"
+import * as keptDrafts from "../../application/usecases/kept-drafts"
 import * as access from "../../application/usecases/access"
 import type { AccessMode } from "../../model/access"
 import * as updates from "../../application/usecases/updates"
@@ -718,6 +722,18 @@ const workspaceSlice = createSlice({
       state,
       { payload }: Payload<{ sessionId: string; quoteId: string }>,
     ) => sessions.composerQuoteRemoved(state, payload),
+    draftsNamed: (
+      state,
+      { payload }: Payload<{ ids: Readonly<Record<string, string>> }>,
+    ) => keptDrafts.draftsNamed(state, payload),
+    keptDraftsReturned: (state, { payload }: Payload<{ drafts: readonly KeptDraft[] }>) =>
+      keptDrafts.keptDraftsReturned(state, payload),
+    draftsRehomed: (state, { payload }: Payload<DraftsRehomed>) =>
+      keptDrafts.draftsRehomed(state, payload),
+    draftFateLearned: (
+      state,
+      { payload }: Payload<{ sessionId: string; fate: ChatFate }>,
+    ) => keptDrafts.draftFateLearned(state, payload),
 
     renameStarted: (state, { payload }: Payload<{ sessionId: string }>) =>
       rowEditing.renameStarted(state, payload),

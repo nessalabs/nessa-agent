@@ -89,7 +89,7 @@ export type FileGroup = { readonly kind: "files"; readonly files: FilePart[] }
 export type MessageGroup = Exclude<Part, FilePart> | StepPart[] | FileGroup
 
 export type Delivery =
-  | { readonly state: "sending" }
+  | { readonly state: "sending"; readonly model?: ModelRef }
   | {
       readonly state: "waiting"
       readonly model: ModelRef

@@ -85,6 +85,7 @@ import type { EnterpriseAdmin } from "./settings/enterprise/adapters/enterprise-
 import { windowHostedReturn } from "./devices"
 import type { UsageGateway } from "./settings/adapters/usage-gateway"
 import {
+  isReachedGatewayId,
   lastingGatewayId,
   readCount,
   reachedGateways,
@@ -212,7 +213,9 @@ import {
   type ArtifactFollowClient,
   artifactsGateway,
   createArtifactDrafts,
+  createDraftKeeper,
   draftStoreHere,
+  keptDraftStoreHere,
   decisionsGateway,
   type DecisionInsightsClient,
   gatewaysReadIn,
@@ -734,6 +737,22 @@ export function createDesktopDependencies(
       ...(sshHosts ? { sshHosts } : {}),
     }),
   }
+  const keptDrafts = source ? keptDraftStoreHere() : undefined
+  const draftKeeper = keptDrafts
+    ? createDraftKeeper({
+        store: keptDrafts,
+        gateways: {
+          ...docGateways,
+          standing: (name) =>
+            isReachedGatewayId(name) ? "unknown" : docGateways.standing(name),
+          onChange: (listener) => {
+            docGateways.onStandings(listener)
+            reached?.subscribe(listener)
+          },
+        },
+        after,
+      })
+    : undefined
   const liveDocs = source
     ? loadedLiveDocs(async () =>
         (await liveDocsCode.request()).windowLiveDocs({
@@ -954,6 +973,7 @@ export function createDesktopDependencies(
         ? { artifactChanges: sampleArtifacts }
         : {}),
     ...(artifactDrafts ? { artifactDrafts } : {}),
+    ...(draftKeeper ? { draftKeeper } : {}),
     ...(liveDocs ? { liveDocs } : {}),
     ...(apps?.sandbox ? { pageSandbox: apps.sandbox } : {}),
     gatewayRegistry,

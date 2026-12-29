@@ -419,10 +419,16 @@ export function createDraft(
   const qualifiedDraftId = qualifiedDraft(state, home.channelId, draftId)
   if (showable(state, sessionItem(qualifiedDraftId))) return state
   const kept = restore ? keptDraftIn(state, home.channelId) : undefined
-  if (kept)
+  if (kept) {
+    const draft = draftOf(state, kept)
+    const homed =
+      draft && draft.channelId !== home.channelId
+        ? withDraft(state, { ...draft, channelId: home.channelId })
+        : state
     return side
-      ? openBeside(state, { sessionId: kept, target, side, room, replace: false })
-      : openSession(state, { sessionId: kept, pane: target })
+      ? openBeside(homed, { sessionId: kept, target, side, room, replace: false })
+      : openSession(homed, { sessionId: kept, pane: target })
+  }
   const drafted = withDraft(state, {
     id: qualifiedDraftId,
     ...home,

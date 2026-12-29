@@ -36,6 +36,7 @@ import {
   type DraftImage,
   type DraftImageLimits,
   type DraftImageRefusal,
+  isFileLost,
 } from "../../model/draft-images"
 import {
   quotedMessageText,
@@ -232,7 +233,7 @@ function deliver(
         if (!stillHeld()) return "not-asked"
         await ask(undefined)
       }
-      if (stillHeld()) dispatch(messageDelivered({ sessionId, messageId: message.id }))
+      dispatch(messageDelivered({ sessionId, messageId: message.id }))
       return "sent"
     } catch (error) {
       const reason = failureReason(error)
@@ -338,6 +339,11 @@ export function sendMessage({
       : (text ?? "").trim()
     if (!content && !selection?.imageIds?.length) return "not-asked"
     if (messageTooLong(content)) return "too-long"
+    if (
+      selection?.imageIds?.length &&
+      isFileLost(entry(getState().workspace.composerImages, sessionId))
+    )
+      return "not-asked"
     const before = getState().workspace
     if (entry(before.modelChoices, sessionId)?.state === "refresh-required") {
       const pick = entry(before.stagedModels, sessionId)
@@ -367,14 +373,17 @@ export function sendMessage({
       ...(voiceGrantId === undefined ? {} : { voiceGrantId }),
       ...(target ? { selection: target } : {}),
       ...(target && !team ? { selectionIntent: takesPick ? "pick" : "guard" } : {}),
-      id: messageId ?? newId(),
+      id:
+        messageId ??
+        (selection ? entry(state.composerMessages, sessionId)?.id : undefined) ??
+        newId(),
       role: "user",
       at: now(),
       parts: [{ kind: "text", text: content }],
       ...(spoken ? { spoken: true as const } : {}),
       ...(artifact ? { artifact } : {}),
       ...(team ? { defaultProfileRequestId: newId() } : {}),
-      delivery: { state: "sending" },
+      delivery: { state: "sending", model },
     }
     dispatch(messageSent({ sessionId, message, initiator, selection }))
     const admitted = entry(getState().workspace.outbox, sessionId)?.find(

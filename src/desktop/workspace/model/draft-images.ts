@@ -5,6 +5,11 @@ export interface DraftImage {
   readonly mimeType: string
   readonly size: number
   readonly url: string
+  readonly lost?: true
+}
+
+export function isFileLost(images: readonly DraftImage[] | undefined): boolean {
+  return images?.some((image) => image.lost) ?? false
 }
 
 export interface DraftImageLimits {
