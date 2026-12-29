@@ -1764,9 +1764,15 @@
           "maxLength": 40,
           "pattern": "^[0-9a-f]{40}$",
           "description": "The head commit of the files the reader shows."
+        },
+        "base": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "The branch the pull request is compared with."
         }
       },
-      "required": ["repository", "number", "head"]
+      "required": ["repository", "number", "head", "base"]
     },
     "PullGuidesGetResult": {
       "type": "object",
@@ -1779,7 +1785,7 @@
         },
         "current": {
           "type": "boolean",
-          "description": "Whether the guide was written for the head commit asked about. False when there is no guide."
+          "description": "Whether the guide was written for the head commit and the base branch asked about. False when there is no guide."
         }
       },
       "required": ["current"]

@@ -36,7 +36,7 @@ interface Reading {
 
 function usePullFiles(pull: GithubPullItem) {
   const gateway = useGithubFeedGateway()
-  const { fullRepo, number } = pull
+  const { fullRepo, number, base } = pull
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<Reading>(() => ({
     read: gateway?.peekPullFiles?.(fullRepo, number) ?? null,
@@ -64,7 +64,7 @@ function usePullFiles(pull: GithubPullItem) {
     return () => {
       left = true
     }
-  }, [gateway, fullRepo, number, attempt])
+  }, [gateway, fullRepo, number, base, attempt])
   const retry = useCallback(() => {
     setState((shown) => ({ ...shown, busy: true, failure: null }))
     setAttempt((count) => count + 1)

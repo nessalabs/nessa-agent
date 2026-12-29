@@ -22,7 +22,7 @@ import {
   type PullFiles,
   type PullRead,
 } from "../model/pull-changes"
-import type { PullGuide } from "../model/pull-guide"
+import type { PullAt, PullGuide } from "../model/pull-guide"
 
 export type GithubFeedCalls = {
   readonly issues: Pick<
@@ -116,7 +116,7 @@ export interface GithubFeedGateway {
   readPullGuide?(
     repository: string,
     number: number,
-    head: string,
+    at: PullAt,
   ): Promise<GithubPullGuideOutcome>
   peekComments?(repository: string, number: number): GithubCommentsSnapshot | undefined
   readComments?(repository: string, number: number): Promise<GithubCommentsOutcome>
@@ -418,13 +418,13 @@ export function githubFeedGateway(options: {
         }
       }
     },
-    async readPullGuide(repository, number, head) {
+    async readPullGuide(repository, number, at) {
       try {
         const { sessions } = await options.connected()
         const { guide, current } = await sessions.getPullGuide({
           repository,
           number,
-          head,
+          ...at,
         })
         return { ok: true, guide: { guide: guide ?? null, current } }
       } catch (cause) {

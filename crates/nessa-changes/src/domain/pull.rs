@@ -22,8 +22,11 @@ impl PullName {
         PathBuf::from(format!("github:{}#{}", self.repository, self.number))
     }
 
-    pub fn version(&self, head: &str) -> ChangeVersion {
-        let named = format!("github\n{}\n{}\n{head}", self.repository, self.number);
+    pub fn version(&self, head: &str, base: &str) -> ChangeVersion {
+        let named = format!(
+            "github\n{}\n{}\n{head}\n{base}",
+            self.repository, self.number
+        );
         let hex: String = Sha256::digest(named.as_bytes())
             .iter()
             .map(|byte| format!("{byte:02x}"))
@@ -74,9 +77,9 @@ pub struct PullChange {
 }
 
 impl PullChange {
-    pub fn new(name: &PullName, head: &str, files: Vec<PullFile>) -> Self {
+    pub fn new(name: &PullName, head: &str, base: &str, files: Vec<PullFile>) -> Self {
         Self {
-            version: name.version(head),
+            version: name.version(head, base),
             files: files
                 .into_iter()
                 .map(|file| (file.path.clone(), file))

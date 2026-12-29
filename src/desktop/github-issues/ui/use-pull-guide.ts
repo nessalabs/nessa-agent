@@ -2,6 +2,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -12,6 +13,7 @@ import type { GithubPullItem } from "../model/github-issues-model"
 import {
   guideOffer,
   guideAt,
+  heldFor,
   guideSought,
   newerGuideSought,
   shownPullGuide,
@@ -29,7 +31,7 @@ interface Held extends HeldGuide {
 }
 
 export function usePullGuide(
-  { fullRepo, number }: GithubPullItem,
+  { fullRepo, number, base }: GithubPullItem,
   head: string | null,
   files: readonly ChangedFile[],
   readFilesAgain: () => void,
@@ -43,19 +45,20 @@ export function usePullGuide(
   const [held, setHeld] = useState<Held | null>(null)
   const [refused, setRefused] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const at = useMemo(() => (head === null ? null : { head, base }), [head, base])
   const working = work === "writing" || work === "asking"
   const awaitsGuide = useRef(working)
 
   useEffect(() => {
-    if (head === null || !gateway?.readPullGuide) return
+    if (at === null || !gateway?.readPullGuide) return
     if (working) awaitsGuide.current = true
     let left = false
-    void gateway.readPullGuide(fullRepo, number, head).then((outcome) => {
+    void gateway.readPullGuide(fullRepo, number, at).then((outcome) => {
       if (left) return
       setHeld((shown) => ({
         working,
-        head,
-        guide: outcome.ok ? outcome.guide : shown && guideAt(shown, head),
+        at,
+        guide: outcome.ok ? outcome.guide : shown && guideAt(shown, at),
         failure: outcome.ok ? null : outcome.sentence,
       }))
       if (working || !outcome.ok || !awaitsGuide.current) return
@@ -65,7 +68,7 @@ export function usePullGuide(
     return () => {
       left = true
     }
-  }, [gateway, fullRepo, number, head, working, attempt, readFilesAgain])
+  }, [gateway, fullRepo, number, at, working, attempt, readFilesAgain])
 
   const take = useCallback(
     (step: GuideStep) => {
@@ -76,10 +79,10 @@ export function usePullGuide(
     [guides, fullRepo, number],
   )
 
-  const guide = held && guideAt(held, head)
+  const guide = held && guideAt(held, at)
   const shown = shownPullGuide(guide, files)
   const offer =
-    held && held.head === head
+    held && at && heldFor(held, at)
       ? guideOffer({
           held: guide,
           work: held.working && !working ? "writing" : work,

@@ -75,11 +75,12 @@ sequenceDiagram
 ## A guide to a pull request
 
 `set_pull_guide` keeps a guide for a pull request under the repository's name and
-the pull request's number. Its version stands for the head commit. There is no
-listing to share: after the guide arrives, the gateway reads the head, every
-changed file, and the head again. It keeps the guide only if the head never moved,
-every changed file was listed, and the head's version is the guide's. The app reads it with `pullGuides.get`, names
-the commit it shows, and is told whether the guide was written for that one.
+the pull request's number. Its version stands for the head commit and the base
+branch. There is no listing to share: after the guide arrives, the gateway reads both, every
+changed file, and both again. It keeps the guide only if neither changed, every
+changed file was listed, and their version is the guide's. The app reads it with
+`pullGuides.get`, names the commit and the base branch it shows, and is told whether
+the guide was written for those.
 
 ## Rules the model checks
 

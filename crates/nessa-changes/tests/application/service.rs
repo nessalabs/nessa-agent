@@ -670,6 +670,7 @@ fn pull(head: &str) -> PullChange {
     PullChange::new(
         &PullName::new("Nessalabs/nessa", 7),
         head,
+        "main",
         vec![
             file(
                 "a.txt",
@@ -690,7 +691,7 @@ fn pull(head: &str) -> PullChange {
 async fn spec_ghpage_008_a_guide_for_a_pull_request_is_kept_beside_those_for_folders() {
     let (_, _, service) = fixture();
     let name = PullName::new("nessalabs/nessa", 7);
-    let version = name.version("one");
+    let version = name.version("one", "main");
     assert_eq!(service.pull_guide(&name).await.unwrap(), None);
     service
         .set_pull_guide(&name, read("one"), "chat-1", version.as_str(), whole())
@@ -712,7 +713,7 @@ async fn read(head: &str) -> Result<PullChange, ChangesError> {
 async fn spec_ghpage_008_a_guide_for_older_commits_never_replaces_a_newer_one() {
     let (_, _, service) = fixture();
     let name = PullName::new("nessalabs/nessa", 7);
-    let (one, two) = (name.version("one"), name.version("two"));
+    let (one, two) = (name.version("one", "main"), name.version("two", "main"));
     let (reading, started) = tokio::sync::oneshot::channel();
     let (answer, answered) = tokio::sync::oneshot::channel::<()>();
     let slow = async {
@@ -741,7 +742,7 @@ async fn spec_ghpage_008_a_guide_for_older_commits_never_replaces_a_newer_one() 
 async fn spec_ghpage_008_a_guide_that_does_not_fit_the_pull_request_is_refused() {
     let (_, guides, service) = fixture();
     let name = PullName::new("nessalabs/nessa", 7);
-    let version = name.version("one").to_string();
+    let version = name.version("one", "main").to_string();
     let set = |head: &'static str, guide: Value| {
         let (service, name, version) = (&service, &name, version.as_str());
         async move {

@@ -43,7 +43,7 @@ fn spec_ghpage_008_a_guide_outside_its_shape_never_reaches_github() {
 
 #[test]
 fn spec_ghpage_008_a_guide_for_older_commits_is_told_the_version_to_write_for() {
-    let current = PullName::new("a/b", 1).version("head");
+    let current = PullName::new("a/b", 1).version("head", "main");
     let refusal = refused(Unset::from(ChangesError::Guide(GuideRefusal::Stale {
         current: current.clone(),
     })));

@@ -72,6 +72,7 @@ pub struct PullPart {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PullAt {
     pub head: String,
+    pub base: String,
     pub files: u64,
 }
 
@@ -101,9 +102,11 @@ impl PullRead<'_> {
         pull["head"]["sha"]
             .as_str()
             .and_then(CommitSha::parse)
+            .zip(pull["base"]["ref"].as_str())
             .zip(pull["changed_files"].as_u64())
-            .map(|(head, files)| PullAt {
+            .map(|((head, base), files)| PullAt {
                 head: head.as_str().to_owned(),
+                base: base.to_owned(),
                 files,
             })
             .ok_or(GithubReadError::Api(GithubReadFailure::InvalidAnswer))
@@ -129,7 +132,8 @@ impl PullRead<'_> {
             files.extend(read.items.into_iter().map(&keep));
             after = read.next.and_then(|next| u32::try_from(next).ok());
         }
-        Ok(if self.at().await?.head != at.head {
+        let now = self.at().await?;
+        Ok(if (&now.head, &now.base) != (&at.head, &at.base) {
             PullWhole::Moved
         } else if (files.len() as u64) < at.files {
             PullWhole::Cut

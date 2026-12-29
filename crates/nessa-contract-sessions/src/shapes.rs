@@ -783,6 +783,7 @@ pub struct PullGuidesGetParams {
     pub repository: String,
     pub number: u64,
     pub head: String,
+    pub base: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

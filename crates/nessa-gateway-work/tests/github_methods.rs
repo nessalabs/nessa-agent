@@ -2238,6 +2238,11 @@ async fn spec_ghpage_008_a_whole_pull_request_is_of_one_commit_or_is_not_told() 
     pull_is(&desk.github, &moved);
     assert_eq!(whole(now.clone()).await, PullWhole::Moved);
 
+    let mut retargeted = open_pull();
+    retargeted["base"]["ref"] = json!("next");
+    pull_is(&desk.github, &retargeted);
+    assert_eq!(whole(now.clone()).await, PullWhole::Moved);
+
     pull_is(&desk.github, &open_pull());
     desk.github
         .says(pull_files(2), Ok(json!([at("late.rs", COMMIT)])));

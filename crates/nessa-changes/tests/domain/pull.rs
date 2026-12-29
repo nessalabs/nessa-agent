@@ -19,10 +19,11 @@ fn one_pull_request_has_one_place_however_its_repository_is_written() {
     );
     assert!(!pull.root().is_absolute());
     assert_ne!(
-        pull.version("a"),
-        PullName::new("nessalabs/nessa-agent", 13).version("a")
+        pull.version("a", "main"),
+        PullName::new("nessalabs/nessa-agent", 13).version("a", "main")
     );
-    assert_ne!(pull.version("a"), pull.version("b"));
+    assert_ne!(pull.version("a", "main"), pull.version("b", "main"));
+    assert_ne!(pull.version("a", "main"), pull.version("a", "next"));
 }
 
 #[test]
@@ -31,6 +32,7 @@ fn the_last_line_is_the_last_one_the_patch_shows_on_that_side() {
     let change = PullChange::new(
         &PullName::new("a/b", 1),
         "head",
+        "main",
         vec![
             PullFile::new("a.rs".into(), ChangedStatus::Modified, Some(patch)),
             PullFile::new("logo.png".into(), ChangedStatus::Added, None),

@@ -635,12 +635,14 @@ export interface PullGuidesGetParams {
   number: number
   /** The head commit of the files the reader shows. */
   head: string
+  /** The branch the pull request is compared with. */
+  base: string
 }
 /** The latest guide written for a pull request. It is kept on this machine and is never sent to GitHub. */
 export interface PullGuidesGetResult {
   /** The guide; left out when none was written. */
   guide?: ChangeGuide
-  /** Whether the guide was written for the head commit asked about. False when there is no guide. */
+  /** Whether the guide was written for the head commit and the base branch asked about. False when there is no guide. */
   current: boolean
 }
 /** The repository that holds the session's folder now, and the latest guide written for it with the version it was written for. root is absent when the folder is not in a git repository on this machine; guide and version are both present or both absent, and only with root. Whether the guide is current is the reader's comparison with the listing it shows, for the same root. */

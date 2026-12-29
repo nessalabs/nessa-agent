@@ -9,8 +9,13 @@ export interface PullGuide {
   readonly current: boolean
 }
 
-export interface HeldGuide {
+export interface PullAt {
   readonly head: string
+  readonly base: string
+}
+
+export interface HeldGuide {
+  readonly at: PullAt
   readonly guide: PullGuide | null
 }
 
@@ -32,9 +37,16 @@ export function guideRequest(repository: string, number: number): string {
   ].join("\n")
 }
 
-export function guideAt(held: HeldGuide, head: string | null): PullGuide | null {
+export function heldFor(held: HeldGuide, { head, base }: PullAt): boolean {
+  return held.at.head === head && held.at.base === base
+}
+
+export function guideAt(held: HeldGuide, at: PullAt | null): PullGuide | null {
   return (
-    held.guide && { ...held.guide, current: held.guide.current && held.head === head }
+    held.guide && {
+      ...held.guide,
+      current: held.guide.current && at !== null && heldFor(held, at),
+    }
   )
 }
 

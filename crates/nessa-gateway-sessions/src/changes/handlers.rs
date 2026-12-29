@@ -134,7 +134,7 @@ impl Handle<PullGuidesGet> for ChangesArea {
             .map_err(|_| Refused::Shared(SharedRefusal::Unavailable))?;
         let current = kept
             .as_ref()
-            .is_some_and(|kept| kept.version == pull.version(&params.head));
+            .is_some_and(|kept| kept.version == pull.version(&params.head, &params.base));
         let guide = kept.and_then(|kept| serde_json::from_value::<ChangeGuide>(kept.guide).ok());
         Ok(PullGuidesGetResult {
             current: current && guide.is_some(),

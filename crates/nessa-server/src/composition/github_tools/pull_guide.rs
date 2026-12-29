@@ -44,7 +44,7 @@ pub(super) fn definitions() -> Vec<Value> {
         }),
         json!({
             "name": SET_GUIDE,
-            "description": format!("Write the guide a reviewer reads in Nessa beside a pull request's code. It is kept on this computer and never sent to GitHub; a new one replaces the one before. The guide has an overview (title, summary, 3 to 5 points, the flow before and after as sequence diagrams, or why the flow did not change), {MIN_GUIDE_PARTS} to {MAX_GUIDE_PARTS} core parts in reading order each with the files that do it, and smaller changes in labelled groups. Every changed file must be in a part or a group, or be left to smaller.rest. version is the one read_pull_changes answered; if commits were pushed since, this answers revision_moved with the current version: read the changes again and write the guide for it. Lines are 1-based and inclusive, on the new side (the old side for a deleted file), and no further than the last line the patch shows. Refusals name what to fix. A pull request with more files than GitHub lists is refused with {TOO_LARGE}: it can't have a guide."),
+            "description": format!("Write the guide a reviewer reads in Nessa beside a pull request's code. It is kept on this computer and never sent to GitHub; a new one replaces the one before. The guide has an overview (title, summary, 3 to 5 points, the flow before and after as sequence diagrams, or why the flow did not change), {MIN_GUIDE_PARTS} to {MAX_GUIDE_PARTS} core parts in reading order each with the files that do it, and smaller changes in labelled groups. Every changed file must be in a part or a group, or be left to smaller.rest. version is the one read_pull_changes answered; if commits were pushed since, or it was pointed at another branch, this answers revision_moved with the current version: read the changes again and write the guide for it. Lines are 1-based and inclusive, on the new side (the old side for a deleted file), and no further than the last line the patch shows. Refusals name what to fix. A pull request with more files than GitHub lists is refused with {TOO_LARGE}: it can't have a guide."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -171,7 +171,7 @@ impl ReadChanges {
             Err(problem) => return failed(error(problem)),
         };
         let mut told = json!({
-            "version": self.pull.name().version(&at.head).as_str(),
+            "version": self.pull.name().version(&at.head, &at.base).as_str(),
             "head": at.head,
             "changedFiles": at.files,
             "files": read.items,
@@ -227,7 +227,7 @@ impl SetGuide {
         let pull = self.pull.reading(connections, stop);
         let read = async {
             let at = pull.at().await?;
-            let files = if name.version(&at.head).as_str() == version {
+            let files = if name.version(&at.head, &at.base).as_str() == version {
                 match pull.whole(&at, change_of).await? {
                     PullWhole::Read(files) => files,
                     PullWhole::Moved => return Err(Unset::Moved),
@@ -236,7 +236,7 @@ impl SetGuide {
             } else {
                 Vec::new()
             };
-            Ok(PullChange::new(&name, &at.head, files))
+            Ok(PullChange::new(&name, &at.head, &at.base, files))
         };
         let set = service
             .agent_set_pull_guide(source, &name, read, version, self.guide)

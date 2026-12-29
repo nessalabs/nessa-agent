@@ -8,7 +8,7 @@ import type { GuideWork } from "../model/pull-guide"
 import { GithubFeedProvider } from "./github-issues-context"
 import { usePullGuide } from "./use-pull-guide"
 
-const pull = { fullRepo: "mira/site", number: 7 } as GithubPullItem
+const pull = { fullRepo: "mira/site", number: 7, base: "main" } as GithubPullItem
 const saved = {
   overview: { title: "t", summary: "s", points: [], flow: { unchanged: "same" } },
   parts: [],
@@ -37,16 +37,16 @@ async function opened(first: Answer) {
     openChat: () => undefined,
   }
   let shown: ReturnType<typeof usePullGuide> | undefined
-  function Guide({ head }: { head: string }) {
-    shown = usePullGuide(pull, head, [], readFilesAgain)
+  function Guide({ head, base }: { head: string; base: string }) {
+    shown = usePullGuide({ ...pull, base }, head, [], readFilesAgain)
     return null
   }
   const root = createRoot(document.createElement("div"))
-  const at = (head: string) =>
+  const at = (head: string, base = "main") =>
     act(async () =>
       root.render(
         <GithubFeedProvider gateway={gateway} guides={guides}>
-          <Guide head={head} />
+          <Guide head={head} base={base} />
         </GithubFeedProvider>,
       ),
     )
@@ -88,4 +88,12 @@ it("keeps a guide over newer commits as an older one, and says why it wasn't rea
   expect(guide.shown()?.guide).not.toBeNull()
   expect(guide.shown()?.guideStale).toBe(true)
   expect(guide.says()).toBe("No answer.")
+})
+
+it("keeps a guide as an older one when the pull request is pointed at another branch", async () => {
+  const guide = await opened(read(true))
+  guide.answers(read(false))
+  await guide.at("a", "next")
+  expect(guide.shown()?.guideStale).toBe(true)
+  expect(guide.says()).toBe("This guide was written for earlier changes.")
 })

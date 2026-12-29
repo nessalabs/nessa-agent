@@ -66,11 +66,13 @@ describe("guideOffer", () => {
 })
 
 describe("guideAt", () => {
-  it("never calls a guide current for a commit it was not asked about", () => {
-    expect(guideAt({ head: "a", guide: current }, "a")?.current).toBe(true)
-    expect(guideAt({ head: "a", guide: current }, "b")?.current).toBe(false)
-    expect(guideAt({ head: "a", guide: earlier }, "a")?.current).toBe(false)
-    expect(guideAt({ head: "a", guide: null }, "a")).toBeNull()
+  it("never calls a guide current for changes it was not asked about", () => {
+    const at = (head: string, base = "main") => ({ head, base })
+    expect(guideAt({ at: at("a"), guide: current }, at("a"))?.current).toBe(true)
+    expect(guideAt({ at: at("a"), guide: current }, at("b"))?.current).toBe(false)
+    expect(guideAt({ at: at("a"), guide: current }, at("a", "next"))?.current).toBe(false)
+    expect(guideAt({ at: at("a"), guide: earlier }, at("a"))?.current).toBe(false)
+    expect(guideAt({ at: at("a"), guide: null }, at("a"))).toBeNull()
   })
 })
 
