@@ -18,7 +18,11 @@ import {
   type Bookmarks,
   type BookmarkStep,
 } from "../model/bookmarks"
-import { carrySteps, windowBookmarks } from "../model/window-bookmarks"
+import {
+  carrySteps,
+  windowBookmarks,
+  type WindowBookmark,
+} from "../model/window-bookmarks"
 
 export interface BookmarkAsk {
   readonly requestId: string
@@ -97,7 +101,7 @@ export function createBookmarks(options: BookmarksOptions): BookmarksStore {
   let carrying = false
   let carriedAt = 0
   let together = Infinity
-  let left = windowBookmarks(options.fromWindow?.read() ?? null)
+  let left: readonly WindowBookmark[] | null = null
 
   const show = (next: BookmarkChanges, status = view.status) => {
     state = next
@@ -133,6 +137,7 @@ export function createBookmarks(options: BookmarksOptions): BookmarksStore {
     const { fromWindow } = options
     if (sending || carrying || !fromWindow) return
     carrying = true
+    left ??= windowBookmarks(fromWindow.read())
     while (state.kept && state.waiting.length === 0) {
       if (state.kept.revision < carriedAt) break
       const over = state.kept.revision
