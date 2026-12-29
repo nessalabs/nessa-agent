@@ -54,7 +54,6 @@ pub enum PageProblem {
     NotConnected,
     Unavailable,
     Unconfirmed,
-    AccountKeyMissing,
     UsernameNeeded,
     ArtifactNotFound,
     NotPublishable,
@@ -85,7 +84,6 @@ impl PageProblem {
             Self::NotConnected => "cloud_not_connected",
             Self::Unavailable => "cloud_unreachable",
             Self::Unconfirmed => "publish_unconfirmed",
-            Self::AccountKeyMissing => "account_key_missing",
             Self::UsernameNeeded => "username_needed",
             Self::ArtifactNotFound => "artifact_not_found",
             Self::NotPublishable => "not_publishable",
@@ -150,12 +148,10 @@ impl From<Box<Refusal>> for PageProblem {
             | Refusal::TemporarilyUnavailable { .. }
             | Refusal::ReleaseIncomplete { .. }
             | Refusal::WrongDigest { .. }
-            | Refusal::AccountKeyReplaced { .. }
             | Refusal::AlreadyInvited { .. }
             | Refusal::AlreadySaved { .. }
             | Refusal::AttemptReplaced { .. }
             | Refusal::BeingDeleted { .. }
-            | Refusal::CannotOpen { .. }
             | Refusal::ClockOff { .. }
             | Refusal::ContentMissing { .. }
             | Refusal::CopiesOff { .. }
@@ -164,14 +160,9 @@ impl From<Box<Refusal>> for PageProblem {
             | Refusal::DevicesFull { .. }
             | Refusal::DraftChanged { .. }
             | Refusal::HostChanged { .. }
-            | Refusal::KeyInUse { .. }
-            | Refusal::KeyReplaced { .. }
             | Refusal::NotLetIn { .. }
             | Refusal::PartsMissing { .. }
-            | Refusal::ProofRefused { .. }
-            | Refusal::ServersNotAllowed { .. }
             | Refusal::SignInAgain { .. }
-            | Refusal::TaskEnded { .. }
             | Refusal::Unknown => Self::Unavailable,
         }
     }

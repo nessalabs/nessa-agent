@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use nessa_auth_ports::domain::{AppNamespace, OrganizationId};
-use nessa_cloud_contract::{KeyRef, Mode};
+use nessa_cloud_contract::Mode;
 use nessa_docs::application::{
     AccessAsk, DocMerge, DocPorts, JoinedDoc, LiveDocs, LiveEvent, MergedDoc, Piece,
 };
@@ -9,12 +9,10 @@ use nessa_docs::infrastructure::YrsMerge;
 use nessa_docs::stand_ins::{ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions};
 use nessa_docs_core::edits::Splice;
 use nessa_shared_docs::application::{
-    Carried, LiveService, LocalNames, PageKeys, SettleProblem, SharedDoc, SharedDocPorts,
-    SharedDocs,
+    Carried, LiveService, LocalNames, SettleProblem, SharedDoc, SharedDocPorts, SharedDocs,
 };
-use nessa_shared_docs::domain::{key_for_link, PageLock};
 use nessa_shared_docs::infrastructure::{MovingLimits, ProcessAppMoving};
-use nessa_shared_docs::stand_ins::{StandInEntropy, StandInKeys, StandInLive};
+use nessa_shared_docs::stand_ins::{StandInEntropy, StandInLive};
 use nessa_timer::clock;
 use std::sync::Arc;
 use std::time::Duration;
@@ -51,7 +49,6 @@ pub fn names() -> Arc<dyn LocalNames> {
 
 pub struct World {
     pub live: StandInLive,
-    pub keys: StandInKeys,
     pub docs: Arc<LiveDocs>,
     pub access: MemoryAccess,
     pub shared: SharedDoc,
@@ -60,13 +57,6 @@ pub struct World {
     pub entropy: Arc<StandInEntropy>,
     pub log: MemoryDocLog,
     doc_ports: DocPorts,
-}
-
-pub fn lock_of(mode: Mode) -> PageLock {
-    match mode {
-        Mode::Public => PageLock::Open,
-        Mode::Private => PageLock::RoomKey,
-    }
 }
 
 impl World {
@@ -87,20 +77,21 @@ impl World {
         };
         let live = StandInLive::new(OWNER);
         let room = live.publish(PAGE, mode);
-        let keys = StandInKeys::default();
         let docs = Arc::new(LiveDocs::new(doc_ports.clone()));
         let shared = SharedDoc {
             page: PAGE.into(),
             doc,
             owner: ana(),
-            lock: lock_of(mode),
-            was_public: mode == Mode::Public,
+            mode,
         };
         let entropy = Arc::default();
-        let carrying = Arc::new(SharedDocs::new(ports(&live, &keys, &docs, &entropy)));
+        let carrying = Arc::new(SharedDocs::new(ports_over(
+            Arc::new(live.clone()),
+            &docs,
+            &entropy,
+        )));
         Self {
             live,
-            keys,
             docs,
             access,
             shared,
@@ -125,9 +116,8 @@ impl World {
 
     pub async fn stop(&mut self) {
         self.docs = Arc::new(LiveDocs::new(self.doc_ports.clone()));
-        self.carrying = Arc::new(SharedDocs::new(ports(
-            &self.live,
-            &self.keys,
+        self.carrying = Arc::new(SharedDocs::new(ports_over(
+            Arc::new(self.live.clone()),
             &self.docs,
             &self.entropy,
         )));
@@ -141,19 +131,7 @@ impl World {
 
     pub fn switch(&mut self, mode: Mode) {
         self.room = self.live.change_mode(PAGE, mode);
-        self.shared.lock = lock_of(mode);
-        self.shared.was_public |= mode == Mode::Public;
-    }
-
-    pub async fn open_by_link(&mut self) -> KeyRef {
-        let key = KeyRef {
-            key: key_for_link(PAGE, 7),
-            version: 1,
-        };
-        self.keys.key_for(&key.key).await.unwrap();
-        self.room = self.live.open_by_link(PAGE, key.clone());
-        self.shared.lock = PageLock::LinkKey;
-        key
+        self.shared.mode = mode;
     }
 
     pub async fn settle(&self) -> Result<(), SettleProblem> {
@@ -191,29 +169,13 @@ impl World {
     }
 }
 
-fn ports(
-    live: &StandInLive,
-    keys: &StandInKeys,
-    docs: &Arc<LiveDocs>,
-    entropy: &Arc<StandInEntropy>,
-) -> SharedDocPorts {
-    ports_over(
-        Arc::new(live.clone()),
-        Arc::new(keys.clone()),
-        docs,
-        entropy,
-    )
-}
-
 pub fn ports_over(
     live: Arc<dyn LiveService>,
-    keys: Arc<dyn PageKeys>,
     docs: &Arc<LiveDocs>,
     entropy: &Arc<StandInEntropy>,
 ) -> SharedDocPorts {
     SharedDocPorts {
         live,
-        keys,
         docs: docs.clone(),
         names: names(),
         moving: Arc::new(ProcessAppMoving::new(

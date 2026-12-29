@@ -266,7 +266,6 @@ const refusals: Readonly<Record<CopiesErrorCode, CloudRefusalKind>> = {
   [CopiesErrorCode.CloudNotSetUp]: "not_available",
   [CopiesErrorCode.CloudNotConnected]: "signed_out",
   [CopiesErrorCode.CloudUnreachable]: "unavailable",
-  [CopiesErrorCode.AccountKeyMissing]: "locked",
   [CopiesErrorCode.ArtifactNotFound]: "gone",
   [CopiesErrorCode.ComputerNotFound]: "gone",
   [CopiesErrorCode.CopyNotFound]: "gone",

@@ -1,17 +1,16 @@
 ---
 id: gateway-shared-doc-switch
-title: Switch a shared document or app between public and private
+title: Change who can open a shared document or app
 kind: statechart
 status: mixed
 parent: gateway
-summary: Each mode has a room of its own; the owner's gateway reads the old room
-  to its end, makes a new key when the page goes private, and fills the new room
-  before anyone gets in.
+summary: Each choice of who can open a page has a room of its own; the owner's
+  gateway reads the old room to its end and fills the new one before anyone gets
+  in.
 sourceRevision: "0ffd3a816b02dcbfb97cf021c0d5d4a259a5500c"
 sources:
   - design/features/gateway/shared-docs.md
   - crates/nessa-shared-docs-core/src/switch.rs
-  - crates/nessa-shared-docs/src/domain/page_lock.rs
   - crates/nessa-shared-docs/src/application/desk.rs
   - crates/nessa-shared-docs/src/application/page_side.rs
   - crates/nessa-shared-docs/src/application/app_mover.rs
@@ -21,48 +20,39 @@ model:
   spec: tla/services/gateway/SharedDocSwitch.tla
   config: tla/services/gateway/SharedDocSwitch.cfg
 modelCheck:
-  sourceRevision: "a82e70482c019a854d6e919b14b2dd9d0e9b3c0b"
+  sourceRevision: "0ffd3a816b02dcbfb97cf021c0d5d4a259a5500c"
   checker: tlc-1.7.4
-  date: 2026-12-22T14:12:04.333Z
+  date: 2026-12-29T11:59:50.227Z
   config: tla/services/gateway/SharedDocSwitch.cfg
-  modelDigest: 386abdec24e6ce0facea4815a30fbe8a1863dc4f795ecec1a300b803f5a0ce0b
-  states: 1288
+  modelDigest: fa4a2f36293c940df53ae14e70fee022bf28aa58e47ba331535e50e3cd3ff758
+  states: 478
   held:
     - NothingLeftBehind
-    - PrivateStaysLocked
-    - EachRoomItsOwnKey
-    - OneKeyForRoom
     - FilledBeforeOpen
     - NeverStuck
     - SwitchFinishes
   broke: []
   unchecked: []
 ---
-# Switch a shared document or app between public and private
+# Change who can open a shared document or app
 
-A public page's content is open, and a private one's is locked with a key.
-A page open to anyone
-with its link counts as private here: its content is locked too, with the key in
-its link, which is on the room before it opens. Changing who can open the page closes the page's room at once and opens an empty one that
-waits for its content. One chart follows one switch:
+Changing who can open the page closes the page's room at once and opens an empty
+one that waits for its content. Who could open the page before is in the old
+room, which takes nothing more. One chart follows one switch:
 
 ```mermaid
 stateDiagram-v2
     [*] --> Filled
-    Filled --> Reading: mode changed, the old room is closed
-    Reading --> Locking: old room read to its end, now private
-    Reading --> Filling: old room read to its end, now public
-    Locking --> Filling: a new key made and set on the room, or the link's key found on it
+    Filled --> Reading: who can open it changed, the old room is closed
+    Reading --> Filling: old room read to its end
     Filling --> Filled: content put in, people get in
-    Reading --> Reading: mode changed again, still read the last filled room
-    Locking --> Reading: mode changed again
-    Filling --> Reading: mode changed again
+    Reading --> Reading: changed again, still read the last filled room
+    Filling --> Reading: changed again
 ```
 
 The gateway keeps no note of the switch. The page says that its room waits and
 which room holds the content, so a gateway that stopped goes on from the page.
-A key is made for one room and found again by that room, so doing a step twice
-gives the same key, and the published files and the room agree.
+Doing a step twice fills the room once.
 
 A document and an app take the same steps. They differ in what fills the new
 room. The gateway keeps a document, so it puts its own in. It keeps nothing of
@@ -72,8 +62,8 @@ leaves comments out.
 
 | Event | What happens |
 | --- | --- |
-| The gateway starts, or the owner changes the mode | It asks the page. A room that waits is filled. |
-| The mode changes again before the room was filled | The page still names the last room with content. |
+| The gateway starts, or the owner changes who can open the page | It asks the page. A room that waits is filled. |
+| It changes again before the room was filled | The page still names the last room with content. |
 | Reading fails, or the gateway stops | Reading starts over. What was already saved in the document merges to the same text. An app's old room is read again from its start. |
 | An app's content can't be read, or moving it takes too much time or memory | The new room is left waiting and only the owner can look at it. The gateway tries again each hour. |
 
@@ -82,9 +72,6 @@ leaves comments out.
 | Rule | Meaning |
 |---|---|
 | `NothingLeftBehind` | Everything a person was told is kept is in the document, in the page's room, or in a room that is still read. |
-| `PrivateStaysLocked` | A private room holds only locked content, a public one only open content. |
-| `EachRoomItsOwnKey` | A page that goes private again gets a new key, so who could read it before can't read what comes later. |
-| `OneKeyForRoom` | The room takes the key the owner's account keeps for it. |
 | `FilledBeforeOpen` | Nobody finds an empty document where there was one. |
 | `NeverStuck` | A switch that has not ended always has a next step. |
 | `SwitchFinishes` | A switch ends, however often the gateway stops on the way. |

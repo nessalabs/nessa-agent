@@ -6,7 +6,6 @@ import { placeOfArtifact } from "../../model/copies"
 import type { CloudSources } from "../../ui/cloud-sources"
 import { refusalFrom } from "../../testing/part-contract"
 import { testNow } from "../../testing/stand-in-world"
-import { sampleRecoveryCode } from "./in-memory-account-key"
 import {
   sampleCloud,
   sampleCloudScene,
@@ -45,9 +44,6 @@ const inMock = [
   "library-asleep",
   "library-copy",
   "library-offer",
-  "library-password",
-  "library-new-computer",
-  "library-approve",
 ]
 
 const here = (artifactId: string) => ({ gatewayId: "local", artifactId })
@@ -56,16 +52,15 @@ const trip = here(tripArtifacts.trip)
 function sourcesOf(query: string): Required<Omit<CloudSources, "on">> {
   const scene = sampleCloudScene(`?cloud=${query}`)
   if (!scene) throw new Error("No scene")
-  const { publish, copies, accountKey, usage, vaultHere } = sampleCloud(scene, {
+  const { publish, copies, devices, usage } = sampleCloud(scene, {
     now: () => testNow,
     after: (_ms, run) => {
       run()
       return () => {}
     },
   })
-  if (!publish || !copies || !accountKey || !usage || !vaultHere)
-    throw new Error("A part is missing")
-  return { publish, copies, accountKey, usage, vaultHere }
+  if (!publish || !copies || !devices || !usage) throw new Error("A part is missing")
+  return { publish, copies, devices, usage }
 }
 
 describe("the sample window's cloud", () => {
@@ -80,7 +75,7 @@ describe("the sample window's cloud", () => {
       const { cloud, workspace } = createDesktopDependencies({ sample })
       const { sessions } = await workspace.index()
       expect(sessions.map((each) => each.id)).toContain("trip-planner")
-      if (!cloud?.publish || !cloud.copies || !cloud.accountKey || !cloud.usage)
+      if (!cloud?.publish || !cloud.copies || !cloud.devices || !cloud.usage)
         throw new Error("A part is missing")
       const { pages } = await cloud.publish.pages("local")
       for (const { pageId } of pages) {
@@ -97,7 +92,7 @@ describe("the sample window's cloud", () => {
           refusal: { kind: "not_your_account" },
         })
       else await copies
-      await cloud.accountKey.standing()
+      await cloud.devices.devices()
       const { publishedPages } = await cloud.usage.usage("sam")
       expect(publishedPages.used).toBe(pages.length)
     },
@@ -117,17 +112,6 @@ describe("the sample window's cloud", () => {
     ["build-member", { page: { yourRole: "build" } }],
   ])("[CLOUDUI-006|test|trip-standing] %s shows its state", async (name, standing) => {
     expect(await sourcesOf(name).publish.standing(trip)).toMatchObject(standing)
-  })
-
-  it.each([
-    ["library-offer", "none"],
-    ["library-new-computer", "locked"],
-    ["library-offer-help", "none"],
-    ["library-new-computer-help", "locked"],
-    ["library-asking", "waiting"],
-    ["library-approve", "open"],
-  ])("[CLOUDUI-006|test|key-standing] %s has its key %s", async (name, kind) => {
-    expect((await sourcesOf(name).accountKey.standing()).kind).toBe(kind)
   })
 
   it("[CLOUDUI-006|test|real-versions] publishes only artifact versions the window holds", async () => {
@@ -171,39 +155,17 @@ describe("the sample window's cloud", () => {
     ["outage", "unavailable"],
     ["refused", "paused"],
   ])("[CLOUDUI-005|test|window-weather] every part meets %s", async (weather, kind) => {
-    const { publish, copies, accountKey, usage } = sourcesOf(
+    const { publish, copies, devices, usage } = sourcesOf(
       `library-all&cloudWeather=${weather}`,
     )
     const reads = [
       publish.pages("local"),
       copies.standing(),
-      accountKey.standing(),
+      devices.devices(),
       usage.usage("sam"),
     ]
     const refusals = await Promise.all(reads.map(refusalFrom))
     expect(refusals.map((each) => each.kind)).toEqual([kind, kind, kind, kind])
-  })
-
-  it("[CLOUDUI-011|test|key-opens-copies] a new computer opens copies once it has the key", async () => {
-    const { accountKey, copies } = sourcesOf("library-new-computer")
-    const [row] = (await copies.rows("mac-mini")).rows
-    if (!row) throw new Error("No copies")
-    expect(await refusalFrom(copies.open(row))).toEqual({ kind: "locked" })
-    let heard = 0
-    copies.follow(() => (heard += 1))
-    const code = { kind: "use_recovery_code", code: sampleRecoveryCode } as const
-    await accountKey.change("press-1", code)
-    expect(heard).toBe(1)
-    expect((await copies.open(row)).row).toEqual(row)
-  })
-
-  it("[CLOUDUI-011|test|copies-need-a-key] copying starts only once there is a key", async () => {
-    const { accountKey, copies } = sourcesOf("library-offer")
-    const keep = { kind: "keep_all", on: true } as const
-    expect(await refusalFrom(copies.change("press-1", keep))).toEqual({ kind: "locked" })
-    await accountKey.change("press-2", { kind: "create" })
-    await copies.change("press-3", keep)
-    expect((await copies.standing()).state).toBe("up_to_date")
   })
 
   it("[CLOUDUI-008|test|usage-follows] usage is told when what it counts changes", async () => {

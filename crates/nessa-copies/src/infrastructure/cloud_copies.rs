@@ -6,12 +6,11 @@ use nessa_cloud_contract::{
     Copy, CopyPage, CopyShelf, CopyShelfPage, Refusal, RemoveCopyRequest, SaveCopyRequest,
     StartCopiesRequest, StartCopyRequest, StartedCopy, StopCopiesRequest,
 };
-use nessa_cloud_sealing::CONTENT_OVERHEAD;
 use nessa_copies_core::files::PART_BYTES;
 use serde::{de::DeserializeOwned, Serialize};
 
 const MOST_ANSWER_BYTES: usize = 8 * 1024 * 1024;
-const MOST_PART_BYTES: usize = PART_BYTES as usize + CONTENT_OVERHEAD;
+const MOST_PART_BYTES: usize = PART_BYTES as usize;
 
 pub struct CloudCopies;
 
@@ -76,12 +75,10 @@ fn problem(error: CallError) -> CloudProblem {
 
 fn refusal(refusal: &Refusal) -> CloudProblem {
     match refusal {
-        Refusal::AccountKeyReplaced { .. } => CloudProblem::AccountKeyReplaced,
         Refusal::AttemptReplaced { .. } => CloudProblem::AttemptReplaced,
         Refusal::Changed { .. } => CloudProblem::Changed,
         Refusal::CopiesStopped { .. } => CloudProblem::CopiesStopped,
         Refusal::CursorExpired { .. } => CloudProblem::CursorExpired,
-        Refusal::KeyReplaced { .. } => CloudProblem::KeyReplaced,
         Refusal::OverLimit { .. } => CloudProblem::LimitReached,
         Refusal::NotFound { .. } => CloudProblem::NotFound,
         Refusal::PartsMissing { .. } => CloudProblem::PartsMissing,
@@ -89,9 +86,6 @@ fn refusal(refusal: &Refusal) -> CloudProblem {
         Refusal::Forbidden { .. } => CloudProblem::Refused { code: "forbidden" },
         Refusal::InvalidRequest { .. } => CloudProblem::Refused {
             code: "invalid_request",
-        },
-        Refusal::ProofRefused { .. } => CloudProblem::Refused {
-            code: "proof_refused",
         },
         Refusal::RequestReused { .. } => CloudProblem::Refused {
             code: "request_reused",
@@ -164,11 +158,7 @@ impl CopyService for CloudCopies {
         signed_in: &SignedIn,
         place: &Place,
     ) -> Result<Option<Copy>, CloudProblem> {
-        let path = [
-            place.owner.as_str(),
-            place.gateway.as_str(),
-            place.artifact.as_str(),
-        ];
+        let path = [place.gateway.as_str(), place.artifact.as_str()];
         match get(signed_in, &path, &[]).await {
             Ok(copy) => Ok(Some(copy)),
             Err(CloudProblem::NotFound) => Ok(None),
@@ -187,12 +177,7 @@ impl CopyService for CloudCopies {
             request_id: request.to_owned(),
             run,
         };
-        let path = [
-            place.owner.as_str(),
-            place.gateway.as_str(),
-            place.artifact.as_str(),
-            "start",
-        ];
+        let path = [place.gateway.as_str(), place.artifact.as_str(), "start"];
         read(&post(signed_in, &path, &body).await?)
     }
 
@@ -202,11 +187,7 @@ impl CopyService for CloudCopies {
         place: &Place,
         save: &SaveCopyRequest,
     ) -> Result<Copy, CloudProblem> {
-        let path = [
-            place.owner.as_str(),
-            place.gateway.as_str(),
-            place.artifact.as_str(),
-        ];
+        let path = [place.gateway.as_str(), place.artifact.as_str()];
         read(&post(signed_in, &path, save).await?)
     }
 
@@ -221,12 +202,7 @@ impl CopyService for CloudCopies {
             request_id: request.to_owned(),
             revision,
         };
-        let path = [
-            place.owner.as_str(),
-            place.gateway.as_str(),
-            place.artifact.as_str(),
-            "remove",
-        ];
+        let path = [place.gateway.as_str(), place.artifact.as_str(), "remove"];
         post(signed_in, &path, &body).await.map(drop)
     }
 
@@ -237,7 +213,6 @@ impl CopyService for CloudCopies {
         part: NewPart<'_>,
     ) -> Result<(), CloudProblem> {
         let path = [
-            place.owner.as_str(),
             place.gateway.as_str(),
             place.artifact.as_str(),
             "parts",
@@ -246,10 +221,9 @@ impl CopyService for CloudCopies {
         let query = [
             ("run", part.run.to_string()),
             ("attempt", part.attempt.to_string()),
-            ("keyVersion", part.key_version.to_string()),
         ];
         let target = target(&path, &query)?;
-        let request = CloudRequest::put_bytes(target, part.sealed.to_vec());
+        let request = CloudRequest::put_bytes(target, part.bytes.to_vec());
         answered(signed_in, &request).await.map(drop)
     }
 
@@ -260,7 +234,6 @@ impl CopyService for CloudCopies {
         digest: &str,
     ) -> Result<Vec<u8>, CloudProblem> {
         let path = [
-            place.owner.as_str(),
             place.gateway.as_str(),
             place.artifact.as_str(),
             "parts",

@@ -2,8 +2,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use nessa_account_key::application::{Holding, Pass};
-use nessa_account_key::infrastructure::cloud::CloudCalls;
+use nessa_account_sign_in::application::Holding;
+use nessa_account_sign_in::infrastructure::cloud::CloudCalls;
 use nessa_builders::{
     application::Pages as BuildersPages,
     domain::PagesProblem,
@@ -138,7 +138,6 @@ pub struct PublishingAccounts {
 pub struct Opened {
     pub pages: Arc<dyn BuildersPages>,
     pub session: Result<Session, AccountProblem>,
-    pub pass: Option<Pass>,
 }
 
 impl PublishingAccounts {
@@ -162,7 +161,6 @@ impl PublishingAccounts {
                 AccountProblem::Unavailable => PagesProblem::Unavailable,
             },
         )));
-        let pass = calls.as_ref().ok().map(|calls| calls.pass().clone());
         let session = match (holding.as_ref(), calls) {
             (Ok(holding), Ok(calls)) => Ok(Session {
                 account: self.accounts.account(holding).await,
@@ -171,11 +169,7 @@ impl PublishingAccounts {
             }),
             (Err(problem), _) | (_, Err(problem)) => Err(*problem),
         };
-        Opened {
-            pages,
-            session,
-            pass,
-        }
+        Opened { pages, session }
     }
 }
 

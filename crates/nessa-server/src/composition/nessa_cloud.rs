@@ -1,6 +1,6 @@
 use std::{path::Path, sync::Arc};
 
-use nessa_account_key::{application::SignedIn, infrastructure::cloud::CloudCalls};
+use nessa_account_sign_in::{application::SignedIn, infrastructure::cloud::CloudCalls};
 use nessa_auth::{
     application::ports::{AccessReader, PolicyEvaluator},
     domain::{AudienceId, Resource},
@@ -12,10 +12,7 @@ use nessa_gateway_cloud::nessa_cloud::{
         CloudConnectionWatcher, CloudSignIns, ConnectionParts, HeldConnections,
         NessaCloudConnections,
     },
-    copies::{
-        application::CopyKeeper,
-        infrastructure::{CloudCopyLocks, StoredArtifacts},
-    },
+    copies::{application::CopyKeeper, infrastructure::StoredArtifacts},
     directory::{
         application::{DirectoryInputs, NessaCloudDirectory},
         infrastructure::CloudDevices,
@@ -46,7 +43,7 @@ pub(super) struct NessaCloudComposition {
     pub(super) webhooks: Arc<NessaCloudWebhooks>,
     pub(super) admitter: Arc<EventBindingTurnAdmitter>,
     pub(super) pages_url: Url,
-    pub(super) account_key: super::account_key::AccountKey,
+    pub(super) account: super::cloud_account::CloudAccount,
     pub(super) copies: Option<Arc<CopyKeeper>>,
     pub(super) copied_artifacts: Arc<StoredArtifacts>,
 }
@@ -140,24 +137,18 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
     });
 
     let copied_artifacts = Arc::new(StoredArtifacts::default());
-    let locks = Arc::new(CloudCopyLocks::default());
-    let account_key = super::account_key::compose(super::account_key::Inputs {
-        namespace,
-        vault: vault.clone(),
+    let account = super::cloud_account::compose(super::cloud_account::Inputs {
         connections: held.clone(),
         devices: devices.clone(),
-        cloud_audit: audit.clone(),
+        audit: audit.clone(),
         calls: calls.clone(),
         clock: clock.clone(),
-        copies: locks.clone(),
-        scheduler,
     });
     let copies = copies_store.map(|store| {
         super::cloud_copies::compose(super::cloud_copies::Inputs {
             store,
             connections: &connections,
-            account: &account_key,
-            locks: &locks,
+            account: &account,
             artifacts: copied_artifacts.clone(),
             scheduler,
         })
@@ -229,7 +220,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
         admitter,
         accounts,
         pages_url: config.pages_url,
-        account_key,
+        account,
         copies,
         copied_artifacts,
     })

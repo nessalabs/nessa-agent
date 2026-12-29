@@ -1,33 +1,26 @@
-mod builder_keys;
-#[cfg(test)]
-mod builder_keys_tests;
 mod ledger_pages;
 mod pages_content;
 #[cfg(test)]
 mod pages_tests;
 
-pub use builder_keys::BuilderKeys;
 pub use ledger_pages::LedgerPages;
 pub use pages_content::PagesContent;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use nessa_account_key::application::{AccountKeys, SignedIn};
-use nessa_account_key::infrastructure::cloud::CloudCalls;
+use nessa_account_sign_in::application::SignedIn;
+use nessa_account_sign_in::infrastructure::cloud::CloudCalls;
 use nessa_cloud_sealing::Entropy;
 use nessa_docs::application::LiveDocs;
 use nessa_shared_docs::application::{
-    Follower, KeyKeeper, LocalNames, PageKeys, SharedDocPorts, SharedDocs, SharedPages,
+    Follower, LocalNames, SharedDocPorts, SharedDocs, SharedPages,
 };
 pub use nessa_shared_docs::infrastructure::{move_app_content, MOVING_COMMAND};
-use nessa_shared_docs::infrastructure::{
-    AccountPageKeys, CloudLive, MovingLimits, PageKeyReaders, ProcessAppMoving,
-};
+use nessa_shared_docs::infrastructure::{CloudLive, MovingLimits, ProcessAppMoving};
 use tokio::task::JoinHandle;
 
 pub struct SharedDocParts {
     pub calls: CloudCalls,
-    pub account_keys: Arc<AccountKeys>,
     pub signed_in: Arc<SignedIn>,
     pub docs: Arc<LiveDocs>,
     pub pages: Arc<dyn SharedPages>,
@@ -38,9 +31,7 @@ pub struct SharedDocParts {
 
 pub struct SharedDocuments {
     pub docs: Arc<SharedDocs>,
-    pub keeper: Arc<KeyKeeper>,
     pub follower: Arc<Follower>,
-    pub key_readers: Arc<PageKeyReaders>,
     following: JoinHandle<()>,
     looking: JoinHandle<()>,
 }
@@ -55,12 +46,9 @@ impl Drop for SharedDocuments {
 impl SharedDocuments {
     pub fn start(parts: SharedDocParts) -> Self {
         let mut signed_in = parts.signed_in.known_again();
-        let mut keys_replaced = parts.account_keys.keys_replaced();
         let live = Arc::new(CloudLive::new(parts.calls, parts.signed_in));
-        let keys: Arc<dyn PageKeys> = Arc::new(AccountPageKeys::new(parts.account_keys));
         let docs = Arc::new(SharedDocs::new(SharedDocPorts {
-            live: live.clone(),
-            keys: keys.clone(),
+            live,
             docs: parts.docs,
             names: parts.names,
             moving: Arc::new(ProcessAppMoving::new(
@@ -69,28 +57,17 @@ impl SharedDocuments {
             )),
             entropy: parts.entropy,
         }));
-        let keeper = Arc::new(KeyKeeper::new(live.clone(), keys, live));
-        let follower = Arc::new(Follower::new(
-            parts.pages.clone(),
-            docs.clone(),
-            keeper.clone(),
-        ));
+        let follower = Arc::new(Follower::new(parts.pages, docs.clone()));
         let running = follower.clone();
         let looking = (docs.clone(), follower.clone());
         Self {
-            key_readers: Arc::new(PageKeyReaders::new(parts.pages, keeper.clone())),
             docs,
-            keeper,
             follower,
             following: tokio::spawn(async move { running.run().await }),
             looking: tokio::spawn(async move {
-                loop {
-                    tokio::select! {
-                        Ok(()) = signed_in.changed() => looking.0.look_again(None),
-                        Ok(()) = keys_replaced.changed() => looking.0.keys_replaced(),
-                        else => return,
-                    }
-                    looking.1.people_changed();
+                while signed_in.changed().await.is_ok() {
+                    looking.0.look_again(None);
+                    looking.1.look_now();
                 }
             }),
         }

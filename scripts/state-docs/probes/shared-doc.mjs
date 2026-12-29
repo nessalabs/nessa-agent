@@ -1,6 +1,5 @@
 const carry = "gateway-shared-doc"
 const change = "gateway-shared-doc-switch"
-const keys = "gateway-shared-doc-keys"
 
 const swap = (spec, [from, to]) => {
   if (spec.split(from).length !== 2) throw new Error(`expected once: ${from}`)
@@ -16,7 +15,6 @@ const control = (document, name, expectedRules, from, to, ...narrower) => ({
 
 const nothingFails = [" \\/ Lose \\/ Stop\n", "\n"]
 const oneChange = ["now \\in 1..MaxChanges", "now \\in 1..2"]
-const noOtherDevice = ["\\/ CompareElsewhere(p)", ""]
 const withoutFairness = (rule, body) => [`${rule} == ${body}`, `${rule} == [][TRUE]_vars`]
 
 export const probes = [
@@ -88,8 +86,8 @@ export const probes = [
     change,
     "Fill the new room without reading the old one to its end",
     ["NothingLeftBehind"],
-    "/\\ waits /\\ read /\\ (IsPrivate",
-    "/\\ waits /\\ (IsPrivate",
+    "/\\ waits /\\ read\n  /\\ holds'",
+    "/\\ waits\n  /\\ holds'",
     oneChange,
   ),
   control(
@@ -108,27 +106,6 @@ export const probes = [
   ),
   control(
     change,
-    "Fill a private room that has no key yet",
-    ["PrivateStaysLocked"],
-    "/\\ waits /\\ read /\\ (IsPrivate => roomKey[now] # 0)",
-    "/\\ waits /\\ read",
-  ),
-  control(
-    change,
-    "Lock a page that goes private again with its earlier key",
-    ["EachRoomItsOwnKey"],
-    "/\\ keys' = keys + 1 /\\ keyOf' = [keyOf EXCEPT ![now] = keys + 1]",
-    "/\\ keys' = 1 /\\ keyOf' = [keyOf EXCEPT ![now] = 1]",
-  ),
-  control(
-    change,
-    "Give the room a key that the account does not keep for it",
-    ["OneKeyForRoom"],
-    "roomKey' = [roomKey EXCEPT ![now] = keyOf[now]]",
-    "roomKey' = [roomKey EXCEPT ![now] = keyOf[now] + 1]",
-  ),
-  control(
-    change,
     "Open the new room empty",
     ["FilledBeforeOpen"],
     "/\\ holds' = [holds EXCEPT ![now] = doc]",
@@ -141,21 +118,5 @@ export const probes = [
     "/\\ waits /\\ ~read /\\ read' = TRUE",
     "/\\ stops = 0 /\\ waits /\\ ~read /\\ read' = TRUE",
     withoutFairness("SwitchFinishes", "waits ~> ~waits"),
-  ),
-  control(
-    keys,
-    "Answer a removal while an earlier step still gives that person the key",
-    ["NeverGivenBack"],
-    "/\\ news' = news + 1 /\\ step = Nothing\n  /\\ may' = may \\ {p} /\\ asked' = asked \\cup {p}\n  /\\ step' = [op |-> \"take\", who |-> p]\n  /\\ UNCHANGED <<has, other, lost, late>>",
-    "/\\ news' = news + 1\n  /\\ may' = may \\ {p} /\\ asked' = asked \\cup {p}\n  /\\ UNCHANGED <<has, step, other, lost, late>>",
-    noOtherDevice,
-  ),
-  control(
-    keys,
-    "Only give keys, and leave taking them back to the removal itself",
-    ["NeverStuck"],
-    'ELSE IF p \\in has \\ may THEN [op |-> "take", who |-> p] ELSE Nothing',
-    "ELSE Nothing",
-    withoutFairness("KeysFollowPeople", "<>[](has = may)"),
   ),
 ]

@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use nessa_account_key::{
+use nessa_account_sign_in::{
     application::{Over, SignedIn, StoreProblem},
     infrastructure::cloud::CloudCalls,
 };
@@ -269,9 +269,9 @@ impl InvitationDesk for CloudDesk {
         self.post(RETURN_INVITATION, invitation, &body).await
     }
 
-    async fn say_taken(&self, invitation: &str, key: &str) -> Result<(), AwayError> {
+    async fn say_taken(&self, invitation: &str, parcel: &str) -> Result<(), AwayError> {
         let body = TakeReturnRequest {
-            key: key.to_owned(),
+            parcel: parcel.to_owned(),
         };
         let taken: Invitation = self.post(TAKE_RETURN, invitation, &body).await?;
         drop(taken);
@@ -283,7 +283,7 @@ impl InvitationDesk for CloudDesk {
         invitation: &str,
         way: ParcelWay,
         digest: &str,
-        sealed: Vec<u8>,
+        bytes: Vec<u8>,
     ) -> Result<(), AwayError> {
         let values = [
             ("invitation", invitation),
@@ -291,7 +291,7 @@ impl InvitationDesk for CloudDesk {
             ("digest", digest),
         ];
         let target = Target::of_route(PUT_PARCEL_PART, &values, &[]).map_err(cannot_be_sent)?;
-        let request = CloudRequest::put_bytes(target, sealed);
+        let request = CloudRequest::put_bytes(target, bytes);
         let sent = self.asks().await?.send(&request).await;
         sent.map(drop).map_err(problem)
     }

@@ -336,7 +336,7 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
         }
       case "terminals.list":
         return { ok: true, payload: { items: [] } }
-      case "accountKey.getStatus":
+      case "cloudDevices.list":
         return {
           ok: false,
           error: {

@@ -169,7 +169,6 @@ export function pageGateway(
       ...(page.together.anyone ? { anyone: page.together.anyone } : {}),
     },
     badge: page.badge,
-    ...(page.access === "private" ? { serverUnlock: page.serversCanRead } : {}),
     ...(page.accessFixed ? { accessFixed: page.accessFixed } : {}),
     ...(page.draft
       ? {
@@ -397,13 +396,6 @@ export function pageGateway(
         on: params.together === true,
         ...(params.anyone === undefined ? {} : { anyone: params.anyone as "view" }),
         ...onTogether(params),
-      }),
-    "pages.setServerUnlock": (params) =>
-      change(params, {
-        kind: "let_servers_read",
-        pageId: own(params.pageId),
-        on: params.on === true,
-        understood: true,
       }),
     "pages.unpublish": (params) =>
       change(params, { kind: "take_down", ...onPage(params) }),

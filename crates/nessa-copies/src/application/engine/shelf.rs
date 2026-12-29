@@ -1,8 +1,8 @@
-use super::{CopyHost, Entry, SealedDetails, SealedPart, Session, Summary};
+use super::{CopyHost, Entry, ListedCopy, Session};
 use crate::application::SignedIn;
 use crate::application::{CopyService, NewPart};
 use crate::domain::{CloudProblem, Place};
-use nessa_cloud_contract::{Copy, SaveCopyRequest};
+use nessa_cloud_contract::{Copy, CopyPart, SaveCopyRequest};
 use nessa_sync::publishing::application::{
     self as engine, Attempt, Begun, Listed, OnShelf, OpenRun, Page, Shelf, ShelfProblem,
 };
@@ -24,14 +24,6 @@ pub fn place_of(place: &engine::Place) -> Place {
     }
 }
 
-pub fn engine_place(place: &Place) -> Result<engine::Place, ValidationError> {
-    Ok(engine::Place {
-        account: Id::new(&place.owner)?,
-        device: Id::new(&place.gateway)?,
-        item: Id::new(&place.artifact)?,
-    })
-}
-
 fn failed(problem: CloudProblem) -> ShelfProblem {
     match problem {
         CloudProblem::Unavailable | CloudProblem::Paused => ShelfProblem::Unreachable,
@@ -43,8 +35,6 @@ fn failed(problem: CloudProblem) -> ShelfProblem {
         CloudProblem::CopiesStopped => ShelfProblem::AnotherRun,
         CloudProblem::AttemptReplaced
         | CloudProblem::Changed
-        | CloudProblem::KeyReplaced
-        | CloudProblem::AccountKeyReplaced
         | CloudProblem::PartsMissing
         | CloudProblem::CursorExpired => ShelfProblem::Changed,
         CloudProblem::LimitReached => ShelfProblem::Full,
@@ -61,11 +51,8 @@ fn on_shelf(copy: Copy) -> OnShelf<Entry> {
     OnShelf {
         revision: copy.revision,
         entry: Entry {
-            key: copy.key,
             details: copy.details,
             parts: copy.parts,
-            account_key_version: copy.account_key_version,
-            signature: copy.signature,
         },
     }
 }
@@ -146,7 +133,7 @@ impl Shelf<CopyHost> for CloudShelf {
         session: &Session,
         device: Option<&Id>,
         after: Option<&str>,
-    ) -> Result<Page<Listed<Summary>>, ShelfProblem> {
+    ) -> Result<Page<Listed<Option<ListedCopy>>>, ShelfProblem> {
         let page = self
             .service
             .copies(who(session), device.map(Id::as_str), after)
@@ -155,21 +142,15 @@ impl Shelf<CopyHost> for CloudShelf {
         let listed = page.items.into_iter().map(|one| {
             Ok(Listed {
                 place: engine::Place {
-                    account: Id::new(one.owner)?,
+                    account: Id::new(&who(session).account)?,
                     device: Id::new(one.gateway)?,
                     item: Id::new(one.artifact)?,
                 },
                 revision: one.revision,
-                summary: Summary {
-                    key: one.key,
-                    account_key_version: one.account_key_version,
-                    sealed: self.lists_details.then_some(SealedDetails {
-                        details: one.details,
-                        contents: one.contents,
-                        signature: one.signature,
-                        saved_at_ms: one.saved_at_ms,
-                    }),
-                },
+                summary: self.lists_details.then_some(ListedCopy {
+                    details: one.details,
+                    saved_at_ms: one.saved_at_ms,
+                }),
             })
         });
         Ok(Page {
@@ -183,15 +164,14 @@ impl Shelf<CopyHost> for CloudShelf {
         session: &Session,
         place: &engine::Place,
         at: Attempt,
-        part: &SealedPart,
-        sealed: &[u8],
+        part: &CopyPart,
+        bytes: &[u8],
     ) -> Result<(), ShelfProblem> {
         let new = NewPart {
             run: at.run,
             attempt: at.attempt,
-            key_version: part.key_version,
-            digest: &part.part.digest,
-            sealed,
+            digest: &part.digest,
+            bytes,
         };
         let put = self
             .service
@@ -204,11 +184,11 @@ impl Shelf<CopyHost> for CloudShelf {
         &self,
         session: &Session,
         place: &engine::Place,
-        part: &SealedPart,
+        part: &CopyPart,
     ) -> Result<Vec<u8>, ShelfProblem> {
         let place = place_of(place);
-        let sealed = self.service.part(who(session), &place, &part.part.digest);
-        sealed.await.map_err(failed)
+        let bytes = self.service.part(who(session), &place, &part.digest);
+        bytes.await.map_err(failed)
     }
 
     async fn save(
@@ -225,10 +205,7 @@ impl Shelf<CopyHost> for CloudShelf {
             run: at.run,
             attempt: at.attempt,
             revision: after,
-            key: entry.key.clone(),
             details: entry.details.clone(),
-            account_key_version: entry.account_key_version,
-            signature: entry.signature.clone(),
             parts: entry.parts.clone(),
         };
         let place = place_of(place);

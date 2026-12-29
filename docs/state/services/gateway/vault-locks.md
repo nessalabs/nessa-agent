@@ -79,6 +79,5 @@ is in the key store unless something outside Nessa removed it after the vault
 came to need it.
 `OldCopiesStayOld` says every write that retires a password or code also
 retires the data key: an unlocked vault holds the key its password lock is wrapped
-with, so a new code can wrap a new data key for the same password. Keeping the cloud account on the same code is
-[its own page](vault-code-follows.md). The model does not cover the cryptography,
+with, so a new code can wrap a new data key for the same password. The model does not cover the cryptography,
 or a key store that answers with a wrong key; the file tests do.

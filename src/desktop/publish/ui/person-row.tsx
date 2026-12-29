@@ -11,10 +11,8 @@ export const roleNames: Readonly<Record<AnyoneRole, string>> = {
   view: "Can view",
 }
 
-export function personPlace({ state, here, checkCode }: PagePerson): string {
+export function personPlace({ state, here }: PagePerson): string {
   if (state === "invited") return "Invited"
-  if (state === "waiting_for_key")
-    return checkCode ? `Waiting for access · Number ${checkCode}` : "Waiting for access"
   return here ? "Here now" : "Away"
 }
 

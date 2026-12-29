@@ -668,11 +668,11 @@ impl nessa_vault::application::Repository for ChangeRepository {
 }
 
 #[derive(Default)]
-struct Opened(std::sync::Mutex<Vec<bool>>);
+struct Opened(std::sync::atomic::AtomicUsize);
 
 impl nessa_gateway_machines::local_vault::OnVaultOpened for Opened {
-    fn opened(&self, lease: nessa_vault::application::Lease) {
-        self.0.lock().unwrap().push(lease.is_active());
+    fn opened(&self) {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     }
 }
 
@@ -691,7 +691,7 @@ async fn whoever_reads_the_vault_is_told_each_time_it_opens_and_only_then() {
     let task = tokio::spawn(run_authenticated(socket, state, session));
     let right = json!({"passphrase": "correct horse battery staple"});
     let wrong = json!({"passphrase": "another horse battery staple"});
-    let told = || opened.0.lock().unwrap().len();
+    let told = || opened.0.load(std::sync::atomic::Ordering::SeqCst);
     for (method, params, times) in [
         ("vault.getStatus", json!({}), 0),
         ("vault.create", right.clone(), 1),
@@ -703,7 +703,7 @@ async fn whoever_reads_the_vault_is_told_each_time_it_opens_and_only_then() {
         ask(&mut peer, method, method, params).await;
         assert_eq!(told(), times, "{method}");
     }
-    assert_eq!(*opened.0.lock().unwrap(), [true, true]);
+    assert_eq!(told(), 2);
     drop(peer);
     task.await.unwrap();
 }

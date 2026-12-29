@@ -22,7 +22,7 @@ pub struct Between {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CameBack {
-    pub key: String,
+    pub parcel: String,
     pub is_saved: bool,
 }
 
@@ -58,10 +58,10 @@ impl HandedChat {
         self.before.as_ref()
     }
 
-    pub fn theirs(&self, key: Option<&str>) -> Theirs {
+    pub fn theirs(&self, parcel: Option<&str>) -> Theirs {
         match &self.came_back {
-            Some(came) if Some(came.key.as_str()) == key && came.is_saved => Theirs::Saved,
-            Some(came) if Some(came.key.as_str()) == key => Theirs::Unreadable,
+            Some(came) if Some(came.parcel.as_str()) == parcel && came.is_saved => Theirs::Saved,
+            Some(came) if Some(came.parcel.as_str()) == parcel => Theirs::Unreadable,
             _ => Theirs::Unread,
         }
     }

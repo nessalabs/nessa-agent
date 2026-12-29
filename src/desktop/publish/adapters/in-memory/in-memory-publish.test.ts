@@ -177,16 +177,6 @@ describe("the publishing stand-in", () => {
     expect((await source.page(pageId)).access).toBe("public")
   })
 
-  it("[CLOUDUI-007|test|servers-read] servers read a private page only when the owner lets them", async () => {
-    const { source } = worldOf("page-private")
-    expect((await source.page(pageId)).serversCanRead).toBe(false)
-    const reading = { kind: "let_servers_read", pageId, understood: true } as const
-    await source.change("press-1", { ...reading, on: true })
-    expect((await source.page(pageId)).serversCanRead).toBe(true)
-    await source.change("press-2", { ...reading, on: false })
-    expect((await source.page(pageId)).serversCanRead).toBe(false)
-  })
-
   it("[BUILDUI-005|test|get-app] someone invited gets the app, and it is theirs to build from then on", async () => {
     const { source } = worldOf("build-invited")
     expect(await source.page(pageId)).not.toHaveProperty("artifact")

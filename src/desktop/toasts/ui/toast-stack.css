@@ -73,6 +73,9 @@
 .desktop-toast-mark {
   color: var(--destructive);
 }
+.desktop-toast-mark[data-mark="device"] {
+  color: var(--desktop-muted);
+}
 
 .desktop-toast-repeats {
   color: var(--desktop-muted);

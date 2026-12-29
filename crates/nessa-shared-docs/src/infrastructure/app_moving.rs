@@ -2,7 +2,7 @@
 
 use super::app_script::{read_answer, Ending, Given, MOVING_COMMAND};
 use super::cloud_live::MOST_CONTENT_BYTES;
-use crate::application::{AppChange, AppMoving, Bytes, MovingProblem};
+use crate::application::{AppChange, AppMoving, MovingProblem};
 use async_trait::async_trait;
 use nessa_telemetry::blocking;
 use nessa_timer::clock;
@@ -58,7 +58,7 @@ impl ProcessAppMoving {
         }
     }
 
-    async fn answer(&self, given: Given) -> io::Result<(Ending, Bytes)> {
+    async fn answer(&self, given: Given) -> io::Result<(Ending, Vec<u8>)> {
         let started = Command::new(&self.program)
             .arg(MOVING_COMMAND)
             .env_clear()
@@ -87,10 +87,10 @@ impl AppMoving for ProcessAppMoving {
 
     async fn moved(
         &self,
-        saved: Option<Bytes>,
+        saved: Option<Vec<u8>>,
         changes: Vec<AppChange>,
         keeps_comments: bool,
-    ) -> Result<Bytes, MovingProblem> {
+    ) -> Result<Vec<u8>, MovingProblem> {
         let turn = self.one_at_a_time.acquire().await;
         let _turn = turn.map_err(|_| MovingProblem::NotMoved)?;
         let given = Given {

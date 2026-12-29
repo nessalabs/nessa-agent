@@ -36,10 +36,9 @@ fn refusals() -> Vec<LiveRefusal> {
             message: message.clone(),
         },
         LiveRefusal::InvalidRequest {
-            message: message.clone(),
+            message,
             field: None,
         },
-        LiveRefusal::KeyReplaced { message, newest: 1 },
     ]
 }
 

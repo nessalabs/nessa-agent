@@ -8,7 +8,6 @@ import type {
   Parcel,
   ParcelWay,
 } from "../../../crates/nessa-cloud-contract/generated/types.ts"
-import { PretendKeyService } from "./pretend-key-service.ts"
 import { realTimer } from "../src/time.ts"
 import { PretendWebhookInbox } from "./pretend-webhook-inbox.ts"
 import { startStandInCloud } from "./stand-in-cloud.ts"
@@ -52,15 +51,9 @@ const digestOf = (bytes: Buffer | string) =>
 
 export class PretendInvitations {
   private readonly people = new Map<string, InvitedPerson>()
-  private readonly keys = new Map<string, PretendKeyService>()
   private readonly inboxes = new Map<string, PretendWebhookInbox>()
   private readonly invitations = new Map<string, Kept>()
   private readonly parts = new Map<string, Buffer>()
-
-  get stored(): string {
-    const parts = [...this.parts.values()].map((part) => part.toString("latin1"))
-    return JSON.stringify([...this.invitations.values()]) + parts.join("\n")
-  }
 
   get states(): readonly string[] {
     return [...this.invitations.values()].map(({ state }) => state)
@@ -68,9 +61,7 @@ export class PretendInvitations {
 
   async person(username: string, directory: string) {
     const account = `user_eval_${username}` as const
-    const keys = new PretendKeyService(account)
     this.people.set(account, { account, username })
-    this.keys.set(account, keys)
     const inbox: PretendWebhookInbox = new PretendWebhookInbox(
       account,
       () => cloud.devices.newestDevice,
@@ -85,7 +76,6 @@ export class PretendInvitations {
         const { device } = signedIn.device
         return (
           this.answers({ account, device }, asked, req, res) ||
-          keys.answers(req, res) ||
           inbox.answers(asked, req, res)
         )
       },
@@ -105,8 +95,7 @@ export class PretendInvitations {
     res: ServerResponse,
   ): boolean {
     const [area = "", ...path] = pathname.slice(API.length + 1).split("/")
-    const isPersonsKey = area === "keys" && path[0] === "people"
-    if (!isPersonsKey && area !== "people" && area !== "invitations") return false
+    if (area !== "people" && area !== "invitations") return false
     const chunks: Buffer[] = []
     req.on("data", (chunk: Buffer) => chunks.push(chunk))
     req.on("end", () => {
@@ -123,10 +112,6 @@ export class PretendInvitations {
   private told(area: string, asks: Asks): Told {
     if (area === "invitations") return this.invitation(asks)
     const [first = "", second = ""] = asks.path
-    if (area === "keys") {
-      const key = this.keys.get(second)?.shared
-      return key ? { status: 200, body: { account: second, ...key } } : notFound
-    }
     const isOne = ({ account, username }: InvitedPerson) =>
       first === "named" ? username === second : account === first
     const person = [...this.people.values()].find(isOne)

@@ -2,7 +2,7 @@ use super::both_sides::Sides;
 use super::copies::Copies;
 use super::engine::{artifacts_failed, storage_failed};
 use crate::domain::{
-    AccountStanding, Fact, Id, KeyProblem, Phase, SourceProblem, StoreProblem, There, Trouble,
+    AccountStanding, Fact, Id, Phase, SignInProblem, SourceProblem, StoreProblem, There, Trouble,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,18 +53,11 @@ pub enum StatusProblem {
     StorageUnavailable,
 }
 
-impl From<KeyProblem> for StatusProblem {
-    fn from(problem: KeyProblem) -> Self {
+impl From<SignInProblem> for StatusProblem {
+    fn from(problem: SignInProblem) -> Self {
         match problem {
-            KeyProblem::VaultLocked => Self::VaultLocked,
-            KeyProblem::Missing
-            | KeyProblem::NotSignedIn
-            | KeyProblem::Changing
-            | KeyProblem::Unavailable
-            | KeyProblem::SlowDown { .. }
-            | KeyProblem::StorageUnavailable
-            | KeyProblem::NotFound
-            | KeyProblem::NotTrusted => Self::StorageUnavailable,
+            SignInProblem::VaultLocked => Self::VaultLocked,
+            SignInProblem::StorageUnavailable => Self::StorageUnavailable,
         }
     }
 }

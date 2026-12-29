@@ -1221,7 +1221,7 @@ The [module map and operations runbook](../packages/github-webhooks/README.md),
 
 ## Nessa Cloud formats
 
-`nessa-cloud-sealing` owns the bytes of Nessa Cloud's locks, sealed parts and signatures;
+`nessa-cloud-sealing` owns the bytes of Nessa Cloud's locks for a device and its signatures;
 it stores and sends nothing, and `nessa-cloud-contract` owns the shapes it works on.
 `nessa-cloud-client` is the one client that signs and sends a device's calls to it. It
 knows nothing of the gateway: who is signed in and where keys are kept come through its

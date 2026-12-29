@@ -19,7 +19,6 @@ pub(super) fn not_changed(problem: ChangeProblem) -> Refusal {
     own(match problem {
         ChangeProblem::VaultLocked => Code::VaultLocked,
         ChangeProblem::NotConnected => Code::CloudNotConnected,
-        ChangeProblem::AccountKeyMissing => Code::AccountKeyMissing,
         ChangeProblem::CloudUnavailable => Code::CloudUnreachable,
         ChangeProblem::ArtifactNotFound => Code::ArtifactNotFound,
         ChangeProblem::NotCopyable => Code::NotCopyable,
@@ -33,7 +32,6 @@ pub(super) fn unread(problem: ReadProblem) -> Refusal {
     own(match problem {
         ReadProblem::VaultLocked => Code::VaultLocked,
         ReadProblem::NotConnected => Code::CloudNotConnected,
-        ReadProblem::AccountKeyMissing => Code::AccountKeyMissing,
         ReadProblem::CloudUnavailable => Code::CloudUnreachable,
         ReadProblem::ComputerNotFound => Code::ComputerNotFound,
         ReadProblem::CopyNotFound => Code::CopyNotFound,

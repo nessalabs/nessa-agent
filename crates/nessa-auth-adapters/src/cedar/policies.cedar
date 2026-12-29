@@ -23,10 +23,10 @@ permit (
     principal is Nessa::Actor,
     action in [
         Nessa::Action::"account.manage",
-        Nessa::Action::"accountKey.change",
-        Nessa::Action::"accountKey.read",
         Nessa::Action::"agents.manage",
         Nessa::Action::"cloud.manage",
+        Nessa::Action::"cloudDevices.change",
+        Nessa::Action::"cloudDevices.read",
         Nessa::Action::"compute.manage",
         Nessa::Action::"copies.change",
         Nessa::Action::"copies.read",
@@ -71,7 +71,7 @@ when {
 @id("nessa_account.its_person_only")
 forbid (
     principal is Nessa::Actor,
-    action in [Nessa::Action::"copies.read", Nessa::Action::"copies.change", Nessa::Action::"accountKey.change"],
+    action in [Nessa::Action::"copies.read", Nessa::Action::"copies.change", Nessa::Action::"cloudDevices.change"],
     resource is Nessa::Resource
 )
 when {
@@ -157,7 +157,7 @@ permit (
 when {
     ["human", "agent", "integration"].contains(principal.kind) &&
     [
-        "account.manage", "accountKey.change", "accountKey.read", "agents.manage", "cloud.manage", "compute.manage", "copies.change", "copies.read", "issues.manage", "machines.manage", "organization.manage", "pages.publish", "pages.read", "pages.share", "plugins.manage", "sessions.manage", "sharing.manage", "simulators.manage", "terminals.manage", "usage.manage", "voice.manage", "window.manage",
+        "account.manage", "agents.manage", "cloud.manage", "cloudDevices.change", "cloudDevices.read", "compute.manage", "copies.change", "copies.read", "issues.manage", "machines.manage", "organization.manage", "pages.publish", "pages.read", "pages.share", "plugins.manage", "sessions.manage", "sharing.manage", "simulators.manage", "terminals.manage", "usage.manage", "voice.manage", "window.manage",
         "agents.change", "agents.read",
         "artifacts.change", "artifacts.read", "docs.change",
         "docs.read", "issues.change", "issues.read", "machines.read",
@@ -214,7 +214,7 @@ forbid (
 when {
     context.path == "product" &&
     [
-        "account.manage", "accountKey.change", "accountKey.read", "agents.manage", "cloud.manage", "compute.manage", "copies.change", "copies.read", "issues.manage", "machines.manage", "organization.manage", "pages.publish", "pages.read", "pages.share", "plugins.manage", "sessions.manage", "sharing.manage", "simulators.manage", "terminals.manage", "usage.manage", "voice.manage", "window.manage"
+        "account.manage", "agents.manage", "cloud.manage", "cloudDevices.change", "cloudDevices.read", "compute.manage", "copies.change", "copies.read", "issues.manage", "machines.manage", "organization.manage", "pages.publish", "pages.read", "pages.share", "plugins.manage", "sessions.manage", "sharing.manage", "simulators.manage", "terminals.manage", "usage.manage", "voice.manage", "window.manage"
     ].contains(context.action)
 };
 

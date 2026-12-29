@@ -36,10 +36,6 @@
     {
       "from": "crates/nessa-session-store/src/ownership.rs",
       "to": "crates/nessa-local-storage/tests/support/physical_operation.rs"
-    },
-    {
-      "from": "crates/nessa-shared-docs/tests/shared/local_cloud.rs",
-      "to": "crates/nessa-account-key/tests/support/mod.rs"
     }
   ]
 }

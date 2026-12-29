@@ -2,8 +2,8 @@ use super::live_room::{name, LeavesOut, Line, Room, Sent};
 use crate::application::{Answer, LiveService, NewContent, RoomLine, ServiceProblem};
 use async_trait::async_trait;
 use nessa_cloud_contract::{
-    EndReason, KeyRef, LiveContent, LiveMessage, LiveMessageRequest, LivePage, LiveRefusal, Mode,
-    PageRole, Person, Refusal, RoomKeyRequest, SavedContent, UploadedContent,
+    EndReason, LiveContent, LiveMessage, LiveMessageRequest, LivePage, LiveRefusal, Mode, PageRole,
+    Person, Refusal, SavedContent, UploadedContent,
 };
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -77,7 +77,6 @@ impl World {
             mode: room.mode,
             together: page.together,
             anyone: None,
-            key: room.key.clone(),
             generation: room.generation,
             role,
             live_role: role.filter(|_| may_come).map(|role| {
@@ -87,7 +86,6 @@ impl World {
                     role
                 }
             }),
-            keys_needed: None,
             moved_from: page.moved_from.clone().filter(|_| owns),
             waits_for_content: owns.then_some(page.waits),
             has_content: owns.then_some(page.waits || room.head > 0),
@@ -159,14 +157,6 @@ impl StandInLive {
             page.room = room.clone();
             page.mode = mode;
             page.revision += 1;
-        }
-        room
-    }
-
-    pub fn open_by_link(&self, page: &str, key: KeyRef) -> String {
-        let room = self.change_mode(page, Mode::Private);
-        if let Some(opened) = self.lock().rooms.get_mut(&room) {
-            opened.key = Some(key);
         }
         room
     }
@@ -301,12 +291,6 @@ impl StandInLive {
         room.map(Room::everything_stored).unwrap_or_default()
     }
 
-    pub fn everything_stored(&self) -> Vec<Vec<u8>> {
-        let world = self.lock();
-        let stored = world.rooms.values().flat_map(Room::everything_stored);
-        stored.collect()
-    }
-
     async fn call<T>(&self, step: impl FnOnce(&mut World) -> Answer<T>) -> Answer<T> {
         let fault = self.lock().faults.pop_front();
         match fault {
@@ -432,14 +416,8 @@ impl StandInLive {
                 as_host,
                 through,
                 content,
-                key,
             } => {
-                let saved = SavedContent {
-                    through,
-                    content,
-                    key,
-                    request_id: request_id.clone(),
-                };
+                let saved = SavedContent { through, content };
                 Some(match room.save(connection, as_host, saved.clone()) {
                     Ok(()) => LiveMessage::Saved {
                         request_id: Some(request_id),
@@ -472,19 +450,6 @@ impl LiveService for StandInLive {
                 }
                 _ => not_found(),
             }
-        })
-        .await
-    }
-
-    async fn set_key(&self, room: &str, request: &RoomKeyRequest) -> Answer<LivePage> {
-        self.call(|world| {
-            let page = self.current(world, room, request.revision)?;
-            if let Some(room) = world.rooms.get_mut(room) {
-                room.key = Some(request.key.clone());
-                let key = request.key.clone();
-                room.tell_others("", &LiveMessage::RoomKey { key });
-            }
-            world.changed(&page, room, &self.account)
         })
         .await
     }
@@ -537,20 +502,12 @@ impl LiveService for StandInLive {
                     current: new.revision,
                 });
             }
-            if new.key != found.key || (found.mode == Mode::Private && new.key.is_none()) {
-                return refused(Refusal::InvalidRequest {
-                    message: String::new(),
-                    field: None,
-                });
-            }
             found.head += 1;
             found.generation += 1;
             found.changes.clear();
             found.saved = Some(SavedContent {
                 through: found.head,
                 content: new.content.clone(),
-                key: new.key.clone(),
-                request_id: new.request.clone(),
             });
             found.end(EndReason::Replaced);
             world.replaced += 1;
@@ -607,9 +564,5 @@ impl World {
 }
 
 pub(super) fn stored(content: &LiveContent) -> Vec<u8> {
-    let text = match content {
-        LiveContent::Open { data } => data,
-        LiveContent::Locked { sealed, .. } => sealed,
-    };
-    nessa_cloud_sealing::from_text(text).map_or_else(|_| Vec::new(), |bytes| bytes.to_vec())
+    crate::application::read(content).unwrap_or_default()
 }

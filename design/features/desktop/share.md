@@ -71,7 +71,6 @@ stateDiagram-v2
 | Which screen a standing shows, and the next step to private | `publish/model/share.ts` |
 | Who may change a page | the gateway, through Cedar; these screens show the same controls to a builder and say its refusal |
 | Whether an agent may publish | the approval in the conversation, answered in its card |
-| Whether this computer holds the account key, and how it gets it | `AccountKeyStep` in `account-key` |
 | Words for a refusal | `publish/ui/refusal-words.ts` |
 | Which page's settings the Library shows | the sidebar's view, in its `LibraryOpening` |
 
@@ -95,14 +94,12 @@ stateDiagram-v2
   Required scenarios: whole-lists, settings-tabs, visits-chart, go-back-version, earlier-copies, settings-gone, settings-place, settings-in-tabs
 - **PAGEUI-009**: When an agent asks to publish, the card says what would be published, where, and who can open it. The Agents list says who can open it first. Publish allows that one request, and Not now and Change… publish nothing.
   Required scenarios: ask-in-agents, ask-card, ask-from-gateway, ask-update, ask-answers, ask-change, agent-asks-then-the-person-publishes-privately-opens-it-up-and-deletes, person-publishes-through-the-gateway-once
-- **PAGEUI-010**: In the Share box, publishing for the people added or with a link, and making a page private or link only, first see that this computer holds the account key, through the account key's own step, on the computer that holds the artifact. Nothing is sent, and nobody is removed, unless that step ended as ready. The button says that it waits for the key meanwhile. A public page never asks for it. A gateway that still finds no key says so in words of its own, and an agent whose card was allowed without a key is told so.
-  Required scenarios: key-wait-is-said, key-of-its-computer, publish-opens-the-key, key-put-off, private-asks-for-the-key-in-the-window, private-asks-for-the-key-in-the-window-webkit
 - **PAGEUI-011**: Where a page can't be read or changed because the vault is locked, the note offers Unlock in place of Try again. Once the vault is open, a failed read is read again and a press whose answer was lost is sent again as the same press. A refused press is only put aside, so nothing is published until the person presses again. Putting the unlock off changes nothing.
   Required scenarios: unlock-to-read, unlock-after-a-press, unlock-and-retry, unlock-in-the-builders, unlock-in-the-window, unlock-in-the-window-webkit
 - **PAGEUI-012**: An address that is being typed stays in its field while another tab of the box or of the page's settings shows.
   Required scenarios: typed-email-stays
-- **PAGEUI-013**: A page can be open to anyone with its link. The box says what that means before the press, shows that link in place of the address, copies it whole, and shows it without its key. "New link" says first that the link people have stops working. When the link can't be read, the box says so and never offers the address in its place, because the address opens nothing. A link page offers no copies, and no opens, which the cloud counts only for public pages. Making the page public says that the link stops working.
-  Required scenarios: first-by-link, make-link-only, new-link, link-ends-with-the-choice, link-not-here, a-page-opens-by-its-link-and-leaves-only-locked
+- **PAGEUI-013**: A page can be open to anyone with its link. The box says what that means before the press, shows that link in place of the address, and copies it whole. "New link" says first that the link people have stops working. When the link can't be read, the box says so and never offers the address in its place, because the address opens nothing. A link page offers no copies, and no opens, which the cloud counts only for public pages. Making the page public says that the link stops working.
+  Required scenarios: first-by-link, make-link-only, new-link, link-ends-with-the-choice, link-not-here
 
 ## Alternatives
 

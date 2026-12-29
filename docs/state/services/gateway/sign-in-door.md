@@ -8,8 +8,8 @@ summary: One pass says whether a sign-in to Nessa Cloud still counts. Signing
   out gives no new pass, waits for the work that holds one, stops what takes too
   long, and only then takes the sign-in away.
 sources:
-  - crates/nessa-account-key-core/src/sign_in_door.rs
-  - crates/nessa-account-key/src/application/signed_in.rs
+  - crates/nessa-account-sign-in-core/src/sign_in_door.rs
+  - crates/nessa-account-sign-in/src/application/signed_in.rs
   - crates/nessa-gateway-cloud/src/nessa_cloud/application/connections.rs
   - crates/nessa-gateway-cloud/src/nessa_cloud/application/held.rs
   - crates/nessa-gateway-cloud/src/nessa_cloud/application/sign_ins.rs
@@ -19,7 +19,7 @@ model:
   config: tla/services/gateway/SignInDoor.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T09:57:57.996Z
+  date: 2026-12-29T12:06:21.589Z
   config: tla/services/gateway/SignInDoor.cfg
   modelDigest: 9932a76a874f0655c8e041130cfd75c6793411fcdf423a27327e8063912c882e
   states: 389
@@ -65,8 +65,6 @@ stateDiagram-v2
 
 1. The request to sign out is on record.
 2. The door is shut. Nobody gets a pass or holds one from here on.
-   Upkeep of the account key stops between two of its steps. A change that
-   somebody asked for goes on to its end.
 3. Work that holds its pass has 10 seconds to end. Then it is told to stop, and
    has 2 more.
 4. Signing out: each feature cleans up in the cloud, with the token it is handed.
@@ -115,5 +113,4 @@ takes one step away and breaks a rule.
 
 ## Further reading
 
-- [The account key in the app](../../../../design/features/gateway/account-key-connection.md), the rules and their tests
-- [When the gateway works on the account key](account-key-upkeep.md)
+- [Signed in to Nessa Cloud, and everything that works under it](../../../../design/features/gateway/cloud-sign-in.md), the rules and their tests

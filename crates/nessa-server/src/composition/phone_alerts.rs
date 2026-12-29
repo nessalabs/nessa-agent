@@ -3,7 +3,7 @@ mod sees;
 mod wakes;
 
 use self::{cloud::ThroughCloud, sees::OwnerSees, wakes::Wakes};
-use super::account_key::AccountKey;
+use super::cloud_account::CloudAccount;
 use nessa_auth::application::ports::Clock;
 use nessa_away::application::Handovers;
 use nessa_deployment::application::Scheduler;
@@ -22,12 +22,12 @@ pub(super) struct Parts<'a> {
 }
 
 pub(super) struct ByAccount {
-    pub(super) signed_in: Arc<nessa_account_key::application::SignedIn>,
-    pub(super) calls: nessa_account_key::infrastructure::cloud::CloudCalls,
+    pub(super) signed_in: Arc<nessa_account_sign_in::application::SignedIn>,
+    pub(super) calls: nessa_account_sign_in::infrastructure::cloud::CloudCalls,
 }
 
-impl From<&AccountKey> for ByAccount {
-    fn from(account: &AccountKey) -> Self {
+impl From<&CloudAccount> for ByAccount {
+    fn from(account: &CloudAccount) -> Self {
         Self {
             signed_in: account.signed_in.clone(),
             calls: account.calls.clone(),

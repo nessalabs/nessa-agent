@@ -306,7 +306,6 @@ describe("the gateway's copies", () => {
 
   it.each([
     ["vault_locked", "locked"],
-    ["account_key_missing", "locked"],
     ["cloud_not_connected", "signed_out"],
     ["cloud_not_set_up", "not_available"],
     ["not_copyable", "not_available"],

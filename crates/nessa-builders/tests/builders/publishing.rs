@@ -97,8 +97,8 @@ async fn spec_pagebuild_007_publishes_after_taking_it_in() {
             people
                 .people
                 .iter()
-                .find(|one| Some(&one.member.member) == id.as_ref())
-                .map(|one| one.member.name.clone())
+                .find(|one| Some(&one.member) == id.as_ref())
+                .map(|one| one.name.clone())
         };
         assert_eq!(named(&live.person).as_deref(), Some("Maya"));
         assert_eq!(named(&standing.you).as_deref(), Some("Dana"));

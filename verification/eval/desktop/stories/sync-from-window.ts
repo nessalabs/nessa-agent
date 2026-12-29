@@ -67,23 +67,12 @@ export default story(
             within(),
             `the switch to be ${on ? "on" : "off"}`,
           )
-        const press = (name: string) =>
-          page.getByRole("button", { name, exact: true }).click({ timeout: STEP_MS })
 
         await sync.waitFor({ timeout: STEP_MS })
         assert.equal(await sync.isChecked(), false)
         await sync.click()
-        await press("I understand")
-        const shown = page.locator("[data-recovery-code]")
-        const code = await shown.innerText({ timeout: STEP_MS })
-        assert.equal((await owner.cloud.getCopyStatus()).state, "off")
-        assert.ok(!cloud.copies.calls.some((call) => call.startsWith("POST")))
-        await press("I’ve saved it")
-        await page.getByRole("dialog").getByRole("textbox").fill(code)
-        await press("Confirm")
         await shows(true)
         await settles("up_to_date")
-        assert.equal((await owner.cloud.getAccountKeyStatus()).state, "ready")
         assert.ok(cloud.copies.isOpen)
 
         await page.reload()

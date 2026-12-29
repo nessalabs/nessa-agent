@@ -6,8 +6,7 @@ use nessa_copies::application::{SignedIn, Span};
 use nessa_copies::domain::{ByPerson, CopyEvent, Id, Item};
 use nessa_copies::infrastructure::{SqlCopies, SCHEMA};
 use nessa_copies::stand_ins::{
-    Faults, FaultyStore, ManualClock, MemorySource, SeededEntropy, StandInCloud, StandInKeys,
-    StandInSignIns,
+    Faults, FaultyStore, ManualClock, MemorySource, SeededEntropy, StandInCloud, StandInSignIns,
 };
 use nessa_data::{Epoch, SqlStore};
 use nessa_sync::publishing::application::Changed;
@@ -58,7 +57,6 @@ pub fn sqlite() -> (tempfile::TempDir, SqlCopies) {
 
 pub struct World {
     pub cloud: Arc<StandInCloud>,
-    pub keys: Arc<StandInKeys>,
     pub source: Arc<MemorySource>,
     pub store: Arc<FaultyStore<SqlCopies>>,
     pub sign_ins: Arc<StandInSignIns>,
@@ -69,13 +67,18 @@ pub struct World {
 
 impl World {
     pub fn new() -> Self {
-        let keys = Arc::new(StandInKeys::new(ME));
-        let cloud = Arc::new(StandInCloud::new(ME, keys.clone()));
-        Self::beside(cloud, keys, DESK)
+        Self::beside(Arc::new(StandInCloud::new(ME)), DESK)
     }
 
-    pub fn beside(cloud: Arc<StandInCloud>, keys: Arc<StandInKeys>, gateway: &str) -> Self {
-        let (dir, sql) = sqlite();
+    pub fn beside(cloud: Arc<StandInCloud>, gateway: &str) -> Self {
+        Self::keeping(sqlite(), cloud, gateway)
+    }
+
+    pub fn keeping(
+        (dir, sql): (tempfile::TempDir, SqlCopies),
+        cloud: Arc<StandInCloud>,
+        gateway: &str,
+    ) -> Self {
         let source = Arc::new(MemorySource::default());
         let store = Arc::new(FaultyStore {
             faults: Faults::default(),
@@ -87,7 +90,6 @@ impl World {
         let ports = CopyPorts {
             sign_ins: sign_ins.clone(),
             service: cloud.clone(),
-            keys: keys.clone(),
             source: source.clone(),
             store: store.clone(),
             clock: clock.clone(),
@@ -95,7 +97,6 @@ impl World {
         };
         Self {
             cloud,
-            keys,
             source,
             store,
             sign_ins,

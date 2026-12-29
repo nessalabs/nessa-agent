@@ -37,6 +37,8 @@ Sources:
 - Time comes only from the injected `now` and `after`; the model keeps time
   as what is left, and the model tests' property test covers a pause part-way
   through a countdown.
+- A card that is news and not a failure, a new device in the account, carries
+  the device mark in the quiet text color. The red mark stays for failures.
 - The position is bottom-right for now. Making it configurable is later work.
 - A failure inside a dialog that stays open for its answer (a confirm whose
   question is still being asked) is not a failure of the window: only the

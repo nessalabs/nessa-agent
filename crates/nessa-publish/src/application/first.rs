@@ -1,7 +1,6 @@
 use nessa_cloud_contract::{
     AnyoneMay, ChangePageOptionsRequest, ChangePageReachRequest, CreatePageRequest,
-    LiveSettingsRequest, NewPageReach, PageAccess, PageKind, PageOptions, PageReach, PageRole,
-    PageStanding,
+    LiveSettingsRequest, PageAccess, PageKind, PageOptions, PageReach, PageRole, PageStanding,
 };
 
 use super::{Caller, Opened, Pages, Publish, Session, Want};
@@ -177,7 +176,7 @@ impl Pages {
 
     pub(super) async fn move_page(
         &self,
-        (caller, session): (&Caller, &Session),
+        session: &Session,
         request: &str,
         record: PageRecord,
         moving: Moving,
@@ -188,13 +187,6 @@ impl Pages {
         let revision = *revision;
         let account = &session.account.id;
         let username = session.account.username.as_deref();
-        let to = self
-            .new_reach((caller, session), page, access, revision)
-            .await;
-        let to = to.map_err(|problem| match again {
-            true => PageProblem::Unconfirmed,
-            false => problem,
-        })?;
         let closed = match access {
             Access::Public { .. } => record.clone(),
             Access::Link | Access::Private => record.clone().moved_to(&Access::Private),
@@ -207,7 +199,7 @@ impl Pages {
         let call = ChangePageReachRequest {
             request_id: request_id(request, "reach"),
             revision,
-            to,
+            to: access.into(),
         };
         let holds = |now: &Page| access.is_of(now, username);
         let changed = match self
@@ -232,29 +224,9 @@ impl Pages {
         Ok(Mine { page, record })
     }
 
-    pub(super) async fn new_reach(
-        &self,
-        (caller, session): (&Caller, &Session),
-        page: &str,
-        access: &Access,
-        revision: u64,
-    ) -> Result<NewPageReach, PageProblem> {
-        Ok(match access {
-            Access::Public { name } => NewPageReach::Public { name: name.clone() },
-            Access::Private => NewPageReach::Private,
-            Access::Link => {
-                let (keys, account) = (&self.world.keys, &session.account.id);
-                let made = keys.key_for_link(caller, account, page, revision).await?;
-                NewPageReach::Link {
-                    key: Some(made.key),
-                }
-            }
-        })
-    }
-
     pub(super) async fn fit(
         &self,
-        (caller, session): (&Caller, &Session),
+        session: &Session,
         request: &str,
         mut mine: Mine,
         first: &PublishFirst,
@@ -279,7 +251,7 @@ impl Pages {
                 let step = format!("{request}:{revision}");
                 let moving = Moving { access, revision };
                 mine = self
-                    .move_page((caller, session), &step, mine.record, moving, again)
+                    .move_page(session, &step, mine.record, moving, again)
                     .await?;
             }
         }

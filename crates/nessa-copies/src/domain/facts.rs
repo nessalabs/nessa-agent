@@ -2,7 +2,7 @@ use nessa_sync::publishing::domain::{Id, Phase};
 
 pub type Standing = nessa_sync::publishing::domain::Standing<String>;
 
-pub type Item = nessa_sync::publishing::domain::Item<String>;
+pub type Item = nessa_sync::publishing::domain::Item<()>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccountStanding {

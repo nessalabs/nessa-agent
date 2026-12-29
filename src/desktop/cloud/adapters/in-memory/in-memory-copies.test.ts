@@ -19,7 +19,6 @@ const seedOf = (index: number, state?: CopySeed["state"]): CopySeed => ({
   text: `# Note ${index}`,
   ...(state ? { state } : {}),
 })
-const key = { isOpen: () => true, follow: () => () => {} }
 const copyKey = (index: number) => ({
   computerId: "local",
   artifactId: `artifact-${index}`,
@@ -34,7 +33,7 @@ const seed = (more: Partial<CopiesSeed> = {}): CopiesSeed => ({
 
 partContract<CopiesChange>("the copies stand-in", () => {
   const world = standInWorld()
-  const part = inMemoryCopies(seed(), key, world.ports)
+  const part = inMemoryCopies(seed(), world.ports)
   return {
     ...world,
     part,
@@ -47,7 +46,7 @@ partContract<CopiesChange>("the copies stand-in", () => {
 
 describe("the copies stand-in", () => {
   it("[CLOUDUI-009|test|copy-states] says each artifact's state, and off for all when off", async () => {
-    const copies = inMemoryCopies(seed(), key, standInWorld().ports)
+    const copies = inMemoryCopies(seed(), standInWorld().ports)
     const refs = [0, 1, 2, 9].map((index) => ref(`artifact-${index}`))
     const states = async () => {
       const found = await copies.statesOf(refs)
@@ -73,7 +72,7 @@ describe("the copies stand-in", () => {
 
   it("[CLOUDUI-009|test|every-page] lists every copy across its pages", async () => {
     const artifacts = Array.from({ length: 120 }, (_, index) => seedOf(index))
-    const copies = inMemoryCopies(seed({ artifacts }), key, standInWorld().ports)
+    const copies = inMemoryCopies(seed({ artifacts }), standInWorld().ports)
     const names: string[] = []
     let next: string | undefined
     do {
@@ -84,18 +83,12 @@ describe("the copies stand-in", () => {
     expect(names).toEqual(artifacts.map((each) => each.row.name))
   })
 
-  it("[CLOUDUI-009|test|locked-copies] opens a copy only where the key is", async () => {
-    const open = inMemoryCopies(seed(), key, standInWorld().ports)
+  it("[CLOUDUI-009|test|open-copies] opens a copy that is there", async () => {
+    const open = inMemoryCopies(seed(), standInWorld().ports)
     const { bytes, row } = await open.open(copyKey(0))
     expect(new TextDecoder().decode(bytes)).toBe("# Note 0")
     expect(row.size).toBe(bytes.byteLength)
     expect(await refusalFrom(open.open(copyKey(1)))).toEqual({ kind: "gone" })
-    const locked = inMemoryCopies(
-      seed(),
-      { ...key, isOpen: () => false },
-      standInWorld().ports,
-    )
-    expect(await refusalFrom(locked.open(copyKey(0)))).toEqual({ kind: "locked" })
     const other = open.open({ ...copyKey(0), version: 2 })
     expect(await refusalFrom(other)).toEqual({ kind: "gone" })
   })

@@ -1,9 +1,7 @@
 use super::*;
 
 use base64::Engine;
-use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem};
-use nessa_account_key::infrastructure::halfway::{signs_out_at, SignedOut};
-use nessa_account_key::infrastructure::stand_in::SLOWED_SECONDS;
+use nessa_account_sign_in::infrastructure::halfway::{signs_out_at, SignedOut};
 use nessa_agent_domain::agent_execution::leases::LeaseId;
 use nessa_agent_domain::common::value_objects::MediaType;
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
@@ -23,14 +21,12 @@ use nessa_auth_ports::{
         Action, AppNamespace, AuthContext, OrganizationId, Owner, PersonName, PrincipalId, Resource,
     },
 };
-use nessa_cloud_contract::Copy;
 use nessa_copies::application::ReadProblem;
 use nessa_copies::application::{CopiesStore, CopySource};
 use nessa_copies::domain::SourceProblem;
 use nessa_session_view::domain::ConversationId;
 use std::collections::BTreeMap;
 
-use super::super::publish::Publishing;
 use crate::nessa_cloud::copies::infrastructure::written;
 use crate::nessa_cloud::copies::infrastructure::{ChatFacts, CopiedComments};
 use crate::NoCopies;
@@ -203,18 +199,12 @@ impl Computer {
 }
 
 async fn a_computer_with_copies() -> (Clouds, Computer, Computer, ArtifactId) {
-    let (clouds, first, second, _, plan) = a_computer_with_copies_and_code().await;
-    (clouds, first, second, plan)
-}
-
-async fn a_computer_with_copies_and_code() -> (Clouds, Computer, Computer, String, ArtifactId) {
-    let (clouds, first, second, code) = computers_and_clouds().await;
+    let (clouds, first, second) = two_computers().await;
     first.opens_its_artifacts();
     second.opens_its_artifacts();
-    has_a_key(&first).await;
     let plan = first.writes("plan.md", "one").await;
     first.turns_copies_on("on").await;
-    (clouds, first, second, code, plan)
+    (clouds, first, second, plan)
 }
 
 fn text(text: &str) -> CommentText {
@@ -267,7 +257,6 @@ async fn spec_copy_016_another_computer_lists_and_reads_what_this_one_copied() {
         ]
     );
 
-    lets_in(&first, &second).await;
     let computers = second.asks("copies.listComputers", json!({})).await;
     let rows = computers["items"].as_array().unwrap();
     assert_eq!(rows.len(), 1);
@@ -296,7 +285,6 @@ async fn spec_copy_016_another_computer_lists_and_reads_what_this_one_copied() {
 async fn spec_copy_025_another_admin_of_the_gateway_reads_and_changes_nothing() {
     let (_, first, mut second, plan) = a_computer_with_copies().await;
     first.catches_up().await;
-    lets_in(&first, &second).await;
     assert_eq!(second.reads(&first.device(), plan, 1).await, b"one");
     second.is_used_by_a_colleague();
     let device = first.device();
@@ -313,11 +301,6 @@ async fn spec_copy_025_another_admin_of_the_gateway_reads_and_changes_nothing() 
             "copies.setArtifact",
             json!({"requestId": "one", "artifactId": plan.to_string(), "copy": true}),
         ),
-        ("accountKey.requestApproval", json!({"requestId": "ask"})),
-        (
-            "accountKey.setServerAccess",
-            json!({"requestId": "servers", "on": true, "confirmed": true}),
-        ),
     ] {
         assert_eq!(
             second.refuses(method, params).await,
@@ -325,24 +308,6 @@ async fn spec_copy_025_another_admin_of_the_gateway_reads_and_changes_nothing() 
             "{method}"
         );
     }
-    assert_eq!(second.state().await["state"], "ready");
-    let kept = second.records();
-    let kept: Vec<_> = kept
-        .iter()
-        .filter(|one| one["initiator"]["principalId"] == "colleague")
-        .map(|one| {
-            assert_eq!(
-                (&one["account"], &one["device"]),
-                (&json!(USER), &json!(second.device()))
-            );
-            assert_eq!(
-                (&one["outcome"], &one["cause"]),
-                (&json!("failed"), &json!("not_allowed"))
-            );
-            one["action"].as_str().unwrap()
-        })
-        .collect();
-    assert_eq!(kept.len(), 2, "{kept:?}");
     let events = second.records.events(USER).await.unwrap();
     let refused: Vec<_> = events
         .iter()
@@ -392,14 +357,6 @@ async fn spec_copy_025_a_change_refused_for_a_new_sign_in_is_kept_for_the_earlie
     first.front.policy = Arc::new(ForgetsTheSignIn(first.signed_in.clone(), policy));
     let off = json!({"requestId": "off", "on": false});
     has_code(&first, "copies.set", off, "cloud_not_connected").await;
-    let servers = json!({"requestId": "servers", "on": true, "confirmed": true});
-    has_code(
-        &first,
-        "accountKey.setServerAccess",
-        servers,
-        "cloud_not_connected",
-    )
-    .await;
     let events = first.records.events(USER).await.unwrap();
     let last = events.last().unwrap();
     let kept = (
@@ -408,16 +365,6 @@ async fn spec_copy_025_a_change_refused_for_a_new_sign_in_is_kept_for_the_earlie
         last.cause.as_str(),
     );
     assert_eq!(kept, (Some(USER), Some("off"), "not_connected"));
-    let records = first.records();
-    let kept: Vec<_> = records
-        .iter()
-        .filter(|one| one["cause"] == "not_connected")
-        .collect();
-    assert_eq!(kept.len(), 1, "{records:?}");
-    assert_eq!(
-        (&kept[0]["account"], &kept[0]["outcome"]),
-        (&json!(USER), &json!("failed"))
-    );
 }
 
 #[tokio::test]
@@ -567,82 +514,9 @@ async fn spec_copy_018_copies_can_start_again_after_a_sign_out_whose_history_fai
 }
 
 #[tokio::test]
-async fn spec_copy_019_a_new_account_key_seals_every_copy_again() {
-    let (clouds, first, second, code, plan) = a_computer_with_copies_and_code().await;
-    first.writes("more.md", "more").await;
-    first.copies.copies.look_now();
-    first.catches_up().await;
-    lets_in(&first, &second).await;
-    let copy = || {
-        clouds
-            .copies
-            .copy_at(&first.device(), &plan.to_string())
-            .unwrap()
-    };
-    let before = copy();
-    let away = json!({"requestId": "away", "deviceId": second.device(), "code": code});
-    first.asks("accountKey.removeDevice", away).await;
-    locks_again(&clouds, &first, copy).await;
-    assert_eq!(first.state().await["state"], "ready");
-    let after = copy();
-    assert_eq!(after.key.version, before.key.version + 1);
-    assert_eq!(after.account_key_version, before.account_key_version + 1);
-    assert_eq!(first.reads(&first.device(), plan, 1).await, b"one");
-    first.catches_up().await;
-    assert_eq!(first.copies_state().await["state"], "up_to_date");
-}
-
-#[tokio::test]
-async fn spec_copy_023_after_the_key_was_taken_back_the_copies_are_sent_again() {
-    let (clouds, first, _, old, plan) = a_computer_with_copies_and_code().await;
-    let copy = || {
-        clouds
-            .copies
-            .copy_at(&first.device(), &plan.to_string())
-            .unwrap()
-    };
-    first.makes_a_code();
-    let lost = json!({"requestId": "lost"});
-    first.asks("accountKey.replaceCode", lost).await;
-    locks_again(&clouds, &first, copy).await;
-    let theirs = copy();
-    assert_eq!(theirs.account_key_version, 2);
-    let back = json!({"requestId": "back", "recoveryCode": old});
-    first.asks("accountKey.recover", back).await;
-    let shown = json!({"computerId": first.device(), "artifactId": plan.to_string(), "version": 1, "offset": 0});
-    has_code(&first, "copies.read", shown, "copy_unreadable").await;
-    locks_again(&clouds, &first, copy).await;
-    let after = copy();
-    assert_eq!(after.account_key_version, 3);
-    assert!(after.key.version > theirs.key.version);
-    assert_eq!(first.reads(&first.device(), plan, 1).await, b"one");
-    first.catches_up().await;
-    assert_eq!(first.copies_state().await["state"], "up_to_date");
-}
-
-async fn locks_again(clouds: &Clouds, on: &Computer, copy: impl Fn() -> Copy) {
-    let keys = on.keeper.keys();
-    for _ in 0..60 {
-        clouds.keys.use_versions(vec![copy().key]);
-        match keys.keep_up().await {
-            Ok(Upkept::Resting) => return,
-            Ok(_) | Err(AccountKeyProblem::Service(KeyServiceProblem::KeyInUse)) => {}
-            Err(problem) => panic!("{problem:?}"),
-        }
-    }
-    panic!("the copies are still not locked again");
-}
-
-#[tokio::test]
 async fn spec_copy_020_each_refusal_has_its_own_code() {
-    let (_, mut first, second, _) = {
-        let (clouds, first, second, code) = computers_and_clouds().await;
-        first.opens_its_artifacts();
-        (clouds, first, second, code)
-    };
-    let on = json!({"requestId": "on", "on": true});
-    has_code(&first, "copies.set", on.clone(), "account_key_missing").await;
-    has_a_key(&first).await;
+    let (_, mut first, _) = two_computers().await;
+    first.opens_its_artifacts();
     let gone = format!("{:032x}", 7);
     let one = json!({"requestId": "one", "artifactId": gone, "copy": false});
     let refused = first.answers("copies.setArtifact", one).await;
@@ -655,7 +529,6 @@ async fn spec_copy_020_each_refusal_has_its_own_code() {
     has_code(&first, "copies.set", reused, "request_reused").await;
     let read = json!({"computerId": first.device(), "artifactId": gone, "version": 1, "offset": 0});
     has_code(&first, "copies.read", read, "copy_not_found").await;
-    has_code(&second, "copies.set", on, "account_key_missing").await;
     first.vault.lock(&first.window.lease()).unwrap();
     has_code(&first, "copies.listComputers", json!({}), "vault_locked").await;
     first.front.copies = Err(NoCopies::NotConfigured);
@@ -666,7 +539,7 @@ async fn spec_copy_020_each_refusal_has_its_own_code() {
 
 #[tokio::test]
 async fn spec_copy_020_params_outside_the_contract_are_refused() {
-    let (first, _, _) = two_computers().await;
+    let (_, first, _) = two_computers().await;
     first.opens_its_artifacts();
     let artifact = format!("{:032x}", 1);
     let device = first.device();
@@ -715,32 +588,6 @@ async fn spec_copy_020_params_outside_the_contract_are_refused() {
     first.asks("copies.find", many(100)).await;
 }
 
-#[tokio::test]
-async fn spec_copy_021_a_key_made_later_starts_the_copies_that_wait_for_it() {
-    let (clouds, first, _, _) = computers_and_clouds().await;
-    first.opens_its_artifacts();
-    let plan = first.writes("plan.md", "one").await;
-    let keys = first.keeper.keys();
-    let running = tokio::spawn(first.copies.clone().run(keys.ready(), keys.keys_replaced()));
-    has_a_key(&first).await;
-    first
-        .asks("copies.set", json!({"requestId": "on", "on": true}))
-        .await;
-    let there = async {
-        while clouds
-            .copies
-            .copy_at(&first.device(), &plan.to_string())
-            .is_none()
-        {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-    };
-    tokio::time::timeout(Duration::from_secs(20), there)
-        .await
-        .unwrap();
-    running.abort();
-}
-
 struct NamesFail;
 
 impl PersonAdmin for NamesFail {
@@ -773,7 +620,7 @@ impl ChatFacts for ChatsWhoseNamesFail {
 
 #[tokio::test]
 async fn spec_copy_017_names_that_were_not_read_are_not_copied_as_missing() {
-    let (first, _, _) = two_computers().await;
+    let (_, first, _) = two_computers().await;
     let organization = first.session.context().organization_id().clone();
     let chats = Arc::new(ChatsWhoseNamesFail);
     first
@@ -803,7 +650,7 @@ async fn spec_copy_011_a_list_says_how_many_it_left_out() {
         .copies
         .copy_at(&first.device(), &plan.to_string())
         .unwrap();
-    changed.revision += 1;
+    changed.details.files.clear();
     clouds.copies.put_back(changed);
     let asked = json!({"computerId": first.device()});
     let page = first.asks("copies.list", asked).await;
@@ -812,74 +659,14 @@ async fn spec_copy_011_a_list_says_how_many_it_left_out() {
 }
 
 #[tokio::test]
-async fn spec_copy_010_a_pause_the_key_service_asked_for_is_kept() {
-    let (_, first, _, _) = a_computer_with_copies().await;
-    first.writes("more.md", "more").await;
-    first.copies.copies.look_now();
-    first.service.fail_next([Fault::SlowDown]);
-    let turn = first.copies.copies.work().await;
-    let asked = Duration::from_secs(SLOWED_SECONDS.into());
-    assert!(
-        matches!(turn, Turn::Wait(wait) if wait == asked),
-        "{turn:?}"
-    );
-}
-
-#[tokio::test]
-async fn spec_copy_014_a_key_change_under_way_ends_on_record_when_copies_turn_off() {
-    let (_, first, _, _) = a_computer_with_copies().await;
-    first.writes("more.md", "more").await;
-    first.copies.copies.look_now();
-    let pause = first.service.pause_at_make();
-    let copies = first.copies.copies.clone();
-    let working = tokio::spawn(async move { copies.work().await });
-    pause.reached.notified().await;
-    let off = json!({"requestId": "off", "on": false});
-    first.asks("copies.set", off).await;
-    working.await.unwrap();
-    pause.go_on.notify_one();
-    let ended = async {
-        loop {
-            let records = first.records();
-            let with = |what: &str| {
-                records
-                    .iter()
-                    .filter(|one| (one["outcome"] == "requested") == (what == "requested"))
-                    .count()
-            };
-            if with("requested") == with("ended") {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-    };
-    tokio::time::timeout(Duration::from_secs(10), ended)
-        .await
-        .unwrap();
-}
-
-#[tokio::test]
 async fn spec_copy_021_an_opened_vault_starts_the_copies_that_wait_for_it() {
     let (clouds, first, _, _) = a_computer_with_copies().await;
-    let keys = first.keeper.keys();
-    let copies = first.copies.clone().run(keys.ready(), keys.keys_replaced());
-    let running = [
-        tokio::spawn(AccountKeeper::run(Arc::downgrade(&first.keeper))),
-        tokio::spawn(copies),
-    ];
-    let ready = keys.ready();
-    let becomes = |key: Option<u32>| {
-        let mut ready = ready.clone();
-        async move {
-            let waits = ready.wait_for(|now| *now == key);
-            let heard = tokio::time::timeout(Duration::from_secs(20), waits).await;
-            assert!(heard.is_ok(), "{key:?} was not told");
-        }
-    };
-    becomes(Some(1)).await;
+    let running = tokio::spawn(first.copies.clone().run());
     first.vault.lock(&first.window.lease()).unwrap();
-    becomes(None).await;
     let more = first.writes("more.md", "more").await;
+    first.copies.copies.look_now();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(clouds.copies.copies_held(), 1);
     first
         .vault
         .unlock(&first.window.lease(), passphrase())
@@ -896,43 +683,14 @@ async fn spec_copy_021_an_opened_vault_starts_the_copies_that_wait_for_it() {
     tokio::time::timeout(Duration::from_secs(20), there)
         .await
         .unwrap();
-    running.iter().for_each(|one| one.abort());
-}
-
-#[tokio::test]
-async fn spec_copy_021_a_change_of_the_key_wakes_copies_that_rest() {
-    let (clouds, first, _, _) = a_computer_with_copies().await;
-    let (ready, heard) = tokio::sync::watch::channel(Some(1));
-    let (_replaced, replaced) = tokio::sync::watch::channel(0);
-    let running = tokio::spawn(first.copies.clone().run(heard, replaced));
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    let more = first.writes("more.md", "more").await;
-    let is_there = || {
-        clouds
-            .copies
-            .copy_at(&first.device(), &more.to_string())
-            .is_some()
-    };
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert!(!is_there());
-    ready.send(Some(2)).unwrap();
-    let there = async {
-        while !is_there() {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    };
-    tokio::time::timeout(Duration::from_secs(20), there)
-        .await
-        .unwrap();
     running.abort();
 }
 
 #[tokio::test]
 async fn spec_copy_024_an_artifact_written_while_copies_rest_is_copied_soon() {
     let (clouds, first, _, _) = a_computer_with_copies().await;
-    let keys = first.keeper.keys();
     let running = [
-        tokio::spawn(first.copies.clone().run(keys.ready(), keys.keys_replaced())),
+        tokio::spawn(first.copies.clone().run()),
         tokio::spawn(
             first
                 .copies
@@ -958,39 +716,8 @@ async fn spec_copy_024_an_artifact_written_while_copies_rest_is_copied_soon() {
 }
 
 #[tokio::test]
-async fn spec_copy_018_a_sign_out_waits_for_a_key_change_that_had_begun() {
-    let (_, first, _, _) = a_computer_with_copies().await;
-    first.writes("more.md", "more").await;
-    first.copies.copies.look_now();
-    let pause = first.service.pause_at_make();
-    let copies = first.copies.copies.clone();
-    let working = tokio::spawn(async move { copies.work().await });
-    pause.reached.notified().await;
-    let is_out = std::cell::Cell::new(false);
-    let leaves = async {
-        first.connections.disconnect(cloud_caller()).await.unwrap();
-        is_out.set(true);
-    };
-    tokio::join!(leaves, async {
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        assert!(!is_out.get());
-        assert!(first.signed_in.is_ending());
-        pause.go_on.notify_one();
-    });
-    working.await.unwrap();
-    let made: Vec<_> = first
-        .records()
-        .into_iter()
-        .filter(|one| one["action"] == "make-artifact-key" && one["outcome"] != "requested")
-        .map(|one| one["outcome"].as_str().unwrap().to_owned())
-        .collect();
-    assert_eq!(made, ["done", "done"]);
-}
-
-#[tokio::test]
 async fn spec_copy_012_computers_are_not_shown_after_signing_out_while_names_were_read() {
-    let (_, first, second, _) = a_computer_with_copies().await;
-    lets_in(&first, &second).await;
+    let (_, _first, second, _) = a_computer_with_copies().await;
     second.time.set(NOW_MS + 30_000);
     second.names.at_list.store(true, Ordering::SeqCst);
     let (refused, ()) = tokio::join!(second.refuses("copies.listComputers", json!({})), async {
@@ -1017,39 +744,30 @@ async fn spec_copy_012_computers_are_not_shown_after_signing_out_while_names_wer
     assert_eq!(still, Err(ReadProblem::VaultLocked));
 }
 
-#[tokio::test]
-async fn spec_acctkey_034_starting_over_deletes_what_nobody_opens_and_makes_a_new_key() {
-    let (clouds, first, second, plan) = a_computer_with_copies().await;
-    let pages = Publishing::of(USER).await;
-    pages.publishes_privately().await;
-    let unsaid = json!({"requestId": "over", "version": 1, "confirmed": false});
-    let said = json!({"requestId": "yes", "version": 1, "confirmed": true});
-    let starts = "accountKey.startOver";
-    has_code(&second, starts, unsaid, "not_confirmed").await;
-    has_code(&second, starts, said, "recovery_code_missing").await;
-    second.makes_a_code();
-    let early = json!({"requestId": "early", "version": 1, "confirmed": true});
-    has_code(&second, starts, early, "cloud_unreachable").await;
-    assert_eq!(clouds.copies.copies_held(), 1);
-
-    second.things.bind(&pages.pages);
-    let over = json!({"requestId": "over again", "version": 1, "confirmed": true});
-    let made = second.asks(starts, over).await;
-    assert_eq!(made["status"]["state"], "ready");
-    assert_eq!(clouds.copies.copies_held(), 0);
-    assert_eq!(pages.pages_there().await, 0);
-
-    first.rewrites(plan, 1, "two").await;
-    let waits = first.copies.copies.work().await;
-    assert!(matches!(waits, Turn::Wait(_)), "{waits:?}");
-    assert_eq!(first.copies_state().await["state"], "waiting");
-    assert_eq!(clouds.copies.copies_held(), 0);
-    assert_eq!(first.state().await["state"], "replaced");
-
-    let kept = second.writes("new.md", "new").await;
-    second.turns_copies_on("on again").await;
-    assert_eq!(second.reads(&second.device(), kept, 1).await, b"new");
-    let over = json!({"requestId": "twice", "version": 1, "confirmed": true});
-    has_code(&second, starts, over, "account_key_exists").await;
-    assert_eq!(clouds.copies.copies_held(), 1);
+#[tokio::test(start_paused = true)]
+async fn spec_ndev_081_names_never_hold_up_an_answer_and_are_asked_for_sparingly() {
+    let (_, first, second, _) = a_computer_with_copies().await;
+    second.names.asked.store(0, Ordering::SeqCst);
+    let device = first.device();
+    let fallback = format!("Device {}", &device[device.len() - 4..]);
+    let name = async || {
+        let rows = second.asks("copies.listComputers", json!({})).await;
+        rows["items"][0]["name"].as_str().unwrap().to_owned()
+    };
+    let asked = || second.names.asked.load(Ordering::SeqCst);
+    assert_eq!(name().await, fallback);
+    assert_eq!(asked(), 1);
+    second.names.calls(&device, "Studio");
+    assert_eq!(name().await, fallback);
+    assert_eq!(asked(), 1);
+    second.time.set(NOW_MS + 30_000);
+    assert_eq!(name().await, "Studio");
+    second.time.set(NOW_MS + 300_000);
+    assert_eq!(name().await, "Studio");
+    assert_eq!(asked(), 2);
+    second.names.never_answers.store(true, Ordering::SeqCst);
+    second.time.set(NOW_MS + 330_000);
+    let answered = tokio::time::timeout(Duration::from_secs(4), name()).await;
+    assert_eq!(answered.unwrap(), "Studio");
+    assert_eq!(asked(), 3);
 }

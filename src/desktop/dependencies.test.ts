@@ -606,24 +606,31 @@ describe("the window's workspace", () => {
     expect(localFetch).toHaveBeenCalledTimes(1)
   })
 
-  it("ACCOUNTKEY-005 workspace-switched: approvals stay with the window's own gateway", async () => {
+  it("[NDEV-083|test|own-computer] new sign-ins are looked for on the window's own gateway", async () => {
     const local = fakeGateway()
     const remote = fakeGateway()
-    const keyOf = (serverAccess: boolean) => {
-      const status = { state: "ready" as const, serverAccess }
-      return answeringClient({
+    const devicesOf = (name: string) =>
+      answeringClient({
+        "cloudDevices.signOut": (asked) => asked,
         "sessionPlaces.list": () => ({ items: [], complete: true }),
         "handovers.list": () => ({ items: [], complete: true }),
         "agents.listDetails": () => {
           throw losing()
         },
-        "accountKey.getStatus": () => status,
-        "accountKey.listApprovals": () => ({ items: [] }),
-        "accountKey.approve": ({ requestId }) => ({ requestId, status }),
+        "cloudDevices.list": () => ({
+          items: [
+            {
+              deviceId: `device_${"a".repeat(32)}`,
+              name,
+              kind: "computer" as const,
+              thisDevice: true,
+              signedInAtMs: 1,
+            },
+          ],
+        }),
       })
-    }
-    const here = keyOf(false)
-    const there = keyOf(true)
+    const here = devicesOf("This Mac")
+    const there = devicesOf("Cloud box")
     const { gatewayRegistry, activeWorkspace, cloud, ownCloud } =
       createDesktopDependencies({
         gateway: async () => ({
@@ -642,18 +649,14 @@ describe("the window's workspace", () => {
       credential: `nessa-hosted:${JSON.stringify({ token: "sample", expiresAt: 9_999_999_999_999 })}`,
     })
     activeWorkspace.switchWorkspace("cloud-1")
-    expect(await cloud?.accountKey?.standing()).toMatchObject({ servers: "servers" })
-    expect(await ownCloud?.accountKey?.standing()).toMatchObject({ servers: "only_me" })
-    expect([cloud?.vaultHere?.(), ownCloud?.vaultHere?.()]).toEqual([false, true])
-    await ownCloud?.accountKey?.change("id", {
-      kind: "approve",
-      requestId: "a".repeat(32),
-      number: "418207",
-    })
-    const approvals = ({ asked }: typeof here) =>
-      asked.filter(({ method }) => method === "accountKey.approve")
-    expect(approvals(here)).toHaveLength(1)
-    expect(approvals(there)).toEqual([])
+    expect(await cloud?.devices?.devices()).toMatchObject([{ name: "Cloud box" }])
+    expect(await ownCloud?.devices?.devices()).toMatchObject([{ name: "This Mac" }])
+    const heard = vi.fn()
+    const stop = ownCloud?.devices?.follow(heard)
+    const deviceId = `device_${"b".repeat(32)}`
+    await cloud?.devices?.change("press-1", { kind: "sign_out", deviceId })
+    expect(heard).toHaveBeenCalledOnce()
+    stop?.()
     gatewayRegistry.dispose()
   })
 

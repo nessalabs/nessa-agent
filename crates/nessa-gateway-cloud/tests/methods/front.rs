@@ -9,10 +9,7 @@ use nessa_auth_ports::{
     },
     domain::{CredentialId, MembershipRole, OrganizationId, Resource, ResourceId},
 };
-use nessa_contract_cloud::methods::{
-    AccountKeyGetStatus, AccountKeyListApprovals, AccountKeyListDevices, AccountKeySetServerAccess,
-    CopiesFind, CopiesGetStatus, CopiesSet,
-};
+use nessa_contract_cloud::methods::{CloudDevicesList, CopiesFind, CopiesGetStatus, CopiesSet};
 use nessa_gateway_frame::testing::{
     ask, connected, owner, person, KeptEnds, StandInGate, StandInWire, Told,
 };
@@ -31,7 +28,7 @@ use crate::nessa_cloud::seat::Seat;
 use crate::nessa_cloud::usage::{infrastructure::CloudAccountRecord, CloudUsageReader};
 use crate::nessa_cloud::webhooks::application::NessaCloudWebhooks;
 use crate::{
-    AccountArea, AccountKeyArea, AccountKeyParts, ChatClosed, ConnectedCloud, CopiesArea, DocsArea,
+    AccountArea, ChatClosed, ConnectedCloud, CopiesArea, DevicesArea, DevicesParts, DocsArea,
     HookChats, ItsPerson, LibraryDoor, NoCopies, PageBuilding, PagesArea, WebhooksArea,
 };
 
@@ -143,7 +140,7 @@ pub(super) struct Front {
     pub(super) cloud: Option<ConnectedCloud>,
     pub(super) webhooks: Option<Arc<NessaCloudWebhooks>>,
     pub(super) chat: Result<(), ChatClosed>,
-    pub(super) account_key: Option<Arc<AccountKeyParts>>,
+    pub(super) devices: Option<Arc<DevicesParts>>,
     pub(super) copies: Result<Arc<CopyKeeper>, NoCopies>,
     pub(super) documents: Arc<DocsArea>,
     pub(super) pages: Option<Arc<Pages>>,
@@ -158,7 +155,7 @@ impl Default for Front {
             cloud: None,
             webhooks: None,
             chat: Ok(()),
-            account_key: None,
+            devices: None,
             copies: Err(NoCopies::NotConfigured),
             documents: DocsArea::new(None, Arc::new(OpenDoor)),
             pages: None,
@@ -191,9 +188,9 @@ impl Front {
         }
     }
 
-    fn account_key_area(&self) -> AccountKeyArea {
-        AccountKeyArea {
-            key: self.account_key.clone(),
+    fn devices_area(&self) -> DevicesArea {
+        DevicesArea {
+            parts: self.devices.clone(),
             its_person: self.its_person(),
         }
     }
@@ -206,23 +203,12 @@ impl Front {
     ) -> Value {
         let caller = owner(session.clone());
         let copies = self.copies_area();
-        let account_key = self.account_key_area();
+        let devices = self.devices_area();
         let answer = match method {
-            "accountKey.getStatus" => {
-                ask::<AccountKeyGetStatus>(&account_key, &caller, params).await
-            }
-            "accountKey.listDevices" => {
-                ask::<AccountKeyListDevices>(&account_key, &caller, params).await
-            }
-            "accountKey.listApprovals" => {
-                ask::<AccountKeyListApprovals>(&account_key, &caller, params).await
-            }
+            "cloudDevices.list" => ask::<CloudDevicesList>(&devices, &caller, params).await,
             "copies.getStatus" => ask::<CopiesGetStatus>(&copies, &caller, params).await,
             "copies.find" => ask::<CopiesFind>(&copies, &caller, params).await,
             "copies.set" => ask::<CopiesSet>(&copies, &caller, params).await,
-            "accountKey.setServerAccess" => {
-                ask::<AccountKeySetServerAccess>(&account_key, &caller, params).await
-            }
             _ => panic!("{method} is not asked step by step"),
         };
         match answer {
@@ -251,14 +237,14 @@ impl Front {
             builders: self.builders.clone(),
         });
         let copies = Arc::new(self.copies_area());
-        let account_key = Arc::new(self.account_key_area());
+        let devices = Arc::new(self.devices_area());
         account
             .routes()
             .join(webhooks.routes())
             .join(self.documents.routes())
             .join(pages.routes())
             .join(copies.routes())
-            .join(account_key.routes())
+            .join(devices.routes())
     }
 
     pub(super) async fn answers(

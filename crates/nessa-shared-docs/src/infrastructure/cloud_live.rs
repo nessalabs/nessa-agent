@@ -1,15 +1,13 @@
-use crate::application::{
-    Answer, JoinedPeople, LiveService, NewContent, NotKnown, PagePeople, RoomLine, ServiceProblem,
-};
+use crate::application::{Answer, LiveService, NewContent, RoomLine, ServiceProblem};
 use async_trait::async_trait;
-use nessa_account_key::application::{Holding, SignedIn};
-use nessa_account_key::infrastructure::cloud::CloudCalls;
+use nessa_account_sign_in::application::{Holding, SignedIn};
+use nessa_account_sign_in::infrastructure::cloud::CloudCalls;
 use nessa_cloud_client::{
     CallError, CallProblem, CloudRequest, Method, RequestProblem, SignedSocket, Target,
 };
 use nessa_cloud_contract::{
-    LiveMessage, LiveMessageRequest, LivePage, MemberPage, MemberState, PageRole,
-    ReplaceContentRequest, ReplacedContent, RoomKeyRequest, UploadedContent,
+    LiveMessage, LiveMessageRequest, LivePage, ReplaceContentRequest, ReplacedContent,
+    UploadedContent,
 };
 use nessa_telemetry::Run;
 use serde::{de::DeserializeOwned, Serialize};
@@ -23,7 +21,6 @@ pub(super) const MOST_CONTENT_BYTES: usize = 64 * 1024 * 1024;
 const MOST_MESSAGE_BYTES: usize = 8 * 1024 * 1024;
 const WAITING_TO_SEND: usize = 64;
 const WAITING_TO_BE_HEARD: usize = 256;
-const MOST_PEOPLE_PAGES: usize = 1_000;
 
 pub struct CloudLive {
     calls: CloudCalls,
@@ -34,10 +31,9 @@ fn malformed<Problem>(_: Problem) -> ServiceProblem {
     ServiceProblem::Malformed
 }
 
-fn target(path: &[&str], after: Option<&str>) -> Answer<Target> {
+fn target(path: &[&str]) -> Answer<Target> {
     let whole = [&["live"], path].concat();
-    let query: Vec<_> = after.map(|after| ("after", after)).into_iter().collect();
-    Target::with_query(&whole, &query).map_err(malformed::<RequestProblem>)
+    Target::with_query(&whole, &[]).map_err(malformed::<RequestProblem>)
 }
 
 fn problem(error: CallError) -> ServiceProblem {
@@ -87,57 +83,21 @@ impl CloudLive {
         path: &[&str],
         body: &(impl Serialize + Sync),
     ) -> Answer<Out> {
-        let request = CloudRequest::json(Method::Post, target(path, None)?, body);
+        let request = CloudRequest::json(Method::Post, target(path)?, body);
         self.asks(request.map_err(malformed)?).await
-    }
-}
-
-#[async_trait]
-impl PagePeople for CloudLive {
-    async fn joined(&self, page: &str) -> Result<JoinedPeople, NotKnown> {
-        let mut found = JoinedPeople::default();
-        let mut after: Option<String> = None;
-        for _ in 0..MOST_PEOPLE_PAGES {
-            let path = ["pages", page, "people"];
-            let asked = target(&path, after.as_deref()).map_err(|_| NotKnown)?;
-            let answered = self.asks(CloudRequest::get(asked)).await;
-            let people: MemberPage = answered.map_err(|_| NotKnown)?;
-            for member in people.items {
-                match (member.role, member.state, member.account) {
-                    (PageRole::Owner, _, owner) => found.owner = owner,
-                    (_, MemberState::Joined, Some(account)) => {
-                        found.accounts.insert(account);
-                    }
-                    (_, MemberState::Joined, None) => return Err(NotKnown),
-                    (_, MemberState::Invited, _) => found.still_invited += 1,
-                }
-            }
-            if people.next.is_none() {
-                return Ok(found);
-            }
-            if people.next == after {
-                break;
-            }
-            after = people.next;
-        }
-        Err(NotKnown)
     }
 }
 
 #[async_trait]
 impl LiveService for CloudLive {
     async fn page(&self, page: &str) -> Answer<LivePage> {
-        let asked = target(&["pages", page], None)?;
+        let asked = target(&["pages", page])?;
         self.asks(CloudRequest::get(asked)).await
-    }
-
-    async fn set_key(&self, room: &str, request: &RoomKeyRequest) -> Answer<LivePage> {
-        self.post(&["rooms", room, "key"], request).await
     }
 
     async fn upload(&self, room: &str, digest: &str, bytes: Vec<u8>) -> Answer<UploadedContent> {
         let path = ["rooms", room, "content", digest];
-        self.asks(CloudRequest::put_bytes(target(&path, None)?, bytes))
+        self.asks(CloudRequest::put_bytes(target(&path)?, bytes))
             .await
     }
 
@@ -147,7 +107,7 @@ impl LiveService for CloudLive {
             return Err(ServiceProblem::Malformed);
         }
         let path = ["rooms", room, "content", &content.digest];
-        let request = CloudRequest::get(target(&path, None)?);
+        let request = CloudRequest::get(target(&path)?);
         self.send(&request.answered_by_at_most(most.max(1))).await
     }
 
@@ -156,7 +116,6 @@ impl LiveService for CloudLive {
             request_id: content.request.clone(),
             revision: content.revision,
             content: content.content.clone(),
-            key: content.key.clone(),
             through: content.through,
         };
         let replaced: ReplacedContent = self.post(&["rooms", room, "replace"], &request).await?;
@@ -165,7 +124,7 @@ impl LiveService for CloudLive {
 
     async fn connect(&self, room: &str) -> Answer<RoomLine> {
         let holding = self.holds().await?;
-        let socket = target(&["rooms", room, "socket"], None)?;
+        let socket = target(&["rooms", room, "socket"])?;
         let client = self.calls.of(&holding);
         let opened = client.open_socket(socket, MOST_MESSAGE_BYTES).await;
         let socket = opened.map_err(problem)?;

@@ -52,7 +52,8 @@ struct StoredBetween {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct StoredReturn {
-    key: String,
+    #[serde(alias = "key")]
+    parcel: String,
     is_saved: bool,
 }
 
@@ -256,7 +257,7 @@ impl From<&ChatRecord> for Stored {
                     between: (&handed.between).into(),
                     wish: handed.giver.wish().into(),
                     came_back: handed.came_back.as_ref().map(|came| StoredReturn {
-                        key: came.key.clone(),
+                        parcel: came.parcel.clone(),
                         is_saved: came.is_saved,
                     }),
                     is_theirs: handed.is_theirs,
@@ -323,8 +324,8 @@ impl TryFrom<Stored> for ChatRecord {
                     is_theirs,
                     before,
                 } => {
-                    let came_back =
-                        came_back.map(|StoredReturn { key, is_saved }| CameBack { key, is_saved });
+                    let came_back = came_back
+                        .map(|StoredReturn { parcel, is_saved }| CameBack { parcel, is_saved });
                     let before = before.map(StoredPlace::restored).transpose()?;
                     let mut handed = HandedChat::restored(
                         between.into(),

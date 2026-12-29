@@ -1,9 +1,7 @@
-use std::collections::BTreeMap;
-
 use async_trait::async_trait;
 use nessa_cloud_contract::{
-    CloseDraftRequest, InviteRequest, KeyRef, LivePage, Member, MemberPage, MemberRoleRequest,
-    PageReach, PageRecord as Page, PageToCopy, Release, ReleaseSummaryPage, RemoveMemberRequest,
+    CloseDraftRequest, InviteRequest, LivePage, Member, MemberPage, MemberRoleRequest, PageReach,
+    PageRecord as Page, PageToCopy, Release, ReleaseSummaryPage, RemoveMemberRequest,
     ReplacedContent, RestoreSaveRequest, SavePage, SetDraftRequest,
 };
 
@@ -232,41 +230,6 @@ pub trait KeptRequests: Send + Sync {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Handed {
-    NoKeyNeeded,
-    To(BTreeMap<String, String>),
-    NotKnown,
-}
-
-#[async_trait]
-pub trait KeyTurn: Send + Sync {
-    async fn take_back(&self, caller: &Caller, account: &str) -> Result<(), &'static str>;
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Locked<'a> {
-    Index,
-    File { path: &'a str },
-}
-
-#[async_trait]
-pub trait PageKeys: Send + Sync {
-    async fn handed(&self, page: &str) -> Handed;
-
-    async fn turn(&self, page: &str) -> Box<dyn KeyTurn>;
-
-    async fn people_changed(&self, page: &str);
-
-    async fn open(
-        &self,
-        page: &Page,
-        key: &KeyRef,
-        what: Locked<'_>,
-        locked: Vec<u8>,
-    ) -> Result<Vec<u8>, BuildersProblem>;
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MadeRelease {
     pub release: String,
 }
@@ -377,7 +340,6 @@ pub enum Outcome {
     Done {
         result: Option<String>,
         taken: Option<TakenHow>,
-        left: Option<&'static str>,
     },
     Failed {
         cause: &'static str,

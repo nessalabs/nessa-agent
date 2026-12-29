@@ -1,7 +1,7 @@
 mod account;
-mod account_key;
 mod asked;
 mod copies;
+mod devices;
 mod docs;
 mod its_person;
 mod pages;
@@ -9,10 +9,10 @@ mod refusal;
 mod webhooks;
 
 pub use account::{AccountArea, ConnectedCloud};
-#[cfg(test)]
-pub(crate) use account_key::the_page_after;
-pub use account_key::{AccountKeyArea, AccountKeyParts};
 pub use copies::{CopiesArea, NoCopies};
+#[cfg(test)]
+pub(crate) use devices::the_page_after;
+pub use devices::{DevicesArea, DevicesParts};
 pub use docs::{DocsArea, LibraryDoor};
 pub use its_person::ItsPerson;
 pub use pages::{

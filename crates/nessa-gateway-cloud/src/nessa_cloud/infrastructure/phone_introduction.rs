@@ -5,7 +5,7 @@ use std::{
     time::Duration,
 };
 
-use nessa_account_key::application::{Holding, SignedIn};
+use nessa_account_sign_in::application::{Holding, SignedIn};
 use nessa_auth_pairing::{
     application::pairing::VerifiedIntroduction,
     domain::pairing::{DeviceKey, IntroductionRefusal},

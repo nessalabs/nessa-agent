@@ -94,8 +94,7 @@ tests hold the observed outcomes rather than inferring readiness from file prese
 - `crates/nessa-cloud-contract`: the generated copy of the contract in nessa-pages
   (types and test values). `generated/` is never edited; `tests/copy.rs` holds it to
   its digest.
-- `crates/nessa-cloud-sealing`: the bytes of locks, sealed parts, signatures and
-  approval numbers, held to the contract's test values by `tests/vectors.rs`. Its
+- `crates/nessa-cloud-sealing`: the bytes of locks for a device and of signatures, held to the contract's test values by `tests/vectors.rs`. Its
   README maps each file to the library it uses.
 - `crates/nessa-cloud-client-core`: after each try of a call, try again, wait or stop,
   and whether the change may have happened; when a socket pings and when silence ends it.
@@ -108,23 +107,15 @@ tests hold the observed outcomes rather than inferring readiness from file prese
   send (feature `http`), `stand_in/` is the service in memory,
   which checks every signature and fails on demand (feature `stand-in`). Rules:
   [cloud-client.md](../../design/features/gateway/cloud-client.md).
-- `crates/nessa-account-key-core`: what a device decides about the account key, with no
-  I/O: letting a device in, which record to believe, the next upkeep step. Each
-  `*_proofs.rs` holds the Kani proofs of the file beside it. Rules:
-  [account-key.md](../../design/features/gateway/account-key.md).
-- `crates/nessa-account-key`: runs those decisions. `application/keys.rs` keeps the key,
-  `approvals.rs` lets devices in, `upkeep.rs` and `lock_again.rs` finish what a change
-  left, `artifact_keys.rs` makes and shares artifact keys, `ports.rs` names what a caller
-  supplies. `infrastructure/cloud.rs` calls the key service through `nessa-cloud-client`; `stand_in.rs` is one in memory
-  that can fail on demand (feature `stand-in`). `application/signed_in.rs` is the
-  one owner of "this sign-in still counts": work holds its pass, and signing out waits
-  for it ([how](../state/services/gateway/sign-in-door.md)). `keeper.rs` runs the background work and the app's changes;
-  `infrastructure/sqlite.rs` keeps the device's encrypted database and `vault_codes.rs`
-  its recovery code. Its README says how to use it.
-- `crates/nessa-gateway-cloud/src/nessa_cloud/account_key`: device names, and the adapters from
-  the gateway's sign-in, history and clock. `methods/account_key/` answers the app,
-  `nessa-server/src/composition/account_key.rs` composes it. Rules:
-  [account-key-connection.md](../../design/features/gateway/account-key-connection.md).
+- `crates/nessa-account-sign-in-core`: who gets through the door of a sign-in, with no
+  I/O. `sign_in_door_proofs.rs` holds its Kani proofs.
+- `crates/nessa-account-sign-in`: `application/signed_in.rs` is the one owner of "this
+  sign-in still counts": work holds its pass, and signing out waits for it
+  ([how](../state/services/gateway/sign-in-door.md)). `application/session.rs` calls Nessa Cloud
+  for one sign-in, and `infrastructure/` does so through `nessa-cloud-client`, with one in memory
+  (feature `stand-in`). Rules: [cloud-sign-in.md](../../design/features/gateway/cloud-sign-in.md).
+- `crates/nessa-gateway-cloud/src/methods/devices.rs`: the devices signed in to the account,
+  `cloudDevices.*`. Rules: [nessa-cloud-devices.md](../../design/features/gateway/nessa-cloud-devices.md).
 
 ## Publishing pages
 
@@ -211,8 +202,8 @@ charts are [Build one app together](../state/services/gateway/page-builders.md) 
 | `crates/nessa-builders/src/infrastructure` | The contract's requests and answers over `PagesWire`, the SQL record of releases and of requests, the audit files, and `stand_in` with faults a test can order |
 | `crates/nessa-gateway-cloud/src/methods/pages/people.rs`, `builds.rs` | The `pages.*` requests of builders, mapped to `PageBuilders` |
 | `crates/nessa-gateway-cloud/src/methods/pages/refusals.rs` | What a page refusal tells the app: which limit was reached, whether the pause is for everybody, and whether the change may have happened |
-| `crates/nessa-gateway-cloud/src/methods/pages/building.rs` | Opens one sign-in for each request and gives it to every part the request uses: the wire, the shelf, the release maker, the keys and the page views |
-| `crates/nessa-gateway-cloud/src/nessa_cloud/builders` | The builders' ports in the gateway: `shelf.rs` over the artifact store, `wire.rs` over the signed-in account, `maker.rs` over publishing, `keys.rs`, and `gate.rs`, where publishing asks whether a version may go live |
+| `crates/nessa-gateway-cloud/src/methods/pages/building.rs` | Opens one sign-in for each request and gives it to every part the request uses: the wire, the shelf, the release maker and the page views |
+| `crates/nessa-gateway-cloud/src/nessa_cloud/builders` | The builders' ports in the gateway: `shelf.rs` over the artifact store, `wire.rs` over the signed-in account, `maker.rs` over publishing, and `gate.rs`, where publishing asks whether a version may go live |
 | `crates/nessa-server/src/composition/pages/composing.rs` | Puts publishing and `PageBuilders` together, over the leader's `page-builders.sqlite3` |
 
 ```text
@@ -227,24 +218,20 @@ application::ports
   Shelf           ◀── ArtifactShelf, StandInShelf
   ReleaseRecords  ◀── infrastructure::SqlReleaseRecords
   KeptRequests    ◀── infrastructure::SqlReleaseRecords
-  PageKeys, KeyTurn ◀── shared_docs::BuilderKeys, PageKeysNotReady, StandInKeys
   ReleaseMaker    ◀── PublishedReleases, StandInMaker
   BuildersAudit   ◀── infrastructure::DurableBuildersAudit
 ```
 
 `PageBuilders` as the server makes it belongs to nobody: what needs a sign-in in
-its wire, shelf, maker and keys is refused. A request gets its own from
+its wire, shelf and maker is refused. A request gets its own from
 `PageBuilding::for_one_sign_in`. Publishing asks through the gate, which puts in
-only the wire of the sign-in publishing already has. The keys of private pages
-look the sign-in up themselves, so `KeysOfOneSignIn` holds the request's pass
-while they work. Signing out waits for it, refuses new work meanwhile, and stops
-a read that takes too long ([KEYRUN-013](../../design/features/gateway/account-key-connection.md)).
+only the wire of the sign-in publishing already has. Signing out waits for it,
+refuses new work meanwhile, and stops a read that takes too long ([CSIGN-002](../../design/features/gateway/cloud-sign-in.md)).
 
 Which artifact is a page's is publishing's record; the shelf asks it and keeps
 no copy. The methods answer `not_supported` on a gateway that has no Nessa
 Cloud or could not open its records, and publishing puts nothing live while the
-gate has nobody to ask. The keys of private pages come from shared documents;
-when those could not start, `PageKeysNotReady` refuses what needs a key.
+gate has nobody to ask.
 
 ## Keys of cloud machines
 
@@ -302,10 +289,8 @@ A chat that is handed to another person uses the same record and the same file.
 machines changes, and `unpack_history_as` in `history_file.rs` takes a history in under
 an ID of the receiver's own. [`nessa-handover-core`](../../crates/nessa-handover-core/src/lib.rs)
 decides, with no I/O, the next step of each side from how the invitation stands, and its
-tests try both computers in every order. `parcel.rs` in `nessa-cloud-sealing` is what a
-parcel is sealed and signed as, and `parcels.rs` in `nessa-account-key` locks, signs and
-opens one with the people's account keys. `application/chats/handovers.rs` in
-`nessa-away` does the steps, `parcels.rs` there seals and sends a packed history, and
+tests try both computers in every order. `application/chats/handovers.rs` in
+`nessa-away` does the steps, `parcels.rs` there packs and sends a history, and
 `presentation/handovers.rs` is what the window calls, `handovers.*`. How the invitation
 stands is asked of Nessa Cloud each time, through `InvitationDesk` in
 `handover_ports.rs`, which

@@ -56,14 +56,6 @@ fn event(row: &Row<'_>) -> Option<&'static str> {
             }
         }
         "recovery_code_changed" if row.target.is_none() => recovery_code(row),
-        "account_locked" if row.target.is_none() && stays && row.before == "unlocked" => {
-            match (row.cause, row.result) {
-                ("cloud_receipt", "requested") => Some("vault.account_lock_received"),
-                ("cloud_receipt", "committed") => Some("vault.account_locked"),
-                ("cloud_receipt", "another_code") => Some("vault.account_lock_of_another_code"),
-                _ => None,
-            }
-        }
         "lock" if row.target.is_none() => match (row.before, row.after, row.cause, row.result) {
             ("unlocked", "locked", "explicit_request" | "connection_closed", "key_cleared") => {
                 Some("vault.locked")
@@ -137,7 +129,7 @@ fn recovery_code(row: &Row<'_>) -> Option<&'static str> {
         return (row.before == "unconfigured" && row.after == "unconfigured")
             .then_some("vault.recovery_code_typed_back");
     }
-    if !matches!(row.cause, "typed_back" | "set_on_another_computer") {
+    if row.cause != "typed_back" {
         return None;
     }
     match (row.before, row.after, row.result) {

@@ -233,7 +233,6 @@
       "prove": "Show that this gateway is who it says.",
       "publish": "Make the current state visible to others.",
       "read": "Read a range of the bytes of something too large for one answer.",
-      "recover": "Get back in with a recovery code.",
       "refresh": "Replace a proof before it runs out.",
       "register": "Make this gateway or app known to a service.",
       "release": "Let go of what was held.",
@@ -315,14 +314,6 @@
         "means": "Administer model keys and the vault.",
         "holder": "manage"
       },
-      "accountKey.change": {
-        "means": "Approve, replace and set up the account key.",
-        "holder": "manage"
-      },
-      "accountKey.read": {
-        "means": "Read the account key.",
-        "holder": "manage"
-      },
       "agents.change": {
         "means": "Change the coding agents and their accounts.",
         "holder": "work"
@@ -345,6 +336,14 @@
       },
       "cloud.manage": {
         "means": "Administer the Nessa Cloud connection and its webhooks.",
+        "holder": "manage"
+      },
+      "cloudDevices.change": {
+        "means": "Sign devices of the Nessa Cloud account out.",
+        "holder": "manage"
+      },
+      "cloudDevices.read": {
+        "means": "See the devices signed in to the Nessa Cloud account.",
         "holder": "manage"
       },
       "compute.manage": {

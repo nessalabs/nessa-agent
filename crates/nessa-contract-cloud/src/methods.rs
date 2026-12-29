@@ -38,7 +38,6 @@ pub mod names {
     pub const PAGES_REPLACE_LINK: &str = "pages.replaceLink";
     pub const PAGES_SET_OPTIONS: &str = "pages.setOptions";
     pub const PAGES_SET_LIVE: &str = "pages.setLive";
-    pub const PAGES_SET_SERVER_UNLOCK: &str = "pages.setServerUnlock";
     pub const PAGES_UNPUBLISH: &str = "pages.unpublish";
     pub const PAGES_DELETE: &str = "pages.delete";
     pub const PAGES_INVITE: &str = "pages.invite";
@@ -57,25 +56,8 @@ pub mod names {
     pub const COPIES_LIST: &str = "copies.list";
     pub const COPIES_FIND: &str = "copies.find";
     pub const COPIES_READ: &str = "copies.read";
-    pub const ACCOUNT_KEY_GET_STATUS: &str = "accountKey.getStatus";
-    pub const ACCOUNT_KEY_CREATE: &str = "accountKey.create";
-    pub const ACCOUNT_KEY_REQUEST_APPROVAL: &str = "accountKey.requestApproval";
-    pub const ACCOUNT_KEY_CONFIRM_REQUEST: &str = "accountKey.confirmRequest";
-    pub const ACCOUNT_KEY_CANCEL_REQUEST: &str = "accountKey.cancelRequest";
-    pub const ACCOUNT_KEY_LIST_APPROVALS: &str = "accountKey.listApprovals";
-    pub const ACCOUNT_KEY_APPROVE: &str = "accountKey.approve";
-    pub const ACCOUNT_KEY_DENY: &str = "accountKey.deny";
-    pub const ACCOUNT_KEY_RECOVER: &str = "accountKey.recover";
-    pub const ACCOUNT_KEY_RECOVER_WITH_NESSA: &str = "accountKey.recoverWithNessa";
-    pub const ACCOUNT_KEY_LIST_DEVICES: &str = "accountKey.listDevices";
-    pub const ACCOUNT_KEY_REMOVE_DEVICE: &str = "accountKey.removeDevice";
-    pub const ACCOUNT_KEY_SIGN_OUT_DEVICE: &str = "accountKey.signOutDevice";
-    pub const ACCOUNT_KEY_REPLACE_CODE: &str = "accountKey.replaceCode";
-    pub const ACCOUNT_KEY_ACCEPT_REPLACED: &str = "accountKey.acceptReplaced";
-    pub const ACCOUNT_KEY_START_OVER: &str = "accountKey.startOver";
-    pub const ACCOUNT_KEY_SET_SERVER_ACCESS: &str = "accountKey.setServerAccess";
-    pub const ACCOUNT_KEY_SET_NESSA_HELP: &str = "accountKey.setNessaHelp";
-    pub const ACCOUNT_KEY_LIST_UNLOCKS: &str = "accountKey.listUnlocks";
+    pub const CLOUD_DEVICES_LIST: &str = "cloudDevices.list";
+    pub const CLOUD_DEVICES_SIGN_OUT: &str = "cloudDevices.signOut";
     pub const CLOUD_GET_USAGE: &str = "cloud.getUsage";
     pub const ALL: &[&str] = &[
         CLOUD_GET_STATUS,
@@ -109,7 +91,6 @@ pub mod names {
         PAGES_REPLACE_LINK,
         PAGES_SET_OPTIONS,
         PAGES_SET_LIVE,
-        PAGES_SET_SERVER_UNLOCK,
         PAGES_UNPUBLISH,
         PAGES_DELETE,
         PAGES_INVITE,
@@ -128,25 +109,8 @@ pub mod names {
         COPIES_LIST,
         COPIES_FIND,
         COPIES_READ,
-        ACCOUNT_KEY_GET_STATUS,
-        ACCOUNT_KEY_CREATE,
-        ACCOUNT_KEY_REQUEST_APPROVAL,
-        ACCOUNT_KEY_CONFIRM_REQUEST,
-        ACCOUNT_KEY_CANCEL_REQUEST,
-        ACCOUNT_KEY_LIST_APPROVALS,
-        ACCOUNT_KEY_APPROVE,
-        ACCOUNT_KEY_DENY,
-        ACCOUNT_KEY_RECOVER,
-        ACCOUNT_KEY_RECOVER_WITH_NESSA,
-        ACCOUNT_KEY_LIST_DEVICES,
-        ACCOUNT_KEY_REMOVE_DEVICE,
-        ACCOUNT_KEY_SIGN_OUT_DEVICE,
-        ACCOUNT_KEY_REPLACE_CODE,
-        ACCOUNT_KEY_ACCEPT_REPLACED,
-        ACCOUNT_KEY_START_OVER,
-        ACCOUNT_KEY_SET_SERVER_ACCESS,
-        ACCOUNT_KEY_SET_NESSA_HELP,
-        ACCOUNT_KEY_LIST_UNLOCKS,
+        CLOUD_DEVICES_LIST,
+        CLOUD_DEVICES_SIGN_OUT,
         CLOUD_GET_USAGE,
     ];
 }
@@ -922,7 +886,6 @@ pub enum PagesPublishError {
     PageStopped,
     PublishUnconfirmed,
     AuditUnavailable,
-    AccountKeyMissing,
     ArtifactNotFound,
     NotPublishable,
     PageTooLarge,
@@ -948,7 +911,6 @@ impl ErrorCode for PagesPublishError {
             Self::PageStopped => "page_stopped",
             Self::PublishUnconfirmed => "publish_unconfirmed",
             Self::AuditUnavailable => "audit_unavailable",
-            Self::AccountKeyMissing => "account_key_missing",
             Self::ArtifactNotFound => "artifact_not_found",
             Self::NotPublishable => "not_publishable",
             Self::PageTooLarge => "page_too_large",
@@ -991,7 +953,6 @@ impl ReadBack for PagesPublishError {
             "page_stopped" => Some(Self::PageStopped),
             "publish_unconfirmed" => Some(Self::PublishUnconfirmed),
             "audit_unavailable" => Some(Self::AuditUnavailable),
-            "account_key_missing" => Some(Self::AccountKeyMissing),
             "artifact_not_found" => Some(Self::ArtifactNotFound),
             "not_publishable" => Some(Self::NotPublishable),
             "page_too_large" => Some(Self::PageTooLarge),
@@ -1022,7 +983,6 @@ pub enum PagesRestoreReleaseError {
     PageStopped,
     PublishUnconfirmed,
     AuditUnavailable,
-    AccountKeyMissing,
     ArtifactNotFound,
     NotPublishable,
     PageTooLarge,
@@ -1046,7 +1006,6 @@ impl ErrorCode for PagesRestoreReleaseError {
             Self::PageStopped => "page_stopped",
             Self::PublishUnconfirmed => "publish_unconfirmed",
             Self::AuditUnavailable => "audit_unavailable",
-            Self::AccountKeyMissing => "account_key_missing",
             Self::ArtifactNotFound => "artifact_not_found",
             Self::NotPublishable => "not_publishable",
             Self::PageTooLarge => "page_too_large",
@@ -1086,7 +1045,6 @@ impl ReadBack for PagesRestoreReleaseError {
             "page_stopped" => Some(Self::PageStopped),
             "publish_unconfirmed" => Some(Self::PublishUnconfirmed),
             "audit_unavailable" => Some(Self::AuditUnavailable),
-            "account_key_missing" => Some(Self::AccountKeyMissing),
             "artifact_not_found" => Some(Self::ArtifactNotFound),
             "not_publishable" => Some(Self::NotPublishable),
             "page_too_large" => Some(Self::PageTooLarge),
@@ -1112,7 +1070,6 @@ pub enum PagesRestoreSaveError {
     PageStopped,
     PublishUnconfirmed,
     AuditUnavailable,
-    AccountKeyMissing,
     ArtifactNotFound,
     SaveNotFound,
 }
@@ -1131,7 +1088,6 @@ impl ErrorCode for PagesRestoreSaveError {
             Self::PageStopped => "page_stopped",
             Self::PublishUnconfirmed => "publish_unconfirmed",
             Self::AuditUnavailable => "audit_unavailable",
-            Self::AccountKeyMissing => "account_key_missing",
             Self::ArtifactNotFound => "artifact_not_found",
             Self::SaveNotFound => "save_not_found",
         }
@@ -1166,7 +1122,6 @@ impl ReadBack for PagesRestoreSaveError {
             "page_stopped" => Some(Self::PageStopped),
             "publish_unconfirmed" => Some(Self::PublishUnconfirmed),
             "audit_unavailable" => Some(Self::AuditUnavailable),
-            "account_key_missing" => Some(Self::AccountKeyMissing),
             "artifact_not_found" => Some(Self::ArtifactNotFound),
             "save_not_found" => Some(Self::SaveNotFound),
             _ => None,
@@ -1189,7 +1144,6 @@ pub enum PagesSetAccessError {
     PageStopped,
     PublishUnconfirmed,
     AuditUnavailable,
-    AccountKeyMissing,
     ArtifactNotFound,
     NotPublishable,
     PageTooLarge,
@@ -1215,7 +1169,6 @@ impl ErrorCode for PagesSetAccessError {
             Self::PageStopped => "page_stopped",
             Self::PublishUnconfirmed => "publish_unconfirmed",
             Self::AuditUnavailable => "audit_unavailable",
-            Self::AccountKeyMissing => "account_key_missing",
             Self::ArtifactNotFound => "artifact_not_found",
             Self::NotPublishable => "not_publishable",
             Self::PageTooLarge => "page_too_large",
@@ -1257,7 +1210,6 @@ impl ReadBack for PagesSetAccessError {
             "page_stopped" => Some(Self::PageStopped),
             "publish_unconfirmed" => Some(Self::PublishUnconfirmed),
             "audit_unavailable" => Some(Self::AuditUnavailable),
-            "account_key_missing" => Some(Self::AccountKeyMissing),
             "artifact_not_found" => Some(Self::ArtifactNotFound),
             "not_publishable" => Some(Self::NotPublishable),
             "page_too_large" => Some(Self::PageTooLarge),
@@ -1490,19 +1442,6 @@ impl ReadBack for PagesSetLiveError {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PagesSetServerUnlockError {}
-impl ErrorCode for PagesSetServerUnlockError {
-    fn code(&self) -> &'static str {
-        match *self {}
-    }
-}
-impl ReadBack for PagesSetServerUnlockError {
-    fn from_wire(_code: &str, _details: Option<Value>) -> Option<Self> {
-        None
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PagesUnpublishError {
     CloudNotSetUp,
@@ -1660,7 +1599,6 @@ pub enum PagesInviteError {
     PageStopped,
     PublishUnconfirmed,
     AuditUnavailable,
-    AccountKeyMissing,
     ArtifactNotFound,
     PersonNotFound,
     AlreadyInvited,
@@ -1680,7 +1618,6 @@ impl ErrorCode for PagesInviteError {
             Self::PageStopped => "page_stopped",
             Self::PublishUnconfirmed => "publish_unconfirmed",
             Self::AuditUnavailable => "audit_unavailable",
-            Self::AccountKeyMissing => "account_key_missing",
             Self::ArtifactNotFound => "artifact_not_found",
             Self::PersonNotFound => "person_not_found",
             Self::AlreadyInvited => "already_invited",
@@ -1716,7 +1653,6 @@ impl ReadBack for PagesInviteError {
             "page_stopped" => Some(Self::PageStopped),
             "publish_unconfirmed" => Some(Self::PublishUnconfirmed),
             "audit_unavailable" => Some(Self::AuditUnavailable),
-            "account_key_missing" => Some(Self::AccountKeyMissing),
             "artifact_not_found" => Some(Self::ArtifactNotFound),
             "person_not_found" => Some(Self::PersonNotFound),
             "already_invited" => Some(Self::AlreadyInvited),
@@ -1739,7 +1675,6 @@ pub enum PagesSetRoleError {
     PageStopped,
     PublishUnconfirmed,
     AuditUnavailable,
-    AccountKeyMissing,
     ArtifactNotFound,
     PersonNotFound,
 }
@@ -1758,7 +1693,6 @@ impl ErrorCode for PagesSetRoleError {
             Self::PageStopped => "page_stopped",
             Self::PublishUnconfirmed => "publish_unconfirmed",
             Self::AuditUnavailable => "audit_unavailable",
-            Self::AccountKeyMissing => "account_key_missing",
             Self::ArtifactNotFound => "artifact_not_found",
             Self::PersonNotFound => "person_not_found",
         }
@@ -1793,7 +1727,6 @@ impl ReadBack for PagesSetRoleError {
             "page_stopped" => Some(Self::PageStopped),
             "publish_unconfirmed" => Some(Self::PublishUnconfirmed),
             "audit_unavailable" => Some(Self::AuditUnavailable),
-            "account_key_missing" => Some(Self::AccountKeyMissing),
             "artifact_not_found" => Some(Self::ArtifactNotFound),
             "person_not_found" => Some(Self::PersonNotFound),
             _ => None,
@@ -1815,7 +1748,6 @@ pub enum PagesRemovePersonError {
     PageStopped,
     PublishUnconfirmed,
     AuditUnavailable,
-    AccountKeyMissing,
     PersonNotFound,
 }
 impl ErrorCode for PagesRemovePersonError {
@@ -1833,7 +1765,6 @@ impl ErrorCode for PagesRemovePersonError {
             Self::PageStopped => "page_stopped",
             Self::PublishUnconfirmed => "publish_unconfirmed",
             Self::AuditUnavailable => "audit_unavailable",
-            Self::AccountKeyMissing => "account_key_missing",
             Self::PersonNotFound => "person_not_found",
         }
     }
@@ -1867,7 +1798,6 @@ impl ReadBack for PagesRemovePersonError {
             "page_stopped" => Some(Self::PageStopped),
             "publish_unconfirmed" => Some(Self::PublishUnconfirmed),
             "audit_unavailable" => Some(Self::AuditUnavailable),
-            "account_key_missing" => Some(Self::AccountKeyMissing),
             "person_not_found" => Some(Self::PersonNotFound),
             _ => None,
         }
@@ -1888,7 +1818,6 @@ pub enum PagesPublishDraftError {
     PageStopped,
     PublishUnconfirmed,
     AuditUnavailable,
-    AccountKeyMissing,
     ArtifactNotFound,
     NotPublishable,
     PageTooLarge,
@@ -1911,7 +1840,6 @@ impl ErrorCode for PagesPublishDraftError {
             Self::PageStopped => "page_stopped",
             Self::PublishUnconfirmed => "publish_unconfirmed",
             Self::AuditUnavailable => "audit_unavailable",
-            Self::AccountKeyMissing => "account_key_missing",
             Self::ArtifactNotFound => "artifact_not_found",
             Self::NotPublishable => "not_publishable",
             Self::PageTooLarge => "page_too_large",
@@ -1950,7 +1878,6 @@ impl ReadBack for PagesPublishDraftError {
             "page_stopped" => Some(Self::PageStopped),
             "publish_unconfirmed" => Some(Self::PublishUnconfirmed),
             "audit_unavailable" => Some(Self::AuditUnavailable),
-            "account_key_missing" => Some(Self::AccountKeyMissing),
             "artifact_not_found" => Some(Self::ArtifactNotFound),
             "not_publishable" => Some(Self::NotPublishable),
             "page_too_large" => Some(Self::PageTooLarge),
@@ -2081,7 +2008,6 @@ pub enum PagesCopyError {
     PageStopped,
     PublishUnconfirmed,
     AuditUnavailable,
-    AccountKeyMissing,
     ArtifactNotFound,
     NotPublishable,
     PageTooLarge,
@@ -2107,7 +2033,6 @@ impl ErrorCode for PagesCopyError {
             Self::PageStopped => "page_stopped",
             Self::PublishUnconfirmed => "publish_unconfirmed",
             Self::AuditUnavailable => "audit_unavailable",
-            Self::AccountKeyMissing => "account_key_missing",
             Self::ArtifactNotFound => "artifact_not_found",
             Self::NotPublishable => "not_publishable",
             Self::PageTooLarge => "page_too_large",
@@ -2149,7 +2074,6 @@ impl ReadBack for PagesCopyError {
             "page_stopped" => Some(Self::PageStopped),
             "publish_unconfirmed" => Some(Self::PublishUnconfirmed),
             "audit_unavailable" => Some(Self::AuditUnavailable),
-            "account_key_missing" => Some(Self::AccountKeyMissing),
             "artifact_not_found" => Some(Self::ArtifactNotFound),
             "not_publishable" => Some(Self::NotPublishable),
             "page_too_large" => Some(Self::PageTooLarge),
@@ -2178,7 +2102,6 @@ pub enum PagesCreateArtifactError {
     PageStopped,
     PublishUnconfirmed,
     AuditUnavailable,
-    AccountKeyMissing,
     ArtifactNotFound,
     NotPublishable,
     PageTooLarge,
@@ -2205,7 +2128,6 @@ impl ErrorCode for PagesCreateArtifactError {
             Self::PageStopped => "page_stopped",
             Self::PublishUnconfirmed => "publish_unconfirmed",
             Self::AuditUnavailable => "audit_unavailable",
-            Self::AccountKeyMissing => "account_key_missing",
             Self::ArtifactNotFound => "artifact_not_found",
             Self::NotPublishable => "not_publishable",
             Self::PageTooLarge => "page_too_large",
@@ -2248,7 +2170,6 @@ impl ReadBack for PagesCreateArtifactError {
             "page_stopped" => Some(Self::PageStopped),
             "publish_unconfirmed" => Some(Self::PublishUnconfirmed),
             "audit_unavailable" => Some(Self::AuditUnavailable),
-            "account_key_missing" => Some(Self::AccountKeyMissing),
             "artifact_not_found" => Some(Self::ArtifactNotFound),
             "not_publishable" => Some(Self::NotPublishable),
             "page_too_large" => Some(Self::PageTooLarge),
@@ -2348,7 +2269,6 @@ pub enum CopiesSetError {
     VaultLocked,
     CloudNotConnected,
     CloudUnreachable,
-    AccountKeyMissing,
 }
 impl ErrorCode for CopiesSetError {
     fn code(&self) -> &'static str {
@@ -2357,7 +2277,6 @@ impl ErrorCode for CopiesSetError {
             Self::VaultLocked => "vault_locked",
             Self::CloudNotConnected => "cloud_not_connected",
             Self::CloudUnreachable => "cloud_unreachable",
-            Self::AccountKeyMissing => "account_key_missing",
         }
     }
 }
@@ -2368,7 +2287,6 @@ impl ReadBack for CopiesSetError {
             "vault_locked" => Some(Self::VaultLocked),
             "cloud_not_connected" => Some(Self::CloudNotConnected),
             "cloud_unreachable" => Some(Self::CloudUnreachable),
-            "account_key_missing" => Some(Self::AccountKeyMissing),
             _ => None,
         }
     }
@@ -2380,7 +2298,6 @@ pub enum CopiesSetArtifactError {
     VaultLocked,
     CloudNotConnected,
     CloudUnreachable,
-    AccountKeyMissing,
     ArtifactNotFound,
     NotCopyable,
 }
@@ -2391,7 +2308,6 @@ impl ErrorCode for CopiesSetArtifactError {
             Self::VaultLocked => "vault_locked",
             Self::CloudNotConnected => "cloud_not_connected",
             Self::CloudUnreachable => "cloud_unreachable",
-            Self::AccountKeyMissing => "account_key_missing",
             Self::ArtifactNotFound => "artifact_not_found",
             Self::NotCopyable => "not_copyable",
         }
@@ -2404,7 +2320,6 @@ impl ReadBack for CopiesSetArtifactError {
             "vault_locked" => Some(Self::VaultLocked),
             "cloud_not_connected" => Some(Self::CloudNotConnected),
             "cloud_unreachable" => Some(Self::CloudUnreachable),
-            "account_key_missing" => Some(Self::AccountKeyMissing),
             "artifact_not_found" => Some(Self::ArtifactNotFound),
             "not_copyable" => Some(Self::NotCopyable),
             _ => None,
@@ -2418,7 +2333,6 @@ pub enum CopiesListComputersError {
     VaultLocked,
     CloudNotConnected,
     CloudUnreachable,
-    AccountKeyMissing,
 }
 impl ErrorCode for CopiesListComputersError {
     fn code(&self) -> &'static str {
@@ -2427,7 +2341,6 @@ impl ErrorCode for CopiesListComputersError {
             Self::VaultLocked => "vault_locked",
             Self::CloudNotConnected => "cloud_not_connected",
             Self::CloudUnreachable => "cloud_unreachable",
-            Self::AccountKeyMissing => "account_key_missing",
         }
     }
 }
@@ -2438,7 +2351,6 @@ impl ReadBack for CopiesListComputersError {
             "vault_locked" => Some(Self::VaultLocked),
             "cloud_not_connected" => Some(Self::CloudNotConnected),
             "cloud_unreachable" => Some(Self::CloudUnreachable),
-            "account_key_missing" => Some(Self::AccountKeyMissing),
             _ => None,
         }
     }
@@ -2450,7 +2362,6 @@ pub enum CopiesListError {
     VaultLocked,
     CloudNotConnected,
     CloudUnreachable,
-    AccountKeyMissing,
     ComputerNotFound,
 }
 impl ErrorCode for CopiesListError {
@@ -2460,7 +2371,6 @@ impl ErrorCode for CopiesListError {
             Self::VaultLocked => "vault_locked",
             Self::CloudNotConnected => "cloud_not_connected",
             Self::CloudUnreachable => "cloud_unreachable",
-            Self::AccountKeyMissing => "account_key_missing",
             Self::ComputerNotFound => "computer_not_found",
         }
     }
@@ -2472,7 +2382,6 @@ impl ReadBack for CopiesListError {
             "vault_locked" => Some(Self::VaultLocked),
             "cloud_not_connected" => Some(Self::CloudNotConnected),
             "cloud_unreachable" => Some(Self::CloudUnreachable),
-            "account_key_missing" => Some(Self::AccountKeyMissing),
             "computer_not_found" => Some(Self::ComputerNotFound),
             _ => None,
         }
@@ -2514,7 +2423,6 @@ pub enum CopiesReadError {
     VaultLocked,
     CloudNotConnected,
     CloudUnreachable,
-    AccountKeyMissing,
     ComputerNotFound,
     CopyNotFound,
     CopyUnreadable,
@@ -2526,7 +2434,6 @@ impl ErrorCode for CopiesReadError {
             Self::VaultLocked => "vault_locked",
             Self::CloudNotConnected => "cloud_not_connected",
             Self::CloudUnreachable => "cloud_unreachable",
-            Self::AccountKeyMissing => "account_key_missing",
             Self::ComputerNotFound => "computer_not_found",
             Self::CopyNotFound => "copy_not_found",
             Self::CopyUnreadable => "copy_unreadable",
@@ -2540,7 +2447,6 @@ impl ReadBack for CopiesReadError {
             "vault_locked" => Some(Self::VaultLocked),
             "cloud_not_connected" => Some(Self::CloudNotConnected),
             "cloud_unreachable" => Some(Self::CloudUnreachable),
-            "account_key_missing" => Some(Self::AccountKeyMissing),
             "computer_not_found" => Some(Self::ComputerNotFound),
             "copy_not_found" => Some(Self::CopyNotFound),
             "copy_unreadable" => Some(Self::CopyUnreadable),
@@ -2550,14 +2456,43 @@ impl ReadBack for CopiesReadError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AccountKeyGetStatusError {
+pub enum CloudDevicesListError {
+    CloudNotSetUp,
+    VaultLocked,
+    CloudNotConnected,
+    CloudUnreachable,
+}
+impl ErrorCode for CloudDevicesListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::CloudNotSetUp => "cloud_not_set_up",
+            Self::VaultLocked => "vault_locked",
+            Self::CloudNotConnected => "cloud_not_connected",
+            Self::CloudUnreachable => "cloud_unreachable",
+        }
+    }
+}
+impl ReadBack for CloudDevicesListError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "cloud_not_set_up" => Some(Self::CloudNotSetUp),
+            "vault_locked" => Some(Self::VaultLocked),
+            "cloud_not_connected" => Some(Self::CloudNotConnected),
+            "cloud_unreachable" => Some(Self::CloudUnreachable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudDevicesSignOutError {
     CloudNotSetUp,
     VaultLocked,
     CloudNotConnected,
     CloudUnreachable,
     AuditUnavailable,
 }
-impl ErrorCode for AccountKeyGetStatusError {
+impl ErrorCode for CloudDevicesSignOutError {
     fn code(&self) -> &'static str {
         match *self {
             Self::CloudNotSetUp => "cloud_not_set_up",
@@ -2568,7 +2503,7 @@ impl ErrorCode for AccountKeyGetStatusError {
         }
     }
 }
-impl ReadBack for AccountKeyGetStatusError {
+impl ReadBack for CloudDevicesSignOutError {
     fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
         match code {
             "cloud_not_set_up" => Some(Self::CloudNotSetUp),
@@ -2578,755 +2513,6 @@ impl ReadBack for AccountKeyGetStatusError {
             "audit_unavailable" => Some(Self::AuditUnavailable),
             _ => None,
         }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AccountKeyCreateError {
-    CloudNotSetUp,
-    VaultLocked,
-    CloudNotConnected,
-    CloudUnreachable,
-    AccountKeyMissing,
-    AccountKeyReplaced,
-    AuditUnavailable,
-    AccountKeyExists,
-    RecoveryCodeMissing,
-    NessaCannotHelp,
-}
-impl ErrorCode for AccountKeyCreateError {
-    fn code(&self) -> &'static str {
-        match *self {
-            Self::CloudNotSetUp => "cloud_not_set_up",
-            Self::VaultLocked => "vault_locked",
-            Self::CloudNotConnected => "cloud_not_connected",
-            Self::CloudUnreachable => "cloud_unreachable",
-            Self::AccountKeyMissing => "account_key_missing",
-            Self::AccountKeyReplaced => "account_key_replaced",
-            Self::AuditUnavailable => "audit_unavailable",
-            Self::AccountKeyExists => "account_key_exists",
-            Self::RecoveryCodeMissing => "recovery_code_missing",
-            Self::NessaCannotHelp => "nessa_cannot_help",
-        }
-    }
-}
-impl ReadBack for AccountKeyCreateError {
-    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
-        match code {
-            "cloud_not_set_up" => Some(Self::CloudNotSetUp),
-            "vault_locked" => Some(Self::VaultLocked),
-            "cloud_not_connected" => Some(Self::CloudNotConnected),
-            "cloud_unreachable" => Some(Self::CloudUnreachable),
-            "account_key_missing" => Some(Self::AccountKeyMissing),
-            "account_key_replaced" => Some(Self::AccountKeyReplaced),
-            "audit_unavailable" => Some(Self::AuditUnavailable),
-            "account_key_exists" => Some(Self::AccountKeyExists),
-            "recovery_code_missing" => Some(Self::RecoveryCodeMissing),
-            "nessa_cannot_help" => Some(Self::NessaCannotHelp),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AccountKeyRequestApprovalError {
-    CloudNotSetUp,
-    VaultLocked,
-    CloudNotConnected,
-    CloudUnreachable,
-    AccountKeyMissing,
-    AccountKeyReplaced,
-    AuditUnavailable,
-    AccountKeyExists,
-    ApprovalNotFound,
-}
-impl ErrorCode for AccountKeyRequestApprovalError {
-    fn code(&self) -> &'static str {
-        match *self {
-            Self::CloudNotSetUp => "cloud_not_set_up",
-            Self::VaultLocked => "vault_locked",
-            Self::CloudNotConnected => "cloud_not_connected",
-            Self::CloudUnreachable => "cloud_unreachable",
-            Self::AccountKeyMissing => "account_key_missing",
-            Self::AccountKeyReplaced => "account_key_replaced",
-            Self::AuditUnavailable => "audit_unavailable",
-            Self::AccountKeyExists => "account_key_exists",
-            Self::ApprovalNotFound => "approval_not_found",
-        }
-    }
-}
-impl ReadBack for AccountKeyRequestApprovalError {
-    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
-        match code {
-            "cloud_not_set_up" => Some(Self::CloudNotSetUp),
-            "vault_locked" => Some(Self::VaultLocked),
-            "cloud_not_connected" => Some(Self::CloudNotConnected),
-            "cloud_unreachable" => Some(Self::CloudUnreachable),
-            "account_key_missing" => Some(Self::AccountKeyMissing),
-            "account_key_replaced" => Some(Self::AccountKeyReplaced),
-            "audit_unavailable" => Some(Self::AuditUnavailable),
-            "account_key_exists" => Some(Self::AccountKeyExists),
-            "approval_not_found" => Some(Self::ApprovalNotFound),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AccountKeyConfirmRequestError {
-    CloudNotSetUp,
-    VaultLocked,
-    CloudNotConnected,
-    CloudUnreachable,
-    AccountKeyMissing,
-    AccountKeyReplaced,
-    AuditUnavailable,
-    ApprovalNotFound,
-    ApprovalNumberWrong,
-}
-impl ErrorCode for AccountKeyConfirmRequestError {
-    fn code(&self) -> &'static str {
-        match *self {
-            Self::CloudNotSetUp => "cloud_not_set_up",
-            Self::VaultLocked => "vault_locked",
-            Self::CloudNotConnected => "cloud_not_connected",
-            Self::CloudUnreachable => "cloud_unreachable",
-            Self::AccountKeyMissing => "account_key_missing",
-            Self::AccountKeyReplaced => "account_key_replaced",
-            Self::AuditUnavailable => "audit_unavailable",
-            Self::ApprovalNotFound => "approval_not_found",
-            Self::ApprovalNumberWrong => "approval_number_wrong",
-        }
-    }
-}
-impl ReadBack for AccountKeyConfirmRequestError {
-    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
-        match code {
-            "cloud_not_set_up" => Some(Self::CloudNotSetUp),
-            "vault_locked" => Some(Self::VaultLocked),
-            "cloud_not_connected" => Some(Self::CloudNotConnected),
-            "cloud_unreachable" => Some(Self::CloudUnreachable),
-            "account_key_missing" => Some(Self::AccountKeyMissing),
-            "account_key_replaced" => Some(Self::AccountKeyReplaced),
-            "audit_unavailable" => Some(Self::AuditUnavailable),
-            "approval_not_found" => Some(Self::ApprovalNotFound),
-            "approval_number_wrong" => Some(Self::ApprovalNumberWrong),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AccountKeyCancelRequestError {
-    CloudNotSetUp,
-    VaultLocked,
-    CloudNotConnected,
-    CloudUnreachable,
-    AccountKeyMissing,
-    AccountKeyReplaced,
-    AuditUnavailable,
-    ApprovalNotFound,
-}
-impl ErrorCode for AccountKeyCancelRequestError {
-    fn code(&self) -> &'static str {
-        match *self {
-            Self::CloudNotSetUp => "cloud_not_set_up",
-            Self::VaultLocked => "vault_locked",
-            Self::CloudNotConnected => "cloud_not_connected",
-            Self::CloudUnreachable => "cloud_unreachable",
-            Self::AccountKeyMissing => "account_key_missing",
-            Self::AccountKeyReplaced => "account_key_replaced",
-            Self::AuditUnavailable => "audit_unavailable",
-            Self::ApprovalNotFound => "approval_not_found",
-        }
-    }
-}
-impl ReadBack for AccountKeyCancelRequestError {
-    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
-        match code {
-            "cloud_not_set_up" => Some(Self::CloudNotSetUp),
-            "vault_locked" => Some(Self::VaultLocked),
-            "cloud_not_connected" => Some(Self::CloudNotConnected),
-            "cloud_unreachable" => Some(Self::CloudUnreachable),
-            "account_key_missing" => Some(Self::AccountKeyMissing),
-            "account_key_replaced" => Some(Self::AccountKeyReplaced),
-            "audit_unavailable" => Some(Self::AuditUnavailable),
-            "approval_not_found" => Some(Self::ApprovalNotFound),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AccountKeyListApprovalsError {
-    CloudNotSetUp,
-    VaultLocked,
-    CloudNotConnected,
-    CloudUnreachable,
-    AccountKeyMissing,
-    AccountKeyReplaced,
-    AuditUnavailable,
-}
-impl ErrorCode for AccountKeyListApprovalsError {
-    fn code(&self) -> &'static str {
-        match *self {
-            Self::CloudNotSetUp => "cloud_not_set_up",
-            Self::VaultLocked => "vault_locked",
-            Self::CloudNotConnected => "cloud_not_connected",
-            Self::CloudUnreachable => "cloud_unreachable",
-            Self::AccountKeyMissing => "account_key_missing",
-            Self::AccountKeyReplaced => "account_key_replaced",
-            Self::AuditUnavailable => "audit_unavailable",
-        }
-    }
-}
-impl ReadBack for AccountKeyListApprovalsError {
-    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
-        match code {
-            "cloud_not_set_up" => Some(Self::CloudNotSetUp),
-            "vault_locked" => Some(Self::VaultLocked),
-            "cloud_not_connected" => Some(Self::CloudNotConnected),
-            "cloud_unreachable" => Some(Self::CloudUnreachable),
-            "account_key_missing" => Some(Self::AccountKeyMissing),
-            "account_key_replaced" => Some(Self::AccountKeyReplaced),
-            "audit_unavailable" => Some(Self::AuditUnavailable),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AccountKeyApproveError {
-    CloudNotSetUp,
-    VaultLocked,
-    CloudNotConnected,
-    CloudUnreachable,
-    AccountKeyMissing,
-    AccountKeyReplaced,
-    AuditUnavailable,
-    ApprovalNotFound,
-    ApprovalNumberWrong,
-    RecoveryCodeNeeded,
-}
-impl ErrorCode for AccountKeyApproveError {
-    fn code(&self) -> &'static str {
-        match *self {
-            Self::CloudNotSetUp => "cloud_not_set_up",
-            Self::VaultLocked => "vault_locked",
-            Self::CloudNotConnected => "cloud_not_connected",
-            Self::CloudUnreachable => "cloud_unreachable",
-            Self::AccountKeyMissing => "account_key_missing",
-            Self::AccountKeyReplaced => "account_key_replaced",
-            Self::AuditUnavailable => "audit_unavailable",
-            Self::ApprovalNotFound => "approval_not_found",
-            Self::ApprovalNumberWrong => "approval_number_wrong",
-            Self::RecoveryCodeNeeded => "recovery_code_needed",
-        }
-    }
-}
-impl ReadBack for AccountKeyApproveError {
-    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
-        match code {
-            "cloud_not_set_up" => Some(Self::CloudNotSetUp),
-            "vault_locked" => Some(Self::VaultLocked),
-            "cloud_not_connected" => Some(Self::CloudNotConnected),
-            "cloud_unreachable" => Some(Self::CloudUnreachable),
-            "account_key_missing" => Some(Self::AccountKeyMissing),
-            "account_key_replaced" => Some(Self::AccountKeyReplaced),
-            "audit_unavailable" => Some(Self::AuditUnavailable),
-            "approval_not_found" => Some(Self::ApprovalNotFound),
-            "approval_number_wrong" => Some(Self::ApprovalNumberWrong),
-            "recovery_code_needed" => Some(Self::RecoveryCodeNeeded),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AccountKeyDenyError {
-    CloudNotSetUp,
-    VaultLocked,
-    CloudNotConnected,
-    CloudUnreachable,
-    AccountKeyMissing,
-    AccountKeyReplaced,
-    AuditUnavailable,
-    ApprovalNotFound,
-    RecoveryCodeNeeded,
-}
-impl ErrorCode for AccountKeyDenyError {
-    fn code(&self) -> &'static str {
-        match *self {
-            Self::CloudNotSetUp => "cloud_not_set_up",
-            Self::VaultLocked => "vault_locked",
-            Self::CloudNotConnected => "cloud_not_connected",
-            Self::CloudUnreachable => "cloud_unreachable",
-            Self::AccountKeyMissing => "account_key_missing",
-            Self::AccountKeyReplaced => "account_key_replaced",
-            Self::AuditUnavailable => "audit_unavailable",
-            Self::ApprovalNotFound => "approval_not_found",
-            Self::RecoveryCodeNeeded => "recovery_code_needed",
-        }
-    }
-}
-impl ReadBack for AccountKeyDenyError {
-    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
-        match code {
-            "cloud_not_set_up" => Some(Self::CloudNotSetUp),
-            "vault_locked" => Some(Self::VaultLocked),
-            "cloud_not_connected" => Some(Self::CloudNotConnected),
-            "cloud_unreachable" => Some(Self::CloudUnreachable),
-            "account_key_missing" => Some(Self::AccountKeyMissing),
-            "account_key_replaced" => Some(Self::AccountKeyReplaced),
-            "audit_unavailable" => Some(Self::AuditUnavailable),
-            "approval_not_found" => Some(Self::ApprovalNotFound),
-            "recovery_code_needed" => Some(Self::RecoveryCodeNeeded),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AccountKeyRecoverError {
-    CloudNotSetUp,
-    VaultLocked,
-    CloudNotConnected,
-    CloudUnreachable,
-    AccountKeyMissing,
-    AccountKeyReplaced,
-    AuditUnavailable,
-    AccountKeyExists,
-    RecoveryCodeMissing,
-    RecoveryCodeWrong,
-}
-impl ErrorCode for AccountKeyRecoverError {
-    fn code(&self) -> &'static str {
-        match *self {
-            Self::CloudNotSetUp => "cloud_not_set_up",
-            Self::VaultLocked => "vault_locked",
-            Self::CloudNotConnected => "cloud_not_connected",
-            Self::CloudUnreachable => "cloud_unreachable",
-            Self::AccountKeyMissing => "account_key_missing",
-            Self::AccountKeyReplaced => "account_key_replaced",
-            Self::AuditUnavailable => "audit_unavailable",
-            Self::AccountKeyExists => "account_key_exists",
-            Self::RecoveryCodeMissing => "recovery_code_missing",
-            Self::RecoveryCodeWrong => "recovery_code_wrong",
-        }
-    }
-}
-impl ReadBack for AccountKeyRecoverError {
-    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
-        match code {
-            "cloud_not_set_up" => Some(Self::CloudNotSetUp),
-            "vault_locked" => Some(Self::VaultLocked),
-            "cloud_not_connected" => Some(Self::CloudNotConnected),
-            "cloud_unreachable" => Some(Self::CloudUnreachable),
-            "account_key_missing" => Some(Self::AccountKeyMissing),
-            "account_key_replaced" => Some(Self::AccountKeyReplaced),
-            "audit_unavailable" => Some(Self::AuditUnavailable),
-            "account_key_exists" => Some(Self::AccountKeyExists),
-            "recovery_code_missing" => Some(Self::RecoveryCodeMissing),
-            "recovery_code_wrong" => Some(Self::RecoveryCodeWrong),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AccountKeyRecoverWithNessaError {
-    CloudNotSetUp,
-    VaultLocked,
-    CloudNotConnected,
-    CloudUnreachable,
-    AccountKeyMissing,
-    AccountKeyReplaced,
-    AuditUnavailable,
-    AccountKeyExists,
-    NessaCannotHelp,
-}
-impl ErrorCode for AccountKeyRecoverWithNessaError {
-    fn code(&self) -> &'static str {
-        match *self {
-            Self::CloudNotSetUp => "cloud_not_set_up",
-            Self::VaultLocked => "vault_locked",
-            Self::CloudNotConnected => "cloud_not_connected",
-            Self::CloudUnreachable => "cloud_unreachable",
-            Self::AccountKeyMissing => "account_key_missing",
-            Self::AccountKeyReplaced => "account_key_replaced",
-            Self::AuditUnavailable => "audit_unavailable",
-            Self::AccountKeyExists => "account_key_exists",
-            Self::NessaCannotHelp => "nessa_cannot_help",
-        }
-    }
-}
-impl ReadBack for AccountKeyRecoverWithNessaError {
-    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
-        match code {
-            "cloud_not_set_up" => Some(Self::CloudNotSetUp),
-            "vault_locked" => Some(Self::VaultLocked),
-            "cloud_not_connected" => Some(Self::CloudNotConnected),
-            "cloud_unreachable" => Some(Self::CloudUnreachable),
-            "account_key_missing" => Some(Self::AccountKeyMissing),
-            "account_key_replaced" => Some(Self::AccountKeyReplaced),
-            "audit_unavailable" => Some(Self::AuditUnavailable),
-            "account_key_exists" => Some(Self::AccountKeyExists),
-            "nessa_cannot_help" => Some(Self::NessaCannotHelp),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AccountKeyListDevicesError {
-    CloudNotSetUp,
-    VaultLocked,
-    CloudNotConnected,
-    CloudUnreachable,
-    AuditUnavailable,
-}
-impl ErrorCode for AccountKeyListDevicesError {
-    fn code(&self) -> &'static str {
-        match *self {
-            Self::CloudNotSetUp => "cloud_not_set_up",
-            Self::VaultLocked => "vault_locked",
-            Self::CloudNotConnected => "cloud_not_connected",
-            Self::CloudUnreachable => "cloud_unreachable",
-            Self::AuditUnavailable => "audit_unavailable",
-        }
-    }
-}
-impl ReadBack for AccountKeyListDevicesError {
-    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
-        match code {
-            "cloud_not_set_up" => Some(Self::CloudNotSetUp),
-            "vault_locked" => Some(Self::VaultLocked),
-            "cloud_not_connected" => Some(Self::CloudNotConnected),
-            "cloud_unreachable" => Some(Self::CloudUnreachable),
-            "audit_unavailable" => Some(Self::AuditUnavailable),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AccountKeyRemoveDeviceError {
-    CloudNotSetUp,
-    VaultLocked,
-    CloudNotConnected,
-    CloudUnreachable,
-    AccountKeyMissing,
-    AccountKeyReplaced,
-    AuditUnavailable,
-    DeviceNotFound,
-    LastDevice,
-    RecoveryCodeMissing,
-    RecoveryCodeNeeded,
-    RecoveryCodeWrong,
-}
-impl ErrorCode for AccountKeyRemoveDeviceError {
-    fn code(&self) -> &'static str {
-        match *self {
-            Self::CloudNotSetUp => "cloud_not_set_up",
-            Self::VaultLocked => "vault_locked",
-            Self::CloudNotConnected => "cloud_not_connected",
-            Self::CloudUnreachable => "cloud_unreachable",
-            Self::AccountKeyMissing => "account_key_missing",
-            Self::AccountKeyReplaced => "account_key_replaced",
-            Self::AuditUnavailable => "audit_unavailable",
-            Self::DeviceNotFound => "device_not_found",
-            Self::LastDevice => "last_device",
-            Self::RecoveryCodeMissing => "recovery_code_missing",
-            Self::RecoveryCodeNeeded => "recovery_code_needed",
-            Self::RecoveryCodeWrong => "recovery_code_wrong",
-        }
-    }
-}
-impl ReadBack for AccountKeyRemoveDeviceError {
-    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
-        match code {
-            "cloud_not_set_up" => Some(Self::CloudNotSetUp),
-            "vault_locked" => Some(Self::VaultLocked),
-            "cloud_not_connected" => Some(Self::CloudNotConnected),
-            "cloud_unreachable" => Some(Self::CloudUnreachable),
-            "account_key_missing" => Some(Self::AccountKeyMissing),
-            "account_key_replaced" => Some(Self::AccountKeyReplaced),
-            "audit_unavailable" => Some(Self::AuditUnavailable),
-            "device_not_found" => Some(Self::DeviceNotFound),
-            "last_device" => Some(Self::LastDevice),
-            "recovery_code_missing" => Some(Self::RecoveryCodeMissing),
-            "recovery_code_needed" => Some(Self::RecoveryCodeNeeded),
-            "recovery_code_wrong" => Some(Self::RecoveryCodeWrong),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AccountKeySignOutDeviceError {
-    CloudNotSetUp,
-    VaultLocked,
-    CloudNotConnected,
-    CloudUnreachable,
-    AuditUnavailable,
-}
-impl ErrorCode for AccountKeySignOutDeviceError {
-    fn code(&self) -> &'static str {
-        match *self {
-            Self::CloudNotSetUp => "cloud_not_set_up",
-            Self::VaultLocked => "vault_locked",
-            Self::CloudNotConnected => "cloud_not_connected",
-            Self::CloudUnreachable => "cloud_unreachable",
-            Self::AuditUnavailable => "audit_unavailable",
-        }
-    }
-}
-impl ReadBack for AccountKeySignOutDeviceError {
-    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
-        match code {
-            "cloud_not_set_up" => Some(Self::CloudNotSetUp),
-            "vault_locked" => Some(Self::VaultLocked),
-            "cloud_not_connected" => Some(Self::CloudNotConnected),
-            "cloud_unreachable" => Some(Self::CloudUnreachable),
-            "audit_unavailable" => Some(Self::AuditUnavailable),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AccountKeyReplaceCodeError {
-    CloudNotSetUp,
-    VaultLocked,
-    CloudNotConnected,
-    CloudUnreachable,
-    AccountKeyMissing,
-    AccountKeyReplaced,
-    AuditUnavailable,
-    RecoveryCodeMissing,
-    RecoveryCodeNeeded,
-    RecoveryCodeWrong,
-}
-impl ErrorCode for AccountKeyReplaceCodeError {
-    fn code(&self) -> &'static str {
-        match *self {
-            Self::CloudNotSetUp => "cloud_not_set_up",
-            Self::VaultLocked => "vault_locked",
-            Self::CloudNotConnected => "cloud_not_connected",
-            Self::CloudUnreachable => "cloud_unreachable",
-            Self::AccountKeyMissing => "account_key_missing",
-            Self::AccountKeyReplaced => "account_key_replaced",
-            Self::AuditUnavailable => "audit_unavailable",
-            Self::RecoveryCodeMissing => "recovery_code_missing",
-            Self::RecoveryCodeNeeded => "recovery_code_needed",
-            Self::RecoveryCodeWrong => "recovery_code_wrong",
-        }
-    }
-}
-impl ReadBack for AccountKeyReplaceCodeError {
-    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
-        match code {
-            "cloud_not_set_up" => Some(Self::CloudNotSetUp),
-            "vault_locked" => Some(Self::VaultLocked),
-            "cloud_not_connected" => Some(Self::CloudNotConnected),
-            "cloud_unreachable" => Some(Self::CloudUnreachable),
-            "account_key_missing" => Some(Self::AccountKeyMissing),
-            "account_key_replaced" => Some(Self::AccountKeyReplaced),
-            "audit_unavailable" => Some(Self::AuditUnavailable),
-            "recovery_code_missing" => Some(Self::RecoveryCodeMissing),
-            "recovery_code_needed" => Some(Self::RecoveryCodeNeeded),
-            "recovery_code_wrong" => Some(Self::RecoveryCodeWrong),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AccountKeyAcceptReplacedError {
-    CloudNotSetUp,
-    VaultLocked,
-    CloudNotConnected,
-    CloudUnreachable,
-    AccountKeyMissing,
-    AccountKeyReplaced,
-    AuditUnavailable,
-    AccountKeyExists,
-}
-impl ErrorCode for AccountKeyAcceptReplacedError {
-    fn code(&self) -> &'static str {
-        match *self {
-            Self::CloudNotSetUp => "cloud_not_set_up",
-            Self::VaultLocked => "vault_locked",
-            Self::CloudNotConnected => "cloud_not_connected",
-            Self::CloudUnreachable => "cloud_unreachable",
-            Self::AccountKeyMissing => "account_key_missing",
-            Self::AccountKeyReplaced => "account_key_replaced",
-            Self::AuditUnavailable => "audit_unavailable",
-            Self::AccountKeyExists => "account_key_exists",
-        }
-    }
-}
-impl ReadBack for AccountKeyAcceptReplacedError {
-    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
-        match code {
-            "cloud_not_set_up" => Some(Self::CloudNotSetUp),
-            "vault_locked" => Some(Self::VaultLocked),
-            "cloud_not_connected" => Some(Self::CloudNotConnected),
-            "cloud_unreachable" => Some(Self::CloudUnreachable),
-            "account_key_missing" => Some(Self::AccountKeyMissing),
-            "account_key_replaced" => Some(Self::AccountKeyReplaced),
-            "audit_unavailable" => Some(Self::AuditUnavailable),
-            "account_key_exists" => Some(Self::AccountKeyExists),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AccountKeyStartOverError {
-    CloudNotSetUp,
-    VaultLocked,
-    CloudNotConnected,
-    CloudUnreachable,
-    AccountKeyMissing,
-    AccountKeyReplaced,
-    AuditUnavailable,
-    AccountKeyExists,
-    NotConfirmed,
-    RecoveryCodeMissing,
-}
-impl ErrorCode for AccountKeyStartOverError {
-    fn code(&self) -> &'static str {
-        match *self {
-            Self::CloudNotSetUp => "cloud_not_set_up",
-            Self::VaultLocked => "vault_locked",
-            Self::CloudNotConnected => "cloud_not_connected",
-            Self::CloudUnreachable => "cloud_unreachable",
-            Self::AccountKeyMissing => "account_key_missing",
-            Self::AccountKeyReplaced => "account_key_replaced",
-            Self::AuditUnavailable => "audit_unavailable",
-            Self::AccountKeyExists => "account_key_exists",
-            Self::NotConfirmed => "not_confirmed",
-            Self::RecoveryCodeMissing => "recovery_code_missing",
-        }
-    }
-}
-impl ReadBack for AccountKeyStartOverError {
-    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
-        match code {
-            "cloud_not_set_up" => Some(Self::CloudNotSetUp),
-            "vault_locked" => Some(Self::VaultLocked),
-            "cloud_not_connected" => Some(Self::CloudNotConnected),
-            "cloud_unreachable" => Some(Self::CloudUnreachable),
-            "account_key_missing" => Some(Self::AccountKeyMissing),
-            "account_key_replaced" => Some(Self::AccountKeyReplaced),
-            "audit_unavailable" => Some(Self::AuditUnavailable),
-            "account_key_exists" => Some(Self::AccountKeyExists),
-            "not_confirmed" => Some(Self::NotConfirmed),
-            "recovery_code_missing" => Some(Self::RecoveryCodeMissing),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AccountKeySetServerAccessError {
-    CloudNotSetUp,
-    VaultLocked,
-    CloudNotConnected,
-    CloudUnreachable,
-    AccountKeyMissing,
-    AccountKeyReplaced,
-    AuditUnavailable,
-    NotConfirmed,
-    RecoveryCodeMissing,
-}
-impl ErrorCode for AccountKeySetServerAccessError {
-    fn code(&self) -> &'static str {
-        match *self {
-            Self::CloudNotSetUp => "cloud_not_set_up",
-            Self::VaultLocked => "vault_locked",
-            Self::CloudNotConnected => "cloud_not_connected",
-            Self::CloudUnreachable => "cloud_unreachable",
-            Self::AccountKeyMissing => "account_key_missing",
-            Self::AccountKeyReplaced => "account_key_replaced",
-            Self::AuditUnavailable => "audit_unavailable",
-            Self::NotConfirmed => "not_confirmed",
-            Self::RecoveryCodeMissing => "recovery_code_missing",
-        }
-    }
-}
-impl ReadBack for AccountKeySetServerAccessError {
-    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
-        match code {
-            "cloud_not_set_up" => Some(Self::CloudNotSetUp),
-            "vault_locked" => Some(Self::VaultLocked),
-            "cloud_not_connected" => Some(Self::CloudNotConnected),
-            "cloud_unreachable" => Some(Self::CloudUnreachable),
-            "account_key_missing" => Some(Self::AccountKeyMissing),
-            "account_key_replaced" => Some(Self::AccountKeyReplaced),
-            "audit_unavailable" => Some(Self::AuditUnavailable),
-            "not_confirmed" => Some(Self::NotConfirmed),
-            "recovery_code_missing" => Some(Self::RecoveryCodeMissing),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AccountKeySetNessaHelpError {
-    CloudNotSetUp,
-    VaultLocked,
-    CloudNotConnected,
-    CloudUnreachable,
-    AccountKeyMissing,
-    AccountKeyReplaced,
-    AuditUnavailable,
-    NotConfirmed,
-    NessaCannotHelp,
-}
-impl ErrorCode for AccountKeySetNessaHelpError {
-    fn code(&self) -> &'static str {
-        match *self {
-            Self::CloudNotSetUp => "cloud_not_set_up",
-            Self::VaultLocked => "vault_locked",
-            Self::CloudNotConnected => "cloud_not_connected",
-            Self::CloudUnreachable => "cloud_unreachable",
-            Self::AccountKeyMissing => "account_key_missing",
-            Self::AccountKeyReplaced => "account_key_replaced",
-            Self::AuditUnavailable => "audit_unavailable",
-            Self::NotConfirmed => "not_confirmed",
-            Self::NessaCannotHelp => "nessa_cannot_help",
-        }
-    }
-}
-impl ReadBack for AccountKeySetNessaHelpError {
-    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
-        match code {
-            "cloud_not_set_up" => Some(Self::CloudNotSetUp),
-            "vault_locked" => Some(Self::VaultLocked),
-            "cloud_not_connected" => Some(Self::CloudNotConnected),
-            "cloud_unreachable" => Some(Self::CloudUnreachable),
-            "account_key_missing" => Some(Self::AccountKeyMissing),
-            "account_key_replaced" => Some(Self::AccountKeyReplaced),
-            "audit_unavailable" => Some(Self::AuditUnavailable),
-            "not_confirmed" => Some(Self::NotConfirmed),
-            "nessa_cannot_help" => Some(Self::NessaCannotHelp),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AccountKeyListUnlocksError {}
-impl ErrorCode for AccountKeyListUnlocksError {
-    fn code(&self) -> &'static str {
-        match *self {}
-    }
-}
-impl ReadBack for AccountKeyListUnlocksError {
-    fn from_wire(_code: &str, _details: Option<Value>) -> Option<Self> {
-        None
     }
 }
 
@@ -3699,17 +2885,6 @@ impl Method for PagesSetLive {
     type Answer = shapes::PageChangeResult;
     type Error = PagesSetLiveError;
 }
-pub struct PagesSetServerUnlock;
-impl Method for PagesSetServerUnlock {
-    const NAME: &'static str = names::PAGES_SET_SERVER_UNLOCK;
-    const CHANGES: bool = true;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("pages.share");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::PagesSetServerUnlockParams;
-    type Answer = shapes::PageChangeResult;
-    type Error = PagesSetServerUnlockError;
-}
 pub struct PagesUnpublish;
 impl Method for PagesUnpublish {
     const NAME: &'static str = names::PAGES_UNPUBLISH;
@@ -3908,214 +3083,27 @@ impl Method for CopiesRead {
     type Answer = shapes::CopiesReadResult;
     type Error = CopiesReadError;
 }
-pub struct AccountKeyGetStatus;
-impl Method for AccountKeyGetStatus {
-    const NAME: &'static str = names::ACCOUNT_KEY_GET_STATUS;
+pub struct CloudDevicesList;
+impl Method for CloudDevicesList {
+    const NAME: &'static str = names::CLOUD_DEVICES_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("accountKey.read");
+    const GRANT: Option<&'static str> = Some("cloudDevices.read");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = NoParams;
-    type Answer = shapes::AccountKeyStatus;
-    type Error = AccountKeyGetStatusError;
+    type Params = shapes::CloudDevicesListParams;
+    type Answer = shapes::CloudDevicesListResult;
+    type Error = CloudDevicesListError;
 }
-pub struct AccountKeyCreate;
-impl Method for AccountKeyCreate {
-    const NAME: &'static str = names::ACCOUNT_KEY_CREATE;
+pub struct CloudDevicesSignOut;
+impl Method for CloudDevicesSignOut {
+    const NAME: &'static str = names::CLOUD_DEVICES_SIGN_OUT;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("accountKey.change");
+    const GRANT: Option<&'static str> = Some("cloudDevices.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AccountKeyCreateParams;
-    type Answer = shapes::AccountKeyChangeResult;
-    type Error = AccountKeyCreateError;
-}
-pub struct AccountKeyRequestApproval;
-impl Method for AccountKeyRequestApproval {
-    const NAME: &'static str = names::ACCOUNT_KEY_REQUEST_APPROVAL;
-    const CHANGES: bool = true;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("accountKey.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AccountKeyRequestParams;
-    type Answer = shapes::AccountKeyChangeResult;
-    type Error = AccountKeyRequestApprovalError;
-}
-pub struct AccountKeyConfirmRequest;
-impl Method for AccountKeyConfirmRequest {
-    const NAME: &'static str = names::ACCOUNT_KEY_CONFIRM_REQUEST;
-    const CHANGES: bool = true;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("accountKey.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AccountKeyConfirmRequestParams;
-    type Answer = shapes::AccountKeyChangeResult;
-    type Error = AccountKeyConfirmRequestError;
-}
-pub struct AccountKeyCancelRequest;
-impl Method for AccountKeyCancelRequest {
-    const NAME: &'static str = names::ACCOUNT_KEY_CANCEL_REQUEST;
-    const CHANGES: bool = true;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("accountKey.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AccountKeyRequestParams;
-    type Answer = shapes::AccountKeyChangeResult;
-    type Error = AccountKeyCancelRequestError;
-}
-pub struct AccountKeyListApprovals;
-impl Method for AccountKeyListApprovals {
-    const NAME: &'static str = names::ACCOUNT_KEY_LIST_APPROVALS;
-    const CHANGES: bool = false;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("accountKey.read");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AccountKeyListApprovalsParams;
-    type Answer = shapes::AccountKeyListApprovalsResult;
-    type Error = AccountKeyListApprovalsError;
-}
-pub struct AccountKeyApprove;
-impl Method for AccountKeyApprove {
-    const NAME: &'static str = names::ACCOUNT_KEY_APPROVE;
-    const CHANGES: bool = true;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("accountKey.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AccountKeyApproveParams;
-    type Answer = shapes::AccountKeyChangeResult;
-    type Error = AccountKeyApproveError;
-}
-pub struct AccountKeyDeny;
-impl Method for AccountKeyDeny {
-    const NAME: &'static str = names::ACCOUNT_KEY_DENY;
-    const CHANGES: bool = true;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("accountKey.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AccountKeyDenyParams;
-    type Answer = shapes::AccountKeyChangeResult;
-    type Error = AccountKeyDenyError;
-}
-pub struct AccountKeyRecover;
-impl Method for AccountKeyRecover {
-    const NAME: &'static str = names::ACCOUNT_KEY_RECOVER;
-    const CHANGES: bool = true;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("accountKey.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AccountKeyRecoverParams;
-    type Answer = shapes::AccountKeyChangeResult;
-    type Error = AccountKeyRecoverError;
-}
-pub struct AccountKeyRecoverWithNessa;
-impl Method for AccountKeyRecoverWithNessa {
-    const NAME: &'static str = names::ACCOUNT_KEY_RECOVER_WITH_NESSA;
-    const CHANGES: bool = true;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("accountKey.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AccountKeyRequestParams;
-    type Answer = shapes::AccountKeyChangeResult;
-    type Error = AccountKeyRecoverWithNessaError;
-}
-pub struct AccountKeyListDevices;
-impl Method for AccountKeyListDevices {
-    const NAME: &'static str = names::ACCOUNT_KEY_LIST_DEVICES;
-    const CHANGES: bool = false;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("accountKey.read");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AccountKeyListDevicesParams;
-    type Answer = shapes::AccountKeyListDevicesResult;
-    type Error = AccountKeyListDevicesError;
-}
-pub struct AccountKeyRemoveDevice;
-impl Method for AccountKeyRemoveDevice {
-    const NAME: &'static str = names::ACCOUNT_KEY_REMOVE_DEVICE;
-    const CHANGES: bool = true;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("accountKey.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AccountKeyRemoveDeviceParams;
-    type Answer = shapes::AccountKeyChangeResult;
-    type Error = AccountKeyRemoveDeviceError;
-}
-pub struct AccountKeySignOutDevice;
-impl Method for AccountKeySignOutDevice {
-    const NAME: &'static str = names::ACCOUNT_KEY_SIGN_OUT_DEVICE;
-    const CHANGES: bool = true;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("accountKey.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AccountKeySignOutDeviceParams;
-    type Answer = shapes::AccountKeyChangeResult;
-    type Error = AccountKeySignOutDeviceError;
-}
-pub struct AccountKeyReplaceCode;
-impl Method for AccountKeyReplaceCode {
-    const NAME: &'static str = names::ACCOUNT_KEY_REPLACE_CODE;
-    const CHANGES: bool = true;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("accountKey.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AccountKeyReplaceCodeParams;
-    type Answer = shapes::AccountKeyChangeResult;
-    type Error = AccountKeyReplaceCodeError;
-}
-pub struct AccountKeyAcceptReplaced;
-impl Method for AccountKeyAcceptReplaced {
-    const NAME: &'static str = names::ACCOUNT_KEY_ACCEPT_REPLACED;
-    const CHANGES: bool = true;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("accountKey.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AccountKeyAcceptReplacedParams;
-    type Answer = shapes::AccountKeyChangeResult;
-    type Error = AccountKeyAcceptReplacedError;
-}
-pub struct AccountKeyStartOver;
-impl Method for AccountKeyStartOver {
-    const NAME: &'static str = names::ACCOUNT_KEY_START_OVER;
-    const CHANGES: bool = true;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("accountKey.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AccountKeyStartOverParams;
-    type Answer = shapes::AccountKeyChangeResult;
-    type Error = AccountKeyStartOverError;
-}
-pub struct AccountKeySetServerAccess;
-impl Method for AccountKeySetServerAccess {
-    const NAME: &'static str = names::ACCOUNT_KEY_SET_SERVER_ACCESS;
-    const CHANGES: bool = true;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("accountKey.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AccountKeySetServerAccessParams;
-    type Answer = shapes::AccountKeyChangeResult;
-    type Error = AccountKeySetServerAccessError;
-}
-pub struct AccountKeySetNessaHelp;
-impl Method for AccountKeySetNessaHelp {
-    const NAME: &'static str = names::ACCOUNT_KEY_SET_NESSA_HELP;
-    const CHANGES: bool = true;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("accountKey.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AccountKeySetNessaHelpParams;
-    type Answer = shapes::AccountKeyChangeResult;
-    type Error = AccountKeySetNessaHelpError;
-}
-pub struct AccountKeyListUnlocks;
-impl Method for AccountKeyListUnlocks {
-    const NAME: &'static str = names::ACCOUNT_KEY_LIST_UNLOCKS;
-    const CHANGES: bool = false;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("accountKey.read");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AccountKeyListUnlocksParams;
-    type Answer = shapes::AccountKeyListUnlocksResult;
-    type Error = AccountKeyListUnlocksError;
+    type Params = shapes::CloudDevicesSignOutParams;
+    type Answer = shapes::CloudDevicesSignOutResult;
+    type Error = CloudDevicesSignOutError;
 }
 pub struct CloudGetUsage;
 impl Method for CloudGetUsage {

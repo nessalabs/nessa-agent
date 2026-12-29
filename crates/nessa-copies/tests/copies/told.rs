@@ -1,6 +1,6 @@
 use crate::world::{by, id, settle, turn_on, World, DESK, ME, PERSON};
 use nessa_copies::application::CopiesStore;
-use nessa_copies::domain::{KeyProblem, LeaveOut};
+use nessa_copies::domain::{LeaveOut, SignInProblem};
 use nessa_copies::infrastructure::{SqlCopies, SCHEMA};
 use nessa_data::{params, Epoch, SqlStore};
 use nessa_telemetry::testing::{told_lines_in, Told};
@@ -24,7 +24,7 @@ async fn spec_devrun_010_copies_tell_what_became_of_them() {
             .unwrap_err();
         copies.set(by(), "r4", false).await.unwrap();
         settle(&copies).await;
-        world.keys.answer_with(Some(KeyProblem::Missing));
+        world.sign_ins.set(Err(SignInProblem::StorageUnavailable));
         copies.set(by(), "r5", true).await.unwrap_err();
     })
     .await;
@@ -41,7 +41,7 @@ async fn spec_devrun_010_copies_tell_what_became_of_them() {
             "copies.change_refused asked=copy artifact=b cause=artifact_not_found",
             "copies.stopping cause=asked",
             "copies.stopped cause=cloud_answered",
-            "copies.change_refused asked=on cause=account_key_missing",
+            "copies.change_refused asked=on cause=storage_unavailable",
         ]
     );
 }

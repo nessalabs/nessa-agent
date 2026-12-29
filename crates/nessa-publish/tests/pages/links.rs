@@ -1,5 +1,4 @@
-use nessa_cloud_contract::{AnyoneMay, PageOptions, PageReach, ReleaseContent};
-use nessa_cloud_sealing::{open_content, Field};
+use nessa_cloud_contract::{AnyoneMay, PageOptions, PageReach, Refusal};
 use nessa_publish::application::*;
 use nessa_publish::domain::{Access, PageProblem};
 use nessa_publish::infrastructure::stand_in::{Fault, Operation};
@@ -18,24 +17,13 @@ async fn now(fixture: &Fixture, view: &PageView) -> PageView {
 }
 
 #[tokio::test]
-async fn spec_pagepub_023_a_link_only_page_is_locked_with_the_key_of_its_link() {
+async fn spec_pagepub_023_a_link_only_page_has_a_link_that_does_not_tell_its_title() {
     let fixture = fixture();
     let view = fixture.published("plan", Access::Link).await;
-    assert_eq!((view.page.reach, view.page.locked), (PageReach::Link, true));
-    let page = view.page.page.as_str();
-    let release = fixture.cloud.release(page, &live(&view)).unwrap();
-    let ReleaseContent::Private { key, index, .. } = &release.content else {
-        panic!("not locked");
-    };
-    assert_eq!(*key, link_key(page, view.page.revision - 2));
-    let locked = fixture.cloud.file(page, index).unwrap();
-    let fields = [Field::Text("page_index"), Field::Text(page)];
-    open_content(&link_secret(), key, &fields, &locked).unwrap();
+    assert_eq!(view.page.reach, PageReach::Link);
     let link = link(&view);
-    let (address, key) = link.split_once("#key=").unwrap();
-    assert!(address.starts_with(&view.url));
-    assert_eq!(key.len(), 43);
-    assert!(!view.url.contains("Secret"));
+    assert!(link.starts_with(&view.url) && link.len() > view.url.len());
+    assert!(!link.contains('#') && !link.contains("Secret"));
 }
 
 #[tokio::test]
@@ -92,20 +80,14 @@ async fn spec_pagepub_023_a_link_only_page_cannot_be_copied_or_searched() {
 async fn spec_pagepub_023_a_link_that_cannot_be_read_hides_no_page() {
     let fixture = fixture();
     let view = fixture.published("plan", Access::Link).await;
-    fixture.keys.fail(Some(KeyProblem::Locked));
+    fixture.cloud.next(
+        Operation::Link,
+        Fault::Refused(Refusal::Forbidden {
+            message: "Refused.".to_owned(),
+        }),
+    );
     let shown = now(&fixture, &view).await;
     assert_eq!((shown.link, shown.page), (None, view.page));
-}
-
-#[tokio::test]
-async fn spec_pagepub_023_the_service_cannot_name_another_key_as_the_links() {
-    let fixture = fixture();
-    let view = fixture.published("plan", Access::Private).await;
-    fixture
-        .cloud
-        .set_access_elsewhere(&view.page.page, Access::Link);
-    let shown = now(&fixture, &view).await;
-    assert_eq!((shown.page.reach, shown.link), (PageReach::Link, None));
 }
 
 #[tokio::test]
@@ -116,9 +98,8 @@ async fn spec_pagepub_023_the_link_is_in_no_record() {
     let after = fixture.pages.replace_link(&caller(), &ask).await.unwrap();
     let kept = format!("{:?}", fixture.audit.kept.lock().unwrap());
     for link in [link(&view), link(&after)] {
-        let (path, key) = link.split_once("#key=").unwrap();
-        let secret = path.rsplit('/').next().unwrap();
-        assert!(!kept.contains(secret) && !kept.contains(key));
+        let secret = link.rsplit('/').next().unwrap();
+        assert!(!kept.contains(secret));
     }
     assert!(kept.contains("ReplaceLink"));
 }
@@ -194,27 +175,6 @@ async fn spec_pagepub_005_a_public_page_counts_as_private_until_its_link_is_seen
 }
 
 #[tokio::test]
-async fn spec_pagepub_010_nothing_moves_without_a_key_for_the_link() {
-    let fixture = fixture();
-    let view = fixture.published("planner", public("trip")).await;
-    *fixture.keys.not_had.lock().unwrap() = Some(KeyProblem::Unavailable);
-    let set = SetAccess {
-        ask: ask("request_access", &view),
-        access: Access::Link,
-    };
-    assert_eq!(
-        fixture.pages.set_access(&caller(), &set).await,
-        Err(PageProblem::Unavailable)
-    );
-    assert!(!fixture.cloud.calls().contains(&Operation::Reach));
-    let same = now(&fixture, &view).await;
-    assert_eq!((&same.page, &same.record), (&view.page, &view.record));
-    fixture.keys.fail(None);
-    let after = fixture.pages.set_access(&caller(), &set).await.unwrap();
-    assert_eq!(after.page.reach, PageReach::Link);
-}
-
-#[tokio::test]
 async fn spec_pagepub_024_a_new_link_replaces_the_one_before_and_nothing_else() {
     for fault in LOSSES {
         let mut fixture = fixture();
@@ -235,8 +195,6 @@ async fn spec_pagepub_024_a_new_link_replaces_the_one_before_and_nothing_else() 
         assert_eq!(after.page.revision, view.page.revision + 1);
         assert_eq!(after.page.standing, view.page.standing);
         assert_eq!(after.record, view.record);
-        let key = |view: &PageView| link(view).split_once('#').unwrap().1.to_owned();
-        assert_eq!(key(&after), key(&view));
     }
 }
 

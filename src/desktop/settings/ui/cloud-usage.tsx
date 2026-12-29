@@ -16,7 +16,6 @@ import {
   type CopiesChange,
   type CopiesStanding,
 } from "../../cloud"
-import { AccountKeyStep } from "../../account-key/ui/account-key-step"
 import { openLibrary, type LibraryOpening } from "../../library"
 import { ReadFailure, type Shown } from "../../teams"
 import { useVaultUnlock } from "../../../vault"
@@ -222,14 +221,10 @@ function drawPlace(id: UsageFigureId) {
 export function CloudSyncRow({
   view: { text, runId, again, on, resting },
   account: { readAgain, changeAgain, turnSync },
-  userId,
 }: {
   view: SyncView
   account: AccountCloud
-  userId: string
 }) {
-  const [making, setMaking] = useState(false)
-  const turn = (on: boolean) => (on ? setMaking(true) : turnSync(on))
   return (
     <>
       <ItemRow
@@ -255,20 +250,11 @@ export function CloudSyncRow({
                 Try again
               </RowAction>
             ) : on === undefined ? null : (
-              <Toggle checked={on} busy={resting || making} onChange={turn} />
+              <Toggle checked={on} busy={resting} onChange={turnSync} />
             )}
           </KeepsFocus>
         }
       />
-      {making ? (
-        <AccountKeyStep
-          account={userId}
-          onEnd={(end) => {
-            setMaking(false)
-            if (end.kind === "ready") turnSync(true)
-          }}
-        />
-      ) : null}
     </>
   )
 }

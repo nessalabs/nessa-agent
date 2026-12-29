@@ -93,7 +93,6 @@ export class PretendWebhookInbox {
     const webhook = newId("webhook")
     const receivedAtMs = this.now()
     const locked = sealTo(Buffer.from(sealing, "base64url"), {
-      cipher: "aes-256-gcm",
       info: Buffer.from("nessa-webhook/v1"),
       additional: bound([
         "webhook",

@@ -1,14 +1,11 @@
 use super::engine::{publisher, Publisher};
-use super::lock_again::Listed;
 use super::CopyPorts;
 use nessa_sync::publishing::application::Turn;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
 
 pub struct Copies {
     pub(super) ports: CopyPorts,
     pub(super) publisher: Publisher,
-    listed: Mutex<Option<Listed>>,
     departures: AtomicU32,
 }
 
@@ -25,7 +22,6 @@ impl Copies {
         Self {
             publisher: publisher(&ports),
             ports,
-            listed: Mutex::default(),
             departures: AtomicU32::new(0),
         }
     }
@@ -47,7 +43,6 @@ impl Copies {
     }
 
     pub fn sign_in_changed(&self) {
-        *self.listed() = None;
         if self.departures.load(Ordering::SeqCst) == 0 {
             self.publisher.sign_in_changed();
         }
@@ -60,9 +55,5 @@ impl Copies {
 
     pub(super) fn now_ms(&self) -> u64 {
         self.ports.clock.now_ms()
-    }
-
-    pub(super) fn listed(&self) -> MutexGuard<'_, Option<Listed>> {
-        self.listed.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

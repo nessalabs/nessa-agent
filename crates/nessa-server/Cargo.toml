@@ -62,7 +62,7 @@ nessa-relay = { path = "../nessa-relay" }
 nessa-sandbox-host = { path = "../nessa-sandbox-host" }
 nessa-lambda-client = { path = "../nessa-lambda-client" }
 tempfile = "3"
-nessa-account-key = { path = "../nessa-account-key" }
+nessa-account-sign-in = { path = "../nessa-account-sign-in" }
 nessa-copies = { path = "../nessa-copies" }
 nessa-keychain = { path = "../nessa-keychain" }
 nessa-vault = { path = "../nessa-vault" }
@@ -180,7 +180,7 @@ nessa-product-codecs = { path = "../nessa-product-codecs" }
 nessa-contract-sessions = { path = "../nessa-contract-sessions" }
 nessa-contract-desk = { path = "../nessa-contract-desk" }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
-nessa-account-key = { path = "../nessa-account-key", features = ["stand-in"] }
+nessa-account-sign-in = { path = "../nessa-account-sign-in", features = ["stand-in"] }
 nessa-cloud-client = { path = "../nessa-cloud-client", features = ["http", "stand-in"] }
 nessa-docs-core = { path = "../nessa-docs-core" }
 nessa-gateway = { path = "../nessa-gateway", features = ["test-support"] }

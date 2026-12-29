@@ -58,7 +58,7 @@ once. When Nessa can't tell whether a change arrived, it says so and never says
 - [x] `client` The client, its ports and a stand-in service that checks every signature and fails on demand.
 - [x] `gateway` Sign in and out with the device's token ([rules](../desktop/nessa-cloud-sign-in.md)).
 - [x] `guard` A check that only this client's adapter sends to the service (CLOUDCALL-010).
-- [x] `callers` Publishing, copies, account key, builders, shared documents, directory and usage use this client. Their own HTTP clients and tries are gone.
+- [x] `callers` Publishing, copies, builders, shared documents, directory and usage use this client. Their own HTTP clients and tries are gone.
 - [x] `webhooks` Webhooks moved with their new inbox.
 - [x] `socket` Open a socket with a signed request that ends with its sign-in.
 - [x] `phone` The phone's core uses this client in place of its own.

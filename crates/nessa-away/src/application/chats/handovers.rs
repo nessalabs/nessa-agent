@@ -1,8 +1,7 @@
 use super::{
     moves::keep_looking,
     parcels::{Parcels, Sent},
-    Asker, ChatMoves, ChatStands, Handed, InvitationDesk, ParcelFiles, ParcelKeys, Received,
-    SignedInAs,
+    Asker, ChatMoves, ChatStands, Handed, InvitationDesk, ParcelFiles, Received, SignedInAs,
 };
 use crate::{
     application::{aways::now_ms, keeper::waits},
@@ -13,7 +12,7 @@ use crate::{
 };
 use nessa_away_core::ChatPlace;
 use nessa_cloud_contract::{Invitation, InvitationState, ParcelState, ParcelWay};
-use nessa_cloud_sealing::{random_id, Entropy};
+use nessa_cloud_sealing::Entropy;
 use nessa_handover_core::{Back, GiverStep, SeatEvent, SeatStep, Stands, TakenBy};
 use std::{
     sync::{
@@ -131,7 +130,6 @@ impl Handovers {
     pub fn new(
         moves: Arc<ChatMoves>,
         desk: Arc<dyn InvitationDesk>,
-        keys: Arc<dyn ParcelKeys>,
         files: Arc<dyn ParcelFiles>,
         entropy: Arc<dyn Entropy>,
         look_every: Duration,
@@ -140,7 +138,6 @@ impl Handovers {
             moves,
             parcels: Parcels {
                 desk,
-                keys,
                 files,
                 entropy,
             },
@@ -325,18 +322,13 @@ impl Handovers {
             return stays("only a chat in a project can be handed off");
         }
         self.moves.here.may_leave(chat).await?;
-        let invitation = random_id(self.parcels.entropy.as_ref(), "invitation_")
-            .map_err(|_| AwayError::Record("no randomness".into()))?;
+        let invitation = self.parcels.new_id("invitation_")?;
         let between = Between {
             invitation,
             giver: me.account,
             receiver: person.account,
             name: to,
         };
-        self.parcels
-            .keys
-            .lock(between.place(ParcelWay::Out))
-            .await?;
         let handed = HandedChat::restored(between, Giver::new(), None, before)
             .ok_or_else(|| AwayError::Stays("this chat is away".into()))?;
         let mut record = known.unwrap_or_else(|| ChatRecord::new(chat, at_home(), who));
@@ -434,15 +426,9 @@ impl Handovers {
                 receiver: invitation.to.clone(),
                 name: self.name_of(&invitation.from).await?,
             };
-            let label = self.parcels.label(&between, ParcelWay::Out, out).await;
-            let title = label.unwrap_or_else(|error| {
-                let error = error.word();
-                tracing::warn!(error, "what an invitation is about can't be read");
-                String::new()
-            });
             asks.push(Asks {
                 between,
-                title,
+                title: Parcels::title(out),
                 bytes: out.bytes,
                 since_ms: invitation.since_ms,
             });
@@ -594,8 +580,8 @@ impl Handovers {
         let id = between.invitation.as_str();
         let asked = self.asked(id, &me).await?;
         let back = asked.as_ref().and_then(|asked| asked.back.as_ref());
-        let key = back.map(|back| back.key.as_str());
-        let mut theirs = handed.theirs(key);
+        let returned = back.map(|back| back.parcel.as_str());
+        let mut theirs = handed.theirs(returned);
         if is_deleted {
             handed.giver = handed.giver.wishes(Wish::TakeBack);
             if theirs == crate::domain::Theirs::Unread {
@@ -624,7 +610,7 @@ impl Handovers {
             GiverStep::AskCancel => desk.cancel(id, &between.receiver).await?,
             GiverStep::AskTakeBack => desk.take_back(id).await?,
             GiverStep::SayTaken | GiverStep::GiveUpTheirs => {
-                desk.say_taken(id, key.unwrap_or_default()).await?;
+                desk.say_taken(id, returned.unwrap_or_default()).await?;
             }
             GiverStep::DropWish => {
                 handed.giver = Giver::new();
@@ -647,7 +633,7 @@ impl Handovers {
                     }
                 };
                 handed.came_back = Some(CameBack {
-                    key: back.key.clone(),
+                    parcel: back.parcel.clone(),
                     is_saved,
                 });
                 let runs = ChatRuns::HandedTo(handed);

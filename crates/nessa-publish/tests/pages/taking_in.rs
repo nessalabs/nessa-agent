@@ -1,5 +1,5 @@
 use crate::support::*;
-use nessa_cloud_contract::{PageReach, PageRole, PageStanding, ReleaseContent};
+use nessa_cloud_contract::{PageReach, PageRole, PageStanding};
 use nessa_publish::{
     application::{
         Builder, Builders, Caller, LedgerUnavailable, Outcome, PageAct, PageView, ReleaseAsk,
@@ -471,52 +471,6 @@ async fn spec_pagepub_019_nothing_goes_live_without_what_is_live() {
         assert_eq!(now.change, two.page.revision);
     }
     assert_eq!(fixture.cloud.switches().len(), 2);
-}
-
-#[tokio::test]
-async fn spec_pagepub_017_a_builder_locks_with_the_owners_key() {
-    let (mut fixture, view) = somebody_elses(Access::Private, PageRole::Build).await;
-    let page = &view.page.page;
-    let taken = take("request_take", &view, "planner", PageReach::Private);
-    fixture.pages.take_in(&caller(), &taken).await.unwrap();
-    fixture.builds_with(Others {
-        has_live: true,
-        holds: None,
-    });
-    fixture.restart();
-    let release = fixture
-        .pages
-        .make_release(&caller(), &draft_of(&view, 2))
-        .await
-        .unwrap();
-    let made = fixture.cloud.release(page, &release).unwrap();
-    let ReleaseContent::Private { key: used, .. } = made.content else {
-        panic!("sent open");
-    };
-    assert_eq!(used, key(&format!("{}_of_user_ana", view.page.room)));
-}
-
-#[tokio::test]
-async fn spec_pagepub_017_a_builder_locks_with_the_key_in_the_link() {
-    let (mut fixture, view) = somebody_elses(Access::Link, PageRole::Build).await;
-    let page = &view.page.page;
-    let taken = take("request_take", &view, "planner", PageReach::Link);
-    fixture.pages.take_in(&caller(), &taken).await.unwrap();
-    fixture.builds_with(Others {
-        has_live: true,
-        holds: None,
-    });
-    fixture.restart();
-    let release = fixture
-        .pages
-        .make_release(&caller(), &draft_of(&view, 2))
-        .await
-        .unwrap();
-    let made = fixture.cloud.release(page, &release).unwrap();
-    let ReleaseContent::Private { key: used, .. } = made.content else {
-        panic!("sent open");
-    };
-    assert_eq!(used, link_key(page, view.page.revision - 2));
 }
 
 #[tokio::test]

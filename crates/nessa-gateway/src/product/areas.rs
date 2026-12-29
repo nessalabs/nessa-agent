@@ -530,7 +530,6 @@ answered_by_areas! {
     PagesReplaceLink
     PagesSetOptions
     PagesSetLive
-    PagesSetServerUnlock
     PagesUnpublish
     PagesDelete
     PagesInvite
@@ -549,25 +548,8 @@ answered_by_areas! {
     CopiesList
     CopiesFind
     CopiesRead
-    AccountKeyGetStatus
-    AccountKeyCreate
-    AccountKeyRequestApproval
-    AccountKeyConfirmRequest
-    AccountKeyCancelRequest
-    AccountKeyListApprovals
-    AccountKeyApprove
-    AccountKeyDeny
-    AccountKeyRecover
-    AccountKeyRecoverWithNessa
-    AccountKeyStartOver
-    AccountKeyListDevices
-    AccountKeyRemoveDevice
-    AccountKeySignOutDevice
-    AccountKeyReplaceCode
-    AccountKeyAcceptReplaced
-    AccountKeySetServerAccess
-    AccountKeySetNessaHelp
-    AccountKeyListUnlocks
+    CloudDevicesList
+    CloudDevicesSignOut
     CloudGetUsage
     SessionCopiesGet
     SessionCopiesAdd

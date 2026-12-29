@@ -2,12 +2,12 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use nessa_builders::application::{
-    AuditRecord, BuildersAudit, BuildersParts, Caller, Handed, KeptRequest, KeptRequests, Outcome,
+    AuditRecord, BuildersAudit, BuildersParts, Caller, KeptRequest, KeptRequests, Outcome,
     PageBuilders, Pages, ReleaseMaker, ReleaseRecord, ReleaseRecords, TakenRecord,
 };
 use nessa_builders::domain::{BuildersProblem, PageHosts};
 use nessa_builders::infrastructure::stand_in::{
-    StandInKeys, StandInMaker, StandInPages, StandInService, StandInShelf, StandInWire,
+    StandInMaker, StandInPages, StandInService, StandInShelf, StandInWire,
 };
 use nessa_builders::infrastructure::{SqlReleaseRecords, SCHEMA};
 use nessa_cloud_contract::{PageKind, PageRecord as Page, PageRole};
@@ -137,7 +137,6 @@ pub struct Nessa {
     pub pages: Arc<StandInPages>,
     pub cloud: Arc<dyn Pages>,
     pub shelf: Arc<StandInShelf>,
-    pub keys: Arc<StandInKeys>,
     pub audit: Arc<KeptAudit>,
     pub records: Arc<Records>,
     pub requests: Arc<Requests>,
@@ -189,7 +188,6 @@ impl Nessa {
             Via::Direct => pages.clone(),
             Via::Wire => Arc::new(StandInWire::pages(pages.clone())),
         };
-        let keys = StandInKeys::new(Handed::NoKeyNeeded);
         let audit = Arc::new(KeptAudit::default());
         let records = Arc::new(Records {
             kept: open_records(&disk),
@@ -205,7 +203,6 @@ impl Nessa {
             pages: cloud.clone(),
             shelf: shelf.clone(),
             records: records.clone(),
-            keys: keys.clone(),
             maker: maker.clone(),
             requests: requests.clone(),
             audit: audit.clone(),
@@ -216,7 +213,6 @@ impl Nessa {
             pages,
             cloud,
             shelf,
-            keys,
             audit,
             records,
             requests,

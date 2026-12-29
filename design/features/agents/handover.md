@@ -14,7 +14,7 @@ Issue: [#2985](https://github.com/nessalabs/nessa-agent/issues/2985).
 | Piece | What it does alone |
 |---|---|
 | An invitation | One person asks another to take something. Nessa Cloud decides how it stands |
-| A parcel | A sealed bundle under an invitation that only one person can open |
+| A parcel | A bundle under an invitation that only the two people of it can open. Nessa Cloud keeps it encrypted at rest |
 | Where a chat runs | The one saved record a chat has already, with two more kinds: handed off and received |
 | Taking a history in | The same file as for [a chat that moves](chat-move.md), under an ID of the receiver's own |
 
@@ -59,8 +59,8 @@ and only the packing and the record are shared.
   Required scenarios: quiet-until-something-is-there, each-project-lists-its-own, asked-for-once-a-minute-while-seen, signed-out-asks-for-nothing, another-account-shows-its-own, received-and-sent-in-one-place, opens-by-itself-once-here
 - **HANDOVER-019**: When a step did nothing, the person reads why where they asked for it: in the dialog, on the bar or on the invitation. A step without an answer is looked up, or an acceptance asked for again: what was done counts as done, and otherwise nothing is claimed.
   Required scenarios: no-answer-is-looked-up, a-refusal-is-handed-to-who-asked, a-refused-step-says-why-on-the-bar
-- **HANDOVER-020**: Handing off and accepting need the person's account key on this computer. When it isn't here, the window makes or opens it first, in place, and then goes on with what was asked. When the person puts that off, nothing is sent and what they typed stays. While it waits the person can still leave, and then nothing is sent.
-  Required scenarios: handing-off-opens-the-key, a-key-put-off-sends-nothing, leaving-while-the-key-is-read, accepting-opens-the-key
+- **HANDOVER-020**: Handing off and accepting need the vault open on this computer, because the sign-in to Nessa Cloud is kept in it. While it is locked the window asks for it first. When the person closes that question, nothing is sent and what they typed stays.
+  Required scenarios: locked-vault-sends-nothing
 - **HANDOVER-021**: What one person does shows at the other at once. Nessa Cloud tells both computers to look when an invitation changes, the gateway looks and tells its windows, and a window reads again. Being told says only to look. A change that comes while the gateway is looking is looked at again. The gateway and the window also look by themselves about once a minute, for what they weren't told. Checked with two windows by the story of HANDOVER-016, which waits at most 15 seconds for each change, and between two computers by `pnpm local:check-handover` in nessa-pages (LOCAL-042).
   Required scenarios: a-change-shows-as-soon-as-the-service-says-look, a-change-during-a-look-is-not-missed, is-read-again-as-soon-as-the-gateway-says-that-it-changed
 
@@ -78,7 +78,7 @@ They move into the list above with the step that builds them.
 
 - [x] `prepare` A history is taken in under a new ID, and the record of where a chat runs has the kinds handed off and received.
 - [x] `cloud` Invitations and their parcels in Nessa Cloud.
-- [x] `domain` The next step of the giver and of the receiver, tried in every order, and sealing a parcel for the other person.
+- [x] `domain` The next step of the giver and of the receiver, tried in every order.
 - [x] `calls` The use cases, the adapters and the calls, tried with two computers and a stand-in cloud.
 - [x] `window` Hand off, the list of invitations, the bar in place of the composer, Hand Back and Take Back. The chat alone travels.
 - [ ] `files` Files, pictures and artifacts go along and come back.

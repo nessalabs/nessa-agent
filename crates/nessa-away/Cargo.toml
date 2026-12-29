@@ -30,7 +30,9 @@ nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 async-trait = "0.1"
 base64 = "0.22"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
+hex = "0.4"
 serde = { version = "1", features = ["derive"] }
+sha2 = "0.10"
 tempfile = "3"
 tokio = { version = "1", features = ["io-std", "macros", "process", "rt", "sync"] }
 tracing = "0.1"

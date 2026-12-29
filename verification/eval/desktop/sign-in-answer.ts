@@ -26,7 +26,6 @@ export function lockSignIn(
   const locked = sealTo(
     Buffer.from(sealing, "base64url"),
     {
-      cipher: "aes-256-gcm",
       info: Buffer.from("nessa-key-lock/v1", "utf8"),
       additional: bound(["sign_in_answer", device, state]),
       plain: Buffer.from(answer, "utf8"),

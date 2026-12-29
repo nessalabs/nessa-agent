@@ -1,4 +1,4 @@
-import type { CloudPart, CopiesSource } from "../../application/ports"
+import type { CopiesSource } from "../../application/ports"
 import { artifactRefKey, type ArtifactRef } from "../../model/artifact-ref"
 import type {
   CopiesChange,
@@ -32,15 +32,7 @@ export interface InMemoryCopies extends CopiesSource {
   readonly isKeeping: () => boolean
 }
 
-export interface CopiesKey extends Pick<CloudPart<never>, "follow"> {
-  readonly isOpen: () => boolean
-}
-
-export function inMemoryCopies(
-  seed: CopiesSeed,
-  key: CopiesKey,
-  ports: StandInPorts,
-): InMemoryCopies {
+export function inMemoryCopies(seed: CopiesSeed, ports: StandInPorts): InMemoryCopies {
   let keeping = seed.keeping
   const states = new Map<string, Exclude<CopyState, "off">>(
     seed.artifacts.map(({ artifact, state }) => [
@@ -79,7 +71,6 @@ export function inMemoryCopies(
     }
   }
   const part = standIn<CopiesChange>(ports, (change) => {
-    if (change.on && !key.isOpen()) throw new CloudRefused({ kind: "locked" })
     if (change.kind === "keep_all") {
       keeping = change.on
       return
@@ -109,7 +100,6 @@ export function inMemoryCopies(
       }),
     open: (wanted) =>
       part.answer(() => {
-        if (!key.isOpen()) throw new CloudRefused({ kind: "locked" })
         const found = seed.artifacts.find(
           ({ artifact, row }) =>
             row.computerId === wanted.computerId &&
@@ -121,10 +111,7 @@ export function inMemoryCopies(
         return { row: rowOf(found), bytes: encoder.encode(found.text) }
       }),
     change: part.change,
-    follow: (changed) => {
-      const stops = [part.follow(changed), key.follow(changed)]
-      return () => stops.forEach((stop) => stop())
-    },
+    follow: part.follow,
   }
 }
 

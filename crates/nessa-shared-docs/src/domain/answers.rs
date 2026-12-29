@@ -34,7 +34,6 @@ impl Then {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ChangeThen {
     SendAgain { after_seconds: Option<u32> },
-    NewKey,
     ReplaceContent,
     StartOver,
     Leave(Then),
@@ -72,7 +71,6 @@ pub fn after_join_refusal(refusal: &LiveRefusal) -> Then {
         | LiveRefusal::RequestReused { .. }
         | LiveRefusal::TooLarge { .. }
         | LiveRefusal::AlreadySaved { .. }
-        | LiveRefusal::KeyReplaced { .. }
         | LiveRefusal::HostChanged { .. }
         | LiveRefusal::ContentMissing { .. } => Then::Rest(Rest::Refused),
     }
@@ -90,7 +88,6 @@ pub fn after_change_refusal(refusal: &LiveRefusal) -> ChangeThen {
         LiveRefusal::TemporarilyUnavailable { .. } => ChangeThen::SendAgain {
             after_seconds: None,
         },
-        LiveRefusal::KeyReplaced { .. } => ChangeThen::NewKey,
         LiveRefusal::TooLarge { .. } => ChangeThen::ReplaceContent,
         LiveRefusal::OverLimit { .. }
         | LiveRefusal::FeaturePaused { .. }

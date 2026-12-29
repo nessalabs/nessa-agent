@@ -1,10 +1,10 @@
 use super::copies::Copies;
 use super::engine::{artifacts_failed, asked_text, storage_failed, Session};
-use super::sealing::digest_of;
+use super::files::digest_of;
 use super::{CopiesStatus, StatusProblem};
 use crate::application::SignedIn;
 use crate::domain::{
-    ByPerson, Id, KeyProblem, LeaveOut, Phase, Refused, SourceProblem, StoreProblem,
+    ByPerson, Id, LeaveOut, Phase, Refused, SignInProblem, SourceProblem, StoreProblem,
 };
 use nessa_sync::publishing::application::{Ask, Left, Why};
 
@@ -12,7 +12,6 @@ use nessa_sync::publishing::application::{Ask, Left, Why};
 pub enum ChangeProblem {
     VaultLocked,
     NotConnected,
-    AccountKeyMissing,
     CloudUnavailable,
     ArtifactNotFound,
     NotCopyable,
@@ -45,18 +44,11 @@ impl From<SourceProblem> for ChangeProblem {
     }
 }
 
-impl From<KeyProblem> for ChangeProblem {
-    fn from(problem: KeyProblem) -> Self {
+impl From<SignInProblem> for ChangeProblem {
+    fn from(problem: SignInProblem) -> Self {
         match problem {
-            KeyProblem::VaultLocked => Self::VaultLocked,
-            KeyProblem::NotSignedIn => Self::NotConnected,
-            KeyProblem::Missing => Self::AccountKeyMissing,
-            KeyProblem::StorageUnavailable => Self::StorageUnavailable,
-            KeyProblem::Changing
-            | KeyProblem::Unavailable
-            | KeyProblem::SlowDown { .. }
-            | KeyProblem::NotFound
-            | KeyProblem::NotTrusted => Self::CloudUnavailable,
+            SignInProblem::VaultLocked => Self::VaultLocked,
+            SignInProblem::StorageUnavailable => Self::StorageUnavailable,
         }
     }
 }
@@ -67,7 +59,6 @@ impl From<Why> for ChangeProblem {
             Why::SignIn => Self::NotConnected,
             Why::Storage | Why::Host("storage_unavailable") => Self::StorageUnavailable,
             Why::Host("vault_locked") => Self::VaultLocked,
-            Why::Host("account_key_missing") => Self::AccountKeyMissing,
             Why::RequestReused => Self::RequestReused,
             Why::Shelf
             | Why::Host(_)
@@ -86,7 +77,6 @@ impl ChangeProblem {
         match self {
             Self::VaultLocked => "vault_locked",
             Self::NotConnected => "not_connected",
-            Self::AccountKeyMissing => "account_key_missing",
             Self::CloudUnavailable => "cloud_unavailable",
             Self::ArtifactNotFound => "artifact_not_found",
             Self::NotCopyable => "not_copyable",
