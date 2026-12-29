@@ -1,4 +1,5 @@
 use super::*;
+use nessa_catalog::domain::CliVersion;
 use std::os::unix::fs::PermissionsExt;
 
 fn root() -> tempfile::TempDir {
@@ -252,13 +253,21 @@ fn spec_hostrt_042_a_folder_link_inside_an_open_folder_is_unsafe() {
 }
 
 fn updating(program: PathBuf, arguments: &[&str]) -> RuntimeUpdate {
-    use crate::agents::application::CaptureState;
+    use crate::agents::application::{CaptureState, UpdatePlan};
     RuntimeUpdate {
         agent: AgentId::KIRO,
         generation: 2,
-        program,
-        version: "1.0.0".into(),
-        arguments: arguments.iter().map(ToString::to_string).collect(),
+        plan: UpdatePlan {
+            program,
+            identity: FileIdentity {
+                device: 1,
+                inode: 1,
+                length: 1,
+                modified_nanoseconds: 0,
+            },
+            version: CliVersion::parse("1.0.0").unwrap(),
+            arguments: arguments.iter().map(ToString::to_string).collect(),
+        },
         search_path: vec!["/usr/bin".into(), "/bin".into()],
         capture: Capture {
             generation: crate::agents::application::CaptureGeneration::FIRST,

@@ -50,7 +50,7 @@ impl DurableUpdateAudit {
         let record = json!({
             "recordId": name,
             "kind": "agent_update",
-            "target": { "agent": update.agent.name(), "path": update.program.display().to_string() },
+            "target": { "agent": update.agent.name(), "path": update.plan.program.display().to_string() },
             "transition": transition,
             "cause": "caller_requested",
             "initiator": {
@@ -91,8 +91,8 @@ impl UpdateAudit for DurableUpdateAudit {
             REQUESTED,
             json!({
                 "phase": REQUESTED,
-                "observedBefore": { "version": update.version },
-                "requested": { "arguments": update.arguments },
+                "observedBefore": { "version": update.plan.version.to_string() },
+                "requested": { "arguments": update.plan.arguments },
             }),
         )?;
         Run::here().raise(Fact::new("agent.update_requested").id("agent", update.agent.name()));
@@ -120,7 +120,7 @@ impl UpdateAudit for DurableUpdateAudit {
                 "phase": OUTCOME,
                 "outcome": outcome.result.name(),
                 "updater": ended(outcome.updater),
-                "before": { "version": update.version },
+                "before": { "version": update.plan.version.to_string() },
                 "after": after,
             }),
         )?;

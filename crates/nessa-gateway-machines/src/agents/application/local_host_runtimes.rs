@@ -866,15 +866,13 @@ impl HostRuntimes for LocalHostRuntimes {
             };
             self.shared.changes.send_replace(());
             let search_path = self.shared.launch_search_path(&resolved.capture);
-            return UpdateStart::Started(RuntimeUpdate {
+            return UpdateStart::Started(Box::new(RuntimeUpdate {
                 agent,
                 generation,
                 search_path: probe_search_path(&plan.program, &search_path),
-                program: plan.program,
-                version: plan.version.to_string(),
-                arguments: plan.arguments,
+                plan,
                 capture: resolved.capture.clone(),
-            });
+            }));
         }
     }
 
@@ -887,12 +885,7 @@ impl HostRuntimes for LocalHostRuntimes {
         let snapshot = self.shared.catalog.current();
         resolved
             .and_then(|resolved| self.shared.update_plan(update.agent, &resolved, &snapshot))
-            .is_some_and(|plan| {
-                plan.program == update.program
-                    && plan.version.to_string() == update.version
-                    && plan.arguments == update.arguments
-                    && self.shared.still_there(&plan)
-            })
+            .is_some_and(|plan| plan == update.plan && self.shared.still_there(&plan))
     }
 
     fn updater_ended(&self, agent: AgentId) {

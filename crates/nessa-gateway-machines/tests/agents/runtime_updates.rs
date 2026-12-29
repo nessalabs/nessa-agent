@@ -1,8 +1,10 @@
 use super::*;
 use crate::agents::application::{
-    AdmittedRuntime, CandidateRefusal, Capture, CaptureState, RuntimeCommandRefusal,
+    AdmittedRuntime, CandidateRefusal, Capture, CaptureState, FileIdentity, RuntimeCommandRefusal,
+    UpdatePlan,
 };
 use nessa_catalog::application::CatalogAdmission;
+use nessa_catalog::domain::CliVersion;
 use nessa_types::agents::runtimes::RuntimeRefusal;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -76,18 +78,26 @@ impl HostRuntimes for Programs {
             return UpdateStart::Running(*generation);
         }
         running.insert(agent, 2);
-        UpdateStart::Started(RuntimeUpdate {
+        UpdateStart::Started(Box::new(RuntimeUpdate {
             agent,
             generation: 2,
-            program: PathBuf::from("/bin").join(agent.name()),
-            version: "1.0.0".into(),
-            arguments: vec!["update".into()],
+            plan: UpdatePlan {
+                program: PathBuf::from("/bin").join(agent.name()),
+                identity: FileIdentity {
+                    device: 1,
+                    inode: 1,
+                    length: 1,
+                    modified_nanoseconds: 0,
+                },
+                version: CliVersion::parse("1.0.0").unwrap(),
+                arguments: vec!["update".into()],
+            },
             search_path: Vec::new(),
             capture: Capture {
                 generation: crate::agents::application::CaptureGeneration::FIRST,
                 state: CaptureState::InFlight,
             },
-        })
+        }))
     }
 
     fn still_wanted(&self, update: &RuntimeUpdate) -> bool {

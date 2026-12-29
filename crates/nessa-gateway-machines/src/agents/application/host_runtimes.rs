@@ -1,6 +1,6 @@
 use super::host_environment::{Capture, CapturedEnvironment};
 use super::reported_version::VerifiedVersion;
-pub use crate::agents::domain::runtime_resolution::FileIdentity;
+pub use crate::agents::domain::runtime_resolution::{FileIdentity, UpdatePlan};
 use nessa_catalog::application::CatalogAdmission;
 use nessa_types::agents::runtimes::{
     AgentRuntimeStatus, InvalidReason, RuntimeRefusal, UpdateTrouble,
@@ -37,16 +37,14 @@ pub struct AdmittedRuntime {
 pub struct RuntimeUpdate {
     pub agent: AgentId,
     pub generation: u64,
-    pub program: PathBuf,
-    pub version: String,
-    pub arguments: Vec<String>,
+    pub plan: UpdatePlan,
     pub search_path: Vec<PathBuf>,
     pub capture: Capture,
 }
 
 #[derive(Clone, Debug)]
 pub enum UpdateStart {
-    Started(RuntimeUpdate),
+    Started(Box<RuntimeUpdate>),
     Running(u64),
     Nothing,
 }

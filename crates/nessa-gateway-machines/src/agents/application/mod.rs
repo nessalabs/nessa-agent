@@ -35,7 +35,7 @@ pub use login_shell::{CaptureCancel, CaptureRequest, LoginShell, ShellError, She
 mod host_runtimes;
 pub use host_runtimes::{
     AdmittedRuntime, CandidateRefusal, FileIdentity, HostRuntimes, RuntimeCommandRefusal,
-    RuntimeUpdate, SharedHostRuntimes, UnresolvedHostRuntimes, UpdateStart,
+    RuntimeUpdate, SharedHostRuntimes, UnresolvedHostRuntimes, UpdatePlan, UpdateStart,
 };
 mod reported_version;
 pub use reported_version::{BandVersion, VerifiedVersion};

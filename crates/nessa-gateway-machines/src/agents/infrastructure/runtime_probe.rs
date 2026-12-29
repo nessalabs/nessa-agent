@@ -262,7 +262,7 @@ impl LocalRuntimeUpdater {
 
 impl RuntimeUpdater for LocalRuntimeUpdater {
     fn run(&self, update: &RuntimeUpdate) -> UpdaterRun {
-        let mut command = own_group(&update.program, &update.arguments);
+        let mut command = own_group(&update.plan.program, &update.plan.arguments);
         command.envs((self.environment)(update.agent, &update.capture));
         place(&mut command, self.home.as_deref(), &update.search_path);
         let (agent, deadline) = (update.agent, self.deadline);

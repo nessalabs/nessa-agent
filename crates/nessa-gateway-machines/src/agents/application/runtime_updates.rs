@@ -64,7 +64,7 @@ pub enum UpdateResult {
 impl UpdateResult {
     fn of(end: UpdaterEnd, update: &RuntimeUpdate, found: &AgentRuntimeStatus) -> Self {
         let ready = found.state == RuntimeState::Ready;
-        let same_program = found.path.as_deref() == update.program.to_str();
+        let same_program = found.path.as_deref() == update.plan.program.to_str();
         match end {
             UpdaterEnd::TimedOut => Self::Trouble(UpdateTrouble::TimedOut),
             UpdaterEnd::Failed | UpdaterEnd::Interrupted => Self::Trouble(UpdateTrouble::Failed),
@@ -75,7 +75,7 @@ impl UpdateResult {
             UpdaterEnd::NotWanted if !ready => Self::Trouble(UpdateTrouble::Failed),
             UpdaterEnd::NotWanted => Self::NotRun,
             UpdaterEnd::Finished if !same_program => Self::AnotherProgram,
-            UpdaterEnd::Finished if found.version.as_deref() != Some(&update.version) => {
+            UpdaterEnd::Finished if found.version != Some(update.plan.version.to_string()) => {
                 Self::Updated
             }
             UpdaterEnd::Finished => Self::Unchanged,
@@ -200,7 +200,7 @@ impl UpdateCommands {
                     };
                     let requested = RequestedUpdate {
                         command: command.clone(),
-                        update,
+                        update: *update,
                     };
                     if self.audit.requested(&requested).is_err() {
                         unrecorded = true;

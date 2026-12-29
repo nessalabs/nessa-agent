@@ -1028,9 +1028,9 @@ async fn spec_runupd_024_an_update_runs_from_its_start_until_it_is_finished() {
         panic!("not started");
     };
     assert_eq!(update.generation, before.generation + 1);
-    assert_eq!(update.program, abs("/login/opencode"));
-    assert_eq!(update.version, "1.0.0");
-    assert_eq!(update.arguments, ["upgrade", IN_BAND]);
+    assert_eq!(update.plan.program, abs("/login/opencode"));
+    assert_eq!(update.plan.version.to_string(), "1.0.0");
+    assert_eq!(update.plan.arguments, ["upgrade", IN_BAND]);
     assert_eq!(
         update.search_path,
         [abs("/login"), abs("/login"), abs("/process")]
@@ -1103,12 +1103,20 @@ async fn spec_runupd_023_an_update_is_wanted_only_while_its_program_and_target_s
     };
     assert!(world.runtimes.still_wanted(&update));
     let other = RuntimeUpdate {
-        arguments: vec!["upgrade".into(), "1.0.1".into()],
-        ..update.clone()
+        plan: UpdatePlan {
+            arguments: vec!["upgrade".into(), "1.0.1".into()],
+            ..update.plan.clone()
+        },
+        ..(*update).clone()
     };
     assert!(!world.runtimes.still_wanted(&other));
     world.probe.install("/login/opencode", 2, "1.0.0");
     assert!(!world.runtimes.still_wanted(&update));
+    world.runtimes.recheck(None).unwrap();
+    assert_eq!(settle(&world).await.version.as_deref(), Some("1.0.0"));
+    assert!(!world.runtimes.still_wanted(&update));
+    found(&world, "1.0.0").await;
+    assert!(world.runtimes.still_wanted(&update));
     found(&world, "1.0.1").await;
     assert!(!world.runtimes.still_wanted(&update));
 }

@@ -1,7 +1,8 @@
 use super::*;
 use crate::agents::application::{
-    Capture, CaptureState, CommandInitiator, RuntimeUpdate, UpdateCommand,
+    Capture, CaptureState, CommandInitiator, FileIdentity, RuntimeUpdate, UpdateCommand, UpdatePlan,
 };
+use nessa_catalog::domain::CliVersion;
 use nessa_types::agents::runtimes::{AgentRuntimeStatus, UpdateTrouble};
 use nessa_types::agents::AgentId;
 
@@ -29,9 +30,17 @@ fn requested(generation: u64) -> RequestedUpdate {
         update: RuntimeUpdate {
             agent: AgentId::KIRO,
             generation,
-            program: "/bin/kiro-cli".into(),
-            version: "2.36.0".into(),
-            arguments: vec!["update".into()],
+            plan: UpdatePlan {
+                program: "/bin/kiro-cli".into(),
+                identity: FileIdentity {
+                    device: 1,
+                    inode: 1,
+                    length: 1,
+                    modified_nanoseconds: 0,
+                },
+                version: CliVersion::parse("2.36.0").unwrap(),
+                arguments: vec!["update".into()],
+            },
             search_path: Vec::new(),
             capture: Capture {
                 generation: crate::agents::application::CaptureGeneration::FIRST,
