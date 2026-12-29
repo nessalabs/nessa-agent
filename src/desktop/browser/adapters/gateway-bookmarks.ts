@@ -55,12 +55,22 @@ export function gatewayBookmarks(options: {
   return {
     follow(follower) {
       let wait = options.retryMs
+      let endPatience: (() => void) | undefined
+      const settled = () => {
+        endPatience?.()
+        endPatience = undefined
+      }
+      const onState = (state: string) => {
+        if (state === "waiting")
+          endPatience ??= options.after(options.retryMs, () => follower.unread())
+      }
       const begin = async (): Promise<void> => {
         try {
           const client = await options.connected()
           let parts: BookmarkItem[] = []
           let revision: number | null = null
-          for await (const { start, changes, more } of client.window.followBookmarks()) {
+          const following = client.window.followBookmarks({ onState })
+          for await (const { start, changes, more } of following) {
             if (start) parts = []
             for (const change of changes) {
               parts.push(...change.items.map(shown))
@@ -68,10 +78,12 @@ export function gatewayBookmarks(options: {
             }
             if (more || revision === null) continue
             wait = options.retryMs
+            settled()
             follower.told({ revision, items: parts })
           }
         } catch (cause) {
           console.warn("The bookmarks could not be followed", cause)
+          settled()
           follower.unread()
         }
         options.after(wait, () => void begin())
