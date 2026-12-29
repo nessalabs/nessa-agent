@@ -217,7 +217,9 @@ impl Owner {
         if self.clock.elapsed_ms() >= deadline {
             return false;
         }
-        let mut state = lock(&self.state);
+        let Ok(mut state) = self.state.try_lock() else {
+            return false;
+        };
         if state.closing || !state.calls.idle() || !state.events.is_empty() {
             return false;
         }
