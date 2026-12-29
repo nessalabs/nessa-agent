@@ -75,30 +75,19 @@ fn issued_as(registry: &Registry, credential_id: &str) -> Option<IssuanceCauseDt
         })
 }
 
-fn given_now(registry: &Registry, metadata: &CredentialMetadataDto, at: u64) -> Vec<&'static str> {
-    let chosen = |id: &String| registry.chosen_permissions.contains(id);
+fn given_now(registry: &Registry, metadata: &CredentialMetadataDto) -> Vec<&'static str> {
     let surface = metadata.principal_id.strip_prefix(SURFACE_PREFIX);
     let own = |surface: &str| match surface {
         PANEL_SURFACE | MCP_SURFACE => given_to(surface),
         _ => Vec::new(),
     };
+    if registry.chosen_permissions.contains(&metadata.id) {
+        return Vec::new();
+    }
     match issued_as(registry, &metadata.id) {
         Some(IssuanceCauseDto::Bootstrap | IssuanceCauseDto::OwnerRecovery) => owner(),
-        Some(IssuanceCauseDto::SurfaceProvision) if !chosen(&metadata.id) => {
-            surface.map(own).unwrap_or_default()
-        }
-        Some(IssuanceCauseDto::WindowIssue) => {
-            let source_chosen = registry.credentials.iter().any(|entry| {
-                entry.metadata.principal_id == metadata.principal_id
-                    && live(&entry.metadata, at)
-                    && chosen(&entry.metadata.id)
-            });
-            if source_chosen {
-                Vec::new()
-            } else {
-                surface.map_or_else(owner, own)
-            }
-        }
+        Some(IssuanceCauseDto::SurfaceProvision) => surface.map(own).unwrap_or_default(),
+        Some(IssuanceCauseDto::WindowIssue) => surface.map_or_else(owner, own),
         _ => Vec::new(),
     }
 }
@@ -110,7 +99,7 @@ fn updates(registry: &Registry, at: u64) -> Vec<PermissionUpdate> {
         .map(|entry| &entry.metadata)
         .filter(|metadata| live(metadata, at))
         .filter_map(|metadata| {
-            let added: Vec<String> = given_now(registry, metadata, at)
+            let added: Vec<String> = given_now(registry, metadata)
                 .into_iter()
                 .filter(|action| !metadata.grants.iter().any(|grant| grant.action == *action))
                 .map(str::to_owned)

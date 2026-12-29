@@ -202,6 +202,25 @@ fn spec_authz_010_what_a_person_chose_stays() {
 }
 
 #[test]
+fn spec_authz_010_a_browser_keeps_the_choice_after_the_window_ran_out() {
+    let (_root, path, store) = started();
+    give(
+        &store,
+        SignInStore::provision_chosen_surface,
+        PANEL_SURFACE,
+        &BEFORE,
+        Some(158),
+    );
+    store
+        .issue_window("window".into(), "owner-credential", &At(155), None)
+        .unwrap();
+    drop(store);
+    let store = open_store(&path).unwrap();
+    assert_eq!(updated(&store), ["owner-credential"]);
+    assert_eq!(holds(&store, "window"), BEFORE);
+}
+
+#[test]
 fn spec_authz_010_an_ended_one_stays_as_it_was() {
     let (_root, _path, store) = started();
     give(

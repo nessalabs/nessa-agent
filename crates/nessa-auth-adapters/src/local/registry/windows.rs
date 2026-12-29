@@ -66,14 +66,13 @@ pub(super) fn live(metadata: &CredentialMetadataDto, at: u64) -> bool {
     metadata.revoked_at.is_none() && metadata.expires_at.is_none_or(|expiry| at < expiry)
 }
 
-fn window_grants(
-    registry: &Registry,
+pub(super) fn window_source<'a>(
+    registry: &'a Registry,
     membership: &MembershipInputDto,
-    known: &KnownWords,
     at: u64,
-) -> Result<Vec<CredentialGrantDto>, LocalStoreError> {
+) -> Result<&'a CredentialMetadataDto, LocalStoreError> {
     let windows = window_credential_ids(registry);
-    let source = registry
+    registry
         .credentials
         .iter()
         .filter(|entry| {
@@ -82,10 +81,20 @@ fn window_grants(
                 && !windows.contains(&entry.metadata.id)
                 && live(&entry.metadata, at)
         })
-        .max_by_key(|entry| entry.metadata.issued_at)
-        .ok_or(LocalStoreError::Conflict)?;
-    let mut grants = source.metadata.grants.clone();
-    let unknown = known.unknown_in(&source.metadata)?;
+        .map(|entry| &entry.metadata)
+        .max_by_key(|metadata| metadata.issued_at)
+        .ok_or(LocalStoreError::Conflict)
+}
+
+fn window_grants(
+    registry: &Registry,
+    membership: &MembershipInputDto,
+    known: &KnownWords,
+    at: u64,
+) -> Result<Vec<CredentialGrantDto>, LocalStoreError> {
+    let source = window_source(registry, membership, at)?;
+    let mut grants = source.grants.clone();
+    let unknown = known.unknown_in(source)?;
     grants.retain(|grant| !unknown.contains(&grant.action));
     Ok(grants)
 }

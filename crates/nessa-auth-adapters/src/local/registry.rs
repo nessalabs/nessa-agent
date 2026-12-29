@@ -65,7 +65,8 @@ mod people;
 mod surfaces;
 mod windows;
 use windows::{
-    catalogue_membership, check_window, owner_credential_ids, window_credential_ids, WindowCommit,
+    catalogue_membership, check_window, owner_credential_ids, window_credential_ids, window_source,
+    WindowCommit,
 };
 #[cfg(test)]
 use windows::{RESERVED_ROOM, WINDOW_LIMIT};
@@ -878,7 +879,7 @@ impl RegistryFile {
         admission: IssueAdmission<'_>,
         mut slot: RegistrySlot<'_>,
     ) -> Result<IssueCredentialOutcome, LocalStoreError> {
-        let chosen = matches!(admission, IssueAdmission::Chosen);
+        let mut chosen = matches!(admission, IssueAdmission::Chosen);
         let (app, window) = match admission {
             IssueAdmission::Plain | IssueAdmission::Chosen => (None, None),
             IssueAdmission::App(app) => (Some(app), None),
@@ -970,6 +971,8 @@ impl RegistryFile {
                 self.config.max_credentials,
                 self.config.max_receipts,
             )?;
+            let source = window_source(current, &request.membership, request.issued_at)?;
+            chosen = current.chosen_permissions.contains(&source.id);
         }
         let metadata = CredentialMetadataDto {
             id: request.credential_id.clone(),
