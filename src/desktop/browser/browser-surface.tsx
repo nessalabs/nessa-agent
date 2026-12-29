@@ -84,6 +84,7 @@ export interface BrowserControls {
   bookmark?(): void
   takePicture?(): void
   prepareCover?(): void
+  leave?(): Promise<boolean>
 }
 
 export type BrowserPicture = { url: string; image: string }
@@ -305,6 +306,7 @@ export function BrowserSurface({
   const {
     step: coverStep,
     prepare: prepareCover,
+    leave: leaveCover,
     follow: followSlot,
     replace: replacePage,
     reset: resetCover,
@@ -346,8 +348,12 @@ export function BrowserSurface({
         void takePicture()
       },
       prepareCover,
+      leave: async () => {
+        const alone = () => popupsNow.current.length === 0
+        return alone() && (await leaveCover()) && alone()
+      },
     }),
-    [prepareCover, takePicture],
+    [leaveCover, prepareCover, takePicture],
   )
   useEffect(
     () => browserRuntime.keyboard.follow(() => (native.current ? owner.current : null)),

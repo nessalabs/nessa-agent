@@ -1,5 +1,5 @@
 import { offerPage } from "../../../browser/live-pages"
-import { keptPage, type ClickPoint } from "../../../browser/model/link-preview"
+import { keptPage } from "../../../browser/model/link-preview"
 import type { WorkspaceState } from "../../application/workspace-state"
 import type { WorkspaceCommand } from "./commands"
 import { selectFocusedSessionId } from "./selectors"
@@ -46,25 +46,25 @@ export function previewLink({
   url,
   private: priv = false,
   sessionId,
-  from = null,
 }: {
   url: string
   private?: boolean
   sessionId?: string | null
-  from?: ClickPoint | null
-}): WorkspaceCommand {
-  return (dispatch, getState, { newId }) =>
-    void dispatch(
+}): WorkspaceCommand<string> {
+  return (dispatch, getState, { newId }) => {
+    const id = newId()
+    dispatch(
       workspaceActions.linkPreviewStepped({
         kind: "opened",
-        id: newId(),
+        id,
         url,
         private: priv,
         sessionId:
           sessionId === undefined ? selectFocusedSessionId(getState()) : sessionId,
-        from,
       }),
     )
+    return id
+  }
 }
 
 export function keepLinkPreview(open: OpenLinkPage): WorkspaceCommand {

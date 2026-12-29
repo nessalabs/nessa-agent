@@ -1,11 +1,4 @@
-import {
-  Suspense,
-  useCallback,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-} from "react"
+import { Suspense, useCallback, useLayoutEffect, useRef, useState } from "react"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { hasNativeHost } from "../../../../host/window"
 import { useKeyBindings, type Binding } from "../../../adapters/key-bindings"
@@ -24,6 +17,7 @@ import {
   type LinkLanding,
 } from "../../adapters/store/link-commands"
 import { workspaceActions } from "../../adapters/store/slice"
+import { useLinkFlight } from "./use-link-flight"
 import { useCloudBrowserSource } from "../chrome/cloud-browser-source"
 import { browserView } from "../chrome/panel-content"
 import "./link-preview.css"
@@ -49,6 +43,7 @@ export default function LinkPreview({
   const source = useCloudBrowserSource(preview.sessionId)
   const keepable = useWorkspaceSelector(landing.offered)
   const [besideFits, setBesideFits] = useState(false)
+  const [panel, setPanel] = useState<HTMLDivElement | null>(null)
   const controls = useRef<BrowserControls>(null)
   const { id } = preview
   useBrowserOverlay(true, id)
@@ -63,6 +58,15 @@ export default function LinkPreview({
     () => dispatch(workspaceActions.linkPreviewStepped({ kind: "closed", id })),
     [dispatch, id],
   )
+  const { fromLink, askClose } = useLinkFlight({
+    id,
+    panel,
+    coverPage: useCallback(
+      () => controls.current?.leave?.() ?? Promise.resolve(true),
+      [],
+    ),
+    close,
+  })
   const keep = (open: LinkLanding["open"]) => dispatch(keepLinkPreview(open))
   const moved = useCallback(
     (location: BrowserLocation | null) => {
@@ -75,7 +79,7 @@ export default function LinkPreview({
     [dispatch, id],
   )
   const run = (command: PreviewCommand) => {
-    if (command === "close") close()
+    if (command === "close") askClose()
     else if (command === "focusAddress") controls.current?.focusAddress()
     else if (keepable) keep(landing.open)
   }
@@ -102,7 +106,8 @@ export default function LinkPreview({
         icon="close"
         label="Close"
         className="workspace-browser-kept"
-        onClick={close}
+        onPointerEnter={() => controls.current?.prepareCover?.()}
+        onClick={askClose}
       />
     </span>
   )
@@ -116,19 +121,13 @@ export default function LinkPreview({
       showCloseButton={false}
       className="link-preview"
       data-link-preview={preview.url}
-      style={
-        preview.from
-          ? ({
-              "--link-preview-x": `${preview.from.x}px`,
-              "--link-preview-y": `${preview.from.y}px`,
-            } as CSSProperties)
-          : undefined
-      }
+      data-from-link={fromLink || undefined}
+      ref={setPanel}
       onEscapeKeyDown={(event) => {
         if (document.activeElement?.closest("[data-editing]")) event.preventDefault()
       }}
       onOpenChange={(open) => {
-        if (!open) close()
+        if (!open) askClose()
       }}
     >
       {hasNativeHost() ? (
