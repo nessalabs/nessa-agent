@@ -62,7 +62,9 @@ export default story(
       abort,
       "Artifacts to take the New tab's place",
     )
-    await tabTo(page, '[data-library-card="plan.md"] .library-card-open')
+    const card = '[data-library-card="plan.md"] .library-card-open'
+    await page.locator(card).filter({ visible: true }).waitFor()
+    await tabTo(page, card)
     await page.keyboard.press("Enter")
     await waitFor(
       () => tabNames(page),
