@@ -24,7 +24,9 @@ nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
 nessa-auth-ports = { path = "../nessa-auth-ports" }
 nessa-conversation-core = { path = "../nessa-conversation-core" }
 nessa-data = { path = "../nessa-data", features = ["postgres"] }
+nessa-gateway-cloud = { path = "../nessa-gateway-cloud" }
 nessa-postgres = { path = "../nessa-postgres" }
+tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
 
 [lints]
