@@ -178,6 +178,17 @@
   transform: translateX(4.5px) scale(0.76);
 }
 
+.project-tab-stack-face:not(:has(> .app-face)) {
+  background: var(--desktop-tab-tile);
+  box-shadow: 0 0 0 1.5px var(--issues-surface, var(--background));
+}
+
+.project-tab-stack-face > .browser-tab-favicon,
+.project-tab-stack-face > svg {
+  width: 12px;
+  height: 12px;
+}
+
 .project-tab-stack-face > .app-face {
   box-shadow: 0 0 0 1.5px var(--issues-surface, var(--background));
 }
