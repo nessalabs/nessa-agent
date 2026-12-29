@@ -85,6 +85,11 @@ export async function flyBetweenLinkAndPage(
   )
   await page.reload()
   await installLivePages(page)
+  await page.addStyleTag({
+    content: `.link-preview.link-preview {
+      --link-flight-out: 2s; --link-flight-back: 2s; --link-flight-wait: 10s;
+    }`,
+  })
   await createChatInWindow(page, owner, agent, "Where is it written?", NOTES, abort)
   const link = page.locator(`[data-role="agent"] a[href="${NOTES}"]`)
   const preview = page.locator("[data-link-preview]")
