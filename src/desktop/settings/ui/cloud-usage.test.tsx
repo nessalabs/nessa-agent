@@ -635,6 +635,15 @@ describe("turning syncing on without a key", () => {
     await part.standings[0]?.answer(standing("off"))
     await press(sync())
     await act(async () => new Promise((done) => setTimeout(done)))
+    if (vault.opens) {
+      expect(made).toEqual([])
+      await press(
+        [...document.querySelectorAll("button")].find(
+          (each) => each.textContent === "I understand",
+        ),
+      )
+      await act(async () => new Promise((done) => setTimeout(done)))
+    }
     return { part, made }
   }
 

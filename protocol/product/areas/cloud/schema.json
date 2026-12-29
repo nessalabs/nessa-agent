@@ -2870,7 +2870,7 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 4294967295,
-          "description": "Present while state is replaced: which key somebody made."
+          "description": "Present while state is missing, waiting or replaced: the newest key the account has, which this device does not use."
         },
         "newCodeWaiting": {
           "type": "boolean",
@@ -3254,6 +3254,31 @@
         }
       },
       "required": ["requestId", "version"]
+    },
+    "AccountKeyStartOverParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Make a new account key when nothing opens the old one any more. Deletes every synced copy, and every page that isn't public (pages only people with a link can open are deleted too), from Nessa Cloud. What is on the person's computers stays. Needs the recovery code already made in the vault.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "The version nothing opens any more, as AccountKeyStatus showed it. When a newer one is there, nothing is deleted."
+        },
+        "confirmed": {
+          "type": "boolean",
+          "description": "The person saw what is deleted and said yes."
+        }
+      },
+      "required": ["requestId", "version", "confirmed"]
     },
     "AccountKeySetServerAccessParams": {
       "type": "object",

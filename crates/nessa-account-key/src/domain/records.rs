@@ -199,19 +199,25 @@ fn recovery_lock(
 pub fn first_record(
     entropy: &dyn Entropy,
     account: &str,
-    secret: &AccountSecret,
+    own: &OwnKey,
+    before: Option<Seen>,
     device: &DeviceCard,
-    code: &CodeHalves,
 ) -> Result<Draft, SealingProblem> {
+    let OwnKey {
+        version,
+        secret,
+        code,
+        ..
+    } = own;
     let halves = AccountKeys::of(secret)?.halves();
     Ok(Draft {
-        base: None,
-        public_key: public_key(account, 1, &halves, code),
+        base: before.map(|before| before.revision),
+        public_key: public_key(account, *version, &halves, code),
         server_access: ServerAccess::Off,
         earlier: Vec::new(),
         locks: vec![
-            device_lock(entropy, account, 1, secret, device, Vec::new())?,
-            recovery_lock(entropy, account, 1, secret, &code.sealing)?,
+            device_lock(entropy, account, *version, secret, device, Vec::new())?,
+            recovery_lock(entropy, account, *version, secret, &code.sealing)?,
         ],
     })
 }

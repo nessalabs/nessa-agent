@@ -8,11 +8,12 @@ export type AccountKeyStepEnd =
   | { readonly kind: "failed"; readonly refusal: CloudRefusal }
 
 export interface MakingSession {
+  readonly told: boolean
   readonly sent: boolean
   readonly code: "unasked" | "asked" | "made"
 }
 
-export const newMaking: MakingSession = { sent: false, code: "unasked" }
+export const newMaking: MakingSession = { told: false, sent: false, code: "unasked" }
 
 export interface MakingWhere {
   readonly opening: boolean
@@ -24,6 +25,7 @@ export type MakingAgain = "read" | "retry" | "send"
 export type MakingView =
   | { readonly kind: "working" }
   | { readonly kind: "ready" }
+  | { readonly kind: "tell" }
   | { readonly kind: "send" }
   | { readonly kind: "make_code" }
   | { readonly kind: "open_here" }
@@ -37,7 +39,7 @@ export type MakingView =
 export function makingView(
   { value: standing, refusal }: HeardStanding,
   change: HeldChange<AccountKeyChange>,
-  { sent, code }: MakingSession,
+  { told, sent, code }: MakingSession,
   { opening, vaultHere }: MakingWhere,
 ): MakingView {
   if (code === "asked") return { kind: "make_code" }
@@ -57,6 +59,7 @@ export function makingView(
         ? { kind: "make_code" }
         : problem(notMadeYet, "send")
       : problem(outcome.refusal, "send")
+  if (!told) return { kind: "tell" }
   return sent ? problem(notMadeYet, "send") : { kind: "send" }
 }
 

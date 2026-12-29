@@ -69,6 +69,7 @@ export class PretendKeyService {
   answers(req: IncomingMessage, res: ServerResponse): boolean {
     const { pathname } = new URL(req.url ?? "/", "http://127.0.0.1")
     if (!pathname.startsWith("/_api/v1/keys/")) return false
+    const removal = /^\/_api\/v1\/keys\/artifacts\/([^/]+)\/\d+\/remove$/.exec(pathname)
     if (pathname === KEYS && req.method === "POST") {
       const held = this.beforeSaving?.() ?? Promise.resolve()
       this.reads(req, (body) => void held.then(() => this.saves(body, res)))
@@ -82,6 +83,8 @@ export class PretendKeyService {
       this.reads(req, (body) => this.makes(body, res))
     } else if (pathname === ARTIFACT_KEYS) {
       this.says(res, 200, { items: this.artifactKeys.map(listed) })
+    } else if (removal !== null && req.method === "POST") {
+      this.reads(req, (body) => this.removes(removal[1] ?? "", body, res))
     } else if (this.artifacts.has(pathname.slice(ARTIFACT_KEYS.length + 1))) {
       const key = this.artifacts.get(pathname.slice(ARTIFACT_KEYS.length + 1))
       this.says(res, 200, key ?? {})
@@ -123,6 +126,18 @@ export class PretendKeyService {
     const made = { ...sent, owner: this.account, revision: 1 }
     this.artifacts.set(name, made)
     this.says(res, 200, made)
+  }
+
+  private removes(name: string, body: string, res: ServerResponse): void {
+    this.bodies.push(body)
+    const kept = this.artifacts.get(name)
+    const { revision } = JSON.parse(body) as { readonly revision?: number }
+    if (kept === undefined || revision !== kept.revision) {
+      this.refuses(res, 409, { code: "changed", current: kept?.revision ?? 0 })
+      return
+    }
+    this.artifacts.delete(name)
+    res.writeHead(204).end()
   }
 
   private saves(body: string, res: ServerResponse): void {

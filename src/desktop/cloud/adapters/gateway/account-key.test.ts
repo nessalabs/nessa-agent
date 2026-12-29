@@ -74,6 +74,7 @@ function gateway(first: AccountKeyStatus) {
     "accountKey.approve": takes("approve"),
     "accountKey.deny": takes("deny"),
     "accountKey.recover": takes("recover"),
+    "accountKey.startOver": takes("startOver"),
     "accountKey.acceptReplaced": takes("acceptReplaced"),
     "accountKey.replaceCode": takes("replaceCode"),
     "accountKey.removeDevice": takes("removeDevice"),
@@ -116,17 +117,19 @@ describe("the account key through the gateway", () => {
   it.each<[AccountKeyStatus, unknown]>([
     [{ state: "none", serverAccess: false }, { kind: "none" }],
     [
-      { state: "missing", serverAccess: false },
-      { kind: "locked", devices: [] },
+      { state: "missing", serverAccess: false, version: 1 },
+      { kind: "locked", version: 1, devices: [] },
     ],
     [
       {
         state: "waiting",
+        version: 1,
         serverAccess: false,
         request: { approvalId: "a", number: "418207", confirmed: true, expiresAtMs: 9 },
       },
       {
         kind: "waiting",
+        version: 1,
         requestId: "a",
         devices: [],
         number: "418207",
@@ -224,6 +227,10 @@ describe("the account key through the gateway", () => {
       ["recover", { requestId: "id", recoveryCode: "sample" }],
     ],
     [
+      { kind: "start_over", version: 2, understood: true },
+      ["startOver", { requestId: "id", version: 2, confirmed: true }],
+    ],
+    [
       { kind: "accept_replaced", version: 3 },
       ["acceptReplaced", { requestId: "id", version: 3 }],
     ],
@@ -314,15 +321,25 @@ describe("the account key through the gateway", () => {
   })
 
   it("[ACCOUNTKEY-009|test|asking-looks-often] looks often from the moment this computer asks", async () => {
-    const { world, source, pass } = gateway({ state: "missing", serverAccess: false })
+    const { world, source, pass } = gateway({
+      state: "missing",
+      serverAccess: false,
+      version: 1,
+    })
     const told = vi.fn()
     source.follow(told)
     await source.standing()
     const request = { approvalId: "a", confirmed: false, expiresAtMs: 9 }
-    world.status = async () => ({ state: "waiting", serverAccess: false, request })
+    world.status = async () => ({
+      state: "waiting",
+      version: 1,
+      serverAccess: false,
+      request,
+    })
     await source.standing()
     world.status = async () => ({
       state: "waiting",
+      version: 1,
       serverAccess: false,
       request: { ...request, number: "418207" },
     })
@@ -436,6 +453,7 @@ describe("the account key through the gateway", () => {
     const request = { approvalId: "a", confirmed: false, expiresAtMs: 9 }
     const { world, source, pass } = gateway({
       state: "waiting",
+      version: 1,
       serverAccess: false,
       request,
     })

@@ -315,3 +315,30 @@ async fn copies_of_another_account_are_never_taken_from_the_last_accounts_list()
     let theirs = copies.locked_with(&mine[0].key).await;
     assert!(theirs.is_err(), "{theirs:?}");
 }
+
+#[tokio::test]
+async fn spec_acctkey_034_every_computer_stops_and_nothing_stays_on_the_shelves() {
+    let (desk, copies) = desk().await;
+    let laptop = World::beside(desk.cloud.clone(), desk.keys.clone(), LAPTOP);
+    laptop.source.write(PERSON, "b", b"on the laptop".to_vec());
+    turn_on(&laptop).await;
+    assert!(desk.says(DESK, "a").is_some() && desk.says(LAPTOP, "b").is_some());
+
+    let new = World::beside(desk.cloud.clone(), desk.keys.clone(), "device_new");
+    let other = new.copies().open_shelves("somebody else").await;
+    assert_eq!(other, Err(LockProblem::NotSignedIn));
+    let shelves = new.copies().open_shelves(ME).await.unwrap();
+    assert_eq!(shelves.len(), 2);
+    for shelf in &shelves {
+        let copies = new.copies();
+        let stops = |account| copies.stop_shelf(account, &shelf.gateway, shelf.run);
+        assert_eq!(stops("somebody else").await, Err(LockProblem::NotSignedIn));
+        stops(ME).await.unwrap();
+    }
+    assert_eq!((desk.says(DESK, "a"), desk.says(LAPTOP, "b")), (None, None));
+    assert_eq!(new.copies().open_shelves(ME).await, Ok(Vec::new()));
+
+    desk.source.write(PERSON, "a", b"third".to_vec());
+    settle(&copies).await;
+    assert_eq!(desk.says(DESK, "a"), None);
+}

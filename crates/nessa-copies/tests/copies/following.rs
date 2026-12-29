@@ -248,7 +248,7 @@ async fn copies_stopped_from_another_device_turn_off_here() {
     laptop
         .ports
         .service
-        .stop_copies(&signed_in(ME, DESK), 1, "stop-it")
+        .stop_copies(&signed_in(ME, DESK), DESK, 1, "stop-it")
         .await
         .unwrap();
     world.source.write(PERSON, "a", vec![2]);
@@ -275,7 +275,10 @@ async fn a_stop_from_another_device_is_noticed_when_nothing_changes_here() {
         let copies = turn_on(&world).await;
         let desk = signed_in(ME, DESK);
         let service = &world.ports.service;
-        service.stop_copies(&desk, 1, "stop-it").await.unwrap();
+        service
+            .stop_copies(&desk, &desk.gateway, 1, "stop-it")
+            .await
+            .unwrap();
         world.clock.advance(7 * 60 * 60 * 1000);
         settle(&copies).await;
         assert_eq!(copies.status().await.unwrap().state, CopiesState::Off);

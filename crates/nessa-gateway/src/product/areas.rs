@@ -556,6 +556,7 @@ answered_by_areas! {
     AccountKeyApprove
     AccountKeyDeny
     AccountKeyRecover
+    AccountKeyStartOver
     AccountKeyListDevices
     AccountKeyRemoveDevice
     AccountKeySignOutDevice

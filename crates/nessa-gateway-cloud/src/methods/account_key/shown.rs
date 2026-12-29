@@ -17,7 +17,7 @@ pub(super) fn status(view: StatusView) -> AccountKeyStatus {
     AccountKeyStatus {
         version: match view.status {
             Status::Replaced { version } => Some(version.into()),
-            _ => None,
+            _ => view.closed_version.map(Into::into),
         },
         new_code_waiting: view.new_code_waits.then_some(true),
         state: match view.status {

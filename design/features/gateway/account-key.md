@@ -95,9 +95,22 @@ This file holds what the gateway decides. The charts and models are in
   Required scenarios: a-links-key-stays-the-same-and-goes-to-no-server, a-removed-device-can-not-choose-a-links-key
 - **ACCTKEY-033**: What one person sends another under an invitation opens only for that person, on any of their devices, and only when the sender's account key signed exactly it, for that invitation and that way. A person whose key changed is asked about again first, by the rule for sharing. What was locked for a key that was replaced since still opens. What the older key signed doesn't open, and says so. Work that comes back is then sent again; a chat that is offered has to be cancelled and offered again.
   Required scenarios: a-parcel-opens-for-the-person-it-is-for-and-only-from-who-sent-it, a-key-that-was-replaced-since-opens-what-was-locked-and-signs-nothing
+- **ACCTKEY-034**: A person who lost every device and the code can start over. It needs their yes and a recovery code in the vault, and only a device that is not in can do it. It first deletes what only the old key opens: every synced copy of every computer, and every locked page the person owns (a page for whoever has its link is locked too). Then it removes the artifact keys and makes the next version of the account key, for this device alone, with nothing earlier. Pages open to anyone, other people's pages and what is on the computers stay. A try that stopped halfway goes on where it was. The yes names the version of the key that was lost, as the screen showed it, so asking again never reaches a newer key. Before each thing it deletes, it checks that the lost key is still the newest; a key made meanwhile by another computer stops it. Each thing is on record, and so is the version each try named. Other devices of the account are told that the key was replaced and are let in again with the number.
+  Required scenarios: starting-over-gives-a-new-key-with-every-device-and-code-lost, the-new-code-opens-and-the-old-one-does-not, nothing-is-removed-while-this-device-is-in-or-has-no-code, a-try-that-stopped-halfway-goes-on, another-device-asks-and-gets-in-again-with-the-number, starting-over-is-on-record, the-record-names-each-thing-also-when-it-stops-halfway, a-key-made-meanwhile-by-another-computer-stays, a-yes-counts-only-for-the-key-it-was-said-for, a-lost-answer-leaves-a-key-to-go-on-from, every-computer-stops-and-nothing-stays-on-the-shelves, only-locked-pages-are-deleted, a-page-somebody-else-owns-stays, starting-over-deletes-what-nobody-opens-and-makes-a-new-key
+
+### Starting over, step by step
+
+| Step | If it stops here | What the next try does |
+|---|---|---|
+| Check: not in, a code in the vault, the version the yes was said for is still the newest | Nothing happened | Starts again |
+| Stop one computer's copies, or delete one page | That one is gone or not; its record says which, or that nobody knows | Lists what is left and goes on |
+| Remove one key and its versions | The same | Lists the keys that are left |
+| Store the next version | The answer is lost: the key waits on this device | Finds its own key stored, and is in |
+| Another computer stored a newer version first | Stops with "changed meanwhile" | Asks to be let in, or starts over from that newer key after a new yes |
 
 ## Known limits
 
+- Starting over reads the newest key before each thing it deletes. Something another computer locks with a newer key in the moment between that read and the deletion can still go: a computer that turns syncing on in that moment has to turn it on again.
 - A device that got in with only the recovery code is a stranger to the others. When one of them removes a device, it is left out too and has to be let in again, with the number.
 - An introduction has no end. With two stolen devices, the second can write the first one back after it was removed, with an old introduction from a device that is still trusted. Whoever trusts that device then trusts the first one again.
 - A thief who holds a stolen device can replace the account key at any time until it is removed. Your devices then stop and ask, and only the recovery code gets the key back. Without the code, and with a thief who replaced the key first, the old things can't be opened again.
@@ -119,7 +132,7 @@ This file holds what the gateway decides. The charts and models are in
 - A person who reads a page can't open it with an earlier version of its key after the owner's account key changed. The page has to be published again with the newest one.
 - When the list names a newer key for a person than the one this device keeps, and the service doesn't show how they belong together, the person here has to stop sharing and share again.
 - A service can hide the newest record from a device, or show two devices different ones. Each device keeps to what it accepted.
-- No Nessa app offers starting over with a new account key when every device and the code are lost (KEYS-013). Devices of the old account refuse the new one.
+- Starting over deletes what the old key opened. Whoever signs in as the person can do it too: it deletes things, and shows them to nobody.
 
 ## Plan
 

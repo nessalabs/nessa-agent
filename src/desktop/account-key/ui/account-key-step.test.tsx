@@ -45,6 +45,7 @@ async function starts(
   seed: AccountKeyStanding,
   wrap: (source: AccountKeySource) => AccountKeySource = (source) => source,
   vaultHere = true,
+  understands = true,
 ) {
   const inner = inMemoryAccountKey(
     seed,
@@ -78,6 +79,7 @@ async function starts(
     ),
   )
   await settle()
+  if (understands && isTelling()) await press("I understand")
   return { inner, sent, ends }
 }
 
@@ -96,6 +98,7 @@ const failing =
     }
   }
 
+const isTelling = () => document.querySelector("[data-account-key-only-you]") !== null
 const said = () => document.querySelector('[role="dialog"]')?.textContent ?? ""
 async function press(name: string) {
   const found = [...document.querySelectorAll("button")].find(
@@ -118,12 +121,87 @@ async function type(value: string) {
 }
 
 describe("making the account key before something is kept private", () => {
-  it("ACCOUNTKEY-011 has-a-code: makes the key once and shows nothing", async () => {
+  it("ACCOUNTKEY-011 has-a-code: makes the key once and asks nothing more", async () => {
     const { inner, sent, ends } = await starts(none)
     expect(sent.map(({ change }) => change)).toEqual([{ kind: "create" }])
     expect(inner.isOpen()).toBe(true)
     expect(said()).toBe("")
     expect(ends).toEqual([{ kind: "ready" }])
+  })
+
+  it("ACCOUNTKEY-019 before-the-first-key: says that only the person can open things, and makes no key until they go on", async () => {
+    vault.codeSetAt = undefined
+    const { sent, ends } = await starts(none, undefined, true, false)
+    expect(said()).toContain("Only you can open your things")
+    expect(said()).toContain("Even Nessa can’t get them back")
+    expect(sent).toEqual([])
+    await press("I understand")
+    expect(sent.map(({ change }) => change.kind)).toEqual(["create"])
+    expect(said()).toContain(pretendCode)
+    expect(ends).toEqual([])
+  })
+
+  it("ACCOUNTKEY-019 not-now: makes no key", async () => {
+    const { sent, ends } = await starts(none, undefined, true, false)
+    await press("Cancel")
+    expect(sent).toEqual([])
+    expect(ends).toEqual([{ kind: "cancelled" }])
+  })
+
+  it("ACCOUNTKEY-019 key-there-already: says nothing", async () => {
+    await starts({ kind: "locked", version: 1, devices: [] }, undefined, true, false)
+    expect(isTelling()).toBe(false)
+  })
+
+  it("ACCOUNTKEY-020 without-a-code: keeps a recovery code first, then starts over and goes on", async () => {
+    vault.codeSetAt = undefined
+    const { sent, ends } = await starts({ kind: "locked", version: 1, devices: [] })
+    await press("Use recovery code")
+    await press("I lost it")
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 550)))
+    await press("Delete and start over")
+    expect(said()).toContain(pretendCode)
+    await press("I’ve saved it")
+    await type(pretendCode)
+    await press("Confirm")
+    expect(sent.map(({ change }) => change.kind)).toEqual(["start_over", "start_over"])
+    expect(ends).toEqual([{ kind: "ready" }])
+  })
+
+  it("ACCOUNTKEY-020 a-key-made-while-saving-the-code: never deletes what the newer key opens without a new yes", async () => {
+    vault.codeSetAt = undefined
+    let version = 1
+    let tell = () => {}
+    const { sent, ends } = await starts(
+      { kind: "locked", version, devices: [] },
+      (source) => ({
+        ...source,
+        standing: async () => ({ kind: "locked", version, devices: [] }),
+        follow: (changed) => {
+          tell = changed
+          return source.follow(changed)
+        },
+        change: async (id, change) => {
+          await source.change(id, change)
+          if (change.kind === "start_over" && change.version !== version)
+            throw new CloudRefused({ kind: "changed_since" })
+        },
+      }),
+    )
+    await press("Use recovery code")
+    await press("I lost it")
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 550)))
+    await press("Delete and start over")
+    version = 2
+    await act(async () => tell())
+    await settle()
+    await press("I’ve saved it")
+    await type(pretendCode)
+    await press("Confirm")
+    const asked = { kind: "start_over", version: 1, understood: true }
+    expect(sent.map(({ change }) => change)).toEqual([asked, asked])
+    expect(said()).toContain("Delete and start over")
+    expect(ends).toEqual([])
   })
 
   it("ACCOUNTKEY-011 already-here: changes nothing", async () => {
@@ -250,6 +328,7 @@ describe("making the account key before something is kept private", () => {
       expect(said()).toContain("Trying again…")
       await answers(fails)
     }
+    await press("I understand")
     await answers(false)
     expect(ends).toEqual([{ kind: "ready" }])
   })
@@ -348,11 +427,16 @@ describe("making the account key before something is kept private", () => {
     const { ends } = await starts(none)
     await type("7391")
     await press("Unlock")
+    await press("I understand")
     expect(ends).toEqual([{ kind: "ready" }])
   })
 
   it("ACCOUNTKEY-011 key-elsewhere: opens it here instead of making another", async () => {
-    const { sent, ends } = await starts({ kind: "locked", devices: ["MacBook Pro"] })
+    const { sent, ends } = await starts({
+      kind: "locked",
+      version: 1,
+      devices: ["MacBook Pro"],
+    })
     expect(said()).toContain("Approve this computer on MacBook Pro")
     await press("Use recovery code")
     await type(sampleRecoveryCode)
@@ -387,7 +471,7 @@ describe("making the account key before something is kept private", () => {
   })
 
   it("ACCOUNTKEY-011 opening-closed: ends as cancelled", async () => {
-    const { ends } = await starts({ kind: "locked", devices: [] })
+    const { ends } = await starts({ kind: "locked", version: 1, devices: [] })
     await act(async () =>
       document.activeElement?.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),

@@ -196,6 +196,10 @@ impl StandInKeyService {
         hold(&self.stored).held_back.clone()
     }
 
+    pub fn nothing_is_in_use(&self) {
+        hold(&self.stored).in_use.clear();
+    }
+
     pub fn use_versions(&self, in_use: Vec<KeyRef>) {
         hold(&self.stored).in_use = in_use;
     }
@@ -408,7 +412,7 @@ fn approved_in(history: &[AccountKey]) -> Option<&AccountKey> {
             .public_key
             .follows
             .as_ref()
-            .is_some_and(|follows| follows.version == version && follows.approved.is_some());
+            .is_none_or(|follows| follows.version == version && follows.approved.is_some());
         if one.public_key.version == version || goes_on {
             one
         } else {
@@ -448,6 +452,11 @@ fn save_account_key(
     account: &str,
     request: &SaveAccountKeyRequest,
 ) -> Answer<AccountKey> {
+    let owns_keys = stored
+        .keys
+        .values()
+        .flatten()
+        .any(|one| one.owner == account);
     let history = stored.accounts.entry(account.to_owned()).or_default();
     let current = history.last();
     match (current, request.revision) {
@@ -507,10 +516,17 @@ fn save_account_key(
             }
         }
         Some(current) if key.version == current.public_key.version + 1 => {
-            let approved = approved_in(history).ok_or(KeyServiceProblem::Refused)?;
-            let before = follows_one_of(current, approved, key)?;
-            earlier = versions(before);
-            earlier.push(before.public_key.version);
+            if key.follows.is_none() {
+                if owns_keys {
+                    return Err(KeyServiceProblem::KeyInUse);
+                }
+                earlier.clear();
+            } else {
+                let approved = approved_in(history).ok_or(KeyServiceProblem::Refused)?;
+                let before = follows_one_of(current, approved, key)?;
+                earlier = versions(before);
+                earlier.push(before.public_key.version);
+            }
         }
         Some(_) => return Err(KeyServiceProblem::Refused),
         None => {}

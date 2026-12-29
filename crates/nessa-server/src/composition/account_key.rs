@@ -1,7 +1,7 @@
 use std::{path::Path, sync::Arc};
 
 use nessa_account_key::{
-    application::{AccountKeeper, AccountKeys, LockedCopies, SignedIn, World},
+    application::{AccountKeeper, AccountKeys, SignedIn, World},
     infrastructure::{
         cloud::CloudCalls, os::OsEntropy, sqlite::EncryptedStore, vault_codes::VaultCodes,
     },
@@ -11,9 +11,10 @@ use nessa_device_pairing::infrastructure::HostMachineName;
 use nessa_gateway_cloud::nessa_cloud::{
     account_key::{
         application::KnownDevices,
-        infrastructure::{DurableAccountKeyAudit, KeyClock, ReadersOnceKnown},
+        infrastructure::{CopiesAndPages, DurableAccountKeyAudit, KeyClock, ReadersOnceKnown},
     },
     application::{CloudAudit, HeldConnections},
+    copies::infrastructure::CloudCopyLocks,
     directory::application::{AccountDevices, DeviceRemover},
 };
 use nessa_gateway_cloud::AccountKeyParts;
@@ -29,7 +30,7 @@ pub(super) struct Inputs<'a> {
     pub(super) cloud_audit: Arc<dyn CloudAudit>,
     pub(super) calls: CloudCalls,
     pub(super) clock: Arc<dyn Clock>,
-    pub(super) copies: Arc<dyn LockedCopies>,
+    pub(super) copies: Arc<CloudCopyLocks>,
     pub(super) scheduler: &'a dyn nessa_deployment::application::Scheduler,
 }
 
@@ -38,6 +39,7 @@ pub(super) struct AccountKey {
     pub(super) parts: Arc<AccountKeyParts>,
     pub(super) keys: Arc<AccountKeys>,
     pub(super) readers: Arc<ReadersOnceKnown>,
+    pub(super) things: Arc<CopiesAndPages>,
     pub(super) signed_in: Arc<SignedIn>,
     pub(super) calls: CloudCalls,
     pub(super) entropy: Arc<OsEntropy>,
@@ -67,6 +69,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> AccountKey {
         .join("audit")
         .join("account-key");
     let readers = Arc::new(ReadersOnceKnown::default());
+    let things = Arc::new(CopiesAndPages::new(copies.clone()));
     let keys = Arc::new(AccountKeys::new(World {
         signed_in: signed_in.clone(),
         kept: store.clone(),
@@ -75,6 +78,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> AccountKey {
         codes: Arc::new(codes.clone()),
         services: Arc::new(calls.clone()),
         copies,
+        things: things.clone(),
         readers: readers.clone(),
         audit: Arc::new(DurableAccountKeyAudit::new(audit, clock.clone())),
         clock: Arc::new(KeyClock(clock.clone())),
@@ -100,6 +104,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> AccountKey {
         }),
         keys,
         readers,
+        things,
         signed_in,
         calls,
         entropy,

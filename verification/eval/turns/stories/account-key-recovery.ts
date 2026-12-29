@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { readdirSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
-import { gateway, story, waitFor } from "../../src/index.ts"
+import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { pretendAccountCloud } from "../../desktop/pretend-account-cloud.ts"
 import { walkThroughSignIn } from "../../desktop/sign-in-answer.ts"
 
@@ -24,7 +24,7 @@ export default story(
     rule: "KEYRUN-011",
     scenario: "made-kept-and-recovered",
     needs: ["world.local"],
-    world: { gateway: gateway.local() },
+    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
     const cloud = await pretendAccountCloud(world.server.directory)
@@ -146,12 +146,28 @@ export default story(
       await recovers("new-code", next)
       await getsReady()
 
+      const startsOver = (requestId: string, confirmed: boolean) =>
+        owner.cloud.startAccountKeyOver(
+          { version: cloud.keys.shared?.version ?? 1, confirmed },
+          { requestId },
+        )
+      assert.equal(await refusal(startsOver("unsure", false)), "not_confirmed")
+      assert.equal(await refusal(startsOver("in-already", true)), "account_key_exists")
+      await owner.account.lockVault()
+      await forgets()
+      const before = cloud.keys.shared?.version ?? 0
+      await startsOver("over", true)
+      await getsReady()
+      assert.equal(cloud.keys.shared?.version, before + 1)
+      assert.equal((await owner.cloud.listAccountKeyDevices()).items.length, 1)
+
       const history = filesNamed("audit/account-key/").map((path) =>
         readFileSync(path, "utf8"),
       )
       assert.ok(history.some((text) => text.includes('"make-account-key"')))
       assert.ok(history.some((text) => text.includes('"recover"')))
       assert.ok(history.some((text) => text.includes('"replace-recovery-code"')))
+      assert.ok(history.some((text) => text.includes('"start-over"')))
       for (const text of [...history, ...cloud.bodies]) {
         assert.ok(!text.includes(cloud.token()))
         assert.ok(!text.includes(code) && !text.includes(next))

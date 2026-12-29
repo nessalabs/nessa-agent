@@ -439,6 +439,12 @@
       "client": "cloud.setAccountKeyServerAccess",
       "permission": "accountKey.change",
       "right": null
+    },
+    "accountKey.startOver": {
+      "area": "cloud",
+      "client": "cloud.startAccountKeyOver",
+      "permission": "accountKey.change",
+      "right": null
     }
   },
   "events": {

@@ -24,6 +24,7 @@ const request: KeyRequest = {
 }
 const waiting = {
   kind: "waiting",
+  version: 1,
   requestId: "r",
   devices: ["MacBook Pro"],
   confirmed: false,
@@ -32,7 +33,7 @@ const waiting = {
 const standings: readonly (AccountKeyStanding | undefined)[] = [
   undefined,
   { kind: "none" },
-  { kind: "locked", devices: [] },
+  { kind: "locked", version: 1, devices: [] },
   waiting,
   { ...waiting, number: "418207" },
   { kind: "replaced", version: 2 },
@@ -113,15 +114,24 @@ it("[DEVRUN-008|property|account-key] tells a code with every outage, and with n
               const view = makingView(
                 heard,
                 change,
-                { sent, code },
+                { told: true, sent, code },
                 { opening: false, vaultHere },
               )
               if (view.kind === "problem")
                 check({ text: makingText(view.refusal), runId: runOf(view.refusal) })
             }
-        for (const typing of [true, false])
+        for (const step of ["ask", "code", "lost"] as const)
           for (const ended of [true, false])
-            check(openingView(heard, change, typing, { ...newSession, ended }))
+            for (const vaultHere of [true, false]) {
+              const view = openingView(
+                heard,
+                change,
+                step,
+                { ...newSession, ended },
+                vaultHere,
+              )
+              if (view.kind !== "make_code") check(view)
+            }
         for (const step of ["ask", "code"] as const)
           check(replacedView(heard, change, step))
         for (const step of ["old_code", "lost"] as const)

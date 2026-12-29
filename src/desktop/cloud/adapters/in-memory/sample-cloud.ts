@@ -691,10 +691,11 @@ function accountKey(scene: Scene, now: number): AccountKeyStanding {
     case "none":
       return { kind: "none" }
     case "locked":
-      return { kind: "locked", devices }
+      return { kind: "locked", version: 1, devices }
     case "asking":
       return {
         kind: "waiting",
+        version: 1,
         requestId: "request-1",
         devices,
         number: sampleNumber,
