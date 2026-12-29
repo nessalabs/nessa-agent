@@ -54,6 +54,10 @@ impl LinkingReserve {
         self.composed.notify_one();
     }
 
+    pub(super) async fn can_start(&self) -> bool {
+        matches!(*self.stage.lock().await, Stage::Composing | Stage::Held(_))
+    }
+
     pub(super) async fn start(&self, socket: TcpListener) -> bool {
         let mut stage = self.stage.lock().await;
         while matches!(*stage, Stage::Composing) {
@@ -93,7 +97,9 @@ impl LinkingReserve {
     }
 
     pub(super) async fn close(&self) -> Option<RunningNative> {
-        match std::mem::replace(&mut *self.stage.lock().await, Stage::Closed) {
+        let stage = std::mem::replace(&mut *self.stage.lock().await, Stage::Closed);
+        self.composed.notify_one();
+        match stage {
             Stage::Running(running) => Some(*running),
             _ => None,
         }

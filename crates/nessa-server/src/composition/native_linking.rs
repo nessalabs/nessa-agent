@@ -152,7 +152,11 @@ impl ConfigLinking {
             (Ok(_), Change::Tunnel(request)) => self.save_tunnel(request).await,
             (Err(error), _) => Err(*error),
         };
-        let mut saved = match saved {
+        let started = match saved {
+            Ok(saved) => self.started(saved, initiator).await,
+            Err(error) => Err(error),
+        };
+        let saved = match started {
             Ok(saved) => saved,
             Err(error) => {
                 self.record(
@@ -186,12 +190,6 @@ impl ConfigLinking {
             },
         )
         .await?;
-        if let Some(socket) = saved.socket.take() {
-            if self.start(socket).await {
-                return Ok(saved);
-            }
-            saved.applies = LinkingApply::Restarting;
-        }
         if saved.applies == LinkingApply::Restarting
             && self
                 .restart
@@ -204,6 +202,38 @@ impl ConfigLinking {
             });
         }
         Ok(saved)
+    }
+
+    async fn started(
+        &self,
+        mut saved: Saved,
+        initiator: &LinkingInitiator,
+    ) -> Result<Saved, LinkingError> {
+        let Some(socket) = saved.socket.take() else {
+            return Ok(saved);
+        };
+        if self.start(socket).await {
+            return Ok(saved);
+        }
+        if *initiator == LinkingInitiator::SignIn {
+            self.unchoose().await;
+            return Err(LinkingError::Unavailable);
+        }
+        saved.applies = LinkingApply::Restarting;
+        Ok(saved)
+    }
+
+    async fn unchoose(&self) {
+        let config = self.config.clone();
+        let restored = nessa_telemetry::blocking(move || {
+            let mut document = config.document()?;
+            document.remove("native");
+            config.publish(document)
+        })
+        .await;
+        if !matches!(restored, Ok(Ok(_))) {
+            tracing::error!("linking could not start and its section could not be taken back");
+        }
     }
 
     async fn start(&self, socket: TcpListener) -> bool {
@@ -499,7 +529,11 @@ impl LinkingFollowsSignIn for ConfigLinking {
                 .await
                 .map_err(|_| LinkingError::Unavailable)?
                 .map_err(refusal)?;
-            if self.served.is_on() || self.reserve.is_none() || chosen(&document) {
+            let can_start = match &self.reserve {
+                Some(reserve) => reserve.can_start().await,
+                None => false,
+            };
+            if self.served.is_on() || !can_start || chosen(&document) {
                 return Ok(LinkingFollowed::Left);
             }
             self.request(&LinkingInitiator::SignIn, &Change::Linking(true))

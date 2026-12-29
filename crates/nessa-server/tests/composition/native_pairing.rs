@@ -698,19 +698,44 @@ mod reserve {
         OsConfigFiles,
     };
     use nessa_device_pairing::application::{
-        LinkingApply, LinkingAudit, LinkingAuditRecord, LinkingAuditUnavailable, LinkingCaller,
-        LinkingError, LinkingFollowed, LinkingFollowsSignIn, LinkingInitiator, LinkingSwitch,
-        NativeLinking,
+        LinkingApply, LinkingAudit, LinkingAuditPhase, LinkingAuditRecord, LinkingAuditUnavailable,
+        LinkingCaller, LinkingError, LinkingFollowed, LinkingFollowsSignIn, LinkingInitiator,
+        LinkingSwitch, NativeLinking,
     };
     use serde_json::{json, Value};
-    use std::{io::Write, sync::Mutex};
+    use std::{
+        io::Write,
+        sync::{
+            atomic::{AtomicBool, Ordering},
+            Mutex,
+        },
+    };
 
     #[derive(Default)]
-    struct Kept(Mutex<Vec<LinkingAuditRecord>>);
+    struct Kept {
+        records: Mutex<Vec<LinkingAuditRecord>>,
+        refuses_outcomes: AtomicBool,
+    }
+
+    impl Kept {
+        fn applied(&self) -> Vec<LinkingApply> {
+            let records = self.records.lock().unwrap();
+            let applied = records.iter().filter_map(|record| match record.phase {
+                LinkingAuditPhase::Applied { applies, .. } => Some(applies),
+                _ => None,
+            });
+            applied.collect()
+        }
+    }
 
     impl LinkingAudit for Kept {
         fn record(&self, record: &LinkingAuditRecord) -> Result<(), LinkingAuditUnavailable> {
-            self.0.lock().unwrap().push(record.clone());
+            if self.refuses_outcomes.load(Ordering::SeqCst)
+                && record.phase != LinkingAuditPhase::Requested
+            {
+                return Err(LinkingAuditUnavailable);
+            }
+            self.records.lock().unwrap().push(record.clone());
             Ok(())
         }
     }
@@ -826,6 +851,8 @@ mod reserve {
         file.persist(path).unwrap();
     }
 
+    static DEFAULT_ADDRESS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
     fn free_address() -> SocketAddr {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         listener.local_addr().unwrap()
@@ -837,6 +864,7 @@ mod reserve {
         let off = Off::with(Some(off_at(address))).await;
         off.composed().await;
         assert_eq!(off.turn_on().await, Ok(LinkingApply::Started));
+        assert_eq!(off.audit.applied(), [LinkingApply::Started]);
         assert!(off.served.is_on());
         std::net::TcpStream::connect(address).unwrap();
         assert!(!off.restart.restarts());
@@ -878,6 +906,44 @@ mod reserve {
         assert_eq!(off.turn_on().await, Ok(LinkingApply::Restarting));
         assert!(!off.served.is_on());
         assert!(std::net::TcpStream::connect(address).is_err());
+        assert_eq!(off.audit.applied(), [LinkingApply::Restarting]);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn spec_ndev_077_a_start_whose_outcome_is_not_recorded_still_serves() {
+        let _one = DEFAULT_ADDRESS.lock().await;
+        let off = Off::with(None).await;
+        off.composed().await;
+        if std::net::TcpListener::bind("0.0.0.0:47650").is_err() {
+            return;
+        }
+        off.audit.refuses_outcomes.store(true, Ordering::SeqCst);
+        let followed = off.linking.signed_in().await;
+        assert_eq!(followed, Err(LinkingError::AuditUnavailable));
+        assert!(off.served.is_on());
+        assert_eq!(off.linking.signed_in().await, Ok(LinkingFollowed::Left));
+        off.end().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn spec_ndev_077_the_sign_in_takes_back_a_start_that_failed() {
+        let _one = DEFAULT_ADDRESS.lock().await;
+        let off = Off::with(None).await;
+        if std::net::TcpListener::bind("0.0.0.0:47650").is_err() {
+            return;
+        }
+        let closing = async {
+            while off.saved().is_none() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            off.reserve.close().await;
+        };
+        let (followed, ()) = tokio::join!(off.linking.signed_in(), closing);
+        assert_eq!(followed, Err(LinkingError::Unavailable));
+        assert_eq!(off.saved(), None);
+        assert!(off.audit.applied().is_empty());
+        assert!(!off.restart.restarts());
+        assert_eq!(off.linking.signed_in().await, Ok(LinkingFollowed::Left));
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -888,16 +954,17 @@ mod reserve {
         assert_eq!(off.linking.signed_in().await, Ok(LinkingFollowed::Left));
         assert_eq!(off.saved(), document.get("native").cloned());
         assert!(!off.served.is_on());
-        assert!(off.audit.0.lock().unwrap().is_empty());
+        assert!(off.audit.records.lock().unwrap().is_empty());
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn spec_ndev_077_the_sign_in_turns_on_linking_nobody_chose() {
+        let _one = DEFAULT_ADDRESS.lock().await;
         let off = Off::with(None).await;
         off.composed().await;
         let is_free = std::net::TcpListener::bind("0.0.0.0:47650").is_ok();
         let followed = off.linking.signed_in().await;
-        let records = off.audit.0.lock().unwrap().clone();
+        let records = off.audit.records.lock().unwrap().clone();
         assert!(records
             .iter()
             .all(|record| record.initiator == LinkingInitiator::SignIn));
