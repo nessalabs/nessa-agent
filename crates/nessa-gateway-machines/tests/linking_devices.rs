@@ -430,6 +430,12 @@ async fn spec_ndev_079_the_choice_for_the_accounts_devices_looks_at_who_waits_ag
     let always = json!({"requestId": "r", "allow": "always"});
     let read = ask::<PairingsGetAccountDevices>(&area, &ada, json!({})).await;
     assert_eq!(read.unwrap(), json!({"allow": "ask"}));
+    for request_id in [String::new(), "r".repeat(257)] {
+        let params = json!({"requestId": request_id, "allow": "always"});
+        let refused = ask::<PairingsSetAccountDevices>(&area, &ada, params).await;
+        assert_eq!(refused.unwrap_err(), nothing("invalid_request"));
+    }
+    assert!(linking.callers.lock().unwrap().is_empty());
     let set = ask::<PairingsSetAccountDevices>(&area, &ada, always.clone()).await;
     assert_eq!(set.unwrap(), json!({"allow": "always"}));
     assert_eq!(pairing.told_again.load(Ordering::SeqCst), 1);

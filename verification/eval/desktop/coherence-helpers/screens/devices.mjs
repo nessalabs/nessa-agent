@@ -148,6 +148,23 @@ export const screens = [
     ],
   },
   {
+    name: "machines-allow-phone-unsaved",
+    page: "/devices-preview.html?view=machines&answer=unsaved",
+    ready: "[data-devices-introduced]",
+    size: { width: 1280, height: 860 },
+    open: async (page) => {
+      await page.locator("[data-devices-introduced]").click()
+      await page.locator("[data-allow-phone-always]").click()
+      await page.locator('[data-allow-phone-action="allow"]').click()
+      await page.locator('[data-allow-phone-state="unsaved"]').waitFor()
+    },
+    sources: [
+      "src/desktop/devices/ui/allow-phone-dialog.tsx",
+      "src/desktop/devices/ui/allow-phone-dialog.css",
+      "src/desktop/devices/ui/machines-view.tsx",
+    ],
+  },
+  {
     name: "devices-choice-unread",
     page: "/devices-preview.html?answer=unread",
     ready: '[data-account-devices="unknown"]',

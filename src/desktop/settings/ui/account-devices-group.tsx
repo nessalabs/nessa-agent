@@ -1,4 +1,4 @@
-import { useContext, useEffect, useReducer } from "react"
+import { useContext, useEffect, useReducer, useRef } from "react"
 import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
 import { Switch } from "@nessa-ui/react/switch"
 import { useVisibilityPoll } from "../../../clock"
@@ -27,12 +27,14 @@ function AccountChoice({
 }) {
   const [state, dispatch] = useReducer(accountDevicesReducer, initialAccountDevices)
   const surface = useContext(SettingsGroupSurface)
+  const turn = useRef(0)
   useEffect(() => {
     let current = true
     const stop = gateway.follow((connection) => {
       if (connection.type !== "connected") return
+      const asked = turn.current
       void gateway.accountDevices().then((outcome) => {
-        if (current) dispatch({ type: "read", outcome })
+        if (current && asked === turn.current) dispatch({ type: "read", outcome })
       })
     })
     return () => {
@@ -43,17 +45,21 @@ function AccountChoice({
   useVisibilityPoll({
     enabled: gateway.pollMs > 0,
     intervalMs: gateway.pollMs,
-    onPoll: () =>
-      void gateway
-        .accountDevices()
-        .then((outcome) => dispatch({ type: "read", outcome })),
+    onPoll: () => {
+      const asked = turn.current
+      void gateway.accountDevices().then((outcome) => {
+        if (asked === turn.current) dispatch({ type: "read", outcome })
+      })
+    },
   })
   const choose = (always: boolean) => {
     const devices = always ? "always" : "ask"
+    turn.current += 1
     dispatch({ type: "choose", devices })
-    void gateway
-      .setAccountDevices(devices)
-      .then((outcome) => dispatch({ type: "answered", outcome }))
+    void gateway.setAccountDevices(devices).then((outcome) => {
+      turn.current += 1
+      dispatch({ type: "answered", outcome })
+    })
   }
   return (
     <SettingsGroup

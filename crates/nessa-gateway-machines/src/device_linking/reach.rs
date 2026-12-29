@@ -15,7 +15,7 @@ use nessa_device_pairing::application::{
 };
 use nessa_device_pairing::tunnel::application::{TunnelMode, TunnelStatus, TunnelToken};
 use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_product_values::{NoParams, SharedRefusal};
+use nessa_product_values::{NoParams, SharedRefusal, MAX_REQUEST_ID_BYTES};
 use nessa_protocol::tunnel::TunnelAddress;
 
 use super::refusals::ByLinking;
@@ -192,6 +192,9 @@ impl Handle<PairingsSetAccountDevices> for DeviceLinkingArea {
             .linking
             .as_ref()
             .ok_or(Refused::Shared(SharedRefusal::Unavailable))?;
+        if !(1..=MAX_REQUEST_ID_BYTES).contains(&params.request_id.len()) {
+            return Err(Refused::Shared(SharedRefusal::InvalidRequest));
+        }
         let devices = match params.allow {
             PairingAccountDevices::Ask => AccountDevices::Ask,
             PairingAccountDevices::Always => AccountDevices::Always,

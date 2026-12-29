@@ -43,10 +43,10 @@ Sources:
   Required scenarios: notice-opens-review, notice-goes-when-closed, dismissed-stays-dismissed-after-reconnecting
 - **NINTRO-010**: While any phone's request is still open, Places › Devices carries a count in the needs tone ("1 phone wants to connect" to a screen reader), and nessa's mark carries an attention dot while Tasks shows; neither shows once none is waiting.
   Required scenarios: devices-row-badge
-- **NINTRO-011**: The Allow dialog offers "Always allow my devices", off at first. Pressing Allow approves this phone first and then saves `always`; a phone that was not allowed, or was declined, saves nothing. When the phone is allowed and the choice can't be saved, the dialog says so and offers only Close.
-  Required scenarios: always-allow-is-saved-after-the-phone-is-allowed, a-refused-phone-saves-no-choice, a-choice-that-was-not-saved-is-said
-- **NINTRO-012**: While linking is on, Settings › Devices holds the same choice as a switch under the devices, read again when the connection returns and after the dialog saved it. A refused change goes back and says why, and so does a choice that cannot be read.
-  Required scenarios: the-account-choice-is-read-and-saved, a-refused-account-choice-goes-back, a-choice-that-cannot-be-read-says-why, a-choice-saved-by-the-dialog-is-read-again, while-linking-is-off-there-is-no-account-choice
+- **NINTRO-011**: The Allow dialog offers "Always allow my devices", off at first. Pressing Allow approves this phone first and then saves `always`; a phone that was not allowed, or was declined, saves nothing. When the phone is allowed and the choice can't be saved, the dialog says so and offers only Close, also when that was the last phone waiting.
+  Required scenarios: always-allow-is-saved-after-the-phone-is-allowed, a-refused-phone-saves-no-choice, a-choice-that-was-not-saved-is-said, an-unsaved-choice-stays-said-on-the-devices-page
+- **NINTRO-012**: While linking is on, Settings › Devices holds the same choice as a switch under the devices, read again when the connection returns, after the dialog there saved it, and on every poll. A read asked before a save is answered changes nothing; one asked after it counts. A refused change goes back and says why, and so does a choice that cannot be read.
+  Required scenarios: the-account-choice-is-read-and-saved, a-refused-account-choice-goes-back, a-choice-that-cannot-be-read-says-why, a-choice-saved-by-the-dialog-is-read-again, a-read-from-before-a-save-changes-nothing, a-read-right-after-a-save-counts, while-linking-is-off-there-is-no-account-choice
 
 ## Design notes
 
@@ -80,5 +80,6 @@ Sources:
 - Vitest `[NINTRO-009|test|notice-opens-review]`, `[NINTRO-009|test|notice-goes-when-closed]` and `[NINTRO-009|test|dismissed-stays-dismissed-after-reconnecting]` in `src/desktop/devices/ui/phone-request-notices.test.tsx`; the shared subscription in `src/desktop/devices/adapters/devices-gateway.test.ts`.
 - Vitest `[NINTRO-011|test|…]` in `src/desktop/devices/ui/introduced-phones.test.tsx` and `[NINTRO-012|test|…]` in `src/desktop/settings/ui/account-devices-group.test.tsx` and `src/desktop/devices/ui/devices-view.test.tsx`.
 - Vitest `[NINTRO-010|test|devices-row-badge]` in `src/desktop/workspace/ui/layouts/layouts.test.tsx`.
+- Browser: `verification/eval/desktop/stories/allow-last-phone.ts` and its `-webkit` twin press Allow on the last waiting phone and find the unsaved choice still said, with Close in reach (NINTRO-011).
 - The notice and the dialog it opens: `devices-preview.html?notice`.
 - Screenshots of the tile, the dialog (idle, allowing, expired, failed), the Review row and the Nessa Cloud line, taken in WebKit and Chromium from `devices-preview.html` and `settings-preview.html?view=accounts&directory=…`: `verification/eval/desktop/evidence/introduced-phone-approval/`.

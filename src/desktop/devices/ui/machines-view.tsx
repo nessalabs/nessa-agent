@@ -114,11 +114,12 @@ export default function MachinesView() {
       />
       {gateway ? (
         <>
-          {introduced.length > 0 ? (
-            <div className="devices-grid">
-              <IntroducedPhones phones={introduced} gateway={gateway} />
-            </div>
-          ) : null}
+          <div
+            className={introduced.length > 0 ? "devices-grid" : undefined}
+            hidden={introduced.length === 0}
+          >
+            <IntroducedPhones phones={introduced} gateway={gateway} />
+          </div>
           <div className="machines" data-machines>
             {machines.map((machine) => (
               <MachineCard key={machine.gatewayId} machine={machine} />

@@ -71,6 +71,48 @@ it("[NINTRO-012|test|the-account-choice-is-read-and-saved] the choice is read, s
   expect(toggle()?.getAttribute("aria-checked")).toBe("false")
 })
 
+it("[NINTRO-012|test|a-read-from-before-a-save-changes-nothing] a read asked before a save and answered after it changes nothing", async () => {
+  const late: ((outcome: Outcome<AccountDevices>) => void)[] = []
+  const gateway = gatewayOf(async (value) => ({ ok: true, value }))
+  await show(gateway)
+  gateway.accountDevices = () => new Promise((answer) => late.push(answer))
+  await show(gateway, 1)
+  await act(async () => toggle()?.click())
+  await act(async () => late[0]?.({ ok: true, value: "ask" }))
+  expect(late).toHaveLength(1)
+  expect(toggle()?.getAttribute("aria-checked")).toBe("true")
+})
+
+it("[NINTRO-012|test|a-read-right-after-a-save-counts] a read asked as a save is answered counts, before the window draws again", async () => {
+  let refuse = () => {}
+  let reconnect = () => {}
+  let saved: AccountDevices = "ask"
+  const gateway: LinkedDevicesGateway = {
+    ...gatewayOf(
+      () =>
+        new Promise((answer) => {
+          refuse = () => answer({ ok: false, failure: { kind: "unavailable" } })
+        }),
+      () => saved,
+    ),
+    follow: (handler) => {
+      reconnect = () => handler({ type: "connected" })
+      reconnect()
+      return () => {}
+    },
+  }
+  await show(gateway)
+  await act(async () => toggle()?.click())
+  saved = "always"
+  await act(async () => {
+    refuse()
+    await Promise.resolve()
+    await Promise.resolve()
+    reconnect()
+  })
+  expect(toggle()?.getAttribute("aria-checked")).toBe("true")
+})
+
 it("[NINTRO-012|test|a-refused-account-choice-goes-back] a refused choice goes back and says why", async () => {
   await show(
     gatewayOf(async () => ({ ok: false, failure: { kind: "auditUnavailable" } })),

@@ -69,6 +69,9 @@ async fn allow(
         .allow_introduced(session, record.id(), device, choice)
         .await
     {
+        Ok(approval) if approval.stopped.is_some() => {
+            tracing::warn!("a device of the account was allowed, but is not linked yet");
+        }
         Ok(_) => tracing::info!("a device of the account was allowed without asking"),
         Err(error) => {
             tracing::warn!(?error, "a device of the account still waits for the owner");

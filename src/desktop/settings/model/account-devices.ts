@@ -32,10 +32,9 @@ export function accountDevicesReducer(
         ? state
         : { ...state, saving: event.devices, failure: null }
     case "read":
-      if (!event.outcome.ok) return { ...state, unread: event.outcome.failure }
-      return state.saving === null
+      return event.outcome.ok
         ? { ...state, saved: event.outcome.value, unread: null }
-        : state
+        : { ...state, unread: event.outcome.failure }
     case "answered":
       return event.outcome.ok
         ? { ...initialAccountDevices, saved: event.outcome.value }
