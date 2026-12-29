@@ -768,7 +768,8 @@ mod reserve {
                 Arc::new(nessa_sdk::clock::RuntimeClock::new()),
             ));
             let served = LinkingSwitch::new(false);
-            let native = when_turned_on(&config).unwrap();
+            let new_listen = free_address();
+            let native = when_turned_on(&config, new_listen).unwrap();
             let registry = namespace.registry();
             let (prepared, _, _) = prepare(&native, namespace.inputs(registry.clone()))
                 .await
@@ -786,7 +787,8 @@ mod reserve {
             let audit = Arc::new(Kept::default());
             let linking =
                 ConfigLinking::new(config, audit.clone(), served.clone(), restart.clone())
-                    .with_reserve(Some(reserve.clone()));
+                    .with_reserve(Some(reserve.clone()))
+                    .on_address(new_listen);
             Self {
                 namespace,
                 linking,
@@ -813,6 +815,10 @@ mod reserve {
         async fn turn_on(&self) -> Result<LinkingApply, LinkingError> {
             let change = self.linking.set(owner(), true).await?;
             Ok(change.applies)
+        }
+
+        async fn signed_in(&self) -> Result<LinkingFollowed, LinkingError> {
+            self.linking.signed_in(Arc::new(|| true)).await
         }
 
         async fn end(&self) {
@@ -850,8 +856,6 @@ mod reserve {
             .unwrap();
         file.persist(path).unwrap();
     }
-
-    static DEFAULT_ADDRESS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
     fn free_address() -> SocketAddr {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -920,39 +924,36 @@ mod reserve {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn spec_ndev_077_a_start_whose_outcome_is_not_recorded_still_serves() {
-        let _one = DEFAULT_ADDRESS.lock().await;
         let off = Off::with(None).await;
         off.composed().await;
-        if std::net::TcpListener::bind("0.0.0.0:47650").is_err() {
-            return;
-        }
         off.audit.refuses_outcomes.store(true, Ordering::SeqCst);
-        let followed = off.linking.signed_in().await;
+        let followed = off.signed_in().await;
         assert_eq!(followed, Err(LinkingError::AuditUnavailable));
         assert!(off.served.is_on());
-        assert_eq!(off.linking.signed_in().await, Ok(LinkingFollowed::Left));
+        assert_eq!(
+            off.saved(),
+            None,
+            "the next start of the gateway asks again"
+        );
+        assert_eq!(off.signed_in().await, Ok(LinkingFollowed::Left));
         off.end().await;
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn spec_ndev_077_the_sign_in_takes_back_a_start_that_failed() {
-        let _one = DEFAULT_ADDRESS.lock().await;
         let off = Off::with(None).await;
-        if std::net::TcpListener::bind("0.0.0.0:47650").is_err() {
-            return;
-        }
         let closing = async {
             while off.saved().is_none() {
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }
             off.reserve.close().await;
         };
-        let (followed, ()) = tokio::join!(off.linking.signed_in(), closing);
+        let (followed, ()) = tokio::join!(off.signed_in(), closing);
         assert_eq!(followed, Err(LinkingError::Unavailable));
         assert_eq!(off.saved(), None);
         assert!(off.audit.applied().is_empty());
         assert!(!off.restart.restarts());
-        assert_eq!(off.linking.signed_in().await, Ok(LinkingFollowed::Left));
+        assert_eq!(off.signed_in().await, Ok(LinkingFollowed::Left));
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -960,7 +961,7 @@ mod reserve {
         let document = off_at(free_address());
         let off = Off::with(Some(document.clone())).await;
         off.composed().await;
-        assert_eq!(off.linking.signed_in().await, Ok(LinkingFollowed::Left));
+        assert_eq!(off.signed_in().await, Ok(LinkingFollowed::Left));
         assert_eq!(off.saved(), document.get("native").cloned());
         assert!(!off.served.is_on());
         assert!(off.audit.records.lock().unwrap().is_empty());
@@ -968,24 +969,42 @@ mod reserve {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn spec_ndev_077_the_sign_in_turns_on_linking_nobody_chose() {
-        let _one = DEFAULT_ADDRESS.lock().await;
         let off = Off::with(None).await;
         off.composed().await;
-        let is_free = std::net::TcpListener::bind("0.0.0.0:47650").is_ok();
-        let followed = off.linking.signed_in().await;
+        assert_eq!(off.signed_in().await, Ok(LinkingFollowed::TurnedOn));
         let records = off.audit.records.lock().unwrap().clone();
         assert!(records
             .iter()
             .all(|record| record.initiator == LinkingInitiator::SignIn));
         assert!(!off.restart.restarts());
-        if is_free {
-            assert_eq!(followed, Ok(LinkingFollowed::TurnedOn));
-            assert_eq!(off.saved().unwrap()["listenAddress"], "0.0.0.0:47650");
-            assert!(off.served.is_on());
-        } else {
-            assert_eq!(followed, Err(LinkingError::AddressInUse));
-            assert_eq!(off.saved(), None);
-        }
+        let address = off.saved().unwrap()["listenAddress"].clone();
+        std::net::TcpStream::connect(address.as_str().unwrap()).unwrap();
+        assert!(off.served.is_on());
         off.end().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn spec_ndev_077_linking_turned_off_before_the_sign_in_stays_off() {
+        let off = Off::with(None).await;
+        off.composed().await;
+        let change = off.linking.set(owner(), false).await.unwrap();
+        assert_eq!(change.applies, LinkingApply::Unchanged);
+        assert_eq!(off.signed_in().await, Ok(LinkingFollowed::Left));
+        assert!(!off.served.is_on());
+        assert_eq!(off.turn_on().await, Ok(LinkingApply::Started));
+        off.end().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn spec_ndev_077_a_sign_out_meanwhile_leaves_linking_off() {
+        let off = Off::with(None).await;
+        off.composed().await;
+        let audit = off.audit.clone();
+        let still = move || audit.records.lock().unwrap().is_empty();
+        let followed = off.linking.signed_in(Arc::new(still)).await;
+        assert_eq!(followed, Err(LinkingError::Unavailable));
+        assert_eq!(off.saved(), None);
+        assert!(!off.served.is_on());
+        assert!(off.audit.applied().is_empty());
     }
 }

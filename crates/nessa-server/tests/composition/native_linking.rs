@@ -334,7 +334,8 @@ async fn on_replaces_the_old_loopback_default_and_keeps_any_other_address() {
 
 #[tokio::test]
 async fn a_value_the_running_gateway_has_restarts_nothing() {
-    let files = files(None);
+    let off = r#"{"native":{"enabled":false,"listenAddress":"127.0.0.1:9"}}"#;
+    let files = files(Some(off));
     let linking = linking(files.clone(), false);
     assert_eq!(
         linking.set(false).await.unwrap(),
@@ -343,7 +344,11 @@ async fn a_value_the_running_gateway_has_restarts_nothing() {
             applies: LinkingApply::Unchanged
         }
     );
-    assert_eq!(*files.bytes.lock().unwrap(), None, "nothing was written");
+    assert_eq!(
+        files.bytes.lock().unwrap().as_deref(),
+        Some(off.as_bytes()),
+        "nothing was written"
+    );
     tokio::time::sleep(ANSWER_GRACE * 2).await;
     assert!(linking.restart.serving(), "nothing was scheduled");
 }

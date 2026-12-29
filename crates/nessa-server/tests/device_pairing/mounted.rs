@@ -754,6 +754,26 @@ async fn spec_ndev_076_while_linking_is_off_no_address_is_open() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn spec_ndev_076_state_only_linking_needs_does_not_stop_a_gateway_with_linking_off() {
+    let mut gateway = Gateway::new(false);
+    let server = tokio::task::block_in_place(|| gateway.start());
+    assert!(tokio::task::block_in_place(|| server.stop()).success());
+    let journal = gateway
+        .root
+        .path()
+        .join("data/ci/receiver-access/receiver-access.sqlite3");
+    std::fs::write(&journal, b"not a journal").unwrap();
+    let server = tokio::task::block_in_place(|| gateway.start());
+    tokio::task::block_in_place(|| gateway.owner().refused("pairings.create", json!({})));
+    let log = std::fs::read_to_string(gateway.root.path().join("server.log")).unwrap();
+    assert!(
+        log.contains("device linking can only start with the next gateway"),
+        "{log}"
+    );
+    assert!(tokio::task::block_in_place(|| server.stop()).success());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn native_restart_ends_available_and_keeps_the_key() {
     let mut gateway = Gateway::new(true);
     let server = tokio::task::block_in_place(|| gateway.start());

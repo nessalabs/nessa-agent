@@ -88,7 +88,7 @@ impl NessaCloudDirectory {
         };
         let sign_in = holding.pass().number();
         let now_ms = self.inputs.clock.unix_milliseconds();
-        self.follow_sign_in(sign_in, now_ms).await;
+        self.follow_sign_in(&holding, now_ms).await;
         let wanted = Description {
             name: listed_name(self.inputs.machine.machine_name()),
             reach: self.reach(),
@@ -120,7 +120,8 @@ impl NessaCloudDirectory {
         self.inputs.reach.clone().ok_or(NotListedReason::NoRelay)
     }
 
-    async fn follow_sign_in(&self, sign_in: u64, now_ms: u64) {
+    async fn follow_sign_in(&self, holding: &Arc<Holding>, now_ms: u64) {
+        let sign_in = holding.pass().number();
         let Some(linking) = self.follows.get() else {
             return;
         };
@@ -130,7 +131,11 @@ impl NessaCloudDirectory {
         if self.inputs.linking.is_on() || rests {
             return;
         }
-        let refused = linking.signed_in().await.err();
+        let still = {
+            let holding = holding.clone();
+            Arc::new(move || holding.may_go_on().is_ok())
+        };
+        let refused = linking.signed_in(still).await.err();
         if let Some(error) = refused {
             tracing::warn!(
                 ?error,

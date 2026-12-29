@@ -1,6 +1,6 @@
 use crate::tunnel::application::{TunnelMode, TunnelToken};
 use nessa_protocol::tunnel::TunnelAddress;
-use std::{future::Future, net::SocketAddr, pin::Pin};
+use std::{future::Future, net::SocketAddr, pin::Pin, sync::Arc};
 use tokio::sync::watch;
 
 type Answer<'a, T> = Pin<Box<dyn Future<Output = Result<T, LinkingError>> + Send + 'a>>;
@@ -20,8 +20,10 @@ pub enum LinkingFollowed {
     Left,
 }
 
+pub type StillSignedIn = Arc<dyn Fn() -> bool + Send + Sync>;
+
 pub trait LinkingFollowsSignIn: Send + Sync {
-    fn signed_in(&self) -> Answer<'_, LinkingFollowed>;
+    fn signed_in(&self, still: StillSignedIn) -> Answer<'_, LinkingFollowed>;
 }
 
 #[derive(Clone)]

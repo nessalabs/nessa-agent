@@ -10,7 +10,7 @@ use nessa_device_pairing::application::{
     LinkingApply, LinkingAudit, LinkingAuditPhase, LinkingAuditRecord, LinkingCaller,
     LinkingChange, LinkingError, LinkingFollowed, LinkingFollowsSignIn, LinkingInitiator,
     LinkingRestart, LinkingSubject, LinkingSwitch, ListenMoved, NativeLinking, SavedTunnel,
-    TunnelChange, TunnelReplaced, TunnelRequest, TunnelSnapshot,
+    StillSignedIn, TunnelChange, TunnelReplaced, TunnelRequest, TunnelSnapshot,
 };
 use nessa_device_pairing::tunnel::application::{
     CloudflareTunnel, TunnelMode, TunnelProvider, TunnelSetting, TunnelToken,
@@ -30,6 +30,7 @@ pub(super) struct ConfigLinking {
     audit: Arc<dyn LinkingAudit>,
     served: LinkingSwitch,
     reserve: Option<Arc<LinkingReserve>>,
+    new_listen: SocketAddr,
     restart: Arc<SelfRestart>,
     tunnel_files: Option<TunnelFiles>,
     running_tunnel: watch::Receiver<Option<TunnelSetting>>,
@@ -39,19 +40,21 @@ pub(super) struct ConfigLinking {
 #[derive(Clone)]
 enum Change {
     Linking(bool),
+    SignedIn(StillSignedIn),
     Tunnel(TunnelRequest),
 }
 
 impl Change {
     fn subject(&self) -> LinkingSubject {
         match self {
-            Self::Linking(_) => LinkingSubject::Linking,
+            Self::Linking(_) | Self::SignedIn(_) => LinkingSubject::Linking,
             Self::Tunnel(request) => LinkingSubject::Tunnel { mode: request.mode },
         }
     }
     fn enabled(&self) -> bool {
         match self {
             Self::Linking(enabled) => *enabled,
+            Self::SignedIn(_) => true,
             Self::Tunnel(request) => request.enabled,
         }
     }
@@ -69,6 +72,7 @@ impl ConfigLinking {
             audit,
             served,
             reserve: None,
+            new_listen: DEFAULT_NATIVE_LISTEN,
             restart,
             tunnel_files: None,
             running_tunnel: watch::channel(None).1,
@@ -78,6 +82,12 @@ impl ConfigLinking {
 
     pub(super) fn with_reserve(mut self, reserve: Option<Arc<LinkingReserve>>) -> Self {
         self.reserve = reserve;
+        self
+    }
+
+    #[cfg(test)]
+    pub(super) fn on_address(mut self, new_listen: SocketAddr) -> Self {
+        self.new_listen = new_listen;
         self
     }
 
@@ -97,7 +107,7 @@ impl ConfigLinking {
 
     fn serves(&self, change: &Change) -> bool {
         match change {
-            Change::Linking(_) => self.served.is_on(),
+            Change::Linking(_) | Change::SignedIn(_) => self.served.is_on(),
             Change::Tunnel(_) => self.running_tunnel.borrow().is_some(),
         }
     }
@@ -148,7 +158,8 @@ impl ConfigLinking {
     ) -> Result<Saved, LinkingError> {
         let lock = self.config.lock().await.map_err(refusal);
         let saved = match (&lock, change) {
-            (Ok(_), Change::Linking(enabled)) => self.save(*enabled, initiator).await,
+            (Ok(_), Change::Linking(enabled)) => self.save(*enabled, None).await,
+            (Ok(_), Change::SignedIn(still)) => self.save(true, Some(still.clone())).await,
             (Ok(_), Change::Tunnel(request)) => self.save_tunnel(request).await,
             (Err(error), _) => Err(*error),
         };
@@ -177,19 +188,24 @@ impl ConfigLinking {
             ref relay_named,
             ..
         } = saved;
-        self.record(
-            operation_id,
-            initiator,
-            change,
-            LinkingAuditPhase::Applied {
-                applies,
-                written,
-                moved,
-                tunnel: tunnel.clone().map(Box::new),
-                relay_named: relay_named.clone(),
-            },
-        )
-        .await?;
+        let recorded = self
+            .record(
+                operation_id,
+                initiator,
+                change,
+                LinkingAuditPhase::Applied {
+                    applies,
+                    written,
+                    moved,
+                    tunnel: tunnel.clone().map(Box::new),
+                    relay_named: relay_named.clone(),
+                },
+            )
+            .await;
+        if recorded.is_err() && *initiator == LinkingInitiator::SignIn {
+            self.unchoose().await;
+        }
+        recorded?;
         if saved.applies == LinkingApply::Restarting
             && self
                 .restart
@@ -232,7 +248,9 @@ impl ConfigLinking {
         })
         .await;
         if !matches!(restored, Ok(Ok(_))) {
-            tracing::error!("linking could not start and its section could not be taken back");
+            tracing::error!(
+                "linking turned on by the sign-in could not be taken back from config.json"
+            );
         }
     }
 
@@ -284,13 +302,14 @@ impl ConfigLinking {
     async fn save(
         &self,
         enabled: bool,
-        initiator: &LinkingInitiator,
+        still: Option<StillSignedIn>,
     ) -> Result<Saved, LinkingError> {
         if !self.restart.serving() {
             return Err(LinkingError::Busy);
         }
         let config = self.config.clone();
-        let follows = *initiator == LinkingInitiator::SignIn;
+        let follows = still.is_some();
+        let new_listen = self.new_listen;
         let Edited {
             document,
             native,
@@ -302,7 +321,7 @@ impl ConfigLinking {
             if follows && chosen(&document) {
                 return Err(LinkingError::Busy);
             }
-            Ok(edit(document, enabled))
+            Ok(edit(document, enabled, new_listen))
         })
         .await
         .map_err(|_| LinkingError::Unavailable)??;
@@ -338,10 +357,14 @@ impl ConfigLinking {
             });
         };
         let config = self.config.clone();
-        let published = nessa_telemetry::blocking(move || config.publish(document))
-            .await
-            .map_err(|_| LinkingError::Unavailable)?
-            .map_err(refusal)?;
+        let published = nessa_telemetry::blocking(move || {
+            if still.is_some_and(|still| !still()) {
+                return Err(LinkingError::Unavailable);
+            }
+            config.publish(document).map_err(refusal)
+        })
+        .await
+        .map_err(|_| LinkingError::Unavailable)??;
         if published == Published::NotDurable {
             tracing::warn!("native linking saved, but config.json's directory could not be synced");
         }
@@ -522,7 +545,7 @@ impl NativeLinking for ConfigLinking {
 }
 
 impl LinkingFollowsSignIn for ConfigLinking {
-    fn signed_in(&self) -> Answer<'_, LinkingFollowed> {
+    fn signed_in(&self, still: StillSignedIn) -> Answer<'_, LinkingFollowed> {
         Box::pin(async move {
             let config = self.config.clone();
             let document = nessa_telemetry::blocking(move || config.document())
@@ -536,7 +559,7 @@ impl LinkingFollowsSignIn for ConfigLinking {
             if self.served.is_on() || !can_start || chosen(&document) {
                 return Ok(LinkingFollowed::Left);
             }
-            self.request(&LinkingInitiator::SignIn, &Change::Linking(true))
+            self.request(&LinkingInitiator::SignIn, &Change::SignedIn(still))
                 .await?;
             tracing::info!("device linking turned on with the sign-in to Nessa Cloud");
             Ok(LinkingFollowed::TurnedOn)
@@ -710,13 +733,14 @@ fn native_of(document: &Map<String, Value>) -> Option<NativeConfig> {
     RuntimeConfig::parse(&bytes).ok()?.native
 }
 
-pub(super) fn when_turned_on(config: &ConfigJson) -> Option<NativeConfig> {
-    edit(config.document().ok()?, true)
+pub(super) fn when_turned_on(config: &ConfigJson, new_listen: SocketAddr) -> Option<NativeConfig> {
+    edit(config.document().ok()?, true, new_listen)
         .native
         .filter(|native| native.tunnel.is_none())
 }
 
-fn edit(mut document: Map<String, Value>, enabled: bool) -> Edited {
+fn edit(mut document: Map<String, Value>, enabled: bool, new_listen: SocketAddr) -> Edited {
+    let first = !chosen(&document);
     let native = document
         .get_mut("native")
         .filter(|native| !native.is_null());
@@ -751,7 +775,7 @@ fn edit(mut document: Map<String, Value>, enabled: bool) -> Edited {
             relay_named = Some(relay);
         }
     }
-    let changed = saved_on != enabled || moved.is_some() || relay_named.is_some();
+    let changed = first || saved_on != enabled || moved.is_some() || relay_named.is_some();
     if changed {
         match (native, enabled) {
             (Some(Value::Object(section)), true) => {
@@ -760,13 +784,21 @@ fn edit(mut document: Map<String, Value>, enabled: bool) -> Edited {
             (Some(Value::Object(section)), false) => {
                 section.insert("enabled".into(), Value::Bool(false));
             }
-            (_, false) => {}
+            (_, false) => {
+                document.insert(
+                    "native".into(),
+                    serde_json::json!({
+                        "enabled": false,
+                        "listenAddress": new_listen.to_string(),
+                    }),
+                );
+            }
             (_, true) => {
                 let relay = RelayAddress::default_hosted();
                 document.insert(
                     "native".into(),
                     serde_json::json!({
-                        "listenAddress": DEFAULT_NATIVE_LISTEN.to_string(),
+                        "listenAddress": new_listen.to_string(),
                         "relay": relay.as_str(),
                     }),
                 );
@@ -785,9 +817,8 @@ fn edit(mut document: Map<String, Value>, enabled: bool) -> Edited {
         })
         .flatten();
     let native = enabled.then(|| native_of(&document)).flatten();
-    let publish = changed && (enabled || document.get("native").is_some_and(|n| !n.is_null()));
     Edited {
-        document: publish.then_some(document),
+        document: changed.then_some(document),
         native,
         listen,
         moved,

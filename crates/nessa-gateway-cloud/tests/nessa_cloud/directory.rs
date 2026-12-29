@@ -6,7 +6,7 @@ use nessa_cloud_client::{is_reach_of, stand_in::Fault, CallError, DeviceCard};
 use nessa_cloud_contract::{Device, DeviceKind, DeviceList};
 use nessa_cloud_sealing::{from_text_32, to_text};
 use nessa_device_pairing::application::{
-    LinkingError, LinkingFollowed, LinkingFollowsSignIn, LinkingSwitch,
+    LinkingError, LinkingFollowed, LinkingFollowsSignIn, LinkingSwitch, StillSignedIn,
 };
 
 use super::seat::{caller, Seat, DEVICE, NOW_MS};
@@ -565,10 +565,12 @@ struct Follows {
 impl LinkingFollowsSignIn for Follows {
     fn signed_in(
         &self,
+        still: StillSignedIn,
     ) -> std::pin::Pin<
         Box<dyn std::future::Future<Output = Result<LinkingFollowed, LinkingError>> + Send + '_>,
     > {
         Box::pin(async move {
+            assert!(still());
             *self.asked.lock().unwrap() += 1;
             if *self.fails.lock().unwrap() {
                 return Err(LinkingError::AddressInUse);

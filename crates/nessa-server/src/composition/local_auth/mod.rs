@@ -538,21 +538,32 @@ pub(super) async fn product_state(
     let linking_config = Arc::new(linking_config(namespace));
     #[cfg(unix)]
     let reserved = match (&settings.native, config.hosted_identity()) {
-        (None, None) => super::native_linking::when_turned_on(&linking_config),
+        (None, None) => super::native_linking::when_turned_on(
+            &linking_config,
+            super::runtime_config::DEFAULT_NATIVE_LISTEN,
+        ),
         _ => None,
     };
     #[cfg(not(unix))]
     let reserved = None;
     let native_config = settings.native.as_ref().or(reserved.as_ref());
     let receivers = if settings.agents.is_some() || native_config.is_some() {
-        Some(receiver_access(
+        let access = receiver_access(
             namespace,
             &device_store,
             &nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::receiver_profile_digest(
                 &CedarPolicyEvaluator::profile_digest(),
                 &CedarConversationAccessPolicy::profile_sources(),
             ),
-        )?)
+        );
+        match access {
+            Ok(access) => Some(access),
+            Err(error) if settings.agents.is_none() && settings.native.is_none() => {
+                tracing::warn!(%error, "device linking can only start with the next gateway");
+                None
+            }
+            Err(error) => return Err(error),
+        }
     } else {
         None
     };
