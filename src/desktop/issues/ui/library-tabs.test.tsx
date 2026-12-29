@@ -256,6 +256,7 @@ describe("the Library as a place with tabs", () => {
       [...host.querySelectorAll(".issues-add")].filter(
         (each) => !each.closest("[hidden]"),
       ).length
+    const rules = () => host.querySelectorAll(".project-tabs-rule").length
     const places = () => store.getState().issues.places
     await press("Library", sidebar)
     await eventually(() => named("Open Our trip"))
@@ -271,16 +272,19 @@ describe("the Library as a place with tabs", () => {
       )
     })
     expect(adds()).toBe(0)
+    expect(rules()).toBe(0)
     const [parked] = places().parking.parked
     await act(async () => {
       store.dispatch(issuesActions.parkedShown({ key: parked?.key ?? "" }))
     })
     expect(tabs().front).toBe("lead")
     expect(adds()).toBe(1)
+    expect(rules()).toBe(1)
     await act(async () => {
       store.dispatch(issuesActions.parkedHidden())
     })
     expect(adds()).toBe(0)
+    expect(rules()).toBe(0)
   })
 
   it("[LIBTAB-008|test] marks the artifact opened", async () => {

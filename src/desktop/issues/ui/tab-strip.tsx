@@ -127,7 +127,7 @@ export function TabStrip({
         <>
           <span className="project-tabs-space" data-park-zone="" />
           <ParkedDock project={project} parking={parking} favicons={favicons} />
-          {parking.parked.length > 0 ? (
+          {parking.parked.length > 0 && (addShown || tools) ? (
             <span className="project-tabs-rule" aria-hidden />
           ) : null}
           {addShown ? (
