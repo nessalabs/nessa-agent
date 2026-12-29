@@ -35,7 +35,7 @@ function ProfileMark({ profile }: { profile: ChatProfile }) {
 
 export function ComposerProfilePicker({
   profile,
-  side,
+  side: asked,
   align,
 }: {
   profile: ComposerProfile
@@ -43,7 +43,7 @@ export function ComposerProfilePicker({
   align: "start" | "end"
 }) {
   const { profiles, shown, open, onOpenChange, onPick, onManage } = profile
-  const { trigger, sideOffset } = useClearsComposer(open, side)
+  const { trigger, side, sideOffset } = useClearsComposer(open, asked)
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>

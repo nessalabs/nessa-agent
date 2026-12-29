@@ -64,7 +64,7 @@ export function ComposerMore({
 }) {
   const files = useFilePicker(attach?.onPaste)
   const [open, setOpen] = useState(false)
-  const { trigger, sideOffset } = useClearsComposer(open, "top")
+  const { trigger, side, sideOffset } = useClearsComposer(open, "top")
   if (!attach && !voice && !givesAccess) return null
   const note = together([attach?.note, givesAccess ? access?.note : undefined])
   const full = givesAccess && access?.value === "full-access"
@@ -97,7 +97,7 @@ export function ComposerMore({
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent
-          side="top"
+          side={side}
           align="start"
           sideOffset={sideOffset}
           className="desktop-composer-more-menu"
