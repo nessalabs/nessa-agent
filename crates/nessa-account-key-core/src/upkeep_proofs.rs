@@ -43,6 +43,7 @@ fn proof_acctkey_008_the_mark_goes_only_when_this_vaults_code_is_stored() {
 fn proof_acctkey_008_upkeep_ends() {
     let mut now = any();
     kani::assume(!(now.stored == StoredRecovery::ThisVaults && !now.vault_has_code));
+    kani::cover!(now.is_in && now.stored == StoredRecovery::Another && now.keys_left);
     let mut steps = 0;
     while steps < 4 {
         match next_upkeep_step(now) {
@@ -57,6 +58,8 @@ fn proof_acctkey_008_upkeep_ends() {
         }
         steps += 1;
     }
+    kani::cover!(steps == 2);
+    kani::cover!(steps == 0 && now.is_in);
     assert_eq!(next_upkeep_step(now), UpkeepStep::Rest);
     if now.is_in {
         assert!(!now.keys_left);

@@ -30,6 +30,8 @@ fn proof_shareddoc_002_content_goes_in_only_once_read_and_locked() {
 #[kani::unwind(5)]
 fn proof_shareddoc_002_a_switch_ends_after_three_steps() {
     let mut page = any_page();
+    kani::cover!(next_step(page) == Step::ReadOld && page.is_private && !page.has_key);
+    kani::cover!(next_step(page) == Step::Open);
     for _ in 0..3 {
         match next_step(page) {
             Step::ReadOld => page.was_read = true,
