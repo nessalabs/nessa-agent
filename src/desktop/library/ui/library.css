@@ -82,11 +82,17 @@
   margin: 20px 0 24px;
 }
 
+.library-places {
+  flex: none;
+}
+
 .library-filters {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 4px;
+  min-width: 0;
+  max-width: 100%;
   margin-left: auto;
 }
 
@@ -96,7 +102,8 @@
 
 .library-filter {
   display: inline-flex;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   align-items: center;
   white-space: nowrap;
   gap: 6px;
@@ -129,7 +136,12 @@
   transform: scale(0.97);
 }
 
+.library-filter > svg {
+  flex: none;
+}
+
 .library-layout {
+  flex: none;
   margin-left: 6px;
 }
 
@@ -657,16 +669,6 @@
   .library-head .library-search {
     order: 1;
     width: 100%;
-  }
-
-  .library-filters {
-    flex-wrap: wrap;
-    justify-content: flex-start;
-    margin-left: -10px;
-  }
-
-  .library-layout {
-    margin-left: auto;
   }
 
   .library-row-project {
