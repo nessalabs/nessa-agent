@@ -1,6 +1,6 @@
 use nessa_data::{BlockingDatabase, Epoch, PoolOptions, PostgresTarget, SqlStore};
 use nessa_docs::{
-    application::DocLeases,
+    application::{DocLeases, DocLog},
     domain::{DocId, LeaseEpoch, LeaseRefusal, WorkerId, WorkerIdError, MAX_WORKER_ID_BYTES},
     infrastructure::{OsDraws, SqlDocLog, SCHEMA},
     stand_ins::MemoryDocLeases,
@@ -136,6 +136,32 @@ async fn sqlite_doc_leases_satisfies_contract() {
     .unwrap();
     let leases = SqlDocLog::new(store, Arc::new(OsDraws));
     assert_doc_leases_contract(&leases, "sqlite").await;
+
+    let dropped_doc = DocId::new("sqlite-dropped-doc");
+    let worker = WorkerId::new("worker-drop").unwrap();
+    let first = leases
+        .acquire(&dropped_doc, &worker, 1_000, 5_000)
+        .await
+        .unwrap();
+    assert_eq!(first.epoch(), LeaseEpoch::FIRST);
+    DocLog::drop_doc(&leases, &dropped_doc).await.unwrap();
+    assert_eq!(
+        leases
+            .verify(&dropped_doc, &worker, first.epoch(), 2_000)
+            .await,
+        Err(LeaseRefusal::Fenced)
+    );
+    let second = leases
+        .acquire(&dropped_doc, &worker, 2_000, 5_000)
+        .await
+        .unwrap();
+    assert_eq!(second.epoch().get(), first.epoch().get() + 1);
+    assert_eq!(
+        leases
+            .verify(&dropped_doc, &worker, first.epoch(), 2_001)
+            .await,
+        Err(LeaseRefusal::Fenced)
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

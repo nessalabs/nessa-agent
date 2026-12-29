@@ -621,9 +621,13 @@ impl DocLog for SqlDocLog {
                      ON CONFLICT(doc) DO UPDATE SET dropped = 1",
                     params![doc],
                 )?;
-                for table in ["changes", "owed", "writers", "receipts", "doc_leases"] {
+                for table in ["changes", "owed", "writers", "receipts"] {
                     tx.execute(&format!("DELETE FROM {table} WHERE doc = ?"), params![doc])?;
                 }
+                tx.execute(
+                    "UPDATE doc_leases SET expires_at_ms = 0 WHERE doc = ?",
+                    params![doc],
+                )?;
                 Ok(())
             })
         })
