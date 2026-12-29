@@ -1225,6 +1225,7 @@
     "id": "A44",
     "item": "Live documents: `LiveDocs`, one session for each open document",
     "sites": [
+      "crates/nessa-docs/src/application/cell_worker.rs",
       "crates/nessa-docs/src/application/service.rs",
       "crates/nessa-docs/src/application/session.rs"
     ],

@@ -1,3 +1,4 @@
+mod cell_worker;
 mod host;
 mod merge;
 mod ports;
@@ -5,6 +6,7 @@ mod service;
 mod session;
 mod tending;
 
+pub use cell_worker::{CellCluster, CellRouteError, CellWorker};
 pub use host::{Fact, HostedLog, MarkdownHost};
 pub use merge::{HostedDoc, HostedMerge};
 pub use nessa_sync::shared_log::application::{MergeProblem, WhenEnded};
