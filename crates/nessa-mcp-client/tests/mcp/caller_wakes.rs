@@ -174,7 +174,7 @@ fn real_process(args: &[&str]) -> McpServers {
 async fn panicking_open_waiter_leaves_the_reader_serving() {
     let (servers, launcher, _) = servers_for(silent(&["initialize"]));
     let (waker, notified) = panic_waker();
-    let mut open = Box::pin(servers.open("fixture", owner()));
+    let mut open = std::pin::pin!(servers.open("fixture", owner()));
     park(open.as_mut(), &waker);
     let request = request_arrived(&launcher.server(0), "initialize").await;
     answer(
@@ -205,7 +205,7 @@ async fn panicking_tool_call_waiter_leaves_the_reader_serving() {
     let _session = servers.open("fixture", owner()).await.unwrap();
     let session_id = conversation();
     let (waker, notified) = panic_waker();
-    let mut call = Box::pin(servers.call_tool(
+    let mut call = std::pin::pin!(servers.call_tool(
         &session_id,
         "fixture",
         "echo",
@@ -255,7 +255,7 @@ async fn panicking_tool_list_waiter_leaves_the_reader_serving() {
     let session = servers.open("fixture", owner()).await.unwrap();
     launcher.server(0).arrived("tools/list", 1).await;
     let (waker, notified) = panic_waker();
-    let mut listed = Box::pin(session.list_tools());
+    let mut listed = std::pin::pin!(session.list_tools());
     park(listed.as_mut(), &waker);
     launcher.server(0).arrived("tools/list", 2).await;
     let request = launcher.server(0).with_method("tools/list").remove(1);
@@ -280,7 +280,7 @@ async fn panicking_resource_read_waiter_leaves_the_reader_serving() {
     let session_id = conversation();
     let uri = UiResourceUri::new("ui://fixture/chart.html").unwrap();
     let (waker, notified) = panic_waker();
-    let mut read = Box::pin(session.read_ui_resource(&uri));
+    let mut read = std::pin::pin!(session.read_ui_resource(&uri));
     park(read.as_mut(), &waker);
     let request = request_arrived(&launcher.server(0), "resources/read").await;
     answer(&launcher.server(0), &request, app_contents(&uri));
@@ -294,7 +294,7 @@ async fn panicking_resource_read_waiter_leaves_the_reader_serving() {
     ));
     let (waker, notified) = panic_waker();
     let mut app =
-        Box::pin(servers.read_app_resource(&session_id, "fixture", &uri, REQUEST_TIMEOUT));
+        std::pin::pin!(servers.read_app_resource(&session_id, "fixture", &uri, REQUEST_TIMEOUT));
     park(app.as_mut(), &waker);
     launcher.server(0).arrived("resources/read", 2).await;
     let request = launcher.server(0).with_method("resources/read").remove(1);
@@ -314,7 +314,7 @@ async fn panicking_resource_read_waiter_leaves_the_reader_serving() {
 async fn panicking_open_waiter_does_not_poison_stop() {
     let (servers, launcher, _) = servers_for(silent(&["initialize"]));
     let (waker, _notified) = panic_waker();
-    let mut open = Box::pin(servers.open("fixture", owner()));
+    let mut open = std::pin::pin!(servers.open("fixture", owner()));
     assert!(open
         .as_mut()
         .poll(&mut Context::from_waker(&waker))

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import type { Page, Route } from "playwright"
 import { waitFor, type CheckContext } from "../src/index.ts"
-import { commandKey } from "./pages/workspace.ts"
+import { commandKey } from "../src/command-key.ts"
 
 const PANE = "[data-pane-key]"
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
@@ -72,6 +72,7 @@ export async function browserTabColdLoad(
 ): Promise<void> {
   const opened = await people.owner.window(engine, { host: "desktop" })
   const { page } = opened
+  await page.waitForLoadState("networkidle")
   const chunk = await holdChunk(page, BROWSER_CHUNK)
   await page.reload()
   await waitFor(

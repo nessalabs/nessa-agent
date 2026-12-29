@@ -349,10 +349,13 @@ async fn spec_notice_004_after_a_restart_a_lead_is_told_what_it_was_not_and_noth
         .hand_over(vec![saved[1].id], "lost-with-the-crash")
         .await
         .unwrap();
-    project.fixture = project.fixture.reopen_with(|_| ConversationWiring {
-        project_notices: Some(store.clone()),
-        ..ConversationWiring::default()
-    });
+    project.fixture = project
+        .fixture
+        .reopen_with(|_| ConversationWiring {
+            project_notices: Some(store.clone()),
+            ..ConversationWiring::default()
+        })
+        .await;
     let service = project.fixture.service.clone();
     assert_eq!(service.resume_project_notices().await.unwrap(), 1);
     let watched = Watched { project, store };

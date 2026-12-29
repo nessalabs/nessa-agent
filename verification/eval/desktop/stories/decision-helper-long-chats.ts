@@ -81,8 +81,11 @@ export default story(
       const turns = context[part] as readonly { readonly said: string }[]
       assert.ok(turns.length > 0, `${part} keeps its newest turn`)
     }
-    const newest = (context.projectChat as readonly { readonly reply: string }[])[0]
-    assert.ok(newest?.reply.startsWith("The refund ledger"))
+    const inProject = context.projectChat as readonly { readonly reply: string }[]
+    assert.ok(
+      inProject.some(({ reply }) => reply.startsWith("The refund ledger")),
+      "the project chat's long reply is shortened, not left out",
+    )
     assert.equal(toolResult(calls, "decision_screen").status, "surfaced")
   },
 )

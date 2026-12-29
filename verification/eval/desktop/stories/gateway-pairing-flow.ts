@@ -30,14 +30,14 @@ export default story(
 
     await waitFor(
       () => page.locator(DEVICES_ADD_TILE).count(),
-      (count) => count === 3,
+      (count) => count === 4,
       abort,
-      "Add device view to list three device tiles",
+      "Add device view to list four device tiles",
     )
     const kinds = await page
       .locator(DEVICES_ADD_TILE)
       .evaluateAll((buttons) => buttons.map((b) => b.getAttribute("data-devices-add")))
-    assert.deepEqual(kinds, ["gateway", "phone", "ssh"])
+    assert.deepEqual(kinds, ["gateway", "phone", "ssh", "server"])
 
     await page.locator(DEVICES_GATEWAY_TILE).click()
     await waitFor(

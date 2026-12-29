@@ -157,7 +157,7 @@ mod tests {
         });
         let waker = Waker::from(observer.clone());
         let mut watch = CommittedChangeWatch::new(signal.clone(), Box::new(Registration));
-        let mut wait = Box::pin(watch.changed());
+        let mut wait = std::pin::pin!(watch.changed());
         assert!(matches!(
             wait.as_mut().poll(&mut Context::from_waker(&waker)),
             Poll::Pending
@@ -194,9 +194,7 @@ mod tests {
         drop(wait);
         signal.publish();
         assert!(matches!(
-            Box::pin(watch.changed())
-                .as_mut()
-                .poll(&mut Context::from_waker(Waker::noop())),
+            std::pin::pin!(watch.changed()).poll(&mut Context::from_waker(Waker::noop())),
             Poll::Ready(ChangeWatchState::Closed)
         ));
     }
@@ -206,7 +204,7 @@ mod tests {
         let signal = Arc::new(CommittedChangeSignal::default());
         signal.close_before_wait.store(true, Ordering::SeqCst);
         let mut watch = CommittedChangeWatch::new(signal, Box::new(Registration));
-        let mut wait = Box::pin(watch.changed());
+        let mut wait = std::pin::pin!(watch.changed());
         assert!(matches!(
             wait.as_mut().poll(&mut Context::from_waker(Waker::noop())),
             Poll::Ready(ChangeWatchState::Closed)

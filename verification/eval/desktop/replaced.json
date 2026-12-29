@@ -1031,7 +1031,7 @@
       "cases": [
         {
           "rule": "REMOTEHOST-001",
-          "scenario": "remote-ssh-host-connects-recovers-and-removes-in-gateways-settings",
+          "scenario": "remote-ssh-host-connects-recovers-and-removes-in-devices-settings",
           "tier": "pr"
         }
       ]
@@ -3436,7 +3436,7 @@
       "cases": [
         {
           "rule": "REMOTEHOST-001",
-          "scenario": "remote-ssh-host-connects-recovers-and-removes-in-gateways-settings",
+          "scenario": "remote-ssh-host-connects-recovers-and-removes-in-devices-settings",
           "tier": "pr"
         }
       ]
@@ -3446,7 +3446,7 @@
       "cases": [
         {
           "rule": "REMOTEHOST-001",
-          "scenario": "remote-ssh-host-connects-recovers-and-removes-in-gateways-settings",
+          "scenario": "remote-ssh-host-connects-recovers-and-removes-in-devices-settings",
           "tier": "pr"
         }
       ]

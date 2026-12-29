@@ -154,7 +154,7 @@ say so first. Each default has a builder method. A host such as nessa-server set
   Required scenarios: a-record-that-contradicts-itself-is-never-sent-again
 - **EMBED-015**: The agent sees a repeated message only behind the notice that says so.
   Required scenarios: a-repeated-message-comes-behind-its-notice
-- **EMBED-020**: Everything our own crates use from the crates behind nessa-sdk is offered by a topic at its root, and nessa-server alone builds on nessa-sdk.
+- **EMBED-020**: Everything our own crates use from the crates behind nessa-sdk is offered by a topic at its root, and only nessa-server and nessa-server-backup, which was split out of it, build on nessa-sdk.
   Required scenarios: offered, not-offered, one-user
 
 ## Errors

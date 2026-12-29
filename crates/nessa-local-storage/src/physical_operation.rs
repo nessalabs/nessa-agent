@@ -91,10 +91,11 @@ impl Admission {
     ///
     /// # Errors
     /// The awaitable returns [`Interrupted`] for an executor-entry fault, contained
-    /// operation fault or failed join. Entry failure may leave a Job queued with
-    /// its slot: interruption proves neither absence nor rollback. Later origin
-    /// worker creation may run it; shutdown does not necessarily drain that queue
-    /// (`os_refusal_retains_job_until_origin_kick`). Submission panic payloads are
+    /// operation fault or failed join. When the executor cannot start a thread for
+    /// the Job, the Job is destroyed unrun, capture first, before this returns, and
+    /// the slot is free again (`os_refusal_destroys_the_job_unrun`). The caller
+    /// cannot tell that from a fault inside the operation, so interruption still
+    /// proves neither absence nor rollback. Submission panic payloads are
     /// forgotten before constructing the observer
     /// (`submission_fault_payload_is_not_deferred_to_observer`).
     pub fn submit<F, R>(self, operation: F) -> impl Future<Output = Result<R, Interrupted>> + Send

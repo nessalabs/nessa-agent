@@ -920,10 +920,15 @@ mod tests {
     #[test]
     fn a_record_scan_refuses_a_shadowed_physical_rowid() {
         for alias in ["rowid", "_rowid_", "oid"] {
-            let connection = record_scan_fixture();
+            let connection = Connection::open_in_memory().unwrap();
             connection
                 .execute_batch(&format!(
-                    "ALTER TABLE event_records ADD COLUMN {alias} INTEGER DEFAULT 99"
+                    "CREATE TABLE event_records(stream_key INTEGER, offset BLOB,
+                     event_id TEXT, schema_id TEXT, schema_version INTEGER, payload BLOB,
+                     {alias} INTEGER DEFAULT 99);
+                     INSERT INTO event_records(stream_key, offset, event_id, schema_id,
+                     schema_version, payload)
+                     VALUES (1, zeroblob(8), 'event', 'schema', 1, zeroblob(0));"
                 ))
                 .unwrap();
             assert!(ordinary_stream_table(&connection, "event_records").is_err());

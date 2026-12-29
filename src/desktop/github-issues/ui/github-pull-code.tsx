@@ -7,7 +7,8 @@ import { StatusLabel } from "@nessa-ui/react/status-label"
 import { useReviewMarks } from "../../adapters/review-marks-storage"
 import { ChangeReview, useReviewSidebar } from "../../ui/change-review"
 import { reviewMark } from "../../workspace/model/changes"
-import { itemKey, type GithubPullItem } from "../model/github-issues-model"
+import type { GithubPullItem } from "../model/github-issues-model"
+import { itemKey } from "../model/item-key"
 import {
   changedFile,
   pullFileText,

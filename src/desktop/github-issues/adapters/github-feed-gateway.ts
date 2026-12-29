@@ -8,13 +8,13 @@ import {
   type GithubRefusalCode as GithubRefusal,
 } from "@nessa/client/internal"
 import {
-  itemKey,
   fromGatewayFeed,
   withListedIssues,
   type GithubFeedData,
   type ListedIssues,
   type RawFeedIssue,
 } from "../model/github-issues-model"
+import { itemKey } from "../model/item-key"
 import {
   holdsEveryLine,
   joinPullPart,

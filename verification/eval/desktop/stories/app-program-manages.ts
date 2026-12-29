@@ -100,9 +100,16 @@ export default story(
       const theirs = entries.filter(({ author }) => JSON.stringify(author).includes(APP))
       assert.ok(theirs.length >= 4, "the timeline names the program")
 
-      const elsewhere = await owner.projects.list()
-      const other = elsewhere.items.find((project) => project.projectId !== projectId)
-      assert.ok(other, "the person has a project of their own")
+      const { project: other } = await owner.projects.create(
+        {
+          name: "Their own",
+          agent: AGENT,
+          model: (await owner.agents.list()).items.find(({ agent }) => agent === AGENT)
+            ?.defaultModel as string,
+          coordinator: false,
+        },
+        { requestId: randomUUID() },
+      )
       const refused = await program.issues
         .create({ projectId: other.projectId, title: "Not mine" })
         .catch((error: unknown) => error)

@@ -11,7 +11,6 @@ import {
 } from "../../src/index.ts"
 import { setOrgOpenAiKey, withModelProvider } from "../fake-model-probe.ts"
 import { refusalCode, settleTurn } from "../group-turns.ts"
-import { createTeamProjectInWindow } from "../teams-window.ts"
 import { everyProject } from "../../src/client-steps.ts"
 
 const UI_TIMEOUT_MS = 15_000
@@ -101,13 +100,23 @@ export default story(
         model: otherModel.modelId,
       })
 
+      const projectName = `${base} project`
+      await admin.projects.create(
+        {
+          name: projectName,
+          agent: agents.codex.kind,
+          model: defaultModel,
+          coordinator: false,
+          owner: { kind: "group", id: team.groupId },
+        },
+        { requestId: `team-project-${base}` },
+      )
+
       const window = await people.owner.window("chromium")
       const { page } = window
       try {
         await advancedMode(page, abort)
         await closeSettings(page, abort)
-        const projectName = `${base} project`
-        await createTeamProjectInWindow(page, projectName, teamName)
         const channel = await waitFor(
           async () =>
             (await everyProject(admin)).channels.find(
@@ -118,6 +127,16 @@ export default story(
           `team project ${projectName} in channels.list`,
         )
         assert.ok(channel)
+        await page
+          .locator(".workspace-sidebar nav")
+          .getByText(projectName, { exact: true })
+          .first()
+          .click({ timeout: UI_TIMEOUT_MS })
+        await page
+          .locator(".workspace-list")
+          .getByRole("button", { name: /^New chat/ })
+          .first()
+          .click({ timeout: UI_TIMEOUT_MS })
 
         const home = page.locator(
           "[data-pane-key][data-pane-focused] .workspace-pane-home",

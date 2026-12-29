@@ -179,7 +179,7 @@ impl ProviderSessionBackend for WorkflowBackend {
             if self.exhaust_prepare_budget.load(Ordering::SeqCst) != 0 {
                 poll_fn(|cx| {
                     for _ in 0..256 {
-                        let mut budget = Box::pin(tokio::task::consume_budget());
+                        let mut budget = std::pin::pin!(tokio::task::consume_budget());
                         if budget.as_mut().poll(cx).is_pending() {
                             return Poll::Ready(());
                         }

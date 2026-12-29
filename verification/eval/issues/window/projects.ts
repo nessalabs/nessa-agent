@@ -1,6 +1,7 @@
 import type { Page } from "playwright"
 import { waitFor } from "../../src/index.ts"
 import { chooseLayout } from "./issues-view.ts"
+import { commandKey } from "../../src/command-key.ts"
 
 export const PROJECT_PAGE = ".project-page"
 export const PROJECT_TAB = ".project-tabs [role='tab']"
@@ -175,7 +176,7 @@ export async function openBrowserAddress(
   address: string,
   abort: AbortSignal,
 ): Promise<string> {
-  await page.keyboard.press("ControlOrMeta+t")
+  await page.keyboard.press(`${await commandKey(page)}+t`)
   await waitForFront(page, (at) => at?.startsWith("new:") ?? false, abort)
   const field = page.locator(".project-new-tab-field input")
   await field.waitFor({ timeout: 5_000 })

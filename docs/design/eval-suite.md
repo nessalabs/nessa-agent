@@ -307,9 +307,11 @@ const world = await World.start({
   refuses one asked after the stop began. The owner's `client()` holds the
   owner credential (`owner.token`, what `nessa call` uses), which is its own
   principal; the app is another one (`surface:nessa-panel`, the principal the
-  window signs in as), and each sees only the chats it owns. `app()` is the
-  owner's client signed in as the app, cached and closed like `client()`: a
-  check that starts a chat by client and reads it in the window uses `app()`.
+  window signs in as). The app stands for the owner, so the window shows the
+  owner credential's chats beside its own; the owner credential sees only the
+  chats it owns. `app()` is the owner's client signed in as the app, cached
+  and closed like `client()`: a check that starts a chat by client and reads
+  it in the window uses `app()`.
   Another person's `app()` signs in as them with their own credential and
   requires `people.window` in `needs` (asking without it fails as an undeclared
   capability).

@@ -108,9 +108,11 @@ export async function seedConversation(
   firstText: string,
   abort: AbortSignal,
   approvalMode?: "ask" | "auto" | "full",
+  projectId?: string,
 ): Promise<{ readonly conversationId: string; readonly firstTurn: TurnMessage }> {
   const created = await newChat(client, {
     agent,
+    ...(projectId === undefined ? {} : { projectId }),
     ...(approvalMode === undefined ? {} : { approvalMode }),
   })
   const conversationId = created.sessionId

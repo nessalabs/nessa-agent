@@ -7,7 +7,7 @@ export { browserPhoneNotifier, waitingPhoneNotices } from "./adapters/phone-noti
 export type { HostedReturnPort } from "./adapters/hosted-return"
 export { windowHostedReturn } from "./adapters/window-hosted-return"
 export type { AddOrganizationProps } from "./ui/add-organization"
-export { awsTile } from "./model/aws-setup"
+export { awsTile } from "./model/aws-standing"
 export { DevicesGatewayContext, DevicesProvider } from "./ui/devices-context"
 export { PhoneRequestNotices } from "./ui/phone-request-notices"
 export { useWaitingPhoneCount } from "./ui/waiting-phones"

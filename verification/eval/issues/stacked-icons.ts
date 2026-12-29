@@ -5,6 +5,7 @@ import {
   sampleIssuesWindow,
   type Engine,
 } from "../desktop/sample-window.ts"
+import { commandKey } from "../src/command-key.ts"
 
 const PAGES = ["Tasks", "Chats", "Artifacts"]
 const ROW = ".issues-side .issues-side-row[data-space]"
@@ -48,7 +49,7 @@ export async function stackedIconsAreSolid(engine: Engine, context: CheckContext
 
   await page.locator(".issues-side").getByText("desktop-app", { exact: true }).click()
   for (const name of PAGES) {
-    await page.keyboard.press("ControlOrMeta+t")
+    await page.keyboard.press(`${await commandKey(page)}+t`)
     const tile = page
       .locator(".project-new-tab-open:visible")
       .getByRole("button", { name: new RegExp(`^${name}`) })

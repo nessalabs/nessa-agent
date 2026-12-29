@@ -1,7 +1,6 @@
 import assert from "node:assert/strict"
 import type { FileChooser, Locator, Page } from "playwright"
 import type { AgentHandle, PersonClient } from "../../src/api.ts"
-import { macUserAgent } from "../../../../src/desktop/model/keyboard.ts"
 import { waitFor } from "../../src/index.ts"
 import { chatRow } from "./rows.ts"
 import { newChat, sendText } from "../../src/client-steps.ts"
@@ -10,10 +9,6 @@ export const LIGHTS_END = 76
 
 export const MAC_USER_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-
-export async function commandKey(page: Page): Promise<"Meta" | "Control"> {
-  return macUserAgent(await page.evaluate(() => navigator.userAgent)) ? "Meta" : "Control"
-}
 
 export async function titlebarStart(
   page: Page,

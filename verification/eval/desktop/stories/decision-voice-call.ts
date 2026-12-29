@@ -497,7 +497,7 @@ export default story(
         () => outputs(),
         (said) =>
           said.includes(
-            "That choice is not easy to undo; it is filled in on screen for the person to send.",
+            "Only the person sends that choice, since it is not easy to undo or needs a folder; it is on screen for them.",
           ),
         abort,
         "costly choice decide to be refused",

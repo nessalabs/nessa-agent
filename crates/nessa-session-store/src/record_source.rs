@@ -2297,7 +2297,7 @@ mod tests {
         assert_eq!(storage.owner.initialize(), Err(StorageError::Closed));
         assert!(
             matches!(
-                Box::pin(watch.changed()).as_mut().poll(&mut context),
+                std::pin::pin!(watch.changed()).poll(&mut context),
                 Poll::Ready(ChangeWatchState::Closed)
             ),
             "watch closes before held source joins"
@@ -2315,9 +2315,7 @@ mod tests {
             "first shutdown already owns physical cleanup"
         );
         assert!(matches!(
-            Box::pin(original_completion.wait())
-                .as_mut()
-                .poll(&mut context),
+            std::pin::pin!(original_completion.wait()).poll(&mut context),
             Poll::Pending
         ));
         assert!(matches!(joined_worker.try_recv(), Err(TryRecvError::Empty)));
@@ -2329,9 +2327,7 @@ mod tests {
             "cancelled caller cannot replace the original completion owner"
         );
         assert!(matches!(
-            Box::pin(retained_completion.wait())
-                .as_mut()
-                .poll(&mut context),
+            std::pin::pin!(retained_completion.wait()).poll(&mut context),
             Poll::Pending
         ));
         assert!(

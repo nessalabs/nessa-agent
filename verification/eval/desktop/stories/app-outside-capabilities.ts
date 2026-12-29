@@ -20,10 +20,7 @@ export default story(
       await newChat(app, { sessionId: own, agent: AGENT })
       const attempts: [string, () => Promise<unknown>][] = [
         ["plugins.list", () => app.plugins.list().then(({ items: apps }) => apps)],
-        [
-          "sessions.rename",
-          () => app.sessions.rename({ sessionId: own, title: "renamed" }),
-        ],
+        ["sessions.listDecisions", () => app.sessions.listDecisions({ sessionId: own })],
         ["sessions.delete", () => app.sessions.delete({ sessionId: own })],
       ]
       for (const [method, attempt] of attempts)

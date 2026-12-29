@@ -5,7 +5,7 @@ import {
 } from "../../../workspace/adapters/store/commands"
 import { sessionOf } from "../../../workspace/application/workspace-state"
 import { DEFAULT_CHANNEL_ID } from "../../../workspace/model/gateway-id"
-import { itemKey } from "../../model/github-issues-model"
+import { itemKey } from "../../model/item-key"
 import { guideRequest, type GuideWork } from "../../model/pull-guide"
 
 export interface GuideWriter {

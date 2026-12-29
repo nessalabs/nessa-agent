@@ -219,7 +219,7 @@ describe("a live world", { skip: noGateway }, () => {
     },
   )
   test(
-    "a chat the owner starts through the app shows in the owner's window; one started with the owner credential does not",
+    "the owner's window shows the chats the owner starts through the app and with the owner credential",
     { skip: noWindow },
     async () => {
       const world = await startWorld(
@@ -241,11 +241,14 @@ describe("a live world", { skip: noGateway }, () => {
         )
         const shown = await newChat(app, { agent: "codex" })
         await sendText(app, shown.sessionId, "from the app")
-        const hidden = await newChat(admin, { agent: "codex" })
-        await sendText(admin, hidden.sessionId, "from the credential")
+        const other = await newChat(admin, { agent: "codex" })
+        await sendText(admin, other.sessionId, "from the credential")
         const window = await owner.window()
         await window.page.getByText("from the app").first().waitFor({ timeout: 30_000 })
-        assert.equal(await window.page.getByText("from the credential").count(), 0)
+        await window.page
+          .getByText("from the credential")
+          .first()
+          .waitFor({ timeout: 30_000 })
       } finally {
         const report = await world.stop()
         assert.deepEqual(report.problems, [])
@@ -338,7 +341,7 @@ describe("a live world", { skip: noGateway }, () => {
       assert.deepEqual(report.problems, [])
     }
   })
-  test("a world's opencode agent is mock-opencode as the gateway's opencode runtime, configured to the requested model and plan mode", async () => {
+  test("a world's opencode agent is mock-opencode as the gateway's opencode runtime, configured to the requested model and build mode", async () => {
     const world = await startWorld(
       {
         needs: ["world.local", "agent.mock", "agent.mock.opencode"],
@@ -370,7 +373,7 @@ describe("a live world", { skip: noGateway }, () => {
         frames,
         new RegExp(`"configId":"model","value":"${AGENT_MODELS.opencode}"`),
       )
-      assert.match(frames, /"configId":"mode","value":"plan"/)
+      assert.match(frames, /"configId":"mode","value":"build"/)
     } finally {
       const report = await world.stop()
       assert.deepEqual(report.problems, [])

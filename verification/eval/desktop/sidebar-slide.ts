@@ -4,6 +4,7 @@ import type { Locator, Page } from "playwright"
 import { type CheckContext, waitFor } from "../src/index.ts"
 import { motionSettled } from "./pages/motion.ts"
 import { makeChannel } from "./stores.ts"
+import { commandKey } from "../src/command-key.ts"
 
 const SURFACES = {
   issues: ".issues-content > .issues-inset, .project-tab-body",
@@ -75,10 +76,19 @@ async function toggle(
         }
         press()
       }
+      const flipping = () => document.documentElement.hasAttribute("data-split-flipping")
+      const same = (one: unknown, other: unknown) =>
+        JSON.stringify(one) === JSON.stringify(other)
+      let begun = flipping()
+      let waited = 0
       do {
-        frames.push(read())
+        const frame = read()
+        const still = !begun && waited > 0 && same(frame, frames.at(-1))
+        if (!still) frames.push(frame)
         await nextFrame()
-      } while (document.documentElement.hasAttribute("data-split-flipping"))
+        begun ||= flipping()
+        waited += 1
+      } while (flipping() || (!begun && waited < 20))
       frames.push(read())
       return frames
     },
@@ -182,7 +192,7 @@ async function sidebarBackMidSplit(page: Page, surface: string) {
     return { rest, frames }
   }, surface)
   await page.locator("html[data-watching-split]").waitFor({ state: "attached" })
-  await page.keyboard.press("Control+d")
+  await page.keyboard.press(`${await commandKey(page)}+d`)
   const { rest, frames } = await watched
   const end = frames[frames.length - 1]
   assert.ok(

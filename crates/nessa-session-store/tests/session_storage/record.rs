@@ -45,14 +45,14 @@ use tokio::{runtime::Builder as RuntimeBuilder, sync::oneshot};
 const CHILD_PREFIX_HANG: Duration = Duration::from_secs(120);
 
 fn watch_ready(watch: &mut CommittedChangeWatch) -> ChangeWatchState {
-    let mut wait = Box::pin(watch.changed());
+    let mut wait = std::pin::pin!(watch.changed());
     match wait.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
         Poll::Ready(state) => state,
         Poll::Pending => panic!("expected a committed source notice"),
     }
 }
 fn watch_pending(watch: &mut CommittedChangeWatch) {
-    let mut wait = Box::pin(watch.changed());
+    let mut wait = std::pin::pin!(watch.changed());
     assert!(matches!(
         wait.as_mut().poll(&mut Context::from_waker(Waker::noop())),
         Poll::Pending
@@ -480,9 +480,8 @@ async fn empty_erase_invalidates_unpolled_original_save_before_new_work() {
         (reset.binding().base(), reset.binding().generation()),
         (0, 0)
     );
-    let reset_notice = Box::pin(watch.changed())
-        .as_mut()
-        .poll(&mut Context::from_waker(Waker::noop()));
+    let reset_notice =
+        std::pin::pin!(watch.changed()).poll(&mut Context::from_waker(Waker::noop()));
     let old_result = queued.await;
     let rows_after_old = rows(&root);
     let new_receipt = lease
