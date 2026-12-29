@@ -1034,6 +1034,10 @@ html:not(.dark) [data-surface] {
   flex-direction: column;
 }
 
+.desktop-home[data-page] .desktop-composer-seat::before {
+  display: none;
+}
+
 .desktop-home[data-page] .desktop-composer {
   --desktop-composer-field-height: none;
   display: flex;
@@ -1396,6 +1400,14 @@ html:not(.dark) [data-surface] {
 .desktop-chip [data-slot="model-level-picker-mark"] svg {
   width: 11px;
   height: 11px;
+}
+
+:is(.desktop-composer, .desktop-composer-strip)
+  .desktop-chip
+  [data-slot="model-level-picker-mark"]
+  svg {
+  width: 15px;
+  height: 15px;
 }
 
 .desktop-chip-profile .desktop-provider-mark,

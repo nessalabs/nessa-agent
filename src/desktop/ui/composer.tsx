@@ -140,7 +140,7 @@ export function Composer({
     <ComposerProfilePicker
       profile={profile}
       side={opens}
-      align={below ? "end" : "start"}
+      align={below || shape === "line" ? "end" : "start"}
     />
   ) : (
     <span

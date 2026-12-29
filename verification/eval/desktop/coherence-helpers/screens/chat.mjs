@@ -638,7 +638,35 @@ export const screens = [
       await page.locator(".desktop-composer-more").first().click()
       await page.locator('[role="menu"][data-state="open"]').waitFor()
     },
-    sources: ["src/desktop/ui/menu/"],
+    sources: [
+      "src/desktop/ui/menu/",
+      "src/desktop/ui/composer-more.tsx",
+      "src/desktop/ui/clears-composer.ts",
+    ],
+  },
+  {
+    name: "composer-below",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.route("**/model/composer-layout.ts*", async (route) => {
+        const served = await route.fetch()
+        const body = (await served.text()).replace(
+          /defaultComposerLayout = "\w+"/,
+          'defaultComposerLayout = "below"',
+        )
+        await route.fulfill({ response: served, body })
+      })
+      await page.reload()
+      await page.locator(css.workspace).waitFor()
+      await page.locator(".desktop-composer-access").first().click()
+      await page.locator('[role="menu"][data-state="open"]').waitFor()
+    },
+    sources: [
+      "src/desktop/ui/composer-access-picker.tsx",
+      "src/desktop/model/composer-layout.ts",
+    ],
   },
   {
     name: "settings",

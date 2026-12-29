@@ -31,7 +31,7 @@ Sources, each quoted where a rule below rests on it:
 
 ## Requirements
 
-- **COMPOSER-001**: The composer names the model short and stands as one line of +, field, model and Send, takes two rows while its draft does not fit, goes back to one line when it is emptied, renders square provider marks inside the model picker, and folds unfocused empty stacked panes into a circle that focuses and unfolds its pane on click while keeping drafted panes unfolded.
+- **COMPOSER-001**: The composer names the model short and stands as one line of +, field, model and Send, takes two rows while its draft does not fit, goes back to one line when it is emptied, renders square provider marks inside the model picker, opens the + menu clear of the draft, keeps the chat above at its end while a long paragraph is written, and folds unfocused empty stacked panes into a circle that focuses and unfolds its pane on click while keeping drafted panes unfolded.
   Required scenarios: one-line-that-grows-and-stacked-fold
 
 - **COMPOSER-002**: One `layout` prop places the controls: `line` keeps the model inside, `below` puts access and the model under the composer, and `rows` always takes two rows. `line` and `below` take two rows for a second line, words past the end, an attachment, the page, or a field narrower than 120 px.

@@ -1,3 +1,4 @@
+import { useClearsComposer } from "./clears-composer"
 import { AgentMark } from "../../onboarding/ui/agent-mark"
 import { agentName } from "../workspace/model/workspace-index"
 import type { ChatProfile } from "../workspace/model/team-chat-profile"
@@ -42,10 +43,12 @@ export function ComposerProfilePicker({
   align: "start" | "end"
 }) {
   const { profiles, shown, open, onOpenChange, onPick, onManage } = profile
+  const { trigger, sideOffset } = useClearsComposer(open, side)
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
         <button
+          ref={trigger}
           type="button"
           className="desktop-chip desktop-chip-model desktop-chip-profile"
           data-profile-picker=""
@@ -61,7 +64,7 @@ export function ComposerProfilePicker({
       <DropdownMenuContent
         side={side}
         align={align}
-        sideOffset={6}
+        sideOffset={sideOffset}
         className="desktop-profile-menu"
       >
         {profiles === undefined ? null : profiles === "failed" ? (

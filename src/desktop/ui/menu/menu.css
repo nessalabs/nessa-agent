@@ -11,6 +11,17 @@
   user-select: none;
 }
 
+.desktop-popover[data-slot="model-level-picker"][data-state="open"] {
+  animation: desktop-picker-open var(--desktop-base) var(--desktop-ease);
+}
+
+@keyframes desktop-picker-open {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
 .desktop-popover[role="menu"] {
   --accent: var(--desktop-material-highlight);
   --accent-foreground: var(--foreground);

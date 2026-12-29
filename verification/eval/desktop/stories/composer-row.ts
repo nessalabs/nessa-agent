@@ -121,6 +121,21 @@ export default story(
       (grown.field?.middle ?? 0) < (grown.more?.middle ?? 0),
       "the draft stands over its controls",
     )
+    await form.locator(".desktop-composer-more").click()
+    const menu = page.locator('[role="menu"][data-state="open"]')
+    await menu.waitFor()
+    await waitFor(
+      async () => {
+        const over = await menu.boundingBox()
+        const under = await form.boundingBox()
+        return over && under ? under.y - (over.y + over.height) : 0
+      },
+      (gap) => gap >= 4 && gap <= 12,
+      abort,
+      "the + menu to open just above the composer, clear of the draft",
+    )
+    await page.keyboard.press("Escape")
+    await menu.waitFor({ state: "detached" })
     await field.fill("")
     await waitFor(
       boxes,

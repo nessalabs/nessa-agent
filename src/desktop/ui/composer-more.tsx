@@ -1,4 +1,5 @@
-import { useRef } from "react"
+import { useRef, useState } from "react"
+import { useClearsComposer } from "./clears-composer"
 import {
   said,
   type ComposerAccess,
@@ -62,6 +63,8 @@ export function ComposerMore({
   givesAccess: boolean
 }) {
   const files = useFilePicker(attach?.onPaste)
+  const [open, setOpen] = useState(false)
+  const { trigger, sideOffset } = useClearsComposer(open, "top")
   if (!attach && !voice && !givesAccess) return null
   const note = together([attach?.note, givesAccess ? access?.note : undefined])
   const full = givesAccess && access?.value === "full-access"
@@ -73,9 +76,10 @@ export function ComposerMore({
   return (
     <>
       {files.element}
-      <DropdownMenu>
+      <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger asChild>
           <button
+            ref={trigger}
             type="button"
             className="desktop-chip desktop-composer-more"
             data-access-mode={givesAccess ? (access?.value ?? "ask-approval") : undefined}
@@ -95,7 +99,7 @@ export function ComposerMore({
         <DropdownMenuContent
           side="top"
           align="start"
-          sideOffset={16}
+          sideOffset={sideOffset}
           className="desktop-composer-more-menu"
         >
           {attach ? (
