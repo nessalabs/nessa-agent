@@ -1,4 +1,5 @@
 import { browserProfile, type ProfileAnswer, type ProfileQuery } from "../../host/window"
+import type { LeftPages } from "./left-pages"
 
 export interface BrowserSurfaceApi {
   close(): Promise<void>
@@ -12,7 +13,7 @@ export interface BrowserSession {
   ): Promise<ProfileAnswer>
 }
 
-export function createBrowserSession(): BrowserSession {
+export function createBrowserSession(left: LeftPages): BrowserSession {
   const surfaces = new Set<BrowserSurfaceApi>()
 
   return {
@@ -27,9 +28,11 @@ export function createBrowserSession(): BrowserSession {
     ): Promise<ProfileAnswer> {
       const open = [...surfaces]
       await Promise.all(open.map((api) => api.close()))
+      left.clear()
       let answer = await ask({ kind: "signOut" })
       if (answer.kind === "refused" && answer.code === "views-open") {
         await Promise.all(open.map((api) => api.close()))
+        left.clear()
         answer = await ask({ kind: "signOut" })
       }
       if (answer.kind === "wiped") {

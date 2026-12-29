@@ -274,6 +274,7 @@
       subtree: true,
     })
     new PerformanceObserver(() => {
+      post({ kind: "painted" })
       owed = true
       watchTop()
     }).observe({ type: "paint", buffered: true })

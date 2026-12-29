@@ -53,6 +53,12 @@ struct Kept {
     offers_no_agent: bool,
 }
 
+const PROJECTS: &str = if cfg!(windows) {
+    "C:/projects"
+} else {
+    "/projects"
+};
+
 #[derive(Debug, Default)]
 pub struct StandInProjects(Mutex<Kept>);
 
@@ -361,7 +367,7 @@ impl MadeProjects for StandInProjects {
             }
             Some(path) => ChannelFolder { path, made: false },
             None => ChannelFolder {
-                path: ChannelPath::new(PathBuf::from(format!("/projects/{id}")))
+                path: ChannelPath::new(PathBuf::from(PROJECTS).join(id.to_string()))
                     .map_err(|_| ChannelError::Storage)?,
                 made: true,
             },

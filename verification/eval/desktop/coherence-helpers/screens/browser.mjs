@@ -71,6 +71,43 @@ export const screens = [
     sources: ["src/desktop/issues/ui/kept-pages.tsx"],
   },
   {
+    name: "project-browser-page-returning",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectBrowser(page)
+      const field = page.locator(".project-new-tab-field input:visible")
+      const tabs = page.locator(".issues-side [data-space]", {
+        hasText: "Example Domain",
+      })
+      for (const at of [0, 1, 2]) {
+        await page.locator(".issues-side .issues-side-new").click()
+        await field.fill("example.com")
+        await page.keyboard.press("Enter")
+        await field.waitFor({ state: "detached" })
+        await tabs.nth(at).waitFor()
+      }
+      await page.evaluate(() => {
+        window.__coherencePicture =
+          "data:image/svg+xml," +
+          encodeURIComponent(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="1182" height="807"><rect width="100%" height="100%" fill="#0d1117"/><circle cx="160" cy="160" r="80" fill="#8b949e"/></svg>',
+          )
+      })
+      const left = page.locator('.project-browser:not([hidden]) [data-cover="left-page"]')
+      await page
+        .locator(".issues-side [data-space]", { hasText: "example.com" })
+        .first()
+        .click()
+      await left.waitFor()
+    },
+    sources: [
+      "src/desktop/browser/browser-runtime.tsx",
+      "src/desktop/browser/browser-surface.tsx",
+    ],
+  },
+  {
     name: "project-browser-address",
     page: "/desktop.html",
     ready: css.workspace,

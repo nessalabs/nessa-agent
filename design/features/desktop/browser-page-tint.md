@@ -19,6 +19,7 @@ One owner, `stepTint` in `src/desktop/browser/model/page-tint.ts`.
 ```mermaid
 stateDiagram-v2
     [*] --> None
+    [*] --> Tinted: a page let go to make room is shown again
     None --> Tinted: a read answers a colour
     Tinted --> Tinted: a read answers a colour (takes it)
     Tinted --> Tinted: the same page answers none (kept)

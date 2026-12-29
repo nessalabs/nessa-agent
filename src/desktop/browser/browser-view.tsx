@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -7,10 +8,12 @@ import {
   type ReactNode,
   type Ref,
 } from "react"
+import type { LeftPage } from "./model/left-page"
 import type { ChordEvent } from "../model/keyboard"
 import { BrowserForwards, type BrowserForwardSource } from "./browser-forwards"
 import { BrowserBoundary } from "./browser-failure"
 import { BrowserResidency, type PageUse } from "./browser-residency"
+import { useBrowserRuntime } from "./browser-runtime"
 import {
   BrowserSurface,
   type BrowserControls,
@@ -195,6 +198,7 @@ function OwnedBrowser({
     listener.current = onLocationChange
   }, [onLocationChange])
   const [parked, setParked] = useState(!active)
+  const shown = useRef(active)
   const tell = useCallback((location: BrowserLocation) => {
     const cloud = forwards.current?.cloudAddress(location.url) ?? null
     listener.current?.(cloud === null ? location : { ...location, cloud })
@@ -209,10 +213,21 @@ function OwnedBrowser({
         parked: true,
       })
   }, [tell])
+  const { leftPages } = useBrowserRuntime()
+  const leave = useRef<(() => Promise<LeftPage | null>) | null>(null)
+  const farewell = useCallback(async () => {
+    const page = (await leave.current?.()) ?? null
+    return () => leftPages.keep(tell, page)
+  }, [leftPages, tell])
   const attach = useCallback(
-    (visible: boolean) => residency.attach(park, visible),
-    [park],
+    (visible: boolean) => {
+      leftPages.forget(tell)
+      residency.attach(park, visible, farewell)
+    },
+    [farewell, leftPages, park, tell],
   )
+  const left = useCallback(() => leftPages.of(tell, address.current), [leftPages, tell])
+  useEffect(() => () => leftPages.forget(tell), [leftPages, tell])
   const weigh = useCallback((use: PageUse) => residency.weigh(park, use), [park])
   const remember = useCallback(
     (location: BrowserLocation) => {
@@ -223,7 +238,6 @@ function OwnedBrowser({
     [disconnect, tell],
   )
   const detach = useCallback(() => residency.release(park), [park])
-  const shown = useRef(active)
   useLayoutEffect(() => {
     shown.current = active
   }, [active])
@@ -286,6 +300,8 @@ function OwnedBrowser({
             onAttach={attach}
             onUse={weigh}
             onDetach={detach}
+            left={left}
+            leaveRef={leave}
             onFailure={failed}
           />
         )

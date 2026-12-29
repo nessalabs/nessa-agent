@@ -887,7 +887,7 @@ pub(super) fn run(control: Option<controls::Control>) -> Result<()> {
         .join()
         .map_err(|_| "native fixture worker panicked")??;
     check(
-        requested_exit.get() && observed_exit.get() && exit == 0,
+        requested_exit.get() && observed_exit.get() && exit == FIXTURE_EXIT_REQUEST,
         &format!("unexpected Tauri exit code {exit}"),
     )?;
     if let Some(control) = control {

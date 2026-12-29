@@ -298,7 +298,14 @@ fn harness_inner(member: Option<(PrincipalId, GroupId)>, deny_rule_commits: bool
             environment: in_process_environment(),
         },
         ConversationLimits::default(),
-        Some("/workspace".into()),
+        Some(
+            if cfg!(windows) {
+                "C:/workspace"
+            } else {
+                "/workspace"
+            }
+            .into(),
+        ),
         crate::application::ConversationWiring {
             group_closure: group_reader,
             channels: Some(crate::application::ChannelsWiring {

@@ -3,7 +3,7 @@ id: desktop-workspace-project-tabs-split
 title: Keep a project's tabs still beside a split
 kind: statechart
 status: implemented
-sourceRevision: "77331c23125afb6d17c694e4e4fdf85ab377525c"
+sourceRevision: "6f1b323c0086e34f8558b04bc5a09cee0dcb3efe"
 parent: desktop-workspace
 summary: In the tabs view a chat can open beside the one a tab draws, and focus
   can move between the two. The tabs, and the project the sidebar marks, follow
@@ -115,7 +115,8 @@ Recents row or Tasks hides the page and coming back shows the same one.
 each page's process uses and how much room hidden pages have
 (`src-tauri/src/preview_pane/memory.rs`); once they no longer fit, the one
 hidden longest goes, never the one hidden last or one that
-plays sound.
+plays sound. A page let go this way leaves its last picture, shown while it
+loads again; see [the page's picture](browser-tab-preview.md).
 
 ## Bounded rule model
 

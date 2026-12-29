@@ -3,7 +3,7 @@ id: desktop-workspace-browser-tab-preview
 title: Show a browser tab's card and its sound
 kind: statechart
 status: implemented
-sourceRevision: "77331c23125afb6d17c694e4e4fdf85ab377525c"
+sourceRevision: "6f1b323c0086e34f8558b04bc5a09cee0dcb3efe"
 parent: desktop-workspace
 summary: Resting the pointer on a browser tab behind the front one shows a card
   with the page's title, its host and a picture of the page, and a tab whose
@@ -20,10 +20,14 @@ sources:
   - src/desktop/issues/ui/page-row-card.tsx
   - src/desktop/issues/ui/tab-strip.tsx
   - src/desktop/browser/browser-surface.tsx
+  - src/desktop/browser/browser-view.tsx
   - src/desktop/browser/browser-viewport.ts
+  - src/desktop/browser/left-pages.ts
+  - src/desktop/browser/model/left-page.ts
   - src/desktop/browser/page-cover.ts
   - src-tauri/src/preview_pane.rs
   - src-tauri/src/preview_pane/snapshot.rs
+  - src-tauri/src/browser-page.js
   - src-tauri/src/browser-probe.js
 diagramLinks: {}
 model:
@@ -84,6 +88,20 @@ lets the page go without a failure screen, and showing the tab loads it again;
 a shown one that fails shows the failure screen. A parked tab
 (one whose native view was let go to make room) has no page and
 reports no sound.
+
+A page let go to make room is pictured once more, whole, just before it goes,
+and `src/desktop/browser/left-pages.ts` keeps that picture with the bar's
+color, for the ten pages let go last. When the tab is shown again, the
+picture stands where the page will be and the bar starts in that color, until
+the page paints over it. The picture goes when the page moves to another
+address, when its tab is left, or after ten seconds. Signing out of all sites
+forgets every picture. When a page may still go once it is pictured is in
+[the feature](../../../../../design/features/desktop/browser-tab.md).
+
+On macOS a new native view is see-through until its page first paints
+(`painted`, sent by `src-tauri/src/browser-page.js`) or has loaded, so what
+stands behind it, that picture or the window's own color, shows instead of
+WebKit's gray or white. Until then it answers a `snapshot` with no picture.
 
 ## The card
 

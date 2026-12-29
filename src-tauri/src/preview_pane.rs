@@ -77,6 +77,7 @@ enum Request {
         reply: tokio::sync::oneshot::Sender<Option<tokio::sync::mpsc::Receiver<String>>>,
     },
     PageCame(String),
+    PageLoaded(String),
     Refused(String),
     #[cfg_attr(not(unix), allow(dead_code))]
     Agent {
@@ -302,6 +303,9 @@ impl BrowserLoop {
                 }
                 Request::PageCame(key) => {
                     self.children.with_view(&key, BrowserChild::page_came);
+                }
+                Request::PageLoaded(key) => {
+                    self.children.with_view(&key, BrowserChild::page_painted);
                 }
                 Request::Refused(key) => {
                     self.children
@@ -621,7 +625,7 @@ impl BrowserLoop {
     fn start_shot(&mut self, app: &tauri::AppHandle, key: &str, ticket: u64) {
         let receiver = self
             .children
-            .with_view(key, |view| snapshot::take(&view.view, false))
+            .with_view(key, |child| child.picture(false))
             .flatten();
         let Some(mut receiver) = receiver else {
             let current = self.agent.shot_site(ticket);
@@ -1269,9 +1273,10 @@ fn with_rules<'a>(builder: WebViewBuilder<'a>, rules: &PageRules<'_>) -> WebView
     let builder = if everyday::LISTS {
         let (commands, key) = (rules.commands.clone(), rules.key.to_owned());
         builder.with_on_page_load_handler(move |event, _| {
-            if matches!(event, wry::PageLoadEvent::Started) {
-                commands.enqueue(Request::PageCame(key.clone()));
-            }
+            commands.enqueue(match event {
+                wry::PageLoadEvent::Started => Request::PageCame(key.clone()),
+                wry::PageLoadEvent::Finished => Request::PageLoaded(key.clone()),
+            });
         })
     } else {
         builder
@@ -1539,6 +1544,7 @@ struct BrowserChild {
     channel: String,
     settling: String,
     blocked: std::cell::Cell<Option<&'static str>>,
+    painted: std::cell::Cell<bool>,
     swipes: swipe::Swipes,
     trail: std::cell::RefCell<nessa_browser_contracts::everyday::Trail>,
     seen: std::cell::RefCell<everyday::Seen>,
@@ -1727,6 +1733,7 @@ impl NativeBrowser for WryBrowser {
                 Some(decision.message())
             }
         };
+        snapshot::opaque(&view, false);
         if blocked.is_some() {
             enforce::show_blocked(&view)?;
         } else {
@@ -1761,6 +1768,7 @@ impl NativeBrowser for WryBrowser {
             channel,
             settling,
             blocked: std::cell::Cell::new(blocked),
+            painted: std::cell::Cell::new(false),
         })
     }
 
@@ -1860,7 +1868,7 @@ impl NativeBrowser for WryBrowser {
                     child.ways(),
                     child.popups.passkey_asks(),
                 );
-                return Ok((Some(page), snapshot::take(view, full).map(Pending::Picture)));
+                return Ok((Some(page), child.picture(full).map(Pending::Picture)));
             }
             Action::Back
             | Action::Forward

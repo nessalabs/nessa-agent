@@ -145,6 +145,8 @@ async fn whole(mut body: Incoming) -> Option<(Bytes, bool)> {
 
 #[cfg(test)]
 mod tests {
+    use std::io::ErrorKind;
+
     use tokio::net::TcpSocket;
 
     use super::*;
@@ -154,7 +156,12 @@ mod tests {
         let socket = TcpSocket::new_v4().unwrap();
         socket.bind((Ipv4Addr::LOCALHOST, 0).into()).unwrap();
         let own = socket.local_addr().unwrap();
-        assert!(is_connected_to_itself(&socket.connect(own).await.unwrap()));
+        let itself = socket.connect(own).await;
+        if cfg!(target_os = "macos") {
+            assert_eq!(itself.unwrap_err().kind(), ErrorKind::InvalidInput);
+        } else {
+            assert!(is_connected_to_itself(&itself.unwrap()));
+        }
         let page = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0));
         let page = page.await.unwrap();
         let stream = TcpStream::connect(page.local_addr().unwrap()).await;
