@@ -215,7 +215,13 @@ async fn serve(fixture: &Fixture, peers: Option<PeerCommands>) -> SocketAddr {
     )
     .with_build_version(nessa_gateway_host::env::VERSION);
     let peers = peers.map(|peers| Arc::new(peers) as Arc<dyn nessa_gateway_machines::OwnersPeers>);
-    state = state.with_areas(nessa_gateway_machines::PeersArea { peers }.routes());
+    state = state.with_areas(
+        nessa_gateway_machines::PeersArea {
+            peers,
+            served: nessa_device_pairing::application::LinkingSwitch::new(true),
+        }
+        .routes(),
+    );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, http::router(state)).await });

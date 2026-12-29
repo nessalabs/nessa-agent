@@ -43,7 +43,7 @@ export interface Enrollment {
   readonly introduced?: IntroducedPhone
 }
 
-export type LinkingApply = "unchanged" | "restarting"
+export type LinkingApply = "unchanged" | "started" | "restarting"
 
 export interface LinkingChange {
   readonly enabled: boolean

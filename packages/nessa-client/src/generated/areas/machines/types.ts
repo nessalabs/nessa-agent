@@ -1167,14 +1167,15 @@ export interface PairingsListResult {
   /** The caller's unfinished enrollments, including ended ones still owed cleanup. Bounded by the registry's configured capacity rather than a wire constant. */
   items: PairingOwnerStatus[]
 }
-/** Turn native linking on or off for this gateway. The gateway saves the choice in its config.json and, when the running gateway does not already match it, restarts itself to apply it. Turning it on keeps a listen address already named there, or names 127.0.0.1:47650; turning it off keeps the native settings and marks them off. */
+/** Turn native linking on or off for this gateway. The gateway saves the choice in its config.json. Turning it on starts linking in the running gateway; what can't change while it runs, such as turning it off, restarts it. Turning it on keeps a listen address already named there, or names 0.0.0.0:47650; turning it off keeps the native settings and marks them off. */
 export interface PairingsSetLinkingParams {
   /** True turns native linking on; false turns it off. Sending the same value again changes nothing, so a retry is safe. */
   enabled: boolean
 }
-/** How the choice takes effect. unchanged: the running gateway already matches it. restarting: the gateway is restarting itself now; the connection closes and reconnects to a gateway that matches it. A signal that stops the gateway before it restarts wins: it stays stopped, and the choice applies the next time it starts. */
+/** How the choice takes effect. unchanged: the running gateway already matches it. started: linking now runs in this gateway, which keeps serving. restarting: the gateway is restarting itself now; the connection closes and reconnects to a gateway that matches it. A signal that stops the gateway before it restarts wins: it stays stopped, and the choice applies the next time it starts. */
 export const PairingLinkingApply = {
   Unchanged: "unchanged",
+  Started: "started",
   Restarting: "restarting",
 } as const
 export type PairingLinkingApply =

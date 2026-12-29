@@ -57,6 +57,7 @@ use crate::{
 use nessa_conversation_stores::infrastructure::{LocalChannelStore, ShepherdBackgroundTasks};
 use nessa_device_pairing::alerts::application::PhoneAlerts;
 use nessa_device_pairing::alerts::infrastructure::FilePhoneAlerts;
+use nessa_device_pairing::application::LinkingSwitch;
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::link::application::ViewCachePersonNames;
 use nessa_gateway_frame::{FollowOpeners, OnConnections};
@@ -67,6 +68,7 @@ use nessa_server_backup::backup::CommittedInventory;
 use super::current_agent::{CurrentAgentResolver, CurrentAgentResolverInput};
 #[cfg(unix)]
 use super::keyed_profile::{is_keyed, EffectiveKeyedProfile};
+use super::linking_reserve::LinkingReserve;
 #[cfg(unix)]
 use super::warm_up::{CurrentKeyedWarmUp, PreparedRuntime};
 #[cfg(unix)]
@@ -209,6 +211,7 @@ pub(super) struct LocalProduct {
     pub(super) warm_ups: Vec<StartupWarmUp>,
     pub(super) mcp: McpParts,
     pub(super) native: Option<super::native_pairing::PreparedNative>,
+    pub(super) reserve: Option<Arc<super::linking_reserve::LinkingReserve>>,
     #[cfg(unix)]
     pub(super) restart: Arc<crate::core::self_restart::SelfRestart>,
     pub(super) sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
@@ -249,6 +252,20 @@ impl StartupWarmUp {
             Self::Current(resolver) => resolver.warm_up_may_hold_resources(),
         }
     }
+}
+
+#[cfg(unix)]
+fn linking_config(namespace: &Path) -> ConfigJson {
+    ConfigJson::new(
+        Arc::new(OsConfigFiles::new(super::runtime_config::config_path(
+            namespace,
+        ))),
+        ConfigCheck {
+            limit: super::runtime_config::MAX_CONFIG_BYTES,
+            parses: Box::new(|bytes| super::runtime_config::RuntimeConfig::parse(bytes).is_ok()),
+        },
+        Arc::new(RuntimeClock::new()),
+    )
 }
 
 pub(super) async fn product_state(
@@ -515,7 +532,18 @@ pub(super) async fn product_state(
     };
     let inventory =
         Arc::new(CommittedInventory::open(namespace, Arc::new(SystemClock)).map_err(setup_error)?);
-    let receivers = if settings.agents.is_some() || settings.native.is_some() {
+    let served = LinkingSwitch::new(settings.native.is_some());
+    #[cfg(unix)]
+    let linking_config = Arc::new(linking_config(namespace));
+    #[cfg(unix)]
+    let reserved = match (&settings.native, config.hosted_identity()) {
+        (None, None) => super::native_linking::when_turned_on(&linking_config),
+        _ => None,
+    };
+    #[cfg(not(unix))]
+    let reserved = None;
+    let native_config = settings.native.as_ref().or(reserved.as_ref());
+    let receivers = if settings.agents.is_some() || native_config.is_some() {
         Some(receiver_access(
             namespace,
             &device_store,
@@ -542,9 +570,9 @@ pub(super) async fn product_state(
     let org_relay = nessa_conversation_stores::infrastructure::OrgRelayWatch::new();
     let phone_alerts: Arc<dyn PhoneAlerts> =
         Arc::new(FilePhoneAlerts::open(namespace, Arc::new(SystemClock)));
-    let native = match (&settings.native, &receivers) {
+    let native = match (native_config, &receivers) {
         (Some(native), Some(receivers)) => {
-            let (prepared, commands, peers) = super::native_pairing::prepare(
+            let prepared = super::native_pairing::prepare(
                 native,
                 super::native_pairing::NativeInputs {
                     namespace: namespace.to_path_buf(),
@@ -561,9 +589,18 @@ pub(super) async fn product_state(
                         as Arc<dyn nessa_auth::application::org_relay::OrgRelayCredential>),
                 },
             )
-            .await?;
-            prepared.bind_fence_capture(inventory.clone() as Arc<dyn FenceCapture>);
-            Some((prepared, commands, peers))
+            .await;
+            match prepared {
+                Ok((prepared, commands, peers)) => {
+                    prepared.bind_fence_capture(inventory.clone() as Arc<dyn FenceCapture>);
+                    Some((prepared, commands, peers))
+                }
+                Err(error) if settings.native.is_none() => {
+                    tracing::warn!(%error, "device linking can only start with the next gateway");
+                    None
+                }
+                Err(error) => return Err(error),
+            }
         }
         _ => None,
     };
@@ -701,6 +738,7 @@ pub(super) async fn product_state(
         access: store.clone(),
         policy: policy.clone(),
         native: native.as_ref().map(|(prepared, _, _)| prepared),
+        linking: served.clone(),
         copies_store: leader
             .sql(&super::leader::CLOUD_COPIES)
             .map(|opened| opened.store),
@@ -1260,6 +1298,8 @@ pub(super) async fn product_state(
     let copied_artifacts = nessa_cloud
         .as_ref()
         .map(|cloud| (cloud.copied_artifacts.clone(), cloud.copies.clone()));
+    #[cfg(unix)]
+    let listing = nessa_cloud.as_ref().map(|cloud| cloud.directory.clone());
     if let Some(nessa_cloud) = nessa_cloud {
         cloud.connected = Some(ConnectedCloud {
             connections: nessa_cloud.connections,
@@ -1299,24 +1339,15 @@ pub(super) async fn product_state(
     if let Some(issues) = issues {
         product = product.with_issues(issues.service);
     }
+    let reserve = reserved
+        .filter(|_| native.is_some())
+        .map(|config| Arc::new(LinkingReserve::new(config, served.clone())));
     #[cfg(unix)]
     let restart = Arc::new(crate::core::self_restart::SelfRestart::default());
     #[cfg(not(unix))]
     let native_linking = None;
     #[cfg(unix)]
     let native_linking = {
-        let config = ConfigJson::new(
-            Arc::new(OsConfigFiles::new(super::runtime_config::config_path(
-                namespace,
-            ))),
-            ConfigCheck {
-                limit: super::runtime_config::MAX_CONFIG_BYTES,
-                parses: Box::new(|bytes| {
-                    super::runtime_config::RuntimeConfig::parse(bytes).is_ok()
-                }),
-            },
-            Arc::new(RuntimeClock::new()),
-        );
         let audit = nessa_device_pairing::infrastructure::DurableLinkingAudit::new(
             conversation_root(namespace)
                 .join("audit")
@@ -1324,11 +1355,12 @@ pub(super) async fn product_state(
             Arc::new(SystemClock),
         );
         let linking = super::native_linking::ConfigLinking::new(
-            Arc::new(config),
+            linking_config,
             Arc::new(audit),
-            native.is_some(),
+            served.clone(),
             restart.clone(),
         )
+        .with_reserve(reserve.clone())
         .with_tunnel(
             nessa_device_pairing::tunnel::infrastructure::files::TunnelFiles::new(namespace),
             match &tunnel {
@@ -1339,7 +1371,11 @@ pub(super) async fn product_state(
         if let Some(tunnel) = &tunnel {
             product = product.with_tunnel(tunnel.view());
         }
-        Some(Arc::new(linking) as Arc<dyn nessa_device_pairing::application::NativeLinking>)
+        let linking = Arc::new(linking);
+        if let Some(listing) = listing {
+            listing.turns_on(linking.clone());
+        }
+        Some(linking as Arc<dyn nessa_device_pairing::application::NativeLinking>)
     };
     let devices = Arc::new(crate::devices::application::Devices::new(Arc::new(
         crate::devices::infrastructure::SystemMachine::new(namespace.to_path_buf()),
@@ -1537,7 +1573,7 @@ pub(super) async fn product_state(
         None => None,
     };
     product = product.with_phone_alerts(phone_alerts.clone());
-    let linked = super::machines_area::linked_devices(&product, native_linking);
+    let linked = super::machines_area::linked_devices(&product, native_linking, served.clone());
     product = product.with_areas(linked);
     let mut webhook_delivery = None;
     let mut record_reader = None;
@@ -1740,7 +1776,7 @@ pub(super) async fn product_state(
     let kept_vault = vault.vault.clone();
     let vault = super::vault::area(vault, product.accounts.github.clone(), cloud.vault_opened());
     let (cloud, documents) = cloud.set_up(&product);
-    let desk = super::desk_area::desk(&product, terminals, terminal_host, webhooks.clone());
+    let desk = super::desk_area::desk(&product, served, terminals, terminal_host, webhooks.clone());
     product = product.with_areas(vault.routes().join(cloud).join(desk.routes));
     let connected = Arc::new(nessa_gateway_machines::phone_alerts::Connected::default());
     let connection_work = OnConnections::default()
@@ -1805,6 +1841,7 @@ pub(super) async fn product_state(
         warm_ups,
         mcp,
         native,
+        reserve,
         #[cfg(unix)]
         restart,
         sandboxes,

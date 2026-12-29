@@ -3,7 +3,8 @@
 ## User intent
 
 A person signed in to Nessa Cloud on a Mac and on an iPhone pairs them without
-reading a code off one and typing it on the other (`#2111`). The Mac says
+reading a code off one and typing it on the other (`#2111`). Signing in turns
+native linking on, unless the person had turned it off (`#3207`). The Mac says
 on the account’s device list where it is reached while it is signed in, native
 linking is on and a relay is served. The phone finds the Mac there, dials it over the relay
 and introduces itself, signed with its own key. The Mac checks on the account's
@@ -156,6 +157,12 @@ owns the chart. The desktop approval is
 - **NDEV-075**: The end of the sign-in leaves an approved or linked phone, and a pairing by code, as they are.
   Required scenarios: the-end-of-a-sign-in-leaves-an-allowed-phone-and-a-code-alone
 
+- **NDEV-076**: Turning linking on starts it in the running gateway, which keeps serving, so the vault stays unlocked. `pairings.setLinking` answers `started`, and the device list is told at once. A start that comes before the gateway is composed waits for it, and none begins once the gateway is closing. The gateway restarts instead when the saved settings name another address or a tunnel, when the start fails, and for every other change to linking.
+  Required scenarios: linking-turned-on-starts-in-the-running-gateway, a-start-waits-until-the-gateway-is-composed, an-address-changed-in-the-file-meanwhile-restarts, a-gateway-that-is-closing-restarts-instead-of-starting, linking-started-later-is-told-without-another-reason, while-linking-is-off-nothing-is-linked
+
+- **NDEV-077**: While the computer is signed in to Nessa Cloud and nobody has turned linking on or off here, the gateway turns it on, by the sign-in and without a question. The record says so. A choice that a person saved is left as it is, and signed out nothing is turned on. The sign-in never restarts the gateway. A start that fails is tried again ten minutes later.
+  Required scenarios: a-signed-in-computer-turns-linking-on-and-is-reached-at-once, signed-out-nothing-turns-linking-on, linking-that-could-not-be-turned-on-is-asked-again-later, the-sign-in-leaves-a-choice-the-person-made, the-sign-in-turns-on-linking-nobody-chose, a-change-by-the-sign-in-names-no-caller
+
 ## Plan
 
 - [x] `protocol` Freeze the introduction envelope, `pairings.waitingChanged` and the directory status (NDEV-008 to NDEV-014).
@@ -171,6 +178,7 @@ owns the chart. The desktop approval is
 - [x] `one-list` Settings reads and removes from the one list (NDEV-068 to NDEV-072).
 - [x] `one-introduction` Remove the introduction by token, its token and signature code, and the signed gateway and phone records of the older device directory.
 - [x] `sign-out` End what waits for the owner with the sign-in it was asked under (NDEV-073 to NDEV-075; `IntroducedPhoneSignOut.tla`; #2159).
+- [x] `linking-with-sign-in` Turn linking on with the sign-in, in the running gateway (NDEV-076, NDEV-077; #3207).
 
 ## Verification
 
@@ -179,4 +187,5 @@ owns the chart. The desktop approval is
 - Native connection: `crates/nessa-server/tests/device_pairing/infrastructure/{introduction,listener}.rs`.
 - Gateway: `crates/nessa-gateway-cloud/tests/nessa_cloud/{device_introduction,directory}.rs`, `tests/methods/computer/account_key.rs`, `crates/nessa-gateway/tests/product/socket/vault.rs`, `src/product/pairing_waiting.rs` (NDEV-057, NDEV-061) and `src/product/pairing.rs` (NDEV-060), `src/product/socket.rs` (NDEV-062, NDEV-063); auth: `src/application/ports.rs` (NDEV-063).
 - Models: [`AccountIntroducedPhone.tla`](../../../docs/state/tla/services/gateway/AccountIntroducedPhone.tla) and [`PairingWaiting.tla`](../../../docs/state/tla/services/gateway/PairingWaiting.tla) and [`AdmissionAnswers.tla`](../../../docs/state/tla/services/gateway/AdmissionAnswers.tla), with their negative controls in `scripts/state-docs/probes/account-introduced-phone.mjs` and `admission-answers.mjs`.
+- Linking with the sign-in: `crates/nessa-server/tests/composition/native_pairing.rs`, `crates/nessa-gateway-cloud/tests/nessa_cloud/directory.rs`, `crates/nessa-gateway-machines/tests/{linking_devices,peers}.rs` and `crates/nessa-device-pairing/src/infrastructure/linking_audit.rs` (NDEV-076, NDEV-077).
 - End to end: `crates/nessa-server/tests/device_pairing/{account_introduction,device_introduction}.rs`.

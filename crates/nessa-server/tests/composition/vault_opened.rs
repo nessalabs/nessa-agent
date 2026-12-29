@@ -38,6 +38,7 @@ async fn opening_the_vault_lends_it_to_the_account_keys() {
         access: Arc::new(access.unwrap()),
         policy,
         native: None,
+        linking: nessa_device_pairing::application::LinkingSwitch::new(false),
         copies_store: None,
         scheduler: &tasks,
     })

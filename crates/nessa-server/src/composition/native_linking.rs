@@ -1,12 +1,16 @@
-use super::runtime_config::{TunnelSection, DEFAULT_NATIVE_LISTEN, SUPERSEDED_NATIVE_LISTEN};
+use super::linking_reserve::LinkingReserve;
+use super::runtime_config::{
+    NativeConfig, RuntimeConfig, TunnelSection, DEFAULT_NATIVE_LISTEN, SUPERSEDED_NATIVE_LISTEN,
+};
 use crate::core::self_restart::{RestartEnd, RestartReport, SelfRestart};
 use crate::mcp_servers::application::StoreError;
 use crate::timer::clock;
 use nessa_conversation_local::mcp_servers::infrastructure::{ConfigJson, Published};
 use nessa_device_pairing::application::{
     LinkingApply, LinkingAudit, LinkingAuditPhase, LinkingAuditRecord, LinkingCaller,
-    LinkingChange, LinkingError, LinkingRestart, LinkingSubject, ListenMoved, NativeLinking,
-    SavedTunnel, TunnelChange, TunnelReplaced, TunnelRequest, TunnelSnapshot,
+    LinkingChange, LinkingError, LinkingFollowed, LinkingFollowsSignIn, LinkingInitiator,
+    LinkingRestart, LinkingSubject, LinkingSwitch, ListenMoved, NativeLinking, SavedTunnel,
+    TunnelChange, TunnelReplaced, TunnelRequest, TunnelSnapshot,
 };
 use nessa_device_pairing::tunnel::application::{
     CloudflareTunnel, TunnelMode, TunnelProvider, TunnelSetting, TunnelToken,
@@ -17,14 +21,15 @@ use nessa_protocol::relay::RelayAddress;
 use nessa_telemetry::Run;
 use serde_json::{Map, Value};
 use std::{future::Future, net::SocketAddr, pin::Pin, sync::Arc, time::Duration};
-use tokio::sync::watch;
+use tokio::{net::TcpListener, sync::watch};
 
 const ANSWER_GRACE: Duration = Duration::from_millis(250);
 
 pub(super) struct ConfigLinking {
     config: Arc<ConfigJson>,
     audit: Arc<dyn LinkingAudit>,
-    running: bool,
+    served: LinkingSwitch,
+    reserve: Option<Arc<LinkingReserve>>,
     restart: Arc<SelfRestart>,
     tunnel_files: Option<TunnelFiles>,
     running_tunnel: watch::Receiver<Option<TunnelSetting>>,
@@ -56,18 +61,24 @@ impl ConfigLinking {
     pub(super) fn new(
         config: Arc<ConfigJson>,
         audit: Arc<dyn LinkingAudit>,
-        running: bool,
+        served: LinkingSwitch,
         restart: Arc<SelfRestart>,
     ) -> Self {
         Self {
             config,
             audit,
-            running,
+            served,
+            reserve: None,
             restart,
             tunnel_files: None,
             running_tunnel: watch::channel(None).1,
             tasks: nessa_deployment::infrastructure::TermTasks::new(),
         }
+    }
+
+    pub(super) fn with_reserve(mut self, reserve: Option<Arc<LinkingReserve>>) -> Self {
+        self.reserve = reserve;
+        self
     }
 
     pub(super) fn with_tunnel(
@@ -86,7 +97,7 @@ impl ConfigLinking {
 
     fn serves(&self, change: &Change) -> bool {
         match change {
-            Change::Linking(_) => self.running,
+            Change::Linking(_) => self.served.is_on(),
             Change::Tunnel(_) => self.running_tunnel.borrow().is_some(),
         }
     }
@@ -94,14 +105,14 @@ impl ConfigLinking {
     async fn record(
         &self,
         operation_id: &str,
-        caller: &LinkingCaller,
+        initiator: &LinkingInitiator,
         change: &Change,
         phase: LinkingAuditPhase,
     ) -> Result<(), LinkingError> {
         let audit = self.audit.clone();
         let record = LinkingAuditRecord {
             operation_id: operation_id.to_owned(),
-            caller: caller.clone(),
+            initiator: initiator.clone(),
             subject: change.subject(),
             enabled: change.enabled(),
             running: self.serves(change),
@@ -113,24 +124,40 @@ impl ConfigLinking {
             .map_err(|_| LinkingError::AuditUnavailable)
     }
 
+    async fn request(
+        &self,
+        initiator: &LinkingInitiator,
+        change: &Change,
+    ) -> Result<Saved, LinkingError> {
+        let operation_id = uuid::Uuid::new_v4().to_string();
+        self.record(
+            &operation_id,
+            initiator,
+            change,
+            LinkingAuditPhase::Requested,
+        )
+        .await?;
+        self.change(&operation_id, initiator, change).await
+    }
+
     async fn change(
         &self,
         operation_id: &str,
-        caller: &LinkingCaller,
+        initiator: &LinkingInitiator,
         change: &Change,
     ) -> Result<Saved, LinkingError> {
         let lock = self.config.lock().await.map_err(refusal);
         let saved = match (&lock, change) {
-            (Ok(_), Change::Linking(enabled)) => self.save(*enabled).await,
+            (Ok(_), Change::Linking(enabled)) => self.save(*enabled, initiator).await,
             (Ok(_), Change::Tunnel(request)) => self.save_tunnel(request).await,
             (Err(error), _) => Err(*error),
         };
-        let saved = match saved {
+        let mut saved = match saved {
             Ok(saved) => saved,
             Err(error) => {
                 self.record(
                     operation_id,
-                    caller,
+                    initiator,
                     change,
                     LinkingAuditPhase::Refused(error),
                 )
@@ -148,7 +175,7 @@ impl ConfigLinking {
         } = saved;
         self.record(
             operation_id,
-            caller,
+            initiator,
             change,
             LinkingAuditPhase::Applied {
                 applies,
@@ -159,10 +186,16 @@ impl ConfigLinking {
             },
         )
         .await?;
-        if applies == LinkingApply::Restarting
+        if let Some(socket) = saved.socket.take() {
+            if self.start(socket).await {
+                return Ok(saved);
+            }
+            saved.applies = LinkingApply::Restarting;
+        }
+        if saved.applies == LinkingApply::Restarting
             && self
                 .restart
-                .schedule(self.restart_report(operation_id, caller, change))
+                .schedule(self.restart_report(operation_id, initiator, change))
         {
             let restart = self.restart.clone();
             self.tasks.spawn_future(async move {
@@ -173,17 +206,28 @@ impl ConfigLinking {
         Ok(saved)
     }
 
+    async fn start(&self, socket: TcpListener) -> bool {
+        let Some(reserve) = self.reserve.clone() else {
+            return false;
+        };
+        let (told, started) = tokio::sync::oneshot::channel();
+        self.tasks.spawn_future(async move {
+            let _ = told.send(reserve.start(socket).await);
+        });
+        started.await.unwrap_or(false)
+    }
+
     fn restart_report(
         &self,
         operation_id: &str,
-        caller: &LinkingCaller,
+        initiator: &LinkingInitiator,
         change: &Change,
     ) -> RestartReport {
         let audit = self.audit.clone();
         let run = Run::here();
         let record = LinkingAuditRecord {
             operation_id: operation_id.to_owned(),
-            caller: caller.clone(),
+            initiator: initiator.clone(),
             subject: change.subject(),
             enabled: change.enabled(),
             running: self.serves(change),
@@ -207,32 +251,51 @@ impl ConfigLinking {
         })
     }
 
-    async fn save(&self, enabled: bool) -> Result<Saved, LinkingError> {
+    async fn save(
+        &self,
+        enabled: bool,
+        initiator: &LinkingInitiator,
+    ) -> Result<Saved, LinkingError> {
         if !self.restart.serving() {
             return Err(LinkingError::Busy);
         }
         let config = self.config.clone();
+        let follows = *initiator == LinkingInitiator::SignIn;
         let Edited {
             document,
+            native,
             listen,
             moved,
             relay_named,
         } = nessa_telemetry::blocking(move || {
-            config
-                .document()
-                .map_err(refusal)
-                .map(|document| edit(document, enabled))
+            let document = config.document().map_err(refusal)?;
+            if follows && chosen(&document) {
+                return Err(LinkingError::Busy);
+            }
+            Ok(edit(document, enabled))
         })
         .await
         .map_err(|_| LinkingError::Unavailable)??;
-        if let (Some(address), false) = (listen, self.running) {
-            bindable(address).await?;
-        }
-        let applies = if enabled == self.running && moved.is_none() && relay_named.is_none() {
+        let running = self.served.is_on();
+        let socket = match listen {
+            Some(address) if !running => Some(bindable(address).await?),
+            _ => None,
+        };
+        let reserved = !running
+            && self
+                .reserve
+                .as_ref()
+                .is_some_and(|reserve| native.is_some_and(|native| reserve.serves(&native)));
+        let applies = if enabled == running && moved.is_none() && relay_named.is_none() {
             LinkingApply::Unchanged
+        } else if reserved {
+            LinkingApply::Started
+        } else if follows {
+            return Err(LinkingError::Unavailable);
         } else {
             LinkingApply::Restarting
         };
+        let socket = socket.filter(|_| reserved);
         let Some(document) = document else {
             return Ok(Saved {
                 applies,
@@ -241,6 +304,7 @@ impl ConfigLinking {
                 mode: None,
                 tunnel: None,
                 relay_named,
+                socket,
             });
         };
         let config = self.config.clone();
@@ -258,6 +322,7 @@ impl ConfigLinking {
             mode: None,
             tunnel: None,
             relay_named,
+            socket,
         })
     }
 
@@ -336,6 +401,7 @@ impl ConfigLinking {
             mode: Some(edited.mode),
             tunnel: Some(edited.replaced),
             relay_named: None,
+            socket: None,
         })
     }
 
@@ -380,16 +446,11 @@ type Answer<'a, T> = Pin<Box<dyn Future<Output = Result<T, LinkingError>> + Send
 impl NativeLinking for ConfigLinking {
     fn set(&self, caller: LinkingCaller, enabled: bool) -> Answer<'_, LinkingChange> {
         Box::pin(async move {
-            let operation_id = uuid::Uuid::new_v4().to_string();
-            let change = Change::Linking(enabled);
-            self.record(
-                &operation_id,
-                &caller,
-                &change,
-                LinkingAuditPhase::Requested,
-            )
-            .await?;
-            let applies = self.change(&operation_id, &caller, &change).await?.applies;
+            let initiator = LinkingInitiator::Caller(caller.clone());
+            let applies = self
+                .request(&initiator, &Change::Linking(enabled))
+                .await?
+                .applies;
             tracing::info!(
                 enabled,
                 ?applies,
@@ -406,17 +467,9 @@ impl NativeLinking for ConfigLinking {
         request: TunnelRequest,
     ) -> Answer<'_, TunnelChange> {
         Box::pin(async move {
-            let operation_id = uuid::Uuid::new_v4().to_string();
             let enabled = request.enabled;
-            let change = Change::Tunnel(request);
-            self.record(
-                &operation_id,
-                &caller,
-                &change,
-                LinkingAuditPhase::Requested,
-            )
-            .await?;
-            let saved = self.change(&operation_id, &caller, &change).await?;
+            let initiator = LinkingInitiator::Caller(caller.clone());
+            let saved = self.request(&initiator, &Change::Tunnel(request)).await?;
             let mode = saved.mode.unwrap_or(TunnelMode::Quick);
             tracing::info!(
                 enabled,
@@ -438,6 +491,25 @@ impl NativeLinking for ConfigLinking {
     }
 }
 
+impl LinkingFollowsSignIn for ConfigLinking {
+    fn signed_in(&self) -> Answer<'_, LinkingFollowed> {
+        Box::pin(async move {
+            let config = self.config.clone();
+            let document = nessa_telemetry::blocking(move || config.document())
+                .await
+                .map_err(|_| LinkingError::Unavailable)?
+                .map_err(refusal)?;
+            if self.served.is_on() || self.reserve.is_none() || chosen(&document) {
+                return Ok(LinkingFollowed::Left);
+            }
+            self.request(&LinkingInitiator::SignIn, &Change::Linking(true))
+                .await?;
+            tracing::info!("device linking turned on with the sign-in to Nessa Cloud");
+            Ok(LinkingFollowed::TurnedOn)
+        })
+    }
+}
+
 fn refusal(error: StoreError) -> LinkingError {
     match error {
         StoreError::Busy => LinkingError::Busy,
@@ -447,6 +519,7 @@ fn refusal(error: StoreError) -> LinkingError {
 
 struct Edited {
     document: Option<Map<String, Value>>,
+    native: Option<NativeConfig>,
     listen: Option<SocketAddr>,
     moved: Option<ListenMoved>,
     relay_named: Option<RelayAddress>,
@@ -459,6 +532,7 @@ struct Saved {
     mode: Option<TunnelMode>,
     tunnel: Option<TunnelReplaced>,
     relay_named: Option<RelayAddress>,
+    socket: Option<TcpListener>,
 }
 
 struct EditedTunnel {
@@ -591,6 +665,23 @@ fn edit_tunnel(
     })
 }
 
+fn chosen(document: &Map<String, Value>) -> bool {
+    document
+        .get("native")
+        .is_some_and(|native| !native.is_null())
+}
+
+fn native_of(document: &Map<String, Value>) -> Option<NativeConfig> {
+    let bytes = serde_json::to_vec(document).ok()?;
+    RuntimeConfig::parse(&bytes).ok()?.native
+}
+
+pub(super) fn when_turned_on(config: &ConfigJson) -> Option<NativeConfig> {
+    edit(config.document().ok()?, true)
+        .native
+        .filter(|native| native.tunnel.is_none())
+}
+
 fn edit(mut document: Map<String, Value>, enabled: bool) -> Edited {
     let native = document
         .get_mut("native")
@@ -659,18 +750,20 @@ fn edit(mut document: Map<String, Value>, enabled: bool) -> Edited {
                 .ok()
         })
         .flatten();
+    let native = enabled.then(|| native_of(&document)).flatten();
     let publish = changed && (enabled || document.get("native").is_some_and(|n| !n.is_null()));
     Edited {
         document: publish.then_some(document),
+        native,
         listen,
         moved,
         relay_named,
     }
 }
 
-async fn bindable(address: SocketAddr) -> Result<(), LinkingError> {
-    match tokio::net::TcpListener::bind(address).await {
-        Ok(_) => Ok(()),
+async fn bindable(address: SocketAddr) -> Result<TcpListener, LinkingError> {
+    match TcpListener::bind(address).await {
+        Ok(socket) => Ok(socket),
         Err(error) => {
             tracing::warn!(%address, %error, "native linking was not turned on: its address cannot be bound");
             Err(LinkingError::AddressInUse)
@@ -716,6 +809,7 @@ mod tests {
         records: Mutex<Vec<LinkingAuditPhase>>,
         subjects: Mutex<Vec<LinkingSubject>>,
         runs: Mutex<Vec<nessa_telemetry::RunId>>,
+        initiators: Mutex<Vec<LinkingInitiator>>,
         refuse: Option<fn(&LinkingAuditPhase) -> bool>,
     }
     impl LinkingAudit for Audit {
@@ -723,7 +817,10 @@ mod tests {
             if self.refuse.is_some_and(|refuse| refuse(&record.phase)) {
                 return Err(LinkingAuditUnavailable);
             }
-            assert_eq!(record.caller, caller());
+            self.initiators
+                .lock()
+                .unwrap()
+                .push(record.initiator.clone());
             self.records.lock().unwrap().push(record.phase.clone());
             self.subjects.lock().unwrap().push(record.subject.clone());
             self.runs.lock().unwrap().push(Run::here().id());
@@ -771,7 +868,12 @@ mod tests {
             Arc::new(RuntimeClock::new()),
         ));
         Linking {
-            linking: ConfigLinking::new(config, audit.clone(), running, restart.clone()),
+            linking: ConfigLinking::new(
+                config,
+                audit.clone(),
+                LinkingSwitch::new(running),
+                restart.clone(),
+            ),
             restart,
             audit,
         }

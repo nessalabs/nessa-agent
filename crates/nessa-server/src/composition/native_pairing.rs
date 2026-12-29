@@ -135,6 +135,11 @@ impl PreparedNative {
         self
     }
 
+    pub(super) fn on_socket(mut self, socket: TcpListener) -> Self {
+        self.bound_socket = Some(socket);
+        self
+    }
+
     pub(super) fn gateway_prover(&self) -> Arc<dyn nessa_gateway_people::GatewayProver> {
         Arc::new(GatewayProof(self.gateway.clone()))
     }
@@ -150,12 +155,6 @@ impl PreparedNative {
     #[cfg(test)]
     pub(super) fn with_record_page_pair(mut self) -> Self {
         self.record_page_pair = true;
-        self
-    }
-
-    #[cfg(test)]
-    pub(super) fn keep_bound_socket(mut self, socket: TcpListener) -> Self {
-        self.bound_socket = Some(socket);
         self
     }
 }

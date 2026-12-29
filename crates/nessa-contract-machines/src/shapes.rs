@@ -1420,6 +1420,8 @@ pub struct PairingsSetLinkingParams {
 pub enum PairingLinkingApply {
     #[serde(rename = "unchanged")]
     Unchanged,
+    #[serde(rename = "started")]
+    Started,
     #[serde(rename = "restarting")]
     Restarting,
 }
@@ -1427,6 +1429,7 @@ impl PairingLinkingApply {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Unchanged => "unchanged",
+            Self::Started => "started",
             Self::Restarting => "restarting",
         }
     }

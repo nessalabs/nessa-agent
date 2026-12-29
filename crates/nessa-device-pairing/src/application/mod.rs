@@ -20,8 +20,9 @@ pub use introduction::{
 };
 pub use linking::{
     LinkingApply, LinkingAudit, LinkingAuditPhase, LinkingAuditRecord, LinkingAuditUnavailable,
-    LinkingCaller, LinkingChange, LinkingError, LinkingRestart, LinkingSubject, ListenMoved,
-    NativeLinking, SavedTunnel, TunnelChange, TunnelReplaced, TunnelRequest, TunnelSnapshot,
+    LinkingCaller, LinkingChange, LinkingError, LinkingFollowed, LinkingFollowsSignIn,
+    LinkingInitiator, LinkingRestart, LinkingSubject, LinkingSwitch, ListenMoved, NativeLinking,
+    SavedTunnel, TunnelChange, TunnelReplaced, TunnelRequest, TunnelSnapshot,
 };
 pub use owner::{OwnerError, PairingOwner, PreparedInvitation};
 pub use owner_phone::FreshOwnerPhone;

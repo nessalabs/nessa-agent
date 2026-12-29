@@ -59,6 +59,7 @@ mod issues;
 mod keyed_profile;
 mod leader;
 mod lent_tools;
+mod linking_reserve;
 mod local_auth;
 mod machine_tools;
 mod model_offer_audit;

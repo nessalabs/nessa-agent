@@ -2264,9 +2264,12 @@ deny and revoke are disabled: the reducer would ignore the click.
 Native linking is on only when `pairings.list` succeeds. `not_supported`
 is off. The switch turns it on or off with `pairings.setLinking`
 (`machines.manage`, answered whether linking is on or not): the gateway
-saves the choice in `config.json` and, when the running gateway does not
-match it, drains and replaces itself with the same executable (`execve`, so
-the process id and its supervisor stay). On keeps a `native.listenAddress`
+saves the choice in `config.json`. Turned on, linking starts in the running
+gateway (`started`), which keeps serving with its vault unlocked. For any
+other change that the running gateway does not match, and when that start
+fails, it drains and replaces itself with the same executable (`execve`, so
+the process id and its supervisor stay). Signing in to Nessa Cloud turns
+linking on where nobody chose (NDEV-077). On keeps a `native.listenAddress`
 already there or names `0.0.0.0:47650`, after checking it can be bound,
 because a saved address that cannot be bound stops the next startup (S10).
 `127.0.0.1:47650`, which Settings named before linking listened on the
@@ -2376,7 +2379,7 @@ already saved either way.
 | L22 | A first read fails, then the quiet poll | The read is asked again; success leaves the failure sentence | `linked-devices.test.ts` |
 | L23 | The switch is flipped and `pairings.setLinking` answers restarting | The switch holds the new value, polls stop, and the "cannot reach" sentence is not shown, until a read after the connection drops says where linking stands | `linked-devices.test.ts`; `linked-devices-tab.test.tsx`; `linked-devices.mjs` `toggle`; `conversation-stress.mjs` `linking` |
 | L24 | The answer is lost to the restart, or the gateway is not back within the switch's wait | A lost answer holds the switch as restarting does; past the wait the switch shows the gateway's last state and says the change is saved (or, for a lost answer, only that the gateway has not answered), until the gateway answers again. A wait ending while the returned gateway's read is out leaves that read to answer | `linked-devices.test.ts`; `linked-devices-tab.test.tsx` |
-| L25 | `pairings.setLinking` is refused (address in use, busy, unavailable, audit) or answers unchanged | A refusal is said under the switch; either way the switch shows the gateway's state, read again | `linked-devices.test.ts` |
+| L25 | `pairings.setLinking` is refused (address in use, busy, unavailable, audit) or answers unchanged or started | A refusal is said under the switch; either way the switch shows the gateway's state, read again | `linked-devices.test.ts` |
 | L26 | The modal is closed (Escape or its close button) with the code still open | The code stays open; the row says so and offers Show code, which takes focus and reopens the same code even when pointer activation left focus on an unrelated control. Closing is view state only and sends nothing | `linked-devices-tab.test.tsx`; `linked-devices.mjs` `pair`; `conversation-stress.mjs` `linking` |
 | L27 | The window's injected clock passes an open code's deadline, or a code is shown already past it | No orb is drawn; the code says expired | `linked-devices-tab.test.tsx`; `linked-devices.mjs` `expired` |
 | L28 | A device uses the code while the modal is up | Its fingerprint, Approve and Deny are in the modal, not again on the page; a notice is said in the modal while it is up | `linked-devices-tab.test.tsx` |
@@ -2385,4 +2388,4 @@ already saved either way.
 | L31 | The poll settles before Cancel is admitted | A captured A command remains admissible only while A is held. Removing A or replacing it with B rejects the stale A command; a fresh B gesture explicitly targets B. Cancel buttons change DOM identity with their invitation so a pressed A target cannot be rebound to B | `linked-devices-cancel.test.ts`; `linked-devices-tab.test.tsx`; `linked-devices.mjs` `cancel-retarget` |
 | L32 | Initial/reconciliation read, mutation, status, restart, disconnected state or revoke confirmation | Cancel stays held. An unanswered cancellation reconciles through the existing read; reconnect never replays the mutation | `linked-devices-cancel.test.ts`; `linked-devices-tab.test.tsx` |
 | L33 | A quiet poll is pending for a hidden invitation whose code is not held | Cancel captures that invitation without inventing a secret; its old poll cannot restore it after cancellation | `linked-devices-cancel.test.ts` |
-| L34 | Pair is pressed while linking is off | One `pairings.setLinking` on, which restarts the gateway; the row says it is turning on. The first read for the gateway that came back settles it: linking on with nothing open creates one code (the modal opens); off, a code already open, a refusal or a stalled restart ends the wait with no create. A read before the drop keeps waiting | `linked-devices.test.ts`; `linked-devices-tab.test.tsx`; eval `linked-devices` |
+| L34 | Pair is pressed while linking is off | One `pairings.setLinking` on; the row says it is turning on. The first read after linking started, or after the gateway came back from a restart, settles it: linking on with nothing open creates one code (the modal opens); off, a code already open, a refusal or a stalled restart ends the wait with no create. A read before the drop keeps waiting | `linked-devices.test.ts`; `linked-devices-tab.test.tsx`; eval `linked-devices` |

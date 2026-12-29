@@ -485,7 +485,7 @@ async fn gateway_child() {
         prepared
     };
     let prepared = match listener {
-        Some(listener) => prepared.keep_bound_socket(listener),
+        Some(listener) => prepared.on_socket(listener),
         None => prepared,
     };
     let (sessions, follows) = crate::composition::sessions_area::sessions(&state, None, None);

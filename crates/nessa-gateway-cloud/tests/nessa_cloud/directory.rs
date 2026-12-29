@@ -5,6 +5,9 @@ use nessa_account_key::application::{DeviceView, Holding};
 use nessa_cloud_client::{is_reach_of, stand_in::Fault, CallError, DeviceCard};
 use nessa_cloud_contract::{Device, DeviceKind, DeviceList};
 use nessa_cloud_sealing::{from_text_32, to_text};
+use nessa_device_pairing::application::{
+    LinkingError, LinkingFollowed, LinkingFollowsSignIn, LinkingSwitch,
+};
 
 use super::seat::{caller, Seat, DEVICE, NOW_MS};
 use crate::nessa_cloud::{
@@ -94,9 +97,11 @@ struct Fixture {
     seat: Seat,
     devices: Arc<Watched>,
     directory: Arc<NessaCloudDirectory>,
+    linking: LinkingSwitch,
 }
 
 fn fixture(seat: Seat, reach: Result<Reached, NotListedReason>) -> Fixture {
+    let linking = LinkingSwitch::new(reach != Err(NotListedReason::LinkingOff));
     let devices = Arc::new(Watched {
         devices: CloudDevices {
             cloud: seat.cloud.clone(),
@@ -107,7 +112,13 @@ fn fixture(seat: Seat, reach: Result<Reached, NotListedReason>) -> Fixture {
     let directory = Arc::new(NessaCloudDirectory::new(DirectoryInputs {
         connections: seat.held(),
         devices: devices.clone(),
-        reach,
+        linking: linking.clone(),
+        reach: reach
+            .or_else(|reason| match reason {
+                NotListedReason::LinkingOff => Ok(reached()),
+                _ => Err(reason),
+            })
+            .ok(),
         machine: seat.machine.clone(),
         audit: seat.audit.clone(),
         clock: seat.clock.clone(),
@@ -116,6 +127,7 @@ fn fixture(seat: Seat, reach: Result<Reached, NotListedReason>) -> Fixture {
         seat,
         devices,
         directory,
+        linking,
     }
 }
 
@@ -542,4 +554,95 @@ fn spec_ndev_072_a_name_from_the_list_always_fits_and_hides_nothing() {
     let joined = Some("👩\u{200D}💻 Mac".to_owned());
     assert_eq!(listed_name(joined), "👩💻 Mac");
     assert_eq!(listed_name(Some("\n".into())), "Nessa");
+}
+
+struct Follows {
+    linking: LinkingSwitch,
+    fails: StdMutex<bool>,
+    asked: StdMutex<usize>,
+}
+
+impl LinkingFollowsSignIn for Follows {
+    fn signed_in(
+        &self,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<LinkingFollowed, LinkingError>> + Send + '_>,
+    > {
+        Box::pin(async move {
+            *self.asked.lock().unwrap() += 1;
+            if *self.fails.lock().unwrap() {
+                return Err(LinkingError::AddressInUse);
+            }
+            self.linking.turn_on();
+            Ok(LinkingFollowed::TurnedOn)
+        })
+    }
+}
+
+fn follows(f: &Fixture, fails: bool) -> Arc<Follows> {
+    let follows = Arc::new(Follows {
+        linking: f.linking.clone(),
+        fails: StdMutex::new(fails),
+        asked: StdMutex::default(),
+    });
+    f.directory.turns_on(follows.clone());
+    follows
+}
+
+#[tokio::test]
+async fn spec_ndev_077_a_signed_in_computer_turns_linking_on_and_is_reached_at_once() {
+    let f = fixture(Seat::of("maya").await, Err(NotListedReason::LinkingOff));
+    let follows = follows(&f, false);
+    f.directory.reconcile().await;
+    assert!(f.row().reach.is_some());
+    assert!(matches!(f.directory.state(), DirectoryState::Listed { .. }));
+    f.after(LISTING_REFRESH_MS).await;
+    assert_eq!(*follows.asked.lock().unwrap(), 1);
+}
+
+#[tokio::test]
+async fn spec_ndev_077_signed_out_nothing_turns_linking_on() {
+    let f = fixture(Seat::new(), Err(NotListedReason::LinkingOff));
+    let follows = follows(&f, false);
+    f.directory.reconcile().await;
+    assert_eq!(*follows.asked.lock().unwrap(), 0);
+    assert!(!f.linking.is_on());
+}
+
+#[tokio::test]
+async fn spec_ndev_077_linking_that_could_not_be_turned_on_is_asked_again_later() {
+    let f = fixture(Seat::of("maya").await, Err(NotListedReason::LinkingOff));
+    let follows = follows(&f, true);
+    f.directory.reconcile().await;
+    f.after(FAILED_RETRY_MS - 1).await;
+    assert_eq!(*follows.asked.lock().unwrap(), 1);
+    assert_eq!(
+        f.directory.state(),
+        DirectoryState::NotListed(NotListedReason::LinkingOff)
+    );
+    *follows.fails.lock().unwrap() = false;
+    f.after(FAILED_RETRY_MS).await;
+    assert_eq!(*follows.asked.lock().unwrap(), 2);
+    assert!(f.row().reach.is_some());
+}
+
+#[tokio::test]
+async fn spec_ndev_076_linking_started_later_is_told_without_another_reason() {
+    let f = fixture(Seat::of("maya").await, Err(NotListedReason::LinkingOff));
+    let run = tokio::spawn(NessaCloudDirectory::run(Arc::downgrade(&f.directory)));
+    for _ in 0..200 {
+        if f.directory.state() == DirectoryState::NotListed(NotListedReason::LinkingOff) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    f.linking.turn_on();
+    for _ in 0..200 {
+        if matches!(f.directory.state(), DirectoryState::Listed { .. }) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    run.abort();
+    assert!(f.row().reach.is_some());
 }

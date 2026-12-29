@@ -95,6 +95,7 @@ stateDiagram-v2
     Unreachable --> Checking: Reconnected
     Off --> Switching: Pair / request linking on, remember to pair after
     Ready --> Switching: Disable linking / request gateway change
+    Switching --> Checking: Linking started in the running gateway / read again
     Switching --> Checking: Gateway drops and returns / read after reconnect
     Checking --> Ready: Read answers on [pair was pressed and nothing is open] / create a code
     Switching --> Unavailable: Wait expires / show saved or unconfirmed outcome
@@ -108,11 +109,11 @@ Cancel carries the invitation identity displayed by the control. The reducer acc
 
 Linking is turned on by pressing Pair while it is off; there is no switch
 for it then. The reducer sends one linking change and keeps
-`pairAfterLinking`; the first read that answers for the gateway that came
-back settles it: on with nothing open creates a code, and off, an open code,
+`pairAfterLinking`; the first read after linking started, or for the gateway
+that came back from a restart, settles it: on with nothing open creates a code, and off, an open code,
 a refusal or a stalled restart drop the wait without a create (row L34 in
 [device pairing](../../../../design/auth/device-pairing.md)). Turning phone
-linking off is the switch under More options. Either change can restart the gateway. The switch holds the requested value through that restart and waits for a read after the connection has dropped. A lost acknowledgement does not prove the setting was unsaved. The restart deadline supplies a stalled/unconfirmed notice, not proof of process termination. UI unmount removes connection observers and timers; it does not undo an admitted gateway command.
+linking off is the switch under More options. Turning it on usually starts linking in the running gateway; turning it off restarts it. The switch holds the requested value through that restart and waits for a read after the connection has dropped. A lost acknowledgement does not prove the setting was unsaved. The restart deadline supplies a stalled/unconfirmed notice, not proof of process termination. UI unmount removes connection observers and timers; it does not undo an admitted gateway command.
 
 ```mermaid
 stateDiagram-v2

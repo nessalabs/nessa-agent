@@ -1,6 +1,7 @@
 use crate::tunnel::application::{TunnelMode, TunnelToken};
 use nessa_protocol::tunnel::TunnelAddress;
 use std::{future::Future, net::SocketAddr, pin::Pin};
+use tokio::sync::watch;
 
 type Answer<'a, T> = Pin<Box<dyn Future<Output = Result<T, LinkingError>> + Send + 'a>>;
 
@@ -11,6 +12,37 @@ pub trait NativeLinking: Send + Sync {
         -> Answer<'_, TunnelChange>;
 
     fn tunnel(&self) -> Answer<'_, SavedTunnel>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinkingFollowed {
+    TurnedOn,
+    Left,
+}
+
+pub trait LinkingFollowsSignIn: Send + Sync {
+    fn signed_in(&self) -> Answer<'_, LinkingFollowed>;
+}
+
+#[derive(Clone)]
+pub struct LinkingSwitch(watch::Sender<bool>);
+
+impl LinkingSwitch {
+    pub fn new(on: bool) -> Self {
+        Self(watch::Sender::new(on))
+    }
+
+    pub fn is_on(&self) -> bool {
+        *self.0.borrow()
+    }
+
+    pub fn turn_on(&self) {
+        self.0.send_replace(true);
+    }
+
+    pub fn changes(&self) -> watch::Receiver<bool> {
+        self.0.subscribe()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,6 +76,12 @@ pub struct LinkingCaller {
     pub credential_id: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LinkingInitiator {
+    Caller(LinkingCaller),
+    SignIn,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LinkingChange {
     pub enabled: bool,
@@ -53,6 +91,7 @@ pub struct LinkingChange {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LinkingApply {
     Unchanged,
+    Started,
     Restarting,
 }
 
@@ -69,7 +108,7 @@ pub enum LinkingError {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LinkingAuditRecord {
     pub operation_id: String,
-    pub caller: LinkingCaller,
+    pub initiator: LinkingInitiator,
     pub subject: LinkingSubject,
     pub enabled: bool,
     pub running: bool,

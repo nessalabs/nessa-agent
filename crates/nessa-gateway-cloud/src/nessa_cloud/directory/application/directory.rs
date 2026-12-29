@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex as StdMutex};
+use std::sync::{Arc, Mutex as StdMutex, OnceLock};
 use std::time::Duration;
 
 use nessa_account_key::application::Holding;
@@ -6,7 +6,7 @@ use nessa_auth_ports::application::ports::Clock;
 use nessa_cloud_client::{is_reach_of, CallError, CallProblem};
 use nessa_cloud_contract::{Device, Refusal};
 use nessa_cloud_sealing::{from_text_32, to_text};
-use nessa_device_pairing::application::MachineName;
+use nessa_device_pairing::application::{LinkingFollowsSignIn, LinkingSwitch, MachineName};
 use tokio::sync::{Mutex, Notify};
 
 use super::ports::{cause, AccountDevices, NewDescription};
@@ -16,6 +16,7 @@ use crate::nessa_cloud::application::{
 };
 use crate::nessa_cloud::directory::domain::{
     is_due, next_sequence, Description, DirectoryState, NotListedReason, Reached, Told,
+    FAILED_RETRY_MS,
 };
 use crate::nessa_cloud::domain::listed_name;
 
@@ -30,7 +31,8 @@ enum Change {
 pub struct DirectoryInputs {
     pub connections: HeldConnections,
     pub devices: Arc<dyn AccountDevices>,
-    pub reach: Result<Reached, NotListedReason>,
+    pub linking: LinkingSwitch,
+    pub reach: Option<Reached>,
     pub machine: Arc<dyn MachineName>,
     pub audit: Arc<dyn CloudAudit>,
     pub clock: Arc<dyn Clock>,
@@ -41,6 +43,8 @@ pub struct NessaCloudDirectory {
     state: StdMutex<DirectoryState>,
     told: Mutex<Option<Told>>,
     changed: Notify,
+    follows: OnceLock<Arc<dyn LinkingFollowsSignIn>>,
+    not_followed: StdMutex<Option<(u64, u64)>>,
 }
 
 impl NessaCloudDirectory {
@@ -50,7 +54,14 @@ impl NessaCloudDirectory {
             state: StdMutex::new(DirectoryState::NotListed(NotListedReason::Pending)),
             told: Mutex::default(),
             changed: Notify::new(),
+            follows: OnceLock::new(),
+            not_followed: StdMutex::default(),
         }
+    }
+
+    pub fn turns_on(&self, linking: Arc<dyn LinkingFollowsSignIn>) {
+        let _ = self.follows.set(linking);
+        self.changed.notify_one();
     }
 
     pub fn state(&self) -> DirectoryState {
@@ -59,9 +70,11 @@ impl NessaCloudDirectory {
 
     pub async fn run(directory: std::sync::Weak<Self>) {
         while let Some(directory) = directory.upgrade() {
+            let mut linking = directory.inputs.linking.changes();
             directory.reconcile().await;
             tokio::select! {
                 () = directory.changed.notified() => {}
+                Ok(()) = linking.changed() => {}
                 () = nessa_timer::clock::sleep(POLL) => {}
             }
         }
@@ -74,11 +87,12 @@ impl NessaCloudDirectory {
             return;
         };
         let sign_in = holding.pass().number();
+        let now_ms = self.inputs.clock.unix_milliseconds();
+        self.follow_sign_in(sign_in, now_ms).await;
         let wanted = Description {
             name: listed_name(self.inputs.machine.machine_name()),
-            reach: self.inputs.reach.clone(),
+            reach: self.reach(),
         };
-        let now_ms = self.inputs.clock.unix_milliseconds();
         if !is_due(told.as_ref(), sign_in, &wanted, now_ms) {
             return;
         }
@@ -97,6 +111,33 @@ impl NessaCloudDirectory {
             at_ms: now_ms,
             worked,
         });
+    }
+
+    fn reach(&self) -> Result<Reached, NotListedReason> {
+        if !self.inputs.linking.is_on() {
+            return Err(NotListedReason::LinkingOff);
+        }
+        self.inputs.reach.clone().ok_or(NotListedReason::NoRelay)
+    }
+
+    async fn follow_sign_in(&self, sign_in: u64, now_ms: u64) {
+        let Some(linking) = self.follows.get() else {
+            return;
+        };
+        let rests = lock(&self.not_followed).is_some_and(|(refused, at_ms)| {
+            refused == sign_in && now_ms.saturating_sub(at_ms) < FAILED_RETRY_MS
+        });
+        if self.inputs.linking.is_on() || rests {
+            return;
+        }
+        let refused = linking.signed_in().await.err();
+        if let Some(error) = refused {
+            tracing::warn!(
+                ?error,
+                "linking could not follow the sign-in to Nessa Cloud"
+            );
+        }
+        *lock(&self.not_followed) = refused.map(|_| (sign_in, now_ms));
     }
 
     async fn tells(
