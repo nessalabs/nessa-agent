@@ -18,6 +18,7 @@ pub struct CopyLocked {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LockProblem {
+    SlowDown { seconds: u32 },
     TryLater,
     NotSignedIn,
     Refused,
@@ -56,6 +57,7 @@ impl From<KeyProblem> for LockProblem {
 impl From<CloudProblem> for LockProblem {
     fn from(problem: CloudProblem) -> Self {
         match problem {
+            CloudProblem::SlowDown { seconds } => Self::SlowDown { seconds },
             CloudProblem::NotFound | CloudProblem::Refused { .. } => Self::Refused,
             _ => Self::TryLater,
         }
@@ -158,7 +160,7 @@ impl Copies {
         Ok(self.publisher.send_again(&place, key).await?)
     }
 
-    async fn now_signed_in(&self) -> Result<SignedIn, LockProblem> {
+    pub(super) async fn now_signed_in(&self) -> Result<SignedIn, LockProblem> {
         let signed_in = self.ports.signed_in().await?;
         signed_in.ok_or(LockProblem::NotSignedIn)
     }

@@ -35,7 +35,7 @@ use nessa_cloud_contract::{Device, DeviceKind, DeviceList};
 
 use crate::nessa_cloud::account_key::application::KnownDevices;
 use crate::nessa_cloud::account_key::infrastructure::{
-    DurableAccountKeyAudit, KeyClock, ReadersOnceKnown,
+    CopiesAndPages, DurableAccountKeyAudit, KeyClock, ReadersOnceKnown,
 };
 use crate::nessa_cloud::application::{
     AuditUnavailable, CloudAudit, CloudAuditEvent, CloudAuditRecord, CloudCallbackPage,
@@ -279,6 +279,7 @@ struct Computer {
     names: Arc<Names>,
     keeper: Arc<AccountKeeper>,
     copies: Arc<CopyKeeper>,
+    things: Arc<CopiesAndPages>,
     records: Arc<SqlCopies>,
     artifacts: ArtifactStore,
     copied: Arc<StoredArtifacts>,
@@ -346,6 +347,7 @@ impl Computer {
         let codes = VaultCodes::new(vault.clone());
         let service = cloud.keys.directory(USER);
         let locks = Arc::new(CloudCopyLocks::default());
+        let things = Arc::new(CopiesAndPages::new(locks.clone()));
         let keys = Arc::new(AccountKeys::new(World {
             signed_in: signed_in.clone(),
             kept: store.clone(),
@@ -354,6 +356,7 @@ impl Computer {
             codes: Arc::new(codes.clone()),
             services: Arc::new(AlwaysTo(service.clone())),
             copies: locks.clone(),
+            things: things.clone(),
             readers: Arc::new(ReadersOnceKnown::default()),
             audit: Arc::new(DurableAccountKeyAudit::new(
                 root.path().join("audit"),
@@ -434,6 +437,7 @@ impl Computer {
             names,
             keeper,
             copies,
+            things,
             records,
             artifacts,
             copied,

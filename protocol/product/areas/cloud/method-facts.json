@@ -850,6 +850,22 @@
         "account_key_exists"
       ]
     },
+    "accountKey.startOver": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "changingTheAccountKey"
+        },
+        "account_key_exists",
+        "not_confirmed",
+        "recovery_code_missing"
+      ]
+    },
     "accountKey.setServerAccess": {
       "changes": true,
       "repeat": "once",

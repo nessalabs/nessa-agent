@@ -1259,7 +1259,7 @@ export interface AccountKeyStatus {
   serverAccess: boolean
   /** Present while state is waiting. */
   request?: AccountKeyRequest
-  /** Present while state is replaced: which key somebody made. */
+  /** Present while state is missing, waiting or replaced: the newest key the account has, which this device does not use. */
   version?: number
   /** Present and true while the vault has a new recovery code that the account key does not know yet. accountKey.replaceCode puts it in place. */
   newCodeWaiting?: boolean
@@ -1400,6 +1400,15 @@ export interface AccountKeyAcceptReplacedParams {
   requestId: string
   /** The version that AccountKeyStatus showed. */
   version: number
+}
+/** Make a new account key when nothing opens the old one any more. Deletes every synced copy, and every page that isn't public (pages only people with a link can open are deleted too), from Nessa Cloud. What is on the person's computers stays. Needs the recovery code already made in the vault. */
+export interface AccountKeyStartOverParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The version nothing opens any more, as AccountKeyStatus showed it. When a newer one is there, nothing is deleted. */
+  version: number
+  /** The person saw what is deleted and said yes. */
+  confirmed: boolean
 }
 /** Let Nessa's servers unlock the account's things, or stop it. Stopping makes new keys and deletes the servers' copies. */
 export interface AccountKeySetServerAccessParams {

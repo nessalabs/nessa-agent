@@ -222,11 +222,13 @@ async function standingOf(api: Api): Promise<AccountKeyStanding> {
     case AccountKeyState.None:
       return { kind: "none" }
     case AccountKeyState.Missing:
-      return { kind: "locked", devices: [] }
+      if (version === undefined) throw new CloudRefused({ kind: "malformed" })
+      return { kind: "locked", version, devices: [] }
     case AccountKeyState.Waiting:
-      if (!request) throw new CloudRefused({ kind: "malformed" })
+      if (!request || version === undefined) throw new CloudRefused({ kind: "malformed" })
       return {
         kind: "waiting",
+        version,
         requestId: request.approvalId,
         devices: [],
         ...(request.number === undefined ? {} : { number: request.number }),

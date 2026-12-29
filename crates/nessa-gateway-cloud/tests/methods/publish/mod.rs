@@ -167,32 +167,36 @@ impl AccessReader for NoAnswer {
     }
 }
 
-struct Publishing {
+pub(super) struct Publishing {
     front: Front,
     session: AuthenticatedSession,
     cloud: Arc<PagesStandIn>,
     signed: Arc<Signed>,
     held: Arc<Held>,
-    pages: Arc<Pages>,
+    pub(super) pages: Arc<Pages>,
     audit: Arc<Kept>,
     _folder: tempfile::TempDir,
 }
 
 impl Publishing {
     async fn new() -> Self {
+        Self::of("user_1").await
+    }
+
+    pub(super) async fn of(account: &str) -> Self {
         let folder = tempfile::tempdir().unwrap();
         let private = folder.path().join("pages");
         nessa_local_storage::create_directory(&private).unwrap();
-        let cloud = Arc::new(PagesStandIn::new("user_1", Some("saurav")));
+        let cloud = Arc::new(PagesStandIn::new(account, Some("saurav")));
         let signed = Arc::new(Signed(std::sync::Mutex::new(Ok(Session {
             account: Account {
-                id: "user_1".into(),
+                id: account.into(),
                 username: Some("saurav".into()),
                 needs_username: false,
                 badge: true,
             },
             pages: cloud.clone(),
-            builders: Arc::new(JustMe::new("user_1")),
+            builders: Arc::new(JustMe::new(account)),
         }))));
         let audit = Arc::new(Kept::default());
         let held = Arc::new(Held::default());
@@ -256,6 +260,20 @@ impl Publishing {
             },
             "https://nessa.page".parse().unwrap(),
         )
+    }
+
+    pub(super) async fn publishes_privately(&self) {
+        let mut asked = first("private", DOC);
+        asked["first"]["access"] = json!("private");
+        asked["first"]["options"]["searchable"] = json!(false);
+        asked["first"].as_object_mut().unwrap().remove("name");
+        self.told("pages.publish", asked).await;
+        assert_eq!(self.pages_there().await, 1);
+    }
+
+    pub(super) async fn pages_there(&self) -> usize {
+        let listed = self.told("pages.list", json!({})).await;
+        listed["items"].as_array().unwrap().len()
     }
 
     async fn published(&self) -> Value {

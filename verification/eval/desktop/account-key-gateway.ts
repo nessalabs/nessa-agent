@@ -41,7 +41,7 @@ export async function withAccountKey(
 
 async function signedIn(
   { world, people, abort }: Context,
-  { config, devices }: Awaited<ReturnType<typeof pretendAccountCloud>>,
+  { config, devices, keys, copies }: Awaited<ReturnType<typeof pretendAccountCloud>>,
 ) {
   const restarted = async () => {
     await world.server.restart({ env: { NESSA_CLOUD_APP: config } })
@@ -88,6 +88,8 @@ async function signedIn(
   return {
     code,
     devices,
+    keys,
+    copies,
     newCode,
     owner: () => owner,
     keeps: () => databases().map((path) => [path, readFileSync(path)] as const),
@@ -104,7 +106,8 @@ async function signedIn(
       await owner.account.lockVault()
       const vaults = files((path) => basename(path) === "vault")
       assert.equal(vaults.length, 1, "the gateway keeps one vault")
-      for (const path of [...vaults, ...databases()])
+      const github = files((path) => ["github", "github-relay"].includes(basename(path)))
+      for (const path of [...vaults, ...github, ...databases()])
         rmSync(path, { force: true, recursive: true })
       owner = await restarted()
       await owner.account.createVault({ passphrase: PASSPHRASE })

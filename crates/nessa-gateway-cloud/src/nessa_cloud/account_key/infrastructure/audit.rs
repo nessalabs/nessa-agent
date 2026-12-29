@@ -2,7 +2,7 @@ use std::{io::Write, path::PathBuf, sync::Arc};
 
 use async_trait::async_trait;
 use nessa_account_key::application::{
-    AccountKeyAudit, Action, AuditRecord, AuditUnavailable, Initiator, Outcome,
+    AccountKeyAudit, Action, AuditRecord, AuditUnavailable, Initiator, LockedThing, Outcome,
 };
 use nessa_auth_ports::application::ports::Clock;
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
@@ -120,6 +120,13 @@ fn initiator_json(initiator: &Initiator) -> Value {
     }
 }
 
+fn thing_json(thing: &LockedThing) -> Value {
+    match thing {
+        LockedThing::Copies { gateway, run } => json!({ "copiesOf": gateway, "run": run }),
+        LockedThing::Page { page, revision } => json!({ "page": page, "revision": revision }),
+    }
+}
+
 fn action_json(action: &Action) -> (&'static str, Value) {
     let nothing = Value::Null;
     match action {
@@ -132,6 +139,8 @@ fn action_json(action: &Action) -> (&'static str, Value) {
         }
         Action::TurnAway { approval } => ("turn-away", json!({ "approval": approval })),
         Action::Recover => ("recover", nothing),
+        Action::StartOver { version } => ("start-over", json!({ "version": version })),
+        Action::DeleteLocked { thing } => ("delete-locked", thing_json(thing)),
         Action::RemoveDevice { device } => ("remove-device", json!({ "device": device })),
         Action::LeaveOutDevices { devices } => ("leave-out-devices", json!({ "devices": devices })),
         Action::SetServerAccess { on } => ("set-server-access", json!({ "on": on })),
@@ -213,6 +222,12 @@ mod tests {
         ] {
             assert_eq!(fact(&record(outcome)), expected);
         }
+    }
+
+    #[test]
+    fn spec_acctkey_034_the_stored_record_names_the_lost_version() {
+        let stored = action_json(&Action::StartOver { version: 3 });
+        assert_eq!(stored, ("start-over", json!({ "version": 3 })));
     }
 
     #[tokio::test]

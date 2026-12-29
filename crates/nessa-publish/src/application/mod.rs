@@ -6,6 +6,7 @@ mod offer;
 mod ports;
 mod publishing;
 mod reading;
+mod removing_locked;
 mod requests;
 mod service;
 mod sightings;

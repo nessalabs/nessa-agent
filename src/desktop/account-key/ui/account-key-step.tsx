@@ -105,12 +105,19 @@ function Making({ account, onEnd }: StepProps) {
   if (view.kind === "open_here") return <OpenHere controls={controls} onClose={cancel} />
   if (view.kind === "check_replaced")
     return <CheckReplaced controls={controls} onClose={cancel} />
+  if (view.kind === "tell")
+    return (
+      <OnlyYou
+        onGoOn={() => setSession((now) => ({ ...now, told: true }))}
+        onCancel={cancel}
+      />
+    )
   if (view.kind === "make_code")
     return (
       <VaultRecoveryCodeDialog
         onConfirmed={() => {
           setTold(undefined)
-          setSession({ sent: true, code: "made" })
+          setSession({ told: true, sent: true, code: "made" })
           create.current()
         }}
         onCancel={cancel}
@@ -137,6 +144,29 @@ function Making({ account, onEnd }: StepProps) {
       onEnd={onEnd}
       busy={refusal === undefined || rereading}
       onAgain={again && !rereading ? tryAgain(actions[again]) : undefined}
+    />
+  )
+}
+
+function OnlyYou({ onGoOn, onCancel }: { onGoOn: () => void; onCancel: () => void }) {
+  return (
+    <Dialog
+      open
+      size="md"
+      title="Only you can open your things"
+      description="Lose every device and your recovery code, and your things are gone. Even Nessa can’t get them back."
+      data-account-key-only-you=""
+      onOpenChange={(open) => {
+        if (!open) onCancel()
+      }}
+      footer={
+        <>
+          <Button variant="tinted" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button onClick={onGoOn}>I understand</Button>
+        </>
+      }
     />
   )
 }

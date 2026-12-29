@@ -14,8 +14,9 @@ use async_trait::async_trait;
 use nessa_account_key::application::{
     AccountKeyAudit, AccountKeys, AuditRecord, AuditUnavailable, Caller, Clock, Holding, Initiator,
     KeptStore, KeyDirectory, KeyReaders, KeySecret, KeySeen, KeysSeen, KnownPerson, LockedCopies,
-    Order, Outcome, PeopleStore, RecoveryCodes, SeenKey, Session, SignIn, SignIns, SignedIn,
-    StillReads, StoreProblem, Trust, TypedCode, Uploaded, VaultCode, World,
+    LockedThing, LockedThings, Order, Outcome, PeopleStore, RecoveryCodes, SeenKey, Session,
+    SignIn, SignIns, SignedIn, StillReads, StoreProblem, Trust, TypedCode, Uploaded, VaultCode,
+    World,
 };
 use nessa_account_key::domain::{
     next_version, staying, AccountKeyProblem, CodeHalves, DeviceCard, Draft, Kept,
@@ -550,6 +551,43 @@ impl LockedCopies for CopiesOf {
     }
 }
 
+#[async_trait]
+impl LockedThings for CopiesOf {
+    async fn left(&self, _: &Arc<Holding>) -> Result<Vec<LockedThing>, KeyServiceProblem> {
+        let stored = self.copies.stored.lock().unwrap();
+        let page = |page: &String| LockedThing::Page {
+            page: page.clone(),
+            revision: 1,
+        };
+        Ok(stored.keys().map(page).collect())
+    }
+
+    async fn remove(
+        &self,
+        _: &Arc<Holding>,
+        _: &Initiator,
+        thing: &LockedThing,
+    ) -> Result<(), KeyServiceProblem> {
+        let pause = self.copies.pause.lock().unwrap().take();
+        if let Some((reached, go_on)) = pause {
+            reached.notify_one();
+            go_on.notified().await;
+        }
+        if self.copies.fail.load(Ordering::SeqCst) {
+            return Err(KeyServiceProblem::Unavailable);
+        }
+        let LockedThing::Page { page, .. } = thing else {
+            return Err(KeyServiceProblem::Malformed);
+        };
+        let mut stored = self.copies.stored.lock().unwrap();
+        stored.remove(page);
+        if stored.is_empty() {
+            self.service.nothing_is_in_use();
+        }
+        Ok(())
+    }
+}
+
 #[derive(Default)]
 pub struct Readers {
     pub gone: Mutex<Vec<String>>,
@@ -709,6 +747,7 @@ impl Device {
             codes: self.vault.clone(),
             services: Arc::new(AlwaysTo(directory)),
             copies: self.copies.clone(),
+            things: self.copies.clone(),
             readers: self.readers.clone(),
             audit: self.audit.clone(),
             clock: self.clock.clone(),

@@ -384,6 +384,12 @@
       "lane": "requests",
       "result": "AccountKeyChangeResult"
     },
+    "accountKey.startOver": {
+      "params": "AccountKeyStartOverParams",
+      "grant": "accountKey.change",
+      "lane": "requests",
+      "result": "AccountKeyChangeResult"
+    },
     "accountKey.setServerAccess": {
       "params": "AccountKeySetServerAccessParams",
       "grant": "accountKey.change",

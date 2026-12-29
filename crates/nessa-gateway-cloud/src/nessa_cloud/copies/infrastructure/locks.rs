@@ -3,6 +3,7 @@ use std::sync::{Arc, OnceLock, Weak};
 use async_trait::async_trait;
 use nessa_account_key::application::{CopyLock, KeySecret, LockedCopies, Uploaded};
 use nessa_account_key::domain::KeyServiceProblem;
+use nessa_cloud_contract::CopyShelf;
 use nessa_copies::application::{Copies, LockProblem};
 use nessa_copies::domain::Place;
 
@@ -16,6 +17,21 @@ pub struct CloudCopyLocks {
 impl CloudCopyLocks {
     pub fn bind(&self, copies: &Arc<Copies>) {
         let _ = self.copies.set(Arc::downgrade(copies));
+    }
+
+    pub async fn open_shelves(&self, account: &str) -> Result<Vec<CopyShelf>, KeyServiceProblem> {
+        let shelves = self.copies()?.open_shelves(account).await;
+        shelves.map_err(problem_of)
+    }
+
+    pub async fn stop_shelf(
+        &self,
+        account: &str,
+        gateway: &str,
+        run: u64,
+    ) -> Result<(), KeyServiceProblem> {
+        let stopped = self.copies()?.stop_shelf(account, gateway, run).await;
+        stopped.map_err(problem_of)
     }
 
     fn copies(&self) -> Result<Arc<Copies>, KeyServiceProblem> {
@@ -91,6 +107,7 @@ fn place_of(named: &str) -> Result<Place, KeyServiceProblem> {
 
 fn problem_of(problem: LockProblem) -> KeyServiceProblem {
     match problem {
+        LockProblem::SlowDown { seconds } => KeyServiceProblem::SlowDown { seconds },
         LockProblem::TryLater => KeyServiceProblem::Unavailable,
         LockProblem::NotSignedIn => KeyServiceProblem::SignInRequired,
         LockProblem::Refused => KeyServiceProblem::Refused,

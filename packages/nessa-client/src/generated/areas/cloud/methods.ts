@@ -18,6 +18,7 @@ import type {
   AccountKeyRequestParams,
   AccountKeySetServerAccessParams,
   AccountKeySignOutDeviceParams,
+  AccountKeyStartOverParams,
   AccountKeyStatus,
   CloudUsage,
   CopiesChangeResult,
@@ -979,6 +980,22 @@ export interface AreaMethods {
       | "audit_unavailable"
       | "account_key_exists"
   }
+  "accountKey.startOver": {
+    params: Omit<AccountKeyStartOverParams, "requestId">
+    result: AccountKeyChangeResult
+    requestId: true
+    errors:
+      | "cloud_not_set_up"
+      | "vault_locked"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
+      | "account_key_missing"
+      | "account_key_replaced"
+      | "audit_unavailable"
+      | "account_key_exists"
+      | "not_confirmed"
+      | "recovery_code_missing"
+  }
   "accountKey.setServerAccess": {
     params: Omit<AccountKeySetServerAccessParams, "requestId">
     result: AccountKeyChangeResult
@@ -1072,6 +1089,7 @@ export const areaMethodNames = {
   AccountKeySignOutDevice: "accountKey.signOutDevice",
   AccountKeyReplaceCode: "accountKey.replaceCode",
   AccountKeyAcceptReplaced: "accountKey.acceptReplaced",
+  AccountKeyStartOver: "accountKey.startOver",
   AccountKeySetServerAccess: "accountKey.setServerAccess",
   AccountKeyListUnlocks: "accountKey.listUnlocks",
   CloudGetUsage: "cloud.getUsage",
@@ -1141,6 +1159,7 @@ export const areaReadyMethods = [
   "accountKey.signOutDevice",
   "accountKey.replaceCode",
   "accountKey.acceptReplaced",
+  "accountKey.startOver",
   "accountKey.setServerAccess",
   "accountKey.listUnlocks",
   "cloud.getUsage",
@@ -1210,6 +1229,7 @@ export const areaMethodGrants = {
   "accountKey.signOutDevice": "accountKey.change",
   "accountKey.replaceCode": "accountKey.change",
   "accountKey.acceptReplaced": "accountKey.change",
+  "accountKey.startOver": "accountKey.change",
   "accountKey.setServerAccess": "accountKey.change",
   "accountKey.listUnlocks": "accountKey.read",
   "cloud.getUsage": "cloud.manage",

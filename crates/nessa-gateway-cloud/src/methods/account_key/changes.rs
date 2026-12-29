@@ -6,7 +6,7 @@ use nessa_contract_cloud::shapes::{
     AccountKeyAcceptReplacedParams, AccountKeyApproveParams, AccountKeyChangeResult,
     AccountKeyConfirmRequestParams, AccountKeyDenyParams, AccountKeyErrorCode,
     AccountKeyRecoverParams, AccountKeyRemoveDeviceParams, AccountKeyReplaceCodeParams,
-    AccountKeyRequestParams, AccountKeySetServerAccessParams,
+    AccountKeyRequestParams, AccountKeySetServerAccessParams, AccountKeyStartOverParams,
 };
 use nessa_gateway_frame::Caller;
 use nessa_product_values::Method;
@@ -120,6 +120,18 @@ pub(super) async fn accept_replaced(
     let version = a_version(asked.version)?;
     let change = Change::AcceptReplaced { version };
     changes::<methods::AccountKeyAcceptReplaced>(area, caller, asked.request_id, change).await
+}
+
+pub(super) async fn start_over(
+    area: &AccountKeyArea,
+    caller: &Caller,
+    asked: AccountKeyStartOverParams,
+) -> Changed {
+    let change = Change::StartOver {
+        version: a_version(asked.version)?,
+        confirmed: asked.confirmed,
+    };
+    changes::<methods::AccountKeyStartOver>(area, caller, asked.request_id, change).await
 }
 
 pub(super) async fn set_server_access(

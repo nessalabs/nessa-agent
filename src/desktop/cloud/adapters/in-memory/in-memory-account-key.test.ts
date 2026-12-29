@@ -9,7 +9,7 @@ import {
   sampleRecoveryCode,
 } from "./in-memory-account-key"
 
-const locked: AccountKeyStanding = { kind: "locked", devices: ["Mac mini"] }
+const locked: AccountKeyStanding = { kind: "locked", version: 1, devices: ["Mac mini"] }
 const open = (requests: number): Extract<AccountKeyStanding, { kind: "open" }> => ({
   kind: "open",
   servers: "only_me",

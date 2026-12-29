@@ -86,21 +86,23 @@ async function opensHere(page: Page, abort: AbortSignal) {
 async function makesKeySlowly(page: Page, abort: AbortSignal) {
   const sync = page.getByRole("switch", { name: "Sync my artifacts" })
   await sync.waitFor({ timeout: STEP_MS })
+  await sync.click()
+  await press(page, "I understand")
   await page.evaluate(() => {
     const seen = () => {
-      if (document.querySelector('[data-slot="dialog"]')) document.title = "asked"
+      if (document.querySelector('[data-slot="dialog"]:not([data-account-key-only-you])'))
+        document.title = "asked"
       requestAnimationFrame(seen)
     }
     seen()
   })
-  await sync.click()
   await waitFor(
     () => sync.isChecked(),
     (on) => on,
     within(abort),
     "syncing on after slow answers",
   )
-  assert.notEqual(await page.title(), "asked", "nothing to ask, no dialog")
+  assert.notEqual(await page.title(), "asked", "nothing more to ask, no second dialog")
 }
 
 async function makesKeyForSync(page: Page, abort: AbortSignal) {
@@ -108,6 +110,12 @@ async function makesKeyForSync(page: Page, abort: AbortSignal) {
   await sync.waitFor({ timeout: STEP_MS })
   assert.equal(await page.locator(ROW).count(), 0, "no key yet")
   await sync.click()
+  await page.locator("[data-account-key-only-you]").waitFor({ timeout: STEP_MS })
+  await press(page, "Cancel")
+  await noDialog(page, abort)
+  assert.equal(await sync.isChecked(), false, "nothing is synced without a yes")
+  await sync.click()
+  await press(page, "I understand")
   await page.locator('[data-vault-code="shown"]').waitFor({ timeout: STEP_MS })
   await press(page, "Cancel")
   await noDialog(page, abort)
@@ -119,6 +127,7 @@ async function makesKeyForSync(page: Page, abort: AbortSignal) {
     "the keyboard back on the switch",
   )
   await sync.click()
+  await press(page, "I understand")
   const code = await page.locator("[data-recovery-code]").innerText({ timeout: STEP_MS })
   await press(page, "I’ve saved it")
   await page.getByRole("dialog").getByRole("textbox").fill(code)

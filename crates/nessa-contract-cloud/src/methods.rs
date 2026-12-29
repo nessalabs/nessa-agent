@@ -71,6 +71,7 @@ pub mod names {
     pub const ACCOUNT_KEY_SIGN_OUT_DEVICE: &str = "accountKey.signOutDevice";
     pub const ACCOUNT_KEY_REPLACE_CODE: &str = "accountKey.replaceCode";
     pub const ACCOUNT_KEY_ACCEPT_REPLACED: &str = "accountKey.acceptReplaced";
+    pub const ACCOUNT_KEY_START_OVER: &str = "accountKey.startOver";
     pub const ACCOUNT_KEY_SET_SERVER_ACCESS: &str = "accountKey.setServerAccess";
     pub const ACCOUNT_KEY_LIST_UNLOCKS: &str = "accountKey.listUnlocks";
     pub const CLOUD_GET_USAGE: &str = "cloud.getUsage";
@@ -139,6 +140,7 @@ pub mod names {
         ACCOUNT_KEY_SIGN_OUT_DEVICE,
         ACCOUNT_KEY_REPLACE_CODE,
         ACCOUNT_KEY_ACCEPT_REPLACED,
+        ACCOUNT_KEY_START_OVER,
         ACCOUNT_KEY_SET_SERVER_ACCESS,
         ACCOUNT_KEY_LIST_UNLOCKS,
         CLOUD_GET_USAGE,
@@ -3130,6 +3132,53 @@ impl ReadBack for AccountKeyAcceptReplacedError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountKeyStartOverError {
+    CloudNotSetUp,
+    VaultLocked,
+    CloudNotConnected,
+    CloudUnreachable,
+    AccountKeyMissing,
+    AccountKeyReplaced,
+    AuditUnavailable,
+    AccountKeyExists,
+    NotConfirmed,
+    RecoveryCodeMissing,
+}
+impl ErrorCode for AccountKeyStartOverError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::CloudNotSetUp => "cloud_not_set_up",
+            Self::VaultLocked => "vault_locked",
+            Self::CloudNotConnected => "cloud_not_connected",
+            Self::CloudUnreachable => "cloud_unreachable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::AccountKeyReplaced => "account_key_replaced",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::AccountKeyExists => "account_key_exists",
+            Self::NotConfirmed => "not_confirmed",
+            Self::RecoveryCodeMissing => "recovery_code_missing",
+        }
+    }
+}
+impl ReadBack for AccountKeyStartOverError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "cloud_not_set_up" => Some(Self::CloudNotSetUp),
+            "vault_locked" => Some(Self::VaultLocked),
+            "cloud_not_connected" => Some(Self::CloudNotConnected),
+            "cloud_unreachable" => Some(Self::CloudUnreachable),
+            "account_key_missing" => Some(Self::AccountKeyMissing),
+            "account_key_replaced" => Some(Self::AccountKeyReplaced),
+            "audit_unavailable" => Some(Self::AuditUnavailable),
+            "account_key_exists" => Some(Self::AccountKeyExists),
+            "not_confirmed" => Some(Self::NotConfirmed),
+            "recovery_code_missing" => Some(Self::RecoveryCodeMissing),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AccountKeySetServerAccessError {
     CloudNotSetUp,
     VaultLocked,
@@ -3917,6 +3966,17 @@ impl Method for AccountKeyAcceptReplaced {
     type Params = shapes::AccountKeyAcceptReplacedParams;
     type Answer = shapes::AccountKeyChangeResult;
     type Error = AccountKeyAcceptReplacedError;
+}
+pub struct AccountKeyStartOver;
+impl Method for AccountKeyStartOver {
+    const NAME: &'static str = names::ACCOUNT_KEY_START_OVER;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("accountKey.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AccountKeyStartOverParams;
+    type Answer = shapes::AccountKeyChangeResult;
+    type Error = AccountKeyStartOverError;
 }
 pub struct AccountKeySetServerAccess;
 impl Method for AccountKeySetServerAccess {

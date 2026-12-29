@@ -105,8 +105,11 @@ async fn stop_copies(
     Path(gateway): Path<String>,
     Json(body): Json<StopCopiesRequest>,
 ) -> Response {
-    let me = me(&headers, &gateway);
-    match cloud.stop_copies(&me, body.run, &body.request_id).await {
+    let me = me(&headers, "");
+    match cloud
+        .stop_copies(&me, &gateway, body.run, &body.request_id)
+        .await
+    {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(problem) => refusal(problem),
     }
