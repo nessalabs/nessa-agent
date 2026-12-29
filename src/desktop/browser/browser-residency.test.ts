@@ -118,8 +118,11 @@ async function leaving() {
   const { pages, all, weigh } = pool([])
   const park = vi.fn()
   const last = vi.fn()
+  const gone = vi.fn()
   let said = () => {}
-  const farewell = vi.fn(() => new Promise<void>((done) => (said = done)))
+  const farewell = vi.fn(
+    () => new Promise<() => void>((done) => (said = () => done(gone))),
+  )
   pages.attach(park, true, farewell)
   pages.attach(last)
   weigh(park, 0, 900)
@@ -134,17 +137,17 @@ async function leaving() {
     await settled()
     await settled()
   }
-  return { pages, all, weigh, park, last, end }
+  return { pages, all, weigh, park, last, gone, end }
 }
 
 it("[BROWTAB-008|unit|farewell] lets a page go once its farewell is done, and asks for it once", async () => {
-  const { pages, weigh, park, last, end } = await leaving()
+  const { weigh, park, last, gone, end } = await leaving()
   weigh(park, 0, 950)
   await settled()
   await end()
   expect(park).toHaveBeenCalledTimes(1)
+  expect(gone).toHaveBeenCalledTimes(1)
   expect(last).not.toHaveBeenCalled()
-  pages.visibility(park, true)
 })
 
 it.each([
@@ -175,6 +178,7 @@ it.each([
     during(at)
     await at.end()
     expect(at.park).not.toHaveBeenCalled()
+    expect(at.gone).not.toHaveBeenCalled()
   },
 )
 
@@ -184,7 +188,10 @@ it("[BROWTAB-008|unit|one-by-one] lets several pages go one after the other, onl
   const asked: string[] = []
   const page = (name: string, process: number, used: number) => {
     const park = () => void gone.push(name)
-    const farewell = async () => void asked.push(name)
+    const farewell = async () => {
+      asked.push(name)
+      return () => undefined
+    }
     pages.attach(park, true, farewell)
     pages.weigh(park, { memory: { process, used, room }, audible: false })
     return park

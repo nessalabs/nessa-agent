@@ -215,24 +215,20 @@ function OwnedBrowser({
   }, [tell])
   const { leftPages } = useBrowserRuntime()
   const leave = useRef<(() => Promise<LeftPage | null>) | null>(null)
-  const picture = useRef<LeftPage | null>(null)
-  const makeRoom = useCallback(() => {
-    leftPages.keep(tell, picture.current)
-    park()
-  }, [leftPages, park, tell])
   const farewell = useCallback(async () => {
-    picture.current = null
-    picture.current = (await leave.current?.()) ?? null
-  }, [])
+    const page = (await leave.current?.()) ?? null
+    return () => leftPages.keep(tell, page)
+  }, [leftPages, tell])
   const attach = useCallback(
     (visible: boolean) => {
       leftPages.forget(tell)
-      residency.attach(makeRoom, visible, farewell)
+      residency.attach(park, visible, farewell)
     },
-    [farewell, leftPages, makeRoom, tell],
+    [farewell, leftPages, park, tell],
   )
+  const left = useCallback(() => leftPages.of(tell, address.current), [leftPages, tell])
   useEffect(() => () => leftPages.forget(tell), [leftPages, tell])
-  const weigh = useCallback((use: PageUse) => residency.weigh(makeRoom, use), [makeRoom])
+  const weigh = useCallback((use: PageUse) => residency.weigh(park, use), [park])
   const remember = useCallback(
     (location: BrowserLocation) => {
       if (disconnect !== generation.current) return
@@ -241,7 +237,7 @@ function OwnedBrowser({
     },
     [disconnect, tell],
   )
-  const detach = useCallback(() => residency.release(makeRoom), [makeRoom])
+  const detach = useCallback(() => residency.release(park), [park])
   useLayoutEffect(() => {
     shown.current = active
   }, [active])
@@ -256,9 +252,9 @@ function OwnedBrowser({
     [park],
   )
   useLayoutEffect(() => {
-    residency.visibility(makeRoom, active)
+    residency.visibility(park, active)
     if (active) setParked(false)
-  }, [active, makeRoom])
+  }, [active, park])
   if (parked) return null
   return (
     <BrowserBoundary
@@ -304,7 +300,7 @@ function OwnedBrowser({
             onAttach={attach}
             onUse={weigh}
             onDetach={detach}
-            left={leftPages.of(tell, address.current)}
+            left={left}
             leaveRef={leave}
             onFailure={failed}
           />

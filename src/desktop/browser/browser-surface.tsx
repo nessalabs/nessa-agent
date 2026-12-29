@@ -149,7 +149,7 @@ export function BrowserSurface({
   onAttach: (visible: boolean) => void
   onUse: (use: PageUse) => void
   onDetach: () => void
-  left: LeftPage | null
+  left: () => LeftPage | null
   leaveRef: Ref<() => Promise<LeftPage | null>>
   onFailure: (cause: unknown, unseen: boolean) => void
   tabId?: string
@@ -211,7 +211,7 @@ export function BrowserSurface({
     title: null,
     favicon: null,
   })
-  const [tint, tintStep] = useReducer(stepTint, left, tintOfLeft)
+  const [tint, tintStep] = useReducer(stepTint, left, (of) => tintOfLeft(of()))
   const [behind, setBehind] = useState(left)
   const tintNow = useRef(tint)
   useLayoutEffect(() => {

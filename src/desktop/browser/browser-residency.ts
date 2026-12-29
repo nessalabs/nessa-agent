@@ -5,17 +5,19 @@ export interface PageUse {
   readonly audible: boolean
 }
 
+export type Farewell = () => Promise<() => void>
+
 export class BrowserResidency {
   private readonly shown = new Set<() => void>()
   private readonly hidden = new Set<() => void>()
   private readonly uses = new Map<() => void, PageUse>()
-  private readonly farewells = new Map<() => void, () => Promise<void>>()
+  private readonly farewells = new Map<() => void, Farewell>()
   private leaving: (() => void) | null = null
   private trimming = false
 
   constructor(private readonly unmeasured = 10) {}
 
-  attach(park: () => void, visible = true, farewell?: () => Promise<void>) {
+  attach(park: () => void, visible = true, farewell?: Farewell) {
     this.shown.add(park)
     if (farewell) this.farewells.set(park, farewell)
     if (!visible) this.visibility(park, false)
@@ -65,16 +67,21 @@ export class BrowserResidency {
         continue
       }
       this.leaving = oldest
-      const said = () => this.finish(oldest)
-      void farewell().then(said, said)
+      void farewell().then(
+        (gone) => this.finish(oldest, gone),
+        () => this.finish(oldest),
+      )
       return
     }
   }
 
-  private finish(park: () => void) {
+  private finish(park: () => void, gone?: () => void) {
     if (this.leaving !== park) return
     this.leaving = null
-    if (this.oldestOver() === park) this.letGo(park)
+    if (this.oldestOver() === park) {
+      gone?.()
+      this.letGo(park)
+    }
     this.settle()
   }
 
