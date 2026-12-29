@@ -14,6 +14,7 @@ import type {
 import type { DevicesGateway } from "../adapters/devices-gateway"
 import type { TerminalSource } from "../../workspace/application/ports"
 import { TerminalSourceProvider } from "../../workspace/ui/terminals/terminal-source"
+import { SettingsFrame } from "../fixture/settings-frame"
 import { DevicesProvider } from "./devices-context"
 import DevicesView from "./devices-view"
 
@@ -28,21 +29,14 @@ beforeEach(() => {
   })) as unknown as typeof window.matchMedia
 })
 
-const advanced = () =>
-  localStorage.setItem(
-    "nessa.desktop.app-mode",
-    JSON.stringify({ mode: "advanced", picks: {} }),
-  )
-
 afterEach(() => {
-  localStorage.removeItem("nessa.desktop.app-mode")
   document.body.replaceChildren()
 })
 
 const gateway: DevicesGateway = {
   pollMs: 60_000,
   list: async () => ({ ok: true, value: {} }),
-  cloud: async () => ({ ok: true, value: "disconnected" }),
+  load: async () => ({ ok: true, value: undefined }),
   linked: async () => ({ ok: true, value: [] }),
   allow: async () => ({ ok: false, failure: { kind: "unanswered" } }),
   decline: async () => ({ ok: false, failure: { kind: "unanswered" } }),
@@ -121,7 +115,9 @@ async function mount(
           <TerminalSourceProvider source={outside.terminals}>
             <SshHostsProvider hosts={hosts}>
               <DevicesProvider gateway={gateway}>
-                <DevicesView />
+                <SettingsFrame title="Devices">
+                  <DevicesView />
+                </SettingsFrame>
               </DevicesProvider>
             </SshHostsProvider>
           </TerminalSourceProvider>
@@ -148,7 +144,7 @@ it("shows each added SSH host as a device, and not the ones only in ~/.ssh/confi
     "gpu",
   ])
   expect(tiles[0]?.textContent).toContain("Connected")
-  expect(tiles[0]?.textContent).toContain("SSH host · Nessa 0.2.1")
+  expect(tiles[0]?.textContent).toContain("Over SSH · Nessa 0.2.1")
   expect(tiles[1]?.textContent).toContain("Needs sign-in")
   expect(hosts.sync).toHaveBeenCalled()
   expect(hosts.list).not.toHaveBeenCalled()
@@ -188,7 +184,7 @@ it("a host that needs sign-in says the command and offers Retry first", async ()
   const { host, root } = await mount(hosts)
   await click(host, '[data-devices-ssh-host="gpu"]')
   expect(host.querySelector("[data-ssh-host-sign-in] code")?.textContent).toBe("ssh gpu")
-  await click(host, ".devices-detail-action")
+  await click(host, '[data-ssh-host-action="retry"]')
   expect(pressed).toEqual([["retry", "gpu"]])
   await act(async () => root.unmount())
 })
@@ -249,7 +245,6 @@ it("a host that needs sign-in runs its ssh command in a terminal peek, and retri
 })
 
 it("Add an SSH host signs in to a host that needs it, then adds it", async () => {
-  advanced()
   const { hosts, pressed } = controller([
     {
       ...pi,
@@ -299,7 +294,6 @@ it("Add an SSH host signs in to a host that needs it, then adds it", async () =>
 })
 
 it("Add device › SSH host lists hosts not added yet and opens the one just added", async () => {
-  advanced()
   const { hosts, pressed, show } = controller([box, pi])
   const { host, root } = await mount(hosts)
   await click(host, '[data-devices-action="add"]')
@@ -336,12 +330,12 @@ it("Add device › SSH host lists hosts not added yet and opens the one just add
   await act(async () => root.unmount())
 })
 
-it("adds SSH hosts only in Advanced, while added ones still show as devices", async () => {
+it("[REMOTEHOST-005|test|simple-mode-offers-ssh] offers a computer over SSH in Simple mode", async () => {
   const { hosts } = controller([box, pi])
   const { host, root } = await mount(hosts)
   expect(host.querySelector('[data-devices-ssh-host="box"]')).not.toBeNull()
   await click(host, '[data-devices-action="add"]')
-  expect(host.querySelector('[data-devices-add="ssh"]')).toBeNull()
+  expect(host.querySelector('[data-devices-add="ssh"]')).not.toBeNull()
   await act(async () => root.unmount())
 })
 
@@ -356,7 +350,6 @@ it("Remove returns to the list for a host Nessa knows only by its registration",
 })
 
 it("offers no SSH host where this window cannot run ssh", async () => {
-  advanced()
   const { host, root } = await mount(undefined)
   await click(host, '[data-devices-action="add"]')
   expect(host.querySelector('[data-devices-add="ssh"]')).toBeNull()

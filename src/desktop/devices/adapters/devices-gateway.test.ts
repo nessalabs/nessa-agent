@@ -65,7 +65,11 @@ const credential = (id: string, over: { revokedAtSeconds?: number } = {}) => ({
 function reading(answers: Answers) {
   const { calls, asked } = answeringClient(answers)
   return {
-    gateway: devicesGateway({ connected: async () => calls, pairing: unused }),
+    gateway: devicesGateway({
+      connected: async () => calls,
+      machinesOn: async () => calls,
+      pairing: unused,
+    }),
     asked,
   }
 }
@@ -93,11 +97,21 @@ describe("devicesGateway list", () => {
     expect(await failing.gateway.list()).toEqual({ ok: false })
   })
 
-  it("reads whether the cloud is connected", async () => {
-    const { gateway } = reading({
-      "boat.getStatus": () => ({ state: "disconnected" }),
+  it("reads a machine from its own gateway, and one that is gone as unanswered", async () => {
+    const box = { ...machine, hostname: "box" }
+    const far = answeringClient({ "machines.getOverview": () => ({ hub: box }) })
+    const near = answeringClient({})
+    const gateway = devicesGateway({
+      connected: async () => near.calls,
+      machinesOn: async (gatewayId) => {
+        if (gatewayId !== "gw-box") throw losing()
+        return far.calls
+      },
+      pairing: unused,
     })
-    expect(await gateway.cloud()).toEqual({ ok: true, value: "disconnected" })
+    expect(await gateway.load("gw-box")).toEqual({ ok: true, value: box })
+    expect(await gateway.load("gw-gone")).toEqual({ ok: false })
+    expect(near.asked).toEqual([])
   })
 
   it("lists every page of linked devices, without the window's own and the revoked", async () => {
@@ -160,6 +174,7 @@ function followed(options: Pick<Parameters<typeof devicesGateway>[0], "pairing">
   return {
     ...options,
     connected: async () => answeringClient({}).calls,
+    machinesOn: async () => answeringClient({}).calls,
     followClient: (listener: (client: PairingNews) => void) => {
       listener({
         on: (_event, handler) => {
@@ -251,6 +266,7 @@ describe("devicesGateway introduced phones", () => {
     let follow: (client: PairingNews) => void = () => {}
     const gateway = devicesGateway({
       connected: async () => answeringClient({}).calls,
+      machinesOn: async () => answeringClient({}).calls,
       pairing: unused,
       followClient: (listener) => {
         follow = listener
@@ -289,6 +305,7 @@ describe("devicesGateway introduced phones", () => {
     } as unknown as PairingNews
     const gateway = devicesGateway({
       connected: async () => answeringClient({}).calls,
+      machinesOn: async () => answeringClient({}).calls,
       pairing: unused,
       followClient: (listener) => {
         listener(client)

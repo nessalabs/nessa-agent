@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
+import { gateway, mock, openAddDevice, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 import { ownerPhonePermissions } from "../../src/permissions.ts"
 
@@ -149,7 +149,7 @@ export default story(
         abort,
         "workspace to mount before opening Linked devices",
       )
-      await openSettings(page, abort, "Devices")
+      await openAddDevice(page, abort, "phone")
       await waitFor(
         async () => {
           const root = page.locator(LINKED)

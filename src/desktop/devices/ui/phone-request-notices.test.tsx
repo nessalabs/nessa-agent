@@ -46,7 +46,7 @@ function gatewayWith() {
   const gateway: DevicesGateway = {
     pollMs: 60_000,
     list: async () => ({ ok: true, value: {} }),
-    cloud: async () => ({ ok: true, value: "connected" }),
+    load: async () => ({ ok: true, value: undefined }),
     linked: async () => ({ ok: true, value: [] }),
     allow: async (each) => {
       asked.push(`allow ${each.invitationId} ${each.deviceKey}`)

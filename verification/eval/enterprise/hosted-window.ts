@@ -94,20 +94,9 @@ export async function signInHostedSession(
   return session
 }
 
-export async function openDevicesView(page: Page, abort: AbortSignal): Promise<void> {
-  if ((await page.locator("#settings-panel").count()) > 0)
-    await closeSettings(page, abort).catch(() => {})
-  const sidebar = await page.evaluate(
-    () =>
-      (document.querySelector("[data-workspace]") as HTMLElement | null)?.dataset.sidebar,
-  )
-  if (sidebar !== "open") await page.keyboard.press("ControlOrMeta+KeyB")
-  const mark = page.locator(".sidebar-view-toggle").first()
-  if ((await mark.count()) > 0 && (await mark.getAttribute("data-view")) !== "places")
-    await mark.click()
-  await page.locator(".sidebar-place", { hasText: "Devices" }).click()
-  await page.locator('[data-cover="place-view"]').waitFor({ timeout: 5_000 })
-  await page.locator('[data-devices-action="add"]').waitFor({ timeout: 15_000 })
+export async function openAwsPage(page: Page, abort: AbortSignal): Promise<void> {
+  await openSettings(page, abort, "Teams")
+  await page.locator("[data-team-server-open]").click()
 }
 
 export async function showTasksView(page: Page): Promise<void> {
@@ -408,20 +397,7 @@ export async function desktopSignInToOrg(
   idp.member(user)
   await waitForDirectorySync(idp, realTimer())
 
-  await openDevicesView(page, abort)
-  await page.locator('[data-devices-action="add"]').click({ timeout: 15_000 })
-  await page.locator('[data-devices-add="organization"]').waitFor({ timeout: 15_000 })
-  await page.locator('[data-devices-add="organization"]').click()
-
-  await completeAddOrganizationSignIn(page, gatewayUrl, idp, user, abort)
-
-  await waitFor(
-    async () =>
-      (await page.locator('[data-devices-page="add-organization"]').count()) === 0,
-    (done) => done,
-    AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
-    "organization add flow to close",
-  )
+  await joinTeamFromSettings(page, gatewayUrl, idp, user, abort)
 
   await openSettingsTab(page, abort, "Connections", "Gateways")
   const row = page.locator(

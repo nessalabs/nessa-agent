@@ -20,8 +20,8 @@ const joinCardSurface = lazySurface<AddOrganizationProps>("Join a team", () =>
 )
 const defaultOpenInBrowser = (url: string) => openInBrowser(hasNativeHost())(url)
 
-export function openJoinOrganization() {
-  desktopEventBus.emit("join-organization")
+export function openJoinOrganization(address?: string) {
+  desktopEventBus.emit("join-organization", { address })
 }
 
 export interface JoinOrganizationHostProps {
@@ -39,9 +39,17 @@ export function JoinOrganizationHost({
   const contextRegistry = useGatewayRegistry()
   const registry = givenRegistry ?? contextRegistry
   const [open, setOpen] = useState(false)
+  const [address, setAddress] = useState<string>()
   const [placed, setPlaced] = useState(false)
 
-  useEffect(() => desktopEventBus.on("join-organization", () => setOpen(true)), [])
+  useEffect(
+    () =>
+      desktopEventBus.on("join-organization", (asked) => {
+        setAddress(asked.address)
+        setOpen(true)
+      }),
+    [],
+  )
 
   if (!controller || !open) return null
 
@@ -69,7 +77,7 @@ export function JoinOrganizationHost({
               registry={registry}
               hostedReturn={hostedReturn}
               openInBrowser={openUrl}
-              surface="dialog"
+              address={address}
               onDone={(gatewayId) => {
                 if (gatewayId) controller.joinSucceeded(gatewayId)
                 close()

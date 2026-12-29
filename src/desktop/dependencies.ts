@@ -629,6 +629,7 @@ export function createDesktopDependencies(
     source && linkedDevices
       ? devicesGateway({
           connected: () => source.connected(),
+          machinesOn: callsAt,
           pairing: linkedDevices,
           followClient: (listener) => source.followClient(listener),
           gatewayPairing: lazyAsyncGateway<GatewayPairing>(

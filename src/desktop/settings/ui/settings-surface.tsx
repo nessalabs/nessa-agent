@@ -1,5 +1,5 @@
 import type { HostKind } from "../../../host/features"
-import { isSettingsTab } from "../model/settings-catalogue"
+import { isSettingsTab, type SettingId } from "../model/settings-catalogue"
 import { SettingsLayout } from "./settings-layout"
 import { LeaveSettings } from "./settings-wiring"
 import { useSettingsSurface } from "./use-settings-surface"
@@ -12,6 +12,7 @@ export default function SettingsSurface({
   browserSurface: boolean
   tab?: unknown
   environment?: string | undefined
+  setting?: SettingId | undefined
   about?: string | undefined
   onAbout?: ((found: boolean) => void) | undefined
   onClose: () => void

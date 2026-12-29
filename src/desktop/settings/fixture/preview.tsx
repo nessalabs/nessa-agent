@@ -68,6 +68,11 @@ import {
 import { decisionSettingsGateway } from "../adapters/decision-settings-gateway"
 import { sampleDecisionInsights } from "../../workspace/sample"
 import { changeFeatures } from "../../app-mode"
+import { DevicesProvider } from "../../devices"
+import { sampleDevices } from "../../devices/fixture/sample-devices"
+import { sampleAwsSetup } from "../../devices/fixture/sample-aws-setup"
+import { OrgLinkProvider } from "../../org-link"
+import { sampleOrgLink } from "../../org-link/fixture/sample-org-link"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 import type { UsageGateway } from "../adapters/usage-gateway"
 import { TeamsProvider } from "../ui/teams-context"
@@ -101,10 +106,23 @@ const vaultFixture = Object.assign(
         }),
   },
 )
+const teamsPreviewed = view === "spaces" && params.get("teams") === "several"
+const devicesPreview = teamsPreviewed
+  ? { ...sampleDevices, awsSetup: sampleAwsSetup }
+  : view === "linked-devices"
+    ? sampleDevices
+    : undefined
 const Settings = (props: ComponentProps<typeof SettingsSurface>) => (
   <VaultProvider dialog={VaultDialog} source={vaultFixture}>
     <AccountKeyApprovals sources={cloudPreview}>
-      <SettingsSurface {...props} />
+      <DevicesProvider gateway={devicesPreview}>
+        <OrgLinkProvider orgLink={teamsPreviewed ? sampleOrgLink : undefined}>
+          <SettingsSurface
+            {...props}
+            setting={view === "linked-devices" ? "linked-devices" : undefined}
+          />
+        </OrgLinkProvider>
+      </DevicesProvider>
     </AccountKeyApprovals>
   </VaultProvider>
 )

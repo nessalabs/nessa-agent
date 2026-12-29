@@ -294,7 +294,7 @@ it("[ORGCARD-001|test|dialog-is-the-card] opens the Join a team dialog on nessa:
 
   expect(container.querySelector("[data-workspace-switcher]")).toBeNull()
   await act(async () => {
-    desktopEventBus.emit("join-organization")
+    desktopEventBus.emit("join-organization", {})
   })
 
   const input = await vi.waitFor(() => {

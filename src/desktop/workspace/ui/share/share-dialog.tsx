@@ -336,7 +336,7 @@ function NoDevices() {
         data-share-action="link-device"
         onClick={() => {
           dispatch(closeShare())
-          openSettings("devices")
+          openSettings("devices", undefined, "linked-devices")
         }}
       >
         Link a device

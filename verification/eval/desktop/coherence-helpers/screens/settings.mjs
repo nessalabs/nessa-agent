@@ -1199,9 +1199,10 @@ export const screens = [
   {
     name: "settings-spaces",
     page: "/settings-preview.html?view=spaces&teams=several",
-    ready: "[data-space]",
+    ready: "[data-team-server]",
     size: { width: 1440, height: 900 },
     sources: [
+      "src/desktop/org-link/",
       "src/desktop/settings/ui/spaces-tab.tsx",
       "src/desktop/workspace/ui/workspace-menu.tsx",
       "src/desktop/workspace/ui/workspace-menu.css",
