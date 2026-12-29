@@ -4,7 +4,7 @@ title: "select a model, approval preset, or reasoning effort"
 kind: "operation"
 status: "mixed"
 summary: "A conversation can change to a supported model on the same provider session."
-sourceRevision: "3e6f5e91dc9b4b2dea5473e8a93b7fd4c239b028"
+sourceRevision: "27e626cd89e5fafd5f191acbd1f932a1ed59e9f3"
 parent: "sdk-runtime"
 sources:
   - "crates/nessa-conversation/src/application/service.rs"
@@ -30,7 +30,7 @@ model:
   spec: tla/services/sdk/Configuration.tla
   config: tla/services/sdk/Configuration.cfg
 modelCheck:
-  sourceRevision: "3e6f5e91dc9b4b2dea5473e8a93b7fd4c239b028"
+  sourceRevision: "27e626cd89e5fafd5f191acbd1f932a1ed59e9f3"
   checker: tlc-1.7.4
   date: 2026-11-03T03:28:44.267Z
   config: tla/services/sdk/Configuration.cfg
