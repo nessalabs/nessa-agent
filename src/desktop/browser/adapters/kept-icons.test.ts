@@ -77,6 +77,16 @@ it("[BROWSERMARK-011|test|two-windows] keeps what another window kept", async ()
   ])
 })
 
+it("[BROWSERMARK-011|test|kept-by-a-window-now-closed] forgets an icon another window kept", async () => {
+  const storage = disk()
+  const one = opened(storage, [url])
+  const two = opened(storage, [url])
+  one.cache.remember(url, icon("a"))
+  expect(storage.held.size).toBe(1)
+  two.store.change([{ kind: "delete", id: "0" }])
+  await vi.waitFor(() => expect([...storage.held.values()]).toEqual(["{}"]))
+})
+
 it("[BROWSERMARK-011|test|storage-that-refuses] still shows icons when the storage refuses", async () => {
   vi.spyOn(console, "warn").mockImplementation(() => undefined)
   const refuses = () => {

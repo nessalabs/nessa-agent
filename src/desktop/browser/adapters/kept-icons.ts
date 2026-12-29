@@ -22,30 +22,42 @@ export function withKeptIcons(
   const start = () => {
     if (started) return
     started = true
-    const stored = (otherwise: SiteIcons) => {
+    let kept: SiteIcons = new Map()
+    let read: { readonly raw: string | null; readonly icons: SiteIcons } | null = null
+    const onDisk = (): SiteIcons | null => {
       try {
-        return readIcons(storage().getItem(key))
+        const raw = storage().getItem(key)
+        if (read?.raw !== raw || read === null) read = { raw, icons: readIcons(raw) }
+        return read.icons
       } catch (cause) {
         console.warn("The bookmarks' icons could not be read", cause)
-        return otherwise
+        return null
       }
     }
-    let kept = stored(new Map())
-    cache.keep(kept)
+    const take = (icons: SiteIcons) => {
+      if (sameIcons(kept, icons)) return
+      kept = icons
+      cache.keep(icons)
+    }
     const settle = () => {
       const items = store.confirmed()
       if (items === null) return
-      const wanted = (from: SiteIcons) =>
-        iconsToKeep(items, (origin) => cache.seenInTheOpen(origin), from, room)
-      if (sameIcons(kept, wanted(kept))) return
-      kept = wanted(new Map([...kept, ...stored(kept)]))
-      try {
-        storage().setItem(key, storedIcons(kept))
-      } catch (cause) {
-        console.warn("The bookmarks' icons could not be kept", cause)
-      }
-      cache.keep(kept)
+      const stored = onDisk()
+      const next = iconsToKeep(
+        items,
+        (origin) => cache.seenInTheOpen(origin),
+        new Map([...kept, ...(stored ?? [])]),
+        room,
+      )
+      if (stored && !sameIcons(stored, next))
+        try {
+          storage().setItem(key, storedIcons(next))
+        } catch (cause) {
+          console.warn("The bookmarks' icons could not be kept", cause)
+        }
+      take(next)
     }
+    take(onDisk() ?? kept)
     store.subscribe(settle)
     cache.subscribe(settle)
   }
