@@ -127,7 +127,7 @@ tests hold the observed outcomes rather than inferring readiness from file prese
   both.
 - `crates/nessa-gateway-cloud/src/nessa_cloud/publish`: the signed-in account, artifacts,
   audit files and the agent's question. `methods/pages/` answers the app, and
-  `crates/nessa-server/src/composition/pages.rs` builds it.
+  `crates/nessa-server/src/composition/pages/composing.rs` builds it.
 - `crates/nessa-conversation/src/application/agent_pages.rs` is the port behind the
   `publish_page` tool; `service/publishing/publish_page.rs` asks the person.
 
@@ -204,7 +204,7 @@ charts are [Build one app together](../state/services/gateway/page-builders.md) 
 | `crates/nessa-gateway-cloud/src/methods/pages/refusals.rs` | What a page refusal tells the app: which limit was reached, whether the pause is for everybody, and whether the change may have happened |
 | `crates/nessa-gateway-cloud/src/methods/pages/building.rs` | Opens one sign-in for each request and gives it to every part the request uses: the wire, the shelf, the release maker and the page views |
 | `crates/nessa-gateway-cloud/src/nessa_cloud/builders` | The builders' ports in the gateway: `shelf.rs` over the artifact store, `wire.rs` over the signed-in account, `maker.rs` over publishing, and `gate.rs`, where publishing asks whether a version may go live |
-| `crates/nessa-server/src/composition/pages.rs` | Puts publishing and `PageBuilders` together, over the leader's `page-builders.sqlite3` |
+| `crates/nessa-server/src/composition/pages/composing.rs` | Puts publishing and `PageBuilders` together, over the leader's `page-builders.sqlite3` |
 
 ```text
 page_people, page_builds      publishing
@@ -231,8 +231,7 @@ refuses new work meanwhile, and stops a read that takes too long ([CSIGN-002](..
 Which artifact is a page's is publishing's record; the shelf asks it and keeps
 no copy. The methods answer `not_supported` on a gateway that has no Nessa
 Cloud or could not open its records, and publishing puts nothing live while the
-gate has nobody to ask. The keys of private pages come from shared documents;
-when those could not start, `PageKeysNotReady` refuses what needs a key.
+gate has nobody to ask.
 
 ## Keys of cloud machines
 

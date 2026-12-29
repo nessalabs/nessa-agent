@@ -15,9 +15,10 @@ use nessa_contract_desk::methods::{LocalPagesRead, LocalPagesRequest};
 use nessa_gateway_desk::{LocalPagesArea, NoPlace, StartsIn, TerminalPlaces};
 use nessa_gateway_frame::testing::{ask, owner_on, person, Happened, Said, StandInConnection};
 use nessa_gateway_frame::{Caller, ConnectionIds, OnConnection, UntilItEnds};
+#[cfg(unix)]
+use nessa_local_pages::ThisProcess;
 use nessa_local_pages::{
-    LocalPages, LoopbackPages, NoAnswer, OwnPorts, PageAnswer, PageRequest, ThisProcess,
-    LONGEST_BODY,
+    LocalPages, LoopbackPages, NoAnswer, OwnPorts, PageAnswer, PageRequest, LONGEST_BODY,
 };
 use nessa_timer::clock;
 use serde_json::{json, Value};

@@ -252,7 +252,14 @@ fn harness_with_commands() -> (Harness, Arc<RecordStorage>) {
             environment: in_process_environment(),
         },
         ConversationLimits::default(),
-        Some("/workspace".into()),
+        Some(
+            if cfg!(windows) {
+                "C:/workspace"
+            } else {
+                "/workspace"
+            }
+            .into(),
+        ),
         crate::application::ConversationWiring {
             commands: Some(receipts.clone()),
             channels: Some(crate::application::ChannelsWiring {

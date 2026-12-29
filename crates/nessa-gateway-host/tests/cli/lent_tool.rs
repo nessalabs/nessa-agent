@@ -1,6 +1,7 @@
 use super::application::{
     lent_tool, LentToolCommand, LentToolsPort, PictureFiles, LENT_TOOL_HELP, OUTSIDE_A_CHAT,
 };
+#[cfg(unix)]
 use super::infrastructure::TemporaryPictures;
 use async_trait::async_trait;
 use nessa_mcp_servers::application::LentToolsFailure;

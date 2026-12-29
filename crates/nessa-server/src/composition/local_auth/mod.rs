@@ -57,7 +57,9 @@ use crate::{
 use nessa_conversation_stores::infrastructure::{LocalChannelStore, ShepherdBackgroundTasks};
 use nessa_device_pairing::alerts::application::PhoneAlerts;
 use nessa_device_pairing::alerts::infrastructure::FilePhoneAlerts;
-use nessa_device_pairing::application::{AccountDevicesChoice, LinkingSwitch};
+#[cfg(unix)]
+use nessa_device_pairing::application::AccountDevicesChoice;
+use nessa_device_pairing::application::LinkingSwitch;
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::link::application::ViewCachePersonNames;
 use nessa_gateway_frame::{FollowOpeners, OnConnections};
@@ -68,11 +70,13 @@ use nessa_server_backup::backup::CommittedInventory;
 use super::current_agent::{CurrentAgentResolver, CurrentAgentResolverInput};
 #[cfg(unix)]
 use super::keyed_profile::{is_keyed, EffectiveKeyedProfile};
+#[cfg(unix)]
 use super::linking_reserve::LinkingReserve;
 #[cfg(unix)]
 use super::warm_up::{CurrentKeyedWarmUp, PreparedRuntime};
 #[cfg(unix)]
 use crate::agents::application::{RefusedSignIns, SignInEvidenceStore, SignInObserver};
+#[cfg(unix)]
 use crate::conversation::application::{ChannelWorkStore, ChannelWorkStores};
 use crate::webhooks::infrastructure::{DeliveryDependencies, WebhookRuntime};
 #[cfg(unix)]
@@ -140,6 +144,8 @@ use nessa_conversation_local::mcp_servers::OsConfigFiles;
 #[cfg(unix)]
 use nessa_conversation_stores::infrastructure::NessaRecordWatches;
 #[cfg(unix)]
+use nessa_conversation_stores::infrastructure::PairedDevices;
+#[cfg(unix)]
 use nessa_conversation_stores::infrastructure::{
     CedarBrowserPolicyEvaluator, CedarToolPolicyEvaluator, DurableAgentToolAudit,
     DurableChangesAudit, DurableConnectorUseAudit, DurableConversationCreationAudit,
@@ -150,7 +156,7 @@ use nessa_conversation_stores::infrastructure::{
 use nessa_conversation_stores::infrastructure::{
     CedarConversationAccessPolicy, DurableReviewNoticeAudit, LocalConversationStore,
     LocalReceiverAuthority, MonotonicReviewNoticeClock, NessaCatalogueReadSource,
-    NessaRecordReadSource, PairedDevices,
+    NessaRecordReadSource,
 };
 use nessa_gateway_cloud::nessa_cloud::publish::Approvers;
 use nessa_gateway_cloud::ConnectedCloud;
@@ -172,6 +178,7 @@ use nessa_session_view::domain::ConversationId;
 use nessa_session_view::fence_capture::FenceCapture;
 use nessa_sync::replication::domain::Id as RecordId;
 use nessa_telemetry::Runs;
+#[cfg(unix)]
 use nessa_types::agents::AgentId;
 use nessa_webhooks::infrastructure::{HttpsWebhook, SystemResolver};
 #[cfg(unix)]
@@ -209,6 +216,7 @@ pub(super) struct LocalProduct {
     pub(super) warm_ups: Vec<StartupWarmUp>,
     pub(super) mcp: McpParts,
     pub(super) native: Option<super::native_pairing::PreparedNative>,
+    #[cfg(unix)]
     pub(super) reserve: Option<Arc<super::linking_reserve::LinkingReserve>>,
     #[cfg(unix)]
     pub(super) restart: Arc<crate::core::self_restart::SelfRestart>,
@@ -1223,6 +1231,9 @@ pub(super) async fn product_state(
     let standard_changes = agent_probe.1.as_ref().map(|sign_ins| sign_ins.changes());
     let standard_sign_ins = agent_probe.1;
     let mut enablements = None;
+    #[cfg(not(unix))]
+    let agent_updates = None;
+    #[cfg(unix)]
     let mut agent_updates = None;
     #[cfg(unix)]
     {
@@ -1355,6 +1366,7 @@ pub(super) async fn product_state(
     if let Some(issues) = issues {
         product = product.with_issues(issues.service);
     }
+    #[cfg(unix)]
     let reserve = reserved
         .filter(|_| native.is_some())
         .map(|config| Arc::new(LinkingReserve::new(config, served.clone())));
@@ -1877,6 +1889,7 @@ pub(super) async fn product_state(
         warm_ups,
         mcp,
         native,
+        #[cfg(unix)]
         reserve,
         #[cfg(unix)]
         restart,
@@ -1900,6 +1913,7 @@ struct BuiltConversations {
     catalogue_watches: Arc<dyn WatchCatalogue>,
     receivers: Arc<dyn ReceiverAuthority>,
     metadata: Arc<LocalConversationStore>,
+    #[cfg(unix)]
     histories: Arc<nessa_sdk::session_storage::RecordStorage>,
     share_grants: Arc<dyn ShareGrants>,
     attachments: (AttachmentService, HeldReads),
@@ -3050,6 +3064,7 @@ async fn conversations(
         receivers,
         share_grants: metadata.clone(),
         metadata,
+        #[cfg(unix)]
         histories: storage,
         attachments: (attachments.service, attachments.reads),
         gateway_agents,

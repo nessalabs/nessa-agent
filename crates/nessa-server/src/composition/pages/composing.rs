@@ -23,24 +23,19 @@ use nessa_publish::{
 use nessa_sdk::sessions::PublishedFile;
 use url::Url;
 
-use super::local_auth::SystemClock;
+use super::super::local_auth::SystemClock;
+use super::Composed;
 
-pub(super) struct Composed {
-    pub(super) pages: Arc<Pages>,
-    pub(super) builders: Option<Arc<dyn PageBuilding>>,
-    pub(super) agent_pages: Arc<dyn AgentPages>,
+pub(in super::super) struct Inputs<'a> {
+    pub(in super::super) directory: &'a Path,
+    pub(in super::super) accounts: Arc<SignedInAccounts>,
+    pub(in super::super) pages_url: Url,
+    pub(in super::super) artifacts: Arc<nessa_chat_artifacts::ChatArtifacts>,
+    pub(in super::super) approvers: Approvers,
+    pub(in super::super) builders_store: Option<SqlStore>,
 }
 
-pub(super) struct Inputs<'a> {
-    pub(super) directory: &'a Path,
-    pub(super) accounts: Arc<SignedInAccounts>,
-    pub(super) pages_url: Url,
-    pub(super) artifacts: Arc<nessa_chat_artifacts::ChatArtifacts>,
-    pub(super) approvers: Approvers,
-    pub(super) builders_store: Option<SqlStore>,
-}
-
-pub(super) fn compose(
+pub(in super::super) fn compose(
     inputs: Inputs<'_>,
     shared: impl FnOnce(Arc<dyn Ledger>) -> Arc<dyn SharedContent>,
 ) -> Option<Composed> {
