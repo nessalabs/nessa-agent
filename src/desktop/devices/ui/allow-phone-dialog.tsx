@@ -81,9 +81,7 @@ function AllowPhone({
         ? allowPhoneText.declining
         : shown.kind === "expired"
           ? allowPhoneText.expired
-          : shown.kind === "unsaved"
-            ? allowPhoneText.alwaysUnsaved
-            : null
+          : null
   return (
     <Dialog
       open
@@ -96,7 +94,15 @@ function AllowPhone({
           ? allowPhoneText.allowedTitle(phone.deviceName)
           : allowPhoneText.title(phone.deviceName)
       }
-      description={shown.kind === "unsaved" ? undefined : allowPhoneText.body}
+      description={
+        shown.kind === "unsaved" ? (
+          <span role="status" data-allow-phone-said>
+            {allowPhoneText.alwaysUnsaved}
+          </span>
+        ) : (
+          allowPhoneText.body
+        )
+      }
       data-allow-phone={phone.invitationId}
       data-allow-phone-state={shown.kind}
       footer={
@@ -134,8 +140,8 @@ function AllowPhone({
         )
       }
     >
-      <div className="allow-phone">
-        {shown.kind === "unsaved" ? null : (
+      {shown.kind === "unsaved" ? null : (
+        <div className="allow-phone">
           <SettingsGroup surface="flat">
             <SettingsRow
               label="Device"
@@ -152,38 +158,36 @@ function AllowPhone({
               }
             />
           </SettingsGroup>
-        )}
-        {shown.kind === "unsaved" ? null : (
           <div className="allow-phone-fingerprint" data-allow-phone-fingerprint>
             <p>{allowPhoneText.check}</p>
             <KeyFingerprint value={phone.shortFingerprint} />
           </div>
-        )}
-        {shown.kind === "unsaved" || shown.kind === "expired" ? null : (
-          <SettingsGroup surface="flat">
-            <SettingsRow
-              label={sentences.accountDevices}
-              detail={sentences.accountDevicesDetail}
-              control={
-                <Switch
-                  checked={always}
-                  disabled={busy}
-                  aria-label={sentences.accountDevices}
-                  onCheckedChange={setAlways}
-                  data-allow-phone-always
-                />
-              }
-            />
-          </SettingsGroup>
-        )}
-        {shown.kind === "failed" ? (
-          <DialogAlert data-allow-phone-said="">{shown.sentence}</DialogAlert>
-        ) : said !== null ? (
-          <p className="allow-phone-said" role="status" data-allow-phone-said>
-            {said}
-          </p>
-        ) : null}
-      </div>
+          {shown.kind === "expired" ? null : (
+            <SettingsGroup surface="flat">
+              <SettingsRow
+                label={sentences.accountDevices}
+                detail={sentences.accountDevicesDetail}
+                control={
+                  <Switch
+                    checked={always}
+                    disabled={busy}
+                    aria-label={sentences.accountDevices}
+                    onCheckedChange={setAlways}
+                    data-allow-phone-always
+                  />
+                }
+              />
+            </SettingsGroup>
+          )}
+          {shown.kind === "failed" ? (
+            <DialogAlert data-allow-phone-said="">{shown.sentence}</DialogAlert>
+          ) : said !== null ? (
+            <p className="allow-phone-said" role="status" data-allow-phone-said>
+              {said}
+            </p>
+          ) : null}
+        </div>
+      )}
     </Dialog>
   )
 }
