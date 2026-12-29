@@ -39,7 +39,7 @@ import { DevicesGatewayContext as Gateway } from "./devices-context"
 import { AddSshHost, SshHostPage, sshHostStatus, useSshHosts } from "./ssh-hosts"
 import { newestRead } from "../model/newest-read"
 import {
-  useActiveWorkspace,
+  PERSONAL_SPACE,
   useActiveWorkspaceController,
   type SshHostRow,
 } from "../../workspace"
@@ -296,10 +296,7 @@ function DevicesList({
 }) {
   const [asked, setAsked] = useState<IntroducedPhone | null>(null)
   const { link } = useMacLinkStatus()
-  const activeWorkspace = useActiveWorkspace()
-  const hubWorkspace =
-    link?.organizationName ??
-    (activeWorkspace?.isLocal ? activeWorkspace.activeLabel : "This Mac")
+  const hubWorkspace = link?.organizationName ?? PERSONAL_SPACE
   const loaded = read.hub !== undefined
   return (
     <div className="devices-page" data-devices-page="list">

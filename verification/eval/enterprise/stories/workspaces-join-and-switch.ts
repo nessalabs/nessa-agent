@@ -11,7 +11,7 @@ import { gatewayExecutable } from "../../src/gateway-env.ts"
 import { repoRoot } from "../../src/capabilities.ts"
 import { startHostedOrgGateway, writeNativeConfig } from "../guest-topology.ts"
 import {
-  completeAddOrganizationSignIn,
+  joinTeamFromSettings,
   signInHostedSession,
   type HostedSession,
 } from "../hosted-window.ts"
@@ -24,7 +24,7 @@ const UI_TIMEOUT_MS = 30_000
 export default story(
   {
     rule: "WORKSP-006",
-    scenario: "first-launch-join-invite-switch",
+    scenario: "join-invite-switch",
     needs: [
       "world.local",
       "world.window.chromium",
@@ -80,7 +80,6 @@ export default story(
       for (const engine of ["chromium", "webkit"] as const) {
         const ownerWindow = await people.owner.window(engine, {
           host: "desktop",
-          firstLaunch: true,
         })
         const { page } = ownerWindow
         const consoleErrors: string[] = []
@@ -92,53 +91,14 @@ export default story(
           await page
             .locator('[data-cover="connecting"]')
             .waitFor({ state: "detached", timeout: UI_TIMEOUT_MS })
-          const cover = page.locator('[data-cover="workspace-first-launch"]')
-          await cover.waitFor({ timeout: UI_TIMEOUT_MS })
-          const joinCard = cover.locator('[data-first-launch-choice="organization"]')
-          const localCard = cover.locator('[data-first-launch-choice="local"]')
-          await joinCard.waitFor({ timeout: UI_TIMEOUT_MS })
-          await localCard.waitFor({ timeout: UI_TIMEOUT_MS })
-          assert.ok(
-            ((await joinCard.textContent()) ?? "").includes("Join my organization"),
-            "first-launch cover offers Join my organization",
-          )
-          assert.ok(
-            ((await localCard.textContent()) ?? "").includes("Work on this Mac"),
-            "first-launch cover offers Work on this Mac",
-          )
-
-          const coverMetrics = await cover.evaluate((el) => {
-            const rect = el.getBoundingClientRect()
-            return {
-              opacity: getComputedStyle(el).opacity,
-              top: rect.top,
-              left: rect.left,
-              width: rect.width,
-              height: rect.height,
-              viewportWidth: window.innerWidth,
-              viewportHeight: window.innerHeight,
-            }
-          })
-          assert.equal(coverMetrics.opacity, "1", "first-launch cover is opaque")
-          assert.ok(
-            coverMetrics.top <= 1 &&
-              coverMetrics.left <= 1 &&
-              coverMetrics.width >= coverMetrics.viewportWidth - 1 &&
-              coverMetrics.height >= coverMetrics.viewportHeight - 1,
-            `first-launch cover covers viewport: ${JSON.stringify(coverMetrics)}`,
-          )
-
-          await joinCard.click()
-          await completeAddOrganizationSignIn(page, org.url, org.idp, ADMIN_USER, abort)
-
-          await waitFor(
-            async () => (await cover.count()) === 0,
-            (closed) => closed,
-            AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
-            "first-launch cover to close after joining organization",
-          )
-
           const switcher = page.locator("[data-workspace-switcher]")
+          await page
+            .locator("[data-workspace]")
+            .first()
+            .waitFor({ timeout: UI_TIMEOUT_MS })
+          assert.equal(await switcher.count(), 0, "alone, there is nothing to switch")
+          await joinTeamFromSettings(page, org.url, org.idp, ADMIN_USER, abort)
+
           await waitFor(
             async () => {
               if ((await switcher.count()) === 0) return null
@@ -159,7 +119,7 @@ export default story(
             (await switcher.locator(".gateway-switcher-label").textContent()) ?? ""
           ).trim()
           assert.ok(
-            orgWorkspaceLabel.length > 0 && orgWorkspaceLabel !== "This Mac",
+            orgWorkspaceLabel.length > 0 && orgWorkspaceLabel !== "Personal",
             `workspace switcher displays organization workspace name: ${orgWorkspaceLabel}`,
           )
 
@@ -229,14 +189,14 @@ export default story(
               (await switcher.getAttribute("data-active-workspace")) === "local",
             (isLocal) => isLocal,
             stepAbort(),
-            "workspace switcher to switch to This Mac",
+            "workspace switcher to switch to Personal",
           )
           assert.equal(
             (
               (await switcher.locator(".gateway-switcher-label").textContent()) ?? ""
             ).trim(),
-            "This Mac",
-            "workspace switcher displays This Mac",
+            "Personal",
+            "workspace switcher displays Personal",
           )
 
           await openSettings(page, stepAbort(), "People")
@@ -248,12 +208,12 @@ export default story(
           assert.equal(
             await page.getByRole("button", { name: /^Invite/ }).count(),
             0,
-            "People on This Mac shows no Invite action",
+            "People in Personal shows no Invite action",
           )
           assert.deepEqual(
             await page.locator(".settings-scope").allTextContents(),
             ["General", "Agents"],
-            "This Mac has no organization tab",
+            "Personal has no organization tab",
           )
           for (const name of ["Teams", "Organization", "Enterprise"])
             assert.equal(
@@ -262,7 +222,7 @@ export default story(
                 .filter({ hasText: new RegExp(`^${name}$`) })
                 .count(),
               0,
-              `This Mac lists no ${name} page`,
+              `Personal lists no ${name} page`,
             )
           await page.locator(".settings-masthead [data-join-organization]").waitFor({
             timeout: 15_000,
@@ -272,7 +232,7 @@ export default story(
           assert.equal(
             ((await page.locator("#settings-heading").textContent()) ?? "").trim(),
             "Appearance",
-            "This device Appearance page remains intact on This Mac",
+            "This device Appearance page remains intact in Personal",
           )
 
           await closeSettings(page, stepAbort())
@@ -292,11 +252,6 @@ export default story(
             await page.locator('[data-devices-page="add-organization"]').count(),
             0,
             "switching back to organization does not prompt to sign in again",
-          )
-          assert.equal(
-            await cover.count(),
-            0,
-            "switching back to organization does not reopen first-launch cover",
           )
 
           await openSettings(page, stepAbort(), "People")
@@ -325,12 +280,12 @@ export default story(
           assert.deepEqual(
             ownerWindow.errors(),
             [],
-            "workspaces first-launch and switch flow produces zero page errors",
+            "joining a team and switching produces zero page errors",
           )
           assert.deepEqual(
             consoleErrors,
             [],
-            "workspaces first-launch and switch flow produces zero console errors",
+            "joining a team and switching produces zero console errors",
           )
         } finally {
           await ownerWindow.close()

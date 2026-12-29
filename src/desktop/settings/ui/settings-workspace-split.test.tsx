@@ -165,8 +165,7 @@ describe("Settings This device vs Workspace split", () => {
   it("[WORKSP-004|test|settings-device-vs-workspace-split] reloads Workspace settings on switch while preserving Device settings", async () => {
     const controller = createActiveWorkspaceController({
       registry: makeRegistry([localGateway, acmeGateway]),
-      store: memoryActiveWorkspaceStore({ activeWorkspaceId: "org:acme", chosen: true }),
-      initialChosen: true,
+      store: memoryActiveWorkspaceStore({ activeWorkspaceId: "org:acme" }),
     })
     const teamsGateway = makeTeamsGateway("Acme", () =>
       controller.snapshot().activeWorkspaceId === LOCAL_GATEWAY_ID ? "nobody" : "gateway",
@@ -261,8 +260,7 @@ describe("Settings This device vs Workspace split", () => {
   ) => {
     const controller = createActiveWorkspaceController({
       registry: makeRegistry([localGateway, acmeGateway]),
-      store: memoryActiveWorkspaceStore({ activeWorkspaceId, chosen: true }),
-      initialChosen: true,
+      store: memoryActiveWorkspaceStore({ activeWorkspaceId }),
     })
     const enterprise = {
       status,
@@ -475,8 +473,7 @@ describe("Settings This device vs Workspace split", () => {
   it("[WORKSP-004|test|hosted-org-people-and-teams] shows hosted organization members and invite action in People and teams in Teams", async () => {
     const controller = createActiveWorkspaceController({
       registry: makeRegistry([localGateway, acmeGateway]),
-      store: memoryActiveWorkspaceStore({ activeWorkspaceId: "org:acme", chosen: true }),
-      initialChosen: true,
+      store: memoryActiveWorkspaceStore({ activeWorkspaceId: "org:acme" }),
     })
     const teamsGateway = makeTeamsGateway("Acme")
     const header = document.createElement("div")
@@ -583,8 +580,7 @@ describe("Settings This device vs Workspace split", () => {
   it("resets enabling state and ignores stale setEnabled() completion after switching workspaces", async () => {
     const controller = createActiveWorkspaceController({
       registry: makeRegistry([localGateway, acmeGateway]),
-      store: memoryActiveWorkspaceStore({ activeWorkspaceId: "org:acme", chosen: true }),
-      initialChosen: true,
+      store: memoryActiveWorkspaceStore({ activeWorkspaceId: "org:acme" }),
     })
     let resolveSetEnabled!: (value: {
       ok: true
@@ -672,8 +668,7 @@ describe("Settings This device vs Workspace split", () => {
   it("isolates A->B->A stale-generation refusals so an older workspace-A refusal does not clear a newer flow in A", async () => {
     const controller = createActiveWorkspaceController({
       registry: makeRegistry([localGateway, acmeGateway]),
-      store: memoryActiveWorkspaceStore({ activeWorkspaceId: "org:acme", chosen: true }),
-      initialChosen: true,
+      store: memoryActiveWorkspaceStore({ activeWorkspaceId: "org:acme" }),
     })
     type SetEnabledResult =
       | { ok: true; enabled: boolean; gatewayEpoch: string; snapshotId: number }
@@ -773,8 +768,7 @@ describe("Settings This device vs Workspace split", () => {
   it("shows device-scoped Voice key row in Accounts only when This Mac is active", async () => {
     const controller = createActiveWorkspaceController({
       registry: makeRegistry([localGateway, acmeGateway]),
-      store: memoryActiveWorkspaceStore({ activeWorkspaceId: "org:acme", chosen: true }),
-      initialChosen: true,
+      store: memoryActiveWorkspaceStore({ activeWorkspaceId: "org:acme" }),
     })
 
     await act(async () =>

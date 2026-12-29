@@ -113,16 +113,6 @@ export const screens = [
     ],
   },
   {
-    name: "workspace-first-launch",
-    page: "/desktop.html?workspace-preview=first-launch",
-    ready: '[data-cover="workspace-first-launch"]',
-    size: { width: 1440, height: 900 },
-    sources: [
-      "src/desktop/workspace/ui/active-workspace-context.tsx",
-      "src/desktop/workspace/ui/workspace-first-launch.",
-    ],
-  },
-  {
     name: "workspace-owner-note",
     page: "/desktop.html",
     ready: css.workspace,

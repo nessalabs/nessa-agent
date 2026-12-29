@@ -32,7 +32,6 @@ sources:
   - "src/desktop/workspace/adapters/storage/active-workspace-store.ts"
   - "src/desktop/workspace/adapters/store/selectors.ts"
   - "src/desktop/workspace/adapters/store/slice.ts"
-  - "src/desktop/workspace/ui/workspace-first-launch.tsx"
   - "src/desktop/workspace/ui/workspace-switcher.tsx"
 diagramLinks: {}
 model:
@@ -138,29 +137,26 @@ choice tests, and the eval story `agentsel-home-composer-runs-on-gateway-default
 
 ## Active workspace selection and switching
 
-The window keeps one active workspace at a time: **This Mac** (`local`) or a
+The window keeps one active workspace at a time: **Personal** (`local`, this device) or a
 joined organization in `DesktopGatewayRegistry`. `ActiveWorkspaceController`
 (`src/desktop/workspace/application/active-workspace.ts`) owns that selection
 and persists it through `activeWorkspaceStore`, while subscribing to the
 existing gateway registry without opening a second gateway stream.
 
-- On startup, `resolveInitialActiveWorkspace` checks the persisted choice
-  against the joined organizations in the registry. If the persisted workspace
-  is missing or unknown, selection falls back to **This Mac**.
-- When no workspace has been chosen yet and no organization is joined, the
-  window mounts the opaque first-launch cover (`workspace-first-launch`) over
-  an inert workspace, offering **Join my organization** or **Work on this Mac**.
-  Choosing either persists the choice and dismisses the cover.
-- Once a workspace is chosen, `WorkspaceSwitcher` in the sidebar header shows
-  the active workspace and lists **This Mac** alongside every joined
-  organization with its plain-language connection state (`Connected`,
-  `Signing in`, `Signed out`, or `Unreachable`), plus **Join an organization**
-  and **Sign out**. Signing out removes the organization from the registry and
-  returns to **This Mac** if that organization was active.
+- On startup, `reconcileActiveWorkspace` checks the stored workspace against the
+  joined organizations in the registry. With nothing stored, or when the stored
+  one is gone, the window opens in **Personal**, this device's own workspace. It
+  asks nothing.
+- While an organization is joined, `WorkspaceSwitcher` in the sidebar header
+  shows the active workspace and lists **Personal** alongside every team (a
+  joined organization) with its plain-language connection state (`Connected`,
+  `Signing in`, `Signed out`, or `Unreachable`), plus **Join a team** and
+  **Sign out**. Signing out removes the organization from the registry and
+  returns to **Personal** if it was active. With no team there is no switcher.
 - `workspaceSlice` mirrors `activeGatewayId` and `organizationGatewayIds`.
   `selectSections`, `selectChannels`, and the listed session selector filter
   entities through `belongsToActiveWorkspace` so switching workspaces changes
-  visible projects, chats, and agents without signing in again. On **This Mac**,
+  visible projects, chats, and agents without signing in again. In **Personal**,
   local entities and non-organization remote gateways remain visible while
   joined organization workspaces are hidden. On an organization workspace, only
   that organization's entities are visible.

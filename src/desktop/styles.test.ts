@@ -764,7 +764,6 @@ const covers: Record<string, string> = {
   overview: "workspace-overview-layer",
   "place-view": "place-view",
   connecting: "connecting-splash",
-  "workspace-first-launch": "workspace-first-launch",
   "browser-page": "workspace-browser-cover",
   "artifact-rail": "artifact-rail",
   "address-surface": "browser-address-surface",

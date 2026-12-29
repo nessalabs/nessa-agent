@@ -723,7 +723,7 @@ it("[PLUGIN-017|test|server-names-its-workspace] names the workspace where a ser
       </ActiveWorkspaceProvider>,
     ),
   )
-  expect(add()).toBe("Add MCP server for This Mac…")
+  expect(add()).toBe("Add MCP server for Personal…")
 })
 
 async function visitElsewhere(gateway: InstalledAppsGateway) {

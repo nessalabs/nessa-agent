@@ -184,12 +184,13 @@ export {
   selectGateways,
 } from "./adapters/store/selectors"
 export {
+  PERSONAL_SPACE,
+  spaceName,
   belongsToActiveWorkspace,
   gatewaysReadIn,
   initialActiveWorkspaceState,
   isWorkspaceGateway,
   reconcileActiveWorkspace,
-  resolveInitialActiveWorkspace,
   stepActiveWorkspace,
   workspaceConnectionLabel,
   workspaceGateways,

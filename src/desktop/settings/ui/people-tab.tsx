@@ -55,7 +55,7 @@ function OnlyYou({ gateway }: { gateway: TeamsGateway }) {
           data-join-organization=""
           onClick={openJoinOrganization}
         >
-          Join an organization
+          Join a team
         </Button>
       </SettingsHeaderAction>
       <div className="teams-card">
