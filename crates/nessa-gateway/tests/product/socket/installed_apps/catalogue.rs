@@ -121,7 +121,7 @@ async fn spec_plugin_018_shipped_is_made_by_nessa() {
     let (state, session, _kept, _folder) = admin().await;
     let entries = catalogue(&state, &session).await;
     assert_eq!(listed(&entries), with_shipped(&[]));
-    let shipped = &entries[2];
+    let shipped = &entries[1];
     assert_eq!(shipped["name"], json!(SHIPPED[0].name));
     assert_eq!(shipped["description"], json!(SHIPPED[0].description));
     assert_eq!(shipped["digest"], json!(SHIPPED[0].digest));
