@@ -99,6 +99,7 @@ interface RowActions {
   addFolder(within: string | null): void
   drag(event: PointerEvent<HTMLElement>, row: BookmarkRow): void
   roomInside(id: string): boolean
+  ways(id: string): ReturnType<typeof neighbours>
   folders(id: string): readonly { readonly id: string | null; readonly path: string }[]
 }
 
@@ -260,6 +261,7 @@ export function ProjectBookmarks({ onOpen }: { onOpen: (url: string) => void }) 
           },
         })
       },
+      ways: (id) => neighbours(latest.current.items, id),
       roomInside: (id) =>
         fitsIn(latest.current.items, null, id, store.limits.foldersDeep),
       folders(id) {
@@ -332,7 +334,7 @@ export function ProjectBookmarks({ onOpen }: { onOpen: (url: string) => void }) 
           </Button>
         </div>
         {status === "unread" && !empty ? (
-          <p className="project-bookmarks-unread" role="status">
+          <p className="project-chats-notice" role="status">
             Couldn’t read your bookmarks. These are the last ones Nessa knows.
           </p>
         ) : null}
@@ -434,9 +436,11 @@ const BookmarkListRow = memo(function BookmarkListRow({
   const place = isBookmark(item) ? hostPath(item.url) : bookmarksCounted(count)
   const lead = (
     <>
-      <span className="project-bookmarks-turn" data-open={open || undefined}>
-        {folder && inside === null ? <DesktopIcon name="chevronRight" size={14} /> : null}
-      </span>
+      {inside === null ? (
+        <span className="project-bookmarks-turn" data-open={open || undefined}>
+          {folder ? <DesktopIcon name="chevronRight" size={14} /> : null}
+        </span>
+      ) : null}
       <ItemIcon item={item} />
     </>
   )
@@ -532,6 +536,7 @@ function RowItems({
 }) {
   const folder = !isBookmark(item)
   const folders = actions.folders(item.id)
+  const ways = actions.ways(item.id)
   return (
     <>
       {folder ? (
@@ -571,12 +576,18 @@ function RowItems({
       </MenuSub>
       {searching ? null : (
         <>
-          <MenuItem onSelect={choose(() => actions.shift(item.id, "up"))}>
+          <MenuItem
+            disabled={!ways.up}
+            onSelect={choose(() => actions.shift(item.id, "up"))}
+          >
             <DesktopIcon name="chevronUp" />
             Move up
             <MenuShortcut>{isMac ? "⌥↑" : "Alt+↑"}</MenuShortcut>
           </MenuItem>
-          <MenuItem onSelect={choose(() => actions.shift(item.id, "down"))}>
+          <MenuItem
+            disabled={!ways.down}
+            onSelect={choose(() => actions.shift(item.id, "down"))}
+          >
             <DesktopIcon name="chevronDown" />
             Move down
             <MenuShortcut>{isMac ? "⌥↓" : "Alt+↓"}</MenuShortcut>

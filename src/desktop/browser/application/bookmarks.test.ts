@@ -169,6 +169,32 @@ describe("a change shows at once and is kept by the gateway", () => {
     expect(at.store.known(id)).toBe("there")
   })
 
+  it("[BOOKMARKPAGE-005|test|removed-and-saved-again] a page saved again is not the one that was removed", async () => {
+    const at = gateway()
+    at.elsewhere([
+      {
+        kind: "add",
+        id: "z",
+        name: "Z",
+        url: "https://a.test/",
+        folder: null,
+        before: null,
+      },
+    ])
+    at.tell()
+    at.holdPictures()
+    at.store.change([{ kind: "delete", id: "z" }])
+    const saved = at.store.save("https://a.test/", "A")
+    if (saved.kind !== "added") throw new Error(saved.kind)
+    const { id } = saved.bookmark
+    expect(at.store.known(id)).toBe(id)
+    at.store.change([{ kind: "rename", id, name: "Mine" }])
+    for (let turn = 0; turn < 3; turn++) await settled()
+    at.tell()
+    expect(names(at.store.view().items)).toEqual(["Mine"])
+    expect(at.notKept).toEqual([])
+  })
+
   it("[BOOKMARKPAGE-005|test|cannot-be-read] says when they can’t be read, and shows what it knew", () => {
     const at = gateway()
     at.tell()
@@ -269,6 +295,16 @@ describe("bookmarks an earlier Nessa kept in the window", () => {
     for (let turn = 0; turn < 4; turn++) await settled()
     expect(at.asks).toHaveLength(2)
     expect(at.held()).not.toContain("a.test")
+    expect(at.held()).toContain("d.test")
+  })
+
+  it("[BOOKMARKPAGE-006|test|made-though-no-answer-came] forgets what the gateway turns out to have", async () => {
+    const at = gateway({ stored })
+    at.answers.push("lost", { kind: "unknown" }, { kind: "unknown" }, { kind: "unknown" })
+    at.tell()
+    for (let turn = 0; turn < 8; turn++) await settled()
+    expect(at.asks).toHaveLength(4)
+    expect(at.held()).not.toContain("https://a.test/")
     expect(at.held()).toContain("d.test")
   })
 

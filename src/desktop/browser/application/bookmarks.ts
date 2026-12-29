@@ -100,6 +100,7 @@ export function createBookmarks(options: BookmarksOptions): BookmarksStore {
   let sending = false
   let carrying = false
   let carriedAt = 0
+  let refusesMore = false
   let together = Infinity
   let left: readonly WindowBookmark[] | null = null
 
@@ -138,19 +139,28 @@ export function createBookmarks(options: BookmarksOptions): BookmarksStore {
     if (sending || carrying || !fromWindow) return
     carrying = true
     left ??= windowBookmarks(fromWindow.read())
+    const forget = (urls: readonly string[]) => {
+      if (urls.length === 0) return
+      const gone = new Set(urls)
+      left = left?.filter((each) => !gone.has(each.url)) ?? null
+      fromWindow.forget(urls)
+    }
     while (state.kept && state.waiting.length === 0) {
       if (state.kept.revision < carriedAt) break
+      const { items } = state.kept
+      forget(left.map(({ url }) => url).filter((url) => bookmarkFor(items, url) !== null))
+      if (refusesMore) break
       const over = state.kept.revision
       const from = left.slice(0, together)
-      const { steps, done } = carrySteps(state.kept.items, from, limits, newId)
+      const { steps, done } = carrySteps(items, from, limits, newId)
       if (done.length === 0) break
       if (steps.length > 0) {
         const ask = { requestId: newId(), steps, ifRevision: over }
         const answer = await asksUntilKnown(ask)
         if (answer.kind === "unknown") {
-          left = []
+          refusesMore = true
           options.notKept(null)
-          break
+          continue
         }
         if (answer.kind === "refused" && answer.code === "revision_moved") {
           carriedAt = over + 1
@@ -163,14 +173,12 @@ export function createBookmarks(options: BookmarksOptions): BookmarksStore {
           }
           options.notKept(answer.code)
           if (answer.code !== "invalid_request") {
-            left = []
-            break
+            refusesMore = true
+            continue
           }
         } else carriedAt = answer.revision
       }
-      const gone = new Set(done)
-      left = left.filter((each) => !gone.has(each.url))
-      fromWindow.forget(done)
+      forget(done)
     }
     carrying = false
   }

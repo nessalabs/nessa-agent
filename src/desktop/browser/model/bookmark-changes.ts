@@ -91,10 +91,12 @@ function renamed(step: BookmarkStep, known: (id: string) => string): BookmarkSte
 export function knownId(state: BookmarkChanges, id: string): string {
   const held = state.held.get(id)
   if (held !== undefined) return held
-  for (const { steps } of state.waiting)
-    for (const step of steps)
-      if (step.kind === "add" && step.id === id && step.url !== null)
-        return bookmarkFor(state.kept?.items ?? noBookmarks, step.url)?.id ?? id
+  let items = state.kept?.items ?? noBookmarks
+  for (const step of state.waiting.flatMap(({ steps }) => steps)) {
+    if (step.kind === "add" && step.id === id)
+      return (step.url !== null && bookmarkFor(items, step.url)?.id) || id
+    items = expected(items, [step])
+  }
   return id
 }
 

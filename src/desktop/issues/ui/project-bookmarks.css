@@ -4,6 +4,7 @@
 
 .project-bookmarks-rows {
   position: relative;
+  margin-block-start: 10px;
   padding-block-end: 48px;
 }
 
@@ -27,7 +28,7 @@
 }
 
 .project-bookmarks-row .desktop-list-row-leading {
-  align-self: center;
+  height: var(--project-chats-line);
 }
 
 .project-bookmarks-item .desktop-list-row-leading {
@@ -56,6 +57,13 @@
 
 .project-bookmarks-turn[data-open] svg {
   rotate: 90deg;
+}
+
+.project-bookmarks-row[data-state="open"],
+.project-bookmarks-item:has(> .project-bookmarks-more[data-state="open"])
+  .project-bookmarks-row {
+  background: var(--desktop-hover);
+  box-shadow: var(--desktop-menu-target-ring);
 }
 
 .project-bookmarks-more {
@@ -114,7 +122,9 @@
   padding: 7px 11px;
   border-radius: var(--desktop-radius-md);
   background: var(--popover);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--foreground) 9%, transparent),
+    0 8px 24px rgb(0 0 0 / 0.28);
   color: var(--popover-foreground);
   font-size: 13px;
   line-height: 18px;
@@ -145,8 +155,8 @@
   flex: 0 1 320px;
   min-width: 0;
   height: 32px;
-  margin-inline-start: -10px;
-  padding-inline: 9px;
+  margin-inline-start: -6px;
+  padding-inline: 5px;
   font-size: 13.5px;
 }
 
@@ -161,10 +171,4 @@
   .project-bookmarks-turn svg {
     transition: none;
   }
-}
-
-.project-bookmarks-unread {
-  margin: 0 0 12px;
-  color: var(--desktop-text-secondary);
-  font-size: 12px;
 }
