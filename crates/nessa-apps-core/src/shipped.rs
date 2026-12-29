@@ -22,12 +22,6 @@ pub const SHIPPED: &[ShippedVersion<&str>] = &[
             "Say what to improve and how to measure it. An agent tries changes and keeps what helps.",
     },
     ShippedVersion {
-        app: "side-chat",
-        digest: "4c18ebea0e8a20a56426b28afa720a705ed73eb0b7c3a265c399cba05e0b5de2",
-        name: "Side chat",
-        description: "Ask on the side. Opens a chat beside yours that knows what was said, and leaves yours as it was.",
-    },
-    ShippedVersion {
         app: "workflows",
         digest: "b151780990f5c4a7126a7b7420aba80fd7f4450c0d57703396b246ba9f0dc185",
         name: "Workflows",

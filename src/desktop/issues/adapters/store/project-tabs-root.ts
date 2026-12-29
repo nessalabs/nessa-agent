@@ -12,6 +12,7 @@ import {
   selectInFront,
 } from "../../../workspace/adapters/store/selectors"
 import {
+  chatHolding,
   defaultChannelOf,
   isDefaultChannel,
   paneIds,
@@ -296,7 +297,8 @@ function showsIt(root: Root, drawn: Drawn): boolean {
   }
   const inFront = selectFocusedSessionId(root) ?? ""
   if (inFront === "") return false
-  if (drawn.kind === "chat") return inFront === drawn.sessionId
+  if (drawn.kind === "chat")
+    return inFront === chatHolding(root.workspace, drawn.sessionId)
   const lead = leadOf(root.workspace, drawn.project)
   return lead === undefined
     ? channelOfItem(root.workspace, inFront) === drawn.project
@@ -315,7 +317,8 @@ function stillShown(root: Root, drawn: Drawn): boolean {
       paneShowingItem(root.workspace.panes, terminalItem(drawn.terminalId)) !== undefined
     )
   const shown = paneIds(root.workspace.panes)
-  if (drawn.kind === "chat") return shown.includes(drawn.sessionId)
+  if (drawn.kind === "chat")
+    return shown.includes(chatHolding(root.workspace, drawn.sessionId))
   const lead = leadOf(root.workspace, drawn.project)
   return lead === undefined
     ? shown.some((item) => channelOfItem(root.workspace, item) === drawn.project)
@@ -380,15 +383,18 @@ function forgetGone(before: Root, after: Root): Root {
     const renamed = movedDrafts(before.workspace, workspace)
     if (renamed.size > 0) places = sessionsRenamed(places, renamed)
   }
-  if (workspace.sessions !== before.workspace.sessions) {
+  if (
+    workspace.sessions !== before.workspace.sessions ||
+    workspace.sideChats !== before.workspace.sideChats
+  ) {
     const gone = new Set(
       [
         ...Object.values(places.projects).flatMap(chatSessions),
         ...parkedSessions(places),
       ].filter(
         (id) =>
-          Object.hasOwn(before.workspace.sessions, id) &&
-          !Object.hasOwn(workspace.sessions, id) &&
+          sessionOf(before.workspace, id) !== undefined &&
+          sessionOf(workspace, id) === undefined &&
           !Object.hasOwn(workspace.drafts, id),
       ),
     )

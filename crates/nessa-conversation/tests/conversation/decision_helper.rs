@@ -602,6 +602,83 @@ async fn spec_dhlp_001_the_default_project_names_the_persons_own_chats_outside_p
 }
 
 #[tokio::test]
+async fn spec_sidechat_002_a_helper_and_a_call_are_not_told_of_a_side_chat() {
+    let h = harness(None);
+    let channel = project_owned_by(&h, Owner::person(org(), person("owner")), None);
+    let project = channel.id().clone();
+    crate::application::ChannelStore::create(h.channels.as_ref(), channel)
+        .await
+        .unwrap();
+    let helper = ConversationSummaries::register_channel_helper(
+        h.store.as_ref(),
+        &org(),
+        project.as_str(),
+        &person("owner"),
+        &create_helper_conversation(&h.store, "org", "owner", h.now_ms).await,
+        h.now_ms,
+    )
+    .await
+    .unwrap();
+    let chats = [1, 2].map(|last| {
+        ConversationId::new(&format!("00000000-0000-4000-8000-00000000{last:04}")).unwrap()
+    });
+    for (id, digit) in chats.iter().zip(['1', '2']) {
+        h.service
+            .create(
+                id.clone(),
+                caller("org", "owner", &format!("create {id}")),
+                crate::application::RequestedConversation {
+                    channel: Some(project.clone()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        let mut ask = sample_ask(&key(digit), vec![], None, h.now_ms);
+        ask.shown_at_ms = Some(h.now_ms);
+        ask.asked_of = Some("owner".into());
+        let summary = ConversationSummary::after_asking(None, ask);
+        ConversationSummaries::record(h.store.as_ref(), id, summary, project.as_str(), None)
+            .await
+            .unwrap();
+    }
+    let [source, side] = &chats;
+    let told = async || {
+        let context = h
+            .service
+            .helper_read_project_context(&helper, &caller("org", "owner", "read"), None)
+            .await
+            .unwrap();
+        let mut named: Vec<String> = context["threads"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|thread| thread["conversationId"].as_str().unwrap().to_owned())
+            .collect();
+        named.sort();
+        let waiting = h
+            .service
+            .decisions_for_call(&caller("org", "owner", "call"))
+            .await
+            .unwrap();
+        let mut spoken: Vec<String> = waiting
+            .iter()
+            .map(|decision| decision.conversation_id.to_string())
+            .collect();
+        spoken.sort();
+        (named, spoken)
+    };
+    let both: Vec<_> = chats.iter().map(ToString::to_string).collect();
+    assert_eq!(told().await, (both.clone(), both));
+    write(
+        &h,
+        &format!("UPDATE conversations SET side_of = '{source}' WHERE id = '{side}'"),
+    );
+    let one = vec![source.to_string()];
+    assert_eq!(told().await, (one.clone(), one));
+}
+
+#[tokio::test]
 async fn spec_dhlp_001_a_cut_chat_says_so() {
     let h = harness(None);
     let helper = helper_of(&h, "owner").await;

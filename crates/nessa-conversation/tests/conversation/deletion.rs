@@ -847,6 +847,12 @@ impl ConversationRepository for Unfenceable {
     fn unfinished_deletions(&self) -> ConversationFuture<'_, UnfinishedDeletions> {
         self.0.unfinished_deletions()
     }
+    fn side_chats(
+        &self,
+        source: &ConversationId,
+    ) -> ConversationFuture<'_, Vec<crate::application::SideChat>> {
+        self.0.side_chats(source)
+    }
     fn create(&self, conversation: Conversation) -> ConversationFuture<'_, ConversationCreation> {
         self.0.create(conversation)
     }
@@ -1129,6 +1135,12 @@ impl ConversationRepository for Faulty {
     }
     fn unfinished_deletions(&self) -> ConversationFuture<'_, UnfinishedDeletions> {
         self.repository.unfinished_deletions()
+    }
+    fn side_chats(
+        &self,
+        source: &ConversationId,
+    ) -> ConversationFuture<'_, Vec<crate::application::SideChat>> {
+        self.repository.side_chats(source)
     }
     fn create(&self, conversation: Conversation) -> ConversationFuture<'_, ConversationCreation> {
         self.repository.create(conversation)
@@ -2284,6 +2296,12 @@ impl ConversationRepository for PausingRepository {
     }
     fn unfinished_deletions(&self) -> ConversationFuture<'_, UnfinishedDeletions> {
         self.inner.unfinished_deletions()
+    }
+    fn side_chats(
+        &self,
+        source: &ConversationId,
+    ) -> ConversationFuture<'_, Vec<crate::application::SideChat>> {
+        self.inner.side_chats(source)
     }
     fn create(&self, conversation: Conversation) -> ConversationFuture<'_, ConversationCreation> {
         self.inner.create(conversation)

@@ -35,6 +35,12 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{watch, OwnedSemaphorePermit};
 
+#[derive(Clone, Copy)]
+enum Standing {
+    Own,
+    Source,
+}
+
 struct AgentSlot {
     permit: Option<OwnedSemaphorePermit>,
     retries: Arc<DeletionRetries>,
@@ -138,53 +144,77 @@ impl ConversationService {
         let service = self.clone();
         supervised(async move {
             let _admission = service.admit().await?;
-            let mode = service.inner.records.mode_changes().lock(&id).await;
-            let fenced = service.fence(&id, &caller, artifacts).await?;
-            drop(mode);
-            service.inner.companions.forget(&id).await;
-            service.record_inventory().await;
-            let (record, applied, _deleting) = match fenced {
-                Fence::Written {
-                    record,
-                    applied,
-                    deleting,
-                } => (*record, applied, deleting),
-                Fence::FinishedByAnother { applied } => {
-                    if let Some(record) =
-                        load_conversation(service.inner.metadata.as_ref(), &id).await?
-                    {
-                        if let Some(deletion) = record.deletion() {
-                            service
-                                .end_deleted_ownership(&id, &deletion_actor(deletion)?)
-                                .await?;
-                        }
-                    }
-                    return Ok(applied);
-                }
-                Fence::LeftByAnother => {
-                    return Err(ConversationError::DeletionIncomplete(Box::new(
-                        DeletionFailures {
-                            another_attempt: true,
-                            ..DeletionFailures::default()
-                        },
-                    )))
-                }
-            };
-            let deleted_by = deleter(&record);
-            let finished = service.finish_deletion(record, &deleted_by).await;
-            service.close_apps_for_good(&id, &deleted_by);
-            match finished {
-                Ok(()) => {
-                    service.inner.ending.retries.finished(&id);
-                    Ok(applied)
-                }
-                Err(error) => {
-                    service.carry_on_if_it_can_finish(&id, &error);
-                    Err(error)
-                }
-            }
+            service
+                .delete_admitted(id, caller, artifacts, Standing::Own)
+                .await
         })
         .await
+    }
+
+    pub(in crate::application::service) async fn delete_beside(
+        &self,
+        id: ConversationId,
+        caller: ConversationCaller,
+        artifacts: ChatArtifacts,
+    ) -> Result<bool, ConversationError> {
+        self.delete_admitted(id, caller, artifacts, Standing::Source)
+            .await
+    }
+
+    async fn delete_admitted(
+        &self,
+        id: ConversationId,
+        caller: ConversationCaller,
+        artifacts: ChatArtifacts,
+        standing: Standing,
+    ) -> Result<bool, ConversationError> {
+        let mode = self.inner.records.mode_changes().lock(&id).await;
+        let fenced = self
+            .fence_standing(&id, &caller, artifacts, standing)
+            .await?;
+        drop(mode);
+        self.inner.companions.forget(&id).await;
+        self.record_inventory().await;
+        let (record, applied, _deleting) = match fenced {
+            Fence::Written {
+                record,
+                applied,
+                deleting,
+            } => (*record, applied, deleting),
+            Fence::FinishedByAnother { applied } => {
+                if let Some(record) = load_conversation(self.inner.metadata.as_ref(), &id).await? {
+                    if let Some(deletion) = record.deletion() {
+                        self.end_deleted_ownership(&id, &deletion_actor(deletion)?)
+                            .await?;
+                    }
+                }
+                return Ok(applied);
+            }
+            Fence::LeftByAnother => {
+                return Err(ConversationError::DeletionIncomplete(Box::new(
+                    DeletionFailures {
+                        another_attempt: true,
+                        ..DeletionFailures::default()
+                    },
+                )))
+            }
+        };
+        if let Some(source) = record.side_of() {
+            self.inner.live_changes.publish(source);
+        }
+        let deleted_by = deleter(&record);
+        let finished = self.finish_deletion(record, &deleted_by).await;
+        self.close_apps_for_good(&id, &deleted_by);
+        match finished {
+            Ok(()) => {
+                self.inner.ending.retries.finished(&id);
+                Ok(applied)
+            }
+            Err(error) => {
+                self.carry_on_if_it_can_finish(&id, &error);
+                Err(error)
+            }
+        }
     }
 
     async fn record_inventory(&self) {
@@ -205,16 +235,31 @@ impl ConversationService {
         caller: &ConversationCaller,
         artifacts: ChatArtifacts,
     ) -> Result<Fence, FenceFailure> {
+        self.fence_standing(id, caller, artifacts, Standing::Own)
+            .await
+    }
+
+    async fn fence_standing(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+        artifacts: ChatArtifacts,
+        standing: Standing,
+    ) -> Result<Fence, FenceFailure> {
         caller.actor().map_err(|_| FenceFailure::InvalidInput)?;
         let requested_at_ms = self.inner.clock.unix_milliseconds();
         let record = load_conversation(self.inner.metadata.as_ref(), id)
             .await
             .map_err(RepositoryFailure::from_load)?
             .ok_or(FenceFailure::NotFound)?;
-        match self
-            .access()
-            .locates(&record, &caller.organization_id, &caller.principal_id)
-        {
+        let located = match standing {
+            Standing::Own => {
+                self.access()
+                    .locates(&record, &caller.organization_id, &caller.principal_id)
+            }
+            Standing::Source => Ok(record.side_of().is_some()),
+        };
+        match located {
             Ok(true) => {}
             Ok(false) => return Err(FenceFailure::NotFound),
             Err(_) => return Err(FenceFailure::Repository(RepositoryFailure::Metadata)),
@@ -463,7 +508,25 @@ impl ConversationService {
                 }
             }
         }
-        let mut failures = DeletionFailures::default();
+        let as_deleter = ConversationCaller {
+            organization_id: deletion.organization().clone(),
+            principal_id: deletion.initiator().clone(),
+            surface_id: deletion.surface().to_owned(),
+            action_id: deletion.request().to_owned(),
+            person: None,
+        };
+        let artifacts = if deletion.takes_artifacts() {
+            ChatArtifacts::Delete
+        } else {
+            ChatArtifacts::Keep
+        };
+        let mut failures = DeletionFailures {
+            side_chats: self
+                .close_side_chats(&id, &as_deleter, artifacts)
+                .await
+                .err(),
+            ..DeletionFailures::default()
+        };
         let leased = tokio::select! {
             leased = self.erasure_lease(&id) => leased.map_err(ConversationError::Storage),
             () = self.retired() => Err(ConversationError::Unavailable),

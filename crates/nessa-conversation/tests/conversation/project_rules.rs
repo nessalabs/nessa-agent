@@ -623,6 +623,7 @@ async fn spec_prul_002_group_member_edits_retires_and_posts_chat() {
                 channel: Some(channel_id.clone()),
                 begun_by: None,
                 fork: false,
+                side_of: None,
                 effort: None,
                 base: None,
             },
@@ -2719,6 +2720,7 @@ async fn spec_prul_004_active_session_two_turns_and_idempotent_retry() {
                 channel: None,
                 begun_by: None,
                 fork: false,
+                side_of: None,
                 effort: None,
                 base: None,
             },
@@ -3812,6 +3814,7 @@ async fn project_with_chat(
             chat.clone(),
             caller("org", principal, &format!("create-{seed}")),
             crate::application::RequestedConversation {
+                side_of: None,
                 agent: None,
                 model: None,
                 approval_mode: None,

@@ -228,3 +228,4 @@ export {
   useSharePeople,
   type ShareableWork,
 } from "./ui/share-people"
+export { sessionOf } from "./application/workspace-state"

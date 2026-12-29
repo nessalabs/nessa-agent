@@ -13,6 +13,7 @@ import { AgentTile } from "../chrome/agent-tile"
 import { IconButton } from "../../../ui/icon-button"
 import { StatusGlyph } from "../chrome/status-glyph"
 import { PaneMenuItems } from "./pane-menu"
+import { useStartSideChat } from "./side-chat"
 import { ClosePaneButton, PaneHeaderFrame } from "./pane-header-frame"
 import { useRememberedSession } from "../../adapters/store/remembered-session"
 import { offers } from "../../model/viewer"
@@ -60,6 +61,7 @@ export const PaneHeader = memo(function PaneHeader({
   const title = session?.title ?? "New chat"
   const shown = session !== undefined ? titleShown : multi
   const menu = useAfterMenuCloses()
+  const startSideChat = useStartSideChat(sessionId)
   const header = useRef<HTMLElement>(null)
   useChatCommandKeys(header, { sessionId, pane })
   return (
@@ -122,6 +124,7 @@ export const PaneHeader = memo(function PaneHeader({
                       sessionId={sessionId}
                       moves={false}
                       openBrowser={openBrowser && menu.choose(openBrowser)}
+                      onStartSideChat={menu.choose(startSideChat)}
                       onChooseHeaderPicture={choosePicture}
                     />
                   </DropdownMenuContent>
@@ -139,6 +142,7 @@ export const PaneHeader = memo(function PaneHeader({
             sessionId={sessionId}
             moves
             openBrowser={openBrowser && menu.choose(openBrowser)}
+            onStartSideChat={menu.choose(startSideChat)}
             onChooseHeaderPicture={choosePicture}
           />
         </ContextMenuContent>

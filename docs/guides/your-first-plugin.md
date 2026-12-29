@@ -207,8 +207,7 @@ shows what it asks for now. Press **Update**. Its chats and records stay.
 - [In a plugin's page](../../packages/nessa-client/README.md#in-a-plugins-page): all
   that `window.nessa` has, and [the calls by topic](../../packages/nessa-client/README.md#calls-by-topic).
 - [Permissions of a plugin](../../design/features/gateway/plugin-rights.md): what each one allows.
-- [Side chat](../../packages/nessa-client/examples/side-chat/README.md) adds a command
-  to a chat's menu. [Student workspace](../../packages/nessa-client/examples/student-workspace/README.md)
+- [Student workspace](../../packages/nessa-client/examples/student-workspace/README.md)
   is a whole app built with React.
 - [Extensions](https://github.com/nessalabs/nessa-extensions) are tools for the agent
   itself, which also work in other programs.

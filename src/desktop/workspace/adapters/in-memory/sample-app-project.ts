@@ -31,8 +31,8 @@ const beside: Readonly<Record<string, readonly Companion[]>> = {
         "A week of revision for biology, chemistry and the spoken part of the French exam",
       status: "Updating the timetable from the school’s calendar",
     },
-    { appId: "side-chat", view: "gone", title: "Notes" },
-    { appId: "side-chat", view: "later", title: "Reading list" },
+    { appId: "student-workspace", view: "gone", title: "Notes" },
+    { appId: "student-workspace", view: "later", title: "Reading list" },
     { appId: "lab-notes", view: "later", title: "Centrifuge", status: "Spinning" },
   ],
 }

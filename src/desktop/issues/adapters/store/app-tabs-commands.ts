@@ -8,6 +8,7 @@ import {
   type WorkspaceCommand,
 } from "../../../workspace/adapters/store/commands"
 import {
+  chatHolding,
   outputsAt,
   type WorkspaceState,
 } from "../../../workspace/application/workspace-state"
@@ -67,8 +68,9 @@ const openingOf = {
   newSession: "chat",
 } as const satisfies Readonly<Record<TabKind, AppOpening>>
 
-const isListed = ({ sessions }: WorkspaceState, tab: TabAsk | ReadyTab) =>
-  !("sessionId" in tab) || Object.hasOwn(sessions, tab.sessionId)
+const isListed = (state: WorkspaceState, tab: TabAsk | ReadyTab) =>
+  !("sessionId" in tab) ||
+  Object.hasOwn(state.sessions, chatHolding(state, tab.sessionId))
 
 export function answerAppOpenings(
   appId: string,
@@ -169,8 +171,12 @@ function besideThePage(tab: ReadyTab): WorkspaceCommand<boolean> {
 export function openAppTab(asked: AppTabAsked<ReadyTab>): WorkspaceCommand<boolean> {
   return (dispatch, getState, { newId }) => {
     const root = getState() as unknown as Root
-    const { appId, tab } = asked
-    if (!isListed(root.workspace, tab)) return false
+    const { appId } = asked
+    if (!isListed(root.workspace, asked.tab)) return false
+    const tab =
+      asked.tab.kind === "session"
+        ? { ...asked.tab, sessionId: chatHolding(root.workspace, asked.tab.sessionId) }
+        : asked.tab
     const front = pageInFront(root, asked)
     const overPanes = asked.inView?.kind === "pane" || asked.inView?.kind === "focus"
     const from = asked.inView?.kind === "newTab" ? asked.inView.tab : undefined

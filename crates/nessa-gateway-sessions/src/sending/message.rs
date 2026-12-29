@@ -150,6 +150,7 @@ pub(super) fn wanted(params: SessionsCreateParams) -> Result<RequestedConversati
         channel: project(params.project_id)?,
         begun_by: None,
         fork: false,
+        side_of: None,
         effort: None,
         base: params.base.map(base),
     })
@@ -169,6 +170,7 @@ pub(super) fn wanted_before(
         channel: project(params.project_id)?,
         begun_by: None,
         fork: false,
+        side_of: None,
         effort: None,
         base: params.base.map(base),
     })

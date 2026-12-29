@@ -3286,6 +3286,17 @@
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "description": "The session this one is a side chat of (sessions.fork with `side`). Its agent was given that session's newest turns, as many as a copy holds, and `handoffs` does not list them. Absent for any other session."
         },
+        "sideSession": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The caller's own open side chat of this session (sessions.fork with `side`), which no list names. Read, send to and delete it as any session. Absent while there is none."
+        },
+        "sideAsk": {
+          "$ref": "#/$defs/OwnerAsk",
+          "description": "The question this side chat's agent asked its owner with ask_owner or request_access, waiting for an answer, as `ask` on a list row tells it for any other session. Absent when nothing is asked, and for a session that is no side chat."
+        },
         "postsOnly": {
           "type": "boolean",
           "const": true,
@@ -9128,7 +9139,7 @@
         },
         "side": {
           "type": "boolean",
-          "description": "Make it a side chat of the source: its agent is given the copied turns, and its view names the source as `sideOf` and shows only what is said in it. Omitted, it is false. A retry of the request does not change it."
+          "description": "Make it a side chat of the source: its agent is given the copied turns, and its view names the source as `sideOf` and shows only what is said in it. No list names it; the source's view does, as `sideSession`, to the person who made it. It is deleted with the source, and when the source is archived. A person has one of a session at a time, and a side chat has none: another is refused. An archived session takes none. Made by an app it is an ordinary session, which lists name and which outlives its source. Omitted, it is false. A retry of the request does not change it."
         }
       },
       "required": ["sessionId", "requestId", "sourceSessionId"]

@@ -22,6 +22,7 @@ import {
   selectChatDetailsCard,
   selectFocusedPaneKey,
   selectPaneSession,
+  selectSideChatId,
 } from "../../adapters/store/selectors"
 import { FrontPaneContext } from "../../../ui/composer-field"
 import type { ComposerSelection } from "../../application/workspace-state"
@@ -36,6 +37,7 @@ import type { PanePlacement } from "../../../split-panes/model/pane-sizing"
 import { Conversation, PaneHome } from "./conversation"
 import { ChatDetailsHost } from "./chat-details-host"
 import { PaneHeader } from "./pane-header"
+import { SideChat } from "./side-chat"
 import { useFilledAfterFirstPaint } from "./use-filled-after-first-paint"
 import { usePaneFocus } from "./use-pane-focus"
 
@@ -67,6 +69,7 @@ export const Pane = memo(function Pane({
   const sessionTitle = record.session?.title
   const listed = sessionTitle !== undefined
   const showHome = record.home
+  const sideChatId = useWorkspaceSelector((state) => selectSideChatId(state, id))
   const [headingVisible, setHeadingVisible] = useState(false)
   const card = useWorkspaceSelector((state) => selectChatDetailsCard(state, key))
   const contextId = useId()
@@ -150,6 +153,7 @@ export const Pane = memo(function Pane({
         className="workspace-pane-body"
         data-split-through
         data-details={contextShown || undefined}
+        data-side-chat={(filled && listed && sideChatId !== undefined) || undefined}
       >
         <FrontPaneContext value={inFront}>
           {!filled ? null : showHome ? (
@@ -170,6 +174,9 @@ export const Pane = memo(function Pane({
               arrival={arrival}
               onArrivalDone={finishArrival}
             />
+          ) : null}
+          {filled && listed && sideChatId !== undefined ? (
+            <SideChat key={sideChatId} sessionId={id} sideChatId={sideChatId} />
           ) : null}
         </FrontPaneContext>
         {filled && contextAvailable ? (

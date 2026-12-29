@@ -198,6 +198,7 @@ export interface WorkspaceSource {
     initiator: Initiator,
   ): Promise<void>
   fork(sessionId: string, initiator: Initiator): Promise<string>
+  startSideChat(sessionId: string, initiator: Initiator): Promise<string>
   delete(sessionId: string, initiator: Initiator): Promise<void>
   markRead(sessionId: string): Promise<void>
   keepFollowing(sessionId: string | null): void

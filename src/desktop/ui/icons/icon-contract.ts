@@ -123,6 +123,7 @@ const desktopRoles = [
   "unpin",
   "bookmark",
   "fork",
+  "sideChat",
   "share",
   "handOff",
   "handBack",

@@ -1,20 +1,20 @@
 ---------------- MODULE ConversationStoreReset ----------------
 \* Opening the conversations folder: the metadata file and the channels file
-\* are each absent, older, current or newer than this build. The channels file
-\* may also be near: older, but at a version an upgrade step starts from, so
-\* it is brought to the current version in place. Any older file and no newer
+\* are each absent, older, near, current or newer than this build. Near is
+\* older, but at a version an upgrade step starts from, so the file is brought
+\* to the current version in place. Any older file and no newer
 \* one moves the whole folder aside in one rename (sessions
 \* included) and starts empty; any newer file refuses and leaves everything.
 \* A crash can happen between any two steps; the next start runs again.
 VARIABLES meta, chan, sessions, aside, phase, meta0, chan0
 vars == <<meta, chan, sessions, aside, phase, meta0, chan0>>
-Gen == {"none", "old", "cur", "new"}
-ChanGen == Gen \cup {"near"}
+Gen == {"none", "old", "near", "cur", "new"}
 Older == meta = "old" \/ chan = "old"
 Newer == meta = "new" \/ chan = "new"
+Held(file) == IF file = "near" THEN "cur" ELSE file
 Init ==
-  /\ meta \in Gen /\ chan \in ChanGen
-  /\ sessions = IF meta = "none" THEN "none" ELSE meta
+  /\ meta \in Gen /\ chan \in Gen
+  /\ sessions = Held(meta)
   /\ aside = FALSE /\ phase = "Start"
   /\ meta0 = meta /\ chan0 = chan
 Reset ==
@@ -33,6 +33,10 @@ CreateChan ==
   /\ phase = "Start" /\ ~Older /\ ~Newer /\ chan = "none"
   /\ chan' = "cur"
   /\ UNCHANGED <<meta, sessions, aside, phase, meta0, chan0>>
+UpgradeMeta ==
+  /\ phase = "Start" /\ ~Older /\ ~Newer /\ meta = "near"
+  /\ meta' = "cur"
+  /\ UNCHANGED <<chan, sessions, aside, phase, meta0, chan0>>
 UpgradeChan ==
   /\ phase = "Start" /\ ~Older /\ ~Newer /\ chan = "near"
   /\ chan' = "cur"
@@ -51,10 +55,10 @@ Refuse ==
 Crash ==
   /\ phase' = "Start"
   /\ UNCHANGED <<meta, chan, sessions, aside, meta0, chan0>>
-Next == Reset \/ DropAside \/ CreateMeta \/ CreateChan \/ UpgradeChan \/ Open \/ Write \/ Refuse \/ Crash
+Next == Reset \/ DropAside \/ CreateMeta \/ CreateChan \/ UpgradeMeta \/ UpgradeChan \/ Open \/ Write \/ Refuse \/ Crash
 Spec == Init /\ [][Next]_vars
 TypeOK ==
-  /\ meta \in Gen /\ chan \in ChanGen /\ sessions \in Gen
+  /\ meta \in Gen /\ chan \in Gen /\ sessions \in Gen
   /\ aside \in BOOLEAN /\ phase \in {"Start", "Opened", "Refused"}
 NeverOpensOld == phase = "Opened" => meta = "cur" /\ chan = "cur"
 NoOrphanSessions == phase = "Opened" => sessions \in {"none", "cur"}
@@ -62,10 +66,11 @@ NewerPreserved ==
   /\ meta0 = "new" => meta = "new"
   /\ chan0 = "new" => chan = "new"
   /\ (meta0 = "new" \/ chan0 = "new") =>
-       ~aside /\ sessions = IF meta0 = "none" THEN "none" ELSE meta0
-CurrentKept == (meta0 = "cur" /\ chan0 \in {"cur", "none"}) => meta = "cur"
+       ~aside /\ sessions = Held(meta0)
+CurrentKept == 
+  (meta0 = "cur" /\ chan0 \notin {"old", "new"}) => meta = "cur" /\ sessions = "cur"
 NearKept ==
-  (meta0 \in {"none", "cur"} /\ chan0 = "near") =>
-    /\ chan \in {"near", "cur"}
-    /\ meta0 = "cur" => meta = "cur" /\ sessions = "cur"
+  /\ (meta0 \notin {"old", "new"} /\ chan0 = "near") => chan \in {"near", "cur"}
+  /\ (meta0 = "near" /\ chan0 \notin {"old", "new"}) =>
+       meta \in {"near", "cur"} /\ sessions = "cur"
 =============================================================================

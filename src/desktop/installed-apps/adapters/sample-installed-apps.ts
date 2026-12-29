@@ -6,8 +6,6 @@ import {
   type CheckedAppPackage,
   type InstalledPlugin,
 } from "@nessa/client/internal"
-import sideChatHtml from "../../../../packages/nessa-client/examples/side-chat/index.html?raw"
-import sideChatManifest from "../../../../packages/nessa-client/examples/side-chat/manifest.json?raw"
 import studentHtml from "../../../../packages/nessa-client/examples/student-workspace/index.html?raw"
 import studentManifest from "../../../../packages/nessa-client/examples/student-workspace/manifest.json?raw"
 import ownNewTabHtml from "./sample-own-new-tab.html?raw"
@@ -83,14 +81,9 @@ async function pageManifest(
 const STUDENT = "student-workspace"
 const OLD_DIGEST = "0".repeat(64)
 const LAB = "lab-notes"
-const SIDE_CHAT = "side-chat"
 
 const commandsOf: ReadonlyMap<string, InstalledPlugin["commands"]> = new Map([
   [LAB, labCommands],
-  [
-    SIDE_CHAT,
-    (JSON.parse(sideChatManifest) as Pick<InstalledPlugin, "commands">).commands,
-  ],
 ])
 
 async function buildPackage(manifest: string, html: string): Promise<CheckedAppPackage> {
@@ -165,9 +158,6 @@ export function sampleInstalledApps({
         "window.change",
         "sessions.change.everywhere",
       ]).then((manifest) => buildPackage(manifest, labHtml)),
-      ...(before.includes(SIDE_CHAT)
-        ? [buildPackage(sideChatManifest, sideChatHtml)]
-        : []),
     ]).then((built) => new Map(built.map((each) => [each.review.pluginId, each]))))
   const packageOf = async (appId: string): Promise<CheckedAppPackage> => {
     const found = (await packages()).get(appId)

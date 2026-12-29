@@ -646,8 +646,10 @@ fn a_fork_is_listed_from_its_source_or_the_title_it_was_given() {
     let alone = ConversationSummary::after_forking(None, title(), true, 60).unwrap();
     assert_eq!(alone.title(), title().as_ref());
     assert_eq!(alone.updated_at_ms(), 60);
+    let unnamed = ConversationSummary::after_forking(None, None, true, 60).unwrap();
+    assert_eq!(unnamed.title(), None);
     assert_eq!(
-        ConversationSummary::after_forking(None, None, true, 60),
+        ConversationSummary::after_forking(None, None, false, 60),
         None
     );
 }

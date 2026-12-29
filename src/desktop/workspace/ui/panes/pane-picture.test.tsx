@@ -214,6 +214,7 @@ async function openPaneMenu(store: ReturnType<typeof testStore>, onChoose: () =>
               pane={pane ?? 0}
               sessionId="c"
               moves={false}
+              onStartSideChat={() => {}}
               onChooseHeaderPicture={onChoose}
             />
           </DropdownMenuContent>

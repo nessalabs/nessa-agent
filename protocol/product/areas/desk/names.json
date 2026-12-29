@@ -96,7 +96,7 @@
       "client": "window.show",
       "permission": "window.change",
       "right": "window.change",
-      "calledBy": ["side-chat", "experiments"]
+      "calledBy": ["experiments"]
     },
     "terminals.attach": {
       "area": "desk",
