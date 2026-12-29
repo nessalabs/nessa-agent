@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import assert from "node:assert/strict"
 import type { SessionExpectedSelection, SessionView } from "@nessa/client/internal"
 import type { Locator } from "playwright"
@@ -76,7 +77,11 @@ export default story(
     const catalog = (await client.agents.list()).items.find(
       (agent) => agent.agent === "codex",
     )
-    assert.ok(catalog)
+    assert.ok(catalog?.defaultModel)
+    const { project } = await client.projects.create(
+      { name: "Rows", agent: "codex", model: catalog.defaultModel, coordinator: false },
+      { requestId: randomUUID() },
+    )
     for (const engine of ["chromium", "webkit"] as const) {
       const { conversationId, firstTurn } = await seedConversation(
         client,
@@ -85,6 +90,7 @@ export default story(
         `Choose a model in ${engine}`,
         abort,
         "ask",
+        project.projectId,
       )
       const view: SessionView = await client.sessions.get({ sessionId: conversationId })
       type ListedModel = { modelId: string; displayName: string }
@@ -221,6 +227,13 @@ export default story(
           },
         )
         await page.reload({ waitUntil: "domcontentloaded" })
+        const openProject = () =>
+          page
+            .locator(".workspace-sidebar nav")
+            .getByText(project.name, { exact: true })
+            .first()
+            .click({ timeout: STEP_MS })
+        await openProject()
         const dock = await openChat(page, conversationId)
         const pane = page.locator(chat.focusedPane)
         const dividers = pane.locator(chat.handoffLine)
@@ -413,6 +426,7 @@ export default story(
         assert.deepEqual(sent, [to, to])
         teamModel = current.modelId
         await page.reload({ waitUntil: "domcontentloaded" })
+        await openProject()
         const teamDock = await openChat(page, conversationId)
         await teamDock
           .locator('[data-profile-picker][aria-label="Profile: Review"]')
