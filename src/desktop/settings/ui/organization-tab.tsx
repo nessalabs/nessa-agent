@@ -24,7 +24,7 @@ export function OrganizationTab() {
     return (
       <div className="settings-empty">
         <DesktopIcon name="workspace" />
-        <p>Connect a gateway to view the organization.</p>
+        <p>Connect a gateway to view the team.</p>
       </div>
     )
   return (

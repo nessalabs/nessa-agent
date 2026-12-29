@@ -5,7 +5,7 @@ kind: statechart
 status: implemented
 sourceRevision: "8fdac35e690cf63bc83772c8fbde3631352d3a63"
 parent: desktop-workspace
-summary: A team's page in Settings › Teams adds the people picked in Add people…
+summary: A team's page in Settings › Groups adds the people picked in Add people…
   one groups.addMember at a time, each naming the revision the last answer left,
   and stops at the first refusal. Remove sends one groups.removeMember. A person
   already in, or already out, counts as done. After every change, saved or

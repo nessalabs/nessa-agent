@@ -66,8 +66,8 @@ export default story(
         token: invite.token,
       })
 
-      await openSettings(joiner.page, abort, "Organization")
-      await joiner.page.getByRole("button", { name: "Join an enterprise…" }).click()
+      await openSettings(joiner.page, abort, "Details")
+      await joiner.page.getByRole("button", { name: "Join a company…" }).click()
       await joiner.dialog.getByLabel("Invite link").fill(invite.token)
       await joiner.dialog.getByRole("button", { name: "Next" }).click()
       await joiner.dialog
@@ -87,7 +87,7 @@ export default story(
       const colleague = await signedIn(COLLEAGUE)
       const theirs = await colleague.client.organization.getEnterprise()
       assert.equal(theirs.role, "member", "an organization admin is no enterprise admin")
-      await openSettings(colleague.page, abort, "Enterprise")
+      await openSettings(colleague.page, abort, "Company")
       await colleague.panel
         .locator(".enterprise-meta", { hasText: "Member · Updated" })
         .waitFor({ timeout: LOOK_MS })
@@ -98,7 +98,7 @@ export default story(
       )
 
       const { client, page, panel, dialog } = joiner
-      await openSettings(page, abort, "Enterprise")
+      await openSettings(page, abort, "Company")
       const served = panel.locator('[data-enterprise="served"]')
       await served
         .locator(".enterprise-meta", { hasText: "Admin · Updated" })
@@ -112,7 +112,7 @@ export default story(
       const signInsBefore = harness.idp.asked.token
       const browser = page.context().waitForEvent("page", { timeout: LOOK_MS })
       await served.getByRole("button", { name: /Invite/ }).click()
-      await dialog.getByLabel("Organization name").fill(INVITED)
+      await dialog.getByLabel("Team name").fill(INVITED)
       await dialog.getByRole("button", { name: "Create invite" }).click()
       await browser
       const shown = await dialog

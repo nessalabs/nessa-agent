@@ -177,6 +177,42 @@ async function openGithubIssue(page) {
     .waitFor()
 }
 
+const pullRequestCode = (name, width, open) => ({
+  name: `pull-request-code-${name}`,
+  page: "/desktop.html",
+  ready: '[aria-label="Show places"]',
+  size: { width, height: 800 },
+  sources: [
+    "src/desktop/github-issues/ui/",
+    "src/desktop/github-issues/adapters/in-memory/",
+    "src/desktop/ui/change-review.tsx",
+    "nessa-ui-revision",
+  ],
+  open: async (page) => {
+    const dark = await page.evaluate(() =>
+      document.documentElement.classList.contains("dark"),
+    )
+    await page.evaluate(
+      (scheme) => localStorage.setItem("nessa.desktop.color-scheme", scheme),
+      dark ? "dark" : "light",
+    )
+    await page.reload()
+    await page.getByLabel("Show places").first().click()
+    await page
+      .getByRole("button", { name: /^Issues/ })
+      .first()
+      .click()
+    await page.getByRole("button", { name: "Pull requests" }).click()
+    await page
+      .getByText(/^Give each running job/)
+      .first()
+      .click()
+    await page.getByRole("button", { name: /^Code, / }).click()
+    await page.getByText("271 files").first().waitFor()
+    await open(page)
+  },
+})
+
 const chatPlaceSources = [
   "src/desktop/workspace/ui/chrome/chat-place.",
   "src/desktop/workspace/ui/chrome/cloud-sign.",
@@ -970,10 +1006,7 @@ async function usageTableFindings(page) {
 async function openTeamsTab(page, tab) {
   await page.keyboard.press(keys.settings)
   await page.locator('.settings-scope[data-scope="teams"]').click()
-  const pageName = tab === "All teams" ? names.teams : tab
-  await page
-    .locator(".settings-nav-item:not(.settings-result)", { hasText: pageName })
-    .click()
+  await page.locator(".settings-nav-item:not(.settings-result)", { hasText: tab }).click()
 }
 
 export {
@@ -1006,6 +1039,7 @@ export {
   MADE_UP_KEY,
   secretScreens,
   githubIssues,
+  pullRequestCode,
   openGithubIssue,
   chatPlaceSources,
   linkedFolderSources,

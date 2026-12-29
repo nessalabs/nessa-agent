@@ -10,7 +10,7 @@ export const teamsUi = {
 }
 
 export async function openTeams(page: Page, abort: AbortSignal): Promise<void> {
-  await openSettings(page, abort, "Teams")
+  await openSettings(page, abort, "Groups")
   await page.locator(teamsUi.list).waitFor({ timeout: 15_000 })
 }
 
@@ -22,11 +22,11 @@ export async function selectTeam(page: Page, name: string): Promise<void> {
 }
 
 export async function deleteSelectedTeam(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Team actions" }).click({ timeout: 10_000 })
-  await page.getByRole("menuitem", { name: "Delete team…" }).click({ timeout: 10_000 })
+  await page.getByRole("button", { name: "Group actions" }).click({ timeout: 10_000 })
+  await page.getByRole("menuitem", { name: "Delete group…" }).click({ timeout: 10_000 })
   await page
     .locator('[data-slot="dialog"]')
-    .getByRole("button", { name: "Delete team", exact: true })
+    .getByRole("button", { name: "Delete group", exact: true })
     .click({ timeout: 10_000 })
 }
 

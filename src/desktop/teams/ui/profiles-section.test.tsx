@@ -130,6 +130,6 @@ describe("team profiles section", () => {
     expect(document.querySelector(".teams-profile-sheet")).not.toBeNull()
     expect(
       document.querySelector(".teams-profile-sheet .teams-refusal")?.textContent,
-    ).toBe("Only an admin manages this team’s profiles.")
+    ).toBe("Only an admin manages these profiles.")
   })
 })

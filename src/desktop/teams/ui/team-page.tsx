@@ -92,9 +92,9 @@ function OneTeamPage({
   return (
     <div className="teams-page">
       <header className="teams-head">
-        <nav className="teams-crumb" aria-label="Where this team sits">
+        <nav className="teams-crumb" aria-label="Where this group sits">
           <button type="button" onClick={() => onOpenTeam(undefined)}>
-            Teams
+            Groups
           </button>
           {above.slice(1).map((each) => (
             <span key={each.groupId} className="teams-crumb-step">
@@ -110,7 +110,7 @@ function OneTeamPage({
               <input
                 ref={renameRef}
                 className="teams-rename"
-                aria-label="Team name"
+                aria-label="Group name"
                 value={state.draft}
                 onChange={(event) =>
                   dispatch({ type: "edit", draft: event.target.value })
@@ -142,7 +142,7 @@ function OneTeamPage({
               ref={menuRef}
               variant="plain"
               size="icon-sm"
-              aria-label="Team actions"
+              aria-label="Group actions"
               disabled={sending}
             >
               <DesktopIcon name="moreHorizontal" />
@@ -164,14 +164,14 @@ function OneTeamPage({
               Rename
             </MenuItem>
             <MenuItem data-close-immediately onSelect={() => dispatch({ type: "move" })}>
-              Move into another team…
+              Move into another group…
             </MenuItem>
             <MenuSeparator />
             <MenuItem
               data-close-immediately
               onSelect={() => dispatch({ type: "delete" })}
             >
-              Delete team…
+              Delete group…
             </MenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -257,7 +257,7 @@ function OneTeamPage({
       {inside.length > 0 ? (
         <div className="teams-section">
           <div className="teams-section-head">
-            <h3>Teams inside</h3>
+            <h3>Groups inside</h3>
           </div>
           <div className="teams-card">
             {inside.map((child) => (

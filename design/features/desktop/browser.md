@@ -143,6 +143,10 @@ Sources this file rests on:
 - **BROWSER-040**: On macOS a page in the browser view records with the microphone or the camera only when the person has allowed that site to. The answer is read natively each time the web engine asks, for tabs, the link pop-up and site pop-ups alike. It is the answer for the site of the frame that asks, so a frame from another site needs its own, and a request for both devices needs both. A site with no answer is refused. The page's own call raises the question first, and only the host can answer it.
   Required scenarios: a-site-records-only-what-the-person-allowed-it, a-frame-answers-for-its-own-site, tabs-and-popups-are-built-with-the-rule, asks-first, page-cannot-answer, asked-is-recorded, watch
 
+- **BROWSER-041**: In Clear browsing data, the row under the pointer or the keyboard is tinted as one shape: the same corners on all four sides and the same room before its checkbox as after its text, with the checkboxes in line with the title (Saurav, 2026-12-29: "see how on hover how those rows are not good").
+  Required scenarios: clear-browsing-rows-are-even-chromium, clear-browsing-rows-are-even-webkit
+  Tier: full
+
 ## Everyday browsing
 
 The contracts crate owns the history stack, the saved-download record, the

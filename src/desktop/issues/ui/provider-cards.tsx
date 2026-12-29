@@ -7,7 +7,7 @@ import {
 } from "@nessa/client/internal"
 import type { ReplyMarkdownComponents } from "@nessa-ui/react/reply-markdown"
 import { AgentMarkdown } from "../../../conversation"
-import { ChangeReview } from "../../ui/change-review"
+import { ChangeReview, useReviewSidebar } from "../../ui/change-review"
 import type { ChangeReviewMode } from "@nessa-ui/react/change-review"
 import { CodeBlock } from "@nessa-ui/react/code-block"
 import { providerFields } from "../model/issue-list"
@@ -465,7 +465,7 @@ function Revision({
   close: () => void
   children: React.ReactNode
 }) {
-  const [hidden, setHidden] = useState(() => window.innerWidth < 960)
+  const [hidden, setHidden] = useReviewSidebar()
   const [mode, setMode] = useState<ChangeReviewMode>("diff")
   const [layout, setLayout] = useState<"unified" | "split">("unified")
   const [reviewed, mark] = useState(new Set<string>())
@@ -482,6 +482,7 @@ function Revision({
   return (
     <ChangeReview
       frame={{
+        source: "provider",
         onClose: close,
         sidebarHidden: hidden,
         onSidebarHiddenChange: setHidden,

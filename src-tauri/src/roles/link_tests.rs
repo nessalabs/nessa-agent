@@ -36,6 +36,7 @@ const REPLACED: Build = Build {
 struct Files {
     link: Mutex<Option<LinkFile>>,
     no_folder: AtomicBool,
+    before_update: AtomicBool,
 }
 
 impl LinkFiles for Files {
@@ -64,7 +65,11 @@ impl LinkFiles for Files {
     }
 
     fn build_of(&self, _executable: &Path) -> io::Result<Build> {
-        Ok(ON_DISK)
+        Ok(if self.before_update.load(Ordering::SeqCst) {
+            REPLACED
+        } else {
+            ON_DISK
+        })
     }
 }
 
@@ -246,14 +251,14 @@ impl World {
         (link, host)
     }
 
-    fn panel(&self, own: Build, version: &str) -> (Arc<PanelLink>, Arc<Panel>) {
-        self.panel_of(own, version, HOME)
+    fn panel(&self, own: Build) -> (Arc<PanelLink>, Arc<Panel>) {
+        self.panel_of(own, HOME)
     }
 
-    fn panel_of(&self, own: Build, version: &str, home: &str) -> (Arc<PanelLink>, Arc<Panel>) {
+    fn panel_of(&self, own: Build, home: &str) -> (Arc<PanelLink>, Arc<Panel>) {
         let host = Arc::new(Panel::default());
         let link = Arc::new(PanelLink::new(self.ports(), host.clone()));
-        link.listen(Some(own), version.to_owned(), Some(home.into()));
+        link.listen(Some(own), Some(home.into()));
         (link, host)
     }
 
@@ -313,13 +318,13 @@ fn answer_tray_asks(panel: Arc<PanelLink>, host: Arc<Panel>) {
 
 type Launched = Arc<Mutex<Vec<(Arc<PanelLink>, Arc<Panel>)>>>;
 
-fn launch_answering_panels(world: &Arc<World>, version: &'static str) -> Launched {
+fn launch_answering_panels(world: &Arc<World>) -> Launched {
     let launched = Launched::default();
     let world_for_hook = Arc::downgrade(world);
     let kept = launched.clone();
     *world.launcher.on_launch.lock().unwrap() = Some(Box::new(move || {
         if let Some(world) = world_for_hook.upgrade() {
-            let (panel, host) = world.panel(ON_DISK, version);
+            let (panel, host) = world.panel(ON_DISK);
             answer_tray_asks(panel.clone(), host.clone());
             kept.lock().unwrap().push((panel, host));
         }
@@ -330,7 +335,7 @@ fn launch_answering_panels(world: &Arc<World>, version: &'static str) -> Launche
 #[tokio::test]
 async fn a_running_panel_links_receives_state_first_and_answers() {
     let world = World::new();
-    let (panel, panel_host) = world.panel(ON_DISK, "1.0.0");
+    let (panel, panel_host) = world.panel(ON_DISK);
     world.listening().await;
     answer_tray_asks(panel.clone(), panel_host.clone());
     let (nessa, _) = world.nessa("1.0.0", 3);
@@ -361,7 +366,7 @@ async fn if_running_never_launches_a_panel_that_is_not_there() {
 #[tokio::test]
 async fn start_launches_the_panel_and_retries_until_it_listens() {
     let world = Arc::new(World::new());
-    let _launched = launch_answering_panels(&world, "1.0.0");
+    let _launched = launch_answering_panels(&world);
     let (nessa, _) = world.nessa("1.0.0", 0);
 
     let answer = nessa.ask(Reach::Start, PanelAsk::TrayRect, WAIT).await;
@@ -398,10 +403,10 @@ async fn a_launched_panel_that_ended_is_launched_again() {
 #[tokio::test]
 async fn a_panel_replaced_on_disk_leaves_and_the_new_build_links() {
     let world = Arc::new(World::new());
-    let (_old, old_host) = world.panel(REPLACED, "1.0.0");
+    let (_old, old_host) = world.panel(REPLACED);
     world.listening().await;
-    let _launched = launch_answering_panels(&world, "2.0.0");
-    let (nessa, _) = world.nessa("2.0.0", 0);
+    let _launched = launch_answering_panels(&world);
+    let (nessa, _) = world.nessa("1.0.0", 0);
 
     let answer = nessa.ask(Reach::Start, PanelAsk::TrayRect, WAIT).await;
 
@@ -413,9 +418,9 @@ async fn a_panel_replaced_on_disk_leaves_and_the_new_build_links() {
 #[tokio::test]
 async fn spec_gwhome_005_a_panel_left_by_a_run_of_another_home_is_replaced() {
     let world = Arc::new(World::new());
-    let (_old, old_host) = world.panel_of(ON_DISK, "1.0.0", "other");
+    let (_old, old_host) = world.panel_of(ON_DISK, "other");
     world.listening().await;
-    let _launched = launch_answering_panels(&world, "1.0.0");
+    let _launched = launch_answering_panels(&world);
     let (nessa, _) = world.nessa("1.0.0", 0);
 
     let answer = nessa.ask(Reach::Start, PanelAsk::TrayRect, WAIT).await;
@@ -426,15 +431,18 @@ async fn spec_gwhome_005_a_panel_left_by_a_run_of_another_home_is_replaced() {
 }
 
 #[tokio::test]
-async fn a_panel_of_another_version_that_is_on_disk_is_not_linked_or_relaunched() {
+async fn a_panel_of_the_build_on_disk_is_not_linked_or_relaunched_by_a_nessa_from_before_the_update(
+) {
     let world = World::new();
-    let (_panel, panel_host) = world.panel(ON_DISK, "1.0.0");
+    let (_panel, panel_host) = world.panel(ON_DISK);
     world.listening().await;
-    let (nessa, _) = world.nessa("2.0.0", 0);
+    world.files.before_update.store(true, Ordering::SeqCst);
+    let (nessa, _) = world.nessa("1.0.0", 0);
+    world.files.before_update.store(false, Ordering::SeqCst);
 
     let outcome = nessa.ask(Reach::Start, PanelAsk::TrayRect, WAIT).await;
 
-    assert!(outcome.is_err_and(|reason| reason.contains("another version")));
+    assert!(outcome.is_err_and(|reason| reason.contains("another build")));
     assert_eq!(world.launcher.launches.load(Ordering::SeqCst), 0);
     assert!(!panel_host.left.load(Ordering::SeqCst));
 }
@@ -532,6 +540,7 @@ async fn raw_hello(world: &World, token: &str, session: u64) -> LinkStream {
         &Hello {
             nonce: "nessa-nonce".to_owned(),
             panel: ON_DISK,
+            came_with: Some(ON_DISK),
             nessa: Peer {
                 version: "1.0.0".to_owned(),
                 gateway_home: Some(HOME.to_owned()),
@@ -556,7 +565,7 @@ async fn raw_hello(world: &World, token: &str, session: u64) -> LinkStream {
 #[tokio::test]
 async fn the_panel_does_not_answer_a_hello_with_the_wrong_token() {
     let world = World::new();
-    let (panel, _) = world.panel(ON_DISK, "1.0.0");
+    let (panel, _) = world.panel(ON_DISK);
     world.listening().await;
 
     let mut stream = raw_hello(&world, "wrong", 1).await;
@@ -571,7 +580,7 @@ async fn the_panel_does_not_answer_a_hello_with_the_wrong_token() {
 #[tokio::test]
 async fn an_install_is_reported_lost_when_another_nessa_session_links() {
     let world = World::new();
-    let (panel, panel_host) = world.panel(ON_DISK, "1.0.0");
+    let (panel, panel_host) = world.panel(ON_DISK);
     world.listening().await;
     let token = world.files.read().unwrap().token;
 
@@ -602,7 +611,7 @@ async fn an_install_is_reported_lost_when_another_nessa_session_links() {
 #[tokio::test]
 async fn the_panel_withdraws_only_its_own_link_file() {
     let world = World::new();
-    let (panel, _) = world.panel(ON_DISK, "1.0.0");
+    let (panel, _) = world.panel(ON_DISK);
     world.listening().await;
     let theirs = LinkFile {
         port: 7,
@@ -613,7 +622,7 @@ async fn the_panel_withdraws_only_its_own_link_file() {
     panel.forget_link_file();
     assert_eq!(world.files.read().unwrap(), theirs);
 
-    let (again, _) = world.panel(ON_DISK, "1.0.0");
+    let (again, _) = world.panel(ON_DISK);
     eventually(|| world.files.read().is_ok_and(|link| link != theirs)).await;
     again.forget_link_file();
     assert!(world.files.read().is_err());
@@ -644,7 +653,7 @@ async fn accepted(world: &World, token: &str, session: u64) -> LinkStream {
 #[tokio::test]
 async fn an_answer_for_an_earlier_connection_is_not_sent_on_the_next() {
     let world = World::new();
-    let (panel, _) = world.panel(ON_DISK, "1.0.0");
+    let (panel, _) = world.panel(ON_DISK);
     world.listening().await;
     let token = world.files.read().unwrap().token;
 
@@ -675,7 +684,7 @@ async fn an_answer_for_an_earlier_connection_is_not_sent_on_the_next() {
 #[tokio::test]
 async fn a_failed_install_is_shown_and_not_reported_lost_later() {
     let world = World::new();
-    let (panel, panel_host) = world.panel(ON_DISK, "1.0.0");
+    let (panel, panel_host) = world.panel(ON_DISK);
     world.listening().await;
     let token = world.files.read().unwrap().token;
 
@@ -750,7 +759,7 @@ async fn nessa_gives_no_proof_or_state_to_a_listener_that_cannot_prove_it_is_the
 #[tokio::test]
 async fn the_panel_proves_itself_for_the_nonce_it_was_given() {
     let world = World::new();
-    let (_panel, _) = world.panel(ON_DISK, "1.0.0");
+    let (_panel, _) = world.panel(ON_DISK);
     world.listening().await;
     let token = world.files.read().unwrap().token;
     let mut stream = world.network.dial(PORT).await.unwrap();
@@ -759,6 +768,7 @@ async fn the_panel_proves_itself_for_the_nonce_it_was_given() {
         &Hello {
             nonce: "fresh".to_owned(),
             panel: ON_DISK,
+            came_with: Some(ON_DISK),
             nessa: Peer {
                 version: "1.0.0".to_owned(),
                 gateway_home: Some(HOME.to_owned()),
@@ -800,7 +810,7 @@ async fn a_lookup_of_a_running_panel_keeps_its_deadline_through_the_handshake() 
 #[tokio::test]
 async fn an_install_that_ended_while_unlinked_is_reported_when_the_same_nessa_returns() {
     let world = World::new();
-    let (panel, panel_host) = world.panel(ON_DISK, "1.0.0");
+    let (panel, panel_host) = world.panel(ON_DISK);
     world.listening().await;
     let token = world.files.read().unwrap().token;
     let idle = ToPanel::State {
@@ -822,7 +832,7 @@ async fn an_install_that_ended_while_unlinked_is_reported_when_the_same_nessa_re
 #[tokio::test]
 async fn nessa_sends_an_offer_whose_notes_are_too_long_without_them() {
     let world = World::new();
-    let (_panel, panel_host) = world.panel(ON_DISK, "1.0.0");
+    let (_panel, panel_host) = world.panel(ON_DISK);
     world.listening().await;
     let (nessa, nessa_host) = world.nessa("1.0.0", 0);
     nessa_host.state.lock().unwrap().update = Some(

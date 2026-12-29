@@ -39,9 +39,9 @@ export default story(
       )
       await advancedMode(page, abort)
       await openTeams(page, abort)
-      await page.getByRole("button", { name: "New team…" }).click()
+      await page.getByRole("button", { name: "New group…" }).click()
 
-      const rename = page.getByRole("textbox", { name: "Team name" })
+      const rename = page.getByRole("textbox", { name: "Group name" })
       await rename.waitFor({ timeout: 10_000 })
       await rename.fill(teamName)
       await rename.press("Enter")
@@ -85,7 +85,7 @@ export default story(
         .getByRole("button", { name: /^Actions for / })
         .click({ timeout: 10_000 })
       await page
-        .getByRole("menuitem", { name: "Remove from team" })
+        .getByRole("menuitem", { name: "Remove from group" })
         .click({ timeout: 10_000 })
       await waitFor(
         async () => !(await beaOffered()),

@@ -165,7 +165,7 @@ describe("PeoplePage", () => {
       ]),
     )
     expect(document.querySelector(".teams-refusal")?.textContent).toBe(
-      "That person isn't in this organization any more.",
+      "That person isn't in this team any more.",
     )
   })
 

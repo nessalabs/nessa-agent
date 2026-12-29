@@ -72,7 +72,7 @@ function PublishAction({
         }}
       >
         <Share />
-        <span>{labels[label]}</span>
+        <span className="publish-action-words">{labels[label]}</span>
       </Button>
       {open ? (
         <ReturnFocus value={focusAction}>

@@ -108,7 +108,7 @@ one owner of that order, and sends only listings it has taken. Readers take the 
   chat's channel, or of the draft's),
 - a new chat in a channel: `channelStartsOn`, from the channel's gateway,
 - a new project on a gateway: `gatewayStartsOn`,
-- Settings › Teams and the team profile form: the local gateway's listing.
+- Settings › Groups and the team profile form: the local gateway's listing.
 
 The picker groups the models under each agent's `modelMaker`. A gateway
 that lists no model for the agent a chat runs on gives that chat no model to

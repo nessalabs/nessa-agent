@@ -413,11 +413,12 @@
 }
 
 .workspace-browser-clear-list [data-slot="checkbox-list-card"] {
+  margin-inline: calc(var(--spacing) * -3.5);
   border: 0;
   background: none;
 }
 
 .workspace-browser-clear-list [data-slot="checkbox-list-row"] {
-  padding-inline: 0;
   border: 0;
+  border-radius: var(--desktop-radius-sm);
 }

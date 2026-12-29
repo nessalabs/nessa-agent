@@ -1,6 +1,5 @@
 import type { ReplyStyleChoice, ReplyStyles } from "@nessa/client/internal"
 import type { GatewayRegistryPort } from "../../workspace"
-import { isWorkspaceGateway } from "../../workspace/model/active-workspace"
 import { readsFrom } from "../../workspace/model/gateway-id"
 import {
   createEnvironmentValues,
@@ -23,14 +22,10 @@ export interface NessaReplyStyles {
 export function registryEnvironments(registry: GatewayRegistryPort): EnvironmentList {
   return {
     list() {
-      const organizations = new Set(
-        registry.organizations?.().map((each) => each.gatewayId) ?? [],
-      )
       return registry.list().map((gateway) => ({
         id: gateway.gatewayId,
         name: gateway.label,
         online: readsFrom(gateway),
-        keepsPeople: isWorkspaceGateway(gateway, organizations),
       }))
     },
     subscribe(listener) {

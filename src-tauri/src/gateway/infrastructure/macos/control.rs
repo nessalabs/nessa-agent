@@ -2,6 +2,7 @@
 use super::startup::{
     diagnose, log_tail, parse_last_exit, recorded_failure, LastExit, RecordedFailure,
 };
+use crate::gateway::domain::value_objects::LifecycleCommandResult;
 use crate::gateway::infrastructure::retirement::refusal_read;
 pub(super) use crate::gateway::infrastructure::retirement::RetirementFailure;
 use nessa_local_storage::OpenMode;
@@ -201,25 +202,73 @@ pub(super) fn lock_namespace(data: &Path) -> Result<NamespaceLock, String> {
         nessa_timer::clock::os::sleep(Duration::from_millis(50));
     }
 }
-pub(super) fn launchctl(args: &[&str]) -> Result<(), String> {
-    let output = bounded_output(
-        Command::new("/bin/launchctl")
-            .args(args)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped()),
-        LAUNCHCTL_DEADLINE,
-    )?;
-    if output.status.success() {
-        Ok(())
-    } else {
-        Err(format!(
-            "launchctl {}: {}",
-            args.join(" "),
+pub(super) fn bootout(service: &str) -> LifecycleCommandResult {
+    bootout_answer(
+        service,
+        bounded_output(
+            Command::new("/bin/launchctl")
+                .args(["bootout", service])
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped()),
+            LAUNCHCTL_DEADLINE,
+        ),
+    )
+}
+pub(super) fn bootout_answer(
+    service: &str,
+    answer: Result<Output, BoundedOutputError>,
+) -> LifecycleCommandResult {
+    match answer {
+        Err(error @ BoundedOutputError::Deadline(_)) => {
+            LifecycleCommandResult::Indeterminate(error.to_string())
+        }
+        Err(BoundedOutputError::Run(error)) => LifecycleCommandResult::Failed(error),
+        Ok(output) if matches!(output.status.code(), Some(0 | libc::EINPROGRESS)) => {
+            LifecycleCommandResult::Accepted
+        }
+        Ok(output) => LifecycleCommandResult::Rejected(format!(
+            "launchctl bootout {service}: {}",
             String::from_utf8_lossy(&output.stderr).trim()
-        ))
+        )),
     }
 }
 pub(super) const LAUNCHCTL_DEADLINE: Duration = Duration::from_secs(30);
+pub(super) const UNLOAD_DEADLINE: Duration = Duration::from_secs(40);
+
+pub(super) struct Unload {
+    pub(super) command: LifecycleCommandResult,
+    pub(super) dropped: Result<(), String>,
+}
+
+pub(super) fn unload(launchctl: &dyn super::Launchctl, service: &str, within: Duration) -> Unload {
+    let command = launchctl.bootout(service);
+    let dropped = wait_until_dropped(launchctl, service, &command, within);
+    Unload { command, dropped }
+}
+
+fn wait_until_dropped(
+    launchctl: &dyn super::Launchctl,
+    service: &str,
+    command: &LifecycleCommandResult,
+    within: Duration,
+) -> Result<(), String> {
+    let deadline = nessa_timer::clock::os::now() + within;
+    while launchctl.status(service)?.loaded {
+        if let LifecycleCommandResult::Rejected(error) | LifecycleCommandResult::Failed(error) =
+            command
+        {
+            return Err(error.clone());
+        }
+        if nessa_timer::clock::os::now() >= deadline {
+            return Err(format!(
+                "launchd still lists {service} {} s after it was told to unload it",
+                within.as_secs()
+            ));
+        }
+        nessa_timer::clock::os::sleep(Duration::from_millis(20));
+    }
+    Ok(())
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum BoundedOutputError {
@@ -665,10 +714,10 @@ pub(super) fn retire(
         nessa_timer::clock::os::sleep(Duration::from_millis(10));
         true
     }) {
-        super::LifecycleCommandResult::Accepted => {}
-        super::LifecycleCommandResult::Rejected(message)
-        | super::LifecycleCommandResult::Failed(message)
-        | super::LifecycleCommandResult::Indeterminate(message) => {
+        LifecycleCommandResult::Accepted => {}
+        LifecycleCommandResult::Rejected(message)
+        | LifecycleCommandResult::Failed(message)
+        | LifecycleCommandResult::Indeterminate(message) => {
             return Err(format!("launchctl kill SIGUSR2 {service}: {message}").into())
         }
     }

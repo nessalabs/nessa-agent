@@ -21,7 +21,7 @@ const active = (page: Page) =>
 async function openLeave(page: Page, abort: AbortSignal) {
   await page.locator(ACTIONS).focus()
   await page.keyboard.press("Enter")
-  await page.getByRole("menuitem", { name: "Leave enterprise…" }).click()
+  await page.getByRole("menuitem", { name: "Leave company…" }).click()
   await waitFor(
     async () => (await page.locator(DIALOG).count()) === 1,
     (open) => open,

@@ -68,6 +68,7 @@ import { describedAgentsByGateway } from "./settings/adapters/described-agents"
 import type {
   SettingsEnvironments,
   WorkspaceSettingsGateways,
+  EnvironmentGateways,
 } from "./settings/ui/environments-provider"
 import type { AwayKeysGateway } from "./settings/adapters/away-keys-gateway"
 import type { RentedMachinesGateway } from "./settings/adapters/rented-machines-gateway"
@@ -899,8 +900,8 @@ export function createDesktopDependencies(
       ),
     }
   }
-  const settingsGatewaysById = new Map<string, WorkspaceSettingsGateways>()
-  const settingsGatewaysOf = (id: string): WorkspaceSettingsGateways => {
+  const settingsGatewaysById = new Map<string, EnvironmentGateways>()
+  const settingsGatewaysOf = (id: string): EnvironmentGateways => {
     const held = settingsGatewaysById.get(id)
     if (held) return held
     const made = settingsGateways(
@@ -1038,7 +1039,7 @@ export function createDesktopDependencies(
             .then((gateways) => gateways.outsideKeysGateway(() => source.connected())),
         )
       : undefined,
-    githubFeed: source ? () => source.connected() : undefined,
+    githubFeed: source ? () => source.connected() : samples?.githubFeed,
     voice: source ? voiceGateway(() => source.connected()) : undefined,
     machineFolders: source
       ? machineFoldersWhenUsed(async () =>

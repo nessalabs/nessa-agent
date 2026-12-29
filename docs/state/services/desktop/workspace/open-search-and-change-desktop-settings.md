@@ -122,7 +122,7 @@ environment picker at the end of its title's row
 environments** and sends one change to each connected one; a setting whose
 values differ says so, and an environment that was offline or refused the
 change is named under it for as long as the window is open. A page of one environment (Accounts, Installed
-agents, People and others) starts on the active workspace and names the
+agents and others) starts on the active workspace and names the
 environment it shows. Picking one never switches the window's workspace. The
 states of one environment are in
 [Settings for all environments or one](../../../../../design/features/desktop/settings-environments.md).
@@ -140,13 +140,15 @@ gateway (`source.connected()`), and its Voice row in Accounts is shown only when
 **Personal** is active.
 
 In **Personal** (where `organization.getMembershipSource` reports an unmanaged local gateway),
-the person is alone: `placeOf` puts People and Usage and limits in General and lists
-none of Teams, Organization and Enterprise, so the third tab is gone. In an organization
-that tab carries the organization's name: `organizationName` reads it from the active
-workspace, and `scopeLabel` says "Organization" when there is none. People shows the person and
-**Join a team**, which emits `join-organization` to open the window's
-one Join a team dialog (`JoinOrganizationHost`) in front of Settings. Enterprise is listed only when `enterprise.get`
-reports an enterprise of more than one organization. Checked by WORKSP-004 and WORKSP-005.
+the person is alone: `placeOf` puts Usage and limits in General and lists none of People,
+Groups, Details and Company, so the third tab is gone. In a team that tab is called
+"Team", and `TeamPicker` names the active team below it, as a menu once there are
+several. General's Teams page (`SpacesTab`) lists Personal and every team from the active
+workspace's snapshot and switches between them. Its **Join a team** emits
+`join-organization` to open the window's one Join a team dialog (`JoinOrganizationHost`)
+in front of Settings. A page asked for and not listed opens Teams when alone, and People
+in a team. Company is listed only when `enterprise.get` reports an enterprise of more
+than one organization. Checked by WORKSP-004 and WORKSP-005.
 
 ## Further reading
 

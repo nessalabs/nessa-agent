@@ -2,19 +2,19 @@ import type { SettingsPageShape } from "../settings-shape"
 
 export const teamsPage = {
   id: "teams",
-  label: "Teams",
+  label: "Groups",
   scope: "teams",
   kind: "workspace",
-  group: "Organization",
+  group: "Team",
   tabs: [
     {
       id: "teams",
-      label: "All teams",
+      label: "Groups",
       keywords: "team teams group groups people members owner owns organization",
       settings: [
         {
           id: "teams",
-          label: "Teams",
+          label: "Groups",
           keywords: "team group people members owner organization",
         },
       ],

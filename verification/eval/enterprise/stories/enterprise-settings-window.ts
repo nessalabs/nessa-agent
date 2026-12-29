@@ -27,12 +27,12 @@ export default story(
     try {
       await advancedMode(window.page, abort)
       await closeSettings(window.page, abort)
-      await openSettings(window.page, abort, "People")
-      await window.page.locator("[data-people-alone]").waitFor({ timeout: 15_000 })
+      await openSettings(window.page, abort, "Teams")
+      await window.page.locator('[data-space="local"]').waitFor({ timeout: 15_000 })
       assert.deepEqual(
         await window.page.locator(".settings-scope").allTextContents(),
         ["General", "Agents"],
-        "someone alone has no organization tab",
+        "someone alone has no Team tab",
       )
       await window.page.getByLabel("Search settings").fill("enterprise")
       await window.page.locator(".settings-nav-empty").waitFor({ timeout: 15_000 })

@@ -10,6 +10,7 @@ import {
   joinCardSources,
   libraryActions,
   githubIssues,
+  pullRequestCode,
   openGithubIssue,
   handoverScreens,
   ARTIFACTS,
@@ -904,6 +905,16 @@ export const screens = [
     size: { width: 760, height: 480 },
     sources: ["building-preview.html", "src/desktop/publish/ui/"],
   })),
+  pullRequestCode("diff", 1280, (page) =>
+    page.locator("[data-slot=diff-file] [data-column-number]").first().waitFor(),
+  ),
+  pullRequestCode("overview", 1280, async (page) => {
+    await page.getByRole("button", { name: "Overview", exact: true }).click()
+    await page.getByText("Changed files", { exact: true }).last().waitFor()
+  }),
+  pullRequestCode("small-window", 960, (page) =>
+    page.locator("[data-slot=diff-file] [data-column-number]").first().waitFor(),
+  ),
   githubIssues("list"),
   githubIssues("opened", openGithubIssue),
   githubIssues("diagram", async (page) => {
@@ -958,6 +969,7 @@ export const screens = [
       "src/desktop/settings/enterprise/ui/join-dialog.tsx",
       "src/desktop/settings/enterprise/model/admin-refusals.ts",
       "src/desktop/settings/enterprise/fixture/preview-admin.ts",
+      "src/desktop/settings/enterprise/fixture/preview.states.tsx",
       "src/desktop/settings/enterprise/ui/enterprise.css",
       "src/desktop/settings/enterprise/fixture/preview.tsx",
       "src/desktop/settings/enterprise/fixture/states.ts",
@@ -976,7 +988,7 @@ export const screens = [
       await page.getByRole("switch").first().waitFor()
       if (view === "org") return
       await page.getByRole("button", { name: /actions$/ }).click()
-      await page.getByRole("menuitem", { name: "Leave enterprise…" }).click()
+      await page.getByRole("menuitem", { name: "Leave company…" }).click()
       await page.getByRole("dialog").waitFor()
     },
     sources: [

@@ -32,8 +32,8 @@ export const appFeatures = [
   },
   {
     id: "teams",
-    label: "Teams",
-    detail: "Team ownership and project access.",
+    label: "Sharing outside a team",
+    detail: "Share chats and projects from Personal, and link this device to a team.",
     simple: false,
     advanced: true,
   },

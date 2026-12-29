@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import {
   ArrowRight,
   ArrowUpRight,
+  ChevronRight,
   CircleCheck,
   CircleDot,
   CircleX,
+  Code,
   ExternalLink,
   GitMerge,
   GitPullRequest,
@@ -26,8 +28,8 @@ import {
   type GithubPullItem,
 } from "../model/github-issues-model"
 import { safeHttpsUrl } from "../model/safe-https-url"
-import { GithubActivity, GithubMarkdown } from "./github-activity"
-import type { GithubDescriptionOutcome } from "../adapters/github-feed-gateway"
+import { GithubActivity } from "./github-activity"
+import { GithubDescriptionText } from "./github-description"
 import { useGithubOpenUrl } from "./github-issues-context"
 import { useGithubFeedGateway } from "./use-github-feed-gateway"
 
@@ -127,51 +129,13 @@ function LinkCard({
   )
 }
 
-function Description({ item }: { item: FeedItem }) {
-  const gateway = useGithubFeedGateway()
-  const openUrl = useGithubOpenUrl()
-  const url = safeHttpsUrl(item.url)
-  const [outcome, setOutcome] = useState<GithubDescriptionOutcome | null>(() => {
-    const description = gateway?.peekDescription?.(item.fullRepo, item.number)
-    return description ? { ok: true, description } : null
-  })
-  useEffect(() => {
-    let left = false
-    void gateway?.readDescription?.(item.fullRepo, item.number).then((read) => {
-      if (!left) setOutcome((shown) => (read.ok || !shown?.ok ? read : shown))
-    })
-    return () => {
-      left = true
-    }
-  }, [gateway, item.fullRepo, item.number])
-
-  if (!gateway?.readDescription) return null
-  if (!outcome) return <div className="gh-md-note">Loading the description…</div>
-  if (!outcome.ok) return <div className="gh-md-note">{outcome.sentence}</div>
-  const { body, truncated } = outcome.description
-  if (!body.trim()) return <div className="gh-md-note">No description.</div>
-  return (
-    <>
-      <GithubMarkdown body={body} className="gh-md-desc" />
-      {truncated ? (
-        <div className="gh-md-note">
-          The end is too long to show here.
-          {url ? (
-            <button type="button" className="gh-inline" onClick={() => openUrl(url)}>
-              Read it on GitHub
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-    </>
-  )
-}
-
 export function GithubDetailModal({
   item,
   viewerLogin,
   nowMs,
   linkedItem,
+  startOnCode = false,
+  onSeeCode,
   onClose,
   onJump,
   renderIssueThread,
@@ -181,18 +145,22 @@ export function GithubDetailModal({
   viewerLogin: string
   nowMs: number
   linkedItem: FeedItem | null
+  startOnCode?: boolean
+  onSeeCode?: (pull: GithubPullItem) => void
   onClose: () => void
   onJump: (target: FeedItem) => void
   renderIssueThread?: (issue: GithubIssueItem) => ReactNode
   renderPullReview?: (pull: GithubPullItem) => ReactNode
 }) {
   const closeRef = useRef<HTMLButtonElement>(null)
+  const codeRef = useRef<HTMLButtonElement>(null)
+  const readsCode = useGithubFeedGateway()?.readPullFiles !== undefined
   const openUrl = useGithubOpenUrl()
   const safeItemUrl = safeHttpsUrl(item.url)
 
   useEffect(() => {
-    closeRef.current?.focus()
-  }, [])
+    ;((startOnCode ? codeRef.current : null) ?? closeRef.current)?.focus()
+  }, [startOnCode])
 
   const failingRuns =
     item.kind === "pr" ? item.checkRuns.filter((r) => r.status === "fail") : []
@@ -252,7 +220,7 @@ export function GithubDetailModal({
                 <span className="gh-del">−{item.deletions.toLocaleString()}</span>
               </div>
             ) : null}
-            <Description key={`description-${item.key}`} item={item} />
+            <GithubDescriptionText key={`description-${item.key}`} item={item} />
             <LinkCard target={linkedItem} onJump={onJump} />
             {item.kind === "issue" ? (
               renderIssueThread ? (
@@ -278,6 +246,23 @@ export function GithubDetailModal({
           </div>
 
           <aside className="gh-mside">
+            {item.kind === "pr" && readsCode && onSeeCode ? (
+              <div className="gh-prop">
+                <div className="k">Code</div>
+                <button
+                  ref={codeRef}
+                  type="button"
+                  className="v gh-code"
+                  aria-label={`Code, ${item.additions.toLocaleString()} lines added, ${item.deletions.toLocaleString()} deleted`}
+                  onClick={() => onSeeCode(item)}
+                >
+                  <Code />
+                  <span className="gh-add">+{item.additions.toLocaleString()}</span>
+                  <span className="gh-del">−{item.deletions.toLocaleString()}</span>
+                  <ChevronRight className="gh-go" />
+                </button>
+              </div>
+            ) : null}
             <div className="gh-prop">
               <div className="k">State</div>
               <div className="v">

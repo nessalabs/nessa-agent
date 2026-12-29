@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest"
-import {
-  belongingOf,
-  organizationName,
-  placeOf,
-  type Belonging,
-  type Membership,
-} from "./belonging"
-import { scopeLabel, settingsCategories } from "./settings-catalogue"
+import { belongingOf, placeOf, type Belonging, type Membership } from "./belonging"
+import { settingsCategories, settingsScope } from "./settings-catalogue"
 
 const memberships: readonly (Membership | undefined)[] = [
   undefined,
@@ -35,33 +29,15 @@ describe("what a person belongs to", () => {
         const place = placeOf(id, belonging)
         if (id === "enterprise")
           expect(place).toBe(belonging === "enterprise" ? "teams" : undefined)
-        else if (id === "teams" || id === "organization")
+        else if (id === "people" || id === "teams" || id === "organization")
           expect(place).toBe(belonging === "alone" ? undefined : "teams")
-        else if (id === "people" || id === "usage")
+        else if (id === "usage")
           expect(place).toBe(belonging === "alone" ? "general" : "teams")
         else expect(place).toBe(scope)
       }
   })
 
-  it("[WORKSP-005|property] names the organization only for someone who belongs to one that is not this device", () => {
-    for (const belonging of belongings) {
-      const known = belonging !== "alone"
-      expect(organizationName(belonging, undefined)).toBeUndefined()
-      expect(
-        organizationName(belonging, {
-          isLocal: true,
-          activeGateway: { label: "This Mac" },
-        }),
-      ).toBeUndefined()
-      expect(
-        organizationName(belonging, { isLocal: false, activeGateway: { label: "Acme" } }),
-      ).toBe(known ? "Acme" : undefined)
-    }
-    expect(
-      organizationName("organization", { isLocal: false, activeGateway: undefined }),
-    ).toBeUndefined()
-    expect(scopeLabel("teams", "Acme")).toBe("Acme")
-    expect(scopeLabel("teams", undefined)).toBe("Organization")
-    expect(scopeLabel("general", "Acme")).toBe("General")
+  it("[WORKSP-005|property] calls the tab Team, whichever team it is about", () => {
+    expect(settingsScope("teams").label).toBe("Team")
   })
 })

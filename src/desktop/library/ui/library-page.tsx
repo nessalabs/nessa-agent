@@ -260,6 +260,7 @@ export function LibraryPage() {
         <div className="library-bar">
           {project === null && folder === null ? (
             <Tabs
+              className="library-places"
               value={tab}
               onValueChange={(value) => go({ type: "tab", tab: tabOf(value) })}
             >
