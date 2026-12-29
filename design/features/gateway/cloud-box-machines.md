@@ -133,7 +133,7 @@ deletes one.
 
 - The tests named `spec_boxmachine_<number>_<scenario>` in `nessa-gateway-machines` and `nessa-gateway`, and the proofs in `nessa-cloud-box-core`.
 - Evaluation stories `cloud-box-through-trouble` and `cloud-box-costs-stay-seen`, with a stand-in cloud on this computer that is slow, away, refuses, and loses an answer.
-- The words and rows: `src/desktop/workspace/model/cloud-box.test.ts` and `src/desktop/settings/ui/gateways-tab.test.tsx`.
+- The words and rows: `src/desktop/workspace/model/cloud-box.test.ts` and `src/desktop/devices/ui/servers.test.tsx`.
 
 - State and model: [the machine of a Cloud Box](../../../docs/state/services/gateway/cloud-box-machine.md),
   with controls in `scripts/state-docs/probes/cloud-box-machine.mjs`.

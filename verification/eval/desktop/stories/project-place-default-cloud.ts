@@ -154,7 +154,10 @@ export default story(
       await sheet.locator('[data-channel-place="cloud"]').click()
       await waitFor(
         () => sheet.innerText(),
-        (text) => /Agent37 isn’t connected\. Connect it in Devices first\./.test(text),
+        (text) =>
+          /Agent37 isn’t connected\. Connect it in Settings › Accounts first\./.test(
+            text,
+          ),
         abort,
         "the switch to say that the default cloud is not connected",
       )

@@ -51,7 +51,6 @@ const box: SshHostRow = {
   resolves: "10.0.0.7",
   version: "0.2.1",
   gatewayId: "gw-box",
-  detail: "",
   buttons: ["update", "open", "remove"],
   updateTo: "0.2.2",
 }
@@ -62,7 +61,6 @@ const gpu: SshHostRow = {
   said: "Needs sign-in",
   version: "0.2.2",
   gatewayId: "gw-gpu",
-  detail: "",
   command: "ssh gpu",
   buttons: ["retry", "remove"],
 }
@@ -72,7 +70,6 @@ const pi: SshHostRow = {
   state: "notAdded",
   said: "Not added",
   resolves: "pi.local",
-  detail: "",
   buttons: ["add"],
 }
 
@@ -103,7 +100,11 @@ function controller(rows: readonly SshHostRow[]) {
 
 async function mount(
   hosts?: SshHostsController,
-  outside: { terminals?: TerminalSource; copy?: (text: string) => Promise<void> } = {},
+  outside: {
+    terminals?: TerminalSource
+    copy?: (text: string) => Promise<void>
+    devices?: DevicesGateway
+  } = {},
 ): Promise<{ host: HTMLElement; root: Root }> {
   const host = document.createElement("div")
   document.body.append(host)
@@ -114,7 +115,7 @@ async function mount(
         <ClipboardProvider write={outside.copy ?? (async () => {})}>
           <TerminalSourceProvider source={outside.terminals}>
             <SshHostsProvider hosts={hosts}>
-              <DevicesProvider gateway={gateway}>
+              <DevicesProvider gateway={outside.devices ?? gateway}>
                 <SettingsFrame title="Devices">
                   <DevicesView />
                 </SettingsFrame>
@@ -151,6 +152,20 @@ it("shows each added SSH host as a device, and not the ones only in ~/.ssh/confi
   await act(async () => root.unmount())
 })
 
+it("[DEVICELIST-003|test|ssh-hosts-without-an-answer] lists SSH hosts after a wait when this Mac's Nessa never answers, and they open", async () => {
+  vi.useFakeTimers()
+  const { host, root } = await mount(controller([box]).hosts, {
+    devices: { ...gateway, list: () => new Promise(() => {}) },
+  })
+  expect(host.querySelector('[data-devices-ssh-host="box"]')).toBeNull()
+  await act(async () => vi.advanceTimersByTime(3_000))
+  expect(host.querySelector("[data-devices-hub]")).toBeNull()
+  await click(host, '[data-devices-ssh-host="box"]')
+  expect(host.querySelector('[data-ssh-host-page="box"]')).not.toBeNull()
+  await act(async () => root.unmount())
+  vi.useRealTimers()
+})
+
 it("opens a host's page, where its actions go to the one SSH hosts controller", async () => {
   const { hosts, pressed, show } = controller([box, gpu])
   const { host, root } = await mount(hosts)
@@ -176,6 +191,18 @@ it("opens a host's page, where its actions go to the one SSH hosts controller", 
   await act(async () => show([{ ...pi, alias: "box" }, gpu]))
   expect(host.querySelector('[data-devices-page="list"]')).not.toBeNull()
   expect(host.querySelector('[data-devices-ssh-host="box"]')).toBeNull()
+  await act(async () => root.unmount())
+})
+
+it("a host that needs adding again says why on its page", async () => {
+  const { hosts } = controller([
+    { ...gpu, state: "refused", why: "Another Nessa answers there now. Add it again." },
+  ])
+  const { host, root } = await mount(hosts)
+  await click(host, '[data-devices-ssh-host="gpu"]')
+  expect(host.querySelector("[data-ssh-host-why]")?.textContent).toContain(
+    "Another Nessa answers there now",
+  )
   await act(async () => root.unmount())
 })
 

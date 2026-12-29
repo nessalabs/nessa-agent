@@ -1,12 +1,11 @@
 import assert from "node:assert/strict"
 import { createServer, type Server } from "node:http"
-import type { Page } from "playwright"
+import type { Locator, Page } from "playwright"
 import hostedReturnDefaults from "../../../protocol/defaults/hosted-sign-in-return.json" with { type: "json" }
 import {
   closeSettings,
   nessaClient,
   openSettings,
-  openSettingsTab,
   waitFor,
   waitForDirectorySync,
   type HostedIdentityProvider,
@@ -399,27 +398,29 @@ export async function desktopSignInToOrg(
 
   await joinTeamFromSettings(page, gatewayUrl, idp, user, abort)
 
-  await openSettingsTab(page, abort, "Connections", "Gateways")
-  const row = page.locator(
-    `[data-gateway-url^="ws://127.0.0.1:${new URL(gatewayUrl).port}"]`,
-  )
+  await openSettings(page, abort, "Teams")
+  const row = teamRow(page, gatewayUrl)
   await waitFor(
     async () =>
       (await row.count()) > 0 &&
-      (await row.getAttribute("data-gateway-status")) === "connected",
+      (await row.getAttribute("data-space-status")) === "connected",
     (connected) => connected,
     AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
-    "organization gateway to show connected in Settings > Gateways",
+    "the team to show connected in Settings > Teams",
   )
-
-  if (keep) {
-    await closeSettings(page, abort)
-    return
-  }
-  const remove = row.getByRole("button", { name: "Remove" })
-  if ((await remove.count()) > 0) await remove.click().catch(() => {})
   await closeSettings(page, abort)
+  if (keep) return
+  await signOutOfTeam(page)
   await showTasksView(page)
+}
+
+function teamRow(page: Page, gatewayUrl: string): Locator {
+  return page.locator(`[data-space-url^="ws://127.0.0.1:${new URL(gatewayUrl).port}"]`)
+}
+
+async function signOutOfTeam(page: Page): Promise<void> {
+  await page.locator("[data-workspace-switcher]").click()
+  await page.locator('[data-workspace-action="sign-out-organization"]').click()
 }
 
 export async function forgetOrganizationGateway(
@@ -427,11 +428,12 @@ export async function forgetOrganizationGateway(
   gatewayUrl: string,
   abort: AbortSignal,
 ): Promise<void> {
-  const port = new URL(gatewayUrl).port
-  await openSettingsTab(page, abort, "Connections", "Gateways").catch(() => {})
-  const row = page.locator(`[data-gateway-url^="ws://127.0.0.1:${port}"]`)
-  const remove = row.getByRole("button", { name: "Remove" })
-  if ((await remove.count()) > 0) await remove.click().catch(() => {})
+  await openSettings(page, abort, "Teams").catch(() => {})
+  const row = teamRow(page, gatewayUrl)
+  const joined = (await row.count()) > 0
+  if (joined && (await row.getAttribute("aria-current")) !== "true")
+    await row.click().catch(() => {})
   await closeSettings(page, abort).catch(() => {})
+  if (joined) await signOutOfTeam(page).catch(() => {})
   await showTasksView(page).catch(() => {})
 }

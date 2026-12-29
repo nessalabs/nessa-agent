@@ -110,6 +110,7 @@ export { elapsed, sessionTime } from "./model/time-labels"
 export { ReadOnlyTranscript } from "./ui/transcript/read-only-transcript"
 export {
   LOCAL_GATEWAY_ID,
+  canReconnect,
   gatewayStatusLabel,
   normalizeGatewayUrl,
   parseQualifiedId,

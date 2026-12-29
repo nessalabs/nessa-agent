@@ -21,6 +21,10 @@
   overflow: visible;
 }
 
+.settings .devices-page > .settings-group {
+  margin-top: 0;
+}
+
 .devices-muted {
   margin: 0;
   color: var(--desktop-muted);
@@ -90,6 +94,10 @@
 
 .devices-none p {
   margin: 0;
+}
+
+.devices-section:not(:has(.devices-tile)) {
+  display: none;
 }
 
 .devices-section {
@@ -351,4 +359,11 @@ button.devices-tile:focus-visible,
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.settings-row-notes {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
 }

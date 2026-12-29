@@ -8,7 +8,7 @@ import { DesktopIcon } from "../../ui/icons"
 import { Working } from "../../ui/working"
 import { Group, ItemRow, settingsHeadingId } from "../../settings/ui/settings-controls"
 import { useSshHosts } from "../../settings/ui/settings-wiring"
-import { MachineGlyph, SshHostNotes } from "../../settings/ui/ssh-hosts-group"
+import { MachineGlyph } from "./machine-glyph"
 import type { DeviceStatus } from "../model/devices"
 import { BackButton } from "./back-button"
 import { Dot } from "./device-tile"
@@ -111,6 +111,11 @@ export function SshHostPage({ alias, onBack }: { alias: string; onBack: () => vo
           ) : null}
         </div>
       </header>
+      {row.why ? (
+        <p className="devices-muted" data-ssh-host-why>
+          {row.why}
+        </p>
+      ) : null}
       <dl className="devices-facts">
         {row.resolves ? (
           <div>
@@ -152,6 +157,26 @@ export function SshHostPage({ alias, onBack }: { alias: string; onBack: () => vo
         ) : null}
       </dl>
     </div>
+  )
+}
+
+function SshHostNotes({
+  row,
+  onSignedIn,
+}: {
+  row: SshHostRow
+  onSignedIn: (next: SshHostButton) => void
+}) {
+  if (!row.command) return null
+  return (
+    <span className="settings-row-notes">
+      <CommandTerminal
+        command={row.command}
+        label="Sign in"
+        onClosed={() => onSignedIn(row.afterSignIn ?? "retry")}
+        data-ssh-host-sign-in={row.alias}
+      />
+    </span>
   )
 }
 

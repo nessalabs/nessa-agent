@@ -13,7 +13,7 @@ export function openSettings(
   desktopEventBus.emit("open-settings", { tab, environment, setting })
 }
 
-export const openCloudBoxes = () => openSettings("gateways")
+export const openCloudBoxes = () => openSettings("devices")
 
 export function openSettingsAbout(about: string): Promise<boolean> {
   return new Promise((onAbout) =>

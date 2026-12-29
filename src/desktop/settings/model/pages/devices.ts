@@ -10,7 +10,8 @@ export const devicesPage = {
     {
       id: "devices",
       label: "Devices",
-      keywords: "add device machine computer ssh server hub",
+      keywords:
+        "add device machine computer ssh server hub gateway remote cloud box devbox address wss connect",
       settings: [
         {
           id: "linked-devices",

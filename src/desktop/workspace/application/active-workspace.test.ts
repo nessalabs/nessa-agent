@@ -61,6 +61,7 @@ function fakeRegistry(
       listener(gateways)
       return () => listeners.delete(listener)
     },
+    reconnect: () => {},
     async remove(gatewayId) {
       removed.push(gatewayId)
       gateways = gateways.filter((g) => g.gatewayId !== gatewayId)
@@ -172,6 +173,7 @@ describe("createActiveWorkspaceController", () => {
         listener(gateways)
         return () => listeners.delete(listener)
       },
+      reconnect: () => {},
       remove(gatewayId) {
         return new Promise<void>((resolve) => {
           resolveRemove = () => {

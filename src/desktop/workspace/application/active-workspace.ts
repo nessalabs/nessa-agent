@@ -19,6 +19,7 @@ export interface ActiveWorkspaceRegistry {
   organizations(): readonly GatewaySnapshot[]
   subscribe(listener: (gateways: readonly GatewaySnapshot[]) => void): () => void
   remove(gatewayId: string): Promise<void>
+  reconnect(gatewayId: string): void
 }
 
 export interface ActiveWorkspaceSnapshot {
@@ -34,6 +35,7 @@ export interface ActiveWorkspacePort {
   subscribe(listener: (snapshot: ActiveWorkspaceSnapshot) => void): () => void
   switchWorkspace(gatewayId: string): void
   joinSucceeded(gatewayId: string): void
+  reconnectOrganization(gatewayId: string): void
   signOutOrganization(gatewayId: string): Promise<void>
   dispose(): void
 }
@@ -139,6 +141,10 @@ export function createActiveWorkspaceController({
     joinSucceeded(gatewayId) {
       generation += 1
       apply({ type: "join-succeeded", gatewayId })
+    },
+
+    reconnectOrganization(gatewayId) {
+      registry.reconnect(gatewayId)
     },
 
     async signOutOrganization(gatewayId) {

@@ -171,7 +171,7 @@ describe("CHATMOVE-013: Environment says where a chat runs and moves it", () => 
     expect(find("[data-chat-place-note]")?.textContent).toContain("costs money")
     await act(async () => button("See boxes")?.click())
     expect(opened).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ tab: "gateways" }),
+      expect.objectContaining({ tab: "devices" }),
     )
     stop()
   })

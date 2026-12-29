@@ -144,6 +144,16 @@ export function gatewayStatusLabel(status: GatewayConnectionState): string {
   return statusLabels[status]
 }
 
+export function canReconnect(
+  gateway: Pick<GatewaySnapshot, "isLocal" | "status">,
+): boolean {
+  return (
+    !gateway.isLocal &&
+    gateway.status !== "connected" &&
+    gateway.status !== "auth-refused"
+  )
+}
+
 export function readsFrom(gateway: {
   readonly gatewayId: string
   readonly status: string

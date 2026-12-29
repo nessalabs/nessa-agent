@@ -172,6 +172,18 @@ it("[NINTRO-002|test|allow-approves-claimed-key] Allow approves the claimed key,
   await act(async () => root.unmount())
 })
 
+it("keeps the dialog open when its request leaves the waiting list and no other tile is left", async () => {
+  const fake = gatewayWith()
+  const root = await mount(fake.gateway)
+  await act(async () => fake.push([phone]))
+  await click(tile())
+  await act(async () => fake.push([]))
+  expect(tile()).toBeNull()
+  expect(dialog()).not.toBeNull()
+  expect(document.querySelector(".devices-section")?.contains(dialog())).toBe(false)
+  await act(async () => root.unmount())
+})
+
 it("[NINTRO-003|test|decline-denies] Decline denies the request and the tile goes", async () => {
   const fake = gatewayWith()
   const root = await mount(fake.gateway)

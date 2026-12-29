@@ -197,7 +197,7 @@ Totals: 20 files, 177 policies, 177 with `@id` (every policy carries one; counte
 | Settings › Connections › MCP servers | settings-catalogue.ts:56 | apps | `mcp`, vds/mcp-servers-gateway.mjs | no |
 | Settings › Connections › Accounts | settings-catalogue.ts:61 | turns | `agentAccounts`, `github`, `boatSignIn`, `voice` | no |
 | Settings › Connections › Linked devices | settings-catalogue.ts:66 | devices | `linking`, vds/linked-devices.mjs | no |
-| Settings › Connections › Gateways (SSH hosts) | settings-catalogue.ts:71 | devices | `remoteHost`, vds/ssh-hosts-shots.mjs | no |
+| Settings › Devices (SSH hosts) | settings-catalogue.ts:71 | devices | `remoteHost`, vds/ssh-hosts-shots.mjs | no |
 | Settings › Groups / Details / Usage and limits | settings-catalogue.ts:78-89 | sharing / enterprise | `teams`, `teamChatProfile`, `usageTab` | no |
 | Settings › Privacy › Access (remembered rules) | settings-catalogue.ts:100 | turns | vds/settings-page.mjs:366 (row at rest) | no |
 | Settings › Privacy › Native hooks | settings-catalogue.ts:105 | turns | vds/settings-page.mjs:78 (fixture `native-hooks-on`) | no |

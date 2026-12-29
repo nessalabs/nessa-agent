@@ -15,6 +15,7 @@ import {
   TerminalOpenError,
   terminalOpenFailureNote,
 } from "../../workspace/model/terminal"
+import { sampleBoxes, sampleStudioBox } from "./sample-servers"
 import { sampleDevices, sampleMachines, sampleNow } from "./sample-devices"
 
 const params = new URLSearchParams(window.location.search)
@@ -29,7 +30,7 @@ const sshFailed: SshHostRow = {
   said: "Offline",
   resolves: "devbox.lan",
   version: "0.4.2",
-  detail: "Offline",
+  why: "Not reachable after 5 tries",
   buttons: ["retry", "remove"],
 }
 const sshHosts: SshHostsController | undefined = params.has("ssh")
@@ -57,7 +58,6 @@ const sshHosts: SshHostsController | undefined = params.has("ssh")
               state: "notAdded",
               said: "Not added",
               resolves: "10.0.4.12",
-              detail: "Not added",
               buttons: ["add"],
             },
           ],
@@ -129,8 +129,11 @@ else
   for (const failure of toastSets[params.get("toast") ?? ""] ?? []) toasts.raise(failure)
 
 const never = () => new Promise<never>(() => {})
+const boxes = params.has("boxes")
+const gateways = boxes ? [...sampleMachines, sampleStudioBox] : sampleMachines
 const registry: GatewayRegistryPort = {
-  list: () => sampleMachines,
+  ...(boxes ? sampleBoxes : {}),
+  list: () => gateways,
   subscribe: () => () => {},
   add: never,
   rename: () => {},
@@ -144,7 +147,7 @@ createRoot(document.getElementById("root") as HTMLElement).render(
     <ClipboardProvider write={async () => {}}>
       <ToastsProvider toasts={toasts}>
         <GatewayRegistryProvider registry={registry} {...(sshHosts ? { sshHosts } : {})}>
-          <DevicesProvider gateway={sampleDevices}>
+          <DevicesProvider gateway={params.has("away") ? undefined : sampleDevices}>
             <div
               className="workspace"
               data-surface="window"

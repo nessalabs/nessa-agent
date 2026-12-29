@@ -13,6 +13,13 @@ async function openGatewayPairing(page) {
   await page.locator('[data-devices-page="add-gateway"]').waitFor()
 }
 
+const SERVERS = [
+  "src/desktop/devices/fixture/sample-servers.ts",
+  "src/desktop/devices/ui/servers.tsx",
+  "src/desktop/devices/ui/cloud-box-rows.tsx",
+  "src/desktop/settings/ui/row-actions.tsx",
+]
+
 const LIST = [
   "devices-preview.html",
   "src/desktop/devices/fixture/",
@@ -45,6 +52,44 @@ export const screens = [
       await page.locator("[data-devices-add]").first().waitFor()
     },
     sources: LIST,
+  },
+  ...[1440, 760].map((width) => ({
+    name: `devices-servers-${width}`,
+    page: "/devices-preview.html?boxes",
+    ready: "[data-other-machine]",
+    size: { width, height: 1300 },
+    sources: SERVERS,
+  })),
+  {
+    name: "devices-servers-away",
+    page: "/devices-preview.html?boxes&away",
+    ready: "[data-other-machine]",
+    size: { width: 1440, height: 900 },
+    sources: SERVERS,
+  },
+  {
+    name: "devices-delete-box",
+    page: "/devices-preview.html?boxes",
+    ready: "[data-other-machine]",
+    size: { width: 1440, height: 1300 },
+    open: async (page) => {
+      await page.locator('[data-cloud-box="box-Notes"] [data-row-more]').click()
+      await page.locator('[data-row-action="delete"]').click()
+      await page.locator("[data-row-question]").waitFor()
+    },
+    sources: [...SERVERS, "src/desktop/settings/ui/question.tsx"],
+  },
+  {
+    name: "devices-connect-server",
+    page: "/devices-preview.html",
+    ready: '[data-devices-action="add"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-devices-action="add"]').click()
+      await page.locator('[data-devices-add="server"]').click()
+      await page.locator("[data-gateway-dialog]").waitFor()
+    },
+    sources: ["src/desktop/devices/ui/connect-server.tsx"],
   },
   {
     name: "devices-introduced",
