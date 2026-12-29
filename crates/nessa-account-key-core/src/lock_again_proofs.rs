@@ -42,16 +42,39 @@ fn left_to_do(
 #[kani::proof]
 #[kani::unwind(5)]
 fn proof_acctkey_009_locking_again_ends_with_nothing_old_and_never_strands_a_copy() {
-    locks_again(&[]);
+    let again = locks_again(&[]);
+    kani::cover!(again.step.is_none());
+    kani::cover!(again.step == Some(LockAgainStep::MakeKeyVersion));
+    kani::cover!(matches!(
+        again.step,
+        Some(LockAgainStep::RemoveKeyVersion(_))
+    ));
+    kani::cover!(matches!(again.step, Some(LockAgainStep::UploadCopyAgain(_))) && again.older == 1);
+    assert!(again.step.is_none() || again.left_after < again.left_before);
 }
 
 #[kani::proof]
 #[kani::unwind(5)]
 fn proof_acctkey_009_a_key_that_does_not_open_yet_strands_no_copy() {
-    locks_again(&[1]);
+    let again = locks_again(&[1]);
+    kani::cover!(again.step.is_none());
+    kani::cover!(again.step == Some(LockAgainStep::MakeKeyVersion));
+    kani::cover!(matches!(
+        again.step,
+        Some(LockAgainStep::RemoveKeyVersion(_))
+    ));
+    kani::cover!(matches!(again.step, Some(LockAgainStep::UploadCopyAgain(_))) && again.older == 1);
+    assert!(again.step.is_none() || again.left_after < again.left_before);
 }
 
-fn locks_again(unread: &[u32]) {
+struct Again {
+    older: usize,
+    step: Option<LockAgainStep<u8>>,
+    left_before: usize,
+    left_after: usize,
+}
+
+fn locks_again(unread: &[u32]) -> Again {
     let is_unread = !unread.is_empty();
     let wanted = Wanted {
         account_key_version: LATEST,
@@ -84,7 +107,8 @@ fn locks_again(unread: &[u32]) {
             || (is_unread && copy.key_version != 3 && lock.account_key_version == 1)
     };
     let is_lost = [is_lost(&copies[0]), is_lost(&copies[1])];
-    let before = left_to_do(&newest, held_count, &copies, &wanted);
+    let older = held_count;
+    let left_before = left_to_do(&newest, held_count, &copies, &wanted);
 
     let step = next_lock_again_step(&LockAgain {
         newest,
@@ -93,9 +117,6 @@ fn locks_again(unread: &[u32]) {
         wanted,
     });
 
-    kani::cover!(step == Some(LockAgainStep::MakeKeyVersion));
-    kani::cover!(matches!(step, Some(LockAgainStep::RemoveKeyVersion(_))));
-    kani::cover!(matches!(step, Some(LockAgainStep::UploadCopyAgain(_))) && held_count == 1);
     match step {
         None => {
             assert_eq!(held_count, 0);
@@ -103,7 +124,6 @@ fn locks_again(unread: &[u32]) {
             assert_eq!(newest.account_key_version, LATEST);
             assert!(copies[0].key_version == 3 && copies[0].account_key_version == LATEST);
             assert!(copies[1].key_version == 3 && copies[1].account_key_version == LATEST);
-            return;
         }
         Some(LockAgainStep::MakeKeyVersion) => {
             held_count += 1;
@@ -144,5 +164,10 @@ fn locks_again(unread: &[u32]) {
             held_count -= 1;
         }
     }
-    assert!(left_to_do(&newest, held_count, &copies, &wanted) < before);
+    Again {
+        older,
+        step,
+        left_before,
+        left_after: left_to_do(&newest, held_count, &copies, &wanted),
+    }
 }
