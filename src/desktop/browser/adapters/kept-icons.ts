@@ -44,7 +44,7 @@ export function withKeptIcons(
     let settled: Bookmarks | null = null
     const settle = () => {
       const items = store.confirmed()
-      if (items === null) return
+      if (items === null || store.view().status !== "ready") return
       const arrived = items !== settled
       settled = items
       const stored = onDisk()
@@ -53,7 +53,7 @@ export function withKeptIcons(
       const next = iconsToKeep(
         items,
         (origin) => cache.seenInTheOpen(origin),
-        new Map([...kept, ...(stored ?? [])]),
+        stored ?? kept,
         room,
         arrived ? undefined : new Map(ofOtherWindows),
       )

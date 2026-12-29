@@ -1,6 +1,11 @@
 import { afterEach, expect, it, vi } from "vitest"
-import { createBookmarks, type BookmarkAnswer } from "../application/bookmarks"
+import {
+  createBookmarks,
+  type BookmarkAnswer,
+  type BookmarkFollower,
+} from "../application/bookmarks"
 import { FaviconCache } from "../favicon-cache"
+import type { Bookmarks } from "../model/bookmarks"
 import { withKeptIcons } from "./kept-icons"
 import { bookmarksInMemory } from "./window-bookmarks"
 
@@ -28,6 +33,42 @@ function opened(storage: ReturnType<typeof disk>, urls: readonly string[]) {
   store.subscribe(() => undefined)
   return { cache, store }
 }
+
+function withGateway(storage: ReturnType<typeof disk>, items: Bookmarks) {
+  const cache = new FaviconCache()
+  const { limits, newId } = bookmarksInMemory()
+  let gateway: BookmarkFollower | undefined
+  let answer: (said: BookmarkAnswer) => void = () => undefined
+  const store = withKeptIcons(
+    createBookmarks({
+      port: {
+        follow(follower) {
+          gateway = follower
+          follower.told({ revision: 1, items })
+        },
+        change: () => new Promise((resolve) => (answer = resolve)),
+      },
+      limits,
+      newId,
+      after: () => () => undefined,
+      retryMs: 0,
+      notKept: () => undefined,
+    }),
+    cache,
+    () => storage,
+  )
+  store.subscribe(() => undefined)
+  return {
+    cache,
+    store,
+    refuse: () => answer({ kind: "refused", code: "unavailable" }),
+    lost: () => gateway?.unread(),
+    told: (revision: number, now: Bookmarks) => gateway?.told({ revision, items: now }),
+  }
+}
+
+const saved = (...urls: readonly string[]): Bookmarks =>
+  urls.map((each, at) => ({ id: `${at}`, name: each, url: each, folder: null }))
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -113,35 +154,38 @@ it("[BROWSERMARK-011|test|storage-that-refuses] still shows icons when the stora
 
 it("[BROWSERMARK-011|test|a-refused-deletion] keeps the icon when deleting the bookmark is refused", async () => {
   const storage = disk()
-  const first = opened(storage, [url])
-  first.cache.remember(url, icon("a"))
-  const { limits, newId } = first.store
-  let answer: (said: BookmarkAnswer) => void = () => undefined
-  const cache = new FaviconCache()
-  const store = withKeptIcons(
-    createBookmarks({
-      port: {
-        follow: (follower) =>
-          follower.told({
-            revision: 1,
-            items: [{ id: "0", name: "A", url, folder: null }],
-          }),
-        change: () => new Promise((resolve) => (answer = resolve)),
-      },
-      limits,
-      newId,
-      after: () => () => undefined,
-      retryMs: 0,
-      notKept: () => undefined,
-    }),
-    cache,
-    () => storage,
-  )
-  store.subscribe(() => undefined)
+  opened(storage, [url]).cache.remember(url, icon("a"))
+  const { cache, store, refuse } = withGateway(storage, saved(url))
   store.change([{ kind: "delete", id: "0" }])
   expect(store.view().items).toEqual([])
-  answer({ kind: "refused", code: "unavailable" })
+  refuse()
   await vi.waitFor(() => expect(store.view().items).toHaveLength(1))
   expect(cache.peek(url)).toBe(icon("a"))
   expect(opened(storage, [url]).cache.peek(url)).toBe(icon("a"))
+})
+
+it("[BROWSERMARK-011|test|a-window-without-a-connection] changes nothing until its list is current again", () => {
+  const storage = disk()
+  const other = "https://b.test/"
+  opened(storage, [url]).cache.remember(url, icon("a"))
+  const away = withGateway(storage, saved(url, other))
+  away.lost()
+  withGateway(storage, saved(other))
+  expect([...storage.held.values()]).toEqual(["{}"])
+  away.cache.remember(other, icon("b"))
+  away.cache.remember(url, icon("a"))
+  expect([...storage.held.values()]).toEqual(["{}"])
+  away.told(2, saved(other))
+  expect(withGateway(storage, saved(other)).cache.peek(other)).toBe(icon("b"))
+  expect([...storage.held.values()].join()).not.toContain("a.test")
+})
+
+it("[BROWSERMARK-011|test|its-own-copy-is-only-shown] never writes back an icon another window removed", () => {
+  const storage = disk()
+  const other = "https://b.test/"
+  opened(storage, [url]).cache.remember(url, icon("a"))
+  const behind = withGateway(storage, saved(url, other))
+  withGateway(storage, saved(other))
+  behind.cache.remember(other, icon("b"))
+  expect([...storage.held.values()].join()).not.toContain("a.test")
 })
