@@ -102,7 +102,8 @@ borrowed accessors; its compile-fail example checks that the view cannot be muta
 | `examples/weak_link_measure.rs` | Prints the #262 schedule report: one real record source, paced and unpaced, reopened. |
 | `tests/protected/` | Shared physical deadline/first-cause and cancellation evidence for the protected byte stream. |
 | `tests/tunnel/` | WebSocket bridge and [two-process route checks](../../docs/design/auth/tunnel.md#local-two-process-check) for paired product connections. |
-| `tests/product/` | Real pinned TLS opening, idle/partial traffic, original request IDs, permit retention, typed deadlines/failures and independent physical drain. |
+| `tests/retained/carrier.rs` | Carrier selection and bind error classification. |
+| `tests/product/` | Heartbeat cadence, worker termination, real pinned TLS opening, idle/partial traffic, original request IDs, permit retention, typed deadlines/failures and independent physical drain. |
 | `tests/outbox/` | Phone outbox ordering, canonical bytes, and product-frame evidence, included by the library with `#[path]`. `departure.rs` selects initial-read and lease orderings; `lease_wait.rs` tests real SQLite bounded lock refusal. |
 | `tests/read_only_sync/` | Matching domain, application, gateway and private-cache boundary evidence, included by the library with `#[path]`. |
 | `tests/support/` | Records of one session saved in a real store, for the weak-link example and its test. |
