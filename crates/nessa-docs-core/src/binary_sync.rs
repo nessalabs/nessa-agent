@@ -1,0 +1,196 @@
+use std::fmt;
+
+pub const FRAME_VERSION: u8 = 1;
+pub const MAX_DOC_ID_BYTES: usize = 128;
+pub const MAX_FRAME_PAYLOAD: usize = 4 * 1024 * 1024;
+const HEADER_FIXED_BYTES: usize = 1 + 1 + 2 + 4;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum SyncMessage {
+    SyncStep1(Vec<u8>),
+    SyncStep2(Vec<u8>),
+    Update(Vec<u8>),
+    Awareness(Vec<u8>),
+    Ack { seq: u64 },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SyncFrame {
+    pub doc_id: String,
+    pub message: SyncMessage,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FrameError {
+    Truncated,
+    UnsupportedVersion(u8),
+    UnknownKind(u8),
+    InvalidDocId,
+    PayloadTooLarge,
+    MalformedAck,
+    TrailingBytes,
+}
+
+impl fmt::Display for FrameError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Truncated => write!(f, "binary sync frame is truncated"),
+            Self::UnsupportedVersion(version) => {
+                write!(f, "unsupported sync frame version {version}")
+            }
+            Self::UnknownKind(kind) => write!(f, "unknown sync frame kind {kind}"),
+            Self::InvalidDocId => write!(f, "invalid document id in sync frame"),
+            Self::PayloadTooLarge => write!(f, "sync frame payload exceeds limit"),
+            Self::MalformedAck => write!(f, "ack frame must carry an 8-byte sequence number"),
+            Self::TrailingBytes => write!(f, "unexpected trailing bytes after sync frame"),
+        }
+    }
+}
+
+impl std::error::Error for FrameError {}
+
+impl SyncFrame {
+    pub fn encode(&self) -> Result<Vec<u8>, FrameError> {
+        let doc_bytes = self.doc_id.as_bytes();
+        if doc_bytes.is_empty() || doc_bytes.len() > MAX_DOC_ID_BYTES {
+            return Err(FrameError::InvalidDocId);
+        }
+        let ack_buf: [u8; 8];
+        let (kind, payload): (u8, &[u8]) = match &self.message {
+            SyncMessage::SyncStep1(bytes) => (1, bytes),
+            SyncMessage::SyncStep2(bytes) => (2, bytes),
+            SyncMessage::Update(bytes) => (3, bytes),
+            SyncMessage::Awareness(bytes) => (4, bytes),
+            SyncMessage::Ack { seq } => {
+                ack_buf = seq.to_be_bytes();
+                (5, &ack_buf)
+            }
+        };
+        if payload.len() > MAX_FRAME_PAYLOAD {
+            return Err(FrameError::PayloadTooLarge);
+        }
+        let mut out = Vec::with_capacity(HEADER_FIXED_BYTES + doc_bytes.len() + payload.len());
+        out.push(FRAME_VERSION);
+        out.push(kind);
+        out.extend_from_slice(&(doc_bytes.len() as u16).to_be_bytes());
+        out.extend_from_slice(doc_bytes);
+        out.extend_from_slice(&(payload.len() as u32).to_be_bytes());
+        out.extend_from_slice(payload);
+        Ok(out)
+    }
+
+    pub fn decode(bytes: &[u8]) -> Result<Self, FrameError> {
+        if bytes.len() < 4 {
+            return Err(FrameError::Truncated);
+        }
+        if bytes[0] != FRAME_VERSION {
+            return Err(FrameError::UnsupportedVersion(bytes[0]));
+        }
+        let kind = bytes[1];
+        let doc_len = u16::from_be_bytes([bytes[2], bytes[3]]) as usize;
+        if doc_len == 0 || doc_len > MAX_DOC_ID_BYTES {
+            return Err(FrameError::InvalidDocId);
+        }
+        let payload_len_at = 4 + doc_len;
+        let payload_at = payload_len_at + 4;
+        if bytes.len() < payload_at {
+            return Err(FrameError::Truncated);
+        }
+        let doc_id = std::str::from_utf8(&bytes[4..payload_len_at])
+            .map_err(|_| FrameError::InvalidDocId)?
+            .to_owned();
+        let payload_len = u32::from_be_bytes([
+            bytes[payload_len_at],
+            bytes[payload_len_at + 1],
+            bytes[payload_len_at + 2],
+            bytes[payload_len_at + 3],
+        ]) as usize;
+        if payload_len > MAX_FRAME_PAYLOAD {
+            return Err(FrameError::PayloadTooLarge);
+        }
+        let Some(end) = payload_at.checked_add(payload_len) else {
+            return Err(FrameError::PayloadTooLarge);
+        };
+        if bytes.len() < end {
+            return Err(FrameError::Truncated);
+        }
+        if bytes.len() > end {
+            return Err(FrameError::TrailingBytes);
+        }
+        let payload = &bytes[payload_at..end];
+        let message = match kind {
+            1 => SyncMessage::SyncStep1(payload.to_vec()),
+            2 => SyncMessage::SyncStep2(payload.to_vec()),
+            3 => SyncMessage::Update(payload.to_vec()),
+            4 => SyncMessage::Awareness(payload.to_vec()),
+            5 => {
+                let raw: [u8; 8] = payload.try_into().map_err(|_| FrameError::MalformedAck)?;
+                SyncMessage::Ack {
+                    seq: u64::from_be_bytes(raw),
+                }
+            }
+            other => return Err(FrameError::UnknownKind(other)),
+        };
+        Ok(Self { doc_id, message })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn roundtrips_every_sync_message_variant() {
+        let frames = [
+            SyncFrame {
+                doc_id: "doc-abc-123".into(),
+                message: SyncMessage::SyncStep1(vec![0, 1, 2]),
+            },
+            SyncFrame {
+                doc_id: "doc-abc-123".into(),
+                message: SyncMessage::SyncStep2(vec![9; 1024]),
+            },
+            SyncFrame {
+                doc_id: "doc-xyz".into(),
+                message: SyncMessage::Update(vec![42, 43, 44]),
+            },
+            SyncFrame {
+                doc_id: "doc-xyz".into(),
+                message: SyncMessage::Awareness(b"{\"cursor\":12}".to_vec()),
+            },
+            SyncFrame {
+                doc_id: "doc-xyz".into(),
+                message: SyncMessage::Ack { seq: 987_654_321 },
+            },
+        ];
+        for frame in frames {
+            let wire = frame.encode().unwrap();
+            assert_eq!(SyncFrame::decode(&wire).unwrap(), frame);
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_or_corrupt_frames() {
+        assert_eq!(SyncFrame::decode(&[]), Err(FrameError::Truncated));
+        assert_eq!(
+            SyncFrame::decode(&[2, 1, 0, 1, b'a', 0, 0, 0, 0]),
+            Err(FrameError::UnsupportedVersion(2))
+        );
+        assert_eq!(
+            SyncFrame::decode(&[1, 99, 0, 1, b'a', 0, 0, 0, 0]),
+            Err(FrameError::UnknownKind(99))
+        );
+        assert_eq!(
+            SyncFrame::decode(&[1, 5, 0, 1, b'a', 0, 0, 0, 4, 1, 2, 3, 4]),
+            Err(FrameError::MalformedAck)
+        );
+        let mut wire = SyncFrame {
+            doc_id: "doc".into(),
+            message: SyncMessage::Update(vec![1, 2]),
+        }
+        .encode()
+        .unwrap();
+        wire.push(0xff);
+        assert_eq!(SyncFrame::decode(&wire), Err(FrameError::TrailingBytes));
+    }
+}
