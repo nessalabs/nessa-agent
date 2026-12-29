@@ -5,6 +5,7 @@ import hostedReturnDefaults from "../../../protocol/defaults/hosted-sign-in-retu
 import {
   closeSettings,
   nessaClient,
+  openSettings,
   openSettingsTab,
   waitFor,
   waitForDirectorySync,
@@ -282,7 +283,7 @@ export async function joinTeamFromSettings(
   user: string,
   abort: AbortSignal,
 ): Promise<void> {
-  await openSettingsTab(page, abort, "People")
+  await openSettings(page, abort, "People")
   await page.locator("[data-join-organization]").click({ timeout: UI_TIMEOUT_MS })
   await completeAddOrganizationSignIn(page, gatewayUrl, idp, user, abort)
   await page
