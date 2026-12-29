@@ -231,7 +231,7 @@
         },
         {
           "rule": "MODEL-050",
-          "scenario": "full-to-ask-only-step-down",
+          "scenario": "auto-to-ask-step-down",
           "tier": "merge"
         },
         {

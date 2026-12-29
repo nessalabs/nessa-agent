@@ -495,8 +495,176 @@
     },
     {
       "provider": "opencode",
-      "modelId": "opencode/nemotron-3-ultra-free",
-      "displayName": "Nemotron 3 Ultra Free",
+      "modelId": "opencode/claude-fable-5-2",
+      "displayName": "Claude Fable 5.2",
+      "input": {
+        "text": true,
+        "image": true,
+        "audio": false
+      },
+      "output": {
+        "text": true,
+        "image": false,
+        "audio": false
+      },
+      "toolUse": true,
+      "reasoning": {
+        "effortLevels": []
+      },
+      "fastMode": false,
+      "maxContextWindowTokens": 1000000,
+      "maxOutputTokens": 128000,
+      "knowledgeCutoff": "2026-06",
+      "documentationUrl": "https://platform.claude.com/docs/en/models/fable-5-2/overview"
+    },
+    {
+      "provider": "opencode",
+      "modelId": "opencode/claude-opus-5-5",
+      "displayName": "Claude Opus 5.5",
+      "input": {
+        "text": true,
+        "image": true,
+        "audio": false
+      },
+      "output": {
+        "text": true,
+        "image": false,
+        "audio": false
+      },
+      "toolUse": true,
+      "reasoning": {
+        "effortLevels": []
+      },
+      "fastMode": false,
+      "maxContextWindowTokens": 1000000,
+      "maxOutputTokens": 128000,
+      "knowledgeCutoff": "2026-06",
+      "documentationUrl": "https://platform.claude.com/docs/en/models/opus-5-5/overview"
+    },
+    {
+      "provider": "opencode",
+      "modelId": "opencode/claude-sonnet-5-5",
+      "displayName": "Claude Sonnet 5.5",
+      "input": {
+        "text": true,
+        "image": true,
+        "audio": false
+      },
+      "output": {
+        "text": true,
+        "image": false,
+        "audio": false
+      },
+      "toolUse": true,
+      "reasoning": {
+        "effortLevels": []
+      },
+      "fastMode": false,
+      "maxContextWindowTokens": 1000000,
+      "maxOutputTokens": 128000,
+      "knowledgeCutoff": "2026-06",
+      "documentationUrl": "https://platform.claude.com/docs/en/models/sonnet-5-5/overview"
+    },
+    {
+      "provider": "opencode",
+      "modelId": "opencode/claude-haiku-5-5",
+      "displayName": "Claude Haiku 5.5",
+      "input": {
+        "text": true,
+        "image": true,
+        "audio": false
+      },
+      "output": {
+        "text": true,
+        "image": false,
+        "audio": false
+      },
+      "toolUse": true,
+      "reasoning": {
+        "effortLevels": []
+      },
+      "fastMode": false,
+      "maxContextWindowTokens": 1000000,
+      "maxOutputTokens": 128000,
+      "knowledgeCutoff": "2026-06",
+      "documentationUrl": "https://platform.claude.com/docs/en/models/haiku-5-5/overview"
+    },
+    {
+      "provider": "opencode",
+      "modelId": "opencode/gpt-6-astra",
+      "displayName": "GPT-6 Astra",
+      "input": {
+        "text": true,
+        "image": true,
+        "audio": false
+      },
+      "output": {
+        "text": true,
+        "image": false,
+        "audio": false
+      },
+      "toolUse": true,
+      "reasoning": {
+        "effortLevels": []
+      },
+      "fastMode": false,
+      "maxContextWindowTokens": 1050000,
+      "maxOutputTokens": 128000,
+      "knowledgeCutoff": "2026-04-30",
+      "documentationUrl": "https://developers.openai.com/api/docs/models/gpt-6-astra"
+    },
+    {
+      "provider": "opencode",
+      "modelId": "opencode/gpt-6.1-sol",
+      "displayName": "GPT-6.1 Sol",
+      "input": {
+        "text": true,
+        "image": true,
+        "audio": false
+      },
+      "output": {
+        "text": true,
+        "image": false,
+        "audio": false
+      },
+      "toolUse": true,
+      "reasoning": {
+        "effortLevels": []
+      },
+      "fastMode": false,
+      "maxContextWindowTokens": 1050000,
+      "maxOutputTokens": 128000,
+      "knowledgeCutoff": "2026-04-30",
+      "documentationUrl": "https://developers.openai.com/api/docs/models/gpt-6.1-sol"
+    },
+    {
+      "provider": "opencode",
+      "modelId": "opencode/gpt-6-luna",
+      "displayName": "GPT-6 Luna",
+      "input": {
+        "text": true,
+        "image": true,
+        "audio": false
+      },
+      "output": {
+        "text": true,
+        "image": false,
+        "audio": false
+      },
+      "toolUse": true,
+      "reasoning": {
+        "effortLevels": []
+      },
+      "fastMode": false,
+      "maxContextWindowTokens": 1050000,
+      "maxOutputTokens": 128000,
+      "knowledgeCutoff": "2026-05-18",
+      "documentationUrl": "https://developers.openai.com/api/docs/models/gpt-6-luna"
+    },
+    {
+      "provider": "opencode",
+      "modelId": "opencode/nemotron-3.5-lightning-free",
+      "displayName": "Nemotron 3.5 Lightning Free",
       "input": {
         "text": true,
         "image": false,
@@ -510,9 +678,9 @@
       "toolUse": true,
       "reasoning": { "effortLevels": [] },
       "fastMode": false,
-      "maxContextWindowTokens": 1000000,
-      "maxOutputTokens": 128000,
-      "knowledgeCutoff": "2026-02",
+      "maxContextWindowTokens": 262144,
+      "maxOutputTokens": 262144,
+      "knowledgeCutoff": "2025-09",
       "documentationUrl": "https://opencode.ai/docs/zen"
     },
     {
@@ -535,28 +703,6 @@
       "maxContextWindowTokens": 200000,
       "maxOutputTokens": 32000,
       "knowledgeCutoff": "2025-01",
-      "documentationUrl": "https://opencode.ai/docs/zen"
-    },
-    {
-      "provider": "opencode",
-      "modelId": "opencode/mimo-v2.5-free",
-      "displayName": "MiMo V2.5 Free",
-      "input": {
-        "text": true,
-        "image": true,
-        "audio": true
-      },
-      "output": {
-        "text": true,
-        "image": false,
-        "audio": false
-      },
-      "toolUse": true,
-      "reasoning": { "effortLevels": [] },
-      "fastMode": false,
-      "maxContextWindowTokens": 200000,
-      "maxOutputTokens": 32000,
-      "knowledgeCutoff": "2024-12",
       "documentationUrl": "https://opencode.ai/docs/zen"
     },
     {

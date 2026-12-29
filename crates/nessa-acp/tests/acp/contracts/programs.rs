@@ -334,7 +334,7 @@ impl InvocationHook for Reviewed {
 #[tokio::test]
 async fn full_allows_each_ask_once_as_the_preset() {
     let _process_slot = process_test_slot().await;
-    for id in [AgentId::KIRO, AgentId::ANTIGRAVITY] {
+    for id in [AgentId::KIRO, AgentId::ANTIGRAVITY, AgentId::OPENCODE] {
         for hook in [
             None,
             Some(ToolVerdict::Allow),

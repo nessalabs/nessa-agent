@@ -24,7 +24,7 @@ export const AGENT_HANDLES = true
 export const AGENT_MODELS: Readonly<Record<AgentKind, string>> = {
   claude: "claude-sonnet-5",
   codex: "gpt-6-astra",
-  opencode: "opencode/nemotron-3-ultra-free",
+  opencode: "opencode/nemotron-3.5-lightning-free",
   kiro: "kiro_planner",
 }
 

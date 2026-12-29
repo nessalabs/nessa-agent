@@ -264,6 +264,13 @@ fixed profile; new OpenCode mode switching and paid-provider probes are deferred
   told; who chose Full is in the record of the mode change. Starting Kiro with
   `--trust-all-tools` was rejected: it is fixed at launch and leaves no record
   of what was allowed.
+- **OpenCode acts, in Ask and Full (2026-12-29).** The owner asked for OpenCode
+  to have Full too, and for Claude and GPT models in it. It now runs `build`
+  under a launch policy that asks before an edit, a command, a page fetch and a
+  path outside the workspace; a person answers in Ask and the rule above does
+  in Full. MCP tools and subagents stay denied, because OpenCode 1.19.6 asks
+  about the first with empty arguments and never sends the asks of the second.
+  This replaces "OpenCode is deferred" below and its column in the table above.
 - **Newly enabled presets require behaviour tests**, not
   just a configuration acknowledgement. Exercise reads, edits, shell, network,
   MCP and denied tools where the binding exposes them, using the complete Nessa

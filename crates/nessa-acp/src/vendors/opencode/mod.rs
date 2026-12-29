@@ -28,24 +28,17 @@
 //! Like Codex, Opencode brings its own tools rather than taking a tool set from
 //! the host. It offers its session mode as an ACP config option and its
 //! permission policy as configuration; this binding pins both — the mode to
-//! `plan` (see `sessions::profile`) and the policy to a read-only one supplied
-//! at launch (see `SESSION_POLICY` in `sessions::launch`). The second is the
-//! one that bounds the session. `plan` only denies edits.
+//! `build` (see `sessions::profile`) and the policy to one supplied at launch
+//! that asks before anything that acts (see `SESSION_POLICY` in
+//! `sessions::launch`). The second is the one that bounds the session.
 //!
-//! What has been observed of Opencode, and what has not, because the two are
-//! not the same and the difference decides how much to trust this module:
-//! `initialize` and `session/new` were recorded off 1.18.31 by running it with
-//! an empty home. That observation establishes protocol shape, not account or
-//! model-call eligibility. The tool call and permission request for an MCP
-//! resource read were recorded off the same binary driven by a scripted local
-//! model (`opencode_live_boundary.py`, `resource-review`). Other turn shapes —
-//! a mid-turn mode change, other tools — were not, because reaching a real
-//! turn needs OpenCode Zen's host. Those come from the ACP specification. Each
-//! module that reads one says so, and every session is
-//! launched under a policy that denies everything but reading and searching.
-//! That makes shipping on an assumption tolerable rather than reckless: an
-//! assumption about how a tool call is framed costs less when no tool call can
-//! act.
+//! What has been observed of Opencode: `initialize` and `session/new` were
+//! recorded off 1.19.6 by running it with an empty home. Tool calls and
+//! permission requests for commands, edits, page fetches, paths outside the
+//! workspace, and MCP resource reads were recorded off the same binary driven
+//! by a scripted local model (`opencode_live_boundary.py`, `acting-review` and
+//! `resource-review`). A mid-turn mode change was not, and comes from the ACP
+//! specification. None of it establishes account or model-call eligibility.
 pub mod sessions;
 pub(crate) mod tools;
 
@@ -64,7 +57,7 @@ pub(super) const VENDOR: Vendor = Vendor {
     )
 };
 
-/// OpenCode's wire: plain ACP errors, and its one fixed preset.
+/// OpenCode's wire: plain ACP errors.
 #[derive(Clone, Copy, Debug)]
 pub struct Opencode;
 

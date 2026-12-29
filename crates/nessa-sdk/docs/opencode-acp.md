@@ -9,7 +9,7 @@ contract, the credential and context environment split — is stated there and i
 not repeated here. What follows is what is Opencode's own.
 
 Unlike the other two, this profile was written from a recording rather than from
-documentation. The installed 1.18.31 binary was probed over ACP, and which
+documentation. The installed 1.19.6 binary was probed over ACP, and which
 frames are observed and which are written from the ACP specification is stated
 in the fixture, in the module, and on the functions that read them.
 
@@ -35,7 +35,7 @@ What differs is behind `AcpProfile`:
   `nessa-acp/src/sessions/configuration.rs` rather than under `codex_acp/`
   — the two agents name the same two options and were about to verify them
   twice. Opencode's steps are `model` then `mode`, and `verify_update` refuses a
-  mode change away from `plan` once the configuration has landed.
+  mode change away from `build` once the configuration has landed.
 - **There is no system prompt, and no way to pass one.** Opencode accepts
   `instructions`, `systemPrompt` and `_meta.systemPrompt` on `session/new`
   without complaint, and accepts a nonsense field just as readily, so acceptance
@@ -74,15 +74,18 @@ only credential path into the process.
 
 ## What bounds a session
 
-Not the mode's name. In 1.18.31 `plan` denies the `edit` tool outside its own
-plans directory and nothing else; `bash`, `webfetch`, `websearch`, `task` and
-every MCP tool stay at the global default of `allow`. Nessa hands each session
-an MCP server whose one tool is a shell, so a session bounded by the mode alone
-is handed a shell.
+Not the mode's name. In 1.19.6 `build` leaves `edit`, `bash`, `webfetch`,
+`websearch`, `task` and every MCP tool at the global default of `allow`, so a
+session bounded by the mode alone would act without asking anyone.
 
 The policy is pinned at launch instead, where ACP cannot reach it:
-`OPENCODE_PERMISSION` carries a deny-first policy allowing only reading and
-searching, `OPENCODE_DISABLE_PROJECT_CONFIG` takes the opened checkout out of
+`OPENCODE_PERMISSION` carries a deny-first policy that allows reading and
+searching and asks before an edit, a command, a page fetch or a path outside the
+workspace. The policy is the same in both presets: in Ask a person answers, in
+Full Nessa allows each ask once by the host's `PermissionRules::preset_allows`,
+so a preset changes without a new process. MCP tools stay denied because
+Opencode asks about them with empty arguments, and `task` because a subagent's
+own asks never reach ACP. `OPENCODE_DISABLE_PROJECT_CONFIG` takes the opened checkout out of
 the config search, and `OPENCODE_PURE` empties the external plugin list so no
 plugin tool is registered and no plugin hook can rewrite the arguments of a tool
 the policy did allow. Two more close things a launch would otherwise do on its
