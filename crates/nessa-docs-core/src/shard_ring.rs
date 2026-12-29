@@ -112,4 +112,13 @@ mod tests {
         assert!(["cell-us-1", "cell-us-2", "cell-eu-1"].contains(&shared));
         assert_eq!(router.cell_for_org("org_team_42"), Some(shared));
     }
+
+    #[test]
+    fn golden_vectors_match_cloudflare_edge_worker() {
+        assert_eq!(doc_worker_for("doc-1", 4), Some(3));
+        assert_eq!(doc_worker_for("doc-1", 8), Some(6));
+        assert_eq!(doc_worker_for("doc-42", 4), Some(2));
+        assert_eq!(doc_worker_for("doc-42", 8), Some(4));
+        assert_eq!(doc_worker_for("org-ent-acme", 2), Some(1));
+    }
 }

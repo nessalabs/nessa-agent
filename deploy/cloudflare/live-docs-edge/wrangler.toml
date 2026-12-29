@@ -7,3 +7,4 @@ CELL_SHARD_COUNT = "4"
 SHARED_CELLS = "shared-1"
 SHARD_ORIGIN_TEMPLATE = "https://doc-worker-{shard}.{cell}.internal.nessa.cloud"
 DEDICATED_CELLS_JSON = "{}"
+CELL_SHARDS_JSON = '{"shared-1":4}'
