@@ -150,6 +150,7 @@ pub struct Build {
 pub struct Hello {
     pub nonce: String,
     pub panel: Build,
+    pub came_with: Option<Build>,
     pub nessa: Peer,
 }
 
@@ -192,10 +193,10 @@ pub struct LinkFile {
 
 pub const LINK_FILE: &str = "panel-link.json";
 
-pub fn greet(own: Build, version: &str, gateway_home: Option<&str>, hello: &Hello) -> Welcome {
+pub fn greet(own: Build, gateway_home: Option<&str>, hello: &Hello) -> Welcome {
     if hello.nessa.gateway_home.as_deref() != gateway_home {
         Welcome::Leaving
-    } else if hello.nessa.version == version {
+    } else if hello.came_with == Some(own) {
         Welcome::Accepted
     } else if hello.panel != own {
         Welcome::Leaving
@@ -438,32 +439,34 @@ mod tests {
     }
 
     #[test]
-    fn the_panel_links_its_own_version_leaves_for_a_newer_build_on_disk_and_refuses_an_older_nessa()
-    {
-        let hello = |length, version: &str| Hello {
+    fn the_panel_links_the_nessa_it_came_with_and_leaves_for_another_build_on_disk() {
+        let hello = |on_disk, came_with: Option<u64>| Hello {
             nonce: "n".into(),
-            panel: build(length),
+            panel: build(on_disk),
+            came_with: came_with.map(build),
             nessa: Peer {
-                version: version.into(),
+                version: "1.0".into(),
                 gateway_home: None,
                 session: 1,
             },
         };
+        assert_eq!(greet(build(7), None, &hello(7, Some(7))), Welcome::Accepted);
         assert_eq!(
-            greet(build(7), "1.0", None, &hello(7, "1.0")),
-            Welcome::Accepted
-        );
-        assert_eq!(
-            greet(build(7), "1.0", None, &hello(8, "1.0")),
+            greet(build(7), None, &hello(8, Some(7))),
             Welcome::Accepted,
             "an old Nessa keeps its old panel after the app is replaced"
         );
         assert_eq!(
-            greet(build(7), "1.0", None, &hello(8, "1.1")),
-            Welcome::Leaving
+            greet(build(7), None, &hello(8, Some(8))),
+            Welcome::Leaving,
+            "a new build with the same version number is another build"
         );
         assert_eq!(
-            greet(build(7), "1.1", None, &hello(7, "1.0")),
+            greet(build(8), None, &hello(8, Some(7))),
+            Welcome::OtherVersion
+        );
+        assert_eq!(
+            greet(build(7), None, &hello(7, None)),
             Welcome::OtherVersion
         );
     }
@@ -473,26 +476,22 @@ mod tests {
         let hello = Hello {
             nonce: "n".into(),
             panel: build(7),
+            came_with: Some(build(7)),
             nessa: Peer {
                 version: "1.0".into(),
                 gateway_home: Some("main".into()),
                 session: 1,
             },
         };
-        assert_eq!(
-            greet(build(7), "1.0", Some("main"), &hello),
-            Welcome::Accepted
-        );
-        assert_eq!(
-            greet(build(7), "1.0", Some("other"), &hello),
-            Welcome::Leaving
-        );
+        assert_eq!(greet(build(7), Some("main"), &hello), Welcome::Accepted);
+        assert_eq!(greet(build(7), Some("other"), &hello), Welcome::Leaving);
         let unnamed: Peer = serde_json::from_str(r#"{"version":"0.9","session":1}"#).unwrap();
         let older = Hello {
+            came_with: None,
             nessa: unnamed,
             ..hello
         };
-        assert_eq!(greet(build(7), "1.0", None, &older), Welcome::OtherVersion);
+        assert_eq!(greet(build(7), None, &older), Welcome::OtherVersion);
     }
 
     #[test]

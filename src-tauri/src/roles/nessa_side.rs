@@ -47,6 +47,7 @@ enum Opened {
 
 struct Shared {
     ports: LinkPorts,
+    came_with: Option<Build>,
     host: Arc<dyn NessaHost>,
     peer: Peer,
     connection: Mutex<Option<Connection>>,
@@ -63,9 +64,14 @@ pub struct NessaLink {
 
 impl NessaLink {
     pub fn new(ports: LinkPorts, host: Arc<dyn NessaHost>, peer: Peer) -> Self {
+        let came_with = ports
+            .launcher
+            .executable(Role::Panel)
+            .and_then(|panel| ports.files.build_of(&panel).ok());
         Self {
             shared: Arc::new(Shared {
                 ports,
+                came_with,
                 host,
                 peer,
                 connection: Mutex::new(None),
@@ -308,6 +314,7 @@ impl Shared {
             &Hello {
                 nonce: nonce.clone(),
                 panel: build,
+                came_with: self.came_with,
                 nessa: self.peer.clone(),
             },
         )

@@ -201,25 +201,47 @@ pub(super) fn lock_namespace(data: &Path) -> Result<NamespaceLock, String> {
         nessa_timer::clock::os::sleep(Duration::from_millis(50));
     }
 }
-pub(super) fn launchctl(args: &[&str]) -> Result<(), String> {
+pub(super) fn bootout(service: &str) -> Result<(), String> {
     let output = bounded_output(
         Command::new("/bin/launchctl")
-            .args(args)
+            .args(["bootout", service])
             .stdout(Stdio::piped())
             .stderr(Stdio::piped()),
         LAUNCHCTL_DEADLINE,
     )?;
-    if output.status.success() {
+    if bootout_accepted(output.status.code()) {
         Ok(())
     } else {
         Err(format!(
-            "launchctl {}: {}",
-            args.join(" "),
+            "launchctl bootout {service}: {}",
             String::from_utf8_lossy(&output.stderr).trim()
         ))
     }
 }
+pub(super) fn bootout_accepted(exit: Option<i32>) -> bool {
+    matches!(exit, Some(0) | Some(libc::EINPROGRESS))
+}
 pub(super) const LAUNCHCTL_DEADLINE: Duration = Duration::from_secs(30);
+pub(super) const UNLOAD_DEADLINE: Duration = Duration::from_secs(40);
+
+pub(super) fn unload(
+    launchctl: &dyn super::Launchctl,
+    service: &str,
+    within: Duration,
+) -> Result<(), String> {
+    launchctl.bootout(service)?;
+    let deadline = nessa_timer::clock::os::now() + within;
+    while launchctl.status(service)?.loaded {
+        if nessa_timer::clock::os::now() >= deadline {
+            return Err(format!(
+                "launchd still lists {service} {} s after it was told to unload it",
+                within.as_secs()
+            ));
+        }
+        nessa_timer::clock::os::sleep(Duration::from_millis(20));
+    }
+    Ok(())
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum BoundedOutputError {

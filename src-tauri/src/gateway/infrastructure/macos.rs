@@ -37,10 +37,10 @@ mod staging;
 mod startup;
 use super::retirement::{stop_allowed_after, StopAllowedBy};
 use control::{
-    bounded_output, classify, forward_recovery, health, launchctl, legacy_listener_pid,
-    lock_namespace, read_pending_retirement, read_retirement_evidence, retire, service_status,
+    bounded_output, classify, forward_recovery, health, legacy_listener_pid, lock_namespace,
+    read_pending_retirement, read_retirement_evidence, retire, service_status, unload,
     wait_fingerprint, Health, InstallFailure, ManagedRuntime, Registration, ServiceState,
-    ServiceStatus, LAUNCHCTL_DEADLINE,
+    ServiceStatus, LAUNCHCTL_DEADLINE, UNLOAD_DEADLINE,
 };
 use generation::service_generation;
 use pruning::{prune_runtime, removable_runtime_names, retained_runtimes, RetainedRuntimes};
@@ -86,7 +86,7 @@ impl Launchctl for NativeLaunchctl {
         })
     }
     fn bootout(&self, service: &str) -> Result<(), String> {
-        launchctl(&["bootout", service])
+        control::bootout(service)
     }
     #[allow(clippy::disallowed_types)]
     fn signal(
@@ -715,7 +715,7 @@ fn cleanup_bootstrap(
         cleanup_step,
         target,
         observe,
-        || launchctl.bootout(service),
+        || unload(launchctl, service, UNLOAD_DEADLINE),
         observe,
     )
 }
@@ -1021,7 +1021,7 @@ fn unload_service(
         progress,
         plan_id,
         effect.clone(),
-        || launchctl.bootout(service),
+        || unload(launchctl, service, UNLOAD_DEADLINE),
         || {
             let status = launchctl.status(service)?;
             Ok((
@@ -3263,6 +3263,8 @@ mod recovery_tests {
         bootout_failure: Option<String>,
         signal_result: Option<LifecycleCommandResult>,
         bootouts: Mutex<usize>,
+        looks_while_leaving: usize,
+        leaving: Mutex<usize>,
         signals: Mutex<Vec<String>>,
     }
 
@@ -3283,6 +3285,8 @@ mod recovery_tests {
                 bootout_failure: None,
                 signal_result: None,
                 bootouts: Mutex::new(0),
+                looks_while_leaving: 0,
+                leaving: Mutex::new(0),
                 signals: Mutex::new(Vec::new()),
             }
         }
@@ -3290,6 +3294,16 @@ mod recovery_tests {
 
     impl Launchctl for FakeLaunchctl {
         fn status(&self, _: &str) -> Result<ServiceStatus, String> {
+            let mut leaving = self.leaving.lock().unwrap();
+            if *leaving > 0 {
+                *leaving -= 1;
+                return Ok(ServiceStatus {
+                    loaded: true,
+                    pid: None,
+                    process_identity_known: true,
+                    last_exit: startup::LastExit::Unknown,
+                });
+            }
             let state = self.state.lock().unwrap();
             Ok(ServiceStatus {
                 loaded: state.loaded,
@@ -3315,8 +3329,12 @@ mod recovery_tests {
         fn bootstrap(&self, _: &str, _: &Path) -> std::io::Result<Output> {
             use std::os::unix::process::ExitStatusExt;
             assert!(self.commands, "recovery runs no command");
-            let (code, after) = self.bootstrap.clone().expect("no bootstrap was scripted");
-            *self.state.lock().unwrap() = after;
+            let (mut code, after) = self.bootstrap.clone().expect("no bootstrap was scripted");
+            if *self.leaving.lock().unwrap() > 0 {
+                code = 5;
+            } else {
+                *self.state.lock().unwrap() = after;
+            }
             Ok(Output {
                 status: std::process::ExitStatus::from_raw(code << 8),
                 stdout: Vec::new(),
@@ -3330,6 +3348,7 @@ mod recovery_tests {
                 return Err(failure.clone());
             }
             *self.state.lock().unwrap() = FakeState::default();
+            *self.leaving.lock().unwrap() = self.looks_while_leaving;
             Ok(())
         }
         fn signal(
@@ -4445,6 +4464,72 @@ mod recovery_tests {
         );
         let bootouts = *launchctl.bootouts.lock().unwrap();
         (result, progress, bootouts)
+    }
+
+    #[test]
+    fn the_new_service_starts_only_after_launchd_dropped_the_old_one() {
+        let scenario = Scenario::new(None);
+        let mut launchctl = FakeLaunchctl::new(&scenario.target, running_target());
+        launchctl.commands = true;
+        launchctl.looks_while_leaving = 3;
+        launchctl.bootstrap = Some((0, running_target()));
+        let progress = JournalProgress::new(&scenario.target, None);
+        let artifacts = LaunchdArtifacts::for_label(scenario.home.path(), &scenario.label);
+        let service = scenario.target.service();
+        assert!(unload_service(
+            &progress,
+            &launchctl,
+            &artifacts,
+            "unload-stale-service",
+            service,
+            7398,
+        )
+        .is_ok());
+        assert!(bootstrap_service(
+            &progress,
+            &launchctl,
+            &NeverDisabled,
+            BootstrapRequest {
+                domain: "gui/501",
+                label: &scenario.label,
+                service,
+                artifacts: &artifacts,
+                port: 7398,
+                target: &scenario.target,
+            },
+        )
+        .is_ok());
+        assert_eq!(*launchctl.bootouts.lock().unwrap(), 1);
+        assert_eq!(
+            progress.written(),
+            [
+                "plan:unload-stale-service",
+                "primary:accepted",
+                "observed:primary:false",
+                "plan:bootstrap-service",
+                "primary:accepted",
+                "observed:primary:true",
+            ]
+        );
+        assert!(progress.settled());
+    }
+
+    #[test]
+    fn a_label_launchd_never_drops_fails_the_unload() {
+        let scenario = Scenario::new(None);
+        let mut launchctl = FakeLaunchctl::new(&scenario.target, running_target());
+        launchctl.commands = true;
+        launchctl.looks_while_leaving = usize::MAX;
+        let error = control::unload(
+            &launchctl,
+            scenario.target.service(),
+            std::time::Duration::from_millis(60),
+        )
+        .unwrap_err();
+        assert!(error.contains("launchd still lists"), "{error}");
+        assert!(control::bootout_accepted(Some(libc::EINPROGRESS)));
+        assert!(!control::bootout_accepted(Some(5)));
+        assert!(!control::bootout_accepted(None));
     }
 
     #[test]
