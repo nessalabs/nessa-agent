@@ -674,8 +674,9 @@ export function ArtifactDocument({
         <p className="artifact-pane-note">{overNote(over)}</p>
       ) : failed && !live ? (
         <p className="artifact-pane-note">This file is not held here any more.</p>
-      ) : (shownText === undefined && !(live && failed)) ||
-        !loaded ? null : draft?.phase === "conflict" && draft.merge ? (
+      ) : (shownText === undefined && !(live && failed)) || !loaded ? null : !live &&
+        draft?.phase === "conflict" &&
+        draft.merge ? (
         <ArtifactMerge
           merge={draft.merge}
           agent={agent}
