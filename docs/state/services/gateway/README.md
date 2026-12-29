@@ -152,7 +152,7 @@ models link back to the source that owns those decisions.
 - [Start only the program that was checked](agent-runtimes/host-agent-runtime-launch.md) (proposed, #2109)
 - [One conversation start across its owners](agent-runtimes/agent-runtime-start.md) (proposed, #2109)
 - [One agent's runtime status, Re-check and pin](agent-runtimes/agent-runtime-status.md) (proposed, #2109)
-- [Update an agent's CLI from Nessa](agent-runtimes/agent-runtime-update.md) (deferred design, #2109)
+- [Update an agent's CLI from Nessa](agent-runtimes/agent-runtime-update.md)
 - [One catalog snapshot for every reader](agent-runtimes/catalog-snapshot.md) (proposed, #2109)
 - [A turn is priced with the snapshot it started on](agent-runtimes/catalog-turn-pricing.md) (proposed, #2109)
 - [Which signed catalog revision a gateway runs](agent-runtimes/catalog-activation.md) (later phase, #2109)

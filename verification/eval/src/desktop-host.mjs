@@ -14,19 +14,7 @@ export function gatewayHost({
   panel = false,
   zoomSteps = null,
   startup = { revision: 1, state: "ready" },
-  firstLaunch = false,
 }) {
-  if (!firstLaunch) {
-    try {
-      if (window.localStorage.getItem("nessa.desktop.activeWorkspace.v1") === null)
-        window.localStorage.setItem(
-          "nessa.desktop.activeWorkspace.v1",
-          JSON.stringify({ activeWorkspaceId: "local", chosen: true }),
-        )
-    } catch (error) {
-      void error
-    }
-  }
   const started = setup || panel
   const APPS_CHANGED = "nessa://installed-apps-changed"
   const launchers = new Map()
@@ -63,7 +51,6 @@ export function gatewayHost({
   window.__fakeHostSetupFinishes = []
   window.__fakeHostTrayAsks = 0
   window.__fakeHostPicks = {
-    folders: [],
     resources: [],
     programs: [],
     appFolders: [],
@@ -173,10 +160,6 @@ export function gatewayHost({
       if (notices) {
         const answered = noticeHost(command, args)
         if (answered) return answered
-      }
-      if (command === "choose_channel_folder") {
-        window.__fakeHostPicked.push("folder")
-        return Promise.resolve(window.__fakeHostPicks.folders.shift() ?? null)
       }
       if (command === "installed_app_from_folder") {
         window.__fakeHostPicked.push("appFolder")

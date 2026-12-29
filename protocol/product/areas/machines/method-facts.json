@@ -205,6 +205,11 @@
       "repeat": "once",
       "errors": ["agent_runtime_managed", "rate_limited"]
     },
+    "agents.updateRuntimes": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["agent_runtime_audit_failed", "agent_runtime_managed"]
+    },
     "agents.setExecutablePath": {
       "changes": true,
       "repeat": "once",
@@ -738,7 +743,8 @@
         },
         "box_not_found",
         "box_exists",
-        "box_image_missing"
+        "box_image_missing",
+        "box_no_release"
       ]
     },
     "boxes.ensure": {
@@ -752,7 +758,8 @@
         {
           "group": "cloudBoxMachine"
         },
-        "box_image_missing"
+        "box_image_missing",
+        "box_no_release"
       ]
     },
     "boxes.wake": {

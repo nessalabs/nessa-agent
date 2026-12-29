@@ -1,17 +1,25 @@
 #![allow(clippy::disallowed_types)]
 
-use crate::agents::application::{Inspection, RuntimeProbe, VersionAnswer};
+use crate::agents::application::{
+    Capture, Inspection, RuntimeProbe, RuntimeUpdate, RuntimeUpdater, UpdaterEnd, UpdaterRun,
+    VersionAnswer,
+};
 use crate::agents::domain::runtime_resolution::FileIdentity;
 use nessa_types::agents::runtimes::InvalidReason;
-use std::ffi::OsStr;
+use nessa_types::agents::AgentId;
+use std::collections::BTreeMap;
+use std::ffi::{OsStr, OsString};
 use std::io::ErrorKind;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 use std::process::Stdio;
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::AsyncReadExt;
 
 const VERSION_DEADLINE: Duration = Duration::from_secs(3);
+const UPDATE_DEADLINE: Duration = Duration::from_secs(600);
+const LEFT_BEHIND_LOOK: Duration = Duration::from_millis(50);
 const MAX_VERSION_OUTPUT: u64 = 64 * 1024;
 const SHIM_PROGRAMS: [&str; 1] = ["volta-shim"];
 const MAX_LINK_HOPS: usize = 40;
@@ -179,39 +187,22 @@ impl RuntimeProbe for LocalRuntimeProbe {
         arguments: &[String],
         search_path: &[PathBuf],
     ) -> VersionAnswer {
-        let mut command = tokio::process::Command::new(program);
-        command
-            .args(arguments)
-            .env_clear()
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .kill_on_drop(true)
-            .process_group(0);
-        if let Ok(path) = std::env::join_paths(search_path) {
-            command.env("PATH", path);
-        }
-        match &self.home {
-            Some(home) => {
-                command.env("HOME", home).current_dir(home);
-            }
-            None => {
-                command.current_dir("/");
-            }
-        }
+        let mut command = own_group(program, arguments);
+        command.stdout(Stdio::piped());
+        place(&mut command, self.home.as_deref(), search_path);
         Box::pin(async move {
             nessa_timer::clock::timeout(VERSION_DEADLINE, async move {
-                let mut child = ProcessGroup(command.spawn().ok()?);
+                let mut child = ProcessGroup::of(command.spawn().ok()?);
                 let mut output = Vec::new();
                 child
-                    .0
+                    .leader
                     .stdout
                     .take()?
                     .take(MAX_VERSION_OUTPUT)
                     .read_to_end(&mut output)
                     .await
                     .ok()?;
-                let status = child.0.wait().await.ok()?;
+                let status = child.wait().await.ok()?;
                 status
                     .success()
                     .then(|| String::from_utf8_lossy(&output).into_owned())
@@ -223,16 +214,120 @@ impl RuntimeProbe for LocalRuntimeProbe {
     }
 }
 
-struct ProcessGroup(tokio::process::Child);
+fn own_group(program: &Path, arguments: &[String]) -> tokio::process::Command {
+    let mut command = tokio::process::Command::new(program);
+    command
+        .args(arguments)
+        .env_clear()
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .process_group(0);
+    command
+}
+
+fn place(command: &mut tokio::process::Command, home: Option<&Path>, search_path: &[PathBuf]) {
+    if let Ok(path) = std::env::join_paths(search_path) {
+        command.env("PATH", path);
+    }
+    match home {
+        Some(home) => {
+            command.env("HOME", home).current_dir(home);
+        }
+        None => {
+            command.current_dir("/");
+        }
+    }
+}
+
+pub type LaunchEnvironment =
+    Arc<dyn Fn(AgentId, &Capture) -> BTreeMap<OsString, OsString> + Send + Sync>;
+
+pub struct LocalRuntimeUpdater {
+    home: Option<PathBuf>,
+    environment: LaunchEnvironment,
+    deadline: Duration,
+}
+
+impl LocalRuntimeUpdater {
+    pub fn new(home: Option<PathBuf>, environment: LaunchEnvironment) -> Self {
+        Self {
+            home,
+            environment,
+            deadline: UPDATE_DEADLINE,
+        }
+    }
+}
+
+impl RuntimeUpdater for LocalRuntimeUpdater {
+    fn run(&self, update: &RuntimeUpdate) -> UpdaterRun {
+        let mut command = own_group(&update.plan.program, &update.plan.arguments);
+        command.envs((self.environment)(update.agent, &update.capture));
+        place(&mut command, self.home.as_deref(), &update.search_path);
+        let (agent, deadline) = (update.agent, self.deadline);
+        Box::pin(async move {
+            let ended = nessa_timer::clock::timeout(deadline, async move {
+                let mut child = ProcessGroup::of(command.spawn()?);
+                let status = child.wait().await?;
+                child.finish().await;
+                std::io::Result::Ok(status)
+            })
+            .await;
+            match ended {
+                Ok(Ok(status)) if status.success() => UpdaterEnd::Finished,
+                Ok(Ok(status)) => {
+                    tracing::warn!(agent = agent.name(), code = status.code(), "updater failed");
+                    UpdaterEnd::Failed
+                }
+                Ok(Err(error)) => {
+                    tracing::warn!(agent = agent.name(), kind = ?error.kind(), "updater did not run");
+                    UpdaterEnd::Failed
+                }
+                Err(_) => UpdaterEnd::TimedOut,
+            }
+        })
+    }
+}
+
+struct ProcessGroup {
+    leader: tokio::process::Child,
+    group: Option<libc::pid_t>,
+}
+
+impl ProcessGroup {
+    fn of(leader: tokio::process::Child) -> Self {
+        let group = leader.id().and_then(|id| libc::pid_t::try_from(id).ok());
+        Self { leader, group }
+    }
+
+    async fn wait(&mut self) -> std::io::Result<std::process::ExitStatus> {
+        let status = self.leader.wait().await;
+        self.group = self.group.filter(|group| group_exists(*group));
+        status
+    }
+
+    async fn finish(&mut self) {
+        while let Some(group) = self.group {
+            self.group = Some(group).filter(|group| group_exists(*group));
+            nessa_timer::clock::sleep(LEFT_BEHIND_LOOK).await;
+        }
+    }
+}
+
+fn group_exists(group: libc::pid_t) -> bool {
+    // SAFETY: signal 0 sends nothing and only asks whether the group has members.
+    unsafe { libc::killpg(group, 0) == 0 }
+}
 
 impl Drop for ProcessGroup {
     fn drop(&mut self) {
-        let Some(leader) = self.0.id().and_then(|id| libc::pid_t::try_from(id).ok()) else {
+        let Some(group) = self.group else {
             return;
         };
         // SAFETY: killpg only sends a signal; the group was created for this child by process_group(0).
         unsafe {
-            libc::killpg(leader, libc::SIGKILL);
+            libc::killpg(group, libc::SIGKILL);
         }
     }
 }

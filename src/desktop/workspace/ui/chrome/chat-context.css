@@ -208,6 +208,15 @@
   flex: none;
 }
 
+.chat-place-note:has(> button + button) {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.chat-place-note:has(> button + button) > span {
+  flex-basis: 100%;
+}
+
 .chat-place-note:empty {
   display: none;
 }

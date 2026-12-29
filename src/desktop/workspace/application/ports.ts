@@ -198,6 +198,7 @@ export interface WorkspaceSource {
     initiator: Initiator,
   ): Promise<void>
   fork(sessionId: string, initiator: Initiator): Promise<string>
+  startSideChat(sessionId: string, initiator: Initiator): Promise<string>
   delete(sessionId: string, initiator: Initiator): Promise<void>
   markRead(sessionId: string): Promise<void>
   keepFollowing(sessionId: string | null): void
@@ -467,7 +468,6 @@ export function channelFailure(error: unknown): ChannelFailure {
 
 export interface PathPicker {
   home(): Promise<string | null>
-  folder(): Promise<string | null>
   resources(kind: "files" | "folders"): Promise<readonly string[]>
   drops?(watch: PathDropWatch): () => void
 }

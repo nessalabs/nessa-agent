@@ -1209,6 +1209,10 @@ pub struct SessionView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side_of: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side_session: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side_ask: Option<OwnerAsk>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub posts_only: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<SessionSandbox>,
@@ -3589,6 +3593,8 @@ pub struct VoiceStartCallParams {
     pub session_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<VoiceCallPlace>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_tools: Option<bool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3645,6 +3651,12 @@ pub enum VoiceToolName {
     Later,
     #[serde(rename = "rethink")]
     Rethink,
+    #[serde(rename = "end_call")]
+    EndCall,
+    #[serde(rename = "open_browser_tab")]
+    OpenBrowserTab,
+    #[serde(rename = "open_place")]
+    OpenPlace,
 }
 impl VoiceToolName {
     pub fn as_str(self) -> &'static str {
@@ -3663,6 +3675,33 @@ impl VoiceToolName {
             Self::Undo => "undo",
             Self::Later => "later",
             Self::Rethink => "rethink",
+            Self::EndCall => "end_call",
+            Self::OpenBrowserTab => "open_browser_tab",
+            Self::OpenPlace => "open_place",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum VoicePlace {
+    #[serde(rename = "tasks")]
+    Tasks,
+    #[serde(rename = "projects")]
+    Projects,
+    #[serde(rename = "library")]
+    Library,
+    #[serde(rename = "devices")]
+    Devices,
+    #[serde(rename = "settings")]
+    Settings,
+}
+impl VoicePlace {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Tasks => "tasks",
+            Self::Projects => "projects",
+            Self::Library => "library",
+            Self::Devices => "devices",
+            Self::Settings => "settings",
         }
     }
 }

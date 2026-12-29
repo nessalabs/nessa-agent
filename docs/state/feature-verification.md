@@ -206,7 +206,7 @@ A coverage run of this tree reports 305 direct models and 389 documents. The 108
 | [Check the version the started agent reports](services/gateway/agent-runtimes/host-agent-runtime-handshake.md) | Direct model | 5 rules held; 657 states |
 | [One conversation start across its owners](services/gateway/agent-runtimes/agent-runtime-start.md) | Direct model | 7 rules held; 1285 states |
 | [One agent's runtime status, Re-check and pin](services/gateway/agent-runtimes/agent-runtime-status.md) | Direct model | 4 rules held; 1360 states |
-| [Update an agent's CLI from Nessa (deferred)](services/gateway/agent-runtimes/agent-runtime-update.md) | Direct model | 10 rules held; 1319 states |
+| [Update an agent's CLI from Nessa](services/gateway/agent-runtimes/agent-runtime-update.md) | Direct model | 9 rules held; 873 states |
 | [One catalog snapshot for every reader](services/gateway/agent-runtimes/catalog-snapshot.md) | Direct model | 9 rules held; 799 states |
 | [A turn is priced with the snapshot it started on](services/gateway/agent-runtimes/catalog-turn-pricing.md) | Direct model | 5 rules held; 166 states |
 | [Which signed catalog revision a gateway runs (later phase)](services/gateway/agent-runtimes/catalog-activation.md) | Direct model | 10 rules held; 295 states |

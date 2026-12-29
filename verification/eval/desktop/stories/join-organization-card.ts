@@ -95,14 +95,15 @@ export default story(
         await page.locator(FIELD).fill(text)
       }
 
-      await page.locator("[data-workspace-switcher]").click()
-      await page.locator('[data-workspace-action="join-organization"]').click()
-      const dialog = page.getByRole("dialog", { name: "Join an organization" })
+      assert.equal(await page.locator("[data-workspace-switcher]").count(), 0)
+      await openSettings(page, abort, "People")
+      await page.locator("[data-join-organization]").click()
+      const dialog = page.getByRole("dialog", { name: "Join a team" })
       await dialog.waitFor({ timeout: 15_000 })
       await dialog.locator(ART).waitFor()
       assert.equal(
         await dialog.locator(".organization-card-title").textContent(),
-        "Join an organization",
+        "Join a team",
       )
       assert.equal(await dialog.locator(BACK).count(), 0, "the first step has no back")
       assert.equal(await dialog.locator(CHECK).isDisabled(), true, "Join waits for text")
@@ -122,7 +123,6 @@ export default story(
       await page.keyboard.press("Escape")
       await dialog.waitFor({ state: "detached" })
 
-      await openSettings(page, abort, "People")
       await page.locator("[data-join-organization]").click()
       await dialog.locator(FIELD).waitFor()
       assert.equal(
@@ -136,7 +136,7 @@ export default story(
           return panel.contains(front) ? "in front" : "behind settings"
         }),
         "in front",
-        "Join an organization opens in front of Settings",
+        "Join a team opens in front of Settings",
       )
       await page.keyboard.press("Escape")
       await dialog.waitFor({ state: "detached" })
@@ -148,7 +148,7 @@ export default story(
           ),
         (back) => back,
         AbortSignal.any([abort, AbortSignal.timeout(10_000)]),
-        "focus to return to Join an organization",
+        "focus to return to Join a team",
       )
       await closeSettings(page, abort)
 
@@ -170,7 +170,7 @@ export default story(
       await page.locator(CHECK).click()
       assert.equal(
         await page.locator(NOTICE).textContent(),
-        "That isn’t an invite link or an organization’s address.",
+        "That isn’t an invite link or a team’s address.",
       )
       await type(`${ORGANIZATION}/invite/abc123`)
       assert.equal(await page.locator(NOTICE).count(), 0, "typing clears the notice")

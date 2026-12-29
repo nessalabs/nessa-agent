@@ -154,6 +154,10 @@ export function multiGatewaySource(
     switch (update.kind) {
       case "session": {
         const session = qualifySession(gatewayId, update.session)
+        if (session.sideOf !== undefined) {
+          const sideOf = knownAs(routes(), gatewayId, session.sideOf)
+          return { kind: "session", session: { ...session, sideOf } }
+        }
         return keep(rowHeard(rows, routes(), { kind: "session", session }))
       }
       case "sessions": {
@@ -600,6 +604,12 @@ export function multiGatewaySource(
       const { gateway, rawId } = ownerNow(sessionId)
       const forkedRawId = await gateway.workspace.fork(rawId, initiator)
       return knownAs(routes(), gateway.gatewayId, forkedRawId)
+    },
+
+    async startSideChat(sessionId: string, initiator: Initiator): Promise<string> {
+      const { gateway, rawId } = ownerNow(sessionId)
+      const sideRawId = await gateway.workspace.startSideChat(rawId, initiator)
+      return qualifyEntityId(gateway.gatewayId, sideRawId)
     },
 
     async delete(sessionId: string, initiator: Initiator): Promise<void> {

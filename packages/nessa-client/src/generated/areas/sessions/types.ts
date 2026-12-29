@@ -1150,6 +1150,10 @@ export interface SessionView {
   model: string
   /** The session this one is a side chat of (sessions.fork with `side`). Its agent was given that session's newest turns, as many as a copy holds, and `handoffs` does not list them. Absent for any other session. */
   sideOf?: string
+  /** The caller's own open side chat of this session (sessions.fork with `side`), which no list names. Read, send to and delete it as any session. Absent while there is none. */
+  sideSession?: string
+  /** The question this side chat's agent asked its owner with ask_owner or request_access, waiting for an answer, as `ask` on a list row tells it for any other session. Absent when nothing is asked, and for a session that is no side chat. */
+  sideAsk?: OwnerAsk
   /** The session shows only what its agent posts (`post_message`): each turn's `parts` hold its posts, and its last reply when it is not another agent's work, or the person wrote into it, and no post came after what they wrote. `tools` lists only the calls of a turn that ended without a word. sessions.getTranscript reads all of it. Absent for a session that shows everything. */
   postsOnly?: true
   /** The org sandbox this session runs in, carried by its view. Absent for a session that does not run in an org sandbox. */
@@ -3167,7 +3171,7 @@ export interface SessionsForkParams {
   sourceSessionId: string
   /** What the new session is called, as sessions.rename takes a title. Omitted, it has the source's title. A retry of the request does not change it. */
   title?: string
-  /** Make it a side chat of the source: its agent is given the copied turns, and its view names the source as `sideOf` and shows only what is said in it. Omitted, it is false. A retry of the request does not change it. */
+  /** Make it a side chat of the source: its agent is given the copied turns, and its view names the source as `sideOf` and shows only what is said in it. No list names it; the source's view does, as `sideSession`, to the person who made it. It is deleted with the source, and when the source is archived. A person has one of a session at a time, and a side chat has none: another is refused. An archived session takes none. Made by an app it is an ordinary session, which lists name and which outlives its source. Omitted, it is false. A retry of the request does not change it. */
   side?: boolean
 }
 /** Durably confirmed model and approval preset, with native effect timing. */
@@ -3482,6 +3486,8 @@ export interface VoiceStartCallParams {
   sessionId?: string
   /** A Decisions session call: one call grant over the person's waiting, shown asks, with a 30-second call lease pausing auto-pick. Mutually exclusive with sessionId. */
   place?: VoiceCallPlace
+  /** The caller carries out end_call, open_browser_tab and open_place itself, so a chat call may be offered them. Left out or false: the call is only told send_to_agent and stop_agent. */
+  windowTools?: boolean
 }
 /** Renew or end a Decisions voice session grant and its auto-pick lease (voice.renewCall, voice.endCall). */
 export interface VoiceCallLeaseParams {
@@ -3496,7 +3502,7 @@ export interface VoiceRenewCallResult {
 /** How the window connects a call. webrtc: OpenAI's realtime calls over WebRTC, with the microphone and spoken audio. scripted: a WebSocket carrying the same realtime events and no audio, served by a scripted provider the gateway was started with (the stress check's fake). */
 export const VoiceTransport = { Webrtc: "webrtc", Scripted: "scripted" } as const
 export type VoiceTransport = (typeof VoiceTransport)[keyof typeof VoiceTransport]
-/** The functions a voice call may call. A chat call: send_to_agent sends what the person asked, in their own transcribed words, to the session as a message; stop_agent stops the agent's running turn, as the Stop button does. A Decisions session call: every tool names its askId; the six reads are answered by voice.callTool; open_decision, pick_choice, decide, undo, later, and rethink act through the window's Decisions viewer. */
+/** The functions a voice call may call. A chat call: send_to_agent sends what the person asked, in their own transcribed words, to the session as a message; stop_agent stops the agent's running turn, as the Stop button does. A chat call started with windowTools, carried out by the window that started it: end_call hangs the call up; open_browser_tab opens a web page or a search in a new browser tab; open_place shows a VoicePlace. A Decisions session call: end_call too; every tool names its askId; the six reads are answered by voice.callTool; open_decision, pick_choice, decide, undo, later, and rethink act through the window's Decisions viewer. */
 export const VoiceToolName = {
   SendToAgent: "send_to_agent",
   StopAgent: "stop_agent",
@@ -3512,8 +3518,20 @@ export const VoiceToolName = {
   Undo: "undo",
   Later: "later",
   Rethink: "rethink",
+  EndCall: "end_call",
+  OpenBrowserTab: "open_browser_tab",
+  OpenPlace: "open_place",
 } as const
 export type VoiceToolName = (typeof VoiceToolName)[keyof typeof VoiceToolName]
+/** A page of the app a voice call can show with open_place. settings can be opened at one setting, named by its about words. */
+export const VoicePlace = {
+  Tasks: "tasks",
+  Projects: "projects",
+  Library: "library",
+  Devices: "devices",
+  Settings: "settings",
+} as const
+export type VoicePlace = (typeof VoicePlace)[keyof typeof VoicePlace]
 /** What a decision call reads. read_session: earlier turns of the session, newest first, a page at a time. list_changes: the files the session changed. read_change: one changed file's diff. list_files: a folder inside the session's folder. read_file: a text file inside the session's folder. search_files: lines that contain a word, inside the session's folder. */
 export const VoiceReadTool = {
   ReadSession: "read_session",

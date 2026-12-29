@@ -1208,7 +1208,7 @@ fn many(path: &Path, owner: &str, count: usize) {
         ).unwrap();
         transaction
             .execute(
-                "INSERT INTO conversations VALUES (?1, 'org', 'person', ?2, 'panel', ?2, 'create', 1, 'claude', 'test-model', 'ask', ?3, ?3, 'nessa', 'person', ?2, NULL, 'standard')",
+                "INSERT INTO conversations VALUES (?1, 'org', 'person', ?2, 'panel', ?2, 'create', 1, 'claude', 'test-model', 'ask', ?3, ?3, 'nessa', 'person', ?2, NULL, 'standard', NULL)",
                 params![id, owner, revision],
             )
             .unwrap();
@@ -1258,6 +1258,49 @@ async fn the_list_query_reads_only_its_owners_rows_however_many_others_there_are
     assert_eq!((ids.len(), unreadable), (3, 0));
     let (rows, _, scanned) = list_cost(&path, "someone", 501);
     assert_eq!((rows, scanned), (501, 0));
+}
+
+#[tokio::test]
+async fn spec_sidechat_002_no_list_names_a_side_chat_and_its_chat_does_until_it_is_deleted() {
+    let Opened {
+        _directory, store, ..
+    } = opened();
+    let source = new_id();
+    let side = new_id();
+    for (id, of) in [(&source, None), (&side, Some(source.clone()))] {
+        store.create(owned(id).beside(of)).await.unwrap();
+        let said = ConversationSummary::after_message(None, "Said", None, 1000);
+        store.record(id, said, "default", None).await.unwrap();
+    }
+    let (ids, unreadable) = listed(&store, &alice(), false, 10).await;
+    assert_eq!((ids, unreadable), (vec![source.clone()], 0));
+    let both = [source.clone(), side.clone()];
+    let named = store.listed(&both, false, &Reader::Owner).await.unwrap();
+    assert_eq!(named.len(), 1);
+    assert_eq!(named[0].conversation.id(), &source);
+
+    let kept = ConversationRepository::load(&store, &side).await.unwrap();
+    assert_eq!(kept.unwrap().side_of(), Some(&source));
+    let beside = store.side_chats(&source).await.unwrap();
+    assert_eq!(beside.len(), 1);
+    assert_eq!(beside[0].id, side);
+    assert!(beside[0].begun);
+    let unlisted = new_id();
+    let halfway = owned(&unlisted).beside(Some(source.clone()));
+    store.create(halfway).await.unwrap();
+    let beside = store.side_chats(&source).await.unwrap();
+    let begun: Vec<_> = beside.iter().filter(|side| side.begun).collect();
+    assert_eq!((beside.len(), begun.len()), (2, 1));
+    store
+        .record_deletion(&unlisted, deletion("close"))
+        .await
+        .unwrap();
+    assert!(store.side_chats(&side).await.unwrap().is_empty());
+    store
+        .record_deletion(&side, deletion("close"))
+        .await
+        .unwrap();
+    assert!(store.side_chats(&source).await.unwrap().is_empty());
 }
 
 #[tokio::test]

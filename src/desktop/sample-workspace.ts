@@ -187,7 +187,7 @@ function sampleParts(
     machineFolders: sampleMachineFolders({ now: now() }),
     simulators: sampleSimulators({ after, mac }),
     installedApps: sampleInstalledApps({
-      installed: ["student-workspace", "lab-notes", "side-chat"],
+      installed: ["student-workspace", "lab-notes"],
       pinned: appProject?.pinned === false ? [] : ["student-workspace"],
       ...(appProject
         ? {

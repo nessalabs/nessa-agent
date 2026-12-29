@@ -1,6 +1,7 @@
 import { useId, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { cloudProvider } from "../../../clouds/model/clouds"
+import { openCloudBoxes } from "../../../settings"
 import { DesktopIcon } from "../../../ui/icons"
 import {
   chatHeadsFor,
@@ -157,6 +158,11 @@ export function ChatPlaceRow({
       </span>
       <p className="chat-place-note" role="status" data-chat-place-note="">
         {note ? <span>{note}</span> : null}
+        {hasFailed(move, place) && move.boxMayBeLeft ? (
+          <Button variant="plain" size="28" onClick={openCloudBoxes}>
+            See boxes
+          </Button>
+        ) : null}
         {hasFailed(move, place) ? (
           <Button
             variant="plain"

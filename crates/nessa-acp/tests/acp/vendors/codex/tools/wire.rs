@@ -926,6 +926,55 @@ fn an_escalation_codex_asks_about_a_command_it_already_streamed_is_reviewed() {
     }
 }
 
+fn reviewed_command(ran: &str, asked: &str) -> Result<Value, AgentError> {
+    let mut tools = ObservedTools::default();
+    tool_call(&streamed_command("command-1", ran), &mut tools).unwrap();
+    let input = json!({"command": asked, "cwd": "/workspace"});
+    permission_input(&escalation("command-1", input), &tools)
+        .map(|review| serde_json::from_str(&review.arguments_json).unwrap())
+}
+
+#[test]
+fn a_command_codex_asks_about_in_shell_quotes_is_reviewed_as_the_command_it_runs() {
+    for (ran, asked) in [
+        (
+            r"printf 'OUTSIDE\n' > /outside/file.txt",
+            r#""printf 'OUTSIDE\\n' > /outside/file.txt""#,
+        ),
+        (
+            r#"echo "$HOME" 'a' `date`"#,
+            r#""echo \"\$HOME\" 'a' \`date\`""#,
+        ),
+        ("echo 'a' !b", r#""echo 'a' "'!b'"#),
+        ("!a 'b' !", r#"!a '"'b'"' !"#),
+    ] {
+        assert_eq!(
+            reviewed_command(ran, asked).unwrap(),
+            json!({"command": ran, "cwd": "/workspace"}),
+            "{asked}"
+        );
+    }
+}
+
+#[test]
+fn a_quoted_command_that_would_run_something_else_is_refused() {
+    for (ran, asked) in [
+        ("printf 'a' > b", r#""printf 'a' > c""#),
+        ("printf 'a' > b", r#""printf 'a' > b"; rm c"#),
+        ("printf 'a' > b", r#""printf 'a' > b" "#),
+        ("printf 'a' > b", r#""printf 'a' > b"#),
+        ("echo '$HOME'", r#""echo '$HOME'""#),
+        ("echo '`id`'", r#""echo '`id`'""#),
+        (r"echo '\n'", r#""echo '\n'""#),
+        ("a b", r"a\ b"),
+    ] {
+        assert!(
+            matches!(reviewed_command(ran, asked), Err(AgentError::Protocol(_))),
+            "{ran} -> {asked}"
+        );
+    }
+}
+
 #[test]
 fn an_escalation_that_changes_what_runs_or_where_is_refused() {
     let changed = [

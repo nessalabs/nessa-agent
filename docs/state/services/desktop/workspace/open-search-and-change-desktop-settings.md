@@ -130,24 +130,22 @@ states of one environment are in
 Without a pick, workspace-scoped Settings adapters (`teams`, `usage`, `agentRuntimes`,
 `mcpServers`, `nessaCloudWebhooks`, `decisionSettings`, `replyStyle`,
 `nessaCloud`, `github`, `boat`, `agent37`, and `rentedMachines`) route through the single
-`activeWorkspaceClient()` seam in `src/desktop/dependencies.ts`. On
-**This Mac**, that seam resolves to the local gateway; on a joined
+`activeWorkspaceClient()` seam in `src/desktop/dependencies.ts`. In
+**Personal**, that seam resolves to the local gateway; on a joined
 organization, it resolves to `gatewayRegistry.remoteClient(activeWorkspaceId)`.
 For an environment picked in Settings, the same adapters are built over that
 gateway's own client (`settingsEnvironments`). Switching workspaces reloads workspace-scoped Settings pages against the newly
 active gateway. `voiceKey` remains device-scoped alongside `voice` on the local
 gateway (`source.connected()`), and its Voice row in Accounts is shown only when
-**This Mac** is active.
+**Personal** is active.
 
-On **This Mac** (where `organization.getMembershipSource` reports an unmanaged local gateway),
+In **Personal** (where `organization.getMembershipSource` reports an unmanaged local gateway),
 the person is alone: `placeOf` puts People and Usage and limits in General and lists
 none of Teams, Organization and Enterprise, so the third tab is gone. In an organization
 that tab carries the organization's name: `organizationName` reads it from the active
 workspace, and `scopeLabel` says "Organization" when there is none. People shows the person and
-**Join an organization**, which emits `join-organization` to open the window's
-one Join an organization dialog (`JoinOrganizationHost`) in front of Settings. While the first-launch workspace cover
-(`workspace-first-launch`) is shown, Settings stays closed and the underlying
-workspace remains inert. Enterprise is listed only when `enterprise.get`
+**Join a team**, which emits `join-organization` to open the window's
+one Join a team dialog (`JoinOrganizationHost`) in front of Settings. Enterprise is listed only when `enterprise.get`
 reports an enterprise of more than one organization. Checked by WORKSP-004 and WORKSP-005.
 
 ## Further reading

@@ -277,6 +277,7 @@ fn deletion(out: &mut String, failures: &DeletionFailures) {
         attachments,
         summary,
         schedule,
+        side_chats,
         artifacts,
         tombstone,
         interrupted,
@@ -298,6 +299,7 @@ fn deletion(out: &mut String, failures: &DeletionFailures) {
         ("attachments", attachments),
         ("summary", summary),
         ("schedule", schedule),
+        ("side-chats", side_chats),
         ("artifacts", artifacts),
         ("tombstone", tombstone),
     ] {

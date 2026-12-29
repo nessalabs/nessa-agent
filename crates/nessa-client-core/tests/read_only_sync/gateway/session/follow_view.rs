@@ -26,6 +26,8 @@ pub(crate) fn blank(text: &str) -> SessionView {
         server_now_ms: 1,
         sandbox: None,
         side_of: None,
+        side_session: None,
+        side_ask: None,
         posts_only: None,
         messages: vec![SessionMessage {
             person_words: None,

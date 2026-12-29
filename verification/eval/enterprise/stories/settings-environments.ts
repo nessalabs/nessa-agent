@@ -7,7 +7,7 @@ import { repoRoot } from "../../src/capabilities.ts"
 import { gatewayExecutable } from "../../src/gateway-env.ts"
 import { startHostedOrgGateway, writeNativeConfig } from "../guest-topology.ts"
 import {
-  completeAddOrganizationSignIn,
+  joinTeamFromSettings,
   signInHostedSession,
   type HostedSession,
 } from "../hosted-window.ts"
@@ -97,14 +97,8 @@ export default story(
       const local = await people.owner.app()
       const { page, errors } = await people.owner.window("chromium", {
         host: "desktop",
-        firstLaunch: true,
       })
-      const cover = page.locator('[data-cover="workspace-first-launch"]')
-      await cover
-        .locator('[data-first-launch-choice="organization"]')
-        .click({ timeout: UI_MS })
-      await completeAddOrganizationSignIn(page, org.url, org.idp, ADMIN, abort)
-      await cover.waitFor({ state: "detached", timeout: UI_MS })
+      await joinTeamFromSettings(page, org.url, org.idp, ADMIN, abort)
 
       const switcher = page.locator("[data-workspace-switcher]")
       await waitFor(

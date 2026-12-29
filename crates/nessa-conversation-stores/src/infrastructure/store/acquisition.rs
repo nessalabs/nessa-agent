@@ -44,6 +44,7 @@ pub(super) fn conversation(prefix: &str) -> String {
         text(&column("creation_owner_id"), MAX_IDENTIFIER_BYTES, false),
         text(&column("made_for"), MAX_IDENTIFIER_BYTES, true),
         text(&column("role"), ConversationRole::MAX_BYTES, false),
+        text(&column("side_of"), MAX_ID_BYTES, true),
     ].join(", ")
 }
 

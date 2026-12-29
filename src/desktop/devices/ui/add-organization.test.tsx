@@ -375,7 +375,7 @@ it("tells the person when the provider refuses the app's return address", async 
   )
 })
 
-async function renderCard(surface: "dialog" | "cover" | "page", onBack = vi.fn()) {
+async function renderCard(surface: "dialog" | "page", onBack = vi.fn()) {
   await act(async () =>
     root.render(
       <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
@@ -442,17 +442,13 @@ it("[ORGCARD-003|test|a-typed-problem-clears-on-typing] says what is wrong with 
   await type("not an address")
   await press('[data-organization-action="check"]')
   expect(container.querySelector("[data-organization-message]")?.textContent).toBe(
-    "That isn’t an invite link or an organization’s address.",
+    "That isn’t an invite link or a team’s address.",
   )
   await type("team.example.com")
   expect(container.querySelector("[data-organization-message]")).toBeNull()
 })
 
-it("[ORGCARD-001|test|leaves-from-the-first-step-only-on-a-cover] leaves the card from its first step only where the card is the whole page", async () => {
-  const fromCover = await renderCard("cover")
-  await press('[data-organization-action="back"]')
-  expect(fromCover).toHaveBeenCalledTimes(1)
-
+it("[ORGCARD-001|test|one-back-at-a-time] leaves the page by its own back on the first step, and by the card's after it", async () => {
   const fromPage = await renderCard("page")
   expect(container.querySelector('[data-organization-action="back"]')).toBeNull()
   expect(container.querySelector('[data-devices-action="back"]')).not.toBeNull()
@@ -467,7 +463,7 @@ it("[ORGCARD-001|test|leaves-from-the-first-step-only-on-a-cover] leaves the car
   expect(container.querySelector('[data-devices-action="back"]')).toBeNull()
 })
 
-it("[ORGCARD-001|test|leaves-from-the-first-step-only-on-a-cover] offers no way out while the organization is being added", async () => {
+it("[ORGCARD-001|test|one-back-at-a-time] offers no way out while the organization is being added", async () => {
   const signIn = {
     ...signInThat(() => Promise.reject(new Error("unused"))),
     authorization: async () => ({
@@ -477,7 +473,7 @@ it("[ORGCARD-001|test|leaves-from-the-first-step-only-on-a-cover] offers no way 
     complete: async () => ({ token: "e30.e30.sig", expiresAt: 2_000, refreshToken: "r" }),
   } as unknown as HostedSignIn
   vi.spyOn(HostedSignIn, "forGateway").mockResolvedValue(signIn)
-  for (const surface of ["cover", "page"] as const) {
+  for (const surface of ["dialog", "page"] as const) {
     const onBack = vi.fn()
     await act(async () =>
       root.render(

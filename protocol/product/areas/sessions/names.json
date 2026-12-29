@@ -136,15 +136,14 @@
       "area": "sessions",
       "client": "sessions.fork",
       "permission": "sessions.change",
-      "right": "sessions.change",
-      "calledBy": ["side-chat"]
+      "right": "sessions.change"
     },
     "sessions.get": {
       "area": "sessions",
       "client": "sessions.get",
       "permission": "sessions.read",
       "right": "sessions.read",
-      "calledBy": ["experiments", "side-chat"]
+      "calledBy": ["experiments"]
     },
     "sessions.getActiveTurn": {
       "area": "sessions",

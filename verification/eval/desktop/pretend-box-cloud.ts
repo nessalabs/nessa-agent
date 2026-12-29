@@ -23,6 +23,7 @@ export type PretendBoxCloud = {
   readonly environment: Readonly<Record<string, string>>
   trouble(kind: Trouble, on: boolean): void
   refuse(cause: Refusal | undefined): void
+  release(is: "published" | "unpublished" | "broken"): void
   plant(id: string): void
   machines(): readonly string[]
   events(kind?: string): readonly string[]
@@ -49,6 +50,7 @@ export function pretendBoxCloud(
   const path = (name: string) => join(root, name)
   const put = (name: string, content: string) => writeFileSync(path(name), content)
   prepareBoxCloud({ root, agentsOf, environment: boxes })
+  const published = readFileSync(path("release.json"), "utf8")
 
   return {
     environment: { NESSA_CLOUD_BOX_HOST: root },
@@ -57,6 +59,15 @@ export function pretendBoxCloud(
       cause === undefined
         ? rmSync(path("refuse"), { force: true })
         : put("refuse", cause),
+    release: (is) => {
+      if (is === "unpublished") rmSync(path("release.json"), { force: true })
+      else if (is === "published") put("release.json", published)
+      else
+        put(
+          "release.json",
+          JSON.stringify({ ...JSON.parse(published), bundleSha256: "0".repeat(64) }),
+        )
+    },
     plant: (id) => {
       mkdirSync(path(`vms/${id}`))
       put(`vms/${id}/labels`, "")

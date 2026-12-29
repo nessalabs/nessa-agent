@@ -250,7 +250,8 @@ impl ConversationService {
                 None => service.unplaced_owner(&caller, proposed_under)?,
             };
             let proposed = proposed_under(owner)?
-                .in_project_made_for(channel.as_ref().and_then(|c| c.made_for_app().cloned()));
+                .in_project_made_for(channel.as_ref().and_then(|c| c.made_for_app().cloned()))
+                .beside(requested.side_of.clone());
             service.refuse_hosted_person_work(&proposed, &caller)?;
             service
                 .access()
@@ -265,12 +266,17 @@ impl ConversationService {
                 .await?;
         }
         let (proposed, steady) = admitted().await?;
+        let beside = match &requested.side_of {
+            Some(source) => Some(service.hold_beside(source, &caller).await?),
+            None => None,
+        };
         service.place_in_channel(&id, channel.as_ref()).await?;
         service
             .pin_reply_style(&id, &caller, channel.as_ref(), requested.effort.clone())
             .await?;
         let outcome = service.inner.metadata.create(proposed.clone()).await?;
         drop(steady);
+        drop(beside);
         let record = &outcome.conversation;
         validate_target(&id, record)?;
         service.access().admit(record, &caller).map_err(|cause| {

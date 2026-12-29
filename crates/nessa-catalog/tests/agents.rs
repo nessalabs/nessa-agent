@@ -66,9 +66,9 @@ fn rules() -> Value {
             "blockedCliVersions": []
         }],
         "display": {
-            "installCommand": { "macos": "quokka install", "linux": "quokka install" },
-            "updateCommand": { "macos": "quokka update", "linux": "quokka update" }
-        }
+            "installCommand": { "macos": "quokka install", "linux": "quokka install" }
+        },
+        "update": { "arguments": ["update"], "takesVersion": false }
     })
 }
 
@@ -527,8 +527,8 @@ fn spec_agent_037_the_program_is_found_only_by_the_name_the_admin_sees() {
 fn spec_agent_037_the_digest_does_not_depend_on_key_order() {
     let rules = rules();
     let reversed = format!(
-        r#"{{"display":{},"bands":{},"detection":{}}}"#,
-        rules["display"], rules["bands"], rules["detection"]
+        r#"{{"update":{},"display":{},"bands":{},"detection":{}}}"#,
+        rules["update"], rules["display"], rules["bands"], rules["detection"]
     );
     let layer = format!(
         r#"{{"runtimes":{{"quokka":{reversed}}},"models":[{}],"agents":[{}]}}"#,

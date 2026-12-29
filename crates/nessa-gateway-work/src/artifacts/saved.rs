@@ -44,6 +44,7 @@ impl AppSaves for ServiceAppSaves {
             channel: saved.project,
             begun_by: None,
             fork: false,
+            side_of: None,
             effort: None,
             base: None,
         };

@@ -17,6 +17,7 @@ export {
 export { watchedVoiceKey, type WatchedVoiceKey } from "./adapters/watched-voice-key"
 export { lazyTransports } from "./adapters/lazy-transports"
 export { storeConversations } from "./adapters/store-chats"
+export { windowActs } from "./adapters/window-acts"
 export { followCallWithPill, type CallPillHost } from "./application/call-pill"
 export { keepCallChat } from "./application/call-chat"
 export { voiceDecisionsCallAdapter } from "./adapters/decisions-call-adapter"

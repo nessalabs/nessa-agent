@@ -3,6 +3,7 @@ use crate::agents::application::{CaptureFailure, CaptureGeneration};
 use nessa_catalog::application::Catalog;
 use nessa_catalog::domain::CatalogSource;
 use nessa_catalog::infrastructure::{baseline, parse_runtime_rules};
+use nessa_types::agents::runtimes::RuntimeUpdateState;
 use nessa_types::agents::runtimes::{CatalogRevision, RuntimeNoteKind, RuntimeState};
 use std::collections::HashSet;
 use std::time::Duration;
@@ -971,4 +972,151 @@ async fn spec_hostrt_041_fallback_past_long_path() {
     let asked = world.probe.asked.lock().unwrap().clone();
     assert!(!asked.is_empty());
     assert!(asked.iter().all(|path| path == expected.as_path()));
+}
+
+fn update_of(world: &World) -> Option<RuntimeUpdateState> {
+    world.runtimes.status(opencode()).update
+}
+
+async fn found(world: &World, version: &str) -> AgentRuntimeStatus {
+    world.probe.install("/login/opencode", 1, version);
+    world.runtimes.recheck(None).unwrap();
+    settle(world).await
+}
+
+#[tokio::test]
+async fn spec_runupd_023_only_a_settled_program_with_a_supported_target_can_be_updated() {
+    let world = world(login(&[Path::new("/login")]), &[]);
+    assert!(matches!(
+        world.runtimes.begin_update(opencode()),
+        UpdateStart::Nothing
+    ));
+    let old = found(&world, "1.0.0").await;
+    assert_eq!(old.state, RuntimeState::Outdated);
+    assert_eq!(old.update, Some(RuntimeUpdateState::Possible));
+    assert_eq!(
+        old.update_command.as_deref(),
+        Some("opencode upgrade 1.18.31")
+    );
+    for (version, state) in [
+        (IN_BAND, RuntimeState::Ready),
+        ("99.0.0", RuntimeState::Blocked),
+    ] {
+        let status = found(&world, version).await;
+        assert_eq!((status.state, status.update), (state, None), "{version}");
+        assert_eq!(status.update_command, None, "{version}");
+        assert!(matches!(
+            world.runtimes.begin_update(opencode()),
+            UpdateStart::Nothing
+        ));
+        assert_eq!(world.runtimes.status(opencode()), status);
+    }
+    found(&world, "1.0.0").await;
+    world.probe.remove("/login/opencode");
+    assert!(matches!(
+        world.runtimes.begin_update(opencode()),
+        UpdateStart::Nothing
+    ));
+    assert_eq!(settle(&world).await.state, RuntimeState::Missing);
+}
+
+#[tokio::test]
+async fn spec_runupd_024_an_update_runs_from_its_start_until_it_is_finished() {
+    let world = world(login(&[Path::new("/login")]), &["/process"]);
+    let before = found(&world, "1.0.0").await;
+    let UpdateStart::Started(update) = world.runtimes.begin_update(opencode()) else {
+        panic!("not started");
+    };
+    assert_eq!(update.generation, before.generation + 1);
+    assert_eq!(update.plan.program, abs("/login/opencode"));
+    assert_eq!(update.plan.version.to_string(), "1.0.0");
+    assert_eq!(update.plan.arguments, ["upgrade", IN_BAND]);
+    assert_eq!(
+        update.search_path,
+        [abs("/login"), abs("/login"), abs("/process")]
+    );
+    assert!(matches!(
+        world.runtimes.begin_update(opencode()),
+        UpdateStart::Running(generation) if generation == update.generation
+    ));
+    assert_eq!(update_of(&world), Some(RuntimeUpdateState::Running));
+    world.runtimes.recheck(None).unwrap();
+    assert_eq!(update_of(&world), Some(RuntimeUpdateState::Running));
+    settle(&world).await;
+    publish_blocking(&world.catalog, "1.0.0");
+    tokio::task::yield_now().await;
+    assert_eq!(update_of(&world), Some(RuntimeUpdateState::Running));
+    world.probe.install("/login/opencode", 1, IN_BAND);
+    world.runtimes.updater_ended(opencode());
+    assert_eq!(update_of(&world), Some(RuntimeUpdateState::Running));
+    let after = settle(&world).await;
+    assert_eq!(after.version.as_deref(), Some(IN_BAND));
+    assert_eq!(after.update, Some(RuntimeUpdateState::Running));
+    world.runtimes.finish_update(opencode(), None);
+    let ended = world.runtimes.status(opencode());
+    assert_eq!((ended.state, ended.update), (RuntimeState::Ready, None));
+    assert!(ended.generation > after.generation);
+}
+
+#[tokio::test]
+async fn spec_runupd_025_a_failed_update_stays_shown_until_the_next_look_or_update() {
+    let world = world(login(&[Path::new("/login")]), &[]);
+    found(&world, "1.0.0").await;
+    let trouble = Some(UpdateTrouble::NotEnough);
+    let trouble_of = || world.runtimes.status(opencode()).update_trouble;
+    let fail = || {
+        assert!(matches!(
+            world.runtimes.begin_update(opencode()),
+            UpdateStart::Started(_)
+        ));
+        world
+            .runtimes
+            .finish_update(opencode(), Some(UpdateTrouble::NotEnough));
+        assert_eq!(trouble_of(), trouble);
+    };
+    fail();
+    fail();
+    world.runtimes.recheck(Some(opencode())).unwrap();
+    let looked = settle(&world).await;
+    assert_eq!(looked.update, Some(RuntimeUpdateState::Possible));
+    assert_eq!(looked.update_trouble, None);
+    assert!(matches!(
+        world.runtimes.begin_update(opencode()),
+        UpdateStart::Started(_)
+    ));
+    world.probe.remove("/login/opencode");
+    world.runtimes.updater_ended(opencode());
+    world
+        .runtimes
+        .finish_update(opencode(), Some(UpdateTrouble::NotEnough));
+    let gone = settle(&world).await;
+    assert_eq!((gone.state, gone.update), (RuntimeState::Missing, None));
+    assert_eq!(gone.update_trouble, trouble);
+}
+
+#[tokio::test]
+async fn spec_runupd_023_an_update_is_wanted_only_while_its_program_and_target_stay() {
+    let world = world(login(&[Path::new("/login")]), &[]);
+    found(&world, "1.0.0").await;
+    let UpdateStart::Started(update) = world.runtimes.begin_update(opencode()) else {
+        panic!("not started");
+    };
+    assert!(world.runtimes.still_wanted(&update));
+    let other = RuntimeUpdate {
+        plan: UpdatePlan {
+            arguments: vec!["upgrade".into(), "1.0.1".into()],
+            ..update.plan.clone()
+        },
+        ..(*update).clone()
+    };
+    assert!(!world.runtimes.still_wanted(&other));
+    world.probe.install("/login/opencode", 2, "1.0.0");
+    assert!(!world.runtimes.still_wanted(&update));
+    world.runtimes.recheck(None).unwrap();
+    assert_eq!(settle(&world).await.version.as_deref(), Some("1.0.0"));
+    assert!(!world.runtimes.still_wanted(&update));
+    found(&world, "1.0.0").await;
+    assert!(world.runtimes.still_wanted(&update));
+    found(&world, "1.0.1").await;
+    assert!(!world.runtimes.still_wanted(&update));
 }

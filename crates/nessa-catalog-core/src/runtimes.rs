@@ -33,7 +33,12 @@ impl PlatformText {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Display {
     pub install_command: PlatformText,
-    pub update_command: PlatformText,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SelfUpdate {
+    pub arguments: Vec<String>,
+    pub takes_version: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -111,6 +116,16 @@ impl<V: Ord> BandCore<V> {
             version,
         )
     }
+
+    pub fn update_target(&self, takes_version: bool, version: &V) -> UpdateTarget<'_, V> {
+        update_target(
+            &self.max_tested_cli_version,
+            self.enforce_max_tested,
+            &self.blocked_cli_versions,
+            takes_version,
+            version,
+        )
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -162,6 +177,32 @@ pub fn evaluate_band<V: Ord>(
         }
     } else {
         BandFit::InBand
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UpdateTarget<'a, V> {
+    Latest,
+    Exactly(&'a V),
+    Nothing,
+}
+
+pub fn update_target<'a, V: Ord>(
+    max_tested_cli_version: &'a V,
+    enforce_max_tested: bool,
+    blocked_cli_versions: &[V],
+    takes_version: bool,
+    version: &V,
+) -> UpdateTarget<'a, V> {
+    if !enforce_max_tested {
+        UpdateTarget::Latest
+    } else if takes_version
+        && version < max_tested_cli_version
+        && !blocked_cli_versions.contains(max_tested_cli_version)
+    {
+        UpdateTarget::Exactly(max_tested_cli_version)
+    } else {
+        UpdateTarget::Nothing
     }
 }
 
@@ -260,6 +301,26 @@ mod tests {
             evaluate_band(&min, &max, true, &[blocked], &above),
             BandFit::AboveEnforced
         );
+    }
+
+    #[test]
+    fn update_target_never_leaves_an_enforced_band() {
+        let old = SemverCore::release(1, 0, 0);
+        let max = SemverCore::release(2, 0, 0);
+        let above = SemverCore::release(2, 1, 0);
+        let target = |enforce, blocked: &[SemverCore], takes_version, version: &SemverCore| {
+            match update_target(&max, enforce, blocked, takes_version, version) {
+                UpdateTarget::Latest => Some(None),
+                UpdateTarget::Exactly(version) => Some(Some(*version)),
+                UpdateTarget::Nothing => None,
+            }
+        };
+        assert_eq!(target(false, &[], false, &above), Some(None));
+        assert_eq!(target(true, &[], true, &old), Some(Some(max)));
+        assert_eq!(target(true, &[], true, &max), None);
+        assert_eq!(target(true, &[], true, &above), None);
+        assert_eq!(target(true, &[], false, &old), None);
+        assert_eq!(target(true, &[max], true, &old), None);
     }
 
     #[test]

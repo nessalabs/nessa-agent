@@ -14,6 +14,7 @@ import {
   selectRunsInTheCloud,
 } from "../../adapters/store/selectors"
 import type { ChatPlace } from "../../model/chat-place"
+import { desktopEventBus } from "../../../adapters/desktop-event-bus"
 import { fakeSource, keptFilter, roomyGrid, settle, testIndex } from "../../testing"
 import { ChatPlaceRow } from "./chat-place"
 import { CloudSign } from "./cloud-sign"
@@ -31,16 +32,21 @@ afterEach(async () => {
   host.remove()
 })
 
-async function shown({ canMove = true }: { canMove?: boolean } = {}) {
+async function shown({
+  canMove = true,
+  connect = () => new Promise(() => {}),
+  box = async () => ({ gatewayId: "gw-box", boxId: "box-1" }),
+  reach = async () => {},
+}: { canMove?: boolean } & Partial<Pick<CloudPlaces, "connect" | "box" | "reach">> = {}) {
   const index = testIndex()
   const sessionId = index.sessions[0]?.id
   if (!sessionId) throw new Error("no chat in the test index")
   const move = vi.fn<ChatPlaces["move"]>(async () => null)
   const cloudPlaces: CloudPlaces = {
     chosen: async () => "boat",
-    connect: () => new Promise(() => {}),
-    box: async () => ({ gatewayId: "gw-box", boxId: "box-1" }),
-    reach: async () => {},
+    connect,
+    box,
+    reach,
     identity: async () => "mac-identity",
   }
   let next = 0
@@ -141,6 +147,54 @@ describe("CHATMOVE-013: Environment says where a chat runs and moves it", () => 
       await hear({ work, boxId: "box-1" })
       expect(find('[data-chat-place-choice="cloud"]')?.textContent).toContain("Boat")
     }
+  })
+
+  it("opens the list of boxes only after a failure that may have left one", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    const refused = { refusal: "box_no_release", changedNothing: true }
+    await shown({
+      connect: async () => "connected",
+      box: () => Promise.reject(refused),
+    })
+    const opened = vi.fn()
+    const stop = desktopEventBus.on("open-settings", opened)
+    const button = (label: string) =>
+      [...host.querySelectorAll("button")].find((each) => each.textContent === label)
+    await press("[data-chat-place-open]")
+    await press('[data-chat-place-choice="cloud"]')
+    expect(find("[data-chat-place-note]")?.textContent).toContain("No machine was made")
+    expect(button("See boxes")).toBeUndefined()
+
+    Object.assign(refused, { refusal: "box_bootstrap_failed", changedNothing: false })
+    await act(async () => button("Try again")?.click())
+    await act(() => settle())
+    expect(find("[data-chat-place-note]")?.textContent).toContain("costs money")
+    await act(async () => button("See boxes")?.click())
+    expect(opened).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ tab: "gateways" }),
+    )
+    stop()
+  })
+
+  it("opens the list of boxes when a box was made and doesn't answer", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    await shown({
+      connect: async () => "connected",
+      reach: () => Promise.reject(new Error("The cloud box did not answer")),
+    })
+    await press("[data-chat-place-open]")
+    await press('[data-chat-place-choice="cloud"]')
+    expect(find("[data-chat-place-note]")?.textContent).toContain("didn’t answer")
+    expect(find("[data-chat-place-note]")?.textContent).toContain("See boxes")
+  })
+
+  it("opens the list of boxes when the box is ready and the chat has to stay", async () => {
+    const { move } = await shown({ connect: async () => "connected" })
+    move.mockResolvedValue("This chat’s folder is too large to move.")
+    await press("[data-chat-place-open]")
+    await press('[data-chat-place-choice="cloud"]')
+    expect(find("[data-chat-place-note]")?.textContent).toContain("too large to move")
+    expect(find("[data-chat-place-note]")?.textContent).toContain("See boxes")
   })
 
   it("offers this computer and the cloud, with the one it runs on marked", async () => {

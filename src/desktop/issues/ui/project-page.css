@@ -333,8 +333,7 @@
 .workspace[data-panel="closed"]
   .project-page[data-stripless]
   [data-window-end]
-  .project-browser
-  .workspace-browser-toolbar {
+  :is(.project-browser .workspace-browser-toolbar, .workspace-browser-failed-bar) {
   padding-right: calc(
     6px + var(--workspace-titlebar-extra, 0px) + var(--workspace-titlebar-toggle, 0px) +
       var(--desktop-gutter)
@@ -351,10 +350,12 @@
   contain: layout;
 }
 
-.project-page
+.project-page:not([data-stripless])
   .project-chat
-  :is(.workspace-session-pane, .workspace-widget-window)
-  .workspace-pane-header {
+  .split-panes-grid:not([data-split-multi])
+  .workspace-session-pane
+  .workspace-pane-header,
+.project-page .project-chat .workspace-widget-window .workspace-pane-header {
   position: absolute;
   top: 0;
   right: 0;
@@ -364,9 +365,28 @@
 
 .project-page
   .project-chat
+  .split-panes-grid:not([data-split-multi])
   .workspace-pane:not(.workspace-app-pane)
-  :is(.workspace-pane-name, .workspace-pane-actions [aria-label^="Close pane"]) {
+  .workspace-pane-actions
+  [aria-label^="Close pane"],
+.project-page:not([data-stripless])
+  .project-chat
+  .split-panes-grid:not([data-split-multi])
+  .workspace-pane:not(.workspace-app-pane)
+  .workspace-pane-name {
   display: none;
+}
+
+.project-page:not([data-stripless]) .project-chat .workspace-pane {
+  --workspace-pane-end: 0px;
+}
+
+.project-page:not([data-stripless])
+  .project-chat
+  .split-panes-grid
+  .workspace-pane:is([data-pane-key], .workspace-widget-window)
+  .workspace-pane-header {
+  padding-left: 12px;
 }
 
 .project-page .project-chat .workspace-terminal-pane .workspace-pane-header {
@@ -524,6 +544,30 @@
 
 .project-park:empty {
   display: none;
+}
+
+.project-park-spot {
+  position: absolute;
+  z-index: 30;
+  top: var(--desktop-gutter);
+  right: calc(
+    var(--workspace-titlebar-extra, 0px) + var(--workspace-titlebar-toggle, 0px) + 2 *
+      var(--desktop-gutter)
+  );
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 96px;
+  height: 32px;
+  pointer-events: none;
+
+  & .project-park-hint {
+    background: var(--panel);
+  }
+
+  & .project-park[data-over] .project-park-hint {
+    background: color-mix(in srgb, var(--nessa-chat-accent-ink) 10%, var(--panel));
+  }
 }
 
 .project-park-pill {
@@ -977,7 +1021,7 @@ body.is-parking * {
   font: inherit;
 }
 
-.project-page:has(> .project-drop-hint) {
+.project-page:has(> :is(.project-drop-hint, .project-park-spot)) {
   position: relative;
 }
 
@@ -1024,7 +1068,7 @@ button.project-tab-icon {
   font: inherit;
 }
 
-body.is-over-tabs .split-panes-ghost {
+body:is(.is-over-tabs, .is-over-park) .split-panes-ghost {
   opacity: 0;
 }
 

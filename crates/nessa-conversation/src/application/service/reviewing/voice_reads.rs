@@ -103,7 +103,9 @@ impl ConversationService {
             .summaries
             .waiting_asks_for_person(&caller.organization_id, caller.answerer())
             .await?;
-        waiting.retain(|entry| entry.ask.shown_at_ms.is_some() && entry.ask.access.is_none());
+        waiting.retain(|entry| {
+            !entry.beside && entry.ask.shown_at_ms.is_some() && entry.ask.access.is_none()
+        });
         waiting.sort_by_key(|entry| (stakes_rank(!entry.running, &entry.ask), entry.updated_at_ms));
         let mut decisions = Vec::new();
         for entry in waiting {

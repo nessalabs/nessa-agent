@@ -19,27 +19,27 @@ function fakeStorage(): ActiveWorkspaceStorage & { data: Map<string, string> } {
 }
 
 describe("localStorageActiveWorkspaceStore", () => {
-  it("defaults to local and unchosen when empty or corrupt", () => {
+  it("defaults to local when empty or corrupt", () => {
     const storage = fakeStorage()
     const store = localStorageActiveWorkspaceStore(storage)
-    expect(store.read()).toEqual({ activeWorkspaceId: LOCAL_GATEWAY_ID, chosen: false })
+    expect(store.read()).toEqual({ activeWorkspaceId: LOCAL_GATEWAY_ID })
 
     storage.setItem(ACTIVE_WORKSPACE_STORAGE_KEY, "{not-json")
-    expect(store.read()).toEqual({ activeWorkspaceId: LOCAL_GATEWAY_ID, chosen: false })
+    expect(store.read()).toEqual({ activeWorkspaceId: LOCAL_GATEWAY_ID })
 
     storage.setItem(
       ACTIVE_WORKSPACE_STORAGE_KEY,
-      JSON.stringify({ activeWorkspaceId: "", chosen: "yes" }),
+      JSON.stringify({ activeWorkspaceId: "" }),
     )
-    expect(store.read()).toEqual({ activeWorkspaceId: LOCAL_GATEWAY_ID, chosen: false })
+    expect(store.read()).toEqual({ activeWorkspaceId: LOCAL_GATEWAY_ID })
   })
 
-  it("round-trips activeWorkspaceId and chosen under the v1 key", () => {
+  it("round-trips activeWorkspaceId under the v1 key", () => {
     const storage = fakeStorage()
     const store = localStorageActiveWorkspaceStore(storage)
-    store.write({ activeWorkspaceId: "org-acme", chosen: true })
+    store.write({ activeWorkspaceId: "org-acme" })
     expect(storage.data.has(ACTIVE_WORKSPACE_STORAGE_KEY)).toBe(true)
-    expect(store.read()).toEqual({ activeWorkspaceId: "org-acme", chosen: true })
+    expect(store.read()).toEqual({ activeWorkspaceId: "org-acme" })
   })
 
   it("survives throwing storage", () => {
@@ -52,18 +52,16 @@ describe("localStorageActiveWorkspaceStore", () => {
       },
     }
     const store = localStorageActiveWorkspaceStore(throwing)
-    expect(store.read()).toEqual({ activeWorkspaceId: LOCAL_GATEWAY_ID, chosen: false })
-    expect(() =>
-      store.write({ activeWorkspaceId: "org-acme", chosen: true }),
-    ).not.toThrow()
+    expect(store.read()).toEqual({ activeWorkspaceId: LOCAL_GATEWAY_ID })
+    expect(() => store.write({ activeWorkspaceId: "org-acme" })).not.toThrow()
   })
 })
 
 describe("memoryActiveWorkspaceStore", () => {
   it("stores and updates active workspace state in memory", () => {
-    const store = memoryActiveWorkspaceStore({ chosen: true })
-    expect(store.read()).toEqual({ activeWorkspaceId: LOCAL_GATEWAY_ID, chosen: true })
-    store.write({ activeWorkspaceId: "org-1", chosen: true })
-    expect(store.read()).toEqual({ activeWorkspaceId: "org-1", chosen: true })
+    const store = memoryActiveWorkspaceStore()
+    expect(store.read()).toEqual({ activeWorkspaceId: LOCAL_GATEWAY_ID })
+    store.write({ activeWorkspaceId: "org-1" })
+    expect(store.read()).toEqual({ activeWorkspaceId: "org-1" })
   })
 })

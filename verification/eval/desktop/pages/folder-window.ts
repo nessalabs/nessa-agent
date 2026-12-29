@@ -134,7 +134,7 @@ export async function folderWindowLaidOut(
   assert.match(await typed.inputValue(), /two rows under its icon$/)
   await typed.fill("~/not-a-folder-here")
   await page.keyboard.press("Enter")
-  await folders.getByText("There's no folder at this path.").waitFor()
+  await folders.locator(".folder-typed[aria-invalid]").waitFor()
   await settled(page, false, `${engine}, narrow with a refused path`)
   assert.equal(
     await typed.evaluate((field: Element) => field === document.activeElement),
@@ -152,4 +152,16 @@ export async function folderWindowLaidOut(
     "the list has the focus once the path was gone to",
   )
   assert.deepEqual(opened.errors(), [])
+}
+
+export async function chooseTypedFolder(
+  page: Page,
+  path: string,
+  timeout: number,
+): Promise<void> {
+  const folders = page.locator("[data-folder-window]")
+  await folders.locator("[data-folder-here]").click({ timeout })
+  await folders.getByRole("textbox", { name: "Path of the folder" }).fill(path)
+  await folders.getByRole("button", { name: "Choose", exact: true }).click({ timeout })
+  await folders.waitFor({ state: "detached", timeout })
 }

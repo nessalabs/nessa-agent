@@ -1,4 +1,10 @@
-import { homeOf, placeOfProject, projectOfPlace } from "../../model/space"
+import {
+  hasHome,
+  homeOf,
+  mayOpen,
+  placeOfProject,
+  projectOfPlace,
+} from "../../model/space"
 import { createSelector, isAnyOf, type Action } from "@reduxjs/toolkit"
 import { workspaceActions } from "../../../workspace/adapters/store/slice"
 import {
@@ -6,10 +12,12 @@ import {
   selectInFront,
 } from "../../../workspace/adapters/store/selectors"
 import {
+  chatHolding,
   defaultChannelOf,
   isDefaultChannel,
   paneIds,
   paneShowingItem,
+  windowWidget,
   withPanes,
   type WorkspaceState,
   sessionOf,
@@ -31,12 +39,22 @@ import {
   type HeldPages,
   type PaneHomes,
 } from "../../model/page-panes"
-import { chatSessions, hasNewChat, leadTab, terminalTabs } from "../../model/project-tabs"
+import {
+  borrowsPanes,
+  chatSessions,
+  hasNewChat,
+  leadTab,
+  terminalTabs,
+} from "../../model/project-tabs"
+import { canPark } from "../../model/parked-tabs"
 import type { ArtifactAsk } from "../../../workspace/model/artifacts"
 import {
+  focusPane,
   paneCount,
   panesOf,
+  paneByKey,
   paneShowing,
+  type PaneKey,
   removePane,
   singlePane,
   type PaneLayout,
@@ -46,12 +64,14 @@ import {
   parseQualifiedId,
   qualifyEntityId,
 } from "../../../workspace/model/gateway-id"
-import { draftShown } from "../../../workspace/application/usecases/panes"
+import { canClosePane, draftShown } from "../../../workspace/application/usecases/panes"
 import type { IssuesState } from "./issues-store"
 import {
   chatPlace,
   followed,
+  followedTab,
   frontsUnheld,
+  handedOn,
   pageClosed,
   openPages,
   pageProject,
@@ -66,6 +86,7 @@ import {
   terminalsGone,
   type FollowedTarget,
   type PlacesState,
+  without,
 } from "./places-slice"
 
 type Root = { workspace: WorkspaceState; issues: IssuesState }
@@ -118,7 +139,11 @@ const namesItsTab = isAnyOf(
   placesActions.parkedShown,
 )
 
-const leavesPanes = isAnyOf(placesActions.appTabOpened, placesActions.appClosed)
+const leavesPanes = isAnyOf(
+  placesActions.appTabOpened,
+  placesActions.appClosed,
+  placesActions.paneParked,
+)
 
 const closesPane = isAnyOf(workspaceActions.paneClosed, workspaceActions.closeInFront)
 
@@ -272,7 +297,8 @@ function showsIt(root: Root, drawn: Drawn): boolean {
   }
   const inFront = selectFocusedSessionId(root) ?? ""
   if (inFront === "") return false
-  if (drawn.kind === "chat") return inFront === drawn.sessionId
+  if (drawn.kind === "chat")
+    return inFront === chatHolding(root.workspace, drawn.sessionId)
   const lead = leadOf(root.workspace, drawn.project)
   return lead === undefined
     ? channelOfItem(root.workspace, inFront) === drawn.project
@@ -291,7 +317,8 @@ function stillShown(root: Root, drawn: Drawn): boolean {
       paneShowingItem(root.workspace.panes, terminalItem(drawn.terminalId)) !== undefined
     )
   const shown = paneIds(root.workspace.panes)
-  if (drawn.kind === "chat") return shown.includes(drawn.sessionId)
+  if (drawn.kind === "chat")
+    return shown.includes(chatHolding(root.workspace, drawn.sessionId))
   const lead = leadOf(root.workspace, drawn.project)
   return lead === undefined
     ? shown.some((item) => channelOfItem(root.workspace, item) === drawn.project)
@@ -356,15 +383,18 @@ function forgetGone(before: Root, after: Root): Root {
     const renamed = movedDrafts(before.workspace, workspace)
     if (renamed.size > 0) places = sessionsRenamed(places, renamed)
   }
-  if (workspace.sessions !== before.workspace.sessions) {
+  if (
+    workspace.sessions !== before.workspace.sessions ||
+    workspace.sideChats !== before.workspace.sideChats
+  ) {
     const gone = new Set(
       [
         ...Object.values(places.projects).flatMap(chatSessions),
         ...parkedSessions(places),
       ].filter(
         (id) =>
-          Object.hasOwn(before.workspace.sessions, id) &&
-          !Object.hasOwn(workspace.sessions, id) &&
+          sessionOf(before.workspace, id) !== undefined &&
+          sessionOf(workspace, id) === undefined &&
           !Object.hasOwn(workspace.drafts, id),
       ),
     )
@@ -755,16 +785,15 @@ function projectTabs(reducer: RootReducer): RootReducer {
     } else if (drawnBefore === null) return next
     else if (drawn !== null && stillShown(next, drawn)) return next
     else if (!paneMoved && next.workspace.panes === state.workspace.panes) return next
+    if (closesPane(action) && drawn !== null) {
+      const seen = itemsOf(state.workspace.panes)
+      const heir = leftBeside(next, drawn.project, seen)
+      const places = handedOn(next.issues.places, heir.at)
+      return carryPanes(next, withPlaces(next, places), heir.split)
+    }
     const moved = withPlaces(
       next,
-      followed(
-        next.issues.places,
-        focused
-          ? closesPane(action) && drawn?.kind === "page"
-            ? leftBesidePage(next, focused, drawn.project)
-            : whereIs(next, focused)
-          : null,
-      ),
+      followed(next.issues.places, focused ? whereIs(next, focused) : null),
     )
     return followPanes(state, next, moved, focused)
   }
@@ -774,15 +803,72 @@ function projectTabs(reducer: RootReducer): RootReducer {
   }
 }
 
-function leftBesidePage(
+const itemsOf = (panes: PaneLayout | null): readonly string[] =>
+  panes ? panesOf(panes).map((pane) => pane.item) : []
+
+interface Heir {
+  readonly at: FollowedTarget | null
+  readonly split: PaneLayout | null
+}
+
+function leftBeside(root: Root, project: string, seen: readonly string[]): Heir {
+  const items = [
+    focusedPaneItem(root),
+    ...itemsOf(root.workspace.panes).map((item) => paneItemOf(item)),
+  ]
+  const heirs = items.flatMap((item) => {
+    const at = item ? placeBeside(root, item, project) : null
+    return item && at ? [{ at, ...ownSplit(root, item, at, seen) }] : []
+  })
+  const here = heirs.filter(({ at }) => at.project === project)
+  const free = [...here, ...heirs].find(({ split }) => split === null)
+  if (free) return free
+  const taken = here[0] ?? heirs[0]
+  return taken
+    ? { at: { ...taken.at, project: taken.home }, split: taken.split }
+    : { at: null, split: null }
+}
+
+function ownSplit(
   root: Root,
   item: PaneItem,
-  project: string,
-): FollowedTarget | null {
+  at: FollowedTarget,
+  seen: readonly string[],
+): { readonly home: string; readonly split: PaneLayout | null } {
+  const id = followedTab(root.issues.places, at)?.id ?? leadTab
+  const { workspace } = root
+  const front = tabKeyOf(root.issues.places)
+  const left = itemsOf(workspace.panes)
+  const closed = seen.filter((each) => !left.includes(each))
+  for (const [key, saved] of Object.entries(workspace.tabLayouts)) {
+    if (key === front || tabIdOf(key) !== id) continue
+    const home = projectOfKey(key)
+    if (id === leadTab && home !== at.project) continue
+    const split = liveLayout(saved, workspace)
+    const pane = split && paneShowingItem(split, item)
+    if (!split || !pane) continue
+    if (itemsOf(split).some((each) => !seen.includes(each)))
+      return {
+        home,
+        split: closed.reduce<PaneLayout | null>(leftBehind, focusPane(split, pane.key)),
+      }
+  }
+  return { home: at.project, split: null }
+}
+
+function placeBeside(root: Root, item: PaneItem, project: string): FollowedTarget | null {
   const at = whereIs(root, item)
-  return at === null && item.kind === "session"
-    ? { kind: "chat", project, lead: false, sessionId: item.sessionId }
-    : at
+  const { places } = root.issues
+  if (at !== null && (hasHome(project) || (at.kind === "chat" && at.lead))) return at
+  if (item.kind === "session" && mayOpen(project, "chat", places))
+    return { kind: "chat", project, lead: false, sessionId: item.sessionId }
+  if (
+    item.kind === "terminal" &&
+    Object.hasOwn(root.workspace.terminals, item.terminalId) &&
+    mayOpen(project, "terminal", places)
+  )
+    return { kind: "terminal", project, terminalId: item.terminalId }
+  return at
 }
 
 function leftBehind(panes: PaneLayout | null, item: string): PaneLayout | null {
@@ -815,6 +901,24 @@ function followPanes(
   return changeTab(after, workspace, now, leaving, to, (saved) =>
     saved !== null && paneShowing(saved, item) ? saved : singlePane(item),
   )
+}
+
+function carryPanes(before: Root, after: Root, split: PaneLayout | null): Root {
+  const from = tabKeyOf(before.issues.places)
+  const layouts = followLayouts(
+    from === null || from === tabKeyOf(after.issues.places)
+      ? after.workspace.tabLayouts
+      : without(after.workspace.tabLayouts, from),
+    placeKeys(before.issues.places),
+    placeKeys(after.issues.places),
+  )
+  return {
+    ...after,
+    workspace: withPanes(
+      { ...after.workspace, tabLayouts: layouts },
+      split ?? before.workspace.panes,
+    ),
+  }
 }
 
 const namesPlace = isAnyOf(
@@ -857,8 +961,67 @@ function placingApps(reducer: RootReducer): RootReducer {
     )
 }
 
+function lastPaneIsItsTab(state: Root, action: Action): Action {
+  if (!closesPane(action)) return action
+  const { panes, content } = state.workspace
+  const shown = shownTab(state.issues.places)
+  const { tab, project, parked } = shown ?? {}
+  if (!panes || !project || (tab?.kind !== "chat" && tab?.kind !== "terminal"))
+    return action
+  const pane = workspaceActions.paneClosed.match(action)
+    ? action.payload.pane
+    : panes.focused
+  if (
+    paneCount(panes) > 1 ||
+    (workspaceActions.closeInFront.match(action) && windowWidget(content) !== null) ||
+    !canClosePane(state.workspace, pane)
+  )
+    return action
+  return parked
+    ? placesActions.parkedClosed({ key: parked.key })
+    : placesActions.tabClosed({ project, tab: tab.id, draftId: draftOf(action) ?? "" })
+}
+
+export function parkedPane(root: Root, pane: PaneKey): Action | null {
+  const { panes } = root.workspace
+  const shown = shownTab(root.issues.places)
+  const at = panes ? paneByKey(panes, pane) : undefined
+  if (!panes || !shown || !at || borrowsPanes(shown.tab)) return null
+  const { project, tab, parked } = shown
+  if (paneCount(panes) === 1)
+    return !parked && canPark(tab ?? undefined) && tab
+      ? placesActions.tabParked({ project, tab: tab.id })
+      : null
+  const item = paneItemOf(at.item)
+  const place = item ? placeBeside(root, item, project) : null
+  if (
+    place?.project !== project ||
+    (item?.kind === "session" && !Object.hasOwn(root.workspace.sessions, item.sessionId))
+  )
+    return null
+  const own = followedTab(root.issues.places, place)
+  return own && mayOpen(project, own.kind, root.issues.places)
+    ? placesActions.paneParked({ project, pane, tab: own, draftId: "" })
+    : null
+}
+
+function parkingPanes(reducer: RootReducer): RootReducer {
+  return (state, action) => {
+    if (!placesActions.paneParked.match(action)) return reducer(state, action)
+    const { pane } = action.payload
+    return reducer(reducer(state, workspaceActions.paneClosed({ pane })), action)
+  }
+}
+
+function closingTabs(reducer: RootReducer): RootReducer {
+  return (state, action) =>
+    reducer(state, state?.issues === undefined ? action : lastPaneIsItsTab(state, action))
+}
+
 export function withProjectTabs<R>(reducer: R): R {
-  return placingApps(
-    keepingPages(projectTabs(reducer as unknown as RootReducer)),
+  return parkingPanes(
+    closingTabs(
+      placingApps(keepingPages(projectTabs(reducer as unknown as RootReducer))),
+    ),
   ) as unknown as R
 }

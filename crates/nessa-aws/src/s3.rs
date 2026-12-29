@@ -177,16 +177,27 @@ impl S3Bucket {
         path: &str,
         query: &str,
     ) -> Result<reqwest::Response, S3Error> {
+        self.call_body(method, path, query, &[], Vec::new()).await
+    }
+
+    async fn call_body(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        query: &str,
+        extra_headers: &[(&str, &str)],
+        payload: Vec<u8>,
+    ) -> Result<reqwest::Response, S3Error> {
         let (keys, amz_date) = self.keys().await?;
-        let empty = hex(&Sha256::digest(b""));
-        let mut headers = vec![
-            ("host", self.host.as_str()),
-            ("x-amz-content-sha256", empty.as_str()),
-            ("x-amz-date", amz_date.as_str()),
-        ];
+        let digest = hex(&Sha256::digest(&payload));
+        let mut headers = Vec::with_capacity(4 + extra_headers.len());
+        headers.push(("host", self.host.as_str()));
+        headers.push(("x-amz-content-sha256", digest.as_str()));
+        headers.push(("x-amz-date", amz_date.as_str()));
         if let Some(token) = &keys.session_token {
             headers.push(("x-amz-security-token", token.expose()));
         }
+        headers.extend_from_slice(extra_headers);
         let authorization = sigv4::authorization(
             &Signing {
                 access_key: &keys.access_key,
@@ -200,7 +211,7 @@ impl S3Bucket {
                 path,
                 query,
                 headers: &headers,
-                payload: b"",
+                payload: &payload,
             },
         );
         let asked = if query.is_empty() {
@@ -215,6 +226,9 @@ impl S3Bucket {
         for (name, value) in headers.iter().filter(|(name, _)| *name != "host") {
             request = request.header(*name, *value);
         }
+        if !payload.is_empty() {
+            request = request.body(payload);
+        }
         request.send().await.map_err(|error| {
             S3Error::Send(if error.is_connect() {
                 SendError::NotConnected(error.without_url().to_string())
@@ -222,6 +236,86 @@ impl S3Bucket {
                 SendError::Lost(error.without_url().to_string())
             })
         })
+    }
+
+    pub async fn create_bucket(&self) -> Result<(), S3Error> {
+        let path = if self.root.is_empty() {
+            "/"
+        } else {
+            &self.root
+        };
+        let answer = self.call(reqwest::Method::PUT, path, "").await?;
+        match answer.status().as_u16() {
+            200..=299 | 409 => Ok(()),
+            status => Err(S3Error::Refused { status }),
+        }
+    }
+
+    pub async fn put(&self, key: &str, bytes: Vec<u8>) -> Result<(), S3Error> {
+        let path = self.path(key)?;
+        let answer = self
+            .call_body(reqwest::Method::PUT, &path, "", &[], bytes)
+            .await?;
+        match answer.status().as_u16() {
+            200..=299 => Ok(()),
+            status => Err(S3Error::Refused { status }),
+        }
+    }
+
+    pub async fn get_range(
+        &self,
+        key: &str,
+        offset: u64,
+        max_bytes: usize,
+    ) -> Result<Option<Vec<u8>>, S3Error> {
+        let path = self.path(key)?;
+        if max_bytes == 0 {
+            let answer = self.call(reqwest::Method::HEAD, &path, "").await?;
+            return match answer.status().as_u16() {
+                200..=299 => Ok(Some(Vec::new())),
+                404 => Ok(None),
+                status => Err(S3Error::Refused { status }),
+            };
+        }
+        let end = offset.saturating_add((max_bytes as u64).saturating_sub(1));
+        let range = format!("bytes={offset}-{end}");
+        let answer = self
+            .call_body(
+                reqwest::Method::GET,
+                &path,
+                "",
+                &[("range", range.as_str())],
+                Vec::new(),
+            )
+            .await?;
+        let status = answer.status().as_u16();
+        match status {
+            206 => {
+                let mut bytes = answer
+                    .bytes()
+                    .await
+                    .map_err(|error| {
+                        S3Error::Send(SendError::Lost(error.without_url().to_string()))
+                    })?
+                    .to_vec();
+                bytes.truncate(max_bytes);
+                Ok(Some(bytes))
+            }
+            200..=299 => {
+                let full = answer.bytes().await.map_err(|error| {
+                    S3Error::Send(SendError::Lost(error.without_url().to_string()))
+                })?;
+                let start = usize::try_from(offset).unwrap_or(full.len());
+                if start >= full.len() {
+                    return Ok(Some(Vec::new()));
+                }
+                let stop = start.saturating_add(max_bytes).min(full.len());
+                Ok(Some(full[start..stop].to_vec()))
+            }
+            404 => Ok(None),
+            416 => Ok(Some(Vec::new())),
+            _ => Err(S3Error::Refused { status }),
+        }
     }
 
     pub async fn delete(&self, key: &str) -> Result<(), S3Error> {

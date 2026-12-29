@@ -129,6 +129,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "agents.follow",
     "agents.listRuntimes",
     "agents.checkRuntimes",
+    "agents.updateRuntimes",
     "agents.setExecutablePath",
     "agents.setEnabled",
     "phones.getEndpoint",
@@ -685,6 +686,7 @@ pub enum ProductMethod {
     AgentsFollow,
     AgentsListRuntimes,
     AgentsCheckRuntimes,
+    AgentsUpdateRuntimes,
     AgentsSetExecutablePath,
     AgentsSetEnabled,
     PhonesGetEndpoint,
@@ -1239,6 +1241,7 @@ impl ProductMethod {
         ProductMethod::AgentsFollow,
         ProductMethod::AgentsListRuntimes,
         ProductMethod::AgentsCheckRuntimes,
+        ProductMethod::AgentsUpdateRuntimes,
         ProductMethod::AgentsSetExecutablePath,
         ProductMethod::AgentsSetEnabled,
         ProductMethod::PhonesGetEndpoint,
@@ -1795,6 +1798,7 @@ impl ProductMethod {
             "agents.follow" => Some(ProductMethod::AgentsFollow),
             "agents.listRuntimes" => Some(ProductMethod::AgentsListRuntimes),
             "agents.checkRuntimes" => Some(ProductMethod::AgentsCheckRuntimes),
+            "agents.updateRuntimes" => Some(ProductMethod::AgentsUpdateRuntimes),
             "agents.setExecutablePath" => Some(ProductMethod::AgentsSetExecutablePath),
             "agents.setEnabled" => Some(ProductMethod::AgentsSetEnabled),
             "phones.getEndpoint" => Some(ProductMethod::PhonesGetEndpoint),
@@ -2351,6 +2355,7 @@ impl ProductMethod {
             ProductMethod::AgentsFollow => "agents.follow",
             ProductMethod::AgentsListRuntimes => "agents.listRuntimes",
             ProductMethod::AgentsCheckRuntimes => "agents.checkRuntimes",
+            ProductMethod::AgentsUpdateRuntimes => "agents.updateRuntimes",
             ProductMethod::AgentsSetExecutablePath => "agents.setExecutablePath",
             ProductMethod::AgentsSetEnabled => "agents.setEnabled",
             ProductMethod::PhonesGetEndpoint => "phones.getEndpoint",
@@ -2906,6 +2911,7 @@ impl ProductMethod {
             ProductMethod::AgentsFollow => Some("agents.read"),
             ProductMethod::AgentsListRuntimes => Some("agents.read"),
             ProductMethod::AgentsCheckRuntimes => Some("agents.manage"),
+            ProductMethod::AgentsUpdateRuntimes => Some("agents.manage"),
             ProductMethod::AgentsSetExecutablePath => Some("agents.manage"),
             ProductMethod::AgentsSetEnabled => Some("agents.manage"),
             ProductMethod::PhonesGetEndpoint => Some("machines.read"),
@@ -3511,6 +3517,11 @@ impl ProductMethod {
                 reach: nessa_types::app_rights::AppRightReach::Own,
             }),
             ProductMethod::AgentsCheckRuntimes => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Agents,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::AgentsUpdateRuntimes => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Agents,
                 access: nessa_types::app_rights::AppRightAccess::Change,
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
@@ -4690,6 +4701,7 @@ impl ProductMethod {
             ProductMethod::AgentsFollow => false,
             ProductMethod::AgentsListRuntimes => false,
             ProductMethod::AgentsCheckRuntimes => false,
+            ProductMethod::AgentsUpdateRuntimes => false,
             ProductMethod::AgentsSetExecutablePath => false,
             ProductMethod::AgentsSetEnabled => false,
             ProductMethod::PhonesGetEndpoint => false,
@@ -5245,6 +5257,7 @@ impl ProductMethod {
             ProductMethod::AgentsFollow => false,
             ProductMethod::AgentsListRuntimes => false,
             ProductMethod::AgentsCheckRuntimes => false,
+            ProductMethod::AgentsUpdateRuntimes => false,
             ProductMethod::AgentsSetExecutablePath => false,
             ProductMethod::AgentsSetEnabled => false,
             ProductMethod::PhonesGetEndpoint => false,
@@ -5800,6 +5813,7 @@ impl ProductMethod {
             ProductMethod::AgentsFollow => false,
             ProductMethod::AgentsListRuntimes => false,
             ProductMethod::AgentsCheckRuntimes => true,
+            ProductMethod::AgentsUpdateRuntimes => true,
             ProductMethod::AgentsSetExecutablePath => true,
             ProductMethod::AgentsSetEnabled => true,
             ProductMethod::PhonesGetEndpoint => false,
@@ -6355,6 +6369,7 @@ impl ProductMethod {
             ProductMethod::AgentsFollow => false,
             ProductMethod::AgentsListRuntimes => false,
             ProductMethod::AgentsCheckRuntimes => true,
+            ProductMethod::AgentsUpdateRuntimes => true,
             ProductMethod::AgentsSetExecutablePath => true,
             ProductMethod::AgentsSetEnabled => true,
             ProductMethod::PhonesGetEndpoint => false,
@@ -6910,6 +6925,7 @@ impl ProductMethod {
             ProductMethod::AgentsFollow => ProductLane::Requests,
             ProductMethod::AgentsListRuntimes => ProductLane::Requests,
             ProductMethod::AgentsCheckRuntimes => ProductLane::Requests,
+            ProductMethod::AgentsUpdateRuntimes => ProductLane::Requests,
             ProductMethod::AgentsSetExecutablePath => ProductLane::Requests,
             ProductMethod::AgentsSetEnabled => ProductLane::Requests,
             ProductMethod::PhonesGetEndpoint => ProductLane::Requests,
@@ -8126,6 +8142,9 @@ impl ProductMethod {
             }
             ProductMethod::AgentsCheckRuntimes => {
                 decodes::<nessa_contract_machines::methods::AgentsCheckRuntimes>(params)
+            }
+            ProductMethod::AgentsUpdateRuntimes => {
+                decodes::<nessa_contract_machines::methods::AgentsUpdateRuntimes>(params)
             }
             ProductMethod::AgentsSetExecutablePath => {
                 decodes::<nessa_contract_machines::methods::AgentsSetExecutablePath>(params)

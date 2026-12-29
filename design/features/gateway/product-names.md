@@ -56,7 +56,7 @@ rights.
 | `window` | `window.change` | `openTab`, `show` |
 | `window` | `window.change.everywhere` | `arrange`, `closePane` |
 | `window` | `window.read.everywhere` | `get` |
-| `agents` | `agents.change.everywhere` | `applyLaunchSources`, `checkRuntimes`, `setEnabled`, `setExecutablePath`, `setLaunchSource`, `setNativeHooks` |
+| `agents` | `agents.change.everywhere` | `applyLaunchSources`, `checkRuntimes`, `setEnabled`, `setExecutablePath`, `setLaunchSource`, `setNativeHooks`, `updateRuntimes` |
 | `agents` | `agents.read` | `list`, `listDetails`, `listRuntimes` |
 | `machines` | `compute.change.everywhere` | `runComputeGroupScript`, `startComputeGroup`, `startComputeJob`, `stopComputeGroup`, `stopComputeJob` |
 | `machines` | `compute.read.everywhere` | `getComputeGroup`, `getComputeJob`, `listComputeAccounts`, `listComputeGroupAddresses`, `listComputeGroups`, `listComputeOffers`, `listComputePrices` |

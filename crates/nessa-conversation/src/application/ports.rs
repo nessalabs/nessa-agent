@@ -248,6 +248,13 @@ pub struct SettledChoice {
     pub approval_mode: ConversationApprovalMode,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SideChat {
+    pub id: ConversationId,
+    pub creator: PrincipalId,
+    pub begun: bool,
+}
+
 pub trait ConversationRepository: Send + Sync {
     fn load(&self, id: &ConversationId) -> ConversationFuture<'_, Option<Conversation>>;
     fn transfer(
@@ -334,6 +341,7 @@ pub trait ConversationRepository: Send + Sync {
     fn close_thread(&self, id: &ConversationId) -> ConversationFuture<'_, ()>;
     fn open_thread(&self, id: &ConversationId) -> ConversationFuture<'_, ()>;
     fn thread_closed(&self, id: &ConversationId) -> ConversationFuture<'_, bool>;
+    fn side_chats(&self, source: &ConversationId) -> ConversationFuture<'_, Vec<SideChat>>;
     fn owned(&self, owner: &Owner) -> ConversationFuture<'_, Vec<ConversationId>>;
     fn of_app(
         &self,
@@ -1314,6 +1322,7 @@ pub trait VoiceLeaseAuthority: Send + Sync {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WaitingPersonAsk {
+    pub beside: bool,
     pub conversation: ConversationId,
     pub title: String,
     pub running: bool,

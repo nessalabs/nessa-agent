@@ -10,7 +10,7 @@ import type { TurnPlace } from "../../../model/chat-address"
 import type { SessionSummary } from "../../model/workspace-index"
 import { openBeside, openSession } from "../../adapters/store/commands"
 import { chatIdsIn } from "../../model/chat-id"
-import { chatSpokenOf } from "../../application/workspace-state"
+import { chatSpokenOf, entry } from "../../application/workspace-state"
 import type { DesktopStore } from "../../../store"
 import { AgentTile } from "../chrome/agent-tile"
 import "./chat-pill.css"
@@ -23,10 +23,7 @@ export const ChatPill = memo(function ChatPill({
   still?: boolean
 }) {
   const store = useOptionalStore()
-  const chats = useChats()
-  const session = Object.hasOwn(chats, sessionId)
-    ? (chats[sessionId] as SessionSummary)
-    : undefined
+  const session = useChat(sessionId)
   if (!session)
     return (
       <span className="workspace-chat-pill" data-gone title="This chat is no longer here">
@@ -54,18 +51,19 @@ export const ChatPill = memo(function ChatPill({
   )
 })
 
-const none: Readonly<Record<string, SessionSummary>> = {}
 const unsubscribe = () => () => {}
 
 function useOptionalStore(): DesktopStore | null {
   return (useContext(ReactReduxContext)?.store as DesktopStore | undefined) ?? null
 }
 
-function useChats(): Readonly<Record<string, SessionSummary>> {
+function useChat(sessionId: string): SessionSummary | undefined {
   const store = useOptionalStore()
-  return useSyncExternalStore(store ? store.subscribe : unsubscribe, () =>
-    store ? store.getState().workspace.sessions : none,
-  )
+  return useSyncExternalStore(store ? store.subscribe : unsubscribe, () => {
+    if (!store) return undefined
+    const { sessions, sideChats } = store.getState().workspace
+    return entry(sessions, sessionId) ?? entry(sideChats, sessionId)
+  })
 }
 
 export const WrittenIn = createContext("")

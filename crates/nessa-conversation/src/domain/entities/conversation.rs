@@ -94,6 +94,7 @@ pub struct Conversation {
     app_namespace: AppNamespace,
     made_for: Option<PrincipalId>,
     role: ConversationRole,
+    side_of: Option<ConversationId>,
     deletion: Option<ConversationDeletion>,
 }
 impl Conversation {
@@ -127,6 +128,16 @@ impl Conversation {
 
     pub fn role(&self) -> ConversationRole {
         self.role
+    }
+
+    #[must_use]
+    pub fn beside(mut self, source: Option<ConversationId>) -> Self {
+        self.side_of = source;
+        self
+    }
+
+    pub fn side_of(&self) -> Option<&ConversationId> {
+        self.side_of.as_ref()
     }
 
     pub fn is_decision_helper(&self) -> bool {
@@ -168,6 +179,7 @@ impl Conversation {
             app_namespace: AppNamespace::DEFAULT,
             made_for: None,
             role: ConversationRole::Standard,
+            side_of: None,
             deletion: None,
         }
     }
@@ -192,6 +204,7 @@ impl Conversation {
             app_namespace: AppNamespace::DEFAULT,
             made_for: None,
             role: ConversationRole::Standard,
+            side_of: None,
             deletion: None,
         })
     }
@@ -201,7 +214,7 @@ impl Conversation {
             None => deletion,
         };
         let initiator_contradicts = match self.owner.subject() {
-            OwnerRef::Person(owner) => owner != deletion.initiator(),
+            OwnerRef::Person(owner) => self.side_of.is_none() && owner != deletion.initiator(),
             OwnerRef::Group(_) => false,
         };
         if deletion.organization() != self.owner.organization() || initiator_contradicts {

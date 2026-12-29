@@ -572,6 +572,39 @@ export const screens = [
     ],
   },
   {
+    name: "settings-agents-updating",
+    page: "/settings-preview.html?view=agents&claude=updating",
+    ready: '[data-agent-runtime="claude"][data-updating]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-agent-runtime="claude"]').click()
+      await page.locator(".agent-runtime-dialog").waitFor()
+    },
+    sources: ["src/desktop/settings/ui/agent-runtimes-tab.tsx"],
+  },
+  {
+    name: "settings-agents-update-failed",
+    page: "/settings-preview.html?view=agents&claude=update-failed",
+    ready: '[data-agent-runtime="claude"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-agent-runtime="claude"]').click()
+      await page.locator(".agent-runtime-dialog").waitFor()
+    },
+    sources: ["src/desktop/settings/ui/agent-runtimes-tab.tsx"],
+  },
+  {
+    name: "settings-agents-too-new",
+    page: "/settings-preview.html?view=agents&claude=too-new",
+    ready: '[data-agent-runtime="claude"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-agent-runtime="claude"]').click()
+      await page.locator(".agent-runtime-dialog").waitFor()
+    },
+    sources: ["src/desktop/settings/ui/agent-runtimes-tab.tsx"],
+  },
+  {
     name: "settings-agents-catalog",
     page: "/settings-preview.html?view=agents&catalog=off",
     ready: '[data-agent-runtime="quokka"]',

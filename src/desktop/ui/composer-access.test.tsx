@@ -74,3 +74,28 @@ it("disables the shield, and says nothing, when no owner keeps the choice", asyn
   expect(host.querySelector(".desktop-composer-spoken")?.textContent).toBe("")
   await act(async () => root.unmount())
 })
+
+it("keeps a mode the model doesn't offer in the menu, but it can't be picked (ACCESS-002)", async () => {
+  const picked: string[] = []
+  const { root, shield } = await shown({
+    value: "ask-approval",
+    onChange: (value) => picked.push(value),
+    unavailable: { "full-access": "Not on this model" },
+  })
+  await act(async () => {
+    shield?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+  })
+  const rows = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')]
+  expect(rows.map((row) => [row.textContent, row.hasAttribute("data-disabled")])).toEqual(
+    [
+      ["Ask for approval", false],
+      ["Auto approval", false],
+      ["Full accessNot on this model", true],
+    ],
+  )
+  await act(async () => rows[2]?.click())
+  expect(picked).toEqual([])
+  await act(async () => rows[1]?.click())
+  expect(picked).toEqual(["auto-approval"])
+  await act(async () => root.unmount())
+})

@@ -81,7 +81,7 @@ struct TunnelBuild {
 }
 
 fn refused(why: impl Into<String>) -> CloudBoxError {
-    CloudBoxError::SetupFailed(why.into())
+    CloudBoxError::NoRelease(why.into())
 }
 
 fn checked_release(

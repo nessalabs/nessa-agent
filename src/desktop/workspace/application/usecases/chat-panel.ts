@@ -9,6 +9,7 @@ import {
 import { paneItemKey, widgetItem } from "../../model/pane-item"
 import { focusedPane } from "../../../split-panes/model/pane-layout"
 import {
+  chatHolding,
   entry,
   paneShowingSession,
   sessionIn,
@@ -30,12 +31,13 @@ function ownerInFront(
     const owner = focusedSession(state)
     return owner === undefined ? null : { state, owner }
   }
+  const chat = chatHolding(state, origin)
   const panes = state.panes
-  const pane = panes && paneShowingSession(panes, origin)
+  const pane = panes && paneShowingSession(panes, chat)
   const shown = pane
     ? focusPane(state, pane.key)
-    : openSession(state, { sessionId: origin })
-  return focusedSession(shown) === origin ? { state: shown, owner: origin } : null
+    : openSession(state, { sessionId: chat })
+  return focusedSession(shown) === chat ? { state: shown, owner: chat } : null
 }
 
 export function openWidgetInPanel(

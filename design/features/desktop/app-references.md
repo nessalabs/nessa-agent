@@ -78,9 +78,7 @@ Sources:
 - `verification/eval/desktop/stories/app-frame-open-chat.ts`.
 - APPREF-003: `src/desktop/widgets/app/model/open-ask.test.ts`,
   `src/desktop/installed-apps/ui/mounted-app-page.test.tsx`,
-  `src/desktop/issues/adapters/store/project-tabs-root.test.ts`,
-  `verification/eval/desktop/stories/side-chat.ts`.
+  `src/desktop/issues/adapters/store/project-tabs-root.test.ts`.
 - APPREF-004: `src/desktop/installed-apps/adapters/picked-commands.test.ts`,
   `src/desktop/widgets/app/ui/sandboxed-document-frame.test.tsx`,
-  `src/desktop/installed-apps/ui/mounted-app-page.test.tsx`,
-  `verification/eval/desktop/stories/side-chat.ts`.
+  `src/desktop/installed-apps/ui/mounted-app-page.test.tsx`.

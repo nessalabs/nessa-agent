@@ -117,6 +117,7 @@ impl Preparation {
                 .map_err(|_| ConversationError::InvalidInput)?,
             begun_by: None,
             fork: false,
+            side_of: None,
             effort: self
                 .effort
                 .clone()

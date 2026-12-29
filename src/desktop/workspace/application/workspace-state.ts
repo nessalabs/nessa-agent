@@ -176,6 +176,7 @@ export interface WorkspaceState {
   readonly channels: readonly Channel[]
   readonly sessions: Readonly<Record<string, SessionSummary>>
   readonly guests: Readonly<Record<string, SessionSummary>>
+  readonly sideChats: Readonly<Record<string, SessionSummary>>
   readonly drafts: Readonly<Record<string, Draft>>
   readonly terminals: Readonly<Record<string, TerminalEntry>>
   readonly catalogs: Readonly<Record<string, ModelCatalog>>
@@ -342,6 +343,7 @@ export const initialWorkspace: WorkspaceState = {
   channels: [],
   sessions: {},
   guests: {},
+  sideChats: {},
   drafts: {},
   terminals: {},
   catalogs: {},
@@ -424,10 +426,28 @@ export function entry<T>(
 }
 
 export function sessionOf(
-  state: WorkspaceState,
+  state: Pick<WorkspaceState, "sessions" | "guests" | "sideChats">,
   sessionId: string,
 ): SessionSummary | undefined {
-  return entry(state.sessions, sessionId) ?? entry(state.guests, sessionId)
+  return (
+    entry(state.sessions, sessionId) ??
+    entry(state.guests, sessionId) ??
+    entry(state.sideChats, sessionId)
+  )
+}
+
+export function sideChatOf(
+  state: Pick<WorkspaceState, "sideChats">,
+  sessionId: string,
+): SessionSummary | undefined {
+  return Object.values(state.sideChats).find((side) => side.sideOf === sessionId)
+}
+
+export function chatHolding(
+  state: Pick<WorkspaceState, "sideChats">,
+  sessionId: string,
+): string {
+  return entry(state.sideChats, sessionId)?.sideOf ?? sessionId
 }
 
 export function draftOf(state: WorkspaceState, sessionId: string): Draft | undefined {
@@ -523,6 +543,13 @@ export function setOwn<T>(record: Record<string, T>, key: string, value: T): voi
   })
 }
 
+type HeldIn = "sessions" | "guests" | "sideChats"
+
+function heldIn(session: SessionSummary): HeldIn {
+  if (session.sideOf !== undefined) return "sideChats"
+  return session.access === undefined ? "sessions" : "guests"
+}
+
 export function withSession(
   state: WorkspaceState,
   given: SessionSummary,
@@ -534,26 +561,15 @@ export function withSessions(
   state: WorkspaceState,
   givenList: readonly SessionSummary[],
 ): WorkspaceState {
-  let sessions: Record<string, SessionSummary> | null = null
-  let guests: Record<string, SessionSummary> | null = null
+  const changed: Partial<Record<HeldIn, Record<string, SessionSummary>>> = {}
   for (const given of givenList) {
     const session = askedStatus(given, placeOfChat(state.chatPlaces, given.id))
-    if (session.access === undefined) {
-      if (entry(sessions ?? state.sessions, session.id) !== session) {
-        sessions ??= { ...state.sessions }
-        setOwn(sessions, session.id, session)
-      }
-    } else if (entry(guests ?? state.guests, session.id) !== session) {
-      guests ??= { ...state.guests }
-      setOwn(guests, session.id, session)
-    }
+    const place = heldIn(session)
+    if (entry(changed[place] ?? state[place], session.id) === session) continue
+    const held = (changed[place] ??= { ...state[place] })
+    setOwn(held, session.id, session)
   }
-  if (sessions === null && guests === null) return state
-  return {
-    ...state,
-    ...(sessions !== null ? { sessions } : {}),
-    ...(guests !== null ? { guests } : {}),
-  }
+  return Object.keys(changed).length === 0 ? state : { ...state, ...changed }
 }
 
 export function itemIn(pane: Pane): PaneItem | null {
@@ -593,7 +609,8 @@ export function overviewShows(state: WorkspaceState, sessionId: string): boolean
 
 export function onScreen(state: WorkspaceState, sessionId: string): boolean {
   return (
-    (state.panes !== null && paneShowingSession(state.panes, sessionId) !== undefined) ||
+    (state.panes !== null &&
+      paneShowingSession(state.panes, chatHolding(state, sessionId)) !== undefined) ||
     overviewShows(state, sessionId)
   )
 }
@@ -612,8 +629,10 @@ export function overviewShownIds(state: WorkspaceState): string[] {
 export function shownIds(state: WorkspaceState): Set<string> {
   const held = state.heldSession === null ? [] : [state.heldSession]
   const viewed = state.chatDetails.view ? [state.chatDetails.view.sessionId] : []
+  const inPanes = paneIds(state.panes)
   return new Set([
-    ...paneIds(state.panes),
+    ...inPanes,
+    ...inPanes.flatMap((sessionId) => sideChatOf(state, sessionId)?.id ?? []),
     ...overviewShownIds(state),
     ...held,
     ...viewed,
@@ -914,6 +933,7 @@ export function forgetSession(state: WorkspaceState, sessionId: string): Workspa
     ...withoutPanels(state, [sessionId]),
     sessions: without(state.sessions, sessionId),
     guests: without(state.guests, sessionId),
+    sideChats: without(state.sideChats, sessionId),
     transcripts: without(state.transcripts, sessionId),
     conversationRevisions: without(state.conversationRevisions, sessionId),
     transcriptFailures: without(state.transcriptFailures, sessionId),
@@ -990,12 +1010,17 @@ export function chatNamed(
 }
 
 export function chatSpokenOf(
-  state: Pick<WorkspaceState, "sessions" | "transcripts" | "chatPlaces" | "gateways">,
+  state: Pick<
+    WorkspaceState,
+    "sessions" | "sideChats" | "transcripts" | "chatPlaces" | "gateways"
+  >,
   writtenIn: string,
   id: string,
 ): SessionSummary | undefined {
-  const at = (gatewayId: string) =>
-    entry(state.sessions, chatNamed(state, qualifyEntityId(gatewayId, id)))
+  const at = (gatewayId: string) => {
+    const named = chatNamed(state, qualifyEntityId(gatewayId, id))
+    return entry(state.sessions, named) ?? entry(state.sideChats, named)
+  }
   return at(outputsAt(state, writtenIn)) ?? at(parseQualifiedId(writtenIn).gatewayId)
 }
 

@@ -1,59 +1,51 @@
+use super::command_records::{CommandRecords, RecordFailed};
 use crate::agents::application::{
     EnablementAttempt, EnablementAudit, EnablementAuditFailed, EnablementCommand,
     EnablementOutcome, EnablementRefusal, EnablementState, MAX_ATTEMPTS,
 };
 use nessa_auth_ports::application::ports::Clock;
-use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
 use nessa_telemetry::{Fact, Run};
 use nessa_types::agents::AgentId;
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
-use std::io::{ErrorKind, Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
-const MAX_BYTES: u64 = 64 * 1024;
 const REQUESTED: &str = "requested";
 const OUTCOME: &str = "outcome";
 
 pub struct DurableEnablementAudit {
-    directory: PathBuf,
+    records: CommandRecords,
     clock: Arc<dyn Clock>,
+}
+
+impl From<RecordFailed> for EnablementAuditFailed {
+    fn from(_: RecordFailed) -> Self {
+        Self
+    }
 }
 
 impl DurableEnablementAudit {
     pub fn new(namespace: &Path, clock: Arc<dyn Clock>) -> Result<Self, EnablementAuditFailed> {
-        let directory = namespace.join("audit").join("agent-enablement");
-        create_directory(&directory).map_err(|_| EnablementAuditFailed)?;
-        Ok(Self { directory, clock })
+        let records = CommandRecords::new(namespace, "agent-enablement", "enablement")?;
+        Ok(Self { records, clock })
     }
 
-    fn path(&self, command: &EnablementCommand, attempt: u32, phase: &str) -> (String, PathBuf) {
-        let key = json!([
+    fn name(&self, command: &EnablementCommand, attempt: u32, phase: &str) -> String {
+        self.records.name(&json!([
             command.initiator.principal_id,
             command.request_id,
             attempt,
             phase
-        ])
-        .to_string();
-        let name = format!("enablement-{:x}", Sha256::digest(key.as_bytes()));
-        let path = self.directory.join(format!("{name}.json"));
-        (name, path)
+        ]))
     }
 
-    fn stored(path: &Path) -> Result<Option<Value>, EnablementAuditFailed> {
-        let file = match open(path, OpenMode::Read) {
-            Ok(file) => file,
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
-            Err(_) => return Err(EnablementAuditFailed),
-        };
-        let mut bytes = Vec::new();
-        file.take(MAX_BYTES + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|_| EnablementAuditFailed)?;
-        serde_json::from_slice(&bytes)
-            .map(Some)
-            .map_err(|_| EnablementAuditFailed)
+    fn stored(
+        &self,
+        command: &EnablementCommand,
+        attempt: u32,
+        phase: &str,
+    ) -> Result<Option<Value>, EnablementAuditFailed> {
+        Ok(self.records.read(&self.name(command, attempt, phase))?)
     }
 
     fn record(
@@ -63,9 +55,8 @@ impl DurableEnablementAudit {
         phase: &str,
         transition: Value,
     ) -> Value {
-        let (name, _) = self.path(command, attempt, phase);
         json!({
-            "recordId": name,
+            "recordId": self.name(command, attempt, phase),
             "kind": "agent_enablement",
             "target": { "agent": command.agent.name() },
             "attempt": attempt,
@@ -80,19 +71,6 @@ impl DurableEnablementAudit {
             "correlationId": command.correlation(),
             "observedAtMs": self.clock.unix_milliseconds(),
         })
-    }
-
-    fn write(&self, destination: &Path, record: &Value) -> Result<(), EnablementAuditFailed> {
-        let mut file =
-            PrivateTempFile::new_in(&self.directory).map_err(|_| EnablementAuditFailed)?;
-        serde_json::to_writer(file.as_file_mut(), record).map_err(|_| EnablementAuditFailed)?;
-        file.as_file_mut()
-            .write_all(b"\n")
-            .and_then(|_| file.as_file().sync_all())
-            .map_err(|_| EnablementAuditFailed)?;
-        file.publish(destination)
-            .map_err(|_| EnablementAuditFailed)?;
-        sync_directory(&self.directory).map_err(|_| EnablementAuditFailed)
     }
 }
 
@@ -151,11 +129,11 @@ impl EnablementAudit for DurableEnablementAudit {
             command.launch_digest.as_deref(),
         ));
         let mut attempt = 1;
-        while let Some(stored) = Self::stored(&self.path(command, attempt, REQUESTED).1)? {
+        while let Some(stored) = self.stored(command, attempt, REQUESTED)? {
             if asked(&stored) != same {
                 return Ok(EnablementAttempt::Reused);
             }
-            match Self::stored(&self.path(command, attempt, OUTCOME).1)? {
+            match self.stored(command, attempt, OUTCOME)? {
                 None => return Ok(EnablementAttempt::Reused),
                 Some(stored) => {
                     if let Some(finished) = outcome(&stored)? {
@@ -181,7 +159,8 @@ impl EnablementAudit for DurableEnablementAudit {
                 "requested": requested(command),
             }),
         );
-        self.write(&self.path(command, attempt, REQUESTED).1, &record)?;
+        self.records
+            .write(&self.name(command, attempt, REQUESTED), &record)?;
         Run::here().raise(fact(
             command,
             "agent.enable_requested",
@@ -218,7 +197,8 @@ impl EnablementAudit for DurableEnablementAudit {
             }),
         };
         let record = self.record(command, attempt, OUTCOME, transition);
-        self.write(&self.path(command, attempt, OUTCOME).1, &record)?;
+        self.records
+            .write(&self.name(command, attempt, OUTCOME), &record)?;
         Run::here().raise(match result {
             Ok(_) => fact(command, "agent.enabled", "agent.disabled"),
             Err(refusal) => fact(command, "agent.enable_failed", "agent.disable_failed")
@@ -337,8 +317,7 @@ mod tests {
             audit.requested(&on, Some(&before())).unwrap(),
             EnablementAttempt::Finished(outcome)
         );
-        let (_, requested) = audit.path(&on, 1, REQUESTED);
-        let record = DurableEnablementAudit::stored(&requested).unwrap().unwrap();
+        let record = audit.stored(&on, 1, REQUESTED).unwrap().unwrap();
         assert_eq!(record["target"]["agent"], "quokka");
         assert_eq!(record["initiator"]["principalId"], "admin");
         assert_eq!(record["correlationId"], r#"["admin","on"]"#);
@@ -350,15 +329,13 @@ mod tests {
             record["transition"]["requested"]["launchDigest"],
             "digest-a"
         );
-        let (_, refused) = audit.path(&on, 1, OUTCOME);
-        let record = DurableEnablementAudit::stored(&refused).unwrap().unwrap();
+        let record = audit.stored(&on, 1, OUTCOME).unwrap().unwrap();
         assert_eq!(record["transition"]["outcome"], "refused");
         assert_eq!(
             record["transition"]["refusal"],
             "agent_runtime_storage_failed"
         );
-        let (_, applied) = audit.path(&on, 2, OUTCOME);
-        let record = DurableEnablementAudit::stored(&applied).unwrap().unwrap();
+        let record = audit.stored(&on, 2, OUTCOME).unwrap().unwrap();
         assert_eq!(record["transition"]["after"]["launchDigest"], "digest-a");
         assert_eq!(record["transition"]["after"]["snapshotId"], 4);
     }

@@ -270,6 +270,7 @@ it("a row's More menu holds what the row can do, less the ways to open it, and R
     "Rename",
     "Pin",
     "Fork",
+    "Start side chat",
     "Copy link",
     "Archive",
     "Delete…",

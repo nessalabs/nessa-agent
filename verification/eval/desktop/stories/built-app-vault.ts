@@ -1,12 +1,7 @@
 import assert from "node:assert/strict"
 import type { PersonClient } from "../../src/api.ts"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import {
-  builtApp,
-  NESSA,
-  VAULT_SETUP as SETUP,
-  WORK_HERE,
-} from "../native-app/built-app.ts"
+import { builtApp, NESSA, VAULT_SETUP as SETUP } from "../native-app/built-app.ts"
 import { UNLOCK_DIALOG as UNLOCK } from "../pages/vault.ts"
 import { CONTROL, type NativePage } from "../native-app/webdriver.ts"
 
@@ -110,7 +105,6 @@ async function setUp(window: NativePage, client: PersonClient): Promise<void> {
   await window.fill(again, FIRST)
   await window.click(`${SETUP} button`, "Create vault")
   await gone(window, SETUP)
-  await window.click(WORK_HERE)
   assert.equal(await state(client), "unlocked")
 }
 

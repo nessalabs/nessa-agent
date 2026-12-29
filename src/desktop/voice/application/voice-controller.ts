@@ -1,4 +1,5 @@
 import {
+  VoicePlace,
   VoiceReadTool,
   VoiceToolName,
   type VoiceReadArguments,
@@ -21,9 +22,12 @@ import {
   type VoiceDecisionsSession,
   type VoiceGateway,
   type VoiceTimers,
+  type VoiceWindow,
 } from "./ports"
 
 export const TRANSCRIPT_WAIT_MS = 5_000
+export const END_WAIT_MS = 10_000
+export const ENDING = "Ending the call…"
 export const MAX_REPLY_CHARS = 8_000
 export const RECAP_LINES = 24
 export const RECAP_LINE_CHARS = 600
@@ -95,7 +99,15 @@ const silent = { input: 0, output: 0 } as const
 interface Heard {
   text: string | null
   sent: boolean
+  actedOn: boolean
 }
+
+interface Prompt {
+  readonly heard: string | null
+  readonly byReply: boolean
+}
+
+const BY_REPLY = { prompted_by: "agent_reply" } as const
 
 interface Call {
   readonly generation: number
@@ -112,6 +124,11 @@ interface Call {
   stopWatching: (() => void) | null
   readonly order: string[]
   readonly heard: Map<string, Heard>
+  promptHeard: string | null
+  replyTold: boolean
+  readonly acting: Set<Promise<void>>
+  readonly heldAnswers: Set<string>
+  ending: { readonly microphoneOn: boolean } | null
   readonly waiters: Set<() => void>
   readonly timers: Set<unknown>
   abort: AbortController
@@ -140,6 +157,7 @@ export interface VoiceControllerDependencies {
   readonly gateway: VoiceGateway
   readonly transports: RealtimeTransports
   readonly conversations: VoiceConversations
+  readonly window: VoiceWindow
   readonly timers: VoiceTimers
 }
 
@@ -207,6 +225,12 @@ export class VoiceController {
     return outcome
   }
 
+  answerSettled(askId: string): void {
+    const call = this.call
+    if (!call?.heldAnswers.delete(askId)) return
+    for (const wake of [...call.waiters]) wake()
+  }
+
   tellDecisions(text: string): void {
     const call = this.call
     if (!call || !call.decisions || call.paused || !call.connection) return
@@ -233,6 +257,11 @@ export class VoiceController {
       stopWatching: null,
       order: [],
       heard: new Map(),
+      promptHeard: null,
+      replyTold: false,
+      acting: new Set(),
+      heldAnswers: new Set(),
+      ending: null,
       waiters: new Set(),
       timers: new Set(),
       abort: new AbortController(),
@@ -262,6 +291,8 @@ export class VoiceController {
     const call = this.call
     if (!call || call.paused || call.decisions) return
     call.paused = true
+    const microphoneOn = call.ending?.microphoneOn ?? this.state.microphoneOn
+    call.ending = null
     call.attempt++
     call.abort.abort()
     if (call.hearingCheck !== null) {
@@ -278,7 +309,7 @@ export class VoiceController {
     call.awaitingCreated = null
     call.responseQueued = false
     call.reading = 0
-    this.update(call, { hearing: "", saying: "", hint: null })
+    this.update(call, { hearing: "", saying: "", hint: null, microphoneOn })
   }
 
   async resume(): Promise<void> {
@@ -549,6 +580,10 @@ export class VoiceController {
       if (on && !call.heardSpeech && call.connection) this.scheduleHearingCheck(call)
     }
     this.set({ ...this.state, microphoneOn: on, hint: null })
+    if (call?.ending && on) {
+      call.ending = null
+      this.next(call)
+    }
   }
 
   setSpeaker(on: boolean): void {
@@ -627,7 +662,9 @@ export class VoiceController {
         this.update(call, { hearing: "", hint: null })
         return
       case "input_audio_buffer.committed":
-        if (item) this.committed(call, item)
+        if (!item) return
+        this.committed(call, item)
+        call.replyTold = false
         return
       case "conversation.item.input_audio_transcription.delta":
         if (typeof event.delta === "string")
@@ -644,6 +681,7 @@ export class VoiceController {
         this.update(call, { hearing: "" })
         return
       case "response.created":
+        call.promptHeard = call.order.at(-1) ?? null
         call.responding = true
         call.responseSpeech = ""
         this.update(call, { saying: "" })
@@ -660,8 +698,15 @@ export class VoiceController {
         this.remember(call, "Voice", spoken, responseCompleted(event))
         call.responding = false
         call.awaitingCreated = null
-        for (const tool of completedCalls(event))
-          void this.toolCalled(call, tool.name, tool.callId, tool.arguments)
+        const tools = completedCalls(event)
+        const prompt = { heard: call.promptHeard, byReply: promptedByReply(event) }
+        if (prompt.byReply && tools.length > 0) call.replyTold = true
+        for (const tool of tools)
+          if (tool.name !== VoiceToolName.EndCall) this.act(call, tool, prompt)
+        if (tools.some((tool) => tool.name === VoiceToolName.EndCall)) {
+          void this.endWhenDone(call)
+          return
+        }
         this.next(call)
         return
       }
@@ -695,17 +740,58 @@ export class VoiceController {
   private committed(call: Call, item: string): Heard {
     const known = call.heard.get(item)
     if (known) return known
-    const heard: Heard = { text: null, sent: false }
+    const heard: Heard = { text: null, sent: false, actedOn: false }
     call.order.push(item)
     call.heard.set(item, heard)
     return heard
   }
 
-  private async toolCalled(
+  private act(call: Call, tool: FunctionCall, prompt: Prompt): void {
+    const acted = this.toolCalled(call, tool, prompt).finally(() => {
+      call.acting.delete(acted)
+      for (const wake of [...call.waiters]) wake()
+    })
+    call.acting.add(acted)
+  }
+
+  private async endWhenDone(call: Call): Promise<void> {
+    if (call.ending) return
+    const connection = call.connection
+    const ending = { microphoneOn: this.state.microphoneOn }
+    call.ending = ending
+    this.setMicrophone(false)
+    this.update(call, { hint: ENDING })
+    const settled = () => call.acting.size === 0 && call.heldAnswers.size === 0
+    if (!settled()) await this.waitFor(call, settled, END_WAIT_MS)
+    if (this.current(call) && call.connection === connection && call.ending === ending)
+      this.end()
+  }
+
+  private async windowTool(
     call: Call,
     name: string,
-    callId: string,
     given: Record<string, unknown>,
+    prompt: Prompt,
+  ): Promise<string> {
+    const text = (value: unknown) => (typeof value === "string" ? value.trim() : "")
+    let outcome: string
+    if (name === VoiceToolName.OpenBrowserTab) {
+      if (prompt.byReply) return "Open a page only when the person asks for it."
+      outcome = this.dependencies.window.openBrowserTab(text(given.address))
+    } else {
+      const place = placeOf(given.place)
+      if (!place) return "no_such_place"
+      outcome = await this.dependencies.window.openPlace(place, text(given.about))
+    }
+    const heard = prompt.heard === null ? undefined : call.heard.get(prompt.heard)
+    if (heard && outcome === "opened") heard.actedOn = true
+    return outcome
+  }
+
+  private async toolCalled(
+    call: Call,
+    { name, callId, arguments: given }: FunctionCall,
+    prompt: Prompt,
   ): Promise<void> {
     const asked = call.connection
     let outcome: string
@@ -714,13 +800,17 @@ export class VoiceController {
     } else if (call.conversation) {
       switch (name) {
         case VoiceToolName.SendToAgent:
-          outcome = await this.sendHeard(call, call.conversation)
+          outcome = await this.sendHeard(call, call.conversation, prompt)
           break
         case VoiceToolName.StopAgent:
           call.stops++
           await call.dispatching
           if (!this.current(call)) return
           outcome = (await call.conversation.stop()) ? "stopped" : "nothing_running"
+          break
+        case VoiceToolName.OpenBrowserTab:
+        case VoiceToolName.OpenPlace:
+          outcome = await this.windowTool(call, name, given, prompt)
           break
         default:
           outcome = "unknown_tool"
@@ -783,12 +873,16 @@ export class VoiceController {
         })
         if (answer === "held") {
           clearAsk(askId)
+          call.heldAnswers.add(askId)
         }
         return decisionsToolWords[answer]
       }
-      case VoiceToolName.Undo:
+      case VoiceToolName.Undo: {
         clearAsk(askId)
-        return runAct({ kind: "undo", askId })
+        const answer = decisions.act({ kind: "undo", askId })
+        if (answer === "undone") call.heldAnswers.delete(askId)
+        return decisionsToolWords[answer]
+      }
       case VoiceToolName.Later:
         clearAsk(askId)
         return runAct({ kind: "later", askId })
@@ -828,11 +922,15 @@ export class VoiceController {
   private async sendHeard(
     call: Call,
     conversation: VoiceConversation,
+    prompt: Prompt,
   ): Promise<ToolOutcome> {
-    const covered = call.order
+    const unsent = call.order
       .map((item) => this.committed(call, item))
       .filter((heard) => !heard.sent)
-    for (const heard of covered) heard.sent = true
+    const asked = prompt.heard === null ? undefined : call.heard.get(prompt.heard)
+    const forAgent = unsent.filter((heard) => !heard.actedOn || heard === asked)
+    const covered = forAgent.length > 0 ? forAgent : unsent
+    for (const heard of unsent) heard.sent = true
     call.pending++
     const stops = call.stops
     const before = call.sends
@@ -881,7 +979,11 @@ export class VoiceController {
     return result
   }
 
-  private waitFor(call: Call, done: () => boolean): Promise<void> {
+  private waitFor(
+    call: Call,
+    done: () => boolean,
+    ms = TRANSCRIPT_WAIT_MS,
+  ): Promise<void> {
     return new Promise((resolve) => {
       const finish = () => {
         call.waiters.delete(check)
@@ -892,7 +994,7 @@ export class VoiceController {
       const check = () => {
         if (done() || !this.current(call)) finish()
       }
-      const handle = this.dependencies.timers.setTimeout(finish, TRANSCRIPT_WAIT_MS)
+      const handle = this.dependencies.timers.setTimeout(finish, ms)
       call.timers.add(handle)
       call.waiters.add(check)
     })
@@ -927,6 +1029,7 @@ export class VoiceController {
         ? `Agent reply:\n${text || "(The agent finished without saying anything.)"}`
         : `Agent reply: the agent's turn ${reply.ended === "stopped" ? "was stopped" : "failed"}.${text ? `\n${text}` : ""}`
     this.tell(call, said)
+    call.replyTold = true
     this.respond(call)
     this.update(call)
   }
@@ -947,7 +1050,11 @@ export class VoiceController {
     call.responding = true
     const eventId = `voice_response_${++call.responses}`
     call.awaitingCreated = eventId
-    call.connection?.send({ type: "response.create", event_id: eventId })
+    call.connection?.send({
+      type: "response.create",
+      event_id: eventId,
+      ...(call.replyTold ? { response: { metadata: BY_REPLY } } : {}),
+    })
     this.update(call)
   }
 
@@ -982,6 +1089,12 @@ interface FunctionCall {
 function responseCompleted(event: RealtimeEvent): boolean {
   const response = event.response as { status?: unknown } | undefined
   return response?.status === "completed"
+}
+
+function promptedByReply(event: RealtimeEvent): boolean {
+  const response = event.response as
+    { metadata?: { prompted_by?: unknown } | null } | undefined
+  return response?.metadata?.prompted_by === BY_REPLY.prompted_by
 }
 
 function completedCalls(event: RealtimeEvent): FunctionCall[] {
@@ -1022,6 +1135,12 @@ const readTools: ReadonlySet<string> = new Set(Object.values(VoiceReadTool))
 
 function readToolOf(name: string): VoiceReadTool | null {
   return readTools.has(name) ? (name as VoiceReadTool) : null
+}
+
+const places: ReadonlySet<string> = new Set(Object.values(VoicePlace))
+
+function placeOf(given: unknown): VoicePlace | null {
+  return typeof given === "string" && places.has(given) ? (given as VoicePlace) : null
 }
 
 function readArgumentsOf(given: Record<string, unknown>): VoiceReadArguments {

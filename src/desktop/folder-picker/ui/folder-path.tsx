@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react"
 import { DesktopIcon } from "../../ui/icons"
 import { goTo, type FolderAbove } from "../model/folder-view"
+import { typedRefusalNotes } from "../model/folder-view"
 import type { PickerMachine } from "../model/picker-machines"
 import { FolderGlyph } from "./folder-glyph"
 import type { FolderViewHeld } from "./use-folder-view"
@@ -92,6 +93,7 @@ function PathField({ view, onLeft }: { view: FolderViewHeld; onLeft: () => void 
       autoCapitalize="off"
       spellCheck={false}
       aria-invalid={refused !== null || undefined}
+      title={refused === null ? undefined : typedRefusalNotes[refused]}
       readOnly={view.typed?.going}
       value={view.typed?.text ?? ""}
       onFocus={(event) => {

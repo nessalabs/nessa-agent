@@ -6,6 +6,7 @@ pub(super) mod handoffs;
 pub(super) mod leaving;
 pub(super) mod model_changes;
 pub(super) mod selection;
+pub(super) mod side_chats;
 
 use super::wiring::ChannelsWiring;
 use std::sync::Arc;

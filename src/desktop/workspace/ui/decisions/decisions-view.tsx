@@ -21,7 +21,7 @@ import { undoLabels } from "../../../../conversation"
 import { DesktopIcon } from "../../../ui/icons"
 import { useWorkspaceSelector, useWorkspaceStore } from "../../adapters/store/hooks"
 import { openSession } from "../../adapters/store/commands"
-import { selectWaitingDecisions } from "../../adapters/store/selectors"
+import { selectDecisionsShownFor } from "../../adapters/store/selectors"
 import {
   entryOf,
   canLock,
@@ -140,9 +140,15 @@ export default function DecisionsSurface({
     onClose()
   }, [onClose, release])
   const modal = on?.from === "chat"
-  const listed = useWorkspaceSelector(selectWaitingDecisions)
+  const listed = useWorkspaceSelector((state) =>
+    selectDecisionsShownFor(state, on?.sessionId),
+  )
   useLayoutEffect(() => {
-    change({ type: "open", on, listed: selectWaitingDecisions(store.getState()) })
+    change({
+      type: "open",
+      on,
+      listed: selectDecisionsShownFor(store.getState(), on?.sessionId),
+    })
   }, [change, on, store])
   const [side, setSide] = useState(listShown && !modal)
   const toggleSide = () => {

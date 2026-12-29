@@ -1,5 +1,7 @@
 use nessa_catalog::domain::{AgentRuntimeRules, Band, CliVersion, Platform};
-use nessa_types::agents::runtimes::{AgentRuntimeStatus, InvalidReason, RuntimeNote, RuntimeState};
+use nessa_types::agents::runtimes::{
+    AgentRuntimeStatus, InvalidReason, RuntimeNote, RuntimeState, RuntimeUpdateState, UpdateTrouble,
+};
 use nessa_types::agents::AgentId;
 use std::path::PathBuf;
 
@@ -219,6 +221,83 @@ fn verified_version(candidate: &ProbedCandidate) -> Option<&CliVersion> {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UpdatePlan {
+    pub program: PathBuf,
+    pub identity: FileIdentity,
+    pub version: CliVersion,
+    pub arguments: Vec<String>,
+}
+
+pub fn update_plan(
+    candidates: &[ProbedCandidate],
+    decision: &Decision,
+    rules: &AgentRuntimeRules,
+    band: &Band,
+) -> Option<UpdatePlan> {
+    let updatable = matches!(
+        decision.state,
+        RuntimeState::Ready | RuntimeState::Outdated | RuntimeState::Blocked
+    );
+    if decision.provisional || !updatable {
+        return None;
+    }
+    let chosen = candidates.get(decision.chosen?)?;
+    let Probed::Verified {
+        identity, version, ..
+    } = &chosen.probed
+    else {
+        return None;
+    };
+    Some(UpdatePlan {
+        program: chosen.path.clone(),
+        identity: *identity,
+        version: version.clone(),
+        arguments: rules.update_arguments(band, Some(version))?,
+    })
+}
+
+fn update_command(
+    rules: &AgentRuntimeRules,
+    band: &Band,
+    version: Option<&CliVersion>,
+) -> Option<String> {
+    let arguments = rules.update_arguments(band, version)?;
+    let name = rules.detection.names.first()?;
+    Some(format!("{name} {}", arguments.join(" ")))
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum UpdateMark {
+    #[default]
+    None,
+    Running,
+    Trouble(UpdateTrouble),
+}
+
+impl UpdateMark {
+    pub fn after_another_look(self) -> Self {
+        match self {
+            Self::Running => self,
+            Self::None | Self::Trouble(_) => Self::None,
+        }
+    }
+
+    pub fn shown(self, possible: bool) -> Option<RuntimeUpdateState> {
+        match self {
+            Self::Running => Some(RuntimeUpdateState::Running),
+            Self::None | Self::Trouble(_) => possible.then_some(RuntimeUpdateState::Possible),
+        }
+    }
+
+    pub fn trouble(self) -> Option<UpdateTrouble> {
+        match self {
+            Self::Trouble(trouble) => Some(trouble),
+            Self::None | Self::Running => None,
+        }
+    }
+}
+
 pub struct StatusInputs<'a> {
     pub agent: AgentId,
     pub generation: u64,
@@ -229,6 +308,8 @@ pub struct StatusInputs<'a> {
     pub platform: Platform,
     pub pinned: bool,
     pub notes: &'a [RuntimeNote],
+    pub can_update: bool,
+    pub mark: UpdateMark,
 }
 
 pub fn status(inputs: StatusInputs<'_>) -> AgentRuntimeStatus {
@@ -242,16 +323,19 @@ pub fn status(inputs: StatusInputs<'_>) -> AgentRuntimeStatus {
         platform,
         pinned,
         notes,
+        can_update,
+        mark,
     } = inputs;
     let chosen = decision.chosen.and_then(|index| candidates.get(index));
     let shown = |candidate: &ProbedCandidate| candidate.path.display().to_string();
+    let version = chosen.and_then(verified_version);
     AgentRuntimeStatus {
         agent,
         state: decision.state,
         provisional: decision.provisional,
         pinned,
         path: chosen.map(shown),
-        version: chosen.and_then(verified_version).map(ToString::to_string),
+        version: version.map(ToString::to_string),
         required: band.map(|band| band.min_cli_version.to_string()),
         newer_path: decision
             .newer
@@ -259,7 +343,11 @@ pub fn status(inputs: StatusInputs<'_>) -> AgentRuntimeStatus {
             .map(shown),
         invalid_reason: decision.invalid_reason,
         install_command: rules.map(|rules| rules.display.install_command.on(platform).to_owned()),
-        update_command: rules.map(|rules| rules.display.update_command.on(platform).to_owned()),
+        update_command: rules
+            .zip(band)
+            .and_then(|(rules, band)| update_command(rules, band, version)),
+        update: mark.shown(can_update),
+        update_trouble: mark.trouble(),
         notes: notes.to_vec(),
         generation,
     }

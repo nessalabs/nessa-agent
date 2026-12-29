@@ -3,7 +3,7 @@ import { folderWindowLaidOut, folderWindowWorld } from "../pages/folder-window.t
 
 export default story(
   {
-    rule: "APPPICK-007",
+    rule: "APPPICK-008",
     scenario: "laid-out-webkit",
     needs: ["world.local", "agent.mock", "world.window.webkit", "world.window.host"],
     world: folderWindowWorld(),

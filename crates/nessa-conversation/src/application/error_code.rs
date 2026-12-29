@@ -248,6 +248,7 @@ fn deletion_incomplete(failures: &DeletionFailures) -> SessionErrorCode {
         attachments,
         summary,
         schedule,
+        side_chats,
         tombstone,
         artifacts,
         interrupted,
@@ -261,6 +262,7 @@ fn deletion_incomplete(failures: &DeletionFailures) -> SessionErrorCode {
         && !no_agent_slot
         && summary.is_none()
         && schedule.is_none()
+        && side_chats.is_none()
         && tombstone.is_none()
         && artifacts.is_none()
         && !interrupted

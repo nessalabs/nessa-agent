@@ -110,7 +110,7 @@ fn same_command(streamed: &Value, asked: &Value) -> bool {
     ) else {
         return false;
     };
-    if ran != named && shell_body(ran) != Some(named) {
+    if ran != named && shell_body(ran) != Some(named) && !quotes(named, ran) {
         return false;
     }
     streamed
@@ -119,6 +119,58 @@ fn same_command(streamed: &Value, asked: &Value) -> bool {
         && asked.keys().all(|field| {
             streamed.contains_key(field) || COMMAND_ACCESS_FIELDS.contains(&field.as_str())
         })
+}
+
+fn quotes(named: &str, ran: &str) -> bool {
+    let stripped = named.starts_with('\'') && named.ends_with('\'');
+    (!stripped && shell_word(named).as_deref() == Some(ran))
+        || shell_word(&format!("'{named}'")).as_deref() == Some(ran)
+}
+
+fn shell_word(word: &str) -> Option<String> {
+    let mut text = String::with_capacity(word.len());
+    let mut letters = word.chars();
+    while let Some(letter) = letters.next() {
+        match letter {
+            '\'' => loop {
+                match letters.next()? {
+                    '\'' => break,
+                    quoted => text.push(quoted),
+                }
+            },
+            '"' => loop {
+                match letters.next()? {
+                    '"' => break,
+                    '\\' => text.push(
+                        letters
+                            .next()
+                            .filter(|escaped| matches!(escaped, '$' | '`' | '"' | '\\'))?,
+                    ),
+                    '$' | '`' => return None,
+                    quoted => text.push(quoted),
+                }
+            },
+            plain if plain.is_ascii_alphanumeric() || "+-./:@_,=".contains(plain) => {
+                text.push(plain);
+            }
+            _ => return None,
+        }
+    }
+    Some(text)
+}
+
+fn asked_as_run(retained: &str, asked: &Value) -> Result<Value, AgentError> {
+    let mut asked = asked.clone();
+    let original: Value =
+        serde_json::from_str(retained).map_err(|_| protocol("invalid retained tool input"))?;
+    let ran = original.get("command").and_then(Value::as_str);
+    let named = asked.get("command").and_then(Value::as_str);
+    if let (Some(ran), Some(named)) = (ran, named) {
+        if ran != named && shell_body(ran) != Some(named) && quotes(named, ran) {
+            asked["command"] = Value::from(ran);
+        }
+    }
+    Ok(asked)
 }
 
 fn shell_body(command: &str) -> Option<&str> {
@@ -583,12 +635,13 @@ pub(in crate::vendors::codex) fn permission_input(
     let observed = tools.entries.get(id);
     let retained = observed.and_then(|tool| tool.input.as_deref());
     let arguments_json = match tool.get("rawInput") {
-        Some(arguments) if arguments.is_object() => {
-            if let Some(retained) = retained {
+        Some(arguments) if arguments.is_object() => match retained {
+            Some(retained) => {
                 same_input(retained, arguments)?;
+                asked_as_run(retained, arguments)?.to_string()
             }
-            arguments.to_string()
-        }
+            None => arguments.to_string(),
+        },
         None | Some(Value::Null) => {
             if observed.is_some_and(|tool| tool.input_changed) {
                 return Err(protocol("tool input changed"));

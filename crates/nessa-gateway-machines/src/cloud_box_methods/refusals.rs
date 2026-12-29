@@ -42,7 +42,7 @@ from_box_error! {
         BoxSignInRefused BoxNoFunds BoxAccountNotReady BoxNoClearAnswer
         BoxSeveralMachines BoxStillBeingSetUp BoxAdmissionRefused
         BoxMachineGone BoxAnotherMachine BoxLostItsLabel BoxImageMissing
-        BoxBootstrapFailed
+        BoxBootstrapFailed BoxNoRelease
     }
     BoxesCreateError {
         VaultLocked BoxProviderNotConnected BoxNotFound BoxExists
@@ -51,7 +51,7 @@ from_box_error! {
         BoxNoFunds BoxAccountNotReady BoxNoClearAnswer
         BoxSeveralMachines BoxStillBeingSetUp BoxAdmissionRefused
         BoxMachineGone BoxAnotherMachine BoxLostItsLabel BoxImageMissing
-        BoxBootstrapFailed Unavailable
+        BoxBootstrapFailed Unavailable BoxNoRelease
     } never {
         BoxActiveWork BoxInUse BoxStillRunning BoxOnThisAccount
     }
@@ -62,7 +62,7 @@ from_box_error! {
         BoxNoClearAnswer BoxSeveralMachines BoxStillBeingSetUp
         BoxAdmissionRefused BoxMachineGone BoxAnotherMachine
         BoxLostItsLabel BoxImageMissing BoxBootstrapFailed
-        Unavailable
+        Unavailable BoxNoRelease
     } never {
         BoxNotFound BoxExists BoxActiveWork BoxInUse
         BoxStillRunning BoxOnThisAccount
@@ -76,7 +76,7 @@ from_box_error! {
         BoxLostItsLabel BoxBootstrapFailed Unavailable
     } never {
         BoxExists BoxActiveWork BoxInUse BoxStillRunning
-        BoxOnThisAccount BoxImageMissing
+        BoxOnThisAccount BoxImageMissing BoxNoRelease
     }
     BoxesSleepError {
         VaultLocked BoxProviderNotConnected BoxNotFound BoxNotActive BoxActiveWork
@@ -88,7 +88,7 @@ from_box_error! {
     } never {
         BoxExists BoxInUse BoxOnThisAccount BoxStillBeingSetUp
         BoxAdmissionRefused BoxAnotherMachine BoxLostItsLabel
-        BoxImageMissing
+        BoxImageMissing BoxNoRelease
     }
     BoxesRenameError {
         BoxNotFound BoxBeingRemoved Unavailable
@@ -99,7 +99,7 @@ from_box_error! {
         BoxHeld BoxSignInRefused BoxNoFunds BoxAccountNotReady
         BoxNoClearAnswer BoxSeveralMachines BoxStillBeingSetUp
         BoxAdmissionRefused BoxMachineGone BoxAnotherMachine
-        BoxLostItsLabel BoxImageMissing BoxBootstrapFailed
+        BoxLostItsLabel BoxImageMissing BoxBootstrapFailed BoxNoRelease
     }
     BoxesDeleteError {
         VaultLocked BoxProviderNotConnected BoxNotFound BoxNotActive BoxInUse
@@ -110,7 +110,7 @@ from_box_error! {
         BoxExists BoxActiveWork BoxStopping BoxStillRunning
         BoxOnThisAccount BoxNotRunning BoxStillBeingSetUp
         BoxAdmissionRefused BoxAnotherMachine BoxLostItsLabel
-        BoxImageMissing BoxBootstrapFailed
+        BoxImageMissing BoxBootstrapFailed BoxNoRelease
     }
     BoxesRemoveError {
         VaultLocked BoxNotFound BoxNotActive BoxInUse BoxOnThisAccount
@@ -122,7 +122,7 @@ from_box_error! {
         BoxNotRunning BoxSeveralMachines
         BoxStillBeingSetUp BoxAdmissionRefused BoxMachineGone
         BoxAnotherMachine BoxLostItsLabel BoxImageMissing
-        BoxBootstrapFailed
+        BoxBootstrapFailed BoxNoRelease
     }
 }
 
@@ -148,6 +148,7 @@ fn code(error: &CloudBoxError) -> CloudBoxErrorCode {
         CloudBoxError::AnotherMachine => CloudBoxErrorCode::BoxAnotherMachine,
         CloudBoxError::LostItsLabel => CloudBoxErrorCode::BoxLostItsLabel,
         CloudBoxError::Machine(error) => machine_code(error),
+        CloudBoxError::NoRelease(_) => CloudBoxErrorCode::BoxNoRelease,
         CloudBoxError::SetupFailed(_) => CloudBoxErrorCode::BoxBootstrapFailed,
         CloudBoxError::RecordUnavailable(_) | CloudBoxError::AuditDeliveryFailed { .. } => {
             CloudBoxErrorCode::Unavailable

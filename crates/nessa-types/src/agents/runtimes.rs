@@ -128,6 +128,40 @@ pub enum InvalidReason {
     VersionUnreadable,
 }
 
+/// Where updating one agent's program stands (RUNUPD-023).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum RuntimeUpdateState {
+    /// The program can be updated.
+    Possible,
+    /// An update of it has started and has not been settled.
+    Running,
+}
+
+/// Why the last update of an agent's program did not make it ready.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum UpdateTrouble {
+    /// The updater could not start or reported a failure.
+    Failed,
+    /// The updater took too long and was stopped.
+    TimedOut,
+    /// The updater ended well and the program found afterwards is not ready.
+    NotEnough,
+    /// The update's record could not be written.
+    NotRecorded,
+}
+
+impl UpdateTrouble {
+    /// The word its record and its telemetry carry.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Failed => "failed",
+            Self::TimedOut => "timed_out",
+            Self::NotEnough => "not_enough",
+            Self::NotRecorded => "not_recorded",
+        }
+    }
+}
+
 /// Why a spawn was refused: the state it found, or a program that changed
 /// between its check and the spawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -206,8 +240,15 @@ pub struct AgentRuntimeStatus {
     pub invalid_reason: Option<InvalidReason>,
     /// The catalog's install command for this platform; display only.
     pub install_command: Option<String>,
-    /// The catalog's update command for this platform; display only.
+    /// The command that updates the program in a terminal, when one leads to
+    /// a supported version; display only.
     pub update_command: Option<String>,
+    /// Whether this gateway can update the program or is updating it; nothing
+    /// when it cannot.
+    pub update: Option<RuntimeUpdateState>,
+    /// Why the last update did not end well, until the program is looked for
+    /// again or updated.
+    pub update_trouble: Option<UpdateTrouble>,
     /// What in the person's own setup the launch does not use.
     pub notes: Vec<RuntimeNote>,
     /// Grows with every input that can change this status.
@@ -249,6 +290,8 @@ impl AgentRuntimeStatus {
             invalid_reason: None,
             install_command: None,
             update_command: None,
+            update: None,
+            update_trouble: None,
             notes: Vec::new(),
             generation,
         }

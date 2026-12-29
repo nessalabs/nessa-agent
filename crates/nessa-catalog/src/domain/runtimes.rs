@@ -1,8 +1,8 @@
 use nessa_catalog_core::runtimes::{
-    tighten_band, BandAdapterCore, BandCore, BandTightenError, RuntimeTighteningCore,
+    tighten_band, BandAdapterCore, BandCore, BandTightenError, RuntimeTighteningCore, UpdateTarget,
 };
 pub use nessa_catalog_core::runtimes::{
-    Display, Platform, PlatformPaths, PlatformText, MAX_BLOCKED_VERSIONS,
+    Display, Platform, PlatformPaths, PlatformText, SelfUpdate, MAX_BLOCKED_VERSIONS,
 };
 use nessa_types::agents::{AgentId, AgentRegistry};
 use regex::Regex;
@@ -40,6 +40,7 @@ pub struct AgentRuntimeRules {
     pub detection: Detection,
     pub bands: Vec<Band>,
     pub display: Display,
+    pub update: SelfUpdate,
 }
 
 impl Detection {
@@ -68,6 +69,26 @@ pub type RuntimeTightening = RuntimeTighteningCore<CliVersion>;
 impl AgentRuntimeRules {
     pub fn band(&self, adapter: &BandAdapter) -> Option<&Band> {
         self.bands.iter().find(|band| &band.adapter == adapter)
+    }
+
+    pub fn update_arguments(
+        &self,
+        band: &Band,
+        version: Option<&CliVersion>,
+    ) -> Option<Vec<String>> {
+        let latest = || self.update.arguments.clone();
+        let Some(version) = version else {
+            return (!band.enforce_max_tested).then(latest);
+        };
+        match band.update_target(self.update.takes_version, version) {
+            UpdateTarget::Latest => Some(latest()),
+            UpdateTarget::Exactly(version) => {
+                let mut arguments = latest();
+                arguments.push(version.to_string());
+                Some(arguments)
+            }
+            UpdateTarget::Nothing => None,
+        }
     }
 }
 

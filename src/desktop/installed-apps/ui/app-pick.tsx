@@ -1,15 +1,13 @@
 import { Suspense, useContext, useMemo, useRef, useState } from "react"
+import { ChoosingFolder } from "../../folder-picker/ui/choosing-folder"
 import { MachineFoldersContext } from "../../folder-picker/ui/machine-folders-context"
 import { SurfaceBoundary, lazySurface } from "../../lazy/lazy-surface"
 import { BoatContext, RentedMachinesContext } from "../../settings/ui/settings-wiring"
+import { LOCAL_GATEWAY_ID } from "../../workspace/model/gateway-id"
 import type { FramePicks } from "../adapters/frame-bridge-driver"
 import type { AppPick as Ask } from "../model/app-pick"
 import type { PickAnswer } from "../model/frame-bridge"
 
-const chooseFolder = lazySurface(
-  "Choose a folder",
-  () => import("../../folder-picker/ui/choose-folder"),
-)
 const chooseModel = lazySurface("Choose a model", () => import("./choose-model"))
 const connectAccount = lazySurface(
   "Connect an account",
@@ -57,29 +55,30 @@ export function AppPick({
     closed(picking)
     answer(given)
   }
+  const broken = () => settle({ kind: "refused", code: "unavailable" })
+  if (ask.kind === "folder")
+    return (
+      <ChoosingFolder
+        asks={ask.asks}
+        on={ask.here ? LOCAL_GATEWAY_ID : undefined}
+        start={ask.start && { machineId: ask.start.machine, path: ask.start.path }}
+        onBroken={broken}
+        onDone={(chosen) =>
+          settle({
+            kind: "picked",
+            picked: chosen && {
+              machine: chosen.machineId,
+              machineName: chosen.machineName,
+              path: chosen.path,
+            },
+          })
+        }
+      />
+    )
   return (
-    <SurfaceBoundary
-      place="overlay"
-      onClose={() => settle({ kind: "refused", code: "unavailable" })}
-    >
+    <SurfaceBoundary place="overlay" onClose={broken}>
       <Suspense fallback={null}>
-        {ask.kind === "folder" ? (
-          <chooseFolder.Surface
-            asks={ask.asks}
-            here={ask.here}
-            start={ask.start && { machineId: ask.start.machine, path: ask.start.path }}
-            onDone={(chosen) =>
-              settle({
-                kind: "picked",
-                picked: chosen && {
-                  machine: chosen.machineId,
-                  machineName: chosen.machineName,
-                  path: chosen.path,
-                },
-              })
-            }
-          />
-        ) : ask.kind === "account" ? (
+        {ask.kind === "account" ? (
           <connectAccount.Surface
             service={ask.service}
             onDone={(connected) =>

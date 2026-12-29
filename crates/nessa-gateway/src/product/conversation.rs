@@ -435,10 +435,7 @@ async fn wire_view(
         return passive_view(state, view).await;
     };
     let conversation_id = view.conversation_id.clone();
-    let mut value = serde_json::to_value(view).map_err(|_| ConversationError::Unavailable)?;
-    let fields = value
-        .as_object_mut()
-        .ok_or(ConversationError::Unavailable)?;
+    let mut fields = view_fields(view)?;
     fields.insert(
         "serverNowMs".into(),
         json!(state.view_clock.unix_milliseconds()),
@@ -466,8 +463,8 @@ async fn wire_view(
         );
         runtime.insert("reasoning".into(), Value::Bool(model.reasoning));
     }
-    publish_service_facts(state, &conversation_id, fields).await?;
-    serde_json::from_value(value).map_err(|_| ConversationError::Unavailable)
+    publish_service_facts(state, &conversation_id, &mut fields).await?;
+    serde_json::from_value(Value::Object(fields)).map_err(|_| ConversationError::Unavailable)
 }
 
 async fn publish_service_facts(
@@ -539,6 +536,24 @@ async fn passive_view(
     serde_json::from_value(Value::Object(fields)).map_err(|_| ConversationError::Unavailable)
 }
 
+fn view_fields(
+    mut view: ApplicationConversationView,
+) -> Result<serde_json::Map<String, Value>, ConversationError> {
+    let side_ask = view.side_ask.take().map(told_ask);
+    let Value::Object(mut fields) =
+        serde_json::to_value(view).map_err(|_| ConversationError::Unavailable)?
+    else {
+        return Err(ConversationError::Unavailable);
+    };
+    if let Some(ask) = side_ask {
+        fields.insert(
+            "sideAsk".into(),
+            serde_json::to_value(ask).map_err(|_| ConversationError::Unavailable)?,
+        );
+    }
+    Ok(fields)
+}
+
 fn passive_view_fields(
     state: &ProductRouteState,
     view: ApplicationConversationView,
@@ -547,11 +562,7 @@ fn passive_view_fields(
         .selection
         .clone()
         .ok_or(ConversationError::Unavailable)?;
-    let Value::Object(mut fields) =
-        serde_json::to_value(view).map_err(|_| ConversationError::Unavailable)?
-    else {
-        return Err(ConversationError::Unavailable);
-    };
+    let mut fields = view_fields(view)?;
     fields.insert(
         "serverNowMs".into(),
         json!(state.view_clock.unix_milliseconds()),

@@ -15,6 +15,7 @@ export function modelCatalog(listing: AgentsListResult): ModelCatalog {
           : null,
         fastMode: model.fastMode,
         maxContextWindowTokens: model.maxContextWindowTokens,
+        approvalModes: model.approvalModes.map((choice) => choice.id),
         ...(model.unlisted ? { unlisted: true as const } : {}),
         ...(model.modelId === option.defaultModel ? { agentDefault: true as const } : {}),
       })),

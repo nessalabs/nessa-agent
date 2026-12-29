@@ -195,6 +195,12 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
     requestId: true,
     errors: ["agent_runtime_managed", "rate_limited"],
   },
+  "agents.updateRuntimes": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: ["agent_runtime_audit_failed", "agent_runtime_managed"],
+  },
   "agents.setExecutablePath": {
     changes: true,
     repeat: "once",
@@ -744,6 +750,7 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
       "box_not_found",
       "box_exists",
       "box_image_missing",
+      "box_no_release",
     ],
     answeredWithin: { ms: 240000 },
   },
@@ -773,6 +780,7 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
       "box_admission_refused",
       "box_bootstrap_failed",
       "box_image_missing",
+      "box_no_release",
     ],
     answeredWithin: { ms: 240000 },
   },

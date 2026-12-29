@@ -44,7 +44,7 @@ Sources:
 - **EXPERIMENTS-002**: Stopping an experiment stops the lead and every helper that has a chat, and says it is over. A run under way then has no score.
   Required scenarios: stops-every-agent
 
-- **EXPERIMENTS-003**: Picking this computer in "Where it runs" is the whole choice. Picking Boat or a GPU opens a dialog. An account that is not connected is connected first, in Nessa's own dialog and without leaving the page: Boat at once, for a GPU the provider the person picks. Then the dialog shows the machine, when it is given back and what it costs at most. Nothing is chosen until the person says so in it; closing it, or not connecting, leaves the place as it was.
+- **EXPERIMENTS-003**: Picking this computer in "Where it runs" is the whole choice. Picking Boat or a GPU opens a dialog. An account that is not connected is connected first, in Nessa's own dialog and without leaving the page: Boat at once, for a GPU the provider the person picks. Then the dialog shows the machine, when it is given back and what it costs at most. Nothing is chosen until the person says so in it; closing it, or not connecting, leaves the place as it was. For a provider whose machines only Nessa ends, the dialog then says to keep Nessa open; closing that keeps the choice.
   Required scenarios: connects-then-chooses
 
 ## Verification

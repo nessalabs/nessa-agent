@@ -349,6 +349,7 @@ const sameField: {
   ownerName: Object.is,
   away: Object.is,
   channelId: Object.is,
+  sideOf: Object.is,
   gatewayId: Object.is,
   title: Object.is,
   model: (a, b) => a.provider === b.provider && a.modelId === b.modelId,
