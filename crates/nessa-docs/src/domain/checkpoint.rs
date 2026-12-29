@@ -129,8 +129,8 @@ pub fn validate_checkpoint_doc_segment(doc: &DocId) -> Result<&str, CheckpointEr
     let valid = !raw.is_empty()
         && raw != "."
         && raw != ".."
-        && !raw.contains('/')
-        && !raw.contains('\\')
-        && raw.bytes().all(|b| b.is_ascii_graphic());
+        && raw
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'));
     valid.then_some(raw).ok_or(CheckpointError::InvalidDocId)
 }

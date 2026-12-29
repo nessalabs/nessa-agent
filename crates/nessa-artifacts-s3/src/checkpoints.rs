@@ -88,21 +88,26 @@ impl DocCheckpoints for S3DocCheckpoints {
         &self,
         doc: &DocId,
     ) -> Result<Option<CheckpointRecord>, CheckpointError> {
-        let seqs = self.list_checkpoints(doc).await?;
-        let Some(&latest) = seqs.last() else {
-            return Ok(None);
-        };
-        let _permit = self.permit().await?;
-        let key = self.key_for(doc, latest)?;
-        let Some(bytes) = self
-            .bucket
-            .get_range(&key, 0, MAX_FRAME_PAYLOAD + 1)
-            .await
-            .map_err(map_s3_error)?
-        else {
-            return Ok(None);
-        };
-        CheckpointRecord::new(latest, bytes).map(Some)
+        for _ in 0..8 {
+            let seqs = self.list_checkpoints(doc).await?;
+            let Some(&latest) = seqs.last() else {
+                return Ok(None);
+            };
+            let _permit = self.permit().await?;
+            let key = self.key_for(doc, latest)?;
+            let Some(bytes) = self
+                .bucket
+                .get_range(&key, 0, MAX_FRAME_PAYLOAD + 1)
+                .await
+                .map_err(map_s3_error)?
+            else {
+                continue;
+            };
+            return CheckpointRecord::new(latest, bytes).map(Some);
+        }
+        Err(CheckpointError::Unavailable(
+            "latest checkpoint concurrently pruned during read".into(),
+        ))
     }
 
     async fn list_checkpoints(&self, doc: &DocId) -> Result<Vec<u64>, CheckpointError> {

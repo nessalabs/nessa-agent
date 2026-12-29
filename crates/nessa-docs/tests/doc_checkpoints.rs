@@ -105,5 +105,54 @@ async fn memory_checkpoints_compact_and_recover_beyond_250_edits() {
 async fn local_disk_checkpoints_compact_and_recover_beyond_250_edits() {
     let dir = tempdir().unwrap();
     let store = LocalDocCheckpoints::new(dir.path());
+    assert_eq!(
+        store
+            .write_checkpoint(
+                &DocId::new("C:foo"),
+                &CheckpointRecord::new(1, vec![1]).unwrap()
+            )
+            .await,
+        Err(CheckpointError::InvalidDocId)
+    );
     assert_checkpoint_contract(&store, "doc-local-long").await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn local_disk_latest_checkpoint_never_returns_none_during_concurrent_pruning() {
+    let dir = tempdir().unwrap();
+    let store = std::sync::Arc::new(LocalDocCheckpoints::new(dir.path()));
+    let doc = DocId::new("doc-race");
+    let policy = CheckpointPolicy::new(1, 1).unwrap();
+    store
+        .write_checkpoint(&doc, &CheckpointRecord::new(1, vec![1u8; 32]).unwrap())
+        .await
+        .unwrap();
+
+    let writer_store = store.clone();
+    let writer_doc = doc.clone();
+    let writer = tokio::spawn(async move {
+        for seq in 2u64..=40 {
+            let record = CheckpointRecord::new(seq, vec![seq as u8; 32]).unwrap();
+            compact_and_prune(writer_store.as_ref(), &writer_doc, &record, policy)
+                .await
+                .unwrap();
+        }
+    });
+
+    let reader_store = store.clone();
+    let reader_doc = doc.clone();
+    let reader = tokio::spawn(async move {
+        for _ in 0..80 {
+            let found = reader_store.latest_checkpoint(&reader_doc).await.unwrap();
+            assert!(
+                found.is_some(),
+                "latest_checkpoint must not return None while checkpoints remain"
+            );
+        }
+    });
+
+    writer.await.unwrap();
+    reader.await.unwrap();
+    let latest = store.latest_checkpoint(&doc).await.unwrap().unwrap();
+    assert_eq!(latest.seq(), 40);
 }
