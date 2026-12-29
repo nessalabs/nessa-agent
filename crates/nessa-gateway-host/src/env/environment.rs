@@ -1648,4 +1648,28 @@ mod tests {
                 .is_err()
         );
     }
+
+    #[test]
+    fn cloudflare_r2_artifact_blobs_config_is_accepted() {
+        let r2 = Environment::load(
+            &MockEnv::new()
+                .set(key::ARTIFACT_BUCKET, "nessa-cell-shared-1")
+                .set(key::ARTIFACT_REGION, "auto")
+                .set(
+                    key::ARTIFACT_ENDPOINT,
+                    "https://acct123.r2.cloudflarestorage.com",
+                )
+                .set(key::ARTIFACT_PREFIX, "blobs"),
+        )
+        .unwrap();
+        assert_eq!(
+            r2.artifact_blobs(),
+            Some(&BlobSettings {
+                region: "auto".to_owned(),
+                bucket: "nessa-cell-shared-1".to_owned(),
+                prefix: "blobs".to_owned(),
+                endpoint: Some("https://acct123.r2.cloudflarestorage.com".to_owned()),
+            })
+        );
+    }
 }
