@@ -1,8 +1,8 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react"
 import type { NessaCloudStatus } from "@nessa/client/internal"
 import { useVisibilityPoll } from "../../../clock"
-import { ErrorCode } from "../../cloud"
-import { WhoCanUnlockRow } from "../../account-key/ui/who-can-unlock-row"
+import { ErrorCode, useCloudSources } from "../../cloud"
+import { CloudDevices } from "../../cloud-devices"
 import { useVaultSettled, useVaultUnlock } from "../../../vault"
 import {
   nessaCloudDetail,
@@ -24,7 +24,7 @@ import {
 } from "./cloud-usage"
 import { NessaCloudSignInDialog } from "./nessa-cloud-sign-in-dialog"
 import { FoundSetting, ItemRow, RowAction } from "./settings-controls"
-import { ServiceMark } from "./service-mark"
+import { GlyphMark, ServiceMark } from "./service-mark"
 import { NessaCloudContext } from "./settings-wiring"
 
 export interface NessaCloudConnection {
@@ -396,12 +396,9 @@ export function NessaCloudRow({
           key={`sync ${signedIn.account}`}
           view={account.sync}
           account={account}
-          userId={signedIn.account}
         />
       ) : null}
-      {signedIn ? (
-        <WhoCanUnlockRow key={signedIn.account} account={signedIn.account} />
-      ) : null}
+      {signedIn ? <DevicesRow key={signedIn.account} account={signedIn.account} /> : null}
 
       <NessaCloudSignInDialog
         open={cloud.dialogOpen}
@@ -417,6 +414,24 @@ export function NessaCloudRow({
       />
     </>
   )
+}
+
+function DevicesRow({ account }: { account: string }) {
+  const { devices } = useCloudSources()
+  const [isOpen, setIsOpen] = useState(false)
+  return devices ? (
+    <>
+      <ItemRow
+        data-setting="cloud-devices"
+        leading={<GlyphMark icon="device" />}
+        label="Devices on your account"
+        control={<RowAction onClick={() => setIsOpen(true)}>See all…</RowAction>}
+      />
+      {isOpen ? (
+        <CloudDevices account={account} onClose={() => setIsOpen(false)} />
+      ) : null}
+    </>
+  ) : null
 }
 
 function planLine({ usage }: AccountCloud): string | undefined {

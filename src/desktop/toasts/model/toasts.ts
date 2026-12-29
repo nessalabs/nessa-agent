@@ -5,6 +5,7 @@ export interface ToastAction {
 
 export interface Failure {
   readonly key: string
+  readonly mark?: "device"
   readonly title: string
   readonly body?: string
   readonly details?: string

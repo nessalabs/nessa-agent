@@ -1,5 +1,5 @@
 use nessa_cloud_contract::{ChangePart, Person};
-use nessa_shared_docs::application::{AppChange, AppMoving, Bytes, MovingProblem};
+use nessa_shared_docs::application::{AppChange, AppMoving, MovingProblem};
 use nessa_shared_docs::infrastructure::{MovingLimits, ProcessAppMoving};
 use serde::Deserialize;
 use std::io::Write;
@@ -31,8 +31,8 @@ pub struct Example {
     moved: Option<String>,
 }
 
-fn bytes(text: &str) -> Bytes {
-    hex::decode(text).unwrap().into()
+fn bytes(text: &str) -> Vec<u8> {
+    hex::decode(text).unwrap()
 }
 
 pub fn moving(limits: MovingLimits) -> ProcessAppMoving {
@@ -45,7 +45,7 @@ pub fn examples() -> Vec<Example> {
 }
 
 impl Example {
-    pub fn changes(&self) -> Vec<(ChangePart, Bytes)> {
+    pub fn changes(&self) -> Vec<(ChangePart, Vec<u8>)> {
         let changes = self.changes.iter();
         changes.map(|one| (one.part, bytes(&one.plain))).collect()
     }
@@ -116,7 +116,7 @@ fn many_changes() -> Vec<AppChange> {
             },
             agent: None,
             at_ms: 1,
-            plain: now.encode_update_v1().into(),
+            plain: now.encode_update_v1(),
         }
     });
     changes.collect()
@@ -169,7 +169,7 @@ async fn spec_shareddoc_015_given_up_halfway() {
     assert_eq!(next.unwrap().ok(), examples()[0].moved);
 }
 
-fn alone(plain: Bytes) -> Vec<AppChange> {
+fn alone(plain: Vec<u8>) -> Vec<AppChange> {
     vec![AppChange {
         part: ChangePart::Action,
         by: Person::Account {
@@ -183,7 +183,7 @@ fn alone(plain: Bytes) -> Vec<AppChange> {
 
 fn long_list() -> Vec<AppChange> {
     let list = format!("[{}0]", "0,".repeat(12 << 20));
-    alone(list.into_bytes().into())
+    alone(list.into_bytes())
 }
 
 #[tokio::test]
@@ -214,7 +214,7 @@ async fn spec_shareddoc_015_one_long_step_keeps_to_the_memory() {
 async fn spec_shareddoc_015_deep_content_is_only_a_change_it_cannot_read() {
     let deep = "[".repeat(4 << 20).into_bytes();
     let moving = moving(MovingLimits::default());
-    let with = moving.moved(None, alone(deep.into()), true).await;
+    let with = moving.moved(None, alone(deep), true).await;
     let without = moving.moved(None, Vec::new(), true).await;
     assert_eq!(with, without);
     assert!(with.is_ok());
@@ -295,7 +295,7 @@ async fn spec_shareddoc_015_an_answer_nobody_could_read_back() {
         let votes = doc.get_or_insert_map("map:votes");
         let mut now = doc.transact_mut();
         votes.insert(&mut now, "zoe", "y".repeat(bytes));
-        let mut change = alone(now.encode_update_v1().into());
+        let mut change = alone(now.encode_update_v1());
         change[0].part = ChangePart::Content;
         change
     };

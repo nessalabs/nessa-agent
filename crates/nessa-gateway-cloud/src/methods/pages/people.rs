@@ -1,6 +1,6 @@
 use nessa_auth_ports::application::session::AuthenticatedSession;
-use nessa_builders::application::{Caller as BuildersCaller, PersonHere, PersonState};
-use nessa_cloud_contract::InviteRole;
+use nessa_builders::application::Caller as BuildersCaller;
+use nessa_cloud_contract::{InviteRole, Member, MemberState};
 use nessa_contract_cloud::shapes::{
     PageInviteRole, PagePerson, PagePersonResult, PagePersonState, PagesInviteParams,
     PagesListPeopleParams, PagesListPeopleResult, PagesRemovePersonParams, PagesRemovePersonResult,
@@ -34,8 +34,7 @@ fn cloud_role(role: PageInviteRole) -> InviteRole {
     }
 }
 
-fn shown(person: PersonHere) -> PagePerson {
-    let member = person.member;
+fn shown(member: Member) -> PagePerson {
     let name = if member.name.is_empty() {
         member.email.clone().unwrap_or_else(|| "?".into())
     } else {
@@ -46,13 +45,11 @@ fn shown(person: PersonHere) -> PagePerson {
         name: cut(&name, MOST_PERSON_NAME_BYTES).to_owned(),
         email: member.email,
         role: to_wire_role(member.role),
-        state: match person.state {
-            PersonState::Joined => PagePersonState::Joined,
-            PersonState::Invited => PagePersonState::Invited,
-            PersonState::WaitingForKey => PagePersonState::WaitingForKey,
+        state: match member.state {
+            MemberState::Joined => PagePersonState::Joined,
+            MemberState::Invited => PagePersonState::Invited,
         },
         here: member.here,
-        check_code: person.check_code,
         revision: member.revision,
     }
 }

@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use nessa_account_key::application::KeyReaders;
 use nessa_artifacts::application::ArtifactStore;
 use nessa_docs::application::LiveDocs;
 use nessa_gateway_cloud::nessa_cloud::shared_docs::{
@@ -9,10 +8,10 @@ use nessa_gateway_cloud::nessa_cloud::shared_docs::{
 use nessa_publish::application::Ledger;
 use nessa_shared_docs::application::LocalNames;
 
-use super::account_key::AccountKey;
+use super::cloud_account::CloudAccount;
 
 pub(super) struct Inputs {
-    pub(super) account: AccountKey,
+    pub(super) account: CloudAccount,
     pub(super) docs: Arc<LiveDocs>,
     pub(super) names: Arc<dyn LocalNames>,
     pub(super) artifacts: ArtifactStore,
@@ -39,7 +38,6 @@ pub(super) fn start(inputs: Inputs, ledger: Arc<dyn Ledger>) -> Option<Arc<Pages
     };
     let documents = SharedDocuments::start(SharedDocParts {
         calls: account.calls,
-        account_keys: account.keys,
         signed_in: account.signed_in,
         docs,
         pages: Arc::new(pages.clone()),
@@ -47,7 +45,5 @@ pub(super) fn start(inputs: Inputs, ledger: Arc<dyn Ledger>) -> Option<Arc<Pages
         entropy: account.entropy,
         program,
     });
-    let readers: Arc<dyn KeyReaders> = documents.key_readers.clone();
-    account.readers.bind(&readers);
     Some(Arc::new(PagesContent { documents, pages }))
 }

@@ -2,12 +2,11 @@ import { useId, useRef, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { Input } from "@nessa-ui/react/input"
-import { useKeyFirst, waitingForKey } from "../../../account-key/ui/key-first"
+import { useVaultUnlock } from "../../../../vault"
 import type { HandoverDialog as Asked } from "../../application/workspace-state"
 import { endHandover, handOff } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectHandover } from "../../adapters/store/selectors"
-import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import { toldAs, usernameTyped } from "../../model/handover"
 import { focusSessionRow } from "../row-focus"
 import "./handover-dialog.css"
@@ -43,8 +42,13 @@ function HandOff({ sessionId, onClose }: Props) {
   const form = useId()
   const line = useId()
   const username = usernameTyped(typed)
+  const ensure = useVaultUnlock()
   const send = async () => {
     setSending(true)
+    if (!(await ensure())) {
+      setSending(false)
+      return
+    }
     const why = await dispatch(handOff({ sessionId, username }))
     if (why === null) {
       onClose()
@@ -54,12 +58,10 @@ function HandOff({ sessionId, onClose }: Props) {
     setStays(toldAs(why, username))
     field.current?.focus()
   }
-  const keyFirst = useKeyFirst(LOCAL_GATEWAY_ID, () => void send())
-  const isBusy = keyFirst.isAsking || isSending
   const submit = () => {
-    if (username === "" || isBusy) return
+    if (username === "" || isSending) return
     setStays(null)
-    keyFirst.start()
+    void send()
   }
   return (
     <Dialog
@@ -83,9 +85,9 @@ function HandOff({ sessionId, onClose }: Props) {
             form={form}
             variant="inverse"
             size="30"
-            disabled={username === "" || isBusy}
+            disabled={username === "" || isSending}
           >
-            {keyFirst.isAsking ? waitingForKey : "Hand off"}
+            Hand off
           </Button>
         </>
       }
@@ -107,7 +109,7 @@ function HandOff({ sessionId, onClose }: Props) {
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
-          readOnly={isBusy}
+          readOnly={isSending}
           value={typed}
           onChange={(event) => {
             setTyped(event.target.value)
@@ -118,7 +120,6 @@ function HandOff({ sessionId, onClose }: Props) {
           {stays ?? "The chat and its messages. Files stay here."}
         </p>
       </form>
-      {keyFirst.step}
     </Dialog>
   )
 }

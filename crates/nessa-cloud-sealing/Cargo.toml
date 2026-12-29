@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version = "1.87"
 publish = false
-description = "The exact formats of Nessa Cloud's keys: locks, sealed content, signatures and approval numbers. No storage, no network"
+description = "The exact formats of a device's locks and signatures for Nessa Cloud. No storage, no network"
 
 [dependencies]
 nessa-cloud-contract = { path = "../nessa-cloud-contract" }

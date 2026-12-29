@@ -1,19 +1,19 @@
 use crate::application::SignedIn;
 use crate::domain::{
-    AccountStanding, ByPerson, CloudProblem, CopyEvent, Id, Item, KeptItem, KeyProblem, LeaveOut,
-    Place, Refused, SourceProblem, Standing, StoreProblem,
+    AccountStanding, ByPerson, CloudProblem, CopyEvent, Id, Item, KeptItem, LeaveOut, Place,
+    Refused, SignInProblem, SourceProblem, Standing, StoreProblem,
 };
 use async_trait::async_trait;
 use nessa_cloud_contract::{
-    Copy, CopyPage, CopyShelf, CopyShelfPage, KeyRef, SaveCopyRequest, StartedCopy,
+    Copy, CopyPage, CopyShelf, CopyShelfPage, SaveCopyRequest, StartedCopy,
 };
-use nessa_cloud_sealing::{ArtifactSecret, Entropy};
+use nessa_cloud_sealing::Entropy;
 use nessa_sync::publishing::application::{Changed, Facts};
 use std::sync::Arc;
 
 #[async_trait]
 pub trait SignIns: Send + Sync {
-    async fn current(&self) -> Result<Option<SignedIn>, KeyProblem>;
+    async fn current(&self) -> Result<Option<SignedIn>, SignInProblem>;
 }
 
 #[async_trait]
@@ -90,55 +90,8 @@ pub trait CopyService: Send + Sync {
 pub struct NewPart<'a> {
     pub run: u64,
     pub attempt: u64,
-    pub key_version: u32,
     pub digest: &'a str,
-    pub sealed: &'a [u8],
-}
-
-#[derive(Clone, Debug)]
-pub struct CopyKey {
-    pub key: KeyRef,
-    pub secret: ArtifactSecret,
-}
-
-impl CopyKey {
-    pub fn pair(&self) -> (&KeyRef, &ArtifactSecret) {
-        (&self.key, &self.secret)
-    }
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct Unsigned<'a> {
-    pub place: &'a Place,
-    pub revision: u64,
-    pub key: &'a KeyRef,
-    pub details: &'a str,
-    pub contents: &'a str,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Signature {
-    pub account_key_version: u32,
-    pub signature: String,
-}
-
-#[async_trait]
-pub trait CopyKeys: Send + Sync {
-    async fn ready(&self) -> Result<(), KeyProblem>;
-
-    async fn key_for(&self, key: &str) -> Result<CopyKey, KeyProblem>;
-
-    async fn open_key(&self, owner: &str, key: &KeyRef) -> Result<CopyKey, KeyProblem>;
-
-    async fn remove_key(&self, key: &str) -> Result<(), KeyProblem>;
-
-    async fn sign(&self, copy: Unsigned<'_>) -> Result<Signature, KeyProblem>;
-
-    async fn is_signed(
-        &self,
-        copy: Unsigned<'_>,
-        signature: &Signature,
-    ) -> Result<bool, KeyProblem>;
+    pub bytes: &'a [u8],
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -245,7 +198,6 @@ pub trait CopyClock: Send + Sync {
 pub struct CopyPorts {
     pub sign_ins: Arc<dyn SignIns>,
     pub service: Arc<dyn CopyService>,
-    pub keys: Arc<dyn CopyKeys>,
     pub source: Arc<dyn CopySource>,
     pub store: Arc<dyn CopiesStore>,
     pub clock: Arc<dyn CopyClock>,

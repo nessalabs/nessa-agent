@@ -103,19 +103,17 @@ export function LiveDoc({
       <div className="publish-gap" />
       <PeopleList sharing={sharing} page={page} people={people} email={email} />
       <div className="publish-foot">
-        <span>{unlockNote(page)}</span>
+        <span>{shareNote(page)}</span>
         <AllSettings onSettings={onSettings} />
       </div>
     </ShareFrame>
   )
 }
 
-export function unlockNote(page: PublishedPage): string {
-  if (page.access === "public") return "People sign in to edit."
-  if (page.access === "link") return "Only the link and people you add unlock it."
-  return page.serversCanRead
-    ? "Nessa’s servers can unlock this."
-    : "End-to-end encrypted."
+export function shareNote({ access }: PublishedPage): string {
+  if (access === "public") return "People sign in to edit."
+  if (access === "link") return "Only the link and people you add open it."
+  return "Only people you add open it."
 }
 
 function AllSettings({ onSettings }: { onSettings: (() => void) | undefined }) {

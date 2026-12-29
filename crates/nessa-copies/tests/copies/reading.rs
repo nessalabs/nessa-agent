@@ -1,14 +1,14 @@
 use crate::world::{content, settle, signed_in, turn_on, World, DESK, LAPTOP, ME, PERSON};
 use nessa_copies::application::{CopyRows, ReadProblem, MOST_READ_BYTES};
 use nessa_copies::application::{SignedIn, Span};
-use nessa_copies::domain::KeyProblem;
+use nessa_copies::domain::SignInProblem;
 use nessa_copies::stand_ins::Fault;
 use std::sync::Arc;
 
 const MIB: usize = 1024 * 1024;
 
 fn laptop(desk: &World) -> World {
-    World::beside(desk.cloud.clone(), desk.keys.clone(), LAPTOP)
+    World::beside(desk.cloud.clone(), LAPTOP)
 }
 
 fn no_rows(unreadable: u32) -> CopyRows {
@@ -79,25 +79,11 @@ async fn what_is_missing_has_its_own_answer() {
         reader.list(DESK, None).await,
         Err(ReadProblem::NotConnected)
     );
-    laptop.sign_ins.set(Err(KeyProblem::VaultLocked));
+    laptop.sign_ins.set(Err(SignInProblem::VaultLocked));
     assert_eq!(reader.list(DESK, None).await, Err(ReadProblem::VaultLocked));
 }
 
-#[tokio::test]
-async fn a_locked_vault_or_an_unknown_key_opens_nothing() {
-    let desk = World::new();
-    desk.source.write(PERSON, "a", b"x".to_vec());
-    turn_on(&desk).await;
-    for (problem, answer) in [
-        (KeyProblem::VaultLocked, ReadProblem::VaultLocked),
-        (KeyProblem::Missing, ReadProblem::AccountKeyMissing),
-        (KeyProblem::NotTrusted, ReadProblem::Unreadable),
-    ] {
-        desk.keys.answer_with(Some(problem));
-        let read = laptop(&desk).reader().read(DESK, "a", 1, 0).await;
-        assert_eq!(read, Err(answer));
-    }
-}
+type Change = fn(&mut nessa_cloud_contract::Copy);
 
 #[tokio::test]
 async fn a_changed_copy_is_unreadable() {
@@ -106,27 +92,20 @@ async fn a_changed_copy_is_unreadable() {
     turn_on(&desk).await;
     let whole = desk.cloud.copy_at(DESK, "a").unwrap();
     let laptop = laptop(&desk);
-    let changes: [fn(&mut nessa_cloud_contract::Copy); 4] = [
-        |copy| copy.revision += 1,
-        |copy| copy.parts.clear(),
-        |copy| copy.details = "AAAA".into(),
-        |copy| copy.account_key_version += 1,
+    let changes: [(Change, usize); 3] = [
+        (|copy| copy.parts.clear(), 1),
+        (|copy| copy.details.files[0].parts = 2, 1),
+        (|copy| copy.details.files.clear(), 0),
     ];
-    for change in changes {
+    for (change, rows) in changes {
         let mut copy = whole.clone();
         change(&mut copy);
         desk.cloud.put_back(copy);
         let read = laptop.reader().read(DESK, "a", 1, 0).await;
         assert_eq!(read, Err(ReadProblem::Unreadable));
-        assert_eq!(laptop.reader().list(DESK, None).await, Ok(no_rows(1)));
+        let list = laptop.reader().list(DESK, None).await.unwrap();
+        assert_eq!((list.rows.len(), list.unreadable), (rows, 1 - rows as u32));
     }
-    let moved = nessa_cloud_contract::Copy {
-        artifact: "b".into(),
-        ..whole.clone()
-    };
-    desk.cloud.put_back(moved);
-    let read = laptop.reader().read(DESK, "b", 1, 0).await;
-    assert_eq!(read, Err(ReadProblem::Unreadable));
     desk.cloud.put_back(whole.clone());
     desk.cloud.change_part(DESK, "a", &whole.parts[0].digest);
     let read = laptop.reader().read(DESK, "a", 1, 0).await;
@@ -190,26 +169,6 @@ async fn reading_a_long_copy_asks_the_cloud_once_for_each_part() {
 }
 
 #[tokio::test]
-async fn only_sealed_bytes_leave() {
-    let desk = World::new();
-    let secret = b"a very recognisable sentence".to_vec();
-    desk.source.write(PERSON, "a", secret.clone());
-    turn_on(&desk).await;
-    let copy = desk.cloud.copy_at(DESK, "a").unwrap();
-    let place = nessa_copies::domain::Place {
-        owner: ME.into(),
-        gateway: DESK.into(),
-        artifact: "a".into(),
-    };
-    let service = &desk.ports.service;
-    let me = signed_in(ME, DESK);
-    let part = service.part(&me, &place, &copy.parts[0].digest).await;
-    let part = part.unwrap();
-    assert!(!part.windows(secret.len()).any(|bytes| bytes == secret));
-    assert!(!serde_json::to_string(&copy).unwrap().contains("a.md"));
-}
-
-#[tokio::test]
 async fn a_piece_is_only_short_at_the_end_of_the_file() {
     let desk = World::new();
     let long = pattern(8 * MIB + 20_000);
@@ -237,7 +196,7 @@ async fn a_read_under_way_puts_nothing_back_after_forgetting() {
     let laptop = laptop(&desk);
     let reader = Arc::new(laptop.reader());
     let seen = laptop.store.faults.calls();
-    desk.keys
+    desk.cloud
         .faults
         .break_next(1, Fault::Slow(std::time::Duration::from_secs(30)));
     let reading = tokio::spawn({
@@ -249,10 +208,9 @@ async fn a_read_under_way_puts_nothing_back_after_forgetting() {
     reader.forget();
     assert_eq!(reading.await.unwrap().unwrap(), b"x");
     for calls in [2, 0] {
-        let before = (desk.keys.faults.calls(), desk.cloud.faults.calls());
+        let before = desk.cloud.faults.calls();
         reader.read(DESK, "a", 1, 0).await.unwrap();
-        let after = (desk.keys.faults.calls(), desk.cloud.faults.calls());
-        assert_eq!((after.0 - before.0, after.1 - before.1), (calls, calls));
+        assert_eq!(desk.cloud.faults.calls() - before, calls);
     }
 }
 
@@ -260,7 +218,7 @@ async fn a_read_under_way_puts_nothing_back_after_forgetting() {
 async fn a_read_under_way_shows_nothing_after_the_sign_in_or_the_vault_went() {
     for (now, answer) in [
         (Ok(None), ReadProblem::NotConnected),
-        (Err(KeyProblem::VaultLocked), ReadProblem::VaultLocked),
+        (Err(SignInProblem::VaultLocked), ReadProblem::VaultLocked),
         (
             Ok(Some(signed_in("another", LAPTOP))),
             ReadProblem::NotConnected,

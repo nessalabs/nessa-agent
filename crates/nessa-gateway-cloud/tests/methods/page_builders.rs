@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
 use nessa_auth_ports::application::session::AuthenticatedSession;
-use nessa_builders::application::{BuildersParts, Caller, Handed, PageBuilders, Pages};
+use nessa_builders::application::{BuildersParts, Caller, PageBuilders, Pages};
 use nessa_builders::domain::{digest_of, BuildersProblem, PageHosts, PagesProblem};
 use nessa_builders::infrastructure::stand_in::{
-    Fault, StandInKeys, StandInMaker, StandInPages, StandInService, StandInShelf, StandInWire,
+    Fault, StandInMaker, StandInPages, StandInService, StandInShelf, StandInWire,
 };
 use nessa_builders::infrastructure::{DurableBuildersAudit, SqlReleaseRecords, SCHEMA};
 use nessa_cloud_contract::{PageKind as CloudPageKind, PageRole as CloudPageRole};
@@ -56,7 +56,6 @@ impl PageViews for Views {
             },
             access_fixed: None,
             badge: false,
-            server_unlock: None,
             draft: read.draft.map(|draft| PageDraft {
                 release: draft.release,
                 url: draft.url,
@@ -116,7 +115,6 @@ impl Gateway {
             shelf: shelf.clone(),
             records: Arc::new(records.clone()),
             requests: Arc::new(records.clone()),
-            keys: StandInKeys::new(Handed::NoKeyNeeded),
             maker: StandInMaker::new(pages.clone(), shelf.clone(), Arc::new(records.clone())),
             audit: Arc::new(DurableBuildersAudit::new(
                 disk.path().join("audit"),

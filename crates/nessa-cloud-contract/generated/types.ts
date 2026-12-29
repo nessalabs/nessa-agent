@@ -25,55 +25,7 @@ export type AccountDeletion = {
   readonly finishedAtMs: TimeMs | null
 }
 
-export type AccountHolder = {
-  readonly kind: "account"
-  readonly account: AccountId
-  readonly accountKeyVersion: AccountKeyVersion
-  readonly sealing: Bytes32
-  readonly signing: Bytes32
-}
-
 export type AccountId = string
-
-export type AccountKey = {
-  readonly publicKey: AccountPublicKey
-  readonly revision: Revision
-  readonly serverAccess: ServerAccess
-  readonly earlier: readonly (EarlierSecret)[]
-  readonly locks: readonly (AccountKeyLock)[]
-  readonly signature: Signature
-}
-
-export type AccountKeyHalves = {
-  readonly version: AccountKeyVersion
-  readonly sealing: Bytes32
-  readonly signing: Bytes32
-}
-
-export type AccountKeyHolder = DeviceHolder | RecoveryHolder | PasswordHolder | NessaHolder
-
-export type AccountKeyLock = {
-  readonly holder: AccountKeyHolder
-  readonly locked: LockedSecret
-}
-
-export type AccountKeyOpening = {
-  readonly device: DeviceId
-  readonly version: AccountKeyVersion
-  readonly atMs: TimeMs
-}
-
-export type AccountKeyOpenings = {
-  readonly openings: readonly (AccountKeyOpening)[]
-}
-
-export type AccountKeyReplaced = {
-  readonly code: "account_key_replaced"
-  readonly message: string
-  readonly newest: AccountKeyVersion
-}
-
-export type AccountKeyVersion = number
 
 export type AccountPerson = {
   readonly kind: "account"
@@ -85,15 +37,6 @@ export type AccountProfile = {
   readonly name: string | null
   readonly verifiedEmails: readonly (EmailAddress)[]
   readonly username: Username | null
-}
-
-export type AccountPublicKey = {
-  readonly account: AccountId
-  readonly version: AccountKeyVersion
-  readonly sealing: Bytes32
-  readonly signing: Bytes32
-  readonly approver?: Bytes32
-  readonly follows?: FollowedKey
 }
 
 export type AccountSettingChange = {
@@ -122,13 +65,6 @@ export type AddressTaken = {
   readonly address: PageAddress
 }
 
-export type AllowTaskRequest = {
-  readonly proof: Digest
-  readonly copies: readonly (OwnCopyName)[]
-  readonly expiresAtMs: TimeMs
-  readonly signature: Signature
-}
-
 export type Allowed = number
 
 export type AlreadyInvited = {
@@ -143,87 +79,9 @@ export type AlreadySaved = {
   readonly through: Order
 }
 
-export type AnswerApprovalRequest = {
-  readonly requestId: RequestId
-  readonly revision: Revision
-  readonly answer: ApprovalAnswer
-}
-
 export type AnyoneMay = "view" | "comment" | "edit"
 
-export type Approval = ApprovalAsked | ApprovalAnswered | ApprovalComplete | ApprovalClosed
-
-export type ApprovalAnswer = {
-  readonly by: DeviceId
-  readonly signing: Bytes32
-  readonly nonce: Bytes32
-  readonly accountKey: AccountKeyHalves
-}
-
-export type ApprovalAnswered = {
-  readonly step: "answered"
-  readonly approval: ApprovalId
-  readonly device: DeviceId
-  readonly revision: Revision
-  readonly expiresAtMs: TimeMs
-  readonly answer: ApprovalAnswer
-}
-
-export type ApprovalAsked = {
-  readonly step: "asked"
-  readonly approval: ApprovalId
-  readonly device: DeviceId
-  readonly revision: Revision
-  readonly expiresAtMs: TimeMs
-  readonly promise: Digest
-}
-
-export type ApprovalClosed = {
-  readonly step: "closed"
-  readonly approval: ApprovalId
-  readonly device: DeviceId
-  readonly revision: Revision
-  readonly expiresAtMs: TimeMs
-}
-
-export type ApprovalComplete = {
-  readonly step: "shown"
-  readonly approval: ApprovalId
-  readonly device: DeviceId
-  readonly revision: Revision
-  readonly expiresAtMs: TimeMs
-  readonly shown: ApprovalShown
-}
-
-export type ApprovalId = `approval_${string}`
-
-export type ApprovalPage = {
-  readonly items: readonly (Approval)[]
-  readonly next: Cursor | null
-}
-
-export type ApprovalShown = {
-  readonly sealing: Bytes32
-  readonly signing: Bytes32
-  readonly nonce: Bytes32
-}
-
 export type ArtifactId = string
-
-export type ArtifactKey = {
-  readonly owner: AccountId
-  readonly use: KeyUse
-  readonly key: KeyRef
-  readonly revision: Revision
-  readonly holders: readonly (LockedKey)[]
-  readonly signature: Signature
-}
-
-export type AskForApprovalRequest = {
-  readonly requestId: RequestId
-  readonly device: DeviceId
-  readonly promise: Digest
-}
 
 export type AskThePerson = {
   readonly is: "ask_first"
@@ -278,18 +136,6 @@ export type Bytes32 = string
 
 export type CancelInvitationRequest = {
   readonly to: AccountId
-}
-
-export type CannotOpen = {
-  readonly code: "cannot_open"
-  readonly message: string
-}
-
-export type ChangeArtifactKeyRequest = {
-  readonly requestId: RequestId
-  readonly revision: Revision
-  readonly holders: readonly (LockedKey)[]
-  readonly signature: Signature
 }
 
 export type ChangeMessage = {
@@ -353,30 +199,10 @@ export type Changed = {
   readonly current: Revision
 }
 
-export type CheckRequestRequest = {
-  readonly token: DeviceToken
-  readonly proof: RequestProof
-  readonly audience: ServiceAddress
-  readonly method: string
-  readonly target: string
-}
-
-export type CheckedRequest = {
-  readonly account: AccountId
-  readonly device: DeviceId
-  readonly signIn: SignInId
-  readonly bodyHash: Bytes32
-}
-
 export type ClockOff = {
   readonly code: "clock_off"
   readonly message: string
   readonly nowMs: TimeMs
-}
-
-export type CloseApprovalRequest = {
-  readonly requestId: RequestId
-  readonly revision: Revision
 }
 
 export type CloseDraftRequest = {
@@ -409,14 +235,10 @@ export type CopiesStopped = {
 }
 
 export type Copy = {
-  readonly owner: AccountId
   readonly gateway: DeviceId
   readonly artifact: ArtifactId
   readonly revision: Revision
-  readonly key: KeyRef
-  readonly details: Base64Url
-  readonly accountKeyVersion: AccountKeyVersion
-  readonly signature: Signature
+  readonly details: CopyDetails
   readonly savedAtMs: TimeMs
   readonly parts: readonly (CopyPart)[]
 }
@@ -431,28 +253,20 @@ export type CopyDetails = {
 }
 
 export type CopyEntry = {
-  readonly owner: AccountId
   readonly gateway: DeviceId
   readonly artifact: ArtifactId
   readonly revision: Revision
-  readonly key: KeyRef
-  readonly details: Base64Url
-  readonly accountKeyVersion: AccountKeyVersion
-  readonly signature: Signature
+  readonly details: CopyDetails
   readonly savedAtMs: TimeMs
   readonly contents: ContentsDigest
   readonly bytes: ByteCount
 }
 
 export type CopyFields = {
-  readonly owner: AccountId
   readonly gateway: DeviceId
   readonly artifact: ArtifactId
   readonly revision: Revision
-  readonly key: KeyRef
-  readonly details: Base64Url
-  readonly accountKeyVersion: AccountKeyVersion
-  readonly signature: Signature
+  readonly details: CopyDetails
   readonly savedAtMs: TimeMs
 }
 
@@ -543,20 +357,7 @@ export type DeviceHasOtherKeys = {
   readonly message: string
 }
 
-export type DeviceHolder = {
-  readonly kind: "device"
-  readonly device: DeviceId
-  readonly sealing: Bytes32
-  readonly signing: Bytes32
-  readonly introductions: readonly (DeviceIntroduction)[]
-}
-
 export type DeviceId = `device_${string}`
-
-export type DeviceIntroduction = {
-  readonly by: Bytes32
-  readonly signature: Signature
-}
 
 export type DeviceKeys = {
   readonly signing: Bytes32
@@ -619,11 +420,6 @@ export type DraftChanged = {
   readonly current: Draft | null
 }
 
-export type EarlierSecret = {
-  readonly version: AccountKeyVersion
-  readonly locked: LockedSecret
-}
-
 export type EmailAddress = string
 
 export type EndReason = "removed" | "stopped" | "updated" | "moved" | "paused" | "signed_out" | "replaced" | "behind" | "restarting"
@@ -669,12 +465,6 @@ export type FinishSignInRequest = {
   readonly signing: Bytes32
   readonly sealing: Bytes32
   readonly signature: Signature
-}
-
-export type FollowedKey = {
-  readonly version: AccountKeyVersion
-  readonly continues: Signature
-  readonly approved?: Signature
 }
 
 export type Forbidden = {
@@ -882,36 +672,6 @@ export type JudgeReportsRequest = {
   readonly reason: ChangeReason
 }
 
-export type KeyHolder = AccountHolder | ServerHolder
-
-export type KeyHolders = {
-  readonly key: KeyRef
-  readonly revision: Revision
-  readonly holders: readonly (LockedKey)[]
-}
-
-export type KeyId = `key_${string}`
-
-export type KeyInUse = {
-  readonly code: "key_in_use"
-  readonly message: string
-}
-
-export type KeyRef = {
-  readonly key: KeyId
-  readonly version: KeyVersion
-}
-
-export type KeyReplaced = {
-  readonly code: "key_replaced"
-  readonly message: string
-  readonly newest: KeyVersion
-}
-
-export type KeyUse = "copy" | "page"
-
-export type KeyVersion = number
-
 export type LimitedUse = "stored_bytes" | "pages" | "live_bytes" | "people_at_once" | "publishes_per_day" | "page_opens_per_day" | "live_seconds_per_month" | "devices" | "webhook_addresses"
 
 export type LinkSecret = string
@@ -927,7 +687,9 @@ export type LiveAgent = {
   readonly role: InviteRole
 }
 
-export type LiveContent = OpenContent | LockedContent
+export type LiveContent = {
+  readonly data: Base64Url
+}
 
 export type LiveHost = {
   readonly connection: ConnectionId
@@ -940,7 +702,7 @@ export type LiveLimits = {
   readonly signalsPerSecond: number
 }
 
-export type LiveMessage = JoinedMessage | ChangeMessage | PlacedMessage | SavedMessage | RefusedMessage | SignalMessage | PersonHereMessage | PersonGoneMessage | HostMessage | RoomKeyMessage | SaveWantedMessage | EndedMessage
+export type LiveMessage = JoinedMessage | ChangeMessage | PlacedMessage | SavedMessage | RefusedMessage | SignalMessage | PersonHereMessage | PersonGoneMessage | HostMessage | SaveWantedMessage | EndedMessage
 
 export type LiveMessageRequest = JoinMessageRequest | ChangeMessageRequest | SignalMessageRequest | SaveMessageRequest
 
@@ -951,11 +713,9 @@ export type LivePage = {
   readonly mode: Mode
   readonly together: boolean
   readonly anyone: AnyoneMay | null
-  readonly key: KeyRef | null
   readonly generation: Generation
   readonly role: PageRole | null
   readonly liveRole: PageRole | null
-  readonly keysNeeded?: readonly (KeyRef)[]
   readonly movedFrom?: RoomId
   readonly waitsForContent?: boolean
   readonly hasContent?: boolean
@@ -969,30 +729,13 @@ export type LivePerson = {
   readonly role: PageRole
 }
 
-export type LiveRefusal = InvalidRequest | SignInRequired | Forbidden | NotFound | RequestReused | TooLarge | OverLimit | SlowDown | TemporarilyUnavailable | AlreadySaved | KeyReplaced | HostChanged | ContentMissing | TooManyOpen | FeaturePaused
+export type LiveRefusal = InvalidRequest | SignInRequired | Forbidden | NotFound | RequestReused | TooLarge | OverLimit | SlowDown | TemporarilyUnavailable | AlreadySaved | HostChanged | ContentMissing | TooManyOpen | FeaturePaused
 
 export type LiveSettingsRequest = {
   readonly requestId: RequestId
   readonly revision: Revision
   readonly together: boolean
   readonly anyone: AnyoneMay | null
-}
-
-export type LockForServersRequest = {
-  readonly key: KeyRef
-  readonly signing: Bytes32
-  readonly secret: Bytes32
-}
-
-export type LockedContent = {
-  readonly kind: "locked"
-  readonly key: KeyRef
-  readonly sealed: Base64Url
-}
-
-export type LockedKey = {
-  readonly holder: KeyHolder
-  readonly locked: Base64Url
 }
 
 export type LockedSecret = string
@@ -1003,15 +746,6 @@ export type LockedWebhook = {
   readonly hook: HookId
   readonly receivedAtMs: TimeMs
   readonly locked: Base64Url
-}
-
-export type MakeArtifactKeyRequest = {
-  readonly requestId: RequestId
-  readonly key: KeyRef
-  readonly use: KeyUse
-  readonly previousRevision?: Revision
-  readonly holders: readonly (LockedKey)[]
-  readonly signature: Signature
 }
 
 export type MakeHookRequest = {
@@ -1053,15 +787,6 @@ export type MemberState = "invited" | "joined"
 
 export type Mode = "public" | "private"
 
-export type NessaHolder = {
-  readonly kind: "nessa"
-  readonly sealing: Bytes32
-}
-
-export type NessaKey = {
-  readonly sealing: Bytes32
-}
-
 export type NewAccountLimits = {
   readonly days: number
   readonly tier: TierLimits
@@ -1071,12 +796,8 @@ export type NewAccountLimits = {
 export type NewPageReach = ToEveryone | ToLinkHolders | ToListedPeople
 
 export type NewParcel = {
-  readonly key: KeyId
-  readonly lockedFor: AccountKeyVersion
-  readonly locked: LockedSecret
-  readonly label: Base64Url
-  readonly signedWith: AccountKeyVersion
-  readonly signature: Signature
+  readonly parcel: ParcelId
+  readonly label: ParcelLabel
   readonly parts: readonly (ParcelPart)[]
 }
 
@@ -1109,51 +830,9 @@ export type OfferInvitationRequest = {
 
 export type OneLine = string
 
-export type OpenAccountKeyRequest = {
-  readonly revision: Revision
-  readonly sealing: Bytes32
-}
-
-export type OpenContent = {
-  readonly kind: "open"
-  readonly data: Base64Url
-}
-
-export type OpenForTaskRequest = {
-  readonly task: TaskId
-  readonly secret: Bytes32
-}
-
 export type OpenPageRequest = {
   readonly origin: PageOrigin
   readonly valueDigest: Digest
-  readonly sealing?: Bytes32
-}
-
-export type OpenedAccountKey = {
-  readonly device: DeviceId
-  readonly version: AccountKeyVersion
-  readonly revision: Revision
-  readonly locked: LockedSecret
-}
-
-export type OpenedCopy = {
-  readonly gateway: DeviceId
-  readonly artifact: ArtifactId
-  readonly revision: Revision
-  readonly details: CopyDetails
-  readonly parts: readonly (CopyPart)[]
-}
-
-export type OpenedPage = {
-  readonly page: PageId
-  readonly kind: PageKind
-  readonly room: RoomId
-  readonly revision: Revision
-  readonly release: ReleaseId
-  readonly key: KeyRef
-  readonly index: Digest
-  readonly files: readonly (StoredFile)[]
 }
 
 export type Order = number
@@ -1188,11 +867,6 @@ export type OwnCopy = {
   readonly addingAs: AccountId | null
 }
 
-export type OwnCopyName = {
-  readonly gateway: DeviceId
-  readonly artifact: ArtifactId
-}
-
 export type OwnGuardLimits = {
   readonly pageBytes?: Allowed
   readonly liveBytes?: Allowed
@@ -1225,19 +899,6 @@ export type OwnSettingsRecord = {
 export type OwnTierLimits = {
   readonly storedBytes?: Allowed
   readonly pages?: Allowed
-}
-
-export type OwnedKey = {
-  readonly key: KeyRef
-  readonly use: KeyUse
-  readonly revision: Revision
-  readonly serverAccess: ServerAccess
-  readonly accountKeyVersion: AccountKeyVersion
-}
-
-export type OwnedKeyPage = {
-  readonly items: readonly (OwnedKey)[]
-  readonly next: Cursor | null
 }
 
 export type Page = {
@@ -1278,7 +939,6 @@ export type PageLink = {
   readonly address: PageAddress
   readonly secret: LinkSecret
   readonly url: string
-  readonly key: KeyRef | null
   readonly linkSinceMs: TimeMs
 }
 
@@ -1317,7 +977,6 @@ export type PageRecord = {
   readonly revision: Revision
   readonly createdAtMs: TimeMs
   readonly reach: PageReach
-  readonly locked: boolean
   readonly url: string
 }
 
@@ -1346,15 +1005,12 @@ export type PageRoom = {
   readonly generation: Generation
   readonly role: PageRole | null
   readonly liveRole: PageRole | null
-  readonly keysNeeded?: readonly (KeyRef)[]
   readonly movedFrom?: RoomId
   readonly waitsForContent?: boolean
   readonly hasContent?: boolean
   readonly pageRevision: Revision
   readonly reach: PageReach
-  readonly locked: boolean
   readonly anyone: AnyoneMay | null
-  readonly key: KeyRef | null
 }
 
 export type PageStanding = Unpublished | Live | TakenDown
@@ -1394,12 +1050,8 @@ export type PageVisits = {
 }
 
 export type Parcel = {
-  readonly key: KeyId
-  readonly lockedFor: AccountKeyVersion
-  readonly locked: LockedSecret
-  readonly label: Base64Url
-  readonly signedWith: AccountKeyVersion
-  readonly signature: Signature
+  readonly parcel: ParcelId
+  readonly label?: ParcelLabel
   readonly state: ParcelState
   readonly contents: ContentsDigest
   readonly bytes: ByteCount
@@ -1408,17 +1060,15 @@ export type Parcel = {
 }
 
 export type ParcelEntry = {
-  readonly key: KeyId
-  readonly lockedFor: AccountKeyVersion
-  readonly locked: LockedSecret
-  readonly label: Base64Url
-  readonly signedWith: AccountKeyVersion
-  readonly signature: Signature
+  readonly parcel: ParcelId
+  readonly label?: ParcelLabel
   readonly state: ParcelState
   readonly contents: ContentsDigest
   readonly bytes: ByteCount
   readonly goesAtMs?: TimeMs
 }
+
+export type ParcelId = `parcel_${string}`
 
 export type ParcelLabel = {
   readonly title: string
@@ -1430,15 +1080,6 @@ export type ParcelPart = {
   readonly bytes: ByteCount
 }
 
-export type ParcelSeal = {
-  readonly key: KeyId
-  readonly lockedFor: AccountKeyVersion
-  readonly locked: LockedSecret
-  readonly label: Base64Url
-  readonly signedWith: AccountKeyVersion
-  readonly signature: Signature
-}
-
 export type ParcelState = "packing" | "ready" | "taken" | "expired" | "lost"
 
 export type ParcelWay = "out" | "back"
@@ -1447,14 +1088,6 @@ export type PartsMissing = {
   readonly code: "parts_missing"
   readonly message: string
   readonly parts: readonly (Digest)[]
-}
-
-export type PasswordHolder = {
-  readonly kind: "password"
-  readonly salt: string
-  readonly memoryKib: number
-  readonly passes: number
-  readonly lanes: number
 }
 
 export type Person = AccountPerson | GuestPerson
@@ -1502,22 +1135,6 @@ export type PrivateAccess = {
   readonly mode: "private"
 }
 
-export type PrivateContent = {
-  readonly mode: "private"
-  readonly key: KeyRef
-  readonly index: Digest
-  readonly files: readonly (StoredFile)[]
-}
-
-export type PrivateIndex = {
-  readonly files: readonly (PublicFile)[]
-}
-
-export type ProofRefused = {
-  readonly code: "proof_refused"
-  readonly message: string
-}
-
 export type ProvenPerson = {
   readonly issuer: string
   readonly subject: string
@@ -1531,26 +1148,9 @@ export type PublicAccess = {
   readonly name: PageName
 }
 
-export type PublicContent = {
-  readonly mode: "public"
-  readonly files: readonly (PublicFile)[]
-}
-
-export type PublicFile = {
-  readonly digest: Digest
-  readonly bytes: ByteCount
-  readonly path: FilePath
-  readonly mediaType: string
-}
-
 export type ReasonCount = {
   readonly reason: ReportReason
   readonly reports: number
-}
-
-export type RecoveryHolder = {
-  readonly kind: "recovery"
-  readonly sealing: Bytes32
 }
 
 export type RefusedMessage = {
@@ -1568,7 +1168,16 @@ export type Release = {
   readonly missing: readonly (Digest)[]
 }
 
-export type ReleaseContent = PublicContent | PrivateContent
+export type ReleaseContent = {
+  readonly files: readonly (ReleaseFile)[]
+}
+
+export type ReleaseFile = {
+  readonly digest: Digest
+  readonly bytes: ByteCount
+  readonly path: FilePath
+  readonly mediaType: string
+}
 
 export type ReleaseGone = {
   readonly code: "release_gone"
@@ -1593,11 +1202,6 @@ export type ReleaseSummary = {
 export type ReleaseSummaryPage = {
   readonly items: readonly (ReleaseSummary)[]
   readonly next: Cursor | null
-}
-
-export type RemoveArtifactKeyRequest = {
-  readonly requestId: RequestId
-  readonly revision: Revision
 }
 
 export type RemoveCopyRequest = {
@@ -1627,7 +1231,6 @@ export type ReplaceContentRequest = {
   readonly revision: Revision
   readonly content: UploadedContent
   readonly through: Order
-  readonly key: KeyRef | null
 }
 
 export type ReplaceLinkRequest = {
@@ -1723,17 +1326,6 @@ export type Revision = number
 
 export type RoomId = `room_${string}`
 
-export type RoomKeyMessage = {
-  readonly kind: "room_key"
-  readonly key: KeyRef
-}
-
-export type RoomKeyRequest = {
-  readonly requestId: RequestId
-  readonly revision: Revision
-  readonly key: KeyRef
-}
-
 export type Save = {
   readonly save: SaveId
   readonly atMs: TimeMs
@@ -1743,25 +1335,12 @@ export type Save = {
   readonly bytes: ByteCount
 }
 
-export type SaveAccountKeyRequest = {
-  readonly requestId: RequestId
-  readonly revision?: Revision
-  readonly publicKey: AccountPublicKey
-  readonly serverAccess: ServerAccess
-  readonly earlier: readonly (EarlierSecret)[]
-  readonly locks: readonly (AccountKeyLock)[]
-  readonly signature: Signature
-}
-
 export type SaveCopyRequest = {
   readonly requestId: RequestId
   readonly run: CopyRun
   readonly attempt: CopyAttempt
   readonly revision?: Revision
-  readonly key: KeyRef
-  readonly details: Base64Url
-  readonly accountKeyVersion: AccountKeyVersion
-  readonly signature: Signature
+  readonly details: CopyDetails
   readonly parts: readonly (CopyPart)[]
 }
 
@@ -1773,7 +1352,6 @@ export type SaveMessageRequest = {
   readonly asHost: HostTerm
   readonly through: Order
   readonly content: UploadedContent
-  readonly key: KeyRef | null
 }
 
 export type SavePage = {
@@ -1788,19 +1366,12 @@ export type SaveWantedMessage = {
 export type SavedContent = {
   readonly through: Order
   readonly content: UploadedContent
-  readonly key: KeyRef | null
-  readonly requestId: RequestId
 }
 
 export type SavedMessage = {
   readonly kind: "saved"
   readonly requestId?: RequestId
   readonly saved: SavedContent
-}
-
-export type Sealed = {
-  readonly key: KeyRef
-  readonly sealed: Base64Url
 }
 
 export type SendPhoneAlertRequest = {
@@ -1812,30 +1383,11 @@ export type SendPhoneAlertRequest = {
   readonly thing: PhoneAlertPlace
 }
 
-export type ServerAccess = "off" | "on"
-
-export type ServerHolder = {
-  readonly kind: "server"
-  readonly masterKey: string
-}
-
-export type ServerLock = {
-  readonly masterKey: string
-  readonly locked: LockedSecret
-}
-
-export type ServersNotAllowed = {
-  readonly code: "servers_not_allowed"
-  readonly message: string
-}
-
-export type ServiceAddress = string
-
 export type ServiceFeature = "publishing" | "live" | "copies" | "webhooks"
 
 export type ServiceName = string
 
-export type ServicePart = "devices" | "pages" | "live" | "copies" | "keys" | "webhooks" | "reports" | "unlocks" | "profile" | "settings" | "boards" | "invitations" | "sign_in_service"
+export type ServicePart = "devices" | "pages" | "live" | "copies" | "keys" | "webhooks" | "reports" | "profile" | "settings" | "boards" | "invitations" | "sign_in_service"
 
 export type ServiceSettingChange = {
   readonly kind: "service"
@@ -1889,12 +1441,6 @@ export type SettingChangePage = {
   readonly next: Cursor | null
 }
 
-export type ShowApprovalRequest = {
-  readonly requestId: RequestId
-  readonly revision: Revision
-  readonly shown: ApprovalShown
-}
-
 export type SignInAgain = {
   readonly code: "sign_in_again"
   readonly message: string
@@ -1928,7 +1474,6 @@ export type SignInRequired = {
 export type SignInToPageRequest = {
   readonly origin: PageOrigin
   readonly valueDigest: Digest
-  readonly sealing?: Bytes32
   readonly link?: Digest
 }
 
@@ -1944,13 +1489,6 @@ export type SignalMessageRequest = {
 }
 
 export type Signature = string
-
-export type SignedLocks = {
-  readonly serverAccess: ServerAccess
-  readonly earlier: readonly (EarlierSecret)[]
-  readonly locks: readonly (AccountKeyLock)[]
-  readonly signature: Signature
-}
 
 export type SignedToken = string
 
@@ -2015,27 +1553,13 @@ export type TakeDownPageRequest = {
 }
 
 export type TakeReturnRequest = {
-  readonly key: KeyId
+  readonly parcel: ParcelId
 }
 
 export type TakenDown = {
   readonly state: "taken_down"
   readonly sinceMs: TimeMs
 }
-
-export type TaskAccess = {
-  readonly task: TaskId
-  readonly copies: readonly (OwnCopyName)[]
-  readonly expiresAtMs: TimeMs
-  readonly endedAtMs?: TimeMs
-}
-
-export type TaskEnded = {
-  readonly code: "task_ended"
-  readonly message: string
-}
-
-export type TaskId = `task_${string}`
 
 export type TemporarilyUnavailable = {
   readonly code: "temporarily_unavailable"
@@ -2063,7 +1587,6 @@ export type ToEveryone = {
 
 export type ToLinkHolders = {
   readonly reach: "link"
-  readonly key: KeyRef | null
 }
 
 export type ToListedPeople = {
@@ -2080,28 +1603,6 @@ export type TooManyOpen = {
   readonly code: "too_many_open"
   readonly message: string
 }
-
-export type Unlock = {
-  readonly unlock: UnlockId
-  readonly atMs: TimeMs
-  readonly gateway: DeviceId
-  readonly artifact: ArtifactId
-  readonly revision: Revision
-  readonly thing: UnlockedThing
-  readonly task: TaskId
-  readonly outcome: UnlockOutcome
-}
-
-export type UnlockId = `unlock_${string}`
-
-export type UnlockOutcome = "started" | "opened" | "not_in_task" | "servers_not_allowed" | "cannot_open" | "key_service_failed"
-
-export type UnlockPage = {
-  readonly items: readonly (Unlock)[]
-  readonly next: Cursor | null
-}
-
-export type UnlockedThing = "details" | "part"
 
 export type Unpublished = {
   readonly state: "unpublished"
@@ -2213,19 +1714,16 @@ export type StopCopiesPath = {
 }
 
 export type GetCopyPath = {
-  readonly owner: AccountId
   readonly gateway: DeviceId
   readonly artifact: ArtifactId
 }
 
 export type SaveCopyPath = {
-  readonly owner: AccountId
   readonly gateway: DeviceId
   readonly artifact: ArtifactId
 }
 
 export type PutCopyPartPath = {
-  readonly owner: AccountId
   readonly gateway: DeviceId
   readonly artifact: ArtifactId
   readonly digest: Digest
@@ -2234,24 +1732,20 @@ export type PutCopyPartPath = {
 export type PutCopyPartQuery = {
   readonly run: CopyRun
   readonly attempt: CopyAttempt
-  readonly keyVersion: KeyVersion
 }
 
 export type GetCopyPartPath = {
-  readonly owner: AccountId
   readonly gateway: DeviceId
   readonly artifact: ArtifactId
   readonly digest: Digest
 }
 
 export type RemoveCopyPath = {
-  readonly owner: AccountId
   readonly gateway: DeviceId
   readonly artifact: ArtifactId
 }
 
 export type StartCopyPath = {
-  readonly owner: AccountId
   readonly gateway: DeviceId
   readonly artifact: ArtifactId
 }
@@ -2338,58 +1832,6 @@ export type TakeBackInvitationPath = {
   readonly invitation: InvitationId
 }
 
-export type ListApprovalsQuery = {
-  readonly after?: Cursor
-  readonly limit?: number
-}
-
-export type GetApprovalPath = {
-  readonly approval: ApprovalId
-}
-
-export type AnswerApprovalPath = {
-  readonly approval: ApprovalId
-}
-
-export type CloseApprovalPath = {
-  readonly approval: ApprovalId
-}
-
-export type ShowApprovalPath = {
-  readonly approval: ApprovalId
-}
-
-export type ListArtifactKeysQuery = {
-  readonly after?: Cursor
-  readonly limit?: number
-}
-
-export type GetArtifactKeyPath = {
-  readonly key: KeyId
-}
-
-export type GetArtifactKeyQuery = {
-  readonly version?: KeyVersion
-}
-
-export type ChangeArtifactKeyPath = {
-  readonly key: KeyId
-  readonly version: KeyVersion
-}
-
-export type RemoveArtifactKeyPath = {
-  readonly key: KeyId
-  readonly version: KeyVersion
-}
-
-export type GetAccountPublicKeyPath = {
-  readonly account: AccountId
-}
-
-export type GetAccountPublicKeyQuery = {
-  readonly version?: AccountKeyVersion
-}
-
 export type LivePageAtPath = {
   readonly address: PageAddress
 }
@@ -2433,10 +1875,6 @@ export type UploadContentPath = {
 export type ReadContentPath = {
   readonly room: RoomId
   readonly digest: Digest
-}
-
-export type ReplaceRoomKeyPath = {
-  readonly room: RoomId
 }
 
 export type ReplaceContentPath = {
@@ -2586,34 +2024,6 @@ export type ListPageReportsQuery = {
   readonly limit?: number
 }
 
-export type ListUnlocksQuery = {
-  readonly after?: Cursor
-  readonly limit?: number
-}
-
-export type ForgetUnlocksPath = {
-  readonly account: AccountId
-}
-
-export type OpenCopyPath = {
-  readonly gateway: DeviceId
-  readonly artifact: ArtifactId
-}
-
-export type OpenCopyPartPath = {
-  readonly gateway: DeviceId
-  readonly artifact: ArtifactId
-  readonly digest: Digest
-}
-
-export type AllowTaskPath = {
-  readonly task: TaskId
-}
-
-export type EndTaskPath = {
-  readonly task: TaskId
-}
-
 export type ListHooksQuery = {
   readonly after?: Cursor
   readonly limit?: number
@@ -2634,15 +2044,6 @@ export type TakeWebhooksQuery = {
 
 export type OpenPageLinkPath = {
   readonly secret: LinkSecret
-}
-
-export type DownloadOpenedFilePath = {
-  readonly release: ReleaseId
-  readonly digest: Digest
-}
-
-export type DownloadOpenedFileQuery = {
-  readonly revision: Revision
 }
 
 export type Operations = {
@@ -2777,7 +2178,7 @@ export type Operations = {
     readonly query: null
     readonly body: SaveCopyRequest
     readonly answer: Copy
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | ProofRefused | OverLimit | FeaturePaused | NotFound | Changed | RequestReused | CopiesStopped | AttemptReplaced | KeyReplaced | AccountKeyReplaced | PartsMissing | SlowDown | TemporarilyUnavailable
+    readonly refusal: InvalidRequest | SignInRequired | Forbidden | OverLimit | FeaturePaused | NotFound | Changed | RequestReused | CopiesStopped | AttemptReplaced | PartsMissing | SlowDown | TemporarilyUnavailable
   }
   putCopyPart: {
     readonly path: PutCopyPartPath
@@ -2813,13 +2214,6 @@ export type Operations = {
     readonly body: null
     readonly answer: DeviceList
     readonly refusal: InvalidRequest | SignInRequired | ClockOff | SlowDown | TemporarilyUnavailable
-  }
-  checkRequest: {
-    readonly path: null
-    readonly query: null
-    readonly body: CheckRequestRequest
-    readonly answer: CheckedRequest
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | NotFound | SlowDown | TemporarilyUnavailable
   }
   describeDevice: {
     readonly path: null
@@ -2982,139 +2376,6 @@ export type Operations = {
     readonly answer: Invitation
     readonly refusal: InvalidRequest | SignInRequired | ClockOff | NotFound | SlowDown | TemporarilyUnavailable
   }
-  getAccountKey: {
-    readonly path: null
-    readonly query: null
-    readonly body: null
-    readonly answer: AccountKey
-    readonly refusal: InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
-  }
-  saveAccountKey: {
-    readonly path: null
-    readonly query: null
-    readonly body: SaveAccountKeyRequest
-    readonly answer: AccountKey
-    readonly refusal: InvalidRequest | SignInRequired | ProofRefused | NotFound | Changed | RequestReused | KeyInUse | SlowDown | TemporarilyUnavailable
-  }
-  getApprovedAccountKey: {
-    readonly path: null
-    readonly query: null
-    readonly body: null
-    readonly answer: AccountKey
-    readonly refusal: InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
-  }
-  openAccountKey: {
-    readonly path: null
-    readonly query: null
-    readonly body: OpenAccountKeyRequest
-    readonly answer: OpenedAccountKey
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | Changed | SlowDown | TemporarilyUnavailable
-  }
-  listAccountKeyOpenings: {
-    readonly path: null
-    readonly query: null
-    readonly body: null
-    readonly answer: AccountKeyOpenings
-    readonly refusal: InvalidRequest | SignInRequired | SlowDown | TemporarilyUnavailable
-  }
-  listApprovals: {
-    readonly path: null
-    readonly query: ListApprovalsQuery
-    readonly body: null
-    readonly answer: ApprovalPage
-    readonly refusal: InvalidRequest | SignInRequired | CursorExpired | SlowDown | TemporarilyUnavailable
-  }
-  askForApproval: {
-    readonly path: null
-    readonly query: null
-    readonly body: AskForApprovalRequest
-    readonly answer: ApprovalAsked
-    readonly refusal: InvalidRequest | SignInRequired | RequestReused | SlowDown | TemporarilyUnavailable
-  }
-  getApproval: {
-    readonly path: GetApprovalPath
-    readonly query: null
-    readonly body: null
-    readonly answer: Approval
-    readonly refusal: InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
-  }
-  answerApproval: {
-    readonly path: AnswerApprovalPath
-    readonly query: null
-    readonly body: AnswerApprovalRequest
-    readonly answer: ApprovalAnswered
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | Changed | RequestReused | SlowDown | TemporarilyUnavailable
-  }
-  closeApproval: {
-    readonly path: CloseApprovalPath
-    readonly query: null
-    readonly body: CloseApprovalRequest
-    readonly answer: ApprovalClosed
-    readonly refusal: InvalidRequest | SignInRequired | NotFound | Changed | RequestReused | SlowDown | TemporarilyUnavailable
-  }
-  showApproval: {
-    readonly path: ShowApprovalPath
-    readonly query: null
-    readonly body: ShowApprovalRequest
-    readonly answer: ApprovalComplete
-    readonly refusal: InvalidRequest | SignInRequired | ProofRefused | NotFound | Changed | RequestReused | SlowDown | TemporarilyUnavailable
-  }
-  listArtifactKeys: {
-    readonly path: null
-    readonly query: ListArtifactKeysQuery
-    readonly body: null
-    readonly answer: OwnedKeyPage
-    readonly refusal: InvalidRequest | SignInRequired | CursorExpired | SlowDown | TemporarilyUnavailable
-  }
-  makeArtifactKey: {
-    readonly path: null
-    readonly query: null
-    readonly body: MakeArtifactKeyRequest
-    readonly answer: ArtifactKey
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | ProofRefused | NotFound | Changed | RequestReused | AccountKeyReplaced | SlowDown | TemporarilyUnavailable
-  }
-  getArtifactKey: {
-    readonly path: GetArtifactKeyPath
-    readonly query: GetArtifactKeyQuery
-    readonly body: null
-    readonly answer: ArtifactKey
-    readonly refusal: InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
-  }
-  changeArtifactKey: {
-    readonly path: ChangeArtifactKeyPath
-    readonly query: null
-    readonly body: ChangeArtifactKeyRequest
-    readonly answer: ArtifactKey
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | ProofRefused | NotFound | Changed | RequestReused | AccountKeyReplaced | SlowDown | TemporarilyUnavailable
-  }
-  removeArtifactKey: {
-    readonly path: RemoveArtifactKeyPath
-    readonly query: null
-    readonly body: RemoveArtifactKeyRequest
-    readonly answer: null
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | Changed | RequestReused | KeyInUse | SlowDown | TemporarilyUnavailable
-  }
-  getNessaKey: {
-    readonly path: null
-    readonly query: null
-    readonly body: null
-    readonly answer: NessaKey
-    readonly refusal: InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
-  }
-  getAccountPublicKey: {
-    readonly path: GetAccountPublicKeyPath
-    readonly query: GetAccountPublicKeyQuery
-    readonly body: null
-    readonly answer: AccountPublicKey
-    readonly refusal: InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
-  }
-  lockForServers: {
-    readonly path: null
-    readonly query: null
-    readonly body: LockForServersRequest
-    readonly answer: ServerLock
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | SlowDown | TemporarilyUnavailable
-  }
   livePageAt: {
     readonly path: LivePageAtPath
     readonly query: null
@@ -3184,13 +2445,6 @@ export type Operations = {
     readonly body: null
     readonly answer: Bytes
     readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | SlowDown | TemporarilyUnavailable
-  }
-  replaceRoomKey: {
-    readonly path: ReplaceRoomKeyPath
-    readonly query: null
-    readonly body: RoomKeyRequest
-    readonly answer: LivePage
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | Changed | RequestReused | SlowDown | TemporarilyUnavailable
   }
   replaceContent: {
     readonly path: ReplaceContentPath
@@ -3323,7 +2577,7 @@ export type Operations = {
     readonly query: null
     readonly body: StartReleaseRequest
     readonly answer: Release
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | OverLimit | FeaturePaused | PageStopped | NotFound | RequestReused | WrongMode | TooLarge | SlowDown | TemporarilyUnavailable
+    readonly refusal: InvalidRequest | SignInRequired | Forbidden | OverLimit | FeaturePaused | PageStopped | NotFound | RequestReused | TooLarge | SlowDown | TemporarilyUnavailable
   }
   listReleases: {
     readonly path: ListReleasesPath
@@ -3416,48 +2670,6 @@ export type Operations = {
     readonly answer: PageReportPage
     readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | NotFound | CursorExpired | SlowDown | TemporarilyUnavailable
   }
-  listUnlocks: {
-    readonly path: null
-    readonly query: ListUnlocksQuery
-    readonly body: null
-    readonly answer: UnlockPage
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | CursorExpired | SlowDown | TemporarilyUnavailable
-  }
-  forgetUnlocks: {
-    readonly path: ForgetUnlocksPath
-    readonly query: null
-    readonly body: null
-    readonly answer: null
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | SlowDown | TemporarilyUnavailable
-  }
-  openCopy: {
-    readonly path: OpenCopyPath
-    readonly query: null
-    readonly body: OpenForTaskRequest
-    readonly answer: OpenedCopy
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | TaskEnded | ServersNotAllowed | NotFound | CannotOpen | SlowDown | TemporarilyUnavailable
-  }
-  openCopyPart: {
-    readonly path: OpenCopyPartPath
-    readonly query: null
-    readonly body: OpenForTaskRequest
-    readonly answer: Bytes
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | TaskEnded | ServersNotAllowed | NotFound | CannotOpen | SlowDown | TemporarilyUnavailable
-  }
-  allowTask: {
-    readonly path: AllowTaskPath
-    readonly query: null
-    readonly body: AllowTaskRequest
-    readonly answer: TaskAccess
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | RequestReused | SlowDown | TemporarilyUnavailable
-  }
-  endTask: {
-    readonly path: EndTaskPath
-    readonly query: null
-    readonly body: null
-    readonly answer: null
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | NotFound | SlowDown | TemporarilyUnavailable
-  }
   listHooks: {
     readonly path: null
     readonly query: ListHooksQuery
@@ -3519,20 +2731,6 @@ export type Operations = {
     readonly query: null
     readonly body: null
     readonly answer: null
-    readonly refusal: InvalidRequest | NotFound | SlowDown | TemporarilyUnavailable
-  }
-  readOpenedPage: {
-    readonly path: null
-    readonly query: null
-    readonly body: null
-    readonly answer: OpenedPage
-    readonly refusal: InvalidRequest | NotFound | SlowDown | TemporarilyUnavailable
-  }
-  downloadOpenedFile: {
-    readonly path: DownloadOpenedFilePath
-    readonly query: DownloadOpenedFileQuery
-    readonly body: null
-    readonly answer: Bytes
     readonly refusal: InvalidRequest | NotFound | SlowDown | TemporarilyUnavailable
   }
   renewVisit: {
@@ -3632,42 +2830,37 @@ export const routes = {
   },
   "getCopy": {
     "method": "GET",
-    "path": "/_api/v1/copies/{owner}/{gateway}/{artifact}",
+    "path": "/_api/v1/copies/{gateway}/{artifact}",
     "status": 200
   },
   "saveCopy": {
     "method": "POST",
-    "path": "/_api/v1/copies/{owner}/{gateway}/{artifact}",
+    "path": "/_api/v1/copies/{gateway}/{artifact}",
     "status": 200
   },
   "putCopyPart": {
     "method": "PUT",
-    "path": "/_api/v1/copies/{owner}/{gateway}/{artifact}/parts/{digest}",
+    "path": "/_api/v1/copies/{gateway}/{artifact}/parts/{digest}",
     "status": 200
   },
   "getCopyPart": {
     "method": "GET",
-    "path": "/_api/v1/copies/{owner}/{gateway}/{artifact}/parts/{digest}",
+    "path": "/_api/v1/copies/{gateway}/{artifact}/parts/{digest}",
     "status": 200
   },
   "removeCopy": {
     "method": "POST",
-    "path": "/_api/v1/copies/{owner}/{gateway}/{artifact}/remove",
+    "path": "/_api/v1/copies/{gateway}/{artifact}/remove",
     "status": 204
   },
   "startCopy": {
     "method": "POST",
-    "path": "/_api/v1/copies/{owner}/{gateway}/{artifact}/start",
+    "path": "/_api/v1/copies/{gateway}/{artifact}/start",
     "status": 200
   },
   "readDevices": {
     "method": "GET",
     "path": "/_api/v1/devices",
-    "status": 200
-  },
-  "checkRequest": {
-    "method": "POST",
-    "path": "/_api/v1/devices/check",
     "status": 200
   },
   "describeDevice": {
@@ -3785,101 +2978,6 @@ export const routes = {
     "path": "/_api/v1/invitations/{invitation}/take-back",
     "status": 200
   },
-  "getAccountKey": {
-    "method": "GET",
-    "path": "/_api/v1/keys/account",
-    "status": 200
-  },
-  "saveAccountKey": {
-    "method": "POST",
-    "path": "/_api/v1/keys/account",
-    "status": 200
-  },
-  "getApprovedAccountKey": {
-    "method": "GET",
-    "path": "/_api/v1/keys/account/approved",
-    "status": 200
-  },
-  "openAccountKey": {
-    "method": "POST",
-    "path": "/_api/v1/keys/account/open",
-    "status": 200
-  },
-  "listAccountKeyOpenings": {
-    "method": "GET",
-    "path": "/_api/v1/keys/account/openings",
-    "status": 200
-  },
-  "listApprovals": {
-    "method": "GET",
-    "path": "/_api/v1/keys/approvals",
-    "status": 200
-  },
-  "askForApproval": {
-    "method": "POST",
-    "path": "/_api/v1/keys/approvals",
-    "status": 200
-  },
-  "getApproval": {
-    "method": "GET",
-    "path": "/_api/v1/keys/approvals/{approval}",
-    "status": 200
-  },
-  "answerApproval": {
-    "method": "POST",
-    "path": "/_api/v1/keys/approvals/{approval}/answer",
-    "status": 200
-  },
-  "closeApproval": {
-    "method": "POST",
-    "path": "/_api/v1/keys/approvals/{approval}/close",
-    "status": 200
-  },
-  "showApproval": {
-    "method": "POST",
-    "path": "/_api/v1/keys/approvals/{approval}/show",
-    "status": 200
-  },
-  "listArtifactKeys": {
-    "method": "GET",
-    "path": "/_api/v1/keys/artifacts",
-    "status": 200
-  },
-  "makeArtifactKey": {
-    "method": "POST",
-    "path": "/_api/v1/keys/artifacts",
-    "status": 200
-  },
-  "getArtifactKey": {
-    "method": "GET",
-    "path": "/_api/v1/keys/artifacts/{key}",
-    "status": 200
-  },
-  "changeArtifactKey": {
-    "method": "POST",
-    "path": "/_api/v1/keys/artifacts/{key}/{version}",
-    "status": 200
-  },
-  "removeArtifactKey": {
-    "method": "POST",
-    "path": "/_api/v1/keys/artifacts/{key}/{version}/remove",
-    "status": 204
-  },
-  "getNessaKey": {
-    "method": "GET",
-    "path": "/_api/v1/keys/nessa",
-    "status": 200
-  },
-  "getAccountPublicKey": {
-    "method": "GET",
-    "path": "/_api/v1/keys/people/{account}",
-    "status": 200
-  },
-  "lockForServers": {
-    "method": "POST",
-    "path": "/_api/v1/keys/server-locks",
-    "status": 200
-  },
   "livePageAt": {
     "method": "GET",
     "path": "/_api/v1/live/at/{address}",
@@ -3928,11 +3026,6 @@ export const routes = {
   "readContent": {
     "method": "GET",
     "path": "/_api/v1/live/rooms/{room}/content/{digest}",
-    "status": 200
-  },
-  "replaceRoomKey": {
-    "method": "POST",
-    "path": "/_api/v1/live/rooms/{room}/key",
     "status": 200
   },
   "replaceContent": {
@@ -4095,36 +3188,6 @@ export const routes = {
     "path": "/_api/v1/reports/cases/{page}/reports",
     "status": 200
   },
-  "listUnlocks": {
-    "method": "GET",
-    "path": "/_api/v1/unlocks",
-    "status": 200
-  },
-  "forgetUnlocks": {
-    "method": "POST",
-    "path": "/_api/v1/unlocks/accounts/{account}/forget",
-    "status": 204
-  },
-  "openCopy": {
-    "method": "POST",
-    "path": "/_api/v1/unlocks/copies/{gateway}/{artifact}/open",
-    "status": 200
-  },
-  "openCopyPart": {
-    "method": "POST",
-    "path": "/_api/v1/unlocks/copies/{gateway}/{artifact}/parts/{digest}/open",
-    "status": 200
-  },
-  "allowTask": {
-    "method": "POST",
-    "path": "/_api/v1/unlocks/tasks/{task}",
-    "status": 200
-  },
-  "endTask": {
-    "method": "POST",
-    "path": "/_api/v1/unlocks/tasks/{task}/end",
-    "status": 204
-  },
   "listHooks": {
     "method": "GET",
     "path": "/_api/v1/webhooks/addresses",
@@ -4170,16 +3233,6 @@ export const routes = {
     "path": "/_nessa/link/{secret}",
     "status": 303
   },
-  "readOpenedPage": {
-    "method": "GET",
-    "path": "/_nessa/page",
-    "status": 200
-  },
-  "downloadOpenedFile": {
-    "method": "GET",
-    "path": "/_nessa/releases/{release}/files/{digest}",
-    "status": 200
-  },
   "renewVisit": {
     "method": "POST",
     "path": "/_nessa/renew",
@@ -4199,13 +3252,10 @@ export const refusalStatus = {
   "changed": 409,
   "request_reused": 409,
   "not_found": 404,
-  "proof_refused": 403,
   "over_limit": 403,
   "feature_paused": 403,
   "copies_stopped": 409,
   "attempt_replaced": 409,
-  "key_replaced": 409,
-  "account_key_replaced": 409,
   "parts_missing": 409,
   "too_large": 413,
   "wrong_digest": 422,
@@ -4213,7 +3263,6 @@ export const refusalStatus = {
   "being_deleted": 403,
   "not_let_in": 403,
   "devices_full": 403,
-  "key_in_use": 409,
   "already_invited": 409,
   "content_missing": 409,
   "username_needed": 409,
@@ -4225,9 +3274,6 @@ export const refusalStatus = {
   "release_incomplete": 409,
   "not_link_only": 409,
   "wrong_mode": 409,
-  "not_live": 409,
-  "task_ended": 403,
-  "servers_not_allowed": 403,
-  "cannot_open": 422
+  "not_live": 409
 } as const
 

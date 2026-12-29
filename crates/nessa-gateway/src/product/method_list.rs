@@ -483,7 +483,6 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "pages.replaceLink",
     "pages.setOptions",
     "pages.setLive",
-    "pages.setServerUnlock",
     "pages.unpublish",
     "pages.delete",
     "pages.invite",
@@ -502,25 +501,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "copies.list",
     "copies.find",
     "copies.read",
-    "accountKey.getStatus",
-    "accountKey.create",
-    "accountKey.requestApproval",
-    "accountKey.confirmRequest",
-    "accountKey.cancelRequest",
-    "accountKey.listApprovals",
-    "accountKey.approve",
-    "accountKey.deny",
-    "accountKey.recover",
-    "accountKey.recoverWithNessa",
-    "accountKey.listDevices",
-    "accountKey.removeDevice",
-    "accountKey.signOutDevice",
-    "accountKey.replaceCode",
-    "accountKey.acceptReplaced",
-    "accountKey.startOver",
-    "accountKey.setServerAccess",
-    "accountKey.setNessaHelp",
-    "accountKey.listUnlocks",
+    "cloudDevices.list",
+    "cloudDevices.signOut",
     "cloud.getUsage",
     "connection.get",
     "connection.refresh",
@@ -1049,7 +1031,6 @@ pub enum ProductMethod {
     PagesReplaceLink,
     PagesSetOptions,
     PagesSetLive,
-    PagesSetServerUnlock,
     PagesUnpublish,
     PagesDelete,
     PagesInvite,
@@ -1068,25 +1049,8 @@ pub enum ProductMethod {
     CopiesList,
     CopiesFind,
     CopiesRead,
-    AccountKeyGetStatus,
-    AccountKeyCreate,
-    AccountKeyRequestApproval,
-    AccountKeyConfirmRequest,
-    AccountKeyCancelRequest,
-    AccountKeyListApprovals,
-    AccountKeyApprove,
-    AccountKeyDeny,
-    AccountKeyRecover,
-    AccountKeyRecoverWithNessa,
-    AccountKeyListDevices,
-    AccountKeyRemoveDevice,
-    AccountKeySignOutDevice,
-    AccountKeyReplaceCode,
-    AccountKeyAcceptReplaced,
-    AccountKeyStartOver,
-    AccountKeySetServerAccess,
-    AccountKeySetNessaHelp,
-    AccountKeyListUnlocks,
+    CloudDevicesList,
+    CloudDevicesSignOut,
     CloudGetUsage,
     ConnectionAuthenticate,
     ConnectionGet,
@@ -1613,7 +1577,6 @@ impl ProductMethod {
         ProductMethod::PagesReplaceLink,
         ProductMethod::PagesSetOptions,
         ProductMethod::PagesSetLive,
-        ProductMethod::PagesSetServerUnlock,
         ProductMethod::PagesUnpublish,
         ProductMethod::PagesDelete,
         ProductMethod::PagesInvite,
@@ -1632,25 +1595,8 @@ impl ProductMethod {
         ProductMethod::CopiesList,
         ProductMethod::CopiesFind,
         ProductMethod::CopiesRead,
-        ProductMethod::AccountKeyGetStatus,
-        ProductMethod::AccountKeyCreate,
-        ProductMethod::AccountKeyRequestApproval,
-        ProductMethod::AccountKeyConfirmRequest,
-        ProductMethod::AccountKeyCancelRequest,
-        ProductMethod::AccountKeyListApprovals,
-        ProductMethod::AccountKeyApprove,
-        ProductMethod::AccountKeyDeny,
-        ProductMethod::AccountKeyRecover,
-        ProductMethod::AccountKeyRecoverWithNessa,
-        ProductMethod::AccountKeyListDevices,
-        ProductMethod::AccountKeyRemoveDevice,
-        ProductMethod::AccountKeySignOutDevice,
-        ProductMethod::AccountKeyReplaceCode,
-        ProductMethod::AccountKeyAcceptReplaced,
-        ProductMethod::AccountKeyStartOver,
-        ProductMethod::AccountKeySetServerAccess,
-        ProductMethod::AccountKeySetNessaHelp,
-        ProductMethod::AccountKeyListUnlocks,
+        ProductMethod::CloudDevicesList,
+        ProductMethod::CloudDevicesSignOut,
         ProductMethod::CloudGetUsage,
         ProductMethod::ConnectionAuthenticate,
         ProductMethod::ConnectionGet,
@@ -2179,7 +2125,6 @@ impl ProductMethod {
             "pages.replaceLink" => Some(ProductMethod::PagesReplaceLink),
             "pages.setOptions" => Some(ProductMethod::PagesSetOptions),
             "pages.setLive" => Some(ProductMethod::PagesSetLive),
-            "pages.setServerUnlock" => Some(ProductMethod::PagesSetServerUnlock),
             "pages.unpublish" => Some(ProductMethod::PagesUnpublish),
             "pages.delete" => Some(ProductMethod::PagesDelete),
             "pages.invite" => Some(ProductMethod::PagesInvite),
@@ -2198,25 +2143,8 @@ impl ProductMethod {
             "copies.list" => Some(ProductMethod::CopiesList),
             "copies.find" => Some(ProductMethod::CopiesFind),
             "copies.read" => Some(ProductMethod::CopiesRead),
-            "accountKey.getStatus" => Some(ProductMethod::AccountKeyGetStatus),
-            "accountKey.create" => Some(ProductMethod::AccountKeyCreate),
-            "accountKey.requestApproval" => Some(ProductMethod::AccountKeyRequestApproval),
-            "accountKey.confirmRequest" => Some(ProductMethod::AccountKeyConfirmRequest),
-            "accountKey.cancelRequest" => Some(ProductMethod::AccountKeyCancelRequest),
-            "accountKey.listApprovals" => Some(ProductMethod::AccountKeyListApprovals),
-            "accountKey.approve" => Some(ProductMethod::AccountKeyApprove),
-            "accountKey.deny" => Some(ProductMethod::AccountKeyDeny),
-            "accountKey.recover" => Some(ProductMethod::AccountKeyRecover),
-            "accountKey.recoverWithNessa" => Some(ProductMethod::AccountKeyRecoverWithNessa),
-            "accountKey.listDevices" => Some(ProductMethod::AccountKeyListDevices),
-            "accountKey.removeDevice" => Some(ProductMethod::AccountKeyRemoveDevice),
-            "accountKey.signOutDevice" => Some(ProductMethod::AccountKeySignOutDevice),
-            "accountKey.replaceCode" => Some(ProductMethod::AccountKeyReplaceCode),
-            "accountKey.acceptReplaced" => Some(ProductMethod::AccountKeyAcceptReplaced),
-            "accountKey.startOver" => Some(ProductMethod::AccountKeyStartOver),
-            "accountKey.setServerAccess" => Some(ProductMethod::AccountKeySetServerAccess),
-            "accountKey.setNessaHelp" => Some(ProductMethod::AccountKeySetNessaHelp),
-            "accountKey.listUnlocks" => Some(ProductMethod::AccountKeyListUnlocks),
+            "cloudDevices.list" => Some(ProductMethod::CloudDevicesList),
+            "cloudDevices.signOut" => Some(ProductMethod::CloudDevicesSignOut),
             "cloud.getUsage" => Some(ProductMethod::CloudGetUsage),
             "connection.authenticate" => Some(ProductMethod::ConnectionAuthenticate),
             "connection.get" => Some(ProductMethod::ConnectionGet),
@@ -2745,7 +2673,6 @@ impl ProductMethod {
             ProductMethod::PagesReplaceLink => "pages.replaceLink",
             ProductMethod::PagesSetOptions => "pages.setOptions",
             ProductMethod::PagesSetLive => "pages.setLive",
-            ProductMethod::PagesSetServerUnlock => "pages.setServerUnlock",
             ProductMethod::PagesUnpublish => "pages.unpublish",
             ProductMethod::PagesDelete => "pages.delete",
             ProductMethod::PagesInvite => "pages.invite",
@@ -2764,25 +2691,8 @@ impl ProductMethod {
             ProductMethod::CopiesList => "copies.list",
             ProductMethod::CopiesFind => "copies.find",
             ProductMethod::CopiesRead => "copies.read",
-            ProductMethod::AccountKeyGetStatus => "accountKey.getStatus",
-            ProductMethod::AccountKeyCreate => "accountKey.create",
-            ProductMethod::AccountKeyRequestApproval => "accountKey.requestApproval",
-            ProductMethod::AccountKeyConfirmRequest => "accountKey.confirmRequest",
-            ProductMethod::AccountKeyCancelRequest => "accountKey.cancelRequest",
-            ProductMethod::AccountKeyListApprovals => "accountKey.listApprovals",
-            ProductMethod::AccountKeyApprove => "accountKey.approve",
-            ProductMethod::AccountKeyDeny => "accountKey.deny",
-            ProductMethod::AccountKeyRecover => "accountKey.recover",
-            ProductMethod::AccountKeyRecoverWithNessa => "accountKey.recoverWithNessa",
-            ProductMethod::AccountKeyListDevices => "accountKey.listDevices",
-            ProductMethod::AccountKeyRemoveDevice => "accountKey.removeDevice",
-            ProductMethod::AccountKeySignOutDevice => "accountKey.signOutDevice",
-            ProductMethod::AccountKeyReplaceCode => "accountKey.replaceCode",
-            ProductMethod::AccountKeyAcceptReplaced => "accountKey.acceptReplaced",
-            ProductMethod::AccountKeyStartOver => "accountKey.startOver",
-            ProductMethod::AccountKeySetServerAccess => "accountKey.setServerAccess",
-            ProductMethod::AccountKeySetNessaHelp => "accountKey.setNessaHelp",
-            ProductMethod::AccountKeyListUnlocks => "accountKey.listUnlocks",
+            ProductMethod::CloudDevicesList => "cloudDevices.list",
+            ProductMethod::CloudDevicesSignOut => "cloudDevices.signOut",
             ProductMethod::CloudGetUsage => "cloud.getUsage",
             ProductMethod::ConnectionAuthenticate => "connection.authenticate",
             ProductMethod::ConnectionGet => "connection.get",
@@ -3310,7 +3220,6 @@ impl ProductMethod {
             ProductMethod::PagesReplaceLink => Some("pages.share"),
             ProductMethod::PagesSetOptions => Some("pages.share"),
             ProductMethod::PagesSetLive => Some("pages.share"),
-            ProductMethod::PagesSetServerUnlock => Some("pages.share"),
             ProductMethod::PagesUnpublish => Some("pages.publish"),
             ProductMethod::PagesDelete => Some("pages.publish"),
             ProductMethod::PagesInvite => Some("pages.share"),
@@ -3329,25 +3238,8 @@ impl ProductMethod {
             ProductMethod::CopiesList => Some("copies.read"),
             ProductMethod::CopiesFind => Some("copies.read"),
             ProductMethod::CopiesRead => Some("copies.read"),
-            ProductMethod::AccountKeyGetStatus => Some("accountKey.read"),
-            ProductMethod::AccountKeyCreate => Some("accountKey.change"),
-            ProductMethod::AccountKeyRequestApproval => Some("accountKey.change"),
-            ProductMethod::AccountKeyConfirmRequest => Some("accountKey.change"),
-            ProductMethod::AccountKeyCancelRequest => Some("accountKey.change"),
-            ProductMethod::AccountKeyListApprovals => Some("accountKey.read"),
-            ProductMethod::AccountKeyApprove => Some("accountKey.change"),
-            ProductMethod::AccountKeyDeny => Some("accountKey.change"),
-            ProductMethod::AccountKeyRecover => Some("accountKey.change"),
-            ProductMethod::AccountKeyRecoverWithNessa => Some("accountKey.change"),
-            ProductMethod::AccountKeyListDevices => Some("accountKey.read"),
-            ProductMethod::AccountKeyRemoveDevice => Some("accountKey.change"),
-            ProductMethod::AccountKeySignOutDevice => Some("accountKey.change"),
-            ProductMethod::AccountKeyReplaceCode => Some("accountKey.change"),
-            ProductMethod::AccountKeyAcceptReplaced => Some("accountKey.change"),
-            ProductMethod::AccountKeyStartOver => Some("accountKey.change"),
-            ProductMethod::AccountKeySetServerAccess => Some("accountKey.change"),
-            ProductMethod::AccountKeySetNessaHelp => Some("accountKey.change"),
-            ProductMethod::AccountKeyListUnlocks => Some("accountKey.read"),
+            ProductMethod::CloudDevicesList => Some("cloudDevices.read"),
+            ProductMethod::CloudDevicesSignOut => Some("cloudDevices.change"),
             ProductMethod::CloudGetUsage => Some("cloud.manage"),
             ProductMethod::ConnectionAuthenticate => None,
             ProductMethod::ConnectionGet => None,
@@ -4497,7 +4389,6 @@ impl ProductMethod {
             ProductMethod::PagesReplaceLink => None,
             ProductMethod::PagesSetOptions => None,
             ProductMethod::PagesSetLive => None,
-            ProductMethod::PagesSetServerUnlock => None,
             ProductMethod::PagesUnpublish => None,
             ProductMethod::PagesDelete => None,
             ProductMethod::PagesInvite => None,
@@ -4516,25 +4407,8 @@ impl ProductMethod {
             ProductMethod::CopiesList => None,
             ProductMethod::CopiesFind => None,
             ProductMethod::CopiesRead => None,
-            ProductMethod::AccountKeyGetStatus => None,
-            ProductMethod::AccountKeyCreate => None,
-            ProductMethod::AccountKeyRequestApproval => None,
-            ProductMethod::AccountKeyConfirmRequest => None,
-            ProductMethod::AccountKeyCancelRequest => None,
-            ProductMethod::AccountKeyListApprovals => None,
-            ProductMethod::AccountKeyApprove => None,
-            ProductMethod::AccountKeyDeny => None,
-            ProductMethod::AccountKeyRecover => None,
-            ProductMethod::AccountKeyRecoverWithNessa => None,
-            ProductMethod::AccountKeyListDevices => None,
-            ProductMethod::AccountKeyRemoveDevice => None,
-            ProductMethod::AccountKeySignOutDevice => None,
-            ProductMethod::AccountKeyReplaceCode => None,
-            ProductMethod::AccountKeyAcceptReplaced => None,
-            ProductMethod::AccountKeyStartOver => None,
-            ProductMethod::AccountKeySetServerAccess => None,
-            ProductMethod::AccountKeySetNessaHelp => None,
-            ProductMethod::AccountKeyListUnlocks => None,
+            ProductMethod::CloudDevicesList => None,
+            ProductMethod::CloudDevicesSignOut => None,
             ProductMethod::CloudGetUsage => None,
             ProductMethod::ConnectionAuthenticate => None,
             ProductMethod::ConnectionGet => None,
@@ -5118,7 +4992,6 @@ impl ProductMethod {
             ProductMethod::PagesReplaceLink => false,
             ProductMethod::PagesSetOptions => false,
             ProductMethod::PagesSetLive => false,
-            ProductMethod::PagesSetServerUnlock => false,
             ProductMethod::PagesUnpublish => false,
             ProductMethod::PagesDelete => false,
             ProductMethod::PagesInvite => false,
@@ -5137,25 +5010,8 @@ impl ProductMethod {
             ProductMethod::CopiesList => false,
             ProductMethod::CopiesFind => false,
             ProductMethod::CopiesRead => false,
-            ProductMethod::AccountKeyGetStatus => false,
-            ProductMethod::AccountKeyCreate => false,
-            ProductMethod::AccountKeyRequestApproval => false,
-            ProductMethod::AccountKeyConfirmRequest => false,
-            ProductMethod::AccountKeyCancelRequest => false,
-            ProductMethod::AccountKeyListApprovals => false,
-            ProductMethod::AccountKeyApprove => false,
-            ProductMethod::AccountKeyDeny => false,
-            ProductMethod::AccountKeyRecover => false,
-            ProductMethod::AccountKeyRecoverWithNessa => false,
-            ProductMethod::AccountKeyListDevices => false,
-            ProductMethod::AccountKeyRemoveDevice => false,
-            ProductMethod::AccountKeySignOutDevice => false,
-            ProductMethod::AccountKeyReplaceCode => false,
-            ProductMethod::AccountKeyAcceptReplaced => false,
-            ProductMethod::AccountKeyStartOver => false,
-            ProductMethod::AccountKeySetServerAccess => false,
-            ProductMethod::AccountKeySetNessaHelp => false,
-            ProductMethod::AccountKeyListUnlocks => false,
+            ProductMethod::CloudDevicesList => false,
+            ProductMethod::CloudDevicesSignOut => false,
             ProductMethod::CloudGetUsage => false,
             ProductMethod::ConnectionAuthenticate => false,
             ProductMethod::ConnectionGet => true,
@@ -5683,7 +5539,6 @@ impl ProductMethod {
             ProductMethod::PagesReplaceLink => false,
             ProductMethod::PagesSetOptions => false,
             ProductMethod::PagesSetLive => false,
-            ProductMethod::PagesSetServerUnlock => false,
             ProductMethod::PagesUnpublish => false,
             ProductMethod::PagesDelete => false,
             ProductMethod::PagesInvite => false,
@@ -5702,25 +5557,8 @@ impl ProductMethod {
             ProductMethod::CopiesList => false,
             ProductMethod::CopiesFind => false,
             ProductMethod::CopiesRead => false,
-            ProductMethod::AccountKeyGetStatus => false,
-            ProductMethod::AccountKeyCreate => false,
-            ProductMethod::AccountKeyRequestApproval => false,
-            ProductMethod::AccountKeyConfirmRequest => false,
-            ProductMethod::AccountKeyCancelRequest => false,
-            ProductMethod::AccountKeyListApprovals => false,
-            ProductMethod::AccountKeyApprove => false,
-            ProductMethod::AccountKeyDeny => false,
-            ProductMethod::AccountKeyRecover => false,
-            ProductMethod::AccountKeyRecoverWithNessa => false,
-            ProductMethod::AccountKeyListDevices => false,
-            ProductMethod::AccountKeyRemoveDevice => false,
-            ProductMethod::AccountKeySignOutDevice => false,
-            ProductMethod::AccountKeyReplaceCode => false,
-            ProductMethod::AccountKeyAcceptReplaced => false,
-            ProductMethod::AccountKeyStartOver => false,
-            ProductMethod::AccountKeySetServerAccess => false,
-            ProductMethod::AccountKeySetNessaHelp => false,
-            ProductMethod::AccountKeyListUnlocks => false,
+            ProductMethod::CloudDevicesList => false,
+            ProductMethod::CloudDevicesSignOut => false,
             ProductMethod::CloudGetUsage => false,
             ProductMethod::ConnectionAuthenticate => false,
             ProductMethod::ConnectionGet => false,
@@ -6248,7 +6086,6 @@ impl ProductMethod {
             ProductMethod::PagesReplaceLink => true,
             ProductMethod::PagesSetOptions => true,
             ProductMethod::PagesSetLive => true,
-            ProductMethod::PagesSetServerUnlock => true,
             ProductMethod::PagesUnpublish => true,
             ProductMethod::PagesDelete => true,
             ProductMethod::PagesInvite => true,
@@ -6267,25 +6104,8 @@ impl ProductMethod {
             ProductMethod::CopiesList => false,
             ProductMethod::CopiesFind => false,
             ProductMethod::CopiesRead => false,
-            ProductMethod::AccountKeyGetStatus => false,
-            ProductMethod::AccountKeyCreate => true,
-            ProductMethod::AccountKeyRequestApproval => true,
-            ProductMethod::AccountKeyConfirmRequest => true,
-            ProductMethod::AccountKeyCancelRequest => true,
-            ProductMethod::AccountKeyListApprovals => false,
-            ProductMethod::AccountKeyApprove => true,
-            ProductMethod::AccountKeyDeny => true,
-            ProductMethod::AccountKeyRecover => true,
-            ProductMethod::AccountKeyRecoverWithNessa => true,
-            ProductMethod::AccountKeyListDevices => false,
-            ProductMethod::AccountKeyRemoveDevice => true,
-            ProductMethod::AccountKeySignOutDevice => true,
-            ProductMethod::AccountKeyReplaceCode => true,
-            ProductMethod::AccountKeyAcceptReplaced => true,
-            ProductMethod::AccountKeyStartOver => true,
-            ProductMethod::AccountKeySetServerAccess => true,
-            ProductMethod::AccountKeySetNessaHelp => true,
-            ProductMethod::AccountKeyListUnlocks => false,
+            ProductMethod::CloudDevicesList => false,
+            ProductMethod::CloudDevicesSignOut => true,
             ProductMethod::CloudGetUsage => false,
             ProductMethod::ConnectionAuthenticate => true,
             ProductMethod::ConnectionGet => false,
@@ -6813,7 +6633,6 @@ impl ProductMethod {
             ProductMethod::PagesReplaceLink => true,
             ProductMethod::PagesSetOptions => true,
             ProductMethod::PagesSetLive => true,
-            ProductMethod::PagesSetServerUnlock => true,
             ProductMethod::PagesUnpublish => true,
             ProductMethod::PagesDelete => true,
             ProductMethod::PagesInvite => true,
@@ -6832,25 +6651,8 @@ impl ProductMethod {
             ProductMethod::CopiesList => false,
             ProductMethod::CopiesFind => false,
             ProductMethod::CopiesRead => false,
-            ProductMethod::AccountKeyGetStatus => false,
-            ProductMethod::AccountKeyCreate => true,
-            ProductMethod::AccountKeyRequestApproval => true,
-            ProductMethod::AccountKeyConfirmRequest => true,
-            ProductMethod::AccountKeyCancelRequest => true,
-            ProductMethod::AccountKeyListApprovals => false,
-            ProductMethod::AccountKeyApprove => true,
-            ProductMethod::AccountKeyDeny => true,
-            ProductMethod::AccountKeyRecover => true,
-            ProductMethod::AccountKeyRecoverWithNessa => true,
-            ProductMethod::AccountKeyListDevices => false,
-            ProductMethod::AccountKeyRemoveDevice => true,
-            ProductMethod::AccountKeySignOutDevice => true,
-            ProductMethod::AccountKeyReplaceCode => true,
-            ProductMethod::AccountKeyAcceptReplaced => true,
-            ProductMethod::AccountKeyStartOver => true,
-            ProductMethod::AccountKeySetServerAccess => true,
-            ProductMethod::AccountKeySetNessaHelp => true,
-            ProductMethod::AccountKeyListUnlocks => false,
+            ProductMethod::CloudDevicesList => false,
+            ProductMethod::CloudDevicesSignOut => true,
             ProductMethod::CloudGetUsage => false,
             ProductMethod::ConnectionAuthenticate => false,
             ProductMethod::ConnectionGet => false,
@@ -7378,7 +7180,6 @@ impl ProductMethod {
             ProductMethod::PagesReplaceLink => ProductLane::Requests,
             ProductMethod::PagesSetOptions => ProductLane::Requests,
             ProductMethod::PagesSetLive => ProductLane::Requests,
-            ProductMethod::PagesSetServerUnlock => ProductLane::Requests,
             ProductMethod::PagesUnpublish => ProductLane::Requests,
             ProductMethod::PagesDelete => ProductLane::Requests,
             ProductMethod::PagesInvite => ProductLane::Requests,
@@ -7397,25 +7198,8 @@ impl ProductMethod {
             ProductMethod::CopiesList => ProductLane::Requests,
             ProductMethod::CopiesFind => ProductLane::Requests,
             ProductMethod::CopiesRead => ProductLane::ArtifactReads,
-            ProductMethod::AccountKeyGetStatus => ProductLane::Requests,
-            ProductMethod::AccountKeyCreate => ProductLane::Requests,
-            ProductMethod::AccountKeyRequestApproval => ProductLane::Requests,
-            ProductMethod::AccountKeyConfirmRequest => ProductLane::Requests,
-            ProductMethod::AccountKeyCancelRequest => ProductLane::Requests,
-            ProductMethod::AccountKeyListApprovals => ProductLane::Requests,
-            ProductMethod::AccountKeyApprove => ProductLane::Requests,
-            ProductMethod::AccountKeyDeny => ProductLane::Requests,
-            ProductMethod::AccountKeyRecover => ProductLane::Requests,
-            ProductMethod::AccountKeyRecoverWithNessa => ProductLane::Requests,
-            ProductMethod::AccountKeyListDevices => ProductLane::Requests,
-            ProductMethod::AccountKeyRemoveDevice => ProductLane::Requests,
-            ProductMethod::AccountKeySignOutDevice => ProductLane::Requests,
-            ProductMethod::AccountKeyReplaceCode => ProductLane::Requests,
-            ProductMethod::AccountKeyAcceptReplaced => ProductLane::Requests,
-            ProductMethod::AccountKeyStartOver => ProductLane::Requests,
-            ProductMethod::AccountKeySetServerAccess => ProductLane::Requests,
-            ProductMethod::AccountKeySetNessaHelp => ProductLane::Requests,
-            ProductMethod::AccountKeyListUnlocks => ProductLane::Requests,
+            ProductMethod::CloudDevicesList => ProductLane::Requests,
+            ProductMethod::CloudDevicesSignOut => ProductLane::Requests,
             ProductMethod::CloudGetUsage => ProductLane::Requests,
             ProductMethod::ConnectionAuthenticate => ProductLane::Requests,
             ProductMethod::ConnectionGet => ProductLane::Requests,
@@ -9304,9 +9088,6 @@ impl ProductMethod {
             ProductMethod::PagesSetLive => {
                 decodes::<nessa_contract_cloud::methods::PagesSetLive>(params)
             }
-            ProductMethod::PagesSetServerUnlock => {
-                decodes::<nessa_contract_cloud::methods::PagesSetServerUnlock>(params)
-            }
             ProductMethod::PagesUnpublish => {
                 decodes::<nessa_contract_cloud::methods::PagesUnpublish>(params)
             }
@@ -9357,62 +9138,11 @@ impl ProductMethod {
             ProductMethod::CopiesRead => {
                 decodes::<nessa_contract_cloud::methods::CopiesRead>(params)
             }
-            ProductMethod::AccountKeyGetStatus => {
-                decodes::<nessa_contract_cloud::methods::AccountKeyGetStatus>(params)
+            ProductMethod::CloudDevicesList => {
+                decodes::<nessa_contract_cloud::methods::CloudDevicesList>(params)
             }
-            ProductMethod::AccountKeyCreate => {
-                decodes::<nessa_contract_cloud::methods::AccountKeyCreate>(params)
-            }
-            ProductMethod::AccountKeyRequestApproval => {
-                decodes::<nessa_contract_cloud::methods::AccountKeyRequestApproval>(params)
-            }
-            ProductMethod::AccountKeyConfirmRequest => {
-                decodes::<nessa_contract_cloud::methods::AccountKeyConfirmRequest>(params)
-            }
-            ProductMethod::AccountKeyCancelRequest => {
-                decodes::<nessa_contract_cloud::methods::AccountKeyCancelRequest>(params)
-            }
-            ProductMethod::AccountKeyListApprovals => {
-                decodes::<nessa_contract_cloud::methods::AccountKeyListApprovals>(params)
-            }
-            ProductMethod::AccountKeyApprove => {
-                decodes::<nessa_contract_cloud::methods::AccountKeyApprove>(params)
-            }
-            ProductMethod::AccountKeyDeny => {
-                decodes::<nessa_contract_cloud::methods::AccountKeyDeny>(params)
-            }
-            ProductMethod::AccountKeyRecover => {
-                decodes::<nessa_contract_cloud::methods::AccountKeyRecover>(params)
-            }
-            ProductMethod::AccountKeyRecoverWithNessa => {
-                decodes::<nessa_contract_cloud::methods::AccountKeyRecoverWithNessa>(params)
-            }
-            ProductMethod::AccountKeyListDevices => {
-                decodes::<nessa_contract_cloud::methods::AccountKeyListDevices>(params)
-            }
-            ProductMethod::AccountKeyRemoveDevice => {
-                decodes::<nessa_contract_cloud::methods::AccountKeyRemoveDevice>(params)
-            }
-            ProductMethod::AccountKeySignOutDevice => {
-                decodes::<nessa_contract_cloud::methods::AccountKeySignOutDevice>(params)
-            }
-            ProductMethod::AccountKeyReplaceCode => {
-                decodes::<nessa_contract_cloud::methods::AccountKeyReplaceCode>(params)
-            }
-            ProductMethod::AccountKeyAcceptReplaced => {
-                decodes::<nessa_contract_cloud::methods::AccountKeyAcceptReplaced>(params)
-            }
-            ProductMethod::AccountKeyStartOver => {
-                decodes::<nessa_contract_cloud::methods::AccountKeyStartOver>(params)
-            }
-            ProductMethod::AccountKeySetServerAccess => {
-                decodes::<nessa_contract_cloud::methods::AccountKeySetServerAccess>(params)
-            }
-            ProductMethod::AccountKeySetNessaHelp => {
-                decodes::<nessa_contract_cloud::methods::AccountKeySetNessaHelp>(params)
-            }
-            ProductMethod::AccountKeyListUnlocks => {
-                decodes::<nessa_contract_cloud::methods::AccountKeyListUnlocks>(params)
+            ProductMethod::CloudDevicesSignOut => {
+                decodes::<nessa_contract_cloud::methods::CloudDevicesSignOut>(params)
             }
             ProductMethod::CloudGetUsage => {
                 decodes::<nessa_contract_cloud::methods::CloudGetUsage>(params)

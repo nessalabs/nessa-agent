@@ -142,7 +142,6 @@ function pageOf({ change, newest, draft }: Cloud): PublishedPage {
         }
       : {}),
     badge: false,
-    serversCanRead: true,
   }
 }
 

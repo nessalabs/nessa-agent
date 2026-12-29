@@ -1,6 +1,6 @@
 use crate::domain::{
-    ChangePublication, DeviceKey, EntryName, Failure, Passphrase, RecoveryChange, RecoveryCode,
-    RecoveryLock, RecoveryPublicKey, RecoveryPublication, Secret, Status, VaultKey,
+    ChangePublication, DeviceKey, EntryName, Failure, Passphrase, RecoveryCode, RecoveryLock,
+    RecoveryPublication, Secret, Status, VaultKey,
 };
 #[derive(Clone, Debug)]
 pub struct Caller {
@@ -67,14 +67,9 @@ pub trait Repository: Send + Sync {
         device: Option<&DeviceKey>,
     ) -> ChangePublication;
     fn make_code(&self) -> Result<RecoveryCode, Failure>;
-    fn change_recovery(&self, key: &VaultKey, change: RecoveryChange<'_>) -> RecoveryPublication;
+    fn change_recovery(&self, key: &VaultKey, code: &RecoveryCode) -> RecoveryPublication;
     fn recovery_set_at(&self) -> Result<Option<u64>, Failure>;
     fn recovery(&self, key: &VaultKey) -> Result<Option<RecoveryLock>, Failure>;
-    fn account_locked(
-        &self,
-        key: &VaultKey,
-        public_key: &RecoveryPublicKey,
-    ) -> Result<bool, Failure>;
     fn keeps_device_keys(&self) -> bool;
     fn tries(&self) -> Result<Tries, Failure>;
     fn change_tries(&self, change: TriesChange) -> Result<Tries, Failure>;

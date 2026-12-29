@@ -5,6 +5,7 @@ use crate::{
 
 const PASSWORD_ONLY: &[u8] = b"NESSAVAULT01";
 const TWO_LOCKS: &[u8] = b"NESSAVAULT02";
+const UNUSED: u8 = 0;
 pub(super) const SALT: usize = 16;
 pub(super) const NONCE: usize = 24;
 pub(super) const TAG: usize = 16;
@@ -58,7 +59,7 @@ impl Header {
                 bytes.extend_from_slice(&locks.recovery.public_key.sealing);
                 bytes.extend_from_slice(&locks.recovery.public_key.approver);
                 bytes.extend_from_slice(&locks.sealed);
-                bytes.push(u8::from(locks.recovery.account_needs_locking));
+                bytes.push(UNUSED);
                 bytes.extend_from_slice(&locks.recovery.set_at_unix_ms.to_be_bytes());
                 bytes
             }
@@ -119,12 +120,12 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Parsed<'_>, Failure> {
             approver: reader.take()?,
         };
         let sealed = reader.take()?;
+        reader.flag()?;
         Header::TwoLocks(Box::new(Locks {
             password,
             sealed,
             recovery: RecoveryLock {
                 public_key,
-                account_needs_locking: reader.flag()?,
                 set_at_unix_ms: u64::from_be_bytes(reader.take()?),
             },
         }))

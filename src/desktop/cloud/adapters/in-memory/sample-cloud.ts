@@ -15,12 +15,12 @@ import type { PagePerson } from "../../../publish/model/people"
 import type { VisitDay } from "../../../publish/model/visits"
 import { tripArtifacts } from "../../../workspace/sample"
 import { LOCAL_GATEWAY_ID } from "../../../workspace/model/gateway-id"
-import type { AccountKeyStanding, KeyDevice } from "../../model/account-key"
+import type { CloudDevice } from "../../model/cloud-device"
 import type { ArtifactRef } from "../../model/artifact-ref"
 import type { CopyState } from "../../model/copies"
 import { CloudRefused } from "../../model/refusal"
 import type { CloudSources } from "../../ui/cloud-sources"
-import { askLasts, inMemoryAccountKey, sampleNumber } from "./in-memory-account-key"
+import { inMemoryCloudDevices } from "./in-memory-cloud-devices"
 import { inMemoryCopies, type CopySeed } from "./in-memory-copies"
 import { inMemoryUsage } from "./in-memory-usage"
 import type { StandInPorts, Weather } from "./stand-in"
@@ -40,7 +40,6 @@ interface Scene {
   readonly draft?: boolean
   readonly tripPrivate?: boolean
   readonly tripByLink?: boolean
-  readonly waitingPerson?: boolean
   readonly building?: "here" | "not_here"
   readonly draftIsOld?: boolean
   readonly mergeFailed?: boolean
@@ -49,16 +48,7 @@ interface Scene {
   readonly paid?: boolean
   readonly stopped?: "signed_out" | "paused"
   readonly pausedForEveryone?: boolean
-  readonly key?:
-    | "none"
-    | "locked"
-    | "asking"
-    | "asked"
-    | "servers"
-    | "replaced"
-    | "new_code"
-    | "none_offered"
-    | "locked_helped"
+  readonly newDevice?: boolean
   readonly keeping?: boolean
   readonly notYours?: boolean
   readonly asleep?: boolean
@@ -67,35 +57,52 @@ interface Scene {
   readonly notesCopy?: Exclude<CopyState, "off">
 }
 
-const otherDevices: readonly KeyDevice[] = [
-  {
-    deviceId: asleepComputer,
-    name: "Mac mini",
-    kind: "computer",
-    here: false,
-    opens: true,
-    signedIn: true,
-  },
-  {
-    deviceId: "phone",
-    name: "iPhone",
-    kind: "phone",
-    here: false,
-    opens: false,
-    signedIn: true,
-  },
-]
+function sampleDevices({ newDevice }: Scene, now: number): readonly CloudDevice[] {
+  return [
+    ...(newDevice
+      ? [
+          {
+            deviceId: "new-laptop",
+            name: "New laptop",
+            kind: "computer" as const,
+            here: false,
+            signedInAt: now - 5 * minute,
+          },
+        ]
+      : []),
+    {
+      deviceId: "this-mac",
+      name: "This Mac",
+      kind: "computer",
+      here: true,
+      signedInAt: now - 3 * day,
+    },
+    {
+      deviceId: "phone",
+      name: "iPhone",
+      kind: "phone",
+      here: false,
+      signedInAt: now - 12 * day,
+    },
+    {
+      deviceId: asleepComputer,
+      name: "Mac mini",
+      kind: "computer",
+      here: false,
+      signedInAt: now - 40 * day,
+    },
+  ]
+}
 
 const live: Scene = {}
 const unpublished: Scene = { trip: "unpublished" }
 const ready: Scene = { trip: "ready" }
 const privateNotes: Scene = { notesPrivate: true }
-const noCopies: Scene = { keeping: false, key: "none" }
+const noCopies: Scene = { keeping: false }
 
 const scenes = {
   "publish-chat": unpublished,
   "publish-new": unpublished,
-  "publish-new-computer": { ...unpublished, key: "locked" },
   "publish-live": live,
   "publish-update": ready,
   "publish-versions": live,
@@ -129,16 +136,10 @@ const scenes = {
   "library-asleep": { asleep: true },
   "library-copy": { asleep: true },
   "library-offer": noCopies,
-  "library-password": noCopies,
-  "library-offer-help": { ...noCopies, key: "none_offered" },
-  "library-new-computer-help": { key: "locked_helped", asleep: true },
-  "library-new-computer": { key: "locked", asleep: true },
-  "library-approve": { key: "asked" },
   "app-unused": { unused: true },
   "app-unused-private": { unused: true, tripPrivate: true },
   "page-private": { tripPrivate: true },
   "page-by-link": { unused: true, tripByLink: true },
-  "people-waiting": { tripPrivate: true, waitingPerson: true },
   "build-merged": { trip: "merged" },
   "build-member": { trip: "ready", building: "here" },
   "build-invited": { building: "not_here" },
@@ -146,11 +147,8 @@ const scenes = {
   "build-merge-failed": { trip: "clash", mergeFailed: true },
   "library-copy-failed": { notesCopy: "failed" },
   "library-copy-waiting": { notesCopy: "waiting" },
-  "library-asking": { key: "asking", asleep: true },
-  "servers-allowed": { key: "servers" },
-  "account-not-yours": { key: "servers", notYours: true },
-  "key-replaced": { key: "replaced" },
-  "key-new-code": { key: "new_code" },
+  "account-not-yours": { notYours: true },
+  "new-sign-in": { newDevice: true },
 } satisfies Record<string, Scene>
 
 export const sampleCloudScenes: readonly string[] = Object.keys(scenes)
@@ -209,7 +207,6 @@ function stopOf({
 export function sampleCloud(
   { scene, weather, tripVersions }: SampleCloudScene,
   given: StandInPorts,
-  vaultHasCode?: () => boolean,
   keepCopy?: PublishSeed["keepCopy"],
 ): CloudSources {
   const ports: StandInPorts = { weather: () => weather, ...given }
@@ -230,12 +227,7 @@ export function sampleCloud(
     },
     ports,
   )
-  const key = inMemoryAccountKey(
-    accountKey(scene, now),
-    ports,
-    vaultHasCode,
-    otherDevices,
-  )
+  const devices = inMemoryCloudDevices(sampleDevices(scene, now), ports)
   const copies = inMemoryCopies(
     {
       keeping: scene.keeping ?? true,
@@ -250,7 +242,6 @@ export function sampleCloud(
       ],
       artifacts: sampleCopies(scene, tripVersions, now),
     },
-    key,
     ports,
   )
   return {
@@ -258,8 +249,7 @@ export function sampleCloud(
     copies: scene.notYours
       ? { ...copies, standing: refusesOthers, change: refusesOthers }
       : copies,
-    accountKey: scene.notYours ? { ...key, change: refusesOthers } : key,
-    vaultHere: () => true,
+    devices: scene.notYours ? { ...devices, change: refusesOthers } : devices,
     usage: inMemoryUsage(
       () => ({
         tier: paid ? "pro" : "free",
@@ -411,7 +401,7 @@ function notesPage(scene: Scene, now: number): HeldPage {
         ...held,
         page: {
           ...held.page,
-          ...privateAt("https://nessa.page/p/k7x2m9qp4t3w#lisbon-notes"),
+          ...privateAt("https://nessa.page/p/k7x2m9qp4t3w"),
         },
       }
     : held
@@ -438,7 +428,6 @@ function plainPage(
       together: { on: true, anyone: "edit", change: 1 },
       change: 1,
       yourRole: "owner",
-      serversCanRead: true,
     },
     releases: [
       { releaseId: `${addressName}-1`, version: 1, what: "First version", by: you, at },
@@ -493,9 +482,7 @@ function tripPage(scene: Scene, now: number): HeldPage {
       state: scene.trip === "down" ? "down" : "live",
       change: 6,
       yourRole: scene.building ? "build" : "owner",
-      ...(scene.tripPrivate
-        ? privateAt("https://nessa.page/p/k3v9x2m7#trip-planner")
-        : {}),
+      ...(scene.tripPrivate ? privateAt("https://nessa.page/p/k3v9x2m7") : {}),
       ...(scene.tripByLink ? byLink : {}),
       ...(scene.draft ? { draft } : {}),
     },
@@ -560,7 +547,6 @@ const refusedToBuilder: HeldPage["refuses"] = [
   "invite",
   "set_role",
   "remove_person",
-  "let_servers_read",
 ]
 
 function tripPeople(scene: Scene): readonly PagePerson[] {
@@ -570,17 +556,11 @@ function tripPeople(scene: Scene): readonly PagePerson[] {
     owner,
     person("Maya", scene.draft ? "build" : "edit"),
     person("Tom", "edit"),
-    scene.waitingPerson
-      ? person("Priya", "edit", {
-          state: "waiting_for_key",
-          here: false,
-          checkCode: "7319",
-        })
-      : person("Priya", "comment", {
-          state: "invited",
-          here: false,
-          email: "priya@example.com",
-        }),
+    person("Priya", "comment", {
+      state: "invited",
+      here: false,
+      email: "priya@example.com",
+    }),
   ]
 }
 
@@ -589,16 +569,14 @@ const linkOnlyAddress = "https://7fk2q9xw4c3m8r6t.nessa.page"
 const byLink: Partial<HeldPage["page"]> = {
   access: "link",
   url: linkOnlyAddress,
-  link: `${linkOnlyAddress}/_nessa/link/Zk3v9x2m7QpT4wLbN8sYcA#key=mO4T0dJ8lYxq2cV7nB1rKsWfZaEu5hGt3iPjL6vX9wQ`,
+  link: `${linkOnlyAddress}/_nessa/link/Zk3v9x2m7QpT4wLbN8sYcA`,
   options: { copies: false, searchable: false },
-  serversCanRead: false,
 }
 
 const privateAt = (url: string): Partial<HeldPage["page"]> => ({
   access: "private",
   url,
   together: { on: true, change: 1 },
-  serversCanRead: false,
 })
 
 function tripClash(scene: Scene, now: number, mine: ReadyVersion): PageClash {
@@ -692,52 +670,5 @@ function copy(
         ? `<!doctype html>\n<title>${title}</title>\n<h1>${title}</h1>\n`
         : `# ${title}\n\nA copy kept in Nessa Cloud.\n`,
     ...(state ? { state } : {}),
-  }
-}
-
-function accountKey(scene: Scene, now: number): AccountKeyStanding {
-  const devices = ["Mac mini", "Sam’s phone"]
-  switch (scene.key) {
-    case "none":
-      return { kind: "none" }
-    case "none_offered":
-      return { kind: "none", nessaHelps: false }
-    case "locked_helped":
-      return { kind: "locked", version: 1, devices, nessaHelps: true }
-    case "locked":
-      return { kind: "locked", version: 1, devices }
-    case "asking":
-      return {
-        kind: "waiting",
-        version: 1,
-        requestId: "request-1",
-        devices,
-        number: sampleNumber,
-        confirmed: false,
-        until: now + askLasts,
-      }
-    case "replaced":
-      return { kind: "replaced", version: 2 }
-    case "new_code":
-      return { kind: "open", servers: "only_me", requests: [], codeWaits: true }
-    case "asked":
-    case "servers":
-    case undefined:
-      return {
-        kind: "open",
-        servers: scene.key === "servers" ? "servers" : "only_me",
-        requests:
-          scene.key === "asked"
-            ? [
-                {
-                  requestId: "request-1",
-                  name: "Sam’s new laptop",
-                  number: sampleNumber,
-                  at: now - minute,
-                  until: now + askLasts,
-                },
-              ]
-            : [],
-      }
   }
 }

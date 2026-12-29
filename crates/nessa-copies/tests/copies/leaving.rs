@@ -1,5 +1,5 @@
 use crate::world::{by, id, settle, signed_in, turn_on, World, DESK, ME, PERSON};
-use nessa_copies::application::{ChangeProblem, CopiesState, CopiesStore, CopyKeys, LockProblem};
+use nessa_copies::application::{ChangeProblem, CopiesState, CopiesStore};
 use nessa_copies::stand_ins::Fault;
 use std::sync::Arc;
 use std::time::Duration;
@@ -53,37 +53,6 @@ async fn a_stop_that_already_hangs_does_not_block_signing_out() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn locking_many_copies_again_ends_when_signing_out() {
-    let world = World::new();
-    for name in ["a", "b", "c"] {
-        world.source.write(PERSON, name, vec![1]);
-    }
-    let copies = Arc::new(turn_on(&world).await);
-    let mut work = Vec::new();
-    for one in copies.locked_copies().await.unwrap() {
-        let from = world.keys.key_for(&one.key).await.unwrap();
-        let to = world.keys.new_version(&one.key);
-        work.push((one.place, from, to));
-    }
-    world.cloud.faults.break_next(1, Fault::HangBefore);
-    let locking = tokio::spawn({
-        let copies = copies.clone();
-        async move {
-            let mut answers = Vec::new();
-            for (place, from, to) in work {
-                answers.push(copies.seal_again(&place, &from, &to).await);
-            }
-            answers
-        }
-    });
-    a_moment().await;
-    copies.departing(&signed_in(ME, DESK), by()).await;
-    let answers = locking.await.unwrap();
-    assert_eq!(answers, [Err(LockProblem::TryLater); 3]);
-    assert_eq!(world.cloud.copies_held(), 0);
-}
-
-#[tokio::test(start_paused = true)]
 async fn nobody_turns_copies_on_while_signing_out() {
     for disconnected in [true, false] {
         for wait in 0..40 {
@@ -114,7 +83,7 @@ async fn nobody_turns_copies_on_while_signing_out() {
 async fn a_question_from_before_the_sign_out_changes_nothing_after_it() {
     let world = World::new();
     let copies = Arc::new(world.copies());
-    world.keys.faults.break_next(1, SLOW);
+    world.sign_ins.faults.break_next(1, SLOW);
     let asking = tokio::spawn({
         let copies = copies.clone();
         async move { copies.set(by(), "on", true).await }
@@ -132,22 +101,15 @@ async fn signing_out_never_waits_for_who_is_signed_in() {
     let world = World::new();
     world.source.write(PERSON, "a", vec![1]);
     let copies = Arc::new(turn_on(&world).await);
-    let locked = copies.locked_copies().await.unwrap().remove(0);
-    let key = world.keys.key_for(&locked.key).await.unwrap();
     let running = runs(&copies);
     a_moment().await;
     world.sign_ins.faults.always(Fault::HangBefore);
     copies.artifacts_changed();
-    let locking = tokio::spawn({
-        let copies = copies.clone();
-        async move { copies.sign_again(&locked.place, &key).await }
-    });
     a_moment().await;
     let before = tokio::time::Instant::now();
     copies.departing(&signed_in(ME, DESK), by()).await;
     assert_eq!(before.elapsed(), Duration::ZERO);
     assert_eq!(world.cloud.copies_held(), 0);
-    assert_eq!(locking.await.unwrap(), Err(LockProblem::TryLater));
     running.abort();
 }
 
@@ -187,7 +149,7 @@ async fn a_question_from_during_the_sign_out_changes_nothing_after_it() {
         async move { copies.departing(&signed_in(ME, DESK), by()).await }
     });
     a_moment().await;
-    world.keys.faults.break_next(1, SLOW);
+    world.sign_ins.faults.break_next(1, SLOW);
     world.source.faults.break_next(1, SLOW);
     copies.sign_in_changed();
     let on = tokio::spawn({
@@ -241,7 +203,7 @@ async fn a_question_asked_before_another_account_signs_in_changes_nothing() {
     let world = World::new();
     world.source.write(PERSON, "a", vec![1]);
     let copies = Arc::new(world.copies());
-    world.keys.faults.break_next(1, SLOW);
+    world.sign_ins.faults.break_next(1, SLOW);
     world.source.faults.break_next(1, SLOW);
     let on = tokio::spawn({
         let copies = copies.clone();

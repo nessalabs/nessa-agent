@@ -37,20 +37,18 @@ impl Pages {
         if mine.page.stopped_by_nessa {
             return Err(PageProblem::Stopped);
         }
-        self.send_release(caller, &session, ask, &mine, &ready)
-            .await
+        self.send_release(&session, ask, &mine, &ready).await
     }
 
     pub(super) async fn send_release(
         &self,
-        caller: &Caller,
         session: &Session,
         ask: &ReleaseAsk,
         mine: &Mine,
         ready: &Ready,
     ) -> Result<String, PageProblem> {
         let release = self
-            .send_files(caller, session, &ask.request, mine, &ready.files)
+            .send_files(session, &ask.request, mine, &ready.files)
             .await?;
         let page = &mine.page.page;
         self.world

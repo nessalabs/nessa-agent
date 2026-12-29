@@ -337,7 +337,7 @@
           "askedAtMs": 1798016400000,
           "left": [
             "pages",
-            "unlocks"
+            "keys"
           ],
           "finishedAtMs": null
         }
@@ -676,45 +676,6 @@
         "value": "djE6NDI"
       },
       {
-        "type": "KeyHolders",
-        "value": {
-          "key": {
-            "key": "key_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "version": 1
-          },
-          "revision": 3,
-          "holders": [
-            {
-              "holder": {
-                "kind": "account",
-                "account": "user_2abc",
-                "accountKeyVersion": 1,
-                "sealing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
-              },
-              "locked": "QUJD"
-            },
-            {
-              "holder": {
-                "kind": "account",
-                "account": "user_9xyz",
-                "accountKeyVersion": 4,
-                "sealing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
-              },
-              "locked": "QUI"
-            },
-            {
-              "holder": {
-                "kind": "server",
-                "masterKey": "alias/nessa-artifacts"
-              },
-              "locked": "QQ"
-            }
-          ]
-        }
-      },
-      {
         "type": "InvalidRequest",
         "value": {
           "code": "invalid_request",
@@ -894,118 +855,6 @@
         "value": ""
       },
       {
-        "type": "KeyHolders",
-        "why": "a key nobody can open",
-        "value": {
-          "key": {
-            "key": "key_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "version": 1
-          },
-          "revision": 3,
-          "holders": []
-        }
-      },
-      {
-        "type": "KeyHolders",
-        "why": "it does not say which public key it was locked for",
-        "value": {
-          "key": {
-            "key": "key_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "version": 1
-          },
-          "revision": 3,
-          "holders": [
-            {
-              "holder": {
-                "kind": "account",
-                "account": "user_2abc",
-                "accountKeyVersion": 1
-              },
-              "locked": "QUJD"
-            }
-          ]
-        }
-      },
-      {
-        "type": "KeyHolders",
-        "why": "the first key version is 1",
-        "value": {
-          "key": {
-            "key": "key_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "version": 0
-          },
-          "revision": 3,
-          "holders": [
-            {
-              "holder": {
-                "kind": "account",
-                "account": "user_2abc",
-                "accountKeyVersion": 1,
-                "sealing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
-              },
-              "locked": "QUJD"
-            },
-            {
-              "holder": {
-                "kind": "account",
-                "account": "user_9xyz",
-                "accountKeyVersion": 4,
-                "sealing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
-              },
-              "locked": "QUI"
-            },
-            {
-              "holder": {
-                "kind": "server",
-                "masterKey": "alias/nessa-artifacts"
-              },
-              "locked": "QQ"
-            }
-          ]
-        }
-      },
-      {
-        "type": "KeyHolders",
-        "why": "not a kind of holder",
-        "value": {
-          "key": {
-            "key": "key_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "version": 1
-          },
-          "revision": 3,
-          "holders": [
-            {
-              "holder": {
-                "kind": "staff"
-              },
-              "locked": "QQ"
-            }
-          ]
-        }
-      },
-      {
-        "type": "KeyHolders",
-        "why": "a server holder without its master key",
-        "value": {
-          "key": {
-            "key": "key_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "version": 1
-          },
-          "revision": 3,
-          "holders": [
-            {
-              "holder": {
-                "kind": "server",
-                "account": "user_2abc"
-              },
-              "locked": "QQ"
-            }
-          ]
-        }
-      },
-      {
         "type": "Changed",
         "why": "does not say the current revision",
         "value": {
@@ -1073,17 +922,25 @@
       {
         "type": "Copy",
         "value": {
-          "owner": "user_ana",
           "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "artifact": "00000000000000000000000000000001",
           "revision": 1,
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
+          "details": {
+            "change": 7,
+            "conversationId": "00000000-0000-4000-8000-000000000001",
+            "chatTitle": "Launch",
+            "files": [
+              {
+                "kind": "content",
+                "version": 1,
+                "name": "plan.md",
+                "mimeType": "text/markdown",
+                "bytes": 16,
+                "parts": 1,
+                "recordedAtMs": 1797900000000
+              }
+            ]
           },
-          "details": "Z4iPnRitgzeVHoUbT5nQsxujIxUEYOw84I8uLBJs--6z6e85Oh1nAUzkENhfg5J_LrbWmqDyIkFZRnIXyTjIFHcDqcsqeDGPuq9jJ-2F-77Bsl9R7yhWHgL9oVoBVgh6WxHKPsphkSVlOeoBxo9Z9PbnOPrMSCxUrodI57Pg7lGFZDI6dle7gQvc2SYpAHCa_twgLUbHPV5vcqOh4FLin5hh4VF5pYPOkZ2j-gAW8_yA9mvTMawLe5x6PWtdjS4pnOqYOMyNm67CSywUT8A_LJmD44NEimxeF0I7XaE7862CPky6naIXrcg3SJE7KclRNA9XpPBqpFv5NCFI",
-          "accountKeyVersion": 1,
-          "signature": "D1v1exoHwW1vTwIOB3R7uQ5Xu6fA66erYaqP9Qnhs3yuYEYl_VgJZ5ZKmeDPMElcBpdmk_nwx3OnbLuReTZZDg",
           "savedAtMs": 1797900000001,
           "parts": [
             {
@@ -1096,17 +953,25 @@
       {
         "type": "CopyEntry",
         "value": {
-          "owner": "user_ana",
           "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "artifact": "00000000000000000000000000000001",
           "revision": 1,
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
+          "details": {
+            "change": 7,
+            "conversationId": "00000000-0000-4000-8000-000000000001",
+            "chatTitle": "Launch",
+            "files": [
+              {
+                "kind": "content",
+                "version": 1,
+                "name": "plan.md",
+                "mimeType": "text/markdown",
+                "bytes": 16,
+                "parts": 1,
+                "recordedAtMs": 1797900000000
+              }
+            ]
           },
-          "details": "Z4iPnRitgzeVHoUbT5nQsxujIxUEYOw84I8uLBJs--6z6e85Oh1nAUzkENhfg5J_LrbWmqDyIkFZRnIXyTjIFHcDqcsqeDGPuq9jJ-2F-77Bsl9R7yhWHgL9oVoBVgh6WxHKPsphkSVlOeoBxo9Z9PbnOPrMSCxUrodI57Pg7lGFZDI6dle7gQvc2SYpAHCa_twgLUbHPV5vcqOh4FLin5hh4VF5pYPOkZ2j-gAW8_yA9mvTMawLe5x6PWtdjS4pnOqYOMyNm67CSywUT8A_LJmD44NEimxeF0I7XaE7862CPky6naIXrcg3SJE7KclRNA9XpPBqpFv5NCFI",
-          "accountKeyVersion": 1,
-          "signature": "D1v1exoHwW1vTwIOB3R7uQ5Xu6fA66erYaqP9Qnhs3yuYEYl_VgJZ5ZKmeDPMElcBpdmk_nwx3OnbLuReTZZDg",
           "savedAtMs": 1797900000001,
           "contents": "sha256:2572a51714c18d8d175e4c5a714fe022b334deb4509ad7b586dae0fb017fcd4a",
           "bytes": 296
@@ -1126,43 +991,27 @@
       },
       {
         "type": "Copy",
-        "why": "a part shorter than a nonce, a tag and a byte",
-        "value": {
-          "owner": "user_ana",
-          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "artifact": "00000000000000000000000000000001",
-          "revision": 1,
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
-          },
-          "details": "Z4iPnRitgzeVHoUbT5nQsxujIxUEYOw84I8uLBJs--6z6e85Oh1nAUzkENhfg5J_LrbWmqDyIkFZRnIXyTjIFHcDqcsqeDGPuq9jJ-2F-77Bsl9R7yhWHgL9oVoBVgh6WxHKPsphkSVlOeoBxo9Z9PbnOPrMSCxUrodI57Pg7lGFZDI6dle7gQvc2SYpAHCa_twgLUbHPV5vcqOh4FLin5hh4VF5pYPOkZ2j-gAW8_yA9mvTMawLe5x6PWtdjS4pnOqYOMyNm67CSywUT8A_LJmD44NEimxeF0I7XaE7862CPky6naIXrcg3SJE7KclRNA9XpPBqpFv5NCFI",
-          "accountKeyVersion": 1,
-          "signature": "D1v1exoHwW1vTwIOB3R7uQ5Xu6fA66erYaqP9Qnhs3yuYEYl_VgJZ5ZKmeDPMElcBpdmk_nwx3OnbLuReTZZDg",
-          "savedAtMs": 1797900000001,
-          "parts": [
-            {
-              "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
-              "bytes": 28
-            }
-          ]
-        }
-      },
-      {
-        "type": "Copy",
         "why": "a part over 8 MiB",
         "value": {
-          "owner": "user_ana",
           "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "artifact": "00000000000000000000000000000001",
           "revision": 1,
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
+          "details": {
+            "change": 7,
+            "conversationId": "00000000-0000-4000-8000-000000000001",
+            "chatTitle": "Launch",
+            "files": [
+              {
+                "kind": "content",
+                "version": 1,
+                "name": "plan.md",
+                "mimeType": "text/markdown",
+                "bytes": 16,
+                "parts": 1,
+                "recordedAtMs": 1797900000000
+              }
+            ]
           },
-          "details": "Z4iPnRitgzeVHoUbT5nQsxujIxUEYOw84I8uLBJs--6z6e85Oh1nAUzkENhfg5J_LrbWmqDyIkFZRnIXyTjIFHcDqcsqeDGPuq9jJ-2F-77Bsl9R7yhWHgL9oVoBVgh6WxHKPsphkSVlOeoBxo9Z9PbnOPrMSCxUrodI57Pg7lGFZDI6dle7gQvc2SYpAHCa_twgLUbHPV5vcqOh4FLin5hh4VF5pYPOkZ2j-gAW8_yA9mvTMawLe5x6PWtdjS4pnOqYOMyNm67CSywUT8A_LJmD44NEimxeF0I7XaE7862CPky6naIXrcg3SJE7KclRNA9XpPBqpFv5NCFI",
-          "accountKeyVersion": 1,
-          "signature": "D1v1exoHwW1vTwIOB3R7uQ5Xu6fA66erYaqP9Qnhs3yuYEYl_VgJZ5ZKmeDPMElcBpdmk_nwx3OnbLuReTZZDg",
           "savedAtMs": 1797900000001,
           "parts": [
             {
@@ -1179,13 +1028,22 @@
           "requestId": "request_00000000000000000000000000000000",
           "run": 1,
           "attempt": 1,
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
+          "details": {
+            "change": 7,
+            "conversationId": "00000000-0000-4000-8000-000000000001",
+            "chatTitle": "Launch",
+            "files": [
+              {
+                "kind": "content",
+                "version": 1,
+                "name": "plan.md",
+                "mimeType": "text/markdown",
+                "bytes": 16,
+                "parts": 1,
+                "recordedAtMs": 1797900000000
+              }
+            ]
           },
-          "details": "Z4iPnRitgzeVHoUbT5nQsxujIxUEYOw84I8uLBJs--6z6e85Oh1nAUzkENhfg5J_LrbWmqDyIkFZRnIXyTjIFHcDqcsqeDGPuq9jJ-2F-77Bsl9R7yhWHgL9oVoBVgh6WxHKPsphkSVlOeoBxo9Z9PbnOPrMSCxUrodI57Pg7lGFZDI6dle7gQvc2SYpAHCa_twgLUbHPV5vcqOh4FLin5hh4VF5pYPOkZ2j-gAW8_yA9mvTMawLe5x6PWtdjS4pnOqYOMyNm67CSywUT8A_LJmD44NEimxeF0I7XaE7862CPky6naIXrcg3SJE7KclRNA9XpPBqpFv5NCFI",
-          "accountKeyVersion": 1,
-          "signature": "D1v1exoHwW1vTwIOB3R7uQ5Xu6fA66erYaqP9Qnhs3yuYEYl_VgJZ5ZKmeDPMElcBpdmk_nwx3OnbLuReTZZDg",
           "parts": [
             {
               "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
@@ -1195,46 +1053,7 @@
           "savedAtMs": 1
         }
       }
-    ],
-    "bindings": {
-      "place": {
-        "owner": "user_ana",
-        "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "artifact": "00000000000000000000000000000001"
-      },
-      "revision": 1,
-      "parts": [
-        {
-          "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
-          "bytes": 44
-        }
-      ],
-      "contents": "sha256:2572a51714c18d8d175e4c5a714fe022b334deb4509ad7b586dae0fb017fcd4a",
-      "partFields": "AAAAAAAAAAljb3B5X3BhcnQAAAAAAAAACHVzZXJfYW5hAAAAAAAAACdkZXZpY2VfYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEAAAAAAAAAIDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAx",
-      "detailsFields": "AAAAAAAAAAxjb3B5X2RldGFpbHMAAAAAAAAACHVzZXJfYW5hAAAAAAAAACdkZXZpY2VfYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEAAAAAAAAAIDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAxAAAAAAAAAAExAAAAAAAAACAlcqUXFMGNjRdeTFpxT-AiszTetFCa17WG2uD7AX_NSg"
-    },
-    "details": {
-      "key": "key_11111111111111111111111111111111",
-      "version": 1,
-      "secret": "TlqlRGA50zvdBTwiDfWn_xEyaQg8SsyZ7u69UG0yZMM",
-      "sealed": "Z4iPnRitgzeVHoUbT5nQsxujIxUEYOw84I8uLBJs--6z6e85Oh1nAUzkENhfg5J_LrbWmqDyIkFZRnIXyTjIFHcDqcsqeDGPuq9jJ-2F-77Bsl9R7yhWHgL9oVoBVgh6WxHKPsphkSVlOeoBxo9Z9PbnOPrMSCxUrodI57Pg7lGFZDI6dle7gQvc2SYpAHCa_twgLUbHPV5vcqOh4FLin5hh4VF5pYPOkZ2j-gAW8_yA9mvTMawLe5x6PWtdjS4pnOqYOMyNm67CSywUT8A_LJmD44NEimxeF0I7XaE7862CPky6naIXrcg3SJE7KclRNA9XpPBqpFv5NCFI",
-      "opened": {
-        "change": 7,
-        "conversationId": "00000000-0000-4000-8000-000000000001",
-        "chatTitle": "Launch",
-        "files": [
-          {
-            "kind": "content",
-            "version": 1,
-            "name": "plan.md",
-            "mimeType": "text/markdown",
-            "bytes": 16,
-            "parts": 1,
-            "recordedAtMs": 1797900000000
-          }
-        ]
-      }
-    }
+    ]
   },
   "devices": {
     "valid": [
@@ -2233,8 +2052,7 @@
         "type": "OpenPageRequest",
         "value": {
           "origin": "https://k7w2m9x4.nessa.page",
-          "valueDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
-          "sealing": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+          "valueDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
         }
       }
     ],
@@ -2627,12 +2445,11 @@
           "kind": "chat",
           "to": "user_bo",
           "parcel": {
-            "key": "key_77777777777777777777777777777777",
-            "lockedFor": 1,
-            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
-            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
-            "signedWith": 1,
-            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "parcel": "parcel_77777777777777777777777777777777",
+            "label": {
+              "title": "Launch plan",
+              "bytes": 2048
+            },
             "parts": [
               {
                 "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
@@ -2659,12 +2476,11 @@
           "madeAtMs": 1798300000000,
           "sinceMs": 1798300000001,
           "out": {
-            "key": "key_77777777777777777777777777777777",
-            "lockedFor": 1,
-            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
-            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
-            "signedWith": 1,
-            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "parcel": "parcel_77777777777777777777777777777777",
+            "label": {
+              "title": "Launch plan",
+              "bytes": 2048
+            },
             "state": "packing",
             "contents": "sha256:221ababe3c03e270ed8f74bf6934ae8c9657a62ca796908538b14217711576e3",
             "bytes": 79,
@@ -2696,12 +2512,11 @@
           "sinceMs": 1798300000008,
           "toDevice": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
           "out": {
-            "key": "key_77777777777777777777777777777777",
-            "lockedFor": 1,
-            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
-            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
-            "signedWith": 1,
-            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "parcel": "parcel_77777777777777777777777777777777",
+            "label": {
+              "title": "Launch plan",
+              "bytes": 2048
+            },
             "state": "taken",
             "contents": "sha256:221ababe3c03e270ed8f74bf6934ae8c9657a62ca796908538b14217711576e3",
             "bytes": 79,
@@ -2717,12 +2532,11 @@
             ]
           },
           "back": {
-            "key": "key_77777777777777777777777777777777",
-            "lockedFor": 1,
-            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
-            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
-            "signedWith": 1,
-            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "parcel": "parcel_77777777777777777777777777777777",
+            "label": {
+              "title": "Launch plan",
+              "bytes": 2048
+            },
             "state": "ready",
             "contents": "sha256:221ababe3c03e270ed8f74bf6934ae8c9657a62ca796908538b14217711576e3",
             "bytes": 79,
@@ -2767,12 +2581,11 @@
           "madeAtMs": 1798300000000,
           "sinceMs": 1798300000004,
           "out": {
-            "key": "key_77777777777777777777777777777777",
-            "lockedFor": 1,
-            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
-            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
-            "signedWith": 1,
-            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "parcel": "parcel_77777777777777777777777777777777",
+            "label": {
+              "title": "Launch plan",
+              "bytes": 2048
+            },
             "state": "ready",
             "contents": "sha256:221ababe3c03e270ed8f74bf6934ae8c9657a62ca796908538b14217711576e3",
             "bytes": 79,
@@ -2789,12 +2602,11 @@
           "kind": "chat",
           "to": "user_bo",
           "parcel": {
-            "key": "key_77777777777777777777777777777777",
-            "lockedFor": 1,
-            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
-            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
-            "signedWith": 1,
-            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "parcel": "parcel_77777777777777777777777777777777",
+            "label": {
+              "title": "Launch plan",
+              "bytes": 2048
+            },
             "parts": []
           }
         }
@@ -2806,12 +2618,11 @@
           "kind": "chat",
           "to": "user_bo",
           "parcel": {
-            "key": "key_77777777777777777777777777777777",
-            "lockedFor": 1,
-            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
-            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
-            "signedWith": 1,
-            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "parcel": "parcel_77777777777777777777777777777777",
+            "label": {
+              "title": "Launch plan",
+              "bytes": 2048
+            },
             "parts": [
               {
                 "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
@@ -2833,12 +2644,11 @@
           "kind": "page",
           "to": "user_bo",
           "parcel": {
-            "key": "key_77777777777777777777777777777777",
-            "lockedFor": 1,
-            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
-            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
-            "signedWith": 1,
-            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "parcel": "parcel_77777777777777777777777777777777",
+            "label": {
+              "title": "Launch plan",
+              "bytes": 2048
+            },
             "parts": [
               {
                 "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
@@ -2862,431 +2672,11 @@
         "why": "it says which",
         "value": {}
       }
-    ],
-    "parcel": {
-      "place": {
-        "invitation": "invitation_11111111111111111111111111111111",
-        "from": "user_ana",
-        "to": "user_bo",
-        "way": "out"
-      },
-      "sender": {
-        "account": "user_ana",
-        "secret": "SBFRm0ffBxCqBg_x_MJuxgqpxcbSTQA8jIk47DnTsao",
-        "signing": "M_yayAO5WcTl2T_FPquy4ThFY6Nu2sAvhKBshz1R4BU"
-      },
-      "receiver": {
-        "account": "user_bo",
-        "secret": "RThEpCNLaLaAHZbZMJicKDzzmcEggX_QqIRy4UieDsc",
-        "sealing": "Rsv7EC1LdtiuB4HW6e9OffiNxfVLlmAlEgCK_p0FFgk"
-      },
-      "key": "O-QICHbPeS0WMTmETR79ToyUbHKD9w5B4yvwglV9KkM",
-      "oneTimeSecret": "xPT70S_zFJUlvKXv3DpkkWGlK2wObx_fB8lZ-hsS0vQ",
-      "label": {
-        "title": "Launch plan",
-        "bytes": 24
-      },
-      "plain": [
-        "the first piece",
-        "the rest"
-      ],
-      "sealed": [
-        "fkevFY6dtU_F5JApX45Y5bhtV95YLfi7H5wJP13I9N_bRBZQvFNQnb1Zcg",
-        "ZU4sh9eCDL6xtbVQVp_yReVDnmHv0B_EsYX3AF9O8dvQ20KC"
-      ],
-      "statement": "AAAAAAAAAA9uZXNzYS1wYXJjZWwvdjEAAAAAAAAAK2ludml0YXRpb25fMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEAAAAAAAAAA291dAAAAAAAAAAIdXNlcl9hbmEAAAAAAAAAB3VzZXJfYm8AAAAAAAAAJGtleV83Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3NwAAAAAAAAABMQAAAAAAAABQGSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVoAAAAAAAAAPkS6iFH5KSylFzuGJiBWdoAG3L1j0GchLxdNmQwZsdFynDH5STVgkijLD-o9Z6pn3bheATa8IZwLf3ZfrcWGAAAAAAAAAAExAAAAAAAAACAiGrq-PAPicO2PdL9pNK6MllemLKeWkIU4sUIXcRV24w",
-      "parcel": {
-        "key": "key_77777777777777777777777777777777",
-        "lockedFor": 1,
-        "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
-        "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
-        "signedWith": 1,
-        "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
-        "parts": [
-          {
-            "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
-            "bytes": 43
-          },
-          {
-            "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
-            "bytes": 36
-          }
-        ]
-      }
-    }
+    ]
   },
   "keys": {
-    "valid": [
-      {
-        "type": "AccountKey",
-        "value": {
-          "publicKey": {
-            "account": "user_ana",
-            "version": 1,
-            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
-          },
-          "revision": 1,
-          "serverAccess": "off",
-          "earlier": [],
-          "locks": [
-            {
-              "holder": {
-                "kind": "device",
-                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs",
-                "signing": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-                "introductions": []
-              },
-              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
-            },
-            {
-              "holder": {
-                "kind": "recovery",
-                "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk"
-              },
-              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
-            },
-            {
-              "holder": {
-                "kind": "password",
-                "salt": "suJTzmm5F4TaHUjyJvObiA",
-                "memoryKib": 65536,
-                "passes": 3,
-                "lanes": 1
-              },
-              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
-            }
-          ],
-          "signature": "DZHmyGNOARaZYzsfeOJduP4rzvK6lov0pz6SnzJJ9UjeUWDgPc1swX_OMy6thAw_K_RSx00Wc_mdTQIGoqHSAQ"
-        }
-      },
-      {
-        "type": "AccountKey",
-        "value": {
-          "publicKey": {
-            "account": "user_ana",
-            "version": 2,
-            "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
-            "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw",
-            "approver": "mBBgvHuP6gBGmrj6fzgPpzw_ejh27Szi58p9_opcNTs",
-            "follows": {
-              "version": 1,
-              "continues": "8gzrmvnHfUl8Tb6tI6jaPGrq6uNoDCwtySAnbPex0O_klJSgo5Os-QPwsYXFnDlc4F8EggVN-txFgWn-MH2cAg",
-              "approved": "OV371u407xQ6n5YN82XKVjYU_dWaS2zhbEAgDrAvO4SgeOyE-CJByF0NTRSUdv0n1T3-RhZkS5NFcKHYg-WKCg"
-            }
-          },
-          "revision": 3,
-          "serverAccess": "off",
-          "earlier": [
-            {
-              "version": 1,
-              "locked": "d1Nl_Rn-ViSiVIh_FxqROw3y9lt_XP6z1db0YkSLlUtojnMmfOON8MOQwUOKuo4X8MquiFC4ZenxnyMh8H13aBQxp8B47y5-FU0n2xCntUA"
-            }
-          ],
-          "locks": [
-            {
-              "holder": {
-                "kind": "device",
-                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs",
-                "signing": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-                "introductions": []
-              },
-              "locked": "HgRvjd37iHsV1jGS85FfHVJrPJgz_SyUYMZmrJi3LkOl-C8f7SU2G3oCBgzfmOYSWYIoBalbOAHry71kWT7sjHoz0HiBCcQ_k3Vdx8QqEow"
-            },
-            {
-              "holder": {
-                "kind": "recovery",
-                "sealing": "c7ys--e2D4_asIEOl7xOCo584p0EsWE-IHIaBaSwfRw"
-              },
-              "locked": "6A0JQTuI9etEB2ew4crPDBmWwD6sJOXi764QoFRL6gON7SpA8W-4AfN7tZaWRx1ZOG6NT9IDnHgVCe41NDtEDMx_D8eKV1k9ZvGFpTNzh5s"
-            }
-          ],
-          "signature": "_nMsB5y8ReFDg4YxAxQXTax_atuo1qOICPBhN1p4LNfx8I67rnXrEJ5Z_Fjn8RClqMrSaut7oo7q-6T-YQsBCw"
-        }
-      },
-      {
-        "type": "AccountKey",
-        "value": {
-          "publicKey": {
-            "account": "user_ana",
-            "version": 1,
-            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
-          },
-          "revision": 3,
-          "serverAccess": "off",
-          "earlier": [],
-          "locks": [
-            {
-              "holder": {
-                "kind": "device",
-                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs",
-                "signing": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-                "introductions": []
-              },
-              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
-            },
-            {
-              "holder": {
-                "kind": "recovery",
-                "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk"
-              },
-              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
-            },
-            {
-              "holder": {
-                "kind": "password",
-                "salt": "suJTzmm5F4TaHUjyJvObiA",
-                "memoryKib": 65536,
-                "passes": 3,
-                "lanes": 1
-              },
-              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
-            },
-            {
-              "holder": {
-                "kind": "device",
-                "device": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-                "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ",
-                "signing": "LNN96di6mPr6iq0nKYMz_S8SsOwyeix2l_nAK4xRBYw",
-                "introductions": [
-                  {
-                    "by": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-                    "signature": "ph6KdNrTlkeFPV5liIRaBwG2ia4bbrZKjA9BGPf3B9vmEDIsWqMK-oKSRLBuOpREyvRY7E-_CiorlmZcmegCBQ"
-                  }
-                ]
-              },
-              "locked": "gIr6vVMwacCBPQ7DhmpGGnT6xCVHfedvygBckmE3WhW8LoQopqf1_BaelT5qeHnhjaerYi73KH5WxQN1gOzWZOjiNcZJzWeTBBPDleJRFx0"
-            },
-            {
-              "holder": {
-                "kind": "nessa",
-                "sealing": "ijKxxrKyu1O4Oq2fuyaKkRDcNeoTIUkQEmzTEmLSkjY"
-              },
-              "locked": "crBcXl9V9-qDWxrJy27CIRgUjye0V6brGlKhlXcXfkYvuhFvPT5ZC7VVqAhhknBMbgFDe4gm8CiR3fwtUwWoojQIdvNFE0ABS9Q-DGA515g"
-            }
-          ],
-          "signature": "Z_HDzgowarzo6Q5NFhmgxFl90IYiaNWD20HTyqlVsP95U4JM11LPixhS4nUbcot6pPdxGftGx9UrmLpL1PSkDw"
-        }
-      },
-      {
-        "type": "ArtifactKey",
-        "value": {
-          "owner": "user_ana",
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
-          },
-          "use": "copy",
-          "revision": 3,
-          "holders": [
-            {
-              "holder": {
-                "kind": "account",
-                "account": "user_ana",
-                "accountKeyVersion": 1,
-                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
-              },
-              "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
-            },
-            {
-              "holder": {
-                "kind": "account",
-                "account": "user_bo",
-                "accountKeyVersion": 4,
-                "sealing": "l3yq8tZV8PdCDCE8nv0u8AQvzc4lenHmOTHE8MmuMi0",
-                "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY"
-              },
-              "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
-            },
-            {
-              "holder": {
-                "kind": "server",
-                "masterKey": "alias/nessa-artifacts"
-              },
-              "locked": "6u4VZ-_g8kBjJLaQpBi6YOG6AWfaq4pK6yTFa0Vc7pg"
-            }
-          ],
-          "signature": "yBHvAAftRQswzE-4nW5t2x_pZqUAcswjLs52W8FLBcNCaJcg6ONaqqqV_jxbqj_j3oSBMGDBmr3P84s7SC8NBQ"
-        }
-      },
-      {
-        "type": "Sealed",
-        "value": {
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
-          },
-          "sealed": "jAKWgwzBu8paGBGG-WjCLQ7CsS_kEPHgxtqLmcKQutzgq3nu0HorzKyZWr0"
-        }
-      }
-    ],
+    "valid": [],
     "invalid": [
-      {
-        "type": "AccountKey",
-        "why": "nobody can open it",
-        "value": {
-          "publicKey": {
-            "account": "user_ana",
-            "version": 1,
-            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
-          },
-          "revision": 1,
-          "serverAccess": "off",
-          "earlier": [],
-          "locks": [],
-          "signature": "DZHmyGNOARaZYzsfeOJduP4rzvK6lov0pz6SnzJJ9UjeUWDgPc1swX_OMy6thAw_K_RSx00Wc_mdTQIGoqHSAQ"
-        }
-      },
-      {
-        "type": "AccountKey",
-        "why": "a password stretched too little",
-        "value": {
-          "publicKey": {
-            "account": "user_ana",
-            "version": 1,
-            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
-          },
-          "revision": 1,
-          "serverAccess": "off",
-          "earlier": [],
-          "locks": [
-            {
-              "holder": {
-                "kind": "password",
-                "salt": "suJTzmm5F4TaHUjyJvObiA",
-                "memoryKib": 1024,
-                "passes": 3,
-                "lanes": 1
-              },
-              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
-            }
-          ],
-          "signature": "DZHmyGNOARaZYzsfeOJduP4rzvK6lov0pz6SnzJJ9UjeUWDgPc1swX_OMy6thAw_K_RSx00Wc_mdTQIGoqHSAQ"
-        }
-      },
-      {
-        "type": "AccountKey",
-        "why": "not signed",
-        "value": {
-          "publicKey": {
-            "account": "user_ana",
-            "version": 1,
-            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
-          },
-          "revision": 1,
-          "serverAccess": "off",
-          "earlier": [],
-          "locks": [
-            {
-              "holder": {
-                "kind": "device",
-                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs",
-                "signing": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-                "introductions": []
-              },
-              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
-            },
-            {
-              "holder": {
-                "kind": "recovery",
-                "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk"
-              },
-              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
-            },
-            {
-              "holder": {
-                "kind": "password",
-                "salt": "suJTzmm5F4TaHUjyJvObiA",
-                "memoryKib": 65536,
-                "passes": 3,
-                "lanes": 1
-              },
-              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
-            }
-          ]
-        }
-      },
-      {
-        "type": "AccountKey",
-        "why": "Nessa's lock without the half it was locked for",
-        "value": {
-          "publicKey": {
-            "account": "user_ana",
-            "version": 1,
-            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
-          },
-          "revision": 3,
-          "serverAccess": "off",
-          "earlier": [],
-          "locks": [
-            {
-              "holder": {
-                "kind": "device",
-                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs",
-                "signing": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-                "introductions": []
-              },
-              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
-            },
-            {
-              "holder": {
-                "kind": "recovery",
-                "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk"
-              },
-              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
-            },
-            {
-              "holder": {
-                "kind": "password",
-                "salt": "suJTzmm5F4TaHUjyJvObiA",
-                "memoryKib": 65536,
-                "passes": 3,
-                "lanes": 1
-              },
-              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
-            },
-            {
-              "holder": {
-                "kind": "device",
-                "device": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-                "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ",
-                "signing": "LNN96di6mPr6iq0nKYMz_S8SsOwyeix2l_nAK4xRBYw",
-                "introductions": [
-                  {
-                    "by": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-                    "signature": "ph6KdNrTlkeFPV5liIRaBwG2ia4bbrZKjA9BGPf3B9vmEDIsWqMK-oKSRLBuOpREyvRY7E-_CiorlmZcmegCBQ"
-                  }
-                ]
-              },
-              "locked": "gIr6vVMwacCBPQ7DhmpGGnT6xCVHfedvygBckmE3WhW8LoQopqf1_BaelT5qeHnhjaerYi73KH5WxQN1gOzWZOjiNcZJzWeTBBPDleJRFx0"
-            },
-            {
-              "holder": {
-                "kind": "nessa"
-              },
-              "locked": "crBcXl9V9-qDWxrJy27CIRgUjye0V6brGlKhlXcXfkYvuhFvPT5ZC7VVqAhhknBMbgFDe4gm8CiR3fwtUwWoojQIdvNFE0ABS9Q-DGA515g"
-            }
-          ],
-          "signature": "Z_HDzgowarzo6Q5NFhmgxFl90IYiaNWD20HTyqlVsP95U4JM11LPixhS4nUbcot6pPdxGftGx9UrmLpL1PSkDw"
-        }
-      },
       {
         "type": "Bytes32",
         "why": "31 bytes",
@@ -3296,36 +2686,6 @@
         "type": "Signature",
         "why": "a second spelling of the last character",
         "value": "DZHmyGNOARaZYzsfeOJduP4rzvK6lov0pz6SnzJJ9UjeUWDgPc1swX_OMy6thAw_K_RSx00Wc_mdTQIGoqHSAB"
-      },
-      {
-        "type": "Sealed",
-        "why": "shorter than its nonce and tag",
-        "value": {
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
-          },
-          "sealed": "QUJD"
-        }
-      },
-      {
-        "type": "Sealed",
-        "why": "does not say which key",
-        "value": {
-          "sealed": "jAKWgwzBu8paGBGG-WjCLQ7CsS_kEPHgxtqLmcKQutzgq3nu0HorzKyZWr0"
-        }
-      },
-      {
-        "type": "LockForServersRequest",
-        "why": "a client may not send unknown fields",
-        "value": {
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
-          },
-          "secret": "TlqlRGA50zvdBTwiDfWn_xEyaQg8SsyZ7u69UG0yZMM",
-          "owner": "user_ana"
-        }
       }
     ],
     "makes": [
@@ -3352,73 +2712,6 @@
         "output": "AAAAAAAAAALDqQ"
       },
       {
-        "kind": "account_from_secret",
-        "name": "the first version",
-        "input": {
-          "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
-        },
-        "output": {
-          "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
-        }
-      },
-      {
-        "kind": "account_from_secret",
-        "name": "the next version",
-        "input": {
-          "secret": "pkbDAwDDy4_peYSWglF3XQ2Cof_jX9SaKMrRctVoVN4"
-        },
-        "output": {
-          "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
-          "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw"
-        }
-      },
-      {
-        "kind": "account_from_secret",
-        "name": "another person",
-        "input": {
-          "secret": "y3xkdKv9W7jCgG5sXmvIllhTa-0tNjcxwWrIrqSbl6E"
-        },
-        "output": {
-          "sealing": "l3yq8tZV8PdCDCE8nv0u8AQvzc4lenHmOTHE8MmuMi0",
-          "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY"
-        }
-      },
-      {
-        "kind": "lock_artifact_key",
-        "name": "for the owner",
-        "input": {
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
-          },
-          "owner": "user_ana",
-          "account": "user_ana",
-          "accountKeyVersion": 1,
-          "secret": "TlqlRGA50zvdBTwiDfWn_xEyaQg8SsyZ7u69UG0yZMM",
-          "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-          "oneTimeSecret": "O--dLzzxHN7xQN8_bdnJBv2R_poBkLEvt5serIJoxEs"
-        },
-        "output": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
-      },
-      {
-        "kind": "lock_artifact_key",
-        "name": "for a person it is shared with",
-        "input": {
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
-          },
-          "owner": "user_ana",
-          "account": "user_bo",
-          "accountKeyVersion": 4,
-          "secret": "TlqlRGA50zvdBTwiDfWn_xEyaQg8SsyZ7u69UG0yZMM",
-          "sealing": "l3yq8tZV8PdCDCE8nv0u8AQvzc4lenHmOTHE8MmuMi0",
-          "oneTimeSecret": "X_tzqMI7p4hAE_EG9FtdcwPihxy9KYvj3v97xs56Eu4"
-        },
-        "output": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
-      },
-      {
         "kind": "device_from_seed",
         "name": "the first computer",
         "input": {
@@ -3435,145 +2728,6 @@
         "output": "LNN96di6mPr6iq0nKYMz_S8SsOwyeix2l_nAK4xRBYw"
       },
       {
-        "kind": "introduce_device",
-        "name": "the first computer introduces the phone",
-        "input": {
-          "account": "user_ana",
-          "device": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-          "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ",
-          "signing": "LNN96di6mPr6iq0nKYMz_S8SsOwyeix2l_nAK4xRBYw",
-          "seed": "EsGMPP42qOwWKGXcGdJrZoDd5e-RH8yNlPWfuEEsKAc"
-        },
-        "output": "ph6KdNrTlkeFPV5liIRaBwG2ia4bbrZKjA9BGPf3B9vmEDIsWqMK-oKSRLBuOpREyvRY7E-_CiorlmZcmegCBQ"
-      },
-      {
-        "kind": "check_code",
-        "name": "of one person",
-        "input": {
-          "account": "user_ana",
-          "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
-        },
-        "output": "13116 82319 95825 21185 32717 29631"
-      },
-      {
-        "kind": "check_code",
-        "name": "of the person they compare with",
-        "input": {
-          "account": "user_bo",
-          "sealing": "l3yq8tZV8PdCDCE8nv0u8AQvzc4lenHmOTHE8MmuMi0",
-          "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY"
-        },
-        "output": "13734 10020 32331 87279 47315 03857"
-      },
-      {
-        "kind": "lock_account_secret",
-        "name": "for a device, the first computer",
-        "input": {
-          "kind": "device",
-          "account": "user_ana",
-          "version": 1,
-          "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM",
-          "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs",
-          "oneTimeSecret": "jiKlhM00slcHxJPywloeC2j5xWKu_zGLOpfSRuwNlpc"
-        },
-        "output": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
-      },
-      {
-        "kind": "lock_account_secret",
-        "name": "for a device, the phone",
-        "input": {
-          "kind": "device",
-          "account": "user_ana",
-          "version": 1,
-          "device": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-          "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM",
-          "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ",
-          "oneTimeSecret": "gc93O0bbU1x9Jo3xhGwCnvwcUW8rzl39svhPW5OioSg"
-        },
-        "output": "gIr6vVMwacCBPQ7DhmpGGnT6xCVHfedvygBckmE3WhW8LoQopqf1_BaelT5qeHnhjaerYi73KH5WxQN1gOzWZOjiNcZJzWeTBBPDleJRFx0"
-      },
-      {
-        "kind": "lock_account_secret",
-        "name": "for a device, the first computer after a new account key",
-        "input": {
-          "kind": "device",
-          "account": "user_ana",
-          "version": 2,
-          "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "secret": "pkbDAwDDy4_peYSWglF3XQ2Cof_jX9SaKMrRctVoVN4",
-          "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs",
-          "oneTimeSecret": "g_zsjncYMoE7W0bFlvV8GALcDb2cdhSNvJVfEwfDE7w"
-        },
-        "output": "HgRvjd37iHsV1jGS85FfHVJrPJgz_SyUYMZmrJi3LkOl-C8f7SU2G3oCBgzfmOYSWYIoBalbOAHry71kWT7sjHoz0HiBCcQ_k3Vdx8QqEow"
-      },
-      {
-        "kind": "lock_account_secret",
-        "name": "for the recovery code",
-        "input": {
-          "kind": "recovery",
-          "account": "user_ana",
-          "version": 1,
-          "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM",
-          "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk",
-          "oneTimeSecret": "j5pj1Plu4Jd3YdjLE4tcU9D4lyv3cEErm7isO7GFNJE"
-        },
-        "output": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
-      },
-      {
-        "kind": "lock_with_password",
-        "name": "stretched with Argon2id",
-        "input": {
-          "password": "correct horse battery staple",
-          "account": "user_ana",
-          "version": 1,
-          "salt": "suJTzmm5F4TaHUjyJvObiA",
-          "memoryKib": 65536,
-          "passes": 3,
-          "lanes": 1,
-          "argon2id": "YaG5GexNUw0zxlgPsvzmrRRdIuJbJv4szy6QZK19gXk",
-          "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM",
-          "nonce": "pgHHQFvHeazyHmOh"
-        },
-        "output": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
-      },
-      {
-        "kind": "seal",
-        "name": "a part of a copy",
-        "input": {
-          "key": "key_11111111111111111111111111111111",
-          "version": 1,
-          "secret": "TlqlRGA50zvdBTwiDfWn_xEyaQg8SsyZ7u69UG0yZMM",
-          "nonce": "jAKWgwzBu8paGBGG",
-          "fields": [
-            "copy_part",
-            "user_ana",
-            "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "00000000000000000000000000000001"
-          ],
-          "plain": "# Plan\n\nShip it."
-        },
-        "output": "jAKWgwzBu8paGBGG-WjCLQ7CsS_kEPHgxtqLmcKQutzgq3nu0HorzKyZWr0"
-      },
-      {
-        "kind": "lock_page_key",
-        "name": "for the tab that asked",
-        "input": {
-          "origin": "https://p-1234567890abcdef.nessa.page",
-          "valueDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "owner": "user_ana",
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
-          },
-          "secret": "TlqlRGA50zvdBTwiDfWn_xEyaQg8SsyZ7u69UG0yZMM",
-          "sealing": "WaYPDK2-I5XyvP9NGVglyVBSMMzeqloi9a5yfYqwaxQ",
-          "oneTimeSecret": "vbuv8B2sFzas5QU7jPPCSnoBvmWzcl3LFFGTfHON-is"
-        },
-        "output": "Ia96HECa_R57XfJ1qmVvO36s0sTUHVX1ZmdwcRgSNk-Ig-dxyYKLPu1OUDH356lCZY3dpc3l-SSAUAy3MA9xusNSxhm6x3o2CSAtXwwinNw"
-      },
-      {
         "kind": "lock_sign_in",
         "name": "for the computer that asked",
         "input": {
@@ -3584,718 +2738,9 @@
           "oneTimeSecret": "vbuv8B2sFzas5QU7jPPCSnoBvmWzcl3LFFGTfHON-is"
         },
         "output": "Ia96HECa_R57XfJ1qmVvO36s0sTUHVX1ZmdwcRgSNk-9-zdGzMkRYRJxTmaJd3ziFdHVj92NQM4LzN-GMFg3Q24AZecOYsbDlI6oN7nJhXJ-glWzS_SVjQ0j3Flxgwzrjjl0EAgFJ4D4z6up7BXt"
-      },
-      {
-        "kind": "lock_account_secret",
-        "name": "for the next recovery code",
-        "input": {
-          "kind": "recovery",
-          "account": "user_ana",
-          "version": 2,
-          "secret": "pkbDAwDDy4_peYSWglF3XQ2Cof_jX9SaKMrRctVoVN4",
-          "sealing": "c7ys--e2D4_asIEOl7xOCo584p0EsWE-IHIaBaSwfRw",
-          "oneTimeSecret": "qfLbXASEL2bu5Yl43g55tFEocRSdyrkt4Hg2lA0P-3c"
-        },
-        "output": "6A0JQTuI9etEB2ew4crPDBmWwD6sJOXi764QoFRL6gON7SpA8W-4AfN7tZaWRx1ZOG6NT9IDnHgVCe41NDtEDMx_D8eKV1k9ZvGFpTNzh5s"
-      },
-      {
-        "kind": "sign_account_key",
-        "name": "the first record",
-        "input": {
-          "publicKey": {
-            "account": "user_ana",
-            "version": 1,
-            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
-          },
-          "revision": 1,
-          "serverAccess": "off",
-          "earlier": [],
-          "locks": [
-            {
-              "holder": {
-                "kind": "device",
-                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs",
-                "signing": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-                "introductions": []
-              },
-              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
-            },
-            {
-              "holder": {
-                "kind": "recovery",
-                "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk"
-              },
-              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
-            },
-            {
-              "holder": {
-                "kind": "password",
-                "salt": "suJTzmm5F4TaHUjyJvObiA",
-                "memoryKib": 65536,
-                "passes": 3,
-                "lanes": 1
-              },
-              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
-            }
-          ],
-          "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
-        },
-        "output": "DZHmyGNOARaZYzsfeOJduP4rzvK6lov0pz6SnzJJ9UjeUWDgPc1swX_OMy6thAw_K_RSx00Wc_mdTQIGoqHSAQ"
-      },
-      {
-        "kind": "sign_account_key",
-        "name": "a device added",
-        "input": {
-          "publicKey": {
-            "account": "user_ana",
-            "version": 1,
-            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
-          },
-          "revision": 2,
-          "serverAccess": "off",
-          "earlier": [],
-          "locks": [
-            {
-              "holder": {
-                "kind": "device",
-                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs",
-                "signing": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-                "introductions": []
-              },
-              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
-            },
-            {
-              "holder": {
-                "kind": "recovery",
-                "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk"
-              },
-              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
-            },
-            {
-              "holder": {
-                "kind": "password",
-                "salt": "suJTzmm5F4TaHUjyJvObiA",
-                "memoryKib": 65536,
-                "passes": 3,
-                "lanes": 1
-              },
-              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
-            },
-            {
-              "holder": {
-                "kind": "device",
-                "device": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-                "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ",
-                "signing": "LNN96di6mPr6iq0nKYMz_S8SsOwyeix2l_nAK4xRBYw",
-                "introductions": [
-                  {
-                    "by": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-                    "signature": "ph6KdNrTlkeFPV5liIRaBwG2ia4bbrZKjA9BGPf3B9vmEDIsWqMK-oKSRLBuOpREyvRY7E-_CiorlmZcmegCBQ"
-                  }
-                ]
-              },
-              "locked": "gIr6vVMwacCBPQ7DhmpGGnT6xCVHfedvygBckmE3WhW8LoQopqf1_BaelT5qeHnhjaerYi73KH5WxQN1gOzWZOjiNcZJzWeTBBPDleJRFx0"
-            }
-          ],
-          "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
-        },
-        "output": "JvFCMbOclnUNbAH1kRMmzs3nOd4OT1MdTkzKnEVV5rGNQca8fB8Q09qKyiIi8OPUm7s2_GL5nVI-SpSMgfEzDg"
-      },
-      {
-        "kind": "sign_next_account_key",
-        "name": "the next version",
-        "input": {
-          "publicKey": {
-            "account": "user_ana",
-            "version": 2,
-            "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
-            "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw",
-            "approver": "mBBgvHuP6gBGmrj6fzgPpzw_ejh27Szi58p9_opcNTs",
-            "follows": {
-              "version": 1
-            }
-          },
-          "previousSecret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
-        },
-        "output": "8gzrmvnHfUl8Tb6tI6jaPGrq6uNoDCwtySAnbPex0O_klJSgo5Os-QPwsYXFnDlc4F8EggVN-txFgWn-MH2cAg"
-      },
-      {
-        "kind": "approve_next_account_key",
-        "name": "with the recovery code of the version before",
-        "input": {
-          "publicKey": {
-            "account": "user_ana",
-            "version": 2,
-            "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
-            "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw",
-            "approver": "mBBgvHuP6gBGmrj6fzgPpzw_ejh27Szi58p9_opcNTs",
-            "follows": {
-              "version": 1
-            }
-          },
-          "codeSeed": "2CbijBB62IMWtJKLmpqBJy631BOoxDsqSugVSlCam64"
-        },
-        "output": "OV371u407xQ6n5YN82XKVjYU_dWaS2zhbEAgDrAvO4SgeOyE-CJByF0NTRSUdv0n1T3-RhZkS5NFcKHYg-WKCg"
-      },
-      {
-        "kind": "sign_next_account_key",
-        "name": "a version without a recovery code",
-        "input": {
-          "publicKey": {
-            "account": "user_ana",
-            "version": 2,
-            "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
-            "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw",
-            "follows": {
-              "version": 1
-            }
-          },
-          "previousSecret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
-        },
-        "output": "tyLxZpmrFhXmLLyD1ym6cAXn9nvsMzhg9UhPTVV1GH-52RhkPMWmuoDGIIeOTBLzLilPGmxbYKgPC5rJiH3gBg"
-      },
-      {
-        "kind": "lock_account_secret",
-        "name": "an earlier version, for the newest",
-        "input": {
-          "kind": "newest",
-          "account": "user_ana",
-          "version": 1,
-          "newest": 2,
-          "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM",
-          "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
-          "oneTimeSecret": "P9pVtGI7EWDOd-xKyIgdj2SmEEK8IPjK_79O253-j54"
-        },
-        "output": "d1Nl_Rn-ViSiVIh_FxqROw3y9lt_XP6z1db0YkSLlUtojnMmfOON8MOQwUOKuo4X8MquiFC4ZenxnyMh8H13aBQxp8B47y5-FU0n2xCntUA"
-      },
-      {
-        "kind": "sign_account_key",
-        "name": "a new version, with the earlier secret",
-        "input": {
-          "publicKey": {
-            "account": "user_ana",
-            "version": 2,
-            "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
-            "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw",
-            "approver": "mBBgvHuP6gBGmrj6fzgPpzw_ejh27Szi58p9_opcNTs",
-            "follows": {
-              "version": 1,
-              "continues": "8gzrmvnHfUl8Tb6tI6jaPGrq6uNoDCwtySAnbPex0O_klJSgo5Os-QPwsYXFnDlc4F8EggVN-txFgWn-MH2cAg",
-              "approved": "OV371u407xQ6n5YN82XKVjYU_dWaS2zhbEAgDrAvO4SgeOyE-CJByF0NTRSUdv0n1T3-RhZkS5NFcKHYg-WKCg"
-            }
-          },
-          "revision": 3,
-          "serverAccess": "off",
-          "earlier": [
-            {
-              "version": 1,
-              "locked": "d1Nl_Rn-ViSiVIh_FxqROw3y9lt_XP6z1db0YkSLlUtojnMmfOON8MOQwUOKuo4X8MquiFC4ZenxnyMh8H13aBQxp8B47y5-FU0n2xCntUA"
-            }
-          ],
-          "locks": [
-            {
-              "holder": {
-                "kind": "device",
-                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs",
-                "signing": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-                "introductions": []
-              },
-              "locked": "HgRvjd37iHsV1jGS85FfHVJrPJgz_SyUYMZmrJi3LkOl-C8f7SU2G3oCBgzfmOYSWYIoBalbOAHry71kWT7sjHoz0HiBCcQ_k3Vdx8QqEow"
-            },
-            {
-              "holder": {
-                "kind": "recovery",
-                "sealing": "c7ys--e2D4_asIEOl7xOCo584p0EsWE-IHIaBaSwfRw"
-              },
-              "locked": "6A0JQTuI9etEB2ew4crPDBmWwD6sJOXi764QoFRL6gON7SpA8W-4AfN7tZaWRx1ZOG6NT9IDnHgVCe41NDtEDMx_D8eKV1k9ZvGFpTNzh5s"
-            }
-          ],
-          "secret": "pkbDAwDDy4_peYSWglF3XQ2Cof_jX9SaKMrRctVoVN4"
-        },
-        "output": "_nMsB5y8ReFDg4YxAxQXTax_atuo1qOICPBhN1p4LNfx8I67rnXrEJ5Z_Fjn8RClqMrSaut7oo7q-6T-YQsBCw"
-      },
-      {
-        "kind": "sign_artifact_key",
-        "name": "the owner alone",
-        "input": {
-          "owner": "user_ana",
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
-          },
-          "use": "copy",
-          "revision": 1,
-          "holders": [
-            {
-              "holder": {
-                "kind": "account",
-                "account": "user_ana",
-                "accountKeyVersion": 1,
-                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
-              },
-              "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
-            }
-          ],
-          "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
-        },
-        "output": "KJxl06mb3Lt1AJ77QOk32FNkuYAdPQuLHZzw7w1m-zH57uBkhBsAGcf7hcaM4yZOpqT8mVNWmu8Ncu1wVxwqBg"
-      },
-      {
-        "kind": "sign_artifact_key",
-        "name": "shared with a person",
-        "input": {
-          "owner": "user_ana",
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
-          },
-          "use": "copy",
-          "revision": 2,
-          "holders": [
-            {
-              "holder": {
-                "kind": "account",
-                "account": "user_ana",
-                "accountKeyVersion": 1,
-                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
-              },
-              "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
-            },
-            {
-              "holder": {
-                "kind": "account",
-                "account": "user_bo",
-                "accountKeyVersion": 4,
-                "sealing": "l3yq8tZV8PdCDCE8nv0u8AQvzc4lenHmOTHE8MmuMi0",
-                "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY"
-              },
-              "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
-            }
-          ],
-          "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
-        },
-        "output": "odwv-DXnWBLxluCxeyRJ9D28VbbbY9JB3ElLtz8D5IdCt6JOnEveFYsBoUJ3XLWlJjNE9sygtuQb2ERLEUkEAQ"
-      },
-      {
-        "kind": "sign_artifact_key",
-        "name": "and the servers",
-        "input": {
-          "owner": "user_ana",
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
-          },
-          "use": "copy",
-          "revision": 3,
-          "holders": [
-            {
-              "holder": {
-                "kind": "account",
-                "account": "user_ana",
-                "accountKeyVersion": 1,
-                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
-              },
-              "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
-            },
-            {
-              "holder": {
-                "kind": "account",
-                "account": "user_bo",
-                "accountKeyVersion": 4,
-                "sealing": "l3yq8tZV8PdCDCE8nv0u8AQvzc4lenHmOTHE8MmuMi0",
-                "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY"
-              },
-              "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
-            },
-            {
-              "holder": {
-                "kind": "server",
-                "masterKey": "alias/nessa-artifacts"
-              },
-              "locked": "6u4VZ-_g8kBjJLaQpBi6YOG6AWfaq4pK6yTFa0Vc7pg"
-            }
-          ],
-          "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
-        },
-        "output": "yBHvAAftRQswzE-4nW5t2x_pZqUAcswjLs52W8FLBcNCaJcg6ONaqqqV_jxbqj_j3oSBMGDBmr3P84s7SC8NBQ"
-      },
-      {
-        "kind": "approval_promise",
-        "name": "of the phone",
-        "input": {
-          "account": "user_ana",
-          "device": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-          "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ",
-          "signing": "LNN96di6mPr6iq0nKYMz_S8SsOwyeix2l_nAK4xRBYw",
-          "nonce": "g40H4grgZK_g3EEmtPbcV_-pjGTXt05Xfl6tU19sAms"
-        },
-        "output": "sha256:6f36b88072260c7a9c2518b464f211a32633a8223921825cd78e9f9a9a2cd8f7"
-      },
-      {
-        "kind": "approval_number",
-        "name": "on both screens",
-        "input": {
-          "asker": {
-            "account": "user_ana",
-            "device": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-            "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ",
-            "signing": "LNN96di6mPr6iq0nKYMz_S8SsOwyeix2l_nAK4xRBYw",
-            "nonce": "g40H4grgZK_g3EEmtPbcV_-pjGTXt05Xfl6tU19sAms"
-          },
-          "approver": {
-            "by": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "signing": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-            "nonce": "u-TXjrkJLOUHfdTy8e_aVC8BsviUw0rSmq1M77SquUA",
-            "publicKey": {
-              "version": 1,
-              "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-              "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
-            }
-          }
-        },
-        "output": "069393"
-      },
-      {
-        "kind": "approval_number",
-        "name": "when the server swapped the phone's signing key",
-        "input": {
-          "asker": {
-            "account": "user_ana",
-            "device": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-            "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ",
-            "signing": "nNXk7KDxdIQqJWmEbkg3gvw81vKI6WdInVAVzS9m9Nc",
-            "nonce": "g40H4grgZK_g3EEmtPbcV_-pjGTXt05Xfl6tU19sAms"
-          },
-          "approver": {
-            "by": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "signing": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-            "nonce": "u-TXjrkJLOUHfdTy8e_aVC8BsviUw0rSmq1M77SquUA",
-            "publicKey": {
-              "version": 1,
-              "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-              "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
-            }
-          }
-        },
-        "output": "361077"
-      },
-      {
-        "kind": "approval_number",
-        "name": "when the server swapped the account key",
-        "input": {
-          "asker": {
-            "account": "user_ana",
-            "device": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-            "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ",
-            "signing": "LNN96di6mPr6iq0nKYMz_S8SsOwyeix2l_nAK4xRBYw",
-            "nonce": "g40H4grgZK_g3EEmtPbcV_-pjGTXt05Xfl6tU19sAms"
-          },
-          "approver": {
-            "by": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "signing": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-            "nonce": "u-TXjrkJLOUHfdTy8e_aVC8BsviUw0rSmq1M77SquUA",
-            "publicKey": {
-              "version": 1,
-              "sealing": "l3yq8tZV8PdCDCE8nv0u8AQvzc4lenHmOTHE8MmuMi0",
-              "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY"
-            }
-          }
-        },
-        "output": "652665"
-      },
-      {
-        "kind": "sign_copy",
-        "name": "the first save",
-        "input": {
-          "owner": "user_ana",
-          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "artifact": "00000000000000000000000000000001",
-          "revision": 1,
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
-          },
-          "details": "Z4iPnRitgzeVHoUbT5nQsxujIxUEYOw84I8uLBJs--6z6e85Oh1nAUzkENhfg5J_LrbWmqDyIkFZRnIXyTjIFHcDqcsqeDGPuq9jJ-2F-77Bsl9R7yhWHgL9oVoBVgh6WxHKPsphkSVlOeoBxo9Z9PbnOPrMSCxUrodI57Pg7lGFZDI6dle7gQvc2SYpAHCa_twgLUbHPV5vcqOh4FLin5hh4VF5pYPOkZ2j-gAW8_yA9mvTMawLe5x6PWtdjS4pnOqYOMyNm67CSywUT8A_LJmD44NEimxeF0I7XaE7862CPky6naIXrcg3SJE7KclRNA9XpPBqpFv5NCFI",
-          "accountKeyVersion": 1,
-          "contents": "sha256:2572a51714c18d8d175e4c5a714fe022b334deb4509ad7b586dae0fb017fcd4a",
-          "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
-        },
-        "output": "D1v1exoHwW1vTwIOB3R7uQ5Xu6fA66erYaqP9Qnhs3yuYEYl_VgJZ5ZKmeDPMElcBpdmk_nwx3OnbLuReTZZDg"
-      },
-      {
-        "kind": "sign_copy",
-        "name": "the next save",
-        "input": {
-          "owner": "user_ana",
-          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "artifact": "00000000000000000000000000000001",
-          "revision": 2,
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
-          },
-          "details": "p09IlSfbDVJjw2agA9OSdSk1LBJq_M9z6_6JqmLHGFPABGDGiVGyaS7Ld7cBIJWMJyyG7iyavqK1j1EzKLOtQDCKvictgUIUZj3_KkjAulqhq2idezfcETjuVQND1RoOHOVQzBcve-ZjocHGWPW7GzGHPVuPX2zrkGEEJMxNfUh8CiG0bkdgW03IjdWjuDadZU_D5GyCHF1EunhAr19QuQ6aNR6Zo4xVeqluhFC186Kx1I5UDf6I6EakfdE9sqWqQVpo1mmcIlGa7_AnAGFyk7oBv9OD_JI_btvRm8m0eQuRmSxcDCUsOUSSYoQQfiYN2V-dtNtEBrSLbXpx",
-          "accountKeyVersion": 1,
-          "contents": "sha256:2572a51714c18d8d175e4c5a714fe022b334deb4509ad7b586dae0fb017fcd4a",
-          "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
-        },
-        "output": "SSrL083l0PfcUBhiAPDRonLckCq8tWoUc_a9z6EuZI38l0H_o2GMfYArUdGeYrt8d16E6dp0ZdpOhoSWLlRQCg"
-      },
-      {
-        "kind": "lock_account_secret",
-        "name": "for Nessa, to help with getting back in",
-        "input": {
-          "kind": "nessa",
-          "account": "user_ana",
-          "version": 1,
-          "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM",
-          "sealing": "ijKxxrKyu1O4Oq2fuyaKkRDcNeoTIUkQEmzTEmLSkjY",
-          "oneTimeSecret": "_wEEK_VKTjqmOZzJ4TU2AU_DDpX-gspHzXu-1VlMMNY"
-        },
-        "output": "crBcXl9V9-qDWxrJy27CIRgUjye0V6brGlKhlXcXfkYvuhFvPT5ZC7VVqAhhknBMbgFDe4gm8CiR3fwtUwWoojQIdvNFE0ABS9Q-DGA515g"
-      },
-      {
-        "kind": "sign_account_key",
-        "name": "Nessa may help",
-        "input": {
-          "publicKey": {
-            "account": "user_ana",
-            "version": 1,
-            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
-          },
-          "revision": 3,
-          "serverAccess": "off",
-          "earlier": [],
-          "locks": [
-            {
-              "holder": {
-                "kind": "device",
-                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs",
-                "signing": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-                "introductions": []
-              },
-              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
-            },
-            {
-              "holder": {
-                "kind": "recovery",
-                "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk"
-              },
-              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
-            },
-            {
-              "holder": {
-                "kind": "password",
-                "salt": "suJTzmm5F4TaHUjyJvObiA",
-                "memoryKib": 65536,
-                "passes": 3,
-                "lanes": 1
-              },
-              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
-            },
-            {
-              "holder": {
-                "kind": "device",
-                "device": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-                "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ",
-                "signing": "LNN96di6mPr6iq0nKYMz_S8SsOwyeix2l_nAK4xRBYw",
-                "introductions": [
-                  {
-                    "by": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-                    "signature": "ph6KdNrTlkeFPV5liIRaBwG2ia4bbrZKjA9BGPf3B9vmEDIsWqMK-oKSRLBuOpREyvRY7E-_CiorlmZcmegCBQ"
-                  }
-                ]
-              },
-              "locked": "gIr6vVMwacCBPQ7DhmpGGnT6xCVHfedvygBckmE3WhW8LoQopqf1_BaelT5qeHnhjaerYi73KH5WxQN1gOzWZOjiNcZJzWeTBBPDleJRFx0"
-            },
-            {
-              "holder": {
-                "kind": "nessa",
-                "sealing": "ijKxxrKyu1O4Oq2fuyaKkRDcNeoTIUkQEmzTEmLSkjY"
-              },
-              "locked": "crBcXl9V9-qDWxrJy27CIRgUjye0V6brGlKhlXcXfkYvuhFvPT5ZC7VVqAhhknBMbgFDe4gm8CiR3fwtUwWoojQIdvNFE0ABS9Q-DGA515g"
-            }
-          ],
-          "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
-        },
-        "output": "Z_HDzgowarzo6Q5NFhmgxFl90IYiaNWD20HTyqlVsP95U4JM11LPixhS4nUbcot6pPdxGftGx9UrmLpL1PSkDw"
       }
     ],
     "opens": [
-      {
-        "kind": "open_artifact_key",
-        "name": "by the owner",
-        "input": {
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
-          },
-          "owner": "user_ana",
-          "account": "user_ana",
-          "accountKeyVersion": 1,
-          "accountSecret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM",
-          "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
-        },
-        "output": "TlqlRGA50zvdBTwiDfWn_xEyaQg8SsyZ7u69UG0yZMM"
-      },
-      {
-        "kind": "open_artifact_key",
-        "name": "by the person it is shared with",
-        "input": {
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
-          },
-          "owner": "user_ana",
-          "account": "user_bo",
-          "accountKeyVersion": 4,
-          "accountSecret": "y3xkdKv9W7jCgG5sXmvIllhTa-0tNjcxwWrIrqSbl6E",
-          "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
-        },
-        "output": "TlqlRGA50zvdBTwiDfWn_xEyaQg8SsyZ7u69UG0yZMM"
-      },
-      {
-        "kind": "open_artifact_key",
-        "name": "with the wrong account secret",
-        "input": {
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
-          },
-          "owner": "user_ana",
-          "account": "user_ana",
-          "accountKeyVersion": 1,
-          "accountSecret": "y3xkdKv9W7jCgG5sXmvIllhTa-0tNjcxwWrIrqSbl6E",
-          "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
-        },
-        "output": null
-      },
-      {
-        "kind": "open_artifact_key",
-        "name": "said to be another version of the key",
-        "input": {
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 2
-          },
-          "owner": "user_ana",
-          "account": "user_ana",
-          "accountKeyVersion": 1,
-          "accountSecret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM",
-          "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
-        },
-        "output": null
-      },
-      {
-        "kind": "open_artifact_key",
-        "name": "said to be another owner's",
-        "input": {
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
-          },
-          "owner": "user_bo",
-          "account": "user_ana",
-          "accountKeyVersion": 1,
-          "accountSecret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM",
-          "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
-        },
-        "output": null
-      },
-      {
-        "kind": "open_artifact_key",
-        "name": "with one bit changed",
-        "input": {
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
-          },
-          "owner": "user_ana",
-          "account": "user_ana",
-          "accountKeyVersion": 1,
-          "accountSecret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM",
-          "locked": "ASAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
-        },
-        "output": null
-      },
-      {
-        "kind": "check_introduction",
-        "name": "by the first computer",
-        "input": {
-          "account": "user_ana",
-          "device": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-          "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ",
-          "signing": "LNN96di6mPr6iq0nKYMz_S8SsOwyeix2l_nAK4xRBYw",
-          "by": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-          "signature": "ph6KdNrTlkeFPV5liIRaBwG2ia4bbrZKjA9BGPf3B9vmEDIsWqMK-oKSRLBuOpREyvRY7E-_CiorlmZcmegCBQ"
-        },
-        "output": "signed"
-      },
-      {
-        "kind": "check_introduction",
-        "name": "said to be by another device",
-        "input": {
-          "account": "user_ana",
-          "device": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-          "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ",
-          "signing": "LNN96di6mPr6iq0nKYMz_S8SsOwyeix2l_nAK4xRBYw",
-          "by": "LNN96di6mPr6iq0nKYMz_S8SsOwyeix2l_nAK4xRBYw",
-          "signature": "ph6KdNrTlkeFPV5liIRaBwG2ia4bbrZKjA9BGPf3B9vmEDIsWqMK-oKSRLBuOpREyvRY7E-_CiorlmZcmegCBQ"
-        },
-        "output": null
-      },
-      {
-        "kind": "check_introduction",
-        "name": "with a thief's key in its place",
-        "input": {
-          "account": "user_ana",
-          "device": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-          "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ",
-          "signing": "nNXk7KDxdIQqJWmEbkg3gvw81vKI6WdInVAVzS9m9Nc",
-          "by": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-          "signature": "ph6KdNrTlkeFPV5liIRaBwG2ia4bbrZKjA9BGPf3B9vmEDIsWqMK-oKSRLBuOpREyvRY7E-_CiorlmZcmegCBQ"
-        },
-        "output": null
-      },
-      {
-        "kind": "check_introduction",
-        "name": "under another device's name",
-        "input": {
-          "account": "user_ana",
-          "device": "device_cccccccccccccccccccccccccccccccc",
-          "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ",
-          "signing": "LNN96di6mPr6iq0nKYMz_S8SsOwyeix2l_nAK4xRBYw",
-          "by": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-          "signature": "ph6KdNrTlkeFPV5liIRaBwG2ia4bbrZKjA9BGPf3B9vmEDIsWqMK-oKSRLBuOpREyvRY7E-_CiorlmZcmegCBQ"
-        },
-        "output": null
-      },
-      {
-        "kind": "check_introduction",
-        "name": "signed with the account key",
-        "input": {
-          "account": "user_ana",
-          "device": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-          "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ",
-          "signing": "LNN96di6mPr6iq0nKYMz_S8SsOwyeix2l_nAK4xRBYw",
-          "by": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-          "signature": "9i2MJ-CrTQAvYBs79wr_MfWAZ-PJZgnwaoT79hKdMTWPWhfbhwy7F-_zWJo-qkkw0mT0Iw9l8Zamqy49WdlCCg"
-        },
-        "output": null
-      },
       {
         "kind": "check_sealing_half",
         "name": "of a person",
@@ -4379,101 +2824,6 @@
         "output": null
       },
       {
-        "kind": "open_account_secret",
-        "name": "on the first computer",
-        "input": {
-          "kind": "device",
-          "account": "user_ana",
-          "version": 1,
-          "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "sealingSecret": "_R2957DjJZUCNJLlgPRuJpOWIPJrK4oCYBn5CsHKfec",
-          "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
-        },
-        "output": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
-      },
-      {
-        "kind": "open_account_secret",
-        "name": "with the recovery code",
-        "input": {
-          "kind": "recovery",
-          "account": "user_ana",
-          "version": 1,
-          "sealingSecret": "d3Jjhho242xX58abXP2y0GcpaGfJr-hNQrTMe3_8ev8",
-          "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
-        },
-        "output": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
-      },
-      {
-        "kind": "open_account_secret",
-        "name": "on another device",
-        "input": {
-          "kind": "device",
-          "account": "user_ana",
-          "version": 1,
-          "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "sealingSecret": "1z3-kJIIDlYvM3FTR_so-AgPYGWDjP-X-d3PwGvr4lM",
-          "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
-        },
-        "output": null
-      },
-      {
-        "kind": "open_account_secret",
-        "name": "a device's lock said to be the recovery code's",
-        "input": {
-          "kind": "recovery",
-          "account": "user_ana",
-          "version": 1,
-          "sealingSecret": "_R2957DjJZUCNJLlgPRuJpOWIPJrK4oCYBn5CsHKfec",
-          "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
-        },
-        "output": null
-      },
-      {
-        "kind": "open_with_password",
-        "name": "with the right password",
-        "input": {
-          "account": "user_ana",
-          "version": 1,
-          "salt": "suJTzmm5F4TaHUjyJvObiA",
-          "memoryKib": 65536,
-          "passes": 3,
-          "lanes": 1,
-          "argon2id": "YaG5GexNUw0zxlgPsvzmrRRdIuJbJv4szy6QZK19gXk",
-          "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
-        },
-        "output": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
-      },
-      {
-        "kind": "open_with_password",
-        "name": "with the wrong password",
-        "input": {
-          "account": "user_ana",
-          "version": 1,
-          "salt": "suJTzmm5F4TaHUjyJvObiA",
-          "memoryKib": 65536,
-          "passes": 3,
-          "lanes": 1,
-          "argon2id": "k1kPw0QPqPJwfe0jo8qx4sUbIHFbe6l13XZOE3Sn0Sw",
-          "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
-        },
-        "output": null
-      },
-      {
-        "kind": "open_with_password",
-        "name": "with an easier setting swapped in",
-        "input": {
-          "account": "user_ana",
-          "version": 1,
-          "salt": "suJTzmm5F4TaHUjyJvObiA",
-          "memoryKib": 65536,
-          "passes": 4,
-          "lanes": 1,
-          "argon2id": "YaG5GexNUw0zxlgPsvzmrRRdIuJbJv4szy6QZK19gXk",
-          "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
-        },
-        "output": null
-      },
-      {
         "kind": "open_sign_in",
         "name": "on the computer that asked",
         "input": {
@@ -4527,1166 +2877,6 @@
           "locked": "Ia96HECa_R57XfJ1qmVvO36s0sTUHVX1ZmdwcRgSNk-9-zdGzMkRYRJxTmaJd3ziFdHVj92NQM4LzN-GMFg3Q24AZecOYsbDlI6oN7nJhXJ-glWzS_SVjQ0j3Flxgwzrjjl0EAgFJ4D4z6upAAAA"
         },
         "output": null
-      },
-      {
-        "kind": "open_page_key",
-        "name": "in the tab that asked",
-        "input": {
-          "origin": "https://p-1234567890abcdef.nessa.page",
-          "valueDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "owner": "user_ana",
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
-          },
-          "sealingSecret": "tkymHY5BRlfUtuXk26k1wjfEtkkESZcJtK4A2wp-yHo",
-          "locked": "Ia96HECa_R57XfJ1qmVvO36s0sTUHVX1ZmdwcRgSNk-Ig-dxyYKLPu1OUDH356lCZY3dpc3l-SSAUAy3MA9xusNSxhm6x3o2CSAtXwwinNw"
-        },
-        "output": "TlqlRGA50zvdBTwiDfWn_xEyaQg8SsyZ7u69UG0yZMM"
-      },
-      {
-        "kind": "open_page_key",
-        "name": "in another tab",
-        "input": {
-          "origin": "https://p-1234567890abcdef.nessa.page",
-          "valueDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "owner": "user_ana",
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
-          },
-          "sealingSecret": "5suZSa7JpHb0nCh_iZKPasSX3zr8_Mj1rZM-tNlw_B0",
-          "locked": "Ia96HECa_R57XfJ1qmVvO36s0sTUHVX1ZmdwcRgSNk-Ig-dxyYKLPu1OUDH356lCZY3dpc3l-SSAUAy3MA9xusNSxhm6x3o2CSAtXwwinNw"
-        },
-        "output": null
-      },
-      {
-        "kind": "open_page_key",
-        "name": "at another page",
-        "input": {
-          "origin": "https://other.nessa.page",
-          "valueDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "owner": "user_ana",
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
-          },
-          "sealingSecret": "tkymHY5BRlfUtuXk26k1wjfEtkkESZcJtK4A2wp-yHo",
-          "locked": "Ia96HECa_R57XfJ1qmVvO36s0sTUHVX1ZmdwcRgSNk-Ig-dxyYKLPu1OUDH356lCZY3dpc3l-SSAUAy3MA9xusNSxhm6x3o2CSAtXwwinNw"
-        },
-        "output": null
-      },
-      {
-        "kind": "open_page_key",
-        "name": "for another sign-in of the tab",
-        "input": {
-          "origin": "https://p-1234567890abcdef.nessa.page",
-          "valueDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-          "owner": "user_ana",
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
-          },
-          "sealingSecret": "tkymHY5BRlfUtuXk26k1wjfEtkkESZcJtK4A2wp-yHo",
-          "locked": "Ia96HECa_R57XfJ1qmVvO36s0sTUHVX1ZmdwcRgSNk-Ig-dxyYKLPu1OUDH356lCZY3dpc3l-SSAUAy3MA9xusNSxhm6x3o2CSAtXwwinNw"
-        },
-        "output": null
-      },
-      {
-        "kind": "open",
-        "name": "with the right key",
-        "input": {
-          "key": "key_11111111111111111111111111111111",
-          "version": 1,
-          "secret": "TlqlRGA50zvdBTwiDfWn_xEyaQg8SsyZ7u69UG0yZMM",
-          "fields": [
-            "copy_part",
-            "user_ana",
-            "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "00000000000000000000000000000001"
-          ],
-          "sealed": "jAKWgwzBu8paGBGG-WjCLQ7CsS_kEPHgxtqLmcKQutzgq3nu0HorzKyZWr0"
-        },
-        "output": "# Plan\n\nShip it."
-      },
-      {
-        "kind": "open",
-        "name": "with the wrong key",
-        "input": {
-          "key": "key_11111111111111111111111111111111",
-          "version": 1,
-          "secret": "1kqa7weGLK0oNBfh3dva5qKwty-vdOYQaenAnVMvZ8g",
-          "fields": [
-            "copy_part",
-            "user_ana",
-            "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "00000000000000000000000000000001"
-          ],
-          "sealed": "jAKWgwzBu8paGBGG-WjCLQ7CsS_kEPHgxtqLmcKQutzgq3nu0HorzKyZWr0"
-        },
-        "output": null
-      },
-      {
-        "kind": "open",
-        "name": "said to be another version of the key",
-        "input": {
-          "key": "key_11111111111111111111111111111111",
-          "version": 2,
-          "secret": "TlqlRGA50zvdBTwiDfWn_xEyaQg8SsyZ7u69UG0yZMM",
-          "fields": [
-            "copy_part",
-            "user_ana",
-            "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "00000000000000000000000000000001"
-          ],
-          "sealed": "jAKWgwzBu8paGBGG-WjCLQ7CsS_kEPHgxtqLmcKQutzgq3nu0HorzKyZWr0"
-        },
-        "output": null
-      },
-      {
-        "kind": "open",
-        "name": "said to be another artifact's",
-        "input": {
-          "key": "key_11111111111111111111111111111111",
-          "version": 1,
-          "secret": "TlqlRGA50zvdBTwiDfWn_xEyaQg8SsyZ7u69UG0yZMM",
-          "fields": [
-            "copy_part",
-            "user_ana",
-            "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "ffffffffffffffffffffffffffffffff"
-          ],
-          "sealed": "jAKWgwzBu8paGBGG-WjCLQ7CsS_kEPHgxtqLmcKQutzgq3nu0HorzKyZWr0"
-        },
-        "output": null
-      },
-      {
-        "kind": "open",
-        "name": "cut short",
-        "input": {
-          "key": "key_11111111111111111111111111111111",
-          "version": 1,
-          "secret": "TlqlRGA50zvdBTwiDfWn_xEyaQg8SsyZ7u69UG0yZMM",
-          "fields": [
-            "copy_part",
-            "user_ana",
-            "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "00000000000000000000000000000001"
-          ],
-          "sealed": "jAKWgwzBu8paGBGG-WjCLQ7CsS_kEPHgxtqLmcKQutzgq3nu0HorzKyZWg"
-        },
-        "output": null
-      },
-      {
-        "kind": "check_next_account_key",
-        "name": "signed with the version it follows",
-        "input": {
-          "publicKey": {
-            "account": "user_ana",
-            "version": 2,
-            "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
-            "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw",
-            "approver": "mBBgvHuP6gBGmrj6fzgPpzw_ejh27Szi58p9_opcNTs",
-            "follows": {
-              "version": 1
-            }
-          },
-          "by": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-          "signature": "8gzrmvnHfUl8Tb6tI6jaPGrq6uNoDCwtySAnbPex0O_klJSgo5Os-QPwsYXFnDlc4F8EggVN-txFgWn-MH2cAg"
-        },
-        "output": "signed"
-      },
-      {
-        "kind": "check_next_account_key",
-        "name": "approved with the recovery code",
-        "input": {
-          "publicKey": {
-            "account": "user_ana",
-            "version": 2,
-            "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
-            "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw",
-            "approver": "mBBgvHuP6gBGmrj6fzgPpzw_ejh27Szi58p9_opcNTs",
-            "follows": {
-              "version": 1
-            }
-          },
-          "by": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo",
-          "signature": "OV371u407xQ6n5YN82XKVjYU_dWaS2zhbEAgDrAvO4SgeOyE-CJByF0NTRSUdv0n1T3-RhZkS5NFcKHYg-WKCg"
-        },
-        "output": "signed"
-      },
-      {
-        "kind": "check_next_account_key",
-        "name": "approved with the account key alone",
-        "input": {
-          "publicKey": {
-            "account": "user_ana",
-            "version": 2,
-            "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
-            "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw",
-            "approver": "mBBgvHuP6gBGmrj6fzgPpzw_ejh27Szi58p9_opcNTs",
-            "follows": {
-              "version": 1
-            }
-          },
-          "by": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo",
-          "signature": "8gzrmvnHfUl8Tb6tI6jaPGrq6uNoDCwtySAnbPex0O_klJSgo5Os-QPwsYXFnDlc4F8EggVN-txFgWn-MH2cAg"
-        },
-        "output": null
-      },
-      {
-        "kind": "check_next_account_key",
-        "name": "approved with the new code instead of the old one",
-        "input": {
-          "publicKey": {
-            "account": "user_ana",
-            "version": 2,
-            "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
-            "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw",
-            "approver": "mBBgvHuP6gBGmrj6fzgPpzw_ejh27Szi58p9_opcNTs",
-            "follows": {
-              "version": 1
-            }
-          },
-          "by": "mBBgvHuP6gBGmrj6fzgPpzw_ejh27Szi58p9_opcNTs",
-          "signature": "OV371u407xQ6n5YN82XKVjYU_dWaS2zhbEAgDrAvO4SgeOyE-CJByF0NTRSUdv0n1T3-RhZkS5NFcKHYg-WKCg"
-        },
-        "output": null
-      },
-      {
-        "kind": "check_next_account_key",
-        "name": "with a thief's code in it",
-        "input": {
-          "publicKey": {
-            "account": "user_ana",
-            "version": 2,
-            "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
-            "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw",
-            "approver": "nNXk7KDxdIQqJWmEbkg3gvw81vKI6WdInVAVzS9m9Nc",
-            "follows": {
-              "version": 1
-            }
-          },
-          "by": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo",
-          "signature": "OV371u407xQ6n5YN82XKVjYU_dWaS2zhbEAgDrAvO4SgeOyE-CJByF0NTRSUdv0n1T3-RhZkS5NFcKHYg-WKCg"
-        },
-        "output": null
-      },
-      {
-        "kind": "check_next_account_key",
-        "name": "said to follow another version",
-        "input": {
-          "publicKey": {
-            "account": "user_ana",
-            "version": 3,
-            "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
-            "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw",
-            "approver": "mBBgvHuP6gBGmrj6fzgPpzw_ejh27Szi58p9_opcNTs",
-            "follows": {
-              "version": 2
-            }
-          },
-          "by": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo",
-          "signature": "OV371u407xQ6n5YN82XKVjYU_dWaS2zhbEAgDrAvO4SgeOyE-CJByF0NTRSUdv0n1T3-RhZkS5NFcKHYg-WKCg"
-        },
-        "output": null
-      },
-      {
-        "kind": "open_account_secret",
-        "name": "an earlier version, with the newest",
-        "input": {
-          "kind": "newest",
-          "account": "user_ana",
-          "version": 1,
-          "newest": 2,
-          "sealingSecret": "rJiBBDaprVtJOieXWHK9XPYIG9pJk2mv9rvHZDQGdYo",
-          "locked": "d1Nl_Rn-ViSiVIh_FxqROw3y9lt_XP6z1db0YkSLlUtojnMmfOON8MOQwUOKuo4X8MquiFC4ZenxnyMh8H13aBQxp8B47y5-FU0n2xCntUA"
-        },
-        "output": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
-      },
-      {
-        "kind": "check_account_key",
-        "name": "as it was signed",
-        "input": {
-          "publicKey": {
-            "account": "user_ana",
-            "version": 1,
-            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
-          },
-          "revision": 1,
-          "serverAccess": "off",
-          "earlier": [],
-          "locks": [
-            {
-              "holder": {
-                "kind": "device",
-                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs",
-                "signing": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-                "introductions": []
-              },
-              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
-            },
-            {
-              "holder": {
-                "kind": "recovery",
-                "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk"
-              },
-              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
-            },
-            {
-              "holder": {
-                "kind": "password",
-                "salt": "suJTzmm5F4TaHUjyJvObiA",
-                "memoryKib": 65536,
-                "passes": 3,
-                "lanes": 1
-              },
-              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
-            }
-          ],
-          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-          "signature": "DZHmyGNOARaZYzsfeOJduP4rzvK6lov0pz6SnzJJ9UjeUWDgPc1swX_OMy6thAw_K_RSx00Wc_mdTQIGoqHSAQ"
-        },
-        "output": "signed"
-      },
-      {
-        "kind": "check_account_key",
-        "name": "with server access switched on by someone else",
-        "input": {
-          "publicKey": {
-            "account": "user_ana",
-            "version": 1,
-            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
-          },
-          "revision": 1,
-          "serverAccess": "on",
-          "earlier": [],
-          "locks": [
-            {
-              "holder": {
-                "kind": "device",
-                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs",
-                "signing": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-                "introductions": []
-              },
-              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
-            },
-            {
-              "holder": {
-                "kind": "recovery",
-                "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk"
-              },
-              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
-            },
-            {
-              "holder": {
-                "kind": "password",
-                "salt": "suJTzmm5F4TaHUjyJvObiA",
-                "memoryKib": 65536,
-                "passes": 3,
-                "lanes": 1
-              },
-              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
-            }
-          ],
-          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-          "signature": "DZHmyGNOARaZYzsfeOJduP4rzvK6lov0pz6SnzJJ9UjeUWDgPc1swX_OMy6thAw_K_RSx00Wc_mdTQIGoqHSAQ"
-        },
-        "output": null
-      },
-      {
-        "kind": "check_account_key",
-        "name": "with another recovery code swapped in",
-        "input": {
-          "publicKey": {
-            "account": "user_ana",
-            "version": 1,
-            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
-          },
-          "revision": 1,
-          "serverAccess": "off",
-          "earlier": [],
-          "locks": [
-            {
-              "holder": {
-                "kind": "device",
-                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs",
-                "signing": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-                "introductions": []
-              },
-              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
-            },
-            {
-              "holder": {
-                "kind": "recovery",
-                "sealing": "kdjqPysqzNmLEsSC9DE0ms5xlF6WAw1iKgoE4_xfqx8"
-              },
-              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
-            },
-            {
-              "holder": {
-                "kind": "password",
-                "salt": "suJTzmm5F4TaHUjyJvObiA",
-                "memoryKib": 65536,
-                "passes": 3,
-                "lanes": 1
-              },
-              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
-            }
-          ],
-          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-          "signature": "DZHmyGNOARaZYzsfeOJduP4rzvK6lov0pz6SnzJJ9UjeUWDgPc1swX_OMy6thAw_K_RSx00Wc_mdTQIGoqHSAQ"
-        },
-        "output": null
-      },
-      {
-        "kind": "check_account_key",
-        "name": "with the approver taken out",
-        "input": {
-          "publicKey": {
-            "account": "user_ana",
-            "version": 1,
-            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
-          },
-          "revision": 1,
-          "serverAccess": "off",
-          "earlier": [],
-          "locks": [
-            {
-              "holder": {
-                "kind": "device",
-                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs",
-                "signing": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-                "introductions": []
-              },
-              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
-            },
-            {
-              "holder": {
-                "kind": "recovery",
-                "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk"
-              },
-              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
-            },
-            {
-              "holder": {
-                "kind": "password",
-                "salt": "suJTzmm5F4TaHUjyJvObiA",
-                "memoryKib": 65536,
-                "passes": 3,
-                "lanes": 1
-              },
-              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
-            }
-          ],
-          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-          "signature": "DZHmyGNOARaZYzsfeOJduP4rzvK6lov0pz6SnzJJ9UjeUWDgPc1swX_OMy6thAw_K_RSx00Wc_mdTQIGoqHSAQ"
-        },
-        "output": null
-      },
-      {
-        "kind": "check_account_key",
-        "name": "with the earlier secrets left out",
-        "input": {
-          "publicKey": {
-            "account": "user_ana",
-            "version": 2,
-            "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
-            "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw",
-            "approver": "mBBgvHuP6gBGmrj6fzgPpzw_ejh27Szi58p9_opcNTs",
-            "follows": {
-              "version": 1,
-              "continues": "8gzrmvnHfUl8Tb6tI6jaPGrq6uNoDCwtySAnbPex0O_klJSgo5Os-QPwsYXFnDlc4F8EggVN-txFgWn-MH2cAg",
-              "approved": "OV371u407xQ6n5YN82XKVjYU_dWaS2zhbEAgDrAvO4SgeOyE-CJByF0NTRSUdv0n1T3-RhZkS5NFcKHYg-WKCg"
-            }
-          },
-          "revision": 3,
-          "serverAccess": "off",
-          "earlier": [],
-          "locks": [
-            {
-              "holder": {
-                "kind": "device",
-                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs",
-                "signing": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-                "introductions": []
-              },
-              "locked": "HgRvjd37iHsV1jGS85FfHVJrPJgz_SyUYMZmrJi3LkOl-C8f7SU2G3oCBgzfmOYSWYIoBalbOAHry71kWT7sjHoz0HiBCcQ_k3Vdx8QqEow"
-            },
-            {
-              "holder": {
-                "kind": "recovery",
-                "sealing": "c7ys--e2D4_asIEOl7xOCo584p0EsWE-IHIaBaSwfRw"
-              },
-              "locked": "6A0JQTuI9etEB2ew4crPDBmWwD6sJOXi764QoFRL6gON7SpA8W-4AfN7tZaWRx1ZOG6NT9IDnHgVCe41NDtEDMx_D8eKV1k9ZvGFpTNzh5s"
-            }
-          ],
-          "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw",
-          "signature": "_nMsB5y8ReFDg4YxAxQXTax_atuo1qOICPBhN1p4LNfx8I67rnXrEJ5Z_Fjn8RClqMrSaut7oo7q-6T-YQsBCw"
-        },
-        "output": null
-      },
-      {
-        "kind": "check_account_key",
-        "name": "with another signing key for a device",
-        "input": {
-          "publicKey": {
-            "account": "user_ana",
-            "version": 1,
-            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
-          },
-          "revision": 1,
-          "serverAccess": "off",
-          "earlier": [],
-          "locks": [
-            {
-              "holder": {
-                "kind": "device",
-                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs",
-                "signing": "nNXk7KDxdIQqJWmEbkg3gvw81vKI6WdInVAVzS9m9Nc",
-                "introductions": []
-              },
-              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
-            },
-            {
-              "holder": {
-                "kind": "recovery",
-                "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk"
-              },
-              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
-            },
-            {
-              "holder": {
-                "kind": "password",
-                "salt": "suJTzmm5F4TaHUjyJvObiA",
-                "memoryKib": 65536,
-                "passes": 3,
-                "lanes": 1
-              },
-              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
-            }
-          ],
-          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-          "signature": "DZHmyGNOARaZYzsfeOJduP4rzvK6lov0pz6SnzJJ9UjeUWDgPc1swX_OMy6thAw_K_RSx00Wc_mdTQIGoqHSAQ"
-        },
-        "output": null
-      },
-      {
-        "kind": "check_account_key",
-        "name": "with an introduction taken out",
-        "input": {
-          "publicKey": {
-            "account": "user_ana",
-            "version": 1,
-            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
-          },
-          "revision": 2,
-          "serverAccess": "off",
-          "earlier": [],
-          "locks": [
-            {
-              "holder": {
-                "kind": "device",
-                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs",
-                "signing": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-                "introductions": []
-              },
-              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
-            },
-            {
-              "holder": {
-                "kind": "recovery",
-                "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk"
-              },
-              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
-            },
-            {
-              "holder": {
-                "kind": "password",
-                "salt": "suJTzmm5F4TaHUjyJvObiA",
-                "memoryKib": 65536,
-                "passes": 3,
-                "lanes": 1
-              },
-              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
-            },
-            {
-              "holder": {
-                "kind": "device",
-                "device": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-                "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ",
-                "signing": "LNN96di6mPr6iq0nKYMz_S8SsOwyeix2l_nAK4xRBYw",
-                "introductions": []
-              },
-              "locked": "gIr6vVMwacCBPQ7DhmpGGnT6xCVHfedvygBckmE3WhW8LoQopqf1_BaelT5qeHnhjaerYi73KH5WxQN1gOzWZOjiNcZJzWeTBBPDleJRFx0"
-            }
-          ],
-          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-          "signature": "JvFCMbOclnUNbAH1kRMmzs3nOd4OT1MdTkzKnEVV5rGNQca8fB8Q09qKyiIi8OPUm7s2_GL5nVI-SpSMgfEzDg"
-        },
-        "output": null
-      },
-      {
-        "kind": "check_account_key",
-        "name": "an old record said to be newer",
-        "input": {
-          "publicKey": {
-            "account": "user_ana",
-            "version": 1,
-            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
-          },
-          "revision": 3,
-          "serverAccess": "off",
-          "earlier": [],
-          "locks": [
-            {
-              "holder": {
-                "kind": "device",
-                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs",
-                "signing": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-                "introductions": []
-              },
-              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
-            },
-            {
-              "holder": {
-                "kind": "recovery",
-                "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk"
-              },
-              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
-            },
-            {
-              "holder": {
-                "kind": "password",
-                "salt": "suJTzmm5F4TaHUjyJvObiA",
-                "memoryKib": 65536,
-                "passes": 3,
-                "lanes": 1
-              },
-              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
-            }
-          ],
-          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-          "signature": "DZHmyGNOARaZYzsfeOJduP4rzvK6lov0pz6SnzJJ9UjeUWDgPc1swX_OMy6thAw_K_RSx00Wc_mdTQIGoqHSAQ"
-        },
-        "output": null
-      },
-      {
-        "kind": "check_artifact_key",
-        "name": "as the owner signed it",
-        "input": {
-          "owner": "user_ana",
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
-          },
-          "use": "copy",
-          "revision": 2,
-          "holders": [
-            {
-              "holder": {
-                "kind": "account",
-                "account": "user_ana",
-                "accountKeyVersion": 1,
-                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
-              },
-              "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
-            },
-            {
-              "holder": {
-                "kind": "account",
-                "account": "user_bo",
-                "accountKeyVersion": 4,
-                "sealing": "l3yq8tZV8PdCDCE8nv0u8AQvzc4lenHmOTHE8MmuMi0",
-                "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY"
-              },
-              "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
-            }
-          ],
-          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-          "signature": "odwv-DXnWBLxluCxeyRJ9D28VbbbY9JB3ElLtz8D5IdCt6JOnEveFYsBoUJ3XLWlJjNE9sygtuQb2ERLEUkEAQ"
-        },
-        "output": "signed"
-      },
-      {
-        "kind": "check_artifact_key",
-        "name": "signed by someone else",
-        "input": {
-          "owner": "user_ana",
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
-          },
-          "use": "copy",
-          "revision": 2,
-          "holders": [
-            {
-              "holder": {
-                "kind": "account",
-                "account": "user_ana",
-                "accountKeyVersion": 1,
-                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
-              },
-              "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
-            },
-            {
-              "holder": {
-                "kind": "account",
-                "account": "user_bo",
-                "accountKeyVersion": 4,
-                "sealing": "l3yq8tZV8PdCDCE8nv0u8AQvzc4lenHmOTHE8MmuMi0",
-                "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY"
-              },
-              "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
-            }
-          ],
-          "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY",
-          "signature": "odwv-DXnWBLxluCxeyRJ9D28VbbbY9JB3ElLtz8D5IdCt6JOnEveFYsBoUJ3XLWlJjNE9sygtuQb2ERLEUkEAQ"
-        },
-        "output": null
-      },
-      {
-        "kind": "check_artifact_key",
-        "name": "with the servers added by someone else",
-        "input": {
-          "owner": "user_ana",
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
-          },
-          "use": "copy",
-          "revision": 2,
-          "holders": [
-            {
-              "holder": {
-                "kind": "account",
-                "account": "user_ana",
-                "accountKeyVersion": 1,
-                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
-              },
-              "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
-            },
-            {
-              "holder": {
-                "kind": "account",
-                "account": "user_bo",
-                "accountKeyVersion": 4,
-                "sealing": "l3yq8tZV8PdCDCE8nv0u8AQvzc4lenHmOTHE8MmuMi0",
-                "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY"
-              },
-              "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
-            },
-            {
-              "holder": {
-                "kind": "server",
-                "masterKey": "alias/nessa-artifacts"
-              },
-              "locked": "6u4VZ-_g8kBjJLaQpBi6YOG6AWfaq4pK6yTFa0Vc7pg"
-            }
-          ],
-          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-          "signature": "odwv-DXnWBLxluCxeyRJ9D28VbbbY9JB3ElLtz8D5IdCt6JOnEveFYsBoUJ3XLWlJjNE9sygtuQb2ERLEUkEAQ"
-        },
-        "output": null
-      },
-      {
-        "kind": "check_artifact_key",
-        "name": "with another public key for the person it is shared with",
-        "input": {
-          "owner": "user_ana",
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
-          },
-          "use": "copy",
-          "revision": 2,
-          "holders": [
-            {
-              "holder": {
-                "kind": "account",
-                "account": "user_ana",
-                "accountKeyVersion": 1,
-                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
-              },
-              "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
-            },
-            {
-              "holder": {
-                "kind": "account",
-                "account": "user_bo",
-                "accountKeyVersion": 4,
-                "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
-                "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw"
-              },
-              "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
-            }
-          ],
-          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-          "signature": "odwv-DXnWBLxluCxeyRJ9D28VbbbY9JB3ElLtz8D5IdCt6JOnEveFYsBoUJ3XLWlJjNE9sygtuQb2ERLEUkEAQ"
-        },
-        "output": null
-      },
-      {
-        "kind": "check_artifact_key",
-        "name": "a copy's key passed off as a page's",
-        "input": {
-          "owner": "user_ana",
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
-          },
-          "use": "page",
-          "revision": 2,
-          "holders": [
-            {
-              "holder": {
-                "kind": "account",
-                "account": "user_ana",
-                "accountKeyVersion": 1,
-                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
-              },
-              "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
-            },
-            {
-              "holder": {
-                "kind": "account",
-                "account": "user_bo",
-                "accountKeyVersion": 4,
-                "sealing": "l3yq8tZV8PdCDCE8nv0u8AQvzc4lenHmOTHE8MmuMi0",
-                "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY"
-              },
-              "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
-            }
-          ],
-          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-          "signature": "odwv-DXnWBLxluCxeyRJ9D28VbbbY9JB3ElLtz8D5IdCt6JOnEveFYsBoUJ3XLWlJjNE9sygtuQb2ERLEUkEAQ"
-        },
-        "output": null
-      },
-      {
-        "kind": "check_copy",
-        "name": "as its owner signed it",
-        "input": {
-          "owner": "user_ana",
-          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "artifact": "00000000000000000000000000000001",
-          "revision": 1,
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
-          },
-          "details": "Z4iPnRitgzeVHoUbT5nQsxujIxUEYOw84I8uLBJs--6z6e85Oh1nAUzkENhfg5J_LrbWmqDyIkFZRnIXyTjIFHcDqcsqeDGPuq9jJ-2F-77Bsl9R7yhWHgL9oVoBVgh6WxHKPsphkSVlOeoBxo9Z9PbnOPrMSCxUrodI57Pg7lGFZDI6dle7gQvc2SYpAHCa_twgLUbHPV5vcqOh4FLin5hh4VF5pYPOkZ2j-gAW8_yA9mvTMawLe5x6PWtdjS4pnOqYOMyNm67CSywUT8A_LJmD44NEimxeF0I7XaE7862CPky6naIXrcg3SJE7KclRNA9XpPBqpFv5NCFI",
-          "accountKeyVersion": 1,
-          "contents": "sha256:2572a51714c18d8d175e4c5a714fe022b334deb4509ad7b586dae0fb017fcd4a",
-          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-          "signature": "D1v1exoHwW1vTwIOB3R7uQ5Xu6fA66erYaqP9Qnhs3yuYEYl_VgJZ5ZKmeDPMElcBpdmk_nwx3OnbLuReTZZDg"
-        },
-        "output": "signed"
-      },
-      {
-        "kind": "check_copy",
-        "name": "signed by someone else who holds the key",
-        "input": {
-          "owner": "user_ana",
-          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "artifact": "00000000000000000000000000000001",
-          "revision": 1,
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
-          },
-          "details": "Z4iPnRitgzeVHoUbT5nQsxujIxUEYOw84I8uLBJs--6z6e85Oh1nAUzkENhfg5J_LrbWmqDyIkFZRnIXyTjIFHcDqcsqeDGPuq9jJ-2F-77Bsl9R7yhWHgL9oVoBVgh6WxHKPsphkSVlOeoBxo9Z9PbnOPrMSCxUrodI57Pg7lGFZDI6dle7gQvc2SYpAHCa_twgLUbHPV5vcqOh4FLin5hh4VF5pYPOkZ2j-gAW8_yA9mvTMawLe5x6PWtdjS4pnOqYOMyNm67CSywUT8A_LJmD44NEimxeF0I7XaE7862CPky6naIXrcg3SJE7KclRNA9XpPBqpFv5NCFI",
-          "accountKeyVersion": 1,
-          "contents": "sha256:2572a51714c18d8d175e4c5a714fe022b334deb4509ad7b586dae0fb017fcd4a",
-          "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY",
-          "signature": "D1v1exoHwW1vTwIOB3R7uQ5Xu6fA66erYaqP9Qnhs3yuYEYl_VgJZ5ZKmeDPMElcBpdmk_nwx3OnbLuReTZZDg"
-        },
-        "output": null
-      },
-      {
-        "kind": "check_copy",
-        "name": "shown as another artifact",
-        "input": {
-          "owner": "user_ana",
-          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "artifact": "ffffffffffffffffffffffffffffffff",
-          "revision": 1,
-          "key": {
-            "key": "key_11111111111111111111111111111111",
-            "version": 1
-          },
-          "details": "Z4iPnRitgzeVHoUbT5nQsxujIxUEYOw84I8uLBJs--6z6e85Oh1nAUzkENhfg5J_LrbWmqDyIkFZRnIXyTjIFHcDqcsqeDGPuq9jJ-2F-77Bsl9R7yhWHgL9oVoBVgh6WxHKPsphkSVlOeoBxo9Z9PbnOPrMSCxUrodI57Pg7lGFZDI6dle7gQvc2SYpAHCa_twgLUbHPV5vcqOh4FLin5hh4VF5pYPOkZ2j-gAW8_yA9mvTMawLe5x6PWtdjS4pnOqYOMyNm67CSywUT8A_LJmD44NEimxeF0I7XaE7862CPky6naIXrcg3SJE7KclRNA9XpPBqpFv5NCFI",
-          "accountKeyVersion": 1,
-          "contents": "sha256:2572a51714c18d8d175e4c5a714fe022b334deb4509ad7b586dae0fb017fcd4a",
-          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-          "signature": "D1v1exoHwW1vTwIOB3R7uQ5Xu6fA66erYaqP9Qnhs3yuYEYl_VgJZ5ZKmeDPMElcBpdmk_nwx3OnbLuReTZZDg"
-        },
-        "output": null
-      },
-      {
-        "kind": "open_account_secret",
-        "name": "by Nessa, when the person asked for help",
-        "input": {
-          "kind": "nessa",
-          "account": "user_ana",
-          "version": 1,
-          "sealingSecret": "EZqmtvjVEAl8HxTraiYZYYNiSACrRXkfCRnbP9fHoBY",
-          "locked": "crBcXl9V9-qDWxrJy27CIRgUjye0V6brGlKhlXcXfkYvuhFvPT5ZC7VVqAhhknBMbgFDe4gm8CiR3fwtUwWoojQIdvNFE0ABS9Q-DGA515g"
-        },
-        "output": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
-      },
-      {
-        "kind": "open_account_secret",
-        "name": "Nessa's lock of another account",
-        "input": {
-          "kind": "nessa",
-          "account": "user_bo",
-          "version": 1,
-          "sealingSecret": "EZqmtvjVEAl8HxTraiYZYYNiSACrRXkfCRnbP9fHoBY",
-          "locked": "crBcXl9V9-qDWxrJy27CIRgUjye0V6brGlKhlXcXfkYvuhFvPT5ZC7VVqAhhknBMbgFDe4gm8CiR3fwtUwWoojQIdvNFE0ABS9Q-DGA515g"
-        },
-        "output": null
-      },
-      {
-        "kind": "open_account_secret",
-        "name": "the recovery code's lock said to be Nessa's",
-        "input": {
-          "kind": "nessa",
-          "account": "user_ana",
-          "version": 1,
-          "sealingSecret": "d3Jjhho242xX58abXP2y0GcpaGfJr-hNQrTMe3_8ev8",
-          "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
-        },
-        "output": null
-      },
-      {
-        "kind": "check_account_key",
-        "name": "with Nessa's help on, as it was signed",
-        "input": {
-          "publicKey": {
-            "account": "user_ana",
-            "version": 1,
-            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
-          },
-          "revision": 3,
-          "serverAccess": "off",
-          "earlier": [],
-          "locks": [
-            {
-              "holder": {
-                "kind": "device",
-                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs",
-                "signing": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-                "introductions": []
-              },
-              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
-            },
-            {
-              "holder": {
-                "kind": "recovery",
-                "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk"
-              },
-              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
-            },
-            {
-              "holder": {
-                "kind": "password",
-                "salt": "suJTzmm5F4TaHUjyJvObiA",
-                "memoryKib": 65536,
-                "passes": 3,
-                "lanes": 1
-              },
-              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
-            },
-            {
-              "holder": {
-                "kind": "device",
-                "device": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-                "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ",
-                "signing": "LNN96di6mPr6iq0nKYMz_S8SsOwyeix2l_nAK4xRBYw",
-                "introductions": [
-                  {
-                    "by": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-                    "signature": "ph6KdNrTlkeFPV5liIRaBwG2ia4bbrZKjA9BGPf3B9vmEDIsWqMK-oKSRLBuOpREyvRY7E-_CiorlmZcmegCBQ"
-                  }
-                ]
-              },
-              "locked": "gIr6vVMwacCBPQ7DhmpGGnT6xCVHfedvygBckmE3WhW8LoQopqf1_BaelT5qeHnhjaerYi73KH5WxQN1gOzWZOjiNcZJzWeTBBPDleJRFx0"
-            },
-            {
-              "holder": {
-                "kind": "nessa",
-                "sealing": "ijKxxrKyu1O4Oq2fuyaKkRDcNeoTIUkQEmzTEmLSkjY"
-              },
-              "locked": "crBcXl9V9-qDWxrJy27CIRgUjye0V6brGlKhlXcXfkYvuhFvPT5ZC7VVqAhhknBMbgFDe4gm8CiR3fwtUwWoojQIdvNFE0ABS9Q-DGA515g"
-            }
-          ],
-          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-          "signature": "Z_HDzgowarzo6Q5NFhmgxFl90IYiaNWD20HTyqlVsP95U4JM11LPixhS4nUbcot6pPdxGftGx9UrmLpL1PSkDw"
-        },
-        "output": "signed"
-      },
-      {
-        "kind": "check_account_key",
-        "name": "with Nessa's help switched on by someone else",
-        "input": {
-          "publicKey": {
-            "account": "user_ana",
-            "version": 1,
-            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
-          },
-          "revision": 2,
-          "serverAccess": "off",
-          "earlier": [],
-          "locks": [
-            {
-              "holder": {
-                "kind": "device",
-                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs",
-                "signing": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-                "introductions": []
-              },
-              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
-            },
-            {
-              "holder": {
-                "kind": "recovery",
-                "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk"
-              },
-              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
-            },
-            {
-              "holder": {
-                "kind": "password",
-                "salt": "suJTzmm5F4TaHUjyJvObiA",
-                "memoryKib": 65536,
-                "passes": 3,
-                "lanes": 1
-              },
-              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
-            },
-            {
-              "holder": {
-                "kind": "device",
-                "device": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-                "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ",
-                "signing": "LNN96di6mPr6iq0nKYMz_S8SsOwyeix2l_nAK4xRBYw",
-                "introductions": [
-                  {
-                    "by": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-                    "signature": "ph6KdNrTlkeFPV5liIRaBwG2ia4bbrZKjA9BGPf3B9vmEDIsWqMK-oKSRLBuOpREyvRY7E-_CiorlmZcmegCBQ"
-                  }
-                ]
-              },
-              "locked": "gIr6vVMwacCBPQ7DhmpGGnT6xCVHfedvygBckmE3WhW8LoQopqf1_BaelT5qeHnhjaerYi73KH5WxQN1gOzWZOjiNcZJzWeTBBPDleJRFx0"
-            },
-            {
-              "holder": {
-                "kind": "nessa",
-                "sealing": "ijKxxrKyu1O4Oq2fuyaKkRDcNeoTIUkQEmzTEmLSkjY"
-              },
-              "locked": "crBcXl9V9-qDWxrJy27CIRgUjye0V6brGlKhlXcXfkYvuhFvPT5ZC7VVqAhhknBMbgFDe4gm8CiR3fwtUwWoojQIdvNFE0ABS9Q-DGA515g"
-            }
-          ],
-          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-          "signature": "JvFCMbOclnUNbAH1kRMmzs3nOd4OT1MdTkzKnEVV5rGNQca8fB8Q09qKyiIi8OPUm7s2_GL5nVI-SpSMgfEzDg"
-        },
-        "output": null
-      },
-      {
-        "kind": "check_account_key",
-        "name": "with Nessa's help taken out by someone else",
-        "input": {
-          "publicKey": {
-            "account": "user_ana",
-            "version": 1,
-            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
-          },
-          "revision": 3,
-          "serverAccess": "off",
-          "earlier": [],
-          "locks": [
-            {
-              "holder": {
-                "kind": "device",
-                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs",
-                "signing": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-                "introductions": []
-              },
-              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
-            },
-            {
-              "holder": {
-                "kind": "recovery",
-                "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk"
-              },
-              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
-            },
-            {
-              "holder": {
-                "kind": "password",
-                "salt": "suJTzmm5F4TaHUjyJvObiA",
-                "memoryKib": 65536,
-                "passes": 3,
-                "lanes": 1
-              },
-              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
-            },
-            {
-              "holder": {
-                "kind": "device",
-                "device": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-                "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ",
-                "signing": "LNN96di6mPr6iq0nKYMz_S8SsOwyeix2l_nAK4xRBYw",
-                "introductions": [
-                  {
-                    "by": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
-                    "signature": "ph6KdNrTlkeFPV5liIRaBwG2ia4bbrZKjA9BGPf3B9vmEDIsWqMK-oKSRLBuOpREyvRY7E-_CiorlmZcmegCBQ"
-                  }
-                ]
-              },
-              "locked": "gIr6vVMwacCBPQ7DhmpGGnT6xCVHfedvygBckmE3WhW8LoQopqf1_BaelT5qeHnhjaerYi73KH5WxQN1gOzWZOjiNcZJzWeTBBPDleJRFx0"
-            }
-          ],
-          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-          "signature": "Z_HDzgowarzo6Q5NFhmgxFl90IYiaNWD20HTyqlVsP95U4JM11LPixhS4nUbcot6pPdxGftGx9UrmLpL1PSkDw"
-        },
-        "output": null
       }
     ]
   },
@@ -5700,7 +2890,6 @@
           "address": "k7w2m9x4q1zz",
           "secret": "QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQE",
           "url": "https://k7w2m9x4q1zz.nessa.page/_nessa/link/QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQE",
-          "key": null,
           "linkSinceMs": 1798016400000
         }
       },
@@ -5712,10 +2901,6 @@
           "address": "k7w2m9x4q1zz",
           "secret": "QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQE",
           "url": "https://k7w2m9x4q1zz.nessa.page/_nessa/link/QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQE",
-          "key": {
-            "key": "key_77777777777777777777777777777777",
-            "version": 1
-          },
           "linkSinceMs": 1798016400000
         }
       },
@@ -5725,8 +2910,7 @@
           "requestId": "request_33333333333333333333333333333333",
           "revision": 3,
           "to": {
-            "reach": "link",
-            "key": null
+            "reach": "link"
           }
         }
       },
@@ -5749,7 +2933,6 @@
           "revision": 4,
           "createdAtMs": 1798010000000,
           "reach": "link",
-          "locked": false,
           "url": "https://k7w2m9x4q1zz.nessa.page"
         }
       },
@@ -5764,12 +2947,7 @@
           "role": null,
           "liveRole": "edit",
           "reach": "link",
-          "locked": true,
           "anyone": "edit",
-          "key": {
-            "key": "key_77777777777777777777777777777777",
-            "version": 1
-          },
           "pageRevision": 4
         }
       },
@@ -5799,7 +2977,6 @@
           "address": "k7w2m9x4q1zz",
           "secret": "abc",
           "url": "https://k7w2m9x4q1zz.nessa.page/_nessa/link/QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQE",
-          "key": null,
           "linkSinceMs": 1798016400000
         }
       },
@@ -5816,17 +2993,6 @@
               "version": 1,
               "secret": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
             }
-          }
-        }
-      },
-      {
-        "type": "ChangePageReachRequest",
-        "why": "it has to say whether the page is locked",
-        "value": {
-          "requestId": "request_33333333333333333333333333333333",
-          "revision": 3,
-          "to": {
-            "reach": "link"
           }
         }
       },
@@ -5849,29 +3015,6 @@
             "reach": "private",
             "name": "secret plans"
           }
-        }
-      },
-      {
-        "type": "PageRecord",
-        "why": "it has to say whether it is locked",
-        "value": {
-          "page": "page_55555555555555555555555555555555",
-          "kind": "app",
-          "address": "k7w2m9x4q1zz",
-          "options": {
-            "copies": false,
-            "searchable": false
-          },
-          "room": "room_66666666666666666666666666666666",
-          "standing": {
-            "state": "unpublished"
-          },
-          "draft": null,
-          "stoppedByNessa": false,
-          "revision": 4,
-          "createdAtMs": 1798010000000,
-          "reach": "link",
-          "url": "https://k7w2m9x4q1zz.nessa.page"
         }
       },
       {
@@ -5918,7 +3061,6 @@
           "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "part": "action",
           "content": {
-            "kind": "open",
             "data": "QUJD"
           }
         }
@@ -5930,12 +3072,7 @@
           "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "part": "action",
           "content": {
-            "kind": "locked",
-            "key": {
-              "key": "key_77777777777777777777777777777777",
-              "version": 1
-            },
-            "sealed": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "data": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
           },
           "asHost": 3
         }
@@ -5945,7 +3082,6 @@
         "value": {
           "kind": "signal",
           "content": {
-            "kind": "open",
             "data": "QUJD"
           }
         }
@@ -5960,8 +3096,7 @@
           "content": {
             "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
             "bytes": 48213
-          },
-          "key": null
+          }
         }
       },
       {
@@ -5974,10 +3109,6 @@
           "content": {
             "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
             "bytes": 48213
-          },
-          "key": {
-            "key": "key_77777777777777777777777777777777",
-            "version": 1
           }
         }
       },
@@ -5993,7 +3124,6 @@
             "mode": "public",
             "together": true,
             "anyone": "edit",
-            "key": null,
             "generation": 1,
             "role": null,
             "liveRole": "edit"
@@ -6004,9 +3134,7 @@
             "content": {
               "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
               "bytes": 48213
-            },
-            "key": null,
-            "requestId": "request_cccccccccccccccccccccccccccccccc"
+            }
           },
           "startOver": false,
           "after": 40,
@@ -6056,19 +3184,9 @@
             "mode": "private",
             "together": true,
             "anyone": null,
-            "key": {
-              "key": "key_77777777777777777777777777777777",
-              "version": 1
-            },
             "generation": 1,
             "role": "view",
             "liveRole": "view",
-            "keysNeeded": [
-              {
-                "key": "key_77777777777777777777777777777777",
-                "version": 1
-              }
-            ],
             "waitsForContent": false
           },
           "role": "view",
@@ -6077,12 +3195,7 @@
             "content": {
               "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
               "bytes": 48213
-            },
-            "key": {
-              "key": "key_77777777777777777777777777777777",
-              "version": 1
-            },
-            "requestId": "request_cccccccccccccccccccccccccccccccc"
+            }
           },
           "startOver": true,
           "after": 40,
@@ -6129,7 +3242,6 @@
             "mode": "public",
             "together": true,
             "anyone": "edit",
-            "key": null,
             "generation": 1,
             "role": null,
             "liveRole": "edit"
@@ -6165,7 +3277,6 @@
           "agent": null,
           "part": "content",
           "content": {
-            "kind": "open",
             "data": "QUJD"
           }
         }
@@ -6188,9 +3299,7 @@
             "content": {
               "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
               "bytes": 48213
-            },
-            "key": null,
-            "requestId": "request_cccccccccccccccccccccccccccccccc"
+            }
           }
         }
       },
@@ -6204,9 +3313,7 @@
             "content": {
               "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
               "bytes": 48213
-            },
-            "key": null,
-            "requestId": "request_cccccccccccccccccccccccccccccccc"
+            }
           }
         }
       },
@@ -6216,7 +3323,6 @@
           "kind": "signal",
           "from": "connection_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
           "content": {
-            "kind": "open",
             "data": "QUJD"
           }
         }
@@ -6259,16 +3365,6 @@
         "value": {
           "kind": "host",
           "host": null
-        }
-      },
-      {
-        "type": "LiveMessage",
-        "value": {
-          "kind": "room_key",
-          "key": {
-            "key": "key_77777777777777777777777777777777",
-            "version": 2
-          }
         }
       },
       {
@@ -6490,18 +3586,6 @@
           "kind": "refused",
           "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "error": {
-            "code": "key_replaced",
-            "message": "Shown in logs only",
-            "newest": 2
-          }
-        }
-      },
-      {
-        "type": "LiveMessage",
-        "value": {
-          "kind": "refused",
-          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "error": {
             "code": "host_changed",
             "message": "Shown in logs only"
           }
@@ -6535,7 +3619,6 @@
           "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "part": "action",
           "content": {
-            "kind": "open",
             "data": "QUJD"
           },
           "order": 43
@@ -6549,12 +3632,8 @@
           "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "part": "action",
           "content": {
-            "kind": "open",
             "data": "QUJD",
-            "key": {
-              "key": "key_77777777777777777777777777777777",
-              "version": 1
-            }
+            "key": null
           }
         }
       },
@@ -6565,7 +3644,6 @@
           "kind": "change",
           "part": "action",
           "content": {
-            "kind": "open",
             "data": "QUJD"
           }
         }
@@ -6578,21 +3656,7 @@
           "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "part": "file",
           "content": {
-            "kind": "open",
             "data": "QUJD"
-          }
-        }
-      },
-      {
-        "type": "LiveMessageRequest",
-        "why": "locked content that does not name its key",
-        "value": {
-          "kind": "change",
-          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "part": "action",
-          "content": {
-            "kind": "locked",
-            "sealed": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
           }
         }
       },
@@ -6617,7 +3681,6 @@
           "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "part": "action",
           "content": {
-            "kind": "open",
             "data": "QUJD"
           },
           "asHost": 0
@@ -6663,8 +3726,7 @@
           "content": {
             "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
             "bytes": 48213
-          },
-          "key": null
+          }
         }
       },
       {
@@ -6676,52 +3738,11 @@
         }
       },
       {
-        "type": "LiveMessageRequest",
-        "why": "a save that does not say if it is locked",
-        "value": {
-          "kind": "save",
-          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "asHost": 3,
-          "through": 40,
-          "content": {
-            "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-            "bytes": 48213
-          }
-        }
-      },
-      {
-        "type": "LiveMessage",
-        "why": "a saved copy without the request it is bound to",
-        "value": {
-          "kind": "saved",
-          "saved": {
-            "through": 40,
-            "content": {
-              "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-              "bytes": 48213
-            },
-            "key": null
-          }
-        }
-      },
-      {
         "type": "LiveMessage",
         "why": "not a reason",
         "value": {
           "kind": "ended",
           "reason": "kicked"
-        }
-      },
-      {
-        "type": "LiveMessage",
-        "why": "a refusal without its key",
-        "value": {
-          "kind": "refused",
-          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "error": {
-            "code": "key_replaced",
-            "message": "Shown in logs only"
-          }
         }
       },
       {
@@ -6776,47 +3797,12 @@
           "mode": "public"
         }
       }
-    ],
-    "bindings": {
-      "room": "room_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "request": "request_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "part": "content",
-      "sender": "connection_cccccccccccccccccccccccccccccccc",
-      "changeFields": [
-        "live_change",
-        "room_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "request_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-        "content"
-      ],
-      "signalFields": [
-        "live_signal",
-        "room_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "connection_cccccccccccccccccccccccccccccccc"
-      ],
-      "savedCopyFields": [
-        "live_saved_copy",
-        "room_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "request_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-      ]
-    }
+    ]
   },
   "releases": {
     "valid": [
       {
-        "type": "PrivateIndex",
-        "value": {
-          "files": [
-            {
-              "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
-              "bytes": 300,
-              "path": "index.html",
-              "mediaType": "text/html"
-            }
-          ]
-        }
-      },
-      {
-        "type": "PublicFile",
+        "type": "ReleaseFile",
         "value": {
           "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
           "bytes": 1,
@@ -6825,7 +3811,7 @@
         }
       },
       {
-        "type": "PublicFile",
+        "type": "ReleaseFile",
         "value": {
           "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
           "bytes": 1,
@@ -6834,7 +3820,7 @@
         }
       },
       {
-        "type": "PublicFile",
+        "type": "ReleaseFile",
         "value": {
           "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
           "bytes": 1,
@@ -6843,7 +3829,7 @@
         }
       },
       {
-        "type": "PublicFile",
+        "type": "ReleaseFile",
         "value": {
           "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
           "bytes": 1,
@@ -6852,7 +3838,7 @@
         }
       },
       {
-        "type": "PublicFile",
+        "type": "ReleaseFile",
         "value": {
           "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
           "bytes": 1,
@@ -6918,7 +3904,7 @@
         }
       },
       {
-        "type": "PublicFile",
+        "type": "ReleaseFile",
         "value": {
           "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
           "bytes": 1,
@@ -6927,7 +3913,7 @@
         }
       },
       {
-        "type": "PublicFile",
+        "type": "ReleaseFile",
         "value": {
           "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
           "bytes": 1,
@@ -6936,7 +3922,7 @@
         }
       },
       {
-        "type": "PublicFile",
+        "type": "ReleaseFile",
         "value": {
           "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
           "bytes": 1,
@@ -6947,7 +3933,7 @@
     ],
     "invalid": [
       {
-        "type": "PublicFile",
+        "type": "ReleaseFile",
         "why": "leaves the page",
         "value": {
           "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
@@ -6957,7 +3943,7 @@
         }
       },
       {
-        "type": "PublicFile",
+        "type": "ReleaseFile",
         "why": "leaves its folder",
         "value": {
           "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
@@ -6967,7 +3953,7 @@
         }
       },
       {
-        "type": "PublicFile",
+        "type": "ReleaseFile",
         "why": "a second spelling of a",
         "value": {
           "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
@@ -6977,7 +3963,7 @@
         }
       },
       {
-        "type": "PublicFile",
+        "type": "ReleaseFile",
         "why": "starts with a slash",
         "value": {
           "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
@@ -6987,7 +3973,7 @@
         }
       },
       {
-        "type": "PublicFile",
+        "type": "ReleaseFile",
         "why": "an empty folder",
         "value": {
           "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
@@ -6997,7 +3983,7 @@
         }
       },
       {
-        "type": "PublicFile",
+        "type": "ReleaseFile",
         "why": "ends with a slash",
         "value": {
           "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
@@ -7007,7 +3993,7 @@
         }
       },
       {
-        "type": "PublicFile",
+        "type": "ReleaseFile",
         "why": "a backslash",
         "value": {
           "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
@@ -7017,7 +4003,7 @@
         }
       },
       {
-        "type": "PublicFile",
+        "type": "ReleaseFile",
         "why": "empty",
         "value": {
           "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
@@ -7089,40 +4075,10 @@
       },
       {
         "type": "StartReleaseRequest",
-        "why": "private files with no key",
-        "value": {
-          "requestId": "request_11111111111111111111111111111111",
-          "content": {
-            "mode": "private",
-            "files": [
-              {
-                "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
-                "bytes": 5120,
-                "path": "index.html",
-                "mediaType": "text/html"
-              },
-              {
-                "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
-                "bytes": 900,
-                "path": "js/app.js",
-                "mediaType": "text/javascript"
-              }
-            ]
-          }
-        }
-      },
-      {
-        "type": "StartReleaseRequest",
         "why": "a private file that shows its path",
         "value": {
           "requestId": "request_11111111111111111111111111111111",
           "content": {
-            "mode": "private",
-            "key": {
-              "key": "key_dddddddddddddddddddddddddddddddd",
-              "version": 1
-            },
-            "index": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
             "files": [
               {
                 "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
@@ -7134,7 +4090,7 @@
         }
       },
       {
-        "type": "PublicFile",
+        "type": "ReleaseFile",
         "why": "a line break",
         "value": {
           "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
@@ -7143,20 +4099,7 @@
           "mediaType": "text/html"
         }
       }
-    ],
-    "bindings": {
-      "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "path": "js/app.js",
-      "indexFields": [
-        "page_index",
-        "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-      ],
-      "fileFields": [
-        "page_file",
-        "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "js/app.js"
-      ]
-    }
+    ]
   },
   "reports": {
     "valid": [
@@ -7247,147 +4190,6 @@
           "verdict": "keep",
           "reason": ""
         }
-      }
-    ]
-  },
-  "unlock": {
-    "valid": [
-      {
-        "type": "AllowTaskRequest",
-        "value": {
-          "proof": "sha256:ae216c2ef5247a3782c135efa279a3e4cdc61094270f5d2be58c6204b7a612c9",
-          "copies": [
-            {
-              "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-              "artifact": "00000000000000000000000000000001"
-            }
-          ],
-          "expiresAtMs": 1797903600000,
-          "signature": "4b_RIg5fJFEDmUkxVgGqR6L2zsQQLdffD6AU3f0cqwXFushCMnHz65rluoRTJASfG9G7kVDFsl4EWS3CcEyHDA"
-        }
-      },
-      {
-        "type": "TaskAccess",
-        "value": {
-          "task": "task_00000000000000000000000000000001",
-          "copies": [
-            {
-              "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-              "artifact": "00000000000000000000000000000001"
-            }
-          ],
-          "expiresAtMs": 1797903600000
-        }
-      },
-      {
-        "type": "OpenedCopy",
-        "value": {
-          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "artifact": "00000000000000000000000000000001",
-          "revision": 1,
-          "details": {
-            "change": 7,
-            "conversationId": "00000000-0000-4000-8000-000000000001",
-            "chatTitle": "Launch",
-            "files": [
-              {
-                "kind": "content",
-                "version": 1,
-                "name": "plan.md",
-                "mimeType": "text/markdown",
-                "bytes": 16,
-                "parts": 1,
-                "recordedAtMs": 1797900000000
-              }
-            ]
-          },
-          "parts": [
-            {
-              "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
-              "bytes": 44
-            }
-          ]
-        }
-      },
-      {
-        "type": "Unlock",
-        "value": {
-          "unlock": "unlock_00000000000000000000000000000001",
-          "atMs": 1797900000001,
-          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "artifact": "00000000000000000000000000000001",
-          "revision": 1,
-          "thing": "details",
-          "task": "task_00000000000000000000000000000001",
-          "outcome": "started"
-        }
-      }
-    ],
-    "invalid": [
-      {
-        "type": "AllowTaskRequest",
-        "why": "no copy named",
-        "value": {
-          "proof": "sha256:ae216c2ef5247a3782c135efa279a3e4cdc61094270f5d2be58c6204b7a612c9",
-          "copies": [],
-          "expiresAtMs": 1797903600000,
-          "signature": "DMkT8KJuQimqSeFPuFmIOwy_t7HpbhiIe6n0qh_BKGI_uuK4b_rZQrgc1K8gJLCH_TTOzWfoXJOG59FNeOJVDA"
-        }
-      },
-      {
-        "type": "AllowTaskRequest",
-        "why": "the secret itself",
-        "value": {
-          "proof": "sha256:ae216c2ef5247a3782c135efa279a3e4cdc61094270f5d2be58c6204b7a612c9",
-          "copies": [
-            {
-              "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-              "artifact": "00000000000000000000000000000001"
-            }
-          ],
-          "expiresAtMs": 1797903600000,
-          "signature": "4b_RIg5fJFEDmUkxVgGqR6L2zsQQLdffD6AU3f0cqwXFushCMnHz65rluoRTJASfG9G7kVDFsl4EWS3CcEyHDA",
-          "secret": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA"
-        }
-      },
-      {
-        "type": "OpenForTaskRequest",
-        "why": "a short secret",
-        "value": {
-          "task": "task_00000000000000000000000000000001",
-          "secret": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHw"
-        }
-      },
-      {
-        "type": "Unlock",
-        "why": "an outcome nobody knows",
-        "value": {
-          "unlock": "unlock_00000000000000000000000000000001",
-          "atMs": 1797900000001,
-          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "artifact": "00000000000000000000000000000001",
-          "revision": 1,
-          "thing": "details",
-          "task": "task_00000000000000000000000000000001",
-          "outcome": "fine"
-        }
-      }
-    ],
-    "tasks": [
-      {
-        "account": "user_ana",
-        "task": "task_00000000000000000000000000000001",
-        "proof": "sha256:ae216c2ef5247a3782c135efa279a3e4cdc61094270f5d2be58c6204b7a612c9",
-        "copies": [
-          {
-            "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "artifact": "00000000000000000000000000000001"
-          }
-        ],
-        "expiresAtMs": 1797903600000,
-        "statement": "AAAAAAAAABRuZXNzYS11bmxvY2stdGFzay92MQAAAAAAAAAIdXNlcl9hbmEAAAAAAAAAJXRhc2tfMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDEAAAAAAAAAR3NoYTI1NjphZTIxNmMyZWY1MjQ3YTM3ODJjMTM1ZWZhMjc5YTNlNGNkYzYxMDk0MjcwZjVkMmJlNThjNjIwNGI3YTYxMmM5AAAAAAAAAA0xNzk3OTAzNjAwMDAwAAAAAAAAAFcAAAAAAAAAJ2RldmljZV9hYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYQAAAAAAAAAgMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDE",
-        "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-        "signature": "4b_RIg5fJFEDmUkxVgGqR6L2zsQQLdffD6AU3f0cqwXFushCMnHz65rluoRTJASfG9G7kVDFsl4EWS3CcEyHDA"
       }
     ]
   }

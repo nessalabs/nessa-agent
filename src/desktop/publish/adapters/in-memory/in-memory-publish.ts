@@ -114,10 +114,8 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
     usedUrls.set(url, pageId)
     return url
   }
-  const privateUrl = (name: string) =>
-    `https://nessa.page/p/${newId("private")}#${trimmedName(name)}`
-  const linkAt = (url: string) =>
-    `${url}/_nessa/link/${newId("link")}#key=${"k".repeat(43)}`
+  const privateUrl = () => `https://nessa.page/p/${newId("private")}`
+  const linkAt = (url: string) => `${url}/_nessa/link/${newId("link")}`
   const newAddress = () => {
     const url = `https://${newId("page")}.nessa.page`
     return { url, link: linkAt(url) }
@@ -148,7 +146,7 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
         ? { url: publicUrl(change.to.name, pageId) }
         : change.to.access === "link"
           ? newAddress()
-          : { url: privateUrl(offer.name) }
+          : { url: privateUrl() }
     const first = firstPage(pageId, at, offer, change, seed.you, ports.now())
     pages.set(first.page.pageId, first)
   }
@@ -303,18 +301,9 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
 }
 
 function summaryOf(page: PublishedPage): PageSummary {
-  const {
-    options,
-    together,
-    ready,
-    draft,
-    badge,
-    serversCanRead,
-    address,
-    accessFixed,
-    ...summary
-  } = page
-  void [options, together, ready, draft, badge, serversCanRead, address, accessFixed]
+  const { options, together, ready, draft, badge, address, accessFixed, ...summary } =
+    page
+  void [options, together, ready, draft, badge, address, accessFixed]
   return summary
 }
 
@@ -350,7 +339,6 @@ function firstPage(
       },
       change: 1,
       yourRole: "owner",
-      serversCanRead: isPublic,
     },
     releases: [{ releaseId, version, what: "First version", by: you, at: now }],
     liveId: releaseId,

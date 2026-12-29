@@ -77,13 +77,6 @@ export default story(
         "cloud_not_connected",
       )
       await signsIn(owner)
-      assert.equal(
-        await refusal(owner.cloud.setCopy(...sameAsk(on))),
-        "account_key_missing",
-      )
-      const { code } = await owner.account.createVaultRecoveryCode()
-      await owner.account.confirmVaultRecoveryCode({ code })
-      await owner.cloud.createAccountKey({}, { requestId: "make" })
       assert.equal((await owner.cloud.getCopyStatus()).state, "off")
       assert.deepEqual(
         cloud.copies.calls.filter((call) => call.startsWith("POST")),
@@ -124,7 +117,6 @@ export default story(
         [
           [refused, "copies.set", "vault_locked"],
           [refused, "copies.set", "not_connected"],
-          [refused, "copies.set", "account_key_missing"],
           ["copies.starting", "copies.set", "asked"],
           ["copies.started", "copies", "cloud_answered"],
           ["copies.stopping", "cloud.disconnect", "signed_out"],
@@ -140,7 +132,6 @@ export default story(
       assert.equal(cloud.copies.calls.length, sent)
 
       await signsIn(owner)
-      await owner.cloud.getAccountKeyStatus()
       assert.equal((await owner.cloud.getCopyStatus()).state, "off")
       assert.ok(!cloud.copies.isOpen)
     } finally {

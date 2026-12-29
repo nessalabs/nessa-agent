@@ -43,7 +43,7 @@ export default story(
       await openTo("Who can open it", "Only people you add")
       await press("Publish")
       await shows("Version 3 is live.")
-      assert.match((await links()).join(), /^nessa\.page\/p\/[^#]+#trip-planner$/)
+      assert.match((await links()).join(), /^nessa\.page\/p\/[^#]+$/)
 
       await openTo("Who can open it", "Everyone")
       await shows("Make Trip planner public?")

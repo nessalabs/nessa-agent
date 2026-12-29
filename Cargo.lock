@@ -4154,33 +4154,26 @@ dependencies = [
 ]
 
 [[package]]
-name = "nessa-account-key"
+name = "nessa-account-sign-in"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "axum",
- "fs2",
  "getrandom 0.3.4",
- "nessa-account-key",
- "nessa-account-key-core",
+ "nessa-account-sign-in",
+ "nessa-account-sign-in-core",
  "nessa-cloud-client",
  "nessa-cloud-contract",
  "nessa-cloud-sealing",
- "nessa-data",
- "nessa-local-storage",
- "nessa-telemetry",
  "nessa-timer",
- "nessa-vault",
  "ring",
  "serde",
  "serde_json",
- "tempfile",
  "tokio",
  "zeroize",
 ]
 
 [[package]]
-name = "nessa-account-key-core"
+name = "nessa-account-sign-in-core"
 version = "0.1.0"
 
 [[package]]
@@ -4603,6 +4596,7 @@ dependencies = [
  "async-trait",
  "base64 0.22.1",
  "futures-util",
+ "hex",
  "nessa-agent-domain",
  "nessa-agent-ports",
  "nessa-away-core",
@@ -4623,6 +4617,7 @@ dependencies = [
  "nessa-types",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tempfile",
  "tokio",
  "tracing",
@@ -5322,7 +5317,6 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
- "zeroize",
 ]
 
 [[package]]
@@ -5632,7 +5626,7 @@ dependencies = [
  "hex",
  "hmac 0.12.1",
  "http-body-util",
- "nessa-account-key",
+ "nessa-account-sign-in",
  "nessa-agent-domain",
  "nessa-agent-ports",
  "nessa-artifacts",
@@ -6712,12 +6706,10 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
- "base64 0.22.1",
  "hex",
- "nessa-account-key",
+ "nessa-account-sign-in",
  "nessa-cloud-client",
  "nessa-cloud-contract",
- "nessa-cloud-sealing",
  "nessa-data",
  "nessa-local-storage",
  "nessa-publish",
@@ -6730,7 +6722,6 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
- "zeroize",
 ]
 
 [[package]]
@@ -6915,7 +6906,7 @@ dependencies = [
  "futures-util",
  "getrandom 0.3.4",
  "libc",
- "nessa-account-key",
+ "nessa-account-sign-in",
  "nessa-agent-credentials",
  "nessa-agent-launch",
  "nessa-agent-tools",
@@ -7142,8 +7133,7 @@ dependencies = [
  "axum",
  "getrandom 0.3.4",
  "hex",
- "nessa-account-key",
- "nessa-account-key-core",
+ "nessa-account-sign-in",
  "nessa-auth-core",
  "nessa-auth-ports",
  "nessa-cloud-client",
@@ -7165,7 +7155,6 @@ dependencies = [
  "tokio",
  "tracing",
  "yrs",
- "zeroize",
 ]
 
 [[package]]

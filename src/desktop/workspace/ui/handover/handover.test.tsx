@@ -17,7 +17,9 @@ import { settle } from "../../testing"
 import { HandoverBar } from "./handover-bar"
 import { HandoverDialogHost } from "./handover-dialog-host"
 import { handedWindow } from "./testing/handed-window"
-import { keyless } from "./testing/keyless"
+import { VaultProvider } from "../../../../vault"
+import { PretendVault } from "../../../../vault/testing/pretend-vault"
+import { VaultDialog } from "../../../../vault/ui/dialog"
 
 let root: Root
 let host: HTMLDivElement
@@ -215,66 +217,25 @@ describe("the Hand off dialog", () => {
     expect(dialog()).toBe(null)
   })
 
-  it("[HANDOVER-020|test|handing-off-opens-the-key] makes the account key first when there is none, and then asks", async () => {
-    const { accountKey, around } = keyless({ hasRecoveryCode: true })
-    const page = await handedWindow(root, () => around(<HandoverDialogHost />))
-    const kinds: string[] = []
-    page.start.mockImplementation(async () => {
-      kinds.push((await accountKey.standing()).kind)
-      return null
-    })
+  it("[HANDOVER-020|test|locked-vault-sends-nothing] asks to unlock first, and sends nothing while the vault stays locked", async () => {
+    const vault = new PretendVault("7391", 1)
+    const page = await handedWindow(root, () => (
+      <VaultProvider dialog={VaultDialog} source={vault}>
+        <HandoverDialogHost />
+      </VaultProvider>
+    ))
     await open(page)
     await send("alex")
-    const understands = () =>
-      [...document.querySelectorAll("button")].find(
-        (each) => each.textContent === "I understand",
-      )
-    await vi.waitFor(() => expect(understands()).toBeDefined())
-    await act(async () => understands()?.click())
-    await vi.waitFor(() => expect(dialog()).toBe(null))
-    expect(page.start.mock.calls).toEqual([[page.sessionId, "alex"]])
-    expect(kinds).toEqual(["open"])
-  })
-
-  it("[HANDOVER-020|test|a-key-put-off-sends-nothing] sends nothing when the key is put off, and keeps the username", async () => {
-    const { around } = keyless({ hasRecoveryCode: false })
-    const page = await handedWindow(root, () => around(<HandoverDialogHost />))
-    await open(page)
-    await send("alex")
-    const cancel = () =>
-      [...document.querySelectorAll<HTMLElement>("[role=dialog]")]
-        .filter((each) => each !== dialog() && !each.contains(dialog()))
-        .flatMap((each) => [...each.querySelectorAll("button")])
-        .find((each) => each.textContent === "Cancel")
-    await vi.waitFor(() => expect(cancel()).toBeDefined())
-    expect(dialog()?.textContent).toContain("Waiting for your key…")
-    await act(async () => cancel()?.click())
+    const step = () => find("[data-vault-dialog]")
+    await vi.waitFor(() => expect(step()).not.toBe(null))
+    const close = [
+      ...(step()?.closest("[role=dialog]")?.querySelectorAll<HTMLElement>("button") ??
+        []),
+    ].find((each) => (each.ariaLabel ?? each.textContent) === "Close")
+    if (!close) throw new Error("the vault step cannot be closed")
+    await act(async () => close.click())
     await act(() => settle())
     expect(page.start).not.toHaveBeenCalled()
     expect(dialog()?.querySelector("input")?.value).toBe("alex")
-    expect(dialog()?.textContent).toContain("Hand off")
-  })
-
-  it("[HANDOVER-020|test|leaving-while-the-key-is-read] can be left while the key is looked up, and then sends nothing", async () => {
-    const { accountKey, around } = keyless({ hasRecoveryCode: true })
-    let answer = () => {}
-    const held = new Promise<void>((done) => (answer = done))
-    const standing = accountKey.standing.bind(accountKey)
-    accountKey.standing = async () => {
-      await held
-      return standing()
-    }
-    const page = await handedWindow(root, () => around(<HandoverDialogHost />))
-    await open(page)
-    await send("alex")
-    expect(dialog()?.textContent).toContain("Waiting for your key…")
-    const cancel = [...(dialog()?.querySelectorAll("button") ?? [])].find(
-      (each) => each.textContent === "Cancel",
-    )
-    await act(async () => cancel?.click())
-    expect(dialog()).toBe(null)
-    await act(async () => answer())
-    await act(() => settle())
-    expect(page.start).not.toHaveBeenCalled()
   })
 })

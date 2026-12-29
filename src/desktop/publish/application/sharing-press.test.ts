@@ -16,7 +16,6 @@ const pageNow: PublishedPage = {
   state: "live",
   copies: false,
   together: { on: false, anyone: "view", change: 1 },
-  serversCanRead: false,
   artifact: null,
   version: 1,
   draft: null,

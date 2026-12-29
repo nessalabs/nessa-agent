@@ -1,0 +1,32 @@
+[package]
+name = "nessa-account-sign-in"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.87"
+publish = false
+description = "The sign-in to Nessa Cloud on this device: who it is, the calls made as them, and ending the work under way when they sign out"
+
+[features]
+# A sign-in that lives in memory, for tests of what stands on it.
+stand-in = ["nessa-cloud-client/stand-in", "dep:ring", "dep:serde_json", "dep:zeroize"]
+
+[dependencies]
+nessa-account-sign-in-core = { path = "../nessa-account-sign-in-core" }
+nessa-cloud-client = { path = "../nessa-cloud-client" }
+nessa-cloud-contract = { path = "../nessa-cloud-contract" }
+nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+async-trait = "0.1"
+getrandom = "0.3"
+ring = { version = "=0.17.14", optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", optional = true }
+tokio = { version = "1", features = ["macros", "rt", "sync"] }
+zeroize = { version = "=1.9.0", optional = true }
+
+[dev-dependencies]
+nessa-account-sign-in = { path = ".", features = ["stand-in"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "test-util", "time"] }
+
+[lints]
+workspace = true

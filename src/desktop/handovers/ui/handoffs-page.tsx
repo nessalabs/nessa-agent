@@ -12,7 +12,7 @@ import { EmptyState } from "@nessa-ui/react/empty-state"
 import { formatFileSize } from "@nessa-ui/react/file-preview"
 import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import { useNow } from "../../../clock"
-import { useKeyFirst, waitingForKey } from "../../account-key/ui/key-first"
+import { useVaultUnlock } from "../../../vault"
 import { useOwnProjects } from "../../issues/ui/own-projects"
 import { DesktopIcon } from "../../ui/icons"
 import {
@@ -52,7 +52,6 @@ import {
 import { ago } from "../../model/when"
 import {
   isDefaultChannel,
-  LOCAL_GATEWAY_ID,
   parseRemoteQualifiedId,
 } from "../../workspace/model/gateway-id"
 import { pageNames } from "../../workspace/model/sidebar-view"
@@ -245,34 +244,28 @@ function Ask({
   const { answers } = useWorkspaceSelector(selectHandoverDesk)
   const { invitationId, username, title, bytes, askedAtMs } = ask
   const answer = Object.hasOwn(answers, invitationId) ? answers[invitationId] : undefined
-  const chosen = useRef<string | null>(null)
+  const ensure = useVaultUnlock()
   const accept = async (projectId: string | null) => {
+    if (!(await ensure())) return
     const sessionId = await dispatch(acceptHandover({ invitationId, projectId }))
     if (sessionId !== null) onAccepted(sessionId)
   }
-  const keyFirst = useKeyFirst(LOCAL_GATEWAY_ID, () => void accept(chosen.current))
-  const isWaiting = keyFirst.isAsking || answer?.isWaiting === true
+  const isWaiting = answer?.isWaiting === true
   return (
     <Row
       data-handover-ask={invitationId}
       username={username}
       title={title ?? "New chat"}
       detail={`${username} · ${formatFileSize(bytes)} · ${ago(askedAtMs, now)}`}
-      note={
-        keyFirst.isAsking ? waitingForKey : answer?.said && toldAs(answer.said, username)
-      }
+      note={answer?.said && toldAs(answer.said, username)}
     >
       <Answer
         title={title ?? "New chat"}
         channel={channel}
         isWaiting={isWaiting}
-        onAccept={(projectId) => {
-          chosen.current = projectId
-          keyFirst.start()
-        }}
+        onAccept={(projectId) => void accept(projectId)}
         onDecline={() => void dispatch(declineHandover(invitationId))}
       />
-      {keyFirst.step}
     </Row>
   )
 }

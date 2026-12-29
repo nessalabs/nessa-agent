@@ -6,10 +6,10 @@ mod source;
 mod store;
 mod words;
 
-use super::{CopyClock, CopyKey, CopyPorts, MOST_READ_BYTES};
+use super::{CopyClock, CopyPorts, MOST_READ_BYTES};
 use crate::application::SignedIn;
-use crate::domain::{ByPerson, KeyProblem};
-use nessa_cloud_contract::{CopyPart, KeyRef};
+use crate::domain::{ByPerson, SignInProblem};
+use nessa_cloud_contract::{CopyDetails, CopyPart};
 use nessa_sync::clock::Clock;
 use nessa_sync::publishing::application::{
     Host, Ports, ReadSettings, Requests, Settings, ShelfReader,
@@ -18,7 +18,6 @@ use nessa_sync::publishing::domain::Id;
 pub(super) use opening::same_span;
 use packing::{ArtifactPacking, Contents, Piece};
 pub(super) use session::Session;
-pub(super) use shelf::{engine_place, place_of};
 use std::sync::Arc;
 use std::time::Duration;
 pub use store::{asked_what, KeptCopies};
@@ -45,37 +44,19 @@ pub(super) const SETTINGS: Settings = Settings {
 const READ_SETTINGS: ReadSettings = ReadSettings {
     most_bytes: MOST_READ_BYTES,
     entry_lasts: Duration::from_secs(10),
-    most_keys: 256,
+    most_keys: 1,
 };
 
 pub struct CopyHost;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SealedPart {
-    pub part: CopyPart,
-    pub key_version: u32,
-}
-
 pub struct Entry {
-    pub key: KeyRef,
-    pub details: String,
+    pub details: CopyDetails,
     pub parts: Vec<CopyPart>,
-    pub account_key_version: u32,
-    pub signature: String,
 }
 
 #[derive(Clone, Debug)]
-pub struct Summary {
-    pub key: KeyRef,
-    pub account_key_version: u32,
-    pub sealed: Option<SealedDetails>,
-}
-
-#[derive(Clone, Debug)]
-pub struct SealedDetails {
-    pub details: String,
-    pub contents: String,
-    pub signature: String,
+pub struct ListedCopy {
+    pub details: CopyDetails,
     pub saved_at_ms: u64,
 }
 
@@ -83,13 +64,13 @@ impl Host for CopyHost {
     type Session = Session;
     type Owner = String;
     type By = ByPerson;
-    type Held = String;
-    type Key = CopyKey;
+    type Held = ();
+    type Key = ();
     type Contents = Contents;
     type Piece = Piece;
-    type Part = SealedPart;
+    type Part = CopyPart;
     type Entry = Entry;
-    type Summary = Summary;
+    type Summary = Option<ListedCopy>;
     type Accounts = session::SignedInNow;
     type Source = source::WantedArtifacts;
     type Shelf = shelf::CloudShelf;
@@ -121,18 +102,13 @@ impl Clock for EngineClock {
 }
 
 impl CopyPorts {
-    pub(super) async fn signed_in(&self) -> Result<Option<SignedIn>, KeyProblem> {
-        match self.sign_ins.current().await {
-            Err(KeyProblem::NotSignedIn) => Ok(None),
-            answer => answer,
-        }
+    pub(super) async fn signed_in(&self) -> Result<Option<SignedIn>, SignInProblem> {
+        self.sign_ins.current().await
     }
 
     fn packing(&self) -> Arc<ArtifactPacking> {
         Arc::new(ArtifactPacking {
             source: self.source.clone(),
-            keys: self.keys.clone(),
-            entropy: self.entropy.clone(),
         })
     }
 

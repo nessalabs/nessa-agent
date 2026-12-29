@@ -5,7 +5,7 @@ mod shown;
 
 use std::sync::Arc;
 
-use nessa_account_key::domain::has_hex;
+use nessa_account_sign_in::domain::has_hex;
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_cloud_sealing::DEVICE_PREFIX;
 use nessa_contract_cloud::shapes::CopiesErrorCode;

@@ -1,4 +1,3 @@
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use nessa_cloud_contract::PageReach;
 use url::Url;
 
@@ -13,12 +12,6 @@ pub fn link(page: &Page, title: Option<&str>) -> String {
         }
         _ => page.url.clone(),
     }
-}
-
-pub fn whole_link(url: &str, key: &[u8]) -> Option<String> {
-    let mut url = Url::parse(url).ok()?;
-    url.set_fragment(Some(&format!("key={}", URL_SAFE_NO_PAD.encode(key))));
-    Some(url.into())
 }
 
 pub fn public_address(service: &Url, name: &str, username: &str) -> Option<String> {

@@ -11,7 +11,7 @@
   ],
   "pieces": ["A", "C", "E", "F", "M", "P", "R", "S", "V", "cloud"],
   "crates": {
-    "nessa-account-key-core": {
+    "nessa-account-sign-in-core": {
       "layer": "domain"
     },
     "nessa-agent-core": {
@@ -217,10 +217,10 @@
     "nessa-policy-table": {
       "layer": "helpers"
     },
-    "nessa-account-key": {
+    "nessa-account-sign-in": {
       "layer": "use cases",
-      "beside": ["nessa-vault"],
-      "whole": true
+      "whole": true,
+      "movedFrom": "nessa-account-key"
     },
     "nessa-agent-engine": {
       "layer": "use cases",
@@ -426,7 +426,7 @@
     },
     "nessa-publish": {
       "layer": "use cases",
-      "beside": ["nessa-account-key"],
+      "beside": ["nessa-account-sign-in"],
       "whole": true
     },
     "nessa-sandbox": {
@@ -440,7 +440,7 @@
     },
     "nessa-shared-docs": {
       "layer": "use cases",
-      "beside": ["nessa-account-key", "nessa-docs"],
+      "beside": ["nessa-account-sign-in", "nessa-docs"],
       "whole": true
     },
     "nessa-vault": {

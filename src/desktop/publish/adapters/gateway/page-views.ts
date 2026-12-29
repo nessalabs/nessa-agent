@@ -150,7 +150,6 @@ export function pageOf(gatewayId: string, page: Page, around: AroundPage): Publi
     ...(page.draft ? { draft: draftOf(gatewayId, page.draft) } : {}),
     ...(around.standing?.hasLive ? { hasLive: true } : {}),
     badge: page.badge,
-    serversCanRead: summary.access === "public" || page.serverUnlock === true,
     address: addressFor(summary.name, around.username),
     ...(page.accessFixed ? { accessFixed: page.accessFixed } : {}),
   }

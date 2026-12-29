@@ -7,7 +7,7 @@ async fn spec_shareddoc_015_the_gateway_program_moves_an_app() {
     let moving = ProcessAppMoving::new(program.into(), MovingLimits::default());
     let empty = moving.moved(None, Vec::new(), true).await.unwrap();
     assert!(empty[8..].starts_with(b"nessa-live-copy/v1"));
-    let damaged = b"damaged".to_vec().into();
+    let damaged = b"damaged".to_vec();
     let answer = moving.moved(Some(damaged), Vec::new(), true).await;
     assert_eq!(answer.err(), Some(MovingProblem::SavedCopyUnreadable));
 }

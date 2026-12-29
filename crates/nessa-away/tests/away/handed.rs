@@ -37,7 +37,7 @@ fn between() -> Between {
 
 fn handed(wish: Wish, before: Option<(ChatPlace, String)>) -> ChatRuns {
     let came_back = before.as_ref().map(|_| CameBack {
-        key: "a-key".into(),
+        parcel: "a-parcel".into(),
         is_saved: wish == Wish::Nothing,
     });
     let handed = HandedChat::restored(between(), Giver::restored(wish), came_back, before);
@@ -221,4 +221,12 @@ async fn a_record_saved_before_the_kinds_for_people_is_still_read() {
     let place = ChatPlace::restored(Work::Home, 2).unwrap();
     let machine = THEIRS.to_owned();
     assert_eq!(read.runs, ChatRuns::Ours { place, machine });
+
+    let runs = handed(Wish::Nothing, Some((place, THEIRS.to_owned())));
+    let record = saved(both.records.as_ref(), runs);
+    let kept = fs::read_to_string(&file).unwrap();
+    let older = kept.replace("\"parcel\"", "\"key\"");
+    assert_ne!(older, kept);
+    fs::write(&file, older).unwrap();
+    assert_eq!(both.moves.read(THREAD), Ok(Some(record)));
 }

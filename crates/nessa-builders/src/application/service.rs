@@ -3,8 +3,8 @@ use std::sync::Arc;
 use ring::rand::{SecureRandom, SystemRandom};
 
 use super::{
-    Action, AuditRecord, BuildersAudit, Caller, KeptRequests, Outcome, PageKeys, Pages,
-    ReleaseMaker, ReleaseRecords, Shelf, TakenHow,
+    Action, AuditRecord, BuildersAudit, Caller, KeptRequests, Outcome, Pages, ReleaseMaker,
+    ReleaseRecords, Shelf, TakenHow,
 };
 use crate::domain::{BuildersProblem, PageHosts};
 
@@ -15,7 +15,6 @@ pub struct BuildersParts {
     pub pages: Arc<dyn Pages>,
     pub shelf: Arc<dyn Shelf>,
     pub records: Arc<dyn ReleaseRecords>,
-    pub keys: Arc<dyn PageKeys>,
     pub maker: Arc<dyn ReleaseMaker>,
     pub requests: Arc<dyn KeptRequests>,
     pub audit: Arc<dyn BuildersAudit>,
@@ -27,7 +26,6 @@ pub struct SignedInParts {
     pub pages: Arc<dyn Pages>,
     pub shelf: Arc<dyn Shelf>,
     pub maker: Arc<dyn ReleaseMaker>,
-    pub keys: Arc<dyn PageKeys>,
 }
 
 pub struct PageBuilders {
@@ -38,7 +36,6 @@ pub(super) struct Done<Answer> {
     pub answer: Answer,
     pub result: Option<String>,
     pub taken: Option<TakenHow>,
-    pub left: Option<&'static str>,
 }
 
 impl<Answer> Done<Answer> {
@@ -47,7 +44,6 @@ impl<Answer> Done<Answer> {
             answer,
             result: Some(result.into()),
             taken: None,
-            left: None,
         }
     }
 }
@@ -76,13 +72,11 @@ impl PageBuilders {
             pages,
             shelf,
             maker,
-            keys,
         } = signed_in;
         let parts = BuildersParts {
             pages,
             shelf,
             maker,
-            keys,
             ..self.parts.clone()
         };
         Self { parts }
@@ -117,7 +111,6 @@ impl PageBuilders {
             Ok(done) => Outcome::Done {
                 result: done.result.clone(),
                 taken: done.taken.clone(),
-                left: done.left,
             },
             Err(problem) => Outcome::Failed {
                 cause: problem.cause(),

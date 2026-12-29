@@ -186,12 +186,6 @@
       "lane": "requests",
       "result": "PageChangeResult"
     },
-    "pages.setServerUnlock": {
-      "params": "PagesSetServerUnlockParams",
-      "grant": "pages.share",
-      "lane": "requests",
-      "result": "PageChangeResult"
-    },
     "pages.unpublish": {
       "params": "PagesUnpublishParams",
       "grant": "pages.publish",
@@ -300,119 +294,17 @@
       "lane": "artifactReads",
       "result": "CopiesReadResult"
     },
-    "accountKey.getStatus": {
-      "params": null,
-      "grant": "accountKey.read",
+    "cloudDevices.list": {
+      "params": "CloudDevicesListParams",
+      "grant": "cloudDevices.read",
       "lane": "requests",
-      "result": "AccountKeyStatus"
+      "result": "CloudDevicesListResult"
     },
-    "accountKey.create": {
-      "params": "AccountKeyCreateParams",
-      "grant": "accountKey.change",
+    "cloudDevices.signOut": {
+      "params": "CloudDevicesSignOutParams",
+      "grant": "cloudDevices.change",
       "lane": "requests",
-      "result": "AccountKeyChangeResult"
-    },
-    "accountKey.requestApproval": {
-      "params": "AccountKeyRequestParams",
-      "grant": "accountKey.change",
-      "lane": "requests",
-      "result": "AccountKeyChangeResult"
-    },
-    "accountKey.confirmRequest": {
-      "params": "AccountKeyConfirmRequestParams",
-      "grant": "accountKey.change",
-      "lane": "requests",
-      "result": "AccountKeyChangeResult"
-    },
-    "accountKey.cancelRequest": {
-      "params": "AccountKeyRequestParams",
-      "grant": "accountKey.change",
-      "lane": "requests",
-      "result": "AccountKeyChangeResult"
-    },
-    "accountKey.listApprovals": {
-      "params": "AccountKeyListApprovalsParams",
-      "grant": "accountKey.read",
-      "lane": "requests",
-      "result": "AccountKeyListApprovalsResult"
-    },
-    "accountKey.approve": {
-      "params": "AccountKeyApproveParams",
-      "grant": "accountKey.change",
-      "lane": "requests",
-      "result": "AccountKeyChangeResult"
-    },
-    "accountKey.deny": {
-      "params": "AccountKeyDenyParams",
-      "grant": "accountKey.change",
-      "lane": "requests",
-      "result": "AccountKeyChangeResult"
-    },
-    "accountKey.recover": {
-      "params": "AccountKeyRecoverParams",
-      "grant": "accountKey.change",
-      "lane": "requests",
-      "result": "AccountKeyChangeResult"
-    },
-    "accountKey.recoverWithNessa": {
-      "params": "AccountKeyRequestParams",
-      "grant": "accountKey.change",
-      "lane": "requests",
-      "result": "AccountKeyChangeResult"
-    },
-    "accountKey.listDevices": {
-      "params": "AccountKeyListDevicesParams",
-      "grant": "accountKey.read",
-      "lane": "requests",
-      "result": "AccountKeyListDevicesResult"
-    },
-    "accountKey.removeDevice": {
-      "params": "AccountKeyRemoveDeviceParams",
-      "grant": "accountKey.change",
-      "lane": "requests",
-      "result": "AccountKeyChangeResult"
-    },
-    "accountKey.signOutDevice": {
-      "params": "AccountKeySignOutDeviceParams",
-      "grant": "accountKey.change",
-      "lane": "requests",
-      "result": "AccountKeyChangeResult"
-    },
-    "accountKey.replaceCode": {
-      "params": "AccountKeyReplaceCodeParams",
-      "grant": "accountKey.change",
-      "lane": "requests",
-      "result": "AccountKeyChangeResult"
-    },
-    "accountKey.acceptReplaced": {
-      "params": "AccountKeyAcceptReplacedParams",
-      "grant": "accountKey.change",
-      "lane": "requests",
-      "result": "AccountKeyChangeResult"
-    },
-    "accountKey.startOver": {
-      "params": "AccountKeyStartOverParams",
-      "grant": "accountKey.change",
-      "lane": "requests",
-      "result": "AccountKeyChangeResult"
-    },
-    "accountKey.setServerAccess": {
-      "params": "AccountKeySetServerAccessParams",
-      "grant": "accountKey.change",
-      "lane": "requests",
-      "result": "AccountKeyChangeResult"
-    },
-    "accountKey.setNessaHelp": {
-      "params": "AccountKeySetNessaHelpParams",
-      "grant": "accountKey.change",
-      "lane": "requests",
-      "result": "AccountKeyChangeResult"
-    },
-    "accountKey.listUnlocks": {
-      "params": "AccountKeyListUnlocksParams",
-      "grant": "accountKey.read",
-      "lane": "requests",
-      "result": "AccountKeyListUnlocksResult"
+      "result": "CloudDevicesSignOutResult"
     },
     "cloud.getUsage": {
       "params": null,

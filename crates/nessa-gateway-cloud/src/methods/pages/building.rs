@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_builders::{
-    application::{Caller, PageBuilders, PageKeys, SignedInParts},
+    application::{Caller, PageBuilders, SignedInParts},
     domain::BuildersProblem,
     infrastructure::UnixMilliseconds,
 };
@@ -13,7 +13,7 @@ use nessa_contract_cloud::shapes::Page;
 
 use super::shown::page;
 use crate::nessa_cloud::{
-    builders::{not_done, person, ArtifactShelf, KeysOfOneSignIn, PublishedReleases},
+    builders::{not_done, person, ArtifactShelf, PublishedReleases},
     publish::PublishingAccounts,
 };
 
@@ -54,7 +54,6 @@ pub struct SignedInBuilding {
     pub accounts: Arc<PublishingAccounts>,
     pub pages: Arc<Pages>,
     pub builders: Arc<PageBuilders>,
-    pub keys: Arc<dyn PageKeys>,
     pub conversations: Arc<ChatArtifacts>,
     pub now: UnixMilliseconds,
 }
@@ -69,7 +68,6 @@ impl PageBuilding for SignedInBuilding {
             pages: opened.pages,
             shelf: Arc::new(shelf),
             maker: Arc::new(PublishedReleases::new(pages.clone())),
-            keys: Arc::new(KeysOfOneSignIn::new(self.keys.clone(), opened.pass)),
         };
         PageBuilderRoutes {
             builders: self.builders.signed_in_as(signed_in),

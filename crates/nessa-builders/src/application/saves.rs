@@ -59,7 +59,6 @@ impl PageBuilders {
                 answer: PutBack { replaced },
                 result: kept,
                 taken: None,
-                left: None,
             })
         })
         .await

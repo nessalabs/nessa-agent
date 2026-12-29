@@ -6,8 +6,7 @@ use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_away::{
     application::{
-        Asker, Asks, ChatRecords, Handovers, InvitationDesk, ParcelFiles, ParcelKeys, ParcelLock,
-        Received, SignedInAs,
+        Asker, Asks, ChatRecords, Handovers, InvitationDesk, ParcelFiles, Received, SignedInAs,
     },
     domain::{ApprovalMode, AwayError, ChatRecord, ChatRuns, Seat, Wish},
     infrastructure::{DiskParcels, FileChatRecords},
@@ -17,10 +16,7 @@ use nessa_cloud_contract::{
     Invitation, InvitationKind, InvitationState, InvitationWithMissing, InvitedPerson, NewParcel,
     Parcel, ParcelState, ParcelWay,
 };
-use nessa_cloud_sealing::{
-    from_text, parcel_contents, parcel_part_digest, parcel_statement, random_id, to_text,
-    ArtifactSecret, Entropy, ParcelPlace, SealingProblem,
-};
+use nessa_cloud_sealing::{Entropy, SealingProblem};
 use nessa_contract_machines::methods::{
     HandoversAccept, HandoversDecline, HandoversEnd, HandoversList, HandoversListAsks,
     HandoversStart,
@@ -139,27 +135,18 @@ impl Post {
             .collect()
     }
 
-    fn holds(&self, text: &str) -> bool {
-        let parts = self.parts.lock().unwrap();
-        let mut parts = parts.values();
-        parts.any(|part| {
-            part.windows(text.len())
-                .any(|window| window == text.as_bytes())
-        })
+    fn damage(&self) {
+        let mut parts = self.parts.lock().unwrap();
+        parts.values_mut().for_each(|part| *part = b"no".to_vec());
     }
 }
 
 fn kept(parcel: &NewParcel, state: ParcelState) -> Parcel {
-    let digests = parcel.parts.iter().map(|part| part.digest.as_str());
     Parcel {
-        key: parcel.key.clone(),
-        locked_for: parcel.locked_for,
-        locked: parcel.locked.clone(),
-        label: parcel.label.clone(),
-        signed_with: parcel.signed_with,
-        signature: parcel.signature.clone(),
+        parcel: parcel.parcel.clone(),
+        label: Some(parcel.label.clone()),
         state,
-        contents: parcel_contents(digests).unwrap(),
+        contents: format!("sha256:{}", "0".repeat(64)),
         bytes: parcel.parts.iter().map(|part| part.bytes).sum(),
         goes_at_ms: None,
         parts: parcel.parts.clone(),
@@ -278,7 +265,7 @@ impl InvitationDesk for Desk {
                 };
                 one.out = Some(kept(parcel, state));
                 one.state = stands;
-            } else if one.out.as_ref().map(|out| &out.key) != Some(&parcel.key) {
+            } else if one.out.as_ref().map(|out| &out.parcel) != Some(&parcel.parcel) {
                 return Err(refused());
             }
             Ok(InvitationWithMissing {
@@ -378,7 +365,7 @@ impl InvitationDesk for Desk {
                 };
                 one.back = Some(kept(parcel, state));
                 one.state = InvitationState::Returned;
-            } else if one.back.as_ref().map(|back| &back.key) != Some(&parcel.key) {
+            } else if one.back.as_ref().map(|back| &back.parcel) != Some(&parcel.parcel) {
                 return Err(refused());
             }
             Ok(InvitationWithMissing {
@@ -388,11 +375,11 @@ impl InvitationDesk for Desk {
         })
     }
 
-    async fn say_taken(&self, invitation: &str, key: &str) -> Result<(), AwayError> {
+    async fn say_taken(&self, invitation: &str, parcel: &str) -> Result<(), AwayError> {
         self.post.call(|| {
             let mut all = self.post.invitations.lock().unwrap();
             let one = all.get_mut(invitation).ok_or_else(refused)?;
-            let back = one.back.as_mut().filter(|back| back.key == key);
+            let back = one.back.as_mut().filter(|back| back.parcel == parcel);
             back.ok_or_else(refused)?.state = ParcelState::Taken;
             Ok(())
         })
@@ -403,16 +390,15 @@ impl InvitationDesk for Desk {
         _: &str,
         _: ParcelWay,
         digest: &str,
-        sealed: Vec<u8>,
+        bytes: Vec<u8>,
     ) -> Result<(), AwayError> {
-        assert_eq!(parcel_part_digest(&sealed), digest);
         self.post.uploads.fetch_add(1, Ordering::SeqCst);
         if self.post.holds_uploads.load(Ordering::SeqCst) {
             std::future::pending::<()>().await;
         }
         self.post.call(|| {
             let mut parts = self.post.parts.lock().unwrap();
-            parts.insert(digest.to_owned(), sealed);
+            parts.insert(digest.to_owned(), bytes);
             Ok(())
         })
     }
@@ -422,61 +408,6 @@ impl InvitationDesk for Desk {
             let parts = self.post.parts.lock().unwrap();
             parts.get(digest).cloned().ok_or_else(refused)
         })
-    }
-}
-
-type Held = Arc<Mutex<BTreeMap<String, (String, [u8; 32])>>>;
-
-struct Keyring {
-    me: &'static str,
-    held: Held,
-    entropy: Arc<Counted>,
-}
-
-fn signed(place: ParcelPlace<'_>, parcel: &NewParcel) -> String {
-    let statement = parcel_statement(place, parcel).unwrap();
-    to_text(parcel_part_digest(&statement).as_bytes())
-}
-
-#[async_trait]
-impl ParcelKeys for Keyring {
-    async fn lock(&self, of: ParcelPlace<'_>) -> Result<ParcelLock, AwayError> {
-        assert_eq!(of.sender(), self.me);
-        let secret = ArtifactSecret::random(self.entropy.as_ref()).unwrap();
-        let key = random_id(self.entropy.as_ref(), "key_").unwrap();
-        let to = of.receiver().to_owned();
-        let mut held = self.held.lock().unwrap();
-        held.insert(key.clone(), (to, *secret.expose()));
-        Ok(ParcelLock {
-            locked: to_text(key.as_bytes()),
-            key,
-            locked_for: 1,
-            secret,
-        })
-    }
-
-    async fn sign(&self, of: ParcelPlace<'_>, parcel: NewParcel) -> Result<NewParcel, AwayError> {
-        assert_eq!(of.sender(), self.me);
-        let signature = signed(of, &parcel);
-        Ok(NewParcel {
-            signature,
-            ..parcel
-        })
-    }
-
-    async fn open(
-        &self,
-        of: ParcelPlace<'_>,
-        parcel: &NewParcel,
-    ) -> Result<ArtifactSecret, AwayError> {
-        if signed(of, parcel) != parcel.signature {
-            return Err(AwayError::Parcel("someone else signed it".into()));
-        }
-        let key = String::from_utf8(from_text(&parcel.locked).unwrap()).unwrap();
-        let held = self.held.lock().unwrap();
-        let (to, secret) = held.get(&key).unwrap();
-        assert_eq!(to, self.me);
-        Ok(ArtifactSecret::read(secret).unwrap())
     }
 }
 
@@ -528,7 +459,7 @@ struct Computer {
     storage: Arc<RecordStorage>,
     records: Arc<FileChatRecords>,
     desk: Arc<Desk>,
-    keys: Arc<Keyring>,
+    entropy: Arc<Counted>,
     disk: Arc<Disk>,
     handovers: Arc<Handovers>,
 }
@@ -539,25 +470,23 @@ fn started(
     storage: &Arc<RecordStorage>,
     records: &Arc<FileChatRecords>,
     desk: &Arc<Desk>,
-    keys: &Arc<Keyring>,
+    entropy: &Arc<Counted>,
     disk: &Arc<Disk>,
 ) -> Arc<Handovers> {
-    let entropy = keys.entropy.clone();
     let moves = moves(world, side, storage, records);
     let look_every = Duration::from_secs(3_600);
     let handovers = Handovers::new(
         moves,
         desk.clone(),
-        keys.clone(),
         disk.clone(),
-        entropy,
+        entropy.clone(),
         look_every,
     );
     Arc::new(handovers)
 }
 
 impl Computer {
-    fn new(account: &'static str, has_chat: bool, post: &Arc<Post>, held: &Held) -> Self {
+    fn new(account: &'static str, has_chat: bool, post: &Arc<Post>) -> Self {
         let world = World::new();
         let at = world.dir.path().canonicalize().unwrap();
         let side = if has_chat {
@@ -576,20 +505,16 @@ impl Computer {
             late: Mutex::default(),
         });
         let first = if has_chat { 1 } else { 1 << 32 };
-        let keys = Arc::new(Keyring {
-            me: account,
-            held: held.clone(),
-            entropy: Arc::new(Counted(AtomicU64::new(first))),
-        });
+        let entropy = Arc::new(Counted(AtomicU64::new(first)));
         let disk = Arc::new(Disk::default());
         Self {
-            handovers: started(&world, &side, &storage, &records, &desk, &keys, &disk),
+            handovers: started(&world, &side, &storage, &records, &desk, &entropy, &disk),
             world,
             side,
             storage,
             records,
             desk,
-            keys,
+            entropy,
             disk,
         }
     }
@@ -601,11 +526,11 @@ impl Computer {
             storage,
             records,
             desk,
-            keys,
+            entropy,
             disk,
             ..
         } = &*self;
-        self.handovers = started(world, side, storage, records, desk, keys, disk);
+        self.handovers = started(world, side, storage, records, desk, entropy, disk);
     }
 
     async fn says(&self, chat: &str, text: &str) {
@@ -622,7 +547,9 @@ impl Computer {
 
     fn may_run(&self, chat: &str) -> bool {
         self.record(chat)
-            .map_or(self.keys.me == GIVER, |record| record.may_run_here())
+            .map_or(self.desk.me().account == GIVER, |record| {
+                record.may_run_here()
+            })
     }
 
     fn actions(&self) -> Vec<String> {
@@ -643,10 +570,10 @@ struct Two {
 
 impl Two {
     async fn new() -> Self {
-        let (post, held) = (Post::new(), Held::default());
+        let post = Post::new();
         let two = Self {
-            giver: Computer::new(GIVER, true, &post, &held),
-            receiver: Computer::new(RECEIVER, false, &post, &held),
+            giver: Computer::new(GIVER, true, &post),
+            receiver: Computer::new(RECEIVER, false, &post),
             post,
         };
         *two.giver.side.title.lock().unwrap() = Some(TITLE.into());
@@ -698,7 +625,6 @@ async fn spec_handover_010_a_chat_goes_to_someone_and_comes_back_whole() {
     assert_eq!(asks.title, TITLE);
     assert_eq!(asks.between.name, "saurav");
     assert!(asks.bytes > 0);
-    assert!(!two.post.holds("first") && !two.post.holds(TITLE));
 
     let handovers = &two.receiver.handovers;
     let invitation = &asks.between.invitation;
@@ -921,8 +847,7 @@ async fn spec_handover_005_accepting_again_never_erases_what_was_made() {
     two.receiver.says(&theirs, "second").await;
     let handovers = &two.receiver.handovers;
     handovers.hand_back(&theirs, "owner").await.unwrap();
-    let broken = |one: &mut Invitation| one.out.as_mut().unwrap().signature = to_text(b"no");
-    two.post.set(&invitation, broken);
+    two.post.damage();
     *two.receiver.side.cards.lock().unwrap() = None;
     let again = handovers.accept(&invitation, None, &OWNER).await;
     assert_eq!(again.unwrap().chat, theirs);
@@ -989,11 +914,7 @@ async fn spec_handover_005_another_account_is_told_which_one_to_sign_in_with() {
 async fn spec_handover_005_work_that_cant_be_opened_is_told_and_can_be_left() {
     let two = Two::new().await;
     let theirs = two.handed_back().await;
-    let invitation = two.post.only().invitation;
-    let broken = |one: &mut Invitation| {
-        one.back.as_mut().unwrap().signature = to_text(b"someone else");
-    };
-    two.post.set(&invitation, broken);
+    two.post.damage();
     let giver = &two.giver.handovers;
     giver.go_on(THREAD).await.unwrap();
     assert!(!two.giver.may_run(THREAD));
@@ -1070,8 +991,8 @@ async fn spec_handover_009_what_cant_be_handed_off_stays_and_nothing_is_made() {
     let error = handovers.hand_off(&theirs, "sam", "owner").await;
     assert!(matches!(error, Err(AwayError::Stays(_))));
 
-    let (post, held) = (Post::new(), Held::default());
-    let mut loose = Computer::new(GIVER, true, &post, &held);
+    let post = Post::new();
+    let mut loose = Computer::new(GIVER, true, &post);
     loose.side = Side::new(Some(card("a-model")), None);
     loose.starts_again();
     let error = loose.handovers.hand_off(THREAD, "alex", "owner").await;

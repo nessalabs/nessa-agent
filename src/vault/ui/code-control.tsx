@@ -1,14 +1,9 @@
-import { useEffect, useRef, useState } from "react"
+import { useState } from "react"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { Button } from "@nessa-ui/react/button"
 import { usePortalContainer } from "@nessa-ui/react/lib/portal-container"
 import type { VaultSource } from "../application/ports"
-import {
-  useVaultChangeOwnership,
-  useVaultForeground,
-  useVaultSource,
-  useVaultStanding,
-} from "./provider"
+import { useVaultForeground, useVaultSource, useVaultStanding } from "./provider"
 import {
   codeStepAbout,
   codeStepBusy,
@@ -79,35 +74,6 @@ function MountedCodeControl({ source }: { source: VaultSource }) {
       ) : null}
     </>
   )
-}
-
-export function VaultRecoveryCodeDialog(ends: {
-  onConfirmed: () => void
-  onCancel: () => void
-}) {
-  const source = useVaultSource()
-  const { begin, end } = useVaultChangeOwnership()
-  const [shown, setShown] = useState(false)
-  const latest = useRef(ends)
-  latest.current = ends
-  useEffect(() => {
-    if (source && begin()) setShown(true)
-    else latest.current.onCancel()
-    return end
-  }, [source, begin, end])
-  const close = (then: () => void) => () => {
-    setShown(false)
-    end()
-    then()
-  }
-  return source && shown ? (
-    <CodeDialog
-      source={source}
-      replaces={false}
-      onConfirmed={close(ends.onConfirmed)}
-      onCancel={close(ends.onCancel)}
-    />
-  ) : null
 }
 
 function CodeDialog({

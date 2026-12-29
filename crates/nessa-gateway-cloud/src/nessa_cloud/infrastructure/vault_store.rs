@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_account_key::domain::DeviceKeys;
+use nessa_account_sign_in::domain::DeviceKeys;
 use nessa_cloud_client::{DeviceToken, SystemEntropy};
 use nessa_cloud_sealing::{Entropy as _, SealingSecret, SigningSecret};
 use nessa_protocol::nessa_cloud::encode_hex;

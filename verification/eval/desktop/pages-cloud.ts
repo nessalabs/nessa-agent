@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { startLiveRooms, type LiveRooms } from "./live-rooms.ts"
-import { PretendKeyService } from "./pretend-key-service.ts"
 import type { SignedInDevices } from "./signed-in-devices.ts"
 import { cloudUser, startStandInCloud } from "./stand-in-cloud.ts"
 
@@ -28,8 +27,6 @@ type StoredRelease = {
   readonly createdAtMs: number
   lastLiveAtMs: number | null
   readonly content: {
-    readonly mode: string
-    readonly key?: { readonly key: string; readonly version: number }
     readonly files: readonly StoredFile[]
   }
   missing: string[]
@@ -59,7 +56,6 @@ type StoredPage = {
     address: string
     url: string
     reach: string
-    locked: boolean
     options: { readonly copies: boolean; readonly searchable: boolean }
     room: string
     standing: Record<string, unknown>
@@ -69,13 +65,8 @@ type StoredPage = {
     readonly createdAtMs: number
   }
   live: { revision: number; together: boolean; anyone: string | null }
-  key: object | null
   generation: number
-  before: {
-    readonly room: string
-    readonly mode: string
-    readonly key: object | null
-  } | null
+  before: { readonly room: string; readonly mode: string } | null
   waits: boolean
   link: { readonly secret: string; readonly sinceMs: number } | null
   readonly releases: StoredRelease[]
@@ -87,7 +78,6 @@ type StoredPage = {
 type Access = {
   readonly mode: string
   readonly name?: string
-  readonly key?: { readonly key: string; readonly version: number } | null
 }
 
 export type PagesCloud = {
@@ -96,7 +86,7 @@ export type PagesCloud = {
   readonly switches: readonly string[]
   readonly rooms: Pick<LiveRooms, "joined" | "joins" | "text" | "changes">
   roomOf(page: string): string
-  readonly keys: PretendKeyService
+  reachOf(page: string): string | undefined
   pages(): readonly { readonly page: string; readonly url: string }[]
   live(page: string): StoredRelease["content"] | undefined
   served(page: string, path: string): string | undefined
@@ -133,7 +123,6 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
   const answers = new Map<string, unknown>()
   const switches: string[] = []
   const rooms = await startLiveRooms(now)
-  const keys = new PretendKeyService(cloudUser)
   const runsThatLostAnAnswer: unknown[] = []
   const runsWhileDown: unknown[] = []
   let losesNextSwitch = false
@@ -156,8 +145,7 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
   const placeFor = (access: Access, owner = USERNAME) => {
     const address = `${access.name ?? "private"}-${owner}`
     const url = `http://${address}.${new URL(pagesUrl).host}/`
-    const locked = access.mode !== "public"
-    return { address, url, reach: access.mode, locked, room: nextId("room") }
+    return { address, url, reach: access.mode, room: nextId("room") }
   }
 
   const create = (
@@ -177,7 +165,6 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
         createdAtMs: now(),
       },
       live: { revision: 1, together: false, anyone: null },
-      key: null,
       generation: 1,
       before: null,
       waits: false,
@@ -242,7 +229,7 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
       path: "index.html",
       mediaType: "text/html",
     }
-    const content = { mode: "public", files: [file] }
+    const content = { files: [file] }
     const { release } = start(page, content, accountOf(name))
     goLive(page, release)
     return release
@@ -257,12 +244,14 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
     liveRole: roleHere(page),
   })
 
-  const liveOf = ({ view, live, key, generation, before, waits }: StoredPage) => ({
+  const modeOf = ({ reach }: StoredPage["view"]) =>
+    reach === "public" ? "public" : "private"
+
+  const liveOf = ({ view, live, generation, before, waits }: StoredPage) => ({
     page: view.page,
     room: view.room,
     ...live,
-    mode: view.locked ? "private" : "public",
-    key,
+    mode: modeOf(view),
     generation,
     waitsForContent: waits,
     ...(before === null ? {} : { movedFrom: before.room }),
@@ -280,24 +269,21 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
     sinceMs: now(),
   })
 
-  const linkOf = ({ view, link, key }: StoredPage) =>
+  const linkOf = ({ view, link }: StoredPage) =>
     link && {
       page: view.page,
       revision: view.revision,
       address: view.address,
       secret: link.secret,
       url: `${view.url}_nessa/link/${link.secret}`,
-      key,
       linkSinceMs: link.sinceMs,
     }
 
   const changeReach = (page: StoredPage, access: Access) => {
-    const { room, locked } = page.view
-    const mode = locked ? "private" : "public"
-    page.before = { room, mode, key: page.key }
+    const { room } = page.view
+    page.before = { room, mode: modeOf(page.view) }
     page.link = access.mode === "link" ? newLink() : null
     page.waits = rooms.text(room) !== ""
-    page.key = access.key ?? null
     page.generation = 1
     page.live = { ...page.live, revision: page.live.revision + 1 }
     page.releases.length = 0
@@ -331,17 +317,11 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
     if (body.revision !== page.live.revision || room !== page.view.room)
       return refuse(response, 409, { code: "changed", current: page.live.revision })
     page.live = { ...page.live, revision: page.live.revision + 1 }
-    if (what === "key") {
-      page.key = body.key
-      const changed = livePage(page)
-      answers.set(body.requestId, changed)
-      return answer(response, 200, changed)
-    }
     if (what !== "replace") return refuse(response, 404, { code: "not_found" })
     page.waits = false
     page.generation += 1
-    const { requestId, content, key } = body
-    rooms.replace(room, { requestId, content, key })
+    const { requestId, content } = body
+    rooms.replace(room, content)
     const replaced = { replaced: null, page: livePage(page) }
     answers.set(requestId, replaced)
     answer(response, 200, replaced)
@@ -525,7 +505,6 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
     wallNow: now,
     routes: (asked, request, response) => {
       pagesUrl = asked.origin
-      if (keys.answers(request, response)) return true
       if (isDown) {
         runsWhileDown.push(request.headers["x-request-id"])
         refuse(response, 503, { code: "unavailable" })
@@ -558,7 +537,7 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
     switches,
     rooms,
     roomOf: (id) => pages.get(id)?.view.room ?? "",
-    keys,
+    reachOf: (id) => pages.get(id)?.view.reach,
     pages: () =>
       [...pages.values()].map(({ view }) => ({ page: view.page, url: view.url })),
     live: (id) => liveContent(pages.get(id)),

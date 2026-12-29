@@ -2,8 +2,8 @@ use super::{Audit, AuditRecord, Caller, Clock, Repository, Tries, TriesChange};
 use crate::{
     contract,
     domain::{
-        ChangePublication, DeviceKey, EntryName, Failure, Passphrase, RecoveryChange, RecoveryCode,
-        RecoveryLock, RecoveryPublicKey, RecoveryPublication, Secret, Status, VaultKey,
+        ChangePublication, DeviceKey, EntryName, Failure, Passphrase, RecoveryCode, RecoveryLock,
+        RecoveryPublication, Secret, Status, VaultKey,
     },
 };
 use nessa_vault_core::protection::Protection;
@@ -214,10 +214,6 @@ impl Vault {
     }
     pub fn is_unlocked(&self) -> bool {
         self.unlocked_generation().is_some()
-    }
-    pub fn is_open_for(&self, lease: &Lease) -> bool {
-        self.state()
-            .is_ok_and(|mut state| Self::held(&mut state, lease).is_ok())
     }
     pub fn unlocked_generation(&self) -> Option<u64> {
         let mut state = self.state().ok()?;
@@ -436,40 +432,19 @@ impl Vault {
                 return Ok(status);
             }
         }
-        let changed = self.change_recovery(lease, None, RecoveryChange::New(typed));
+        let changed = self.change_recovery(lease, typed);
         if matches!(changed, Ok(()) | Err(Failure::RecoveryCodeNotConfirmed)) {
             lease.0.forget_code();
         }
         changed.map(|()| Status::Unlocked)
     }
-    pub fn use_persons_code(
-        &self,
-        lease: &Lease,
-        generation: u64,
-        public_key: RecoveryPublicKey,
-    ) -> Result<(), Failure> {
-        let _derivation = self.derivation.try_lock().map_err(|_| Failure::Busy)?;
-        if self.owned(lease)?.map(|lock| lock.public_key) == Some(public_key) {
-            return Ok(());
-        }
-        self.change_recovery(lease, Some(generation), RecoveryChange::Shared(public_key))
-    }
-    fn change_recovery(
-        &self,
-        lease: &Lease,
-        generation: Option<u64>,
-        change: RecoveryChange<'_>,
-    ) -> Result<(), Failure> {
-        let cause = match change {
-            RecoveryChange::New(_) => "typed_back",
-            RecoveryChange::Shared(_) => "set_on_another_computer",
-        };
+    fn change_recovery(&self, lease: &Lease, code: &RecoveryCode) -> Result<(), Failure> {
         let row = |transition, result| {
             self.evidence(
                 lease,
                 "recovery_code_changed",
                 transition,
-                cause,
+                "typed_back",
                 result,
                 None,
             )
@@ -477,15 +452,14 @@ impl Vault {
         let open = (Status::Unlocked, Status::Unlocked);
         row(open, "requested")?;
         let mut state = self.state()?;
-        let owns = Self::live(&mut state).is_some_and(|owner| Arc::ptr_eq(&owner, &lease.0))
-            && generation.is_none_or(|expected| expected == state.generation);
+        let owns = Self::live(&mut state).is_some_and(|owner| Arc::ptr_eq(&owner, &lease.0));
         let Some(unlocked) = state.unlocked.as_mut().filter(|_| owns) else {
             drop(state);
             row((Status::Locked, Status::Locked), "not_published")?;
             return Err(Failure::Locked);
         };
         let publication = catch_unwind(AssertUnwindSafe(|| {
-            self.repository.change_recovery(&unlocked.key, change)
+            self.repository.change_recovery(&unlocked.key, code)
         }))
         .unwrap_or(RecoveryPublication::Uncertain);
         match publication {
@@ -513,33 +487,6 @@ impl Vault {
     }
     pub fn recovery(&self) -> Result<Option<RecoveryLock>, Failure> {
         self.access(None, |key| self.repository.recovery(key))
-    }
-    fn owned(&self, lease: &Lease) -> Result<Option<RecoveryLock>, Failure> {
-        let mut state = self.state()?;
-        self.repository.recovery(Self::held(&mut state, lease)?)
-    }
-    pub fn account_locked(&self, public_key: &RecoveryPublicKey) -> Result<bool, Failure> {
-        let mut state = self.state()?;
-        let lease = Lease(Self::live(&mut state).ok_or(Failure::Locked)?);
-        let key = &state.unlocked.as_ref().ok_or(Failure::Locked)?.key;
-        let row = |result| {
-            self.evidence(
-                &lease,
-                "account_locked",
-                (Status::Unlocked, Status::Unlocked),
-                "cloud_receipt",
-                result,
-                None,
-            )
-        };
-        row("requested")?;
-        let followed = self.repository.account_locked(key, public_key)?;
-        row(if followed {
-            "committed"
-        } else {
-            "another_code"
-        })?;
-        Ok(followed)
     }
     pub fn change_passphrase(
         &self,

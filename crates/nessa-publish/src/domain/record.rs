@@ -1,7 +1,7 @@
-use nessa_cloud_contract::{Mode, PageKind, PageReach, PageRole};
+use nessa_cloud_contract::{PageKind, PageReach, PageRole};
 use nessa_publish_core::{Request, Switch};
 
-use super::{content_of, Access, Page};
+use super::{Access, Page};
 
 pub type SwitchCall = Switch<String, String>;
 pub type Asked = Request<String, String>;
@@ -40,11 +40,6 @@ pub struct PageRecord {
 }
 
 impl PageRecord {
-    #[must_use]
-    pub const fn content(&self) -> Mode {
-        content_of(self.reach)
-    }
-
     pub fn as_found(self, page: &Page, username: Option<&str>) -> Option<Self> {
         match self.moving.clone() {
             Some(moving) if moving.made(page, username) => Some(self.moved_to(&moving.access)),

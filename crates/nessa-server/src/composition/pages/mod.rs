@@ -9,7 +9,7 @@ use nessa_publish::application::Pages;
 mod composing;
 
 #[cfg(unix)]
-pub(super) use composing::{compose, Inputs, Shared};
+pub(super) use composing::{compose, Inputs};
 
 pub(super) struct Composed {
     pub(super) pages: Arc<Pages>,

@@ -90,7 +90,7 @@ or schema version bump is needed merely to change this repository's current cont
 | `doc.*` | Edit a Markdown artifact live with others: join, send Yjs updates and presence, make a version, leave (`docs.read`, and `docs.change` for `docs.change` and `docs.saveVersion`; a paired session is refused `not_allowed`) |
 | `page.*` | The signed-in Nessa Cloud account's published apps and docs, asked by an admin: read (`pages.read`), publish, restore and take down (`pages.publish`), and choose who can open them (`pages.share`) |
 | `cloud.getUsage` | What the signed-in Nessa Cloud account uses and may use of its plan, asked from Nessa Cloud each time, for an admin who holds `cloud.manage`. `account` names whose numbers they are. Refusals are a `CloudUsageErrorCode` or the session's own codes. See [the rules](../design/features/gateway/nessa-cloud-usage.md) |
-| `copies.*`, `accountKey.*` | Library copies in Nessa Cloud (`copies.read`, `copies.change`) and the account key this device holds (`accountKey.read`, `accountKey.change`), all for an admin. No answer holds a key |
+| `copies.*`, `cloudDevices.*` | Library copies in Nessa Cloud (`copies.read`, `copies.change`) and the devices signed in to the account (`cloudDevices.read`, `cloudDevices.change`), all for an admin |
 | `attachments.beginUpload` | Single-use ticket to upload one file into a conversation (`artifacts.change`). The bytes travel on `PUT /attachments`, never in a socket message; its answer is the reference a message uses |
 
 Frames use `req`, `res`, and `event`. A transport `id` correlates a response with

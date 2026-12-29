@@ -1,31 +1,22 @@
 use super::front::{signed_in as the_person, Front};
-use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use nessa_account_key::application::{
-    AccountKeeper, AccountKeys, Holding, SignedIn, Upkept, World,
-};
-use nessa_account_key::infrastructure::cloud::CloudCalls;
-use nessa_account_key::infrastructure::stand_in::{
-    AlwaysTo, Fault, StandInDirectory, StandInKeyService,
-};
-use nessa_account_key::infrastructure::{
-    os::OsEntropy, sqlite::EncryptedStore, vault_codes::VaultCodes,
-};
+use nessa_account_sign_in::application::{Holding, SignedIn};
+use nessa_account_sign_in::infrastructure::cloud::CloudCalls;
+use nessa_account_sign_in::infrastructure::os::OsEntropy;
 use nessa_artifacts::application::ArtifactStore;
 use nessa_artifacts::infrastructure::{MemoryBytes, MemoryRecords};
-use nessa_cloud_sealing::{copy_statement, from_text, from_text_32, signed_by, CopyStatement};
-use nessa_copies::application::{CopyClock, CopyPorts, Signature, Turn, Unsigned};
+use nessa_copies::application::{CopyClock, CopyPorts, Turn};
 use nessa_copies::infrastructure::{CloudCopies, SqlCopies, SCHEMA};
-use nessa_copies::stand_ins::{KeyRecords, StandInCloud};
+use nessa_copies::stand_ins::StandInCloud;
 use nessa_data::{Epoch, SqlStore};
 use nessa_vault::application::{
     Caller as VaultCaller, Clock as VaultClock, ObservationClock, Session as VaultSession, Vault,
 };
-use nessa_vault::domain::{Failure, Passphrase, RecoveryCode};
+use nessa_vault::domain::{Failure, Passphrase};
 use nessa_vault::infrastructure::{EncryptedFileVault, FileAudit, OsEntropy as VaultEntropy};
 use nessa_vault::test_support::StandInDeviceKeys;
 
@@ -33,10 +24,6 @@ use nessa_cloud_client::stand_in::StandInCloud as StandInDevices;
 use nessa_cloud_client::{CallError, CloudClient, DeviceToken, ServiceAddress, SystemEntropy};
 use nessa_cloud_contract::{Device, DeviceKind, DeviceList};
 
-use crate::nessa_cloud::account_key::application::KnownDevices;
-use crate::nessa_cloud::account_key::infrastructure::{
-    CopiesAndPages, DurableAccountKeyAudit, KeyClock, ReadersOnceKnown,
-};
 use crate::nessa_cloud::application::{
     AuditUnavailable, CloudAudit, CloudAuditEvent, CloudAuditRecord, CloudCallbackPage,
     CloudCallbackQuery, CloudCaller, CloudConnectionWatcher, CloudDeparture, CloudSignInStore,
@@ -44,22 +31,22 @@ use crate::nessa_cloud::application::{
     HeldConnections, NessaCloudConnections,
 };
 use crate::nessa_cloud::copies::application::CopyKeeper;
-use crate::nessa_cloud::copies::infrastructure::{
-    AccountCopyKeys, CloudCopyLocks, CopySignIns, StoredArtifacts,
+use crate::nessa_cloud::copies::infrastructure::{CopySignIns, StoredArtifacts};
+use crate::nessa_cloud::directory::application::{
+    AccountDevices, DeviceRemover, KnownDevices, NewDescription,
 };
-use crate::nessa_cloud::directory::application::{AccountDevices, DeviceRemover, NewDescription};
 use crate::nessa_cloud::infrastructure::{
     NessaCloudVaultAccess, VaultDeviceIdentities, VaultSignIns,
 };
 use crate::nessa_cloud::seat::{knows_accounts, Callbacks, Named, Time, NOW_MS};
-use crate::AccountKeyParts;
+use crate::DevicesParts;
 use nessa_auth_ports::application::session::AuthenticatedSession;
 use serde_json::{json, Value};
 
 const USER: &str = "maya";
 
-mod account_key;
 mod copies;
+mod devices;
 
 #[path = "../../../../nessa-copies/tests/copies/served.rs"]
 mod served;
@@ -69,6 +56,8 @@ mod world {
 
     use nessa_cloud_client::{CallError, CloudRequest, SignedCalls};
     use nessa_copies::application::{SignedIn, Span};
+
+    pub const ME: &str = super::USER;
 
     struct NoCalls;
 
@@ -115,18 +104,24 @@ struct Names {
 
 impl Names {
     fn calls(&self, device: &str, name: &str) {
-        *self.listed.lock().unwrap() = vec![Device {
+        self.lists(device, name, NOW_MS);
+    }
+
+    fn lists(&self, device: &str, name: &str, signed_in_at_ms: u64) {
+        let mut listed = self.listed.lock().unwrap();
+        listed.retain(|one| one.device != device);
+        listed.push(Device {
             device: device.into(),
-            sign_in: "sign_in_named".into(),
+            sign_in: format!("sign_in_of_{device}"),
             revision: 1,
             kind: DeviceKind::Computer,
             name: name.into(),
             signing: String::new(),
             sealing: String::new(),
             reach: None,
-            signed_in_at_ms: NOW_MS,
+            signed_in_at_ms,
             seen_at_ms: NOW_MS,
-        }];
+        });
     }
 }
 
@@ -194,66 +189,20 @@ impl CloudAudit for CloudHistory {
 
 struct Clouds {
     devices: StandInDevices,
-    keys: Arc<StandInKeyService>,
     copies: Arc<StandInCloud>,
 }
 
 impl Clouds {
-    fn at(time: &Arc<Time>) -> Self {
-        let keys = StandInKeyService::new(Arc::new(KeyClock(time.clone())), Arc::new(OsEntropy));
-        let copies = Arc::new(StandInCloud::new(
-            USER,
-            Arc::new(RecordedKeys(keys.clone())),
-        ));
+    fn new() -> Self {
+        let copies = Arc::new(StandInCloud::new(USER));
         let address = ServiceAddress::read("https://service.example").unwrap();
         Self {
             devices: StandInDevices::routed(
                 address,
                 knows_accounts().merge(served::router(copies.clone())),
             ),
-            keys,
             copies,
         }
-    }
-}
-
-struct RecordedKeys(Arc<StandInKeyService>);
-
-impl KeyRecords for RecordedKeys {
-    fn newest(&self, key: &str) -> Option<u32> {
-        self.0.versions(key).last().map(|one| one.key.version)
-    }
-
-    fn account_version(&self) -> u32 {
-        self.0
-            .history(USER)
-            .last()
-            .map_or(0, |one| one.public_key.version)
-    }
-
-    fn accepts(&self, copy: Unsigned<'_>, signature: &Signature) -> bool {
-        let history = self.0.history(USER);
-        let version = signature.account_key_version;
-        let Some(key) = history.iter().find(|one| one.public_key.version == version) else {
-            return false;
-        };
-        let statement = copy_statement(CopyStatement {
-            owner: &copy.place.owner,
-            gateway: &copy.place.gateway,
-            artifact: &copy.place.artifact,
-            revision: copy.revision,
-            key: copy.key,
-            account_key_version: version,
-            details: copy.details,
-            contents: &copy.contents.to_owned(),
-        })
-        .unwrap();
-        let signature = from_text(&signature.signature).unwrap();
-        signed_by(
-            &from_text_32(&key.public_key.signing).unwrap(),
-            &statement,
-            &signature,
-        )
     }
 }
 
@@ -267,7 +216,7 @@ impl CopyClock for CopyTime {
 
 struct Computer {
     time: Arc<Time>,
-    root: tempfile::TempDir,
+    _root: tempfile::TempDir,
     device: String,
     devices: StandInDevices,
     callbacks: Arc<Callbacks>,
@@ -275,11 +224,8 @@ struct Computer {
     window: VaultSession,
     connections: Arc<NessaCloudConnections>,
     cloud_audit: Arc<CloudHistory>,
-    service: Arc<StandInDirectory>,
     names: Arc<Names>,
-    keeper: Arc<AccountKeeper>,
     copies: Arc<CopyKeeper>,
-    things: Arc<CopiesAndPages>,
     records: Arc<SqlCopies>,
     artifacts: ArtifactStore,
     copied: Arc<StoredArtifacts>,
@@ -339,34 +285,6 @@ impl Computer {
         let watcher: Arc<dyn CloudConnectionWatcher> = signed_in.clone();
         connections.add_watcher(Arc::downgrade(&watcher));
 
-        let store = Arc::new(EncryptedStore::new(
-            root.path().join("nessa-cloud/account-key.db"),
-            vault.clone(),
-            Arc::new(OsEntropy),
-        ));
-        let codes = VaultCodes::new(vault.clone());
-        let service = cloud.keys.directory(USER);
-        service.asks_as(&device);
-        let locks = Arc::new(CloudCopyLocks::default());
-        let things = Arc::new(CopiesAndPages::new(locks.clone()));
-        let keys = Arc::new(AccountKeys::new(World {
-            signed_in: signed_in.clone(),
-            kept: store.clone(),
-            people: store.clone(),
-            keys_seen: store,
-            codes: Arc::new(codes.clone()),
-            services: Arc::new(AlwaysTo(service.clone())),
-            copies: locks.clone(),
-            things: things.clone(),
-            readers: Arc::new(ReadersOnceKnown::default()),
-            audit: Arc::new(DurableAccountKeyAudit::new(
-                root.path().join("audit"),
-                time.clone(),
-            )),
-            clock: Arc::new(KeyClock(time.clone())),
-            entropy: Arc::new(OsEntropy),
-        }));
-        let keeper = Arc::new(AccountKeeper::new(keys, signed_in.clone()));
         let names = Arc::new(Names::default());
         let devices = Arc::new(KnownDevices::new(
             machine,
@@ -392,25 +310,19 @@ impl Computer {
                 calls: calls.clone(),
             }),
             service: Arc::new(CloudCopies),
-            keys: Arc::new(AccountCopyKeys::new(keeper.clone())),
             source: copied.clone(),
             store: records.clone(),
             clock: Arc::new(CopyTime(time.clone())),
             entropy: Arc::new(OsEntropy),
         };
         let copies = Arc::new(CopyKeeper::new(ports, devices.clone(), signed_in.clone()));
-        locks.bind(&copies.copies);
         let departure: Arc<dyn CloudDeparture> = copies.clone();
         connections.add_departure(Arc::downgrade(&departure));
         let watcher: Arc<dyn CloudConnectionWatcher> = copies.clone();
         connections.add_watcher(Arc::downgrade(&watcher));
 
-        if codes.lend(window.lease()) {
-            keeper.looks_soon();
-        }
-        let account_key = Arc::new(AccountKeyParts {
-            keeper: keeper.clone(),
-            codes,
+        let devices = Arc::new(DevicesParts {
+            signed_in: signed_in.clone(),
             devices,
             remover: Arc::new(DeviceRemover::new(
                 names.clone(),
@@ -419,14 +331,14 @@ impl Computer {
             )),
         });
         let front = Front {
-            account_key: Some(account_key),
+            devices: Some(devices),
             copies: Ok(copies.clone()),
             ..Front::default()
         };
         let session = the_person("person");
         Self {
             time: time.clone(),
-            root,
+            _root: root,
             device,
             devices: cloud.devices.clone(),
             callbacks,
@@ -434,11 +346,8 @@ impl Computer {
             window,
             connections,
             cloud_audit,
-            service,
             names,
-            keeper,
             copies,
-            things,
             records,
             artifacts,
             copied,
@@ -483,15 +392,6 @@ impl Computer {
         kept.unwrap().current().map(|now| now.token.clone())
     }
 
-    fn makes_a_code(&self) -> String {
-        let lease = self.window.lease();
-        let written = self.vault.make_recovery_code(&lease).unwrap();
-        let written = written.written().to_string();
-        let typed = RecoveryCode::read(&written).unwrap();
-        self.vault.confirm_recovery_code(&lease, &typed).unwrap();
-        written
-    }
-
     async fn answers(&self, method: &str, params: Value) -> Value {
         self.front.answers(&self.session, method, params).await
     }
@@ -515,90 +415,19 @@ impl Computer {
         answer["error"]["code"].as_str().unwrap().to_owned()
     }
 
-    async fn settles(&self) {
-        let keys = self.keeper.keys();
-        for _ in 0..20 {
-            if keys.keep_up().await.unwrap() == Upkept::Resting {
-                break;
-            }
-        }
-        assert_eq!(self.state().await["state"], "ready");
-    }
-
-    async fn state(&self) -> Value {
-        self.asks("accountKey.getStatus", json!({})).await
-    }
-
     fn device(&self) -> String {
         self.device.clone()
     }
-
-    fn records(&self) -> Vec<Value> {
-        files(&self.root.path().join("audit"))
-            .iter()
-            .map(|path| serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap())
-            .collect()
-    }
 }
 
-fn files(directory: &Path) -> Vec<PathBuf> {
-    let Ok(entries) = std::fs::read_dir(directory) else {
-        return Vec::new();
-    };
-    entries.map(|entry| entry.unwrap().path()).collect()
-}
-
-async fn two_computers() -> (Computer, Computer, String) {
-    let (_, first, second, code) = computers_and_clouds().await;
-    (first, second, code)
-}
-
-async fn computers_and_clouds() -> (Clouds, Computer, Computer, String) {
+async fn two_computers() -> (Clouds, Computer, Computer) {
     let time = Time::at(NOW_MS);
-    let cloud = Clouds::at(&time);
+    let cloud = Clouds::new();
     let first = Computer::new(&cloud, &time, 1).await;
     first.signs_in().await;
-    let code = first.makes_a_code();
     let second = Computer::new(&cloud, &time, 2).await;
     second.signs_in().await;
-    (cloud, first, second, code)
-}
-
-async fn has_a_key(computer: &Computer) {
-    let made = computer
-        .asks("accountKey.create", json!({"requestId": "make"}))
-        .await;
-    assert_eq!(made["requestId"], "make");
-    assert_eq!(made["status"]["state"], "ready");
-}
-
-async fn shows_numbers(on: &Computer, new: &Computer) -> (String, String) {
-    let asked = new
-        .asks("accountKey.requestApproval", json!({"requestId": "ask"}))
-        .await;
-    let request = &asked["status"]["request"];
-    assert_eq!(asked["status"]["state"], "waiting");
-    assert_eq!(request["confirmed"], false);
-    assert!(request.get("number").is_none());
-    let approval = request["approvalId"].as_str().unwrap().to_owned();
-    let first = on.asks("accountKey.listApprovals", json!({})).await;
-    assert_eq!(first, json!({"items": [], "numberPending": true}));
-    new.state().await;
-    for _ in 0..3 {
-        on.asks("accountKey.listApprovals", json!({})).await;
-        new.state().await;
-    }
-    let shown = new.state().await["request"]["number"].clone();
-    (approval, shown.as_str().unwrap().to_owned())
-}
-
-async fn lets_in(on: &Computer, new: &Computer) {
-    let (approval, number) = shows_numbers(on, new).await;
-    let said = json!({"requestId": "yes", "approvalId": approval, "number": number});
-    new.asks("accountKey.confirmRequest", said.clone()).await;
-    on.asks("accountKey.approve", said).await;
-    assert_eq!(new.state().await["state"], "changing");
-    new.settles().await;
+    (cloud, first, second)
 }
 
 async fn has_code(on: &Computer, method: &str, params: Value, code: &str) {

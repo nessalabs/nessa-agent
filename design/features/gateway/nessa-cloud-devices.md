@@ -133,14 +133,14 @@ owns the chart. The desktop approval is
 - **NDEV-067**: End to end over real native TLS, a phone on the list introduces itself, the owner approves it, and it becomes Active. After it is removed from the list a new introduction is refused.
   Required scenarios: a-listed-phone-is-approved-by-the-owner, a-removed-phone-is-refused
 
-- **NDEV-068**: `accountKey.listDevices` answers with the one list of what is signed in to the account, joined with the devices that can open the account's key. Each row says both: `signedIn` and `opens`. A device that signed out but still has the key stays on it. While this gateway doesn't hold the key it can't tell who does: the list is given without `opens`, and each device can still be signed out. When Nessa Cloud can't be read, the answer is a refusal and never half of the list.
-  Required scenarios: settings-shows-the-one-list-and-who-may-open-the-key
+- **NDEV-068**: `cloudDevices.list` answers with the one list of what is signed in to the account, in the order the devices signed in, and says which one is this computer. When Nessa Cloud can't be read, the answer is a refusal and never half of the list.
+  Required scenarios: settings-shows-the-one-list
 
 - **NDEV-069**: Removing a device ends the sign-in it has on the list now, for good. It is on record before it is sent and after it ended. A device that is gone already is a success, and the record says it wasn't signed in. The device that asks can't remove itself this way. When the answer is lost, or the end can't be recorded, the caller hears that it may have been made and the record says no more than what is known. Asking again finds out.
   Required scenarios: removing-a-device-ends-its-sign-in-and-is-on-record, a-removal-nobody-can-record-is-not-done, a-removal-without-an-answer-is-on-record-and-can-be-asked-again, a-removal-whose-end-nobody-could-record-is-never-told-as-not-made
 
-- **NDEV-070**: The app signs a device out with `accountKey.signOutDevice`, which asks for no recovery code. It takes nothing out of the account key: a device that can open the key needs `accountKey.removeDevice`, which makes a new key.
-  Required scenarios: a-device-without-the-key-is-signed-out-from-settings
+- **NDEV-070**: The app signs a device out with `cloudDevices.signOut`, which asks for nothing else. The device is signed out for good and can sign in again only as a person does. This computer signs itself out as everywhere else, and is refused here.
+  Required scenarios: a-device-is-signed-out-from-settings, stand-in-own-device, window-signs-out
 
 - **NDEV-071**: Only the person who is signed in to Nessa Cloud here signs a device out. A refusal is on record.
   Required scenarios: a-colleague-signs-no-device-out-and-that-is-on-record
@@ -169,6 +169,21 @@ owns the chart. The desktop approval is
 - **NDEV-079**: `pairings.setAccountDevices` saves the choice in `config.json` `native.accountDevices`, records it with the request id the caller gave, and the running gateway follows it at once, also for phones that already wait. The choice is kept when linking is turned off. It is refused while `config.json` holds no choice about linking, and so is a request id the schema does not take. `always` holds only once its outcome is recorded, and is taken back from `config.json` when it can't be; `ask` holds as soon as it is saved. Phones that are linked stay linked.
   Required scenarios: the-choice-for-the-accounts-devices-is-saved-and-followed-at-once, the-choice-outlives-linking-turned-off, always-is-refused-before-linking-was-ever-on, an-unrecorded-choice-allows-nobody, the-choice-for-the-accounts-devices-looks-at-who-waits-again, the-choices-record-names-its-request, a-choice-carries-its-request-id
 
+- **NDEV-080**: Each refusal of `cloudDevices.list` and `cloudDevices.signOut` has its own code, and the window tells each in its own words.
+  Required scenarios: window-refusals
+
+- **NDEV-081**: A device's name comes from the account's one list. Where a name is only a help, a list that is slow, down or silent holds the answer up for 3 seconds at most, and the device is then shown by the end of its id.
+  Required scenarios: names-never-hold-up-an-answer-and-are-asked-for-sparingly, a-device-is-named-as-the-accounts-list-names-it
+
+- **NDEV-082**: The list is answered in pages of 50, and reading them all gives each device once.
+  Required scenarios: window-every-page
+
+- **NDEV-083**: When another device signs in to the account after this one did, a window on this computer says so once: its name, and "Not you? Sign it out." The button leads to the devices of the account. Each device is told once, also over a restart of the app, and a notice that was closed stays closed. The window looks when it is opened or returned to and every 5 minutes, on its own gateway. Devices that were there before this computer signed in are not told. A sign-out in any list of this window is read again by all of them, so a notice never offers a device that was just signed out.
+  Required scenarios: newer-than-here, each-told-once, nothing-new, notice-signs-out, notice-closed, own-computer, every-list-hears, through-the-gateway
+
+- **NDEV-084**: The devices of the account are listed with this computer first, and each other one can be signed out after one question. Only the pressed one is signed out, a lost answer is said as unknown until the list is read again, and devices of the same name are told apart by the end of their id.
+  Required scenarios: every-order, never-stuck, same-names
+
 ## Plan
 
 - [x] `protocol` Freeze the introduction envelope, `pairings.waitingChanged` and the directory status (NDEV-008 to NDEV-014).
@@ -186,14 +201,16 @@ owns the chart. The desktop approval is
 - [x] `sign-out` End what waits for the owner with the sign-in it was asked under (NDEV-073 to NDEV-075; `IntroducedPhoneSignOut.tla`; #2159).
 - [x] `linking-with-sign-in` Turn linking on with the sign-in, in the running gateway (NDEV-076, NDEV-077; #3207).
 - [x] `account-devices` Let the owner allow every device of the account (NDEV-078, NDEV-079; #3207).
+- [x] `new-sign-in` Tell of a device that signs in, with a way to sign it out (NDEV-080 to NDEV-084).
 
 ## Verification
 
 - Protocol: `crates/nessa-protocol/tests/nessa_cloud.rs` and `tests/pairing/wire/introduction.rs`.
 - Auth: `crates/nessa-auth/tests/domain/pairing/introduction.rs` and `src/adapters/local/registry/pairing/introductions_tests.rs`.
 - Native connection: `crates/nessa-server/tests/device_pairing/infrastructure/{introduction,listener}.rs`.
-- Gateway: `crates/nessa-gateway-cloud/tests/nessa_cloud/{device_introduction,directory}.rs`, `tests/methods/computer/account_key.rs`, `crates/nessa-gateway/tests/product/socket/vault.rs`, `src/product/pairing_waiting.rs` (NDEV-057, NDEV-061) and `src/product/pairing.rs` (NDEV-060), `src/product/socket.rs` (NDEV-062, NDEV-063); auth: `src/application/ports.rs` (NDEV-063).
+- Gateway: `crates/nessa-gateway-cloud/tests/nessa_cloud/{device_introduction,directory}.rs`, `tests/methods/computer/devices.rs`, `crates/nessa-gateway/tests/product/socket/vault.rs`, `src/product/pairing_waiting.rs` (NDEV-057, NDEV-061) and `src/product/pairing.rs` (NDEV-060), `src/product/socket.rs` (NDEV-062, NDEV-063); auth: `src/application/ports.rs` (NDEV-063).
 - Models: [`AccountIntroducedPhone.tla`](../../../docs/state/tla/services/gateway/AccountIntroducedPhone.tla) and [`PairingWaiting.tla`](../../../docs/state/tla/services/gateway/PairingWaiting.tla) and [`AdmissionAnswers.tla`](../../../docs/state/tla/services/gateway/AdmissionAnswers.tla), with their negative controls in `scripts/state-docs/probes/account-introduced-phone.mjs` and `admission-answers.mjs`.
 - Linking with the sign-in: `crates/nessa-server/tests/composition/native_pairing.rs`, `crates/nessa-gateway-cloud/tests/nessa_cloud/directory.rs`, `crates/nessa-gateway-machines/tests/{linking_devices,peers}.rs` and `crates/nessa-device-pairing/src/infrastructure/linking_audit.rs` (NDEV-076, NDEV-077).
 - The choice for the account's devices: `crates/nessa-server/tests/device_pairing/account_introduction.rs` (NDEV-078), `crates/nessa-server/src/composition/native_linking.rs` and `crates/nessa-gateway-machines/tests/linking_devices.rs` (NDEV-079).
+- The window: `src/desktop/cloud-devices/` and `src/desktop/cloud/adapters/{gateway,in-memory}/` (NDEV-070, NDEV-080, NDEV-082 to NDEV-084), and through a real gateway `verification/eval/desktop/stories/cloud-devices-sign-out.ts` (NDEV-083) and `cloud-device-removed.ts`.
 - End to end: `crates/nessa-server/tests/device_pairing/{account_introduction,device_introduction}.rs`.

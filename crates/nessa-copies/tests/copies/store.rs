@@ -51,7 +51,7 @@ async fn the_engine_finds_all_it_rests_on(store: SqlCopies) {
     let samples = StoreSamples {
         owner: "person".into(),
         by: by(),
-        held: "key_a".into(),
+        held: (),
     };
     check_store::<CopyHost>(&KeptCopies(Arc::new(store)), &samples).await;
 }

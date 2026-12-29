@@ -1,6 +1,6 @@
 use std::sync::atomic::Ordering;
 
-use nessa_account_key::infrastructure::halfway::{signs_out_at, SignedOut};
+use nessa_account_sign_in::infrastructure::halfway::{signs_out_at, SignedOut};
 use serde_json::Value;
 
 use super::world::{caller, github, github_hook, person, waits_until, World, ACCOUNT, CHAT_A};
@@ -114,7 +114,7 @@ fn spec_nchook_008_what_the_service_says_no_to_is_forgotten() {
 }
 
 #[test]
-fn spec_keyrun_014_signing_out_at_every_step_leaves_both_sides_agreeing() {
+fn spec_csign_003_signing_out_at_every_step_leaves_both_sides_agreeing() {
     for is_removal in [false, true] {
         for step in 0.. {
             let (world, hook) = World::with_a_hook();

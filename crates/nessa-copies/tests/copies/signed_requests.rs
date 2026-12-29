@@ -40,7 +40,7 @@ async fn the_whole_story_works_with_signed_requests() {
     let copies = Copies::new(desk.ports.clone());
     copies.set(by(), "on", true).await.unwrap();
     settle(&copies).await;
-    let mut laptop = World::beside(desk.cloud.clone(), desk.keys.clone(), LAPTOP);
+    let mut laptop = World::beside(desk.cloud.clone(), LAPTOP);
     through(&mut laptop, &served, LAPTOP);
     let reader = CopyReader::new(laptop.ports.clone());
     assert_eq!(reader.computers(None).await.unwrap().0[0].copies, 4);
@@ -68,16 +68,12 @@ async fn each_refusal_keeps_its_meaning() {
         CloudProblem::CopiesStopped,
         CloudProblem::AttemptReplaced,
         CloudProblem::Changed,
-        CloudProblem::KeyReplaced,
-        CloudProblem::AccountKeyReplaced,
         CloudProblem::PartsMissing,
         CloudProblem::LimitReached,
         CloudProblem::NotFound,
         CloudProblem::CursorExpired,
         CloudProblem::Malformed,
-        CloudProblem::Refused {
-            code: "proof_refused",
-        },
+        CloudProblem::Refused { code: "forbidden" },
     ] {
         let served = serve(Router::new().fallback(move || async move { refusal(problem) }));
         let answer = CloudCopies
@@ -116,7 +112,7 @@ async fn ids_stay_inside_their_part_of_the_address() {
         async move { CloudCopies.part(&signed_in, &place, "sha256:1").await }
     };
     let path = part("a/../b?c#d").await.unwrap();
-    let expected = "/_api/v1/copies/account_me/device_desk/a%2F..%2Fb%3Fc%23d/parts/sha256:1";
+    let expected = "/_api/v1/copies/device_desk/a%2F..%2Fb%3Fc%23d/parts/sha256:1";
     assert_eq!(String::from_utf8(path).unwrap(), expected);
     assert!(part("..").await.is_err());
     assert!(part("").await.is_err());

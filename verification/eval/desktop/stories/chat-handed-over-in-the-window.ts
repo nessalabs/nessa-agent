@@ -47,9 +47,6 @@ async function computerOf(
     abort,
     "the pretend Nessa Cloud to be connected",
   )
-  const { code } = await client.account.createVaultRecoveryCode()
-  await client.account.confirmVaultRecoveryCode({ code })
-  await client.cloud.createAccountKey({}, { requestId: "make" })
   const claude = world.agent("claude")
   const open = async (layout: "columns" | "issues") => {
     const handle = await world.person("owner").window("chromium", { host: "desktop" })

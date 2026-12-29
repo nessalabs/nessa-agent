@@ -102,17 +102,14 @@ The order of the locks is asking, derivation, state, then files.
 
 `Vault::recovery` answers the recovery lock only once the held key proves nobody
 else wrote it; `recovery_set_at` is read without a key and is for display only.
-The code makes two key pairs from its random bits: one opens what is locked to the
-code, the other approves a new account key (`RecoveryKey::approve`). Their public
-halves are one value, `RecoveryPublicKey`, so neither is kept, changed or taken from
-another computer without the other. `protocol/fixtures/recovery-code.json` holds the
-published vectors for both.
+The code makes a key pair from its random bits that opens what is locked to the code.
+The file also holds the public half of a second pair made from the code, and one byte
+after the sealed key. Nothing uses either any more; they stay so that vaults made
+before open unchanged. `protocol/fixtures/recovery-code.json` holds the published
+vectors.
 
-`use_persons_code` locks the vault to the public half set on another computer: it
-must come from the owner's own verified account key, never from the cloud's word
-alone. It keeps the mark that says the account key still has to follow, and only
-`account_locked` for this vault's own code clears that mark. When the write of a new
-code is uncertain, or has no record, the vault locks and the person keeps both codes.
+When the write of a new code is uncertain, or has no record, the vault locks and the
+person keeps both codes.
 
 `application/evidence.rs` is the one list of rows the vault writes and the journal
 accepts. A debug build stops on a row that is not in it.

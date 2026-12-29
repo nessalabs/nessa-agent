@@ -1,7 +1,7 @@
 use super::account_introduction::{audited, bind, ACCOUNT};
 use super::support::{pending, sockets, Fixture, GatewayTime, WAIT};
 use async_trait::async_trait;
-use nessa_account_key::application::Holding;
+use nessa_account_sign_in::application::Holding;
 use nessa_auth::application::ports::Clock;
 use nessa_auth_pairing::{
     adapters::pairing::OsEntropy,

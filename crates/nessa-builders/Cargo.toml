@@ -7,7 +7,7 @@ publish = false
 description = "Building one published app together: its people, taking the live version in, copies, drafts and earlier saves"
 
 [features]
-# An in-memory Nessa pages, Library, key part and publisher that can fail on demand.
+# An in-memory Nessa pages, Library and publisher that can fail on demand.
 stand-in = []
 
 [dependencies]

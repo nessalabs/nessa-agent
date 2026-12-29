@@ -434,7 +434,7 @@ fn spec_nchook_002_an_audit_that_cannot_be_written_holds_the_webhook() {
 }
 
 #[test]
-fn spec_keyrun_014_signing_out_with_a_turn_under_way_saves_nothing_after_it() {
+fn spec_csign_003_signing_out_with_a_turn_under_way_saves_nothing_after_it() {
     let (world, hook) = World::with_a_hook();
     world.chats.hangs.send_replace(true);
     world.cloud.receives(&hook, github(None, "one"));
@@ -458,7 +458,7 @@ fn spec_keyrun_014_signing_out_with_a_turn_under_way_saves_nothing_after_it() {
 }
 
 #[test]
-fn spec_keyrun_014_waiting_for_a_ring_never_holds_up_signing_out() {
+fn spec_csign_003_waiting_for_a_ring_never_holds_up_signing_out() {
     let (world, _) = World::with_a_hook();
     world.lives(None, async |life| {
         waits_until("it listens", || {

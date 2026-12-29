@@ -1,10 +1,9 @@
 use super::carrier::{Carrier, Desk, Saving, Stay};
-use super::locked::{seal, Cover};
+use super::content::written;
 use super::page_side::Kept;
 use super::signal::Cursor;
 use crate::domain::Then;
 use nessa_cloud_contract::{ChangePart, LiveMessageRequest, LivePage};
-use nessa_cloud_sealing::CONTENT_OVERHEAD;
 use nessa_docs::domain::{Author, AuthorKind, WriterId};
 use nessa_shared_docs_core::waits::replace_wait_ms;
 use nessa_sync::shared_log::application::{CarryProblem, Copy, Made, Merged, Replacement};
@@ -43,7 +42,6 @@ impl Carrier {
         let request = self.side.request()?;
         let request = Id::new(&request).map_err(|_| Then::AGAIN)?;
         let most_bytes = usize::try_from(stay.limits.change_bytes).unwrap_or(usize::MAX);
-        let most_bytes = most_bytes.saturating_sub(CONTENT_OVERHEAD);
         let made = self.read_doc(&mut stay.desk, |room, doc| {
             let carry = &mut room.ok_or(CarryProblem::Contradiction)?.carry;
             carry.make(doc, request.clone(), most_bytes)
@@ -57,21 +55,13 @@ impl Carrier {
     }
 
     async fn send(&mut self, stay: &mut Stay) -> Kept<()> {
-        let entropy = self.ports.entropy.clone();
         let Some((request, change)) = self.room()?.carry.send() else {
             return Ok(());
         };
-        let part = ChangePart::Content;
-        let cover = Cover::Change {
-            room: &stay.room,
-            request: request.as_str(),
-            part,
-        };
-        let content = seal(&*entropy, stay.key.as_ref(), cover, change);
         let message = LiveMessageRequest::Change {
             request_id: request.as_str().to_owned(),
-            part,
-            content: content.map_err(|_| Then::AGAIN)?,
+            part: ChangePart::Content,
+            content: written(change),
             as_host: None,
         };
         stay.tell(message).await
@@ -95,17 +85,13 @@ impl Carrier {
             return Ok(());
         };
         let request_id = self.side.request()?;
-        let content = self
-            .side
-            .upload(&stay.room, stay.key.as_ref(), &request_id, &bytes)?;
-        let key = stay.key.as_ref().map(|key| key.key.clone());
+        let content = self.side.upload(&stay.room, bytes);
         let save = async move {
             Ok(LiveMessageRequest::Save {
                 request_id,
                 as_host,
                 through,
                 content: content.await?,
-                key,
             })
         };
         stay.saving = Some(Saving {
@@ -143,7 +129,7 @@ impl Carrier {
         if page.generation != at.generation {
             return Err(Then::AGAIN);
         }
-        self.side.fill(&page, at.order, &content).await?;
+        self.side.fill(&page, at.order, content).await?;
         tracing::warn!(
             page = %self.shared.page,
             room = %stay.room,
@@ -158,7 +144,7 @@ impl Carrier {
     pub(super) async fn fill(&mut self, page: &LivePage, desk: &mut Desk) -> Kept<LivePage> {
         let content = self.read_doc(desk, |_, doc| Ok(doc.lacking(None)?));
         let content = content.await?;
-        self.side.fill(page, 0, &content).await
+        self.side.fill(page, 0, content).await
     }
 
     pub(super) async fn keep_cursor(
@@ -186,28 +172,17 @@ impl Carrier {
             .get_or_insert_with(|| clock::now() + CURSOR_PACE);
     }
 
-    pub(super) fn show_cursors(&mut self, stay: &mut Stay) {
+    pub(super) fn show_cursors(stay: &mut Stay) {
         let a_second = usize::try_from(stay.limits.signals_per_second).unwrap_or_default();
         for _ in 0..(a_second / CURSORS_A_SECOND).max(1) {
             let Some((_, cursor)) = stay.cursors.pop_first() else {
                 break;
             };
-            let cover = Cover::Signal {
-                room: &stay.room,
-                connection: &stay.me,
-            };
-            let content = seal(
-                &*self.ports.entropy,
-                stay.key.as_ref(),
-                cover,
-                &cursor.write(),
-            );
-            if let Ok(content) = content {
-                let _dropped = stay
-                    .line
-                    .send
-                    .try_send(LiveMessageRequest::Signal { content });
-            }
+            let content = written(&cursor.write());
+            let _dropped = stay
+                .line
+                .send
+                .try_send(LiveMessageRequest::Signal { content });
         }
         stay.cursors_at = (!stay.cursors.is_empty()).then(|| clock::now() + CURSOR_PACE);
     }

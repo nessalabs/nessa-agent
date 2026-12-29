@@ -46,8 +46,5 @@ macro_rules! secret {
     };
 }
 
-secret!(AccountSecret);
-secret!(ArtifactSecret);
 secret!(SealingSecret);
 secret!(SigningSecret);
-secret!(ApprovalNonce);

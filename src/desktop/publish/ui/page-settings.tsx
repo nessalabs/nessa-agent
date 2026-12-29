@@ -10,7 +10,7 @@ import { openInBrowser } from "../../settings/adapters/boat-gateway"
 import { everyRow } from "../application/every-row"
 import type { PublishSource } from "../application/ports"
 import type { PageRelease } from "../model/page"
-import { accessFixed, openChange, pageAsPressed } from "../model/share"
+import { accessFixed } from "../model/share"
 import { AccessRow, SettingRow } from "./access-rows"
 import { SharingNote, isBusy } from "./change-note"
 import { PageBuilders, PageClash } from "./builders"
@@ -20,7 +20,6 @@ import { AccessAsk, type Asked } from "./mode-ask"
 import { PageLinkRow } from "./page-link"
 import { AppPeople, PeopleList } from "./page-people"
 import { PageVisits } from "./page-visits"
-import { Pick as Choose } from "./pick"
 import { ReadShown } from "./read-shown"
 import { pageStopped } from "./refusal-words"
 import { dropRefusal, useSharing } from "./use-sharing"
@@ -197,15 +196,9 @@ const offlineWords = {
   unpublished: "This page has no version online yet, so nobody can open it.",
 } as const
 
-const unlockNames = {
-  mine: "Only me and people I share with",
-  servers: "Nessa’s servers too",
-} as const
-
 function General({ onDelete, ...live }: LiveProps & { onDelete: () => void }) {
   const { sharing, page } = live
   const busy = isBusy(sharing)
-  const { serversCanRead } = pageAsPressed(page, openChange(sharing.change))
   return (
     <>
       <PageLinkRow {...live} mayOpen={page.state === "live"} />
@@ -224,28 +217,6 @@ function General({ onDelete, ...live }: LiveProps & { onDelete: () => void }) {
             onAccess={live.onAsk}
           />
         )}
-        {page.access === "private" ? (
-          <SettingRow
-            name="Who can unlock it"
-            note="Agents in Nessa’s cloud can read it only if its servers can."
-            wide
-          >
-            <Choose
-              value={serversCanRead ? "servers" : "mine"}
-              names={unlockNames}
-              label="Who can unlock it"
-              disabled={busy}
-              onPick={(next) =>
-                sharing.send({
-                  kind: "let_servers_read",
-                  pageId: page.pageId,
-                  on: next === "servers",
-                  understood: true,
-                })
-              }
-            />
-          </SettingRow>
-        ) : null}
         {page.badge ? (
           <SettingRow name="Made with Nessa badge">
             <span className="publish-quiet">Free plan only</span>
