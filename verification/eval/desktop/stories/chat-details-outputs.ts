@@ -200,8 +200,7 @@ export default story(
 
     await page.locator('[data-output-action="pin"]').click()
     const pinned = page
-      .getByRole("list", { name: "Pinned files" })
-      .getByRole("listitem")
+      .locator('[aria-label="Pinned files"] > li')
       .filter({ hasText: HTML_NAME })
     await waitFor(
       () => pinned.count(),

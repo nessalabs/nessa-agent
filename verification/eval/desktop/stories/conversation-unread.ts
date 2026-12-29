@@ -9,6 +9,7 @@ import {
   workPermissions,
 } from "../../src/permissions.ts"
 import { tellList } from "../pages/list-follow.ts"
+import { startupAnswer } from "../pages/startup-reads.ts"
 
 const FAKE_GATEWAY = "ws://127.0.0.1:7499"
 const CONVERSATION_ID = "11111111-1111-4111-8111-111111111111"
@@ -245,6 +246,11 @@ function createUnreadGateway(seen: { reads: number; unexpected: string[] }) {
       }
       if (frame.method === "follows.stop") {
         send({ ok: true, payload: {} })
+        return
+      }
+      const startup = startupAnswer(frame.method)
+      if (startup) {
+        send({ ok: true, payload: startup })
         return
       }
       seen.unexpected.push(frame.method ?? "frame")

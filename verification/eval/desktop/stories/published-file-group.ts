@@ -76,8 +76,13 @@ export default story(
         `${engine}: file group to render`,
       )
       const toggle = group.locator("button[aria-expanded]")
+      await waitFor(
+        () => toggle.textContent(),
+        (words) => /3 files/.test(words ?? ""),
+        abort,
+        `${engine}: the third file to join the group`,
+      )
       assert.equal(await toggle.getAttribute("aria-expanded"), "false")
-      assert.match((await toggle.textContent()) ?? "", /3 files/)
 
       const measure = () =>
         page.evaluate(

@@ -4,6 +4,7 @@ import { gatewayHost } from "../../src/desktop-host.mjs"
 import { managePermissions } from "../../src/permissions.ts"
 import { loadProductShapes } from "../../src/person.ts"
 import { tellList } from "./list-follow.ts"
+import { startupAnswer } from "./startup-reads.ts"
 import { vaultStatus } from "./vault.ts"
 
 export type RpcResponse =
@@ -327,17 +328,18 @@ export async function openScriptedGatewayPage(
           result = { ok: true, payload: { people: [], teams: [], complete: true } }
         } else if (frame.method === "organization.getLink") {
           result = { ok: true, payload: {} }
-        } else if (frame.method === "budgets.list") {
-          result = { ok: true, payload: { revision: 0, items: [] } }
         } else if (frame.method === "credentials.list") {
           result = { ok: true, payload: { items: [] } }
         } else if (frame.method === "vault.getStatus") {
           result = { ok: true, payload: vaultStatus("unlocked") }
         } else {
-          result = {
-            ok: false,
-            error: { code: "invalid_request", message: `unhandled ${frame.method}` },
-          }
+          const payload = startupAnswer(method)
+          result = payload
+            ? { ok: true, payload }
+            : {
+                ok: false,
+                error: { code: "invalid_request", message: `unhandled ${method}` },
+              }
         }
         answer(id, method, result)
       })

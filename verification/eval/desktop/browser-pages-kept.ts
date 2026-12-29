@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import type { CheckContext } from "../src/index.ts"
+import { reloadSettled } from "./pages/reload.ts"
 
 type Engine = "chromium" | "webkit"
 type Call = { key: string; kind: string; url?: string; placed?: boolean }
@@ -10,7 +11,7 @@ export async function pagesKept(engine: Engine, { people }: CheckContext): Promi
   await page.evaluate(() =>
     window.localStorage.setItem("nessa.desktop.workspace-layout", "issues"),
   )
-  await page.reload()
+  await reloadSettled(page)
   await page.evaluate(() => {
     const win = window as unknown as Record<string, unknown>
     const calls: Call[] = []

@@ -14,7 +14,7 @@ Sources:
 
 ## Requirements
 
-- **GWPAIR-001**: Settings › Devices › Add device offers `gateway`, `phone` and `ssh`, and the Gateway pairing flow renders its same-person option and navigates cleanly. An invitation's create, cancel, same-person sign-in and resume after a reload leave no browser error in Chromium or WebKit.
+- **GWPAIR-001**: Settings › Devices › Add device offers `gateway`, `phone`, `ssh` and `server`, and the Gateway pairing flow renders its same-person option and navigates cleanly. An invitation's create, cancel, same-person sign-in and resume after a reload leave no browser error in Chromium or WebKit.
   Required scenarios: devices-add-gateway-tiles-and-choice, gateway-pairing-invitation-lifecycle-and-resume, gateway-pairing-invitation-lifecycle-and-resume-webkit
 
 ## Plan

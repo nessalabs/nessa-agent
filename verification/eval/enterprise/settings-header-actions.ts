@@ -5,8 +5,8 @@ import { startPreviewServer } from "./preview-server.ts"
 export type Engine = "chromium" | "webkit"
 
 const PAGES = [
-  { name: "People", action: "Invite…" },
-  { name: "Groups", action: "New group…" },
+  { name: "People", action: "Invite…", searchFills: false },
+  { name: "Groups", action: "New group…", searchFills: true },
 ] as const
 
 export async function actionsSitBesideTheTitle(
@@ -25,7 +25,7 @@ export async function actionsSitBesideTheTitle(
         await page.goto(new URL("/settings-preview.html?view=people", preview.url).href, {
           timeout: 60_000,
         })
-        for (const { name, action } of PAGES) {
+        for (const { name, action, searchFills } of PAGES) {
           await page.locator(".settings-nav-item", { hasText: name }).click()
           const button = page.getByRole("button", { name: action, exact: true })
           await button.waitFor({ timeout: 15_000 })
@@ -51,8 +51,8 @@ export async function actionsSitBesideTheTitle(
             `${name}: ${action} ends at ${pressed.x + pressed.width}, the list at ${card.x + card.width}`,
           )
           assert.ok(
-            Math.abs(searched.x - card.x) <= 1 &&
-              Math.abs(searched.width - card.width) <= 1,
+            (searchFills ? Math.abs(searched.x - card.x) <= 1 : searched.x > card.x) &&
+              Math.abs(searched.x + searched.width - (card.x + card.width)) <= 1,
             `${name}: search is ${searched.width} wide at ${searched.x}, the list ${card.width} at ${card.x}`,
           )
         }

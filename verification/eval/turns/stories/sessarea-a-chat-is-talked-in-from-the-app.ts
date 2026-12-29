@@ -104,8 +104,15 @@ export default story(
     assert.equal(who.sessionId, conversationId)
     const listed = (await sessions.list({})).items.map((each) => each.sessionId)
     assert.ok(listed.includes(conversationId))
-    const page = (await sessions.listAll({})).items.map((each) => each.sessionId)
-    assert.ok(page.includes(conversationId))
+    const all: string[] = []
+    let read = await sessions.listAll({})
+    all.push(...read.items.map((each) => each.sessionId))
+    while (read.next !== undefined) {
+      read = await sessions.listAll({ after: read.next })
+      all.push(...read.items.map((each) => each.sessionId))
+    }
+    assert.equal(read.complete, true, "the last page says that nothing is left")
+    assert.ok(all.includes(conversationId))
 
     const noted = {
       sessionId: conversationId,

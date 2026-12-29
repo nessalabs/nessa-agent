@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import type { Page } from "playwright"
 import { waitFor, type CheckContext } from "../src/index.ts"
+import { reloadSettled } from "./pages/reload.ts"
 
 const BROWSER = ".project-page[data-stripless] .project-browser"
 
@@ -57,7 +58,7 @@ export async function oneNoticeInPageColor(
   await page.evaluate(() =>
     window.localStorage.setItem("nessa.desktop.workspace-layout", "issues"),
   )
-  await page.reload()
+  await reloadSettled(page)
   await installAskingBrowser(page)
   await page.locator(".issues-side .issues-side-new").click()
   const field = page.locator(".project-new-tab-field input")

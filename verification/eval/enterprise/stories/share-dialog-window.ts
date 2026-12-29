@@ -4,6 +4,7 @@ import { join } from "node:path"
 import type { Browser, Page, Route, WebSocketRoute } from "playwright"
 import agentsDescribed from "../../../../protocol/defaults/agents-described.json" with { type: "json" }
 import { tellList } from "../../desktop/pages/list-follow.ts"
+import { startupAnswer } from "../../desktop/pages/startup-reads.ts"
 import { repoRoot } from "../../src/capabilities.ts"
 import { gateway, story, waitFor } from "../../src/index.ts"
 import {
@@ -377,12 +378,15 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
       }
       case "window.publish":
         return { ok: true, payload: { revision: params.revision, applied: true } }
-      default:
+      default: {
+        const startup = startupAnswer(method)
+        if (startup) return { ok: true, payload: startup }
         unexpected.push(method)
         return {
           ok: false,
           error: { code: "invalid_request", message: "not this check" },
         }
+      }
     }
   }
 

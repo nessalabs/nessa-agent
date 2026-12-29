@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import type { Page } from "playwright"
 import { waitFor, type CheckContext } from "../src/index.ts"
+import { reloadSettled } from "./pages/reload.ts"
 
 export type Engine = "chromium" | "webkit"
 
@@ -27,7 +28,7 @@ export async function openWindow(
 }
 
 export async function loadAgain(page: Page): Promise<void> {
-  await page.reload()
+  await reloadSettled(page)
   await page.evaluate((title) => {
     const urls = new Map<string, string>()
     const win = window as unknown as Record<string, unknown>

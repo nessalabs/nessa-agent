@@ -72,6 +72,7 @@ export async function browserTabColdLoad(
 ): Promise<void> {
   const opened = await people.owner.window(engine, { host: "desktop" })
   const { page } = opened
+  await page.waitForLoadState("networkidle")
   const chunk = await holdChunk(page, BROWSER_CHUNK)
   await page.reload()
   await waitFor(

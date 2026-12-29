@@ -72,7 +72,7 @@ export default story(
         kept.map((record) => record.method),
         ["terminals.open", "terminals.open", "terminals.write", "terminals.close"],
       )
-      assert.equal((kept[1]?.app as { readonly target?: string }).target, terminalId)
+      assert.equal(kept[1]?.target, terminalId)
       assert.ok(!JSON.stringify(kept).includes("echo"), "what was typed is not kept")
     } finally {
       none.close()

@@ -10,6 +10,9 @@ const MENU_ITEM = '[role^="menuitem"]'
 
 function sessionRowMenuMatches(words: readonly string[]): boolean {
   const expected = ["Rename", words[1] === "Unpin" ? "Unpin" : "Pin", "Fork"]
+  expected.push("Start side chat")
+  if (words.includes("Open simulator")) expected.push("Open simulator")
+  expected.push("Copy link")
   if (words.includes("Share…")) expected.push("Share…")
   expected.push("Archive", "Delete…")
   return (

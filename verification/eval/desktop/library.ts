@@ -60,10 +60,13 @@ export function plantUnreadableChats(path: string, count: number): void {
     const { last } = database
       .prepare("SELECT max(position) AS last FROM audit")
       .get() as { last: number }
+    const { organization } = database
+      .prepare("SELECT organization FROM artifacts LIMIT 1")
+      .get() as { organization: string }
     const artifact = database.prepare(
       "INSERT INTO artifacts (id, organization, owner_kind, owner, app, name, name_folded, renamed, " +
         "made_in, created_at, change, newest, held, seq, recent_at) " +
-        "VALUES (?, 'theirs', 'person', 'theirs', 'nessa', 'theirs.md', 'theirs.md', 0, ?, 7, 1, 1, 3, ?, 7)",
+        "VALUES (?, ?, 'person', 'theirs', 'nessa', 'theirs.md', 'theirs.md', 0, ?, 7, 1, 1, 3, ?, 7)",
     )
     const version = database.prepare(
       "INSERT INTO versions (artifact, number, blob, digest, media_type, size, source, recorded_at) " +
@@ -80,7 +83,7 @@ export function plantUnreadableChats(path: string, count: number): void {
       const id = index.toString(16).padStart(32, "0")
       const chat = randomUUID()
       const position = last + 1 + index
-      artifact.run(id, chat, position)
+      artifact.run(id, organization, chat, position)
       version.run(id, randomUUID(), `sha256:${"b".repeat(64)}`)
       link.run(chat, id)
       audit.run(position, id, chat)
