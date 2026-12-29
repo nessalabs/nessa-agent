@@ -238,6 +238,16 @@ async function sidebarBackMidSplit(page: Page, surface: string) {
   )
 }
 
+async function atRest(page: Page, abort: AbortSignal, what: string): Promise<void> {
+  await waitFor(
+    () => page.locator("[data-workspace][data-list-held]").count(),
+    (held) => held === 0,
+    abort,
+    `${what}, its panes drawn`,
+  )
+  await motionSettled(page, abort, what)
+}
+
 interface OpeningWindow extends Window {
   sidebarWhileOpening?: { right: number; moving: boolean }[]
 }
@@ -288,13 +298,13 @@ export async function slidesAsOne(page: Page, project: Locator, abort: AbortSign
     const surface = SURFACES[layout]
     const fills = layout !== "columns"
     for (const way of ["hides", "shows"]) {
-      await motionSettled(page, abort, `${where}: the window to settle`)
+      await atRest(page, abort, `${where}: the window to settle`)
       const frames = await toggle(page, surface)
       leavesFromRest(frames, `${where}, sidebar ${way}`)
       movesAsOne(frames, `${where}, sidebar ${way}`, fills)
       controlsKeepTheirEdges(frames, `${where}, sidebar ${way}`)
     }
-    await motionSettled(page, abort, `${where}: the window to settle`)
+    await atRest(page, abort, `${where}: the window to settle`)
     staysBesideTheSidebar(
       await toggle(page, surface, [8, 6, 9]),
       `${where}, toggled on its way`,
@@ -310,11 +320,11 @@ export async function slidesAsOne(page: Page, project: Locator, abort: AbortSign
   await everyWay("a project", "issues")
   await show("columns")
   await everyWay("the columns layout", "columns")
-  await motionSettled(page, abort, "the columns layout: the window to settle")
+  await atRest(page, abort, "the columns layout: the window to settle")
   await page.setViewportSize({ width: 1000, height: 900 })
-  await motionSettled(page, abort, "a narrower window: the window to settle")
+  await atRest(page, abort, "a narrower window: the window to settle")
   await sidebarBackMidSplit(page, ".workspace-list-inner")
-  await motionSettled(page, abort, "the split: the window to settle")
+  await atRest(page, abort, "the split: the window to settle")
   await page.setViewportSize({ width: 1440, height: 900 })
   await show("sidebar")
   await everyWay("the sidebar layout", "sidebar")
