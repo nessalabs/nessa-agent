@@ -85,7 +85,15 @@ afterEach(async () => {
 })
 async function mount(onBack = () => {}) {
   await act(async () =>
-    root.render(<AddGateway gateway={gateway} onBack={onBack} port={47651} linking />),
+    root.render(
+      <AddGateway
+        gateway={gateway}
+        onBack={onBack}
+        port={47651}
+        onTurnOnLinking={() => {}}
+        linking
+      />,
+    ),
   )
 }
 async function click(text: string) {
@@ -264,7 +272,13 @@ it("offers one action before sign-in and says when linking is off", async () => 
   expect(container.querySelector("[data-gateway-linking]")).toBeNull()
   await act(async () =>
     root.render(
-      <AddGateway gateway={gateway} onBack={() => {}} port={47651} linking={false} />,
+      <AddGateway
+        gateway={gateway}
+        onBack={() => {}}
+        port={47651}
+        onTurnOnLinking={() => {}}
+        linking={false}
+      />,
     ),
   )
   expect(labels()).toEqual(["Devices", "Open settings", "Continue"])

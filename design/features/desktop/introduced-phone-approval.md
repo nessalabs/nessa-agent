@@ -4,12 +4,12 @@
 
 A person signed in to Nessa Cloud on this Mac and on an iPhone sets up the
 iPhone without typing a pairing code (#2111). The phone asks to pair; the Mac
-shows it at once in Places › Devices as a phone tile that wants to connect,
-drawn first. Selecting it opens one confirmation dialog that names the phone,
+shows it at once in Places › Devices and in Settings › Devices as a phone tile
+that wants to connect, drawn first. Selecting it opens one confirmation dialog that names the phone,
 says what allowing it grants, and shows the short fingerprint to compare with
 the one on the iPhone. Allow pairs exactly the key the phone claimed, and the
-phone then appears as a linked device; Decline refuses it. Settings › Linked
-devices shows the same request as a Review row that opens the same dialog, and
+phone then appears as a linked device; Decline refuses it. Settings ›
+Devices › Phones shows the same request as a Review row that opens the same dialog, and
 Settings › Accounts › Nessa Cloud says whether a signed-in iPhone can find this
 Mac. Wherever the person is in the window, a notice says the phone wants to
 connect, and its Review opens the same dialog; Places › Devices carries a
@@ -23,7 +23,7 @@ Sources:
 
 ## Requirements
 
-- **NINTRO-001**: A phone introduced through Nessa Cloud and still waiting for the owner (`introduction` in phase `claimed`) is drawn first in the Devices list as a phone tile with its name, the attention dot and "Wants to connect", from the gateway's pushed `pairings.waitingChanged` snapshot and from nothing else: the page's reads of its devices leave these phones as they are. A pending enrollment that is not such an introduction is not a tile.
+- **NINTRO-001**: A phone introduced through Nessa Cloud and still waiting for the owner (`introduction` in phase `claimed`) is drawn first on Places › Devices and in Settings › Devices as a phone tile with its name, the attention dot and "Wants to connect", from the gateway's pushed `pairings.waitingChanged` snapshot and from nothing else: the page's reads of its devices leave these phones as they are. A pending enrollment that is not such an introduction is not a tile.
   Required scenarios: tile-appears-from-waiting-event, non-introduced-pending-not-a-tile, a-read-leaves-the-pushed-phones
 - **NINTRO-002**: Allow approves exactly the key the phone claimed, through Settings' pairing gateway (`pairings.approve`); the dialog closes, the gateway's next snapshot takes the tile away, and the list reads again, so the phone is listed as linked.
   Required scenarios: allow-approves-claimed-key
@@ -37,7 +37,7 @@ Sources:
   Required scenarios: nessa-cloud-directory-line
 - **NINTRO-007**: A notice "“{deviceName}” wants to use this Mac" is shown once for each request not seen before; a later snapshot that still holds it shows none.
   Required scenarios: notice-only-for-new-requests
-- **NINTRO-008**: Settings › Linked devices shows a waiting introduced phone as a Review row, not an inline Approve, and Review opens the same Allow dialog, whose Allow approves the claimed key.
+- **NINTRO-008**: Settings › Devices › Phones shows a waiting introduced phone as a Review row, not an inline Approve, and Review opens the same Allow dialog, whose Allow approves the claimed key.
   Required scenarios: linked-devices-review-row
 - **NINTRO-009**: A request not seen before is said inside the window, over whatever page is in front (Settings and Decisions too), as a notice "“{deviceName}” wants to connect" with **Review**, which opens the same Allow dialog for that phone with its fingerprint, and Dismiss. The notice goes once the request is allowed or declined, its deadline passes on the window's injected clock, it is dismissed, or the gateway's snapshot no longer holds it; a dismissed request is not said again, also when the window was covered in between, by connecting. The notice hears the same `pairings.waitingChanged` snapshots as the Devices page, fanned out from `devices-gateway.ts`'s one subscription, and the browser's notification is unchanged.
   Required scenarios: notice-opens-review, notice-goes-when-closed, dismissed-stays-dismissed-after-reconnecting
@@ -48,7 +48,7 @@ Sources:
 
 - `model/introduced-phones.ts` holds the window's words for a waiting phone and what the Allow dialog says; `adapters/introduced-phones.ts` reads `pairings.waitingChanged` into it, total over the owner status, so a record that is not a waiting introduction (a code pairing, one already allowed or ended, or one missing its claimed key) is none.
 - `adapters/devices-gateway.ts` is the window's one reader of `pairings.waitingChanged` (`scripts/architecture/stream-owners.mjs`). Its one subscription fans each snapshot out to the Devices page, the window's notice and the sidebar's count, and hands the latest snapshot to a listener that subscribes late. Allow and Decline go through Settings' pairing gateway, the one owner of `pairings.approve`, `pairings.deny` and their refusal sentences.
-- `ui/allow-phone-dialog.tsx` is the one Allow dialog; the Devices tile and Settings › Linked devices' Review row both open it with their gateway's Allow and Decline. A request in flight is shown until it is answered; after that the window's clock decides whether it has expired.
+- `ui/allow-phone-dialog.tsx` is the one Allow dialog; the Devices tile and Settings › Devices › Phones' Review row both open it with their gateway's Allow and Decline. A request in flight is shown until it is answered; after that the window's clock decides whether it has expired.
 - `adapters/phone-notices.ts` announces each request the first time it is seen. The browser notification is shown only when permission is already granted; like review notices it never asks. The host's system notices (`src-tauri/src/review_notices`) show only waiting reviews, so a phone's system notice appears only where the webview has notifications of its own, the browser preview.
 - The window's notice layer (`ui/phone-request-notices.css`) sits at the window's top end under the title bar, above every page including Settings (z-index 1000) and below the splash that covers a window still connecting (1090). It stays mounted while the window is covered and only draws nothing then, because it holds which requests were dismissed. The layer takes no pointer; only its cards and the Allow dialog opened from a card do, and that dialog is portalled into the layer so it stands over Settings too.
 - `ui/waiting-phones.ts` counts the latest pushed snapshot less the requests past their deadline on the window's clock; `workspace/adapters/open-place.ts` is the window event a notice's click uses to ask the sidebar to show Devices.

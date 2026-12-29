@@ -27,7 +27,7 @@ export const appFeatures = [
     id: "ssh-hosts",
     label: "SSH hosts",
     detail: "Machines from ~/.ssh/config.",
-    simple: false,
+    simple: true,
     advanced: true,
   },
   {

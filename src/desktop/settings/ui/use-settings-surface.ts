@@ -124,6 +124,7 @@ export function useSettingsSurface({
   browserSurface,
   tab: openedOn,
   environment: openedFor,
+  setting: openedSetting,
   about = "",
   onAbout,
   onClose,
@@ -132,6 +133,7 @@ export function useSettingsSurface({
   browserSurface: boolean
   tab?: SettingsTabId
   environment?: string | undefined
+  setting?: SettingId | undefined
   about?: string | undefined
   onAbout?: ((found: boolean) => void) | undefined
   onClose: () => void
@@ -282,7 +284,7 @@ export function useSettingsSurface({
   const [query, setQuery] = useState(about)
   const [ownHeader, setOwnHeader] = useState(false)
   const [pageChosen, setPageChosen] = useState(0)
-  const [found, setFound] = useState<SettingId | null>(null)
+  const [found, setFound] = useState<SettingId | null>(openedSetting ?? null)
   const [foundSection, setFoundSection] = useState<{
     tab: SettingsTabId
     nonce: number
@@ -433,6 +435,7 @@ export function useSettingsSurface({
   const chooseCategory = (id: SettingsCategoryId) => {
     setCategory(id)
     setVisitingLocal(false)
+    setFound(null)
     setPageChosen((count) => count + 1)
   }
 

@@ -1,4 +1,12 @@
-export function BackButton({ onBack }: { onBack: () => void }) {
+import "./devices.css"
+
+export function BackButton({
+  to = "Devices",
+  onBack,
+}: {
+  to?: string
+  onBack: () => void
+}) {
   return (
     <button
       type="button"
@@ -7,7 +15,7 @@ export function BackButton({ onBack }: { onBack: () => void }) {
       data-devices-action="back"
     >
       {back}
-      Devices
+      {to}
     </button>
   )
 }

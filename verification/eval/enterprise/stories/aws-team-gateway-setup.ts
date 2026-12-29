@@ -11,7 +11,7 @@ import {
   startFakeAwsAccount,
   type FakeAwsState,
 } from "../fake-aws-account.ts"
-import { openDevicesView, showTasksView } from "../hosted-window.ts"
+import { openAwsPage } from "../hosted-window.ts"
 
 const STEP_TIMEOUT_MS = 20_000
 
@@ -237,10 +237,7 @@ export default story(
             .locator(`[data-devices-page="add-aws"][data-aws-page="${name}"]`)
             .waitFor({ timeout: STEP_TIMEOUT_MS })
 
-        await openDevicesView(page, abort)
-        await page.locator('[data-devices-action="add"]').click()
-        await page.locator('[data-devices-add="cloud"]').click()
-        await page.locator('[data-devices-add-cloud="aws"]').click()
+        await openAwsPage(page, abort)
         await shows("profiles")
         await page.locator(`[data-aws-profile="${AWS_PROFILE}"]`).click()
         await shows("create")
@@ -328,11 +325,7 @@ export default story(
           const openWindowSetup = (await aws.getAwsSetup()).setup
           if (openWindowSetup) await aws.closeAwsSetup({ setup: openWindowSetup.setup })
         } finally {
-          try {
-            await showTasksView(window.page).catch(() => {})
-          } finally {
-            await window.close()
-          }
+          await window.close()
         }
       }
     } finally {

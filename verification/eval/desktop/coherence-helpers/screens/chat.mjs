@@ -1057,7 +1057,7 @@ export const screens = [
   teams("access", ["project-access.tsx"]),
   teams("owner", ["owner-choices.tsx", "radio-list.tsx"]),
   ...[
-    "cloud",
+    "offered",
     "listed",
     "not-serving",
     "profiles",
