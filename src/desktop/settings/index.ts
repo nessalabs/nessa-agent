@@ -1,4 +1,5 @@
 export {
+  openCloudBoxes,
   openSettings,
   openSettingsAbout,
   SettingsHost,

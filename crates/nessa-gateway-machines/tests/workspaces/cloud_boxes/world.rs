@@ -94,7 +94,7 @@ pub(crate) struct Helper {
 impl BoxSetup for Helper {
     async fn check(&self) -> Result<(), CloudBoxError> {
         match self.no_release.load(Ordering::SeqCst) {
-            true => Err(CloudBoxError::SetupFailed("no release".into())),
+            true => Err(CloudBoxError::NoRelease("no release".into())),
             false => Ok(()),
         }
     }

@@ -169,7 +169,7 @@ impl BoxSetup for HelperBoxSetup {
         machine: &dyn IConnection,
         made_for: MadeFor,
     ) -> Result<(), CloudBoxError> {
-        let release = self.release().await?;
+        let release = self.release().await.map_err(failed)?;
         renew_helper(machine).await?;
         put_in_box(machine, "gateway.env", "0644", &gateway_env(made_for)).await?;
         put_in_box(machine, "install-cloud-box", "0755", BOX_INSTALLER).await?;

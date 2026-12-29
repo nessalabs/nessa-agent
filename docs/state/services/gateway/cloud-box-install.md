@@ -90,6 +90,11 @@ stateDiagram-v2
 | Install | `install-cloud-box` runs in the VM as its own user with the bundle's URL, sha256 and version and the pinned `cloudflared` URL and digest (`tunnel-releases.json`). It downloads the bundle, refuses bytes whose sha256 differs, unpacks into `versions/<version>-<sha8>.new`, marks it complete, renames it into place and points `runtime` at it. A tree already marked complete is reused. `cloudflared` is installed only when its digest matches. |
 | Create | The helper starts the gateway from `~/.nessa-box/runtime` as before. |
 
+When no release can be read or its check fails before a VM is made, the refusal is
+`box_no_release` and says that nothing changed. A box whose refused VM
+is still being removed says that it isn't set up instead. Once a VM exists, the same failure is
+`box_bootstrap_failed`, because the VM costs money.
+
 After a failure from the VM's creation to the first `create`, the box stays on
 the list as `setting_up`, and says that its machine costs money. Trying again goes
 on with the same VM ([its page](cloud-box-machine.md)). Wake, drain and reopen run the helper from its new place.
