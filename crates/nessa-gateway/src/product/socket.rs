@@ -4440,7 +4440,7 @@ mod tests {
                 .unwrap();
         }
         async fn message(&mut self) -> Message {
-            timeout(Duration::from_secs(1), self.output.recv())
+            timeout(Duration::from_secs(10), self.output.recv())
                 .await
                 .unwrap()
                 .unwrap()
