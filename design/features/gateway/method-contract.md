@@ -48,8 +48,7 @@ of the wire, and the compiler should tell them when they disagree.
   `protocol/product/method-facts.json`, one row for each method. The rows move
   into the manifest once the main branch is merged into this build.
 - "Changes something" means something that outlives the connection. Following and
-  its end change nothing in that sense. A read may carry on work that was asked
-  for before, as reading the account key's state does while a device is joining.
+  its end change nothing in that sense.
 - A change is `remembered` only when a test of that same method repeats it
   unchanged and with other params. Creating a session, renaming one,
   linking, adding a version, leaving one artifact out of the copies, the account

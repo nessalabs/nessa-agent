@@ -3,6 +3,7 @@ import type { UsageSource } from "../../application/ports"
 export type Follow = UsageSource["follow"]
 
 export const cloudChangesMs = 30_000
+export const cloudDevicesMs = 300_000
 
 export function windowReturns(
   host: Pick<Window, "addEventListener" | "removeEventListener">,
@@ -27,5 +28,17 @@ export function everySoOften(
     }
     wait()
     return () => stop()
+  }
+}
+
+export function pageShown(
+  page: Pick<Document, "addEventListener" | "removeEventListener" | "visibilityState">,
+): Follow {
+  return (changed) => {
+    const look = () => {
+      if (page.visibilityState === "visible") changed()
+    }
+    page.addEventListener("visibilitychange", look)
+    return () => page.removeEventListener("visibilitychange", look)
   }
 }

@@ -209,10 +209,6 @@ function createUnreadGateway(seen: { reads: number; unexpected: string[] }) {
         send({ ok: true, payload: { items: [] } })
         return
       }
-      if (frame.method === "accountKey.getStatus") {
-        send({ ok: false, error: { code: "not_available", message: "not_available" } })
-        return
-      }
       if (frame.method === "remoteGateways.list") {
         send({ ok: true, payload: { items: [] } })
         return

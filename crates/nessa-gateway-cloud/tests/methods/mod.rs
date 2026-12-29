@@ -11,7 +11,7 @@ use nessa_contract_cloud::methods::names;
 use serde_json::json;
 
 #[tokio::test]
-async fn each_of_the_70_methods_refuses_a_param_it_does_not_name() {
+async fn every_method_refuses_a_param_it_does_not_name() {
     let front = front::Front::default();
     assert_eq!(names::ALL.len(), 52);
     let person = front::signed_in("person");

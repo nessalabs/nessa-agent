@@ -35,9 +35,6 @@ async function computerOf(
     abort,
     "the pretend Nessa Cloud to be connected",
   )
-  const { code } = await client.account.createVaultRecoveryCode()
-  await client.account.confirmVaultRecoveryCode({ code })
-  await client.cloud.createAccountKey({}, { requestId: "make" })
   const claude = world.agent("claude")
   const says = async (sessionId: string, text: string, reply: string) => {
     await claude.queueTurn({ steps: [{ do: "text", chunks: [reply] }, { do: "end" }] })
@@ -119,8 +116,6 @@ export default story(
       )
       const [ask] = items
       assert.equal(ask.username, "ana")
-      for (const text of [FIRST, "Ana's first answer", ask.title ?? FIRST])
-        assert.ok(!cloud.stored.includes(text), "Nessa Cloud can read the chat")
 
       const taken = await ben.client.machines.acceptHandover({
         invitationId: ask.invitationId,

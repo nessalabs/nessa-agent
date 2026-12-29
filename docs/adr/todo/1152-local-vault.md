@@ -51,7 +51,7 @@ be the only thing protecting a copied file.
 | --- | --- |
 | Computer key | 32 random bytes under their own name in the OS key store, mixed into Argon2id as its secret. Made once per vault folder, read back after saving, never replaced or deleted by Nessa. |
 | File | A random data key encrypts the entries. A password lock and a recovery lock each hold a wrapped copy of it. The whole header is authenticated with the entries. A vault without a recovery code keeps the first layout, where the password's key encrypts the entries directly. |
-| Recovery code | 128 random bits and 12 check bits as 28 letters and digits. It makes an X25519 key pair; the vault stores the public half and a copy of the data key sealed to it. The cloud account key is locked to the same half, so one person keeps one code. |
+| Recovery code | 128 random bits and 12 check bits as 28 letters and digits. It makes an X25519 key pair; the vault stores the public half and a copy of the data key sealed to it. |
 | Order | The code is made, typed back, and only then locks anything. A short password needs a confirmed code. |
 | Retiring | A new password, a new code or another computer's code makes a new data key, so an old copy of the file with an old password opens only old data. |
 | Tries | One count for the vault, saved before each try when the vault needs the computer's key. Five wrong tries wait 30 seconds, doubling to an hour. A restart starts the current wait again. |
@@ -62,9 +62,8 @@ could skip the count; a second layout for every vault, because servers and
 existing vaults gain nothing from it; and a secret derived from the code stored
 in the vault, because a public half does the same without another secret.
 
-The state pages own the orderings: [ways in](../../state/services/gateway/vault-locks.md),
-[wrong passwords](../../state/services/gateway/vault-guesses.md),
-[the account key](../../state/services/gateway/vault-code-follows.md).
+The state pages own the orderings: [ways in](../../state/services/gateway/vault-locks.md) and
+[wrong passwords](../../state/services/gateway/vault-guesses.md).
 
 ## Ownership and ordering before code
 

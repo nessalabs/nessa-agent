@@ -135,7 +135,7 @@ There are 474 methods in 15 client groups:
 | `window` | the desktop window, terminals, previews |
 | `voice` | voice calls |
 | `workflows` | workflows and their runs |
-| `cloud` | the Nessa Cloud connection, pages, docs, copies, webhooks, the account key |
+| `cloud` | the Nessa Cloud connection, pages, docs, copies, webhooks, the devices of the account |
 
 Signing in and the gateway's own health are in a sixteenth, `connection`. A
 program rarely calls it, because the client signs in by itself.
@@ -246,8 +246,7 @@ Each changes what a call does, so it needs its own yes.
   off its list, or give it `sessions.addNote`.
 - **Nobody calls them.** `artifacts.listSessions` and `folders.move`.
   `plugins.setVersionApproved` and `plugins.setSourceBlocked` have no screen
-  yet, but an agent can reach them. `accountKey.listUnlocks` is new and waits
-  for its screen.
+  yet, but an agent can reach them.
 
 ## Beside the table
 

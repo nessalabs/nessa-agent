@@ -17,7 +17,7 @@ fn any_door() -> SignInDoor {
 
 #[kani::proof]
 #[kani::unwind(6)]
-fn proof_keyrun_013_only_the_pass_of_now_gets_in_and_nobody_through_a_shut_door() {
+fn proof_csign_002_only_the_pass_of_now_gets_in_and_nobody_through_a_shut_door() {
     let door = any_door();
     let pass = kani::any();
     if door.enters(pass).is_some() {
@@ -29,7 +29,7 @@ fn proof_keyrun_013_only_the_pass_of_now_gets_in_and_nobody_through_a_shut_door(
 
 #[kani::proof]
 #[kani::unwind(6)]
-fn proof_keyrun_013_a_pass_of_an_earlier_sign_in_never_gets_in_again() {
+fn proof_csign_002_a_pass_of_an_earlier_sign_in_never_gets_in_again() {
     let door = any_door();
     let earlier = door.number();
     kani::assume(earlier.is_some());
@@ -42,7 +42,7 @@ fn proof_keyrun_013_a_pass_of_an_earlier_sign_in_never_gets_in_again() {
 
 #[kani::proof]
 #[kani::unwind(6)]
-fn proof_keyrun_013_a_shut_door_is_held_until_everybody_left() {
+fn proof_csign_002_a_shut_door_is_held_until_everybody_left() {
     let door = any_door();
     let pass = kani::any();
     if let Some(inside) = door.enters(pass) {
@@ -54,7 +54,7 @@ fn proof_keyrun_013_a_shut_door_is_held_until_everybody_left() {
 
 #[kani::proof]
 #[kani::unwind(6)]
-fn proof_keyrun_013_who_held_an_earlier_sign_in_lets_go_of_nothing_now() {
+fn proof_csign_002_who_held_an_earlier_sign_in_lets_go_of_nothing_now() {
     let door = any_door();
     let earlier = kani::any();
     if let Some(later) = door.opens() {

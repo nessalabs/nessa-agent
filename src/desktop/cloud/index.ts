@@ -1,10 +1,10 @@
 export * from "./model/refusal"
 export * from "./model/artifact-ref"
 export * from "./model/copies"
-export * from "./model/account-key"
+export * from "./model/cloud-device"
 export * from "./model/usage"
 export { maySend, type HeldChange, type HeldView } from "./model/held"
-export type { AccountKeySource, CopiesSource, UsageSource } from "./application/ports"
+export type { CloudDevicesSource, CopiesSource, UsageSource } from "./application/ports"
 export { ErrorCode } from "./ui/error-code"
 export {
   CloudProvider,

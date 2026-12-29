@@ -219,7 +219,8 @@
     },
     "nessa-account-sign-in": {
       "layer": "use cases",
-      "whole": true
+      "whole": true,
+      "movedFrom": "nessa-account-key"
     },
     "nessa-agent-engine": {
       "layer": "use cases",

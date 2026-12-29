@@ -504,24 +504,6 @@ describe("the Builders tab", () => {
     expect(button(/^Remove/)).toBeUndefined()
   })
 
-  it("[BUILDUI-003|test|waiting-builder] shows the number to compare for a builder waiting for access", async () => {
-    const { publish } = worldOf("build-builders")
-    const { source, show } = worldOf("build-builders", {
-      people: async (id, after) => {
-        const { items: people } = await publish.people(id, after)
-        return {
-          items: people.map((each) =>
-            each.role === "build"
-              ? { ...each, state: "waiting_for_key", here: false, checkCode: "7319" }
-              : each,
-          ),
-        }
-      },
-    })
-    await show(tab(await source.page(pageId)))
-    expect(shown()).toContain("Waiting for access · Number 7319")
-  })
-
   it("[BUILDUI-003|test|whole-list] reads every part of a long list, and refuses one that repeats", async () => {
     const { source, publish } = worldOf("build-builders")
     const [first] = (await publish.people(pageId)).items
@@ -866,8 +848,6 @@ describe("what a press says when it does not go through", () => {
       { kind: "not_publishable" },
       { kind: "unpublished_versions" },
       { kind: "copies_off" },
-      { kind: "wrong_code" },
-      { kind: "recovery_code_missing" },
       { kind: "limit_reached", limit: "pages" },
       { kind: "limit_reached", limit: "library" },
     ]

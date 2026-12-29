@@ -114,7 +114,7 @@ fn spec_nchook_008_what_the_service_says_no_to_is_forgotten() {
 }
 
 #[test]
-fn spec_keyrun_014_signing_out_at_every_step_leaves_both_sides_agreeing() {
+fn spec_csign_003_signing_out_at_every_step_leaves_both_sides_agreeing() {
     for is_removal in [false, true] {
         for step in 0.. {
             let (world, hook) = World::with_a_hook();

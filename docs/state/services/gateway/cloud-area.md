@@ -20,9 +20,9 @@ model:
 modelCheck:
   sourceRevision: "6248ec19aad901c4f14e85afd119dfbdc595021d"
   checker: tlc-1.7.4
-  date: 2026-12-24T04:18:38.101Z
+  date: 2026-12-29T12:06:20.507Z
   config: tla/services/gateway/CloudArea.cfg
-  modelDigest: 75dca3812e56abd5b24bb6b5173ae91036964cfef33b2babf18000c96fbe388f
+  modelDigest: a13ffcee97a72e4dbe2a26f468d579afedd89e53aac05f1c5263d55fd7466413
   states: 744
   held:
     - TypeOK
@@ -36,9 +36,9 @@ modelCheck:
 ---
 # Answer a call about Nessa Cloud
 
-An app asks the gateway for 67 things about Nessa Cloud, from who is signed in to
+An app asks the gateway for about fifty things about Nessa Cloud, from who is signed in to
 publishing a page. One area answers them all. This page follows one of those
-calls, and what the area holds of the vault while calls come and go.
+calls, and what the area hears of the vault while calls come and go.
 
 ## The call
 
@@ -57,19 +57,19 @@ Cedar decides whether the account is theirs, with the grant that the method is
 listed with. The call then holds that sign-in. A later sign-in on the same
 computer never takes the call over.
 
-## The vault's codes
+## When the vault opens
 
 ```mermaid
 stateDiagram-v2
     [*] --> Locked
     Locked --> Opened: set up, unlocked or recovered
-    Opened --> Ready: the area is lent the codes / look soon
+    Opened --> Ready: the area hears of it / look at the account soon
     Opened --> Locked: lock
-    Ready --> Locked: lock / the lent codes stop working
+    Ready --> Locked: lock
 ```
 
 Three requests can open the vault, and each tells the same listener. Without
-that, the account key would wait for its next timed look.
+that, copies would wait for their next timed look.
 
 ## What the caller is told
 
@@ -88,7 +88,6 @@ that, the account key would wait for its next timed look.
 | Whether the account is this person's | Cedar |
 | Trying again, and whether a lost try can still arrive | [One call to Nessa Cloud](cloud-call.md) |
 | What an open document tells one window | [The connection](connection-work.md) |
-| When the account key is looked at | [Its upkeep](account-key-upkeep.md) |
 | What each end means to the person who asked | The area |
 
 ## Rules the model checks
@@ -102,7 +101,7 @@ its call was answered.
 | `NothingAfterItsEnd` | Nothing is asked, shown or read for a sign-in or a vault opening that ended |
 | `NoIsTrue` | "Not done" is said only when nothing was asked of Nessa Cloud |
 | `DoneIsTrue` | "Done" is said only when it is made |
-| `ReadyOnceOpen` | While the vault is open, the area has its codes or is about to get them |
+| `ReadyOnceOpen` | While the vault is open, the area looked at the account or is about to |
 
 Each control in
 [cloud-area.mjs](../../../../scripts/state-docs/probes/cloud-area.mjs) takes one

@@ -38,13 +38,7 @@ pub struct RecoveryPublicKey {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RecoveryLock {
     pub public_key: RecoveryPublicKey,
-    pub account_needs_locking: bool,
     pub set_at_unix_ms: u64,
-}
-
-pub enum RecoveryChange<'a> {
-    New(&'a RecoveryCode),
-    Shared(RecoveryPublicKey),
 }
 
 pub enum RecoveryPublication {

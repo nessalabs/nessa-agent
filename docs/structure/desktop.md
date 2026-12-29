@@ -375,7 +375,7 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
 - What the desktop's Nessa Cloud screens read is two verticals
   ([contract](../../design/features/desktop/cloud-contract.md)).
   `src/desktop/publish/` owns published pages and `src/desktop/cloud/` owns
-  copies, the account key and usage (each one's map is `index.ts`): pure models,
+  copies, the devices of the account and usage (each one's map is `index.ts`): pure models,
   the ports in `application/ports.ts`, and stand-ins in `adapters/in-memory/`.
   `cloud/model/held.ts` owns what a screen holds of one port, the last value and
   the one open change, and `useHeld` (`cloud/ui/cloud-sources.tsx`) is how a
@@ -388,11 +388,10 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   `workspace/ui/transcript/publish-ask-card.tsx`. No gateway adapter exists yet, so
   `DesktopDependencies.cloud` is absent outside the sample window, which opens
   each state with `?cloud=<state>`.
-  "Who can unlock my things", opening things on a new computer and approving one
-  ([rules](../../design/features/desktop/who-can-unlock.md)) are
-  `src/desktop/account-key/`: pure models of what each standing says and offers,
-  the Settings row, and `AccountKeyApprovals`, which draws a waiting approval over
-  the whole window.
+  The devices of the account, and the notice when one signs in
+  ([rules](../../design/features/gateway/nessa-cloud-devices.md)), are
+  `src/desktop/cloud-devices/`: pure models of the list and of who is new, the
+  dialog in Settings and the notice.
   The screens for building an app together
   ([rules](../../design/features/desktop/building-together.md)) are in
   `publish/ui/builders/`: the Builders tab, the draft strip, the two-changes box

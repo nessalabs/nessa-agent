@@ -8,8 +8,8 @@ use crate::{
     application::{DeviceKeyStore, Entropy, ObservationClock, Repository, Tries, TriesChange},
     contract,
     domain::{
-        ChangePublication, DeviceKey, EntryName, Failure, Passphrase, RecoveryChange, RecoveryCode,
-        RecoveryLock, RecoveryPublicKey, RecoveryPublication, Secret, VaultKey,
+        ChangePublication, DeviceKey, EntryName, Failure, Passphrase, RecoveryCode, RecoveryLock,
+        RecoveryPublication, Secret, VaultKey,
     },
 };
 use argon2::{Algorithm, Argon2, Block, Params, Version};
@@ -267,15 +267,10 @@ impl EncryptedFileVault {
             )),
         }
     }
-    fn recovery_lock(
-        &self,
-        public_key: RecoveryPublicKey,
-        account_needs_locking: bool,
-    ) -> Result<RecoveryLock, Failure> {
+    fn recovery_lock(&self, code: &RecoveryCode) -> Result<RecoveryLock, Failure> {
         let clock = self.clock.as_ref().ok_or(Failure::Unavailable)?;
         Ok(RecoveryLock {
-            public_key,
-            account_needs_locking,
+            public_key: RecoveryKey::of(code)?.public_key,
             set_at_unix_ms: clock.unix_millis()?,
         })
     }
@@ -498,9 +493,7 @@ impl Repository for EncryptedFileVault {
         if entries.len() != initial.len() {
             return Err(Failure::InvalidEntry);
         }
-        let recovery = code
-            .map(|code| self.recovery_lock(RecoveryKey::of(code)?.public_key, true))
-            .transpose()?;
+        let recovery = code.map(|code| self.recovery_lock(code)).transpose()?;
         let (header, key) = self.lock_password(passphrase, device, recovery)?;
         let sealed = self.seal(&header, &entries, &key.data)?;
         self.start_count(&header)?;
@@ -594,26 +587,17 @@ impl Repository for EncryptedFileVault {
     fn make_code(&self) -> Result<RecoveryCode, Failure> {
         Ok(RecoveryCode::from_random(self.random()?))
     }
-    fn change_recovery(&self, key: &VaultKey, change: RecoveryChange<'_>) -> RecoveryPublication {
+    fn change_recovery(&self, key: &VaultKey, code: &RecoveryCode) -> RecoveryPublication {
         let prepare = || {
             let wrapping = key.password.as_ref().ok_or(Failure::PasswordChangeNeeded)?;
             let lock = self.lock()?;
             let previous = self.required()?;
             let entries = Self::entries(&previous, &key.data).map_err(|_| Failure::Unavailable)?;
-            let (device, salt, owed) = match parse(&previous)?.header {
-                Header::PasswordOnly { salt } => (None, salt, false),
-                Header::TwoLocks(locks) => (
-                    locks.password.device,
-                    locks.password.salt,
-                    locks.recovery.account_needs_locking,
-                ),
+            let (device, salt) = match parse(&previous)?.header {
+                Header::PasswordOnly { salt } => (None, salt),
+                Header::TwoLocks(locks) => (locks.password.device, locks.password.salt),
             };
-            let recovery = match change {
-                RecoveryChange::New(code) => {
-                    self.recovery_lock(RecoveryKey::of(code)?.public_key, true)?
-                }
-                RecoveryChange::Shared(public_key) => self.recovery_lock(public_key, owed)?,
-            };
+            let recovery = self.recovery_lock(code)?;
             let (header, key) = self.lock_with((wrapping, device, salt), recovery)?;
             Ok((lock, self.prepared(&entries, &header, &key)?, key))
         };
@@ -638,27 +622,6 @@ impl Repository for EncryptedFileVault {
         let bytes = self.required()?;
         Self::entries(&bytes, &key.data).map_err(|_| Failure::Unavailable)?;
         Ok(parse(&bytes)?.header.recovery())
-    }
-    fn account_locked(
-        &self,
-        key: &VaultKey,
-        public_key: &RecoveryPublicKey,
-    ) -> Result<bool, Failure> {
-        let _lock = self.lock()?;
-        let previous = self.required()?;
-        let entries = Self::entries(&previous, &key.data).map_err(|_| Failure::Unavailable)?;
-        let Header::TwoLocks(mut locks) = parse(&previous)?.header else {
-            return Ok(false);
-        };
-        if locks.recovery.public_key != *public_key {
-            return Ok(false);
-        }
-        if locks.recovery.account_needs_locking {
-            locks.recovery.account_needs_locking = false;
-            let bytes = self.seal(&Header::TwoLocks(locks), &entries, &key.data)?;
-            self.persist(&bytes, false)?;
-        }
-        Ok(true)
     }
     fn keeps_device_keys(&self) -> bool {
         self.clock.is_some() && self.device_keys.load().is_ok()

@@ -21,12 +21,14 @@ import {
   notSavedNote,
   type DocClient,
 } from "./live-docs"
-import { gatewayAccountKey, pageShown } from "./cloud/adapters/gateway/account-key"
+import { gatewayCloudDevices } from "./cloud/adapters/gateway/cloud-devices"
 import { copiesWhenUsed } from "./cloud/adapters/gateway/copies-when-used"
 import { gatewayUsage } from "./cloud/adapters/gateway/usage"
 import {
   cloudChangesMs,
+  cloudDevicesMs,
   everySoOften,
+  pageShown,
   windowReturns,
 } from "./cloud/adapters/gateway/follow"
 import { publishWhenUsed } from "./publish/adapters/gateway/publish-when-used"
@@ -828,11 +830,13 @@ export function createDesktopDependencies(
       ),
       cloud: {
         usage: gatewayUsage({ connected: calls, changes: [windowReturns(window)] }),
-        accountKey: gatewayAccountKey({
+        devices: gatewayCloudDevices({
           connected: calls,
-          returns: [windowReturns(window), pageShown(document)],
-          visible: () => document.visibilityState === "visible",
-          after,
+          changes: [
+            windowReturns(window),
+            pageShown(document),
+            everySoOften(after, cloudDevicesMs),
+          ],
         }),
         copies: copiesWhenUsed(async () => {
           const { gatewayCopies } = await import("./cloud/adapters/gateway/copies")
@@ -843,7 +847,6 @@ export function createDesktopDependencies(
             after,
           })
         }),
-        vaultHere: () => gatewayId() === LOCAL_GATEWAY_ID,
       },
       nessaCloudWebhooks: lazyAsyncGateway<NessaCloudWebhooksGateway>(() =>
         settingsGatewaysCode

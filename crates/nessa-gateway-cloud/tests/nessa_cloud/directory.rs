@@ -292,7 +292,7 @@ async fn spec_ndev_048_signing_out_takes_the_listing_with_it() {
 }
 
 #[tokio::test]
-async fn spec_keyrun_014_nothing_is_listed_once_signing_out_has_begun() {
+async fn spec_csign_003_nothing_is_listed_once_signing_out_has_begun() {
     let f = signed_in().await;
     let asked = f.asked();
     f.seat.signed_in.ends().await;
@@ -337,7 +337,7 @@ async fn spec_ndev_051_a_listing_nobody_recorded_is_recorded_later() {
 }
 
 #[tokio::test]
-async fn spec_keyrun_009_a_device_is_named_as_the_accounts_list_names_it() {
+async fn spec_ndev_081_a_device_is_named_as_the_accounts_list_names_it() {
     let f = signed_in().await;
     f.directory.reconcile().await;
     let known = KnownDevices::new(
@@ -404,7 +404,7 @@ impl Fixture {
 }
 
 #[tokio::test]
-async fn spec_ndev_068_settings_shows_the_one_list_and_who_may_open_the_key() {
+async fn spec_ndev_068_settings_shows_the_one_list() {
     let f = signed_in().await;
     f.signs_in_a_phone();
     let known = KnownDevices::new(

@@ -40,7 +40,7 @@ fn seat() -> (Arc<StandInSignIns>, Arc<SignedIn>) {
 }
 
 #[tokio::test(start_paused = true)]
-async fn spec_keyrun_013_nothing_begins_once_signing_out_has() {
+async fn spec_csign_002_nothing_begins_once_signing_out_has() {
     let (kept, signed_in) = seat();
     let pass = signed_in.pass().await.unwrap().unwrap();
     signed_in.ends().await;
@@ -54,7 +54,7 @@ async fn spec_keyrun_013_nothing_begins_once_signing_out_has() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn spec_keyrun_013_a_sign_out_that_failed_gives_a_new_pass() {
+async fn spec_csign_002_a_sign_out_that_failed_gives_a_new_pass() {
     let (_, signed_in) = seat();
     let earlier = signed_in.pass().await.unwrap().unwrap();
     signed_in.ends().await;
@@ -66,7 +66,7 @@ async fn spec_keyrun_013_a_sign_out_that_failed_gives_a_new_pass() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn spec_keyrun_013_signing_out_waits_for_work_that_had_begun() {
+async fn spec_csign_002_signing_out_waits_for_work_that_had_begun() {
     let (_, signed_in) = seat();
     let holding = signed_in.pass().await.unwrap().unwrap().holds().unwrap();
     let began = Instant::now();
@@ -82,7 +82,7 @@ async fn spec_keyrun_013_signing_out_waits_for_work_that_had_begun() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn spec_keyrun_013_work_that_takes_too_long_is_stopped() {
+async fn spec_csign_002_work_that_takes_too_long_is_stopped() {
     let (_, signed_in) = seat();
     let holding = signed_in.pass().await.unwrap().unwrap().holds().unwrap();
     let began = Instant::now();
@@ -95,7 +95,7 @@ async fn spec_keyrun_013_work_that_takes_too_long_is_stopped() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn spec_keyrun_013_work_that_never_stops_does_not_keep_anybody_signed_in() {
+async fn spec_csign_002_work_that_never_stops_does_not_keep_anybody_signed_in() {
     let (_, signed_in) = seat();
     let holding = signed_in.pass().await.unwrap().unwrap().holds().unwrap();
     let began = Instant::now();
@@ -105,7 +105,7 @@ async fn spec_keyrun_013_work_that_never_stops_does_not_keep_anybody_signed_in()
 }
 
 #[tokio::test(start_paused = true)]
-async fn spec_keyrun_013_who_lets_go_late_does_not_let_go_for_the_next_person() {
+async fn spec_csign_002_who_lets_go_late_does_not_let_go_for_the_next_person() {
     let (kept, signed_in) = seat();
     let earlier = signed_in.pass().await.unwrap().unwrap().holds().unwrap();
     kept.now(Some(sign_in(session(2))));
@@ -151,7 +151,7 @@ impl SignIns for SlowSignIns {
 }
 
 #[tokio::test(start_paused = true)]
-async fn spec_keyrun_013_a_sign_in_read_before_signing_out_gives_no_pass_during_it() {
+async fn spec_csign_002_a_sign_in_read_before_signing_out_gives_no_pass_during_it() {
     let slow = Arc::new(SlowSignIns {
         pause: Pause::default(),
         waits: AtomicBool::new(true),
@@ -166,7 +166,7 @@ async fn spec_keyrun_013_a_sign_in_read_before_signing_out_gives_no_pass_during_
 }
 
 #[tokio::test(start_paused = true)]
-async fn spec_keyrun_013_signing_out_frees_who_waits_to_read_the_sign_in() {
+async fn spec_csign_002_signing_out_frees_who_waits_to_read_the_sign_in() {
     let slow = Arc::new(SlowSignIns {
         pause: Pause::default(),
         waits: AtomicBool::new(true),
@@ -180,7 +180,7 @@ async fn spec_keyrun_013_signing_out_frees_who_waits_to_read_the_sign_in() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn spec_keyrun_013_a_sign_in_read_before_signing_out_is_forgotten_after_it() {
+async fn spec_csign_002_a_sign_in_read_before_signing_out_is_forgotten_after_it() {
     let slow = Arc::new(SlowSignIns {
         pause: Pause::default(),
         waits: AtomicBool::new(true),

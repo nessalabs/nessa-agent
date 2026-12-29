@@ -1,9 +1,5 @@
 import type { ArtifactRef } from "../model/artifact-ref"
-import type {
-  AccountKeyChange,
-  AccountKeyStanding,
-  KeyDevice,
-} from "../model/account-key"
+import type { CloudDevice, DeviceSignOut } from "../model/cloud-device"
 import type {
   CopiesChange,
   CopiesStanding,
@@ -26,10 +22,8 @@ export interface CopiesSource extends CloudPart<CopiesChange> {
   open(copy: CopyKey): Promise<OpenedCopy>
 }
 
-export interface AccountKeySource extends CloudPart<AccountKeyChange> {
-  standing(): Promise<AccountKeyStanding>
-  devices(): Promise<readonly KeyDevice[]>
-  followDevices(changed: () => void): () => void
+export interface CloudDevicesSource extends CloudPart<DeviceSignOut> {
+  devices(): Promise<readonly CloudDevice[]>
 }
 
 export interface UsageSource {

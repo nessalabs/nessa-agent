@@ -12,7 +12,7 @@ const KEM_SUITE_ID = Buffer.from([0x4b, 0x45, 0x4d, 0x00, 0x20])
 const HPKE_VERSION = Buffer.from("HPKE-v1", "utf8")
 const X25519_SPKI_PREFIX = Buffer.from("302a300506032b656e032100", "hex")
 const X25519_PKCS8_PREFIX = Buffer.from("302e020100300506032b656e04220420", "hex")
-const CIPHER_IDS = { "aes-256-gcm": 0x02, "chacha20-poly1305": 0x03 } as const
+const AES_256_GCM = 0x02
 
 function hkdfExtract(salt: Buffer, ikm: Buffer): Buffer {
   const key = salt.length === 0 ? Buffer.alloc(32, 0) : salt
@@ -81,7 +81,6 @@ const oneTime = (secret: Buffer | undefined): KeyObject =>
 export function sealTo(
   recipient: Buffer,
   sealed: {
-    readonly cipher: keyof typeof CIPHER_IDS
     readonly info: Buffer
     readonly additional: Buffer
     readonly plain: Buffer
@@ -91,7 +90,7 @@ export function sealTo(
   const nothing = Buffer.alloc(0)
   const suite = Buffer.from([
     ...Buffer.from("HPKE", "utf8"),
-    ...[0x00, 0x20, 0x00, 0x01, 0x00, CIPHER_IDS[sealed.cipher]],
+    ...[0x00, 0x20, 0x00, 0x01, 0x00, AES_256_GCM],
   ])
   const privateKey = oneTime(oneTimeSecret)
   const publicKey = createPublicKey({
@@ -118,10 +117,7 @@ export function sealTo(
   const schedule = labeledExtract(suite, shared, "secret", nothing)
   const key = labeledExpand(suite, schedule, "key", context, 32)
   const nonce = labeledExpand(suite, schedule, "base_nonce", context, 12)
-  const cipher =
-    sealed.cipher === "aes-256-gcm"
-      ? createCipheriv("aes-256-gcm", key, nonce)
-      : createCipheriv("chacha20-poly1305", key, nonce, { authTagLength: 16 })
+  const cipher = createCipheriv("aes-256-gcm", key, nonce)
   cipher.setAAD(sealed.additional, { plaintextLength: sealed.plain.length })
   return Buffer.concat([
     sent,

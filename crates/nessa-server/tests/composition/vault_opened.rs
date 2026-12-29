@@ -26,7 +26,7 @@ async fn opening_the_vault_starts_what_waits_for_the_sign_in() {
     )
     .map(|file| SignInStore::new(std::sync::Arc::new(file)));
     let organization = OrganizationId::new("acme").unwrap();
-    let copies = root.path().join("copies.sqlite3");
+    let copies = namespace.join("auth/copies.sqlite3");
     let copies_store = nessa_data::SqlStore::sqlite(
         &copies,
         nessa_copies::infrastructure::SCHEMA,

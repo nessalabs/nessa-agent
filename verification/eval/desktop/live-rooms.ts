@@ -5,12 +5,7 @@ import { cloudUser } from "./stand-in-cloud.ts"
 
 type Change = { readonly requestId: string; readonly data: string }
 type Uploaded = { readonly digest: string; readonly bytes: number }
-type Saved = {
-  readonly requestId: string
-  readonly through: number
-  readonly content: Uploaded
-  readonly key: object | null
-}
+type Saved = { readonly through: number; readonly content: Uploaded }
 type Room = {
   joins: number
   head: number
@@ -37,7 +32,7 @@ export type LiveRooms = {
   changes(room: string): number
   upload(room: string, digest: string, bytes: Buffer): Uploaded
   uploaded(room: string, digest: string): Buffer | undefined
-  replace(room: string, saved: Omit<Saved, "through">): void
+  replace(room: string, content: Uploaded): void
   close(): void
 }
 
@@ -87,7 +82,7 @@ export async function startLiveRooms(now: () => number): Promise<LiveRooms> {
         by: OWNER,
         agent: null,
         part: "content",
-        content: { kind: "open", data },
+        content: { data },
       }),
     )
   }
@@ -102,10 +97,7 @@ export async function startLiveRooms(now: () => number): Promise<LiveRooms> {
       const known = held.changes.findIndex((each) => each.requestId === requestId)
       const first = held.head - held.changes.length
       if (known < 0) {
-        held.changes.push({
-          requestId,
-          data: String(message.content.data ?? message.content.sealed),
-        })
+        held.changes.push({ requestId, data: String(message.content.data) })
         held.head += 1
       }
       const order = known < 0 ? held.head : first + known + 1
@@ -134,7 +126,7 @@ export async function startLiveRooms(now: () => number): Promise<LiveRooms> {
       const held = roomOf(room)
       held.head += 1
       held.changes = []
-      held.saved = { ...content, through: held.head }
+      held.saved = { content, through: held.head }
       for (const line of held.lines) line.terminate()
     },
     close: () => {

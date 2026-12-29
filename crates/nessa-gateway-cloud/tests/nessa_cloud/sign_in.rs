@@ -713,7 +713,7 @@ impl CloudConnectionWatcher for WhoIsSaved {
 }
 
 #[tokio::test]
-async fn spec_keyrun_013_signing_in_over_a_sign_in_ends_it_first() {
+async fn spec_csign_002_signing_in_over_a_sign_in_ends_it_first() {
     let seat = Seat::new();
     let who = Arc::new(WhoIsSaved {
         kept: seat.kept.clone(),

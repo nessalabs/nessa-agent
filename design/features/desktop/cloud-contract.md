@@ -2,7 +2,7 @@
 
 ## User intent
 
-The new screens for publishing, copies, the account key and usage all show
+The new screens for publishing, copies, the devices of the account and usage all show
 things that Nessa Cloud decides. They are built at the same time as the gateway
 and the cloud that will answer them. So the desktop says first what each screen
 reads and what a person can change, as ports it owns. A stand-in answers those
@@ -21,9 +21,9 @@ not say that a change is done and then show the old state.
 - What a screen holds: `src/desktop/cloud/model/held.ts`, over the numbered
   reads of `src/desktop/teams/model/team-reads.ts`.
 - Stand-ins: `src/desktop/{cloud,publish}/adapters/in-memory`.
-- The gateway's side: the `page.*`, `copies.*`, `accountKey.*` and
+- The gateway's side: the `page.*`, `copies.*`, `cloudDevices.*` and
   `cloud.getUsage` methods. `src/desktop/cloud/adapters/gateway` reads usage,
-  copies and the account key; `src/desktop/publish/adapters/gateway` connects
+  copies and devices; `src/desktop/publish/adapters/gateway` connects
   `PublishSource` to `page.*`.
 
 ## Observations
@@ -58,10 +58,9 @@ stateDiagram-v2
 | Which answer to a read is the newest | `teams/model/team-reads.ts` |
 | Whether a press may be sent, and that a retry keeps its id | `cloud/model/held.ts`; the id is made by `cloud/application/held-source.ts` |
 | Whether a change was done | the port's source, which remembers request ids |
-| What a page, its people, copies, the key and usage are | the port's source |
+| What a page, its people, copies, the devices and usage are | the port's source |
 | The longest address name, limits, and whether publishing is stopped | the port's source; `null` is no limit |
 | Whether another computer is awake | the gateway connections; the copies adapter passes it on |
-| The recovery code | the vault, not the account key port |
 | Who may do what | the gateway, through Cedar; a screen shows its refusal |
 | The agent's question before it publishes | an ordinary approval in the transcript |
 
@@ -78,17 +77,15 @@ stateDiagram-v2
 - **CLOUDUI-005**: Each stand-in can be fine, slow, offline, absent, malformed, lost, in an outage or refused, and keeps the port checks that a gateway adapter must keep.
   Required scenarios: slow-answer, window-weather
 - **CLOUDUI-006**: The sample window opens with `?cloud=<state>` on every cloud state of the mock, and with `&cloudWeather=<weather>` on every weather. An unknown name is refused, and a window that names none has no cloud parts.
-  Required scenarios: mock-scenes, scene-opens, trip-standing, key-standing, real-versions, unknown-scene, no-scene
-- **CLOUDUI-007**: A page is open to everyone, to anyone with its link, or only to the people on its list. Going link only gives it another address and a link of its own, which only the page itself says. The link can be made anew, ends with the choice, and turns copying, search and reading by our servers off. Going private keeps the people on its list and no one else, gives it another address, keeps only the version people see, and ends opening by link, search and reading by our servers. Servers read a private page only after its owner lets them. A page that cannot change says why in `accessFixed`, and changing it anyway is refused.
-  Required scenarios: shared-content, going-private, going-public, by-link, other-mode, paused-mode, private-stays-private, servers-read
+  Required scenarios: mock-scenes, scene-opens, trip-standing, real-versions, unknown-scene, no-scene
+- **CLOUDUI-007**: A page is open to everyone, to anyone with its link, or only to the people on its list. Going link only gives it another address and a link of its own, which only the page itself says. The link can be made anew, ends with the choice, and turns copying and search off. Going private keeps the people on its list and no one else, gives it another address, keeps only the version people see, and ends opening by link and search. A page that cannot change says why in `accessFixed`, and changing it anyway is refused.
+  Required scenarios: shared-content, going-private, going-public, by-link, other-mode, paused-mode, private-stays-private
 - **CLOUDUI-008**: Limits come from the source. A page over the limit is refused with the limit, and no limit is `null`. A page taken down still counts until it is deleted.
   Required scenarios: page-limit, meter, usage-follows
 - **CLOUDUI-009**: An artifact's place is one of published, synced or only here. A page taken down is not published.
-  Required scenarios: copy-states, every-page, locked-copies, one-place, published-among
+  Required scenarios: copy-states, every-page, one-place, published-among, open-copies
 - **CLOUDUI-010**: Publishing, updating, drafts, going back, taking down and deleting act on the page the person saw. The page, its shared part and each person have their own change number, and a change over an older one is refused.
   Required scenarios: first-publish, taken-address, stale-page, stale-parts, down-and-back, down-other-mode, deleted-page, go-back, two-versions, builder, draft, draft-checks, clash-stays, address-name, visit-span, visit-total
-- **CLOUDUI-011**: The account key opens with the vault's recovery code or an approval. Both computers show one number once the other computer has answered, and the person confirms it on both. A request ends by itself. Servers may unlock only after the person says so.
-  Required scenarios: recovery-code, approve-number, request-expired, request-ends, asking, asking-expired, servers, create, key-opens-copies, copies-need-a-key
 - **CLOUDUI-012**: Publishing through a gateway says why it is stopped before the press, gives each refusal of the gateway its own meaning, and sends a retry as the same call. A change that was sent again after a lost connection and then refused may still have happened. A read follows a change made here, a return to the window and a timer. The list of published pages is one computer's: at the page limit it is the list of the computer that holds the artifact.
   Required scenarios: pages-of-one-computer, refusals-told-apart, stops, same-press, not-yet, people-not-yet, one-gateway-signed-out, no-client, follows, connection-loads-when-used
 - **CLOUDUI-013**: Merging takes the live version over yours and asks the app's own chat, once for each press, to put both together and not to publish. When that chat stops without a merged version, the screen says so, and asking again takes nothing twice.
@@ -168,15 +165,15 @@ and the screens do not depend on how:
   computer was first. `publish_unconfirmed` and
   a socket that closed before its answer are `unanswered`.
   `cloud_unreachable` and storage or audit failures are
-  `unavailable`. Both count as "may have happened". For copies and
-  the key the cloud saves some changes before it can confirm them. For pages
+  `unavailable`. Both count as "may have happened". For copies
+  the cloud saves some changes before it can confirm them. For pages
   `cloud_unreachable` says that nothing was sent, and sending the
-  same press again is right there too. `cloud_not_connected` is `signed_out`, `vault_locked` and `account_key_missing` are `locked`, every
+  same press again is right there too. `cloud_not_connected` is `signed_out`, `vault_locked` is `locked`, every
   `*_not_found` is `gone`, `not_supported` is `not_available`, and an address
   refused as `invalid_request` is `address_not_allowed`.
   `version_limit_reached` and `library_limit_reached` are `limit_reached`.
   `not_publishable`, `unpublished_versions` and `copies_off` keep their names.
-  `not_live` and `account_key_exists` are `not_allowed`, and
+  `not_live` is `not_allowed`, and
   the next read shows why. `not_copyable` and `copy_unreadable` are
   `not_available`. `request_reused` is `not_allowed`: a press never reuses an id.
 - **Changing between public and private.** The cloud takes the page down and

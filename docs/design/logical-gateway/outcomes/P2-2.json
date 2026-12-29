@@ -1087,30 +1087,6 @@
     "note": "Only a simulator makes one, and a hosted gateway has none. A restart ends them, and the reader asks for a new one. See design/features/gateway/live-feeds.md."
   },
   {
-    "id": "A46",
-    "item": "`Pauses.asked` for the account key (how long to wait, by account)",
-    "sites": ["crates/nessa-account-key/src/application/line.rs"],
-    "parts": [
-      {
-        "outcome": "disabled"
-      }
-    ],
-    "text": "Disabled hosted",
-    "note": "How long the key service asked to be left alone, at most an hour. Works beside the upkeep in B24."
-  },
-  {
-    "id": "B24",
-    "item": "Upkeep of the person's account key (3 s to 5 min, and after a sign-in, an unlock or a change)",
-    "sites": ["crates/nessa-server/src/composition/account_key.rs"],
-    "parts": [
-      {
-        "outcome": "disabled"
-      }
-    ],
-    "text": "Disabled hosted",
-    "note": "Works for the one person signed in to Nessa Cloud on their own gateway, only while that gateway's vault is open (A22)."
-  },
-  {
     "id": "C1",
     "item": "Client-side caches and outbox of a surface",
     "sites": [
@@ -1266,11 +1242,9 @@
   },
   {
     "id": "A47",
-    "item": "Documents shared outside: `SharedDocs`, one carrier for each shared page and the room it was last in, and `KeyKeeper`'s turn for each page",
+    "item": "Documents shared outside: `SharedDocs`, one carrier for each shared page",
     "sites": [
-      "crates/nessa-shared-docs/src/application/shared_docs.rs",
-      "crates/nessa-shared-docs/src/application/rooms.rs",
-      "crates/nessa-shared-docs/src/application/key_keeper.rs"
+      "crates/nessa-shared-docs/src/application/shared_docs.rs"
     ],
     "parts": [
       {
@@ -1278,7 +1252,7 @@
       }
     ],
     "text": "Leader-scoped",
-    "note": "Nothing here is the only copy. A new leader joins each page's room again, works out what the room and the document lack from each other, and compares the people list with who has the key. Two carriers of one page would send a change twice, which both sides take once."
+    "note": "Nothing here is the only copy. A new leader joins each page's room again, works out what the room and the document lack from each other. Two carriers of one page would send a change twice, which both sides take once."
   },
   {
     "id": "A48",
@@ -1322,10 +1296,10 @@
   {
     "id": "A53",
     "item": "Chats handed to people: `Handovers`, the loop that takes each one's next step",
-    "sites": ["crates/nessa-server/src/composition/away/parcel_keys.rs"],
+    "sites": ["crates/nessa-away/src/application/chats/handovers.rs"],
     "parts": [{ "outcome": "leader" }],
     "text": "Leader-scoped",
-    "note": "How far each one is stands in the chat's own record and in Nessa Cloud, and nothing is held only in memory. A new leader reads both and goes on. A step done twice changes nothing. The site itself only lets the work with a person's account key end once it began."
+    "note": "How far each one is stands in the chat's own record and in Nessa Cloud, and nothing is held only in memory. A new leader reads both and goes on. A step done twice changes nothing."
   },
   {
     "id": "A56",

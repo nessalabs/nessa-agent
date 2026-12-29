@@ -1,6 +1,6 @@
 import type { PersonRole } from "./page"
 
-export type PersonState = "joined" | "invited" | "waiting_for_key"
+export type PersonState = "joined" | "invited"
 
 export interface PagePerson {
   readonly personId: string
@@ -9,7 +9,6 @@ export interface PagePerson {
   readonly role: PersonRole | "owner"
   readonly state: PersonState
   readonly here: boolean
-  readonly checkCode?: string
   readonly revision: number
 }
 

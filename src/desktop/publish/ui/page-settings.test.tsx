@@ -56,10 +56,6 @@ describe("a page's settings", () => {
   it("[PAGEUI-008|test|settings-tabs] has no opens for a private page, which the cloud does not count", async () => {
     await opened("page-doc", "page-lisbon-notes")
     expect(tabs()).toEqual(["General", "People", "Versions"])
-    await pick("Who can unlock it", "Nessa’s servers too")
-    expect(changes()).toEqual([
-      expect.objectContaining({ kind: "let_servers_read", on: true, understood: true }),
-    ])
   })
 
   it("[PAGEUI-008|test|settings-tabs] has no opens for a page that opens by its link", async () => {

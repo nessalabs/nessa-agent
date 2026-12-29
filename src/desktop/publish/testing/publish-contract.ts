@@ -92,7 +92,6 @@ export function publishContract(
           state: "live",
           access,
           liveVersion: offer.version,
-          serversCanRead: access === "public",
         })
         expect(after.page.url.includes(freeName)).toBe(access === "public")
         expect(after.page.together.anyone).toBe(
@@ -166,8 +165,8 @@ export function publishContract(
       expect(live.together.anyone).toBeDefined()
       await change(world, { kind: "make_private" })
       const page = await pageOf(world)
-      expect(page).toMatchObject({ access: "private", serversCanRead: false })
-      expect(page.url).toMatch(/^https:\/\/nessa\.page\/p\/[^#]+#[a-z0-9-]+$/)
+      expect(page).toMatchObject({ access: "private" })
+      expect(page.url).toMatch(/^https:\/\/nessa\.page\/p\/[a-z0-9-]+$/)
       expect(page.together.anyone).toBeUndefined()
       expect(page.options.searchable).toBe(false)
       expect(page.url).not.toBe(live.url)
@@ -217,7 +216,7 @@ export function publishContract(
       await change(world, { kind: "make_private" })
       await change(world, { kind: "make_public", name: world.freeName })
       const page = await pageOf(world)
-      expect(page).toMatchObject({ access: "public", serversCanRead: true })
+      expect(page).toMatchObject({ access: "public" })
       expect(page.together.anyone).toBe("view")
       expect(page.url).toContain(world.freeName)
     })
@@ -229,7 +228,6 @@ export function publishContract(
       const page = await pageOf(world)
       expect(page).toMatchObject({
         access: "link",
-        serversCanRead: false,
         options: { copies, searchable: false },
       })
       expect(page.together.anyone).toBe("view")

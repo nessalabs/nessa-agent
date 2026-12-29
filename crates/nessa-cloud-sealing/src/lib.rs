@@ -18,7 +18,7 @@ pub use statements::{
     device_kind_text, introduction_statement, reach_statement, request_statement, sign_in_promise,
     sign_in_statement, IntroductionStatement, ReachStatement, RequestStatement, SigningInDevice,
 };
-pub use text::{digest_bytes, from_text, from_text_32, to_text};
+pub use text::{from_text, from_text_32, to_text};
 pub use webhook::{lock_webhook, open_webhook, padded_length, WebhookLock};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

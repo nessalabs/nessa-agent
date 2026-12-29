@@ -1,4 +1,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http"
+import type {
+  Copy,
+  SaveCopyRequest,
+} from "../../../crates/nessa-cloud-contract/generated/types.ts"
 
 const COPIES = "/_api/v1/copies"
 
@@ -8,34 +12,18 @@ interface Shelf {
   open: boolean
 }
 
-interface SentCopy {
-  readonly run: number
-  readonly attempt: number
-  readonly revision?: number
-  readonly key: object
-  readonly details: string
-  readonly accountKeyVersion: number
-  readonly signature: string
-  readonly parts: readonly { readonly digest: string; readonly bytes: number }[]
-}
-
 interface KeptCopy {
   attempt: number
   revision: number | undefined
-  copy: (Omit<SentCopy, "run" | "attempt"> & { readonly artifact: string }) | undefined
+  copy: Copy | undefined
   readonly parts: Map<string, Buffer>
 }
 
 export class PretendCopiesService {
   readonly calls: string[] = []
   isAway = false
-  private readonly owner: string
   private shelf: Shelf | undefined
   private readonly kept = new Map<string, KeptCopy>()
-
-  constructor(owner: string) {
-    this.owner = owner
-  }
 
   get isOpen(): boolean {
     return this.shelf?.open === true
@@ -138,7 +126,7 @@ export class PretendCopiesService {
       })
       return
     }
-    const sent = JSON.parse(body.toString("utf8")) as SentCopy
+    const sent = JSON.parse(body.toString("utf8")) as SaveCopyRequest
     if (sent.revision !== revision) {
       this.refuses(res, 409, "changed", { current: revision ?? 0 })
       return
@@ -151,15 +139,16 @@ export class PretendCopiesService {
       res.writeHead(204).end()
       return
     }
-    const { key, details, accountKeyVersion, signature, parts } = sent
-    const saved = { key, details, accountKeyVersion, signature, parts }
+    const { details, parts } = sent
     kept.copy = {
-      ...saved,
-      artifact,
+      gateway: this.gateway as Copy["gateway"],
+      artifact: artifact as Copy["artifact"],
       revision: kept.revision,
-      ...{ owner: this.owner, gateway: this.gateway, savedAtMs: kept.revision },
+      savedAtMs: kept.revision,
+      details,
+      parts,
     }
-    const named = new Set(parts.map((part) => part.digest))
+    const named = new Set<string>(parts.map((part) => part.digest))
     for (const old of kept.parts.keys()) if (!named.has(old)) kept.parts.delete(old)
     this.says(res, 200, kept.copy)
   }

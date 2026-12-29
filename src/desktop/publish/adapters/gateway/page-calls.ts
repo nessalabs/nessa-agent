@@ -25,7 +25,6 @@ export type PageCalls = Pick<
   | "deletePage"
   | "setPageLive"
   | "restorePageSave"
-  | "setPageServerUnlock"
   | "invitePage"
   | "setPageRole"
   | "removePagePerson"
@@ -198,11 +197,6 @@ export async function pageCall(
           { pageId, saveId, ifLiveRevision: expectedLiveChange },
           { requestId },
         )
-    }
-    case "let_servers_read": {
-      const { on, understood: confirmed } = change
-      return (cloud, requestId) =>
-        cloud.setPageServerUnlock({ pageId, on, confirmed }, { requestId })
     }
     case "invite": {
       const { email, role } = change

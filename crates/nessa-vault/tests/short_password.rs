@@ -4,8 +4,8 @@ use nessa_vault::{
         Tries, TriesChange, Vault,
     },
     domain::{
-        ChangePublication, DeviceKey, EntryName, Failure, Passphrase, RecoveryCode,
-        RecoveryPublicKey, Secret, Status, VaultKey,
+        ChangePublication, DeviceKey, EntryName, Failure, Passphrase, RecoveryCode, Secret, Status,
+        VaultKey,
     },
     infrastructure::{
         load_or_make, EncryptedFileVault, FileAudit, FilePublication, NativeFilePublication,
@@ -534,7 +534,6 @@ fn spec_vaultshort_008_published_vectors() {
         private_key: String,
         public_key: String,
         approver: String,
-        signature_of_nessa: String,
     }
     let vectors: Vec<Vector> = serde_json::from_str(include_str!(
         "../../../protocol/fixtures/recovery-code.json"
@@ -553,10 +552,6 @@ fn spec_vaultshort_008_published_vectors() {
         assert_eq!(hex(key.private_key()), vector.private_key);
         assert_eq!(hex(&key.public_key.sealing), vector.public_key);
         assert_eq!(hex(&key.public_key.approver), vector.approver);
-        assert_eq!(
-            hex(&key.approve(b"nessa").unwrap()),
-            vector.signature_of_nessa
-        );
     }
 }
 
@@ -684,60 +679,24 @@ fn spec_vaultshort_003_a_new_code_retires_the_old_one() {
 }
 
 #[test]
-fn spec_vaultshort_010_the_mark_follows_the_account() {
+fn spec_vaultshort_010_the_newest_code_is_the_one_that_opens() {
     let (computer, session, code) = Computer::set_up(LONG);
     let lease = session.lease();
     let lock = computer.vault.recovery().unwrap().unwrap();
     assert_eq!(lock.public_key, RecoveryKey::of(&code).unwrap().public_key);
-    assert!(lock.account_needs_locking);
     assert_eq!(lock.set_at_unix_ms, 1_790_000_000_000);
-    let persons = RecoveryCode::from_random([5; 16].into());
-    let persons_key = RecoveryKey::of(&persons).unwrap().public_key;
-    let needs = || {
-        computer
-            .vault
-            .recovery()
-            .unwrap()
-            .unwrap()
-            .account_needs_locking
-    };
-    let opened = computer.vault.unlocked_generation().unwrap();
-    assert_eq!(computer.vault.account_locked(&persons_key), Ok(false));
-    assert!(needs());
-    assert_eq!(computer.vault.account_locked(&lock.public_key), Ok(true));
-    assert!(!needs());
-    computer
-        .vault
-        .use_persons_code(&lease, opened, persons_key)
-        .unwrap();
-    assert!(!needs());
     let second = computer.code(&session);
-    assert!(needs());
+    let lock = computer.vault.recovery().unwrap().unwrap();
     assert_eq!(
-        computer
-            .vault
-            .use_persons_code(&lease, opened + 1, persons_key),
-        Err(Failure::Locked)
-    );
-    assert!(needs());
-    computer
-        .vault
-        .use_persons_code(&lease, opened, persons_key)
-        .unwrap();
-    assert!(needs());
-    assert_eq!(
-        computer.vault.account_locked(&RecoveryPublicKey {
-            sealing: [1; 32],
-            approver: [1; 32]
-        }),
-        Ok(false)
+        lock.public_key,
+        RecoveryKey::of(&second).unwrap().public_key
     );
     computer.vault.lock(&lease).unwrap();
     assert_eq!(
-        computer.vault.unlock_with_code(&lease, second),
+        computer.vault.unlock_with_code(&lease, code),
         Err(Failure::WrongRecoveryCode)
     );
-    computer.vault.unlock_with_code(&lease, persons).unwrap();
+    computer.vault.unlock_with_code(&lease, second).unwrap();
     computer.holds_the_secret();
 }
 
@@ -847,7 +806,6 @@ fn spec_vaultshort_007_a_change_to_a_short_password_starts_a_count() {
 fn spec_vaultshort_010_only_an_authenticated_public_half_is_answered() {
     let (computer, session, _) = Computer::set_up(LONG);
     let lease = session.lease();
-    let opened = computer.vault.unlocked_generation().unwrap();
     let other = RecoveryKey::of(&RecoveryCode::from_random([5; 16].into()))
         .unwrap()
         .public_key;
@@ -861,17 +819,9 @@ fn spec_vaultshort_010_only_an_authenticated_public_half_is_answered() {
     assert_eq!(computer.vault.recovery(), Err(Failure::Unavailable));
     replaced(117, &other.sealing);
     assert_eq!(computer.vault.recovery(), Err(Failure::Unavailable));
-    assert_eq!(
-        computer.vault.use_persons_code(&lease, opened, other),
-        Err(Failure::Unavailable)
-    );
     computer.vault.lock(&lease).unwrap();
     let records = computer.records();
     assert_eq!(computer.vault.recovery(), Err(Failure::Locked));
-    assert_eq!(
-        computer.vault.use_persons_code(&lease, opened, other),
-        Err(Failure::Locked)
-    );
     assert_eq!(computer.records(), records);
 }
 

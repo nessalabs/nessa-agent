@@ -44,7 +44,7 @@ export interface PageTools {
   readonly now: number
   readonly newId: (kind: string) => string
   readonly publicUrl: (name: string) => string
-  readonly privateUrl: (name: string) => string
+  readonly privateUrl: () => string
   readonly newAddress: () => Required<Pick<PublishedPage, "url" | "link">>
   readonly linkAt: (url: string) => string
 }
@@ -177,7 +177,6 @@ function changed(held: HeldPage, change: KeptPageChange, tools: PageTools): Held
             anyone: "view",
             change: page.together.change + 1,
           },
-          serversCanRead: true,
         },
       }
     }
@@ -193,7 +192,6 @@ function changed(held: HeldPage, change: KeptPageChange, tools: PageTools): Held
           access: "link",
           options: { ...page.options, searchable: false },
           together: { on, anyone: "view", change: at + 1 },
-          serversCanRead: false,
         },
       }
     }
@@ -209,10 +207,9 @@ function changed(held: HeldPage, change: KeptPageChange, tools: PageTools): Held
         page: {
           ...moved.page,
           access: "private",
-          url: tools.privateUrl(page.name),
+          url: tools.privateUrl(),
           options: { ...page.options, searchable: false },
           together: { on, change: at + 1 },
-          serversCanRead: false,
         },
       }
     }
@@ -221,9 +218,6 @@ function changed(held: HeldPage, change: KeptPageChange, tools: PageTools): Held
         refuse({ kind: "not_allowed" })
       if (change.options.copies && page.access === "link") refuse({ kind: "not_allowed" })
       return { ...held, page: { ...page, options: change.options } }
-    case "let_servers_read":
-      if (page.access !== "private") refuse({ kind: "not_allowed" })
-      return { ...held, page: { ...page, serversCanRead: change.on } }
     case "take_down":
       return { ...held, page: { ...page, state: "down" } }
     case "set_together": {

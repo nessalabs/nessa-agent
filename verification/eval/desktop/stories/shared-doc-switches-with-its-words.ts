@@ -21,15 +21,6 @@ export default story(
       await world.server.restart({ env })
       const person = await people.owner.client()
       await signInToPages(person, abort)
-      const { code } = await person.account.createVaultRecoveryCode()
-      await person.account.confirmVaultRecoveryCode({ code })
-      await person.cloud.createAccountKey({}, { requestId: "make" })
-      await waitFor(
-        () => person.cloud.getAccountKeyStatus(),
-        (status) => status.state === "ready",
-        abort,
-        "the account key to be ready",
-      )
       const owner = await people.owner.app()
       const agent = world.agent("codex")
       const chat = await openChat(owner)
@@ -74,10 +65,9 @@ export default story(
       )
       const second = cloud.roomOf(pageId)
       assert.notEqual(second, first, "a switch gives the page a new room")
-      assert.notEqual(cloud.rooms.text(second), "", "the new room is filled")
-      assert.ok(!cloud.rooms.text(second).includes(WORDS), "nobody can read it there")
-      assert.equal(cloud.live(pageId)?.mode, "private")
-      assert.ok(!cloud.served(pageId, "index.html")?.includes(WORDS))
+      await wordsArrive(second)
+      assert.equal(cloud.reachOf(pageId), "private")
+      assert.ok(cloud.served(pageId, "index.html")?.includes(WORDS))
 
       await owner.cloud.setPageAccess(
         {
@@ -91,7 +81,7 @@ export default story(
       const third = cloud.roomOf(pageId)
       assert.ok(![first, second].includes(third))
       await wordsArrive(third)
-      assert.equal(cloud.live(pageId)?.mode, "public")
+      assert.equal(cloud.reachOf(pageId), "public")
     } finally {
       await cloud.close()
     }
