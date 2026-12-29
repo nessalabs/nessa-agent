@@ -6,7 +6,7 @@ status: implemented
 parent: gateway
 summary: A phone of the signed-in Nessa Cloud account claims a pairing record
   for its TLS-proved key; the owner still approves that exact key.
-sourceRevision: "81a48dc900981a94058ea4d99d9586062105a60d"
+sourceRevision: "d5ae75551c3a2b56088962f72755f8206e89602e"
 sources:
   - crates/nessa-auth-pairing/src/domain/pairing/aggregates/invitation.rs
   - crates/nessa-auth-pairing/src/application/pairing/introductions.rs
@@ -189,6 +189,10 @@ from before introductions therefore refuses to load a registry that holds one,
 whatever its phase. Rolling back after any phone has been introduced on a Mac
 needs those records removed from the credential registry first, or a release
 that reads them.
+
+A build from before the choice also refuses a `config.json` that holds
+`native.accountDevices`, whichever choice it names. Remove that field before
+starting such a build.
 
 ## Model
 

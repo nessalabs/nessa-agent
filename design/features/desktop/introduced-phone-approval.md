@@ -43,10 +43,10 @@ Sources:
   Required scenarios: notice-opens-review, notice-goes-when-closed, dismissed-stays-dismissed-after-reconnecting
 - **NINTRO-010**: While any phone's request is still open, Places › Devices carries a count in the needs tone ("1 phone wants to connect" to a screen reader), and nessa's mark carries an attention dot while Tasks shows; neither shows once none is waiting.
   Required scenarios: devices-row-badge
-- **NINTRO-011**: The Allow dialog offers "Always allow my devices", off at first. Pressing Allow approves this phone first and then saves `always`; a phone that was not allowed, or was declined, saves nothing. When the phone is allowed and the choice can't be saved, the dialog says so and offers only Close.
-  Required scenarios: always-allow-is-saved-after-the-phone-is-allowed, a-refused-phone-saves-no-choice, a-choice-that-was-not-saved-is-said
-- **NINTRO-012**: While linking is on, Settings › Devices holds the same choice as a switch under the devices, read again when the connection returns and after the dialog saved it. A refused change goes back and says why, and so does a choice that cannot be read.
-  Required scenarios: the-account-choice-is-read-and-saved, a-refused-account-choice-goes-back, a-choice-that-cannot-be-read-says-why, a-choice-saved-by-the-dialog-is-read-again, while-linking-is-off-there-is-no-account-choice
+- **NINTRO-011**: The Allow dialog offers "Always allow my devices", off at first. Pressing Allow approves this phone first and then saves `always`; a phone that was not allowed, or was declined, saves nothing. When the phone is allowed and the choice can't be saved, the dialog says so and offers only Close, also when that was the last phone waiting.
+  Required scenarios: always-allow-is-saved-after-the-phone-is-allowed, a-refused-phone-saves-no-choice, a-choice-that-was-not-saved-is-said, an-unsaved-choice-stays-said-on-the-devices-page
+- **NINTRO-012**: While linking is on, Settings › Devices holds the same choice as a switch under the devices, read again when the connection returns, after the dialog there saved it, and on every poll. A read asked before a save changes nothing. A refused change goes back and says why, and so does a choice that cannot be read.
+  Required scenarios: the-account-choice-is-read-and-saved, a-refused-account-choice-goes-back, a-choice-that-cannot-be-read-says-why, a-choice-saved-by-the-dialog-is-read-again, a-read-from-before-a-save-changes-nothing, while-linking-is-off-there-is-no-account-choice
 
 ## Design notes
 

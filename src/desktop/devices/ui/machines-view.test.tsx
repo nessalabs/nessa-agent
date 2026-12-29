@@ -8,7 +8,7 @@ import { GatewayRegistryProvider } from "../../settings/ui/settings-wiring"
 import type { GatewayRegistryPort, GatewaySnapshot } from "../../workspace"
 import type { DevicesGateway } from "../adapters/devices-gateway"
 import type { DeviceMachine } from "../model/devices"
-import type { IntroducedPhone } from "../model/introduced-phones"
+import { allowPhoneText, type IntroducedPhone } from "../model/introduced-phones"
 import { DevicesProvider } from "./devices-context"
 import MachinesView from "./machines-view"
 
@@ -198,23 +198,44 @@ it("[DEVICELIST-002|test|a-late-answer-is-dropped] drops the numbers of a machin
   expect(stat("gw-box", "CPU")).toBe("90%")
 })
 
+const asking: IntroducedPhone = {
+  invitationId: "i",
+  deviceKey: "k",
+  deviceName: "Mira’s iPhone",
+  platform: "iPhone",
+  fingerprint: "f",
+  shortFingerprint: "f",
+  requestedAtMs: 1,
+  expiresAtMs: 2_000_000,
+}
+
+it("[NINTRO-011|test|an-unsaved-choice-stays-said-on-the-devices-page] the last waiting phone is allowed and the unsaved choice is still said", async () => {
+  vi.useRealTimers()
+  const { gateway, registry, push } = world([local])
+  gateway.allow = async () => {
+    push([])
+    return {
+      ok: true,
+      value: { enrollment: { invitationId: "i", phase: "active", expiresAtMs: 0 } },
+    }
+  }
+  await mount(gateway, registry)
+  await act(async () => push([asking]))
+  const click = (what: string) =>
+    act(async () => document.querySelector<HTMLElement>(what)?.click())
+  await click('[data-devices-introduced="i"]')
+  await click("[data-allow-phone-always]")
+  await click('[data-allow-phone-action="allow"]')
+  expect(host.querySelector('[data-devices-introduced="i"]')).toBeNull()
+  expect(document.querySelector("[data-allow-phone]")?.textContent).toContain(
+    allowPhoneText.alwaysUnsaved,
+  )
+})
+
 it("offers a phone that asks to be allowed, and Manage opens Settings", async () => {
   const { gateway, registry, push } = world([local])
   await mount(gateway, registry)
-  await act(async () =>
-    push([
-      {
-        invitationId: "i",
-        deviceKey: "k",
-        deviceName: "Mira’s iPhone",
-        platform: "iPhone",
-        fingerprint: "f",
-        shortFingerprint: "f",
-        requestedAtMs: 1,
-        expiresAtMs: 2_000_000,
-      },
-    ]),
-  )
+  await act(async () => push([asking]))
   expect(host.querySelector('[data-devices-introduced="i"]')).not.toBeNull()
   const opened = vi.fn()
   const stop = desktopEventBus.on("open-settings", opened)
