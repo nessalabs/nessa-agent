@@ -1,5 +1,9 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 
+mod checkpoints;
+
+pub use checkpoints::S3DocCheckpoints;
+
 use async_trait::async_trait;
 use nessa_artifacts::{
     application::{ArtifactBytes, BytesError},
