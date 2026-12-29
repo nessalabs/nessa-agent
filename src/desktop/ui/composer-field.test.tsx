@@ -34,13 +34,15 @@ let surface: typeof import("./composer-editor-surface").composerEditorSurface
 const render = (value: string) =>
   root.render(
     <field.FrontPaneContext value={inFront}>
-      <field.ComposerField
-        value={value}
-        onChange={() => {}}
-        placeholder="Message"
-        onPaste={() => {}}
-        onKeyDown={() => {}}
-      />
+      <div className="desktop-composer-body">
+        <field.ComposerField
+          value={value}
+          onChange={() => {}}
+          placeholder="Message"
+          onPaste={() => {}}
+          onKeyDown={() => {}}
+        />
+      </div>
     </field.FrontPaneContext>,
   )
 const show = (value: string) => act(() => render(value))
@@ -54,6 +56,7 @@ beforeEach(async () => {
   field = await import("./composer-field")
   surface = (await import("./composer-editor-surface")).composerEditorSurface
   host = document.createElement("div")
+  host.className = "desktop-composer"
   document.body.append(host)
   root = createRoot(host)
   show("hello there")
