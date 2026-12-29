@@ -193,13 +193,13 @@ fn full_runs_in_the_default_mode_and_survives_a_model_change() {
         .unwrap()
         .unwrap();
     assert_eq!(request["value"], "default");
-    assert!(profile.preset_allows_reviews());
+    assert_eq!(profile.host_preset(), Some(ApprovalMode::Full));
     profile.change_model("<session-1>", &carbon, None).unwrap();
     let (mode, _, _) = profile.confirm_model(&reply, &carbon).unwrap();
     assert_eq!(mode, ApprovalMode::Full);
     for mode in [ApprovalMode::Ask, ApprovalMode::Auto] {
         profile.change_approval_mode("<session-1>", mode).unwrap();
-        assert!(!profile.preset_allows_reviews());
+        assert_eq!(profile.host_preset(), Some(mode));
     }
 }
 

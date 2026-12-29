@@ -162,14 +162,14 @@ fn changing_the_model_moves_the_session_to_that_agent() {
 fn full_is_the_hosts_and_sends_kiro_nothing() {
     let mut profile = KiroProfile::new("kiro_default", ApprovalMode::Ask);
     let capabilities = capabilities("kiro_guide");
-    assert!(!profile.preset_allows_reviews());
+    assert_eq!(profile.host_preset(), Some(ApprovalMode::Ask));
     assert_eq!(
         profile
             .change_approval_mode("kiro-session", ApprovalMode::Full)
             .unwrap(),
         None
     );
-    assert!(profile.preset_allows_reviews());
+    assert_eq!(profile.host_preset(), Some(ApprovalMode::Full));
     profile
         .change_model("kiro-session", &capabilities, None)
         .unwrap();
@@ -179,7 +179,7 @@ fn full_is_the_hosts_and_sends_kiro_nothing() {
     profile
         .change_approval_mode("kiro-session", ApprovalMode::Ask)
         .unwrap();
-    assert!(!profile.preset_allows_reviews());
+    assert_eq!(profile.host_preset(), Some(ApprovalMode::Ask));
 }
 
 #[test]

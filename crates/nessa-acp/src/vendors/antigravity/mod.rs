@@ -246,8 +246,8 @@ impl AcpProfile for AntigravityProfile {
         true
     }
 
-    fn preset_allows_reviews(&self) -> bool {
-        self.approval_mode == ApprovalMode::Full
+    fn host_preset(&self) -> Option<ApprovalMode> {
+        Some(self.approval_mode)
     }
 
     fn change_approval_mode(

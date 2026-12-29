@@ -54,7 +54,7 @@ window never shows a choice as made before it is. The sources:
 - **ACCESS-006**: Every model of Claude, Codex, Antigravity and Kiro offers Full access, on every system, whether or not Nessa has tested it, and so does a model a person adds in the gateway's override file; only Auto waits for a test of the model. When the agent itself refuses Full, the chat keeps its mode and says so.
   Required scenarios: full-on-every-claude-and-codex-model
   Tier: pr
-- **ACCESS-007**: An agent with no full access setting of its own (Antigravity, Kiro) keeps asking in Full, and Nessa allows each ask once, at once, attributed to the preset and not to a person. A review hook's refusal and a remembered deny still win, a review offering no allow for one request stays the person's, and nothing is allowed while a change of mode is unconfirmed.
+- **ACCESS-007**: An agent with no full access setting of its own (Antigravity, Kiro) keeps asking in Full, and Nessa allows each ask once, at once, by Cedar's `review.full_access`, attributed to the preset and not to a person. A review hook's refusal and a remembered deny still win, a review offering no allow for one request stays the person's, and nothing is allowed while a change of mode is unconfirmed.
   Required scenarios: full-allows-what-the-agent-asks
   Tier: pr
 

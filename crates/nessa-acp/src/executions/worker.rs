@@ -61,7 +61,7 @@ use nessa_agent_ports::agent_execution::permissions::{
     PermissionCaller, PermissionCancellation, PermissionCancellationRequest, PermissionResolution,
     PermissionSelectionState, QuestionAnswer, QuestionAnswerRecord, QuestionRefusalRecord,
     RefusedAsk, RememberError, RememberRequest, ReviewDeclineRecord, ReviewNotice, ReviewedMcpCall,
-    StopKind,
+    SettledRule, StopKind,
 };
 use nessa_agent_ports::agent_execution::providers::{
     ApprovalMode, CleanupReport, ExecutionReport, ImageInputRefusal, ModelChange, ModelChangeCause,
@@ -519,6 +519,13 @@ struct PermissionContext {
     awaiting_consult: bool,
     /// The MCP call under review, on a server this session was opened with.
     mcp: Option<ReviewedMcpCall>,
+}
+
+fn by_rule(rule: &SettledRule) -> ApprovalAttribution {
+    ApprovalAttribution::new(
+        rule.reference().granted_by().clone(),
+        ApprovalBasis::Rule(rule.reference().clone()),
+    )
 }
 
 /// The once option a remember choice may store, when this review offered it
@@ -3412,16 +3419,10 @@ impl<P: AcpProfile> Worker<P> {
             PermissionEffect::Allow => once_allow.clone(),
             PermissionEffect::Deny => once_deny.clone(),
         });
-        let settled = match ruled.zip(once) {
-            Some((rule, once)) => Some((
-                ApprovalAttribution::new(
-                    rule.reference().granted_by().clone(),
-                    ApprovalBasis::Rule(rule.reference().clone()),
-                ),
-                once,
-            )),
+        let settled = match ruled {
+            Some(rule) => once.map(|once| (by_rule(&rule), once)),
             None if hold => None,
-            None => self.allowed_by_preset(&permission_id, once_allow.as_ref())?,
+            None => self.allowed_by_preset(&permission_id, &execution_id, once_allow.as_ref())?,
         };
         if let Some((attribution, once)) = settled {
             let event = execution.request_permission(
@@ -3499,21 +3500,26 @@ impl<P: AcpProfile> Worker<P> {
     }
 
     /// The once allow the session's preset gives review `id`, and who that
-    /// answer is attributed to. `None` when the agent has its own full access,
-    /// the preset asks, a preset change is unconfirmed, or the review offers no
-    /// allow for this one request.
+    /// answer is attributed to. `None` when the agent carries out its presets
+    /// itself, the host's policy does not let this one answer, a preset change
+    /// is unconfirmed, or the review offers no allow for this one request.
     fn allowed_by_preset(
         &self,
         id: &PermissionId,
+        execution: &ExecutionId,
         once_allow: Option<&PermissionOptionId>,
     ) -> Result<Option<(ApprovalAttribution, PermissionOptionId)>, AgentError> {
-        if self.preset_changing || !self.profile.preset_allows_reviews() {
+        if self.preset_changing {
             return Ok(None);
         }
-        let Some(once) = once_allow else {
+        let Some((preset, once)) = self.profile.host_preset().zip(once_allow) else {
             return Ok(None);
         };
-        let preset = ApprovalModeSnapshot::new("full", self.preset_revision.to_string())?;
+        let caller = self.turn_caller(execution);
+        if !self.config.permission_rules.preset_allows(caller, preset) {
+            return Ok(None);
+        }
+        let preset = ApprovalModeSnapshot::new(preset.as_str(), self.preset_revision.to_string())?;
         Ok(Some((
             ApprovalAttribution::preset(id, preset)?,
             once.clone(),
@@ -3531,57 +3537,53 @@ impl<P: AcpProfile> Worker<P> {
     /// nothing is sent. The caller is the turn the service armed: an owner
     /// turn is the owner, and any other turn is a grant.
     fn consult_remembered(&self, id: &PermissionId) -> Option<PermissionAnswer> {
-        self.consult_rules(id).or_else(|| {
-            let context = self.permission_context.get(id)?;
-            let (attribution, option_id) = self
-                .allowed_by_preset(id, context.once_allow.as_ref())
+        let context = self.permission_context.get(id)?;
+        let (attribution, option_id) = match self.consult_rules(context) {
+            Some(rule) => {
+                let once = match rule.effect() {
+                    PermissionEffect::Allow => context.once_allow.clone(),
+                    PermissionEffect::Deny => context.once_deny.clone(),
+                }?;
+                (by_rule(&rule), once)
+            }
+            None => self
+                .allowed_by_preset(id, &context.execution, context.once_allow.as_ref())
                 .ok()
-                .flatten()?;
-            Some(PermissionAnswer {
-                key: None,
-                attribution,
-                execution_id: context.execution.clone(),
-                id: id.clone(),
-                option_id,
-            })
+                .flatten()?,
+        };
+        Some(PermissionAnswer {
+            key: None,
+            attribution,
+            execution_id: context.execution.clone(),
+            id: id.clone(),
+            option_id,
         })
     }
 
-    fn consult_rules(&self, id: &PermissionId) -> Option<PermissionAnswer> {
-        let context = self.permission_context.get(id)?;
-        let source = self.profile.native_hooks_launch().map(|(name, _)| name)?;
-        let workspace = self.config.workspace.to_str().unwrap_or("");
-        let caller = if self
+    /// Whose turn `execution` is: a turn the service armed as the owner's, and
+    /// a grant's otherwise.
+    fn turn_caller(&self, execution: &ExecutionId) -> PermissionCaller {
+        let owner = self
             .config
             .permission_rules
-            .offers_remember(self.conversation_scope(), &context.execution)
-        {
+            .offers_remember(self.conversation_scope(), execution);
+        if owner {
             PermissionCaller::Owner
         } else {
             PermissionCaller::Grant
-        };
+        }
+    }
+
+    fn consult_rules(&self, context: &PermissionContext) -> Option<SettledRule> {
+        let source = self.profile.native_hooks_launch().map(|(name, _)| name)?;
+        let workspace = self.config.workspace.to_str().unwrap_or("");
+        let caller = self.turn_caller(&context.execution);
         let rules = &self.config.permission_rules;
-        let rule = context
+        context
             .specific
             .then(|| rules.settle(caller, workspace, source, &context.tool, None))
             .flatten()
-            .or_else(|| {
-                rules.settle_own_history(caller, workspace, source, context.mcp.as_ref()?)
-            })?;
-        let once = match rule.effect() {
-            PermissionEffect::Allow => context.once_allow.clone(),
-            PermissionEffect::Deny => context.once_deny.clone(),
-        }?;
-        Some(PermissionAnswer {
-            key: None,
-            attribution: ApprovalAttribution::new(
-                rule.reference().granted_by().clone(),
-                ApprovalBasis::Rule(rule.reference().clone()),
-            ),
-            execution_id: context.execution.clone(),
-            id: id.clone(),
-            option_id: once,
-        })
+            .or_else(|| rules.settle_own_history(caller, workspace, source, context.mcp.as_ref()?))
     }
 
     /// Answer one review "no" without offering it, and leave the turn running.

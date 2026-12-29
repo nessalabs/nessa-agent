@@ -63,3 +63,11 @@ when {
   ["read_transcript", "search_transcript", "read_attachment"].contains(resource.tool) &&
   !resource.namesAChat
 };
+
+@id("review.full_access")
+permit (
+  principal,
+  action == Nessa::Action::"review.skip",
+  resource is Nessa::Session
+)
+when { resource.approvalMode == "full" };

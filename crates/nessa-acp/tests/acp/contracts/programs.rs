@@ -186,6 +186,32 @@ impl ProgramHarness for RealProgram {
     }
 }
 
+/// A host whose policy lets Full access answer, and that stores no rule.
+struct FullSkipsReviews;
+
+impl PermissionRules for FullSkipsReviews {
+    fn settle(
+        &self,
+        _: PermissionCaller,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: Option<&str>,
+    ) -> Option<SettledRule> {
+        None
+    }
+    fn preset_allows(&self, _: PermissionCaller, preset: ApprovalMode) -> bool {
+        preset == ApprovalMode::Full
+    }
+    fn offers_remember(&self, _: &str, _: &ExecutionId) -> bool {
+        false
+    }
+    fn arm(&self, _: &str, _: &ExecutionId, _: bool) {}
+    fn remember(&self, _: RememberRequest<'_>) -> Result<SettledRule, RememberError> {
+        Err(RememberError::Refused)
+    }
+}
+
 impl RealProgram {
     fn bound(
         &self,
@@ -212,6 +238,7 @@ impl RealProgram {
         ];
         config.shutdown_grace = Duration::from_secs(30);
         config.max_frame_bytes = 128 * 1024;
+        config.permission_rules = Arc::new(FullSkipsReviews);
         let state_directory = root.path().join("state");
         std::fs::create_dir(&state_directory).unwrap();
         let bound = bind(

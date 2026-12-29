@@ -30,7 +30,7 @@ model:
   spec: tla/services/sdk/Configuration.tla
   config: tla/services/sdk/Configuration.cfg
 modelCheck:
-  sourceRevision: "27e626cd89e5fafd5f191acbd1f932a1ed59e9f3"
+  sourceRevision: "aa91831b5331d3461969f6a7be723a6d3325f29b"
   checker: tlc-1.7.4
   date: 2026-11-03T03:28:44.267Z
   config: tla/services/sdk/Configuration.cfg

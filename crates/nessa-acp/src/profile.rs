@@ -168,11 +168,14 @@ pub(crate) trait AcpProfile: Send + Sync + 'static {
     ) -> Result<Option<Value>, AgentError> {
         Err(AgentError::Unsupported("live approval mode change".into()))
     }
-    /// Whether this agent still asks under the session's preset and that preset
-    /// answers yes, so the host allows each review once instead of putting it
-    /// to a person. False for an agent that has a full-access setting of its own.
-    fn preset_allows_reviews(&self) -> bool {
-        false
+    /// The preset the session runs in, for an agent that has no full-access
+    /// setting of its own and asks under every preset. The host then decides
+    /// whether that preset answers a review ([`PermissionRules::preset_allows`]).
+    /// `None` for an agent that carries out its presets itself.
+    ///
+    /// [`PermissionRules::preset_allows`]: nessa_agent_ports::agent_execution::permissions::PermissionRules::preset_allows
+    fn host_preset(&self) -> Option<ApprovalMode> {
+        None
     }
     /// The id of the agent's `thought_level` option this profile sends an
     /// effort level to, or `None` for a profile that sends none. Only an
