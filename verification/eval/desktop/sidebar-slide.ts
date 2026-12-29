@@ -15,6 +15,7 @@ const SURFACES = {
 interface Frame {
   readonly at: number
   readonly sliding: boolean
+  readonly window: string
   readonly sidebarRight: number
   readonly surfaceLeft: number
   readonly surfaceRight: number
@@ -51,6 +52,22 @@ async function toggle(
         return {
           at: Number(document.timeline.currentTime),
           sliding: document.documentElement.hasAttribute("data-split-flipping"),
+          window: [
+            ...Array.from(find("[data-workspace]").attributes)
+              .filter(({ name }) =>
+                /^data-(sidebar|panes-alone|spare|fold|peek)/.test(name),
+              )
+              .map(({ name, value }) => `${name.slice(5)}=${value}`),
+            ...[page, find("#workspace-sidebar")].flatMap((each) =>
+              each
+                .getAnimations()
+                .map(({ playState, playbackRate, currentTime }) =>
+                  [playState, `x${playbackRate}`, Math.round(Number(currentTime))].join(
+                    " ",
+                  ),
+                ),
+            ),
+          ].join("; "),
           sidebarRight: find("#workspace-sidebar").getBoundingClientRect().right,
           surfaceLeft: surface.left,
           surfaceRight: surface.right,
@@ -82,7 +99,7 @@ async function toggle(
       }
       const flipping = () => document.documentElement.hasAttribute("data-split-flipping")
       const drawnAs = (frame: ReturnType<typeof read> | undefined) =>
-        JSON.stringify({ ...frame, at: 0 })
+        JSON.stringify({ ...frame, at: 0, window: "" })
       let begun = flipping()
       let waited = 0
       do {
@@ -137,8 +154,8 @@ function whatItSaw(frames: readonly Frame[]): string {
   return frames
     .slice(0, 6)
     .map(
-      ({ at, sliding, surfaceLeft }) =>
-        `${Math.round(at - frames[0].at)} ms ${sliding ? "sliding" : "still"} at ${surfaceLeft}`,
+      ({ at, sliding, surfaceLeft, sidebarRight, window }) =>
+        `${Math.round(at - frames[0].at)} ms ${sliding ? "sliding" : "still"} at ${surfaceLeft}, sidebar to ${sidebarRight} (${window})`,
     )
     .join(", ")
 }
