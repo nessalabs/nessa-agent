@@ -1,4 +1,4 @@
-use super::{private_write, uuid, Setup};
+use super::{private_write, uuid, Setup, PAIRED_PRODUCT};
 use crate::app::dependencies::RuntimeDependencies;
 use crate::composition::local_auth::SystemClock;
 use crate::composition::native_pairing::{bind, prepare, start, NativeInputs};
@@ -409,7 +409,12 @@ async fn gateway_child() {
         (mode == "semantic").then(|| super::semantic::prepare(storage.clone(), metadata.clone()));
     let follows = matches!(
         mode.as_str(),
-        "live" | "preparing-head" | "catalogue" | "record-head-native-pilot" | "granted-peer-view"
+        "live"
+            | "preparing-head"
+            | "catalogue"
+            | "record-head-native-pilot"
+            | "granted-peer-view"
+            | PAIRED_PRODUCT
     )
     .then(|| super::semantic::reader(storage.clone(), metadata.clone()));
     let mut state = ProductRouteState::new(
@@ -550,7 +555,15 @@ async fn gateway_child() {
                 } else {
                     ConsentClass::DeviceRead
                 };
-                pair_device(&commands, &session, root, native, "device", class).await
+                pair_device(
+                    &commands,
+                    &session,
+                    root,
+                    native,
+                    (mode != PAIRED_PRODUCT).then_some("device"),
+                    class,
+                )
+                .await
             };
             let (second_receiver, second_credential) = if mode == "live" {
                 let (receiver, _, credential, _) = pair_device(
@@ -558,7 +571,7 @@ async fn gateway_child() {
                     &session,
                     root,
                     native,
-                    "device-b",
+                    Some("device-b"),
                     ConsentClass::DeviceRead,
                 )
                 .await;
@@ -587,13 +600,15 @@ async fn gateway_child() {
                 empty: uuid(),
             };
             private_write(&setup_path, &serde_json::to_vec(&setup).unwrap());
-            private_write(
-                &root.join("profile.json"),
-                &serde_json::to_vec(&json!({"stateRoot":root,"stateDirectory":"device",
+            if mode != PAIRED_PRODUCT {
+                private_write(
+                    &root.join("profile.json"),
+                    &serde_json::to_vec(&json!({"stateRoot":root,"stateDirectory":"device",
                     "cache":root.join("device-cache.sqlite3"),
                     "gatewayAddress":native.to_string()}))
-                .unwrap(),
-            );
+                    .unwrap(),
+                );
+            }
             setup
         }
         None => serde_json::from_slice::<Setup>(&std::fs::read(&setup_path).unwrap()).unwrap(),
@@ -682,6 +697,9 @@ async fn gateway_child() {
             }
             drop(lease);
         }
+    }
+    if mode == PAIRED_PRODUCT {
+        super::catalogue::seed_visible(&setup, &metadata).await;
     }
     if mode == "catalogue" {
         super::catalogue::serve(&setup, metadata).await;
@@ -954,32 +972,48 @@ async fn pair_device(
     session: &AuthenticatedSession,
     root: &Path,
     native: SocketAddr,
-    directory: &str,
+    directory: Option<&str>,
     class: ConsentClass,
 ) -> (String, u64, String, [u8; 32]) {
     let created = commands.create(session, class, false).await.unwrap();
-    let code = ManualCode::parse(created.code().expose_bytes()).unwrap();
-    nessa_local_storage::create_directory_beneath(root, Path::new(directory)).unwrap();
-    let device = Arc::new(FilePairingState::open(root, Path::new(directory)).unwrap());
-    let client =
-        NativeEnrollmentClient::enrolling(class, device, RuntimeDependencies::default().clock);
-    let claimed = client
-        .enroll(TcpStream::connect(native).unwrap(), code, OsEntropy)
-        .await
-        .unwrap();
-    assert!(matches!(claimed, NativePairingStatus::Claimed(_)));
+    let client = if let Some(directory) = directory {
+        let code = ManualCode::parse(created.code().expose_bytes()).unwrap();
+        nessa_local_storage::create_directory_beneath(root, Path::new(directory)).unwrap();
+        let device = Arc::new(FilePairingState::open(root, Path::new(directory)).unwrap());
+        let client =
+            NativeEnrollmentClient::enrolling(class, device, RuntimeDependencies::default().clock);
+        let claimed = client
+            .enroll(TcpStream::connect(native).unwrap(), code, OsEntropy)
+            .await
+            .unwrap();
+        assert!(matches!(claimed, NativePairingStatus::Claimed(_)));
+        Some(client)
+    } else {
+        private_write(&root.join("invitation"), created.code().expose_bytes());
+        println!("ONLINE_INVITATION");
+        io::stdout().flush().unwrap();
+        let mut lines = BufReader::new(stdin()).lines();
+        let claimed = nessa_timer::clock::timeout(Duration::from_secs(30), lines.next_line())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(claimed.as_deref(), Some("claimed"));
+        None
+    };
     let id = created.record().id();
     let record = commands.status(session, id).await.unwrap();
     let (_, key) = record.claim_binding().unwrap();
     let approved = commands.approve(session, id, key).await.unwrap().record;
     let (receiver, epoch) = approved.receiver_binding().unwrap();
     let credential = approved.credential().unwrap().as_str().to_owned();
-    let active = client
-        .status(TcpStream::connect(native).unwrap(), None)
-        .await
-        .unwrap();
-    assert!(matches!(active, NativePairingStatus::Active { .. }));
-    client.shutdown().await;
+    if let Some(client) = client {
+        let active = client
+            .status(TcpStream::connect(native).unwrap(), None)
+            .await
+            .unwrap();
+        assert!(matches!(active, NativePairingStatus::Active { .. }));
+        client.shutdown().await;
+    }
     (
         receiver.as_str().to_owned(),
         epoch,

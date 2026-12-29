@@ -28,7 +28,7 @@ fn ids(list: &Value) -> BTreeSet<String> {
     ids
 }
 
-fn check(product: &NativeProductSession, expected: &BTreeSet<String>) {
+pub(super) fn check(product: &NativeProductSession, expected: &BTreeSet<String>) {
     let list = call(product, "sessions.list", json!({}));
     assert_eq!(&ids(&list), expected);
     assert_eq!(list["complete"], true);

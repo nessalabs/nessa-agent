@@ -34,6 +34,12 @@ final class HandOff: @unchecked Sendable {
     func unblock() { release.signal() }
     func waitUntilReleased() { release.wait() }
 }
+public struct NativeHostedGateway: Sendable {
+    func openProduct(instance: String) throws -> NativeProductSession {
+        NativeProductSession()
+    }
+}
+
 public final class NativeProductSession: @unchecked Sendable {
     private let lock = NSLock()
     private var handoffs: [HandOff] = []
