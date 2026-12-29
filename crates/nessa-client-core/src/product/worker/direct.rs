@@ -26,6 +26,7 @@ pub(super) struct Return {
     next: u64,
     delay: u64,
     connector: Arc<dyn ProductConnector>,
+    valid_until: Option<u64>,
     stale: bool,
     checking: Option<JoinHandle<Option<u64>>>,
 }
@@ -52,12 +53,14 @@ impl Return {
             next: owner.clock.elapsed_ms().saturating_add(FIRST_MS),
             delay: FIRST_MS,
             connector: open.connector.clone(),
+            valid_until: None,
             stale: false,
             checking: None,
         })
     }
 
     pub(super) fn network_changed(&mut self, now: u64) {
+        self.valid_until = None;
         self.stale = self.checking.is_some();
         self.delay = FIRST_MS;
         self.next = now;
@@ -79,10 +82,11 @@ impl Return {
                 self.delay = FIRST_MS;
                 self.next = now.saturating_add(FIRST_MS);
             }
+            self.valid_until = verified;
             return verified;
         }
         if now < self.next {
-            return None;
+            return self.valid_until.filter(|until| now < *until);
         }
         self.delay = (self.delay * 2).min(MAX_MS);
         self.next = now.saturating_add(self.delay);

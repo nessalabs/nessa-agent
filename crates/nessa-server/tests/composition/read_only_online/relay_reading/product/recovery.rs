@@ -5,6 +5,7 @@ use nessa_device_client::{
     NativeProductCloseReason, NativeProductSession,
 };
 use nessa_timer::clock::os;
+use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener};
@@ -48,10 +49,12 @@ impl Tap {
             let upload = thread::spawn(move || {
                 forward_when(reader, writer, up, || out.load(Ordering::SeqCst))
             });
-            if !delay.is_zero() {
-                thread::sleep(delay);
-            }
+            let initial = Cell::new(delay);
             forward_when(server, phone, down, || {
+                let wait = initial.take();
+                if !wait.is_zero() {
+                    thread::sleep(wait);
+                }
                 incoming_enabled.load(Ordering::SeqCst)
             });
             upload.join().unwrap();
@@ -257,8 +260,11 @@ fn recover(outage: Outage) {
             let slow = Tap::delayed(&restored, gateway, Duration::from_millis(650));
             product.network_changed();
             slow.worker.join().unwrap();
-            let (up, down) = slow.counts();
-            assert!(up > 0 && down > 0);
+            let (up, down) = (
+                slow.outgoing.load(Ordering::SeqCst),
+                slow.incoming.load(Ordering::SeqCst),
+            );
+            assert!(up > 0 && down > 0, "slow probe sent {up}, received {down}");
             through_relay.reads(&product, &expected, "relay after slow direct check");
         }
     }
