@@ -147,7 +147,7 @@ describe("active workspace Redux sync and selector scoping", () => {
     }
     const activeWorkspace = createActiveWorkspaceController({
       registry,
-      store: memoryActiveWorkspaceStore({ chosen: true }),
+      store: memoryActiveWorkspaceStore(),
     })
 
     const source = fakeSource(multiWorkspaceIndex())
@@ -227,7 +227,7 @@ describe("active workspace Redux sync and selector scoping", () => {
     }
     const activeWorkspace = createActiveWorkspaceController({
       registry,
-      store: memoryActiveWorkspaceStore({ chosen: true }),
+      store: memoryActiveWorkspaceStore(),
     })
 
     const source = fakeSource(multiWorkspaceIndex())
@@ -284,7 +284,7 @@ describe("active workspace Redux sync and selector scoping", () => {
     }
     const activeWorkspace = createActiveWorkspaceController({
       registry,
-      store: memoryActiveWorkspaceStore({ chosen: true }),
+      store: memoryActiveWorkspaceStore(),
     })
 
     const source = fakeSource(multiWorkspaceIndex())
@@ -345,7 +345,7 @@ describe("active workspace Redux sync and selector scoping", () => {
     }
     const activeWorkspace = createActiveWorkspaceController({
       registry,
-      store: memoryActiveWorkspaceStore({ chosen: true, activeWorkspaceId: "org-acme" }),
+      store: memoryActiveWorkspaceStore({ activeWorkspaceId: "org-acme" }),
     })
 
     const localOnlyIndex: WorkspaceIndex = {
@@ -403,7 +403,7 @@ describe("active workspace Redux sync and selector scoping", () => {
     }
     const activeWorkspace = createActiveWorkspaceController({
       registry,
-      store: memoryActiveWorkspaceStore({ chosen: true }),
+      store: memoryActiveWorkspaceStore(),
     })
 
     const source = fakeSource(multiWorkspaceIndex())

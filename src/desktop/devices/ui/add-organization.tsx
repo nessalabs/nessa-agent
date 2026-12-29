@@ -48,7 +48,7 @@ export function socketUrl(origin: string): string {
   return origin.replace(/^https:/, "wss:").replace(/^http:/, "ws:") + "/"
 }
 
-export type AddOrganizationSurface = "dialog" | "cover" | "page"
+export type AddOrganizationSurface = "dialog" | "page"
 
 export interface AddOrganizationProps {
   registry: GatewayRegistryPort | undefined
@@ -63,9 +63,9 @@ export interface AddOrganizationProps {
 function noticeText(notice: JoinNotice): string {
   switch (notice.kind) {
     case "invalid":
-      return "That isn’t an invite link or an organization’s address."
+      return "That isn’t an invite link or a team’s address."
     case "notOrganization":
-      return "That address doesn’t sign people in with an organization. Add it as a gateway instead."
+      return "That address isn’t a team’s. Add it as a gateway instead."
     case "unreachable":
       return "Nessa couldn’t reach that address. Check it and try again."
     case "failed":
@@ -199,8 +199,6 @@ export function AddOrganization({
 
   const stepBack = joinCanGoBack(step)
   const first = step.kind === "address"
-  const leavesCard = surface === "cover" && onBack !== undefined && first
-  const showBack = stepBack || leavesCard
   const pageBack = surface === "page" && onBack !== undefined && first
 
   return (
@@ -215,7 +213,7 @@ export function AddOrganization({
         <div className="organization-card-art">
           <JoinArt />
         </div>
-        {showBack ? (
+        {stepBack ? (
           <Button
             variant="plain"
             size="icon"
@@ -299,7 +297,7 @@ function StepView({
             if (!checking) onCheck()
           }}
         >
-          <Title id={titleId}>Join an organization</Title>
+          <Title id={titleId}>Join a team</Title>
           <div className="organization-card-field" data-filled={filled || undefined}>
             <Input
               className="organization-card-input"

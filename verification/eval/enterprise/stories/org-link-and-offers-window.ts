@@ -138,7 +138,7 @@ export default story(
               (await switcher.getAttribute("data-active-workspace")) === "local",
             (isLocal) => isLocal,
             AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
-            "workspace switcher to switch to This Mac",
+            "workspace switcher to switch to Personal",
           )
         }
         await page.keyboard.press("ControlOrMeta+KeyN")

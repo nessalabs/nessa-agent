@@ -74,7 +74,7 @@ export function useAgentRuntimesSource(options: {
       activeWorkspace
         ? {
             kind: activeWorkspace.isLocal ? "local" : "remote",
-            name: activeWorkspace.activeLabel,
+            name: activeWorkspace.activeGateway?.label ?? activeWorkspace.activeLabel,
           }
         : host,
     [activeWorkspace, host],

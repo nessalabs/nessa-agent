@@ -1,5 +1,7 @@
 import {
-  resolveInitialActiveWorkspace,
+  PERSONAL_SPACE,
+  reconcileActiveWorkspace,
+  spaceName,
   stepActiveWorkspace,
   workspaceGateways,
   type ActiveWorkspaceEvent,
@@ -21,7 +23,6 @@ export interface ActiveWorkspaceRegistry {
 
 export interface ActiveWorkspaceSnapshot {
   readonly activeWorkspaceId: string
-  readonly chosen: boolean
   readonly activeGateway: GatewaySnapshot | undefined
   readonly workspaces: readonly GatewaySnapshot[]
   readonly isLocal: boolean
@@ -31,7 +32,6 @@ export interface ActiveWorkspaceSnapshot {
 export interface ActiveWorkspacePort {
   snapshot(): ActiveWorkspaceSnapshot
   subscribe(listener: (snapshot: ActiveWorkspaceSnapshot) => void): () => void
-  chooseLocal(): void
   switchWorkspace(gatewayId: string): void
   joinSucceeded(gatewayId: string): void
   signOutOrganization(gatewayId: string): Promise<void>
@@ -41,11 +41,10 @@ export interface ActiveWorkspacePort {
 export interface ActiveWorkspaceControllerOptions {
   readonly registry: ActiveWorkspaceRegistry
   readonly store: ActiveWorkspaceStore
-  readonly initialChosen?: boolean
 }
 
 function sameState(a: ActiveWorkspaceState, b: ActiveWorkspaceState): boolean {
-  return a.activeWorkspaceId === b.activeWorkspaceId && a.chosen === b.chosen
+  return a.activeWorkspaceId === b.activeWorkspaceId
 }
 
 function buildSnapshot(
@@ -58,11 +57,13 @@ function buildSnapshot(
     (gateway) => gateway.gatewayId === state.activeWorkspaceId,
   )
   const isLocal = state.activeWorkspaceId === LOCAL_GATEWAY_ID
-  const activeLabel =
-    activeGateway?.label ?? (isLocal ? "This Mac" : state.activeWorkspaceId)
+  const activeLabel = isLocal
+    ? PERSONAL_SPACE
+    : activeGateway
+      ? spaceName(activeGateway)
+      : state.activeWorkspaceId
   return {
     activeWorkspaceId: state.activeWorkspaceId,
-    chosen: state.chosen,
     activeGateway,
     workspaces,
     isLocal,
@@ -73,7 +74,6 @@ function buildSnapshot(
 export function createActiveWorkspaceController({
   registry,
   store,
-  initialChosen,
 }: ActiveWorkspaceControllerOptions): ActiveWorkspacePort {
   const listeners = new Set<(snapshot: ActiveWorkspaceSnapshot) => void>()
   let disposed = false
@@ -84,11 +84,7 @@ export function createActiveWorkspaceController({
 
   const stored = store.read()
   let latestGateways = registry.list()
-  let state: ActiveWorkspaceState = resolveInitialActiveWorkspace(
-    stored,
-    readOrgIds(),
-    initialChosen,
-  )
+  let state: ActiveWorkspaceState = reconcileActiveWorkspace(stored, readOrgIds())
   if (!sameState(state, stored)) {
     store.write(state)
   }
@@ -133,11 +129,6 @@ export function createActiveWorkspaceController({
       return () => {
         listeners.delete(listener)
       }
-    },
-
-    chooseLocal() {
-      generation += 1
-      apply({ type: "choose-local" })
     },
 
     switchWorkspace(gatewayId) {

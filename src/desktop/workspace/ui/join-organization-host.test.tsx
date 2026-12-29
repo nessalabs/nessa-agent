@@ -45,7 +45,6 @@ it("[ORGCARD-004|test|a-failed-card-can-be-closed] keeps the window when the car
     registry,
     store: memoryActiveWorkspaceStore({
       activeWorkspaceId: LOCAL_GATEWAY_ID,
-      chosen: true,
     }),
   })
   await act(async () =>

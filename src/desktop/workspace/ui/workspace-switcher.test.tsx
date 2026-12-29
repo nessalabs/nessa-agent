@@ -119,11 +119,10 @@ async function openSwitcherMenu() {
   })
 }
 
-it("lists workspaces with connection labels, switches workspace, and signs out of active org", async () => {
+it("[WORKSP-003|test|switch-workspaces] lists Personal and every team with connection labels, switches workspace, and signs out of active org", async () => {
   const { registry, remove } = makeRegistry([localGateway, acmeGateway, betaGateway])
   const store = memoryActiveWorkspaceStore({
     activeWorkspaceId: LOCAL_GATEWAY_ID,
-    chosen: true,
   })
   const controller = createActiveWorkspaceController({ registry, store })
 
@@ -140,7 +139,7 @@ it("lists workspaces with connection labels, switches workspace, and signs out o
   )
 
   const trigger = container.querySelector<HTMLButtonElement>("[data-workspace-switcher]")
-  expect(trigger?.getAttribute("aria-label")).toBe("Workspace: This Mac")
+  expect(trigger?.getAttribute("aria-label")).toBe("Working in Personal")
 
   await openSwitcherMenu()
 
@@ -153,7 +152,7 @@ it("lists workspaces with connection labels, switches workspace, and signs out o
   const betaItem = document.body.querySelector<HTMLElement>(
     '[data-workspace-option="org-beta"]',
   )
-  expect(localItem?.textContent).toContain("This Mac")
+  expect(localItem?.textContent).toContain("Personal")
   expect(localItem?.textContent).toContain("Connected")
   expect(acmeItem?.textContent).toContain("Acme Corp")
   expect(acmeItem?.textContent).toContain("Connected")
@@ -169,7 +168,7 @@ it("lists workspaces with connection labels, switches workspace, and signs out o
     container
       .querySelector<HTMLButtonElement>("[data-workspace-switcher]")
       ?.getAttribute("aria-label"),
-  ).toBe("Workspace: Acme Corp")
+  ).toBe("Working in Acme Corp")
 
   await openSwitcherMenu()
   const signOutItem = document.body.querySelector<HTMLElement>(
@@ -183,11 +182,10 @@ it("lists workspaces with connection labels, switches workspace, and signs out o
   controller.dispose()
 })
 
-it("[ORGCARD-001|test|dialog-is-the-card] opens the Join Organization dialog on nessa:join-organization and switches on success", async () => {
+it("[ORGCARD-001|test|dialog-is-the-card] opens the Join a team dialog on nessa:join-organization and switches on success", async () => {
   const { registry, add } = makeRegistry([localGateway])
   const store = memoryActiveWorkspaceStore({
     activeWorkspaceId: LOCAL_GATEWAY_ID,
-    chosen: true,
   })
   const controller = createActiveWorkspaceController({ registry, store })
 
@@ -235,6 +233,7 @@ it("[ORGCARD-001|test|dialog-is-the-card] opens the Join Organization dialog on 
     ),
   )
 
+  expect(container.querySelector("[data-workspace-switcher]")).toBeNull()
   await act(async () => {
     desktopEventBus.emit("join-organization")
   })
@@ -249,7 +248,7 @@ it("[ORGCARD-001|test|dialog-is-the-card] opens the Join Organization dialog on 
   const dialog = document.body.querySelector('[role="dialog"]')
   expect(
     document.getElementById(dialog?.getAttribute("aria-labelledby") ?? "")?.textContent,
-  ).toBe("Join an organization")
+  ).toBe("Join a team")
   expect(dialog?.querySelector('[data-slot="dialog-header"]')?.className).toContain(
     "sr-only",
   )
@@ -272,6 +271,7 @@ it("[ORGCARD-001|test|dialog-is-the-card] opens the Join Organization dialog on 
   )
 
   expect(add).toHaveBeenCalledTimes(1)
+  expect(container.querySelector("[data-workspace-switcher]")).not.toBeNull()
   expect(controller.snapshot().activeWorkspaceId).toBe("org-gamma")
   expect(document.body.querySelector("[data-organization-address]")).toBeNull()
   controller.dispose()

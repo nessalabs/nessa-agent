@@ -39,15 +39,19 @@
   outline-offset: -1px;
 }
 
-.gateway-switcher-glyph {
+.gateway-switcher-mark {
+  --teams-mark-fill: color-mix(in oklab, var(--foreground) 11%, transparent);
   position: relative;
   display: inline-flex;
-  width: var(--desktop-row-icon);
-  height: var(--desktop-row-icon);
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  color: var(--desktop-muted);
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.gateway-switcher-mark :is(.teams-mark, .teams-person) {
+  width: 20px;
+  height: 20px;
+  margin: 0;
 }
 
 .gateway-switcher-dot {
@@ -58,15 +62,11 @@
   background: var(--desktop-muted);
 }
 
-.gateway-switcher-glyph .gateway-switcher-dot {
+.gateway-switcher-mark .gateway-switcher-dot {
   position: absolute;
   right: -1px;
   bottom: -1px;
   box-shadow: 0 0 0 1.5px var(--background);
-}
-
-.gateway-switcher-dot[data-status="Connected"] {
-  background: var(--nessa-market-gain);
 }
 
 .gateway-switcher-dot[data-status="Signing in"] {
@@ -102,12 +102,8 @@
 .gateway-switcher-option {
   display: flex;
   width: 100%;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.gateway-switcher-option .gateway-switcher-dot {
-  margin-top: 5px;
+  align-items: center;
+  gap: 10px;
 }
 
 .gateway-switcher-option-text {

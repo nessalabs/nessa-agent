@@ -144,10 +144,8 @@ the person is alone: `placeOf` puts People and Usage and limits in General and l
 none of Teams, Organization and Enterprise, so the third tab is gone. In an organization
 that tab carries the organization's name: `organizationName` reads it from the active
 workspace, and `scopeLabel` says "Organization" when there is none. People shows the person and
-**Join an organization**, which emits `join-organization` to open the window's
-one Join an organization dialog (`JoinOrganizationHost`) in front of Settings. While the first-launch workspace cover
-(`workspace-first-launch`) is shown, Settings stays closed and the underlying
-workspace remains inert. Enterprise is listed only when `enterprise.get`
+**Join a team**, which emits `join-organization` to open the window's
+one Join a team dialog (`JoinOrganizationHost`) in front of Settings. Enterprise is listed only when `enterprise.get`
 reports an enterprise of more than one organization. Checked by WORKSP-004 and WORKSP-005.
 
 ## Further reading

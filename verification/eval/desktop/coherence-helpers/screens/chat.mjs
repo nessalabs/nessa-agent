@@ -448,17 +448,6 @@ export const screens = [
     sources: joinCardSources,
   },
   {
-    name: "join-organization-first-launch",
-    page: "/desktop.html?workspace-preview=first-launch",
-    ready: '[data-cover="workspace-first-launch"]',
-    size: { width: 1440, height: 900 },
-    open: async (page) => {
-      await page.locator('[data-first-launch-choice="organization"]').click()
-      await page.locator(".organization-card-art svg").waitFor()
-    },
-    sources: [...joinCardSources, "src/desktop/workspace/ui/workspace-first-launch."],
-  },
-  {
     name: "long-chat",
     page: `/desktop.html${seededSearch(longChatSpec)}`,
     ready: css.workspace,

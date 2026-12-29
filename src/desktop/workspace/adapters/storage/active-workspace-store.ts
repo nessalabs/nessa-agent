@@ -29,11 +29,9 @@ function parseState(raw: string | null): ActiveWorkspaceState {
     const rawId = Object.hasOwn(record, "activeWorkspaceId")
       ? record.activeWorkspaceId
       : undefined
-    const rawChosen = Object.hasOwn(record, "chosen") ? record.chosen : undefined
     const activeWorkspaceId =
       typeof rawId === "string" && rawId.trim() !== "" ? rawId.trim() : LOCAL_GATEWAY_ID
-    const chosen = typeof rawChosen === "boolean" ? rawChosen : false
-    return { activeWorkspaceId, chosen }
+    return { activeWorkspaceId }
   } catch {
     return initialActiveWorkspaceState
   }
@@ -61,7 +59,6 @@ export function localStorageActiveWorkspaceStore(
               state.activeWorkspaceId.trim() !== ""
                 ? state.activeWorkspaceId
                 : LOCAL_GATEWAY_ID,
-            chosen: Boolean(state.chosen),
           }),
         )
       } catch {
@@ -76,14 +73,12 @@ export function memoryActiveWorkspaceStore(
 ): ActiveWorkspaceStore {
   let current: ActiveWorkspaceState = {
     activeWorkspaceId: initial.activeWorkspaceId ?? LOCAL_GATEWAY_ID,
-    chosen: initial.chosen ?? false,
   }
   return {
     read: () => current,
     write: (state) => {
       current = {
         activeWorkspaceId: state.activeWorkspaceId,
-        chosen: state.chosen,
       }
     },
   }

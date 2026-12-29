@@ -11,7 +11,6 @@ export const NESSA = "Nessa"
 export const PANEL = "nessa-panel"
 export const APP_HOST = "nessa-app-host"
 export const VAULT_SETUP = '[data-vault-dialog="setup"]'
-export const WORK_HERE = '[data-first-launch-choice="local"]'
 
 const STOP_MS = 10_000
 

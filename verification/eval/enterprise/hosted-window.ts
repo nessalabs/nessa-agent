@@ -275,6 +275,22 @@ async function hostedSignInHost(
   }
 }
 
+export async function joinTeamFromSettings(
+  page: Page,
+  gatewayUrl: string,
+  idp: HostedIdentityProvider,
+  user: string,
+  abort: AbortSignal,
+): Promise<void> {
+  await openSettingsTab(page, abort, "People")
+  await page.locator("[data-join-organization]").click({ timeout: UI_TIMEOUT_MS })
+  await completeAddOrganizationSignIn(page, gatewayUrl, idp, user, abort)
+  await page
+    .locator('[data-devices-page="add-organization"]')
+    .waitFor({ state: "detached", timeout: UI_TIMEOUT_MS })
+  await closeSettings(page, abort)
+}
+
 export async function completeAddOrganizationSignIn(
   page: Page,
   gatewayUrl: string,

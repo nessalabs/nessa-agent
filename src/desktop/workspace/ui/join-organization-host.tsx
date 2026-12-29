@@ -15,7 +15,7 @@ import type { GatewayRegistryPort } from "../application/gateway-registry"
 import { useActiveWorkspaceController } from "./active-workspace-context"
 import "./join-organization-host.css"
 
-const joinCardSurface = lazySurface<AddOrganizationProps>("Join an organization", () =>
+const joinCardSurface = lazySurface<AddOrganizationProps>("Join a team", () =>
   loadAddOrganization().then((m) => ({ default: m.AddOrganization })),
 )
 const defaultOpenInBrowser = (url: string) => openInBrowser(hasNativeHost())(url)
@@ -55,7 +55,7 @@ export function JoinOrganizationHost({
       <Dialog
         open
         size="md"
-        title="Join an organization"
+        title="Join a team"
         titleHidden
         overlayClassName="join-organization-overlay"
         onOpenAutoFocus={() => setPlaced(true)}

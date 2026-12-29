@@ -1,4 +1,4 @@
-# Feature: Join an organization card
+# Feature: Join a team card
 
 ## User intent
 
@@ -9,25 +9,25 @@ Joining an organization is a card, not a bare form (Saurav, 2026-12-19: "let's m
 Sources:
 
 - [Hosted sign-in](../../../docs/state/services/auth/auth-hosted-sign-in.md)
-- [Workspaces](./workspaces.md) (WORKSP-002, WORKSP-006 own first launch and the switcher's Join an organization)
+- [Workspaces](./workspaces.md) (WORKSP-003, WORKSP-006 own the switcher's Join a team)
 - Mock: claude.ai/artifact/Fjs8wENM8JaQVGrc8EXwNQ
 
 ## Requirements
 
-- **ORGCARD-001**: The same card joins an organization from the workspace switcher's dialog, first launch and Devices › Add device › Organization. In the dialog the card is the whole panel, the dialog keeps "Join an organization" as its accessible name on every step, and the dialog's close button and Escape close it. On first launch the back chevron on the first step returns to the choice; on the Devices page "‹ Devices" does. There is one back at a time: from the sign-in step on, the card's chevron replaces "‹ Devices", and while the organization is being added there is none.
-  Required scenarios: dialog-is-the-card, leaves-from-the-first-step-only-on-a-cover, first-launch-back-returns-to-the-choice
-- **ORGCARD-002** [property]: The steps are the field ("Join an organization"), the organization's sign-in ("Join {organization}", "Sign in with {provider}"), the browser ("Continue in your browser", with "Open the sign-in page again") and adding ("Signing in to {organization}"). From every reachable state, under every event, only these moves happen: back goes from the sign-in step to the field and from the browser step to the sign-in step (ending that sign-in); an answer for a step the person already left changes nothing; the organization and its sign-in carry from the sign-in step through the browser and adding and back.
+- **ORGCARD-001**: The same card joins a team (an organization in the code) from the window's dialog and Devices › Add device › Organization. In the dialog the card is the whole panel, the dialog keeps "Join a team" as its accessible name on every step, and the dialog's close button and Escape close it. On the first step the dialog has no back, and on the Devices page "‹ Devices" is the back. There is one back at a time: from the sign-in step on, the card's chevron replaces "‹ Devices", and while the organization is being added there is none.
+  Required scenarios: dialog-is-the-card, one-back-at-a-time
+- **ORGCARD-002** [property]: The steps are the field ("Join a team"), the organization's sign-in ("Join {organization}", "Sign in with {provider}"), the browser ("Continue in your browser", with "Open the sign-in page again") and adding ("Signing in to {organization}"). From every reachable state, under every event, only these moves happen: back goes from the sign-in step to the field and from the browser step to the sign-in step (ending that sign-in); an answer for a step the person already left changes nothing; the organization and its sign-in carry from the sign-in step through the browser and adding and back.
   Required scenarios: only-the-drawn-moves, carries-the-organization, a-late-answer-changes-nothing, back-keeps-the-link
 - **ORGCARD-003**: Join is disabled until something is typed. A problem with what was typed (not a link or address, not an organization, unreachable) shows one line under the field and clears as soon as the person types again; a failed or cancelled sign-in shows its line on the sign-in step.
   Required scenarios: notices-belong-to-their-step, a-typed-problem-clears-on-typing
-- **ORGCARD-004**: The window has one Join an organization dialog (`JoinOrganizationHost`). The workspace switcher and Settings › People both ask it to open, and it opens in front of whatever asked, Settings included. Closing it leaves Settings open and returns focus to the button that opened it. If the card fails to load or draw, the window says so with a Close button and the rest of the window keeps working.
+- **ORGCARD-004**: The window has one Join a team dialog (`JoinOrganizationHost`). The workspace switcher and Settings › People both ask it to open, and it opens in front of whatever asked, Settings included. Closing it leaves Settings open and returns focus to the button that opened it. If the card fails to load or draw, the window says so with a Close button and the rest of the window keeps working.
   Required scenarios: opens-in-front-of-settings, a-failed-card-can-be-closed
 
 ## Scenarios
 
-- `back-keeps-the-link` (`ORGCARD-002`, eval story `verification/eval/desktop/stories/join-organization-card.ts`, which also covers `dialog-is-the-card`, `opens-in-front-of-settings` and `a-typed-problem-clears-on-typing`): open the switcher's Join an organization dialog and verify it is named by its title, shows the art, has no back chevron and Join is disabled; close it with Escape. Open Settings › People, press Join an organization and verify the dialog is in front of Settings, then close it with Escape and verify Settings is still open and the button has focus (`opens-in-front-of-settings`, `ORGCARD-004`). Open Devices › Add device › Organization, type text that is not an address and press Join, verify the notice, type an invite link and verify the notice is gone. Press Join against an organization whose `/.well-known/nessa-identity` names its provider, verify "Join acme.example.test" and "Sign in with idp.example.test", press back and verify the field shows the field step with the link kept, then press Join again and reach the sign-in step.
+- `back-keeps-the-link` (`ORGCARD-002`, eval story `verification/eval/desktop/stories/join-organization-card.ts`, which also covers `dialog-is-the-card`, `opens-in-front-of-settings` and `a-typed-problem-clears-on-typing`): open Settings › People, press Join a team and verify the dialog is named by its title, shows the art, has no back chevron and Join is disabled; close it with Escape. Press Join a team again and verify the dialog is in front of Settings, then close it with Escape and verify Settings is still open and the button has focus (`opens-in-front-of-settings`, `ORGCARD-004`). Open Devices › Add device › Organization, type text that is not an address and press Join, verify the notice, type an invite link and verify the notice is gone. Press Join against an organization whose `/.well-known/nessa-identity` names its provider, verify "Join acme.example.test" and "Sign in with idp.example.test", press back and verify the field shows the field step with the link kept, then press Join again and reach the sign-in step.
 - `a-failed-card-can-be-closed` (`ORGCARD-004`, `src/desktop/workspace/ui/join-organization-host.test.tsx`): reject the card's load, open the dialog, verify the failure is shown beside the untouched window, and close it.
-- WORKSP-006 (`verification/eval/enterprise/stories/workspaces-first-launch-and-switch.ts`) still joins a hosted organization end to end through the card from first launch.
+- WORKSP-006 (`verification/eval/enterprise/stories/workspaces-join-and-switch.ts`) joins a hosted organization end to end through the card from Settings › People.
 
 ## Accepted limits
 

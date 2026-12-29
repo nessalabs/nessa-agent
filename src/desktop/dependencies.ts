@@ -344,7 +344,6 @@ export function createDesktopDependencies(
     channels?: WorkspaceDependencies["channels"]
     gatewayStore?: RemoteGatewayStore
     activeWorkspaceStore?: ActiveWorkspaceStore
-    initialWorkspaceChosen?: boolean
     connectRemote?: RemoteClientConnector
     sshHostOps?: Pick<SshHostsPorts, "forwards" | "run" | "open">
     mockAgents?: boolean
@@ -467,7 +466,6 @@ export function createDesktopDependencies(
     ? createActiveWorkspaceController({
         registry: gatewayRegistry,
         store: options.activeWorkspaceStore ?? localStorageActiveWorkspaceStore(),
-        initialChosen: options.initialWorkspaceChosen,
       })
     : undefined
   const activeGatewayId = () =>
