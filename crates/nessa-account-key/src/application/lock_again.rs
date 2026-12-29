@@ -92,15 +92,60 @@ impl AccountKeys {
         .await
     }
 
-    pub(super) async fn remove_every_key(
+    pub(super) async fn remove_everything(
         &self,
-        on: &Recorded,
         line: &Line,
+        by: &Initiator,
+        lost: u32,
     ) -> Result<(), AccountKeyProblem> {
-        for versions in self.owned_keys(line).await?.values_mut() {
-            self.remove_versions(on, line, versions).await?;
+        let things = &self.world.things;
+        for _ in 0..MOST_PASSES {
+            let left = line.ask(things.left(&line.holding)).await?;
+            if left.is_empty() {
+                return self.remove_every_key(line, by, lost).await;
+            }
+            for thing in left {
+                self.is_still_newest(line, lost).await?;
+                let action = Action::DeleteLocked {
+                    thing: thing.clone(),
+                };
+                let removed = self.audited(line, by.clone(), action, async |on| {
+                    on.sends();
+                    line.finishes(things.remove(&line.holding, by, &thing))
+                        .await
+                });
+                match removed.await {
+                    Ok(()) | Err(AccountKeyProblem::Service(KeyServiceProblem::Changed { .. })) => {
+                    }
+                    Err(problem) => return Err(problem),
+                }
+            }
+        }
+        Err(KeyServiceProblem::Unavailable.into())
+    }
+
+    async fn remove_every_key(
+        &self,
+        line: &Line,
+        by: &Initiator,
+        lost: u32,
+    ) -> Result<(), AccountKeyProblem> {
+        for (key, mut versions) in self.owned_keys(line).await? {
+            self.is_still_newest(line, lost).await?;
+            let action = Action::RemoveArtifactKey { key };
+            self.audited(line, by.clone(), action, async |on| {
+                self.remove_versions(&on, line, &mut versions).await
+            })
+            .await?;
         }
         Ok(())
+    }
+
+    async fn is_still_newest(&self, line: &Line, lost: u32) -> Result<(), AccountKeyProblem> {
+        match line.account_key().await? {
+            Some(newest) if newest.public_key.version == lost => Ok(()),
+            _ => Err(AccountKeyProblem::AlreadyExists),
+        }
     }
 
     async fn remove_versions(

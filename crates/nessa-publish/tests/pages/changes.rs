@@ -1696,9 +1696,20 @@ async fn spec_acctkey_034_only_locked_pages_are_deleted() {
     assert!(!was_private.page.locked);
 
     let (pages, by) = (&fixture.pages, caller());
-    let other = pages.delete_every_locked(&by, "somebody else").await;
+    let other = pages.locked_pages_of("somebody else").await;
     assert_eq!(other, Err(PageProblem::NotConnected));
-    pages.delete_every_locked(&by, ACCOUNT).await.unwrap();
+    let locked = pages.locked_pages_of(ACCOUNT).await.unwrap();
+    let named: Vec<_> = locked.iter().map(|one| one.page.as_str()).collect();
+    assert_eq!(named, [&private.page.page]);
+    let deletes =
+        |account, revision| pages.delete_locked(&by, account, &private.page.page, revision);
+    let revision = locked[0].revision;
+    let other = deletes("somebody else", revision).await;
+    assert_eq!(other, Err(PageProblem::NotConnected));
+    let older = deletes(ACCOUNT, revision + 1).await;
+    assert!(matches!(older, Err(PageProblem::Stale(_))), "{older:?}");
+    deletes(ACCOUNT, revision).await.unwrap();
+    deletes(ACCOUNT, revision).await.unwrap();
     let left = fixture.pages.list(&caller(), None).await.unwrap().pages;
     let is_left = |page: &str| left.iter().any(|one| one.page.page == page);
     assert!(is_left(&open.page.page) && is_left(&was_private.page.page));
@@ -1710,7 +1721,7 @@ async fn spec_acctkey_034_a_page_somebody_else_owns_stays() {
     let fixture = fixture();
     let view = fixture.published("plan", Access::Private).await;
     fixture.cloud.invite_as(&view.page.page, PageRole::Build);
-    let (pages, by) = (&fixture.pages, caller());
-    pages.delete_every_locked(&by, ACCOUNT).await.unwrap();
+    let locked = fixture.pages.locked_pages_of(ACCOUNT).await;
+    assert_eq!(locked, Ok(Vec::new()));
     assert!(fixture.pages.page(&caller(), &view.page.page).await.is_ok());
 }

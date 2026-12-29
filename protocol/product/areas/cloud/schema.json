@@ -3258,7 +3258,7 @@
     "AccountKeyStartOverParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Make a new account key when nothing opens the old one any more. Deletes every synced copy, and every page that isn't open to anyone, from Nessa Cloud. What is on the person's computers stays. Needs the recovery code already made in the vault.",
+      "description": "Make a new account key when nothing opens the old one any more. Deletes every synced copy, and every page that isn't public (pages only people with a link can open are deleted too), from Nessa Cloud. What is on the person's computers stays. Needs the recovery code already made in the vault.",
       "properties": {
         "requestId": {
           "type": "string",

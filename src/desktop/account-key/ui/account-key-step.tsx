@@ -154,7 +154,7 @@ function OnlyYou({ onGoOn, onCancel }: { onGoOn: () => void; onCancel: () => voi
       open
       size="md"
       title="Only you can open your things"
-      description="Lose your devices and your recovery code, and they’re gone. Even Nessa can’t get them back."
+      description="Lose every device and your recovery code, and your things are gone. Even Nessa can’t get them back."
       data-account-key-only-you=""
       onOpenChange={(open) => {
         if (!open) onCancel()

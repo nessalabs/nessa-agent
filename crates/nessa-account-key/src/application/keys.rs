@@ -1070,20 +1070,19 @@ impl AccountKeys {
         drop(turn);
         let line = open.line;
         self.audited(&line, by, action, async |on| {
-            {
+            let lost = {
                 let _turn = self.turn.lock().await;
-                self.may_start_over(&line).await?;
-            }
+                self.may_start_over(&line).await?.1.version
+            };
             on.sends();
-            let removed = self
-                .world
-                .things
-                .remove_all(&line.holding, order.initiator());
-            line.ask(removed).await?;
-            self.remove_every_key(&on, &line).await?;
+            self.remove_everything(&line, order.initiator(), lost)
+                .await?;
             let _turn = self.turn.lock().await;
             for _ in 0..MOST_TRIES {
                 let (mut open, before, code) = self.may_start_over(&line).await?;
+                if before.version != lost {
+                    return Err(AccountKeyProblem::AlreadyExists);
+                }
                 let sent = self.begins(&on, &mut open, Some(before), code).await?;
                 if matches!(sent, Sent::Stored(_)) {
                     return Ok(());

@@ -200,7 +200,18 @@ impl Line {
         call: impl Future<Output = Result<Value, KeyServiceProblem>>,
     ) -> Answer<Value> {
         let answer = self.holding.while_it_lasts(call).await;
-        let answer = answer.map_err(|over| self.ends(over))?;
+        self.hears(answer.map_err(|over| self.ends(over))?)
+    }
+
+    pub(super) async fn finishes<Value>(
+        &self,
+        call: impl Future<Output = Result<Value, KeyServiceProblem>>,
+    ) -> Answer<Value> {
+        self.still()?;
+        self.hears(call.await)
+    }
+
+    fn hears<Value>(&self, answer: Result<Value, KeyServiceProblem>) -> Answer<Value> {
         if let Err(KeyServiceProblem::SlowDown { seconds }) = &answer {
             self.pauses.hears(&self.session().account, *seconds);
         }

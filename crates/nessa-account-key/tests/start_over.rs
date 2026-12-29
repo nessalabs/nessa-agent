@@ -1,10 +1,12 @@
 mod support;
 
-use std::sync::atomic::Ordering;
+use std::sync::{atomic::Ordering, Arc};
 
-use nessa_account_key::application::{Action, Outcome, Status};
+use nessa_account_key::application::{Action, LockedThing, Outcome, Status};
 use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem};
 use nessa_account_key::infrastructure::stand_in::Fault;
+use tokio::sync::Notify;
+
 use support::{by_person, lets_in, order, Cloud, Device};
 
 async fn starts_over(device: &Device) -> Result<(), AccountKeyProblem> {
@@ -123,6 +125,72 @@ async fn spec_acctkey_034_starting_over_is_on_record() {
         [Outcome::Requested, Outcome::Done]
     );
     assert!(mine.iter().all(|one| one.initiator == by_person()));
+}
+
+#[tokio::test]
+async fn spec_acctkey_034_the_record_names_each_thing_also_when_it_stops_halfway() {
+    let cloud = Cloud::new();
+    let lost = cloud.first_device(1, 1, 1).await;
+    let key = lost.new_key().await;
+    cloud.copies.put("report", &key, 1);
+    let new = cloud.device(1, 2, Some(2));
+    cloud.copies.fail.store(true, Ordering::SeqCst);
+    starts_over(&new).await.unwrap_err();
+    cloud.copies.fail.store(false, Ordering::SeqCst);
+    starts_over(&new).await.unwrap();
+    let report = Action::DeleteLocked {
+        thing: LockedThing::Page {
+            page: "report".into(),
+            revision: 1,
+        },
+    };
+    let removed = Action::RemoveArtifactKey {
+        key: key.key.key.clone(),
+    };
+    let records = new.audit.records.lock().unwrap();
+    let ends = |action: &Action| -> Vec<_> {
+        let mine = records.iter().filter(|one| one.action == *action);
+        assert!(mine.clone().all(|one| one.initiator == by_person()));
+        mine.map(|one| one.outcome).collect()
+    };
+    assert_eq!(
+        ends(&report),
+        [
+            Outcome::Requested,
+            Outcome::Failed {
+                cause: "cloud_unreachable"
+            },
+            Outcome::Requested,
+            Outcome::Done
+        ]
+    );
+    assert_eq!(ends(&removed), [Outcome::Requested, Outcome::Done]);
+}
+
+#[tokio::test]
+async fn spec_acctkey_034_a_key_made_meanwhile_by_another_computer_stays() {
+    let cloud = Cloud::new();
+    let lost = cloud.first_device(1, 1, 1).await;
+    let old = lost.new_key().await;
+    for name in ["plan", "report"] {
+        cloud.copies.put(name, &old, 1);
+    }
+    let faster = cloud.device(1, 2, Some(2));
+    let slower = cloud.device(1, 3, Some(3));
+    let (reached, go_on) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+    *cloud.copies.pause.lock().unwrap() = Some((reached.clone(), go_on.clone()));
+    let meanwhile = async {
+        reached.notified().await;
+        starts_over(&faster).await.unwrap();
+        let key = faster.new_key().await;
+        cloud.copies.put("new", &key, 2);
+        go_on.notify_one();
+    };
+    let (stopped, ()) = tokio::join!(starts_over(&slower), meanwhile);
+    assert_eq!(stopped, Err(AccountKeyProblem::AlreadyExists));
+    assert!(cloud.copies.stored.lock().unwrap().contains_key("new"));
+    assert_eq!(cloud.service.history(&faster.account).len(), 2);
+    assert_eq!(status(&faster).await, Status::Ready);
 }
 
 #[tokio::test]

@@ -325,12 +325,18 @@ async fn spec_acctkey_034_every_computer_stops_and_nothing_stays_on_the_shelves(
     assert!(desk.says(DESK, "a").is_some() && desk.says(LAPTOP, "b").is_some());
 
     let new = World::beside(desk.cloud.clone(), desk.keys.clone(), "device_new");
-    let other = new.copies().stop_everywhere("somebody else").await;
+    let other = new.copies().open_shelves("somebody else").await;
     assert_eq!(other, Err(LockProblem::NotSignedIn));
-    assert!(desk.says(DESK, "a").is_some());
-    new.copies().stop_everywhere(ME).await.unwrap();
+    let shelves = new.copies().open_shelves(ME).await.unwrap();
+    assert_eq!(shelves.len(), 2);
+    for shelf in &shelves {
+        let copies = new.copies();
+        let stops = |account| copies.stop_shelf(account, &shelf.gateway, shelf.run);
+        assert_eq!(stops("somebody else").await, Err(LockProblem::NotSignedIn));
+        stops(ME).await.unwrap();
+    }
     assert_eq!((desk.says(DESK, "a"), desk.says(LAPTOP, "b")), (None, None));
-    new.copies().stop_everywhere(ME).await.unwrap();
+    assert_eq!(new.copies().open_shelves(ME).await, Ok(Vec::new()));
 
     desk.source.write(PERSON, "a", b"third".to_vec());
     settle(&copies).await;

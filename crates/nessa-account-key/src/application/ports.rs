@@ -254,11 +254,20 @@ pub trait LockedCopies: Send + Sync {
 
 #[async_trait]
 pub trait LockedThings: Send + Sync {
-    async fn remove_all(
+    async fn left(&self, holding: &Arc<Holding>) -> Result<Vec<LockedThing>, KeyServiceProblem>;
+
+    async fn remove(
         &self,
         holding: &Arc<Holding>,
         by: &Initiator,
+        thing: &LockedThing,
     ) -> Result<(), KeyServiceProblem>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LockedThing {
+    Copies { gateway: String, run: u64 },
+    Page { page: String, revision: u64 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -310,6 +319,9 @@ pub enum Action {
     },
     Recover,
     StartOver,
+    DeleteLocked {
+        thing: LockedThing,
+    },
     RemoveDevice {
         device: String,
     },

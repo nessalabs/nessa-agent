@@ -18,6 +18,7 @@ pub struct CopyLocked {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LockProblem {
+    SlowDown { seconds: u32 },
     TryLater,
     NotSignedIn,
     Refused,
@@ -56,6 +57,7 @@ impl From<KeyProblem> for LockProblem {
 impl From<CloudProblem> for LockProblem {
     fn from(problem: CloudProblem) -> Self {
         match problem {
+            CloudProblem::SlowDown { seconds } => Self::SlowDown { seconds },
             CloudProblem::NotFound | CloudProblem::Refused { .. } => Self::Refused,
             _ => Self::TryLater,
         }

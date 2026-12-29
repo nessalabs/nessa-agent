@@ -123,9 +123,11 @@ was shut out can get back in.
 
 ## Left out
 
-- Starting over after every device and the code are lost. The person removes
-  their copies first, and the service checks that (KEYS-013). No Nessa app
-  offers it, and the devices of the old account refuse the new one.
+- Starting over after every device and the code are lost. The new computer
+  deletes what only the old key opens and then stores the next version of the
+  key with nothing earlier; the service checks that no key is left (KEYS-013).
+  Any other device of the account is told that the key was replaced. The order
+  is in [its feature file](../../../../design/features/gateway/account-key.md#starting-over-step-by-step).
 - Several devices let in at once. Each is its own change to the record.
 - Two vaults with new codes that both wait: the later one stored wins, and the
   other vault takes it once its own mark is cleared.

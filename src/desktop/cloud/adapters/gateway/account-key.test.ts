@@ -74,6 +74,7 @@ function gateway(first: AccountKeyStatus) {
     "accountKey.approve": takes("approve"),
     "accountKey.deny": takes("deny"),
     "accountKey.recover": takes("recover"),
+    "accountKey.startOver": takes("startOver"),
     "accountKey.acceptReplaced": takes("acceptReplaced"),
     "accountKey.replaceCode": takes("replaceCode"),
     "accountKey.removeDevice": takes("removeDevice"),
@@ -222,6 +223,10 @@ describe("the account key through the gateway", () => {
     [
       { kind: "use_recovery_code", code: "sample" },
       ["recover", { requestId: "id", recoveryCode: "sample" }],
+    ],
+    [
+      { kind: "start_over", understood: true },
+      ["startOver", { requestId: "id", confirmed: true }],
     ],
     [
       { kind: "accept_replaced", version: 3 },

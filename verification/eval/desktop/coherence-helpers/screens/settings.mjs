@@ -172,7 +172,11 @@ export const screens = [
         await page.getByRole("button", { name: "Open them…" }).click()
         await page.getByRole("button", { name: "Use recovery code" }).click()
         await page.getByRole("button", { name: "I lost it" }).click()
-        await page.locator('[data-account-key-opening="lost"]').waitFor()
+        await page
+          .locator('[data-account-key-opening="lost"] button:enabled', {
+            hasText: "Delete and start over",
+          })
+          .waitFor()
       },
     },
     {

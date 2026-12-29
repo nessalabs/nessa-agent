@@ -1401,7 +1401,7 @@ export interface AccountKeyAcceptReplacedParams {
   /** The version that AccountKeyStatus showed. */
   version: number
 }
-/** Make a new account key when nothing opens the old one any more. Deletes every synced copy, and every page that isn't open to anyone, from Nessa Cloud. What is on the person's computers stays. Needs the recovery code already made in the vault. */
+/** Make a new account key when nothing opens the old one any more. Deletes every synced copy, and every page that isn't public (pages only people with a link can open are deleted too), from Nessa Cloud. What is on the person's computers stays. Needs the recovery code already made in the vault. */
 export interface AccountKeyStartOverParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
