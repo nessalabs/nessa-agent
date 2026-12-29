@@ -27,6 +27,7 @@ pub struct Environment {
     public_origin: Option<PublicOrigin>,
     kms_endpoint: Option<String>,
     sandbox_provider: Option<SandboxProviderConfig>,
+    artifact_blobs: Option<BlobSettings>,
     thread_machine: bool,
 }
 
@@ -294,6 +295,7 @@ impl Environment {
             aws_endpoint.as_ref().map(LoopbackOrigin::as_str),
         )?;
         let sandbox_provider = load_sandbox_provider(source, stage, aws_endpoint.as_ref())?;
+        let artifact_blobs = load_artifact_blobs(source, aws_endpoint.as_ref())?;
 
         Ok(Self {
             stage,
@@ -311,6 +313,7 @@ impl Environment {
             public_origin,
             kms_endpoint,
             sandbox_provider,
+            artifact_blobs,
             thread_machine: load_thread_machine(source)?,
         })
     }
@@ -382,6 +385,10 @@ impl Environment {
 
     pub fn sandbox_provider(&self) -> Option<&SandboxProviderConfig> {
         self.sandbox_provider.as_ref()
+    }
+
+    pub fn artifact_blobs(&self) -> Option<&BlobSettings> {
+        self.artifact_blobs.as_ref()
     }
 
     pub fn hosted_identity(&self) -> Option<&HostedIdentity> {
@@ -669,6 +676,47 @@ fn read_millis(
             )),
         },
     }
+}
+
+fn load_artifact_blobs(
+    source: &impl EnvSource,
+    aws_endpoint: Option<&LoopbackOrigin>,
+) -> Result<Option<BlobSettings>, EnvironmentError> {
+    let bucket = read_optional(source, key::ARTIFACT_BUCKET)?;
+    let region = read_optional(source, key::ARTIFACT_REGION)?;
+    let prefix = read_optional(source, key::ARTIFACT_PREFIX)?;
+    let explicit_endpoint = read_optional(source, key::ARTIFACT_ENDPOINT)?;
+    let Some(bucket) = bucket else {
+        if region.is_some() || prefix.is_some() || explicit_endpoint.is_some() {
+            return Err(EnvironmentError::Backend(
+                "NESSA_ARTIFACT_REGION, NESSA_ARTIFACT_PREFIX and NESSA_ARTIFACT_ENDPOINT require NESSA_ARTIFACT_BUCKET",
+            ));
+        }
+        return Ok(None);
+    };
+    let Some(region) = region else {
+        return Err(EnvironmentError::Backend(
+            "NESSA_ARTIFACT_BUCKET requires NESSA_ARTIFACT_REGION",
+        ));
+    };
+    if explicit_endpoint.is_some() && aws_endpoint.is_some() {
+        return Err(EnvironmentError::Backend(
+            "AWS_ENDPOINT_URL cannot be combined with NESSA_ARTIFACT_ENDPOINT",
+        ));
+    }
+    let prefix = prefix
+        .as_deref()
+        .map(|value| value.trim_matches('/').to_owned())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "blobs".to_owned());
+    let endpoint =
+        explicit_endpoint.or_else(|| aws_endpoint.map(|origin| origin.as_str().to_owned()));
+    Ok(Some(BlobSettings {
+        region,
+        bucket,
+        prefix,
+        endpoint,
+    }))
 }
 
 fn load_thread_machine(source: &impl EnvSource) -> Result<bool, EnvironmentError> {
@@ -1471,5 +1519,57 @@ mod tests {
                 .join("worker-7")
                 .join("logs")
         );
+    }
+
+    #[test]
+    fn artifact_blobs_defaults_to_none_and_parses_s3_settings() {
+        let none = Environment::load(&MockEnv::new()).unwrap();
+        assert_eq!(none.artifact_blobs(), None);
+
+        let configured = Environment::load(
+            &MockEnv::new()
+                .set(key::ARTIFACT_BUCKET, "nessa-cell-01")
+                .set(key::ARTIFACT_REGION, "us-east-1")
+                .set(key::ARTIFACT_PREFIX, "/cell-blobs/")
+                .set(key::ARTIFACT_ENDPOINT, "http://127.0.0.1:4566"),
+        )
+        .unwrap();
+        assert_eq!(
+            configured.artifact_blobs(),
+            Some(&BlobSettings {
+                region: "us-east-1".to_owned(),
+                bucket: "nessa-cell-01".to_owned(),
+                prefix: "cell-blobs".to_owned(),
+                endpoint: Some("http://127.0.0.1:4566".to_owned()),
+            })
+        );
+
+        let default_prefix = Environment::load(
+            &MockEnv::new()
+                .set(key::ARTIFACT_BUCKET, "nessa-cell-01")
+                .set(key::ARTIFACT_REGION, "us-west-2")
+                .set(key::AWS_ENDPOINT_URL, "http://127.0.0.1:4566"),
+        )
+        .unwrap();
+        assert_eq!(
+            default_prefix.artifact_blobs(),
+            Some(&BlobSettings {
+                region: "us-west-2".to_owned(),
+                bucket: "nessa-cell-01".to_owned(),
+                prefix: "blobs".to_owned(),
+                endpoint: Some("http://127.0.0.1:4566".to_owned()),
+            })
+        );
+
+        assert!(Environment::load(&MockEnv::new().set(key::ARTIFACT_BUCKET, "b")).is_err());
+        assert!(Environment::load(&MockEnv::new().set(key::ARTIFACT_REGION, "us-east-1")).is_err());
+        assert!(Environment::load(
+            &MockEnv::new()
+                .set(key::ARTIFACT_BUCKET, "b")
+                .set(key::ARTIFACT_REGION, "us-east-1")
+                .set(key::ARTIFACT_ENDPOINT, "http://127.0.0.1:4566")
+                .set(key::AWS_ENDPOINT_URL, "http://127.0.0.1:4566")
+        )
+        .is_err());
     }
 }

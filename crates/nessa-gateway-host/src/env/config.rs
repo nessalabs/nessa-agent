@@ -57,6 +57,10 @@ pub mod key {
     pub const BLOB_BUCKET: &str = "NESSA_BLOB_BUCKET";
     pub const BLOB_PREFIX: &str = "NESSA_BLOB_PREFIX";
     pub const BLOB_ENDPOINT: &str = "NESSA_BLOB_ENDPOINT";
+    pub const ARTIFACT_REGION: &str = "NESSA_ARTIFACT_REGION";
+    pub const ARTIFACT_BUCKET: &str = "NESSA_ARTIFACT_BUCKET";
+    pub const ARTIFACT_PREFIX: &str = "NESSA_ARTIFACT_PREFIX";
+    pub const ARTIFACT_ENDPOINT: &str = "NESSA_ARTIFACT_ENDPOINT";
     pub const KMS_ENDPOINT: &str = "NESSA_KMS_ENDPOINT";
     pub const AWS_ENDPOINT_URL: &str = "AWS_ENDPOINT_URL";
 }
