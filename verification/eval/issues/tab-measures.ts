@@ -5,6 +5,7 @@ import { asApp } from "./client.ts"
 import { secondProject } from "./projects.ts"
 import { PROJECT_TAB, openProject } from "./window/projects.ts"
 import { everyProject } from "../src/client-steps.ts"
+import { commandKey } from "../src/command-key.ts"
 
 const RECENTS_ROW = ".issues-side .issues-side-row[data-space]"
 const LONG_NAME = "Look into why the names of recent chats end so early"
@@ -43,7 +44,7 @@ async function openPanelTab(beside: Page): Promise<Page> {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(new URL("/desktop.html", beside.url()).href)
   await page.locator("[data-pane-key]").first().waitFor({ timeout: 15_000 })
-  await page.keyboard.press("ControlOrMeta+k")
+  await page.keyboard.press(`${await commandKey(page)}+k`)
   await page.locator('[role="dialog"] input').fill("Widget hosts, every state")
   await page.keyboard.press("Enter")
   await page
@@ -133,7 +134,7 @@ export async function tabAndRowMatch(
   const page = window.page
   await openProject(page, name)
 
-  await page.keyboard.press("ControlOrMeta+t")
+  await page.keyboard.press(`${await commandKey(page)}+t`)
   const tab = page.locator(PROJECT_TAB).last()
   await tab.locator(TAB.close).waitFor({ timeout: 10_000 })
   const top = await measure(tab, TAB)

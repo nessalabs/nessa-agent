@@ -1,6 +1,7 @@
 import type { Page } from "playwright"
 import type { Capability, Person, Window } from "../../src/api.ts"
 import { WITH_PROJECTS } from "../world.ts"
+import { commandKey } from "../../src/command-key.ts"
 
 export const WITH_WINDOW: readonly Capability[] = [
   ...WITH_PROJECTS,
@@ -26,7 +27,7 @@ export async function chooseLayout(
   label: "Issues" | "Three columns",
 ): Promise<void> {
   if ((await page.$(".settings")) === null)
-    await page.keyboard.press("ControlOrMeta+Comma")
+    await page.keyboard.press(`${await commandKey(page)}+Comma`)
   await page
     .locator(".settings-nav-item:not(.settings-result)", { hasText: "Workspace" })
     .click()

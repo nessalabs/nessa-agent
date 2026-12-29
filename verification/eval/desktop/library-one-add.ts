@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import type { CheckContext } from "../src/index.ts"
 import { openLibraryPlace } from "./pages/library-tabs.ts"
 import { sampleIssuesWindow, type Engine } from "./sample-window.ts"
+import { commandKey } from "../src/command-key.ts"
 
 export async function libraryDrawsOneAdd(engine: Engine, context: CheckContext) {
   const page = await sampleIssuesWindow(engine, context)
@@ -39,7 +40,7 @@ export async function libraryDrawsOneAdd(engine: Engine, context: CheckContext) 
   await own.waitFor()
   await add.waitFor({ state: "hidden" })
 
-  await page.keyboard.press("ControlOrMeta+t")
+  await page.keyboard.press(`${await commandKey(page)}+t`)
   await page.locator(".library-new-tab:visible").waitFor()
   await add.waitFor()
 }

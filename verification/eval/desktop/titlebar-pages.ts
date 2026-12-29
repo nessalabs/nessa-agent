@@ -3,6 +3,7 @@ import { openSettings, waitFor, type CheckContext } from "../src/index.ts"
 import { closeSettings } from "../src/window-settings.ts"
 import { createChatInWindow } from "./pages/workspace.ts"
 import { rowActsAsTitlebar } from "./titlebar-row.ts"
+import { commandKey } from "../src/command-key.ts"
 
 export async function everyPageActs(
   engine: "chromium" | "webkit",
@@ -27,13 +28,13 @@ export async function everyPageActs(
     abort,
   )
   await holds("one chat")
-  await page.keyboard.press("ControlOrMeta+KeyB")
+  await page.keyboard.press(`${await commandKey(page)}+KeyB`)
   await holds("one chat, no sidebar")
-  await page.keyboard.press("ControlOrMeta+KeyB")
+  await page.keyboard.press(`${await commandKey(page)}+KeyB`)
   await page.getByRole("button", { name: /^Show Panel/ }).click()
   await holds("the right panel")
   await page.getByRole("button", { name: /^Hide Panel/ }).click()
-  await page.keyboard.press("ControlOrMeta+Shift+KeyN")
+  await page.keyboard.press(`${await commandKey(page)}+Shift+KeyN`)
   await waitFor(
     () => page.locator("article[data-pane-key]").count(),
     (count) => count === 2,
@@ -41,8 +42,8 @@ export async function everyPageActs(
     "a second pane",
   )
   await holds("two chats side by side", { panes: true })
-  await page.keyboard.press("ControlOrMeta+KeyW")
-  await page.keyboard.press("ControlOrMeta+Shift+KeyA")
+  await page.keyboard.press(`${await commandKey(page)}+KeyW`)
+  await page.keyboard.press(`${await commandKey(page)}+Shift+KeyA`)
   await page.locator(".workspace-overview-layer").waitFor()
   await holds("the Agents overview")
   await page.keyboard.press("Escape")

@@ -1,9 +1,9 @@
 import type { Locator, Page } from "playwright"
 import { waitFor } from "./wait.ts"
+import { commandKey } from "./command-key.ts"
 
 const CATEGORY = ".settings-nav-item:not(.settings-result)"
 const TABS = ".settings-tabs"
-const OPEN_KEY = "ControlOrMeta+Comma"
 export const LOOK_MS = 1_000
 
 export const settingsPanel = "#settings-panel"
@@ -62,7 +62,7 @@ export async function openSettings(
     async () => {
       if (!(await item.isVisible())) {
         if ((await page.locator(".settings").count()) === 0) {
-          await page.keyboard.press(OPEN_KEY)
+          await page.keyboard.press(`${await commandKey(page)}+Comma`)
         }
         const listed = await within(scopeButton(page, home).isVisible(), false)
         const targetScope = scopeButton(page, listed ? home : "general")

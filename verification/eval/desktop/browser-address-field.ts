@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import type { Page } from "playwright"
 import { waitFor, type CheckContext } from "../src/index.ts"
+import { commandKey } from "../src/command-key.ts"
 
 export type Engine = "chromium" | "webkit"
 
@@ -249,7 +250,7 @@ export async function addressFieldIsOneSurface(
 
     await page.locator(`${BAR} .workspace-browser-more`).click()
     await page.getByRole("menu").waitFor()
-    await page.keyboard.press("ControlOrMeta+l")
+    await page.keyboard.press(`${await commandKey(page)}+l`)
     await page.getByRole("menu").waitFor({ state: "detached" })
     await waitFor(
       () => measure(page),

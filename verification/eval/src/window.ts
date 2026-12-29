@@ -91,22 +91,16 @@ export type OpenWindowOptions = {
   readonly onContextClose?: (context: BrowserContext) => void
 }
 
-function hostUserAgent(browser: Browser, engine: WindowEngine): string | undefined {
-  if (engine !== "webkit" || process.platform === "darwin") return undefined
-  return `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${browser.version()} Safari/605.1.15`
-}
-
 export async function openWindowOn(
   browser: Browser,
   engine: WindowEngine,
   signIn: SignIn,
   openOptions?: OpenWindowOptions,
 ): Promise<Window> {
-  const userAgent = openOptions?.userAgent ?? hostUserAgent(browser, engine)
   const context = await browser.newContext({
     viewport: { width: 1280, height: 800 },
     ...(openOptions?.bypassCSP ? { bypassCSP: true } : {}),
-    ...(userAgent ? { userAgent } : {}),
+    ...(openOptions?.userAgent ? { userAgent: openOptions.userAgent } : {}),
   })
   openOptions?.onContextOpen?.(context)
   const errors: string[] = []

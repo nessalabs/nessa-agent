@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import type { Page, Route } from "playwright"
 import { waitFor, type CheckContext } from "../src/index.ts"
-import { commandKey } from "./pages/workspace.ts"
+import { commandKey } from "../src/command-key.ts"
 
 const PANE = "[data-pane-key]"
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"

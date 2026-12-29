@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { waitFor, type CheckContext } from "../src/index.ts"
+import { commandKey } from "../src/command-key.ts"
 
 const SAVED_BEFORE = {
   "nessa.desktop.theme": "ocean",
@@ -24,7 +25,7 @@ export async function savedLookIsIgnored(
       abort,
       `the window to be drawn, ${opening} time`,
     )
-    await page.keyboard.press("ControlOrMeta+Comma")
+    await page.keyboard.press(`${await commandKey(page)}+Comma`)
     await page
       .locator(".settings-nav-item:not(.settings-result)", { hasText: "Appearance" })
       .click()

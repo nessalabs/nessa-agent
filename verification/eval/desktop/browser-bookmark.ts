@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import type { Page } from "playwright"
 import { waitFor, type CheckContext } from "../src/index.ts"
 import { reloadSettled } from "./pages/reload.ts"
+import { commandKey } from "../src/command-key.ts"
 
 export type Engine = "chromium" | "webkit"
 
@@ -170,7 +171,7 @@ export async function savedAndOpened(
     abort,
     "a saved page to keep its mark",
   )
-  await page.keyboard.press("ControlOrMeta+Shift+KeyB")
+  await page.keyboard.press(`${await commandKey(page)}+Shift+KeyB`)
   const edit = page.getByRole("dialog", { name: "Edit bookmark" })
   await edit.waitFor()
   assert.equal(await edit.getByLabel("Name").inputValue(), "First")
