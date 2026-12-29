@@ -64,8 +64,8 @@ export default story(
     )
     const card = '[data-library-card="plan.md"] .library-card-open'
     await waitFor(
-      () => page.locator(card).isVisible(),
-      (visible) => visible,
+      () => page.locator(card).filter({ visible: true }).count(),
+      (drawn) => drawn > 0,
       abort,
       "the plan's card to be drawn",
     )
