@@ -2,7 +2,7 @@ use std::fmt;
 
 pub const FRAME_VERSION: u8 = 1;
 pub const MAX_DOC_ID_BYTES: usize = 128;
-pub const MAX_FRAME_PAYLOAD: usize = 4 * 1024 * 1024;
+pub const MAX_FRAME_PAYLOAD: usize = 16 * 1024 * 1024;
 const HEADER_FIXED_BYTES: usize = 1 + 1 + 2 + 4;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -29,6 +29,7 @@ pub enum SyncMessage {
     Update(SyncPayload),
     Awareness(SyncPayload),
     Ack { seq: u64 },
+    PresenceLeft { writer: u32 },
 }
 
 impl SyncMessage {
@@ -51,6 +52,10 @@ impl SyncMessage {
     pub const fn ack(seq: u64) -> Self {
         Self::Ack { seq }
     }
+
+    pub const fn presence_left(writer: u32) -> Self {
+        Self::PresenceLeft { writer }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -67,6 +72,7 @@ pub enum FrameError {
     InvalidDocId,
     PayloadTooLarge,
     MalformedAck,
+    MalformedPresenceLeft,
     TrailingBytes,
 }
 
@@ -81,6 +87,9 @@ impl fmt::Display for FrameError {
             Self::InvalidDocId => write!(f, "invalid document id in sync frame"),
             Self::PayloadTooLarge => write!(f, "sync frame payload exceeds limit"),
             Self::MalformedAck => write!(f, "ack frame must carry an 8-byte sequence number"),
+            Self::MalformedPresenceLeft => {
+                write!(f, "presence_left frame must carry a 4-byte writer id")
+            }
             Self::TrailingBytes => write!(f, "unexpected trailing bytes after sync frame"),
         }
     }
@@ -108,6 +117,7 @@ impl SyncFrame {
     pub fn encode(&self) -> Vec<u8> {
         let doc_bytes = self.doc_id.as_bytes();
         let ack_buf: [u8; 8];
+        let writer_buf: [u8; 4];
         let (kind, payload): (u8, &[u8]) = match &self.message {
             SyncMessage::SyncStep1(bytes) => (1, bytes.as_bytes()),
             SyncMessage::SyncStep2(bytes) => (2, bytes.as_bytes()),
@@ -116,6 +126,10 @@ impl SyncFrame {
             SyncMessage::Ack { seq } => {
                 ack_buf = seq.to_be_bytes();
                 (5, &ack_buf)
+            }
+            SyncMessage::PresenceLeft { writer } => {
+                writer_buf = writer.to_be_bytes();
+                (6, &writer_buf)
             }
         };
         let mut out = Vec::with_capacity(HEADER_FIXED_BYTES + doc_bytes.len() + payload.len());
@@ -175,6 +189,12 @@ impl SyncFrame {
                 let raw: [u8; 8] = payload.try_into().map_err(|_| FrameError::MalformedAck)?;
                 SyncMessage::ack(u64::from_be_bytes(raw))
             }
+            6 => {
+                let raw: [u8; 4] = payload
+                    .try_into()
+                    .map_err(|_| FrameError::MalformedPresenceLeft)?;
+                SyncMessage::presence_left(u32::from_be_bytes(raw))
+            }
             other => return Err(FrameError::UnknownKind(other)),
         };
         Self::new(doc_id, message)
@@ -205,6 +225,7 @@ mod tests {
             )
             .unwrap(),
             SyncFrame::new("doc-xyz", SyncMessage::ack(987_654_321)).unwrap(),
+            SyncFrame::new("doc-xyz", SyncMessage::presence_left(42)).unwrap(),
         ];
         for frame in frames {
             let wire = frame.encode();
@@ -241,6 +262,10 @@ mod tests {
         assert_eq!(
             SyncFrame::decode(&[1, 5, 0, 1, b'a', 0, 0, 0, 4, 1, 2, 3, 4]),
             Err(FrameError::MalformedAck)
+        );
+        assert_eq!(
+            SyncFrame::decode(&[1, 6, 0, 1, b'a', 0, 0, 0, 2, 1, 2]),
+            Err(FrameError::MalformedPresenceLeft)
         );
         let mut wire = SyncFrame::new("doc", SyncMessage::update(vec![1, 2]).unwrap())
             .unwrap()

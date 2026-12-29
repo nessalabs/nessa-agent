@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest"
+import * as Y from "yjs"
+import {
+  encodeRangeAnchor,
+  MAX_RELPOS_BYTES,
+  resolveRangeAnchor,
+} from "./relative-anchors"
+
+describe("relative-anchors", () => {
+  it("tracks an anchored comment range across concurrent edits before, inside, and after it", () => {
+    const docA = new Y.Doc()
+    const textA = docA.getText("content")
+    textA.insert(0, "Alpha beta gamma delta")
+
+    const anchor = encodeRangeAnchor(textA, 6, 10)
+    expect(anchor).toBeDefined()
+    expect(textA.toString().slice(6, 10)).toBe("beta")
+
+    const docB = new Y.Doc()
+    Y.applyUpdate(docB, Y.encodeStateAsUpdate(docA))
+
+    docA.getText("content").insert(0, "PREFIX: ")
+    docB.getText("content").insert(10, "-edited")
+    Y.applyUpdate(docA, Y.encodeStateAsUpdate(docB))
+    Y.applyUpdate(docB, Y.encodeStateAsUpdate(docA))
+
+    const resolvedA = resolveRangeAnchor(docA, anchor!)
+    const resolvedB = resolveRangeAnchor(docB, anchor!)
+    expect(resolvedA).toEqual(resolvedB)
+    expect(
+      docA.getText("content").toString().slice(resolvedA!.start, resolvedA!.end),
+    ).toBe("beta")
+  })
+
+  it("rejects out-of-bounds, empty, and oversized relative position anchors", () => {
+    const doc = new Y.Doc()
+    const text = doc.getText("content")
+    text.insert(0, "hello")
+
+    expect(encodeRangeAnchor(text, -1, 2)).toBeUndefined()
+    expect(encodeRangeAnchor(text, 4, 2)).toBeUndefined()
+    expect(encodeRangeAnchor(text, 0, 10)).toBeUndefined()
+
+    expect(
+      resolveRangeAnchor(doc, {
+        startRelPos: new Uint8Array(0),
+        endRelPos: new Uint8Array([1]),
+      }),
+    ).toBeUndefined()
+    expect(
+      resolveRangeAnchor(doc, {
+        startRelPos: new Uint8Array(MAX_RELPOS_BYTES + 1),
+        endRelPos: new Uint8Array([1]),
+      }),
+    ).toBeUndefined()
+    expect(
+      resolveRangeAnchor(doc, {
+        startRelPos: new Uint8Array([0xff, 0xff]),
+        endRelPos: new Uint8Array([0xff, 0xff]),
+      }),
+    ).toBeUndefined()
+  })
+})
