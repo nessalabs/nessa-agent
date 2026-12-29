@@ -89,7 +89,7 @@ describe("TeamsList", () => {
     if (!only) throw new Error("no root team")
     render(<TeamsList tree={only} onOpen={() => {}} />)
     expect(document.body.textContent).not.toContain("Everyone")
-    expect(document.querySelector(".teams-empty")?.textContent).toBe("No teams yet")
+    expect(document.querySelector(".teams-empty")?.textContent).toBe("No groups yet")
     expect(document.querySelector("input")).toBeNull()
   })
 
@@ -100,8 +100,8 @@ describe("TeamsList", () => {
       "Brand",
       "Engineering",
     ])
-    expect(document.body.textContent).toContain("1 team inside")
-    const brand = button("Teams inside Brand")
+    expect(document.body.textContent).toContain("1 group inside")
+    const brand = button("Groups inside Brand")
     expect(brand.getAttribute("aria-expanded")).toBe("false")
     click(brand)
     expect(brand.getAttribute("aria-expanded")).toBe("true")
@@ -113,11 +113,11 @@ describe("TeamsList", () => {
       <TeamsList
         tree={tree}
         onOpen={() => {}}
-        refusal="This organization has as many teams as it can hold."
+        refusal="This team has as many groups as it can hold."
       />,
     )
     expect(document.querySelector(".teams-refusal")?.textContent).toBe(
-      "This organization has as many teams as it can hold.",
+      "This team has as many groups as it can hold.",
     )
   })
 
@@ -125,7 +125,7 @@ describe("TeamsList", () => {
     render(<TeamsList tree={tree} onOpen={() => {}} />)
     type(document.querySelector("input"), "zzz")
     expect(document.querySelector(".teams-empty")?.textContent).toBe(
-      "No team called that",
+      "No group called that",
     )
     expect(document.querySelector("[role=list]")).toBeNull()
   })
@@ -170,7 +170,7 @@ describe("TeamPage", () => {
     expect(document.body.textContent).toContain("Nobody yet")
   })
 
-  const menuItem = async (label: string, menu = "Team actions") => {
+  const menuItem = async (label: string, menu = "Group actions") => {
     const trigger = button(menu)
     await act(async () => {
       trigger.focus()
@@ -198,7 +198,7 @@ describe("TeamPage", () => {
             onChange: (change) => (changes.push(change), Promise.resolve()),
           }),
         )
-        await menuItem("Move into another team…")
+        await menuItem("Move into another group…")
         const radios = [...document.querySelectorAll<HTMLElement>("[role=radio]")]
         expect(
           radios.map((radio) => radio.querySelector(".teams-row-name")?.textContent),
@@ -225,17 +225,17 @@ describe("TeamPage", () => {
           onChange: (change) => (changes.push(change), Promise.resolve()),
         }),
       )
-      await menuItem("Delete team…")
-      await act(async () => button("Delete team").click())
+      await menuItem("Delete group…")
+      await act(async () => button("Delete group").click())
       expect(changes).toEqual([{ kind: "delete" }])
       act(() => root.render(null))
     }
   }, 15_000)
 
-  it("names the team once and stops the crumb at its parent", () => {
+  it("names the group once and stops the crumb at its parent", () => {
     render(page())
     expect(texts(".teams-title")).toEqual(["Brand"])
-    expect(document.querySelector(".teams-crumb")?.textContent).toBe("TeamsDesignBrand")
+    expect(document.querySelector(".teams-crumb")?.textContent).toBe("GroupsDesignBrand")
   })
 
   it("shows five people, then all of them", () => {
@@ -259,7 +259,7 @@ describe("TeamPage", () => {
       }),
     )
     expect(document.querySelectorAll(".teams-item .teams-text-button")).toHaveLength(0)
-    await menuItem("Remove from team", "Actions for Person 2")
+    await menuItem("Remove from group", "Actions for Person 2")
     expect(changes).toEqual([{ kind: "remove", membershipId: "m2" }])
   })
 
@@ -338,7 +338,7 @@ describe("TeamPage", () => {
         },
       }),
     )
-    const trigger = button("Team actions")
+    const trigger = button("Group actions")
     await act(async () => {
       trigger.focus()
       trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
@@ -363,7 +363,7 @@ describe("TeamPage", () => {
         onChange: (change) => (changes.push(change), Promise.resolve()),
       }),
     )
-    const trigger = button("Team actions")
+    const trigger = button("Group actions")
     await act(async () => {
       trigger.focus()
       trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
@@ -388,16 +388,16 @@ describe("TeamPage", () => {
         refuse = reject
       })
     render(page({ teamId: "motion", onChange }))
-    const trigger = button("Team actions")
+    const trigger = button("Group actions")
     await act(async () => {
       trigger.focus()
       trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
     })
     const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-      (each) => each.textContent === "Delete team…",
+      (each) => each.textContent === "Delete group…",
     )
     await act(async () => item?.click())
-    click(button("Delete team"))
+    click(button("Delete group"))
     render(page({ teamId: "design", onChange }))
     await act(async () => refuse(new NessaRpcError("revision_moved", "stale")))
     expect(texts(".teams-title")).toEqual(["Design"])
@@ -415,20 +415,20 @@ describe("TeamPage", () => {
       })
     }
     render(page({ teamId: "motion", onChange }))
-    const trigger = button("Team actions")
+    const trigger = button("Group actions")
     await act(async () => {
       trigger.focus()
       trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
     })
     const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-      (each) => each.textContent === "Delete team…",
+      (each) => each.textContent === "Delete group…",
     )
     await act(async () => item?.click())
-    click(button("Delete team"))
+    click(button("Delete group"))
     expect(changes).toEqual([{ kind: "delete" }])
     await act(async () => refuse(new NessaRpcError("revision_moved", "stale")))
     expect(document.querySelector(".teams-refusal")?.textContent).toBe(
-      "Teams changed just now. Try again.",
+      "Groups changed just now. Try again.",
     )
   })
 
@@ -446,18 +446,18 @@ describe("TeamPage", () => {
         onChange,
       }),
     )
-    const trigger = button("Team actions")
+    const trigger = button("Group actions")
     await act(async () => {
       trigger.focus()
       trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
     })
     const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-      (each) => each.textContent === "Delete team…",
+      (each) => each.textContent === "Delete group…",
     )
     await act(async () => item?.click())
     const dialog = () => document.querySelector("[role=dialog]")?.textContent ?? ""
     expect(dialog()).not.toContain("Atlas")
-    click(button("Delete team"))
+    click(button("Delete group"))
     await act(async () => refuse(new NessaRpcError("group_owns_resources", "owns")))
     expect(dialog()).toContain("Motion still owns work")
     expect(dialog()).toContain("Atlas")
@@ -592,7 +592,7 @@ describe("DeleteTeamDialog", () => {
         onCancel={() => {}}
       />,
     )
-    expect(document.body.textContent).toContain("Design still has teams inside")
+    expect(document.body.textContent).toContain("Design still has groups inside")
     expect(document.body.textContent).not.toContain("Move…")
   })
 })

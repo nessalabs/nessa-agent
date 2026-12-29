@@ -77,7 +77,7 @@ export default story(
           async () => (await refusal.textContent()) ?? "",
           (text) => text.includes("Try again"),
           AbortSignal.any([abort, AbortSignal.timeout(15_000)]),
-          "Settings > Teams to show a Try again refusal",
+          "Settings > Groups to show a Try again refusal",
         )
 
         const during = await (await people.ada.client()).organization.listGroups()

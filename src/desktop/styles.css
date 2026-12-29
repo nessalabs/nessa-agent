@@ -49,6 +49,7 @@ body {
   --desktop-tab-inset: 4px;
   --desktop-tab-pad: 10px;
   --desktop-tab-gap: 8px;
+  --desktop-tab-tile: color-mix(in oklab, var(--foreground) 16%, var(--background));
   --desktop-tab-action: calc(var(--desktop-tab-height) - 2 * var(--desktop-tab-inset));
   --desktop-tab-action-radius: var(--desktop-radius-xs);
   --desktop-tab-radius: calc(var(--desktop-tab-action-radius) + var(--desktop-tab-inset));
@@ -296,6 +297,14 @@ html:not(.dark) [data-surface] {
   background: var(--background);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+}
+
+:root[data-covered] [data-aria-hidden="true"] * {
+  animation-play-state: paused;
+}
+
+[data-changes-view] [data-slot="focus-view-body"] {
+  padding: 0;
 }
 
 [data-surface] [data-slot="empty-state"] {

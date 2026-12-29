@@ -134,13 +134,10 @@ describe("sharing over the gateway client", () => {
   })
 
   it.each([
-    ["not_allowed", "Only someone in the owning team can share it."],
+    ["not_allowed", "Only someone in the owning group can share it."],
     ["invalid_request", "That can't be shared like that. Pick an end date after today."],
     ["share_not_found", "That isn't there any more."],
-    [
-      "share_subject_not_found",
-      "That person or team isn't in this organization any more.",
-    ],
+    ["share_subject_not_found", "That person or group isn't in this team any more."],
     ["revision_moved", "Someone changed this share just now. Here it is as it stands."],
     ["share_limit_reached", "This is shared with as many people as it can be."],
     ["unavailable", "That didn't go through. Try again."],

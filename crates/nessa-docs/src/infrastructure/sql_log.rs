@@ -1,19 +1,27 @@
 use crate::application::{
-    ClaimedLog, DocLog, DocLogError, Draws, LogEntry, LoggedDoc, OwedRecord, Receipt, SavedChange,
+    ClaimedLog, DocLeases, DocLog, DocLogError, Draws, LogEntry, LoggedDoc, OwedRecord, Receipt,
+    SavedChange,
 };
 use crate::domain::{
-    Author, AuthorKind, DocId, PersonId, RequestId, SessionNumber, ThreadId, WriterId,
+    lease_expiry, Author, AuthorKind, DocId, DocLeaseGrant, LeaseEpoch, LeaseRefusal, PersonId,
+    RequestId, SessionNumber, ThreadId, WorkerId, WriterId,
 };
 use async_trait::async_trait;
 use nessa_data::{params, Dialect, Row, SqlError, SqlSchema, SqlStep, SqlStore, Tx};
 use nessa_docs_core::admission::{number_from, FIRST_PERSON_NUMBER};
 use nessa_docs_core::version_ledger::{OwedVersion, VersionBy};
 use nessa_sync::shared_log::domain::FIRST_OUTSIDE_WRITER;
-use std::sync::Arc;
-use tokio::sync::Semaphore;
+use std::{
+    collections::VecDeque,
+    sync::{Arc, Mutex, PoisonError},
+};
+use tokio::sync::{oneshot, Semaphore};
 
 const SQLITE_BLOCKING: usize = 4;
 const POSTGRES_BLOCKING: usize = 16;
+const SQLITE_WRITE_SHARDS: usize = 1;
+const POSTGRES_WRITE_SHARDS: usize = 4;
+const MAX_WRITE_BATCH: usize = 64;
 const NUMBER_DRAWS: usize = 8;
 const _: () = assert!(2 * FIRST_PERSON_NUMBER == FIRST_OUTSIDE_WRITER);
 
@@ -24,9 +32,26 @@ PRAGMA user_version = 2;",
     postgres: "CREATE INDEX IF NOT EXISTS docs_by_dropped ON docs(dropped, doc);",
 };
 
+const TO_THIRD: SqlStep = SqlStep {
+    from: 2,
+    sqlite: "CREATE TABLE IF NOT EXISTS doc_leases(
+    doc TEXT PRIMARY KEY,
+    owner_worker TEXT NOT NULL,
+    epoch INTEGER NOT NULL,
+    expires_at_ms INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS doc_leases_by_expiry ON doc_leases(expires_at_ms);
+PRAGMA user_version = 3;",
+    postgres: "CREATE TABLE IF NOT EXISTS doc_leases(
+    doc text COLLATE \"C\" PRIMARY KEY,
+    owner_worker text NOT NULL,
+    epoch bigint NOT NULL,
+    expires_at_ms bigint NOT NULL);
+CREATE INDEX IF NOT EXISTS doc_leases_by_expiry ON doc_leases(expires_at_ms);",
+};
+
 pub const SCHEMA: SqlSchema = SqlSchema {
     name: "live_docs",
-    sqlite: "PRAGMA user_version = 2;
+    sqlite: "PRAGMA user_version = 3;
 CREATE TABLE docs(
     doc TEXT PRIMARY KEY,
     dropped INTEGER NOT NULL CHECK(dropped IN (0, 1)),
@@ -68,7 +93,13 @@ CREATE TABLE receipts(
     seq INTEGER NOT NULL,
     version INTEGER,
     PRIMARY KEY(doc, person, request));
-CREATE INDEX receipts_by_seq ON receipts(doc, seq);",
+CREATE INDEX receipts_by_seq ON receipts(doc, seq);
+CREATE TABLE doc_leases(
+    doc TEXT PRIMARY KEY,
+    owner_worker TEXT NOT NULL,
+    epoch INTEGER NOT NULL,
+    expires_at_ms INTEGER NOT NULL);
+CREATE INDEX doc_leases_by_expiry ON doc_leases(expires_at_ms);",
     postgres: "CREATE TABLE docs(
     doc text COLLATE \"C\" PRIMARY KEY,
     dropped bigint NOT NULL CHECK(dropped IN (0, 1)),
@@ -110,15 +141,35 @@ CREATE TABLE receipts(
     seq bigint NOT NULL,
     version bigint,
     PRIMARY KEY(doc, person, request));
-CREATE INDEX receipts_by_seq ON receipts(doc, seq);",
-    steps: &[TO_SECOND],
+CREATE INDEX receipts_by_seq ON receipts(doc, seq);
+CREATE TABLE doc_leases(
+    doc text COLLATE \"C\" PRIMARY KEY,
+    owner_worker text NOT NULL,
+    epoch bigint NOT NULL,
+    expires_at_ms bigint NOT NULL);
+CREATE INDEX doc_leases_by_expiry ON doc_leases(expires_at_ms);",
+    steps: &[TO_SECOND, TO_THIRD],
 };
+
+struct PendingWrite {
+    doc: String,
+    session: SessionNumber,
+    entry: LogEntry,
+    reply: oneshot::Sender<Result<(), DocLogError>>,
+}
+
+#[derive(Default)]
+struct WriteShardState {
+    pending: VecDeque<PendingWrite>,
+    flushing: bool,
+}
 
 #[derive(Clone)]
 pub struct SqlDocLog {
     store: SqlStore,
     draws: Arc<dyn Draws>,
     blocking: Arc<Semaphore>,
+    write_shards: Arc<[Mutex<WriteShardState>]>,
 }
 
 struct Failure(DocLogError);
@@ -133,16 +184,29 @@ impl From<SqlError> for Failure {
     }
 }
 
+fn shard_index(doc: &str, shard_count: usize) -> usize {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in doc.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    (hash as usize) % shard_count
+}
+
 impl SqlDocLog {
     pub fn new(store: SqlStore, draws: Arc<dyn Draws>) -> Self {
-        let blocking = match store.dialect() {
-            Dialect::Postgres => POSTGRES_BLOCKING,
-            Dialect::Sqlite => SQLITE_BLOCKING,
+        let (blocking, shard_count) = match store.dialect() {
+            Dialect::Postgres => (POSTGRES_BLOCKING, POSTGRES_WRITE_SHARDS),
+            Dialect::Sqlite => (SQLITE_BLOCKING, SQLITE_WRITE_SHARDS),
         };
+        let write_shards: Vec<Mutex<WriteShardState>> = (0..shard_count)
+            .map(|_| Mutex::new(WriteShardState::default()))
+            .collect();
         Self {
             store,
             draws,
             blocking: Arc::new(Semaphore::new(blocking)),
+            write_shards: Arc::from(write_shards),
         }
     }
 
@@ -161,6 +225,148 @@ impl SqlDocLog {
         .await
         .map_err(|error| unavailable(error.to_string()))?
         .map_err(|Failure(error)| error)
+    }
+
+    async fn enqueue_write(
+        &self,
+        doc: &DocId,
+        session: SessionNumber,
+        entry: LogEntry,
+    ) -> Result<(), DocLogError> {
+        let doc = doc.to_string();
+        let shard_idx = shard_index(&doc, self.write_shards.len());
+        let (tx, rx) = oneshot::channel();
+        let should_spawn = {
+            let mut state = self.write_shards[shard_idx]
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            state.pending.push_back(PendingWrite {
+                doc,
+                session,
+                entry,
+                reply: tx,
+            });
+            if state.flushing {
+                false
+            } else {
+                state.flushing = true;
+                true
+            }
+        };
+        if should_spawn {
+            let log = self.clone();
+            tokio::spawn(async move {
+                log.flush_write_shard(shard_idx).await;
+            });
+        }
+        rx.await
+            .map_err(|_| DocLogError::Unavailable("write flusher exited".into()))?
+    }
+
+    async fn flush_write_shard(&self, shard_idx: usize) {
+        struct FlushGuard<'a> {
+            shard: &'a Mutex<WriteShardState>,
+            armed: bool,
+        }
+        impl Drop for FlushGuard<'_> {
+            fn drop(&mut self) {
+                if self.armed {
+                    let mut state = self.shard.lock().unwrap_or_else(PoisonError::into_inner);
+                    state.flushing = false;
+                }
+            }
+        }
+        let mut guard = FlushGuard {
+            shard: &self.write_shards[shard_idx],
+            armed: true,
+        };
+        loop {
+            let batch: Vec<PendingWrite> = {
+                let mut state = self.write_shards[shard_idx]
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                if state.pending.is_empty() {
+                    state.flushing = false;
+                    guard.armed = false;
+                    return;
+                }
+                let take = state.pending.len().min(MAX_WRITE_BATCH);
+                state.pending.drain(..take).collect()
+            };
+            self.commit_write_batch(batch).await;
+        }
+    }
+
+    async fn commit_write_batch(&self, batch: Vec<PendingWrite>) {
+        if batch.len() == 1 {
+            let item = batch.into_iter().next().unwrap();
+            let doc = item.doc;
+            let session = item.session;
+            let entry = item.entry;
+            let result = self
+                .run(move |store| {
+                    store.write(|tx| {
+                        hold(tx, &doc, session)?;
+                        write_entry(tx, &doc, entry)
+                    })
+                })
+                .await;
+            let _ = item.reply.send(result);
+            return;
+        }
+        let mut replies = Vec::with_capacity(batch.len());
+        let mut items = Vec::with_capacity(batch.len());
+        for item in batch {
+            replies.push(item.reply);
+            items.push((item.doc, item.session, item.entry));
+        }
+        let fallback_items = items.clone();
+        let outcome = self
+            .run(move |store| {
+                store.write(|tx| {
+                    let mut results = Vec::with_capacity(items.len());
+                    for (doc, session, entry) in items {
+                        if let Err(Failure(error)) = hold(tx, &doc, session) {
+                            match error {
+                                DocLogError::Superseded | DocLogError::Gone => {
+                                    results.push(Err(error));
+                                    continue;
+                                }
+                                other => return Err(Failure(other)),
+                            }
+                        }
+                        match write_entry(tx, &doc, entry) {
+                            Ok(()) => results.push(Ok(())),
+                            Err(Failure(error @ DocLogError::Corrupt(_))) => {
+                                results.push(Err(error));
+                            }
+                            Err(other) => return Err(other),
+                        }
+                    }
+                    Ok(results)
+                })
+            })
+            .await;
+        match outcome {
+            Ok(results) => {
+                for (reply, result) in replies.into_iter().zip(results) {
+                    let _ = reply.send(result);
+                }
+            }
+            Err(_) => {
+                for (reply, (doc, session, entry)) in replies.into_iter().zip(fallback_items) {
+                    let result = self
+                        .run(move |store| {
+                            store.write(|tx| {
+                                hold(tx, &doc, session)?;
+                                write_entry(tx, &doc, entry)
+                            })
+                        })
+                        .await;
+                    let _ = reply.send(result);
+                }
+            }
+        }
     }
 
     async fn write_as<T: Send + 'static>(
@@ -432,8 +638,7 @@ impl DocLog for SqlDocLog {
         session: SessionNumber,
         entry: LogEntry,
     ) -> Result<(), DocLogError> {
-        self.write_as(doc, session, move |tx, doc| write_entry(tx, doc, entry))
-            .await
+        self.enqueue_write(doc, session, entry).await
     }
 
     async fn new_writer(
@@ -593,6 +798,10 @@ impl DocLog for SqlDocLog {
                 for table in ["changes", "owed", "writers", "receipts"] {
                     tx.execute(&format!("DELETE FROM {table} WHERE doc = ?"), params![doc])?;
                 }
+                tx.execute(
+                    "UPDATE doc_leases SET expires_at_ms = 0 WHERE doc = ?",
+                    params![doc],
+                )?;
                 Ok(())
             })
         })
@@ -622,6 +831,183 @@ impl DocLog for SqlDocLog {
                         })
                     })
                     .collect()
+            })
+        })
+        .await
+    }
+}
+
+struct LeaseFailure(LeaseRefusal);
+
+impl From<SqlError> for LeaseFailure {
+    fn from(error: SqlError) -> Self {
+        Self(LeaseRefusal::Unavailable(error.to_string()))
+    }
+}
+
+impl SqlDocLog {
+    async fn run_lease<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&SqlStore) -> Result<T, LeaseFailure> + Send + 'static,
+    ) -> Result<T, LeaseRefusal> {
+        let permit = self
+            .blocking
+            .clone()
+            .acquire_owned()
+            .await
+            .map_err(|error| LeaseRefusal::Unavailable(error.to_string()))?;
+        let store = self.store.clone();
+        tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            work(&store)
+        })
+        .await
+        .map_err(|error| LeaseRefusal::Unavailable(error.to_string()))?
+        .map_err(|LeaseFailure(error)| error)
+    }
+}
+
+#[async_trait]
+impl DocLeases for SqlDocLog {
+    async fn acquire(
+        &self,
+        doc: &DocId,
+        worker: &WorkerId,
+        now_ms: u64,
+        ttl_ms: u64,
+    ) -> Result<DocLeaseGrant, LeaseRefusal> {
+        let expires_at_ms = lease_expiry(now_ms, ttl_ms)?;
+        let doc_id = doc.clone();
+        let doc_str = doc.to_string();
+        let worker_id = worker.clone();
+        let worker_str = worker.as_str().to_owned();
+        let epoch = self
+            .run_lease(move |store| {
+                store.write(|tx| {
+                    let row = tx.query_opt(
+                        "INSERT INTO doc_leases(doc, owner_worker, epoch, expires_at_ms)
+                         VALUES (?, ?, 1, ?)
+                         ON CONFLICT(doc) DO UPDATE SET
+                             owner_worker = excluded.owner_worker,
+                             epoch = doc_leases.epoch + 1,
+                             expires_at_ms = excluded.expires_at_ms
+                         WHERE doc_leases.owner_worker = excluded.owner_worker
+                            OR doc_leases.expires_at_ms <= ?
+                         RETURNING epoch",
+                        params![doc_str, worker_str, expires_at_ms, now_ms],
+                    )?;
+                    if let Some(row) = row {
+                        let raw: u64 = row.get(0)?;
+                        return LeaseEpoch::new(raw).ok_or_else(|| {
+                            LeaseFailure(LeaseRefusal::Unavailable(
+                                "stored lease epoch is zero".into(),
+                            ))
+                        });
+                    }
+                    let holder = tx.query_opt(
+                        "SELECT owner_worker, expires_at_ms FROM doc_leases WHERE doc = ?",
+                        params![doc_str],
+                    )?;
+                    let Some(holder) = holder else {
+                        return Err(LeaseFailure(LeaseRefusal::Unavailable(
+                            "lease disappeared during acquire".into(),
+                        )));
+                    };
+                    let owner_raw: String = holder.get(0)?;
+                    let owner = WorkerId::new(&owner_raw).map_err(|error| {
+                        LeaseFailure(LeaseRefusal::Unavailable(error.to_string()))
+                    })?;
+                    let held_until: u64 = holder.get(1)?;
+                    Err(LeaseFailure(LeaseRefusal::HeldByOther {
+                        owner,
+                        expires_at_ms: held_until,
+                    }))
+                })
+            })
+            .await?;
+        Ok(DocLeaseGrant::new(doc_id, worker_id, epoch, expires_at_ms))
+    }
+
+    async fn renew(
+        &self,
+        doc: &DocId,
+        worker: &WorkerId,
+        epoch: LeaseEpoch,
+        now_ms: u64,
+        ttl_ms: u64,
+    ) -> Result<DocLeaseGrant, LeaseRefusal> {
+        let expires_at_ms = lease_expiry(now_ms, ttl_ms)?;
+        let doc_id = doc.clone();
+        let doc_str = doc.to_string();
+        let worker_id = worker.clone();
+        let worker_str = worker.as_str().to_owned();
+        let epoch_raw = epoch.get();
+        self.run_lease(move |store| {
+            store.write(|tx| {
+                let updated = tx.execute(
+                    "UPDATE doc_leases SET expires_at_ms = ?
+                     WHERE doc = ? AND owner_worker = ? AND epoch = ? AND expires_at_ms > ?",
+                    params![expires_at_ms, doc_str, worker_str, epoch_raw, now_ms],
+                )?;
+                if updated == 1 {
+                    Ok(())
+                } else {
+                    Err(LeaseFailure(LeaseRefusal::Fenced))
+                }
+            })
+        })
+        .await?;
+        Ok(DocLeaseGrant::new(doc_id, worker_id, epoch, expires_at_ms))
+    }
+
+    async fn release(
+        &self,
+        doc: &DocId,
+        worker: &WorkerId,
+        epoch: LeaseEpoch,
+    ) -> Result<(), LeaseRefusal> {
+        let doc_str = doc.to_string();
+        let worker_str = worker.as_str().to_owned();
+        let epoch_raw = epoch.get();
+        self.run_lease(move |store| {
+            store.write(|tx| {
+                let updated = tx.execute(
+                    "UPDATE doc_leases SET expires_at_ms = 0
+                     WHERE doc = ? AND owner_worker = ? AND epoch = ? AND expires_at_ms > 0",
+                    params![doc_str, worker_str, epoch_raw],
+                )?;
+                if updated == 1 {
+                    Ok(())
+                } else {
+                    Err(LeaseFailure(LeaseRefusal::Fenced))
+                }
+            })
+        })
+        .await
+    }
+
+    async fn verify(
+        &self,
+        doc: &DocId,
+        worker: &WorkerId,
+        epoch: LeaseEpoch,
+        now_ms: u64,
+    ) -> Result<(), LeaseRefusal> {
+        let doc_str = doc.to_string();
+        let worker_str = worker.as_str().to_owned();
+        let epoch_raw = epoch.get();
+        self.run_lease(move |store| {
+            store.read(|tx| {
+                let active = tx.query_opt(
+                    "SELECT 1 FROM doc_leases
+                     WHERE doc = ? AND owner_worker = ? AND epoch = ? AND expires_at_ms > ?",
+                    params![doc_str, worker_str, epoch_raw, now_ms],
+                )?;
+                if active.is_some() {
+                    Ok(())
+                } else {
+                    Err(LeaseFailure(LeaseRefusal::Fenced))
+                }
             })
         })
         .await

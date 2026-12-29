@@ -98,6 +98,6 @@ it("[GROUP-011|test|organization-page-holds-what-everyone-shares] tells a member
       },
     }),
   )
-  expect(host.textContent).toContain("Only an admin of this organization can see this.")
+  expect(host.textContent).toContain("Only an admin of this team can see this.")
   expect(host.querySelector("h3")).toBeNull()
 })

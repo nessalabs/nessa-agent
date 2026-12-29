@@ -935,6 +935,8 @@ pub(super) async fn product_state(
                     people: people_store.clone(),
                     #[cfg(unix)]
                     doc_person_keys,
+                    #[cfg(unix)]
+                    artifact_blobs: config.artifact_blobs().cloned(),
                     pages,
                 },
             )
@@ -1929,6 +1931,8 @@ struct ConversationSettings {
     people: Arc<PeopleStore>,
     #[cfg(unix)]
     doc_person_keys: Option<nessa_gateway_cloud::live_docs::PersonKeys>,
+    #[cfg(unix)]
+    artifact_blobs: Option<nessa_gateway_host::env::BlobSettings>,
     pages: Option<ConversationPagesSettings>,
 }
 
@@ -2028,6 +2032,7 @@ async fn conversations(
         lending_policy,
         people,
         doc_person_keys,
+        artifact_blobs,
         pages,
     } = settings;
     let startup_capture =
@@ -2711,7 +2716,7 @@ async fn conversations(
             as Arc<dyn crate::conversation::application::IssueShareAdmission>
     });
     let note_gate = issue_notes.as_ref().map(|notes| notes.note_gate());
-    let artifact_store = super::artifacts::open(leader, directory)?;
+    let artifact_store = super::artifacts::open(leader, directory, artifact_blobs.as_ref())?;
     let live_docs = artifact_store
         .as_ref()
         .and_then(|store| super::live_docs::open(leader, store, access_policy.clone()));

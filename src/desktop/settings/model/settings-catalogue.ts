@@ -15,6 +15,7 @@ import { peoplePage } from "./pages/people"
 import { pluginsPage } from "./pages/plugins"
 import { privacyPage } from "./pages/privacy"
 import { securityPage } from "./pages/security"
+import { spacesPage } from "./pages/spaces"
 import { teamsPage } from "./pages/teams"
 import { terminalPage } from "./pages/terminal"
 import { usagePage } from "./pages/usage"
@@ -45,6 +46,7 @@ export const settingsCategories = [
   terminalPage,
   browserPage,
   accountsPage,
+  spacesPage,
   securityPage,
   devicesPage,
   privacyPage,
@@ -56,9 +58,9 @@ export const settingsCategories = [
   webhooksPage,
   peoplePage,
   teamsPage,
+  usagePage,
   organizationPage,
   enterprisePage,
-  usagePage,
 ] as const satisfies readonly SettingsPageShape[]
 
 export type GateOpen = (gate: SettingsGate) => boolean
@@ -134,15 +136,6 @@ export function settingsScope(id: SettingsScopeId) {
     settingsScopes.find((scope) => scope.id === id),
     `scope ${id}`,
   )
-}
-
-export function scopeLabel(
-  id: SettingsScopeId,
-  organization: string | undefined,
-): string {
-  return id === "teams" && organization !== undefined
-    ? organization
-    : settingsScope(id).label
 }
 
 export function scopeOfCategory(id: SettingsCategoryId): SettingsScopeId {

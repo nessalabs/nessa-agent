@@ -11,6 +11,7 @@ import {
 } from "react"
 import { useVisibilityPoll } from "../../../clock"
 import { useFeature } from "../../app-mode"
+import { useInAnyTeam } from "../../settings"
 import type { Shown } from "../../teams"
 import { useTeamRead } from "../../teams/ui/use-team-read"
 import { type SharedChatSummary, type SharesGateway } from "../adapters/shares-gateway"
@@ -84,7 +85,8 @@ export function SharesProvider({
   reached?: ReachedGateways<unknown>
   children: ReactNode
 }) {
-  const teams = useFeature("teams")
+  const chosen = useFeature("teams")
+  const teams = useInAnyTeam() || chosen
   const gateway = teams ? given : undefined
   const reached = teams ? givenReached : undefined
   const reachedNow = useSyncExternalStore(

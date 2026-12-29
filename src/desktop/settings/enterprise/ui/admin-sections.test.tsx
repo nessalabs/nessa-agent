@@ -100,7 +100,7 @@ it("[ENTORG-030|test|sections-shown] an enterprise admin sees invited organizati
   expect(text()).toContain("Invited")
   expect(text()).toContain("Field")
   expect(text()).toContain("Jonas")
-  expect(text()).toContain("Enterprise admins")
+  expect(text()).toContain("Company admins")
 })
 
 it("[ENTORG-030|test|sections-hidden-until-backend] a gateway without the methods shows none of them and no error", async () => {
@@ -128,7 +128,7 @@ it("[ENTORG-030|test|refusal-shown] a refused change says why and keeps the list
   })
   await show(admin, <Sections isAdmin />)
   await click(button("Withdraw", host))
-  expect(text()).toContain("Only an enterprise admin can change this.")
+  expect(text()).toContain("Only a company admin can change this.")
   expect(text()).toContain("Field")
 })
 
@@ -143,7 +143,7 @@ it("[ENTORG-031|test|last-admin-refusal-from-gateway] removing the only admin as
     9,
     expect.anything(),
   )
-  expect(text()).toContain("The enterprise needs an admin.")
+  expect(text()).toContain("The company needs an admin.")
 })
 
 it("[ENTORG-031|test|add-needs-admins-read] adding is offered only once the admins were read", async () => {
@@ -152,14 +152,14 @@ it("[ENTORG-031|test|add-needs-admins-read] adding is offered only once the admi
     <Sections isAdmin />,
   )
   const add = host.querySelector(
-    'button[aria-label="Add enterprise admin"]',
+    'button[aria-label="Add company admin"]',
   ) as HTMLButtonElement
   expect(add.disabled).toBe(true)
 })
 
 it("[ENTORG-031|test|members-see-admins-only] a member sees the admins and no invites or people", async () => {
   await show(fake(), <Sections isAdmin={false} />)
-  expect(text()).toContain("Enterprise admins")
+  expect(text()).toContain("Company admins")
   expect(text()).not.toContain("Invited")
   expect(host.querySelector("[data-enterprise-section=people]")).toBeNull()
 })
@@ -167,7 +167,7 @@ it("[ENTORG-031|test|members-see-admins-only] a member sees the admins and no in
 it("[ENTORG-031|test|hidden-admin-has-no-id] an admin whose name the gateway is not sent is not shown as an id", async () => {
   const admins = async () => [{ person: "person-1", name: null, organizationName: null }]
   await show(fake({ admins }), <Sections isAdmin={false} />)
-  expect(text()).toContain("Admin in another organization")
+  expect(text()).toContain("Admin in another team")
   expect(text()).not.toContain("person-1")
 })
 
@@ -206,7 +206,7 @@ it("[ENTORG-033|test|sign-in-waits-and-cancels] a change waiting for the browser
   expect(open).toHaveBeenCalledTimes(1)
   await click(button("Cancel", host))
   expect(text()).not.toContain("Confirm it’s you")
-  expect(text()).not.toContain("Couldn’t change the enterprise.")
+  expect(text()).not.toContain("Couldn’t change the company.")
   expect(disabled("Withdraw")).toBe(false)
 })
 
@@ -244,7 +244,7 @@ it("[ENTORG-033|test|leaving-cancels-the-sign-in] leaving gives up a change befo
 it("[ENTORG-033|test|leaving-cancels-the-sign-in] closing the invite dialog gives up its change", async () => {
   const { run, step } = waiting()
   await show(fake({ run }), <InviteAction revision={9} />)
-  await click(host.querySelector('button[aria-label="Invite an organization"]'))
+  await click(host.querySelector('button[aria-label="Invite a team"]'))
   const input = document.querySelector(".enterprise-dialog input") as HTMLInputElement
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
@@ -279,7 +279,7 @@ it("[ENTORG-029|test|join-review-then-join] joining shows the fingerprint to com
   const admin = fake()
   const joined = vi.fn()
   await show(admin, <JoinEnterprise onJoined={joined} />)
-  await click(button("Join an enterprise…", host))
+  await click(button("Join a company…", host))
   const input = document.querySelector("input") as HTMLInputElement
   await act(async () => {
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
@@ -301,15 +301,15 @@ it("[ENTORG-035|test|start-what-waits] an enterprise set up beside the gateway i
   const admin = fake({ waitingInvite: async () => ({ token, invite }) })
   const joined = vi.fn()
   await show(admin, <JoinEnterprise onJoined={joined} />)
-  await click(button("Start enterprise…", host))
+  await click(button("Start company…", host))
   expect(document.body.textContent).toContain(`Start ${invite.enterpriseName}?`)
   expect(document.body.textContent).toContain(invite.fingerprint)
   expect(document.querySelector("[role=dialog]")?.textContent).not.toContain("Back")
   await click(button("Cancel"))
-  await click(button("Join an enterprise…", host))
+  await click(button("Join a company…", host))
   expect(document.querySelector("[role=dialog] input")).toHaveProperty("value", "")
   await click(button("Cancel"))
-  await click(button("Start enterprise…", host))
+  await click(button("Start company…", host))
   await click(button("Start"))
   expect(admin.join).toHaveBeenCalledWith(token)
   expect(joined).toHaveBeenCalledTimes(1)
@@ -322,10 +322,10 @@ it("[ENTORG-035|test|join-never-waits-on-start] joining is offered before the wa
     fake({ waitingInvite: () => pending }),
     <JoinEnterprise onJoined={() => {}} />,
   )
-  expect(button("Join an enterprise…", host)).toBeDefined()
+  expect(button("Join a company…", host)).toBeDefined()
   await act(async () => fail(new AdminRefusal("unavailable")))
-  expect(button("Join an enterprise…", host)).toBeDefined()
-  expect(button("Start enterprise…", host)).toBeUndefined()
+  expect(button("Join a company…", host)).toBeDefined()
+  expect(button("Start company…", host)).toBeUndefined()
 })
 
 it("[ENTORG-035|test|a-spent-invite-is-no-longer-offered] what waits is read again when the dialog closes", async () => {
@@ -340,11 +340,11 @@ it("[ENTORG-035|test|a-spent-invite-is-no-longer-offered] what waits is read aga
     }),
   })
   await show(admin, <JoinEnterprise onJoined={() => {}} />)
-  await click(button("Start enterprise…", host))
+  await click(button("Start company…", host))
   await click(button("Start"))
   await click(button("Cancel"))
-  expect(button("Start enterprise…", host)).toBeUndefined()
-  expect(button("Join an enterprise…", host)).toBeDefined()
+  expect(button("Start company…", host)).toBeUndefined()
+  expect(button("Join a company…", host)).toBeDefined()
 })
 
 it("[ENTORG-029|test|join-refusal-on-token-step] an invalid invite is said on the step that asked", async () => {
@@ -352,7 +352,7 @@ it("[ENTORG-029|test|join-refusal-on-token-step] an invalid invite is said on th
     inspectInvite: vi.fn(() => Promise.reject(new AdminRefusal("invite_token_invalid"))),
   })
   await show(admin, <JoinEnterprise onJoined={() => {}} />)
-  await click(button("Join an enterprise…", host))
+  await click(button("Join a company…", host))
   const input = document.querySelector("input") as HTMLInputElement
   await act(async () => {
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
@@ -383,7 +383,7 @@ it("[ENTORG-030|test|invite-expires-at-a-date] a new invite asks for a whole exp
       <InviteAction revision={9} />
     </>,
   )
-  await click(host.querySelector('button[aria-label="Invite an organization"]'))
+  await click(host.querySelector('button[aria-label="Invite a team"]'))
   const input = document.querySelector("[role=dialog] input") as HTMLInputElement
   await act(async () => {
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
@@ -442,7 +442,7 @@ it("[ENTORG-031|test|add-picker-follows-pages] the admin picker offers the next 
       : { people: [person("p1", "Maya")], after: "c1" },
   )
   await show(fake({ people }), <Sections isAdmin />)
-  await click(host.querySelector('button[aria-label="Add enterprise admin"]'))
+  await click(host.querySelector('button[aria-label="Add company admin"]'))
   expect(document.body.textContent).not.toContain("No match.")
   await click(button("Show 32 more", document.querySelector("[role=dialog]") ?? document))
   expect(document.querySelector("[role=dialog]")?.textContent).toContain("Zoe Later")
@@ -451,7 +451,7 @@ it("[ENTORG-031|test|add-picker-follows-pages] the admin picker offers the next 
 it("[ENTORG-031|test|search-clears-pick] changing the search clears the chosen person so Add cannot submit someone no longer shown", async () => {
   const admin = fake()
   await show(admin, <Sections isAdmin />)
-  await click(host.querySelector('button[aria-label="Add enterprise admin"]'))
+  await click(host.querySelector('button[aria-label="Add company admin"]'))
   const dialog = () => document.querySelector("[role=dialog]") as HTMLElement
   await click(dialog().querySelector("[role=radio], input[type=radio], [role=option]"))
   const add = () => button("Add", dialog()) as HTMLButtonElement
@@ -472,7 +472,7 @@ it("[ENTORG-031|test|picker-read-failure] a failed people read in the picker say
     .mockRejectedValueOnce(new Error("down"))
     .mockResolvedValue({ people: [person("p2", "Jonas")], after: null })
   await show(fake({ people }), <Sections isAdmin />)
-  await click(host.querySelector('button[aria-label="Add enterprise admin"]'))
+  await click(host.querySelector('button[aria-label="Add company admin"]'))
   const dialog = () => document.querySelector("[role=dialog]") as HTMLElement
   expect(dialog().textContent).toContain("Couldn’t read the people.")
   await click(button("Try again", dialog()))

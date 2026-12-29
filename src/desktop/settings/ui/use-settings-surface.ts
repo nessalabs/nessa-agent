@@ -36,7 +36,7 @@ import {
   type EnvironmentPick,
 } from "../model/environment-reach"
 import { useEnvironments } from "./environment-context"
-import { organizationName, placeOf } from "../model/belonging"
+import { fallbackFor, placeOf } from "../model/belonging"
 import { BelongingContext } from "./belonging-context"
 import { LimitsContext } from "./teams-context"
 import { useMockAgentsAvailable } from "./settings-wiring"
@@ -48,7 +48,6 @@ import {
   scopeOfCategory,
   settingsCategories,
   settingsCategoryKind,
-  scopeLabel,
   settingsScopes,
   searchSettings,
   setting,
@@ -208,7 +207,6 @@ export function useSettingsSurface({
     },
     [belonging, featureSettings, gateOpen],
   )
-  const organization = organizationName(belonging, activeWorkspace)
   const scopes = useMemo(
     () =>
       settingsScopes
@@ -219,14 +217,12 @@ export function useSettingsSurface({
             ({ id }) => placeOf(id, belonging) === each.id && shows(id),
           )
         })
-        .map(({ id }) => ({ id, label: scopeLabel(id, organization) })),
-    [belonging, featureSettings, organization, shows],
+        .map(({ id, label }) => ({ id, label })),
+    [belonging, featureSettings, shows],
   )
   const category = shows(chosenCategory)
     ? chosenCategory
-    : placeOf(chosenCategory, belonging) === undefined
-      ? "people"
-      : "appearance"
+    : fallbackFor(chosenCategory, belonging)
   const environments = useEnvironments()
   const reachesLocal = isLocalWorkspace || environments.length > 1
   const [visitingLocal, setVisitingLocal] = useState(false)
@@ -240,11 +236,7 @@ export function useSettingsSurface({
   const reach = environmentReach(category)
   const environment = environmentPick(
     reach,
-    placeOf(category, "alone") === undefined
-      ? environments.filter(
-          ({ id }) => id !== LOCAL_GATEWAY_ID || id === activeWorkspaceId,
-        )
-      : environments,
+    environments,
     visitingLocal ? { kind: "one", id: LOCAL_GATEWAY_ID } : environmentChoice,
     activeWorkspaceId,
   )

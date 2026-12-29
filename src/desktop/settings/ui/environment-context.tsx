@@ -42,7 +42,6 @@ import {
   RentedMachinesProvider,
   NessaCloudWebhooksProvider,
 } from "./settings-wiring"
-import { TeamsProvider } from "./teams-context"
 import {
   EnvironmentsContext,
   type EnvironmentsWiring,
@@ -50,7 +49,7 @@ import {
 } from "./environments-provider"
 
 const alone: readonly Environment[] = [
-  { id: LOCAL_GATEWAY_ID, name: "This Mac", online: true, keepsPeople: true },
+  { id: LOCAL_GATEWAY_ID, name: "This Mac", online: true },
 ]
 const onlyThis: EnvironmentList = { list: () => alone, subscribe: () => () => {} }
 
@@ -60,10 +59,7 @@ function sameList(a: readonly Environment[], b: readonly Environment[]): boolean
     a.every((each, at) => {
       const other = b[at]
       return (
-        each.id === other.id &&
-        each.name === other.name &&
-        each.online === other.online &&
-        each.keepsPeople === other.keepsPeople
+        each.id === other.id && each.name === other.name && each.online === other.online
       )
     })
   )
@@ -131,25 +127,16 @@ function ScopedTo({
           <BoatProvider gateway={gateways.boat}>
             <NessaCloudProvider gateway={gateways.nessaCloud}>
               <NessaCloudWebhooksProvider gateway={gateways.nessaCloudWebhooks}>
-                <TeamsProvider
-                  gateway={gateways.teams}
-                  usage={gateways.usage}
-                  enterprise={gateways.enterprise}
-                  enterpriseAdmin={gateways.enterpriseAdmin}
-                >
-                  <Agent37Provider gateway={gateways.agent37}>
-                    <GithubProvider gateway={gateways.github} avatar={avatar}>
-                      <RentedMachinesProvider
-                        gateway={gateways.rentedMachines}
-                        awayKeys={gateways.awayKeys}
-                      >
-                        <CloudSourcesOf sources={gateways.cloud}>
-                          {children}
-                        </CloudSourcesOf>
-                      </RentedMachinesProvider>
-                    </GithubProvider>
-                  </Agent37Provider>
-                </TeamsProvider>
+                <Agent37Provider gateway={gateways.agent37}>
+                  <GithubProvider gateway={gateways.github} avatar={avatar}>
+                    <RentedMachinesProvider
+                      gateway={gateways.rentedMachines}
+                      awayKeys={gateways.awayKeys}
+                    >
+                      <CloudSourcesOf sources={gateways.cloud}>{children}</CloudSourcesOf>
+                    </RentedMachinesProvider>
+                  </GithubProvider>
+                </Agent37Provider>
               </NessaCloudWebhooksProvider>
             </NessaCloudProvider>
           </BoatProvider>

@@ -6917,6 +6917,7 @@ dependencies = [
  "nessa-app-package",
  "nessa-apps-core",
  "nessa-artifacts",
+ "nessa-artifacts-s3",
  "nessa-attachments",
  "nessa-auth",
  "nessa-auth-adapters",

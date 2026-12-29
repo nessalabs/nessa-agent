@@ -238,7 +238,7 @@ export default story(
         assert.equal(await line.first().getAttribute("data-usage-stop"), "team")
         assert.equal(
           ((await line.first().locator("span").textContent()) ?? "").trim(),
-          "This team reached its cost limit.",
+          "This group reached its cost limit.",
         )
 
         const currentLimits = await owner.account.listBudgets()

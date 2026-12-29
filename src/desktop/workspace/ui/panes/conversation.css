@@ -371,13 +371,16 @@
 
 @container (max-width: 340px) {
   .desktop-composer-row:has(.desktop-composer-companion) {
+    --desktop-chip-words: none;
     gap: 4px;
   }
 
-  .desktop-composer-row:has(.desktop-composer-companion)
-    .desktop-chip-model
-    > :is(span:not([aria-hidden]), svg:last-child) {
-    display: none;
+  .desktop-chip-model > :is(span:not([aria-hidden]), svg:last-child) {
+    display: var(--desktop-chip-words, block);
+  }
+
+  .desktop-chip-model > .desktop-provider-mark:not([aria-hidden]) {
+    display: var(--desktop-chip-words, inline-flex);
   }
 }
 

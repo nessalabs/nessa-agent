@@ -161,13 +161,13 @@ export function InviteOrganization({
     )
   return (
     <DialogStep
-      title="Invite an organization"
+      title="Invite a team"
       nextLabel="Create invite"
       next={name.trim() !== "" && !busy ? send : undefined}
       onCancel={onCancel}
     >
       <TextInput
-        label="Organization name"
+        label="Team name"
         disabled={busy}
         value={name}
         onChange={setName}
@@ -280,7 +280,7 @@ export function PeopleList({ admin }: { admin: EnterpriseAdmin }) {
   )
 }
 
-const elsewhere = "Admin in another organization"
+const elsewhere = "Admin in another team"
 
 export function AdminsSection({
   admin,
@@ -303,11 +303,11 @@ export function AdminsSection({
   return (
     <div className="teams-section" data-enterprise-section="admins">
       <div className="teams-section-head">
-        <h3>Enterprise admins</h3>
+        <h3>Company admins</h3>
         {isAdmin ? (
           <IconButton
             icon="add"
-            label="Add enterprise admin"
+            label="Add company admin"
             size="sm"
             tone="muted"
             disabled={shown.kind !== "read" || busy}
@@ -421,7 +421,7 @@ function AddAdmin({
   }
   return (
     <DialogStep
-      title="Add an enterprise admin"
+      title="Add a company admin"
       nextLabel="Add"
       next={picked ? () => onPick(picked) : undefined}
       onCancel={onCancel}
@@ -501,7 +501,7 @@ export function InviteAction({ revision }: { revision: number }) {
     <>
       <IconButton
         icon="add"
-        label="Invite an organization"
+        label="Invite a team"
         size="sm"
         tone="muted"
         onClick={() => setOpen(true)}
@@ -532,11 +532,11 @@ function JoinWith({ admin, onJoined }: { admin: EnterpriseAdmin; onJoined: () =>
         size="30"
         onClick={() => setOpen("join")}
       >
-        Join an enterprise…
+        Join a company…
       </Button>
       {waiting ? (
         <Button variant="inverse" size="30" onClick={() => setOpen("start")}>
-          Start enterprise…
+          Start company…
         </Button>
       ) : null}
       {open ? (

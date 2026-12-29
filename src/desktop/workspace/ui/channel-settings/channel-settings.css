@@ -36,9 +36,8 @@
   white-space: nowrap;
 }
 
-.channel-settings
-  [data-slot="dialog-header"]:has(.channel-settings-name)
-  [data-slot="dialog-description"] {
+.channel-settings-about {
+  display: block;
   padding-inline-start: 45px;
   margin-top: 10px;
   font-size: var(--desktop-text-footnote);

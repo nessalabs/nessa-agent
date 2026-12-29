@@ -10,9 +10,9 @@ import {
 import { settingsCategories } from "./settings-catalogue"
 
 const environments: readonly Environment[] = [
-  { id: "local", name: "This Mac", online: true, keepsPeople: true },
-  { id: "box", name: "Cloud box", online: true, keepsPeople: false },
-  { id: "org", name: "Acme", online: false, keepsPeople: true },
+  { id: "local", name: "This Mac", online: true },
+  { id: "box", name: "Cloud box", online: true },
+  { id: "org", name: "Acme", online: false },
 ]
 
 const subsets = Array.from({ length: 2 ** environments.length }, (_, bits) =>
@@ -22,7 +22,7 @@ const choices: readonly EnvironmentChoice[] = [
   allEnvironments,
   ...["local", "box", "org", "gone"].map((id) => ({ kind: "one" as const, id })),
 ]
-const reaches: readonly EnvironmentReach[] = ["every", "one", "workspace", "window"]
+const reaches: readonly EnvironmentReach[] = ["every", "one", "window"]
 
 describe("environmentPick", () => {
   it("[SETENV-001|property] offers what the page can change, and shows one that is listed", () => {
@@ -31,9 +31,7 @@ describe("environmentPick", () => {
         for (const choice of choices)
           for (const startsOn of ["local", "org", "gone"]) {
             const pick = environmentPick(reach, listed, choice, startsOn)
-            const able = listed.filter(
-              (each) => reach !== "window" && (reach !== "workspace" || each.keepsPeople),
-            )
+            const able = reach === "window" ? [] : listed
             expect(pick !== undefined).toBe(able.length >= 2)
             if (!pick) continue
             expect(pick.options).toEqual(able)

@@ -64,7 +64,7 @@ export function ModelKeysSection({
         <h3>Model keys</h3>
         {read?.fallsBackToOrganization ? (
           <span className="teams-quiet" data-model-keys-fallback="">
-            The organization’s key pays where this team has none
+            The team’s key pays where this group has none
           </span>
         ) : null}
       </div>

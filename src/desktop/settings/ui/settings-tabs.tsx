@@ -16,6 +16,7 @@ import { PeopleTab } from "./people-tab"
 import { PluginsTab } from "./plugins-tab"
 import { PrivacyTab } from "./privacy-tab"
 import { SecurityTab } from "./security-tab"
+import { SpacesTab } from "./spaces-tab"
 import { TeamsTab } from "./teams-tab"
 import { TerminalResumeRows } from "./terminal-resume-rows"
 import { UsageTab } from "./usage-tab"
@@ -32,6 +33,7 @@ export const settingsCategoryPages: Record<SettingsCategoryId, ComponentType> = 
   accounts: AccountsTab,
   security: SecurityTab,
   devices: LinkedDevicesTab,
+  spaces: SpacesTab,
   privacy: PrivacyTab,
   advanced: AdvancedTab,
   about: AboutTab,

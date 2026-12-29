@@ -99,9 +99,12 @@ lead chat starts on the gateway that holds the issue (project-place-starts:
   Required scenarios: number-key-picks-the-tab-in-that-place
   Check: `src/desktop/issues/ui/project-terminal-tabs.test.tsx`, `src/desktop/issues/ui/tab-keys.test.ts`, `src-tauri/src/app_menu.rs`.
   Tier: full
-- **PROJ-021**: A tab looks the same in the row above the page and in Recents: as tall, with the same corners, and its icon and name as far from its left edge. The stacked icon of a Recents row that holds several tabs leaves the names of all rows on one line and does not touch its own. Its close button is a rounded square as far from the tab's top and bottom as from its right edge, its corners following the tab's, and is drawn over nothing. A name too long for the room fades out before the button and never ends in dots (Saurav, 2026-12-28: "the cross button is not fully occupying everything … make out tabs look like this please", "would be nice to have a consistent UI").
+- **PROJ-021**: A tab looks the same in the row above the page and in Recents: as tall, with the same corners, and its icon and name as far from its left edge. The right panel's tabs share the height, corners, close button and the icon's distance, and at rest show a name that fits whole. The stacked icon of a Recents row that holds several tabs leaves the names of all rows on one line and does not touch its own. Its close button is a rounded square as far from the tab's top and bottom as from its right edge, its corners following the tab's, and is drawn over nothing. A name too long for the room fades out before the button and never ends in dots (Saurav, 2026-12-28: "the cross button is not fully occupying everything … make out tabs look like this please", "would be nice to have a consistent UI").
   Required scenarios: tab-and-recents-row-share-their-measures, tab-and-recents-row-share-their-measures-webkit
   Check: the stacked icon by the visual coherence review.
+  Tier: full
+- **PROJ-022**: The pages of Nessa's own that open as tabs (the Library, Tasks, Chats, Artifacts, Handoffs and History), and a web page with no icon of its own, have an icon on a solid tile, like a New tab's, wherever a tab is drawn. In a stack of icons each one stands on a solid tile, a site's icon and a task's ring too, so none shows the one behind it (Saurav, 2026-12-29: "on that tab the icon is transparent in history have proper tab").
+  Required scenarios: stacked-icons-are-solid-chromium, stacked-icons-are-solid-webkit
   Tier: full
 
 ## Chaos envelope

@@ -2,6 +2,7 @@ import { useId, useRef, useState } from "react"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { useFeature } from "../../../app-mode"
 import { IssueSourceSetting } from "../../../issues/ui/issue-source"
+import { useOffersTeams } from "../../../settings"
 import { ReplyStyleControl } from "../../../settings/ui/reply-style-control"
 import { Group, SettingsGroupSurface } from "../../../settings/ui/settings-controls"
 import { useReplyStyleGateway } from "../../../settings/ui/settings-wiring"
@@ -51,7 +52,7 @@ export default function ChannelSettingsSheet({
 }) {
   const replyStyle = useReplyStyleGateway()
   const scope = gatewayChannelId(channelId)
-  const teams = useFeature("teams")
+  const teams = useOffersTeams()
   const followsProfiles = useWorkspaceSelector((state) =>
     teamProject(state.workspace, channelId),
   )
@@ -108,7 +109,7 @@ export default function ChannelSettingsSheet({
           <span>{name}</span>
         </span>
       }
-      description="Project settings"
+      description={<span className="channel-settings-about">Project settings</span>}
       aside={
         <div role="tablist" aria-orientation="vertical" className="channel-settings-tabs">
           {pages.map((each, at) => (

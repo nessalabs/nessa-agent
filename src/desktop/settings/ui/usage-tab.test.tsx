@@ -21,8 +21,7 @@ let restore: () => void
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   localStorage.removeItem("nessa.desktop.app-mode")
-  changeFeatures({ kind: "mode", mode: "advanced" })
-  changeFeatures({ kind: "feature", id: "teams", on: true })
+  changeFeatures({ kind: "mode", mode: "simple" })
   restore = stubPopover()
   host = document.createElement("div")
   document.body.append(host)
@@ -182,7 +181,7 @@ it("[USAGE-006|test|member-sees-no-amounts] a member is told only an admin sees 
   }
   const member = gateway({ limits: refuse, summary: refuse, days: refuse })
   await show(member)
-  expect(host.textContent).toBe("Only an admin of this organization sees usage.")
+  expect(host.textContent).toBe("Only an admin of this team sees usage.")
   await act(async () => root.render(null))
   await show(member, TeamsTab)
   const design = [...host.querySelectorAll<HTMLElement>(".teams-row-main, button")].find(
@@ -320,9 +319,9 @@ it("[USAGE-009|test|rows-wait-for-names] rows wait for the names, and a team tha
     UsageTab,
     slow,
   )
-  expect(host.textContent).not.toContain("Deleted team")
+  expect(host.textContent).not.toContain("Deleted group")
   await act(async () => answer())
-  expect(host.textContent).toContain("Deleted team")
+  expect(host.textContent).toContain("Deleted group")
   expect(host.textContent).not.toContain(id)
   expect(host.querySelectorAll("[data-usage-row] button")).toHaveLength(0)
 })

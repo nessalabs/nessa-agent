@@ -101,7 +101,7 @@ same line for its limits read.
 
 A read is keyed by the period's two UTC dates, the grouping and the team. A
 pick changes the key, so an answer asked for the pick before is never shown
-(`useTeamRead`, the rule Settings › Teams already follows in
+(`useTeamRead`, the rule Settings › Groups already follows in
 [team owners](team-owners.md)). The day bars ask one organization total per
 UTC day, six at a time, and none for Today.
 
@@ -120,7 +120,7 @@ stateDiagram-v2
 The gateway owns who may see usage and limits (`usage.manage`); the window has no fact of its own about who is an admin.
 The window asks the limits when it connects and again each time Settings
 opens, showing the last answer while it asks so the tab strip is settled
-before a person reaches the organization's tab. That read is the one limits read of the window
+before a person reaches the Team tab. That read is the one limits read of the window
 (`useLimits`, held by `TeamsProvider`): the tab strip, the Usage and limits tab
 and the team page all show it, so a Try again on a page and the tab's gate
 cannot disagree. The
@@ -145,7 +145,7 @@ the reread after a refusal and the member's view. The eval stories
 against a real gateway; eval story `verification/eval/enterprise/stories/usage-limits-set.ts` checks the tab's total and limits end to end.
 
 A turn the gateway ended as `budgetExhausted` ends on one line in the chat
-("This team reached its cost limit.") in place of its Failed mark and its
+("This group reached its cost limit.") in place of its Failed mark and its
 Send again, with Change limit only when the window may open Usage and limits.
 `turn-outcomes.mjs` checks it in the browser and stress step
 `budgetExhausted` checks it against a real gateway.
