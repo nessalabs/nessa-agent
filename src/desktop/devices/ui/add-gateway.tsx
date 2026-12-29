@@ -14,8 +14,8 @@ import {
   type GatewayInvitationStatus,
 } from "./gateway-invitation"
 import { bytesToHex, deviceKeyFingerprint } from "../../settings/model/device-key"
-import { openSettings } from "../../settings"
 import { DesktopIcon } from "../../ui/icons"
+import { settingsHeadingId } from "../../settings/ui/settings-controls"
 import { BackButton } from "./back-button"
 import {
   LinkingOff,
@@ -39,11 +39,13 @@ export function listeningPort(listening: string | undefined): number {
 export function AddGateway({
   gateway,
   onBack,
+  onTurnOnLinking,
   port,
   linking,
 }: {
   gateway: GatewayPairing
   onBack: () => void
+  onTurnOnLinking: () => void
   port: number
   linking: boolean
 }) {
@@ -279,10 +281,10 @@ export function AddGateway({
     >
       <BackButton onBack={onBack} />
       <div className="devices-heading">
-        <PageHeader title="Pair a gateway" />
+        <PageHeader title="Pair a gateway" titleProps={{ id: settingsHeadingId }} />
         <p className="devices-muted">It reads only the chats you share with it.</p>
       </div>
-      {!linking && <LinkingOff onTurnOn={() => openSettings("devices")} />}
+      {!linking && <LinkingOff onTurnOn={onTurnOnLinking} />}
       {!signedIn && !status && (
         <form
           className="devices-gateway-step"

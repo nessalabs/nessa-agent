@@ -10,7 +10,7 @@ export interface DesktopEventMap {
   "open-review": string
   "open-settings": SettingsOpening
   "close-settings": undefined
-  "join-organization": undefined
+  "join-organization": { readonly address?: string | undefined }
   "open-library": LibraryOpening
   "open-decisions": ViewerTarget
   "share-artifact": ShareAsk

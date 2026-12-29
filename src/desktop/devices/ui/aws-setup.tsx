@@ -63,6 +63,7 @@ import {
   awsSignInTitle,
   useAwsSignIn,
 } from "./aws-sign-in"
+import { settingsHeadingId } from "../../settings/ui/settings-controls"
 import { BackButton } from "./back-button"
 import "./aws-setup.css"
 
@@ -106,15 +107,13 @@ const stackFile = "nessa-cloudformation.json"
 
 type Press = "begin" | "plan" | "back" | "approve" | "remove" | "again" | "leave"
 
-export function AwsSetup({
-  gateway,
-  onBack,
-  onConnect,
-}: {
+export interface AwsSetupProps {
   gateway: AwsSetupGateway
   onBack: () => void
   onConnect: (address: string) => void
-}) {
+}
+
+export function AwsSetup({ gateway, onBack, onConnect }: AwsSetupProps) {
   const [setup, setSetup] = useState<Read<AwsSetupView | undefined>>(unread)
   const view = setup.state === "known" ? setup.value : undefined
   const [profiles, setProfiles] = useState<Read<AwsProfiles>>(unread)
@@ -726,7 +725,7 @@ export function AwsSetup({
               },
               { label: "Sign-in", value: signInWords(view.form?.signIn?.issuer) },
               ...(view.form?.signIn?.enterpriseName
-                ? [{ label: "Enterprise", value: view.form.signIn.enterpriseName }]
+                ? [{ label: "Company", value: view.form.signIn.enterpriseName }]
                 : []),
               ...(shownSizes
                 ? [
@@ -776,7 +775,7 @@ export function AwsSetup({
             onClick={() => address !== undefined && onConnect(address)}
             data-aws-action="connect"
           >
-            Connect
+            Connect…
           </Button>
           {stopped && signInAgain}
           {stopped ? (
@@ -941,7 +940,7 @@ export function AwsSetup({
             onClick={() => address !== undefined && onConnect(address)}
             data-aws-action="connect"
           >
-            Connect
+            Connect…
           </Button>
           {readAddress}
           <AnotherProfile disabled={busy} onPress={() => leave(view)} />
@@ -992,7 +991,7 @@ export function AwsSetup({
           {address ?? "its address"} yet.{" "}
           {view.form?.signIn?.enterpriseName !== undefined && (
             <span data-aws-enterprise-waiting>
-              The enterprise server on the same machine may still be starting.{" "}
+              The company server on the same machine may still be starting.{" "}
             </span>
           )}
           <span data-aws-point>
@@ -1024,13 +1023,9 @@ export function AwsSetup({
   const drawn = `${shown} ${asks}`
   const scroller = useRef<HTMLDivElement>(null)
   const sheet = useRef<HTMLDivElement>(null)
-  const opened = useRef(false)
   useEffect(() => {
-    if (!opened.current) {
-      opened.current = true
-      return
-    }
-    if (scroller.current) scroller.current.scrollTop = 0
+    const scrolled = scroller.current?.closest(".settings-scroll")
+    if (scrolled) scrolled.scrollTop = 0
     const at = document.activeElement
     if (!at || at === document.body) sheet.current?.focus({ preventScroll: true })
   }, [drawn])
@@ -1042,7 +1037,7 @@ export function AwsSetup({
       data-aws-page={shown === "unread" ? "reading" : shown}
       data-aws-step={view?.step}
     >
-      <BackButton onBack={onBack} />
+      <BackButton to="Teams" onBack={onBack} />
       <div className="aws-page" key={drawn} ref={sheet} tabIndex={-1}>
         {body}
       </div>
@@ -1080,7 +1075,7 @@ function Heading({
   return (
     <div className="devices-heading">
       {marked && <CloudFigure cloud="aws" className="aws-heading-mark" />}
-      <PageHeader title={title} />
+      <PageHeader title={title} titleProps={{ id: settingsHeadingId }} />
       <p className="devices-muted">{children}</p>
     </div>
   )

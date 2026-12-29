@@ -64,7 +64,7 @@ export class SignIn extends Construct {
       accountRecovery: cognito.AccountRecovery.EMAIL_ONLY,
       userInvitation: {
         emailSubject: "You are invited to Nessa",
-        emailBody: `You are invited to your team's Nessa gateway at ${props.gatewayAddress}. In Nessa, choose Add device, then Join an organization, and enter that address. Sign in as {username} with the one-time password {####}`,
+        emailBody: `You are invited to your team's Nessa gateway at ${props.gatewayAddress}. In Nessa, open Settings, then Teams, choose Join a team, and enter that address. Sign in as {username} with the one-time password {####}`,
       },
       deletionProtection: true,
       removalPolicy: RemovalPolicy.RETAIN,

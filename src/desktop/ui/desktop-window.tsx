@@ -8,7 +8,7 @@ import { useWindowZoomInEffect } from "../adapters/window-zoom"
 import { useWorkspaceLayoutPreference } from "../adapters/workspace-layout-preference"
 import { SettingsHost, useSettingsOpening } from "../settings"
 import { Suspense, useContext, useEffect, useMemo, type ReactNode } from "react"
-import { loadDevicesView, PhoneRequestNotices, useWaitingPhoneCount } from "../devices"
+import { loadMachinesView, PhoneRequestNotices, useWaitingPhoneCount } from "../devices"
 import { loadGithubIssuesView } from "../github-issues"
 import { Toaster } from "../toasts"
 import {
@@ -48,7 +48,7 @@ import { MountedAppRows } from "../installed-apps/ui/mounted-app-rows"
 import { ConnectingSplash, useConnecting } from "./connecting-splash"
 import { StartupFallback } from "./startup-fallback"
 
-export const devicesView = lazySurface("Devices", loadDevicesView)
+export const devicesView = lazySurface("Devices", loadMachinesView)
 export const githubIssuesView = lazySurface("GitHub Issues", loadGithubIssuesView)
 export const issuesLayout = lazySurface("Issues", loadIssuesLayout)
 export const libraryPage = lazySurface("Library", loadLibraryPage)

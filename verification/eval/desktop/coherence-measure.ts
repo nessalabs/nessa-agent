@@ -388,7 +388,8 @@ export function collectRows({
     const texts: { readonly node: Node; readonly rects: readonly DOMRect[] }[] = []
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const parent = node.parentElement
-      if (!parent || !own(row, parent) || skipped(parent)) continue
+      if (!parent || !own(row, parent) || skipped(parent) || parent.closest("pre"))
+        continue
       if (markish && markish.contains(parent)) continue
       if ((node.textContent ?? "").trim().length < 2 || !shown(parent, row)) continue
       const range = document.createRange()
@@ -502,7 +503,7 @@ export function collectTiles({
     const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT)
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const parent = node.parentElement
-      if (!parent || parent.closest("button, a[href], [role=button]")) continue
+      if (!parent || parent.closest("button, a[href], [role=button], pre")) continue
       if ((node.textContent ?? "").trim().length < 2 || !shown(parent)) continue
       const range = document.createRange()
       range.selectNodeContents(node)

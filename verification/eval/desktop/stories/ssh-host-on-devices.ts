@@ -1,16 +1,7 @@
 import assert from "node:assert/strict"
-import {
-  advancedMode,
-  closeSettings,
-  gateway,
-  mock,
-  story,
-  waitFor,
-} from "../../src/index.ts"
+import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 
-const SIDEBAR_VIEW_TOGGLE = ".sidebar-view-toggle"
-const SIDEBAR_PLACE = ".sidebar-place"
 const BOX_TILE = '[data-devices-ssh-host="box"]'
 const BOX_PAGE = '[data-ssh-host-page="box"]'
 const OPEN_ACTION = '[data-ssh-host-page="box"] [data-ssh-host-action="open"]'
@@ -138,28 +129,9 @@ export default story(
         () => page.locator("[data-workspace]").count(),
         (count) => count > 0,
         abort,
-        "workspace to mount before turning on Advanced mode",
+        "workspace to mount before opening Settings",
       )
-      await advancedMode(page, abort)
-      await closeSettings(page, abort)
-      const toggle = page.locator(SIDEBAR_VIEW_TOGGLE).first()
-      await waitFor(
-        () => toggle.count(),
-        (count) => count === 1,
-        abort,
-        "sidebar Places toggle to render",
-      )
-      if ((await toggle.getAttribute("data-view")) !== "places") {
-        await toggle.click()
-        await waitFor(
-          async () =>
-            (await toggle.count()) > 0 ? toggle.getAttribute("data-view") : null,
-          (view) => view === "places",
-          abort,
-          "sidebar to switch to Places view",
-        )
-      }
-      await page.locator(SIDEBAR_PLACE, { hasText: "Devices" }).first().click()
+      await openSettings(page, abort, "Devices")
 
       const tile = page.locator(BOX_TILE)
       await waitFor(
@@ -168,7 +140,7 @@ export default story(
         abort,
         "added SSH host to show as a connected tile on Devices",
       )
-      assert.match((await tile.textContent()) ?? "", /SSH host · Nessa 0\.0\.3/)
+      assert.match((await tile.textContent()) ?? "", /Over SSH · Nessa 0\.0\.3/)
 
       await tile.click()
       await waitFor(

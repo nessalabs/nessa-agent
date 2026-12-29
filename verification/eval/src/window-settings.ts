@@ -96,6 +96,16 @@ export async function openSettings(
   )
 }
 
+export async function openAddDevice(
+  page: Page,
+  abort: AbortSignal,
+  kind: "gateway" | "phone" | "ssh",
+): Promise<void> {
+  await openSettings(page, abort, "Devices")
+  await page.locator('[data-devices-action="add"]').click()
+  await page.locator(`[data-devices-add="${kind}"]`).click()
+}
+
 export async function openSettingsTab(
   page: Page,
   abort: AbortSignal,
