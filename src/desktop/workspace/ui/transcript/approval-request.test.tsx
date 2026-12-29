@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { bidiControls, spoken } from "../../../../conversation"
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { act } from "react"
@@ -6,8 +7,6 @@ import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, expect, it } from "vitest"
 import type { ApprovalChoice, ApprovalOption } from "../../model/transcript"
 import { ApprovalActions, ApprovalCommand, approvalReason } from "./approval-request"
-import { bidiControls } from "./bidi-controls.mjs"
-import { spoken } from "./said"
 
 const offered: readonly ApprovalOption[] = [
   { id: "deny", label: "Deny", choice: "deny" },

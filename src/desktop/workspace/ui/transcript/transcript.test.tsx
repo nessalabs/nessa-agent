@@ -1,3 +1,4 @@
+import { spoken, ClipboardProvider } from "../../../../conversation"
 import { WorkspaceSendFailure } from "../send-failure"
 // @vitest-environment jsdom
 import { act, StrictMode, createRef } from "react"
@@ -17,7 +18,6 @@ import { transcriptFrom } from "../../adapters/gateway/gateway-views"
 import { GATEWAY_NOW_MS, view } from "../../adapters/gateway/fake-gateway"
 import { workspaceActions } from "../../adapters/store/slice"
 import { ClockProvider } from "../../../../clock"
-import { ClipboardProvider } from "../../../../conversation"
 import { desktopEventBus } from "../../../adapters/desktop-event-bus"
 import {
   emptyTranscript,
@@ -28,7 +28,6 @@ import { DecisionsProvider } from "../chrome/decisions-source"
 import { DecisionAnswersProvider } from "../decisions/decision-answers"
 import { failureCopy, readFailureCopy } from "../failure-copy"
 import { approvalHead, approvalReason } from "./approval-request"
-import { spoken } from "./said"
 import { QuestionCard } from "./question-card"
 import { Transcript } from "./transcript"
 import { LimitsContext } from "../../../settings/ui/teams-context"

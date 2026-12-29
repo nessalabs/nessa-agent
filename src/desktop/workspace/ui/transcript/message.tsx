@@ -1,3 +1,16 @@
+import {
+  named,
+  Saying,
+  type Said,
+  PublishedFiles,
+  MessageImages,
+  TranscriptNote,
+  UnreadableOverflowLine,
+  UnreadablePartLine,
+  type MessageContent,
+  type OpenedImage,
+  nudgeList,
+} from "../../../../conversation"
 import { quotedMessageOf } from "../../model/quoted-selections"
 import { SentQuoteChips } from "../../../ui/composer-quotes"
 import { Fragment, memo, useId, type ReactNode } from "react"
@@ -9,16 +22,6 @@ import { ChatAttachmentTile } from "@nessa-ui/react/chat-bubbles"
 import { DesktopIcon } from "../../../ui/icons"
 import { openSettings, useUsageAccess } from "../../../settings"
 import { costLimitWords } from "../../../usage/ui/cost-limit-line"
-import {
-  PublishedFiles,
-  MessageImages,
-  TranscriptNote,
-  UnreadableOverflowLine,
-  UnreadablePartLine,
-  type MessageContent,
-  type OpenedImage,
-  nudgeList,
-} from "../../../../conversation"
 import { openView, sendMessage } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectWidgetOpenElsewhere } from "../../adapters/store/selectors"
@@ -59,7 +62,6 @@ import {
 } from "./message-caption"
 import { withoutTheTellingLine } from "../../../secrets"
 import { AgentProse, RichText } from "./rich-text"
-import { named, Saying, type Said } from "./said"
 import { SetupTrace } from "./setup-trace"
 import { ThreadAskRow } from "./thread-ask-row"
 import { ToolSteps } from "./tool-steps"

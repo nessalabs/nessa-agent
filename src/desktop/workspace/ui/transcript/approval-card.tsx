@@ -1,3 +1,10 @@
+import {
+  commandGist,
+  type CommandGist,
+  Saying,
+  shownJson,
+  shownName,
+} from "../../../../conversation"
 import { deadlinePendingLine } from "@nessa/client/internal"
 import { memo, useId, useState } from "react"
 import { useNow } from "../../../../clock"
@@ -14,14 +21,12 @@ import { agentName, agentOf, type ModelRef } from "../../model/workspace-index"
 import { shownWhole, type Approval, type ApprovalDeadline } from "../../model/transcript"
 import { copyIcon, useCopy } from "../../../ui/use-copy"
 import { failureCopy } from "../failure-copy"
-import { commandGist, type CommandGist } from "./approval-gist"
 import {
   ApprovalActions,
   ApprovalCommand,
   approvalHead,
   approvalReason,
 } from "./approval-request"
-import { Saying, shownJson, shownName } from "./said"
 import { BrowserApprovalBody, BrowserApprovalHead } from "./browser-approval"
 import { AgentMark } from "../../../../onboarding/ui/agent-mark"
 

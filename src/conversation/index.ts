@@ -147,3 +147,42 @@ export {
 } from "./application/queries/attachment-resources"
 
 export { ClipboardProvider, SendFailure, useClipboardWrite } from "./ui/send-failure"
+
+export {
+  browserHead,
+  foldedLine,
+  hostOf,
+  stepRow,
+  answeredOf,
+  isBrowserTool,
+  type BrowserAnswered,
+  type BrowserAsk,
+  type BrowserCardTab,
+  type BrowserElement,
+  type BrowserSaid,
+  type BrowserStep,
+  type BrowserStepKind,
+  type BrowserTool,
+} from "./model/browser-ask"
+export { namedElements } from "./model/browser-ask"
+export { commandGist, type CommandGist } from "./model/command-gist"
+export { publishAskWords, type PublishAsk } from "./model/publish-ask"
+export {
+  named,
+  naming,
+  shownCommand,
+  shownJson,
+  shownName,
+  spoken,
+  type Said,
+} from "./model/said"
+export { bidiControls } from "./model/bidi-controls.mjs"
+export { Saying } from "./ui/saying"
+export {
+  askedReason,
+  jsonObject,
+  lineDelta,
+  mcpInput,
+  nessaShellNames,
+  reasonIn,
+} from "./model/tool-input"

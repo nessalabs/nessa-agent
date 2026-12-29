@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { bidiControls } from "../../../../src/desktop/workspace/ui/transcript/bidi-controls.mjs"
+import { bidiControls } from "../../../../src/conversation/model/bidi-controls.mjs"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { answerReviewCard, chat, openChat } from "../pages/chat.ts"
 import { STEP_MS, seedConversation, sendFromDock, waitForTurn } from "../turns.ts"

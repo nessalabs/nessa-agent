@@ -1,5 +1,13 @@
+import {
+  publishAskWords,
+  type PublishAsk,
+  named,
+  naming,
+  shownCommand,
+  shownName,
+  type Said,
+} from "../../../../conversation"
 import { linkText } from "../../../publish"
-import { publishAskWords, type PublishAsk } from "../../model/publish-ask"
 import { useLayoutEffect, useRef } from "react"
 import { DesktopIcon } from "../../../ui/icons"
 import {
@@ -16,7 +24,6 @@ import type {
   ApprovalOption,
   ApprovalOrigin,
 } from "../../model/transcript"
-import { named, naming, shownCommand, shownName, type Said } from "./said"
 import "./approval-card.css"
 
 export function approvalAsker(origin: ApprovalOrigin, agent: string): Said {

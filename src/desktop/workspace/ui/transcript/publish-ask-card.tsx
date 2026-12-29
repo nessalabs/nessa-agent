@@ -1,3 +1,9 @@
+import {
+  publishAskWords,
+  type PublishAsk,
+  Saying,
+  spoken,
+} from "../../../../conversation"
 import { Button } from "@nessa-ui/react/button"
 import { LinkAddress, openShareBox } from "../../../publish"
 import { approve, deny } from "../../adapters/store/commands"
@@ -9,12 +15,10 @@ import {
   answering,
   outputsAt,
 } from "../../application/workspace-state"
-import { publishAskWords, type PublishAsk } from "../../model/publish-ask"
 import { shownWhole, type Approval, type ApprovalOption } from "../../model/transcript"
 import { failureCopy } from "../failure-copy"
 import { ApprovalLoading, DeadlineRing } from "./approval-card"
 import { publishAskTitle } from "./approval-request"
-import { Saying, spoken } from "./said"
 import "./publish-ask-card.css"
 
 export function PublishAskFacts({ ask }: { ask: PublishAsk }) {

@@ -1,7 +1,18 @@
+import type {
+  PublishAsk,
+  BrowserAnswered,
+  BrowserAsk,
+  BrowserTool,
+  HistoryExtent,
+  AgentSource,
+  Note,
+  ImageReferencePart,
+  LinkedFileReferencePart,
+  UploadedFileReferencePart,
+  UsageLimitNotice,
+} from "../../../conversation"
 import type { Companion } from "./companion"
 import type { ArtifactAsk } from "./artifacts"
-import type { PublishAsk } from "./publish-ask"
-import type { BrowserAnswered, BrowserAsk, BrowserTool } from "./browser-ask"
 import type { RetryCaption } from "./retry"
 import type { AgentPlan } from "./agent-plan"
 import type { ModelControl, ModelAttempt, ModelSelection } from "./model-choice"
@@ -13,15 +24,6 @@ import type { MachineSetup } from "./machine-setup"
 import { appWidget } from "../../widgets/app/model/app-ref"
 import type { WorkspaceFailureReason } from "./failure"
 import type { WidgetRef } from "../../widgets/model/widget-ref"
-import type {
-  HistoryExtent,
-  AgentSource,
-  Note,
-  ImageReferencePart,
-  LinkedFileReferencePart,
-  UploadedFileReferencePart,
-  UsageLimitNotice,
-} from "../../../conversation"
 
 export interface ThreadAskTurn {
   readonly executions: readonly string[]

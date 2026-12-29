@@ -95,22 +95,6 @@ export function naming(text: string, names: readonly string[]): Said {
   return parts
 }
 
-export function Saying({ said }: { said: Said }) {
-  return (
-    <>
-      {said.map((part, index) =>
-        typeof part === "string" ? (
-          part
-        ) : (
-          <bdi key={index} data-target={part.target || undefined}>
-            {shownName(part.name)}
-          </bdi>
-        ),
-      )}
-    </>
-  )
-}
-
 export function spoken(said: Said): string {
   return said
     .map((part) =>

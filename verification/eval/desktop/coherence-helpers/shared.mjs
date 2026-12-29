@@ -736,7 +736,7 @@ async function issuesLayout(page) {
 const sharingSources = [
   "src/desktop/publish/",
   "src/desktop/ui/choice-menu.",
-  "src/desktop/workspace/model/publish-ask.ts",
+  "src/conversation/model/publish-ask.ts",
   "src/desktop/workspace/ui/transcript/publish-ask-card.",
 ]
 const openTrip = '[data-artifact-chip]:has-text("Trip planner")'

@@ -1,3 +1,4 @@
+import { Saying } from "../../../../conversation"
 import {
   memo,
   useMemo,
@@ -37,7 +38,6 @@ import {
   ApprovalCommand,
   approvalReason,
 } from "../transcript/approval-request"
-import { Saying } from "../transcript/said"
 import { LiveRow } from "../transcript/live-row"
 import { Message } from "../transcript/message"
 import { QuestionCard } from "../transcript/question-card"

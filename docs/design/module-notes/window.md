@@ -561,7 +561,7 @@ as Share, looks the session's row up when it closes (`focusSessionRow`).
 A row inside an inert ancestor, such as a folded sidebar, cannot take
 focus, so the lookup skips it.
 
-## `src/desktop/workspace/ui/transcript/approval-gist.ts`
+## `src/conversation/model/command-gist.ts`
 
 What an agent's command touches, read from its words so the card can say
 it at a glance (`approval-card.tsx`): the programs it names and the sites it
@@ -582,7 +582,7 @@ newline); where it meets anything else — a substitution, a subshell, a
 heredoc, a comment, an ANSI-C quote, a quote left open — it is not
 `lined`, and the script is shown exactly as sent.
 
-## `src/desktop/workspace/ui/transcript/said.tsx`
+## `src/conversation/model/said.ts`
 
 Words the window says about something it did not name itself — an MCP
 App's server and tool (#390) — kept as words and names apart, so each name

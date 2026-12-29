@@ -1,11 +1,13 @@
-import type { PageAccess, PageKind } from "../../publish/model/page"
+export type PublishAskAccess = "public" | "link" | "private"
+
+export type PublishAskKind = "app" | "doc"
 
 export interface PublishAsk {
   readonly artifactId: string
   readonly version: number
   readonly title: string
-  readonly kind: PageKind
-  readonly access: PageAccess
+  readonly kind: PublishAskKind
+  readonly access: PublishAskAccess
   readonly together: boolean
   readonly pageId?: string
   readonly url?: string
@@ -18,7 +20,7 @@ export interface PublishAskWords {
   readonly who: string
 }
 
-const whoCan: Readonly<Record<PageAccess, string>> = {
+const whoCan: Readonly<Record<PublishAskAccess, string>> = {
   public: "Anyone",
   link: "Anyone with the link",
   private: "Only people you add",
