@@ -1,0 +1,117 @@
+#![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
+
+use async_trait::async_trait;
+use nessa_artifacts::{
+    application::{ArtifactBytes, BytesError},
+    domain::BlobName,
+};
+use nessa_aws::s3::{S3Bucket, S3Error};
+use std::sync::Arc;
+use tokio::sync::Semaphore;
+
+const DEFAULT_PREFIX: &str = "blobs";
+const DEFAULT_CONCURRENT: usize = 32;
+
+/// S3-compatible `ArtifactBytes` adapter for multi-tenant Nessa Cloud cells (ADR 3132).
+///
+/// Keys are sharded across a 2-level hex prefix (`<prefix>/<b0..2>/<b2..4>/<blob>`) to spread
+/// S3 request partitions evenly across high-throughput workloads.
+#[derive(Clone)]
+pub struct S3ArtifactBytes {
+    bucket: Arc<S3Bucket>,
+    prefix: String,
+    in_flight: Arc<Semaphore>,
+}
+
+impl S3ArtifactBytes {
+    pub fn new(bucket: Arc<S3Bucket>) -> Self {
+        Self::with_prefix(bucket, DEFAULT_PREFIX)
+    }
+
+    pub fn with_prefix(bucket: Arc<S3Bucket>, prefix: impl Into<String>) -> Self {
+        let prefix = prefix.into().trim_matches('/').to_owned();
+        let prefix = if prefix.is_empty() {
+            DEFAULT_PREFIX.to_owned()
+        } else {
+            prefix
+        };
+        Self {
+            bucket,
+            prefix,
+            in_flight: Arc::new(Semaphore::new(DEFAULT_CONCURRENT)),
+        }
+    }
+
+    pub fn with_concurrency(mut self, max_concurrent: usize) -> Self {
+        self.in_flight = Arc::new(Semaphore::new(max_concurrent.max(1)));
+        self
+    }
+
+    pub fn key_for(&self, blob: BlobName) -> String {
+        let name = blob.to_string();
+        format!("{}/{}/{}/{}", self.prefix, &name[0..2], &name[2..4], name)
+    }
+
+    fn list_prefix(&self) -> String {
+        format!("{}/", self.prefix)
+    }
+
+    async fn permit(&self) -> Result<tokio::sync::OwnedSemaphorePermit, BytesError> {
+        self.in_flight
+            .clone()
+            .acquire_owned()
+            .await
+            .map_err(|_| BytesError::Unavailable("s3 semaphore closed".into()))
+    }
+}
+
+fn map_s3_error(error: S3Error) -> BytesError {
+    match error {
+        S3Error::Refused { status: 404 } => BytesError::Missing,
+        other => BytesError::Unavailable(other.to_string()),
+    }
+}
+
+#[async_trait]
+impl ArtifactBytes for S3ArtifactBytes {
+    async fn put(&self, blob: BlobName, bytes: Vec<u8>) -> Result<(), BytesError> {
+        let _permit = self.permit().await?;
+        let key = self.key_for(blob);
+        self.bucket.put(&key, bytes).await.map_err(map_s3_error)
+    }
+
+    async fn read(
+        &self,
+        blob: BlobName,
+        offset: u64,
+        max_bytes: usize,
+    ) -> Result<Vec<u8>, BytesError> {
+        let _permit = self.permit().await?;
+        let key = self.key_for(blob);
+        self.bucket
+            .get_range(&key, offset, max_bytes)
+            .await
+            .map_err(map_s3_error)?
+            .ok_or(BytesError::Missing)
+    }
+
+    async fn remove(&self, blob: BlobName) -> Result<(), BytesError> {
+        let _permit = self.permit().await?;
+        let key = self.key_for(blob);
+        self.bucket.delete(&key).await.map_err(map_s3_error)
+    }
+
+    async fn list(&self) -> Result<Vec<BlobName>, BytesError> {
+        let _permit = self.permit().await?;
+        let objects = self
+            .bucket
+            .list(&self.list_prefix())
+            .await
+            .map_err(map_s3_error)?;
+        let blobs = objects
+            .into_iter()
+            .filter_map(|object| object.key.rsplit('/').next().and_then(BlobName::parse))
+            .collect();
+        Ok(blobs)
+    }
+}
