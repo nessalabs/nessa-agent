@@ -23,6 +23,14 @@ const phone: IntroducedPhone = {
 
 const pending = () => new Promise<never>(() => {})
 
+type Waiting = (phones: readonly IntroducedPhone[]) => void
+const listeners = new Set<Waiting>()
+let waiting: readonly IntroducedPhone[] = params.has("quiet") ? [] : [phone]
+const leaves = () => {
+  waiting = []
+  for (const listener of listeners) listener(waiting)
+}
+
 const invitation = (extra: Partial<PairingOwnerStatus> = {}): PairingOwnerStatus => ({
   invitationId: Array(16).fill(1),
   consentId: Array(16).fill(2),
@@ -136,28 +144,29 @@ export const sampleDevices: DevicesGateway = {
     ok: true,
     value: [{ credentialId: "c1", issuedAt: 1_700_000_000, access: "full" }],
   }),
-  allow: () =>
-    answer === "failed"
-      ? Promise.resolve({ ok: false, failure: { kind: "ineligible" } })
-      : answer === "unsaved"
-        ? Promise.resolve({
-            ok: true,
-            value: {
-              enrollment: {
-                invitationId: phone.invitationId,
-                phase: "active",
-                expiresAtMs: phone.expiresAtMs,
-              },
-            },
-          })
-        : pending(),
+  allow: async () => {
+    if (answer === "failed") return { ok: false, failure: { kind: "ineligible" } }
+    if (answer !== "unsaved") return pending()
+    leaves()
+    return {
+      ok: true,
+      value: {
+        enrollment: {
+          invitationId: phone.invitationId,
+          phase: "active",
+          expiresAtMs: phone.expiresAtMs,
+        },
+      },
+    }
+  },
   decline: pending,
   alwaysAllow: () =>
     answer === "unsaved"
       ? Promise.resolve({ ok: false, failure: { kind: "unavailable" } })
       : pending(),
   onWaiting: (listener) => {
-    listener(params.has("quiet") ? [] : [phone])
-    return () => {}
+    listeners.add(listener)
+    listener(waiting)
+    return () => listeners.delete(listener)
   },
 }

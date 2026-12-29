@@ -80,5 +80,6 @@ Sources:
 - Vitest `[NINTRO-009|test|notice-opens-review]`, `[NINTRO-009|test|notice-goes-when-closed]` and `[NINTRO-009|test|dismissed-stays-dismissed-after-reconnecting]` in `src/desktop/devices/ui/phone-request-notices.test.tsx`; the shared subscription in `src/desktop/devices/adapters/devices-gateway.test.ts`.
 - Vitest `[NINTRO-011|test|…]` in `src/desktop/devices/ui/introduced-phones.test.tsx` and `[NINTRO-012|test|…]` in `src/desktop/settings/ui/account-devices-group.test.tsx` and `src/desktop/devices/ui/devices-view.test.tsx`.
 - Vitest `[NINTRO-010|test|devices-row-badge]` in `src/desktop/workspace/ui/layouts/layouts.test.tsx`.
+- Browser: `verification/eval/desktop/stories/allow-last-phone.ts` and its `-webkit` twin press Allow on the last waiting phone and find the unsaved choice still said, with Close in reach (NINTRO-011).
 - The notice and the dialog it opens: `devices-preview.html?notice`.
 - Screenshots of the tile, the dialog (idle, allowing, expired, failed), the Review row and the Nessa Cloud line, taken in WebKit and Chromium from `devices-preview.html` and `settings-preview.html?view=accounts&directory=…`: `verification/eval/desktop/evidence/introduced-phone-approval/`.
