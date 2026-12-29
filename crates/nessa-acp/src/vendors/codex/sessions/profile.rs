@@ -48,7 +48,9 @@ const FULL: ApprovalModeChoice = ApprovalModeChoice {
     description: "Codex runs in its native full-access preset without user approval requests.",
 };
 
-/// Additional presets are verified on macOS only (review report #239, issues #3135 and #3159).
+/// Full belongs to the harness, so every model offers it. Auto is verified per
+/// model, elsewhere than GPT-6 Astra on macOS only (review report #239, issues
+/// #3135 and #3159).
 pub(super) fn approval_modes(model_id: &str) -> &'static [ApprovalModeChoice] {
     match model_id {
         "gpt-6-astra" => &[ASK, AUTO, FULL],
@@ -58,7 +60,7 @@ pub(super) fn approval_modes(model_id: &str) -> &'static [ApprovalModeChoice] {
         {
             &[ASK, AUTO, FULL]
         }
-        _ => &[ASK],
+        _ => &[ASK, FULL],
     }
 }
 

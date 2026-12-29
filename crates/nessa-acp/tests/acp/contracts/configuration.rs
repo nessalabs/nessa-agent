@@ -52,7 +52,10 @@ async fn claude_verified_presets_are_selected_on_open_and_resume() {
         )
         .unwrap()
         .with_approval_mode(choice);
-        if !cfg!(target_os = "macos") && model_id != "claude-sonnet-5" {
+        if !cfg!(target_os = "macos")
+            && choice == ApprovalMode::Auto
+            && model_id != "claude-sonnet-5"
+        {
             assert!(matches!(binding, Err(AgentError::Unsupported(_))));
             assert!(!root.path().join("pid").exists());
             continue;
@@ -138,7 +141,7 @@ async fn stale_claude_mode_notification_after_verified_change_fails_the_generati
 }
 
 #[test]
-fn unverified_claude_models_cannot_select_elevated_presets() {
+fn unverified_claude_models_offer_full_but_not_auto() {
     for model_id in ["unknown-model", "claude-opus-5-unverified"] {
         for mode in [ApprovalMode::Ask, ApprovalMode::Auto, ApprovalMode::Full] {
             let (_root, config, fixture_model) = test_acp_configuration("echo", 16);
@@ -157,7 +160,7 @@ fn unverified_claude_models_cannot_select_elevated_presets() {
             )
             .unwrap();
             let result = binding.with_approval_mode(mode);
-            if mode == ApprovalMode::Ask {
+            if mode != ApprovalMode::Auto {
                 assert!(result.is_ok(), "{model_id}");
             } else {
                 assert!(

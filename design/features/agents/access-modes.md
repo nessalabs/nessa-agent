@@ -51,6 +51,9 @@ window never shows a choice as made before it is. The sources:
   Model rules: gateway-create-thread-access#NeverAboveTheCaller, gateway-create-thread-access#RefusalMeansNoThread, gateway-create-thread-access#DefaultAccessUnchanged
   Required scenarios: thread-starts-at-or-below-its-parent
   Tier: merge
+- **ACCESS-006**: Every Claude and Codex model offers Full access, on every system, whether or not Nessa has tested it; only Auto waits for a test of the model. A model a person adds in the gateway's override file is the one exception ([CATALOG-004](catalog.md)). When the agent itself refuses Full, the chat keeps its mode and says so.
+  Required scenarios: full-on-every-claude-and-codex-model
+  Tier: pr
 
 ## Divergence rows
 

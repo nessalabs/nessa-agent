@@ -282,9 +282,12 @@ fn agent_catalog_uses_binding_choices_for_each_catalog_model() {
                     WireApprovalMode::Auto,
                     WireApprovalMode::Full,
                 ],
-                _ if !cfg!(target_os = "macos") => vec![WireApprovalMode::Ask],
-                "claude-haiku-4-5-20251001" => vec![WireApprovalMode::Ask, WireApprovalMode::Full],
-                "gpt-6.1-sol" => vec![WireApprovalMode::Ask],
+                "claude-haiku-4-5-20251001" | "gpt-6.1-sol" => {
+                    vec![WireApprovalMode::Ask, WireApprovalMode::Full]
+                }
+                _ if !cfg!(target_os = "macos") => {
+                    vec![WireApprovalMode::Ask, WireApprovalMode::Full]
+                }
                 _ => vec![
                     WireApprovalMode::Ask,
                     WireApprovalMode::Auto,
@@ -1650,7 +1653,7 @@ fn spec_catalog_010_discovered_model_listing_agrees_with_launch_and_upload() {
         .find(|m| m.model_id == "new-choice")
         .unwrap();
     assert!(choice.image_input);
-    assert_eq!(choice.approval_modes.len(), 1);
+    assert_eq!(choice.approval_modes.len(), 2);
     let runtime = super::super::agent::AgentRuntime {
         model: choice.model_id.clone(),
         ..config.runtime(agent).unwrap().clone()
