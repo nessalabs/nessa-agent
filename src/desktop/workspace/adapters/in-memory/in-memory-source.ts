@@ -67,6 +67,7 @@ export interface AuditEntry {
     | "archive"
     | "rename"
     | "fork"
+    | "start-side-chat"
     | "delete"
     | "let-go"
     | "answer-question"
@@ -97,6 +98,7 @@ export interface InMemorySource extends WorkspaceSource {
   addChannel(channel: Omit<Channel, "sectionId">): Channel
   ownerDecisions(sessionId: string): readonly Decision[]
   onFollowUp(listener: (askId: string) => void): void
+  onAnswered(listener: (asked: string) => void): void
 }
 
 export function inMemorySource(
@@ -108,6 +110,7 @@ export function inMemorySource(
   const sessions = new Map(seed.index.sessions.map((session) => [session.id, session]))
   const answered = new Map<string, Decision[]>()
   const followUps = new Set<(askId: string) => void>()
+  const answers = new Set<(asked: string) => void>()
   const transcripts = new Map(seed.transcripts)
   let channels: readonly Channel[] = seed.index.channels
   const listeners = new Set<(update: WorkspaceUpdate) => void>()
@@ -200,6 +203,23 @@ export function inMemorySource(
     return session
   }
 
+  const erase = (sessionId: string): number => {
+    const revision = known(sessionId).revision + 1
+    stopScript(sessionId)
+    sessions.delete(sessionId)
+    transcripts.delete(sessionId)
+    archived.add(sessionId)
+    deleted.add(sessionId)
+    emit({ kind: "session-removed", sessionId, revision })
+    return revision
+  }
+
+  const sideChatsOf = (sessionId: string) =>
+    [...sessions.values()].filter(({ sideOf }) => sideOf === sessionId)
+  const closeSideChats = (sessionId: string) => {
+    for (const side of sideChatsOf(sessionId)) erase(side.id)
+  }
+
   const putSession = (change: SessionSummary): SessionSummary => {
     const { running: _was, ...rest } = change
     const session: SessionSummary = {
@@ -290,6 +310,7 @@ export function inMemorySource(
     steps: readonly Part[],
     reply: string,
     now: string,
+    asked: string,
   ) => {
     const words = reply.split(/(?<=\s)/)
     const message: TurnMessage = {
@@ -314,8 +335,10 @@ export function inMemorySource(
     const step = (shown: number) => {
       const next = Math.min(shown + scriptTiming.wordsPerStep, words.length)
       write(next)
-      if (next === words.length) settle(sessionId, reply)
-      else later(sessionId, scriptTiming.stepMs, () => step(next))
+      if (next === words.length) {
+        for (const listener of answers) listener(asked)
+        settle(sessionId, reply)
+      } else later(sessionId, scriptTiming.stepMs, () => step(next))
     }
     later(sessionId, scriptTiming.stepMs, () => step(0))
   }
@@ -455,7 +478,7 @@ export function inMemorySource(
       setActivity(session.id, "Reading the workspace", reply.now.reading),
     )
     later(session.id, scriptTiming.answerMs, () =>
-      stream(session.id, reply.steps, reply.text, reply.now.writing),
+      stream(session.id, reply.steps, reply.text, reply.now.writing, message.text),
     )
   }
 
@@ -505,6 +528,7 @@ export function inMemorySource(
   return {
     ownerDecisions,
     onFollowUp: (listener) => void followUps.add(listener),
+    onAnswered: (listener) => void answers.add(listener),
     addChannel: (made) => {
       const held = channels.find((channel) => channel.id === made.id)
       if (held) return held
@@ -516,7 +540,7 @@ export function inMemorySource(
       live(() => ({
         sections: seed.index.sections,
         channels,
-        sessions: [...sessions.values()],
+        sessions: [...sessions.values()].filter(({ sideOf }) => sideOf === undefined),
       })),
     transcript: (sessionId) =>
       live(() => {
@@ -754,6 +778,7 @@ export function inMemorySource(
     archive: (sessionId, initiator) =>
       audited({ sessionId, action: "archive", initiator }, () => {
         const revision = known(sessionId).revision + 1
+        closeSideChats(sessionId)
         stopScript(sessionId)
         sessions.delete(sessionId)
         archived.add(sessionId)
@@ -831,16 +856,31 @@ export function inMemorySource(
         return session.revision
       }).then(() => forked)
     },
+    startSideChat: (sessionId, initiator) => {
+      const side = crypto.randomUUID()
+      return audited({ sessionId, action: "start-side-chat", initiator }, () => {
+        const { ask: _ask, questions: _questions, ...session } = known(sessionId)
+        if (session.sideOf !== undefined || sideChatsOf(sessionId).length > 0)
+          throw new WorkspaceSourceError("unavailable")
+        putTranscript(emptyTranscript(side))
+        putSession({
+          ...session,
+          id: side,
+          sideOf: sessionId,
+          status: "idle",
+          now: undefined,
+          pinned: false,
+          unread: false,
+          startedAt: schedule.now(),
+          updatedAt: schedule.now(),
+        })
+        return session.revision
+      }).then(() => side)
+    },
     delete: (sessionId, initiator) =>
       audited({ sessionId, action: "delete", initiator }, () => {
-        const revision = known(sessionId).revision + 1
-        stopScript(sessionId)
-        sessions.delete(sessionId)
-        transcripts.delete(sessionId)
-        archived.add(sessionId)
-        deleted.add(sessionId)
-        emit({ kind: "session-removed", sessionId, revision })
-        return revision
+        closeSideChats(sessionId)
+        return erase(sessionId)
       }),
     keepFollowing: () => {},
     markRead: (sessionId) =>

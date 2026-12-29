@@ -231,7 +231,7 @@ pub use ports::{
     HelperSettingsChange, HelperSettingsFlags, HelperSettingsKey, HelperTurnKind,
     ListedConversation, ListedConversations, ObservationCursor, ObservedConversations,
     OwedHelperTurn, OwedHelperTurns, OwnerTransfer, ProjectRuleWrite, ProjectRuleWriteOutcome,
-    ReopenReturnedAsk, RuleQuestionResolution, RuntimeReadiness, SentFrom, SettledChoice,
+    ReopenReturnedAsk, RuleQuestionResolution, RuntimeReadiness, SentFrom, SettledChoice, SideChat,
     StoredDecisionLogRow, StoredHelperNote, StoredHelperNotes, StoredHelperQueue,
     StoredHelperSettings, StoredProjectRule, StoredProjectRuleHistoryEntry,
     StoredProjectRuleProposal, StoredRuleQuestion, StoredRuleSource, SubmittedArtifact,
@@ -278,23 +278,24 @@ pub use service::{
     ThreadEvent,
 };
 pub use service::{
-    format_stale_rule_basis, DecisionExplainedEvent, DecisionHelperHook, DecisionScreenInput,
-    DecisionScreenOutcome, HelperNotesEditInput, HelperProposeRuleInput, ProjectRuleProposalView,
-    ProjectRulesRead, RuleChangeNotice, RuleChangeOutcome, RuleChangeRequest, RuleConfirmedEvent,
-    DECISION_SCREEN_TOOL, HELPER_LIST_PROJECT_ARTIFACTS_TOOL, HELPER_NOTES_EDIT_TOOL,
-    HELPER_PROPOSE_RULE_TOOL, HELPER_READ_CHAT_TOOL, HELPER_READ_PROJECT_ARTIFACT_TOOL,
-    HELPER_READ_PROJECT_CONTEXT_TOOL, MAX_CHAT_READ_TURNS, PROJECT_RULES_TOOL,
-    RULE_QUESTION_CONFIRM_LABEL, RULE_QUESTION_DECLINE_LABEL, RULE_QUESTION_ONCE_LABEL,
+    format_stale_rule_basis, rule_told_to_agent, DecisionExplainedEvent, DecisionHelperHook,
+    DecisionScreenInput, DecisionScreenOutcome, HelperNotesEditInput, HelperProposeRuleInput,
+    ProjectRuleProposalView, ProjectRulesRead, RuleChangeNotice, RuleChangeOutcome,
+    RuleChangeRequest, RuleConfirmedEvent, DECISION_SCREEN_TOOL,
+    HELPER_LIST_PROJECT_ARTIFACTS_TOOL, HELPER_NOTES_EDIT_TOOL, HELPER_PROPOSE_RULE_TOOL,
+    HELPER_READ_CHAT_TOOL, HELPER_READ_PROJECT_ARTIFACT_TOOL, HELPER_READ_PROJECT_CONTEXT_TOOL,
+    MAX_CHAT_READ_TURNS, PROJECT_RULES_TOOL, RULE_QUESTION_CONFIRM_LABEL,
+    RULE_QUESTION_DECLINE_LABEL, RULE_QUESTION_ONCE_LABEL,
 };
 pub use service::{
     AccessRequestOutcome, ChainEnd, Device, ProjectThread, ProjectThreads, ProjectThreadsAsked,
     ThreadStart, TurnChain, TurnOrigin, TurnReading, ACCESS_ABOVE_CALLER, ASK_OWNER_TOOL,
-    EDIT_ARTIFACT_TOOL, EVENT_SURFACE_PREFIX, LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL,
-    LIST_THREADS_TOOL, MAX_EARLIER_TURNS, MAX_PROJECT_THREADS, MAX_TURN_HOPS,
-    MOST_TURNS_WITHOUT_PERSON, OWN_WORDS_ONLY, PLACE_REFUSED, POST_MESSAGE_TOOL, PUBLISH_FILE_TOOL,
-    READ_ARTIFACT_TOOL, READ_CHANGES_TOOL, READ_TURN_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL,
-    REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL, WAITS_FOR_PERSON,
-    WORKFLOW_SURFACE_PREFIX,
+    CHANGE_BOOKMARKS_TOOL, EDIT_ARTIFACT_TOOL, EVENT_SURFACE_PREFIX, LIST_ARTIFACTS_TOOL,
+    LIST_ARTIFACT_COMMENTS_TOOL, LIST_THREADS_TOOL, MAX_EARLIER_TURNS, MAX_PROJECT_THREADS,
+    MAX_TURN_HOPS, MOST_TURNS_WITHOUT_PERSON, OWN_WORDS_ONLY, PLACE_REFUSED, POST_MESSAGE_TOOL,
+    PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_BOOKMARKS_TOOL, READ_CHANGES_TOOL, READ_TURN_TOOL,
+    REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL,
+    WAITS_FOR_PERSON, WORKFLOW_SURFACE_PREFIX,
 };
 pub use service::{
     AgentBrief, AgentPlace, AwaitedTurn, BackgroundTasksWiring, BrowserActsWiring,
@@ -321,7 +322,7 @@ pub use service::{
 pub use service::{
     AppArtifactSave, Arrival, ArtifactRevise, PlanWriteError, MAX_APP_ARTIFACT_BYTES,
 };
-pub use service::{ChangePage, ListChange, ListChanges, ListScope};
+pub use service::{AwaitedReview, ChangePage, ListChange, ListChanges, ListScope, OpenRow};
 pub use service::{ChangesFailure, ConversationChanges};
 pub use service::{CommandStanding, LinkOrgError, SharedRefusal, SharedUse, SharedWork};
 pub use service::{ConversationFolder, TerminalOrigin, TerminalPlace};

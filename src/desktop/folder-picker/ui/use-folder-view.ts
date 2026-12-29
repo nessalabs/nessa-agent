@@ -13,6 +13,7 @@ import {
   shownFolder,
   spotOf,
   trailFrom,
+  typedPath,
   visit,
   type FolderEntry,
   type FolderRefusal,
@@ -28,6 +29,12 @@ export interface NewFolder {
   readonly first: string
   readonly name: string
   readonly making: boolean
+  readonly refused: FolderRefusal | null
+}
+
+export interface TypedPath {
+  readonly text: string
+  readonly going: boolean
   readonly refused: FolderRefusal | null
 }
 
@@ -63,6 +70,12 @@ export function useFolderView(
   const setFresh = (next: NewFolder | null) => {
     freshNow.current = next
     showFresh(next)
+  }
+  const [typed, showTyped] = useState<TypedPath | null>(null)
+  const typedNow = useRef<TypedPath | null>(null)
+  const setTyped = (next: TypedPath | null) => {
+    typedNow.current = next
+    showTyped(next)
   }
   const settling = useRef<Promise<boolean> | null>(null)
   const asked = useRef(new Map<string, number>())
@@ -216,8 +229,40 @@ export function useFolderView(
       })
   }
 
+  const goTyped = async (): Promise<string | null> => {
+    const asking = typedNow.current
+    if (asking === null || asking.going) return null
+    const path = typedPath(asking.text, home)
+    if (path === null) {
+      setTyped(null)
+      return null
+    }
+    const going = { ...asking, going: true, refused: null }
+    setTyped(going)
+    const answer = await source.list(machineId, path)
+    if (!live.current || typedNow.current !== going) return null
+    if (!answer.ok) {
+      setTyped({ ...asking, refused: answer.why })
+      return null
+    }
+    const listing = answer.value
+    const key = listingKey(machineId, listing.path)
+    asked.current.set(key, (asked.current.get(key) ?? 0) + 1)
+    setListings((all) => new Map(all).set(key, { kind: "ready", listing }))
+    setTyped(null)
+    setWords("")
+    const now = trailNow.current
+    setTrail(
+      now === null
+        ? trailFrom(machineId, listing.path)
+        : visit(now, machineId, listing.path),
+    )
+    return listing.path
+  }
+
   const move = (next: (now: FolderTrail) => FolderTrail) =>
     onceNamed(() => {
+      setTyped(null)
       const now = trailNow.current
       const moved = now && next(now)
       if (moved === null || moved === now) return
@@ -231,6 +276,7 @@ export function useFolderView(
     const listing = listedAt(listings, spot.machineId, parent)
     if (listing === undefined) return
     const first = freshName(listing.entries)
+    setTyped(null)
     setWords("")
     setFresh({
       machineId: spot.machineId,
@@ -251,6 +297,7 @@ export function useFolderView(
     home,
     chooseMachine: (id: string) =>
       onceNamed(() => {
+        setTyped(null)
         setWords("")
         setMachineId(id)
       }),
@@ -266,7 +313,20 @@ export function useFolderView(
     listings,
     words,
     setWords,
-    search: (next: string) => onceNamed(() => setWords(next)),
+    search: (next: string) =>
+      onceNamed(() => {
+        setTyped(null)
+        setWords(next)
+      }),
+    typed,
+    startPath: (text: string) =>
+      onceNamed(() => setTyped({ text, going: false, refused: null })),
+    typePath: (text: string) => {
+      if (typedNow.current?.going === false)
+        setTyped({ text, going: false, refused: null })
+    },
+    dropPath: () => setTyped(null),
+    goTyped,
     found,
     fresh,
     startFolder,

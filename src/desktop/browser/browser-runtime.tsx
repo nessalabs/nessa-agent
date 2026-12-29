@@ -7,6 +7,8 @@ import {
 } from "react"
 import { createBrowserForwards, type BrowserForwards } from "../../host/browser-forward"
 import type { PaneKey } from "../split-panes/model/pane-layout"
+import { bookmarksInMemory } from "./adapters/window-bookmarks"
+import type { BookmarksStore } from "./application/bookmarks"
 import { createAgentTabs, type AgentTabs } from "./agent-activity"
 import { createBrowserSession, type BrowserSession } from "./browser-session"
 import { createOverlayHold, type OverlayHold } from "./overlay-hold"
@@ -57,6 +59,7 @@ function createPageSlots(): PageSlots {
 }
 
 export interface BrowserRuntime {
+  readonly bookmarks: BookmarksStore
   readonly agentTabs: AgentTabs
   readonly overlays: OverlayHold
   readonly slots: PageSlots
@@ -66,8 +69,11 @@ export interface BrowserRuntime {
   readonly forwards: BrowserForwards
 }
 
-export function createBrowserRuntime(): BrowserRuntime {
+export function createBrowserRuntime({
+  bookmarks = bookmarksInMemory(),
+}: { readonly bookmarks?: BookmarksStore } = {}): BrowserRuntime {
   return {
+    bookmarks,
     agentTabs: createAgentTabs(),
     overlays: createOverlayHold(),
     slots: createPageSlots(),

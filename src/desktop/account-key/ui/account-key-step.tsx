@@ -4,6 +4,7 @@ import { Dialog } from "@nessa-ui/react/dialog"
 import { useVaultUnlock } from "../../../vault"
 import { VaultRecoveryCodeDialog } from "../../../vault/settings"
 import { ErrorCode, runOf, useCloudSources, type CloudRefusal } from "../../cloud"
+import { RadioList } from "../../teams/ui/radio-list"
 import { DialogAlert } from "../../ui/dialog-alert"
 import {
   makingText,
@@ -15,6 +16,7 @@ import type { HeardStanding } from "../model/who-can-unlock"
 import { useAccountKey } from "./account-key"
 import { OpenHere } from "./open-here-dialog"
 import { CheckReplaced } from "./replaced-dialog"
+import "./account-key.css"
 
 interface StepProps {
   readonly account: string
@@ -89,7 +91,8 @@ function Making({ account, onEnd }: StepProps) {
   opensHere.current = view.kind === "open_here" || view.kind === "check_replaced"
 
   const create = useRef(() => {})
-  create.current = () => send({ kind: "create" })
+  create.current = () =>
+    send({ kind: "create", ...(session.nessaHelps ? { nessaHelps: true } : {}) })
   const sends = view.kind === "send"
   useEffect(() => {
     if (!sends) return
@@ -105,12 +108,23 @@ function Making({ account, onEnd }: StepProps) {
   if (view.kind === "open_here") return <OpenHere controls={controls} onClose={cancel} />
   if (view.kind === "check_replaced")
     return <CheckReplaced controls={controls} onClose={cancel} />
+  if (view.kind === "tell")
+    return (
+      <OnlyYou
+        offersHelp={view.offersHelp}
+        onGoOn={(nessaHelps) => {
+          if (change.kind === "refused") dismiss()
+          setSession((now) => ({ ...now, nessaHelps, told: true, sent: false }))
+        }}
+        onCancel={cancel}
+      />
+    )
   if (view.kind === "make_code")
     return (
       <VaultRecoveryCodeDialog
         onConfirmed={() => {
           setTold(undefined)
-          setSession({ sent: true, code: "made" })
+          setSession((now) => ({ ...now, told: true, sent: true, code: "made" }))
           create.current()
         }}
         onCancel={cancel}
@@ -138,6 +152,72 @@ function Making({ account, onEnd }: StepProps) {
       busy={refusal === undefined || rereading}
       onAgain={again && !rereading ? tryAgain(actions[again]) : undefined}
     />
+  )
+}
+
+const openers = [
+  {
+    nessaHelps: false,
+    name: "Only me",
+    detail:
+      "Even Nessa can’t get them back if you lose every device and your recovery code.",
+  },
+  {
+    nessaHelps: true,
+    name: "Me and Nessa",
+    detail: "Sign in to get them back. Nessa can open them too.",
+  },
+] as const
+
+function OnlyYou({
+  offersHelp,
+  onGoOn,
+  onCancel,
+}: {
+  offersHelp: boolean
+  onGoOn: (nessaHelps: boolean) => void
+  onCancel: () => void
+}) {
+  const [nessaHelps, setNessaHelps] = useState(false)
+  const title = offersHelp ? "Who can open your things?" : "Only you can open your things"
+  return (
+    <Dialog
+      open
+      size="md"
+      title={title}
+      description={offersHelp ? undefined : openers[0].detail}
+      data-account-key-only-you=""
+      onOpenChange={(open) => {
+        if (!open) onCancel()
+      }}
+      footer={
+        <>
+          <Button variant="tinted" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button onClick={() => onGoOn(offersHelp && nessaHelps)}>
+            {offersHelp ? "Continue" : "I understand"}
+          </Button>
+        </>
+      }
+    >
+      {offersHelp ? (
+        <RadioList
+          label={title}
+          items={openers.map((opener) => ({
+            key: opener.name,
+            checked: opener.nessaHelps === nessaHelps,
+            onPick: () => setNessaHelps(opener.nessaHelps),
+            content: (
+              <span className="account-key-opener">
+                {opener.name}
+                <span className="account-key-hint">{opener.detail}</span>
+              </span>
+            ),
+          }))}
+        />
+      ) : null}
+    </Dialog>
   )
 }
 

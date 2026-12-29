@@ -491,6 +491,118 @@
       }
     ]
   },
+  "alerts": {
+    "valid": [
+      {
+        "type": "SendPhoneAlertRequest",
+        "value": {
+          "token": "abababababababababababababababababababababababababababababababab",
+          "environment": "production",
+          "kind": "needs_you",
+          "computer": "gateway-1",
+          "chat": "chat-7",
+          "thing": "chat-7/run-2/ask-1"
+        }
+      },
+      {
+        "type": "SendPhoneAlertRequest",
+        "value": {
+          "token": "abababababababababababababababababababababababababababababababab",
+          "environment": "production",
+          "kind": "needs_you",
+          "computer": "gateway-1",
+          "chat": null,
+          "thing": "chat-7/run-2/ask-1"
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "type": "SendPhoneAlertRequest",
+        "why": "a token in capitals",
+        "value": {
+          "token": "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB",
+          "environment": "production",
+          "kind": "needs_you",
+          "computer": "gateway-1",
+          "chat": "chat-7",
+          "thing": "chat-7/run-2/ask-1"
+        }
+      },
+      {
+        "type": "SendPhoneAlertRequest",
+        "why": "half a byte at the end",
+        "value": {
+          "token": "ababababababababababababababababababababababababababababababababa",
+          "environment": "production",
+          "kind": "needs_you",
+          "computer": "gateway-1",
+          "chat": "chat-7",
+          "thing": "chat-7/run-2/ask-1"
+        }
+      },
+      {
+        "type": "SendPhoneAlertRequest",
+        "why": "a token that is too short",
+        "value": {
+          "token": "ababababababababababababababababababababababababababababababab",
+          "environment": "production",
+          "kind": "needs_you",
+          "computer": "gateway-1",
+          "chat": "chat-7",
+          "thing": "chat-7/run-2/ask-1"
+        }
+      },
+      {
+        "type": "SendPhoneAlertRequest",
+        "why": "words of its own",
+        "value": {
+          "token": "abababababababababababababababababababababababababababababababab",
+          "environment": "production",
+          "kind": "needs_you",
+          "computer": "gateway-1",
+          "chat": "chat-7",
+          "thing": "chat-7/run-2/ask-1",
+          "title": "rm -rf"
+        }
+      },
+      {
+        "type": "SendPhoneAlertRequest",
+        "why": "a space, so a name",
+        "value": {
+          "token": "abababababababababababababababababababababababababababababababab",
+          "environment": "production",
+          "kind": "needs_you",
+          "computer": "gateway-1",
+          "chat": "My chat",
+          "thing": "chat-7/run-2/ask-1"
+        }
+      },
+      {
+        "type": "SendPhoneAlertRequest",
+        "why": "no thing",
+        "value": {
+          "token": "abababababababababababababababababababababababababababababababab",
+          "environment": "production",
+          "kind": "needs_you",
+          "computer": "gateway-1",
+          "chat": "chat-7"
+        }
+      },
+      {
+        "type": "SendPhoneAlertRequest",
+        "why": "an unknown kind",
+        "value": {
+          "token": "abababababababababababababababababababababababababababababababab",
+          "environment": "production",
+          "kind": "news",
+          "computer": "gateway-1",
+          "chat": "chat-7",
+          "thing": "chat-7/run-2/ask-1"
+        }
+      }
+    ]
+  },
   "common": {
     "valid": [
       {
@@ -2896,6 +3008,73 @@
         }
       },
       {
+        "type": "AccountKey",
+        "value": {
+          "publicKey": {
+            "account": "user_ana",
+            "version": 1,
+            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
+          },
+          "revision": 3,
+          "serverAccess": "off",
+          "earlier": [],
+          "locks": [
+            {
+              "holder": {
+                "kind": "device",
+                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs",
+                "signing": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
+                "introductions": []
+              },
+              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
+            },
+            {
+              "holder": {
+                "kind": "recovery",
+                "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk"
+              },
+              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
+            },
+            {
+              "holder": {
+                "kind": "password",
+                "salt": "suJTzmm5F4TaHUjyJvObiA",
+                "memoryKib": 65536,
+                "passes": 3,
+                "lanes": 1
+              },
+              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
+            },
+            {
+              "holder": {
+                "kind": "device",
+                "device": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ",
+                "signing": "LNN96di6mPr6iq0nKYMz_S8SsOwyeix2l_nAK4xRBYw",
+                "introductions": [
+                  {
+                    "by": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
+                    "signature": "ph6KdNrTlkeFPV5liIRaBwG2ia4bbrZKjA9BGPf3B9vmEDIsWqMK-oKSRLBuOpREyvRY7E-_CiorlmZcmegCBQ"
+                  }
+                ]
+              },
+              "locked": "gIr6vVMwacCBPQ7DhmpGGnT6xCVHfedvygBckmE3WhW8LoQopqf1_BaelT5qeHnhjaerYi73KH5WxQN1gOzWZOjiNcZJzWeTBBPDleJRFx0"
+            },
+            {
+              "holder": {
+                "kind": "nessa",
+                "sealing": "ijKxxrKyu1O4Oq2fuyaKkRDcNeoTIUkQEmzTEmLSkjY"
+              },
+              "locked": "crBcXl9V9-qDWxrJy27CIRgUjye0V6brGlKhlXcXfkYvuhFvPT5ZC7VVqAhhknBMbgFDe4gm8CiR3fwtUwWoojQIdvNFE0ABS9Q-DGA515g"
+            }
+          ],
+          "signature": "Z_HDzgowarzo6Q5NFhmgxFl90IYiaNWD20HTyqlVsP95U4JM11LPixhS4nUbcot6pPdxGftGx9UrmLpL1PSkDw"
+        }
+      },
+      {
         "type": "ArtifactKey",
         "value": {
           "owner": "user_ana",
@@ -3039,6 +3218,73 @@
               "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
             }
           ]
+        }
+      },
+      {
+        "type": "AccountKey",
+        "why": "Nessa's lock without the half it was locked for",
+        "value": {
+          "publicKey": {
+            "account": "user_ana",
+            "version": 1,
+            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
+          },
+          "revision": 3,
+          "serverAccess": "off",
+          "earlier": [],
+          "locks": [
+            {
+              "holder": {
+                "kind": "device",
+                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs",
+                "signing": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
+                "introductions": []
+              },
+              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
+            },
+            {
+              "holder": {
+                "kind": "recovery",
+                "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk"
+              },
+              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
+            },
+            {
+              "holder": {
+                "kind": "password",
+                "salt": "suJTzmm5F4TaHUjyJvObiA",
+                "memoryKib": 65536,
+                "passes": 3,
+                "lanes": 1
+              },
+              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
+            },
+            {
+              "holder": {
+                "kind": "device",
+                "device": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ",
+                "signing": "LNN96di6mPr6iq0nKYMz_S8SsOwyeix2l_nAK4xRBYw",
+                "introductions": [
+                  {
+                    "by": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
+                    "signature": "ph6KdNrTlkeFPV5liIRaBwG2ia4bbrZKjA9BGPf3B9vmEDIsWqMK-oKSRLBuOpREyvRY7E-_CiorlmZcmegCBQ"
+                  }
+                ]
+              },
+              "locked": "gIr6vVMwacCBPQ7DhmpGGnT6xCVHfedvygBckmE3WhW8LoQopqf1_BaelT5qeHnhjaerYi73KH5WxQN1gOzWZOjiNcZJzWeTBBPDleJRFx0"
+            },
+            {
+              "holder": {
+                "kind": "nessa"
+              },
+              "locked": "crBcXl9V9-qDWxrJy27CIRgUjye0V6brGlKhlXcXfkYvuhFvPT5ZC7VVqAhhknBMbgFDe4gm8CiR3fwtUwWoojQIdvNFE0ABS9Q-DGA515g"
+            }
+          ],
+          "signature": "Z_HDzgowarzo6Q5NFhmgxFl90IYiaNWD20HTyqlVsP95U4JM11LPixhS4nUbcot6pPdxGftGx9UrmLpL1PSkDw"
         }
       },
       {
@@ -3804,6 +4050,88 @@
           "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
         },
         "output": "SSrL083l0PfcUBhiAPDRonLckCq8tWoUc_a9z6EuZI38l0H_o2GMfYArUdGeYrt8d16E6dp0ZdpOhoSWLlRQCg"
+      },
+      {
+        "kind": "lock_account_secret",
+        "name": "for Nessa, to help with getting back in",
+        "input": {
+          "kind": "nessa",
+          "account": "user_ana",
+          "version": 1,
+          "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM",
+          "sealing": "ijKxxrKyu1O4Oq2fuyaKkRDcNeoTIUkQEmzTEmLSkjY",
+          "oneTimeSecret": "_wEEK_VKTjqmOZzJ4TU2AU_DDpX-gspHzXu-1VlMMNY"
+        },
+        "output": "crBcXl9V9-qDWxrJy27CIRgUjye0V6brGlKhlXcXfkYvuhFvPT5ZC7VVqAhhknBMbgFDe4gm8CiR3fwtUwWoojQIdvNFE0ABS9Q-DGA515g"
+      },
+      {
+        "kind": "sign_account_key",
+        "name": "Nessa may help",
+        "input": {
+          "publicKey": {
+            "account": "user_ana",
+            "version": 1,
+            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
+          },
+          "revision": 3,
+          "serverAccess": "off",
+          "earlier": [],
+          "locks": [
+            {
+              "holder": {
+                "kind": "device",
+                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs",
+                "signing": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
+                "introductions": []
+              },
+              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
+            },
+            {
+              "holder": {
+                "kind": "recovery",
+                "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk"
+              },
+              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
+            },
+            {
+              "holder": {
+                "kind": "password",
+                "salt": "suJTzmm5F4TaHUjyJvObiA",
+                "memoryKib": 65536,
+                "passes": 3,
+                "lanes": 1
+              },
+              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
+            },
+            {
+              "holder": {
+                "kind": "device",
+                "device": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ",
+                "signing": "LNN96di6mPr6iq0nKYMz_S8SsOwyeix2l_nAK4xRBYw",
+                "introductions": [
+                  {
+                    "by": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
+                    "signature": "ph6KdNrTlkeFPV5liIRaBwG2ia4bbrZKjA9BGPf3B9vmEDIsWqMK-oKSRLBuOpREyvRY7E-_CiorlmZcmegCBQ"
+                  }
+                ]
+              },
+              "locked": "gIr6vVMwacCBPQ7DhmpGGnT6xCVHfedvygBckmE3WhW8LoQopqf1_BaelT5qeHnhjaerYi73KH5WxQN1gOzWZOjiNcZJzWeTBBPDleJRFx0"
+            },
+            {
+              "holder": {
+                "kind": "nessa",
+                "sealing": "ijKxxrKyu1O4Oq2fuyaKkRDcNeoTIUkQEmzTEmLSkjY"
+              },
+              "locked": "crBcXl9V9-qDWxrJy27CIRgUjye0V6brGlKhlXcXfkYvuhFvPT5ZC7VVqAhhknBMbgFDe4gm8CiR3fwtUwWoojQIdvNFE0ABS9Q-DGA515g"
+            }
+          ],
+          "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
+        },
+        "output": "Z_HDzgowarzo6Q5NFhmgxFl90IYiaNWD20HTyqlVsP95U4JM11LPixhS4nUbcot6pPdxGftGx9UrmLpL1PSkDw"
       }
     ],
     "opens": [
@@ -5118,6 +5446,245 @@
           "contents": "sha256:2572a51714c18d8d175e4c5a714fe022b334deb4509ad7b586dae0fb017fcd4a",
           "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
           "signature": "D1v1exoHwW1vTwIOB3R7uQ5Xu6fA66erYaqP9Qnhs3yuYEYl_VgJZ5ZKmeDPMElcBpdmk_nwx3OnbLuReTZZDg"
+        },
+        "output": null
+      },
+      {
+        "kind": "open_account_secret",
+        "name": "by Nessa, when the person asked for help",
+        "input": {
+          "kind": "nessa",
+          "account": "user_ana",
+          "version": 1,
+          "sealingSecret": "EZqmtvjVEAl8HxTraiYZYYNiSACrRXkfCRnbP9fHoBY",
+          "locked": "crBcXl9V9-qDWxrJy27CIRgUjye0V6brGlKhlXcXfkYvuhFvPT5ZC7VVqAhhknBMbgFDe4gm8CiR3fwtUwWoojQIdvNFE0ABS9Q-DGA515g"
+        },
+        "output": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
+      },
+      {
+        "kind": "open_account_secret",
+        "name": "Nessa's lock of another account",
+        "input": {
+          "kind": "nessa",
+          "account": "user_bo",
+          "version": 1,
+          "sealingSecret": "EZqmtvjVEAl8HxTraiYZYYNiSACrRXkfCRnbP9fHoBY",
+          "locked": "crBcXl9V9-qDWxrJy27CIRgUjye0V6brGlKhlXcXfkYvuhFvPT5ZC7VVqAhhknBMbgFDe4gm8CiR3fwtUwWoojQIdvNFE0ABS9Q-DGA515g"
+        },
+        "output": null
+      },
+      {
+        "kind": "open_account_secret",
+        "name": "the recovery code's lock said to be Nessa's",
+        "input": {
+          "kind": "nessa",
+          "account": "user_ana",
+          "version": 1,
+          "sealingSecret": "d3Jjhho242xX58abXP2y0GcpaGfJr-hNQrTMe3_8ev8",
+          "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
+        },
+        "output": null
+      },
+      {
+        "kind": "check_account_key",
+        "name": "with Nessa's help on, as it was signed",
+        "input": {
+          "publicKey": {
+            "account": "user_ana",
+            "version": 1,
+            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
+          },
+          "revision": 3,
+          "serverAccess": "off",
+          "earlier": [],
+          "locks": [
+            {
+              "holder": {
+                "kind": "device",
+                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs",
+                "signing": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
+                "introductions": []
+              },
+              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
+            },
+            {
+              "holder": {
+                "kind": "recovery",
+                "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk"
+              },
+              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
+            },
+            {
+              "holder": {
+                "kind": "password",
+                "salt": "suJTzmm5F4TaHUjyJvObiA",
+                "memoryKib": 65536,
+                "passes": 3,
+                "lanes": 1
+              },
+              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
+            },
+            {
+              "holder": {
+                "kind": "device",
+                "device": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ",
+                "signing": "LNN96di6mPr6iq0nKYMz_S8SsOwyeix2l_nAK4xRBYw",
+                "introductions": [
+                  {
+                    "by": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
+                    "signature": "ph6KdNrTlkeFPV5liIRaBwG2ia4bbrZKjA9BGPf3B9vmEDIsWqMK-oKSRLBuOpREyvRY7E-_CiorlmZcmegCBQ"
+                  }
+                ]
+              },
+              "locked": "gIr6vVMwacCBPQ7DhmpGGnT6xCVHfedvygBckmE3WhW8LoQopqf1_BaelT5qeHnhjaerYi73KH5WxQN1gOzWZOjiNcZJzWeTBBPDleJRFx0"
+            },
+            {
+              "holder": {
+                "kind": "nessa",
+                "sealing": "ijKxxrKyu1O4Oq2fuyaKkRDcNeoTIUkQEmzTEmLSkjY"
+              },
+              "locked": "crBcXl9V9-qDWxrJy27CIRgUjye0V6brGlKhlXcXfkYvuhFvPT5ZC7VVqAhhknBMbgFDe4gm8CiR3fwtUwWoojQIdvNFE0ABS9Q-DGA515g"
+            }
+          ],
+          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+          "signature": "Z_HDzgowarzo6Q5NFhmgxFl90IYiaNWD20HTyqlVsP95U4JM11LPixhS4nUbcot6pPdxGftGx9UrmLpL1PSkDw"
+        },
+        "output": "signed"
+      },
+      {
+        "kind": "check_account_key",
+        "name": "with Nessa's help switched on by someone else",
+        "input": {
+          "publicKey": {
+            "account": "user_ana",
+            "version": 1,
+            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
+          },
+          "revision": 2,
+          "serverAccess": "off",
+          "earlier": [],
+          "locks": [
+            {
+              "holder": {
+                "kind": "device",
+                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs",
+                "signing": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
+                "introductions": []
+              },
+              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
+            },
+            {
+              "holder": {
+                "kind": "recovery",
+                "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk"
+              },
+              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
+            },
+            {
+              "holder": {
+                "kind": "password",
+                "salt": "suJTzmm5F4TaHUjyJvObiA",
+                "memoryKib": 65536,
+                "passes": 3,
+                "lanes": 1
+              },
+              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
+            },
+            {
+              "holder": {
+                "kind": "device",
+                "device": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ",
+                "signing": "LNN96di6mPr6iq0nKYMz_S8SsOwyeix2l_nAK4xRBYw",
+                "introductions": [
+                  {
+                    "by": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
+                    "signature": "ph6KdNrTlkeFPV5liIRaBwG2ia4bbrZKjA9BGPf3B9vmEDIsWqMK-oKSRLBuOpREyvRY7E-_CiorlmZcmegCBQ"
+                  }
+                ]
+              },
+              "locked": "gIr6vVMwacCBPQ7DhmpGGnT6xCVHfedvygBckmE3WhW8LoQopqf1_BaelT5qeHnhjaerYi73KH5WxQN1gOzWZOjiNcZJzWeTBBPDleJRFx0"
+            },
+            {
+              "holder": {
+                "kind": "nessa",
+                "sealing": "ijKxxrKyu1O4Oq2fuyaKkRDcNeoTIUkQEmzTEmLSkjY"
+              },
+              "locked": "crBcXl9V9-qDWxrJy27CIRgUjye0V6brGlKhlXcXfkYvuhFvPT5ZC7VVqAhhknBMbgFDe4gm8CiR3fwtUwWoojQIdvNFE0ABS9Q-DGA515g"
+            }
+          ],
+          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+          "signature": "JvFCMbOclnUNbAH1kRMmzs3nOd4OT1MdTkzKnEVV5rGNQca8fB8Q09qKyiIi8OPUm7s2_GL5nVI-SpSMgfEzDg"
+        },
+        "output": null
+      },
+      {
+        "kind": "check_account_key",
+        "name": "with Nessa's help taken out by someone else",
+        "input": {
+          "publicKey": {
+            "account": "user_ana",
+            "version": 1,
+            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
+          },
+          "revision": 3,
+          "serverAccess": "off",
+          "earlier": [],
+          "locks": [
+            {
+              "holder": {
+                "kind": "device",
+                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs",
+                "signing": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
+                "introductions": []
+              },
+              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
+            },
+            {
+              "holder": {
+                "kind": "recovery",
+                "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk"
+              },
+              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
+            },
+            {
+              "holder": {
+                "kind": "password",
+                "salt": "suJTzmm5F4TaHUjyJvObiA",
+                "memoryKib": 65536,
+                "passes": 3,
+                "lanes": 1
+              },
+              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
+            },
+            {
+              "holder": {
+                "kind": "device",
+                "device": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ",
+                "signing": "LNN96di6mPr6iq0nKYMz_S8SsOwyeix2l_nAK4xRBYw",
+                "introductions": [
+                  {
+                    "by": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
+                    "signature": "ph6KdNrTlkeFPV5liIRaBwG2ia4bbrZKjA9BGPf3B9vmEDIsWqMK-oKSRLBuOpREyvRY7E-_CiorlmZcmegCBQ"
+                  }
+                ]
+              },
+              "locked": "gIr6vVMwacCBPQ7DhmpGGnT6xCVHfedvygBckmE3WhW8LoQopqf1_BaelT5qeHnhjaerYi73KH5WxQN1gOzWZOjiNcZJzWeTBBPDleJRFx0"
+            }
+          ],
+          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+          "signature": "Z_HDzgowarzo6Q5NFhmgxFl90IYiaNWD20HTyqlVsP95U4JM11LPixhS4nUbcot6pPdxGftGx9UrmLpL1PSkDw"
         },
         "output": null
       }

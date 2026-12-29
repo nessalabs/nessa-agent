@@ -199,15 +199,30 @@
     color 120ms ease;
 }
 
-.settings-scope[data-scope="teams"] {
-  min-width: 0;
-  flex-shrink: 1;
+.settings-team {
+  display: flex;
+  height: var(--desktop-row-height);
+  align-items: center;
+  gap: var(--desktop-row-gap);
+  padding: 0 10px;
+  font-size: var(--desktop-row-text);
+  font-weight: 500;
 }
 
-.settings-scope-label {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.settings-sidebar-top .gateway-switcher-trigger {
+  padding: 0 10px;
+}
+
+.settings h1[tabindex="-1"]:focus {
+  outline: none;
+}
+
+[data-settings-spaces] {
+  gap: 32px;
+}
+
+.settings-space > svg {
+  height: var(--teams-name-line);
 }
 
 .settings-scope:hover {
@@ -624,7 +639,8 @@
 :is(.settings, .settings-surface)
   [data-settings-surface="card"]
   > [data-slot="settings-group-card"],
-:is(.settings, .settings-surface) .settings-card {
+:is(.settings, .settings-surface) .settings-card,
+.settings [data-settings-spaces] .teams-card {
   overflow: hidden;
   border: 0;
   border-radius: var(--desktop-radius-md);
@@ -632,11 +648,16 @@
   box-shadow: inset 0 0 0 1px var(--settings-hairline);
 }
 
+.settings [data-settings-spaces] .settings-space {
+  padding-inline: 16px;
+}
+
 html:not(.dark)
   :is(.settings, .settings-surface)
   [data-settings-surface="card"]
   > [data-slot="settings-group-card"],
-html:not(.dark) :is(.settings, .settings-surface) .settings-card {
+html:not(.dark) :is(.settings, .settings-surface) .settings-card,
+html:not(.dark) .settings [data-settings-spaces] .teams-card {
   background: color-mix(in oklab, var(--background) 70%, white);
   box-shadow:
     inset 0 0 0 1px var(--settings-hairline),
@@ -1187,7 +1208,6 @@ html
   color: var(--foreground);
   font: inherit;
   font-size: 12.5px;
-  resize: vertical;
 }
 
 .settings-input:focus-visible {
@@ -1205,7 +1225,6 @@ html
 
 .settings-input-wrapped {
   field-sizing: content;
-  resize: none;
   overflow-wrap: anywhere;
 }
 
@@ -1364,15 +1383,6 @@ html
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
-}
-
-.settings-theme-dot {
-  display: block;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: color-mix(in oklab, var(--desktop-light-edge), var(--foreground) 12%);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 22%, transparent);
 }
 
 .settings-segmented svg {
@@ -1623,7 +1633,6 @@ html
   font-size: var(--desktop-text-read);
   letter-spacing: -0.005em;
   line-height: 1.55;
-  resize: none;
 }
 
 .settings-style-writer-field::placeholder {

@@ -23,3 +23,7 @@ pub(crate) use nessa_conversation_stores::conversation_test_support;
 
 #[cfg(all(test, unix))]
 pub(crate) use nessa_conversation_stores::app_call_test_support;
+
+#[cfg(test)]
+#[path = "../tests/common/mod.rs"]
+pub(crate) mod test_common;

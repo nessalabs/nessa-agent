@@ -49,7 +49,7 @@ export function soleEnvironment(
   decisionSettings: DecisionSettingsGateway,
 ): SettingsEnvironments {
   const environments: EnvironmentList = {
-    list: () => [{ id: "local", name: "This Mac", online: true, keepsPeople: true }],
+    list: () => [{ id: "local", name: "This Mac", online: true }],
     subscribe: () => () => {},
   }
   const gatewaysOf = () => ({ decisionSettings }) as WorkspaceSettingsGateways
@@ -63,6 +63,7 @@ export function soleEnvironment(
 
 export function environmentsFixture(
   gateways: (id: string) => Partial<WorkspaceSettingsGateways> = () => ({}),
+  teams: "none" | "one" | "several" = "one",
 ): EnvironmentsFixture {
   const listeners = new Set<Parameters<GatewayRegistryPort["subscribe"]>[0]>()
   let listed: ReturnType<GatewayRegistryPort["list"]> = [
@@ -90,10 +91,26 @@ export function environmentsFixture(
       isLocal: false,
       updatedAtMs,
     },
+    {
+      gatewayId: "org:orbit",
+      label: "Orbit",
+      url: "wss://orbit.example.com",
+      status: "connected",
+      isLocal: false,
+      updatedAtMs,
+    },
   ]
+  const kept: readonly string[] = {
+    none: [],
+    one: ["org:acme"],
+    several: ["org:acme", "org:orbit"],
+  }[teams]
+  listed = listed.filter(
+    ({ gatewayId }) => !gatewayId.startsWith("org:") || kept.includes(gatewayId),
+  )
   const registry: GatewayRegistryPort = {
     list: () => listed,
-    organizations: () => listed.filter((each) => each.gatewayId === "org:acme"),
+    organizations: () => listed.filter((each) => each.gatewayId.startsWith("org:")),
     subscribe(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
@@ -150,8 +167,7 @@ export function environmentsFixture(
     registry,
     workspace: createActiveWorkspaceController({
       registry: { ...registry, organizations: () => registry.organizations?.() ?? [] },
-      store: memoryActiveWorkspaceStore({ activeWorkspaceId: "local", chosen: true }),
-      initialChosen: true,
+      store: memoryActiveWorkspaceStore({ activeWorkspaceId: "local" }),
     }),
     decisions,
     descriptionsOf,

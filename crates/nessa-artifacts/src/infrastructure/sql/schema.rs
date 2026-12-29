@@ -1,8 +1,92 @@
-use nessa_data::SqlSchema;
+use nessa_data::{SqlSchema, SqlStep};
+
+const TO_SECOND: SqlStep = SqlStep {
+    from: 1,
+    sqlite: "CREATE INDEX IF NOT EXISTS artifacts_by_project ON artifacts(project, id);
+CREATE INDEX IF NOT EXISTS comment_threads_by_resolved ON comment_threads(artifact, resolved);
+CREATE INDEX IF NOT EXISTS audit_by_artifact_action ON audit(artifact, action, principal, request);
+PRAGMA user_version = 2;",
+    postgres:
+        "CREATE INDEX IF NOT EXISTS artifacts_by_project ON artifacts(project, id);
+CREATE INDEX IF NOT EXISTS comment_threads_by_resolved ON comment_threads(artifact, resolved);
+CREATE INDEX IF NOT EXISTS audit_by_artifact_action ON audit(artifact, action, principal, request);",
+};
+
+const TO_THIRD: SqlStep = SqlStep {
+    from: 2,
+    sqlite: "CREATE INDEX IF NOT EXISTS artifacts_by_org_seq ON artifacts(organization, seq);
+CREATE INDEX IF NOT EXISTS artifacts_by_org_recent ON artifacts(organization, recent_at, seq);
+PRAGMA user_version = 3;",
+    postgres: "CREATE INDEX IF NOT EXISTS artifacts_by_org_seq ON artifacts(organization, seq);
+CREATE INDEX IF NOT EXISTS artifacts_by_org_recent ON artifacts(organization, recent_at, seq);",
+};
+
+const TO_FOURTH: SqlStep = SqlStep {
+    from: 3,
+    sqlite: "CREATE INDEX IF NOT EXISTS folders_by_org_seq ON folders(organization, seq);
+CREATE INDEX IF NOT EXISTS folders_by_org_project_seq ON folders(organization, project, seq);
+PRAGMA user_version = 4;",
+    postgres: "CREATE INDEX IF NOT EXISTS folders_by_org_seq ON folders(organization, seq);
+CREATE INDEX IF NOT EXISTS folders_by_org_project_seq ON folders(organization, project, seq);",
+};
+
+const TO_FIFTH: SqlStep = SqlStep {
+    from: 4,
+    sqlite: "CREATE TABLE IF NOT EXISTS owner_quotas(
+    organization TEXT NOT NULL,
+    owner_kind TEXT NOT NULL CHECK(owner_kind IN ('person', 'group')),
+    owner TEXT NOT NULL,
+    held INTEGER NOT NULL CHECK(held >= 0),
+    PRIMARY KEY(organization, owner_kind, owner));
+CREATE TABLE IF NOT EXISTS chat_quotas(
+    conversation TEXT PRIMARY KEY,
+    held INTEGER NOT NULL CHECK(held >= 0));
+INSERT INTO owner_quotas(organization, owner_kind, owner, held)
+SELECT organization, owner_kind, owner, CAST(SUM(held) AS BIGINT)
+FROM artifacts
+GROUP BY organization, owner_kind, owner
+ON CONFLICT(organization, owner_kind, owner) DO UPDATE SET held = excluded.held;
+INSERT INTO chat_quotas(conversation, held)
+SELECT made_in, CAST(SUM(held) AS BIGINT)
+FROM artifacts
+WHERE made_in IS NOT NULL
+GROUP BY made_in
+ON CONFLICT(conversation) DO UPDATE SET held = excluded.held;
+PRAGMA user_version = 5;",
+    postgres: "CREATE TABLE IF NOT EXISTS owner_quotas(
+    organization text NOT NULL,
+    owner_kind text NOT NULL CHECK(owner_kind IN ('person', 'group')),
+    owner text NOT NULL,
+    held bigint NOT NULL CHECK(held >= 0),
+    PRIMARY KEY(organization, owner_kind, owner));
+CREATE TABLE IF NOT EXISTS chat_quotas(
+    conversation text PRIMARY KEY,
+    held bigint NOT NULL CHECK(held >= 0));
+INSERT INTO owner_quotas(organization, owner_kind, owner, held)
+SELECT organization, owner_kind, owner, CAST(SUM(held) AS BIGINT)
+FROM artifacts
+GROUP BY organization, owner_kind, owner
+ON CONFLICT(organization, owner_kind, owner) DO UPDATE SET held = excluded.held;
+INSERT INTO chat_quotas(conversation, held)
+SELECT made_in, CAST(SUM(held) AS BIGINT)
+FROM artifacts
+WHERE made_in IS NOT NULL
+GROUP BY made_in
+ON CONFLICT(conversation) DO UPDATE SET held = excluded.held;",
+};
+
+const TO_SIXTH: SqlStep = SqlStep {
+    from: 5,
+    sqlite: "ALTER TABLE comment_threads ADD COLUMN anchor_start_relpos BLOB;
+ALTER TABLE comment_threads ADD COLUMN anchor_end_relpos BLOB;
+PRAGMA user_version = 6;",
+    postgres: "ALTER TABLE comment_threads ADD COLUMN IF NOT EXISTS anchor_start_relpos bytea;
+ALTER TABLE comment_threads ADD COLUMN IF NOT EXISTS anchor_end_relpos bytea;",
+};
 
 pub const SCHEMA: SqlSchema = SqlSchema {
     name: "artifacts",
-    sqlite: "PRAGMA user_version = 1;
+    sqlite: "PRAGMA user_version = 6;
 CREATE TABLE scopes(
     scope TEXT PRIMARY KEY,
     gone_at INTEGER);
@@ -28,6 +112,9 @@ CREATE INDEX artifacts_by_recent ON artifacts(recent_at, seq);
 CREATE INDEX artifacts_by_owner ON artifacts(organization, owner_kind, owner, id);
 CREATE INDEX artifacts_by_chat ON artifacts(made_in);
 CREATE INDEX artifacts_by_folder ON artifacts(folder, id);
+CREATE INDEX artifacts_by_project ON artifacts(project, id);
+CREATE INDEX artifacts_by_org_seq ON artifacts(organization, seq);
+CREATE INDEX artifacts_by_org_recent ON artifacts(organization, recent_at, seq);
 CREATE TABLE folders(
     id TEXT PRIMARY KEY,
     organization TEXT NOT NULL,
@@ -40,6 +127,8 @@ CREATE TABLE folders(
     seq INTEGER NOT NULL UNIQUE);
 CREATE INDEX folders_by_owner ON folders(organization, owner_kind, owner, id);
 CREATE INDEX folders_by_project ON folders(project, seq);
+CREATE INDEX folders_by_org_seq ON folders(organization, seq);
+CREATE INDEX folders_by_org_project_seq ON folders(organization, project, seq);
 CREATE TABLE library_receipts(
     principal TEXT NOT NULL,
     request TEXT NOT NULL,
@@ -114,6 +203,8 @@ CREATE TABLE comment_threads(
     quote TEXT,
     prefix TEXT,
     suffix TEXT,
+    anchor_start_relpos BLOB,
+    anchor_end_relpos BLOB,
     author_kind TEXT NOT NULL CHECK(author_kind IN ('person', 'agent')),
     author_person TEXT NOT NULL,
     author_surface TEXT NOT NULL,
@@ -123,6 +214,7 @@ CREATE TABLE comment_threads(
     resolved INTEGER NOT NULL CHECK(resolved IN (0, 1)),
     PRIMARY KEY(artifact, id),
     UNIQUE(artifact, position));
+CREATE INDEX comment_threads_by_resolved ON comment_threads(artifact, resolved);
 CREATE TABLE comment_replies(
     artifact TEXT NOT NULL,
     thread TEXT NOT NULL,
@@ -186,7 +278,17 @@ CREATE TABLE audit(
     before_text TEXT,
     after_text TEXT);
 CREATE INDEX audit_by_artifact ON audit(artifact, position);
-CREATE INDEX audit_by_chat ON audit(conversation, position);",
+CREATE INDEX audit_by_chat ON audit(conversation, position);
+CREATE INDEX audit_by_artifact_action ON audit(artifact, action, principal, request);
+CREATE TABLE owner_quotas(
+    organization TEXT NOT NULL,
+    owner_kind TEXT NOT NULL CHECK(owner_kind IN ('person', 'group')),
+    owner TEXT NOT NULL,
+    held INTEGER NOT NULL CHECK(held >= 0),
+    PRIMARY KEY(organization, owner_kind, owner));
+CREATE TABLE chat_quotas(
+    conversation TEXT PRIMARY KEY,
+    held INTEGER NOT NULL CHECK(held >= 0));",
     postgres: "CREATE TABLE scopes(
     scope text PRIMARY KEY,
     gone_at bigint);
@@ -212,6 +314,9 @@ CREATE INDEX artifacts_by_recent ON artifacts(recent_at, seq);
 CREATE INDEX artifacts_by_owner ON artifacts(organization, owner_kind, owner, id);
 CREATE INDEX artifacts_by_chat ON artifacts(made_in);
 CREATE INDEX artifacts_by_folder ON artifacts(folder, id);
+CREATE INDEX artifacts_by_project ON artifacts(project, id);
+CREATE INDEX artifacts_by_org_seq ON artifacts(organization, seq);
+CREATE INDEX artifacts_by_org_recent ON artifacts(organization, recent_at, seq);
 CREATE TABLE folders(
     id text PRIMARY KEY,
     organization text NOT NULL,
@@ -224,6 +329,8 @@ CREATE TABLE folders(
     seq bigint NOT NULL UNIQUE);
 CREATE INDEX folders_by_owner ON folders(organization, owner_kind, owner, id);
 CREATE INDEX folders_by_project ON folders(project, seq);
+CREATE INDEX folders_by_org_seq ON folders(organization, seq);
+CREATE INDEX folders_by_org_project_seq ON folders(organization, project, seq);
 CREATE TABLE library_receipts(
     principal text NOT NULL,
     request text NOT NULL,
@@ -298,6 +405,8 @@ CREATE TABLE comment_threads(
     quote text,
     prefix text,
     suffix text,
+    anchor_start_relpos bytea,
+    anchor_end_relpos bytea,
     author_kind text NOT NULL CHECK(author_kind IN ('person', 'agent')),
     author_person text NOT NULL,
     author_surface text NOT NULL,
@@ -307,6 +416,7 @@ CREATE TABLE comment_threads(
     resolved bigint NOT NULL CHECK(resolved IN (0, 1)),
     PRIMARY KEY(artifact, id),
     UNIQUE(artifact, position));
+CREATE INDEX comment_threads_by_resolved ON comment_threads(artifact, resolved);
 CREATE TABLE comment_replies(
     artifact text NOT NULL,
     thread text NOT NULL,
@@ -370,6 +480,16 @@ CREATE TABLE audit(
     before_text text,
     after_text text);
 CREATE INDEX audit_by_artifact ON audit(artifact, position);
-CREATE INDEX audit_by_chat ON audit(conversation, position);",
-    steps: &[],
+CREATE INDEX audit_by_chat ON audit(conversation, position);
+CREATE INDEX audit_by_artifact_action ON audit(artifact, action, principal, request);
+CREATE TABLE owner_quotas(
+    organization text NOT NULL,
+    owner_kind text NOT NULL CHECK(owner_kind IN ('person', 'group')),
+    owner text NOT NULL,
+    held bigint NOT NULL CHECK(held >= 0),
+    PRIMARY KEY(organization, owner_kind, owner));
+CREATE TABLE chat_quotas(
+    conversation text PRIMARY KEY,
+    held bigint NOT NULL CHECK(held >= 0));",
+    steps: &[TO_SECOND, TO_THIRD, TO_FOURTH, TO_FIFTH, TO_SIXTH],
 };

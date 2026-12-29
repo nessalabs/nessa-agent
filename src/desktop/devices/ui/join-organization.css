@@ -13,34 +13,12 @@
   font-size: var(--desktop-text-body);
 }
 
-.organization-join[data-surface-kind="page"] {
-  box-sizing: border-box;
-  width: 100%;
-  max-width: calc(var(--desktop-page-width) + 2 * clamp(16px, 4vw, 48px));
-  height: 100%;
-  margin: 0 auto;
-  padding: calc(var(--desktop-titlebar-height) + var(--desktop-page-top))
-    clamp(16px, 4vw, 48px) 64px;
-  overflow-y: auto;
-}
-
 .organization-card {
   position: relative;
   display: flex;
   width: 100%;
   flex-direction: column;
   border-radius: inherit;
-}
-
-.organization-join[data-surface-kind="page"] .organization-card,
-.organization-join[data-surface-kind="cover"] .organization-card {
-  width: min(448px, 100%);
-  align-self: center;
-  border-radius: var(--desktop-radius-lg, 16px);
-  background: var(--card);
-  box-shadow:
-    var(--desktop-card-rim),
-    0 24px 48px -24px color-mix(in oklab, black 40%, transparent);
 }
 
 .organization-card-art {

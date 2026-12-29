@@ -411,10 +411,11 @@ impl CopyService for StandInCloud {
     async fn stop_copies(
         &self,
         signed_in: &SignedIn,
+        gateway: &str,
         run: u64,
         request: &str,
     ) -> Result<(), CloudProblem> {
-        let (gateway, request) = (signed_in.gateway.clone(), request.to_owned());
+        let (gateway, request) = (gateway.to_owned(), request.to_owned());
         self.call(signed_in, move |kept, _| {
             kept.once(&request, format!("stop {gateway} {run}"), |kept| {
                 let shelf = kept

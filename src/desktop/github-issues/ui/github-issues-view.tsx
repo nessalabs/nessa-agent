@@ -67,6 +67,7 @@ import {
 import { useGithubOpenUrl } from "./github-issues-context"
 import { useGithubFeedGateway } from "./use-github-feed-gateway"
 import { ChecksGlyph, GithubDetailModal, StateGlyph } from "./github-issues-modal"
+import { GithubPullCode } from "./github-pull-code"
 import {
   DisplayPopover,
   FilterPopover,
@@ -212,10 +213,17 @@ export default function GithubIssuesView({
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
   const [stuck, setStuck] = useState(false)
   const [popover, setPopover] = useState<OpenPopover | null>(null)
-  const [modalRef, setModalRef] = useState<{
+  const [modalRef, showModal] = useState<{
     readonly kind: FeedKind
     readonly key: string
   } | null>(null)
+
+  const [codeOf, setCodeOf] = useState<string | null>(null)
+  const [cameFromCode, setCameFromCode] = useState(false)
+  const setModalRef = useCallback((ref: typeof modalRef) => {
+    showModal(ref)
+    setCameFromCode(false)
+  }, [])
 
   const rootRef = useRef<HTMLDivElement>(null)
   const stickyRef = useRef<HTMLDivElement>(null)
@@ -387,6 +395,7 @@ export default function GithubIssuesView({
     }
     return pulls.find((p) => p.key === modalRef.key) ?? null
   }, [modalRef, issues, pulls])
+  const codeShown = modalItem?.kind === "pr" && codeOf === modalItem.key
 
   const openPopoverAt = useCallback(
     (
@@ -426,6 +435,7 @@ export default function GithubIssuesView({
       const target = document.activeElement
       const typing =
         target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
+      if (e.defaultPrevented || codeShown) return
       if (modalItem) {
         if (e.key === "Escape") {
           e.preventDefault()
@@ -463,7 +473,7 @@ export default function GithubIssuesView({
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
-  }, [modalItem, visibleList, popover, openPopoverAt])
+  }, [codeShown, modalItem, setModalRef, visibleList, popover, openPopoverAt])
 
   const activeFilters = kind === "issue" ? issueFilters : prFilters
   const activeFilterEntries = Object.entries(activeFilters).filter(
@@ -1121,13 +1131,24 @@ export default function GithubIssuesView({
         />
       ) : null}
 
-      {modalItem ? (
+      {modalItem?.kind === "pr" && codeOf === modalItem.key ? (
+        <GithubPullCode
+          key={modalItem.key}
+          pull={modalItem}
+          onClose={() => {
+            setCodeOf(null)
+            setCameFromCode(true)
+          }}
+        />
+      ) : modalItem ? (
         <GithubDetailModal
           key={modalItem.key}
           item={modalItem}
           viewerLogin={viewerLogin}
           nowMs={nowMs}
           linkedItem={modalLinkedItem}
+          startOnCode={cameFromCode}
+          onSeeCode={(pull) => setCodeOf(pull.key)}
           onClose={() => setModalRef(null)}
           onJump={(target) => setModalRef({ kind: target.kind, key: target.key })}
           renderIssueThread={renderIssueThread}

@@ -308,6 +308,21 @@ impl ApprovalAttribution {
         ))
     }
 
+    /// The session's approval preset allowing `permission`.
+    ///
+    /// The principal is `approval-preset` and the surface is the preset's name.
+    /// Neither is a person: who chose the preset is in the record of that
+    /// choice. Construction does not answer the review.
+    pub fn preset(
+        permission: &PermissionId,
+        preset: ApprovalModeSnapshot,
+    ) -> Result<Self, AgentError> {
+        Ok(Self::new(
+            ActionContext::new("approval-preset", preset.name(), permission.as_str())?,
+            ApprovalBasis::Mode(preset),
+        ))
+    }
+
     /// The permission-review hook answering `permission` with `refusal`.
     ///
     /// The principal is `permission-review-hook`. The surface is the hook's

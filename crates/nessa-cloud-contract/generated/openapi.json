@@ -1343,6 +1343,146 @@
         }
       }
     },
+    "/_api/v1/alerts/send": {
+      "post": {
+        "operationId": "sendPhoneAlert",
+        "description": "For computers. Nothing is remembered but how many an account sent in the last hour, so a repeat after a lost answer is sent again, and takes the place of the first on the phone.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneAlertAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/InvalidRequest"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "error"
+                      ],
+                      "properties": {
+                        "error": {
+                          "$ref": "#/components/schemas/SignInRequired"
+                        }
+                      },
+                      "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "error"
+                      ],
+                      "properties": {
+                        "error": {
+                          "$ref": "#/components/schemas/ClockOff"
+                        }
+                      },
+                      "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/Forbidden"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/SlowDown"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/TemporarilyUnavailable"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendPhoneAlertRequest"
+              }
+            }
+          }
+        }
+      }
+    },
     "/_api/v1/blocked-people": {
       "get": {
         "operationId": "listBlockedPeople",
@@ -7730,6 +7870,262 @@
         }
       }
     },
+    "/_api/v1/keys/account/open": {
+      "post": {
+        "operationId": "openAccountKey",
+        "description": "For a device that is signed in and can't open the account key itself. forbidden if the person didn't ask for this help. The opening is on the list before the answer is sent. Sent again after a lost answer it opens again, and is one more on the list.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenedAccountKey"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/InvalidRequest"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/SignInRequired"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/Forbidden"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/NotFound"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/Changed"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/SlowDown"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/TemporarilyUnavailable"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenAccountKeyRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/_api/v1/keys/account/openings": {
+      "get": {
+        "operationId": "listAccountKeyOpenings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountKeyOpenings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/InvalidRequest"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/SignInRequired"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/SlowDown"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/TemporarilyUnavailable"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/_api/v1/keys/approvals": {
       "get": {
         "operationId": "listApprovals",
@@ -9503,6 +9899,119 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/RemoveArtifactKeyRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/_api/v1/keys/nessa": {
+      "get": {
+        "operationId": "getNessaKey",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NessaKey"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/InvalidRequest"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/SignInRequired"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/NotFound"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/SlowDown"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/TemporarilyUnavailable"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
               }
             }
           }
@@ -20152,6 +20661,9 @@
           },
           {
             "$ref": "#/components/schemas/PasswordHolder"
+          },
+          {
+            "$ref": "#/components/schemas/NessaHolder"
           }
         ],
         "discriminator": {
@@ -20159,7 +20671,8 @@
           "mapping": {
             "device": "#/components/schemas/DeviceHolder",
             "recovery": "#/components/schemas/RecoveryHolder",
-            "password": "#/components/schemas/PasswordHolder"
+            "password": "#/components/schemas/PasswordHolder",
+            "nessa": "#/components/schemas/NessaHolder"
           }
         },
         "description": "Who one locked copy of an account secret is for."
@@ -20179,6 +20692,42 @@
           }
         },
         "description": "The account secret, locked for one holder."
+      },
+      "AccountKeyOpening": {
+        "type": "object",
+        "required": [
+          "device",
+          "version",
+          "atMs"
+        ],
+        "properties": {
+          "device": {
+            "$ref": "#/components/schemas/DeviceId"
+          },
+          "version": {
+            "$ref": "#/components/schemas/AccountKeyVersion"
+          },
+          "atMs": {
+            "$ref": "#/components/schemas/TimeMs"
+          }
+        },
+        "description": "One time that Nessa opened the account secret for a device."
+      },
+      "AccountKeyOpenings": {
+        "type": "object",
+        "required": [
+          "openings"
+        ],
+        "properties": {
+          "openings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountKeyOpening"
+            },
+            "maxItems": 100
+          }
+        },
+        "description": "The newest first."
       },
       "AccountKeyReplaced": {
         "type": "object",
@@ -24382,6 +24931,37 @@
         ],
         "description": "public: anyone with the address can open it, and it has no key. private: only named, signed-in people can open it."
       },
+      "NessaHolder": {
+        "type": "object",
+        "required": [
+          "kind",
+          "sealing"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "nessa"
+            ]
+          },
+          "sealing": {
+            "$ref": "#/components/schemas/Bytes32"
+          }
+        },
+        "description": "Nessa itself, because the person asked for help with getting back in. sealing is the public half from getNessaKey. Whoever signs in as the person can then have this copy opened for their device."
+      },
+      "NessaKey": {
+        "type": "object",
+        "required": [
+          "sealing"
+        ],
+        "properties": {
+          "sealing": {
+            "$ref": "#/components/schemas/Bytes32"
+          }
+        },
+        "description": "Nessa's public half, to lock an account secret for. not_found where Nessa offers no help with getting back in."
+      },
       "NewAccountLimits": {
         "type": "object",
         "required": [
@@ -24590,6 +25170,23 @@
         "pattern": "^(?=.*(?:[^\\s\\u00ad\\u034f\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u2060-\\u206f\\u2800\\u3164\\ufe00-\\ufe0f\\ufeff\\uffa0\\ufff0-\\ufff8\\ud800-\\udfff]|(?![\\udb40-\\udb43]|\\ud80d[\\udc30-\\udc3f]|\\ud834[\\udd73-\\udd7a]|\\ud82f[\\udca0-\\udca3])[\\ud800-\\udbff][\\udc00-\\udfff]))[^\\x00-\\x1f\\x7f-\\x9f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]+$",
         "description": "One line of text, with something in it to read. No line breaks, and nothing that turns the direction of the text around it."
       },
+      "OpenAccountKeyRequest": {
+        "type": "object",
+        "required": [
+          "revision",
+          "sealing"
+        ],
+        "properties": {
+          "revision": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "sealing": {
+            "$ref": "#/components/schemas/Bytes32"
+          }
+        },
+        "description": "The half this device wants the account secret locked for. The device has to be the one that signs the request.",
+        "additionalProperties": false
+      },
       "OpenContent": {
         "type": "object",
         "required": [
@@ -24647,6 +25244,30 @@
         },
         "description": "What a page sends the sign-in page, as query values, to have a person sign in for it.",
         "additionalProperties": false
+      },
+      "OpenedAccountKey": {
+        "type": "object",
+        "required": [
+          "device",
+          "version",
+          "revision",
+          "locked"
+        ],
+        "properties": {
+          "device": {
+            "$ref": "#/components/schemas/DeviceId"
+          },
+          "version": {
+            "$ref": "#/components/schemas/AccountKeyVersion"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "locked": {
+            "$ref": "#/components/schemas/LockedSecret"
+          }
+        },
+        "description": "The account secret of the newest version, locked for the device that asked, as in its own lock of an AccountKey."
       },
       "OpenedCopy": {
         "type": "object",
@@ -26136,6 +26757,54 @@
         "description": "The sign-in service no longer has this person.",
         "additionalProperties": false
       },
+      "PhoneAlertAnswer": {
+        "type": "object",
+        "required": [
+          "outcome"
+        ],
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/PhoneAlertOutcome"
+          }
+        }
+      },
+      "PhoneAlertEnvironment": {
+        "type": "string",
+        "enum": [
+          "development",
+          "production"
+        ],
+        "description": "Which of Apple's two services gave the phone its token."
+      },
+      "PhoneAlertKind": {
+        "type": "string",
+        "enum": [
+          "needs_you",
+          "finished",
+          "failed",
+          "handoff"
+        ],
+        "description": "needs_you: something waits for the person's answer. finished and failed: a chat came to rest. handoff: someone asks them to take a chat."
+      },
+      "PhoneAlertOutcome": {
+        "type": "string",
+        "enum": [
+          "sent",
+          "phone_gone",
+          "not_offered"
+        ],
+        "description": "sent: Apple took it. It may still not arrive, for example when the person turned alerts off. phone_gone: the token is no good any more, so forget it. not_offered: Nessa Cloud can't send for this environment."
+      },
+      "PhoneAlertPlace": {
+        "type": "string",
+        "pattern": "^[!-~]{1,256}$",
+        "description": "An id that only the computer and its phone read. Never a name, a title or a path."
+      },
+      "PhoneToken": {
+        "type": "string",
+        "pattern": "^(?:[0-9a-f]{2}){32,256}$",
+        "description": "What Apple gave one phone for one app, in lowercase hexadecimal. Whoever has it may alert that phone, so only the phone hands it out, to the computers it is paired with. Nessa Cloud never keeps it."
+      },
       "PlacedMessage": {
         "type": "object",
         "required": [
@@ -27485,6 +28154,49 @@
           }
         },
         "description": "Something only the holders of key can read. sealed is a 12-byte random nonce, then AES-256-GCM ciphertext and tag."
+      },
+      "SendPhoneAlertRequest": {
+        "type": "object",
+        "required": [
+          "token",
+          "environment",
+          "kind",
+          "computer",
+          "chat",
+          "thing"
+        ],
+        "properties": {
+          "token": {
+            "$ref": "#/components/schemas/PhoneToken"
+          },
+          "environment": {
+            "$ref": "#/components/schemas/PhoneAlertEnvironment"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PhoneAlertKind"
+          },
+          "computer": {
+            "$ref": "#/components/schemas/PhoneAlertPlace",
+            "description": "The computer, by the id the phone knows it by."
+          },
+          "chat": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PhoneAlertPlace"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The chat to open. null when there is none yet, as for a chat that is offered."
+          },
+          "thing": {
+            "$ref": "#/components/schemas/PhoneAlertPlace",
+            "description": "The one thing this tells of. Told again, the alert takes the place of the earlier one."
+          }
+        },
+        "description": "There is no field for words: Nessa Cloud has one short line for each kind. So nothing of a chat passes through it or Apple.",
+        "additionalProperties": false
       },
       "ServerAccess": {
         "type": "string",

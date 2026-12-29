@@ -1,4 +1,5 @@
 import { Suspense, useCallback, useEffect, useState } from "react"
+import type { HostKind } from "../../../../host/features"
 import { desktopEventBus } from "../../../adapters/desktop-event-bus"
 import { lazySurface, SurfaceBoundary } from "../../../lazy/lazy-surface"
 import type { ViewerTarget } from "../../model/decisions-viewer"
@@ -20,13 +21,16 @@ export function useDecisionsOpening(): {
   close: () => void
 } {
   const [opened, setOpened] = useState<{ on: DecisionTarget | undefined } | null>(null)
-  useEffect(
-    () =>
-      desktopEventBus.on("open-decisions", (target) => {
-        setOpened({ on: target })
-      }),
-    [],
-  )
+  useEffect(() => {
+    const stopOpen = desktopEventBus.on("open-decisions", (target) => {
+      setOpened({ on: target })
+    })
+    const stopLeave = desktopEventBus.on("show-workspace", () => setOpened(null))
+    return () => {
+      stopOpen()
+      stopLeave()
+    }
+  }, [])
   const close = useCallback(() => setOpened(null), [])
   return { open: opened !== null, on: opened?.on, close }
 }
@@ -37,12 +41,16 @@ export function DecisionsHost({
   onClose,
   title = "Decisions",
   issueLink,
+  host,
+  surface,
 }: {
   open: boolean
   on: DecisionTarget | undefined
   onClose: () => void
   title?: string
   issueLink?: IssueLink
+  host: HostKind
+  surface: "browser" | "window"
 }) {
   if (!open) return null
   return (
@@ -53,6 +61,8 @@ export function DecisionsHost({
           onClose={onClose}
           title={title}
           issueLink={issueLink}
+          host={host}
+          surface={surface}
         />
       </Suspense>
     </SurfaceBoundary>

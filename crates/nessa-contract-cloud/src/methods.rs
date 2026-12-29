@@ -66,12 +66,15 @@ pub mod names {
     pub const ACCOUNT_KEY_APPROVE: &str = "accountKey.approve";
     pub const ACCOUNT_KEY_DENY: &str = "accountKey.deny";
     pub const ACCOUNT_KEY_RECOVER: &str = "accountKey.recover";
+    pub const ACCOUNT_KEY_RECOVER_WITH_NESSA: &str = "accountKey.recoverWithNessa";
     pub const ACCOUNT_KEY_LIST_DEVICES: &str = "accountKey.listDevices";
     pub const ACCOUNT_KEY_REMOVE_DEVICE: &str = "accountKey.removeDevice";
     pub const ACCOUNT_KEY_SIGN_OUT_DEVICE: &str = "accountKey.signOutDevice";
     pub const ACCOUNT_KEY_REPLACE_CODE: &str = "accountKey.replaceCode";
     pub const ACCOUNT_KEY_ACCEPT_REPLACED: &str = "accountKey.acceptReplaced";
+    pub const ACCOUNT_KEY_START_OVER: &str = "accountKey.startOver";
     pub const ACCOUNT_KEY_SET_SERVER_ACCESS: &str = "accountKey.setServerAccess";
+    pub const ACCOUNT_KEY_SET_NESSA_HELP: &str = "accountKey.setNessaHelp";
     pub const ACCOUNT_KEY_LIST_UNLOCKS: &str = "accountKey.listUnlocks";
     pub const CLOUD_GET_USAGE: &str = "cloud.getUsage";
     pub const ALL: &[&str] = &[
@@ -134,12 +137,15 @@ pub mod names {
         ACCOUNT_KEY_APPROVE,
         ACCOUNT_KEY_DENY,
         ACCOUNT_KEY_RECOVER,
+        ACCOUNT_KEY_RECOVER_WITH_NESSA,
         ACCOUNT_KEY_LIST_DEVICES,
         ACCOUNT_KEY_REMOVE_DEVICE,
         ACCOUNT_KEY_SIGN_OUT_DEVICE,
         ACCOUNT_KEY_REPLACE_CODE,
         ACCOUNT_KEY_ACCEPT_REPLACED,
+        ACCOUNT_KEY_START_OVER,
         ACCOUNT_KEY_SET_SERVER_ACCESS,
+        ACCOUNT_KEY_SET_NESSA_HELP,
         ACCOUNT_KEY_LIST_UNLOCKS,
         CLOUD_GET_USAGE,
     ];
@@ -2586,6 +2592,7 @@ pub enum AccountKeyCreateError {
     AuditUnavailable,
     AccountKeyExists,
     RecoveryCodeMissing,
+    NessaCannotHelp,
 }
 impl ErrorCode for AccountKeyCreateError {
     fn code(&self) -> &'static str {
@@ -2599,6 +2606,7 @@ impl ErrorCode for AccountKeyCreateError {
             Self::AuditUnavailable => "audit_unavailable",
             Self::AccountKeyExists => "account_key_exists",
             Self::RecoveryCodeMissing => "recovery_code_missing",
+            Self::NessaCannotHelp => "nessa_cannot_help",
         }
     }
 }
@@ -2614,6 +2622,7 @@ impl ReadBack for AccountKeyCreateError {
             "audit_unavailable" => Some(Self::AuditUnavailable),
             "account_key_exists" => Some(Self::AccountKeyExists),
             "recovery_code_missing" => Some(Self::RecoveryCodeMissing),
+            "nessa_cannot_help" => Some(Self::NessaCannotHelp),
             _ => None,
         }
     }
@@ -2925,6 +2934,50 @@ impl ReadBack for AccountKeyRecoverError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountKeyRecoverWithNessaError {
+    CloudNotSetUp,
+    VaultLocked,
+    CloudNotConnected,
+    CloudUnreachable,
+    AccountKeyMissing,
+    AccountKeyReplaced,
+    AuditUnavailable,
+    AccountKeyExists,
+    NessaCannotHelp,
+}
+impl ErrorCode for AccountKeyRecoverWithNessaError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::CloudNotSetUp => "cloud_not_set_up",
+            Self::VaultLocked => "vault_locked",
+            Self::CloudNotConnected => "cloud_not_connected",
+            Self::CloudUnreachable => "cloud_unreachable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::AccountKeyReplaced => "account_key_replaced",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::AccountKeyExists => "account_key_exists",
+            Self::NessaCannotHelp => "nessa_cannot_help",
+        }
+    }
+}
+impl ReadBack for AccountKeyRecoverWithNessaError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "cloud_not_set_up" => Some(Self::CloudNotSetUp),
+            "vault_locked" => Some(Self::VaultLocked),
+            "cloud_not_connected" => Some(Self::CloudNotConnected),
+            "cloud_unreachable" => Some(Self::CloudUnreachable),
+            "account_key_missing" => Some(Self::AccountKeyMissing),
+            "account_key_replaced" => Some(Self::AccountKeyReplaced),
+            "audit_unavailable" => Some(Self::AuditUnavailable),
+            "account_key_exists" => Some(Self::AccountKeyExists),
+            "nessa_cannot_help" => Some(Self::NessaCannotHelp),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AccountKeyListDevicesError {
     CloudNotSetUp,
     VaultLocked,
@@ -3130,6 +3183,53 @@ impl ReadBack for AccountKeyAcceptReplacedError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountKeyStartOverError {
+    CloudNotSetUp,
+    VaultLocked,
+    CloudNotConnected,
+    CloudUnreachable,
+    AccountKeyMissing,
+    AccountKeyReplaced,
+    AuditUnavailable,
+    AccountKeyExists,
+    NotConfirmed,
+    RecoveryCodeMissing,
+}
+impl ErrorCode for AccountKeyStartOverError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::CloudNotSetUp => "cloud_not_set_up",
+            Self::VaultLocked => "vault_locked",
+            Self::CloudNotConnected => "cloud_not_connected",
+            Self::CloudUnreachable => "cloud_unreachable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::AccountKeyReplaced => "account_key_replaced",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::AccountKeyExists => "account_key_exists",
+            Self::NotConfirmed => "not_confirmed",
+            Self::RecoveryCodeMissing => "recovery_code_missing",
+        }
+    }
+}
+impl ReadBack for AccountKeyStartOverError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "cloud_not_set_up" => Some(Self::CloudNotSetUp),
+            "vault_locked" => Some(Self::VaultLocked),
+            "cloud_not_connected" => Some(Self::CloudNotConnected),
+            "cloud_unreachable" => Some(Self::CloudUnreachable),
+            "account_key_missing" => Some(Self::AccountKeyMissing),
+            "account_key_replaced" => Some(Self::AccountKeyReplaced),
+            "audit_unavailable" => Some(Self::AuditUnavailable),
+            "account_key_exists" => Some(Self::AccountKeyExists),
+            "not_confirmed" => Some(Self::NotConfirmed),
+            "recovery_code_missing" => Some(Self::RecoveryCodeMissing),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AccountKeySetServerAccessError {
     CloudNotSetUp,
     VaultLocked,
@@ -3168,6 +3268,50 @@ impl ReadBack for AccountKeySetServerAccessError {
             "audit_unavailable" => Some(Self::AuditUnavailable),
             "not_confirmed" => Some(Self::NotConfirmed),
             "recovery_code_missing" => Some(Self::RecoveryCodeMissing),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountKeySetNessaHelpError {
+    CloudNotSetUp,
+    VaultLocked,
+    CloudNotConnected,
+    CloudUnreachable,
+    AccountKeyMissing,
+    AccountKeyReplaced,
+    AuditUnavailable,
+    NotConfirmed,
+    NessaCannotHelp,
+}
+impl ErrorCode for AccountKeySetNessaHelpError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::CloudNotSetUp => "cloud_not_set_up",
+            Self::VaultLocked => "vault_locked",
+            Self::CloudNotConnected => "cloud_not_connected",
+            Self::CloudUnreachable => "cloud_unreachable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::AccountKeyReplaced => "account_key_replaced",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::NotConfirmed => "not_confirmed",
+            Self::NessaCannotHelp => "nessa_cannot_help",
+        }
+    }
+}
+impl ReadBack for AccountKeySetNessaHelpError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "cloud_not_set_up" => Some(Self::CloudNotSetUp),
+            "vault_locked" => Some(Self::VaultLocked),
+            "cloud_not_connected" => Some(Self::CloudNotConnected),
+            "cloud_unreachable" => Some(Self::CloudUnreachable),
+            "account_key_missing" => Some(Self::AccountKeyMissing),
+            "account_key_replaced" => Some(Self::AccountKeyReplaced),
+            "audit_unavailable" => Some(Self::AuditUnavailable),
+            "not_confirmed" => Some(Self::NotConfirmed),
+            "nessa_cannot_help" => Some(Self::NessaCannotHelp),
             _ => None,
         }
     }
@@ -3782,7 +3926,7 @@ impl Method for AccountKeyCreate {
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("accountKey.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::AccountKeyRequestParams;
+    type Params = shapes::AccountKeyCreateParams;
     type Answer = shapes::AccountKeyChangeResult;
     type Error = AccountKeyCreateError;
 }
@@ -3863,6 +4007,17 @@ impl Method for AccountKeyRecover {
     type Answer = shapes::AccountKeyChangeResult;
     type Error = AccountKeyRecoverError;
 }
+pub struct AccountKeyRecoverWithNessa;
+impl Method for AccountKeyRecoverWithNessa {
+    const NAME: &'static str = names::ACCOUNT_KEY_RECOVER_WITH_NESSA;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("accountKey.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AccountKeyRequestParams;
+    type Answer = shapes::AccountKeyChangeResult;
+    type Error = AccountKeyRecoverWithNessaError;
+}
 pub struct AccountKeyListDevices;
 impl Method for AccountKeyListDevices {
     const NAME: &'static str = names::ACCOUNT_KEY_LIST_DEVICES;
@@ -3918,6 +4073,17 @@ impl Method for AccountKeyAcceptReplaced {
     type Answer = shapes::AccountKeyChangeResult;
     type Error = AccountKeyAcceptReplacedError;
 }
+pub struct AccountKeyStartOver;
+impl Method for AccountKeyStartOver {
+    const NAME: &'static str = names::ACCOUNT_KEY_START_OVER;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("accountKey.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AccountKeyStartOverParams;
+    type Answer = shapes::AccountKeyChangeResult;
+    type Error = AccountKeyStartOverError;
+}
 pub struct AccountKeySetServerAccess;
 impl Method for AccountKeySetServerAccess {
     const NAME: &'static str = names::ACCOUNT_KEY_SET_SERVER_ACCESS;
@@ -3928,6 +4094,17 @@ impl Method for AccountKeySetServerAccess {
     type Params = shapes::AccountKeySetServerAccessParams;
     type Answer = shapes::AccountKeyChangeResult;
     type Error = AccountKeySetServerAccessError;
+}
+pub struct AccountKeySetNessaHelp;
+impl Method for AccountKeySetNessaHelp {
+    const NAME: &'static str = names::ACCOUNT_KEY_SET_NESSA_HELP;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("accountKey.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AccountKeySetNessaHelpParams;
+    type Answer = shapes::AccountKeyChangeResult;
+    type Error = AccountKeySetNessaHelpError;
 }
 pub struct AccountKeyListUnlocks;
 impl Method for AccountKeyListUnlocks {

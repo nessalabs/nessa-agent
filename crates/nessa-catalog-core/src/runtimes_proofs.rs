@@ -1,6 +1,6 @@
 use crate::runtimes::{
-    evaluate_band, tighten_min_version, validate_band_bounds, BandFit, BandTightenError,
-    SemverCore, MAX_BLOCKED_VERSIONS,
+    evaluate_band, tighten_min_version, update_target, validate_band_bounds, BandFit,
+    BandTightenError, SemverCore, UpdateTarget, MAX_BLOCKED_VERSIONS,
 };
 use std::cmp::Ordering;
 
@@ -146,4 +146,37 @@ fn proof_band_tightening_monotonicity_and_enforcement() {
     kani::cover!(matches!(result, Ok(m) if m > current_min && m <= max_tested));
     kani::cover!(matches!(result, Ok(m) if m > max_tested));
     kani::cover!(matches!(result, Err(BandTightenError::MinExceedsMaxTested)));
+}
+
+#[kani::proof]
+#[kani::unwind(5)]
+fn proof_update_target_is_newer_and_allowed() {
+    let min: SemverCore = kani::any();
+    let max_tested: SemverCore = kani::any();
+    kani::assume(validate_band_bounds(&min, &max_tested, 3));
+    let enforce_max_tested: bool = kani::any();
+    let takes_version: bool = kani::any();
+    let blocked: [SemverCore; 3] = kani::any();
+    let version: SemverCore = kani::any();
+
+    let target = update_target(
+        &max_tested,
+        enforce_max_tested,
+        &blocked,
+        takes_version,
+        &version,
+    );
+    match target {
+        UpdateTarget::Latest => assert!(!enforce_max_tested),
+        UpdateTarget::Exactly(next) => {
+            assert!(takes_version);
+            assert!(*next > version);
+            assert!(evaluate_band(&min, &max_tested, enforce_max_tested, &blocked, next).allows());
+        }
+        UpdateTarget::Nothing => assert!(enforce_max_tested),
+    }
+
+    kani::cover!(target == UpdateTarget::Latest);
+    kani::cover!(matches!(target, UpdateTarget::Exactly(_)));
+    kani::cover!(target == UpdateTarget::Nothing);
 }

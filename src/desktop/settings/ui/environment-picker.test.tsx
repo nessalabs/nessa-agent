@@ -287,6 +287,7 @@ describe("the environment picker", () => {
     const fixture = environmentsFixture((id) => ({
       agentRuntimes: {
         recheck: async () => ({ ok: false, problem: { kind: "unanswered" } }),
+        update: async () => ({ ok: false, problem: { kind: "unanswered" } }),
         setPath: async () => ({ ok: false, problem: { kind: "unanswered" } }),
         setEnabled: (agent, digest) => setEnabled(id, agent, digest),
       },
@@ -325,7 +326,7 @@ describe("the environment picker", () => {
   })
 
   it("is not on a page about this window", async () => {
-    await open(environmentsFixture(), "theme")
+    await open(environmentsFixture(), "light-or-dark")
     expect(picker()).toBeNull()
   })
 

@@ -34,9 +34,9 @@ A person changes one gateway's catalog through `<namespace>/catalog/override.jso
   Required scenarios: starts-offline
 - **CATALOG-003** [model]: An override adds priced models with limits and tightens version rules only; it cannot replace or remove a model, lower a minimum or unblock a version.
   Model rules: gateway-catalog-snapshot#OverrideOnlyTightens, gateway-catalog-snapshot#PublishedModelsPriced
-- **CATALOG-004** [model]: An override never grants Auto or Full; a model it adds is Ask only, at listing and at launch, and is never a configured default.
+- **CATALOG-004** [model]: An override never grants a mode; a model it adds has only what its agent gives every model (Ask and, where the agent has it, Full), never Auto, at listing and at launch, and is never a configured default.
   Model rules: gateway-catalog-snapshot#OverrideNeverGrantsModes
-  Required scenarios: override-model-ask-only
+  Required scenarios: override-model-never-auto
 - **CATALOG-005** [model]: An invalid override is reported in `agents.list` and changes nothing, across a restart too.
   Model rules: gateway-catalog-snapshot#InvalidOverrideChangesNothing
   Required scenarios: invalid-override-keeps-last
@@ -72,13 +72,24 @@ A person changes one gateway's catalog through `<namespace>/catalog/override.jso
 ### Installed model discovery
 
 A person can pick newly advertised models without waiting for a catalog release.
+Saurav, 2026-12-28: the installed agent is asked for its current models first,
+and the handwritten list is used only when asking fails.
 
-- **CATALOG-016**: Use the unique ACP model select values as launch identities, retain aliases verbatim and require exact per-model evidence for new image support.
+- **CATALOG-016**: Use the unique ACP model select values as launch identities (Codex), or the exact ID each stands for (Claude, CATALOG-037), and require exact per-model evidence for new image support.
   Required scenarios: advertised-choices, modality-evidence
 - **CATALOG-017**: A bounded local probe replaces the previous discovery in the audited snapshot, preserves compiled and override metadata and prices, and drops stale additions on failure.
   Required scenarios: refresh-discovery, offline-fallback, discovery-worker
-- **CATALOG-018**: When an adapter's choices are catalog IDs and list every model its account offers (Codex), `agents.list` leaves out the compiled models of its provider that the account did not list, except an override's additions and the agent's configured default. An alias list (Claude), an empty list, or a list with a row discovery rejected hides nothing. Launches still take the whole catalog, except that CATALOG-036 refuses an unoffered model's turn. A team chat runs on a team's key, so this list never decides for it (MACC-008).
-  Required scenarios: the-picker-hides-what-codex-does-not-offer, claude-aliases-hide-nothing, a-dropped-row-hides-nothing
+- **CATALOG-018**: When an adapter's choices are catalog IDs and list every model its account offers (Codex), `agents.list` leaves out the compiled models of its provider that the account did not list, except an override's additions and the agent's configured default. An empty list, or a list with a row discovery rejected, hides nothing. Claude's list follows CATALOG-038 instead. Launches still take the whole catalog, except that CATALOG-036 refuses an unoffered model's turn. A team chat runs on a team's key, so this list never decides for it (MACC-008).
+  Required scenarios: the-picker-hides-what-codex-does-not-offer, a-dropped-row-hides-nothing
+
+- **CATALOG-037**: Claude and Codex are asked for their models on every desktop gateway that runs them on the person's own account, beside team chats too. Claude's select values are moving aliases, so the installed CLI is also asked, with no prompt sent, which exact ID each stands for; a choice is listed under that ID, with the effort levels and fast mode the CLI reports, and is the same model as a compiled one with that ID. A value the CLI gives no `claude-` ID for adds nothing. A `[1m]` suffix names the same model.
+  Required scenarios: the-installed-claude-names-its-models, claude-choices-need-the-exact-id, a-new-claude-model-joins-the-list-once, claude-and-codex-are-asked-for-their-models
+- **CATALOG-038**: When every row of Claude's list was read, `agents.list` marks each compiled Claude model missing from it `unlisted`, except an override's additions. Pickers leave an unlisted model out, unless it is the one in use. It still launches, so a saved chat, project or role that names it keeps it, with its name and levels. When Claude does not answer, or a row cannot be read or its default is on no other row, nothing is marked and the compiled list stands. A new chat opens on the composer default while Claude lists it, else on the model Claude itself opens on; `agents.list` names that model as the default when the configured one is unlisted. The list never decides for a team chat (MACC-008).
+  Required scenarios: an-older-claude-model-is-unlisted-and-still-runs, a-claude-row-without-an-id-unlists-nothing, a-claude-that-does-not-answer-leaves-the-compiled-list, the-listing-marks-what-claude-no-longer-lists, the-picker-shows-the-agents-own-list
+
+- **CATALOG-039**: OpenCode offers the Claude and GPT models its Zen key reaches, listed under OpenCode with OpenCode's own IDs, and every OpenCode chat picks its own model. The compiled list names only models the enforced OpenCode version carries, because Nessa starts it with its own model refresh off.
+  Required scenarios: opencode-chat-runs-claude-then-gpt
+  Tier: pr
 
 - **CATALOG-034**: When Codex runs on a custom model provider (a non-OpenAI `model_provider` in its `config.toml`), discovery runs on that account and the picker offers exactly the IDs Codex lists, under the provider's own names, except where CATALOG-035 offers a listed alias under its catalog model. When the configured default is not among them, `agents.list` opens on the model the account's own configuration selects, if Codex lists it. That model keeps its place among the 256 discovered models a provider may add, so the default is always a listed model.
   Required scenarios: a-custom-provider-account-has-a-sign-in-version, a-custom-provider-offers-only-its-own-ids, a-custom-provider-opens-on-its-own-model, the-account-model-is-kept-when-the-list-is-full
@@ -118,4 +129,4 @@ Adversarial review. Recheck runtime identity after I/O, exclude registered accou
 - Token limits have one owner, `models.json`; a price row repeats its model's limits and is refused unless they are equal.
 - Data never names something Nessa runs, except detection facts, display-only install and update command text (never executed) and, in Phase 2, a `standard-acp` program basename with bounded arguments behind per-host enablement.
 - Shared (enterprise) replicas each read their own accepted override and can differ for one poll interval.
-- `catalog/runtimes.json` minimums are today's pinned versions until P1-R1b measures them. Kiro and Antigravity do not enforce their max-tested version; OpenCode does, at 1.18.31, the only version whose permission behaviour is recorded. Antigravity's install command text is a placeholder until measured.
+- `catalog/runtimes.json` minimums are today's pinned versions until P1-R1b measures them. Kiro and Antigravity do not enforce their max-tested version; OpenCode does, at 1.19.6, the only version whose permission behaviour and model list are recorded: its launch turns its own model refresh off, so the compiled OpenCode models are exactly checked against that version. Antigravity's install command text is a placeholder until measured.

@@ -3,11 +3,12 @@ id: desktop-gateway-pairing
 title: Pair a gateway with explicit Human sign-in
 kind: flow
 status: implemented
-sourceRevision: "a2c1a915e58ca5c2514e4ba2fefc72b097731cd6"
+sourceRevision: "74771086bd3dd0bee2e0bc437796141e238e2a24"
 parent: desktop-workspace
 summary: Choose before creating a code, authenticate the Human separately, and recover canonical invitations after uncertain replies.
 sources:
   - src/desktop/devices/ui/add-gateway.tsx
+  - src/desktop/devices/ui/add-gateway-cards.tsx
   - src/desktop/devices/ui/add-gateway.test.tsx
   - src/desktop/devices/ui/gateway-invitation.ts
   - src/desktop/devices/ui/gateway-invitation.test.ts
@@ -23,7 +24,7 @@ diagramLinks: {}
 ---
 # Pair a gateway with explicit Human sign-in
 
-Devices → Add device → Gateway invites a gateway that reads separately shared
+Settings → Devices → Add device → Gateway invites a gateway that reads separately shared
 conversations. The person chooses whether both gateways belong to them before
 creating the invitation. Phone pairing keeps its existing consent class.
 
@@ -36,30 +37,38 @@ is Human. An administrator role or a caller label cannot supply that fact.
 ```mermaid
 stateDiagram-v2
     [*] --> Choosing
-    Choosing --> SigningIn: New true or Resume owner [explicit token]
-    Choosing --> PairingPage: New false or Resume panel
+    Choosing --> SigningIn: Continue, both mine [explicit token]
+    Choosing --> PairingPage: Continue, not marked
     SigningIn --> PairingPage: Same gateway, organization and audience
     SigningIn --> Choosing: Refused or closed
     state "Pairing page" as PairingPage {
         [*] --> Reading
         Reading --> Ready: Pending invitations answered
         Reading --> Unconfirmed: Read unavailable
-        Ready --> Creating: Explicit create [new only]
+        Ready --> Creating: Explicit create
         Creating --> Invitation: Canonical invitation and one-use code
         Creating --> Unconfirmed: Answer lost or refused
-        Unconfirmed --> Reading: Read pending invitations
+        Unconfirmed --> Reading: Try again
         Ready --> Invitation: Resume and read fresh nonterminal status
         Ready --> Removing: Resume fresh unfinished terminal
         Invitation --> Invitation: Read or retryable approval
         Invitation --> CannotComplete: Permanent approval outcome
     }
-    PairingPage --> Choosing: Back, End, pagehide or UI deadline
+    PairingPage --> Choosing: Back, Change, Pair another, pagehide or UI deadline
     Ready --> Receipt: Resume fresh complete terminal
     Invitation --> Receipt: Approval completes or terminal observed
     CannotComplete --> Receipt: Explicit cancel answered
     Removing --> Receipt: Explicit Finish removal answered
     Receipt --> [*]
 ```
+
+Continue is the only action before sign-in. The gateway lists pending invitations
+to the identity that created them, so the same choice that made an invitation
+finds it again under Unfinished. The gateway keeps one open code across all
+identities, so a refused create for an occupied slot reads the list again and points at the
+listed invitation, or at the other choice when none is listed. Resuming never asks for or changes its saved
+choice. When the gateway reports no pairing listener, the page says linking is
+off and opens Settings.
 
 The chart follows the page’s operation, not the registry phase machine. An
 uncertain read does not change the canonical phase.
@@ -73,12 +82,12 @@ not claim the native cleanup committed.
 Status, one-use code, exact approval outcome and the keyed fingerprint are one
 immutable selected-invitation value. Create and explicit resume replace it; reads
 carry details only for the same invitation, and fingerprints match both the
-invitation and claimed key. End, pagehide and the UI deadline clear the whole
+invitation and claimed key. Change, Pair another, pagehide and the UI deadline clear the whole
 value, preventing a later invitation from inheriting an old permanent outcome.
 This is UI presentation data, not a second registry or admission lifecycle.
 
 Entry, new selection, permanent stop and receipt changes hand focus to the page
-region; a ready new invitation focuses Create. Repeated status reads preserve
+region; a ready new invitation focuses Create, unless unfinished invitations are listed. Repeated status reads preserve
 the selected control. During a read, selected invitation commands remain focused
 and expose their unavailable state through `aria-disabled`; their handlers and
 the operation guard prevent another command from starting. Approval without a
@@ -106,7 +115,7 @@ The existing Linked devices credential revoke removes attribution.
 The page clears its token input on submission and retains no application storage
 or URL credential. Its separate client disables reconnect. Completion, observed
 terminal status,
-End pairing sign-in, navigation, pagehide and the scheduled ten-minute UI timer
+Change, navigation, pagehide and the scheduled ten-minute UI timer
 close that client. The timer depends on the browser event loop and does not
 expire credentials or impose a server session TTL. Aborting connection or
 identity reads promptly detaches this scope from shared panel work; late owned
@@ -114,7 +123,7 @@ connection completion closes before exposing commands. JavaScript
 string zeroization is not promised. An unfinished invitation stays with the
 registry and requires fresh explicit sign-in after reopening.
 
-Source review checkpoint: `a2c1a915e58ca5c2514e4ba2fefc72b097731cd6`. This page reconciles
+Source review checkpoint: `74771086bd3dd0bee2e0bc437796141e238e2a24`. This page reconciles
 the new Devices entry, immutable display selection, scoped adapter, composition,
 SDK endpoint and focused regressions. Current main's ambient elapsed clock is
 separate from this flow's injected `after` timer; the integration adds no pairing

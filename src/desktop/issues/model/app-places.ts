@@ -49,6 +49,11 @@ export function placesEnded(
   return held.flatMap(({ appId }) => (listed.has(appId) ? [] : [appId]))
 }
 
+export function projectsEnded(before: AppProjects, now: AppProjects): boolean {
+  const listed = new Set(now.map(({ project }) => project))
+  return before.some(({ project }) => !listed.has(project))
+}
+
 export function ownProjects<P extends { readonly id: string }>(
   projects: readonly P[],
   apps: AppProjects,

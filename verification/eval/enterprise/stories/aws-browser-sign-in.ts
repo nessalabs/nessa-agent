@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { gateway, person, story, waitFor } from "../../src/index.ts"
 import { AWS_PROFILE, startFakeAwsAccount } from "../fake-aws-account.ts"
-import { openDevicesView, showTasksView } from "../hosted-window.ts"
+import { openAwsPage } from "../hosted-window.ts"
 
 const STEP_TIMEOUT_MS = 20_000
 const SIGN_IN_REGION = "us-west-2"
@@ -76,10 +76,7 @@ export default story(
       const window = await people.owner.window()
       try {
         const page = window.page
-        await openDevicesView(page, abort)
-        await page.locator('[data-devices-action="add"]').click()
-        await page.locator('[data-devices-add="cloud"]').click()
-        await page.locator('[data-devices-add-cloud="aws"]').click()
+        await openAwsPage(page, abort)
         const row = page.locator(`[data-aws-profile="${done.profile}"]`)
         await row.waitFor({ timeout: STEP_TIMEOUT_MS })
         assert.match(await row.innerText(), new RegExp(signedIn?.account ?? "none"))
@@ -93,7 +90,6 @@ export default story(
         assert.equal(setup?.trouble, undefined)
         if (setup) await aws.closeAwsSetup({ setup: setup.setup })
       } finally {
-        await showTasksView(window.page).catch(() => {})
         await window.close()
       }
     } finally {

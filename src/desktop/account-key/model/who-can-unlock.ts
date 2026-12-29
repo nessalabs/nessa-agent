@@ -35,12 +35,18 @@ export type WhoCanUnlock =
       readonly resting: boolean
       readonly requests: readonly KeyRequest[]
       readonly codeWaits: boolean
+      readonly allows: "help" | "servers"
+      readonly stops: Extract<
+        AccountKeyChange,
+        { kind: "stop_servers" | "stop_nessa_help" }
+      >
     }
 
 export const onlyMeText =
-  "Nessa can’t read them. Lose every device and your recovery code, and they’re gone."
+  "Nessa can’t read them, or get them back if you lose every device and your recovery code."
 const serversText =
   "Stored encrypted. Our servers can unlock them for you and your agents."
+const helpText = "Sign in to get them back. Nessa can open them too."
 const lockingOutText =
   "Locking Nessa’s servers out. They can still unlock your things until this finishes."
 
@@ -75,20 +81,26 @@ export function whoCanUnlock(
           : "Your synced artifacts are locked on this computer.",
     }
   const { requests } = value
-  const settled: Unlocker = value.servers === "servers" ? "servers" : "only_me"
+  const servers = value.servers === "servers"
+  const settled: Unlocker = servers || value.nessaHelps ? "servers" : "only_me"
   const wanted = wantedBy(change)
   const outcome = outcomeOf(change, refusal)
   const choice = {
     kind: "choice" as const,
     requests,
     codeWaits: value.codeWaits === true,
+    allows: value.nessaHelps === undefined ? ("servers" as const) : ("help" as const),
+    stops:
+      value.nessaHelps && !servers
+        ? ({ kind: "stop_nessa_help" } as const)
+        : ({ kind: "stop_servers" } as const),
   }
   const still = value.servers === "changing" ? [stillInText] : []
   if (outcome.kind === "unsure")
     return {
       ...choice,
       value: wanted ?? settled,
-      text: `${refusalText(outcome.refusal)} Nessa’s servers may be able to unlock your things.`,
+      text: `${refusalText(outcome.refusal)} ${about(change) === "help" ? "Nessa" : "Nessa’s servers"} may be able to unlock your things.`,
       runId: runOf(outcome.refusal),
       again: "change",
       resting: true,
@@ -114,26 +126,44 @@ export function whoCanUnlock(
     ...choice,
     value: wanted ?? settled,
     text:
-      wanted === "servers"
-        ? "Letting Nessa’s servers in…"
-        : wanted === "only_me"
-          ? lockingOutText
-          : value.servers === "changing"
-            ? changingText
-            : settled === "servers"
-              ? serversText
+      wanted !== undefined
+        ? [
+            underWay[about(change)][wanted],
+            ...(about(change) === "help" ? still : []),
+          ].join(" ")
+        : value.servers === "changing"
+          ? changingText
+          : servers
+            ? serversText
+            : value.nessaHelps
+              ? helpText
               : onlyMeText,
     again: undefined,
     resting: outcome.kind === "busy",
   }
 }
 
+const underWay: Readonly<Record<"help" | "servers", Readonly<Record<Unlocker, string>>>> =
+  {
+    help: { servers: "Letting Nessa help…", only_me: "Locking Nessa out…" },
+    servers: { servers: "Letting Nessa’s servers in…", only_me: lockingOutText },
+  }
+
+function about(change: HeldChange<AccountKeyChange>): "help" | "servers" {
+  return change.kind !== "none" &&
+    ["let_nessa_help", "stop_nessa_help"].includes(change.change.kind)
+    ? "help"
+    : "servers"
+}
+
 function wantedBy(change: HeldChange<AccountKeyChange>): Unlocker | undefined {
   if (change.kind === "none" || change.kind === "refused") return undefined
   switch (change.change.kind) {
     case "let_servers_unlock":
+    case "let_nessa_help":
       return "servers"
     case "stop_servers":
+    case "stop_nessa_help":
       return "only_me"
     default:
       return undefined

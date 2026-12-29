@@ -31,7 +31,7 @@ describe("the settings catalogue", () => {
     expect(new Set(settings).size).toBe(settings.length)
   })
 
-  it("organizes settings into three scopes: General, Agents, and Teams", () => {
+  it("organizes settings into three scopes: General, Agents, and Team", () => {
     expect(settingsScopes.map((scope) => scope.id)).toEqual([
       "general",
       "agents",
@@ -49,6 +49,7 @@ describe("the settings catalogue", () => {
       "terminal",
       "browser",
       "accounts",
+      "spaces",
       "security",
       "devices",
       "privacy",
@@ -59,12 +60,12 @@ describe("the settings catalogue", () => {
       settingsCategories
         .filter((category) => category.scope === "agents")
         .map((category) => category.id),
-    ).toEqual(["agents", "integrations", "gateways", "webhooks"])
+    ).toEqual(["agents", "integrations", "webhooks"])
     expect(
       settingsCategories
         .filter((category) => category.scope === "teams")
         .map((category) => category.id),
-    ).toEqual(["people", "teams", "organization", "enterprise", "usage"])
+    ).toEqual(["people", "teams", "usage", "organization", "enterprise"])
     expect(categoryGroup("accounts")).toBe("Account")
     expect(categoryGroup("security")).toBe("Account")
     expect(categoryGroup("devices")).toBe("Account")
@@ -86,7 +87,7 @@ describe("the settings catalogue", () => {
   })
 
   it("opens a category on its first tab", () => {
-    expect(firstTabOf("appearance")).toBe("theme")
+    expect(firstTabOf("appearance")).toBe("light-or-dark")
     expect(firstTabOf("about")).toBe("about")
   })
 
@@ -172,8 +173,7 @@ describe("the settings catalogue", () => {
   it("knows a setting named like its page, whose group needs no title on screen", () => {
     expect(namesItsTab("mcp-servers")).toBe(true)
     expect(namesItsTab("workspace-layout")).toBe(false)
-    expect(namesItsTab("theme-colour")).toBe(false)
-    expect(namesItsTab("icon-family")).toBe(false)
+    expect(namesItsTab("color-scheme")).toBe(false)
     expect(namesItsTab("github")).toBe(false)
   })
 
@@ -203,6 +203,7 @@ describe("the settings catalogue", () => {
       "workspace",
       "terminal",
       "browser",
+      "spaces",
       "security",
       "devices",
       "privacy",
@@ -215,13 +216,12 @@ describe("the settings catalogue", () => {
       "accounts",
       "agents",
       "integrations",
-      "gateways",
       "webhooks",
       "people",
       "teams",
+      "usage",
       "organization",
       "enterprise",
-      "usage",
     ])
   })
 })
@@ -270,12 +270,20 @@ describe("searchSettings", () => {
   })
 
   it("finds a setting through its keywords", () => {
-    expect(searchSettings("lucide").map((match) => match.setting)).toEqual([
-      "icon-family",
+    expect(searchSettings("night").map((match) => match.setting)).toEqual([
+      "color-scheme",
     ])
     expect(
       searchSettings("fingerprint").some((match) => match.setting === "linked-devices"),
     ).toBe(true)
+  })
+
+  it("[SCHEME-003|test|not-offered] offers no colour theme and no icon choice", () => {
+    for (const query of ["ocean", "graphite", "lucide", "icons"])
+      expect(searchSettings(query)).toEqual([])
+    expect(searchSettings("theme").map((match) => match.setting)).toEqual([
+      "color-scheme",
+    ])
   })
 
   it("ignores case and needs every word somewhere", () => {

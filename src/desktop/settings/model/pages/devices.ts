@@ -9,13 +9,15 @@ export const devicesPage = {
   tabs: [
     {
       id: "devices",
-      label: "Linked devices",
-      keywords: "pair phone fingerprint approve revoke native",
+      label: "Devices",
+      keywords:
+        "add device machine computer ssh server hub gateway remote cloud box devbox address wss connect",
       settings: [
         {
           id: "linked-devices",
-          label: "Linked devices",
-          keywords: "pair pairing phone fingerprint approve revoke native listener",
+          label: "Phones",
+          keywords:
+            "linked device pair pairing phone fingerprint approve revoke native listener",
         },
       ],
     },

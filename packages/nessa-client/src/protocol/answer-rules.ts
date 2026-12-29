@@ -3,7 +3,7 @@ import type { CloudBoxCreateResult } from "../generated/product.js"
 import {
   agentsDescribe,
   agentsList,
-  agentsRecheckRuntimes,
+  agentRuntimeGenerations,
   agentsRuntimeStatus,
   agentsSetExecutablePath,
 } from "./agents-validate.js"
@@ -167,7 +167,8 @@ export const answerRules: AnswerRules = {
   "agents.list": agentsList,
   "agents.listDetails": agentsDescribe,
   "agents.listRuntimes": agentsRuntimeStatus,
-  "agents.checkRuntimes": agentsRecheckRuntimes,
+  "agents.checkRuntimes": agentRuntimeGenerations,
+  "agents.updateRuntimes": agentRuntimeGenerations,
   "agents.setExecutablePath": agentsSetExecutablePath,
   "agents.setEnabled": same("agent"),
   "agents.setNativeHooks": same("agent"),

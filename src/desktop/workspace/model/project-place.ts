@@ -26,7 +26,7 @@ export type PlaceFailure =
 export function placeFailureWords(cause: PlaceFailure, cloud = "your cloud"): string {
   const words: Record<PlaceFailure, string> = {
     signIn: `Sign-in to ${cloud} didn’t finish.`,
-    notConnected: `${cloud} isn’t connected. Connect it in Devices first.`,
+    notConnected: `${cloud} isn’t connected. Connect it in Settings › Accounts first.`,
     cloud: `Nessa couldn’t connect to ${cloud}.`,
     locked: "Your saved sign-ins are locked. Unlock them first.",
     box: `Your cloud box couldn’t be set up on ${cloud}.`,
@@ -69,6 +69,7 @@ export type PlaceSwitch =
       readonly cause: PlaceFailure
       readonly cloud?: CloudKind
       readonly said?: string
+      readonly boxMayBeLeft?: boolean
     }
 
 export const settledPlace: PlaceSwitch = { phase: "settled", v: 0 }
@@ -103,6 +104,7 @@ export type PlaceEvent =
       readonly cause: PlaceFailure
       readonly cloud?: CloudKind
       readonly said?: string
+      readonly boxMayBeLeft?: boolean
     }
   | {
       readonly kind: "committed"
@@ -211,6 +213,7 @@ export function placeTransition(
         cause: event.cause,
         ...on(state.cloud ?? event.cloud),
         ...(event.said === undefined ? {} : { said: event.said }),
+        ...(event.boxMayBeLeft ? { boxMayBeLeft: true } : {}),
       })
     case "committed": {
       if (state.phase !== "committing") return unchanged(state)
@@ -227,6 +230,7 @@ export function placeTransition(
         cause: event.outcome,
         ...on(state.cloud),
         ...(event.said === undefined ? {} : { said: event.said }),
+        ...(state.target === "cloud" ? { boxMayBeLeft: true } : {}),
       })
     }
   }

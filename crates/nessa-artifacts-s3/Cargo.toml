@@ -1,0 +1,33 @@
+[package]
+name = "nessa-artifacts-s3"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "S3-compatible object storage adapter for ArtifactBytes on Nessa Cloud (ADR 3132)."
+
+[package.metadata.nessa]
+adapter = true
+
+[dependencies]
+async-trait = "0.1"
+nessa-artifacts = { path = "../nessa-artifacts" }
+nessa-aws = { path = "../nessa-aws" }
+nessa-docs = { path = "../nessa-docs" }
+nessa-docs-core = { path = "../nessa-docs-core" }
+tokio = { version = "1", features = ["sync"] }
+
+[dev-dependencies]
+nessa-agent-domain = { path = "../nessa-agent-domain" }
+nessa-agent-ports = { path = "../nessa-agent-ports" }
+nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
+nessa-auth-ports = { path = "../nessa-auth-ports" }
+nessa-conversation-core = { path = "../nessa-conversation-core" }
+nessa-data = { path = "../nessa-data", features = ["postgres"] }
+nessa-gateway-cloud = { path = "../nessa-gateway-cloud" }
+nessa-postgres = { path = "../nessa-postgres" }
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+
+[lints]
+workspace = true

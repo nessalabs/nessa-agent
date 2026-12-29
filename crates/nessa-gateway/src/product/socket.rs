@@ -867,6 +867,7 @@ fn dispatch_authorized(authorized: Authorized) -> OutgoingMessage {
         | ProductMethod::IssuesFollow
         | ProductMethod::ArtifactsFollow
         | ProductMethod::RecordsFollow
+        | ProductMethod::BookmarksFollow
         | ProductMethod::WorkflowsFollowList
         | ProductMethod::WorkflowRunsFollowList
         | ProductMethod::WorkflowRunsFollowView => nothing_done(&frame.id, "not_supported"),
@@ -3030,6 +3031,7 @@ mod tests {
     async fn spec_runupd_001_only_an_admin_reaches_the_runtime_commands() {
         let commands = [
             ("agents.checkRuntimes", json!({"requestId": "again"})),
+            ("agents.updateRuntimes", json!({"requestId": "update"})),
             (
                 "agents.setExecutablePath",
                 json!({"agent": "codex", "path": null, "requestId": "pin"}),
@@ -3066,7 +3068,10 @@ mod tests {
                 assert!(!ok);
                 let expected = match (reached, *method) {
                     (false, _) => "not_allowed",
-                    (true, "agents.setExecutablePath" | "agents.setEnabled") => "not_supported",
+                    (
+                        true,
+                        "agents.setExecutablePath" | "agents.setEnabled" | "agents.updateRuntimes",
+                    ) => "not_supported",
                     (true, _) => "unavailable",
                 };
                 assert_eq!(answer["code"], expected, "{method} for {role:?}");
@@ -3335,6 +3340,7 @@ mod tests {
             readiness: Arc::new(AgentReadinessCache::new(Arc::new(probe))),
             standard_sign_ins: None,
             enablements: None,
+            updates: None,
             restart: None,
             caller_kinds,
         };

@@ -46,6 +46,7 @@ import { ComputerSwitch } from "./computer-switch"
 import { useComputers } from "./computers"
 import { librarySpace } from "../model/space"
 import { leadTab } from "../model/project-tabs"
+import { PlayingSign, usePlacesPlaying } from "./kept-pages"
 import { GeneralTabs, SectionFold, useGeneralShown } from "./general-tabs"
 import { ProjectContextMenu } from "./project-menu"
 import { usePinnedProjects } from "./pinned-projects"
@@ -110,6 +111,7 @@ export function IssuesSidebar({ open }: { open: boolean }) {
       selectProjectTabs(root as unknown as { issues: IssuesState }, librarySpace).front,
   )
   const general = useGeneralShown() && current !== null
+  const playing = usePlacesPlaying()
   const tree = useRef<HTMLDivElement>(null)
   useRowFocusKept(tree, "[data-row]")
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -203,6 +205,7 @@ export function IssuesSidebar({ open }: { open: boolean }) {
                   }
                   label={appName(app.pluginId)}
                   current={isPlace(current, { project: appSpaceOf(app.pluginId) })}
+                  playing={playing.has(appSpaceOf(app.pluginId))}
                   count=""
                   trailing={
                     shown.kind === "project" &&
@@ -261,6 +264,7 @@ function ProjectGroupRows({
   const name = heading === "computer" && computer ? computer.label : "Projects"
   const addLabel = heading === "computer" ? `New project on ${name}` : "New project"
   const add = status === null && heading !== null
+  const playing = usePlacesPlaying()
   const [expanded, setExpanded] = useState(false)
   const [folded, setFolded] = useState(false)
   const folds = channels.length > shortList + 1
@@ -289,6 +293,7 @@ function ProjectGroupRows({
             <IconButton
               className="issues-side-add"
               icon="add"
+              size="tab"
               label={addLabel}
               tone="faint"
               {...tooltip(addLabel)}
@@ -327,9 +332,14 @@ function ProjectGroupRows({
                 }
                 label={channel.name}
                 current={isPlace(current, { project: channel.id })}
+                playing={playing.has(channel.id)}
                 count=""
                 trailing={
-                  <ChannelSettingsButton channelId={channel.id} name={channel.name} />
+                  <ChannelSettingsButton
+                    channelId={channel.id}
+                    name={channel.name}
+                    size="tab"
+                  />
                 }
                 onClick={open}
                 onDoubleClick={() => {
@@ -372,6 +382,7 @@ function PlaceRow({
   count,
   countLabel,
   tone,
+  playing = false,
   trailing,
   onClick,
   onDoubleClick,
@@ -384,6 +395,7 @@ function PlaceRow({
   count: string
   countLabel?: string
   tone?: "ask"
+  playing?: boolean
   trailing?: ReactNode
   onClick: () => void
   onDoubleClick?: () => void
@@ -394,9 +406,15 @@ function PlaceRow({
       className="issues-side-row"
       data-row=""
       isActive={current}
-      style={{ "--issues-count-chars": count.length } as CSSProperties}
+      style={{ "--issues-count-chars": playing ? 2.5 : count.length } as CSSProperties}
       aria-current={current ? "page" : undefined}
-      aria-label={count ? `${label}, ${countLabel ?? count}` : label}
+      aria-label={
+        count
+          ? `${label}, ${countLabel ?? count}`
+          : playing
+            ? `${label}, playing sound`
+            : label
+      }
       icon={
         icon ?? (
           <span className="issues-side-slot">
@@ -412,6 +430,10 @@ function PlaceRow({
             aria-hidden="true"
           >
             {count}
+          </span>
+        ) : playing ? (
+          <span className="issues-side-count">
+            <PlayingSign />
           </span>
         ) : undefined
       }

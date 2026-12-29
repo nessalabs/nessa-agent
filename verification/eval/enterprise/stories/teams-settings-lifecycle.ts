@@ -49,9 +49,9 @@ export default story(
         0,
         "the organization itself is not listed as a team",
       )
-      await page.getByRole("button", { name: "New team…" }).click()
+      await page.getByRole("button", { name: "New group…" }).click()
 
-      const rename = page.getByRole("textbox", { name: "Team name" })
+      const rename = page.getByRole("textbox", { name: "Group name" })
       await rename.waitFor({ timeout: 10_000 })
       assert.ok(
         await rename.evaluate((input) => document.activeElement === input),
@@ -122,7 +122,7 @@ export default story(
       assert.ok(originalName, "the added member has a display name in the registry")
       const renamedTo = `${originalName.slice(0, 40)} ${teamName.slice(-6)}`
       for (const [from, to, where] of [
-        [originalName, renamedTo, "Teams"],
+        [originalName, renamedTo, "Groups"],
         [renamedTo, originalName, "People"],
       ] as const) {
         if (where === "People") await openSettings(page, abort, "People")
@@ -230,13 +230,13 @@ export default story(
         .getByRole("button", { name: /^Actions for / })
         .click({ timeout: 10_000 })
       await page
-        .getByRole("menuitem", { name: "Remove from team" })
+        .getByRole("menuitem", { name: "Remove from group" })
         .click({ timeout: 10_000 })
       await waitFor(
         async () => !(await inTeam()),
         (removed) => removed,
         AbortSignal.any([abort, AbortSignal.timeout(10_000)]),
-        "Remove from team to take the person out",
+        "Remove from group to take the person out",
       )
       await youRow.waitFor({ state: "detached", timeout: 10_000 })
 

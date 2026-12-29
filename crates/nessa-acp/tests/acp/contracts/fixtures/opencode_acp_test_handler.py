@@ -3,7 +3,7 @@
 Which frames are recorded and which are not, because the difference decides
 how much the tests below are worth:
 
-RECORDED off Opencode 1.18.31, by running `opencode acp` with an empty home and
+RECORDED off Opencode 1.19.6, by running `opencode acp` with an empty home and
 keeping what it answered:
   - the `initialize` result, including `agentInfo` and the absence of any
     steering or instruction capability;
@@ -14,13 +14,15 @@ keeping what it answered:
     before any configuration. The pinned source uses a zero-delay timer, so
     either wire order relative to the response is valid.
 
-ASSUMED from the ACP specification, because observing them needs a model turn
-and this environment's network policy does not allow OpenCode Zen's host:
-  - `tool_call` and `tool_call_update` (the `read-tool-call` mode);
-  - `session/request_permission` and its `rawInput` (the `edit-permission`
-    mode), in particular that Opencode carries arguments there and needs no
-    `_meta` fallback of the kind Codex required;
-  - a mid-turn `current_mode_update` (`left-the-mode`, `announces-start-mode`).
+RECORDED off the same binary driven by a scripted local model
+(`opencode_live_boundary.py`, `acting-review`):
+  - `session/request_permission` for an edit and for leaving the workspace, and
+    the `fs/write_text_file` request that follows an allowed edit although no
+    client file access was advertised (the `edit-permission` mode).
+
+ASSUMED from the ACP specification:
+  - the `read-tool-call` mode's `rawInput` on the announcement;
+  - a mid-turn `current_mode_update` (`left-the-mode`).
 
 An assumed shape that turns out wrong shows up as this handler and Opencode
 disagreeing, not as a test that quietly passes — but until one has been seen,
@@ -68,12 +70,14 @@ assert policy["read"]["*.env"] == "deny", policy
 # true rather than leaving the two lines to look like a contradiction.
 for allowed in ("grep", "glob"):
     assert policy[allowed] == "allow", policy
-# Nothing that acts, named one by one so that widening the policy has to be
-# deliberate. `task` spawns a subagent with its own policy; the rest are the
-# tools Opencode's own permission vocabulary exposes. MCP tools are not in this
-# list and cannot be — their names come from whatever servers the host hands
-# over at `session/new` — which is why the policy denies by default.
-for denied in ("bash", "edit", "webfetch", "websearch", "task", "skill"):
+# What acts waits for Nessa's answer, and what nobody could review is denied:
+# an MCP tool's arguments arrive only after the answer, and a subagent's asks
+# never arrive. MCP tools are not in this list and cannot be — their names come
+# from whatever servers the host hands over at `session/new` — which is why the
+# policy denies by default.
+for asked in ("bash", "edit", "webfetch", "external_directory"):
+    assert policy[asked] == "ask", policy
+for denied in ("websearch", "task", "skill"):
     assert policy.get(denied, "deny") == "deny", policy
 assert os.environ["OPENCODE_DISABLE_PROJECT_CONFIG"] == "1"
 # The other half of the same bound. A plugin's tools are not subject to the
@@ -82,7 +86,7 @@ assert os.environ["OPENCODE_DISABLE_PROJECT_CONFIG"] == "1"
 assert os.environ["OPENCODE_PURE"] == "1"
 # Two things a launch would otherwise do on its own: reach models.opencode.ai
 # at startup and hourly after, and let the pinned binary replace itself. The
-# first buys a read-and-plan session nothing, and the second would move the
+# first buys a session nothing, and the second would move the
 # version this profile's `initialize` check is written against.
 assert os.environ["OPENCODE_DISABLE_MODELS_FETCH"] == "1"
 assert os.environ["OPENCODE_DISABLE_AUTOUPDATE"] == "1"
@@ -129,16 +133,32 @@ def text(value):
     update({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": value}})
 
 
+OUTSIDE = root.parent / "outside" / "main.rs"
+outcomes = []
+
+
+def review(id, call):
+    send({"id": id, "method": "session/request_permission", "params": {
+        "sessionId": session,
+        "toolCall": {"toolCallId": "edit-1", "status": "pending", "locations": [], **call},
+        "options": [
+            {"optionId": "once", "kind": "allow_once", "name": "Allow once"},
+            {"optionId": "always", "kind": "allow_always", "name": "Always allow"},
+            {"optionId": "reject", "kind": "reject_once", "name": "Reject"},
+        ],
+    }})
+
+
 def configs():
     # Protocol-shape choices for exact option matching. Their names do not
     # assert current production eligibility, authentication, or service
     # acceptance; this fixture never contacts OpenCode Zen.
     offered = ["opencode/big-pickle"] if mode == "model-not-offered" else [
         "opencode/big-pickle",
-        "opencode/nemotron-3-ultra-free",
+        "opencode/nemotron-3.5-lightning-free",
         model_id(),
     ]
-    reported_mode = "build" if mode == "mode-refused" else current_mode
+    reported_mode = "plan" if mode == "mode-refused" else current_mode
     return {"configOptions": [
         {"id": "model", "name": "Model", "category": "model", "type": "select",
          "currentValue": selected,
@@ -167,7 +187,7 @@ for line in sys.stdin:
     method = msg.get("method")
     if method == "initialize":
         name = "Opencode" if mode == "wrong-harness" else "OpenCode"
-        version = "9.9.9" if mode == "wrong-version" else "1.18.31"
+        version = "9.9.9" if mode == "wrong-version" else "1.19.6"
         info = {"name": name} if mode == "no-version" else {"name": name, "version": version}
         result(msg["id"], {
             "protocolVersion": 1,
@@ -216,7 +236,7 @@ for line in sys.stdin:
             update({"sessionUpdate": "agent_message_chunk",
                     "content": {"type": "text", "text": "too early"}})
         result(msg["id"], {"sessionId": session, **configs()})
-        # Recorded: 1.18.31 sends this unprompted the moment it has answered
+        # Recorded: 1.19.6 sends this unprompted the moment it has answered
         # `session/new`, before anything has been configured. It is sent in
         # every mode here rather than behind one of them, because that is where
         # the real binary sends it and a path every test crosses is a path no
@@ -235,13 +255,8 @@ for line in sys.stdin:
             assert params["value"] == model_id()
             if mode == "startup-update-configuring":
                 update({"sessionUpdate": "config_option_update", **configs()})
-            # The truth, at the one moment it is the truth: nothing has
-            # selected a mode yet, so the session really is in `build`.
-            if mode == "announces-start-mode":
-                update({"sessionUpdate": "current_mode_update",
-                        "currentModeId": "build"})
             # Adversarial: a mode Opencode does not offer, announced in the
-            # window where the two it does offer are tolerated. Breaks the
+            # window before one is selected. Breaks the
             # contract that `currentModeId` names one of the session's own
             # modes.
             if mode == "announces-unknown-mode":
@@ -255,7 +270,7 @@ for line in sys.stdin:
             # The model is always settled first: a refused model must not leave
             # a session that has been put into a mode anyway.
             assert configured_steps == ["model", "mode"], configured_steps
-            assert params["value"] == "plan"
+            assert params["value"] == "build"
             current_mode = params["value"]
         result(msg["id"], configs())
     elif method == "session/prompt":
@@ -276,19 +291,11 @@ for line in sys.stdin:
             # that the only thing that can fail the execution is the update
             # itself: a handler that stopped answering would fail it on the
             # deadline instead, and the test would pass without the check.
-            update({"sessionUpdate": "current_mode_update", "currentModeId": "build"})
+            update({"sessionUpdate": "current_mode_update", "currentModeId": "plan"})
             text(msg["params"]["prompt"][0]["text"])
         elif mode == "edit-permission":
-            send({"id": "edit-review", "method": "session/request_permission", "params": {
-                "sessionId": session,
-                "toolCall": {"toolCallId": "edit-1", "kind": "edit", "status": "pending",
-                             "title": "Edit src/main.rs",
-                             "rawInput": {"filePath": "src/main.rs", "newText": "fn main() {}"}},
-                "options": [
-                    {"optionId": "allow_once", "kind": "allow_once", "name": "Allow Once"},
-                    {"optionId": "reject_once", "kind": "reject_once", "name": "Reject"},
-                ],
-            }})
+            review("outside-review", {"kind": "other", "title": str(OUTSIDE.parent), "rawInput": {
+                "filepath": str(OUTSIDE), "parentDir": str(OUTSIDE.parent)}})
             continue
         elif mode in ("stall", "process-exit"):
             text("running")
@@ -303,9 +310,19 @@ for line in sys.stdin:
         if pending is not None:
             result(pending, {"stopReason": "cancelled"})
             pending = None
+    elif msg.get("id") == "outside-review":
+        outcomes.append(msg["result"]["outcome"])
+        review("edit-review", {"kind": "edit", "title": str(OUTSIDE), "rawInput": {
+            "filepath": str(OUTSIDE), "diff": "+fn main() {}"}})
     elif msg.get("id") == "edit-review":
-        outcome = msg["result"]["outcome"]
-        (root / "permission-outcome").write_text(json.dumps(outcome))
+        outcomes.append(msg["result"]["outcome"])
+        (root / "permission-outcome").write_text(json.dumps(outcomes))
+        send({"id": 1, "method": "fs/write_text_file", "params": {
+            "sessionId": session, "path": str(OUTSIDE), "content": "fn main() {}"}})
+    elif msg.get("id") == 1 and method is None:
+        # Nessa gives no agent its file access, and Opencode has written the
+        # file itself by then.
+        assert msg["error"]["code"] == -32601, msg
         update({"sessionUpdate": "tool_call_update", "toolCallId": "edit-1", "status": "completed"})
         result(pending, {"stopReason": "end_turn"})
         pending = None

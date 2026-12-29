@@ -10,6 +10,7 @@ import {
   selectAccess,
   selectAccessNotice,
   selectConfirmedAsk,
+  selectRefusedAccess,
 } from "../../adapters/store/selectors"
 import type { WorkspaceFailureReason } from "../../model/failure"
 import type { ComposerAccess } from "../../../ui/composer"
@@ -29,6 +30,8 @@ export function accessRefusalCopy(refusal: {
 
 export const confirmedAskCopy = `This chat uses ${composerAccessModeLabels[shieldFor("ask")]}.`
 
+export const refusedAccessCopy = "Not on this model"
+
 export function useComposerAccess(sessionId: string): ComposerAccess {
   const dispatch = useWorkspaceDispatch()
   const modeLive = useWorkspaceSelector((state) => selectAccess(state, sessionId))
@@ -39,6 +42,10 @@ export function useComposerAccess(sessionId: string): ComposerAccess {
     selectConfirmedAsk(state, sessionId),
   )
   const confirmedAsk = useRememberedValue(sessionId, confirmedAskLive)
+  const refusedLive = useWorkspaceSelector((state) =>
+    selectRefusedAccess(state, sessionId),
+  )
+  const refused = useRememberedValue(sessionId, refusedLive)
   const onChange = useCallback(
     (value: ComposerAccessModeValue) =>
       void dispatch(
@@ -53,6 +60,14 @@ export function useComposerAccess(sessionId: string): ComposerAccess {
         : confirmedAsk
           ? { tone: "neutral", text: confirmedAskCopy }
           : undefined
-    return { value: shieldFor(mode), onChange, ...(note ? { note } : {}) }
-  }, [mode, onChange, said, confirmedAsk])
+    const unavailable = Object.fromEntries(
+      refused.map((each) => [shieldFor(each), refusedAccessCopy]),
+    )
+    return {
+      value: shieldFor(mode),
+      onChange,
+      ...(refused.length ? { unavailable } : {}),
+      ...(note ? { note } : {}),
+    }
+  }, [mode, onChange, said, confirmedAsk, refused])
 }

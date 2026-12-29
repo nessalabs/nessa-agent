@@ -1,4 +1,5 @@
 import {
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
   Suspense,
   useCallback,
@@ -6,12 +7,10 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
-  useReducer,
   useRef,
   useState,
 } from "react"
 import { useDispatch } from "react-redux"
-import type { BrowserControls } from "../../browser/browser-view"
 import { useBrowserRuntime } from "../../browser/browser-runtime"
 import { newTabView } from "../../installed-apps/model/app-views"
 import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-context"
@@ -35,8 +34,11 @@ import {
 import { type ProjectTab, leadTab, shownFront } from "../model/project-tabs"
 import { pagesOf, stripTabs } from "../model/page-panes"
 import {
+  canParkPane,
   closeTab,
+  itemOfPane,
   openArtifactTab,
+  parkPane,
   selectTab,
 } from "../adapters/store/project-tabs-commands"
 import {
@@ -50,22 +52,23 @@ import { IssuesView, type OpenIssue } from "./issues-view"
 import { useFollowProject } from "./issues-context"
 import { ProjectChats } from "./project-chats"
 import { openTabFrom } from "../adapters/store/link-landing"
+import { ProjectBookmarks } from "./project-bookmarks"
 import { ProjectHistory } from "./project-history"
 import { NewTab } from "./new-tab"
 import { LibraryNewTab } from "./library-new-tab"
 import { ChatBubble } from "./chat-bubble"
 import { canPark, frontParked, heldBrowsers, parkingIn } from "../model/parked-tabs"
-import { panesOf } from "../../split-panes/model/pane-layout"
+import { paneCount, type PaneKey } from "../../split-panes/model/pane-layout"
 import { paneItemOf } from "../../workspace/model/pane-item"
 import { closePane } from "../../workspace/adapters/store/commands"
 import {
   type TabCommand,
   type TabSurface,
   closeKeys,
+  parkChord,
   keysFor,
   tabNumberOf,
 } from "./tab-keys"
-import { type TabPages, stepTabPages } from "../model/tab-pages"
 import {
   fileOf,
   LibraryHost,
@@ -80,10 +83,13 @@ import { hasHome, homeOf, projectOfPlace, spaceOf } from "../model/space"
 import { channelOfPlace } from "../adapters/store/project-tabs-root"
 import { selectAppProjects, selectKeepsChats } from "../adapters/store/places-slice"
 import { keepFocusIn } from "./keep-focus"
-import { BrowserTab } from "./browser-tab"
+import { useKeptPages } from "./kept-pages"
 import { type WithIssues, useIssuesSelector } from "./issues-selector"
 import { isStripless, stripShown, useHeldPages } from "./strip-shown"
 import { panelId, tabId } from "./tab-ids"
+import { ParkedDock } from "./parked-dock"
+import { dragToZone } from "./parked-drag"
+import { PaneParkingContext } from "../../workspace/ui/panes/pane-parking"
 import { TabStrip } from "./tab-strip"
 import "./project-page.css"
 
@@ -148,10 +154,13 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
   useEffect(() => {
     const tabs = heldBrowsers(state.tabs, parking, pageDrawn)
     void publishBrowserTabs(project, tabs)
-    return () => {
-      void publishBrowserTabs(project, [])
-    }
   }, [project, pageDrawn, state.tabs, parking])
+  useEffect(
+    () => () => {
+      void publishBrowserTabs(project, [])
+    },
+    [project],
+  )
   const openTask: OpenIssue = useCallback(
     (issueId, inTab) =>
       dispatch(
@@ -166,28 +175,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
     [dispatch, project],
   )
   const openThread = useOpenThread(() => undefined)
-  const [favicons, setFavicons] = useState<ReadonlyMap<string, string | null>>(
-    () => new Map(),
-  )
-  const faviconMoved = useCallback((tab: string, icon: string | null | undefined) => {
-    setFavicons((previous) => {
-      if (icon === undefined ? !previous.has(tab) : previous.get(tab) === icon)
-        return previous
-      const next = new Map(previous)
-      if (icon === undefined) next.delete(tab)
-      else next.set(tab, icon)
-      return next
-    })
-  }, [])
-  const [pages, pageEvent] = useReducer(stepTabPages, new Map() as TabPages)
-  const addresses = useRef(new Map<string, BrowserControls>())
-  const addressRef = useCallback(
-    (tab: string) => (controls: BrowserControls | null) => {
-      if (controls) addresses.current.set(tab, controls)
-      else addresses.current.delete(tab)
-    },
-    [],
-  )
+  const { favicons, pages, addresses, controlsOf } = useKeptPages()
   const chatOf = useChatOfRow()
   const openArtifact = useCallback(
     (row: LibraryArtifact) => {
@@ -234,6 +222,10 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         else focusInFront(document, performanceFocusClock)
       } else if (command === "newTab") dispatch(issuesActions.newTabAdded({ project }))
       else if (command === "parkTab") {
+        if (event.repeat) return
+        const { panes: split } = now.workspace
+        if (split !== null && holdsPanes(front) && paneCount(split) > 1)
+          return workspaceDispatch(parkPane(split.focused)) || false
         const shown = shownTabOf((now as unknown as WithIssues).issues.places)
         const tab =
           (shown?.project === project && !shown.parked && shown.tab) || undefined
@@ -244,7 +236,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         const shown = shownTabOf((now as unknown as WithIssues).issues.places)
         if (shown === null || shown.project !== project) return false
         const { panes: split } = now.workspace
-        if (frontPage !== null && split !== null && panesOf(split).length > 1) {
+        if (holdsPanes(shown.tab) && split !== null && paneCount(split) > 1) {
           workspaceDispatch(closePane())
           return
         }
@@ -256,13 +248,36 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
       } else {
         const shown = shownTabOf((now as unknown as WithIssues).issues.places)
         const at = shown?.project === project ? (frontPage ?? shown.tab?.id) : null
-        const controls = at ? addresses.current.get(at) : undefined
+        const controls = at ? addresses.get(at) : undefined
         if (command === "bookmarkPage") controls?.bookmark?.()
         else controls?.focusAddress()
       }
     },
     { over: true },
   )
+  const paneParking = useMemo(
+    () => ({
+      shortcut: chordLabel(parkChord, isMac),
+      offers: (pane: PaneKey) => workspaceDispatch(canParkPane(pane)),
+      park: (pane: PaneKey) => void workspaceDispatch(parkPane(pane)),
+    }),
+    [workspaceDispatch],
+  )
+  const dragPane = (event: ReactPointerEvent<HTMLElement>) => {
+    const target = event.target as HTMLElement
+    const handle = target.closest<HTMLElement>("[data-drag-pane]")
+    if (!handle || target.closest("button, input, textarea, a, [role='menuitem']")) return
+    const pane = Number(handle.dataset.dragPane)
+    const carried = workspaceDispatch(itemOfPane(pane))
+    if (carried === null || !paneParking.offers(pane)) return
+    dragToZone(event, {
+      kind: "pane",
+      label: handle.querySelector(".workspace-pane-title")?.textContent ?? "",
+      zone: "[data-park-zone]",
+      landOn: ".project-park",
+      onDrop: () => void workspaceDispatch(parkPane(pane, carried)),
+    })
+  }
   const { listing } = useContext(InstalledAppsContext)
   const space = spaceOf(project)
   const ownNewTab =
@@ -294,7 +309,13 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
       data-parked-front={parked ? "" : undefined}
       data-stripless={stripless ? "" : undefined}
     >
-      {stripless ? null : (
+      {stripless ? (
+        holdsPanes(front) ? (
+          <div className="project-park-spot" data-park-zone="" data-park-spot="">
+            <ParkedDock project={project} parking={parking} favicons={favicons} />
+          </div>
+        ) : null
+      ) : (
         <TabStrip
           project={project}
           tabs={strip}
@@ -306,7 +327,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
           pages={pages}
           pageDrawn={pageDrawn !== null}
           prepareFront={() => {
-            for (const controls of addresses.current.values()) controls.prepareCover?.()
+            for (const controls of addresses.values()) controls.prepareCover?.()
           }}
           closeChord={chordLabel(closeKeys[tabSurface][0].chord, isMac)}
           tools={
@@ -327,7 +348,9 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         {front === null && library ? null : front === null && homeless ? (
           <GeneralStart onNew={() => dispatch(issuesActions.newTabAdded({ project }))} />
         ) : appHome ? null : holdsPanes(front) ? (
-          <div className="project-chat">{panes}</div>
+          <div className="project-chat" onPointerDown={dragPane}>
+            <PaneParkingContext value={paneParking}>{panes}</PaneParkingContext>
+          </div>
         ) : front.kind === "artifact" ? (
           <SurfaceBoundary place="inline">
             <Suspense fallback={null}>
@@ -347,7 +370,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
             project={bodyProject}
             tab={front.id}
             query={front.query}
-            controlRef={addressRef(front.id)}
+            controlRef={controlsOf(front.id)}
           />
         ) : front.kind === "chats" ? (
           <ProjectChats project={bodyProject} peek={front.peek} panes={panes} />
@@ -387,28 +410,11 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
           <ProjectHistory
             onOpen={(url) => workspaceDispatch(openTabFrom(project, { url }))}
           />
+        ) : front.kind === "bookmarks" ? (
+          <ProjectBookmarks
+            onOpen={(url) => workspaceDispatch(openTabFrom(project, { url }))}
+          />
         ) : null}
-        {[
-          ...state.tabs.map((tab) => ({ tab, project, parkedKey: undefined })),
-          ...parking.parked.map((each) => ({
-            tab: each.tab,
-            project: each.project,
-            parkedKey: each.key,
-          })),
-        ].map(({ tab, project: home, parkedKey: key }) =>
-          tab.kind === "browser" ? (
-            <BrowserTab
-              key={tab.id}
-              project={home}
-              tab={tab}
-              parkedKey={key}
-              ownTab={!held.has(tab.id)}
-              onFavicon={faviconMoved}
-              onPage={pageEvent}
-              controlRef={addressRef(tab.id)}
-            />
-          ) : null,
-        )}
       </div>
     </div>
   )

@@ -21,28 +21,14 @@ export function belongingOf({
   return inEnterprise ? "enterprise" : "organization"
 }
 
-export function organizationName(
-  belonging: Belonging,
-  workspace:
-    | {
-        readonly isLocal: boolean
-        readonly activeGateway: { readonly label: string } | undefined
-      }
-    | undefined,
-): string | undefined {
-  return belonging === "alone" || !workspace || workspace.isLocal
-    ? undefined
-    : workspace.activeGateway?.label
-}
-
 export function placeOf(
   category: SettingsCategoryId,
   belonging: Belonging,
 ): SettingsScopeId | undefined {
   switch (category) {
-    case "people":
     case "usage":
       return belonging === "alone" ? "general" : settingsCategory(category).scope
+    case "people":
     case "teams":
     case "organization":
       return belonging === "alone" ? undefined : settingsCategory(category).scope
@@ -51,4 +37,14 @@ export function placeOf(
     default:
       return settingsCategory(category).scope
   }
+}
+
+export function fallbackFor(
+  hidden: SettingsCategoryId,
+  belonging: Belonging,
+): SettingsCategoryId {
+  const place = placeOf(hidden, belonging)
+  if (place === "teams") return "people"
+  if (place !== undefined) return "appearance"
+  return belonging === "alone" ? "spaces" : "people"
 }

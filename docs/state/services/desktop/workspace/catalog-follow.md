@@ -5,8 +5,8 @@ kind: statechart
 status: implemented
 parent: desktop-workspace
 summary: The composer's model picker lists exactly the models the chat's own
-  gateway lists in agents.list, with their effort levels and fast mode. The
-  window follows each gateway's listing through agents.follow, so a new catalog
+  gateway lists in agents.list, with their effort levels, fast mode and access
+  modes. The window follows each gateway's listing through agents.follow, so a new catalog
   snapshot or a restarted gateway shows without a reload. A listing is kept only
   from the current subscription or from a read nothing overtook, and never one
   older than the one held.
@@ -46,7 +46,9 @@ A chat runs on one gateway, and that gateway decides which models its agents
 can run: its compiled catalog, plus any override written beside it
 ([catalog snapshot](../../gateway/agent-runtimes/catalog-snapshot.md) owns that). The window
 compiles in no list of models. Every picker, chip and model name in the window
-reads the listing of the gateway the chat is on.
+reads the listing of the gateway the chat is on. A model the listing marks
+`unlisted` keeps its name and levels everywhere, and a picker shows it only
+while it is the one in use (`pickerModels`).
 
 ## Who owns what
 
@@ -106,7 +108,7 @@ one owner of that order, and sends only listings it has taken. Readers take the 
   chat's channel, or of the draft's),
 - a new chat in a channel: `channelStartsOn`, from the channel's gateway,
 - a new project on a gateway: `gatewayStartsOn`,
-- Settings › Teams and the team profile form: the local gateway's listing.
+- Settings › Groups and the team profile form: the local gateway's listing.
 
 The picker groups the models under each agent's `modelMaker`. A gateway
 that lists no model for the agent a chat runs on gives that chat no model to

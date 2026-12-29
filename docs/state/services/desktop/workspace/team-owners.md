@@ -5,7 +5,7 @@ kind: statechart
 status: implemented
 sourceRevision: "8fdac35e690cf63bc83772c8fbde3631352d3a63"
 parent: desktop-workspace
-summary: Settings › Teams and Organization, the New project owner question and a project's Access
+summary: Settings › Groups and Details, the New project owner question and a project's Access
   read what the gateway answers (groups.list, owners.list, owners.listPeople) and
   send changes naming what they read. The gateway alone decides who may own what
   and which team change is saved; the window shows its refusal and reads again.
@@ -46,14 +46,16 @@ modelCheck:
 ---
 # Give a project to a team, and manage teams
 
-Teams show only in Advanced mode. Four places use them:
+The window calls the teams inside an organization **groups**, and the
+organization itself a **team**; this page uses the code's words. Four places
+use them once the active workspace is an organization:
 
-- **Settings › Teams** lists the organization's teams (`groups.list`, admins
+- **Settings › Groups** lists the organization's teams (`groups.list`, admins
   only) and opens one team's page: its people (`groups.listMembers`), the teams
   inside it, and the projects it owns. Its ⋯ menu renames it, moves it into
   another team or to the top level, or deletes it. The root group is not a team,
   so the list leaves it out.
-- **Settings › Organization** shows what the root group holds for everyone: the
+- **Settings › Details** shows what the root group holds for everyone: the
   model keys, the profiles and the projects it owns.
 - **New project** asks "Who should own it?" after the name, when the person
   reaches at least one team. The answers are `owners.list`: you, then each

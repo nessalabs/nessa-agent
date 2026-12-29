@@ -3,6 +3,7 @@ export {
   type GithubFeedGateway,
   type GithubFeedOutcome,
 } from "./adapters/github-feed-gateway"
+export { guideWriter } from "./adapters/store/guide-writer"
 export { GithubFeedProvider, type ConnectedFeed } from "./ui/github-issues-context"
 export { type GithubIssuesViewProps } from "./ui/github-issues-view"
 export {

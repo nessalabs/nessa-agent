@@ -2,6 +2,7 @@ use super::transcript::OTHER_CHAT;
 use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
 use nessa_agent_ports::agent_execution::permissions::{ActionContext, PermissionCaller};
+use nessa_agent_ports::agent_execution::providers::ApprovalMode;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RulePrincipal {
@@ -73,6 +74,12 @@ pub trait PermissionRulePolicyEvaluator: Send + Sync {
         &self,
         principal: RulePrincipal,
         read: HistoryRead<'_>,
+    ) -> Result<bool, PermissionRuleUnavailable>;
+
+    fn may_act_without_review(
+        &self,
+        principal: RulePrincipal,
+        preset: ApprovalMode,
     ) -> Result<bool, PermissionRuleUnavailable>;
 
     fn settle(

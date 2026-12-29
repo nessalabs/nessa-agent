@@ -2,55 +2,40 @@ import { useFeature } from "../../app-mode"
 import { Button } from "@nessa-ui/react/button"
 import { DeviceFigure, type DeviceFigureKind } from "@nessa-ui/react/device-figure"
 import { LoadingText } from "@nessa-ui/react/loading-text"
-import { Meter } from "@nessa-ui/react/meter"
-import { useContext, useEffect, useId, useRef, useState } from "react"
+import { useContext, useEffect, useRef, useState } from "react"
 import { useNow, useVisibilityPoll } from "../../../clock"
 import type { LinkedDevice } from "../../model/linked-device"
 import { dayOf } from "../../model/when"
 import { LinkedDevicesTab } from "../../settings/ui/linked-devices-tab"
 import { PageHeader } from "@nessa-ui/react/page-header"
-import { BoatConnectionFields, useBoatConnection } from "../../settings/ui/boat-row"
-import { Agent37Row } from "../../settings/ui/agent37-row"
-import { clouds, cloudProvider, type Cloud } from "../../clouds/model/clouds"
-import { CloudFigure } from "../../clouds/ui/cloud-figure"
-import { useCloudStates } from "../../clouds/ui/cloud-states"
-import type { CloudState, DevicesGateway } from "../adapters/devices-gateway"
-import { cloudListed, hubCard, type HubCard, type Usage } from "../model/devices"
-import type { IntroducedPhone } from "../model/introduced-phones"
-import { AllowPhoneDialog } from "./allow-phone-dialog"
-import { Dot, Tile } from "./device-tile"
-import { IntroducedPhoneTile } from "./introduced-phone-tile"
-import { AddGateway, listeningPort } from "./add-gateway"
-import { AddOrganization } from "./add-organization"
-import type { AwsSetupView } from "@nessa/client/internal"
-import { awsTile } from "../model/aws-setup"
-import { AwsSetup } from "./aws-setup"
-import { useMacLinkStatus } from "../../org-link"
-import { MacOrganization } from "../../org-link/ui/mac-organization"
+import {
+  SettingsHeaderAction,
+  SettingsPageChosen,
+  settingsHeadingId,
+  useOwnHeader,
+} from "../../settings/ui/settings-controls"
 import { useGatewayRegistry } from "../../settings/ui/settings-wiring"
-import { openInBrowser } from "../../settings/adapters/boat-gateway"
-import { hasNativeHost } from "../../../host"
-import { windowHostedReturn } from "../adapters/window-hosted-return"
-
-const openOrganizationSignIn = openInBrowser(hasNativeHost())
+import { usePageFocus } from "../../settings/ui/use-page-focus"
+import type { DevicesGateway } from "../adapters/devices-gateway"
+import { hubCard, type HubCard } from "../model/devices"
+import type { IntroducedPhone } from "../model/introduced-phones"
+import { Dot, Tile } from "./device-tile"
+import { IntroducedPhones } from "./introduced-phones"
+import { AddGateway, listeningPort } from "./add-gateway"
 import "./devices.css"
 import { BackButton } from "./back-button"
 import { DevicesGatewayContext as Gateway } from "./devices-context"
 import { AddSshHost, SshHostPage, sshHostStatus, useSshHosts } from "./ssh-hosts"
+import { ConnectServer } from "./connect-server"
+import { Servers } from "./servers"
 import { newestRead } from "../model/newest-read"
-import {
-  useActiveWorkspace,
-  useActiveWorkspaceController,
-  type SshHostRow,
-} from "../../workspace"
+import type { GatewayRegistryPort, SshHostRow } from "../../workspace"
 
 interface Read {
   readonly hub?: HubCard | null
-  readonly cloud?: CloudState | null
   readonly linked?: readonly LinkedDevice[] | null
   readonly introduced?: readonly IntroducedPhone[]
-  readonly listening?: string
-  readonly aws?: AwsSetupView
+  readonly listening?: string | null
   readonly unreachable: boolean
 }
 
@@ -67,20 +52,13 @@ function useDevices(gateway: DevicesGateway | undefined): Read & { reload: () =>
     const reads = newestRead()
     const load = async () => {
       const turn = reads.ask()
-      const [list, cloud, linked, aws] = await Promise.all([
-        gateway.list(),
-        gateway.cloud(),
-        gateway.linked(),
-        gateway.awsSetup?.read(),
-      ])
+      const [list, linked] = await Promise.all([gateway.list(), gateway.linked()])
       if (!live || !reads.take(turn)) return
       setRead((last) => ({
         introduced: last.introduced,
         hub: list.ok && list.value.hub ? hubCard(list.value.hub) : (last.hub ?? null),
-        cloud: cloud.ok ? cloud.value : null,
         linked: linked.ok ? linked.value : null,
-        listening: list.ok ? list.value.listening : last.listening,
-        aws: aws === undefined ? undefined : aws.ok ? aws.value : last.aws,
+        listening: list.ok ? (list.value.listening ?? null) : last.listening,
         unreachable: !list.ok,
       }))
     }
@@ -105,154 +83,114 @@ function useDevices(gateway: DevicesGateway | undefined): Read & { reload: () =>
 
 type Page =
   | { readonly kind: "list" }
-  | { readonly kind: "cloud"; readonly cloud: Cloud }
   | { readonly kind: "add" }
-  | { readonly kind: "add-cloud" }
-  | { readonly kind: "add-phone" }
+  | { readonly kind: "phones" }
   | { readonly kind: "add-gateway" }
-  | { readonly kind: "add-organization"; readonly address?: string }
-  | { readonly kind: "add-aws" }
   | { readonly kind: "add-ssh" }
   | { readonly kind: "ssh-host"; readonly alias: string }
 
-export default function DevicesView() {
+const listPage: Page = { kind: "list" }
+
+function useSettingsPage(phonesAsked: number): [Page, (page: Page) => void] {
+  const chosen = useContext(SettingsPageChosen)
+  const [page, setPage] = useState<Page>(phonesAsked > 0 ? { kind: "phones" } : listPage)
+  const [seen, setSeen] = useState({ phonesAsked, chosen })
+  if (seen.phonesAsked !== phonesAsked || seen.chosen !== chosen) {
+    setSeen({ phonesAsked, chosen })
+    if (phonesAsked > seen.phonesAsked) setPage({ kind: "phones" })
+    else if (seen.chosen !== chosen) setPage(listPage)
+  }
+  return [page, setPage]
+}
+
+function shownPage(page: Page, adds: Readonly<Record<AddKind, boolean>>): Page {
+  if (page.kind === "phones" && !adds.phone) return listPage
+  if (page.kind === "add-gateway" && !adds.gateway) return listPage
+  return page
+}
+
+function pageKey(page: Page): string {
+  return page.kind === "ssh-host" ? `ssh-host ${page.alias}` : page.kind
+}
+
+function openerOf(shown: Page["kind"], left: string): string | undefined {
+  if (shown === "add") return left === "add-ssh" ? '[data-devices-add="ssh"]' : undefined
+  if (shown !== "list") return undefined
+  return left.startsWith("ssh-host ")
+    ? `[data-devices-ssh-host=${JSON.stringify(left.slice("ssh-host ".length))}]`
+    : '[data-devices-action="add"]'
+}
+
+export default function DevicesView({ phonesAsked = 0 }: { phonesAsked?: number }) {
   const gateway = useContext(Gateway)
   const devices = useDevices(gateway)
-  const [page, setPage] = useState<Page>({ kind: "list" })
-  const registry = useGatewayRegistry()
-  const activeWorkspaceController = useActiveWorkspaceController()
+  const [page, setPage] = useSettingsPage(phonesAsked)
   const addsSshHosts = useFeature("ssh-hosts")
-  const ssh = useSshHosts(true, addsSshHosts)
-  const list = () => setPage({ kind: "list" })
-  const organization = (onBack: () => void) => (
-    <AddOrganization
-      registry={registry}
-      hostedReturn={windowHostedReturn}
-      openInBrowser={openOrganizationSignIn}
-      address={page.kind === "add-organization" ? page.address : undefined}
-      surface="page"
-      onBack={onBack}
-      onDone={(gatewayId) => {
-        if (gatewayId) activeWorkspaceController?.joinSucceeded(gatewayId)
-        list()
-      }}
-    />
-  )
-  if (!gateway)
-    return page.kind === "add-organization" ? (
-      organization(list)
-    ) : (
-      <div className="devices-page" data-devices-page="none">
-        <PageHeader title="Devices" />
-        <div className="devices-none">
-          <p>Nessa isn’t connected on this Mac.</p>
-          {registry ? (
-            <Button
-              variant="inverse"
-              size="30"
-              data-devices-action="connect"
-              onClick={() => setPage({ kind: "add-organization" })}
-            >
-              Connect
-            </Button>
-          ) : null}
-        </div>
-      </div>
-    )
-  if (page.kind === "add-organization")
-    return organization(() => setPage({ kind: "add" }))
-  if (page.kind === "add-aws" && gateway.awsSetup)
-    return (
-      <AwsSetup
-        gateway={gateway.awsSetup}
-        onBack={() => {
-          devices.reload()
-          list()
-        }}
-        onConnect={(address) => setPage({ kind: "add-organization", address })}
-      />
-    )
-  if (page.kind === "add-gateway" && gateway.gatewayPairing)
+  const ssh = useSshHosts(true, false)
+  const registry = useGatewayRegistry()
+  const list = () => setPage(listPage)
+  const adds: Readonly<Record<AddKind, boolean>> = {
+    gateway: gateway?.gatewayPairing !== undefined,
+    phone: gateway !== undefined,
+    ssh: ssh.hosts !== undefined && addsSshHosts,
+    server: registry !== undefined,
+  }
+  const shown = shownPage(page, adds)
+  usePageFocus(pageKey(shown), (left) => openerOf(shown.kind, left))
+  useOwnHeader(shown.kind !== "list")
+  if (shown.kind === "add-gateway" && gateway?.gatewayPairing)
     return (
       <AddGateway
         gateway={gateway.gatewayPairing}
         onBack={list}
-        port={listeningPort(devices.listening)}
+        onTurnOnLinking={() => setPage({ kind: "phones" })}
+        port={listeningPort(devices.listening ?? undefined)}
+        linking={devices.listening !== null}
       />
     )
-  if (page.kind === "ssh-host") return <SshHostPage alias={page.alias} onBack={list} />
-  if (page.kind === "add-ssh")
+  if (shown.kind === "ssh-host") return <SshHostPage alias={shown.alias} onBack={list} />
+  if (shown.kind === "add-ssh")
     return (
       <AddSshHost
         onBack={() => setPage({ kind: "add" })}
         onAdded={(alias) => setPage({ kind: "ssh-host", alias })}
       />
     )
-  if (page.kind === "add")
+  if (shown.kind === "add")
     return (
       <AddDevice
         onBack={list}
-        gateways={gateway.gatewayPairing !== undefined}
-        organizations={registry !== undefined}
-        sshHosts={ssh.hosts !== undefined && addsSshHosts}
-        onPick={(kind) =>
-          setPage({
-            kind:
-              kind === "gateway"
-                ? "add-gateway"
-                : kind === "organization"
-                  ? "add-organization"
-                  : kind === "phone"
-                    ? "add-phone"
-                    : kind === "ssh"
-                      ? "add-ssh"
-                      : "add-cloud",
-          })
-        }
+        adds={adds}
+        registry={registry}
+        onConnected={list}
+        onPick={(kind) => setPage({ kind: addPages[kind] })}
       />
     )
-  if (page.kind === "add-cloud")
+  if (shown.kind === "phones")
     return (
-      <AddCloud
-        onBack={() => setPage({ kind: "add" })}
-        onPick={(cloud) => setPage({ kind: "cloud", cloud })}
-        onAws={
-          gateway.awsSetup && registry ? () => setPage({ kind: "add-aws" }) : undefined
-        }
-      />
-    )
-  if (page.kind === "add-phone")
-    return (
-      <div className="devices-page devices-add-page" data-devices-page="add-phone">
+      <div className="devices-page" data-devices-page="phones">
         <BackButton onBack={list} />
         <div className="devices-heading">
-          <PageHeader title="Add a phone" />
+          <PageHeader title="Phones" titleProps={{ id: settingsHeadingId }} />
           <p className="devices-muted">
             Pair the Nessa app to talk to the hub from anywhere.
           </p>
         </div>
-        <div className="devices-settings settings-surface">
-          <LinkedDevicesTab />
-        </div>
+        <LinkedDevicesTab />
       </div>
-    )
-  if (page.kind === "cloud")
-    return page.cloud === "boat" ? (
-      <CloudPage cloud={devices.cloud} onBack={list} onChanged={devices.reload} />
-    ) : (
-      <Agent37Page onBack={list} />
     )
   return (
     <DevicesList
       read={devices}
-      aws={devices.aws}
       gateway={gateway}
       onSettled={devices.reload}
       sshHosts={ssh.view?.rows.filter((row) => row.added) ?? []}
       onSshHost={(alias) => setPage({ kind: "ssh-host", alias })}
-      onCloud={(cloud) => setPage({ kind: "cloud", cloud })}
-      onAws={() => setPage({ kind: "add-aws" })}
-      onAdd={() => setPage({ kind: "add" })}
+      onPhone={() => setPage({ kind: "phones" })}
+      onAdd={
+        Object.values(adds).some(Boolean) ? () => setPage({ kind: "add" }) : undefined
+      }
+      registry={registry}
     />
   )
 }
@@ -274,37 +212,30 @@ const plus = (
 
 function DevicesList({
   read,
-  aws,
   gateway,
   onSettled,
   sshHosts,
   onSshHost,
-  onCloud,
-  onAws,
+  onPhone,
   onAdd,
+  registry,
 }: {
   read: Read
-  aws: AwsSetupView | undefined
-  gateway: DevicesGateway
+  gateway: DevicesGateway | undefined
   onSettled: () => void
   sshHosts: readonly SshHostRow[]
   onSshHost: (alias: string) => void
-  onCloud: (cloud: Cloud) => void
-  onAws: () => void
-  onAdd: () => void
+  onPhone: () => void
+  onAdd: (() => void) | undefined
+  registry: GatewayRegistryPort | undefined
 }) {
-  const [asked, setAsked] = useState<IntroducedPhone | null>(null)
-  const { link } = useMacLinkStatus()
-  const activeWorkspace = useActiveWorkspace()
-  const hubWorkspace =
-    link?.organizationName ??
-    (activeWorkspace?.isLocal ? activeWorkspace.activeLabel : "This Mac")
-  const loaded = read.hub !== undefined
+  const waiting = gateway !== undefined && read.hub === undefined
+  const long = useLongWait(waiting)
+  const drawn = !waiting || long
   return (
     <div className="devices-page" data-devices-page="list">
-      <PageHeader
-        title="Devices"
-        actions={
+      {onAdd ? (
+        <SettingsHeaderAction>
           <Button
             className="devices-primary"
             variant="inverse"
@@ -315,159 +246,67 @@ function DevicesList({
             {plus}
             Add device
           </Button>
-        }
-      />
+        </SettingsHeaderAction>
+      ) : null}
+      {gateway ? null : (
+        <p className="devices-muted" role="status" data-devices-none>
+          Nessa isn’t connected on this Mac.
+        </p>
+      )}
       {read.unreachable ? (
         <p className="devices-muted" role="status" data-devices-unreachable>
           The hub isn&apos;t answering. Showing what it last said.
         </p>
       ) : null}
-      {!loaded ? (
-        <DelayedLoading />
-      ) : (
-        <>
-          <HubSection hub={read.hub ?? null} workspace={hubWorkspace} />
-          <MacOrganization />
-          <section className="devices-section" aria-label="Your devices">
-            <div className="devices-grid" data-devices-list>
-              {read.introduced?.map((phone) => (
-                <IntroducedPhoneTile
-                  key={phone.invitationId}
-                  phone={phone}
-                  onOpen={setAsked}
-                />
-              ))}
-              <SshHostTiles rows={sshHosts} workspace={hubWorkspace} onOpen={onSshHost} />
-              <CloudTiles boat={read.cloud} seen={read} onOpen={onCloud} />
-              {aws && <AwsTile open={aws} onOpen={onAws} />}
-              <LinkedTiles linked={read.linked} />
-            </div>
-          </section>
-        </>
-      )}
-      <AllowPhoneDialog
-        phone={asked}
-        actions={gateway}
-        onClose={() => setAsked(null)}
-        onSettled={onSettled}
-      />
+      {waiting && long ? (
+        <LoadingText className="devices-loading">Loading devices</LoadingText>
+      ) : null}
+      {gateway && !waiting ? <HubSection hub={read.hub ?? null} /> : null}
+      {drawn ? (
+        <section className="devices-section" aria-label="Your devices">
+          <div className="devices-grid" data-devices-list>
+            {gateway ? (
+              <IntroducedPhones
+                phones={read.introduced ?? []}
+                gateway={gateway}
+                onSettled={onSettled}
+              />
+            ) : null}
+            <SshHostTiles rows={sshHosts} onOpen={onSshHost} />
+            <LinkedTiles linked={read.linked} onOpen={onPhone} />
+          </div>
+        </section>
+      ) : null}
+      {registry && drawn ? <Servers registry={registry} /> : null}
     </div>
   )
 }
 
-function DelayedLoading() {
+function useLongWait(waiting: boolean): boolean {
   const [long, setLong] = useState(false)
   useEffect(() => {
+    if (!waiting) return
     const timer = window.setTimeout(() => setLong(true), 3000)
-    return () => window.clearTimeout(timer)
-  }, [])
-  return long ? (
-    <LoadingText className="devices-loading">Loading devices</LoadingText>
-  ) : null
+    return () => {
+      window.clearTimeout(timer)
+      setLong(false)
+    }
+  }, [waiting])
+  return long
 }
 
-function HubSection({ hub, workspace }: { hub: HubCard | null; workspace: string }) {
+function HubSection({ hub }: { hub: HubCard | null }) {
   return (
     <section className="devices-hub" aria-labelledby="devices-hub-name" data-devices-hub>
-      <DeviceFigure kind="desktop" className="devices-hub-figure" />
+      <DeviceFigure kind="laptop" className="devices-hub-figure" />
       <div className="devices-hub-title">
         <h2 id="devices-hub-name">
           {hub?.name ?? "This Mac"}
           <Dot status="online" />
         </h2>
         <p className="devices-muted">{hub ? `${hub.system} · your hub` : "Your hub"}</p>
-        <p className="devices-muted" data-devices-workspace={workspace}>
-          Workspace: {workspace}
-        </p>
       </div>
-      {hub ? (
-        <div className="devices-stats">
-          <Stat label="CPU" usage={hub.cpu} />
-          <Stat label="Memory" usage={hub.memory} />
-          <Stat label="Disk" usage={hub.disk} />
-        </div>
-      ) : null}
     </section>
-  )
-}
-
-function Stat({ label, usage }: { label: string; usage: Usage }) {
-  const id = useId()
-  return (
-    <div className="devices-stat" data-devices-stat={label}>
-      <span className="devices-stat-label" id={id} title={label}>
-        {label}
-      </span>
-      <span className="devices-stat-value">
-        {usage.value}
-        {usage.of ? <span className="devices-muted"> {usage.of}</span> : null}
-      </span>
-      <Meter
-        value={usage.fraction}
-        aria-labelledby={id}
-        valueText={`${usage.value} ${usage.of}`.trim()}
-      />
-    </div>
-  )
-}
-
-function cloudWord(cloud: CloudState | null): string {
-  return cloud === "connected"
-    ? "Connected"
-    : cloud === "locked"
-      ? "Locked"
-      : cloud === null
-        ? "Unavailable"
-        : "Not connected"
-}
-
-function CloudTiles({
-  boat,
-  seen,
-  onOpen,
-}: {
-  boat: CloudState | null | undefined
-  seen: unknown
-  onOpen: (cloud: Cloud) => void
-}) {
-  const states = useCloudStates(seen)
-  return clouds.map(({ id, name, kind }) => {
-    const state = id === "boat" ? boat : states[id]
-    if (!cloudListed(state)) return null
-    return (
-      <Tile
-        key={id}
-        figure={<CloudFigure cloud={id} className="devices-tile-figure" />}
-        name={name}
-        kind={kind}
-        status="ready"
-        said={cloudWord(state)}
-        onClick={() => onOpen(id)}
-        data-devices-cloud={state}
-        data-devices-cloud-id={id}
-      />
-    )
-  })
-}
-
-function AwsTile({ open, onOpen }: { open: AwsSetupView; onOpen: () => void }) {
-  const tile = awsTile(open)
-  return (
-    <Tile
-      figure={
-        <CloudFigure
-          cloud="aws"
-          dimmed={tile.status === "offline"}
-          className="devices-tile-figure"
-        />
-      }
-      name="Nessa on AWS"
-      kind={tile.kind}
-      status={tile.status}
-      said={tile.said}
-      onClick={onOpen}
-      data-devices-aws={open.step}
-    />
   )
 }
 
@@ -477,7 +316,13 @@ const linkedAccess: Record<LinkedDevice["access"], string> = {
   outdated: "Set it up again",
 }
 
-function LinkedTiles({ linked }: { linked: readonly LinkedDevice[] | null | undefined }) {
+function LinkedTiles({
+  linked,
+  onOpen,
+}: {
+  linked: readonly LinkedDevice[] | null | undefined
+  onOpen: () => void
+}) {
   const now = useNow(60_000)
   if (!linked) return null
   return linked.map((device) => (
@@ -487,6 +332,7 @@ function LinkedTiles({ linked }: { linked: readonly LinkedDevice[] | null | unde
       name={device.access === "shared" ? "Linked device" : "Your phone"}
       kind={`${linkedAccess[device.access]} · since ${dayOf(device.issuedAt * 1000, now)}`}
       status="online"
+      onClick={onOpen}
       data-devices-linked={device.credentialId}
     />
   ))
@@ -494,11 +340,9 @@ function LinkedTiles({ linked }: { linked: readonly LinkedDevice[] | null | unde
 
 function SshHostTiles({
   rows,
-  workspace,
   onOpen,
 }: {
   rows: readonly SshHostRow[]
-  workspace: string
   onOpen: (alias: string) => void
 }) {
   return rows.map((row) => (
@@ -506,10 +350,9 @@ function SshHostTiles({
       key={row.alias}
       art="server"
       name={row.alias}
-      kind={row.version ? `SSH host · Nessa ${row.version}` : "SSH host"}
+      kind={row.version ? `Over SSH · Nessa ${row.version}` : "Over SSH"}
       status={sshHostStatus(row)}
       said={row.said}
-      footer={<span data-devices-workspace={workspace}>Workspace: {workspace}</span>}
       onClick={() => onOpen(row.alias)}
       data-devices-ssh-host={row.alias}
       data-ssh-host-state={row.state}
@@ -517,7 +360,13 @@ function SshHostTiles({
   ))
 }
 
-type AddKind = "gateway" | "organization" | "phone" | "cloud" | "ssh"
+type AddKind = "gateway" | "phone" | "ssh" | "server"
+
+const addPages = {
+  gateway: "add-gateway",
+  phone: "phones",
+  ssh: "add-ssh",
+} as const satisfies Record<Exclude<AddKind, "server">, Page["kind"]>
 
 const addKinds: readonly {
   kind: AddKind
@@ -531,58 +380,53 @@ const addKinds: readonly {
     name: "Gateway",
     detail: "Reads only chats you share",
   },
-  {
-    kind: "organization",
-    art: "office",
-    name: "Organization",
-    detail: "Sign in to your team's gateway",
-  },
   { kind: "phone", art: "phone", name: "Phone", detail: "Talk to the hub from anywhere" },
   {
     kind: "ssh",
     art: "server",
-    name: "SSH host",
-    detail: "A Linux machine you reach with ssh",
+    name: "Computer over SSH",
+    detail: "A server or Linux machine you reach with ssh",
   },
   {
-    kind: "cloud",
-    art: "boat",
-    name: "Cloud",
-    detail: `${clouds.map((cloud) => cloud.name).join(" or ")} accounts for cloud boxes`,
+    kind: "server",
+    art: "server",
+    name: "Server by address",
+    detail: "One that already runs Nessa",
   },
 ]
 
 function AddDevice({
-  gateways,
-  organizations,
-  sshHosts,
+  adds,
+  registry,
   onBack,
   onPick,
+  onConnected,
 }: {
+  adds: Readonly<Record<AddKind, boolean>>
+  registry: GatewayRegistryPort | undefined
   onBack: () => void
-  onPick: (kind: AddKind) => void
-  gateways: boolean
-  organizations: boolean
-  sshHosts: boolean
+  onPick: (kind: Exclude<AddKind, "server">) => void
+  onConnected: () => void
 }) {
+  const [connecting, setConnecting] = useState(false)
   return (
     <div className="devices-page" data-devices-page="add-device">
       <BackButton onBack={onBack} />
       <div className="devices-heading">
-        <PageHeader title="Add device" />
+        <PageHeader title="Add device" titleProps={{ id: settingsHeadingId }} />
         <p className="devices-muted">What would you like to add?</p>
       </div>
       <div className="devices-grid">
         {addKinds
-          .filter((each) => each.kind !== "gateway" || gateways)
-          .filter((each) => each.kind !== "organization" || organizations)
-          .filter((each) => each.kind !== "ssh" || sshHosts)
+          .filter(({ kind }) => adds[kind])
           .map((each) => (
             <button
               key={each.kind}
               type="button"
               className="devices-tile"
-              onClick={() => onPick(each.kind)}
+              onClick={() =>
+                each.kind === "server" ? setConnecting(true) : onPick(each.kind)
+              }
               data-devices-add={each.kind}
             >
               <div className="devices-stage">
@@ -595,157 +439,14 @@ function AddDevice({
             </button>
           ))}
       </div>
-    </div>
-  )
-}
-
-function AddCloud({
-  onBack,
-  onPick,
-  onAws,
-}: {
-  onBack: () => void
-  onPick: (cloud: Cloud) => void
-  onAws: (() => void) | undefined
-}) {
-  return (
-    <div className="devices-page" data-devices-page="add-cloud">
-      <BackButton onBack={onBack} />
-      <div className="devices-heading">
-        <PageHeader title="Add a cloud" />
-        <p className="devices-muted">Which cloud should Nessa connect to?</p>
-      </div>
-      <div className="devices-grid">
-        {clouds.map((cloud) => (
-          <button
-            key={cloud.id}
-            type="button"
-            className="devices-tile"
-            onClick={() => onPick(cloud.id)}
-            data-devices-add-cloud={cloud.id}
-          >
-            <div className="devices-stage">
-              <CloudFigure cloud={cloud.id} className="devices-tile-figure" />
-            </div>
-            <div className="devices-tile-body">
-              <span className="devices-tile-name">{cloud.name}</span>
-              <span className="devices-muted">{cloud.detail}</span>
-            </div>
-          </button>
-        ))}
-        {onAws && (
-          <button
-            type="button"
-            className="devices-tile"
-            onClick={onAws}
-            data-devices-add-cloud="aws"
-          >
-            <div className="devices-stage">
-              <CloudFigure cloud="aws" className="devices-tile-figure" />
-            </div>
-            <div className="devices-tile-body">
-              <span className="devices-tile-name">AWS</span>
-              <span className="devices-muted">
-                A gateway for your team, in your own AWS account.
-              </span>
-            </div>
-          </button>
-        )}
-      </div>
-    </div>
-  )
-}
-
-function Agent37Page({ onBack }: { onBack: () => void }) {
-  const [read, setRead] = useState<CloudState | undefined>()
-  const states = useCloudStates()
-  const state = read ?? states.agent37
-  const word = state === undefined ? "Reading…" : cloudWord(state)
-  return (
-    <div
-      className="devices-page"
-      data-devices-page="cloud"
-      data-devices-cloud-page="agent37"
-    >
-      <BackButton onBack={onBack} />
-      <header className="devices-detail-head">
-        <CloudFigure
-          cloud="agent37"
-          dimmed={state !== "connected"}
-          className="devices-detail-figure"
+      {registry ? (
+        <ConnectServer
+          registry={registry}
+          open={connecting}
+          onClose={() => setConnecting(false)}
+          onConnected={onConnected}
         />
-        <div className="devices-heading">
-          <PageHeader title={cloudProvider("agent37").name} />
-          <p
-            className="devices-status devices-detail-status"
-            data-devices-cloud-state={word}
-          >
-            <Dot status={state === "connected" ? "ready" : "offline"} />
-            {word}
-            <span className="devices-muted">{" · "}Cloud VMs</span>
-          </p>
-        </div>
-      </header>
-      <div className="devices-settings settings-surface">
-        <Agent37Row onChange={setRead} />
-      </div>
-    </div>
-  )
-}
-
-function CloudPage({
-  cloud,
-  onBack,
-  onChanged,
-}: {
-  cloud: CloudState | null | undefined
-  onBack: () => void
-  onChanged: () => void
-}) {
-  const connection = useBoatConnection(onChanged, cloud)
-  const state = connection.status?.state
-  const word =
-    state !== undefined
-      ? cloudWord(state)
-      : connection.unread
-        ? cloudWord(null)
-        : "Reading…"
-  return (
-    <div className="devices-page" data-devices-page="cloud">
-      <BackButton onBack={onBack} />
-      <header className="devices-detail-head">
-        <CloudFigure
-          cloud="boat"
-          dimmed={state !== "connected"}
-          className="devices-detail-figure"
-        />
-        <div className="devices-heading">
-          <PageHeader title="Boat" />
-          <p
-            className="devices-status devices-detail-status"
-            data-devices-cloud-state={word}
-          >
-            <Dot status={state === "connected" ? "ready" : "offline"} />
-            {word}
-            <span className="devices-muted">{" · "}Cloud VMs</span>
-          </p>
-        </div>
-        {state === "connected" ? (
-          <Button
-            className="devices-detail-action"
-            variant="danger"
-            size="30"
-            disabled={connection.busy}
-            onClick={() => void connection.disconnect()}
-            data-devices-action="disconnect"
-          >
-            Disconnect
-          </Button>
-        ) : null}
-      </header>
-      <div className="devices-settings settings-surface">
-        <BoatConnectionFields connection={connection} />
-      </div>
+      ) : null}
     </div>
   )
 }

@@ -252,7 +252,7 @@
     "item": "`browser-sessions.sqlite3` / Postgres `records` rows (was `browser-sessions.jsonl`)",
     "sites": [
       "crates/nessa-browser-session-store/src/store.rs",
-      "crates/nessa-server/src/composition/local_auth.rs"
+      "crates/nessa-server/src/composition/local_auth/mod.rs"
     ],
     "parts": [
       {
@@ -548,7 +548,7 @@
     "item": "`receiver-access/receiver-access.sqlite3`",
     "sites": [
       "crates/nessa-conversation-stores/src/infrastructure/receiver_authority.rs",
-      "crates/nessa-server/src/composition/local_auth.rs"
+      "crates/nessa-server/src/composition/local_auth/mod.rs"
     ],
     "parts": [
       {
@@ -565,7 +565,7 @@
     "item": "Audit directories (`conversations/audit/{creation,deletion,approval-mode,file-links,turn-origins,mcp-apps,agent-tools,changes,window-control,settings,ownership,drive-tools,warm-up,mcp-servers,github}`, execution audit)",
     "sites": [
       "crates/nessa-conversation-stores/src/infrastructure/audit.rs",
-      "crates/nessa-server/src/composition/local_auth.rs"
+      "crates/nessa-server/src/composition/local_auth/mod.rs"
     ],
     "parts": [
       {
@@ -581,7 +581,7 @@
     "id": "N10",
     "item": "Audits outside `conversations/audit`: `audit/native-linking`, `audit/review-notices`, `audit/voice`, `audit/remote-gateways`, `audit/apps`, `process-audit`, `logs/`",
     "sites": [
-      "crates/nessa-server/src/composition/local_auth.rs",
+      "crates/nessa-server/src/composition/local_auth/mod.rs",
       "crates/nessa-server/src/composition/voice.rs",
       "crates/nessa-server/src/composition/remote_gateways.rs",
       "crates/nessa-server/src/composition/installed_apps.rs",

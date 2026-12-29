@@ -2,7 +2,9 @@ import { Fragment, useEffect, useId, useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { DeviceFigure, type DeviceFigureKind } from "@nessa-ui/react/device-figure"
 import { Dialog } from "@nessa-ui/react/dialog"
+import { useNow } from "../../../clock"
 import { ErrorCode } from "../../cloud"
+import { dayOf } from "../../model/when"
 import { DialogAlert } from "../../ui/dialog-alert"
 import { computersView, type Computer, type ComputersView } from "../model/computers"
 import { useKeyDevices } from "./account-key"
@@ -12,13 +14,16 @@ import "./account-key.css"
 
 export function ComputersDialog({
   account,
+  nessaHelps,
   onClose,
 }: {
   account: string
+  nessaHelps: boolean
   onClose: () => void
 }) {
   const { heard, change, opening, send, retry, readAgain, dismiss } =
     useKeyDevices(account)
+  const now = useNow(60_000)
   const id = useId()
   const [removing, setRemoving] = useState<Computer>()
   const [typed, setTyped] = useState("")
@@ -107,7 +112,7 @@ export function ComputersDialog({
             ? `Sign ${view.computer.label} out too?`
             : `Remove ${view.computer.label}?`
       }
-      description={aboutComputers(view)}
+      description={aboutComputers(view, nessaHelps)}
       data-account-key-computers={view.kind}
       onOpenChange={(open) => {
         if (!open && !busy) onClose()
@@ -127,7 +132,7 @@ export function ComputersDialog({
                 </span>
                 <span className="account-key-computer-name">
                   {computer.label}
-                  <span className="account-key-hint">{aboutComputer(computer)}</span>
+                  <span className="account-key-hint">{aboutComputer(computer, now)}</span>
                 </span>
                 {computer.here ? null : (
                   <Button
@@ -195,10 +200,16 @@ const figures: Readonly<Record<Computer["kind"], DeviceFigureKind>> = {
   browser: "monitor",
 }
 
-function aboutComputer({ here, kind, opens, signedIn }: Computer): string {
+function aboutComputer(
+  { here, kind, opens, signedIn, nessaLetInAt }: Computer,
+  now: number,
+): string {
   return [
     here ? "This computer" : kinds[kind],
     signedIn ? undefined : "Signed out",
+    nessaLetInAt === undefined
+      ? undefined
+      : `Let in by Nessa on ${dayOf(nessaLetInAt, now)}`,
     opens === false ? "Can’t open synced artifacts" : undefined,
   ]
     .filter((each) => each !== undefined)
@@ -207,6 +218,7 @@ function aboutComputer({ here, kind, opens, signedIn }: Computer): string {
 
 function aboutComputers(
   view: Exclude<ComputersView, { kind: "closed" }>,
+  nessaHelps: boolean,
 ): string | undefined {
   switch (view.kind) {
     case "reading":
@@ -220,6 +232,8 @@ function aboutComputers(
         return "It can’t open your synced artifacts any more, but it’s still signed in to your account."
       if (view.step === "sign_out")
         return "It’s signed out of your account at once. What it already has stays on it."
+      if (nessaHelps)
+        return "It can’t open anything new, but keeps what it already has. Nessa can’t open your things after this until you allow it again, and computers it let in may have to ask."
       return "It can’t open anything new, but keeps what it already has. A computer you let in with only the recovery code may have to ask again."
   }
 }

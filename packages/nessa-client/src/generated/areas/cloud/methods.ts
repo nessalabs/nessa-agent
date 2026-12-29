@@ -5,6 +5,7 @@ import type {
   AccountKeyApproveParams,
   AccountKeyChangeResult,
   AccountKeyConfirmRequestParams,
+  AccountKeyCreateParams,
   AccountKeyDenyParams,
   AccountKeyListApprovalsParams,
   AccountKeyListApprovalsResult,
@@ -16,8 +17,10 @@ import type {
   AccountKeyRemoveDeviceParams,
   AccountKeyReplaceCodeParams,
   AccountKeyRequestParams,
+  AccountKeySetNessaHelpParams,
   AccountKeySetServerAccessParams,
   AccountKeySignOutDeviceParams,
+  AccountKeyStartOverParams,
   AccountKeyStatus,
   CloudUsage,
   CopiesChangeResult,
@@ -793,7 +796,7 @@ export interface AreaMethods {
       | "audit_unavailable"
   }
   "accountKey.create": {
-    params: Omit<AccountKeyRequestParams, "requestId">
+    params: Omit<AccountKeyCreateParams, "requestId">
     result: AccountKeyChangeResult
     requestId: true
     errors:
@@ -806,6 +809,7 @@ export interface AreaMethods {
       | "audit_unavailable"
       | "account_key_exists"
       | "recovery_code_missing"
+      | "nessa_cannot_help"
   }
   "accountKey.requestApproval": {
     params: Omit<AccountKeyRequestParams, "requestId">
@@ -910,6 +914,21 @@ export interface AreaMethods {
       | "recovery_code_missing"
       | "recovery_code_wrong"
   }
+  "accountKey.recoverWithNessa": {
+    params: Omit<AccountKeyRequestParams, "requestId">
+    result: AccountKeyChangeResult
+    requestId: true
+    errors:
+      | "cloud_not_set_up"
+      | "vault_locked"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
+      | "account_key_missing"
+      | "account_key_replaced"
+      | "audit_unavailable"
+      | "account_key_exists"
+      | "nessa_cannot_help"
+  }
   "accountKey.listDevices": {
     params: AccountKeyListDevicesParams
     result: AccountKeyListDevicesResult
@@ -979,6 +998,22 @@ export interface AreaMethods {
       | "audit_unavailable"
       | "account_key_exists"
   }
+  "accountKey.startOver": {
+    params: Omit<AccountKeyStartOverParams, "requestId">
+    result: AccountKeyChangeResult
+    requestId: true
+    errors:
+      | "cloud_not_set_up"
+      | "vault_locked"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
+      | "account_key_missing"
+      | "account_key_replaced"
+      | "audit_unavailable"
+      | "account_key_exists"
+      | "not_confirmed"
+      | "recovery_code_missing"
+  }
   "accountKey.setServerAccess": {
     params: Omit<AccountKeySetServerAccessParams, "requestId">
     result: AccountKeyChangeResult
@@ -993,6 +1028,21 @@ export interface AreaMethods {
       | "audit_unavailable"
       | "not_confirmed"
       | "recovery_code_missing"
+  }
+  "accountKey.setNessaHelp": {
+    params: Omit<AccountKeySetNessaHelpParams, "requestId">
+    result: AccountKeyChangeResult
+    requestId: true
+    errors:
+      | "cloud_not_set_up"
+      | "vault_locked"
+      | "cloud_not_connected"
+      | "cloud_unreachable"
+      | "account_key_missing"
+      | "account_key_replaced"
+      | "audit_unavailable"
+      | "not_confirmed"
+      | "nessa_cannot_help"
   }
   "accountKey.listUnlocks": {
     params: AccountKeyListUnlocksParams
@@ -1067,12 +1117,15 @@ export const areaMethodNames = {
   AccountKeyApprove: "accountKey.approve",
   AccountKeyDeny: "accountKey.deny",
   AccountKeyRecover: "accountKey.recover",
+  AccountKeyRecoverWithNessa: "accountKey.recoverWithNessa",
   AccountKeyListDevices: "accountKey.listDevices",
   AccountKeyRemoveDevice: "accountKey.removeDevice",
   AccountKeySignOutDevice: "accountKey.signOutDevice",
   AccountKeyReplaceCode: "accountKey.replaceCode",
   AccountKeyAcceptReplaced: "accountKey.acceptReplaced",
+  AccountKeyStartOver: "accountKey.startOver",
   AccountKeySetServerAccess: "accountKey.setServerAccess",
+  AccountKeySetNessaHelp: "accountKey.setNessaHelp",
   AccountKeyListUnlocks: "accountKey.listUnlocks",
   CloudGetUsage: "cloud.getUsage",
 } as const
@@ -1136,12 +1189,15 @@ export const areaReadyMethods = [
   "accountKey.approve",
   "accountKey.deny",
   "accountKey.recover",
+  "accountKey.recoverWithNessa",
   "accountKey.listDevices",
   "accountKey.removeDevice",
   "accountKey.signOutDevice",
   "accountKey.replaceCode",
   "accountKey.acceptReplaced",
+  "accountKey.startOver",
   "accountKey.setServerAccess",
+  "accountKey.setNessaHelp",
   "accountKey.listUnlocks",
   "cloud.getUsage",
 ] as const
@@ -1205,12 +1261,15 @@ export const areaMethodGrants = {
   "accountKey.approve": "accountKey.change",
   "accountKey.deny": "accountKey.change",
   "accountKey.recover": "accountKey.change",
+  "accountKey.recoverWithNessa": "accountKey.change",
   "accountKey.listDevices": "accountKey.read",
   "accountKey.removeDevice": "accountKey.change",
   "accountKey.signOutDevice": "accountKey.change",
   "accountKey.replaceCode": "accountKey.change",
   "accountKey.acceptReplaced": "accountKey.change",
+  "accountKey.startOver": "accountKey.change",
   "accountKey.setServerAccess": "accountKey.change",
+  "accountKey.setNessaHelp": "accountKey.change",
   "accountKey.listUnlocks": "accountKey.read",
   "cloud.getUsage": "cloud.manage",
 } as const

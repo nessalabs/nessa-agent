@@ -79,7 +79,7 @@ describe("shares as the window reads them", () => {
     expect(subjectName({ kind: "person", id: "me" }, candidates)).toBe("You")
     expect(subjectName({ kind: "person", id: "p2" }, candidates)).toBe("Ada Lovelace")
     expect(subjectName({ kind: "person", id: "gone" }, candidates)).toBe("Someone")
-    expect(subjectName({ kind: "group", id: "gone" }, candidates)).toBe("A team")
+    expect(subjectName({ kind: "group", id: "gone" }, candidates)).toBe("A group")
   })
 
   it("resolves a qualified principal with Unicode separators without matching a local duplicate", () => {

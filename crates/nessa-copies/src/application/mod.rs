@@ -6,6 +6,7 @@ mod lock_again;
 mod ports;
 mod reading;
 mod sealing;
+mod shelves;
 mod signed_in;
 mod status;
 

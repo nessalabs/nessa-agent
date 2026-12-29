@@ -674,8 +674,9 @@ export function ArtifactDocument({
         <p className="artifact-pane-note">{overNote(over)}</p>
       ) : failed && !live ? (
         <p className="artifact-pane-note">This file is not held here any more.</p>
-      ) : (shownText === undefined && !(live && failed)) ||
-        !loaded ? null : draft?.phase === "conflict" && draft.merge ? (
+      ) : (shownText === undefined && !(live && failed)) || !loaded ? null : !live &&
+        draft?.phase === "conflict" &&
+        draft.merge ? (
         <ArtifactMerge
           merge={draft.merge}
           agent={agent}
@@ -832,12 +833,32 @@ interface Heading {
 
 function headingsOf(text: string | undefined): readonly Heading[] {
   if (!text) return []
-  return [...text.matchAll(/^(#{1,3})\s+(.+)$/gm)].map(
-    ([, marks = "", heading = ""]) => ({
-      level: marks.length,
-      text: heading.trim(),
-    }),
-  )
+  const headings: Heading[] = []
+  let fence: { readonly char: string; readonly len: number } | undefined
+  for (const line of text.split(/\r?\n/)) {
+    const open = /^\s{0,3}(`{3,}|~{3,})/.exec(line)
+    if (open) {
+      const marks = open[1] ?? ""
+      if (!fence) {
+        fence = { char: marks[0] ?? "`", len: marks.length }
+        continue
+      }
+      if (
+        marks[0] === fence.char &&
+        marks.length >= fence.len &&
+        /^\s{0,3}(?:`{3,}|~{3,})\s*$/.test(line)
+      ) {
+        fence = undefined
+      }
+      continue
+    }
+    if (fence) continue
+    const matched = /^(#{1,3})\s+(.+)$/.exec(line)
+    if (!matched) continue
+    const [, marks = "", heading = ""] = matched
+    headings.push({ level: marks.length, text: heading.trim() })
+  }
+  return headings
 }
 
 function heldBase(
@@ -916,12 +937,20 @@ function MarkdownArtifact({
   )
   const nodes = useCallback(() => {
     const found = [...(scroller.current?.querySelectorAll("h1, h2, h3") ?? [])]
-    return headings.map((heading) =>
-      found.find((node) => node.textContent?.trim() === heading.text),
-    )
+    let cursor = 0
+    return headings.map((heading) => {
+      for (let i = cursor; i < found.length; i += 1) {
+        if (found[i]?.textContent?.trim() === heading.text) {
+          cursor = i + 1
+          return found[i]
+        }
+      }
+      return found.find((node) => node.textContent?.trim() === heading.text)
+    })
   }, [headings])
   useEffect(() => {
     let chosen: number | undefined
+    let frame: number | undefined
     const root = scroller.current
     goTo.current = (index) => {
       chosen = index
@@ -939,22 +968,30 @@ function MarkdownArtifact({
       })
       onCurrent(index)
     }
+    const scheduleTrack = () => {
+      if (chosen !== undefined || frame !== undefined) return
+      frame = requestAnimationFrame(() => {
+        frame = undefined
+        track()
+      })
+    }
     const settle = () => {
       chosen = undefined
     }
     const release = () => {
       if (chosen === undefined) return
       chosen = undefined
-      track()
+      scheduleTrack()
     }
     track()
-    root.addEventListener("scroll", track, { passive: true })
+    root.addEventListener("scroll", scheduleTrack, { passive: true })
     root.addEventListener("scrollend", settle)
     root.addEventListener("wheel", release, { passive: true })
     root.addEventListener("touchmove", release, { passive: true })
     root.addEventListener("keydown", release)
     return () => {
-      root.removeEventListener("scroll", track)
+      if (frame !== undefined) cancelAnimationFrame(frame)
+      root.removeEventListener("scroll", scheduleTrack)
       root.removeEventListener("scrollend", settle)
       root.removeEventListener("wheel", release)
       root.removeEventListener("touchmove", release)

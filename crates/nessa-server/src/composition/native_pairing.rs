@@ -135,6 +135,11 @@ impl PreparedNative {
         self
     }
 
+    pub(super) fn on_socket(mut self, socket: TcpListener) -> Self {
+        self.bound_socket = Some(socket);
+        self
+    }
+
     pub(super) fn gateway_prover(&self) -> Arc<dyn nessa_gateway_people::GatewayProver> {
         Arc::new(GatewayProof(self.gateway.clone()))
     }
@@ -150,12 +155,6 @@ impl PreparedNative {
     #[cfg(test)]
     pub(super) fn with_record_page_pair(mut self) -> Self {
         self.record_page_pair = true;
-        self
-    }
-
-    #[cfg(test)]
-    pub(super) fn keep_bound_socket(mut self, socket: TcpListener) -> Self {
-        self.bound_socket = Some(socket);
         self
     }
 }
@@ -487,7 +486,8 @@ pub(super) async fn bind(
     let listener = match bound_socket {
         Some(socket) => {
             let bound = socket.local_addr().map_err(bind_failed)?;
-            if bound != address {
+            let any_port = address.port() == 0;
+            if bound.ip() != address.ip() || (!any_port && bound.port() != address.port()) {
                 return Err(bind_failed(std::io::Error::new(
                     ErrorKind::InvalidInput,
                     "prebound listener is not the configured address",

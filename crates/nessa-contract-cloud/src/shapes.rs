@@ -1539,6 +1539,8 @@ pub enum AccountKeyErrorCode {
     DeviceNotFound,
     #[serde(rename = "last_device")]
     LastDevice,
+    #[serde(rename = "nessa_cannot_help")]
+    NessaCannotHelp,
     #[serde(rename = "not_confirmed")]
     NotConfirmed,
     #[serde(rename = "request_reused")]
@@ -1566,6 +1568,7 @@ impl AccountKeyErrorCode {
             Self::RecoveryCodeWrong => "recovery_code_wrong",
             Self::DeviceNotFound => "device_not_found",
             Self::LastDevice => "last_device",
+            Self::NessaCannotHelp => "nessa_cannot_help",
             Self::NotConfirmed => "not_confirmed",
             Self::RequestReused => "request_reused",
             Self::Unavailable => "unavailable",
@@ -1621,6 +1624,8 @@ pub struct AccountKeyStatus {
     pub state: AccountKeyState,
     pub server_access: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nessa_helps: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request: Option<AccountKeyRequest>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<u64>,
@@ -1631,6 +1636,13 @@ pub struct AccountKeyStatus {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AccountKeyRequestParams {
     pub request_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccountKeyCreateParams {
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nessa_helps: Option<bool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1716,6 +1728,8 @@ pub struct AccountDevice {
     pub this_device: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opens: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub let_in_by_nessa_at_ms: Option<u64>,
     pub signed_in: bool,
 }
 #[derive(Deserialize, Serialize)]
@@ -1760,7 +1774,21 @@ pub struct AccountKeyAcceptReplacedParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccountKeyStartOverParams {
+    pub request_id: String,
+    pub version: u64,
+    pub confirmed: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AccountKeySetServerAccessParams {
+    pub request_id: String,
+    pub on: bool,
+    pub confirmed: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccountKeySetNessaHelpParams {
     pub request_id: String,
     pub on: bool,
     pub confirmed: bool,

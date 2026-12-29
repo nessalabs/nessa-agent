@@ -52,7 +52,8 @@ pub(super) fn cloud_of(seat: &Seat) -> ConnectedCloud {
     let directory = NessaCloudDirectory::new(DirectoryInputs {
         connections: seat.held(),
         devices: Arc::new(devices),
-        reach: Ok(Reached {
+        linking: nessa_device_pairing::application::LinkingSwitch::new(true),
+        reach: Some(Reached {
             relay: "tcp://relay.nessalabs.ai:443".into(),
             native_key: [7; 32],
         }),

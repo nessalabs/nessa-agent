@@ -14,6 +14,7 @@ use nessa_contract_machines::shapes::{
     PeerGateway, PeerGatewaysAddParams, PeerGatewaysListResult, PeerGatewaysRemoveParams,
     PeerGatewaysSetCopiedParams, PeerGatewaysSetCopiedResult, PeerGatewaysSetRelayParams,
 };
+use nessa_device_pairing::application::LinkingSwitch;
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_peer_gateways::infrastructure::{
     FollowChoice, PeerCommands, PeerEntry, PeerError, PeerSync,
@@ -96,6 +97,7 @@ impl OwnersPeers for PeerCommands {
 
 pub struct PeersArea {
     pub peers: Option<Arc<dyn OwnersPeers>>,
+    pub served: LinkingSwitch,
 }
 
 impl PeersArea {
@@ -110,7 +112,10 @@ impl PeersArea {
     }
 
     fn peers(&self) -> Result<&dyn OwnersPeers, NotPaired> {
-        self.peers.as_deref().ok_or(NotPaired)
+        self.peers
+            .as_deref()
+            .filter(|_| self.served.is_on())
+            .ok_or(NotPaired)
     }
 }
 

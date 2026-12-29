@@ -37,7 +37,7 @@ import { useTeamAccounts } from "./use-team-accounts"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 import { scopeName } from "../model/scope-name"
 
-const newTeamName = "New team"
+const newTeamName = "New group"
 
 export function TeamsTab() {
   const gateway = useContext(TeamsContext)
@@ -47,7 +47,7 @@ export function TeamsTab() {
     return (
       <div className="settings-empty">
         <DesktopIcon name="teams" />
-        <p>Connect a gateway to view teams.</p>
+        <p>Connect a gateway to view groups.</p>
       </div>
     )
   return (
@@ -237,7 +237,7 @@ function Teams({
         <>
           <SettingsHeaderAction>
             <Button variant="inverse" size="30" onClick={createTeam}>
-              New team…
+              New group…
             </Button>
           </SettingsHeaderAction>
           <TeamsList

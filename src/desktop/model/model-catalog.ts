@@ -1,4 +1,5 @@
 import { agentChoices, type AgentChoice } from "../../onboarding/model/onboarding"
+import type { AccessMode } from "../workspace/model/access"
 import type { ComposerModel } from "./composer-options"
 
 export interface CatalogModel {
@@ -10,6 +11,9 @@ export interface CatalogModel {
   } | null
   readonly fastMode: boolean
   readonly maxContextWindowTokens: number
+  readonly approvalModes?: readonly AccessMode[]
+  readonly unlisted?: true
+  readonly agentDefault?: true
 }
 
 export interface CatalogAgent {

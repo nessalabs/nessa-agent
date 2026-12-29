@@ -282,10 +282,6 @@
         "how": "plugin page",
         "file": "crates/nessa-app-package/shipped/experiments/index.html"
       },
-      "side-chat": {
-        "how": "plugin page",
-        "file": "packages/nessa-client/examples/side-chat/index.html"
-      },
       "student-workspace": {
         "how": "plugin page",
         "file": "packages/nessa-client/examples/student-workspace/app/host.ts"
@@ -500,7 +496,7 @@
         "holder": "read"
       },
       "window.change": {
-        "means": "Report what the window shows, and arrange it.",
+        "means": "Report what the window shows, arrange it, and change the person's bookmarks.",
         "holder": "work"
       },
       "window.manage": {
@@ -508,7 +504,7 @@
         "holder": "manage"
       },
       "window.read": {
-        "means": "Read the desktop window.",
+        "means": "Read the desktop window and the person's bookmarks.",
         "holder": "work"
       },
       "workflows.change": {
@@ -608,7 +604,8 @@
       "PagesPublishParams.version": "The version to publish.",
       "PagesPublishDraftParams.version": "The version to try.",
       "CopiesReadParams.version": "The version to read.",
-      "AccountKeyAcceptReplacedParams.version": "The key the person saw and accepts."
+      "AccountKeyAcceptReplacedParams.version": "The key the person saw and accepts.",
+      "AccountKeyStartOverParams.version": "The key the person saw and gives up."
     },
     "sharedErrors": {
       "invalid_request": "The request is malformed, or a value in it is not allowed.",

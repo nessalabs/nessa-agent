@@ -11,11 +11,12 @@ use nessa_timer::clock::{self, Instant};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, Semaphore};
 use tokio::task::JoinHandle;
 
 const RECOVERY_PAGE: usize = 128;
 const MADE_WAITING: usize = 256;
+const TEND_CONCURRENCY: usize = 32;
 const PAGE_WAIT: Duration = Duration::from_secs(5);
 pub(super) const LOOK_AGAIN: Duration = Duration::from_secs(60);
 
@@ -124,12 +125,27 @@ impl Slot {
     fn finished(&self) {
         *self.look() = None;
     }
+
+    fn needs_tick(&self, now: Instant) -> bool {
+        match self.session.try_lock() {
+            Ok(session) if session.is_none() => self.look().is_some_and(|look| look.at <= now),
+            Ok(_) | Err(_) => true,
+        }
+    }
+}
+
+#[derive(Default)]
+struct TickState {
+    pending: HashMap<DocId, Arc<Slot>>,
+    workers: usize,
 }
 
 pub struct LiveDocs {
     ports: DocPorts,
     slots: Mutex<HashMap<DocId, Arc<Slot>>>,
     made: broadcast::Sender<DocId>,
+    tend_permits: Arc<Semaphore>,
+    tick_state: Mutex<TickState>,
 }
 
 async fn opened<'a>(
@@ -215,6 +231,8 @@ impl LiveDocs {
             ports,
             slots: Mutex::default(),
             made: broadcast::Sender::new(MADE_WAITING),
+            tend_permits: Arc::new(Semaphore::new(TEND_CONCURRENCY)),
+            tick_state: Mutex::default(),
         }
     }
 
@@ -419,8 +437,15 @@ impl LiveDocs {
 
     pub async fn make_ready(&self, doc: &DocId) -> Result<(), DocRefusal> {
         let slot = self.slot(doc);
-        opened(&self.ports, doc, &slot, &mut *slot.session.lock().await).await?;
-        self.settle_if_room(doc, &slot).await
+        let has_owed = {
+            let mut session = slot.session.lock().await;
+            let session = opened(&self.ports, doc, &slot, &mut session).await?;
+            session.next_owed().is_some()
+        };
+        if has_owed {
+            self.settle_if_room(doc, &slot).await?;
+        }
+        Ok(())
     }
 
     pub async fn take(&self, doc: &DocId, save: &Save) -> Result<u64, DocRefusal> {
@@ -456,8 +481,9 @@ impl LiveDocs {
         request: &Request,
         head: u64,
     ) -> Result<u32, DocRefusal> {
+        const MAX_VERSION_ATTEMPTS: usize = 8;
         let slot = self.slot(doc);
-        loop {
+        for _ in 0..MAX_VERSION_ATTEMPTS {
             self.settle_if_room(doc, &slot).await?;
             let mut session = slot.session.lock().await;
             let session = opened(&self.ports, doc, &slot, &mut session).await?;
@@ -467,6 +493,7 @@ impl LiveDocs {
                 return version.ok_or(DocRefusal::SavedWithoutVersion);
             }
         }
+        Err(DocRefusal::Unavailable)
     }
 
     async fn settle_if_room(&self, doc: &DocId, slot: &Slot) -> Result<(), DocRefusal> {
@@ -506,11 +533,13 @@ impl LiveDocs {
     }
 
     pub async fn tick(self: &Arc<Self>) {
-        finish(self.start_tick()).await;
+        finish(self.start_tending(self.due_slots())).await;
     }
 
-    pub(super) fn start_tick(self: &Arc<Self>) -> Vec<JoinHandle<()>> {
-        self.slots().retain(|_, slot| {
+    fn due_slots(&self) -> Vec<(DocId, Arc<Slot>)> {
+        let now = clock::now();
+        let mut slots = self.slots();
+        slots.retain(|_, slot| {
             Arc::strong_count(slot) > 1
                 || slot.look().is_some()
                 || slot
@@ -518,15 +547,112 @@ impl LiveDocs {
                     .try_lock()
                     .is_ok_and(|session| session.is_some())
         });
-        self.start_tending(self.all())
+        slots
+            .iter()
+            .filter(|(_, slot)| slot.needs_tick(now))
+            .map(|(doc, slot)| (doc.clone(), slot.clone()))
+            .collect()
+    }
+
+    pub(super) fn enqueue_tick(self: &Arc<Self>) {
+        let due = self.due_slots();
+        if due.is_empty() {
+            return;
+        }
+        let to_spawn = {
+            let mut state = self
+                .tick_state
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            for (doc, slot) in due {
+                state.pending.insert(doc, slot);
+            }
+            let target = state.pending.len().min(TEND_CONCURRENCY);
+            let spawn = target.saturating_sub(state.workers);
+            state.workers += spawn;
+            spawn
+        };
+        for _ in 0..to_spawn {
+            let live = self.clone();
+            tokio::spawn(async move {
+                live.run_tick_worker().await;
+            });
+        }
+    }
+
+    async fn run_tick_worker(self: &Arc<Self>) {
+        struct Guard<'a> {
+            docs: &'a LiveDocs,
+            armed: bool,
+        }
+        impl Drop for Guard<'_> {
+            fn drop(&mut self) {
+                if self.armed {
+                    let mut state = self
+                        .docs
+                        .tick_state
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner);
+                    state.workers = state.workers.saturating_sub(1);
+                }
+            }
+        }
+        let mut guard = Guard {
+            docs: self,
+            armed: true,
+        };
+        loop {
+            let next = {
+                let mut state = self
+                    .tick_state
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                let popped = state
+                    .pending
+                    .keys()
+                    .next()
+                    .cloned()
+                    .and_then(|doc| state.pending.remove(&doc).map(|slot| (doc, slot)));
+                if popped.is_none() {
+                    state.workers = state.workers.saturating_sub(1);
+                    guard.armed = false;
+                }
+                popped
+            };
+            let Some((doc, slot)) = next else {
+                return;
+            };
+            let Ok(_permit) = self.tend_permits.acquire().await else {
+                return;
+            };
+            self.tend(&doc, &slot).await;
+        }
     }
 
     fn start_tending(self: &Arc<Self>, slots: Vec<(DocId, Arc<Slot>)>) -> Vec<JoinHandle<()>> {
-        let tended = slots.into_iter().map(|(doc, slot)| {
-            let live = self.clone();
-            tokio::spawn(async move { live.tend(&doc, &slot).await })
-        });
-        tended.collect()
+        if slots.is_empty() {
+            return Vec::new();
+        }
+        let workers = slots.len().min(TEND_CONCURRENCY);
+        let queue = Arc::new(Mutex::new(slots.into_iter()));
+        (0..workers)
+            .map(|_| {
+                let live = self.clone();
+                let queue = Arc::clone(&queue);
+                tokio::spawn(async move {
+                    loop {
+                        let next = queue.lock().unwrap_or_else(PoisonError::into_inner).next();
+                        let Some((doc, slot)) = next else {
+                            return;
+                        };
+                        let Ok(_permit) = live.tend_permits.acquire().await else {
+                            return;
+                        };
+                        live.tend(&doc, &slot).await;
+                    }
+                })
+            })
+            .collect()
     }
 
     async fn tend(&self, doc: &DocId, slot: &Slot) {
@@ -657,5 +783,24 @@ impl LiveDocs {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn idle_slot_with_future_look_is_skipped_by_tick() {
+        let now = clock::now();
+        let slot = Slot::default();
+        assert!(!slot.needs_tick(now));
+
+        slot.look_from(now + Duration::from_secs(30), false);
+        assert!(!slot.needs_tick(now));
+        assert!(slot.needs_tick(now + Duration::from_secs(30)));
+
+        let _held = slot.session.lock().await;
+        assert!(slot.needs_tick(now));
     }
 }

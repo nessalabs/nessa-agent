@@ -37,8 +37,8 @@ Nobody has an older version of Nessa to keep working (Saurav, 2026-12-22).
   Required scenarios: a-machine-that-is-gone-keeps-its-entry, what-costs-money-stays-on-the-screen
 - **BOXMACHINE-011**: An answer that isn't clear is asked for again with the same key a few times. Then the person is told, and "Try again" goes on with the same key.
   Required scenarios: lost-answers-make-one-machine, try-again-goes-on-with-the-same-key, try-again-while-the-first-machine-goes-makes-no-second-box, one-machine-however-the-cloud-answers
-- **BOXMACHINE-012**: Before Nessa saves a key or asks for anything, it reads the cloud's `limits()`. A cloud that can't connect, or can't make the size a box asks for, is asked for nothing. The person reads that nothing was changed.
-  Required scenarios: a-cloud-that-cannot-connect-is-asked-for-nothing, the-limits-are-read-again-before-a-second-try
+- **BOXMACHINE-012**: Before Nessa saves a key or asks for anything, it reads the cloud's `limits()`. A cloud that can't connect, or can't make the size a box asks for, is asked for nothing. The person reads that nothing was changed. The same holds when Nessa can't get the release it sets boxes up with: the person reads that no machine was made.
+  Required scenarios: a-cloud-that-cannot-connect-is-asked-for-nothing, a-build-without-a-release-makes-nothing, the-limits-are-read-again-before-a-second-try
 - **BOXMACHINE-013**: The account is listed at the start, 2 minutes after a removal, and every 30 minutes while the cloud is connected. After a failed list it waits longer each time, up to 30 minutes. A failed list is never read as an empty account, and the person sees that machines may be missing. The same holds when the saved sign-ins are locked: machines already listed stay on the screen. The same holds when Nessa can't read its own list of boxes.
   Required scenarios: the-account-is-listed-again-after-a-removal-and-from-time-to-time, a-failed-list-is-never-an-empty-account, the-list-of-another-account-is-not-shown, a-look-in-between-keeps-the-one-after-a-removal, a-locked-vault-hides-no-machine
 - **BOXMACHINE-014**: Each machine on an account gets one row of [the state page's table](../../../docs/state/services/gateway/cloud-box-machine.md#each-machine-on-the-account-is-somebodys). An extra machine is told on its box.
@@ -63,6 +63,8 @@ Nobody has an older version of Nessa to keep working (Saurav, 2026-12-22).
 | `AdmissionRejected`, passing | Not said | The machine is still being set up. Try again |
 | `AdmissionRejected`, for good | Not said | The machine isn't what Nessa asked for. If a good answer was saved, it is kept and may hold work: try again or remove it. If not, Nessa removes it |
 | `Missing`, about a box's machine | Not said | The cloud no longer has this machine. Remove the entry |
+| Nessa has no published release to set a new box up with, or can't read it, before anything is asked | Yes | A new box needs Nessa's published version, and Nessa couldn't get it. No machine was made |
+| Setting Nessa up on a machine that was made fails | Not said | Nessa couldn't set the box up. Its machine is there and costs money. Try again, or delete the box |
 | `Missing`, before one is made | Not said | The cloud no longer has the system Nessa starts boxes from. Update Nessa |
 | `KeyRetired` | Not said | While the box is removed: it is being removed. When a first machine is asked for: no clear answer, and "Try again" gets a new key |
 | Nessa finds the machine without its key | Not said | The machine no longer carries Nessa's label. Delete it on the cloud's site; it costs money until then |
@@ -131,7 +133,7 @@ deletes one.
 
 - The tests named `spec_boxmachine_<number>_<scenario>` in `nessa-gateway-machines` and `nessa-gateway`, and the proofs in `nessa-cloud-box-core`.
 - Evaluation stories `cloud-box-through-trouble` and `cloud-box-costs-stay-seen`, with a stand-in cloud on this computer that is slow, away, refuses, and loses an answer.
-- The words and rows: `src/desktop/workspace/model/cloud-box.test.ts` and `src/desktop/settings/ui/gateways-tab.test.tsx`.
+- The words and rows: `src/desktop/workspace/model/cloud-box.test.ts` and `src/desktop/devices/ui/servers.test.tsx`.
 
 - State and model: [the machine of a Cloud Box](../../../docs/state/services/gateway/cloud-box-machine.md),
   with controls in `scripts/state-docs/probes/cloud-box-machine.mjs`.

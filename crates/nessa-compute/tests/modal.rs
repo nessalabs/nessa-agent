@@ -65,7 +65,7 @@ fn provider(node: &Path, folder: &Path) -> ModalProvider {
     ModalProvider::new(
         ModalConfig {
             node: node.to_owned(),
-            env: Arc::new(move || env.clone()),
+            env: Arc::new(move || Box::pin(std::future::ready(env.clone()))),
             folder: folder.join("compute"),
         },
         Arc::new(Keys),

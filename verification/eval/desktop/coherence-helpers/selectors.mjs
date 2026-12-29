@@ -1,5 +1,4 @@
 export const css = {
-  devicesAddAction: '[data-devices-action="add"]',
   workspace: "[data-workspace]",
   sendFailure: "[data-send-failure]",
   transcript: ".workspace-transcript",
@@ -7,9 +6,6 @@ export const css = {
   newProject: ".new-project",
 
   sidebar: ".workspace-sidebar",
-  sidebarViewToggle: ".sidebar-view-toggle",
-  sidebarPlace: ".sidebar-place",
-  placeView: '[data-cover="place-view"]',
   issuesProjectRow:
     ".issues-side :is([aria-labelledby^='issues-side-projects'], [aria-label='Projects']) [data-row]:not([aria-label='Projects'])",
   projectPage: ".project-page",
@@ -28,14 +24,12 @@ export const selectorFor = {
 }
 
 export const keys = {
-  toggleSidebar: "Meta+KeyB",
   newSession: "Meta+KeyN",
   settings: "ControlOrMeta+Comma",
 }
 
 export const names = {
-  devicesPlace: "Devices",
-  teams: "Teams",
+  groups: "Groups",
   modelWithLeastLevel: "GPT-5.6 Sol",
 }
 
@@ -56,7 +50,7 @@ export const costLimits = {
   cap: "[data-usage-cap]",
   editor: "[data-usage-editor]",
   tab: "Usage and limits",
-  allTeams: "All teams",
+  groups: "Groups",
   section: "[data-usage-cost-limit]",
   stop: "[data-usage-stop]",
 }

@@ -424,6 +424,7 @@ impl Threads<'_> {
                 channel,
                 begun_by: None,
                 fork: false,
+                side_of: None,
                 effort: None,
                 base: None,
             },

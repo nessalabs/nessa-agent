@@ -3,6 +3,8 @@ mod guide;
 mod listing;
 mod path;
 mod project_folder;
+mod pull;
+mod push;
 mod text;
 
 pub use blob::{blob_id, BlobHasher, ObjectFormat, ObjectId};
@@ -18,5 +20,10 @@ pub use path::RepoPath;
 pub use project_folder::{
     cursor_after, github_repository, is_repository_data, EntryKind, EntryPlace, FolderPath,
     NameMatch, SearchWords, MAX_SEARCH_WORDS, MAX_SHOWN_LINE_CHARS,
+};
+pub use pull::{PullChange, PullFile, PullName};
+pub use push::{
+    keeps_branches_under_their_names, sends_only_what_is_named, Push, PushCommand, PushDestination,
+    PushSource, PushedCommit, MAX_COMMIT_TITLE_CHARS, MAX_PUSHED_COMMITS,
 };
 pub use text::{is_binary, line_count, BINARY_SNIFF_BYTES, MAX_HASHED_BYTES, MAX_TEXT_BYTES};

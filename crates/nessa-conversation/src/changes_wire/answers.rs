@@ -1,9 +1,10 @@
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_changes::application::{ChangesError, ChangesRead, FileAnswer};
-use nessa_changes::domain::{ChangedFile, ChangedStatus, MAX_TEXT_BYTES};
+use nessa_changes::domain::{ChangedFile, ChangedStatus, GuideRefusal, MAX_TEXT_BYTES};
 use nessa_contract_sessions::shapes::{
     ChangesErrorCode, ChangesListResult, ChangesReadFileResult, ChangesRepository, ChangesTotals,
 };
+use serde_json::{json, Value};
 
 pub const MAX_PAGE_BYTES: usize = 61_440;
 pub const MAX_PAGE_ROWS: usize = 256;
@@ -135,19 +136,13 @@ pub fn error_code(error: &ChangesError) -> Option<ChangesErrorCode> {
         ChangesError::GitFailed(_) => ChangesErrorCode::ChangesGitFailed,
         ChangesError::Unavailable => ChangesErrorCode::NotARepository,
         ChangesError::Guide(refusal) => match refusal {
-            nessa_changes::domain::GuideRefusal::Stale { .. } => ChangesErrorCode::RevisionMoved,
-            nessa_changes::domain::GuideRefusal::UnknownPath(_) => {
-                ChangesErrorCode::GuideUnknownPath
-            }
-            nessa_changes::domain::GuideRefusal::Incomplete(_) => ChangesErrorCode::GuideIncomplete,
-            nessa_changes::domain::GuideRefusal::PartsOutOfRange(_) => {
-                ChangesErrorCode::GuidePartsOutOfRange
-            }
-            nessa_changes::domain::GuideRefusal::BadRange(_) => ChangesErrorCode::GuideBadRange,
-            nessa_changes::domain::GuideRefusal::BadSequence(_) => {
-                ChangesErrorCode::GuideBadSequence
-            }
-            nessa_changes::domain::GuideRefusal::TooLarge(_) => ChangesErrorCode::GuideTooLarge,
+            GuideRefusal::Stale { .. } => ChangesErrorCode::RevisionMoved,
+            GuideRefusal::UnknownPath(_) => ChangesErrorCode::GuideUnknownPath,
+            GuideRefusal::Incomplete(_) => ChangesErrorCode::GuideIncomplete,
+            GuideRefusal::PartsOutOfRange(_) => ChangesErrorCode::GuidePartsOutOfRange,
+            GuideRefusal::BadRange(_) => ChangesErrorCode::GuideBadRange,
+            GuideRefusal::BadSequence(_) => ChangesErrorCode::GuideBadSequence,
+            GuideRefusal::TooLarge(_) => ChangesErrorCode::GuideTooLarge,
         },
         ChangesError::StoreUnavailable => return None,
     })
@@ -164,6 +159,19 @@ pub fn error_message(error: &ChangesError) -> String {
         ChangesError::Guide(refusal) => refusal.message(),
         ChangesError::StoreUnavailable => "The guide store did not answer.".into(),
     }
+}
+
+pub fn told_to_agent(error: &ChangesError) -> Option<Value> {
+    let code = error_code(error)?;
+    let mut told = json!({"error": code.as_str(), "message": error_message(error)});
+    if let ChangesError::Guide(GuideRefusal::Stale { current }) = error {
+        told["currentVersion"] = json!(current.as_str());
+    }
+    Some(json!({
+        "content": [{"type": "text", "text": told.to_string()}],
+        "structuredContent": told,
+        "isError": true,
+    }))
 }
 
 #[cfg(test)]

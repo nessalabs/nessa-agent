@@ -168,7 +168,7 @@ pub fn test_codex_binding(mode: &str, capacity: usize) -> (TempDir, AcpBinding<C
 
 pub fn opencode_configuration(mode: &str, capacity: usize) -> (TempDir, AcpConfig, ModelMetadata) {
     let (root, mut config, _) = test_acp_configuration(mode, capacity);
-    config.executable = recorded_program(PathBuf::from("/usr/bin/python3"), "1.18.31");
+    config.executable = recorded_program(PathBuf::from("/usr/bin/python3"), "1.19.6");
     let caller_home = root.path().join("caller-home");
     let caller_config = root.path().join("caller-config");
     let caller_data = root.path().join("caller-data");

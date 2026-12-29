@@ -25,10 +25,10 @@ use nessa_conversation::application::{
     WindowTarget, CREATE_STEP, MAX_EVENT_READERS, PLACE_REFUSED,
 };
 use nessa_conversation::application::{
-    format_stale_rule_basis, AccessRequestOutcome, ChainEnd, DecisionScreenInput,
-    DecisionScreenOutcome, DirectoryToolAnswer, DirectoryToolRequest, HelperNotesEditInput,
-    HelperProposeRuleInput, TurnChain, TurnOrigin, TurnReading, ACCESS_ABOVE_CALLER,
-    ASK_OWNER_TOOL, DECISION_SCREEN_TOOL, HELPER_LIST_PROJECT_ARTIFACTS_TOOL,
+    format_stale_rule_basis, rule_told_to_agent, AccessRequestOutcome, ChainEnd,
+    DecisionScreenInput, DecisionScreenOutcome, DirectoryToolAnswer, DirectoryToolRequest,
+    HelperNotesEditInput, HelperProposeRuleInput, TurnChain, TurnOrigin, TurnReading,
+    ACCESS_ABOVE_CALLER, ASK_OWNER_TOOL, DECISION_SCREEN_TOOL, HELPER_LIST_PROJECT_ARTIFACTS_TOOL,
     HELPER_NOTES_EDIT_TOOL, HELPER_PROPOSE_RULE_TOOL, HELPER_READ_CHAT_TOOL,
     HELPER_READ_PROJECT_ARTIFACT_TOOL, HELPER_READ_PROJECT_CONTEXT_TOOL, MAX_CHAT_READ_TURNS,
     MAX_DIRECTORY_WRITE_BYTES, MAX_EARLIER_TURNS, MAX_TURN_HOPS, MOST_TURNS_WITHOUT_PERSON,
@@ -347,7 +347,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             }),
             json!({
                 "name": PROJECT_RULES_TOOL,
-                "description": "Read the confirmed project rules and their current revisions for this conversation's project. Follow these rules without asking, and cite exact {id, rev} when an ask_owner assumption rests on one.",
+                "description": "Read the confirmed project rules and their current revisions for this conversation's project. Follow these rules without asking, and cite exact {id, rev} when an ask_owner assumption rests on one. A rule marked forAllProjects is the person's own for every project.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {},
@@ -1390,6 +1390,7 @@ async fn run(
                         channel: None,
                         begun_by: None,
                         fork: false,
+                        side_of: None,
                         effort,
                         base: None,
                     },
@@ -1633,7 +1634,11 @@ async fn run(
                 .await
                 .map_err(code)?;
             let reading = service.read_windows(&source.caller()).await.map_err(code)?;
-            Ok(window_view(source.conversation(), &reading))
+            let shown = service
+                .chat_holding(source.conversation())
+                .await
+                .map_err(code)?;
+            Ok(window_view(source.conversation(), &shown, &reading))
         }
         "arrange_window" | "show_panel_tab" | "open_thread" | "focus_pane" | "close_pane" => {
             let (actions, target) = window_actions(&tool, arguments)?;
@@ -1654,6 +1659,10 @@ async fn run(
                 .await
                 .map_err(code)?;
             let caller = admitted.caller();
+            let shown = service
+                .chat_holding(admitted.conversation())
+                .await
+                .map_err(code)?;
             let mut changed = false;
             for action in actions {
                 let done = service
@@ -1664,7 +1673,7 @@ async fn run(
                             execution: admitted.execution().into(),
                             call: call.clone(),
                         },
-                        WindowTarget::Showing(admitted.conversation()),
+                        WindowTarget::Showing(&shown),
                         action,
                     )
                     .await
@@ -1674,7 +1683,7 @@ async fn run(
             let reading = service.read_windows(&caller).await.map_err(code)?;
             Ok(json!({
                 "changed": changed,
-                "window": window_view(admitted.conversation(), &reading),
+                "window": window_view(admitted.conversation(), &shown, &reading),
             }))
         }
         READ_TURN_TOOL => {
@@ -1736,12 +1745,8 @@ async fn run(
             Ok(json!({
                 "projectId": project_id,
                 "rules": rules
-                    .into_iter()
-                    .map(|rule| json!({
-                        "id": rule.id,
-                        "rev": rule.rev,
-                        "text": rule.text,
-                    }))
+                    .iter()
+                    .map(rule_told_to_agent)
                     .collect::<Vec<_>>(),
             }))
         }
@@ -2286,7 +2291,7 @@ pub(super) fn read_page_into(text: &str, offset: usize, base: &Value) -> Result<
     answer_pages::read_page(MAX_ANSWER_BYTES, text, offset, base)
 }
 
-fn window_view(source: &ConversationId, reading: &WindowReading) -> Value {
+fn window_view(source: &ConversationId, shown: &ConversationId, reading: &WindowReading) -> Value {
     let mut you: Option<Value> = None;
     let mut views: Vec<(bool, Value)> = Vec::new();
     for (index, published) in reading.windows.iter().enumerate() {
@@ -2310,7 +2315,7 @@ fn window_view(source: &ConversationId, reading: &WindowReading) -> Value {
                 match place.pane.content() {
                     PaneContent::Conversation(id) => {
                         pane["threadId"] = json!(id.to_string());
-                        let mine = id == source;
+                        let mine = id == shown;
                         pane["you"] = json!(mine);
                         match reading.conversations.get(id) {
                             Some(PaneConversation::Shown {
@@ -3742,7 +3747,7 @@ mod tests {
             conversations: std::collections::HashMap::new(),
         };
         let me = ConversationId::new("0b3b8f0e-6f43-4a51-9d55-0e7e4f7f8a11").unwrap();
-        let pane = &window_view(&me, &reading)["windows"][0]["panes"][0];
+        let pane = &window_view(&me, &me, &reading)["windows"][0]["panes"][0];
         assert_eq!(pane["kind"], "app");
         assert_eq!(pane["app"], json!({"id": "notes", "view": "aside"}));
         assert!(pane.get("title").is_none());
@@ -3818,7 +3823,7 @@ mod tests {
                 (hidden.clone(), PaneConversation::Unavailable),
             ]),
         };
-        let view = window_view(&me, &reading);
+        let view = window_view(&me, &me, &reading);
         assert_eq!(
             view["you"],
             json!({"threadId": me.to_string(), "shown": true, "window": 1, "pane": 2,
@@ -3847,11 +3852,15 @@ mod tests {
             json!({"plugin": "files", "id": "readme"})
         );
 
-        let elsewhere = window_view(
-            &ConversationId::new("3e6ebf3f-9276-4d84-8f88-3fafafafbd44").unwrap(),
-            &reading,
-        );
+        let another = ConversationId::new("3e6ebf3f-9276-4d84-8f88-3fafafafbd44").unwrap();
+        let elsewhere = window_view(&another, &another, &reading);
         assert_eq!(elsewhere["you"]["shown"], false);
+        let beside_me = window_view(&another, &me, &reading);
+        assert_eq!(
+            beside_me["you"],
+            json!({"threadId": another.to_string(), "shown": true, "window": 1, "pane": 2,
+                   "position": "top right", "focused": true, "covered": false})
+        );
     }
 
     #[test]
@@ -3884,6 +3893,7 @@ mod tests {
             )
             .unwrap();
             window_view(
+                &me,
                 &me,
                 &WindowReading {
                     windows: vec![PublishedWindow {
@@ -3987,7 +3997,7 @@ mod tests {
             ],
             conversations: Default::default(),
         };
-        let view = window_view(&me, &reading);
+        let view = window_view(&me, &me, &reading);
         assert_eq!(view["you"]["window"], 2);
         assert_eq!(view["you"]["covered"], true);
         assert_eq!(view["windows"][1]["covered"], true);
@@ -4022,6 +4032,7 @@ mod tests {
             .collect();
         windows.push(full(&|| PaneContent::Conversation(me.clone())));
         let view = window_view(
+            &me,
             &me,
             &WindowReading {
                 windows,

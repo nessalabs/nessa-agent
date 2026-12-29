@@ -1,4 +1,4 @@
-use super::{wire_view, ProductRouteState, WithoutListing};
+use super::{passive_view_fields, wire_view, ProductRouteState, WithoutListing};
 use crate::conversation::application::{
     ConversationError, ConversationFuture, PlanToken, PreferenceReading, RecordedPreference,
     ScheduleActor, ScheduleDraft, ScheduleSettlement, ScheduledCommandEvidence, ScheduledMessage,
@@ -33,7 +33,7 @@ use nessa_session_view::view::{
     ConversationCapabilities, ConversationMessage, ConversationMessageStatus,
     ConversationModelChangeStatus, ConversationModelChangeView, ConversationReviewKind,
     ConversationRuntime, ConversationSelectionView, ConversationUsageLimit,
-    ConversationUsageLimitProvider, ConversationUsageLimitRecovery,
+    ConversationUsageLimitProvider, ConversationUsageLimitRecovery, RaisedAccess,
 };
 use nessa_types::agents::AgentId;
 use serde_json::json;
@@ -98,6 +98,24 @@ async fn an_unopened_view_carries_the_conversations_model() {
         model: "selected-model".into(),
         approval_mode: ConversationApprovalMode::Ask,
     });
+    let raised = |access: RaisedAccess| {
+        let mut view = projection.read();
+        view.side_ask = Some(access.ask("a".repeat(32), "Run the tests.".into()));
+        view
+    };
+    for (without_listing, access) in [
+        (WithoutListing::Unavailable, RaisedAccess::Auto),
+        (WithoutListing::Passive, RaisedAccess::Full),
+    ] {
+        let wire = wire_view(&state, raised(access), without_listing)
+            .await
+            .expect("a view with an access request is told");
+        let told = wire.side_ask.and_then(|ask| ask.access).unwrap();
+        assert_eq!(told.mode, access.mode().as_str());
+        assert_eq!(told.grants, access.grants().map(str::to_owned));
+    }
+    let fields = passive_view_fields(&state, raised(RaisedAccess::Auto)).unwrap();
+    assert_eq!(fields["sideAsk"]["access"]["mode"], "auto");
     let wire = wire_view(&state, projection.read(), WithoutListing::Unavailable)
         .await
         .expect("selection is enough for a wire view");

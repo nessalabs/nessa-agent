@@ -186,6 +186,62 @@ export default story(
         "the project's tiles to count its one rule",
       )
 
+      await scoped.locator("[data-decisions-helper-open]").click({ timeout: STEP_MS })
+      await scoped
+        .locator('[data-decisions-helper-line="rules"]')
+        .click({ timeout: STEP_MS })
+      const handWritten = "Never ship on Fridays"
+      await scoped.locator("[data-decisions-rule-text]").fill(handWritten)
+      await scoped.locator("[data-decisions-rule-add]").click({ timeout: STEP_MS })
+      const added = await waitFor(
+        async () =>
+          (await client.projects.listRules({ projectId: channelId })).items.find(
+            (each) => each.text === handWritten,
+          ),
+        (rule) => rule !== undefined,
+        abort,
+        "the gateway to keep the rule written by hand",
+      )
+      assert.ok(added)
+      await scoped
+        .locator(`[data-decisions-rule-menu$="${added.ruleId}"]`)
+        .click({ timeout: STEP_MS })
+      await window.page
+        .getByRole("menuitem", { name: "Retire", exact: true })
+        .click({ timeout: STEP_MS })
+      await waitFor(
+        async () =>
+          (await client.projects.listRules({ projectId: channelId })).items.map(
+            (each) => each.text,
+          ),
+        (texts) => texts.length === 1 && texts[0] === ruleText,
+        abort,
+        "the gateway to retire the rule written by hand",
+      )
+
+      await scoped.locator("[data-decisions-project-button]").click({ timeout: STEP_MS })
+      await window.page
+        .getByRole("option", { name: "All projects" })
+        .click({ timeout: STEP_MS })
+      const everywhere = view.locator('[data-decisions-overview="all"]')
+      await everywhere.waitFor({ state: "visible", timeout: STEP_MS })
+      const rulesLine = everywhere.locator('[data-decisions-helper-line="rules"]')
+      if ((await rulesLine.getAttribute("aria-expanded")) !== "true")
+        await rulesLine.click({ timeout: STEP_MS })
+      const forAll = "Keep every release small"
+      await everywhere.locator("[data-decisions-rule-text]").fill(forAll)
+      await everywhere.locator("[data-decisions-rule-add]").click({ timeout: STEP_MS })
+      const ownRule = await waitFor(
+        async () =>
+          (await client.projects.listRules({ projectId: channelId })).items.find(
+            (each) => each.text === forAll,
+          ),
+        (rule) => rule !== undefined,
+        abort,
+        "the project to follow the rule for all projects",
+      )
+      assert.equal(ownRule?.projectId, "all")
+
       const beforeFrames = (await codex.frames()).length
       await codex.queueTurn({
         steps: [{ do: "text", chunks: ["Noted project rules."] }, { do: "end" }],
@@ -210,6 +266,10 @@ export default story(
       const serialized = JSON.stringify(turnFrames)
       assert.ok(serialized.includes(ruleId), "agent turn context includes rule id")
       assert.ok(serialized.includes(ruleText), "agent turn context includes rule text")
+      assert.ok(
+        serialized.includes(forAll),
+        "agent turn context includes the rule for all projects",
+      )
       assert.match(serialized, /"rev"\s*:\s*1|\\?"rev\\?"\s*:\s*1/)
 
       const edited = await client.projects.changeRule({

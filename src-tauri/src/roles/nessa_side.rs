@@ -47,6 +47,7 @@ enum Opened {
 
 struct Shared {
     ports: LinkPorts,
+    came_with: Option<Build>,
     host: Arc<dyn NessaHost>,
     peer: Peer,
     connection: Mutex<Option<Connection>>,
@@ -63,9 +64,23 @@ pub struct NessaLink {
 
 impl NessaLink {
     pub fn new(ports: LinkPorts, host: Arc<dyn NessaHost>, peer: Peer) -> Self {
+        let came_with = ports.launcher.executable(Role::Panel).and_then(|panel| {
+            ports
+                .files
+                .build_of(&panel)
+                .inspect_err(|error| {
+                    tracing::warn!(
+                        target: "nessa.launch",
+                        %error,
+                        "could not read the Nessa Panel this Nessa came with"
+                    );
+                })
+                .ok()
+        });
         Self {
             shared: Arc::new(Shared {
                 ports,
+                came_with,
                 host,
                 peer,
                 connection: Mutex::new(None),
@@ -280,7 +295,7 @@ impl Shared {
                     Ok(Opened::Linked) => return Ok(()),
                     Ok(Opened::OtherVersion) => {
                         return Err(
-                            "Nessa Panel is another version; restart Nessa to finish the update"
+                            "Nessa Panel is another build; restart Nessa to finish the update"
                                 .to_owned(),
                         )
                     }
@@ -308,6 +323,7 @@ impl Shared {
             &Hello {
                 nonce: nonce.clone(),
                 panel: build,
+                came_with: self.came_with,
                 nessa: self.peer.clone(),
             },
         )

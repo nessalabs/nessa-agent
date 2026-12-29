@@ -7,8 +7,8 @@ const TEAMS_PAGE = "/teams-preview.html"
 const READY = ".teams-list, .teams-page, .teams-access, .teams-choices"
 const ROW = ".teams-card[role=list] > [role=listitem]"
 const ROW_MAIN = ".teams-row-main"
-const ACTIONS = 'button[aria-label="Team actions"]'
-const RENAME = 'input[aria-label="Team name"]'
+const ACTIONS = 'button[aria-label="Group actions"]'
+const RENAME = 'input[aria-label="Group name"]'
 const PERSON_NAME = 'input[aria-label="Person\'s name"]'
 const DIALOG = "[role=dialog]"
 const RADIO = "[role=radio]"
@@ -98,7 +98,7 @@ const headGeometry = (page: Page, longName: string | null) =>
     const failures: string[] = []
     const head = document.querySelector(".teams-head")
     const title = document.querySelector(".teams-title")
-    const actions = document.querySelector('button[aria-label="Team actions"]')
+    const actions = document.querySelector('button[aria-label="Group actions"]')
     if (!head || !title || !actions) return { failures: ["no team head"] }
     if (override) title.textContent = override
     const headBox = head.getBoundingClientRect()
@@ -252,7 +252,7 @@ export default story(
             await page.keyboard.press("ControlOrMeta+A")
             await page.keyboard.type("Quick")
             assert.equal(await page.locator(RENAME).inputValue(), "Quick")
-            assert.equal((await focused(page)).label, "Team name")
+            assert.equal((await focused(page)).label, "Group name")
             await page.keyboard.press("Enter")
             await waitFor(
               async () => (await page.locator(RENAME).count()) === 0,
@@ -261,12 +261,12 @@ export default story(
               "team rename input detached",
             )
             await waitFor(
-              async () => (await focused(page)).label === "Team actions",
+              async () => (await focused(page)).label === "Group actions",
               (returned) => returned,
               AbortSignal.any([abort, AbortSignal.timeout(5_000)]),
-              "focus returned to Team actions",
+              "focus returned to Group actions",
             )
-            assert.equal((await focused(page)).label, "Team actions")
+            assert.equal((await focused(page)).label, "Group actions")
           },
         )
 
@@ -318,7 +318,7 @@ export default story(
           "view=team&team=product-design",
           abort,
           async (page) => {
-            await openMenuItem(page, "Move into another team…")
+            await openMenuItem(page, "Move into another group…")
             const radios = page.locator(`${DIALOG} ${RADIO}`)
             await waitFor(
               async () => (await radios.count()) > 0,
@@ -350,12 +350,12 @@ export default story(
               "move dialog detached",
             )
             await waitFor(
-              async () => (await focused(page)).label === "Team actions",
+              async () => (await focused(page)).label === "Group actions",
               (returned) => returned,
               AbortSignal.any([abort, AbortSignal.timeout(5_000)]),
-              "focus returned to Team actions after move dialog close",
+              "focus returned to Group actions after move dialog close",
             )
-            assert.equal((await focused(page)).label, "Team actions")
+            assert.equal((await focused(page)).label, "Group actions")
           },
         )
 
@@ -365,11 +365,11 @@ export default story(
           "view=team&team=design",
           abort,
           async (page) => {
-            await openMenuItem(page, "Delete team…")
+            await openMenuItem(page, "Delete group…")
             const dialog = page.locator(DIALOG)
             const asked = await dialog.innerText()
             assert.match(asked, /Delete Design\?/)
-            await dialog.getByRole("button", { name: "Delete team" }).click()
+            await dialog.getByRole("button", { name: "Delete group" }).click()
             await waitFor(
               async () => (await page.getByText("Design still owns work").count()) > 0,
               (shown) => shown,

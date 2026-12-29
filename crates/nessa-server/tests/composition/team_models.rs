@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_common::clock::FixedClock;
 use nessa_agent_launch::protocol::PayerKind;
 use nessa_auth::domain::GroupId;
 use nessa_catalog::application::{CatalogInputs, CatalogSources};
@@ -19,14 +20,6 @@ impl ModelKeys for OneKey {
     ) -> Result<Option<ProviderKey>, EgressStoreError> {
         assert_eq!((org, group), ("org", "team"));
         Ok(Some(ProviderKey::new("sk".into())))
-    }
-}
-
-struct At;
-
-impl Clock for At {
-    fn unix_milliseconds(&self) -> u64 {
-        7
     }
 }
 
@@ -51,7 +44,7 @@ fn models(listed: KeyModels, audit: &Path) -> KeyedTeamModels {
         lists: Some(KeyModelLists::new(Arc::new(OneKey), providers)),
         configured: vec![AgentId::CODEX],
         audit: audit.join("model-offer"),
-        clock: Arc::new(At),
+        clock: Arc::new(FixedClock(7)),
     }
 }
 

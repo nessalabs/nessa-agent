@@ -34,6 +34,7 @@
       "SessionPermissionAnswerErrorDetails",
       "SessionQuestion",
       "SessionSelectionErrorDetails",
+      "VoicePlace",
       "VoiceToolName"
     ],
     "work": ["IssueEntryAck"]
@@ -129,7 +130,12 @@
       "MAX_BROWSER_PAGES",
       "MAX_BROWSER_PAGE_ID_CHARACTERS",
       "MAX_BROWSER_PAGE_TITLE_CHARACTERS",
-      "MAX_BROWSER_PAGE_ADDRESS_CHARACTERS"
+      "MAX_BROWSER_PAGE_ADDRESS_CHARACTERS",
+      "MAX_BOOKMARK_STEPS",
+      "MAX_BOOKMARK_FOLDERS_DEEP",
+      "MAX_BOOKMARK_ID_CHARACTERS",
+      "MAX_BOOKMARK_NAME_CHARACTERS",
+      "MAX_BOOKMARK_ADDRESS_CHARACTERS"
     ],
     "cloud": ["MAX_CLOUD_REQUEST_ID_BYTES"]
   },

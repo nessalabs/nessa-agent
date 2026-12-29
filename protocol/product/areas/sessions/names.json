@@ -50,6 +50,13 @@
       "client": "sessions",
       "permission": "projects"
     },
+    "pullGuides": {
+      "one": "pullGuide",
+      "many": "pullGuides",
+      "area": "sessions",
+      "client": "sessions",
+      "permission": "issues"
+    },
     "projects": {
       "one": "project",
       "many": "projects",
@@ -136,15 +143,14 @@
       "area": "sessions",
       "client": "sessions.fork",
       "permission": "sessions.change",
-      "right": "sessions.change",
-      "calledBy": ["side-chat"]
+      "right": "sessions.change"
     },
     "sessions.get": {
       "area": "sessions",
       "client": "sessions.get",
       "permission": "sessions.read",
       "right": "sessions.read",
-      "calledBy": ["experiments", "side-chat"]
+      "calledBy": ["experiments"]
     },
     "sessions.getActiveTurn": {
       "area": "sessions",
@@ -466,6 +472,12 @@
       "client": "sessions.getChangeGuide",
       "permission": "projects.read",
       "right": "projects.read"
+    },
+    "pullGuides.get": {
+      "area": "sessions",
+      "client": "sessions.getPullGuide",
+      "permission": "issues.manage",
+      "right": null
     },
     "changes.list": {
       "area": "sessions",

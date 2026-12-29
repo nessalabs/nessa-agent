@@ -660,7 +660,10 @@ that shape, at startup (`AgentsConfig`) and on each change. In the gateway
 it is a `ConfiguredMcpServer { server, enabled, env }`; the SDK's
 `StdioMcpServer` does not grow. A server's environment is the gateway's base
 (`server_environment`) with its own `env` over it — its value wins — built in
-one place, `LaunchSettings`, at startup and after each change. A server
+one place, `LaunchSettings`, at startup and after each change. The base holds
+no `PATH`: a server without one of its own is given the login shell's as it
+starts (`McpServers::give_search_path`, HOSTRT-011), so it is neither compared
+nor in the digest its stand-in is admitted by. A server
 turned off stays in the file and out of the live set; it is still checked,
 and still counts towards `MAX_MCP_SERVERS`.
 

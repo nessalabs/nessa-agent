@@ -1132,3 +1132,131 @@ pub struct BrowserPagesListResult {
     pub items: Vec<BrowserPage>,
     pub complete: bool,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BookmarkItem {
+    pub item_id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder_id: Option<String>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum BookmarkErrorCode {
+    #[serde(rename = "bookmark_not_found")]
+    BookmarkNotFound,
+    #[serde(rename = "bookmark_folder_not_found")]
+    BookmarkFolderNotFound,
+    #[serde(rename = "bookmark_place_gone")]
+    BookmarkPlaceGone,
+    #[serde(rename = "bookmark_inside_itself")]
+    BookmarkInsideItself,
+    #[serde(rename = "bookmark_too_deep")]
+    BookmarkTooDeep,
+    #[serde(rename = "bookmark_id_taken")]
+    BookmarkIdTaken,
+    #[serde(rename = "bookmarks_full")]
+    BookmarksFull,
+    #[serde(rename = "bookmark_folders_full")]
+    BookmarkFoldersFull,
+}
+impl BookmarkErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::BookmarkNotFound => "bookmark_not_found",
+            Self::BookmarkFolderNotFound => "bookmark_folder_not_found",
+            Self::BookmarkPlaceGone => "bookmark_place_gone",
+            Self::BookmarkInsideItself => "bookmark_inside_itself",
+            Self::BookmarkTooDeep => "bookmark_too_deep",
+            Self::BookmarkIdTaken => "bookmark_id_taken",
+            Self::BookmarksFull => "bookmarks_full",
+            Self::BookmarkFoldersFull => "bookmark_folders_full",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for BookmarkErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BookmarksListParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BookmarksListResult {
+    pub revision: u64,
+    pub items: Vec<BookmarkItem>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BookmarksFollowParams {
+    pub follow_id: FollowId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BookmarksFollowed {
+    pub revision: u64,
+    pub items: Vec<BookmarkItem>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BookmarkStep {
+    pub kind: BookmarkStepKind,
+    pub item_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before_id: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BookmarksChangeParams {
+    pub request_id: String,
+    pub steps: Vec<BookmarkStep>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub if_revision: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BookmarkHeld {
+    pub item_id: String,
+    pub kept_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BookmarksChangeResult {
+    pub revision: u64,
+    pub held: Vec<BookmarkHeld>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum BookmarkStepKind {
+    #[serde(rename = "add")]
+    Add,
+    #[serde(rename = "rename")]
+    Rename,
+    #[serde(rename = "move")]
+    Move,
+    #[serde(rename = "delete")]
+    Delete,
+}
+impl BookmarkStepKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Add => "add",
+            Self::Rename => "rename",
+            Self::Move => "move",
+            Self::Delete => "delete",
+        }
+    }
+}

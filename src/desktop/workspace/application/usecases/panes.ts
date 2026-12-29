@@ -1,3 +1,4 @@
+import type { Draft } from "../../model/session-lifecycle"
 import type { TurnPlace } from "../../../model/chat-address"
 import type { ArtifactAsk } from "../../model/artifacts"
 import { homeGateway } from "../../model/project-join"
@@ -61,6 +62,7 @@ import {
   toggled,
   withPanes,
   type WorkspaceState,
+  chatHolding,
   chatNamed,
   type TurnAsked,
 } from "../workspace-state"
@@ -120,7 +122,7 @@ function openItem(
 }
 
 function listedChat(state: WorkspaceState, sessionId: string): PaneItem {
-  return sessionItem(chatNamed(state, sessionId))
+  return sessionItem(chatHolding(state, chatNamed(state, sessionId)))
 }
 
 export function openSession(
@@ -128,16 +130,16 @@ export function openSession(
   { sessionId, pane, turn }: { sessionId: string; pane?: PaneKey; turn?: TurnPlace },
 ): WorkspaceState {
   const item = listedChat(state, sessionId)
-  return askTurn(openItem(state, { item, pane }), item, turn)
+  return askTurn(openItem(state, { item, pane }), sessionId, turn)
 }
 
 function askTurn(
   state: WorkspaceState,
-  item: PaneItem,
+  sessionId: string,
   place: TurnPlace | undefined,
 ): WorkspaceState {
-  if (place && item.kind === "session")
-    return { ...state, turnAsked: { sessionId: item.sessionId, place } }
+  if (place)
+    return { ...state, turnAsked: { sessionId: chatNamed(state, sessionId), place } }
   return state.turnAsked === null ? state : { ...state, turnAsked: null }
 }
 
@@ -284,7 +286,11 @@ export function openBeside(
   },
 ): WorkspaceState {
   const item = listedChat(state, sessionId)
-  return askTurn(openItemBeside(state, { item, target, side, room, replace }), item, turn)
+  return askTurn(
+    openItemBeside(state, { item, target, side, room, replace }),
+    sessionId,
+    turn,
+  )
 }
 
 export function canOpenBeside(
@@ -369,6 +375,22 @@ export function draftShown(
   return kept ?? qualifiedDraft(state, home.channelId, draftId)
 }
 
+function withDraft(state: WorkspaceState, draft: Draft): WorkspaceState {
+  return { ...state, drafts: { ...state.drafts, [draft.id]: draft } }
+}
+
+export function draftOutOfSight(
+  state: WorkspaceState,
+  { draftId, channelId }: { draftId: string; channelId: string },
+): WorkspaceState {
+  const home = draftHome(state, { channelId })
+  if (home?.channelId !== channelId) return state
+  const id = qualifiedDraft(state, channelId, draftId)
+  return draftOf(state, id) || sessionOf(state, id)
+    ? state
+    : withDraft(state, { id, ...home })
+}
+
 export function createDraft(
   state: WorkspaceState,
   {
@@ -401,17 +423,11 @@ export function createDraft(
     return side
       ? openBeside(state, { sessionId: kept, target, side, room, replace: false })
       : openSession(state, { sessionId: kept, pane: target })
-  const drafted: WorkspaceState = {
-    ...state,
-    drafts: {
-      ...state.drafts,
-      [qualifiedDraftId]: {
-        id: qualifiedDraftId,
-        ...home,
-        ...(about ? { about } : {}),
-      },
-    },
-  }
+  const drafted = withDraft(state, {
+    id: qualifiedDraftId,
+    ...home,
+    ...(about ? { about } : {}),
+  })
   const placed = side
     ? openBeside(drafted, {
         sessionId: qualifiedDraftId,

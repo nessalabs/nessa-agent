@@ -151,7 +151,7 @@ export function useInsights(projectId: string | null): {
 }
 
 export function useProjectRules(
-  projectId: string | undefined,
+  projectId: string | null | undefined,
 ): ProjectRulesList | undefined {
   const { rules, truncated } = useProjectRulesRead(projectId)
   return useMemo(
@@ -160,7 +160,7 @@ export function useProjectRules(
   )
 }
 
-export function useProjectRulesRead(projectId: string | undefined): {
+export function useProjectRulesRead(projectId: string | null | undefined): {
   readonly rules?: readonly ProjectRule[]
   readonly truncated: boolean
   readonly failed: boolean
@@ -173,12 +173,12 @@ export function useProjectRulesRead(projectId: string | undefined): {
   const [held, setHeld] = useState<{
     readonly source: DecisionInsightsSource
     readonly workspace: string
-    readonly projectId: string
+    readonly projectId: string | null
     readonly list?: ProjectRulesList
     readonly failed?: true
   }>()
   useEffect(() => {
-    if (!source || !projectId) {
+    if (!source || projectId === undefined || projectId === "") {
       setHeld(undefined)
       return
     }

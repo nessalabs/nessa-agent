@@ -16,6 +16,7 @@ import {
   type BrowserPage,
   type PopupWindow,
 } from "../../host/window"
+import type { PageUse } from "./browser-residency"
 import { RotateCw } from "lucide-react"
 import { IconButton } from "../ui/icon-button"
 import type { HTMLAttributes, ReactNode } from "react"
@@ -89,6 +90,8 @@ export type BrowserPicture = { url: string; image: string }
 const settleTicks = 12
 const refreshTicks = 150
 const hiddenReadMs = 1_000
+const settledReadMs = 5_000
+const readsUntilSettled = 30
 
 function originOf(url: string): string {
   try {
@@ -105,6 +108,7 @@ export function BrowserSurface({
   onPicture,
   onPageGone,
   onAttach,
+  onUse,
   onFailure,
   onDetach,
   resolveAddress,
@@ -124,6 +128,7 @@ export function BrowserSurface({
   onPageKey,
   onPrivateChange,
   onOpenHistory,
+  onOpenBookmarks,
   onAsk,
   pageAsk,
   ...region
@@ -138,8 +143,9 @@ export function BrowserSurface({
   controlRef?: Ref<BrowserControls>
   resolveAddress: (url: string, stillMounted: () => boolean) => Promise<string>
   onAttach: (visible: boolean) => void
+  onUse: (use: PageUse) => void
   onDetach: () => void
-  onFailure: (cause: unknown) => void
+  onFailure: (cause: unknown, unseen: boolean) => void
   tabId?: string
   takes?: string
   peek?: string
@@ -152,6 +158,7 @@ export function BrowserSurface({
   onPageKey?: (press: ChordEvent) => boolean
   onPrivateChange?: (priv: boolean) => void
   onOpenHistory?: () => void
+  onOpenBookmarks?: () => void
   onAsk?: (query: string) => void
   pageAsk?: ReactNode
 }) {
@@ -411,6 +418,7 @@ export function BrowserSurface({
       await closePage(key)
       native.current = false
       navigation.current++
+      onUse({ memory: null, audible: false })
       tintStep({ kind: "gone" })
     },
     reopen: async () => {
@@ -497,11 +505,12 @@ export function BrowserSurface({
       for (const stop of stops) stop()
     }
   }, [onOpenPreview, onOpenTab])
+  const unseen = useRef(false)
   const fail = useCallback(
     (key: string, cause: unknown) => {
       if (owner.current !== key) return
       owner.current = null
-      onFailure(cause)
+      onFailure(cause, unseen.current)
     },
     [onFailure],
   )
@@ -538,6 +547,7 @@ export function BrowserSurface({
       try {
         if (owner.current !== key) return
         navigation.current++
+        unseen.current = !visible.current
         closeSwipe()
         noticeStep({ kind: "left" })
         const creating = !native.current
@@ -595,6 +605,7 @@ export function BrowserSurface({
   visitRef.current = visit
   const observe = useCallback(
     (observed: BrowserPage, cause: ReadCause): boolean => {
+      onUse({ memory: observed.memory ?? null, audible: observed.audible })
       tintStep({
         kind: "read",
         url: observed.url,
@@ -627,7 +638,8 @@ export function BrowserSurface({
         title.current !== named ||
         audible.current !== observed.audible
       ) {
-        if (observed.faviconSettled) browserFavicons.remember(observed.url, icon)
+        if (observed.faviconSettled)
+          browserFavicons.remember(observed.url, icon, privateRef.current)
         favicon.current = icon
         title.current = named
         audible.current = observed.audible
@@ -646,13 +658,14 @@ export function BrowserSurface({
       setDraft(observed.url)
       return moved
     },
-    [coverStep, followZoom, readAnswers, report, siteChanged, swipeMoved],
+    [coverStep, followZoom, onUse, readAnswers, report, siteChanged, swipeMoved],
   )
   useLayoutEffect(() => {
     visible.current = active
     const key = owner.current
     if (!key) return
     if (!active) {
+      unseen.current = true
       closeSwipe()
       resetCover()
       if (native.current)
@@ -662,6 +675,7 @@ export function BrowserSurface({
       if (!ready) return
       let stopped = false
       let timer: ReturnType<typeof setTimeout>
+      let reads = 0
       const listen = async () => {
         if (stopped || owner.current !== key) return
         if (native.current && !opening.current) {
@@ -683,7 +697,12 @@ export function BrowserSurface({
             observe(observed, "clock")
           }
         }
-        if (!stopped && owner.current === key) timer = setTimeout(listen, hiddenReadMs)
+        if (stopped || owner.current !== key) return
+        reads = audible.current ? 0 : reads + 1
+        timer = setTimeout(
+          listen,
+          reads < readsUntilSettled ? hiddenReadMs : settledReadMs,
+        )
       }
       timer = setTimeout(listen, hiddenReadMs)
       return () => {
@@ -723,6 +742,7 @@ export function BrowserSurface({
           owner.current !== key
         )
           return
+        unseen.current = false
         setPage((previous) =>
           previous?.url === observed.url &&
           previous.canGoBack === observed.canGoBack &&
@@ -830,6 +850,7 @@ export function BrowserSurface({
         favicon.current = null
         title.current = null
         audible.current = false
+        onUse({ memory: null, audible: false })
         setDraft("")
         setPage(null)
         tintStep({ kind: "gone" })
@@ -979,6 +1000,7 @@ export function BrowserSurface({
             private={priv}
             onPrivate={togglePrivate}
             {...(onOpenHistory ? { onHistory: onOpenHistory } : {})}
+            {...(onOpenBookmarks ? { onBookmarks: onOpenBookmarks } : {})}
             onClearData={() => setClearOpen(true)}
             onOpenInBrowser={() => command("openInBrowser")}
             onSettings={() => openSettings("browser")}

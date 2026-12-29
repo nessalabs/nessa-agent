@@ -1,4 +1,4 @@
-import { memo, useId, type CSSProperties } from "react"
+import { memo, useId, type CSSProperties, type ReactNode } from "react"
 import type { AgentId } from "../../../onboarding/model/onboarding"
 import { DesktopIcon } from "../icons"
 import { AgentArt } from "./agent-art"
@@ -38,6 +38,27 @@ export function hueOf(name: string): number {
   let hash = 0
   for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) % 360
   return hash
+}
+
+export function GlyphTile({
+  size = 16,
+  children,
+}: {
+  size?: number
+  children: ReactNode
+}) {
+  const side = tileSide(size)
+  return (
+    <span
+      className="app-face"
+      role="img"
+      aria-hidden="true"
+      data-face="glyph"
+      style={{ width: side, height: side, borderRadius: Math.round(size * 0.3) }}
+    >
+      {children}
+    </span>
+  )
 }
 
 export const AppFace = memo(function AppFace({
@@ -107,9 +128,9 @@ export const AppFace = memo(function AppFace({
         style={style}
       >
         {face.icon ? (
-          <img src={face.icon} alt="" draggable={false} style={glyph} />
+          <img src={face.icon} alt="" draggable={false} />
         ) : (
-          <DesktopIcon name="site" size={glyph.width} />
+          <DesktopIcon name="site" />
         )}
       </span>
     )

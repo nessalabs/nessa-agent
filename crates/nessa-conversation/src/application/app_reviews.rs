@@ -3,6 +3,7 @@ use super::mcp_apps::{
     ContextDrop, DroppedContexts, McpAppAuditPhase, McpAppAuditRecord, McpAppInitiator, McpAppRef,
     McpAppWithdrawal,
 };
+use super::service::AwaitedReview;
 use crate::domain::BrowserTool;
 use nessa_agent_domain::agent_execution::permissions::MAX_OPEN_REVIEWS;
 use nessa_agent_domain::agent_execution::prompts::{AppModelContext, UserMessage};
@@ -512,6 +513,17 @@ impl AppReviews {
             .collect()
     }
 
+    pub fn awaited(&self) -> Vec<AwaitedReview> {
+        let state = self.state.lock().expect("app reviews");
+        let reviews = state.pending.values().map(|pending| &pending.review);
+        reviews
+            .map(|review| AwaitedReview {
+                execution: review.execution_id.clone(),
+                permission: review.permission_id.clone(),
+            })
+            .collect()
+    }
+
     pub fn review(&self, key: &str) -> Option<ConversationPermission> {
         self.state
             .lock()
@@ -846,6 +858,7 @@ fn review_of(
         deadline: None,
         browser: None,
         publish: None,
+        push: None,
     }
 }
 

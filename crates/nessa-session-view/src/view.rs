@@ -47,6 +47,10 @@ pub struct ConversationView {
     pub sandbox: Option<ConversationSandboxView>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side_of: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side_session: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side_ask: Option<OwnerAsk>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub posts_only: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -448,6 +452,22 @@ pub struct ConversationPermission {
     pub browser: Option<ConversationBrowserAsk>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub publish: Option<ConversationPublishAsk>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub push: Option<ConversationPush>,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationPush {
+    pub remote: String,
+    pub branch: String,
+    pub commits: Vec<ConversationPushedCommit>,
+    pub more: u64,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationPushedCommit {
+    pub id: String,
+    pub title: String,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]

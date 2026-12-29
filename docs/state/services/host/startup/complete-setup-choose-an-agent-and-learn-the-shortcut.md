@@ -33,21 +33,26 @@ model:
   config: tla/services/host/startup/OnboardingChoice.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-11-03T03:28:29.452Z
+  date: 2026-12-28T20:01:08.612Z
   config: tla/services/host/startup/OnboardingChoice.cfg
-  modelDigest: 35bc8671544dd1fb9743eae3c7f3ebac8ec88fe44c95e0734403216e03370488
-  states: 9
+  modelDigest: e0aea2cb595e1fae3cde45ace024920d1c664ef1add39e52545f8c8ab091179d
+  states: 17
   held:
-    - PickerHasReadyChoice
+    - PickerHoldsNoRuledOutChoice
+    - SummonNeedsAChoiceThatStood
     - CompletionHasChoice
   broke: []
   unchecked: []
 ---
 # complete setup, choose an agent, and learn the shortcut
 
-Setup walks through welcome, agent choice and the summon shortcut before finishing. On Linux, when the host's linger read is not `not-applicable`, the shortcut is followed by the linger step. The claim on that step is logind's read. Claude, Codex and OpenCode are listed, but only an agent reported as ready can be selected.
+Setup walks through welcome, agent choice and the summon shortcut before finishing. On Linux, when the host's linger read is not `not-applicable`, the shortcut is followed by the linger step. The claim on that step is logind's read. Claude and Codex are offered from the first frame, from the list built into the app, and either can be chosen while Nessa is still starting. Once a report arrives, only an agent reported as ready can be selected.
 
-Ready means the probe found the required installation, configuration and authentication for that agent. Missing installation, missing configuration, missing sign-in and an unknown result remain different states. A fresh report can invalidate a choice while the picker is open. Finishing saves the chosen agent; a save or window-close failure offers recovery instead of claiming setup completed.
+Ready means the probe found the required installation, configuration and authentication for that agent. Missing installation, missing configuration, missing sign-in and an unknown result remain different states. A fresh report can invalidate a choice while the picker is open. When the first report rules out a choice made before it, the shortcut or linger step returns to the picker, which says what that agent needs. A choice a report already confirmed is not taken back past the picker. Finishing before any report keeps the choice.
+
+If the gateway cannot start, the picker and the shortcut step give way to "Nessa can’t start" with Try again, and the art on the right. Try again asks the host to start the gateway; as soon as the host reports starting, the same step is back, with the agents offered at once.
+
+Finishing saves the chosen agent; a save or window-close failure offers recovery instead of claiming setup completed.
 
 ```mermaid
 stateDiagram-v2
@@ -55,7 +60,12 @@ stateDiagram-v2
     state Setup {
         [*] --> Welcome
         Welcome --> AgentPicker: Continue
-        AgentPicker --> SummonLesson: Continue [selected agent ready]
+        AgentPicker --> SummonLesson: Continue [agent selected]
+        SummonLesson --> AgentPicker: First report rules the choice out
+        AgentPicker --> CannotStart: Gateway failed
+        SummonLesson --> CannotStart: Gateway failed
+        CannotStart --> AgentPicker: Starting again [failed there]
+        CannotStart --> SummonLesson: Starting again [failed there]
         SummonLesson --> Linger: Finish [host did not say not-applicable]
         SummonLesson --> Done: Finish [not-applicable]
         Linger --> Done: Continue
@@ -79,7 +89,8 @@ stateDiagram-v2
     note right of AgentPicker
         Readiness check is a separate activity.
         New report can invalidate selection here.
-        Past this step selection is preserved.
+        Past this step only the first report
+        can take the selection back.
     end note
 ```
 
@@ -89,4 +100,4 @@ stateDiagram-v2
 
 ## Bounded rule model
 
-Owns readiness-gated agent choice, invalidation while picker is visible and completion versus dismissal. Shortcut visibility lesson, Linux linger, persistence handoff and fresh final readiness probes are excluded. This finite abstraction checks safety only. It does not execute or verify the implementation, promise eventual completion, or qualify external effects. Existing source checkpoints and historical test receipts retain their earlier scope. The scoped model review inspected `src/onboarding/model/onboarding.ts`.
+Owns which choice may stand before and after a report, the return from the shortcut step when the first report rules an early choice out, a gateway restart clearing the report, and completion versus dismissal. The screen for a gateway that cannot start, shortcut visibility lesson, Linux linger, persistence handoff and fresh final readiness probes are excluded. This finite abstraction checks safety only. It does not execute or verify the implementation, promise eventual completion, or qualify external effects. Existing source checkpoints and historical test receipts retain their earlier scope. The scoped model review inspected `src/onboarding/model/onboarding.ts`.

@@ -8,11 +8,18 @@ export type AccountKeyStepEnd =
   | { readonly kind: "failed"; readonly refusal: CloudRefusal }
 
 export interface MakingSession {
+  readonly nessaHelps: boolean
+  readonly told: boolean
   readonly sent: boolean
   readonly code: "unasked" | "asked" | "made"
 }
 
-export const newMaking: MakingSession = { sent: false, code: "unasked" }
+export const newMaking: MakingSession = {
+  nessaHelps: false,
+  told: false,
+  sent: false,
+  code: "unasked",
+}
 
 export interface MakingWhere {
   readonly opening: boolean
@@ -24,6 +31,7 @@ export type MakingAgain = "read" | "retry" | "send"
 export type MakingView =
   | { readonly kind: "working" }
   | { readonly kind: "ready" }
+  | { readonly kind: "tell"; readonly offersHelp: boolean }
   | { readonly kind: "send" }
   | { readonly kind: "make_code" }
   | { readonly kind: "open_here" }
@@ -37,7 +45,7 @@ export type MakingView =
 export function makingView(
   { value: standing, refusal }: HeardStanding,
   change: HeldChange<AccountKeyChange>,
-  { sent, code }: MakingSession,
+  { nessaHelps, told, sent, code }: MakingSession,
   { opening, vaultHere }: MakingWhere,
 ): MakingView {
   if (code === "asked") return { kind: "make_code" }
@@ -51,12 +59,15 @@ export function makingView(
   if (outcome.kind === "unsure") return problem(outcome.refusal, "retry")
   if (refusal) return problem(refusal, "read")
   if (standing === undefined) return { kind: "working" }
+  const offersHelp = standing.kind === "none" && standing.nessaHelps !== undefined
+  if (nessaHelps && !offersHelp) return { kind: "tell", offersHelp }
   if (outcome.kind === "refused")
     return outcome.refusal.kind === "recovery_code_missing" && vaultHere
       ? code === "unasked"
         ? { kind: "make_code" }
         : problem(notMadeYet, "send")
       : problem(outcome.refusal, "send")
+  if (!told) return { kind: "tell", offersHelp }
   return sent ? problem(notMadeYet, "send") : { kind: "send" }
 }
 

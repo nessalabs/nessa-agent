@@ -225,6 +225,12 @@ describe("the Hand off dialog", () => {
     })
     await open(page)
     await send("alex")
+    const understands = () =>
+      [...document.querySelectorAll("button")].find(
+        (each) => each.textContent === "I understand",
+      )
+    await vi.waitFor(() => expect(understands()).toBeDefined())
+    await act(async () => understands()?.click())
     await vi.waitFor(() => expect(dialog()).toBe(null))
     expect(page.start.mock.calls).toEqual([[page.sessionId, "alex"]])
     expect(kinds).toEqual(["open"])

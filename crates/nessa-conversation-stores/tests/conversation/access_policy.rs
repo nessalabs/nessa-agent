@@ -347,6 +347,8 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
             | AccessAction::AppRecordsChange
             | AccessAction::AppMachinesRead
             | AccessAction::AppMachinesUse
+            | AccessAction::BookmarksRead
+            | AccessAction::BookmarksChange
             | AccessAction::WorkflowsRead
             | AccessAction::WorkflowsChange
             | AccessAction::ProjectRulesRead
@@ -1224,6 +1226,58 @@ fn spec_appright_019_a_turn_uses_machines_only_in_its_apps_live_chat_while_it_ma
             &owner,
             Some(&rents[..])
         ));
+    }
+}
+
+#[test]
+fn spec_bookmarks_012_an_agent_reaches_bookmarks_only_in_a_turn_its_person_started() {
+    use nessa_auth_ports::domain::{AppNamespace, GroupId, Owner, OwnerRef};
+    let policy = policy().with_groups(std::sync::Arc::new(Closures));
+    let (org, owner, app, guest) = (
+        organization("org"),
+        principal("owner"),
+        principal("app-other"),
+        principal("guest"),
+    );
+    let person = OwnerRef::Person(owner.clone());
+    let team = OwnerRef::Group(GroupId::new("team").unwrap());
+    for action in [AccessAction::BookmarksRead, AccessAction::BookmarksChange] {
+        let ask = |who: &PrincipalId, owner_initiated, of: &OwnerRef, deleted, made_for| {
+            let chats_owner = Owner::new(org.clone(), of.clone());
+            allowed(&policy.evaluate(&AccessAsk {
+                subject: AccessSubject::AgentTurn {
+                    organization: &org,
+                    principal: who,
+                    owner_initiated,
+                    conversation: "source",
+                    is_helper: false,
+                },
+                action,
+                resource: AccessResource::Conversation {
+                    id: None,
+                    owner: &chats_owner,
+                    app_namespace: &AppNamespace::DEFAULT,
+                    deleted,
+                    created_by: None,
+                    project_lead: None,
+                    asked_of: None,
+                    agent: None,
+                    made_for,
+                    full_access: false,
+                    decision_helper: false,
+                },
+                held: None,
+                request: RequestShape::default(),
+                target: None,
+            }))
+        };
+        assert!(ask(&owner, true, &person, false, None));
+        assert!(!ask(&owner, false, &person, false, None));
+        assert!(!ask(&guest, true, &person, false, None));
+        assert!(!ask(&owner, true, &person, true, None));
+        assert!(!ask(&owner, true, &team, false, None));
+        assert!(!ask(&owner, true, &person, false, Some(&app)));
+        assert!(!ask(&app, true, &person, false, Some(&app)));
     }
 }
 
@@ -3952,6 +4006,8 @@ fn a_shared_turns_tools_are_decided_by_its_persons_share() {
         AccessAction::AppRecordsChange,
         AccessAction::AppMachinesRead,
         AccessAction::AppMachinesUse,
+        AccessAction::BookmarksRead,
+        AccessAction::BookmarksChange,
         AccessAction::WorkflowsRead,
         AccessAction::WorkflowsChange,
     ] {

@@ -1,0 +1,164 @@
+import { describe, expect, it, vi } from "vitest"
+import { decodeSyncFrame, encodeSyncFrame } from "./binary-sync-codec"
+import type { BinarySocket } from "./binary-ws-client"
+import { binaryWsDocsConnection } from "./binary-ws-docs"
+import type { DocClient } from "./gateway-docs"
+
+function fakeSocket() {
+  const sent: (string | Uint8Array)[] = []
+  const listeners = new Map<string, ((event?: unknown) => void)[]>()
+  const socket: BinarySocket & {
+    emit(type: string, event?: unknown): void
+    sent: (string | Uint8Array)[]
+    readyState: number
+  } = {
+    readyState: 1,
+    binaryType: "",
+    sent,
+    send(data) {
+      sent.push(data)
+    },
+    close() {
+      socket.readyState = 3
+      socket.emit("close")
+    },
+    addEventListener(type, listener) {
+      const list = listeners.get(type) ?? []
+      list.push(listener as (event?: unknown) => void)
+      listeners.set(type, list)
+    },
+    emit(type, event) {
+      for (const listener of listeners.get(type) ?? []) {
+        listener(event)
+      }
+    },
+  }
+  return socket
+}
+
+function fakeControl(): Pick<
+  DocClient,
+  "cloud" | "connectionState" | "onConnectionStateChange"
+> {
+  return {
+    cloud: {
+      keepDoc: vi.fn(),
+      getDocPersonKey: vi.fn(),
+      getDocPart: vi.fn(),
+    } as unknown as DocClient["cloud"],
+    connectionState: { status: "connected" },
+    onConnectionStateChange: () => () => {},
+  }
+}
+
+describe("binaryWsDocsConnection", () => {
+  it("joins and reads full snapshot in one binary frame without getDocPart", async () => {
+    const socket = fakeSocket()
+    const control = fakeControl()
+    const conn = binaryWsDocsConnection({
+      control,
+      url: "ws://localhost/ws/live-docs",
+      createSocket: () => socket,
+    })
+
+    const joinPromise = conn.docs.join("doc-1", new Uint8Array([1, 2]))
+    expect(socket.sent).toHaveLength(1)
+    const sent = decodeSyncFrame(socket.sent[0] as Uint8Array)
+    expect(sent).toEqual({
+      ok: true,
+      frame: {
+        docId: "doc-1",
+        message: { kind: "sync_step_1", payload: new Uint8Array([1, 2]) },
+      },
+    })
+
+    const snapshot = new Uint8Array([9, 8, 7, 6])
+    socket.emit("message", {
+      data: encodeSyncFrame({
+        docId: "doc-1",
+        message: { kind: "sync_step_2", payload: snapshot },
+      }),
+    })
+
+    const joined = await joinPromise
+    expect(joined.liveId).toBe("doc-1")
+    expect(joined.parts).toBe(1)
+
+    const bytes = await conn.docs.state(joined)
+    expect(bytes).toEqual(snapshot)
+    expect(control.cloud.getDocPart).not.toHaveBeenCalled()
+  })
+
+  it("sends binary updates, resolves acks, and dispatches peer events", async () => {
+    const socket = fakeSocket()
+    const conn = binaryWsDocsConnection({
+      control: fakeControl(),
+      url: "ws://localhost/ws/live-docs",
+      createSocket: () => socket,
+    })
+
+    const changed = vi.fn()
+    const presence = vi.fn()
+    const ended = vi.fn()
+    const unreadable = vi.fn()
+    const stop = conn.docs.follow({ changed, presence, ended, unreadable })
+
+    const ackPromise = conn.docs.change("doc-2", new Uint8Array([4, 5]))
+    socket.emit("message", {
+      data: encodeSyncFrame({
+        docId: "doc-2",
+        message: { kind: "ack", seq: 42n },
+      }),
+    })
+    expect(await ackPromise).toBe(42)
+
+    socket.emit("message", {
+      data: encodeSyncFrame({
+        docId: "doc-2",
+        message: { kind: "update", payload: new Uint8Array([7, 8]) },
+      }),
+    })
+    expect(changed).toHaveBeenCalledWith(
+      expect.objectContaining({
+        liveId: "doc-2",
+        data: new Uint8Array([7, 8]),
+        more: false,
+      }),
+    )
+
+    socket.emit("message", {
+      data: encodeSyncFrame({
+        docId: "doc-2",
+        message: { kind: "presence_left", writer: 11 },
+      }),
+    })
+    expect(presence).toHaveBeenCalledWith(
+      expect.objectContaining({
+        liveId: "doc-2",
+        writer: 11,
+        here: false,
+      }),
+    )
+
+    stop()
+  })
+
+  it("rejects pending joins and transitions state to closed on disconnect", async () => {
+    const socket = fakeSocket()
+    const conn = binaryWsDocsConnection({
+      control: fakeControl(),
+      url: "ws://localhost/ws/live-docs",
+      createSocket: () => socket,
+    })
+
+    const states: string[] = []
+    conn.onConnectionStateChange((next) => states.push(next.status))
+
+    const joinPromise = conn.docs.join("doc-3")
+    socket.emit("close")
+
+    await expect(joinPromise).rejects.toThrow("binary live-docs socket closed")
+    expect(conn.connectionState.status).toBe("closed")
+    expect(states).toEqual(["closed"])
+  })
+})

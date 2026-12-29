@@ -20,7 +20,7 @@ sources:
   - crates/nessa-conversation-stores/src/infrastructure/schema.sql
   - crates/nessa-conversation-stores/src/infrastructure/store.rs
   - design/features/agents/project-rules.md
-sourceRevision: "c895d1dd52a5385dbc31e6fd4858906a6745e854"
+sourceRevision: "d7d955859557d74b5509026acd1cf87c7d4f4e80"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/DecisionTenets.tla
@@ -60,6 +60,12 @@ stateDiagram-v2
     None --> Declined: rule question "Ask me each time" or projects.changeRule(decline)
     Confirmed --> Declined: projects.changeRule(decline, person, baseRev == rev)
 ```
+
+A person's own rules for all projects follow the same transitions under the
+reserved project identifier `all`, in that person's scope. Only that person
+changes them, and they are never proposed or asked about. They hold beside the
+project's own rules wherever that person owns the project, and a change
+refreshes their waiting asks in every project.
 
 ## Who owns what
 

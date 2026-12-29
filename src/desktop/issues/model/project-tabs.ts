@@ -16,6 +16,7 @@ export type ProjectTab =
   | { readonly kind: "artifacts"; readonly id: "artifacts" }
   | { readonly kind: "handoffs"; readonly id: "handoffs" }
   | { readonly kind: "history"; readonly id: "history" }
+  | { readonly kind: "bookmarks"; readonly id: "bookmarks" }
   | { readonly kind: "chat"; readonly id: string; readonly sessionId: string }
   | { readonly kind: "terminal"; readonly id: string; readonly terminalId: string }
   | BrowserTab
@@ -379,6 +380,10 @@ export function openHistory(state: ProjectTabs): ProjectTabs {
   return select(ensure(state, { kind: "history", id: "history" }), "history")
 }
 
+export function openBookmarks(state: ProjectTabs): ProjectTabs {
+  return select(ensure(state, { kind: "bookmarks", id: "bookmarks" }), "bookmarks")
+}
+
 export function openArtifact(state: ProjectTabs, artifact: OpenedArtifact): ProjectTabs {
   const tab = artifactTabOf(artifact)
   const { id } = tab
@@ -519,6 +524,13 @@ export function close(state: ProjectTabs, id: string): ProjectTabs {
     tabs: state.tabs.filter((tab) => tab.id !== id),
     front: state.front === id ? neighbourOf(state.tabs, id) : state.front,
   }
+}
+
+export function handOn(state: ProjectTabs, id: string, to: ProjectTab): ProjectTabs {
+  if (id === to.id) return select(state, id)
+  if (has(state, to.id)) return select(close(state, id), to.id)
+  if (!has(state, id)) return select(ensure(state, to), to.id)
+  return { tabs: state.tabs.map((tab) => (tab.id === id ? to : tab)), front: to.id }
 }
 
 export function followChat(state: ProjectTabs, sessionId: string): ProjectTabs {

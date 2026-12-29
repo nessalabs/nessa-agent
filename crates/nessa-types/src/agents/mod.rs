@@ -83,6 +83,9 @@ pub struct AgentDescriptor {
     /// The catalog model a new chat's composer starts on when this agent is
     /// the first one offered, when that differs from the catalog's first.
     pub composer_default_model: Option<&'static str>,
+    /// Models a new chat's composer started on before that. A saved project
+    /// on one of them was never given a model of its own by a person.
+    pub former_default_models: &'static [&'static str],
     /// The model Nessa suggests when a project asks this agent to do a step
     /// of its work; `None` for an agent Nessa suggests for none.
     pub usual_model: Option<UsualModel>,

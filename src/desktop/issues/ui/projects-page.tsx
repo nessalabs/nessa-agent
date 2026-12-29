@@ -28,10 +28,11 @@ export function ProjectsPage() {
           <Button
             variant="inverse"
             size="30"
+            aria-label="New project"
             onClick={() => dispatch(openChannelCreation(undefined))}
           >
             <DesktopIcon name="add" />
-            New project
+            New
           </Button>
         </div>
         {channels.length + apps.length === 0 ? (

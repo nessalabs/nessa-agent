@@ -30,10 +30,12 @@ type Context = Pick<CheckContext, "world" | "people" | "abort">
 export async function withAccountKey(
   { world, people, abort }: Context,
   check: (account: Awaited<ReturnType<typeof signedIn>>) => Promise<void>,
+  { offersHelp = false, makesKey = true } = {},
 ) {
   const cloud = await pretendAccountCloud(world.server.directory)
+  if (offersHelp) cloud.keys.offersHelp()
   try {
-    await check(await signedIn({ world, people, abort }, cloud))
+    await check(await signedIn({ world, people, abort }, cloud, makesKey))
   } finally {
     await cloud.close()
   }
@@ -41,7 +43,8 @@ export async function withAccountKey(
 
 async function signedIn(
   { world, people, abort }: Context,
-  { config, devices }: Awaited<ReturnType<typeof pretendAccountCloud>>,
+  { config, devices, keys, copies }: Awaited<ReturnType<typeof pretendAccountCloud>>,
+  makesKey: boolean,
 ) {
   const restarted = async () => {
     await world.server.restart({ env: { NESSA_CLOUD_APP: config } })
@@ -84,10 +87,12 @@ async function signedIn(
   await owner.account.createVault({ passphrase: PASSPHRASE })
   await signsIn()
   const code = await newCode()
-  await owner.cloud.createAccountKey({}, { requestId: "make" })
+  if (makesKey) await owner.cloud.createAccountKey({}, { requestId: "make" })
   return {
     code,
     devices,
+    keys,
+    copies,
     newCode,
     owner: () => owner,
     keeps: () => databases().map((path) => [path, readFileSync(path)] as const),
@@ -100,11 +105,19 @@ async function signedIn(
       await owner.account.unlockVault({ passphrase: PASSPHRASE })
     },
     becomesAnotherComputer: async () => {
+      const signedIn = devices.names
       await owner.cloud.disconnect()
+      await waitFor(
+        async () => devices.names,
+        (names) => names.length === signedIn.length - 1,
+        abort,
+        "the pretend Nessa Cloud to end the sign-in",
+      )
       await owner.account.lockVault()
       const vaults = files((path) => basename(path) === "vault")
       assert.equal(vaults.length, 1, "the gateway keeps one vault")
-      for (const path of [...vaults, ...databases()])
+      const github = files((path) => ["github", "github-relay"].includes(basename(path)))
+      for (const path of [...vaults, ...github, ...databases()])
         rmSync(path, { force: true, recursive: true })
       owner = await restarted()
       await owner.account.createVault({ passphrase: PASSPHRASE })

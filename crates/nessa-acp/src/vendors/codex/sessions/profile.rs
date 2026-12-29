@@ -48,14 +48,19 @@ const FULL: ApprovalModeChoice = ApprovalModeChoice {
     description: "Codex runs in its native full-access preset without user approval requests.",
 };
 
-/// Additional presets are verified on macOS only (review report #239).
+/// Full belongs to the harness, so every model offers it. Auto is verified per
+/// model, elsewhere than GPT-6 Astra on macOS only (review report #239, issues
+/// #3135 and #3159).
 pub(super) fn approval_modes(model_id: &str) -> &'static [ApprovalModeChoice] {
     match model_id {
         "gpt-6-astra" => &[ASK, AUTO, FULL],
-        "gpt-5.6-sol" | "gpt-5.6-terra" | "gpt-5.6-luna" if cfg!(target_os = "macos") => {
+        "gpt-6.3-astra" | "gpt-6-luna" | "gpt-6.2-sol" | "gpt-6.1-terra" | "gpt-5.6-sol"
+        | "gpt-5.6-terra" | "gpt-5.6-luna"
+            if cfg!(target_os = "macos") =>
+        {
             &[ASK, AUTO, FULL]
         }
-        _ => &[ASK],
+        _ => &[ASK, FULL],
     }
 }
 
@@ -274,9 +279,11 @@ impl AcpProfile for CodexProfile {
         &mut self,
         session_id: &str,
         mode: ApprovalMode,
-    ) -> Result<Value, AgentError> {
+    ) -> Result<Option<Value>, AgentError> {
         self.approval_mode = mode;
-        Ok(json!({"sessionId":session_id,"configId":"mode","value":native_mode(mode)}))
+        Ok(Some(
+            json!({"sessionId":session_id,"configId":"mode","value":native_mode(mode)}),
+        ))
     }
     fn effort_option(&self) -> Option<&'static str> {
         Some(EFFORT)

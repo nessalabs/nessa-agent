@@ -33,7 +33,7 @@ export function TeamsList({
     const owned = ownedCounts?.get(id) ?? 0
     return (
       <span className="teams-row-side">
-        {inside > 0 ? <span>{countOf(inside, "team")} inside</span> : null}
+        {inside > 0 ? <span>{countOf(inside, "group")} inside</span> : null}
         {owned > 0 ? (
           <span className="teams-row-owned">{countOf(owned, "project")}</span>
         ) : null}
@@ -48,8 +48,8 @@ export function TeamsList({
           <SearchField
             size="sm"
             className="teams-people-search"
-            placeholder="Find a team"
-            aria-label="Find a team"
+            placeholder="Find a group"
+            aria-label="Find a group"
             value={query}
             onValueChange={setQuery}
           />
@@ -61,7 +61,7 @@ export function TeamsList({
       <div
         className="teams-card"
         role={(searching ? found : rows).length === 0 ? undefined : "list"}
-        aria-label="Teams"
+        aria-label="Groups"
         data-unnested={
           (!searching && rows.every((row) => row.depth === 0 && row.inside === 0)) ||
           undefined
@@ -88,10 +88,10 @@ export function TeamsList({
               </div>
             ))
           ) : (
-            <p className="teams-empty">No team called that</p>
+            <p className="teams-empty">No group called that</p>
           )
         ) : rows.length === 0 ? (
-          <p className="teams-empty">No teams yet</p>
+          <p className="teams-empty">No groups yet</p>
         ) : (
           rows.map((row) => (
             <div
@@ -109,7 +109,7 @@ export function TeamsList({
                   className="teams-disclosure"
                   data-open={row.open || undefined}
                   aria-expanded={row.open}
-                  aria-label={`Teams inside ${row.team.name}`}
+                  aria-label={`Groups inside ${row.team.name}`}
                   onClick={() => toggle(row.team.groupId)}
                 >
                   <DesktopIcon name="chevronRight" />

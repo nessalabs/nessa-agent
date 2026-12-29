@@ -578,6 +578,12 @@
       "lane": "changeReads",
       "result": "ChangesGetGuideResult"
     },
+    "pullGuides.get": {
+      "params": "PullGuidesGetParams",
+      "grant": "issues.manage",
+      "lane": "changeReads",
+      "result": "PullGuidesGetResult"
+    },
     "changes.setGuide": {
       "params": "ChangesSetGuideParams",
       "grant": "projects.change",

@@ -638,14 +638,17 @@ fn default_passive_budget(mode: &str) -> (bool, Value, Duration) {
     );
     (ok, value.unwrap(), start.elapsed())
 }
-#[test]
-fn default_budget_consumes_valid_delayed_source() {
-    let (ok, value, elapsed) = default_passive_budget("delayed-head");
+fn assert_default_budget_succeeds(mode: &str, min_elapsed: Duration) {
+    let (ok, value, elapsed) = default_passive_budget(mode);
     assert!(ok, "{value:?}");
-    assert!(elapsed >= Duration::from_secs(6));
+    assert!(elapsed >= min_elapsed);
     assert!(value["transportFailure"].is_null());
     assert_eq!(value["work"]["pages"], 1);
     assert_eq!(value["durable"]["progress"]["downloaded"], "1");
+}
+#[test]
+fn default_budget_consumes_valid_delayed_source() {
+    assert_default_budget_succeeds("delayed-head", Duration::from_secs(6));
 }
 #[test]
 fn default_budget_preserves_real_server_read_timeout() {
@@ -658,12 +661,7 @@ fn default_budget_preserves_real_server_read_timeout() {
 }
 #[test]
 fn default_budget_consumes_cumulative_valid_rpcs() {
-    let (ok, value, elapsed) = default_passive_budget("cumulative-head");
-    assert!(ok, "{value:?}");
-    assert!(elapsed >= Duration::from_secs(16));
-    assert!(value["transportFailure"].is_null());
-    assert_eq!(value["work"]["pages"], 1);
-    assert_eq!(value["durable"]["progress"]["downloaded"], "1");
+    assert_default_budget_succeeds("cumulative-head", Duration::from_secs(16));
 }
 
 fn follow_line(child: &mut FollowChild, kind: &str) -> (Value, Instant) {

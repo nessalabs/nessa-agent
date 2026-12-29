@@ -2,8 +2,12 @@
   display: flex;
 }
 
-.settings-row:has([data-slot="settings-row-detail"]) :has(> .settings-row-leading) {
-  align-self: flex-start;
+.settings-row:has([data-slot="settings-row-detail"]) {
+  --settings-row-lead-align: flex-start;
+}
+
+.settings-row :has(> .settings-row-leading) {
+  align-self: var(--settings-row-lead-align, auto);
 }
 
 .settings-row

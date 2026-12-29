@@ -1,5 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react"
 import type { GithubFeedCalls, GithubFeedGateway } from "../adapters/github-feed-gateway"
+import type { GuideWriter } from "../adapters/store/guide-writer"
 import { safeHttpsUrl } from "../model/safe-https-url"
 
 export type OpenExternalUrl = (url: string) => void
@@ -13,6 +14,7 @@ export type ConnectedFeed = () => Promise<GithubFeedCalls>
 
 interface GithubFeedContextValue {
   readonly gateway: GithubFeedGateway | ConnectedFeed | undefined
+  readonly guides?: GuideWriter
   readonly openUrl: OpenExternalUrl
 }
 
@@ -23,10 +25,12 @@ export const GithubFeedContext = createContext<GithubFeedContextValue>({
 
 export function GithubFeedProvider({
   gateway,
+  guides,
   openUrl,
   children,
 }: {
   gateway: GithubFeedGateway | ConnectedFeed | undefined
+  guides?: GuideWriter
   openUrl?: OpenExternalUrl
   children: ReactNode
 }) {
@@ -37,7 +41,7 @@ export function GithubFeedProvider({
     else defaultOpenUrl(safe)
   }
   return (
-    <GithubFeedContext.Provider value={{ gateway, openUrl: safeOpen }}>
+    <GithubFeedContext.Provider value={{ gateway, guides, openUrl: safeOpen }}>
       {children}
     </GithubFeedContext.Provider>
   )

@@ -6,7 +6,7 @@ export type Engine = "chromium" | "webkit"
 
 const PAGES = [
   { name: "People", action: "Invite…" },
-  { name: "Teams", action: "New team…" },
+  { name: "Groups", action: "New group…" },
 ] as const
 
 export async function actionsSitBesideTheTitle(

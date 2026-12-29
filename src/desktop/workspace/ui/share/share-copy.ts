@@ -11,7 +11,7 @@ import type {
 
 export const changeFailureCopy: Record<SharingFailure, string> = {
   "not-paired":
-    "That device is no longer linked to you, or may not read chats. Link it again in Settings › Linked devices.",
+    "That device is no longer linked to you, or may not read chats. Link it again in Settings › Devices.",
   invalid:
     "The gateway didn’t accept that grant. Check the tool patterns, then try again.",
   deleted: "This chat was deleted.",

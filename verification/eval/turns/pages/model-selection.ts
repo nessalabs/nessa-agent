@@ -14,7 +14,7 @@ export async function seedSelection(
   { world, people, abort }: CheckContext,
   from: AgentKind,
   to: AgentKind,
-  mode: "ask" | "full" = "ask",
+  mode: "ask" | "auto" | "full" = "ask",
 ) {
   const client = await people.owner.app()
   const source = world.agent(from)

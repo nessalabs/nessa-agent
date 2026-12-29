@@ -35,6 +35,7 @@ import { readsFrom } from "./workspace/model/gateway-id"
 import { foldersWhenUsed } from "./library/adapters/gateway/folders-when-used"
 import type { BrowserAgentListener } from "./browser/agent-activity"
 import { listenHistory, listHistory } from "./browser/browser-everyday"
+import { windowBookmarksStore } from "./browser/adapters/window-bookmarks"
 import { pageTeller, type BrowserPagesClient } from "./browser/page-teller"
 import { createBrowserRuntime, type BrowserRuntime } from "./browser/browser-runtime"
 import { chatPlaces } from "./workspace/adapters/gateway/chat-places"
@@ -68,6 +69,7 @@ import { describedAgentsByGateway } from "./settings/adapters/described-agents"
 import type {
   SettingsEnvironments,
   WorkspaceSettingsGateways,
+  EnvironmentGateways,
 } from "./settings/ui/environments-provider"
 import type { AwayKeysGateway } from "./settings/adapters/away-keys-gateway"
 import type { RentedMachinesGateway } from "./settings/adapters/rented-machines-gateway"
@@ -344,7 +346,6 @@ export function createDesktopDependencies(
     channels?: WorkspaceDependencies["channels"]
     gatewayStore?: RemoteGatewayStore
     activeWorkspaceStore?: ActiveWorkspaceStore
-    initialWorkspaceChosen?: boolean
     connectRemote?: RemoteClientConnector
     sshHostOps?: Pick<SshHostsPorts, "forwards" | "run" | "open">
     mockAgents?: boolean
@@ -467,7 +468,6 @@ export function createDesktopDependencies(
     ? createActiveWorkspaceController({
         registry: gatewayRegistry,
         store: options.activeWorkspaceStore ?? localStorageActiveWorkspaceStore(),
-        initialChosen: options.initialWorkspaceChosen,
       })
     : undefined
   const activeGatewayId = () =>
@@ -574,7 +574,15 @@ export function createDesktopDependencies(
     source ??
     samples?.source ??
     unreachable("a window with no workspace, gateway or sample")
-  const browserRuntime = createBrowserRuntime()
+  const browserRuntime = createBrowserRuntime({
+    bookmarks: windowBookmarksStore({
+      connected: source && (() => source.connected()),
+      after,
+      retryMs: defaultGatewayTiming.retryMs,
+      newId,
+      raise: (failure) => toasts.raise(failure),
+    }),
+  })
   const windowClients = source ? clientsSeen(() => source.connected()) : undefined
   if (windowClients)
     browserRuntime.agentTabs.follow(
@@ -630,6 +638,7 @@ export function createDesktopDependencies(
     source && linkedDevices
       ? devicesGateway({
           connected: () => source.connected(),
+          machinesOn: callsAt,
           pairing: linkedDevices,
           followClient: (listener) => source.followClient(listener),
           gatewayPairing: lazyAsyncGateway<GatewayPairing>(
@@ -901,8 +910,8 @@ export function createDesktopDependencies(
       ),
     }
   }
-  const settingsGatewaysById = new Map<string, WorkspaceSettingsGateways>()
-  const settingsGatewaysOf = (id: string): WorkspaceSettingsGateways => {
+  const settingsGatewaysById = new Map<string, EnvironmentGateways>()
+  const settingsGatewaysOf = (id: string): EnvironmentGateways => {
     const held = settingsGatewaysById.get(id)
     if (held) return held
     const made = settingsGateways(
@@ -1040,7 +1049,7 @@ export function createDesktopDependencies(
             .then((gateways) => gateways.outsideKeysGateway(() => source.connected())),
         )
       : undefined,
-    githubFeed: source ? () => source.connected() : undefined,
+    githubFeed: source ? () => source.connected() : samples?.githubFeed,
     voice: source ? voiceGateway(() => source.connected()) : undefined,
     machineFolders: source
       ? machineFoldersWhenUsed(async () =>

@@ -27,9 +27,10 @@ const request = (requestId: string, number = "418207"): KeyRequest => ({
 const open = (
   servers: ServerAccess,
   requests: readonly KeyRequest[] = [],
-): AccountKeyStanding => ({ kind: "open", servers, requests })
+): Extract<AccountKeyStanding, { kind: "open" }> => ({ kind: "open", servers, requests })
 const waiting = {
   kind: "waiting",
+  version: 1,
   requestId: "r",
   devices: ["MacBook Pro"],
   confirmed: false,
@@ -39,18 +40,25 @@ const waiting = {
 const standings: readonly (AccountKeyStanding | undefined)[] = [
   undefined,
   { kind: "none" },
-  { kind: "locked", devices: [] },
-  { kind: "locked", devices: ["MacBook Pro"] },
+  { kind: "locked", version: 1, devices: [] },
+  { kind: "locked", version: 1, devices: ["MacBook Pro"] },
   waiting,
   { ...waiting, number: "418207" },
   { ...waiting, number: "418207", confirmed: true },
   open("only_me"),
   open("servers"),
   open("changing", [request("a")]),
+  { ...open("only_me"), nessaHelps: false },
+  { ...open("only_me"), nessaHelps: true },
+  { ...open("changing"), nessaHelps: true },
+  { kind: "locked", version: 1, devices: [], nessaHelps: true },
 ]
 const wanted: readonly AccountKeyChange[] = [
   { kind: "let_servers_unlock", understood: true },
   { kind: "stop_servers" },
+  { kind: "let_nessa_help", understood: true },
+  { kind: "stop_nessa_help" },
+  { kind: "open_with_nessa" },
   { kind: "ask_devices" },
   { kind: "stop_asking" },
   { kind: "use_recovery_code", code: "x" },
@@ -86,18 +94,22 @@ describe("who can unlock my things", () => {
             view.kind === "choice" &&
             value?.kind === "open" &&
             value.servers === "changing" &&
-            view.text !== "Letting Nessa’s servers in…"
+            !view.text.startsWith("Letting Nessa")
           )
             expect(view.text).toMatch(/can still unlock|may (still )?be able to unlock/)
           if (!("text" in view) || !view.text.includes(onlyMeText)) continue
           promised += 1
           expect(refusal).toBeUndefined()
           expect(value).toMatchObject({ kind: "open", servers: "only_me" })
+          expect(value).not.toMatchObject({ nessaHelps: true })
           expect(["unsure", "refused"]).not.toContain(change.kind)
           if (change.kind !== "none")
-            expect(["let_servers_unlock", "stop_servers"]).not.toContain(
-              change.change.kind,
-            )
+            expect([
+              "let_servers_unlock",
+              "stop_servers",
+              "let_nessa_help",
+              "stop_nessa_help",
+            ]).not.toContain(change.change.kind)
         }
     expect(promised).toBeGreaterThan(0)
   })
@@ -112,20 +124,36 @@ describe("who can unlock my things", () => {
   })
 })
 
+describe("ending Nessa's access", () => {
+  it.each([
+    [{ ...open("only_me"), nessaHelps: true }, "stop_nessa_help"],
+    [{ ...open("servers"), nessaHelps: true }, "stop_servers"],
+    [{ ...open("servers"), nessaHelps: false }, "stop_servers"],
+  ] as const)(
+    "ACCOUNTKEY-021 settings: one Only me ends all of it (%#)",
+    (value, stops) => {
+      const view = whoCanUnlock({ value, refusal: undefined }, { kind: "none" })
+      expect(view).toMatchObject({ value: "servers", stops: { kind: stops } })
+    },
+  )
+})
+
 describe("opening things on a new computer", () => {
   it("always offers a way on, and never two answers at once", () => {
     for (const standing of standings)
       for (const change of changes)
-        for (const [typing, refusal] of [
-          [false, undefined],
-          [true, undefined],
-          [false, refusals[0]],
+        for (const [step, refusal] of [
+          ["ask", undefined],
+          ["code", undefined],
+          ["lost", undefined],
+          ["ask", refusals[0]],
         ] as const) {
           const view = openingView(
             { value: standing, refusal },
             change,
-            typing,
+            step,
             newSession,
+            false,
           )
           expect(view.kind === "reading").toBe(
             standing === undefined && refusal === undefined,
@@ -140,7 +168,7 @@ describe("opening things on a new computer", () => {
           expect(view.busy && view.again !== undefined).toBe(false)
           if (change.kind === "unsure" || change.kind === "refused")
             expect(view.alert).toBeDefined()
-          if (standing?.kind === "locked" && !typing) expect(view.kind).toBe("ask")
+          if (standing?.kind === "locked" && step === "ask") expect(view.kind).toBe("ask")
         }
   })
 
@@ -161,10 +189,14 @@ describe("opening things on a new computer", () => {
     const lateStop = { ...stop, kind: "refused", refusal: { kind: "offline" } } as const
     expect(
       openingView(
-        { value: { kind: "locked", devices: ["MacBook Pro"] }, refusal: undefined },
+        {
+          value: { kind: "locked", version: 1, devices: ["MacBook Pro"] },
+          refusal: undefined,
+        },
         lateStop,
-        false,
+        "ask",
         over,
+        true,
       ),
     ).toMatchObject({ alert: expect.stringContaining("None of your devices") })
     expect(sawStanding(sawStanding(asked, "locked", none), "waiting", none).ended).toBe(

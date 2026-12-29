@@ -1,3 +1,5 @@
+import type { Provider } from "../../settings/model/rented-machines"
+
 export interface AskedFolder {
   readonly machine: string
   readonly path: string
@@ -18,6 +20,18 @@ export interface AskedModel {
   readonly level?: string
 }
 
+type AccountService = Provider["id"]
+
+const accountServices: Readonly<Record<AccountService, AccountService>> = {
+  boat: "boat",
+  modal: "modal",
+  lambda: "lambda",
+}
+
+export interface PickedAccount {
+  readonly service: AccountService
+}
+
 export type AppPick =
   | {
       readonly kind: "folder"
@@ -26,6 +40,7 @@ export type AppPick =
       readonly here?: boolean
     }
   | { readonly kind: "model"; readonly value?: AskedModel }
+  | { readonly kind: "account"; readonly service: AccountService }
 
 export const longestAsk = 200
 const longestPart = 4_096
@@ -86,6 +101,10 @@ export function pickAskOf(params: unknown): AppPick | undefined {
     const value = given.value === undefined ? undefined : modelOf(given.value)
     if (given.value !== undefined && value === undefined) return undefined
     return { kind: "model", ...(value === undefined ? {} : { value }) }
+  }
+  if (given?.kind === "account" && onlyHas(given, ["kind", "service"])) {
+    const service = Object.values(accountServices).find((each) => each === given.service)
+    return service === undefined ? undefined : { kind: "account", service }
   }
   return undefined
 }

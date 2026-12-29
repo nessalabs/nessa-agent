@@ -902,6 +902,8 @@ impl Projection {
                 sandbox: None,
                 posts_only: None,
                 side_of: snapshot.and_then(records::side_of).map(str::to_owned),
+                side_session: None,
+                side_ask: None,
                 lease: snapshot
                     .and_then(|snapshot| snapshot.lease.as_ref())
                     .map(lease_view),
@@ -2247,6 +2249,7 @@ pub fn agent_review(review: &PendingReview) -> Option<ConversationPermission> {
         ask: ConversationPermissionAsk::Tool,
         browser: None,
         publish: None,
+        push: None,
         deadline: content
             .deadline()
             .and_then(|deadline| permission_deadline(deadline, true)),

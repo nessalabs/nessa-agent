@@ -213,7 +213,8 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   it, and `issues/ui/use-app-places.ts` puts an allowed one in the app's place.
   What it asks the person for (APPPICK) goes through the same bridge:
   `installed-apps/model/app-pick.ts` reads the ask and
-  `installed-apps/ui/app-pick.tsx` opens the composer's model picker or the
+  `installed-apps/ui/app-pick.tsx` opens the composer's model picker, the
+  dialog that connects an account (`settings/ui/connect-account.tsx`) or the
   folder window. That window is `src/desktop/folder-picker/`: `ui/choose-folder.tsx`
   is what others open, `model/folder-view.ts` owns where it is and
   `adapters/gateway/machine-folders.ts` reads the folders of a computer from its
@@ -246,7 +247,13 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   (PLUGIN-020: `updateFor` in `installed-apps/model/app-catalogue.ts`), and
   Update goes through the installed apps context's `update`. A card's page
   takes the place of the Settings page title (`useOwnHeader`).
-  Devices' PeerRead gateway entry (#893) is `devices/ui/add-gateway.tsx`,
+  Devices has two views (`DEVICELIST-001`, `DEVICELIST-002`):
+  `devices/ui/devices-view.tsx`, which `settings/ui/devices-tab.tsx` draws in
+  Settings, and `devices/ui/machines-view.tsx`, the sidebar's, over
+  `devices/model/machines.ts`. Setting a team server up on AWS
+  (`devices/ui/aws-setup.tsx`) opens from `settings/ui/spaces-tab.tsx`.
+  Devices' PeerRead gateway entry (#893) is `devices/ui/add-gateway.tsx`, drawn
+  by `devices/ui/add-gateway-cards.tsx`,
   with an explicitly bounded Human reauthentication scope in
   `devices/adapters/gateway-pairing.ts`. Composition injects the connector,
   stage, ids and timers. `devices/ui/gateway-invitation.ts` owns the immutable
@@ -395,6 +402,10 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
 - `github-issues-preview.html` draws the GitHub issues page from
   `github-issues/fixture/`. The page makes its own feed adapter when it opens
   (`github-issues/ui/use-github-feed-gateway.ts`), so the window starts without it.
+  A pull request's code is read in parts and joined by the pure
+  `github-issues/model/pull-changes.ts`, and drawn by `github-issues/ui/github-pull-code.tsx`
+  in the review view chats use (`src/desktop/ui/change-review.tsx`). The sample
+  workspace's pull requests are in `github-issues/adapters/in-memory/`.
 - The desktop model picker stages a selection for the next message.
   `workspace/model/model-choice.ts` defines the target, request identity and
   usable selection check shared by the subscription and Retry.

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { closeSettings, openSettingsTab } from "../../src/window-settings.ts"
+import { closeSettings, openSettings } from "../../src/window-settings.ts"
 import { pretendBoxCloud } from "../pretend-box-cloud.ts"
 
 const OLD_MACHINE = "vm-from-an-older-nessa"
@@ -50,7 +50,7 @@ export default story(
         { code: "box_admission_refused" },
       )
       cloud.refuse(undefined)
-      await openSettingsTab(page, abort, "Connections", "Gateways")
+      await openSettings(page, abort, "Devices")
       await waitFor(
         () => other.count(),
         (count) => count === 1,
@@ -107,14 +107,19 @@ export default story(
       )
       assert.deepEqual(cloud.machines(), [OLD_MACHINE])
 
-      await openSettingsTab(page, abort, "Connections", "Gateways")
+      await openSettings(page, abort, "Devices")
       await waitFor(
         () => row.innerText(),
         (text) => /no longer exists/.test(text),
         soon(),
         "the window to say that the box is gone",
       )
-      assert.equal(await other.count(), 1)
+      await waitFor(
+        () => other.count(),
+        (count) => count === 1,
+        soon(),
+        "the machine Nessa can't place to be listed again",
+      )
       await choose("delete")
       await page.locator('[data-row-action="confirm"]').click()
       await reads("none")

@@ -198,6 +198,7 @@ export interface WorkspaceSource {
     initiator: Initiator,
   ): Promise<void>
   fork(sessionId: string, initiator: Initiator): Promise<string>
+  startSideChat(sessionId: string, initiator: Initiator): Promise<string>
   delete(sessionId: string, initiator: Initiator): Promise<void>
   markRead(sessionId: string): Promise<void>
   keepFollowing(sessionId: string | null): void
@@ -269,11 +270,11 @@ export interface DecisionSource {
 export interface DecisionInsightsSource {
   workspaceId?(): string
   read(projectId: string | null): Promise<DecisionInsights>
-  rules(projectId: string): Promise<ProjectRulesList>
+  rules(projectId: string | null): Promise<ProjectRulesList>
   queue(): HelperQueue
   readQueueAgain(): void
   explain(sessionId: string, askId: string, reason: string): Promise<ReasonAnswer>
-  changeRule(projectId: string, change: RuleChange): Promise<RuleAnswer>
+  changeRule(projectId: string | null, change: RuleChange): Promise<RuleAnswer>
   helper(projectId: string | null): Promise<HelperScopeState>
   setHelper(
     projectId: string | null,
@@ -467,7 +468,6 @@ export function channelFailure(error: unknown): ChannelFailure {
 
 export interface PathPicker {
   home(): Promise<string | null>
-  folder(): Promise<string | null>
   resources(kind: "files" | "folders"): Promise<readonly string[]>
   drops?(watch: PathDropWatch): () => void
 }

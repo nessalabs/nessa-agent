@@ -4,7 +4,7 @@ use super::{halves_of, CodeHalves, DeviceCard, OwnKey};
 use nessa_account_key_core::Seen;
 use nessa_cloud_contract::{
     AccountKey, AccountKeyHolder, AccountKeyLock, AccountPublicKey, DeviceIntroduction,
-    EarlierSecret, FollowedKey, SaveAccountKeyRequest, ServerAccess,
+    EarlierSecret, FollowedKey, OpenedAccountKey, SaveAccountKeyRequest, ServerAccess,
 };
 use nessa_cloud_sealing::{
     account_key_statement, from_text, from_text_32, lock_account_secret,
@@ -172,6 +172,89 @@ pub fn device_lock(
     })
 }
 
+pub fn nessa_lock(
+    entropy: &dyn Entropy,
+    account: &str,
+    version: u32,
+    secret: &AccountSecret,
+    half: &[u8; 32],
+) -> Result<AccountKeyLock, SealingProblem> {
+    Ok(AccountKeyLock {
+        holder: AccountKeyHolder::Nessa {
+            sealing: to_text(half),
+        },
+        locked: lock_account_secret(
+            entropy,
+            secret,
+            AccountSecretLock {
+                account,
+                version,
+                holder: AccountSecretFor::Nessa,
+            },
+            half,
+        )?,
+    })
+}
+
+pub fn is_nessas(lock: &AccountKeyLock) -> bool {
+    matches!(lock.holder, AccountKeyHolder::Nessa { .. })
+}
+
+pub fn nessa_half(record: &AccountKey) -> Result<Option<[u8; 32]>, SealingProblem> {
+    let half = record.locks.iter().find_map(|lock| match &lock.holder {
+        AccountKeyHolder::Nessa { sealing } => Some(from_text_32(sealing)),
+        _ => None,
+    });
+    half.transpose()
+}
+
+pub fn with_nessa(
+    entropy: &dyn Entropy,
+    record: &AccountKey,
+    secret: &AccountSecret,
+    half: Option<&[u8; 32]>,
+) -> Result<Draft, SealingProblem> {
+    let mut draft = Draft::of(record);
+    draft.locks.retain(|lock| !is_nessas(lock));
+    if let Some(half) = half {
+        let AccountPublicKey {
+            account, version, ..
+        } = &record.public_key;
+        draft
+            .locks
+            .push(nessa_lock(entropy, account, *version, secret, half)?);
+    }
+    Ok(draft)
+}
+
+pub fn opened_by_nessa(
+    record: &AccountKey,
+    card: &DeviceCard,
+    sealing: &SealingSecret,
+    opened: &OpenedAccountKey,
+) -> Result<AccountSecret, SealingProblem> {
+    let AccountPublicKey {
+        account, version, ..
+    } = &record.public_key;
+    if opened.device != card.device || opened.version != *version {
+        return Err(SealingProblem::CannotOpen);
+    }
+    let secret = open_account_secret(
+        sealing,
+        AccountSecretLock {
+            account,
+            version: *version,
+            holder: AccountSecretFor::Device(&card.device),
+        },
+        &opened.locked,
+    )?;
+    if same_key(record, &AccountKeys::of(&secret)?.halves())? {
+        Ok(secret)
+    } else {
+        Err(SealingProblem::CannotOpen)
+    }
+}
+
 fn recovery_lock(
     entropy: &dyn Entropy,
     account: &str,
@@ -199,20 +282,31 @@ fn recovery_lock(
 pub fn first_record(
     entropy: &dyn Entropy,
     account: &str,
-    secret: &AccountSecret,
+    own: &OwnKey,
+    before: Option<Seen>,
     device: &DeviceCard,
-    code: &CodeHalves,
+    nessa: Option<&[u8; 32]>,
 ) -> Result<Draft, SealingProblem> {
+    let OwnKey {
+        version,
+        secret,
+        code,
+        ..
+    } = own;
     let halves = AccountKeys::of(secret)?.halves();
+    let mut locks = vec![
+        device_lock(entropy, account, *version, secret, device, Vec::new())?,
+        recovery_lock(entropy, account, *version, secret, &code.sealing)?,
+    ];
+    if let Some(half) = nessa {
+        locks.push(nessa_lock(entropy, account, *version, secret, half)?);
+    }
     Ok(Draft {
-        base: None,
-        public_key: public_key(account, 1, &halves, code),
+        base: before.map(|before| before.revision),
+        public_key: public_key(account, *version, &halves, code),
         server_access: ServerAccess::Off,
         earlier: Vec::new(),
-        locks: vec![
-            device_lock(entropy, account, 1, secret, device, Vec::new())?,
-            recovery_lock(entropy, account, 1, secret, &code.sealing)?,
-        ],
+        locks,
     })
 }
 
@@ -245,6 +339,7 @@ pub struct Replacing<'a> {
     pub follows: &'a OwnKey,
     pub newest: Seen,
     pub server_access: ServerAccess,
+    pub nessa: Option<[u8; 32]>,
     pub next: &'a AccountSecret,
     pub code: CodeHalves,
     pub devices: &'a [(DeviceCard, Vec<DeviceIntroduction>)],
@@ -260,6 +355,7 @@ pub fn next_version(
         follows,
         newest,
         server_access,
+        nessa,
         next,
         code,
         devices,
@@ -283,7 +379,7 @@ pub fn next_version(
         approved: approve(&statement)?.map(|signature| to_text(&signature)),
     });
     let earlier = lock_earlier(entropy, account, version, next, follows, &[])?;
-    let mut locks = Vec::with_capacity(devices.len() + 1);
+    let mut locks = Vec::with_capacity(devices.len() + 2);
     for (card, introductions) in *devices {
         let introductions = introductions.clone();
         locks.push(device_lock(
@@ -302,6 +398,9 @@ pub fn next_version(
         next,
         &code.sealing,
     )?);
+    if let Some(half) = nessa {
+        locks.push(nessa_lock(entropy, account, version, next, half)?);
+    }
     Ok(Draft {
         base: Some(newest.revision),
         public_key: key,

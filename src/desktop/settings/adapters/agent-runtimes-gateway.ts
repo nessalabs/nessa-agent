@@ -16,6 +16,7 @@ export type RuntimeCommandProblem =
   | { readonly kind: "not_allowed" }
   | { readonly kind: "not-saved" }
   | { readonly kind: "busy" }
+  | { readonly kind: "not-updated" }
   | { readonly kind: "in-progress" }
   | { readonly kind: "not-a-path" }
   | { readonly kind: "no-agents" }
@@ -53,6 +54,7 @@ export type EnableAnswer =
 
 export interface AgentRuntimesGateway {
   recheck(agent: string | undefined, requestId: string): Promise<RecheckAnswer>
+  update(agent: string | undefined, requestId: string): Promise<RecheckAnswer>
   setPath(agent: string, path: string | null, requestId: string): Promise<PinAnswer>
   setEnabled(
     agent: string,
@@ -85,7 +87,7 @@ function detail(details: unknown, key: string): unknown {
     : undefined
 }
 
-type RuntimeCommand = "recheck" | "pin" | "enable"
+type RuntimeCommand = "recheck" | "update" | "pin" | "enable"
 
 function problemFor(
   command: RuntimeCommand,
@@ -111,11 +113,11 @@ function problemFor(
       return { kind: "not_allowed" }
     case "agent_runtime_storage_failed":
     case "agent_runtime_audit_failed":
-      return { kind: "not-saved" }
+      return { kind: command === "update" ? "not-updated" : "not-saved" }
     case "busy":
     case "unavailable":
     case "request_reused":
-      return { kind: "busy" }
+      return { kind: command === "update" ? "not-updated" : "busy" }
     case "invalid_request":
       return command === "pin" ? { kind: "not-a-path" } : { kind: "refused" }
     case "launch_changed":
@@ -143,22 +145,24 @@ export function runtimeProblemOf(
 export function agentRuntimesGateway(options: {
   connected: () => Promise<AgentRuntimesCalls>
 }): AgentRuntimesGateway {
-  return {
-    recheck: async (agent, requestId) => {
+  const startsGenerations =
+    (command: "recheck" | "update") =>
+    async (agent: string | undefined, requestId: string): Promise<RecheckAnswer> => {
       try {
         const { agents } = await options.connected()
-        const answer = await agents.checkRuntimes(agent === undefined ? {} : { agent }, {
-          requestId,
-        })
-        return {
-          ok: true,
-          gatewayEpoch: answer.gatewayEpoch,
-          generations: answer.generations,
-        }
+        const params = agent === undefined ? {} : { agent }
+        const { gatewayEpoch, generations } =
+          command === "update"
+            ? await agents.updateRuntimes(params, { requestId })
+            : await agents.checkRuntimes(params, { requestId })
+        return { ok: true, gatewayEpoch, generations }
       } catch (error) {
-        return { ok: false, problem: runtimeProblemOf("recheck", error) }
+        return { ok: false, problem: runtimeProblemOf(command, error) }
       }
-    },
+    }
+  return {
+    recheck: startsGenerations("recheck"),
+    update: startsGenerations("update"),
     setPath: async (agent, path, requestId) => {
       try {
         const { agents } = await options.connected()

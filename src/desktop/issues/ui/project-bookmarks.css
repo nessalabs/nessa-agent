@@ -1,0 +1,173 @@
+.project-bookmarks-new {
+  flex: none;
+}
+
+.project-bookmarks-rows {
+  position: relative;
+  margin-block-start: 10px;
+  padding-block-end: 48px;
+}
+
+.project-bookmarks-item {
+  position: relative;
+  height: 48px;
+  padding-inline-start: calc(var(--bookmark-level) * 24px);
+}
+
+.project-bookmarks-item:not(:focus-within, [data-into]) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 48px;
+}
+
+.project-bookmarks-row {
+  height: 100%;
+  padding-block: 0;
+  padding-inline-end: 44px;
+  grid-template-rows: 20px 17px;
+  align-content: center;
+}
+
+.project-bookmarks-row .desktop-list-row-leading {
+  height: var(--project-chats-line);
+}
+
+.project-bookmarks-item .desktop-list-row-leading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.project-bookmarks-item .desktop-list-row-leading > :is(img, svg) {
+  width: 16px;
+  height: 16px;
+}
+
+.project-bookmarks-turn {
+  display: inline-flex;
+  width: 14px;
+  height: 14px;
+  color: var(--desktop-muted);
+}
+
+.project-bookmarks-turn svg {
+  width: 14px;
+  height: 14px;
+  transition: rotate var(--desktop-fast) ease;
+}
+
+.project-bookmarks-turn[data-open] svg {
+  rotate: 90deg;
+}
+
+.project-bookmarks-row[data-state="open"],
+.project-bookmarks-item:has(> .project-bookmarks-more[data-state="open"])
+  .project-bookmarks-row {
+  background: var(--desktop-hover);
+  box-shadow: var(--desktop-menu-target-ring);
+}
+
+.project-bookmarks-more {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  translate: 0 -50%;
+  opacity: 0;
+  transition: opacity var(--desktop-fast) ease;
+}
+
+.project-bookmarks-item:hover .project-bookmarks-more,
+.project-bookmarks-item:focus-within .project-bookmarks-more,
+.project-bookmarks-more[data-state="open"] {
+  opacity: 1;
+}
+
+.project-bookmarks-rows[data-carrying] .project-bookmarks-more {
+  opacity: 0;
+}
+
+.project-bookmarks-rows[data-carrying]
+  .project-bookmarks-item:not([data-into])
+  .desktop-list-row {
+  background: none;
+}
+
+.project-bookmarks-item[data-carried] {
+  opacity: 0.4;
+}
+
+.project-bookmarks-item[data-into] .desktop-list-row {
+  background: var(--desktop-selected);
+}
+
+.project-bookmarks-gap {
+  position: absolute;
+  top: calc(var(--bookmark-row) * 48px - 1px);
+  right: 10px;
+  left: calc(var(--bookmark-level) * 24px + 30px);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--foreground);
+  pointer-events: none;
+}
+
+.project-bookmarks-ghost {
+  position: fixed;
+  z-index: 100;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 240px;
+  padding: 7px 11px;
+  border-radius: var(--desktop-radius-md);
+  background: var(--popover);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--foreground) 9%, transparent),
+    0 8px 24px rgb(0 0 0 / 0.28);
+  color: var(--popover-foreground);
+  font-size: 13px;
+  line-height: 18px;
+  pointer-events: none;
+}
+
+.project-bookmarks-ghost > :is(img, svg) {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.project-bookmarks-ghost > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-bookmarks-naming {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 100%;
+  padding-inline: 10px;
+}
+
+.project-bookmarks-naming > input {
+  flex: 0 1 320px;
+  min-width: 0;
+  height: 32px;
+  margin-inline-start: -6px;
+  padding-inline: 5px;
+  font-size: 13.5px;
+}
+
+.project-bookmarks-folders {
+  max-width: 280px;
+  max-height: min(440px, var(--radix-dropdown-menu-content-available-height, 440px));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .project-bookmarks-more,
+  .project-bookmarks-turn svg {
+    transition: none;
+  }
+}

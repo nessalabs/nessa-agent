@@ -31,6 +31,7 @@ mod codex;
 mod configuration;
 mod current_context;
 mod deletion;
+mod discovery;
 mod effort;
 mod executions;
 mod harness_host;

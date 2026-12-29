@@ -5,8 +5,8 @@ kind: statechart
 status: proposed
 summary: "The gateway builds one snapshot from the compiled baseline and the
   person's override.json plus local desktop model choices, numbers every publish with a new SnapshotId, and swaps
-  it whole. An override can add priced, Ask-only models and tighten version
-  rules, nothing else. A launch is admitted only on a runtime status evaluated
+  it whole. An override can add priced models, which never offer Auto, and tighten
+  version rules, nothing else. A launch is admitted only on a runtime status evaluated
   under the current SnapshotId."
 parent: gateway
 sourceRevision: "12ef554a9a310ba59d3f8ae8e6f1bcab0d253634"
@@ -111,7 +111,11 @@ probes on a changed identity or after 15 minutes. An unavailable runtime or
 failed session removes its additions. An audit failure leaves the published
 snapshot in place and the worker retries after 30 seconds.
 
-The ACP model select owns the label and launch value, including moving aliases.
+The ACP model select owns the choices and their labels. Codex's values are model
+IDs. Claude's are moving aliases, so the worker also starts the installed CLI
+once, sends only its `initialize` control request and reads the exact ID,
+effort levels and fast mode of each value. A choice is listed under that ID, so
+a later release that compiles the same model names the same model.
 A successful selection confirms the adapter's choice. It does not establish
 account entitlement or which upstream model served a turn. A catalog refresh
 does not rewrite committed conversation IDs. A choice missing after restart
@@ -119,26 +123,35 @@ can be unavailable until the first successful refresh. Registered launches use
 the configured entries before default-account discovery, including their
 original image limits. A gateway that hosts agents in sandboxes, or runs them on
 an account of its own, retains the configured catalog. A desktop gateway that can
-also run team turns reads only adapters that list their whole account (Codex);
-its team chats never use that list, because another key pays for them. What a
-team's key has is read separately (MACC-007).
+also run team turns asks Claude and Codex too; its team chats never use those
+lists, because another key pays for them. What a team's key has is read
+separately (MACC-007).
 
 Configured entries win on the exact provider and model ID. Missing modality
 evidence retains their recorded image support. An explicit text-only native
 response narrows it. A new Codex choice needs both adapter image support and
 an exact native `model/list` match with image input before the existing image
-defaults apply. Claude's adapter-wide flag alone leaves new aliases without
-image limits. The binding supplies admission ceilings for new choices.
-Discovery supplies no price, training cutoff, effort levels, fast mode or
-additional approval presets. A team turn still requires a price stamp.
+defaults apply. Claude's CLI says nothing about images, so a Claude model no
+release has compiled takes none. The binding supplies admission ceilings for
+new choices. Discovery supplies no price, training cutoff or additional
+approval presets, and effort levels and fast mode only for Claude. A team turn still requires a price stamp.
 
 Codex's choices are its own model IDs and the whole list its account offers.
 A compiled OpenAI model missing from a non-empty Codex list is marked
 unoffered in the snapshot (`CatalogSnapshot::offered`), and `agents.list`
 leaves it out unless it is the agent's configured default or an override
 added it. It stays in `models()`, so a conversation already on it still
-builds. Claude's aliases name no catalog IDs and mark nothing. A list with
-a row discovery rejected marks nothing either.
+builds. A list with a row discovery rejected marks nothing.
+
+Claude's list is the models it puts forward now, not all its account can run.
+A compiled Claude model missing from it is marked unlisted
+(`CatalogSnapshot::unlisted`): `agents.list` still carries it with
+`unlisted: true`, pickers leave it out unless it is the one in use, and it
+launches as before. When the configured default is unlisted, `agents.list` names
+the model Claude opens on as the default. Without an answer from Claude nothing is marked, so the
+compiled list is what a person sees. A discovered model that Claude stops
+listing before a release compiles it is gone from the snapshot, and a chat on
+it is refused as `model_unavailable` until another model is chosen.
 
 On a custom model provider (a non-OpenAI `model_provider` in Codex's
 `config.toml`, such as Amazon Bedrock), Codex lists the provider's own IDs,
@@ -191,7 +204,8 @@ from a snapshot enters the restoration fingerprint.
 
 `<namespace>/catalog/override.json` is written only by a person. What it may
 contain is owned by [contract C6](https://github.com/nessalabs/nessa-agent/issues/2109).
-The merge: an added model must carry a price row and limits, is Ask only (the
+The merge: an added model must carry a price row and limits, never offers
+Auto and otherwise has what its agent gives every model (the
 listing and the launch both read `composition::agent::offered_modes`). An
 image-capable Codex model without explicit limits uses the [gateway image
 profile](../../../../design/codex-phone-images.md). Other models require
@@ -327,12 +341,12 @@ the worker with controlled model replies and an in-memory catalog. It checks
 that a late result for a replaced executable never publishes, a failure removes
 the extra choices and a later refresh restores them.
 `crates/nessa-catalog/tests/override/discovery.rs` checks replacement, fallback,
-alias identities, image evidence, the unpriced turn refusal and the models a
+exact Claude IDs and unlisted models (`spec_catalog_037_*`, `spec_catalog_038_*`), image evidence, the unpriced turn refusal and the models a
 Codex list leaves unoffered (`spec_catalog_018_*`) and a custom provider's
 own IDs and default (`spec_catalog_034_*`).
 `crates/nessa-catalog/tests/override.rs` (`spec_catalog_002` to `_012`),
 `crates/nessa-server/tests/composition/local_auth.rs`
-(`spec_catalog_004_a_model_the_override_adds_is_listed_ask_only`),
+(`spec_catalog_004_a_model_the_override_adds_never_offers_auto_and_is_never_a_default`),
 `runtime_config.rs` (`spec_catalog_013`), `crates/nessa-catalog/tests/agents.rs`
 (`spec_agent_036_*`, `spec_agent_037_*`, `spec_agent_041_*`), and the eval stories
 `verification/eval/turns/stories/catalog-*.ts` and `registry-standard-agent-runs.ts`,
@@ -365,7 +379,7 @@ upstream serving model and account entitlement are outside this review.
 | Rule | Kind | Meaning |
 |---|---|---|
 | OverrideOnlyTightens | invariant | Every published snapshot keeps the baseline's models and at least its minimum version. |
-| OverrideNeverGrantsModes | invariant | The models that allow Auto/Full are exactly the code's (later: the signed catalog's); an override adds none. |
+| OverrideNeverGrantsModes | invariant | The models that allow Auto are exactly the code's (later: the signed catalog's); an override adds none. Full belongs to the agent, not to a model, so it is not part of this rule. |
 | PublishedModelsPriced | invariant | Every model in a published snapshot has a price row. |
 | AdmitMatchesCurrentRules | invariant | No launch is admitted for a CLI version the current snapshot refuses. |
 | InvalidOverrideChangesNothing | step | While override.json is invalid, the accepted override does not change, across restarts too. |

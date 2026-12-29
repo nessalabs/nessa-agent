@@ -1503,9 +1503,13 @@ impl ConversationService {
                 let mut page_ids = Vec::new();
                 for row in page.conversations {
                     let id = row.conversation.id().clone();
-                    self.apply_usage_limit_plan(&id, store, enabled_by_person, actor.clone())
-                        .await?;
-                    page_ids.push(id);
+                    let beside = self.inner.metadata.side_chats(&id).await?;
+                    let begun = beside.into_iter().filter(|side| side.begun);
+                    for id in std::iter::once(id).chain(begun.map(|side| side.id)) {
+                        self.apply_usage_limit_plan(&id, store, enabled_by_person, actor.clone())
+                            .await?;
+                        page_ids.push(id);
+                    }
                 }
                 if fold_catalogue_page(&mut cursor, complete, next, page_ids, visited)? {
                     break;

@@ -10,7 +10,7 @@ use nessa_cloud_sealing::AccountKeys as KeyPairs;
 use super::{
     artifact_keys::person_on,
     keys::{hold, Here},
-    line::Recorded,
+    line::{Line, Recorded},
     lists::{has_servers, owner_version, Before, Changing, List},
     AccountKeys, Action, Holding, Initiator, Order, Person, StillReads, Uploaded,
 };
@@ -37,7 +37,7 @@ impl AccountKeys {
     ) -> Result<(), AccountKeyProblem> {
         let here = self.here(holding).await?;
         for _ in 0..MOST_PASSES {
-            let owned = self.owned_keys(&here).await?;
+            let owned = self.owned_keys(&here.line).await?;
             let (mut changed, mut first_problem, mut in_a_row) = (false, None, 0);
             let last = hold(&self.last_failed).take();
             let (before, after): (Vec<_>, Vec<_>) = owned
@@ -84,27 +84,92 @@ impl AccountKeys {
         };
         let (here, by) = self.here_for(&order, &action).await?;
         self.audited(&here.line, by, action, async |on| {
-            let Some(mut versions) = self.owned_keys(&here).await?.remove(key) else {
+            let Some(mut versions) = self.owned_keys(&here.line).await?.remove(key) else {
                 return Ok(());
             };
-            versions.sort_by_key(|one| one.key.version);
-            for one in &versions {
-                self.remove_version(&on, &here, &versions, one.key.version)
-                    .await?;
-            }
-            Ok(())
+            self.remove_versions(&on, &here.line, &mut versions).await
         })
         .await
     }
 
+    pub(super) async fn remove_everything(
+        &self,
+        line: &Line,
+        by: &Initiator,
+        lost: u32,
+    ) -> Result<(), AccountKeyProblem> {
+        let things = &self.world.things;
+        for _ in 0..MOST_PASSES {
+            let left = line.ask(things.left(&line.holding)).await?;
+            if left.is_empty() {
+                return self.remove_every_key(line, by, lost).await;
+            }
+            for thing in left {
+                self.is_still_newest(line, lost).await?;
+                let action = Action::DeleteLocked {
+                    thing: thing.clone(),
+                };
+                let removed = self.audited(line, by.clone(), action, async |on| {
+                    on.sends();
+                    line.finishes(things.remove(&line.holding, by, &thing))
+                        .await
+                });
+                match removed.await {
+                    Ok(()) | Err(AccountKeyProblem::Service(KeyServiceProblem::Changed { .. })) => {
+                    }
+                    Err(problem) => return Err(problem),
+                }
+            }
+        }
+        Err(KeyServiceProblem::Unavailable.into())
+    }
+
+    async fn remove_every_key(
+        &self,
+        line: &Line,
+        by: &Initiator,
+        lost: u32,
+    ) -> Result<(), AccountKeyProblem> {
+        for (key, mut versions) in self.owned_keys(line).await? {
+            self.is_still_newest(line, lost).await?;
+            let action = Action::RemoveArtifactKey { key };
+            self.audited(line, by.clone(), action, async |on| {
+                self.remove_versions(&on, line, &mut versions).await
+            })
+            .await?;
+        }
+        Ok(())
+    }
+
+    async fn is_still_newest(&self, line: &Line, lost: u32) -> Result<(), AccountKeyProblem> {
+        match line.account_key().await? {
+            Some(newest) if newest.public_key.version == lost => Ok(()),
+            _ => Err(AccountKeyProblem::AlreadyExists),
+        }
+    }
+
+    async fn remove_versions(
+        &self,
+        on: &Recorded,
+        line: &Line,
+        versions: &mut [OwnedKey],
+    ) -> Result<(), AccountKeyProblem> {
+        versions.sort_by_key(|one| one.key.version);
+        for one in &*versions {
+            self.remove_version(on, line, versions, one.key.version)
+                .await?;
+        }
+        Ok(())
+    }
+
     async fn owned_keys(
         &self,
-        here: &Here,
+        line: &Line,
     ) -> Result<BTreeMap<String, Vec<OwnedKey>>, AccountKeyProblem> {
         let mut found: BTreeMap<String, Vec<OwnedKey>> = BTreeMap::new();
         let mut after = None;
         for _ in 0..MOST_PAGES {
-            let page = here.line.artifact_keys(after.as_deref()).await?;
+            let page = line.artifact_keys(after.as_deref()).await?;
             if page.items.len() > MOST_ON_A_PAGE {
                 return Err(KeyServiceProblem::Malformed.into());
             }
@@ -269,7 +334,7 @@ impl AccountKeys {
                     .await?;
             }
             Step::RemoveKeyVersion { version } => {
-                let removed = self.remove_version(on, here, versions, version).await;
+                let removed = self.remove_version(on, &here.line, versions, version).await;
                 versions.retain(|one| one.key.version != version);
                 let in_use = AccountKeyProblem::Service(KeyServiceProblem::KeyInUse);
                 if planned.r#use == KeyUse::Page && removed == Err(in_use) {
@@ -380,7 +445,7 @@ impl AccountKeys {
     async fn remove_version(
         &self,
         on: &Recorded,
-        here: &Here,
+        line: &Line,
         versions: &[OwnedKey],
         version: u32,
     ) -> Result<(), AccountKeyProblem> {
@@ -392,7 +457,7 @@ impl AccountKeys {
             request_id: random_id(&*self.world.entropy, "request_")?,
             revision: one.revision,
         };
-        match here.line.remove_artifact_key(on, &one.key, &request).await {
+        match line.remove_artifact_key(on, &one.key, &request).await {
             Ok(()) | Err(AccountKeyProblem::Service(KeyServiceProblem::NotFound)) => Ok(()),
             Err(problem) => Err(problem),
         }

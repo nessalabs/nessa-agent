@@ -97,7 +97,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   AccountApprovalId:
     '{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"}',
   AccountDevice:
-    '{"type":["object"],"additionalProperties":false,"properties":{"deviceId":{"$ref":"CloudDeviceId"},"name":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"kind":{"$ref":"AccountDeviceKind"},"thisDevice":{"type":["boolean"]},"opens":{"type":["boolean"]},"signedIn":{"type":["boolean"]}},"required":["deviceId","name","kind","thisDevice","signedIn"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"deviceId":{"$ref":"CloudDeviceId"},"name":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"kind":{"$ref":"AccountDeviceKind"},"thisDevice":{"type":["boolean"]},"opens":{"type":["boolean"]},"letInByNessaAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"signedIn":{"type":["boolean"]}},"required":["deviceId","name","kind","thisDevice","signedIn"]}',
   AccountDeviceKind: '{"type":["string"],"enum":["computer","phone","browser"]}',
   AccountKeyChangeResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"status":{"$ref":"AccountKeyStatus"}},"required":["requestId","status"]}',
@@ -112,7 +112,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   AccountKeyState:
     '{"type":["string"],"enum":["none","missing","waiting","ready","changing","replaced"]}',
   AccountKeyStatus:
-    '{"type":["object"],"additionalProperties":false,"properties":{"state":{"$ref":"AccountKeyState"},"serverAccess":{"type":["boolean"]},"request":{"$ref":"AccountKeyRequest"},"version":{"type":["integer"],"minimum":1,"maximum":4294967295},"newCodeWaiting":{"type":["boolean"]}},"required":["state","serverAccess"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"state":{"$ref":"AccountKeyState"},"serverAccess":{"type":["boolean"]},"nessaHelps":{"type":["boolean"]},"request":{"$ref":"AccountKeyRequest"},"version":{"type":["integer"],"minimum":1,"maximum":4294967295},"newCodeWaiting":{"type":["boolean"]}},"required":["state","serverAccess"]}',
   AccountKeyUnlock:
     '{"type":["object"],"additionalProperties":false,"properties":{"atMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"what":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255},"task":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255},"allowed":{"type":["boolean"]}},"required":["atMs","what","task","allowed"]}',
   ArtifactCopy:
@@ -333,12 +333,15 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "accountKey.approve": ["AccountKeyChangeResult"],
   "accountKey.deny": ["AccountKeyChangeResult"],
   "accountKey.recover": ["AccountKeyChangeResult"],
+  "accountKey.recoverWithNessa": ["AccountKeyChangeResult"],
   "accountKey.listDevices": ["AccountKeyListDevicesResult"],
   "accountKey.removeDevice": ["AccountKeyChangeResult"],
   "accountKey.signOutDevice": ["AccountKeyChangeResult"],
   "accountKey.replaceCode": ["AccountKeyChangeResult"],
   "accountKey.acceptReplaced": ["AccountKeyChangeResult"],
+  "accountKey.startOver": ["AccountKeyChangeResult"],
   "accountKey.setServerAccess": ["AccountKeyChangeResult"],
+  "accountKey.setNessaHelp": ["AccountKeyChangeResult"],
   "accountKey.listUnlocks": ["AccountKeyListUnlocksResult"],
   "cloud.getUsage": ["CloudUsage"],
 }

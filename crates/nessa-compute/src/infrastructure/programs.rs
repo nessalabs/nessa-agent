@@ -1,6 +1,9 @@
 #![allow(clippy::disallowed_types)]
 
-use std::{ffi::OsString, io, path::PathBuf, process::Stdio, sync::Arc, time::Duration};
+use std::{
+    ffi::OsString, future::Future, io, path::PathBuf, pin::Pin, process::Stdio, sync::Arc,
+    time::Duration,
+};
 
 use async_trait::async_trait;
 use nessa_timer::clock;
@@ -35,7 +38,8 @@ pub enum ProgramError {
     Lost(String),
 }
 
-pub type ProgramEnv = Arc<dyn Fn() -> Vec<(OsString, OsString)> + Send + Sync>;
+pub type ProgramEnv =
+    Arc<dyn Fn() -> Pin<Box<dyn Future<Output = Vec<(OsString, OsString)>> + Send>> + Send + Sync>;
 
 #[async_trait]
 pub trait Programs: Send + Sync + 'static {

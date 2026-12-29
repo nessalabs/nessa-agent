@@ -1,8 +1,10 @@
 use nessa_contract_machines::shapes::{
     AgentRuntimeInvalidReason, AgentRuntimeNote, AgentRuntimeNoteKind, AgentRuntimeState,
-    AgentRuntimeStatus,
+    AgentRuntimeStatus, AgentRuntimeUpdate, AgentRuntimeUpdateTrouble,
 };
-use nessa_types::agents::runtimes::{self, InvalidReason, RuntimeState};
+use nessa_types::agents::runtimes::{
+    self, InvalidReason, RuntimeState, RuntimeUpdateState, UpdateTrouble,
+};
 
 pub(super) fn status(status: &runtimes::AgentRuntimeStatus) -> AgentRuntimeStatus {
     AgentRuntimeStatus {
@@ -17,6 +19,8 @@ pub(super) fn status(status: &runtimes::AgentRuntimeStatus) -> AgentRuntimeStatu
         invalid_reason: status.invalid_reason.map(reason),
         install_command: status.install_command.clone(),
         update_command: status.update_command.clone(),
+        update: status.update.map(update),
+        update_trouble: status.update_trouble.map(trouble),
         notes: (!status.notes.is_empty()).then(|| {
             status
                 .notes
@@ -26,6 +30,22 @@ pub(super) fn status(status: &runtimes::AgentRuntimeStatus) -> AgentRuntimeStatu
                 .collect()
         }),
         generation: status.generation,
+    }
+}
+
+fn update(update: RuntimeUpdateState) -> AgentRuntimeUpdate {
+    match update {
+        RuntimeUpdateState::Possible => AgentRuntimeUpdate::Possible,
+        RuntimeUpdateState::Running => AgentRuntimeUpdate::Running,
+    }
+}
+
+fn trouble(trouble: UpdateTrouble) -> AgentRuntimeUpdateTrouble {
+    match trouble {
+        UpdateTrouble::Failed => AgentRuntimeUpdateTrouble::Failed,
+        UpdateTrouble::TimedOut => AgentRuntimeUpdateTrouble::TimedOut,
+        UpdateTrouble::NotEnough => AgentRuntimeUpdateTrouble::NotEnough,
+        UpdateTrouble::NotRecorded => AgentRuntimeUpdateTrouble::NotRecorded,
     }
 }
 

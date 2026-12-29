@@ -18,7 +18,7 @@ The UI says "team"; the code and the protocol say "group".
 | `src/desktop/teams/model/team-tree.ts` | The tree read from `groups.list`: paths, subtrees, which rows show, search, how many people show |
 | `src/desktop/teams/model/team-page.ts` | The team page's one state machine: rename, move and delete, each sent once and answered by sequence number |
 | `src/desktop/teams/model/owner.ts` | Owner and person shapes the components take, and counts in words |
-| `src/desktop/teams/ui/teams-list.tsx` | The Teams tree with Find a team |
+| `src/desktop/teams/ui/teams-list.tsx` | The Teams tree with Find a group |
 | `src/desktop/teams/ui/radio-list.tsx` | The keyboard radio group both pickers use |
 | `src/desktop/teams/ui/team-page.tsx` | One team: name as the title, ⋯ menu, People, Teams inside, Owns |
 | `src/desktop/teams/ui/move-into-dialog.tsx` | Move a team into another team |

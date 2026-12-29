@@ -1,6 +1,6 @@
 import type { SettingsCategoryId } from "./settings-catalogue"
 
-export type EnvironmentReach = "every" | "one" | "workspace" | "window"
+export type EnvironmentReach = "every" | "one" | "window"
 
 const reaches = {
   appearance: "window",
@@ -12,18 +12,18 @@ const reaches = {
   accounts: "one",
   security: "window",
   devices: "window",
+  spaces: "window",
   privacy: "window",
   advanced: "window",
   about: "window",
   agents: "one",
   integrations: "one",
-  gateways: "window",
   webhooks: "one",
-  people: "workspace",
-  teams: "workspace",
-  organization: "workspace",
-  enterprise: "workspace",
-  usage: "workspace",
+  people: "window",
+  teams: "window",
+  organization: "window",
+  enterprise: "window",
+  usage: "window",
 } as const satisfies Record<SettingsCategoryId, EnvironmentReach>
 
 export function environmentReach(category: SettingsCategoryId): EnvironmentReach {
@@ -34,7 +34,6 @@ export interface Environment {
   readonly id: string
   readonly name: string
   readonly online: boolean
-  readonly keepsPeople: boolean
 }
 
 export type EnvironmentChoice =
@@ -55,13 +54,11 @@ export function environmentPick(
   startsOn: string,
 ): EnvironmentPick | undefined {
   if (reach === "window") return undefined
-  const options =
-    reach === "workspace" ? environments.filter((each) => each.keepsPeople) : environments
-  if (options.length < 2) return undefined
+  if (environments.length < 2) return undefined
   const offersAll = reach === "every"
-  if (choice.kind === "one" && options.some((each) => each.id === choice.id))
-    return { shown: choice, offersAll, options }
-  if (offersAll) return { shown: allEnvironments, offersAll, options }
-  const start = options.find((each) => each.id === startsOn) ?? options[0]
-  return { shown: { kind: "one", id: start.id }, offersAll, options }
+  if (choice.kind === "one" && environments.some((each) => each.id === choice.id))
+    return { shown: choice, offersAll, options: environments }
+  if (offersAll) return { shown: allEnvironments, offersAll, options: environments }
+  const start = environments.find((each) => each.id === startsOn) ?? environments[0]
+  return { shown: { kind: "one", id: start.id }, offersAll, options: environments }
 }

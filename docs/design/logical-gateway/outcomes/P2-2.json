@@ -58,7 +58,7 @@
     "item": "`terminals/settings.json` + saved terminals",
     "sites": [
       "crates/nessa-gateway-desk/src/terminal/resume_store.rs",
-      "crates/nessa-server/src/composition/local_auth.rs"
+      "crates/nessa-server/src/composition/local_auth/mod.rs"
     ],
     "parts": [
       {
@@ -163,7 +163,7 @@
   {
     "id": "S18f",
     "item": "`conversations/warm-up/`",
-    "sites": ["crates/nessa-server/src/composition/local_auth.rs"],
+    "sites": ["crates/nessa-server/src/composition/local_auth/mod.rs"],
     "parts": [
       {
         "outcome": "disabled"
@@ -175,7 +175,7 @@
   {
     "id": "S18g",
     "item": "`cloud-box-records/`, `cloud-boxes-audit/`, `workspace-cloud/`",
-    "sites": ["crates/nessa-server/src/composition/local_auth.rs"],
+    "sites": ["crates/nessa-server/src/composition/local_auth/mod.rs"],
     "parts": [
       {
         "outcome": "disabled"
@@ -1215,16 +1215,28 @@
     "item": "`machine-keys.sqlite3` `SqlRetiredKeys` (which machine keys were given up)",
     "sites": [
       "crates/nessa-machine-keys/src/lib.rs",
-      "crates/nessa-server/src/composition/local_auth.rs"
+      "crates/nessa-server/src/composition/local_auth/mod.rs"
     ],
     "parts": [{ "outcome": "disabled" }],
     "text": "Disabled hosted",
     "note": "Disabled hosted, as the Cloud Boxes that use it are (S18g). It is a `nessa-data` store of the leader already, so team machines can use the same one."
   },
   {
+    "id": "S25",
+    "item": "`bookmarks.sqlite3` `SqlBookmarks` (each person's bookmarks, and who changed what)",
+    "sites": [
+      "crates/nessa-bookmarks-store/src/lib.rs",
+      "crates/nessa-server/src/composition/bookmark_tools.rs"
+    ],
+    "parts": [{ "outcome": "disabled" }],
+    "text": "Disabled hosted",
+    "note": "The bookmarks belong to the browser in the desktop window, which works with the gateway on the person's own computer. A Postgres adapter behind the same `BookmarkStore` port would lift this."
+  },
+  {
     "id": "A44",
     "item": "Live documents: `LiveDocs`, one session for each open document",
     "sites": [
+      "crates/nessa-docs/src/application/cell_worker.rs",
       "crates/nessa-docs/src/application/service.rs",
       "crates/nessa-docs/src/application/session.rs"
     ],
@@ -1326,5 +1338,17 @@
     ],
     "text": "Disabled hosted",
     "note": "A chat's own copy is a folder on the computer that runs Nessa, and a hosted gateway makes none. The memory only keeps the same failure from being written down every 30 seconds; a restart writes it once more. See design/features/gateway/chat-base.md."
+  },
+  {
+    "id": "B26",
+    "item": "Reading the `PATH` of the first login-shell capture (`StartupSearchPath`)",
+    "sites": ["crates/nessa-server/src/composition/startup_capture.rs"],
+    "parts": [
+      {
+        "outcome": "replica"
+      }
+    ],
+    "text": "Per replica",
+    "note": "It describes the machine the process runs on, ends with that one answer and writes nothing. A restart asks the shell again."
   }
 ]

@@ -62,7 +62,7 @@ successful initialization, session configuration or close.
 typed `StartupRefusal` instead of an error. `setup` then manages
 `HostStartup::Refused`, shows the main window, and does nothing else: no
 gateway, no tray, no shortcuts. The page asks `host_startup` first and, when
-refused, shows the calm startup screen: *"Nessa couldn't start."*, the
+refused, shows the calm startup screen: *"Nessa can't start."*, the
 copyable code `STARTUP_HOST`, and Restart and Quit as icon actions. The
 technical reason is written to the log. The panel joins the taskbar, since
 there is no tray. The commands that
@@ -106,7 +106,7 @@ Repairs in one process run one at a time, so two reads never record the same
 change. The records go through an audit port, as the credential-save audit's
 do, and carry no clock of their own, as that audit's records do not.
 Anything else unsafe stays refused, and for the gateway's section of
-`settings.json` that means the "couldn't start" window, because guessing the
+`settings.json` that means the "can't start" window, because guessing the
 port, instance or data root could start a second gateway.
 
 This is the only exception to "existing unsafe files are rejected, never
@@ -120,8 +120,8 @@ silently repaired". The crate documentation says so where it states the rule.
 | Step | Sentence the panel shows | macOS | Linux | Longest wait inside it |
 | --- | --- | --- | --- | --- |
 | `preparing` | Getting ready… | lock, status, staging | staging, unit files | 120 s lock; `launchctl` calls bounded |
-| `replacing` | Finishing the last update… | retirement, unload | retirement, stop | 75 s acknowledgement |
-| `launching` | Starting… | bootstrap, readiness | start, readiness | 75 s (macOS), 45 s (Linux) |
+| `replacing` | Finishing the last update… | retirement, unload | retirement, stop | 75 s acknowledgement, then 40 s for launchd to drop the old service (macOS) |
+| `launching` | Starting… | bootstrap, readiness | start, readiness | 75 s, or 40 s to unload a refused bootstrap (macOS), 45 s (Linux) |
 
 The waits are each step's own deadline. A `launchctl` call inside one, such as
 a status poll during the retirement wait, can add up to its own bound, so a step
@@ -134,7 +134,7 @@ moves the projection to `Failed`. The panel keeps no timers and makes no
 guesses.
 
 `Failed` keeps the host's technical message for its log. The panel's
-connection notice and onboarding show *"Nessa couldn't start"* with **Try
+connection notice and onboarding show *"Nessa can't start"* with **Try
 again**, and onboarding's failure screen deliberately shows no diagnostic.
 The refused-start window of §1 is the calm screen: the same sentence, a
 copyable code, and icon actions, with the technical reason only in the log.

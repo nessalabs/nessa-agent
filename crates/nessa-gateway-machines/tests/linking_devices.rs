@@ -17,8 +17,8 @@ use nessa_contract_machines::methods::{
     PairingsList, PairingsSetLinking, PairingsSetTunnel, PhonesGetEndpoint,
 };
 use nessa_device_pairing::application::{
-    Approval, LinkingApply, LinkingCaller, LinkingChange, LinkingError, NativeLinking, OwnerError,
-    ReceiverError, SavedTunnel, TunnelChange, TunnelRequest,
+    Approval, LinkingApply, LinkingCaller, LinkingChange, LinkingError, LinkingSwitch,
+    NativeLinking, OwnerError, ReceiverError, SavedTunnel, TunnelChange, TunnelRequest,
 };
 use nessa_device_pairing::infrastructure::{PairingRuntimeError, PhoneAuthorization};
 use nessa_device_pairing::tunnel::application::TunnelMode;
@@ -177,6 +177,7 @@ fn area(
         ),
         pairing,
         linking,
+        served: LinkingSwitch::new(true),
         tunnel: None,
         relay: None,
     }
@@ -303,6 +304,25 @@ async fn a_gateway_that_pairs_nothing_says_so() {
     assert_eq!(linking.unwrap_err(), nothing("unavailable"));
     let tunnel = ask::<PairingsGetTunnel>(&bare, &ada, json!({})).await;
     assert_eq!(tunnel.unwrap_err(), nothing("unavailable"));
+}
+
+#[tokio::test]
+async fn spec_ndev_076_while_linking_is_off_nothing_is_linked() {
+    let why: Why = || PairingRuntimeError::Busy;
+    let pairing = Arc::new(Refusing {
+        why,
+        asked: Mutex::default(),
+    });
+    let mut off = area(Some(pairing.clone()), None);
+    off.served = LinkingSwitch::new(false);
+    for said in refusals(&off).await {
+        assert_eq!(said, nothing("not_supported"));
+    }
+    assert!(pairing.asked.lock().unwrap().is_empty());
+    off.served.turn_on();
+    for said in refusals(&off).await {
+        assert_eq!(said, nothing("busy"));
+    }
 }
 
 #[tokio::test]

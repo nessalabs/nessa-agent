@@ -8,14 +8,14 @@ import { AppearanceTab } from "./appearance-tab"
 import { BrowserTab } from "./browser-settings"
 import { ChatTab } from "./chat-tab"
 import { EnterpriseTab } from "../enterprise/ui/enterprise-tab"
-import { GatewaysTab } from "./gateways-tab"
 import { IntegrationsTab } from "./integrations-tab"
-import { LinkedDevicesTab } from "./linked-devices-tab"
+import { DevicesTab } from "./devices-tab"
 import { OrganizationTab } from "./organization-tab"
 import { PeopleTab } from "./people-tab"
 import { PluginsTab } from "./plugins-tab"
 import { PrivacyTab } from "./privacy-tab"
 import { SecurityTab } from "./security-tab"
+import { SpacesTab } from "./spaces-tab"
 import { TeamsTab } from "./teams-tab"
 import { TerminalResumeRows } from "./terminal-resume-rows"
 import { UsageTab } from "./usage-tab"
@@ -31,13 +31,13 @@ export const settingsCategoryPages: Record<SettingsCategoryId, ComponentType> = 
   browser: BrowserTab,
   accounts: AccountsTab,
   security: SecurityTab,
-  devices: LinkedDevicesTab,
+  devices: DevicesTab,
+  spaces: SpacesTab,
   privacy: PrivacyTab,
   advanced: AdvancedTab,
   about: AboutTab,
   agents: AgentRuntimesTab,
   integrations: IntegrationsTab,
-  gateways: GatewaysTab,
   webhooks: WebhooksTab,
   people: PeopleTab,
   teams: TeamsTab,

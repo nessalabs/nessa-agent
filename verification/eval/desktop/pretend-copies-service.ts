@@ -41,6 +41,15 @@ export class PretendCopiesService {
     return this.shelf?.open === true
   }
 
+  leftByALostComputer(): () => void {
+    const shelf = this.shelf && { ...this.shelf }
+    const kept = new Map(this.kept)
+    return () => {
+      this.shelf = shelf
+      for (const [artifact, copy] of kept) this.kept.set(artifact, copy)
+    }
+  }
+
   get gateway(): string {
     return this.shelf?.gateway ?? ""
   }

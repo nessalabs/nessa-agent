@@ -29,6 +29,7 @@ pub enum CloudBoxError {
     AnotherMachine,
     LostItsLabel,
     Machine(MachineError),
+    NoRelease(String),
     SetupFailed(String),
     RecordUnavailable(String),
     AuditDeliveryFailed {
@@ -50,6 +51,7 @@ impl CloudBoxError {
                 | Self::OnAnotherAccount
                 | Self::OnThisAccount
                 | Self::VaultLocked
+                | Self::NoRelease(_)
                 | Self::Machine(MachineError::InvalidInput | MachineError::NotOffered(_))
         )
     }
@@ -76,6 +78,7 @@ impl CloudBoxError {
             Self::AnotherMachine => "another_machine",
             Self::LostItsLabel => "lost_its_label",
             Self::Machine(error) => machine_word(error),
+            Self::NoRelease(_) => "no_release",
             Self::SetupFailed(_) => "setup_failed",
             Self::RecordUnavailable(_) => "record_unavailable",
             Self::AuditDeliveryFailed { .. } => "audit_unavailable",
@@ -132,6 +135,7 @@ impl fmt::Display for CloudBoxError {
             }
             Self::LostItsLabel => f.write_str("the box's machine no longer carries its key"),
             Self::Machine(error) => write!(f, "cloud machine: {error}"),
+            Self::NoRelease(detail) => write!(f, "no release to set a box up with: {detail}"),
             Self::SetupFailed(detail) => write!(f, "gateway setup failed: {detail}"),
             Self::RecordUnavailable(detail) => write!(f, "cloud box record error: {detail}"),
             Self::AuditDeliveryFailed { operation, audit } => match operation {

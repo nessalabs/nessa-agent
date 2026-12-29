@@ -1,6 +1,12 @@
-export { openSettings, SettingsHost, useSettingsOpening } from "./ui/settings-view"
+export {
+  openCloudBoxes,
+  openSettings,
+  openSettingsAbout,
+  SettingsHost,
+  useSettingsOpening,
+} from "./ui/settings-view"
 export { EnvironmentsProvider } from "./ui/environments-provider"
-export { useOffersTeams } from "./ui/belonging-context"
+export { useInAnyTeam, useOffersTeams } from "./ui/belonging-context"
 export { useUsageAccess } from "./ui/teams-context"
 export { useMockedAgents } from "./ui/use-mocked-agents"
 export {

@@ -5,7 +5,7 @@ export const screens = [
     ready: "[data-settings-enterprise] > *",
     size: { width: 760, height: 900 },
     open: async (page) => {
-      await page.locator('button[aria-label="Invite an organization"]').click()
+      await page.locator('button[aria-label="Invite a team"]').click()
       await page.locator(".enterprise-dialog").waitFor()
     },
     sources: [
@@ -20,9 +20,7 @@ export const screens = [
     ready: "[data-settings-enterprise] > *",
     size: { width: 760, height: 900 },
     open: async (page) => {
-      await page
-        .locator('button[aria-label="Add enterprise admin"]:not([disabled])')
-        .click()
+      await page.locator('button[aria-label="Add company admin"]:not([disabled])').click()
       await page.locator(".enterprise-dialog").waitFor()
       await page.getByRole("radio").first().click()
     },
@@ -52,8 +50,8 @@ export const screens = [
     ready: "[data-settings-enterprise] > *",
     size: { width: 760, height: 900 },
     open: async (page) => {
-      await page.locator('button[aria-label="Invite an organization"]').click()
-      await page.getByLabel("Organization name").fill("Harbor Research")
+      await page.locator('button[aria-label="Invite a team"]').click()
+      await page.getByLabel("Team name").fill("Harbor Research")
       await page.getByRole("button", { name: "Create invite" }).click()
       await page.locator(".enterprise-signing-in").waitFor()
     },
@@ -69,7 +67,7 @@ export const screens = [
     ready: "[data-settings-enterprise] > *",
     size: { width: 760, height: 900 },
     open: async (page) => {
-      await page.getByRole("button", { name: "Join an enterprise…" }).click()
+      await page.getByRole("button", { name: "Join a company…" }).click()
       await page.locator(".enterprise-dialog").waitFor()
     },
     sources: [
@@ -84,7 +82,7 @@ export const screens = [
     ready: "[data-settings-enterprise] > *",
     size: { width: 760, height: 900 },
     open: async (page) => {
-      await page.getByRole("button", { name: "Start enterprise…" }).click()
+      await page.getByRole("button", { name: "Start company…" }).click()
       await page.locator(".enterprise-dialog").waitFor()
     },
     sources: [

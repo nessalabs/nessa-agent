@@ -3,20 +3,22 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use nessa_bookmarks::application::PeoplesBookmarks;
 use nessa_contract_desk::shapes::WebhookStatus;
 use nessa_conversation::application::{
     ConversationCaller, ConversationError, ConversationService, Drain, TerminalOrigin,
     TerminalPlace,
 };
 use nessa_conversation::domain::ChannelId;
+use nessa_device_pairing::application::LinkingSwitch;
 use nessa_device_pairing::tunnel::application::TunnelView;
 use nessa_gateway::product::ProductRouteState;
 use nessa_gateway_desk::previews::{PreviewArea, Previews};
 use nessa_gateway_desk::terminal::{SystemTerminalClock, TerminalHost, TerminalHub};
 use nessa_gateway_desk::{
-    AboutThisGateway, AutoContinueArea, BrowserPagesArea, ChatWork, GatewayArea, LocalPagesArea,
-    NoPlace, NoProject, ReferencesArea, RunningChats, SeesProjects, StartsIn, TerminalPlaces,
-    TerminalsArea, WindowsArea,
+    AboutThisGateway, AutoContinueArea, BookmarksArea, BrowserPagesArea, ChatWork, GatewayArea,
+    LocalPagesArea, NoPlace, NoProject, ReferencesArea, RunningChats, SeesProjects, StartsIn,
+    TerminalPlaces, TerminalsArea, WindowsArea,
 };
 use nessa_gateway_frame::{Caller, Routes};
 use nessa_local_pages::{LoopbackPages, ThisProcess};
@@ -44,9 +46,11 @@ pub(super) struct DeskAtWork {
 
 pub(super) fn desk(
     product: &ProductRouteState,
+    linking: LinkingSwitch,
     hub: Option<Arc<TerminalHub>>,
     host: Arc<dyn TerminalHost>,
     webhooks: Option<Arc<WebhookRuntime>>,
+    bookmarks: Option<Arc<PeoplesBookmarks>>,
 ) -> Desk {
     let hub = hub.unwrap_or_else(|| TerminalHub::new(None, Arc::new(SystemTerminalClock)));
     let chats = product.conversation.service.clone();
@@ -55,6 +59,7 @@ pub(super) fn desk(
         webhooks,
         tunnel: product.linking.tunnel.clone(),
         relay: product.linking.relay.clone(),
+        linking,
     };
     let auto_continue = AutoContinueArea::new(Arc::new(ChatsAutoContinue {
         chats: chats.clone(),
@@ -81,6 +86,7 @@ pub(super) fn desk(
             .join(references.routes())
             .join(local_pages.routes())
             .join(browser_pages.routes())
+            .join(BookmarksArea::new(bookmarks).routes())
             .join(PreviewArea::new(previews.clone()).routes()),
         at_work: DeskAtWork { hub, previews },
         terminals,
@@ -95,6 +101,7 @@ struct ThisGateway {
     webhooks: Option<Arc<WebhookRuntime>>,
     tunnel: Option<TunnelView>,
     relay: Option<RelayAddress>,
+    linking: LinkingSwitch,
 }
 
 impl AboutThisGateway for ThisGateway {
@@ -112,7 +119,10 @@ impl AboutThisGateway for ThisGateway {
     }
 
     fn relay(&self) -> Option<String> {
-        self.relay.as_ref().map(|relay| relay.as_str().to_owned())
+        self.relay
+            .as_ref()
+            .filter(|_| self.linking.is_on())
+            .map(|relay| relay.as_str().to_owned())
     }
 }
 
@@ -219,6 +229,7 @@ mod tests {
             webhooks: None,
             tunnel: Some(TunnelView { status: watching }),
             relay: None,
+            linking: LinkingSwitch::new(false),
         };
         assert_eq!(about.tunnel(), None);
         let address = "https://a-b.trycloudflare.com";

@@ -17,8 +17,7 @@ let host: HTMLDivElement
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   localStorage.removeItem("nessa.desktop.app-mode")
-  changeFeatures({ kind: "mode", mode: "advanced" })
-  changeFeatures({ kind: "feature", id: "teams", on: true })
+  changeFeatures({ kind: "mode", mode: "simple" })
   host = document.createElement("div")
   document.body.append(host)
   root = createRoot(host)
@@ -114,7 +113,7 @@ it("[MACC-006|test|no-key-says-where-to-add-one] a member the gateway refuses is
     ),
   )
   await settle()
-  expect(host.textContent).toContain("Only an admin of this organization can see this.")
+  expect(host.textContent).toContain("Only an admin of this team can see this.")
   expect(host.querySelector("[data-model-keys]")).toBeNull()
 })
 

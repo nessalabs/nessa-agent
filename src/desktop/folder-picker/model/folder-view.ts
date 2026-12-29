@@ -208,6 +208,14 @@ export function stepsOf(path: string): readonly FolderAbove[] {
   )
 }
 
+export function typedPath(text: string, home: string | undefined): string | null {
+  const said = text.trim().replace(/^(["'])(.*)\1$/, "$2")
+  if (said === "") return null
+  const path =
+    home !== undefined && /^~(?=$|[/\\])/.test(said) ? home + said.slice(1) : said
+  return path.replace(/(?<=[^/\\:])[/\\]+$/, "")
+}
+
 const fewestShortened = 6
 
 export function shortenedPath(
@@ -244,4 +252,9 @@ export const refusalNotes: Readonly<Record<FolderRefusal, string>> = {
   notSupported: "Nessa on this computer is too old to show folders. Update it first.",
   unanswered: "This computer didn't answer.",
   notConnected: "This computer isn't connected anymore.",
+}
+
+export const typedRefusalNotes: Readonly<Record<FolderRefusal, string>> = {
+  ...refusalNotes,
+  gone: "There's no folder at this path.",
 }

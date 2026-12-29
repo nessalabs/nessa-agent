@@ -4,12 +4,12 @@ use std::sync::{Arc, Mutex};
 
 use nessa_account_key_core::ServicePause;
 use nessa_cloud_contract::{
-    AccountKey, AccountPublicKey, AnswerApprovalRequest, Approval, ArtifactKey,
+    AccountKey, AccountKeyOpenings, AccountPublicKey, AnswerApprovalRequest, Approval, ArtifactKey,
     AskForApprovalRequest, ChangeArtifactKeyRequest, CloseApprovalRequest, KeyRef,
-    LockForServersRequest, MakeArtifactKeyRequest, OwnedKeyPage, RemoveArtifactKeyRequest,
-    SaveAccountKeyRequest, ServerLock, ShowApprovalRequest,
+    LockForServersRequest, MakeArtifactKeyRequest, OpenAccountKeyRequest, OpenedAccountKey,
+    OwnedKeyPage, RemoveArtifactKeyRequest, SaveAccountKeyRequest, ServerLock, ShowApprovalRequest,
 };
-use nessa_cloud_sealing::SealingProblem;
+use nessa_cloud_sealing::{from_text_32, SealingProblem};
 use nessa_timer::clock;
 use tokio::sync::watch;
 
@@ -63,7 +63,7 @@ impl Recorded {
         Self(reached)
     }
 
-    fn sends(&self) {
+    pub(super) fn sends(&self) {
         self.0.reaches(Progress::Sent);
     }
 }
@@ -200,7 +200,18 @@ impl Line {
         call: impl Future<Output = Result<Value, KeyServiceProblem>>,
     ) -> Answer<Value> {
         let answer = self.holding.while_it_lasts(call).await;
-        let answer = answer.map_err(|over| self.ends(over))?;
+        self.hears(answer.map_err(|over| self.ends(over))?)
+    }
+
+    pub(super) async fn finishes<Value>(
+        &self,
+        call: impl Future<Output = Result<Value, KeyServiceProblem>>,
+    ) -> Answer<Value> {
+        self.still()?;
+        self.hears(call.await)
+    }
+
+    fn hears<Value>(&self, answer: Result<Value, KeyServiceProblem>) -> Answer<Value> {
         if let Err(KeyServiceProblem::SlowDown { seconds }) = &answer {
             self.pauses.hears(&self.session().account, *seconds);
         }
@@ -223,6 +234,25 @@ impl Line {
 
     pub(super) async fn approved_account_key(&self) -> Answer<Option<AccountKey>> {
         self.ask(self.directory.approved_account_key()).await
+    }
+
+    pub(super) async fn nessa_half(&self) -> Answer<Option<[u8; 32]>> {
+        let key = self.ask(self.directory.nessa_key()).await?;
+        let half = key.map(|key| from_text_32(&key.sealing)).transpose();
+        half.map_err(|_| KeyServiceProblem::Malformed.into())
+    }
+
+    pub(super) async fn open_account_key(
+        &self,
+        on: &Recorded,
+        request: &OpenAccountKeyRequest,
+    ) -> Answer<OpenedAccountKey> {
+        on.sends();
+        self.ask(self.directory.open_account_key(request)).await
+    }
+
+    pub(super) async fn account_key_openings(&self) -> Answer<AccountKeyOpenings> {
+        self.ask(self.directory.account_key_openings()).await
     }
 
     pub(super) async fn account_public_key(

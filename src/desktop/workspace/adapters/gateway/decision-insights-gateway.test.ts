@@ -1288,6 +1288,62 @@ describe("decisionInsightsGateway", () => {
     expect(remoteHandlers.size).toBe(0)
   })
 
+  it("[PRUL-011|test|rule-for-all-projects-ui] reads and changes the person's own rules under all, on the gateway they came from", async () => {
+    const own = {
+      ruleId: "rul_friday",
+      projectId: "all",
+      text: "Never ship on Fridays.",
+      state: "confirmed",
+      revision: 1,
+      source: { kind: "manual", label: "Your rule" },
+      updatedAtMs: 5_000,
+    }
+    const listRules = vi.fn().mockResolvedValue({
+      projectId: "all",
+      items: [own],
+      proposals: [],
+      truncated: false,
+    })
+    const changeRule = vi.fn().mockResolvedValue({ projectId: "all", truncated: false })
+    const client = makeClient({ listRules, changeRule })
+    const asked: string[] = []
+    const gateway = decisionInsightsGateway({
+      connected: (gatewayId) => {
+        asked.push(gatewayId)
+        return Promise.resolve(client)
+      },
+      activeWorkspaceId: () => "local",
+      chats: chatsStay,
+    })
+    const listed = await gateway.rules(null)
+    expect(listRules).toHaveBeenLastCalledWith({ projectId: "all" })
+    expect(asked.at(-1)).toBe("local")
+    expect(listed.rules[0]?.text).toBe("Never ship on Fridays.")
+    await gateway.changeRule(null, { kind: "confirm", text: "Small steps." })
+    expect(changeRule).toHaveBeenLastCalledWith({
+      projectId: "all",
+      action: "confirm",
+      text: "Small steps.",
+      source: { kind: "manual", label: "Your rule" },
+    })
+
+    const inProject = await gateway.rules("gw:org-acme:payments")
+    const from = inProject.rules[0]?.allProjectsId
+    expect(from).toBe("gw:org-acme:all")
+    await gateway.changeRule(from ?? "", {
+      kind: "retire",
+      ruleId: "rul_friday",
+      baseRev: 1,
+    })
+    expect(asked.at(-1)).toBe("org-acme")
+    expect(changeRule).toHaveBeenLastCalledWith({
+      projectId: "all",
+      action: "retire",
+      ruleId: "rul_friday",
+      ifRevision: 1,
+    })
+  })
+
   it("preserves truncated true and false from projects.listRules", async () => {
     const listRules = vi
       .fn()

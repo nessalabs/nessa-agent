@@ -1437,7 +1437,6 @@
   color: var(--foreground);
   font: inherit;
   font-size: 13.5px;
-  resize: none;
 }
 
 .issue-comment-box textarea::placeholder,
@@ -1610,7 +1609,6 @@
   font: inherit;
   font-size: 15px;
   line-height: 1.55;
-  resize: none;
 }
 
 .issues-new-problem {
@@ -2405,8 +2403,7 @@ button.issue-git-chip:focus-visible {
 .issue-provider-thread pre {
   white-space: pre-wrap;
 }
-[data-slot="focus-view-main"]:has(.issue-provider-review)
-  [data-slot="changes-view-toolbar"] {
+[data-changes-view="provider"] [data-slot="changes-view-toolbar"] {
   flex-wrap: wrap;
   row-gap: var(--spacing);
   white-space: nowrap;
@@ -2414,8 +2411,7 @@ button.issue-git-chip:focus-visible {
 }
 
 @media (width < 40rem) {
-  [data-slot="focus-view-main"]:has(.issue-provider-review)
-    [data-slot="changes-view-toolbar"] {
+  [data-changes-view="provider"] [data-slot="changes-view-toolbar"] {
     column-gap: calc(var(--spacing) * 1.5);
   }
   .issue-provider-context {

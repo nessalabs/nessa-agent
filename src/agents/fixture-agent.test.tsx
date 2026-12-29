@@ -141,7 +141,7 @@ describe("AGENT-002: an agent only the gateway describes", () => {
     const quokka = groupByProvider(models).find((provider) => provider.id === "quokka")
     expect(quokka?.label).toBe("Quokka")
     expect(quokka?.models.map((model) => model.modelId)).toEqual(["quokka-one"])
-    expect(defaultComposerModel(models)?.modelId).toBe("claude-opus-5")
+    expect(defaultComposerModel(models)?.modelId).toBe("claude-opus-5-6")
     await render(<ModelMark provider="quokka" models={models} />)
     expect(container.textContent).toBe("Q")
   })

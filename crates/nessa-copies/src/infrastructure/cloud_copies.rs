@@ -136,6 +136,7 @@ impl CopyService for CloudCopies {
     async fn stop_copies(
         &self,
         signed_in: &SignedIn,
+        gateway: &str,
         run: u64,
         request: &str,
     ) -> Result<(), CloudProblem> {
@@ -143,7 +144,7 @@ impl CopyService for CloudCopies {
             request_id: request.to_owned(),
             run,
         };
-        let path = ["shelves", &signed_in.gateway, "stop"];
+        let path = ["shelves", gateway, "stop"];
         post(signed_in, &path, &body).await.map(drop)
     }
 

@@ -25,7 +25,7 @@ import {
 } from "../../adapters/store/hooks"
 import { decisionWordsKept } from "@nessa/client/internal"
 import { messageText } from "../../model/transcript"
-import { selectOutbox, selectWaitingDecisions } from "../../adapters/store/selectors"
+import { selectOutbox, selectAnswerableDecisions } from "../../adapters/store/selectors"
 import {
   entryOf,
   openViewer,
@@ -133,7 +133,7 @@ export function DecisionAnswersProvider({
   const dispatch = useWorkspaceDispatch()
   const readNow = useReadDecisionsNow()
   const [viewer, setViewer] = useState(() =>
-    openViewer(selectWaitingDecisions(store.getState()), undefined),
+    openViewer(selectAnswerableDecisions(store.getState()), undefined),
   )
   const held = useRef(viewer)
   const change = useCallback<ViewerChange>((event) => {
@@ -144,7 +144,7 @@ export function DecisionAnswersProvider({
     return { before, after }
   }, [])
   const read = useCallback(() => held.current, [])
-  const listed = useWorkspaceSelector(selectWaitingDecisions)
+  const listed = useWorkspaceSelector(selectAnswerableDecisions)
   useEffect(() => {
     change({ type: "listed", listed })
   }, [change, listed])
@@ -182,7 +182,7 @@ export function DecisionAnswersProvider({
           item,
           messageId,
           outcome,
-          listed: selectWaitingDecisions(store.getState()),
+          listed: selectAnswerableDecisions(store.getState()),
         })
       },
     )
@@ -200,7 +200,7 @@ export function DecisionAnswersProvider({
       if (!lifetime) return Promise.resolve(false)
       const askId = each.ask.askId
       const sessionId = each.sessionId
-      const current = selectWaitingDecisions(store.getState())
+      const current = selectAnswerableDecisions(store.getState())
       const prior = entryOf(read().messages, askId)
       const candidate = retryId ?? (prior?.text === text ? prior.id : undefined)
       const retry = selectOutbox(store.getState(), sessionId).find(
@@ -269,7 +269,7 @@ export function DecisionAnswersProvider({
           sessionId,
           item: askId,
           outcome: word,
-          listed: selectWaitingDecisions(store.getState()),
+          listed: selectAnswerableDecisions(store.getState()),
         })
         return word === "sent"
       })
@@ -280,7 +280,7 @@ export function DecisionAnswersProvider({
   const answer = useCallback(
     (each: WaitingDecision, skip = false) => {
       const { sessionId, item, page } = each
-      const current = selectWaitingDecisions(store.getState())
+      const current = selectAnswerableDecisions(store.getState())
       if (!page) return Promise.resolve(false)
       const choices = skip ? null : questionAnswer(read(), current, item)
       const { after } = change({
@@ -307,7 +307,7 @@ export function DecisionAnswersProvider({
           sessionId,
           item,
           outcome: word,
-          listed: selectWaitingDecisions(store.getState()),
+          listed: selectAnswerableDecisions(store.getState()),
         })
         return word === "sent"
       })
@@ -329,7 +329,7 @@ export function DecisionAnswersProvider({
       stopTimer()
       if (!held) return
       change({ type: "release", item: held.item })
-      const decision = selectWaitingDecisions(store.getState()).find(
+      const decision = selectAnswerableDecisions(store.getState()).find(
         (each) =>
           each.sessionId === held.sessionId && each.item === held.item && !each.page,
       )
@@ -363,7 +363,7 @@ export function DecisionAnswersProvider({
         ...(choice === undefined ? {} : { choice }),
         ...(spoken ? { spoken } : {}),
         ...(voiceGrantId === undefined ? {} : { voiceGrantId }),
-        listed: selectWaitingDecisions(store.getState()),
+        listed: selectAnswerableDecisions(store.getState()),
       })
       if (after === before) return false
       stopTimer()
@@ -407,7 +407,7 @@ export function useRetryMessage(sessionId: string) {
         await dispatch(resendMessage({ sessionId, messageId, initiator: "person" }))
         return
       }
-      const decision = selectWaitingDecisions(state).find(
+      const decision = selectAnswerableDecisions(state).find(
         (each) =>
           each.sessionId === sessionId && !each.page && each.item === row.expectedAskId,
       )

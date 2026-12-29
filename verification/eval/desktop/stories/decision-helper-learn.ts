@@ -215,6 +215,16 @@ export default story(
       await view.locator('[data-decisions-place="overview"]').click({ timeout: STEP_MS })
       const overview = view.locator('[data-decisions-overview="all"]')
       await overview.waitFor({ state: "visible", timeout: STEP_MS })
+      await waitFor(
+        () => overview.locator("[data-decisions-agreement]").innerText(),
+        (text) => text === "Guessed your choice in 1 of 1 decision",
+        abort,
+        "Overview to count the guess that was right",
+      )
+      await overview.locator("[data-decisions-helper-open]").click({ timeout: STEP_MS })
+      await overview
+        .locator('[data-decisions-helper-line="notes"]')
+        .click({ timeout: STEP_MS })
       const forget = overview.locator("[data-decisions-note-delete]")
       const note = overview.locator("[data-decisions-notes] li")
       await note.first().waitFor({ state: "visible", timeout: STEP_MS })
@@ -225,17 +235,10 @@ export default story(
         (await forget.getAttribute("data-decisions-note-delete")) ?? "",
         new RegExp(`${noteId}$`),
       )
-      await waitFor(
-        () => overview.locator("[data-decisions-agreement]").innerText(),
-        (text) => text === "Guessed your choice in 1 of 1 decision",
-        abort,
-        "Overview to count the guess that was right",
-      )
-
       await forget.click({ timeout: STEP_MS })
       await note.waitFor({ state: "detached", timeout: STEP_MS })
       await overview
-        .getByText("No notes yet. They come from your decisions.", { exact: true })
+        .getByText("Nothing yet", { exact: true })
         .waitFor({ state: "visible", timeout: STEP_MS })
       assert.deepEqual(
         (await client.sessions.getDecisionOverview({ projectId })).notes,

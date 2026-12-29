@@ -15,11 +15,12 @@ export interface ReachedMachine {
 
 export function pickerMachines(
   reached: readonly ReachedMachine[],
-  here = false,
+  on?: string,
 ): readonly PickerMachine[] {
   return reached
     .filter(
-      ({ isOrganization, isLocal }) => isOrganization !== true && (isLocal || !here),
+      ({ isOrganization, gatewayId }) =>
+        isOrganization !== true && (on === undefined || gatewayId === on),
     )
     .sort((left, right) => Number(right.isLocal) - Number(left.isLocal))
     .map(({ gatewayId, label, isLocal, cloudBox }) => ({

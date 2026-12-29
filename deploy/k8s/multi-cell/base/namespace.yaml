@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nessa-cell
+  labels:
+    app.kubernetes.io/part-of: nessa-cloud
+    nessa.io/architecture: multi-cell

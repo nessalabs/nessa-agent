@@ -11,10 +11,8 @@ export const sentences = {
   auditUnavailable: "The gateway couldn’t record this change. Nothing changed.",
   linkingBusy: "Another change is still applying. Try again in a moment.",
   linkingOff: "Turn on phone linking first.",
-  linkingForGateway:
-    "So the other gateway can reach this Mac, press Pair in Settings › Connections › Linked devices. That turns on linking.",
   linkingForOrganization: (name: string) =>
-    `To link this Mac to ${name}, press Pair in Settings › Connections › Linked devices. That turns on linking.`,
+    `To link this Mac to ${name}, choose Add device, then Phone, in Settings › Devices and press Pair. That turns on linking.`,
   tunnelIncomplete: "A named tunnel needs a hostname and a token.",
   unconfirmed: "The gateway hasn’t answered yet.",
   on: "Phones can find this Mac.",

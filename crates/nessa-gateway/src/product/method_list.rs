@@ -129,6 +129,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "agents.follow",
     "agents.listRuntimes",
     "agents.checkRuntimes",
+    "agents.updateRuntimes",
     "agents.setExecutablePath",
     "agents.setEnabled",
     "phones.getEndpoint",
@@ -325,6 +326,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "changes.list",
     "changes.readFile",
     "changes.getGuide",
+    "pullGuides.get",
     "changes.setGuide",
     "projectFiles.list",
     "projectFiles.search",
@@ -507,12 +509,15 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "accountKey.approve",
     "accountKey.deny",
     "accountKey.recover",
+    "accountKey.recoverWithNessa",
     "accountKey.listDevices",
     "accountKey.removeDevice",
     "accountKey.signOutDevice",
     "accountKey.replaceCode",
     "accountKey.acceptReplaced",
+    "accountKey.startOver",
     "accountKey.setServerAccess",
+    "accountKey.setNessaHelp",
     "accountKey.listUnlocks",
     "cloud.getUsage",
     "connection.get",
@@ -550,6 +555,9 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "localPages.read",
     "window.publishBrowserPages",
     "browserPages.list",
+    "bookmarks.list",
+    "bookmarks.follow",
+    "bookmarks.change",
 ];
 
 pub fn action_for_method(method: &str) -> Option<&'static str> {
@@ -685,6 +693,7 @@ pub enum ProductMethod {
     AgentsFollow,
     AgentsListRuntimes,
     AgentsCheckRuntimes,
+    AgentsUpdateRuntimes,
     AgentsSetExecutablePath,
     AgentsSetEnabled,
     PhonesGetEndpoint,
@@ -881,6 +890,7 @@ pub enum ProductMethod {
     ChangesList,
     ChangesReadFile,
     ChangesGetGuide,
+    PullGuidesGet,
     ChangesSetGuide,
     ProjectFilesList,
     ProjectFilesSearch,
@@ -1063,12 +1073,15 @@ pub enum ProductMethod {
     AccountKeyApprove,
     AccountKeyDeny,
     AccountKeyRecover,
+    AccountKeyRecoverWithNessa,
     AccountKeyListDevices,
     AccountKeyRemoveDevice,
     AccountKeySignOutDevice,
     AccountKeyReplaceCode,
     AccountKeyAcceptReplaced,
+    AccountKeyStartOver,
     AccountKeySetServerAccess,
+    AccountKeySetNessaHelp,
     AccountKeyListUnlocks,
     CloudGetUsage,
     ConnectionAuthenticate,
@@ -1107,6 +1120,9 @@ pub enum ProductMethod {
     LocalPagesRead,
     WindowPublishBrowserPages,
     BrowserPagesList,
+    BookmarksList,
+    BookmarksFollow,
+    BookmarksChange,
 }
 
 impl ProductMethod {
@@ -1239,6 +1255,7 @@ impl ProductMethod {
         ProductMethod::AgentsFollow,
         ProductMethod::AgentsListRuntimes,
         ProductMethod::AgentsCheckRuntimes,
+        ProductMethod::AgentsUpdateRuntimes,
         ProductMethod::AgentsSetExecutablePath,
         ProductMethod::AgentsSetEnabled,
         ProductMethod::PhonesGetEndpoint,
@@ -1435,6 +1452,7 @@ impl ProductMethod {
         ProductMethod::ChangesList,
         ProductMethod::ChangesReadFile,
         ProductMethod::ChangesGetGuide,
+        ProductMethod::PullGuidesGet,
         ProductMethod::ChangesSetGuide,
         ProductMethod::ProjectFilesList,
         ProductMethod::ProjectFilesSearch,
@@ -1617,12 +1635,15 @@ impl ProductMethod {
         ProductMethod::AccountKeyApprove,
         ProductMethod::AccountKeyDeny,
         ProductMethod::AccountKeyRecover,
+        ProductMethod::AccountKeyRecoverWithNessa,
         ProductMethod::AccountKeyListDevices,
         ProductMethod::AccountKeyRemoveDevice,
         ProductMethod::AccountKeySignOutDevice,
         ProductMethod::AccountKeyReplaceCode,
         ProductMethod::AccountKeyAcceptReplaced,
+        ProductMethod::AccountKeyStartOver,
         ProductMethod::AccountKeySetServerAccess,
+        ProductMethod::AccountKeySetNessaHelp,
         ProductMethod::AccountKeyListUnlocks,
         ProductMethod::CloudGetUsage,
         ProductMethod::ConnectionAuthenticate,
@@ -1661,6 +1682,9 @@ impl ProductMethod {
         ProductMethod::LocalPagesRead,
         ProductMethod::WindowPublishBrowserPages,
         ProductMethod::BrowserPagesList,
+        ProductMethod::BookmarksList,
+        ProductMethod::BookmarksFollow,
+        ProductMethod::BookmarksChange,
     ];
 
     pub fn parse(method: &str) -> Option<Self> {
@@ -1795,6 +1819,7 @@ impl ProductMethod {
             "agents.follow" => Some(ProductMethod::AgentsFollow),
             "agents.listRuntimes" => Some(ProductMethod::AgentsListRuntimes),
             "agents.checkRuntimes" => Some(ProductMethod::AgentsCheckRuntimes),
+            "agents.updateRuntimes" => Some(ProductMethod::AgentsUpdateRuntimes),
             "agents.setExecutablePath" => Some(ProductMethod::AgentsSetExecutablePath),
             "agents.setEnabled" => Some(ProductMethod::AgentsSetEnabled),
             "phones.getEndpoint" => Some(ProductMethod::PhonesGetEndpoint),
@@ -1991,6 +2016,7 @@ impl ProductMethod {
             "changes.list" => Some(ProductMethod::ChangesList),
             "changes.readFile" => Some(ProductMethod::ChangesReadFile),
             "changes.getGuide" => Some(ProductMethod::ChangesGetGuide),
+            "pullGuides.get" => Some(ProductMethod::PullGuidesGet),
             "changes.setGuide" => Some(ProductMethod::ChangesSetGuide),
             "projectFiles.list" => Some(ProductMethod::ProjectFilesList),
             "projectFiles.search" => Some(ProductMethod::ProjectFilesSearch),
@@ -2173,12 +2199,15 @@ impl ProductMethod {
             "accountKey.approve" => Some(ProductMethod::AccountKeyApprove),
             "accountKey.deny" => Some(ProductMethod::AccountKeyDeny),
             "accountKey.recover" => Some(ProductMethod::AccountKeyRecover),
+            "accountKey.recoverWithNessa" => Some(ProductMethod::AccountKeyRecoverWithNessa),
             "accountKey.listDevices" => Some(ProductMethod::AccountKeyListDevices),
             "accountKey.removeDevice" => Some(ProductMethod::AccountKeyRemoveDevice),
             "accountKey.signOutDevice" => Some(ProductMethod::AccountKeySignOutDevice),
             "accountKey.replaceCode" => Some(ProductMethod::AccountKeyReplaceCode),
             "accountKey.acceptReplaced" => Some(ProductMethod::AccountKeyAcceptReplaced),
+            "accountKey.startOver" => Some(ProductMethod::AccountKeyStartOver),
             "accountKey.setServerAccess" => Some(ProductMethod::AccountKeySetServerAccess),
+            "accountKey.setNessaHelp" => Some(ProductMethod::AccountKeySetNessaHelp),
             "accountKey.listUnlocks" => Some(ProductMethod::AccountKeyListUnlocks),
             "cloud.getUsage" => Some(ProductMethod::CloudGetUsage),
             "connection.authenticate" => Some(ProductMethod::ConnectionAuthenticate),
@@ -2217,6 +2246,9 @@ impl ProductMethod {
             "localPages.read" => Some(ProductMethod::LocalPagesRead),
             "window.publishBrowserPages" => Some(ProductMethod::WindowPublishBrowserPages),
             "browserPages.list" => Some(ProductMethod::BrowserPagesList),
+            "bookmarks.list" => Some(ProductMethod::BookmarksList),
+            "bookmarks.follow" => Some(ProductMethod::BookmarksFollow),
+            "bookmarks.change" => Some(ProductMethod::BookmarksChange),
             _ => None,
         }
     }
@@ -2351,6 +2383,7 @@ impl ProductMethod {
             ProductMethod::AgentsFollow => "agents.follow",
             ProductMethod::AgentsListRuntimes => "agents.listRuntimes",
             ProductMethod::AgentsCheckRuntimes => "agents.checkRuntimes",
+            ProductMethod::AgentsUpdateRuntimes => "agents.updateRuntimes",
             ProductMethod::AgentsSetExecutablePath => "agents.setExecutablePath",
             ProductMethod::AgentsSetEnabled => "agents.setEnabled",
             ProductMethod::PhonesGetEndpoint => "phones.getEndpoint",
@@ -2547,6 +2580,7 @@ impl ProductMethod {
             ProductMethod::ChangesList => "changes.list",
             ProductMethod::ChangesReadFile => "changes.readFile",
             ProductMethod::ChangesGetGuide => "changes.getGuide",
+            ProductMethod::PullGuidesGet => "pullGuides.get",
             ProductMethod::ChangesSetGuide => "changes.setGuide",
             ProductMethod::ProjectFilesList => "projectFiles.list",
             ProductMethod::ProjectFilesSearch => "projectFiles.search",
@@ -2729,12 +2763,15 @@ impl ProductMethod {
             ProductMethod::AccountKeyApprove => "accountKey.approve",
             ProductMethod::AccountKeyDeny => "accountKey.deny",
             ProductMethod::AccountKeyRecover => "accountKey.recover",
+            ProductMethod::AccountKeyRecoverWithNessa => "accountKey.recoverWithNessa",
             ProductMethod::AccountKeyListDevices => "accountKey.listDevices",
             ProductMethod::AccountKeyRemoveDevice => "accountKey.removeDevice",
             ProductMethod::AccountKeySignOutDevice => "accountKey.signOutDevice",
             ProductMethod::AccountKeyReplaceCode => "accountKey.replaceCode",
             ProductMethod::AccountKeyAcceptReplaced => "accountKey.acceptReplaced",
+            ProductMethod::AccountKeyStartOver => "accountKey.startOver",
             ProductMethod::AccountKeySetServerAccess => "accountKey.setServerAccess",
+            ProductMethod::AccountKeySetNessaHelp => "accountKey.setNessaHelp",
             ProductMethod::AccountKeyListUnlocks => "accountKey.listUnlocks",
             ProductMethod::CloudGetUsage => "cloud.getUsage",
             ProductMethod::ConnectionAuthenticate => "connection.authenticate",
@@ -2773,6 +2810,9 @@ impl ProductMethod {
             ProductMethod::LocalPagesRead => "localPages.read",
             ProductMethod::WindowPublishBrowserPages => "window.publishBrowserPages",
             ProductMethod::BrowserPagesList => "browserPages.list",
+            ProductMethod::BookmarksList => "bookmarks.list",
+            ProductMethod::BookmarksFollow => "bookmarks.follow",
+            ProductMethod::BookmarksChange => "bookmarks.change",
         }
     }
 
@@ -2906,6 +2946,7 @@ impl ProductMethod {
             ProductMethod::AgentsFollow => Some("agents.read"),
             ProductMethod::AgentsListRuntimes => Some("agents.read"),
             ProductMethod::AgentsCheckRuntimes => Some("agents.manage"),
+            ProductMethod::AgentsUpdateRuntimes => Some("agents.manage"),
             ProductMethod::AgentsSetExecutablePath => Some("agents.manage"),
             ProductMethod::AgentsSetEnabled => Some("agents.manage"),
             ProductMethod::PhonesGetEndpoint => Some("machines.read"),
@@ -3102,6 +3143,7 @@ impl ProductMethod {
             ProductMethod::ChangesList => Some("projects.read"),
             ProductMethod::ChangesReadFile => Some("projects.read"),
             ProductMethod::ChangesGetGuide => Some("projects.read"),
+            ProductMethod::PullGuidesGet => Some("issues.manage"),
             ProductMethod::ChangesSetGuide => Some("projects.change"),
             ProductMethod::ProjectFilesList => Some("projects.read"),
             ProductMethod::ProjectFilesSearch => Some("projects.read"),
@@ -3284,12 +3326,15 @@ impl ProductMethod {
             ProductMethod::AccountKeyApprove => Some("accountKey.change"),
             ProductMethod::AccountKeyDeny => Some("accountKey.change"),
             ProductMethod::AccountKeyRecover => Some("accountKey.change"),
+            ProductMethod::AccountKeyRecoverWithNessa => Some("accountKey.change"),
             ProductMethod::AccountKeyListDevices => Some("accountKey.read"),
             ProductMethod::AccountKeyRemoveDevice => Some("accountKey.change"),
             ProductMethod::AccountKeySignOutDevice => Some("accountKey.change"),
             ProductMethod::AccountKeyReplaceCode => Some("accountKey.change"),
             ProductMethod::AccountKeyAcceptReplaced => Some("accountKey.change"),
+            ProductMethod::AccountKeyStartOver => Some("accountKey.change"),
             ProductMethod::AccountKeySetServerAccess => Some("accountKey.change"),
+            ProductMethod::AccountKeySetNessaHelp => Some("accountKey.change"),
             ProductMethod::AccountKeyListUnlocks => Some("accountKey.read"),
             ProductMethod::CloudGetUsage => Some("cloud.manage"),
             ProductMethod::ConnectionAuthenticate => None,
@@ -3328,6 +3373,9 @@ impl ProductMethod {
             ProductMethod::LocalPagesRead => Some("terminals.manage"),
             ProductMethod::WindowPublishBrowserPages => Some("window.change"),
             ProductMethod::BrowserPagesList => Some("projects.read"),
+            ProductMethod::BookmarksList => Some("window.read"),
+            ProductMethod::BookmarksFollow => Some("window.read"),
+            ProductMethod::BookmarksChange => Some("window.change"),
         }
     }
 
@@ -3511,6 +3559,11 @@ impl ProductMethod {
                 reach: nessa_types::app_rights::AppRightReach::Own,
             }),
             ProductMethod::AgentsCheckRuntimes => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Agents,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::AgentsUpdateRuntimes => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Agents,
                 access: nessa_types::app_rights::AppRightAccess::Change,
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
@@ -4065,6 +4118,7 @@ impl ProductMethod {
                 access: nessa_types::app_rights::AppRightAccess::Read,
                 reach: nessa_types::app_rights::AppRightReach::Own,
             }),
+            ProductMethod::PullGuidesGet => None,
             ProductMethod::ChangesSetGuide => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Projects,
                 access: nessa_types::app_rights::AppRightAccess::Change,
@@ -4457,12 +4511,15 @@ impl ProductMethod {
             ProductMethod::AccountKeyApprove => None,
             ProductMethod::AccountKeyDeny => None,
             ProductMethod::AccountKeyRecover => None,
+            ProductMethod::AccountKeyRecoverWithNessa => None,
             ProductMethod::AccountKeyListDevices => None,
             ProductMethod::AccountKeyRemoveDevice => None,
             ProductMethod::AccountKeySignOutDevice => None,
             ProductMethod::AccountKeyReplaceCode => None,
             ProductMethod::AccountKeyAcceptReplaced => None,
+            ProductMethod::AccountKeyStartOver => None,
             ProductMethod::AccountKeySetServerAccess => None,
+            ProductMethod::AccountKeySetNessaHelp => None,
             ProductMethod::AccountKeyListUnlocks => None,
             ProductMethod::CloudGetUsage => None,
             ProductMethod::ConnectionAuthenticate => None,
@@ -4557,6 +4614,9 @@ impl ProductMethod {
             ProductMethod::LocalPagesRead => None,
             ProductMethod::WindowPublishBrowserPages => None,
             ProductMethod::BrowserPagesList => None,
+            ProductMethod::BookmarksList => None,
+            ProductMethod::BookmarksFollow => None,
+            ProductMethod::BookmarksChange => None,
         }
     }
 
@@ -4690,6 +4750,7 @@ impl ProductMethod {
             ProductMethod::AgentsFollow => false,
             ProductMethod::AgentsListRuntimes => false,
             ProductMethod::AgentsCheckRuntimes => false,
+            ProductMethod::AgentsUpdateRuntimes => false,
             ProductMethod::AgentsSetExecutablePath => false,
             ProductMethod::AgentsSetEnabled => false,
             ProductMethod::PhonesGetEndpoint => false,
@@ -4886,6 +4947,7 @@ impl ProductMethod {
             ProductMethod::ChangesList => false,
             ProductMethod::ChangesReadFile => false,
             ProductMethod::ChangesGetGuide => false,
+            ProductMethod::PullGuidesGet => false,
             ProductMethod::ChangesSetGuide => false,
             ProductMethod::ProjectFilesList => false,
             ProductMethod::ProjectFilesSearch => false,
@@ -5068,12 +5130,15 @@ impl ProductMethod {
             ProductMethod::AccountKeyApprove => false,
             ProductMethod::AccountKeyDeny => false,
             ProductMethod::AccountKeyRecover => false,
+            ProductMethod::AccountKeyRecoverWithNessa => false,
             ProductMethod::AccountKeyListDevices => false,
             ProductMethod::AccountKeyRemoveDevice => false,
             ProductMethod::AccountKeySignOutDevice => false,
             ProductMethod::AccountKeyReplaceCode => false,
             ProductMethod::AccountKeyAcceptReplaced => false,
+            ProductMethod::AccountKeyStartOver => false,
             ProductMethod::AccountKeySetServerAccess => false,
+            ProductMethod::AccountKeySetNessaHelp => false,
             ProductMethod::AccountKeyListUnlocks => false,
             ProductMethod::CloudGetUsage => false,
             ProductMethod::ConnectionAuthenticate => false,
@@ -5112,6 +5177,9 @@ impl ProductMethod {
             ProductMethod::LocalPagesRead => false,
             ProductMethod::WindowPublishBrowserPages => false,
             ProductMethod::BrowserPagesList => false,
+            ProductMethod::BookmarksList => false,
+            ProductMethod::BookmarksFollow => false,
+            ProductMethod::BookmarksChange => false,
         }
     }
 
@@ -5245,6 +5313,7 @@ impl ProductMethod {
             ProductMethod::AgentsFollow => false,
             ProductMethod::AgentsListRuntimes => false,
             ProductMethod::AgentsCheckRuntimes => false,
+            ProductMethod::AgentsUpdateRuntimes => false,
             ProductMethod::AgentsSetExecutablePath => false,
             ProductMethod::AgentsSetEnabled => false,
             ProductMethod::PhonesGetEndpoint => false,
@@ -5441,6 +5510,7 @@ impl ProductMethod {
             ProductMethod::ChangesList => false,
             ProductMethod::ChangesReadFile => false,
             ProductMethod::ChangesGetGuide => false,
+            ProductMethod::PullGuidesGet => false,
             ProductMethod::ChangesSetGuide => false,
             ProductMethod::ProjectFilesList => false,
             ProductMethod::ProjectFilesSearch => false,
@@ -5623,12 +5693,15 @@ impl ProductMethod {
             ProductMethod::AccountKeyApprove => false,
             ProductMethod::AccountKeyDeny => false,
             ProductMethod::AccountKeyRecover => false,
+            ProductMethod::AccountKeyRecoverWithNessa => false,
             ProductMethod::AccountKeyListDevices => false,
             ProductMethod::AccountKeyRemoveDevice => false,
             ProductMethod::AccountKeySignOutDevice => false,
             ProductMethod::AccountKeyReplaceCode => false,
             ProductMethod::AccountKeyAcceptReplaced => false,
+            ProductMethod::AccountKeyStartOver => false,
             ProductMethod::AccountKeySetServerAccess => false,
+            ProductMethod::AccountKeySetNessaHelp => false,
             ProductMethod::AccountKeyListUnlocks => false,
             ProductMethod::CloudGetUsage => false,
             ProductMethod::ConnectionAuthenticate => false,
@@ -5667,6 +5740,9 @@ impl ProductMethod {
             ProductMethod::LocalPagesRead => false,
             ProductMethod::WindowPublishBrowserPages => false,
             ProductMethod::BrowserPagesList => false,
+            ProductMethod::BookmarksList => false,
+            ProductMethod::BookmarksFollow => false,
+            ProductMethod::BookmarksChange => false,
         }
     }
 
@@ -5800,6 +5876,7 @@ impl ProductMethod {
             ProductMethod::AgentsFollow => false,
             ProductMethod::AgentsListRuntimes => false,
             ProductMethod::AgentsCheckRuntimes => true,
+            ProductMethod::AgentsUpdateRuntimes => true,
             ProductMethod::AgentsSetExecutablePath => true,
             ProductMethod::AgentsSetEnabled => true,
             ProductMethod::PhonesGetEndpoint => false,
@@ -5996,6 +6073,7 @@ impl ProductMethod {
             ProductMethod::ChangesList => false,
             ProductMethod::ChangesReadFile => false,
             ProductMethod::ChangesGetGuide => false,
+            ProductMethod::PullGuidesGet => false,
             ProductMethod::ChangesSetGuide => true,
             ProductMethod::ProjectFilesList => false,
             ProductMethod::ProjectFilesSearch => false,
@@ -6178,12 +6256,15 @@ impl ProductMethod {
             ProductMethod::AccountKeyApprove => true,
             ProductMethod::AccountKeyDeny => true,
             ProductMethod::AccountKeyRecover => true,
+            ProductMethod::AccountKeyRecoverWithNessa => true,
             ProductMethod::AccountKeyListDevices => false,
             ProductMethod::AccountKeyRemoveDevice => true,
             ProductMethod::AccountKeySignOutDevice => true,
             ProductMethod::AccountKeyReplaceCode => true,
             ProductMethod::AccountKeyAcceptReplaced => true,
+            ProductMethod::AccountKeyStartOver => true,
             ProductMethod::AccountKeySetServerAccess => true,
+            ProductMethod::AccountKeySetNessaHelp => true,
             ProductMethod::AccountKeyListUnlocks => false,
             ProductMethod::CloudGetUsage => false,
             ProductMethod::ConnectionAuthenticate => true,
@@ -6222,6 +6303,9 @@ impl ProductMethod {
             ProductMethod::LocalPagesRead => false,
             ProductMethod::WindowPublishBrowserPages => true,
             ProductMethod::BrowserPagesList => false,
+            ProductMethod::BookmarksList => false,
+            ProductMethod::BookmarksFollow => false,
+            ProductMethod::BookmarksChange => true,
         }
     }
 
@@ -6355,6 +6439,7 @@ impl ProductMethod {
             ProductMethod::AgentsFollow => false,
             ProductMethod::AgentsListRuntimes => false,
             ProductMethod::AgentsCheckRuntimes => true,
+            ProductMethod::AgentsUpdateRuntimes => true,
             ProductMethod::AgentsSetExecutablePath => true,
             ProductMethod::AgentsSetEnabled => true,
             ProductMethod::PhonesGetEndpoint => false,
@@ -6551,6 +6636,7 @@ impl ProductMethod {
             ProductMethod::ChangesList => false,
             ProductMethod::ChangesReadFile => false,
             ProductMethod::ChangesGetGuide => false,
+            ProductMethod::PullGuidesGet => false,
             ProductMethod::ChangesSetGuide => false,
             ProductMethod::ProjectFilesList => false,
             ProductMethod::ProjectFilesSearch => false,
@@ -6733,12 +6819,15 @@ impl ProductMethod {
             ProductMethod::AccountKeyApprove => true,
             ProductMethod::AccountKeyDeny => true,
             ProductMethod::AccountKeyRecover => true,
+            ProductMethod::AccountKeyRecoverWithNessa => true,
             ProductMethod::AccountKeyListDevices => false,
             ProductMethod::AccountKeyRemoveDevice => true,
             ProductMethod::AccountKeySignOutDevice => true,
             ProductMethod::AccountKeyReplaceCode => true,
             ProductMethod::AccountKeyAcceptReplaced => true,
+            ProductMethod::AccountKeyStartOver => true,
             ProductMethod::AccountKeySetServerAccess => true,
+            ProductMethod::AccountKeySetNessaHelp => true,
             ProductMethod::AccountKeyListUnlocks => false,
             ProductMethod::CloudGetUsage => false,
             ProductMethod::ConnectionAuthenticate => false,
@@ -6777,6 +6866,9 @@ impl ProductMethod {
             ProductMethod::LocalPagesRead => false,
             ProductMethod::WindowPublishBrowserPages => true,
             ProductMethod::BrowserPagesList => false,
+            ProductMethod::BookmarksList => false,
+            ProductMethod::BookmarksFollow => false,
+            ProductMethod::BookmarksChange => true,
         }
     }
 
@@ -6910,6 +7002,7 @@ impl ProductMethod {
             ProductMethod::AgentsFollow => ProductLane::Requests,
             ProductMethod::AgentsListRuntimes => ProductLane::Requests,
             ProductMethod::AgentsCheckRuntimes => ProductLane::Requests,
+            ProductMethod::AgentsUpdateRuntimes => ProductLane::Requests,
             ProductMethod::AgentsSetExecutablePath => ProductLane::Requests,
             ProductMethod::AgentsSetEnabled => ProductLane::Requests,
             ProductMethod::PhonesGetEndpoint => ProductLane::Requests,
@@ -7106,6 +7199,7 @@ impl ProductMethod {
             ProductMethod::ChangesList => ProductLane::ChangeReads,
             ProductMethod::ChangesReadFile => ProductLane::ChangeReads,
             ProductMethod::ChangesGetGuide => ProductLane::ChangeReads,
+            ProductMethod::PullGuidesGet => ProductLane::ChangeReads,
             ProductMethod::ChangesSetGuide => ProductLane::ChangeReads,
             ProductMethod::ProjectFilesList => ProductLane::ChangeReads,
             ProductMethod::ProjectFilesSearch => ProductLane::ChangeReads,
@@ -7288,12 +7382,15 @@ impl ProductMethod {
             ProductMethod::AccountKeyApprove => ProductLane::Requests,
             ProductMethod::AccountKeyDeny => ProductLane::Requests,
             ProductMethod::AccountKeyRecover => ProductLane::Requests,
+            ProductMethod::AccountKeyRecoverWithNessa => ProductLane::Requests,
             ProductMethod::AccountKeyListDevices => ProductLane::Requests,
             ProductMethod::AccountKeyRemoveDevice => ProductLane::Requests,
             ProductMethod::AccountKeySignOutDevice => ProductLane::Requests,
             ProductMethod::AccountKeyReplaceCode => ProductLane::Requests,
             ProductMethod::AccountKeyAcceptReplaced => ProductLane::Requests,
+            ProductMethod::AccountKeyStartOver => ProductLane::Requests,
             ProductMethod::AccountKeySetServerAccess => ProductLane::Requests,
+            ProductMethod::AccountKeySetNessaHelp => ProductLane::Requests,
             ProductMethod::AccountKeyListUnlocks => ProductLane::Requests,
             ProductMethod::CloudGetUsage => ProductLane::Requests,
             ProductMethod::ConnectionAuthenticate => ProductLane::Requests,
@@ -7332,6 +7429,9 @@ impl ProductMethod {
             ProductMethod::LocalPagesRead => ProductLane::Requests,
             ProductMethod::WindowPublishBrowserPages => ProductLane::Requests,
             ProductMethod::BrowserPagesList => ProductLane::Requests,
+            ProductMethod::BookmarksList => ProductLane::Requests,
+            ProductMethod::BookmarksFollow => ProductLane::Requests,
+            ProductMethod::BookmarksChange => ProductLane::Requests,
         }
     }
 
@@ -7601,6 +7701,9 @@ impl ProductMethod {
             }
             ProductMethod::ChangesGetGuide => {
                 within::<nessa_contract_sessions::methods::ChangesGetGuide>()
+            }
+            ProductMethod::PullGuidesGet => {
+                within::<nessa_contract_sessions::methods::PullGuidesGet>()
             }
             ProductMethod::ChangesSetGuide => {
                 within::<nessa_contract_sessions::methods::ChangesSetGuide>()
@@ -8126,6 +8229,9 @@ impl ProductMethod {
             }
             ProductMethod::AgentsCheckRuntimes => {
                 decodes::<nessa_contract_machines::methods::AgentsCheckRuntimes>(params)
+            }
+            ProductMethod::AgentsUpdateRuntimes => {
+                decodes::<nessa_contract_machines::methods::AgentsUpdateRuntimes>(params)
             }
             ProductMethod::AgentsSetExecutablePath => {
                 decodes::<nessa_contract_machines::methods::AgentsSetExecutablePath>(params)
@@ -8715,6 +8821,9 @@ impl ProductMethod {
             ProductMethod::ChangesGetGuide => {
                 decodes::<nessa_contract_sessions::methods::ChangesGetGuide>(params)
             }
+            ProductMethod::PullGuidesGet => {
+                decodes::<nessa_contract_sessions::methods::PullGuidesGet>(params)
+            }
             ProductMethod::ChangesSetGuide => {
                 decodes::<nessa_contract_sessions::methods::ChangesSetGuide>(params)
             }
@@ -9245,6 +9354,9 @@ impl ProductMethod {
             ProductMethod::AccountKeyRecover => {
                 decodes::<nessa_contract_cloud::methods::AccountKeyRecover>(params)
             }
+            ProductMethod::AccountKeyRecoverWithNessa => {
+                decodes::<nessa_contract_cloud::methods::AccountKeyRecoverWithNessa>(params)
+            }
             ProductMethod::AccountKeyListDevices => {
                 decodes::<nessa_contract_cloud::methods::AccountKeyListDevices>(params)
             }
@@ -9260,8 +9372,14 @@ impl ProductMethod {
             ProductMethod::AccountKeyAcceptReplaced => {
                 decodes::<nessa_contract_cloud::methods::AccountKeyAcceptReplaced>(params)
             }
+            ProductMethod::AccountKeyStartOver => {
+                decodes::<nessa_contract_cloud::methods::AccountKeyStartOver>(params)
+            }
             ProductMethod::AccountKeySetServerAccess => {
                 decodes::<nessa_contract_cloud::methods::AccountKeySetServerAccess>(params)
+            }
+            ProductMethod::AccountKeySetNessaHelp => {
+                decodes::<nessa_contract_cloud::methods::AccountKeySetNessaHelp>(params)
             }
             ProductMethod::AccountKeyListUnlocks => {
                 decodes::<nessa_contract_cloud::methods::AccountKeyListUnlocks>(params)
@@ -9374,6 +9492,15 @@ impl ProductMethod {
             }
             ProductMethod::BrowserPagesList => {
                 decodes::<nessa_contract_desk::methods::BrowserPagesList>(params)
+            }
+            ProductMethod::BookmarksList => {
+                decodes::<nessa_contract_desk::methods::BookmarksList>(params)
+            }
+            ProductMethod::BookmarksFollow => {
+                decodes::<nessa_contract_desk::methods::BookmarksFollow>(params)
+            }
+            ProductMethod::BookmarksChange => {
+                decodes::<nessa_contract_desk::methods::BookmarksChange>(params)
             }
         }
     }

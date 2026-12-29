@@ -9,7 +9,13 @@ export function send(
   const once = { requestId }
   switch (change.kind) {
     case "create":
-      return api.createAccountKey({}, once)
+      return api.createAccountKey(change.nessaHelps ? { nessaHelps: true } : {}, once)
+    case "let_nessa_help":
+      return api.setAccountKeyNessaHelp({ on: true, confirmed: change.understood }, once)
+    case "stop_nessa_help":
+      return api.setAccountKeyNessaHelp({ on: false, confirmed: false }, once)
+    case "open_with_nessa":
+      return api.recoverAccountKeyWithNessa({}, once)
     case "ask_devices":
       return api.requestAccountKeyApproval({}, once)
     case "confirm":
@@ -21,6 +27,11 @@ export function send(
       return api.cancelAccountKeyRequest({}, once)
     case "use_recovery_code":
       return api.recoverAccountKey({ recoveryCode: change.code }, once)
+    case "start_over":
+      return api.startAccountKeyOver(
+        { version: change.version, confirmed: change.understood },
+        once,
+      )
     case "accept_replaced":
       return api.acceptAccountKeyReplaced({ version: change.version }, once)
     case "replace_code":

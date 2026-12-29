@@ -58,6 +58,7 @@ const awsSetup = (state) => ({
     "src/desktop/devices/ui/",
     "src/desktop/devices/model/aws-",
     `${TEAMS}radio-list.tsx`,
+    "src/desktop/settings/ui/spaces-tab.tsx",
   ],
   open: (page) => openAwsSetup(page, state),
 })
@@ -68,6 +69,7 @@ const joinCardSources = [
   "src/desktop/devices/ui/join-organization.css",
   "src/desktop/devices/model/join-organization.ts",
   "src/desktop/workspace/ui/workspace-switcher.",
+  "src/desktop/workspace/ui/join-organization-host.",
   "nessa-ui-revision",
 ]
 
@@ -175,6 +177,42 @@ async function openGithubIssue(page) {
     .first()
     .waitFor()
 }
+
+const pullRequestCode = (name, width, open) => ({
+  name: `pull-request-code-${name}`,
+  page: "/desktop.html",
+  ready: '[aria-label="Show places"]',
+  size: { width, height: 800 },
+  sources: [
+    "src/desktop/github-issues/ui/",
+    "src/desktop/github-issues/adapters/in-memory/",
+    "src/desktop/ui/change-review.tsx",
+    "nessa-ui-revision",
+  ],
+  open: async (page) => {
+    const dark = await page.evaluate(() =>
+      document.documentElement.classList.contains("dark"),
+    )
+    await page.evaluate(
+      (scheme) => localStorage.setItem("nessa.desktop.color-scheme", scheme),
+      dark ? "dark" : "light",
+    )
+    await page.reload()
+    await page.getByLabel("Show places").first().click()
+    await page
+      .getByRole("button", { name: /^Issues/ })
+      .first()
+      .click()
+    await page.getByRole("button", { name: "Pull requests" }).click()
+    await page
+      .getByText(/^Give each running job/)
+      .first()
+      .click()
+    await page.getByRole("button", { name: /^Code, / }).click()
+    await page.getByText("271 files").first().waitFor()
+    await open(page)
+  },
+})
 
 const chatPlaceSources = [
   "src/desktop/workspace/ui/chrome/chat-place.",
@@ -419,28 +457,12 @@ const TOASTS = [
 ]
 
 const SSH_HOSTS = [
-  "src/desktop/devices/ui/ssh-hosts.tsx",
   "src/desktop/devices/ui/devices-view.tsx",
-  "src/desktop/settings/ui/ssh-hosts-group.tsx",
+  "src/desktop/devices/ui/ssh-hosts.tsx",
   "src/desktop/settings/ui/item-row.css",
   "src/desktop/settings/ui/settings-controls.tsx",
   "src/desktop/workspace/ui/terminals/command-terminal.tsx",
 ]
-
-async function advancedDevices(page) {
-  const dark = await page.evaluate(() =>
-    document.documentElement.classList.contains("dark"),
-  )
-  await page.evaluate(() =>
-    localStorage.setItem(
-      "nessa.desktop.app-mode",
-      JSON.stringify({ mode: "advanced", picks: {} }),
-    ),
-  )
-  await page.reload({ waitUntil: "domcontentloaded" })
-  await page.locator('[data-devices-action="add"]').first().waitFor()
-  await page.evaluate((on) => document.documentElement.classList.toggle("dark", on), dark)
-}
 
 const chatImageSources = [
   "src/desktop/workspace/ui/chat-views/chat-image.tsx",
@@ -906,7 +928,7 @@ async function answerBrowserPane(page) {
           faviconSettled: true,
           title: "Example Domain",
           color: "#0d1117",
-          audible: false,
+          audible: window.__coherenceLoud === true,
           snapshot: null,
           canGoBack: false,
           canGoForward: false,
@@ -969,10 +991,7 @@ async function usageTableFindings(page) {
 async function openTeamsTab(page, tab) {
   await page.keyboard.press(keys.settings)
   await page.locator('.settings-scope[data-scope="teams"]').click()
-  const pageName = tab === "All teams" ? names.teams : tab
-  await page
-    .locator(".settings-nav-item:not(.settings-result)", { hasText: pageName })
-    .click()
+  await page.locator(".settings-nav-item:not(.settings-result)", { hasText: tab }).click()
 }
 
 export {
@@ -1005,6 +1024,7 @@ export {
   MADE_UP_KEY,
   secretScreens,
   githubIssues,
+  pullRequestCode,
   openGithubIssue,
   chatPlaceSources,
   linkedFolderSources,
@@ -1030,7 +1050,6 @@ export {
   liveDocumentSources,
   TOASTS,
   SSH_HOSTS,
-  advancedDevices,
   chatImageSources,
   sketchPicture,
   terminalSources,

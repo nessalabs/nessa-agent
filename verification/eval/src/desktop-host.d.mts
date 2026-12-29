@@ -8,5 +8,4 @@ export declare function gatewayHost(options: {
   readonly setup?: boolean
   readonly panel?: boolean
   readonly zoomSteps?: readonly number[] | null
-  readonly firstLaunch?: boolean
 }): void

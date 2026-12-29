@@ -11,6 +11,7 @@ pub struct CatalogMembers {
     models: Arc<ModelCatalog>,
     added: Arc<BTreeSet<(String, String)>>,
     unoffered: Arc<BTreeSet<(String, String)>>,
+    unlisted: Arc<BTreeSet<(String, String)>>,
     account_defaults: Arc<BTreeMap<AgentId, String>>,
     served: Arc<BTreeMap<(String, String), String>>,
     configured: Arc<ModelCatalog>,
@@ -30,6 +31,7 @@ impl CatalogMembers {
             configured: models.clone(),
             added: Arc::new(added),
             unoffered: Arc::default(),
+            unlisted: Arc::default(),
             account_defaults: Arc::default(),
             served: Arc::default(),
             models,
@@ -47,6 +49,7 @@ impl CatalogMembers {
         }
         let mut models = self.models.models();
         let mut unoffered = BTreeSet::new();
+        let mut unlisted = BTreeSet::new();
         let mut account_defaults = BTreeMap::new();
         let mut served = BTreeMap::new();
         for group in choices.values() {
@@ -69,6 +72,7 @@ impl CatalogMembers {
                     listed(&model.model_id),
                     model.provider_ids.iter().find(|alias| listed(alias)),
                     group.is_whole_list(),
+                    group.is_lineup(),
                     self.added_by_override(&model.provider, &model.model_id),
                 ) {
                     nessa_catalog_core::enablement::ModelOfferStatus::OfferedDirectly
@@ -82,10 +86,12 @@ impl CatalogMembers {
                     nessa_catalog_core::enablement::ModelOfferStatus::Unoffered => {
                         unoffered.insert((model.provider.clone(), model.model_id.clone()));
                     }
+                    nessa_catalog_core::enablement::ModelOfferStatus::Unlisted => {
+                        unlisted.insert((model.provider.clone(), model.model_id.clone()));
+                    }
                 }
             }
-            let current = group
-                .is_whole_list()
+            let current = (group.is_whole_list() || group.is_lineup())
                 .then(|| group.current())
                 .flatten()
                 .map(|current| {
@@ -150,6 +156,7 @@ impl CatalogMembers {
         Ok(Self {
             models: Arc::new(models),
             unoffered: Arc::new(unoffered),
+            unlisted: Arc::new(unlisted),
             account_defaults: Arc::new(account_defaults),
             served: Arc::new(served),
             ..self
@@ -183,6 +190,11 @@ impl CatalogMembers {
         nessa_catalog_core::enablement::decide_model_offer(true, is_unoffered).is_ok()
     }
 
+    pub fn unlisted(&self, provider: &str, model_id: &str) -> bool {
+        self.unlisted
+            .contains(&(provider.to_owned(), model_id.to_owned()))
+    }
+
     pub fn account_default(&self, agent: AgentId) -> Option<&str> {
         self.account_defaults.get(&agent).map(String::as_str)
     }
@@ -211,6 +223,7 @@ impl CatalogMembers {
         self.configured.models() == other.configured.models()
             && self.added == other.added
             && self.unoffered == other.unoffered
+            && self.unlisted == other.unlisted
             && self.account_defaults == other.account_defaults
             && self.served == other.served
             && self.prices.digest() == other.prices.digest()
@@ -274,6 +287,10 @@ impl CatalogSnapshot {
         self.members.offered(provider, model_id)
     }
 
+    pub fn unlisted(&self, provider: &str, model_id: &str) -> bool {
+        self.members.unlisted(provider, model_id)
+    }
+
     pub fn in_whole_list(
         &self,
         provider: &str,
@@ -288,6 +305,7 @@ impl CatalogSnapshot {
             lists(model_id),
             None::<()>,
             knows_one,
+            false,
             self.added_by_override(provider, model_id),
         )
         .is_unoffered()

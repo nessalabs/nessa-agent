@@ -1,3 +1,4 @@
+use super::binary_sync::BinarySyncSession;
 use super::person_keys::{PersonKey, PersonKeys};
 use super::wire::{signals, DocSignal, Told, PIECE_BYTES};
 use async_trait::async_trait;
@@ -97,6 +98,10 @@ impl DocHub {
             send,
         };
         (desk, signals)
+    }
+
+    pub fn connect_binary(&self, owner: DocOwner) -> (BinarySyncSession, mpsc::Receiver<Vec<u8>>) {
+        BinarySyncSession::connect(self.docs.clone(), owner)
     }
 
     async fn name(

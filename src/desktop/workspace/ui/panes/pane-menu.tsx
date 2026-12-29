@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { useContext, type ReactNode } from "react"
 import {
   canNudge,
   canOpenBeside,
@@ -33,6 +33,8 @@ import { HandoverItems } from "../handover/handover-items"
 import { ChatCommandItems } from "../chat-commands"
 import { useTerminalSource } from "../terminals/terminal-source"
 import { useOpenTerminal } from "../terminals/use-open-terminal"
+import { SideChatItem } from "./side-chat"
+import { PaneParkingContext } from "./pane-parking"
 import { useWorkspaceFrame, type ShortcutCommand } from "../workspace-frame"
 
 const viewIcons: Record<TranscriptView, DesktopIconRole> = {
@@ -53,17 +55,20 @@ export function PaneMenuItems({
   moves: offerMoves,
   onChooseHeaderPicture,
   openBrowser,
+  onStartSideChat,
 }: {
   pane: PaneKey
   sessionId: string
   moves: boolean
   onChooseHeaderPicture: () => void
   openBrowser?: () => void
+  onStartSideChat: () => void
 }) {
   const [picture, , clearPicture] = useHeaderImage()
   const [view, chooseView] = useTranscriptViewPreference()
   const dispatch = useWorkspaceDispatch()
   const frame = useWorkspaceFrame()
+  const parking = useContext(PaneParkingContext)
   const terminals = useTerminalSource()
   const openTerminal = useOpenTerminal()
   const count = useWorkspaceSelector(selectPaneCount)
@@ -135,6 +140,7 @@ export function PaneMenuItems({
           Open browser tab
         </MenuItem>
       )}
+      <SideChatItem sessionId={sessionId} onStart={onStartSideChat} />
       <OpenSimulatorItem sessionId={sessionId} begun={listed} />
       {multi && offerMoves ? (
         <>
@@ -198,6 +204,13 @@ export function PaneMenuItems({
         </MenuItem>
       ) : null}
       <MenuSeparator />
+      {parking?.offers(pane) ? (
+        <MenuItem onSelect={() => parking.park(pane)}>
+          <DesktopIcon name="park" />
+          Park
+          <MenuShortcut>{parking.shortcut}</MenuShortcut>
+        </MenuItem>
+      ) : null}
       <MenuItem disabled={!closable} onSelect={() => dispatch(closePane({ pane }))}>
         <DesktopIcon name="closePane" />
         Close pane

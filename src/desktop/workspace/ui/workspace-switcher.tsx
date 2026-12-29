@@ -1,165 +1,94 @@
-import { Dialog } from "@nessa-ui/react/dialog"
-import { lazy, Suspense, useEffect, useState } from "react"
-import { hasNativeHost } from "../../../host"
-import {
-  loadAddOrganization,
-  windowHostedReturn,
-  type HostedReturnPort,
-} from "../../devices"
-import { openInBrowser } from "../../settings/adapters/boat-gateway"
-import { useGatewayRegistry } from "../../settings/ui/settings-wiring"
-import { DesktopIcon } from "../../ui/icons"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-  MenuItem,
-  MenuLabel,
-  MenuSeparator,
-} from "../../ui/menu"
-import type { GatewayRegistryPort } from "../application/gateway-registry"
-import { workspaceConnectionLabel } from "../model/active-workspace"
+import { useLayoutEffect, useRef } from "react"
+import { MenuItem, MenuSeparator } from "../../ui/menu"
+import type {
+  ActiveWorkspacePort,
+  ActiveWorkspaceSnapshot,
+} from "../application/active-workspace"
 import {
   useActiveWorkspace,
   useActiveWorkspaceController,
 } from "./active-workspace-context"
-import { desktopEventBus } from "../../adapters/desktop-event-bus"
+import { canReconnect } from "../model/gateway-id"
+import { openJoinOrganization } from "./join-organization-host"
+import { WorkspaceMenu } from "./workspace-menu"
 import "./workspace-switcher.css"
 
-const LazyAddOrganization = lazy(() =>
-  loadAddOrganization().then((m) => ({ default: m.AddOrganization })),
-)
-const defaultOpenInBrowser = (url: string) => openInBrowser(hasNativeHost())(url)
-
-export interface WorkspaceSwitcherProps {
-  readonly registry?: GatewayRegistryPort
-  readonly hostedReturn?: HostedReturnPort
-  readonly openInBrowser?: (url: string) => void
+function focusBeside(sidebar: HTMLElement | null) {
+  const next = [
+    ...(sidebar?.querySelectorAll<HTMLElement>("button, a[href]") ?? []),
+  ].find((each) => !each.closest(".gateway-switcher, [hidden]"))
+  next?.focus()
 }
 
-export function WorkspaceSwitcher({
-  registry: givenRegistry,
-  hostedReturn = windowHostedReturn,
-  openInBrowser: openUrl = defaultOpenInBrowser,
-}: WorkspaceSwitcherProps = {}) {
+export function WorkspaceSwitcher() {
   const activeWorkspace = useActiveWorkspace()
   const controller = useActiveWorkspaceController()
-  const contextRegistry = useGatewayRegistry()
-  const registry = givenRegistry ?? contextRegistry
-  const [joinOpen, setJoinOpen] = useState(false)
+  if (!activeWorkspace || !controller || activeWorkspace.workspaces.length < 2)
+    return null
+  return <SwitcherMenu activeWorkspace={activeWorkspace} controller={controller} />
+}
 
-  useEffect(() => desktopEventBus.on("join-organization", () => setJoinOpen(true)), [])
+function SwitcherMenu({
+  activeWorkspace,
+  controller,
+}: {
+  activeWorkspace: ActiveWorkspaceSnapshot
+  controller: ActiveWorkspacePort
+}) {
+  const root = useRef<HTMLDivElement>(null)
+  const sidebar = useRef<HTMLElement>(null)
 
-  if (!activeWorkspace || !controller) return null
-
-  const activeStatus = activeWorkspace.activeGateway
-    ? workspaceConnectionLabel(activeWorkspace.activeGateway.status)
-    : "Connected"
+  useLayoutEffect(() => {
+    const switcher = root.current
+    const beside = switcher?.parentElement ?? null
+    sidebar.current = beside
+    return () => {
+      if (switcher?.contains(document.activeElement)) focusBeside(beside)
+    }
+  }, [])
 
   return (
-    <div className="gateway-switcher">
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            className="gateway-switcher-trigger"
-            aria-label={`Workspace: ${activeWorkspace.activeLabel}`}
-            data-workspace-switcher=""
-            data-active-workspace={activeWorkspace.activeWorkspaceId}
-          >
-            <span className="gateway-switcher-glyph" aria-hidden="true">
-              <DesktopIcon name="workspace" size={15} />
-              {activeStatus === "Connected" ? null : (
-                <span className="gateway-switcher-dot" data-status={activeStatus} />
-              )}
-            </span>
-            <span className="gateway-switcher-label">{activeWorkspace.activeLabel}</span>
-            <span className="gateway-switcher-chevron" aria-hidden="true">
-              <DesktopIcon name="chevronDown" size={14} />
-            </span>
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="start"
-          sideOffset={4}
-          className="gateway-switcher-menu"
-          data-workspace-switcher-menu=""
+    <div ref={root} className="gateway-switcher">
+      <WorkspaceMenu
+        active={activeWorkspace.activeGateway}
+        name={activeWorkspace.activeLabel}
+        label={`Working in ${activeWorkspace.activeLabel}`}
+        workspaces={activeWorkspace.workspaces}
+        onPick={(gatewayId) => controller.switchWorkspace(gatewayId)}
+        onCloseAutoFocus={() => {
+          if (!root.current) focusBeside(sidebar.current)
+        }}
+        data-workspace-switcher=""
+        data-active-workspace={activeWorkspace.activeWorkspaceId}
+      >
+        <MenuSeparator />
+        <MenuItem
+          data-workspace-action="join-organization"
+          onSelect={() => openJoinOrganization()}
         >
-          <MenuLabel>Workspaces</MenuLabel>
-          {activeWorkspace.workspaces.map((ws) => {
-            const statusLabel = workspaceConnectionLabel(ws.status)
-            const active = ws.gatewayId === activeWorkspace.activeWorkspaceId
-            return (
-              <MenuItem
-                key={ws.gatewayId}
-                data-workspace-option={ws.gatewayId}
-                data-workspace-active={active ? "true" : undefined}
-                onSelect={() => controller.switchWorkspace(ws.gatewayId)}
-              >
-                <span className="gateway-switcher-option">
-                  <span
-                    className="gateway-switcher-dot"
-                    data-status={statusLabel}
-                    aria-hidden="true"
-                  />
-                  <span className="gateway-switcher-option-text">
-                    <span className="gateway-switcher-option-name">{ws.label}</span>
-                    <span className="gateway-switcher-option-status">{statusLabel}</span>
-                  </span>
-                  {active ? (
-                    <span className="gateway-switcher-check" aria-hidden="true">
-                      <DesktopIcon name="check" size={14} />
-                    </span>
-                  ) : null}
-                </span>
-              </MenuItem>
-            )
-          })}
-          <MenuSeparator />
+          Join a team…
+        </MenuItem>
+        {activeWorkspace.activeGateway && canReconnect(activeWorkspace.activeGateway) ? (
           <MenuItem
-            data-workspace-action="join-organization"
-            onSelect={() => setJoinOpen(true)}
+            data-workspace-action="reconnect-organization"
+            onSelect={() =>
+              controller.reconnectOrganization(activeWorkspace.activeWorkspaceId)
+            }
           >
-            Join an organization…
+            Reconnect to {activeWorkspace.activeLabel}
           </MenuItem>
-          {!activeWorkspace.isLocal ? (
-            <MenuItem
-              data-workspace-action="sign-out-organization"
-              onSelect={() =>
-                void controller.signOutOrganization(activeWorkspace.activeWorkspaceId)
-              }
-            >
-              Sign out of {activeWorkspace.activeLabel}
-            </MenuItem>
-          ) : null}
-        </DropdownMenuContent>
-      </DropdownMenu>
-
-      {joinOpen ? (
-        <Dialog
-          open
-          size="md"
-          title="Join an organization"
-          titleHidden
-          className="workspace-join-dialog"
-          onOpenChange={(open) => {
-            if (!open) setJoinOpen(false)
-          }}
-        >
-          <Suspense fallback={null}>
-            <LazyAddOrganization
-              registry={registry}
-              hostedReturn={hostedReturn}
-              openInBrowser={openUrl}
-              surface="dialog"
-              onDone={(gatewayId) => {
-                if (gatewayId) controller.joinSucceeded(gatewayId)
-                setJoinOpen(false)
-              }}
-            />
-          </Suspense>
-        </Dialog>
-      ) : null}
+        ) : null}
+        {!activeWorkspace.isLocal ? (
+          <MenuItem
+            data-workspace-action="sign-out-organization"
+            onSelect={() =>
+              void controller.signOutOrganization(activeWorkspace.activeWorkspaceId)
+            }
+          >
+            Sign out of {activeWorkspace.activeLabel}
+          </MenuItem>
+        ) : null}
+      </WorkspaceMenu>
     </div>
   )
 }

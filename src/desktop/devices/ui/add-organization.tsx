@@ -5,7 +5,6 @@ import { useEffect, useId, useReducer, useRef, useState, type ReactNode } from "
 import { useClock } from "../../../clock"
 import { DesktopIcon } from "../../ui/icons"
 import { attempts } from "./attempts"
-import { BackButton } from "./back-button"
 import { JoinArt } from "./join-art"
 import { hostedCredential } from "../../workspace/adapters/gateway/hosted-credential"
 import type { GatewayRegistryPort } from "../../workspace/application/gateway-registry"
@@ -48,24 +47,20 @@ export function socketUrl(origin: string): string {
   return origin.replace(/^https:/, "wss:").replace(/^http:/, "ws:") + "/"
 }
 
-export type AddOrganizationSurface = "dialog" | "cover" | "page"
-
 export interface AddOrganizationProps {
   registry: GatewayRegistryPort | undefined
   hostedReturn: HostedReturnPort
   openInBrowser: (url: string) => void
   address?: string
-  onBack?: () => void
   onDone: (gatewayId?: string) => void
-  surface: AddOrganizationSurface
 }
 
 function noticeText(notice: JoinNotice): string {
   switch (notice.kind) {
     case "invalid":
-      return "That isn’t an invite link or an organization’s address."
+      return "That isn’t an invite link or a team’s address."
     case "notOrganization":
-      return "That address doesn’t sign people in with an organization. Add it as a gateway instead."
+      return "That address isn’t a team’s. Add it as a gateway instead."
     case "unreachable":
       return "Nessa couldn’t reach that address. Check it and try again."
     case "failed":
@@ -84,9 +79,7 @@ export function AddOrganization({
   hostedReturn,
   openInBrowser,
   address: given = "",
-  onBack,
   onDone,
-  surface,
 }: AddOrganizationProps) {
   const titleId = useId()
   const card = useRef<HTMLElement>(null)
@@ -191,31 +184,21 @@ export function AddOrganization({
   }
 
   function back() {
-    if (joinCanGoBack(step)) {
-      letGo()
-      dispatch({ type: "back" })
-    } else onBack?.()
+    letGo()
+    dispatch({ type: "back" })
   }
-
-  const stepBack = joinCanGoBack(step)
-  const first = step.kind === "address"
-  const leavesCard = surface === "cover" && onBack !== undefined && first
-  const showBack = stepBack || leavesCard
-  const pageBack = surface === "page" && onBack !== undefined && first
 
   return (
     <div
       className="organization-join"
-      data-surface-kind={surface}
       data-devices-page="add-organization"
       data-organization-step={step.kind}
     >
-      {pageBack ? <BackButton onBack={onBack} /> : null}
       <section className="organization-card" aria-labelledby={titleId} ref={card}>
         <div className="organization-card-art">
           <JoinArt />
         </div>
-        {showBack ? (
+        {joinCanGoBack(step) ? (
           <Button
             variant="plain"
             size="icon"
@@ -299,7 +282,7 @@ function StepView({
             if (!checking) onCheck()
           }}
         >
-          <Title id={titleId}>Join an organization</Title>
+          <Title id={titleId}>Join a team</Title>
           <div className="organization-card-field" data-filled={filled || undefined}>
             <Input
               className="organization-card-input"

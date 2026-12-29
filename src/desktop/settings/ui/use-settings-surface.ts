@@ -16,11 +16,10 @@ import { isMac } from "../../adapters/platform"
 import { zoomShortcuts } from "../../adapters/window-zoom"
 import { chordLabel, commandKey, matchesChord, type Chord } from "../../model/keyboard"
 import { reducedMotion } from "../../adapters/motion-preference"
-import { useThemePreference } from "../../adapters/theme-preference"
 import { useEdgePeek, type EdgePeekControls } from "../../adapters/use-edge-peek"
 import { useWindowWidth } from "../../adapters/window-width"
 import { chosen, drawn, fitted, type SideColumn } from "../../model/side-column"
-import type { DesktopThemeId } from "../../model/theme"
+import { defaultDesktopTheme, type DesktopThemeId } from "../../model/theme"
 import {
   LOCAL_GATEWAY_ID,
   focusInFront,
@@ -37,7 +36,7 @@ import {
   type EnvironmentPick,
 } from "../model/environment-reach"
 import { useEnvironments } from "./environment-context"
-import { organizationName, placeOf } from "../model/belonging"
+import { fallbackFor, placeOf } from "../model/belonging"
 import { BelongingContext } from "./belonging-context"
 import { LimitsContext } from "./teams-context"
 import { useMockAgentsAvailable } from "./settings-wiring"
@@ -49,7 +48,6 @@ import {
   scopeOfCategory,
   settingsCategories,
   settingsCategoryKind,
-  scopeLabel,
   settingsScopes,
   searchSettings,
   setting,
@@ -126,15 +124,21 @@ export function useSettingsSurface({
   browserSurface,
   tab: openedOn,
   environment: openedFor,
+  setting: openedSetting,
+  about = "",
+  onAbout,
   onClose,
 }: {
   hostKind: HostKind
   browserSurface: boolean
   tab?: SettingsTabId
   environment?: string | undefined
+  setting?: SettingId | undefined
+  about?: string | undefined
+  onAbout?: ((found: boolean) => void) | undefined
   onClose: () => void
 }): SettingsSurfaceModel {
-  const [theme] = useThemePreference()
+  const theme = defaultDesktopTheme
   const windowWidth = useWindowWidth()
   const [sidebar, setSidebar] = useState(() => ({
     column: fitted({ open: true, folded: false }, settingsSidebarFits(windowWidth)),
@@ -205,7 +209,6 @@ export function useSettingsSurface({
     },
     [belonging, featureSettings, gateOpen],
   )
-  const organization = organizationName(belonging, activeWorkspace)
   const scopes = useMemo(
     () =>
       settingsScopes
@@ -216,14 +219,12 @@ export function useSettingsSurface({
             ({ id }) => placeOf(id, belonging) === each.id && shows(id),
           )
         })
-        .map(({ id }) => ({ id, label: scopeLabel(id, organization) })),
-    [belonging, featureSettings, organization, shows],
+        .map(({ id, label }) => ({ id, label })),
+    [belonging, featureSettings, shows],
   )
   const category = shows(chosenCategory)
     ? chosenCategory
-    : placeOf(chosenCategory, belonging) === undefined
-      ? "people"
-      : "appearance"
+    : fallbackFor(chosenCategory, belonging)
   const environments = useEnvironments()
   const reachesLocal = isLocalWorkspace || environments.length > 1
   const [visitingLocal, setVisitingLocal] = useState(false)
@@ -237,11 +238,7 @@ export function useSettingsSurface({
   const reach = environmentReach(category)
   const environment = environmentPick(
     reach,
-    placeOf(category, "alone") === undefined
-      ? environments.filter(
-          ({ id }) => id !== LOCAL_GATEWAY_ID || id === activeWorkspaceId,
-        )
-      : environments,
+    environments,
     visitingLocal ? { kind: "one", id: LOCAL_GATEWAY_ID } : environmentChoice,
     activeWorkspaceId,
   )
@@ -284,10 +281,10 @@ export function useSettingsSurface({
   const [chosenTabs, setChosenTabs] = useState<
     Partial<Record<SettingsCategoryId, SettingsTabId>>
   >(() => (openedOn ? { [settingsTab(openedOn).category]: openedOn } : {}))
-  const [query, setQuery] = useState("")
+  const [query, setQuery] = useState(about)
   const [ownHeader, setOwnHeader] = useState(false)
   const [pageChosen, setPageChosen] = useState(0)
-  const [found, setFound] = useState<SettingId | null>(null)
+  const [found, setFound] = useState<SettingId | null>(openedSetting ?? null)
   const [foundSection, setFoundSection] = useState<{
     tab: SettingsTabId
     nonce: number
@@ -438,6 +435,7 @@ export function useSettingsSurface({
   const chooseCategory = (id: SettingsCategoryId) => {
     setCategory(id)
     setVisitingLocal(false)
+    setFound(null)
     setPageChosen((count) => count + 1)
   }
 
@@ -454,6 +452,14 @@ export function useSettingsSurface({
     show(match)
     if (match.setting && setting(match.setting).localOnly) setVisitingLocal(true)
     setPicked(settingsResultKey(match))
+  }
+
+  const [aboutFound] = useState(results.length > 0)
+  useEffect(() => onAbout?.(aboutFound), [aboutFound, onAbout])
+  const [askedAbout, setAskedAbout] = useState(about !== "")
+  if (askedAbout) {
+    setAskedAbout(false)
+    if (results[0]) go(results[0])
   }
 
   const openTab = (id: SettingsTabId) => {

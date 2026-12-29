@@ -14,10 +14,18 @@ async fn codex_verified_presets_are_selected_on_open_and_resume() {
         ("gpt-5.6-sol", "approval-auto", ApprovalMode::Auto),
         ("gpt-5.6-terra", "approval-auto", ApprovalMode::Auto),
         ("gpt-5.6-luna", "approval-auto", ApprovalMode::Auto),
+        ("gpt-6.3-astra", "approval-auto", ApprovalMode::Auto),
+        ("gpt-6.2-sol", "approval-auto", ApprovalMode::Auto),
+        ("gpt-6.1-terra", "approval-auto", ApprovalMode::Auto),
+        ("gpt-6-luna", "approval-auto", ApprovalMode::Auto),
         ("gpt-6-astra", "approval-full", ApprovalMode::Full),
         ("gpt-5.6-sol", "approval-full", ApprovalMode::Full),
         ("gpt-5.6-terra", "approval-full", ApprovalMode::Full),
         ("gpt-5.6-luna", "approval-full", ApprovalMode::Full),
+        ("gpt-6.3-astra", "approval-full", ApprovalMode::Full),
+        ("gpt-6.2-sol", "approval-full", ApprovalMode::Full),
+        ("gpt-6.1-terra", "approval-full", ApprovalMode::Full),
+        ("gpt-6-luna", "approval-full", ApprovalMode::Full),
     ] {
         let (root, config, fixture_model) = codex_configuration(fixture, 16);
         let mut metadata = ModelMetadataDto::from(&fixture_model);
@@ -35,7 +43,7 @@ async fn codex_verified_presets_are_selected_on_open_and_resume() {
         )
         .unwrap()
         .with_approval_mode(choice);
-        if !cfg!(target_os = "macos") && model_id != "gpt-6-astra" {
+        if !cfg!(target_os = "macos") && choice == ApprovalMode::Auto && model_id != "gpt-6-astra" {
             assert!(matches!(binding, Err(AgentError::Unsupported(_))));
             assert!(!root.path().join("pid").exists());
             continue;
@@ -100,7 +108,7 @@ async fn codex_live_mode_is_verified_before_the_next_turn() {
 }
 
 #[test]
-fn unverified_codex_models_cannot_select_elevated_presets() {
+fn unverified_codex_models_offer_full_but_not_auto() {
     for model_id in ["unknown-model", "gpt-5.6-luna-unverified"] {
         for mode in [ApprovalMode::Ask, ApprovalMode::Auto, ApprovalMode::Full] {
             let (_root, config, fixture_model) = codex_configuration("echo", 16);
@@ -119,7 +127,7 @@ fn unverified_codex_models_cannot_select_elevated_presets() {
             )
             .unwrap();
             let result = binding.with_approval_mode(mode);
-            if mode == ApprovalMode::Ask {
+            if mode != ApprovalMode::Auto {
                 assert!(result.is_ok(), "{model_id}");
             } else {
                 assert!(

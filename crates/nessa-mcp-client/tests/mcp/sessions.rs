@@ -900,6 +900,144 @@ async fn listing_tool_pages_stops_at_its_bound_and_says_there_was_more() {
     );
 }
 
+/// A `PATH` still being found out until the test says what it is.
+struct Finding(tokio::sync::watch::Sender<Option<Option<OsString>>>);
+impl Finding {
+    fn given_to(servers: &McpServers) -> Arc<Self> {
+        let finding = Arc::new(Self(tokio::sync::watch::channel(None).0));
+        servers.give_search_path(finding.clone());
+        finding
+    }
+}
+#[async_trait::async_trait]
+impl nessa_agent_ports::agent_execution::search_path::LaunchSearchPath for Finding {
+    async fn search_path(&self) -> Option<OsString> {
+        let mut found = self.0.subscribe();
+        let found = found.wait_for(Option::is_some).await.unwrap();
+        found.clone().unwrap()
+    }
+}
+
+#[tokio::test]
+async fn a_session_and_a_look_wait_for_the_search_path_and_start_with_it() {
+    let (servers, launcher, _) = servers(Behaviour::default());
+    let configured = servers.configured();
+    let finding = Finding::given_to(&servers);
+    let admitted = tokio::spawn({
+        let (servers, admitted) = (servers.clone(), configured[0].clone());
+        async move { servers.open_as(&admitted, super::owner()).await }
+    });
+    let looked = tokio::spawn({
+        let (servers, looked_at) = (servers.clone(), configured[0].clone());
+        async move { servers.open_once(&looked_at).await }
+    });
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(launcher.launches(), 0, "nothing starts before the answer");
+    finding.0.send_replace(Some(Some("/login/bin".into())));
+    let _open = (
+        admitted.await.unwrap().unwrap(),
+        looked.await.unwrap().unwrap(),
+    );
+    for environment in launcher.environments.lock().unwrap().iter() {
+        assert_eq!(
+            environment.get(&OsString::from("PATH")),
+            Some(&"/login/bin".into())
+        );
+    }
+    assert_eq!(launcher.launches(), 2);
+    assert_eq!(servers.configured(), configured, "the set is as configured");
+}
+
+#[tokio::test]
+async fn a_server_with_its_own_path_neither_waits_nor_takes_the_hosts() {
+    let (servers, launcher, _) = servers(Behaviour::default());
+    let _finding = Finding::given_to(&servers);
+    let mut own = launch("fixture");
+    own.environment.insert("PATH".into(), "/own/bin".into());
+    servers.replace(vec![own]).unwrap();
+    let _open = servers.open("fixture", super::owner()).await.unwrap();
+    assert_eq!(
+        launcher.environments.lock().unwrap()[0].get(&OsString::from("PATH")),
+        Some(&"/own/bin".into())
+    );
+}
+
+#[tokio::test]
+async fn a_host_with_no_search_path_starts_the_server_without_one() {
+    let (servers, launcher, _) = servers(Behaviour::default());
+    Finding::given_to(&servers).0.send_replace(Some(None));
+    let _open = servers.open("fixture", super::owner()).await.unwrap();
+    assert_eq!(
+        launcher.environments.lock().unwrap()[0].get(&OsString::from("PATH")),
+        None
+    );
+}
+
+#[tokio::test]
+async fn stopping_or_revoking_while_the_search_path_is_awaited_launches_nothing() {
+    for (stop, ended) in [(true, McpError::Stopped), (false, McpError::Closed)] {
+        let (servers, launcher, _) = servers(Behaviour::default());
+        let finding = Finding::given_to(&servers);
+        let owner = super::owner();
+        let open = tokio::spawn({
+            let (servers, owner) = (servers.clone(), owner.clone());
+            async move { servers.open("fixture", owner).await.map(|_| ()) }
+        });
+        eventually("asked for the path", || finding.0.receiver_count() == 1).await;
+        if stop {
+            servers.stop().await;
+        } else {
+            owner.revoke();
+            finding.0.send_replace(Some(None));
+        }
+        assert_eq!(open.await.unwrap(), Err(ended));
+        assert_eq!(launcher.launches(), 0);
+    }
+}
+
+#[tokio::test]
+async fn a_grant_revoked_before_its_session_opens_does_not_wait_for_the_search_path() {
+    let (servers, launcher, _) = servers(Behaviour::default());
+    let _finding = Finding::given_to(&servers);
+    let owner = super::owner();
+    owner.revoke();
+    let opened = tokio::time::timeout(Duration::from_secs(5), servers.open("fixture", owner)).await;
+    assert_eq!(opened.unwrap().map(|_| ()), Err(McpError::Closed));
+    assert_eq!(launcher.launches(), 0);
+}
+
+#[tokio::test]
+async fn a_server_changed_while_the_search_path_is_awaited_is_not_launched_as_it_was() {
+    let mut changed = launch("fixture");
+    changed.environment.insert("MODE".into(), "new".into());
+    for (now, ended) in [
+        (vec![changed], McpError::ConfigurationChanged),
+        (Vec::new(), McpError::NotConfigured),
+    ] {
+        for by_name in [true, false] {
+            let (servers, launcher, _) = servers(Behaviour::default());
+            let finding = Finding::given_to(&servers);
+            let admitted = servers.configured()[0].clone();
+            let open = tokio::spawn({
+                let servers = servers.clone();
+                async move {
+                    let opened = if by_name {
+                        servers.open("fixture", super::owner()).await
+                    } else {
+                        servers.open_as(&admitted, super::owner()).await
+                    };
+                    opened.map(|_| ())
+                }
+            });
+            eventually("asked for the path", || finding.0.receiver_count() == 1).await;
+            servers.replace(now.clone()).unwrap();
+            finding.0.send_replace(Some(None));
+            assert_eq!(open.await.unwrap(), Err(ended.clone()));
+            assert_eq!(launcher.launches(), 0);
+        }
+    }
+}
+
 /// A sign-in that changes between openings, as a gateway's does.
 struct SignIn(std::sync::Mutex<Option<&'static str>>);
 impl nessa_agent_ports::agent_execution::providers::OpenCredentialSource for SignIn {

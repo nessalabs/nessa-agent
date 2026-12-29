@@ -84,12 +84,12 @@ function Step({
   if (state.kind === "unavailable")
     return (
       <DialogStep
-        title="Join an enterprise"
+        title="Join a company"
         next={undefined}
         nextLabel="Join"
         onCancel={onCancel}
       >
-        <p className="teams-empty">This gateway can’t join an enterprise yet.</p>
+        <p className="teams-empty">This gateway can’t join a company yet.</p>
       </DialogStep>
     )
   if (state.kind === "review" || state.kind === "joining") {
@@ -108,7 +108,7 @@ function Step({
             <span className="teams-row-text">
               <span className="teams-row-name">{state.invite.organizationName}</span>
             </span>
-            <span className="teams-row-side">Your organization</span>
+            <span className="teams-row-side">Your team</span>
           </div>
           <div className="teams-item">
             <span className="teams-row-text">
@@ -132,7 +132,7 @@ function Step({
   const token = state.kind === "token" || state.kind === "inspecting" ? state.token : ""
   return (
     <DialogStep
-      title="Join an enterprise"
+      title="Join a company"
       nextLabel="Next"
       next={state.kind === "token" && token.trim() !== "" ? inspect : undefined}
       onCancel={onCancel}

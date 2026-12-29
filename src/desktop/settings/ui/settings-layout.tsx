@@ -43,6 +43,7 @@ import {
 import { EnvironmentScope, EnvironmentTarget } from "./environment-context"
 import { EnvironmentPicker } from "./environment-picker"
 import { SettingsMasthead } from "./settings-masthead"
+import { TeamPicker } from "./team-picker"
 import { settingsCategoryPages } from "./settings-tabs"
 import type { SettingsSurfaceModel } from "./use-settings-surface"
 import "./settings.css"
@@ -58,17 +59,17 @@ const categoryIcons: Record<SettingsCategoryId, DesktopIconRole> = {
   accounts: "connections",
   security: "privateChannel",
   devices: "phone",
+  spaces: "teams",
   privacy: "privacy",
   advanced: "advanced",
   about: "about",
   agents: "model",
   integrations: "server",
-  gateways: "cloudDevice",
   webhooks: "share",
   people: "teams",
-  teams: "teams",
-  organization: "workspace",
-  enterprise: "teams",
+  teams: "tag",
+  organization: "preferences",
+  enterprise: "workspace",
   usage: "timer",
 }
 
@@ -226,16 +227,16 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
                     role="tab"
                     className="settings-scope"
                     data-scope={item.id}
-                    {...(item.id === "teams" ? tooltip(item.label) : {})}
                     aria-selected={item.id === scope}
                     tabIndex={item.id === scope ? 0 : -1}
                     onClick={() => chooseScope(item.id)}
                   >
-                    <span className="settings-scope-label">{item.label}</span>
+                    {item.label}
                   </button>
                 ))}
               </div>
 
+              {scope === "teams" ? <TeamPicker /> : null}
               <label className="settings-search">
                 <DesktopIcon name="search" />
                 <input

@@ -38,8 +38,8 @@ window never shows a choice as made before it is. The sources:
 - **ACCESS-001**: A mode picked on the shield is the chat's mode once the gateway confirms it, the next turn runs at it, and the shield never shows a mode the gateway has not confirmed.
   Required scenarios: pick-auto-then-full, pick-while-idle-applies-to-next-turn
   Tier: pr
-- **ACCESS-002**: A mode the chat's agent or model cannot take is refused with a reason on the shield, the chat stays at its mode, and the agent never runs at the refused mode.
-  Required scenarios: unavailable-mode-refused
+- **ACCESS-002**: A mode the chat's agent or model cannot take is refused with a reason on the shield, the chat stays at its mode, and the agent never runs at the refused mode. The menu keeps such a mode in its list, dimmed, with "Not on this model", so it can't be picked: a chat goes by what the gateway says it offers, a chat not yet started by what its next model offers, and with neither known nothing is dimmed.
+  Required scenarios: unavailable-mode-refused, unavailable-mode-cannot-be-picked, unavailable-mode-cannot-be-picked-webkit
   Tier: pr
 - **ACCESS-003**: Raising the mode while a turn waits on a review allows that review without a click, and the rest of the turn asks nothing the new mode allows (held on divergence row D1).
   Required scenarios: raise-allows-the-open-review
@@ -51,6 +51,12 @@ window never shows a choice as made before it is. The sources:
   Model rules: gateway-create-thread-access#NeverAboveTheCaller, gateway-create-thread-access#RefusalMeansNoThread, gateway-create-thread-access#DefaultAccessUnchanged
   Required scenarios: thread-starts-at-or-below-its-parent
   Tier: merge
+- **ACCESS-006**: Every model of Claude, Codex, Antigravity, Kiro and OpenCode offers Full access, on every system, whether or not Nessa has tested it, and so does a model a person adds in the gateway's override file; only Auto waits for a test of the model. When the agent itself refuses Full, the chat keeps its mode and says so.
+  Required scenarios: full-on-every-claude-and-codex-model
+  Tier: pr
+- **ACCESS-007**: An agent with no full access setting of its own (Antigravity, Kiro), or whose own setting is fixed when it starts (OpenCode), keeps asking in Full, and Nessa allows each ask once, at once, by Cedar's `review.full_access`, attributed to the preset and not to a person. A review hook's refusal and a remembered deny still win, a review offering no allow for one request stays the person's, and nothing is allowed while a change of mode is unconfirmed.
+  Required scenarios: full-allows-what-the-agent-asks, full-allows-what-opencode-asks
+  Tier: pr
 
 ## Divergence rows
 
@@ -60,5 +66,5 @@ window never shows a choice as made before it is. The sources:
 
 ## Plan
 
-- [ ] `stories` Stories for ACCESS-001 to ACCESS-005; the access mode record is read from the owner the census names.
+- [ ] `stories` Stories for ACCESS-001 to ACCESS-007; the access mode record is read from the owner the census names.
 - [ ] `delete` The old steps switch, raise, refused-access and accessRequest and the check mode-publication, with their receipts.

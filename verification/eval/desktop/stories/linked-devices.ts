@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import type { Page } from "playwright"
 import productMeta from "../../../../protocol/product/meta.json" with { type: "json" }
-import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
+import { gateway, mock, openAddDevice, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 import { managePermissions, pairedReaderPermissions } from "../../src/permissions.ts"
 
@@ -42,7 +42,7 @@ async function openLinkedDevicesTab(page: Page, abort: AbortSignal): Promise<voi
     abort,
     "workspace to mount before opening Linked devices",
   )
-  await openSettings(page, abort, "Devices")
+  await openAddDevice(page, abort, "phone")
   await waitFor(
     async () => {
       const root = page.locator(LINKED)
@@ -134,10 +134,13 @@ export default story(
         }
         if (method === "pairings.setLinking") {
           scenario.mode = params.enabled ? "on" : "off"
-          scheduleRestart(socket)
+          if (!params.enabled) scheduleRestart(socket)
           return {
             ok: true,
-            payload: { enabled: params.enabled, applies: "restarting" },
+            payload: {
+              enabled: params.enabled,
+              applies: params.enabled ? "started" : "restarting",
+            },
           }
         }
         if (scenario.mode === "off") {
@@ -242,7 +245,7 @@ export default story(
         () => dialog.locator('[data-slot="pairing-code-value"]').count(),
         (count) => count === 1,
         abort,
-        "Pair to turn linking on, restart the gateway, and show a code",
+        "Pair to turn linking on and show a code",
       )
       assert.equal(await page.locator(LINKED).getAttribute("data-linked"), "on")
       const shownCode = (

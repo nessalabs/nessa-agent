@@ -4,6 +4,7 @@ import {
   closeSettings,
   gateway,
   mock,
+  openSettings,
   person,
   story,
   waitFor,
@@ -16,8 +17,6 @@ import { startHostedOrgGateway, writeNativeConfig } from "../guest-topology.ts"
 import {
   desktopSignInToOrg,
   forgetOrganizationGateway,
-  openDevicesView,
-  showTasksView,
   signInHostedSession,
   type HostedSession,
 } from "../hosted-window.ts"
@@ -90,7 +89,7 @@ export default story(
             (offer) => offer.gatewayKey === gatewayKey,
           )
 
-        await openDevicesView(page, abort)
+        await openSettings(page, abort, "Teams")
         const section = page.locator("[data-mac-organization]")
         await waitFor(
           async () =>
@@ -125,7 +124,7 @@ export default story(
         await agents.codex.queueTurn({
           steps: [{ do: "text", chunks: [`org-link reply ${seed}`] }, { do: "end" }],
         })
-        await showTasksView(page)
+        await closeSettings(page, abort)
         const switcher = page.locator("[data-workspace-switcher]")
         await switcher.waitFor({ timeout: 15_000 })
         if ((await switcher.getAttribute("data-active-workspace")) !== "local") {
@@ -138,7 +137,7 @@ export default story(
               (await switcher.getAttribute("data-active-workspace")) === "local",
             (isLocal) => isLocal,
             AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
-            "workspace switcher to switch to This Mac",
+            "workspace switcher to switch to Personal",
           )
         }
         await page.keyboard.press("ControlOrMeta+KeyN")
@@ -260,7 +259,7 @@ export default story(
           "re-sharing to post offer again",
         )
 
-        await openDevicesView(page, abort)
+        await openSettings(page, abort, "Teams")
         await section.locator('[data-mac-organization-action="unlink"]').click()
         await page.locator('[data-mac-organization-confirm="unlink"]').click()
         await waitFor(
@@ -281,7 +280,7 @@ export default story(
           AbortSignal.any([abort, AbortSignal.timeout(OFFER_MS)]),
           "unlinking Mac to withdraw remaining offers",
         )
-        await showTasksView(page)
+        await closeSettings(page, abort)
       } finally {
         try {
           await owner.organization.unlink().catch(() => {})

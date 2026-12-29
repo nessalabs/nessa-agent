@@ -677,3 +677,7 @@ export function findLinkedPull(
   if (!issue.linkedPr) return null
   return pulls.find((p) => p.key === issue.linkedPr) ?? null
 }
+
+export function itemKey(repository: string, number: number): string {
+  return `${repository.toLowerCase()}#${number}`
+}

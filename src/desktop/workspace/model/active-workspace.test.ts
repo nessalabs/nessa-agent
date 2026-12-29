@@ -5,7 +5,7 @@ import {
   initialActiveWorkspaceState,
   isWorkspaceGateway,
   reconcileActiveWorkspace,
-  resolveInitialActiveWorkspace,
+  spaceName,
   stepActiveWorkspace,
   workspaceConnectionLabel,
   workspaceGateways,
@@ -54,6 +54,11 @@ describe("workspaceConnectionLabel", () => {
   })
 })
 
+it("[WORKSP-003|test|personal-and-teams] names this device's space Personal and a team by its own name", () => {
+  expect(spaceName(snapshot(LOCAL_GATEWAY_ID, { label: "Studio Mac" }))).toBe("Personal")
+  expect(spaceName(snapshot("org-a", { label: "Acme" }))).toBe("Acme")
+})
+
 describe("isWorkspaceGateway & workspaceGateways", () => {
   it("includes local first, then joined organizations in registry order, excluding non-org remotes", () => {
     const orgA = snapshot("org-a", { label: "Acme" })
@@ -82,66 +87,59 @@ describe("isWorkspaceGateway & workspaceGateways", () => {
   })
 })
 
-describe("resolveInitialActiveWorkspace & stepActiveWorkspace", () => {
-  it("keeps chosen=false on first launch with no joined orgs", () => {
-    const state = resolveInitialActiveWorkspace(initialActiveWorkspaceState, new Set())
-    expect(state).toEqual({ activeWorkspaceId: LOCAL_GATEWAY_ID, chosen: false })
-  })
-
-  it("sets chosen=true when organizations are already joined", () => {
-    const state = resolveInitialActiveWorkspace(
-      { activeWorkspaceId: "org-1", chosen: false },
-      new Set(["org-1"]),
-    )
-    expect(state).toEqual({ activeWorkspaceId: "org-1", chosen: true })
+describe("reconcileActiveWorkspace & stepActiveWorkspace", () => {
+  it("opens where the person left off, and in Personal the first time", () => {
+    expect(reconcileActiveWorkspace(initialActiveWorkspaceState, new Set())).toEqual({
+      activeWorkspaceId: LOCAL_GATEWAY_ID,
+    })
+    expect(
+      reconcileActiveWorkspace({ activeWorkspaceId: "org-1" }, new Set(["org-1"])),
+    ).toEqual({ activeWorkspaceId: "org-1" })
   })
 
   it("falls back to local when stored activeWorkspaceId is no longer in registry", () => {
-    const state = resolveInitialActiveWorkspace(
-      { activeWorkspaceId: "removed-org", chosen: true },
+    const state = reconcileActiveWorkspace(
+      { activeWorkspaceId: "removed-org" },
       new Set(["org-1"]),
     )
-    expect(state).toEqual({ activeWorkspaceId: LOCAL_GATEWAY_ID, chosen: true })
+    expect(state).toEqual({ activeWorkspaceId: LOCAL_GATEWAY_ID })
   })
 
-  it("handles choose-local, switch, join-succeeded, sign-out, and gateways-updated", () => {
+  it("handles switch, join-succeeded, sign-out, and gateways-updated", () => {
     const orgs = new Set(["org-1", "org-2"])
     let state = stepActiveWorkspace(
       initialActiveWorkspaceState,
-      { type: "choose-local" },
+      { type: "switch", gatewayId: "unknown" },
       orgs,
     )
-    expect(state).toEqual({ activeWorkspaceId: LOCAL_GATEWAY_ID, chosen: true })
-
-    state = stepActiveWorkspace(state, { type: "switch", gatewayId: "unknown" }, orgs)
-    expect(state).toEqual({ activeWorkspaceId: LOCAL_GATEWAY_ID, chosen: true })
+    expect(state).toEqual({ activeWorkspaceId: LOCAL_GATEWAY_ID })
 
     state = stepActiveWorkspace(state, { type: "switch", gatewayId: "org-1" }, orgs)
-    expect(state).toEqual({ activeWorkspaceId: "org-1", chosen: true })
+    expect(state).toEqual({ activeWorkspaceId: "org-1" })
 
     state = stepActiveWorkspace(
       state,
       { type: "sign-out", gatewayId: "org-2" },
       new Set(["org-1"]),
     )
-    expect(state).toEqual({ activeWorkspaceId: "org-1", chosen: true })
+    expect(state).toEqual({ activeWorkspaceId: "org-1" })
 
     state = stepActiveWorkspace(
       state,
       { type: "sign-out", gatewayId: "org-1" },
       new Set(),
     )
-    expect(state).toEqual({ activeWorkspaceId: LOCAL_GATEWAY_ID, chosen: true })
+    expect(state).toEqual({ activeWorkspaceId: LOCAL_GATEWAY_ID })
 
     state = stepActiveWorkspace(
       initialActiveWorkspaceState,
       { type: "join-succeeded", gatewayId: "org-3" },
       new Set(["org-3"]),
     )
-    expect(state).toEqual({ activeWorkspaceId: "org-3", chosen: true })
+    expect(state).toEqual({ activeWorkspaceId: "org-3" })
 
     state = stepActiveWorkspace(state, { type: "gateways-updated" }, new Set())
-    expect(state).toEqual({ activeWorkspaceId: LOCAL_GATEWAY_ID, chosen: true })
+    expect(state).toEqual({ activeWorkspaceId: LOCAL_GATEWAY_ID })
   })
 
   it("scopes entities via belongsToActiveWorkspace and excludes removed organizations from This Mac", () => {
@@ -201,47 +199,43 @@ describe("resolveInitialActiveWorkspace & stepActiveWorkspace", () => {
 
     for (const initialOrgs of orgSubsets) {
       for (const storedId of candidateIds) {
-        for (const storedChosen of [false, true]) {
-          const initial = resolveInitialActiveWorkspace(
-            { activeWorkspaceId: storedId, chosen: storedChosen },
-            initialOrgs,
-          )
-          assertInvariant(initial, initialOrgs)
+        const initial = reconcileActiveWorkspace(
+          { activeWorkspaceId: storedId },
+          initialOrgs,
+        )
+        assertInvariant(initial, initialOrgs)
 
-          const events: { event: ActiveWorkspaceEvent; nextOrgs: ReadonlySet<string> }[] =
-            [
-              { event: { type: "choose-local" }, nextOrgs: initialOrgs },
-              ...candidateIds.map((gatewayId) => ({
-                event: { type: "switch", gatewayId } as const,
-                nextOrgs: initialOrgs,
-              })),
-              ...["org-a", "org-b", "org-c"].map((gatewayId) => {
-                const nextOrgs = new Set(initialOrgs)
-                nextOrgs.add(gatewayId)
-                return {
-                  event: { type: "join-succeeded", gatewayId } as const,
-                  nextOrgs,
-                }
-              }),
-              ...candidateIds.map((gatewayId) => {
-                const nextOrgs = new Set(initialOrgs)
-                nextOrgs.delete(gatewayId)
-                return {
-                  event: { type: "sign-out", gatewayId } as const,
-                  nextOrgs,
-                }
-              }),
-              ...orgSubsets.map((nextOrgs) => ({
-                event: { type: "gateways-updated" } as const,
-                nextOrgs,
-              })),
-            ]
+        const events: { event: ActiveWorkspaceEvent; nextOrgs: ReadonlySet<string> }[] = [
+          ...candidateIds.map((gatewayId) => ({
+            event: { type: "switch", gatewayId } as const,
+            nextOrgs: initialOrgs,
+          })),
+          ...["org-a", "org-b", "org-c"].map((gatewayId) => {
+            const nextOrgs = new Set(initialOrgs)
+            nextOrgs.add(gatewayId)
+            return {
+              event: { type: "join-succeeded", gatewayId } as const,
+              nextOrgs,
+            }
+          }),
+          ...candidateIds.map((gatewayId) => {
+            const nextOrgs = new Set(initialOrgs)
+            nextOrgs.delete(gatewayId)
+            return {
+              event: { type: "sign-out", gatewayId } as const,
+              nextOrgs,
+            }
+          }),
+          ...orgSubsets.map((nextOrgs) => ({
+            event: { type: "gateways-updated" } as const,
+            nextOrgs,
+          })),
+        ]
 
-          for (const { event, nextOrgs } of events) {
-            const next = stepActiveWorkspace(initial, event, nextOrgs)
-            assertInvariant(next, nextOrgs)
-            expect(reconcileActiveWorkspace(next, nextOrgs)).toEqual(next)
-          }
+        for (const { event, nextOrgs } of events) {
+          const next = stepActiveWorkspace(initial, event, nextOrgs)
+          assertInvariant(next, nextOrgs)
+          expect(reconcileActiveWorkspace(next, nextOrgs)).toEqual(next)
         }
       }
     }

@@ -15,6 +15,7 @@ pub use serve_sim::{MakeArchives, ServeSim, SERVE_SIM_VERSION};
 pub use xcode::Xcode;
 pub use xcrun::{Xcrun, POWER_TIME, SETTLE_TIME, START_SCREEN_TIME};
 
-use std::{ffi::OsString, sync::Arc};
+use std::{ffi::OsString, future::Future, pin::Pin, sync::Arc};
 
-pub type ProgramEnv = Arc<dyn Fn() -> Vec<(OsString, OsString)> + Send + Sync>;
+pub type ProgramEnv =
+    Arc<dyn Fn() -> Pin<Box<dyn Future<Output = Vec<(OsString, OsString)>> + Send>> + Send + Sync>;

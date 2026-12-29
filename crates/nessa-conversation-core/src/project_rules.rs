@@ -1,7 +1,21 @@
 //! Pure project-rule transitions, compare-and-set checks, rule-basis staleness, and rule-question gating.
 
+use crate::channel_id::DEFAULT_CHANNEL_ID;
+
 /// Maximum number of active/stored rules retained per project.
 pub const MAX_PROJECT_RULES: usize = 64;
+
+/// Most rules in force in one project: its own and the person's own for all projects.
+pub const MAX_RULES_IN_FORCE: usize = 2 * MAX_PROJECT_RULES;
+
+/// Where a person's rules for all projects are kept, named in place of a project identifier.
+pub const ALL_PROJECTS: &str = "all";
+
+/// Returns whether the rules kept under `project_id` belong to one person
+/// rather than to everyone in a project (`O(1)`).
+pub fn rules_are_personal(project_id: &str) -> bool {
+    project_id == ALL_PROJECTS || project_id == DEFAULT_CHANNEL_ID
+}
 
 /// Maximum number of open proposals retained per project.
 pub const MAX_RULE_PROPOSALS: usize = 64;
@@ -258,7 +272,7 @@ pub const fn next_rule_transition(
     }
 }
 
-/// Compute live basis status for one cited rule (`O(n)` time where `n <= MAX_PROJECT_RULES`, `O(1)` space).
+/// Compute live basis status for one cited rule (`O(n)` time where `n <= MAX_RULES_IN_FORCE`, `O(1)` space).
 #[must_use]
 pub fn rule_basis_status<Id: PartialEq>(
     rules: &[RuleSnapshot<Id>],
@@ -279,7 +293,7 @@ pub fn rule_basis_status<Id: PartialEq>(
     RuleBasisStatus::Retired
 }
 
-/// Validate all rule citations on an ask (`O(m * n)` time where `m <= 4` and `n <= MAX_PROJECT_RULES`, `O(1)` space).
+/// Validate all rule citations on an ask (`O(m * n)` time where `m <= 4` and `n <= MAX_RULES_IN_FORCE`, `O(1)` space).
 #[must_use]
 pub fn validate_cited_bases<Id: Copy + PartialEq>(
     rules: &[RuleSnapshot<Id>],
@@ -379,7 +393,7 @@ pub const fn can_open_rule_question(
     Ok(())
 }
 
-/// Validate a rule-question target and capture its base revision (`O(n)` time where `n <= MAX_PROJECT_RULES`, `O(1)` space).
+/// Validate a rule-question target and capture its base revision (`O(n)` time where `n <= MAX_RULES_IN_FORCE`, `O(1)` space).
 pub fn resolve_rule_question_target<Id: PartialEq>(
     rules: &[RuleSnapshot<Id>],
     target_id: Option<&Id>,
@@ -424,6 +438,14 @@ pub fn normalize_topic_key(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_rules_outside_a_project_are_personal() {
+        assert!(rules_are_personal(ALL_PROJECTS));
+        assert!(rules_are_personal(DEFAULT_CHANNEL_ID));
+        assert!(!rules_are_personal("ch_abcdefghij"));
+        assert!(!crate::channel_id::is_valid_channel_id(ALL_PROJECTS));
+    }
 
     #[test]
     fn confirm_edit_retire_and_stale_cas_transitions() {

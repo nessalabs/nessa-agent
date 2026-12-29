@@ -157,7 +157,9 @@ async fn k1_a_locked_vault_refuses_every_method() {
         Err(VoiceError::VaultLocked)
     );
     assert_eq!(
-        f.calls.start_call(caller(), CONVERSATION.into()).await,
+        f.calls
+            .start_call(caller(), CONVERSATION.into(), CallSetup::chat())
+            .await,
         Err(VoiceError::VaultLocked)
     );
     assert!(f.audit.events().is_empty());
@@ -255,7 +257,9 @@ async fn k4_a_failed_delete_is_recorded_and_the_key_stays() {
 async fn k6_no_key_starts_no_call() {
     let f = fixture(Ok(grant()));
     assert_eq!(
-        f.calls.start_call(caller(), CONVERSATION.into()).await,
+        f.calls
+            .start_call(caller(), CONVERSATION.into(), CallSetup::chat())
+            .await,
         Err(VoiceError::KeyMissing)
     );
     assert!(f.provider.keys_seen.lock().unwrap().is_empty());
@@ -267,7 +271,9 @@ async fn k6_a_malformed_entry_is_no_key_and_is_never_sent() {
     *f.secret.value.lock().unwrap() = Some(b"not a key".to_vec());
     assert!(!f.calls.status().unwrap().key_saved);
     assert_eq!(
-        f.calls.start_call(caller(), CONVERSATION.into()).await,
+        f.calls
+            .start_call(caller(), CONVERSATION.into(), CallSetup::chat())
+            .await,
         Err(VoiceError::KeyMissing)
     );
     assert!(f.provider.keys_seen.lock().unwrap().is_empty());
@@ -280,7 +286,9 @@ async fn k7_a_call_is_recorded_then_minted_with_the_saved_key() {
     let f = fixture(Ok(grant()));
     f.calls.save_key(caller(), key("sk-1")).await.unwrap();
     assert_eq!(
-        f.calls.start_call(caller(), CONVERSATION.into()).await,
+        f.calls
+            .start_call(caller(), CONVERSATION.into(), CallSetup::chat())
+            .await,
         Ok(grant())
     );
     assert_eq!(*f.provider.keys_seen.lock().unwrap(), ["sk-1"]);
@@ -322,7 +330,7 @@ async fn k7_a_caller_gone_mid_mint_still_leaves_the_outcome_on_record() {
     calls.save_key(caller(), key("sk-1")).await.unwrap();
     let gave_up = tokio::time::timeout(
         std::time::Duration::from_millis(50),
-        calls.start_call(caller(), CONVERSATION.into()),
+        calls.start_call(caller(), CONVERSATION.into(), CallSetup::chat()),
     )
     .await;
     assert!(gave_up.is_err());
@@ -353,7 +361,7 @@ async fn spec_devrun_010_a_call_and_its_answer_are_told_in_one_run() {
     let calls = VoiceCalls::new(secret, Scripted::answering(Ok(grant())), Arc::new(audit));
     let told = nessa_telemetry::testing::told_in(async {
         calls
-            .start_call(caller(), CONVERSATION.into())
+            .start_call(caller(), CONVERSATION.into(), CallSetup::chat())
             .await
             .unwrap();
     })
@@ -367,7 +375,9 @@ async fn k7_a_call_that_cannot_be_recorded_is_not_minted() {
     f.calls.save_key(caller(), key("sk-1")).await.unwrap();
     *f.audit.refuses.lock().unwrap() = true;
     assert_eq!(
-        f.calls.start_call(caller(), CONVERSATION.into()).await,
+        f.calls
+            .start_call(caller(), CONVERSATION.into(), CallSetup::chat())
+            .await,
         Err(VoiceError::AuditUnavailable)
     );
     assert!(f.provider.keys_seen.lock().unwrap().is_empty());
@@ -390,7 +400,9 @@ async fn k8_k9_a_refused_mint_is_recorded_with_its_reason() {
         let f = fixture(Err(failure));
         f.calls.save_key(caller(), key("sk-1")).await.unwrap();
         assert_eq!(
-            f.calls.start_call(caller(), CONVERSATION.into()).await,
+            f.calls
+                .start_call(caller(), CONVERSATION.into(), CallSetup::chat())
+                .await,
             Err(error)
         );
         let records = f.audit.records.lock().unwrap().clone();
@@ -440,7 +452,9 @@ async fn k8_a_refusal_that_cannot_be_recorded_is_still_answered() {
     f.calls.save_key(caller(), key("sk-1")).await.unwrap();
     let calls = VoiceCalls::new(f.secret.clone(), f.provider.clone(), RefuseNth::new(2));
     assert_eq!(
-        calls.start_call(caller(), CONVERSATION.into()).await,
+        calls
+            .start_call(caller(), CONVERSATION.into(), CallSetup::chat())
+            .await,
         Err(VoiceError::KeyRejected)
     );
 }
@@ -451,7 +465,9 @@ async fn a_grant_whose_minting_cannot_be_recorded_is_not_handed_out() {
     f.calls.save_key(caller(), key("sk-1")).await.unwrap();
     let calls = VoiceCalls::new(f.secret.clone(), f.provider.clone(), RefuseNth::new(2));
     assert_eq!(
-        calls.start_call(caller(), CONVERSATION.into()).await,
+        calls
+            .start_call(caller(), CONVERSATION.into(), CallSetup::chat())
+            .await,
         Err(VoiceError::AuditUnavailable)
     );
 }

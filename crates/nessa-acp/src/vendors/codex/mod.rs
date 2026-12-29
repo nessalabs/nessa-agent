@@ -24,12 +24,16 @@ mod errors;
 pub mod sessions;
 pub(crate) mod tools;
 
-use super::{discovery::Profile, Vendor};
+use super::{
+    discovery::{Choice, NativeList, NativeReply, Profile},
+    Vendor,
+};
 use crate::executions::usage_limit::UsageLimitFrame;
 use crate::wire::ErrorReading;
 use nessa_agent_domain::common::value_objects::ImageMediaType;
 use nessa_agent_domain::model_metadata::{value_objects::ImageInputLimits, MetadataError};
 use nessa_agent_ports::agent_execution::agents::{AgentError, UsageLimit};
+use nessa_agent_ports::model_catalog::ListCoverage;
 use serde_json::Value;
 
 /// Codex's wire: its own sign-in, usage-limit and failed-turn reports.
@@ -90,12 +94,41 @@ const DISCOVERY: Profile = Profile {
         ("NO_BROWSER", "1"),
         ("INITIAL_AGENT_MODE", sessions::profile::MODE),
     ],
-    selectable: |_| true,
-    whole_list: true,
-    native: Some(super::discovery::NativeList {
+    choice: |id, label, native| {
+        Some(Choice {
+            id: id.into(),
+            label: label.into(),
+            image: native.and_then(|reply| input_modalities(reply, id)),
+            ..Choice::default()
+        })
+    },
+    default_row: None,
+    coverage: ListCoverage::Account,
+    native: Some(NativeList {
         args: &["app-server"],
-        method: "model/list",
-        modalities: input_modalities,
+        requests: || {
+            vec![
+                serde_json::json!({"id":1,"method":"initialize","params":{
+                    "clientInfo":{"name":"nessa","version":env!("CARGO_PKG_VERSION")}
+                }}),
+                serde_json::json!({"id":2,"method":"model/list","params":{}}),
+            ]
+        },
+        reply: |request, message| {
+            if message.get("id").is_none() {
+                return NativeReply::Other;
+            }
+            match message.get("result") {
+                Some(result)
+                    if message["id"] == request["id"]
+                        && message.get("error").is_none()
+                        && message.get("method").is_none() =>
+                {
+                    NativeReply::Answer(result.clone())
+                }
+                _ => NativeReply::Refused,
+            }
+        },
     }),
 };
 

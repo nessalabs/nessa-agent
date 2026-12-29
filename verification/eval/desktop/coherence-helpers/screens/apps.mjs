@@ -1,3 +1,4 @@
+import { gatewayHost } from "../../../src/desktop-host.mjs"
 import {
   narrowCardFindings,
   readCardParts,
@@ -37,6 +38,21 @@ export const screens = [
     sources: [...appPickSources, "src/desktop/folder-picker/"],
   },
   {
+    name: "app-folder-pick-path",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await openAppPick(page, "Choose a folder", '[data-folder-window] [role="option"]')
+      await page.getByRole("button", { name: "As icons" }).click()
+      await page.locator("[data-folder-here]").click()
+      await page.getByRole("textbox", { name: "Path of the folder" }).fill("~/nowhere")
+      await page.keyboard.press("Enter")
+      await page.locator(".folder-typed[aria-invalid]").waitFor()
+    },
+    sources: ["src/desktop/folder-picker/"],
+  },
+  {
     name: "app-model-pick",
     page: "/desktop.html",
     ready: css.workspace,
@@ -50,6 +66,23 @@ export const screens = [
       "src/desktop/ui/catalogue-model-picker.tsx",
     ],
   },
+  ...[
+    ["app-account-pick-boat", "boat", 1280],
+    ["app-account-pick-boat-waiting", "boat-waiting", 1280],
+    ["app-account-pick-boat-unread", "boat-unread", 480],
+    ["app-account-pick-lambda", "lambda", 1280],
+  ].map(([name, state, width]) => ({
+    name,
+    page: `/__lightbox/?state=settings-connect-an-account--${state}`,
+    ready: '[role="dialog"]',
+    size: { width, height: 800 },
+    sources: [
+      "src/desktop/settings/ui/connect-account.",
+      "src/desktop/settings/ui/connect-cloud-dialog.tsx",
+      "src/desktop/settings/ui/boat-row.tsx",
+      "src/desktop/installed-apps/ui/app-pick.tsx",
+    ],
+  })),
   {
     name: "app-pane-narrow",
     page: "/desktop.html",
@@ -340,6 +373,29 @@ export const screens = [
       "src/onboarding/ui/setup-chrome.tsx",
       "src/onboarding/ui/setup.css",
       "src/onboarding/ui/setup-gate.tsx",
+    ],
+  },
+  {
+    name: "setup-cannot-start",
+    page: "/setup-preview.html",
+    ready: ".nessa-setup-window",
+    size: { width: 860, height: 600 },
+    open: async (page) => {
+      await page.addInitScript(gatewayHost, {
+        endpoint: "ws://127.0.0.1:9",
+        credential: "unused",
+        setup: true,
+        startup: { revision: 1, state: "failed", message: "" },
+      })
+      await page.goto(new URL("/index.html?surface=setup", page.url()).href)
+      await page.getByRole("button", { name: "Get started" }).click()
+      await page.getByRole("heading", { name: "Nessa can’t start" }).waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: [
+      "src/composition/setup-window.tsx",
+      "src/onboarding/ui/onboarding.tsx",
+      "src/onboarding/ui/setup.css",
     ],
   },
 ]

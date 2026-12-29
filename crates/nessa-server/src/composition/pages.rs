@@ -10,6 +10,7 @@ use nessa_builders::{
 use nessa_conversation::application::AgentPages;
 use nessa_data::SqlStore;
 use nessa_gateway_cloud::nessa_cloud::{
+    account_key::infrastructure::CopiesAndPages,
     builders::{ArtifactShelf, BuildersGate, PageKeysNotReady, PublishedReleases},
     publish::{
         AccountPageKeys, Approvers, ConversationArtifacts, DurablePagesAudit, PagesForAgents,
@@ -41,6 +42,7 @@ pub(super) struct Inputs<'a> {
     pub(super) directory: &'a Path,
     pub(super) accounts: Arc<SignedInAccounts>,
     pub(super) account_key: Option<Arc<AccountKeeper>>,
+    pub(super) locked_things: Option<Arc<CopiesAndPages>>,
     pub(super) pages_url: Url,
     pub(super) artifacts: Arc<nessa_chat_artifacts::ChatArtifacts>,
     pub(super) approvers: Approvers,
@@ -55,6 +57,7 @@ pub(super) fn compose(
         directory,
         accounts,
         account_key,
+        locked_things,
         pages_url,
         artifacts,
         approvers,
@@ -90,6 +93,9 @@ pub(super) fn compose(
         )),
         entropy: Arc::new(SystemRandomness),
     }));
+    if let Some(things) = locked_things {
+        things.bind(&pages);
+    }
     let agent_pages: Arc<dyn AgentPages> = Arc::new(PagesForAgents::new(
         pages.clone(),
         approvers,

@@ -32,9 +32,9 @@
         "installCommand": {
           "macos": "curl -fsSL https://claude.ai/install.sh | bash",
           "linux": "curl -fsSL https://claude.ai/install.sh | bash"
-        },
-        "updateCommand": { "macos": "claude update", "linux": "claude update" }
-      }
+        }
+      },
+      "update": { "arguments": ["update"], "takesVersion": false }
     },
     "codex": {
       "detection": {
@@ -59,12 +59,9 @@
         "installCommand": {
           "macos": "npm install -g @openai/codex",
           "linux": "npm install -g @openai/codex"
-        },
-        "updateCommand": {
-          "macos": "npm install -g @openai/codex@latest",
-          "linux": "npm install -g @openai/codex@latest"
         }
-      }
+      },
+      "update": { "arguments": ["update"], "takesVersion": false }
     },
     "opencode": {
       "detection": {
@@ -83,8 +80,8 @@
       "bands": [
         {
           "adapter": "direct",
-          "minCliVersion": "1.18.31",
-          "maxTestedCliVersion": "1.18.31",
+          "minCliVersion": "1.19.6",
+          "maxTestedCliVersion": "1.19.6",
           "enforceMaxTested": true,
           "blockedCliVersions": []
         }
@@ -93,9 +90,9 @@
         "installCommand": {
           "macos": "curl -fsSL https://opencode.ai/install | bash",
           "linux": "curl -fsSL https://opencode.ai/install | bash"
-        },
-        "updateCommand": { "macos": "opencode upgrade", "linux": "opencode upgrade" }
-      }
+        }
+      },
+      "update": { "arguments": ["upgrade"], "takesVersion": true }
     },
     "kiro": {
       "detection": {
@@ -120,9 +117,9 @@
         "installCommand": {
           "macos": "curl -fsSL https://cli.kiro.dev/install | bash",
           "linux": "curl -fsSL https://cli.kiro.dev/install | bash"
-        },
-        "updateCommand": { "macos": "kiro-cli update", "linux": "kiro-cli update" }
-      }
+        }
+      },
+      "update": { "arguments": ["update"], "takesVersion": false }
     },
     "antigravity": {
       "detection": {
@@ -147,9 +144,9 @@
         "installCommand": {
           "macos": "Install the Antigravity CLI from the Antigravity download page",
           "linux": "Install the Antigravity CLI from the Antigravity download page"
-        },
-        "updateCommand": { "macos": "agy update", "linux": "agy update" }
-      }
+        }
+      },
+      "update": { "arguments": ["update"], "takesVersion": false }
     }
   }
 }

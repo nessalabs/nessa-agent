@@ -6,7 +6,7 @@ import {
   namesAuthForStores,
 } from "./auth-for-stores.mjs"
 
-const OTHER = "crates/nessa-server/src/composition/local_auth.rs"
+const OTHER = "crates/nessa-server/src/composition/local_auth/mod.rs"
 const OTHER_TEST = "crates/nessa-gateway/tests/product/owners.rs"
 const USES = [
   "use nessa_auth::for_stores::StageGate;",

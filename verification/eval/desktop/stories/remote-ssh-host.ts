@@ -9,9 +9,9 @@ import {
 } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 
-const BOX_ROW = '[data-ssh-host="box"]'
-const OPEN_ACTION = '[data-ssh-host="box"] [data-ssh-host-action="open"]'
-const REMOVE_ACTION = '[data-ssh-host="box"] [data-ssh-host-action="remove"]'
+const BOX_ROW = '[data-ssh-host-page="box"]'
+const OPEN_ACTION = '[data-ssh-host-page="box"] [data-ssh-host-action="open"]'
+const REMOVE_ACTION = '[data-ssh-host-page="box"] [data-ssh-host-action="remove"]'
 
 const GATEWAY_ID = "gw-remote-box-eval"
 const LOCAL_PORT = 48123
@@ -40,7 +40,7 @@ type ForwardWire = {
 export default story(
   {
     rule: "REMOTEHOST-001",
-    scenario: "remote-ssh-host-connects-recovers-and-removes-in-gateways-settings",
+    scenario: "remote-ssh-host-connects-recovers-and-removes-in-devices-settings",
     needs: ["world.local", "world.window.chromium", "world.window.host", "agent.mock"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
@@ -170,10 +170,11 @@ export default story(
         () => page.locator("[data-workspace]").count(),
         (count) => count > 0,
         abort,
-        "workspace to mount before opening Gateways settings",
+        "workspace to mount before opening Devices settings",
       )
       await advancedMode(page, abort)
-      await openSettings(page, abort, "Gateways")
+      await openSettings(page, abort, "Devices")
+      await page.locator('[data-devices-ssh-host="box"]').click()
 
       const box = page.locator(BOX_ROW)
       const openBtn = page.locator(OPEN_ACTION)
@@ -181,7 +182,7 @@ export default story(
         () => openBtn.count(),
         (count) => count === 1,
         abort,
-        "SSH host row to show connected with Open in browser action",
+        "SSH host page to show connected with its Open action",
       )
       assert.match((await box.textContent()) ?? "", /Connected/)
 
@@ -212,7 +213,7 @@ export default story(
         () => openBtn.count(),
         (count) => count === 0,
         abort,
-        "SSH host row to leave connected state when master drops",
+        "SSH host page to leave connected state when master drops",
       )
 
       seq += 1
@@ -231,7 +232,7 @@ export default story(
         () => openBtn.count(),
         (count) => count === 1,
         abort,
-        "SSH host row to reconnect on the same port with incremented generation",
+        "SSH host page to reconnect on the same port with incremented generation",
       )
       assert.equal(currentView?.generation, 2)
       assert.equal(currentView?.port, LOCAL_PORT)
@@ -241,7 +242,7 @@ export default story(
         () => box.count(),
         (count) => count === 0,
         abort,
-        "SSH host row to detach after Remove",
+        "SSH host page to close after Remove",
       )
       assert.equal(registered, false)
 

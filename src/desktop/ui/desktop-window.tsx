@@ -1,6 +1,6 @@
 import type { HostKind } from "../../host/features"
 import { useMotionInEffect } from "../adapters/motion-preference"
-import { useThemeOnDocument } from "../adapters/theme-preference"
+import { useThemeOnDocument } from "../adapters/theme-on-document"
 import { useWebviewMenu } from "../adapters/use-webview-menu"
 import { useWindowTooltips } from "../adapters/use-window-tooltips"
 import { useDriftInEffect } from "../adapters/window-preferences"
@@ -8,7 +8,7 @@ import { useWindowZoomInEffect } from "../adapters/window-zoom"
 import { useWorkspaceLayoutPreference } from "../adapters/workspace-layout-preference"
 import { SettingsHost, useSettingsOpening } from "../settings"
 import { Suspense, useContext, useEffect, useMemo, type ReactNode } from "react"
-import { loadDevicesView, PhoneRequestNotices, useWaitingPhoneCount } from "../devices"
+import { loadMachinesView, PhoneRequestNotices, useWaitingPhoneCount } from "../devices"
 import { loadGithubIssuesView } from "../github-issues"
 import { Toaster } from "../toasts"
 import {
@@ -23,11 +23,11 @@ import { composerEditorSurface } from "./composer-editor-surface"
 import {
   DecisionAnswersProvider,
   DecisionsHost,
+  JoinOrganizationHost,
   PlaceAttentionProvider,
   PlaceContentProvider,
   SessionsInSidebar,
   ThreeColumns,
-  useActiveWorkspace,
   useDecisionsOpening,
 } from "../workspace"
 import { useWorkspaceSelector } from "../workspace/adapters/store/hooks"
@@ -48,7 +48,7 @@ import { MountedAppRows } from "../installed-apps/ui/mounted-app-rows"
 import { ConnectingSplash, useConnecting } from "./connecting-splash"
 import { StartupFallback } from "./startup-fallback"
 
-export const devicesView = lazySurface("Devices", loadDevicesView)
+export const devicesView = lazySurface("Devices", loadMachinesView)
 export const githubIssuesView = lazySurface("GitHub Issues", loadGithubIssuesView)
 export const issuesLayout = lazySurface("Issues", loadIssuesLayout)
 export const libraryPage = lazySurface("Library", loadLibraryPage)
@@ -56,14 +56,6 @@ export const handoffsPage = lazySurface("Handoffs", loadHandoffsPage)
 export const mountedAppPage = lazySurface(
   "App",
   () => import("../installed-apps/ui/mounted-app-page"),
-)
-import type { WorkspaceFirstLaunchProps } from "../workspace/ui/workspace-first-launch"
-const workspaceFirstLaunchSurface = lazySurface<WorkspaceFirstLaunchProps>(
-  "First launch",
-  () =>
-    import("../workspace/ui/workspace-first-launch").then((module) => ({
-      default: module.WorkspaceFirstLaunch,
-    })),
 )
 
 const preloadAfterMs = 1500
@@ -174,8 +166,6 @@ export function DesktopWindow({
   const decisions = useDecisionsOpening()
   const startup = startupFailureCode(useWorkspaceSelector(selectFailure))
   const connecting = useConnecting()
-  const activeWorkspace = useActiveWorkspace()
-  const firstLaunch = activeWorkspace !== undefined && !activeWorkspace.chosen
   const { listing, mountedApps } = useContext(InstalledAppsContext)
   const mountedAppIds = useMemo(
     () => (listing.kind === "ready" ? mountedApps.map((app) => app.pluginId) : undefined),
@@ -195,12 +185,7 @@ export function DesktopWindow({
       <div
         className="desktop-window-under"
         inert={
-          settings.open ||
-          decisions.open ||
-          startup !== null ||
-          connecting ||
-          firstLaunch ||
-          undefined
+          settings.open || decisions.open || startup !== null || connecting || undefined
         }
       >
         <AppTabsContext.Provider value={appTabs}>
@@ -231,38 +216,27 @@ export function DesktopWindow({
       </div>
       <SettingsHost
         {...props}
-        open={settings.open && startup === null && !connecting && !firstLaunch}
+        open={settings.open && startup === null && !connecting}
         {...settings.at}
+        opened={settings.opened}
         onClose={settings.close}
       />
+      <JoinOrganizationHost />
       <DecisionsHost
-        open={
-          decisions.open &&
-          !settings.open &&
-          startup === null &&
-          !connecting &&
-          !firstLaunch
-        }
+        open={decisions.open && !settings.open && startup === null && !connecting}
         on={decisions.on}
         onClose={decisions.close}
         title="Decisions"
         issueLink={issues ? needsYouLink : undefined}
+        host={props.hostKind}
+        surface={props.browserSurface ? "browser" : "window"}
       />
       <PhoneRequestNotices
-        covered={startup !== null || connecting || firstLaunch}
+        covered={startup !== null || connecting}
         host={props.hostKind}
         surface={props.browserSurface ? "browser" : "window"}
       />
       <Toaster />
-      {startup === null && firstLaunch ? (
-        <div inert={connecting || undefined}>
-          <SurfaceBoundary place="inline">
-            <Suspense fallback={null}>
-              <workspaceFirstLaunchSurface.Surface />
-            </Suspense>
-          </SurfaceBoundary>
-        </div>
-      ) : null}
       <ConnectingSplash connecting={connecting} />
       <StartupFallback />
     </WindowProviders>

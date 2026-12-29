@@ -118,6 +118,7 @@ pub(crate) fn unlock(
 pub enum AccountSecretFor<'a> {
     Device(&'a str),
     Recovery,
+    Nessa,
     Newest(u32),
 }
 
@@ -140,6 +141,7 @@ impl AccountSecretLock<'_> {
                 fields.extend([Field::Text("device"), Field::Text(device)]);
             }
             AccountSecretFor::Recovery => fields.push(Field::Text("recovery")),
+            AccountSecretFor::Nessa => fields.push(Field::Text("nessa")),
             AccountSecretFor::Newest(newest) => {
                 fields.extend([Field::Text("newest"), Field::Number(newest.into())]);
             }

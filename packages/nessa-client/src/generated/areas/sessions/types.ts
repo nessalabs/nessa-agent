@@ -627,6 +627,24 @@ export interface ChangesGetGuideParams {
   /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
   sessionId: string
 }
+/** Read the guide an agent wrote for a pull request. */
+export interface PullGuidesGetParams {
+  /** Repository full name in owner/repo form. */
+  repository: string
+  /** Pull request number within its repository. */
+  number: number
+  /** The head commit of the files the reader shows. */
+  head: string
+  /** The branch the pull request is compared with. */
+  base: string
+}
+/** The latest guide written for a pull request. It is kept on this machine and is never sent to GitHub. */
+export interface PullGuidesGetResult {
+  /** The guide; left out when none was written. */
+  guide?: ChangeGuide
+  /** Whether the guide was written for the head commit and the base branch asked about. False when there is no guide. */
+  current: boolean
+}
 /** The repository that holds the session's folder now, and the latest guide written for it with the version it was written for. root is absent when the folder is not in a git repository on this machine; guide and version are both present or both absent, and only with root. Whether the guide is current is the reader's comparison with the listing it shows, for the same root. */
 export interface ChangesGetGuideResult {
   /** Absolute path of the repository's top folder, as changes.list names it. A reader applies the guide only to the listing of this root. */
@@ -887,6 +905,26 @@ export interface SessionPermission {
   browser?: SessionBrowserAsk
   /** Present for an agent's request to publish a page: exactly what allowing it publishes. A surface words the card from this, never from argumentsJson. */
   publish?: SessionPublishAsk
+  /** Present when the review is of one plain git push the gateway could read: the commits it would send, as the session's folder is now. Absent says nothing about what the command does; argumentsJson stays what is allowed. */
+  push?: SessionPush
+}
+/** What a waiting git push would send, read from the repository without asking the remote. It is read in the folder the command names, or in the session's. Left out when it can't be told for certain. */
+export interface SessionPush {
+  /** The remote's name, such as origin. */
+  remote: string
+  /** The branch on the remote. */
+  branch: string
+  /** The commits that branch does not have yet, newest first. For a branch the remote is not known to have, those no branch of the remote has. */
+  commits: SessionPushedCommit[]
+  /** How many further commits are left out. */
+  more: number
+}
+/** One commit a push would send. */
+export interface SessionPushedCommit {
+  /** The commit's full id. */
+  id: string
+  /** The first line of its message, cut to 200 characters. */
+  title: string
 }
 /** One review waiting on a person, as a view lists it: its key, who asked, and the start of the tool's name. A view never leaves one out for its size. Read what it shows with reviews.read, and offer no answer until that has loaded. */
 export interface SessionReviewEntry {
@@ -1130,6 +1168,10 @@ export interface SessionView {
   model: string
   /** The session this one is a side chat of (sessions.fork with `side`). Its agent was given that session's newest turns, as many as a copy holds, and `handoffs` does not list them. Absent for any other session. */
   sideOf?: string
+  /** The caller's own open side chat of this session (sessions.fork with `side`), which no list names. Read, send to and delete it as any session. Absent while there is none. */
+  sideSession?: string
+  /** The question this side chat's agent asked its owner with ask_owner or request_access, waiting for an answer, as `ask` on a list row tells it for any other session. Absent when nothing is asked, and for a session that is no side chat. */
+  sideAsk?: OwnerAsk
   /** The session shows only what its agent posts (`post_message`): each turn's `parts` hold its posts, and its last reply when it is not another agent's work, or the person wrote into it, and no post came after what they wrote. `tools` lists only the calls of a turn that ended without a word. sessions.getTranscript reads all of it. Absent for a session that shows everything. */
   postsOnly?: true
   /** The org sandbox this session runs in, carried by its view. Absent for a session that does not run in an org sandbox. */
@@ -1620,7 +1662,7 @@ export interface ProjectRuleHistoryEntry {
 export interface ProjectRuleRecord {
   /** Stable identifier of the rule within the project. */
   ruleId: string
-  /** Project identifier owning this rule. */
+  /** Project identifier owning this rule, or all for a person's own rule in every project. */
   projectId: string
   /** Short statement agents follow without asking. */
   text: string
@@ -1658,7 +1700,7 @@ export interface ProjectRuleProposal {
 }
 /** Parameters for reading a project's rules and pending proposals. */
 export interface ProjectsListRulesParams {
-  /** Project identifier (project id or default). */
+  /** Project identifier (project id, default, or all for the person's own rules in every project). */
   projectId: string
   /** Filter the response to one rule identifier and its matching proposals. */
   ruleId?: string
@@ -1671,7 +1713,7 @@ export interface ProjectsListRulesParams {
 export interface ProjectsListRulesResult {
   /** Project identifier. */
   projectId: string
-  /** Matching project rules at their current revisions. */
+  /** Matching rules in force in the project at their current revisions: its own, then the person's own for all projects. */
   items: ProjectRuleRecord[]
   /** Open proposals waiting for review in this project. */
   proposals: ProjectRuleProposal[]
@@ -1691,7 +1733,7 @@ export const RuleChangeAction = {
 export type RuleChangeAction = (typeof RuleChangeAction)[keyof typeof RuleChangeAction]
 /** Parameters for changing a project rule, proposal, or opening a rule question. */
 export interface ProjectsChangeRuleParams {
-  /** Project identifier (project id or default). */
+  /** Project identifier (project id, default, or all for the person's own rules in every project). */
   projectId: string
   /** Mutation to perform under Cedar action projects.changeRule. */
   action: RuleChangeAction
@@ -3147,7 +3189,7 @@ export interface SessionsForkParams {
   sourceSessionId: string
   /** What the new session is called, as sessions.rename takes a title. Omitted, it has the source's title. A retry of the request does not change it. */
   title?: string
-  /** Make it a side chat of the source: its agent is given the copied turns, and its view names the source as `sideOf` and shows only what is said in it. Omitted, it is false. A retry of the request does not change it. */
+  /** Make it a side chat of the source: its agent is given the copied turns, and its view names the source as `sideOf` and shows only what is said in it. No list names it; the source's view does, as `sideSession`, to the person who made it. It is deleted with the source, and when the source is archived. A person has one of a session at a time, and a side chat has none: another is refused. An archived session takes none. Made by an app it is an ordinary session, which lists name and which outlives its source. Omitted, it is false. A retry of the request does not change it. */
   side?: boolean
 }
 /** Durably confirmed model and approval preset, with native effect timing. */
@@ -3462,6 +3504,8 @@ export interface VoiceStartCallParams {
   sessionId?: string
   /** A Decisions session call: one call grant over the person's waiting, shown asks, with a 30-second call lease pausing auto-pick. Mutually exclusive with sessionId. */
   place?: VoiceCallPlace
+  /** The caller carries out end_call, open_browser_tab and open_place itself, so a chat call may be offered them. Left out or false: the call is only told send_to_agent and stop_agent. */
+  windowTools?: boolean
 }
 /** Renew or end a Decisions voice session grant and its auto-pick lease (voice.renewCall, voice.endCall). */
 export interface VoiceCallLeaseParams {
@@ -3476,7 +3520,7 @@ export interface VoiceRenewCallResult {
 /** How the window connects a call. webrtc: OpenAI's realtime calls over WebRTC, with the microphone and spoken audio. scripted: a WebSocket carrying the same realtime events and no audio, served by a scripted provider the gateway was started with (the stress check's fake). */
 export const VoiceTransport = { Webrtc: "webrtc", Scripted: "scripted" } as const
 export type VoiceTransport = (typeof VoiceTransport)[keyof typeof VoiceTransport]
-/** The functions a voice call may call. A chat call: send_to_agent sends what the person asked, in their own transcribed words, to the session as a message; stop_agent stops the agent's running turn, as the Stop button does. A Decisions session call: every tool names its askId; the six reads are answered by voice.callTool; open_decision, pick_choice, decide, undo, later, and rethink act through the window's Decisions viewer. */
+/** The functions a voice call may call. A chat call: send_to_agent sends what the person asked, in their own transcribed words, to the session as a message; stop_agent stops the agent's running turn, as the Stop button does. A chat call started with windowTools, carried out by the window that started it: end_call hangs the call up; open_browser_tab opens a web page or a search in a new browser tab; open_place shows a VoicePlace. A Decisions session call: end_call too; every tool names its askId; the six reads are answered by voice.callTool; open_decision, pick_choice, decide, undo, later, and rethink act through the window's Decisions viewer. */
 export const VoiceToolName = {
   SendToAgent: "send_to_agent",
   StopAgent: "stop_agent",
@@ -3492,8 +3536,20 @@ export const VoiceToolName = {
   Undo: "undo",
   Later: "later",
   Rethink: "rethink",
+  EndCall: "end_call",
+  OpenBrowserTab: "open_browser_tab",
+  OpenPlace: "open_place",
 } as const
 export type VoiceToolName = (typeof VoiceToolName)[keyof typeof VoiceToolName]
+/** A page of the app a voice call can show with open_place. settings can be opened at one setting, named by its about words. */
+export const VoicePlace = {
+  Tasks: "tasks",
+  Projects: "projects",
+  Library: "library",
+  Devices: "devices",
+  Settings: "settings",
+} as const
+export type VoicePlace = (typeof VoicePlace)[keyof typeof VoicePlace]
 /** What a decision call reads. read_session: earlier turns of the session, newest first, a page at a time. list_changes: the files the session changed. read_change: one changed file's diff. list_files: a folder inside the session's folder. read_file: a text file inside the session's folder. search_files: lines that contain a word, inside the session's folder. */
 export const VoiceReadTool = {
   ReadSession: "read_session",

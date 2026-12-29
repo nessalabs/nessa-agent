@@ -68,6 +68,7 @@ import {
   viewSelection,
   onScreen,
   sessionOf,
+  sideChatOf,
   type ComposerDraft,
   type ComposerSelection,
   type WorkspaceState,
@@ -381,6 +382,26 @@ export function sendMessage({
     )
     if (!admitted) return "not-asked"
     return dispatch(deliverOnStagedModel(sessionId, admitted, model, initiator))
+  }
+}
+
+export function startChatOutOfSight({
+  channelId,
+  text,
+}: {
+  channelId: string
+  text: string
+}): WorkspaceCommand<string | null> {
+  return (dispatch, getState, { newId }) => {
+    const before = getState().workspace.drafts
+    dispatch(workspaceActions.draftOutOfSight({ draftId: newId(), channelId }))
+    const { drafts } = getState().workspace
+    const sessionId = Object.keys(drafts).find((id) => !Object.hasOwn(before, id))
+    if (sessionId === undefined) return null
+    void dispatch(sendMessage({ sessionId, text, initiator: "person" }))
+    if (sessionOf(getState().workspace, sessionId)) return sessionId
+    dispatch(workspaceActions.draftLetGo({ draftId: sessionId }))
+    return null
   }
 }
 
@@ -915,7 +936,7 @@ export function answerQuestion({
     const shown =
       onScreen(state, sessionId) &&
       entry(state.transcripts, sessionId)?.questions?.some(same) === true
-    const queued = entry(state.sessions, sessionId)?.questions?.some(same) === true
+    const queued = sessionOf(state, sessionId)?.questions?.some(same) === true
     if (!shown && !queued) return { status: "not-asked" }
     const flight = JSON.stringify([sessionId, executionId, questionId, key])
     const stamp = JSON.stringify([choices, initiator])
@@ -1134,6 +1155,30 @@ export function forkSession({
       const reason = failureReason(error)
       console.warn("Could not fork a session", sessionId, reason)
       return outcomeOf(reason)
+    }
+  }
+}
+
+export function startSideChat({
+  sessionId,
+  initiator,
+}: {
+  sessionId: string
+  initiator: Initiator
+}): WorkspaceCommand<Promise<string | undefined>> {
+  return async (dispatch, getState, { workspace }) => {
+    const session = sessionOf(getState().workspace, sessionId)
+    if (!session || !knownToSource(session)) return undefined
+    const { chats } = getState().workspace.handover
+    if (!takesMessages(handoverOf(chats, sessionId))) return undefined
+    dispatch(workspaceActions.openSession({ sessionId }))
+    const open = sideChatOf(getState().workspace, sessionId)
+    if (open) return open.id
+    try {
+      return await workspace.startSideChat(sessionId, initiator)
+    } catch (error) {
+      console.warn("Could not start a side chat", sessionId, failureReason(error))
+      return undefined
     }
   }
 }

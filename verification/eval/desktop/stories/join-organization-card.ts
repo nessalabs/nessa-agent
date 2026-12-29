@@ -1,13 +1,9 @@
 import assert from "node:assert/strict"
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 
 const ORGANIZATION = "https://acme.example.test"
 const ISSUER = "https://idp.example.test"
-const SIDEBAR_VIEW_TOGGLE = ".sidebar-view-toggle"
-const SIDEBAR_PLACE = ".sidebar-place"
-const ADD_DEVICE = '[data-devices-action="add"]'
-const ADD_ORGANIZATION = '[data-devices-add="organization"]'
 const CARD = '[data-devices-page="add-organization"]'
 const ART = ".organization-card-art svg"
 const FIELD = "[data-organization-address]"
@@ -15,7 +11,6 @@ const CHECK = '[data-organization-action="check"]'
 const SIGN_IN = '[data-organization-action="sign-in"]'
 const BACK = '[data-organization-action="back"]'
 const NOTICE = "[data-organization-message]"
-const DEVICES_BACK = '[data-devices-action="back"]'
 
 export default story(
   {
@@ -50,8 +45,12 @@ export default story(
         "boat.getStatus",
         "agent37.getStatus",
         "remoteGateways.list",
+        "organization.getMembershipSource",
+        "groups.list",
       ],
       handle: (method) => {
+        if (method === "organization.getMembershipSource")
+          return { ok: true, payload: { managed: false } }
         if (method === "machines.getOverview") return { ok: true, payload: {} }
         if (method === "remoteGateways.list") return { ok: true, payload: { items: [] } }
         if (method === "boat.getStatus")
@@ -84,14 +83,15 @@ export default story(
         await page.locator(FIELD).fill(text)
       }
 
-      await page.locator("[data-workspace-switcher]").click()
-      await page.locator('[data-workspace-action="join-organization"]').click()
-      const dialog = page.getByRole("dialog", { name: "Join an organization" })
+      assert.equal(await page.locator("[data-workspace-switcher]").count(), 0)
+      await openSettings(page, abort, "Teams")
+      await page.locator("[data-join-organization]").click()
+      const dialog = page.getByRole("dialog", { name: "Join a team" })
       await dialog.waitFor({ timeout: 15_000 })
       await dialog.locator(ART).waitFor()
       assert.equal(
         await dialog.locator(".organization-card-title").textContent(),
-        "Join an organization",
+        "Join a team",
       )
       assert.equal(await dialog.locator(BACK).count(), 0, "the first step has no back")
       assert.equal(await dialog.locator(CHECK).isDisabled(), true, "Join waits for text")
@@ -111,25 +111,42 @@ export default story(
       await page.keyboard.press("Escape")
       await dialog.waitFor({ state: "detached" })
 
-      const toggle = page.locator(SIDEBAR_VIEW_TOGGLE).first()
-      await waitFor(
-        () => toggle.count(),
-        (count) => count === 1,
-        abort,
-        "sidebar toggle",
+      await page.locator("[data-join-organization]").click()
+      await dialog.locator(FIELD).waitFor()
+      assert.equal(
+        await dialog.evaluate((panel) => {
+          const settings = document.querySelector<HTMLElement>(".settings")
+          if (!settings) return "settings closed"
+          settings.style.pointerEvents = "auto"
+          const { x, y, width, height } = panel.getBoundingClientRect()
+          const front = document.elementFromPoint(x + width / 2, y + height / 2)
+          settings.style.pointerEvents = ""
+          return panel.contains(front) ? "in front" : "behind settings"
+        }),
+        "in front",
+        "Join a team opens in front of Settings",
       )
-      if ((await toggle.getAttribute("data-view")) !== "places") await toggle.click()
-      await page.locator(SIDEBAR_PLACE, { hasText: "Devices" }).first().click()
-      await page.locator(ADD_DEVICE).click()
-      await page.locator(ADD_ORGANIZATION).click()
+      await page.keyboard.press("Escape")
+      await dialog.waitFor({ state: "detached" })
+      assert.equal(await page.locator(".settings").count(), 1, "Settings stays open")
+      await waitFor(
+        () =>
+          page.evaluate(
+            () => document.activeElement?.hasAttribute("data-join-organization") ?? false,
+          ),
+        (back) => back,
+        AbortSignal.any([abort, AbortSignal.timeout(10_000)]),
+        "focus to return to Join a team",
+      )
+
+      await page.locator("[data-join-organization]").click()
       await page.locator(CARD).locator(ART).waitFor()
-      assert.equal(await page.locator(BACK).count(), 0)
 
       await type("not an address")
       await page.locator(CHECK).click()
       assert.equal(
         await page.locator(NOTICE).textContent(),
-        "That isn’t an invite link or an organization’s address.",
+        "That isn’t an invite link or a team’s address.",
       )
       await type(`${ORGANIZATION}/invite/abc123`)
       assert.equal(await page.locator(NOTICE).count(), 0, "typing clears the notice")
@@ -147,10 +164,8 @@ export default story(
         "Sign in with idp.example.test",
       )
 
-      assert.equal(await page.locator(DEVICES_BACK).count(), 0, "one back at a time")
       await page.locator(BACK).click()
       await waitFor(step, (shown) => shown === "address", abort, "back to the field")
-      assert.equal(await page.locator(DEVICES_BACK).count(), 1)
       assert.equal(
         await page.locator(FIELD).inputValue(),
         `${ORGANIZATION}/invite/abc123`,

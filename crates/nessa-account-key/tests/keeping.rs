@@ -22,16 +22,20 @@ async fn spec_acctkey_013_the_first_key_needs_a_recovery_code() {
         Status::NoneYet
     );
     assert_eq!(
-        laptop.keys().create(order(laptop.keys())).await,
+        laptop.keys().create(order(laptop.keys()), false).await,
         Err(AccountKeyProblem::RecoveryCodeMissing)
     );
     laptop.vault.new_code(1);
-    laptop.keys().create(order(laptop.keys())).await.unwrap();
+    laptop
+        .keys()
+        .create(order(laptop.keys()), false)
+        .await
+        .unwrap();
     assert!(laptop.vault.code().unwrap().needs_locking);
     assert_eq!(laptop.keys().keep_up().await, Ok(Upkept::Resting));
     assert!(!laptop.vault.code().unwrap().needs_locking);
     assert_eq!(
-        laptop.keys().create(order(laptop.keys())).await,
+        laptop.keys().create(order(laptop.keys()), false).await,
         Err(AccountKeyProblem::AlreadyExists)
     );
 }
@@ -41,8 +45,8 @@ async fn spec_acctkey_013_two_devices_making_the_first_key_end_with_one() {
     let cloud = Cloud::new();
     let (one, other) = (cloud.device(1, 1, Some(1)), cloud.device(1, 2, Some(2)));
     let (first, second) = tokio::join!(
-        one.keys().create(order(one.keys())),
-        other.keys().create(order(other.keys()))
+        one.keys().create(order(one.keys()), false),
+        other.keys().create(order(other.keys()), false)
     );
     assert_ne!(first.is_ok(), second.is_ok());
     assert_eq!(cloud.service.history(&account(1)).len(), 1);
@@ -58,12 +62,16 @@ async fn spec_acctkey_013_a_crash_at_any_write_or_answer_leaves_a_key_to_go_on_f
             laptop
                 .directory
                 .fail_next(std::iter::repeat_n(Fault::AnswerLost, lost));
-            let _ = laptop.keys().create(order(laptop.keys())).await;
+            let _ = laptop.keys().create(order(laptop.keys()), false).await;
             laptop.vault.fail_after(None);
             laptop.restart();
             while laptop.keys().status().await.is_err() {}
             if laptop.secret().is_none() {
-                laptop.keys().create(order(laptop.keys())).await.unwrap();
+                laptop
+                    .keys()
+                    .create(order(laptop.keys()), false)
+                    .await
+                    .unwrap();
             }
             assert_eq!(laptop.keys().keep_up().await, Ok(Upkept::Resting));
             assert_eq!(laptop.keys().status().await.unwrap().status, Status::Ready);
@@ -77,11 +85,19 @@ async fn spec_acctkey_013_a_code_made_after_a_failed_try_is_the_one_that_works()
     let cloud = Cloud::new();
     let mut laptop = cloud.device(1, 1, Some(1));
     cloud.service.hold_back_saves(true);
-    assert!(laptop.keys().create(order(laptop.keys())).await.is_err());
+    assert!(laptop
+        .keys()
+        .create(order(laptop.keys()), false)
+        .await
+        .is_err());
     cloud.service.hold_back_saves(false);
     laptop.vault.new_code(2);
     laptop.restart();
-    laptop.keys().create(order(laptop.keys())).await.unwrap();
+    laptop
+        .keys()
+        .create(order(laptop.keys()), false)
+        .await
+        .unwrap();
     let stored = cloud.service.history(&account(1)).pop().unwrap();
     assert_eq!(code_of(&stored).unwrap(), Some(halves(2)));
     let new = cloud.device(1, 2, None);
@@ -101,9 +117,17 @@ async fn spec_acctkey_013_a_failed_try_that_arrives_late_is_still_this_devices_k
     let cloud = Cloud::new();
     let mut laptop = cloud.device(1, 1, Some(1));
     cloud.service.hold_back_saves(true);
-    assert!(laptop.keys().create(order(laptop.keys())).await.is_err());
+    assert!(laptop
+        .keys()
+        .create(order(laptop.keys()), false)
+        .await
+        .is_err());
     laptop.vault.new_code(2);
-    assert!(laptop.keys().create(order(laptop.keys())).await.is_err());
+    assert!(laptop
+        .keys()
+        .create(order(laptop.keys()), false)
+        .await
+        .is_err());
     cloud.service.hold_back_saves(false);
     let first = cloud.service.held_back().remove(0);
     assert_eq!(code_of(&first).unwrap(), Some(halves(1)));

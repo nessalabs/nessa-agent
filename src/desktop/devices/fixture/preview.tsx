@@ -3,72 +3,23 @@ import "@fontsource-variable/geist"
 import "@fontsource-variable/geist-mono"
 import "../../styles.css"
 import { ClockProvider } from "../../../clock"
-import type { DevicesGateway } from "../adapters/devices-gateway"
-import type { IntroducedPhone } from "../model/introduced-phones"
 import { DevicesProvider } from "../ui/devices-context"
-import DevicesView from "../ui/devices-view"
+import MachinesView from "../ui/machines-view"
 import { PhoneRequestNotices } from "../ui/phone-request-notices"
 import { ClipboardProvider } from "../../../conversation"
-import { SshHostsProvider } from "../../settings/ui/settings-wiring"
+import SettingsSurface from "../../settings/ui/settings-surface"
+import { GatewayRegistryProvider } from "../../settings/ui/settings-wiring"
 import { createToasts, Toaster, ToastsProvider, type Failure } from "../../toasts"
-import type { SshHostRow, SshHostsController } from "../../workspace"
+import type { GatewayRegistryPort, SshHostRow, SshHostsController } from "../../workspace"
 import {
   TerminalOpenError,
   terminalOpenFailureNote,
 } from "../../workspace/model/terminal"
+import { sampleBoxes, sampleStudioBox } from "./sample-servers"
+import { sampleDevices, sampleMachines, sampleNow } from "./sample-devices"
 
 const params = new URLSearchParams(window.location.search)
-const answer = params.get("answer")
-const now = 1_700_086_400_000
-const GB = 1024 ** 3
-
-const phone: IntroducedPhone = {
-  invitationId: "000102030405060708090a0b0c0d0e0f",
-  deviceKey: "d759793bbc13a2819a827c76adb6fba8a49aee007f49f2d0992d99b825ad2c48",
-  deviceName: "Saurav’s iPhone",
-  platform: "iPhone",
-  fingerprint: "f98d04c078515fd84c171fd3bb49a676cf3731d990aca999176b4f8796bac3a4",
-  shortFingerprint: "F98D 04C0 7851 5FD8",
-  requestedAtMs: now - 120_000,
-  expiresAtMs: params.has("expired") ? now - 1 : now + 780_000,
-}
-
-const pending = () => new Promise<never>(() => {})
-
-const gateway: DevicesGateway = {
-  pollMs: 60_000,
-  list: async () => ({
-    ok: true,
-    value: {
-      hub: {
-        hostname: "Studio",
-        os: "macos",
-        osVersion: "26.1",
-        arch: "aarch64",
-        cpus: 16,
-        cpuPermille: 240,
-        memoryTotalBytes: 64 * GB,
-        memoryUsedBytes: 21 * GB,
-        diskTotalBytes: 1024 * GB,
-        diskUsedBytes: 312 * GB,
-      },
-    },
-  }),
-  cloud: async () => ({ ok: true, value: "connected" }),
-  linked: async () => ({
-    ok: true,
-    value: [{ credentialId: "c1", issuedAt: 1_700_000_000, access: "full" }],
-  }),
-  allow: () =>
-    answer === "failed"
-      ? Promise.resolve({ ok: false, failure: { kind: "ineligible" } })
-      : pending(),
-  decline: pending,
-  onWaiting: (listener) => {
-    listener([phone])
-    return () => {}
-  },
-}
+const inWindow = params.get("view") === "machines"
 
 const sshFailedDetail =
   "Could not reach it: ssh: connect to host devbox.lan port 22: Operation timed out"
@@ -79,7 +30,7 @@ const sshFailed: SshHostRow = {
   said: "Offline",
   resolves: "devbox.lan",
   version: "0.4.2",
-  detail: "Offline",
+  why: "Not reachable after 5 tries",
   buttons: ["retry", "remove"],
 }
 const sshHosts: SshHostsController | undefined = params.has("ssh")
@@ -107,7 +58,6 @@ const sshHosts: SshHostsController | undefined = params.has("ssh")
               state: "notAdded",
               said: "Not added",
               resolves: "10.0.4.12",
-              detail: "Not added",
               buttons: ["add"],
             },
           ],
@@ -178,12 +128,26 @@ if (live)
 else
   for (const failure of toastSets[params.get("toast") ?? ""] ?? []) toasts.raise(failure)
 
+const never = () => new Promise<never>(() => {})
+const boxes = params.has("boxes")
+const gateways = boxes ? [...sampleMachines, sampleStudioBox] : sampleMachines
+const registry: GatewayRegistryPort = {
+  ...(boxes ? sampleBoxes : {}),
+  list: () => gateways,
+  subscribe: () => () => {},
+  add: never,
+  rename: () => {},
+  remove: never,
+  reconnect: () => {},
+  dispose: () => {},
+}
+
 createRoot(document.getElementById("root") as HTMLElement).render(
-  <ClockProvider now={() => now} elapsed={() => 0}>
+  <ClockProvider now={() => sampleNow} elapsed={() => 0}>
     <ClipboardProvider write={async () => {}}>
       <ToastsProvider toasts={toasts}>
-        <SshHostsProvider hosts={sshHosts}>
-          <DevicesProvider gateway={gateway}>
+        <GatewayRegistryProvider registry={registry} {...(sshHosts ? { sshHosts } : {})}>
+          <DevicesProvider gateway={params.has("away") ? undefined : sampleDevices}>
             <div
               className="workspace"
               data-surface="window"
@@ -193,14 +157,23 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                 display: "flex",
               }}
             >
-              <section className="place-view" data-place="devices" style={{ left: 0 }}>
-                <DevicesView />
-              </section>
+              {inWindow ? (
+                <section className="place-view" data-place="devices" style={{ left: 0 }}>
+                  <MachinesView />
+                </section>
+              ) : (
+                <SettingsSurface
+                  hostKind="browser"
+                  browserSurface
+                  tab="devices"
+                  onClose={() => {}}
+                />
+              )}
             </div>
             <PhoneRequestNotices covered={!params.has("notice")} surface="window" />
             <Toaster />
           </DevicesProvider>
-        </SshHostsProvider>
+        </GatewayRegistryProvider>
       </ToastsProvider>
     </ClipboardProvider>
   </ClockProvider>,

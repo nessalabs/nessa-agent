@@ -3,14 +3,16 @@ use std::sync::Arc;
 use nessa_auth_pairing::application::pairing::CredentialDeviceSource;
 use nessa_aws_setup::application::{Desk, SignIn};
 
-use nessa_device_pairing::application::NativeLinking;
+use nessa_device_pairing::application::{LinkingSwitch, NativeLinking};
 use nessa_gateway::product::ProductRouteState;
 use nessa_gateway_frame::Routes;
 #[cfg(unix)]
 use nessa_gateway_host::core::self_restart::{RestartEnd, Scheduled, SelfRestart};
 use nessa_gateway_machines::{
     agent_programs::GatewayRestart,
-    agents::application::{AgentAccounts, CallerKindSource, EnablementCommands, StandardSignIns},
+    agents::application::{
+        AgentAccounts, CallerKindSource, EnablementCommands, StandardSignIns, UpdateCommands,
+    },
     compute::application::ComputeDesk,
     devices::application::Devices,
     machine_folders::infrastructure::LocalMachineFiles,
@@ -46,6 +48,7 @@ pub(super) fn cloud_boxes(boxes: Arc<CloudBoxes>) -> Routes {
 pub(super) fn linked_devices(
     product: &ProductRouteState,
     linking: Option<Arc<dyn NativeLinking>>,
+    served: LinkingSwitch,
 ) -> Routes {
     let reached = &product.linking;
     let pairing = reached.commands.clone();
@@ -54,11 +57,13 @@ pub(super) fn linked_devices(
         gateway: product.gateway.clone(),
         pairing: pairing.map(|commands| commands as Arc<dyn OwnersPairing>),
         linking,
+        served: served.clone(),
         tunnel: reached.tunnel.clone(),
         relay: reached.relay.clone(),
     };
     let peers = PeersArea {
         peers: peers.map(|commands| commands as Arc<dyn OwnersPeers>),
+        served,
     };
     devices.routes().join(peers.routes())
 }
@@ -125,6 +130,7 @@ pub(super) fn agent_programs(
     agents: GatewayAgents,
     standard_sign_ins: Option<Arc<StandardSignIns>>,
     enablements: Option<Arc<EnablementCommands>>,
+    updates: Option<Arc<UpdateCommands>>,
     restart: Option<Arc<dyn GatewayRestart>>,
     caller_kinds: Arc<dyn CallerKindSource>,
 ) -> Routes {
@@ -133,10 +139,28 @@ pub(super) fn agent_programs(
         readiness: agents.readiness,
         standard_sign_ins,
         enablements,
+        updates,
         restart,
         caller_kinds,
     })
     .routes()
+}
+
+#[cfg(unix)]
+pub(super) fn agent_updates(
+    namespace: &std::path::Path,
+) -> Result<Arc<UpdateCommands>, nessa_gateway_machines::agents::application::UpdateAuditFailed> {
+    use nessa_gateway_machines::agents::{
+        application::HostRuntimeSettings,
+        infrastructure::{DurableUpdateAudit, LocalRuntimeUpdater},
+    };
+    let home = HostRuntimeSettings::of_this_process(Default::default()).home;
+    let audit = DurableUpdateAudit::new(namespace, Arc::new(super::local_auth::SystemClock))?;
+    let updater = LocalRuntimeUpdater::new(home, Arc::new(super::agent::process_environment));
+    Ok(Arc::new(UpdateCommands::new(
+        Arc::new(updater),
+        Arc::new(audit),
+    )))
 }
 
 pub(super) fn caller_kinds(

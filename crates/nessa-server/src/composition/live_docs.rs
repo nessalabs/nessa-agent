@@ -3,24 +3,74 @@ use crate::conversation::application::ConversationAccessPolicyEvaluator;
 use nessa_artifacts::application::ArtifactStore;
 use nessa_chat_artifacts::MAX_DOCUMENT_BYTES;
 use nessa_docs::{
-    application::{keep_tended, DocPorts, LiveDocs},
+    application::{keep_tended, CellWorker, DocPorts, LiveDocs},
+    domain::WorkerId,
     infrastructure::{follow_removals, ArtifactVersions, OsDraws, SqlDocLog, WallClock, YrsMerge},
 };
 use nessa_gateway_cloud::live_docs::ArtifactAccess;
-use std::sync::Arc;
+use nessa_gateway_host::env::CellWorkerSettings;
+use std::{sync::Arc, time::Duration};
+
+const CELL_LEASE_TTL_MS: u64 = 30_000;
+const CELL_LEASE_RENEW_EVERY: Duration = Duration::from_secs(10);
 
 pub(super) fn open(
     leader: &Leader,
     store: &ArtifactStore,
     policy: Arc<dyn ConversationAccessPolicyEvaluator>,
+    cell_worker: Option<&CellWorkerSettings>,
 ) -> Option<Arc<LiveDocs>> {
     let log = leader.sql(&LIVE_DOCS)?;
+    let sql_log = Arc::new(SqlDocLog::new(log.store, Arc::new(OsDraws)));
+    let clock = Arc::new(WallClock);
+    if let Some(settings) = cell_worker {
+        match WorkerId::new(settings.worker_id.clone())
+            .ok()
+            .and_then(|id| {
+                CellWorker::new(
+                    id,
+                    settings.shard_index,
+                    settings.shard_count,
+                    CELL_LEASE_TTL_MS,
+                    sql_log.clone(),
+                    clock.clone(),
+                )
+                .ok()
+            }) {
+            Some(worker) => {
+                let worker = Arc::new(worker);
+                tracing::info!(
+                    worker_id = %settings.worker_id,
+                    shard = settings.shard_index,
+                    shards = settings.shard_count,
+                    "live_docs cell worker shard active"
+                );
+                leader.scheduler().spawn(
+                    "live_docs_cell_leases",
+                    Box::pin(async move {
+                        loop {
+                            nessa_timer::clock::sleep(CELL_LEASE_RENEW_EVERY).await;
+                            let _ = worker.renew_all().await;
+                        }
+                    }),
+                );
+            }
+            None => {
+                tracing::warn!(
+                    worker_id = %settings.worker_id,
+                    shard = settings.shard_index,
+                    shards = settings.shard_count,
+                    "ignoring invalid live_docs cell worker settings"
+                );
+            }
+        }
+    }
     let docs = Arc::new(LiveDocs::new(DocPorts {
         merge: Arc::new(YrsMerge),
-        log: Arc::new(SqlDocLog::new(log.store, Arc::new(OsDraws))),
+        log: sql_log,
         versions: Arc::new(ArtifactVersions::new(store.clone())),
         access: Arc::new(ArtifactAccess::new(store.clone(), policy)),
-        clock: Arc::new(WallClock),
+        clock,
         document_bytes: MAX_DOCUMENT_BYTES,
     }));
     let tended = Box::pin(keep_tended(docs.clone()));
@@ -66,10 +116,10 @@ mod tests {
         };
         let leader = tokio::time::timeout(Duration::from_secs(10), leading);
         let leader = leader.await.unwrap();
-        let store = artifacts::open(&leader, &at.join("conversations"));
+        let store = artifacts::open(&leader, &at.join("conversations"), None);
         let store = store.unwrap().unwrap();
         let policy = Arc::new(CedarConversationAccessPolicy::new().unwrap());
-        let docs = open(&leader, &store, policy).unwrap();
+        let docs = open(&leader, &store, policy, None).unwrap();
         (leader, store, docs)
     }
 

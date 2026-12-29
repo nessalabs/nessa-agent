@@ -48,9 +48,11 @@ export const numberKeys: readonly Binding<TabCommand>[] = numbers.map((number) =
   bind({ code: `Digit${number}`, command: true }, `goToTab${number}`),
 )
 
+export const parkChord: Chord = { code: "KeyP", command: true, alt: true }
+
 export const pageKeys: readonly Binding<TabCommand>[] = [
   bind({ code: "KeyT", command: true }, "newTab"),
-  bind({ code: "KeyP", command: true, alt: true }, "parkTab"),
+  bind(parkChord, "parkTab"),
   ...numberKeys,
 ]
 
@@ -80,6 +82,7 @@ export const tabKeys: Readonly<Record<TabKind, readonly Binding<TabCommand>[]>> 
   artifact: [],
   view: [],
   history: [],
+  bookmarks: [],
   chat: [],
   terminal: [],
   browser: [

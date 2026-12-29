@@ -28,6 +28,8 @@ import type {
   AgentsSetLaunchSourceResult,
   AgentsSetNativeHooksParams,
   AgentsSetNativeHooksResult,
+  AgentsUpdateRuntimesParams,
+  AgentsUpdateRuntimesResult,
   AwayKeyDeleteParams,
   AwayKeyLendParams,
   AwayKeySetParams,
@@ -380,6 +382,12 @@ export interface AreaMethods {
     result: AgentsCheckRuntimesResult
     requestId: true
     errors: "agent_runtime_managed" | "rate_limited"
+  }
+  "agents.updateRuntimes": {
+    params: Omit<AgentsUpdateRuntimesParams, "requestId">
+    result: AgentsUpdateRuntimesResult
+    requestId: true
+    errors: "agent_runtime_audit_failed" | "agent_runtime_managed"
   }
   "agents.setExecutablePath": {
     params: Omit<AgentsSetExecutablePathParams, "requestId">
@@ -866,6 +874,7 @@ export interface AreaMethods {
       | "box_not_found"
       | "box_exists"
       | "box_image_missing"
+      | "box_no_release"
   }
   "boxes.ensure": {
     params: BoxesEnsureParams
@@ -892,6 +901,7 @@ export interface AreaMethods {
       | "box_admission_refused"
       | "box_bootstrap_failed"
       | "box_image_missing"
+      | "box_no_release"
   }
   "boxes.wake": {
     params: CloudBoxIdParams
@@ -1402,6 +1412,7 @@ export const areaMethodNames = {
   AgentsFollow: "agents.follow",
   AgentsListRuntimes: "agents.listRuntimes",
   AgentsCheckRuntimes: "agents.checkRuntimes",
+  AgentsUpdateRuntimes: "agents.updateRuntimes",
   AgentsSetExecutablePath: "agents.setExecutablePath",
   AgentsSetEnabled: "agents.setEnabled",
   PhonesGetEndpoint: "phones.getEndpoint",
@@ -1549,6 +1560,7 @@ export const areaReadyMethods = [
   "agents.follow",
   "agents.listRuntimes",
   "agents.checkRuntimes",
+  "agents.updateRuntimes",
   "agents.setExecutablePath",
   "agents.setEnabled",
   "phones.getEndpoint",
@@ -1696,6 +1708,7 @@ export const areaMethodGrants = {
   "agents.follow": "agents.read",
   "agents.listRuntimes": "agents.read",
   "agents.checkRuntimes": "agents.manage",
+  "agents.updateRuntimes": "agents.manage",
   "agents.setExecutablePath": "agents.manage",
   "agents.setEnabled": "agents.manage",
   "phones.getEndpoint": "machines.read",

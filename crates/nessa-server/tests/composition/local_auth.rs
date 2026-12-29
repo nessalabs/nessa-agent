@@ -5,15 +5,12 @@ use crate::agents::infrastructure::LaunchedAgentCredentials;
 use crate::desktop_runtime::application::ConversationData;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::desktop_runtime::domain::RetirementRefusal;
+use crate::test_common::bootstrap::OwnerBootstrap;
 use nessa_auth::{
-    application::dto::{
-        CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
-        OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
-    },
+    application::dto::OrganizationInputDto,
     application::ports::AccessAdmission,
     domain::{CredentialId, GroupId, Owner, OwnerRef, PrincipalId},
 };
-use nessa_auth_adapters::local::BootstrapRequest;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use nessa_conversation_local::desktop_runtime::ConversationDirectory;
 use nessa_gateway_host::env::MockEnv;
@@ -136,7 +133,10 @@ fn spec_catalog_004_a_model_the_override_adds_is_never_offered_auto_at_launch() 
             .iter()
             .any(|choice| choice.id == ApprovalMode::Auto)
     );
-    assert_eq!(ids("gemini-test-1"), vec![ApprovalMode::Ask]);
+    assert_eq!(
+        ids("gemini-test-1"),
+        vec![ApprovalMode::Ask, ApprovalMode::Full]
+    );
     let baseline = catalog
         .models()
         .models()
@@ -149,7 +149,7 @@ fn spec_catalog_004_a_model_the_override_adds_is_never_offered_auto_at_launch() 
 }
 
 #[test]
-fn spec_catalog_004_a_model_the_override_adds_is_listed_ask_only_and_never_a_default() {
+fn spec_catalog_004_a_model_the_override_adds_never_offers_auto_and_is_never_a_default() {
     use nessa_catalog::application::{CatalogInputs, CatalogReader};
     let inputs = nessa_catalog::infrastructure::CompiledBaseline::load().unwrap();
     let document = serde_json::json!({
@@ -214,7 +214,10 @@ fn spec_catalog_004_a_model_the_override_adds_is_listed_ask_only_and_never_a_def
             .map(|mode| mode.id)
             .collect::<Vec<_>>()
     };
-    assert_eq!(modes("claude-test-1"), vec![WireApprovalMode::Ask]);
+    assert_eq!(
+        modes("claude-test-1"),
+        vec![WireApprovalMode::Ask, WireApprovalMode::Full]
+    );
     assert_eq!(modes("claude-sonnet-5").len(), 3);
     let defaulted: AgentsConfig = serde_json::from_value(serde_json::json!({
         "workspace": "/workspace",
@@ -285,8 +288,12 @@ fn agent_catalog_uses_binding_choices_for_each_catalog_model() {
                     WireApprovalMode::Auto,
                     WireApprovalMode::Full,
                 ],
-                _ if !cfg!(target_os = "macos") => vec![WireApprovalMode::Ask],
-                "claude-haiku-4-5-20251001" => vec![WireApprovalMode::Ask, WireApprovalMode::Full],
+                "claude-haiku-4-5-20251001" | "gpt-6.1-sol" => {
+                    vec![WireApprovalMode::Ask, WireApprovalMode::Full]
+                }
+                _ if !cfg!(target_os = "macos") => {
+                    vec![WireApprovalMode::Ask, WireApprovalMode::Full]
+                }
                 _ => vec![
                     WireApprovalMode::Ask,
                     WireApprovalMode::Auto,
@@ -322,35 +329,9 @@ fn namespace_with_registry() -> (
     );
     let store = SignInStore::new(std::sync::Arc::clone(&file));
     store
-        .bootstrap(BootstrapRequest {
-            gateway_id: "gateway".into(),
-            organization: OrganizationInputDto { id: "org".into() },
-            principal: PrincipalInputDto {
-                id: "owner".into(),
-                kind: PrincipalKindDto::Human,
-                display_name: Some("Ada".to_owned()),
-            },
-            membership: MembershipInputDto {
-                id: "member".into(),
-                principal_id: "owner".into(),
-                organization_id: "org".into(),
-                role: MembershipRoleDto::Admin,
-                state: MembershipStateDto::Active,
-            },
-            credential_id: "credential".into(),
-            issued_at: SystemClock.unix_seconds() - 1,
-            expires_at: None,
-            grants: ["organization.manage".into()]
-                .into_iter()
-                .map(|action| CredentialGrantDto {
-                    action,
-                    resource: ResourceDto {
-                        organization_id: "org".into(),
-                        id: "gateway".into(),
-                    },
-                })
-                .collect(),
-        })
+        .bootstrap(
+            OwnerBootstrap::new(SystemClock.unix_seconds() - 1, ["organization.manage"]).build(),
+        )
         .unwrap();
     (directory, namespace, file)
 }
@@ -441,32 +422,11 @@ async fn startup_records_offline_credential_rotations_once() {
     );
     let now = SystemClock.unix_seconds();
     store
-        .bootstrap(BootstrapRequest {
-            gateway_id: "gateway".into(),
-            organization: OrganizationInputDto { id: "org".into() },
-            principal: PrincipalInputDto {
-                id: owner_person.as_str().to_owned(),
-                kind: PrincipalKindDto::Human,
-                display_name: Some("Ada".to_owned()),
-            },
-            membership: MembershipInputDto {
-                id: "member".into(),
-                principal_id: owner_person.as_str().to_owned(),
-                organization_id: "org".into(),
-                role: MembershipRoleDto::Admin,
-                state: MembershipStateDto::Active,
-            },
-            credential_id: "credential".into(),
-            issued_at: now - 1,
-            expires_at: None,
-            grants: vec![CredentialGrantDto {
-                action: "organization.manage".into(),
-                resource: ResourceDto {
-                    organization_id: "org".into(),
-                    id: "gateway".into(),
-                },
-            }],
-        })
+        .bootstrap(
+            OwnerBootstrap::new(now - 1, ["organization.manage"])
+                .principal(owner_person.as_str(), "Ada")
+                .build(),
+        )
         .unwrap();
     for (request, credential) in [("panel-first", "panel-old"), ("panel-next", "panel-new")] {
         store
@@ -1633,34 +1593,15 @@ fn bind_restored_catalogue_owner_handles_ownerless_hosted_and_local_registries()
         .unwrap(),
     ));
     local_store
-        .bootstrap(BootstrapRequest {
-            gateway_id: "gw_local_restore".into(),
-            organization: OrganizationInputDto {
-                id: "org_local_restore".into(),
-            },
-            principal: PrincipalInputDto {
-                id: "prn_local_owner".into(),
-                kind: PrincipalKindDto::Human,
-                display_name: Some("Local Owner".to_owned()),
-            },
-            membership: MembershipInputDto {
-                id: "mem_local_owner".into(),
-                organization_id: "org_local_restore".into(),
-                principal_id: "prn_local_owner".into(),
-                role: MembershipRoleDto::Admin,
-                state: MembershipStateDto::Active,
-            },
-            credential_id: "cred_local_owner".into(),
-            issued_at: SystemClock.unix_seconds() - 1,
-            expires_at: None,
-            grants: vec![CredentialGrantDto {
-                action: "machines.read".into(),
-                resource: ResourceDto {
-                    organization_id: "org_local_restore".into(),
-                    id: "gw_local_restore".into(),
-                },
-            }],
-        })
+        .bootstrap(
+            OwnerBootstrap::new(SystemClock.unix_seconds() - 1, ["machines.read"])
+                .gateway("gw_local_restore")
+                .organization("org_local_restore")
+                .principal("prn_local_owner", "Local Owner")
+                .membership("mem_local_owner")
+                .credential_id("cred_local_owner")
+                .build(),
+        )
         .unwrap();
 
     bind_restored_catalogue_owner(&local_store, &local_namespace, &live, false, None)
@@ -1718,7 +1659,7 @@ fn spec_catalog_010_discovered_model_listing_agrees_with_launch_and_upload() {
         .find(|m| m.model_id == "new-choice")
         .unwrap();
     assert!(choice.image_input);
-    assert_eq!(choice.approval_modes.len(), 1);
+    assert_eq!(choice.approval_modes.len(), 2);
     let runtime = super::super::agent::AgentRuntime {
         model: choice.model_id.clone(),
         ..config.runtime(agent).unwrap().clone()
@@ -1727,6 +1668,63 @@ fn spec_catalog_010_discovered_model_listing_agrees_with_launch_and_upload() {
     let upload = image_limits_for(&snapshot, agent, &choice.model_id).unwrap();
     assert_eq!(launched.image_input(), Some(&upload));
     assert_eq!(upload.max_encoded_bytes(), 5_000_000);
+}
+
+#[test]
+fn spec_catalog_038_the_listing_marks_what_claude_no_longer_lists() {
+    use nessa_catalog::application::{Catalog, CatalogInputs, CatalogReader, CatalogSources};
+    use nessa_catalog::domain::OverrideState;
+    use nessa_catalog::infrastructure::CompiledBaseline;
+    use nessa_sdk::acp::vendors::discovery::read_model_choices;
+    use serde_json::json;
+
+    let inputs = CompiledBaseline::load().unwrap();
+    let agent = AgentId::CLAUDE;
+    let session = json!({"configOptions":[{"id":"model","type":"select","currentValue":"opus","options":[
+        {"value":"fable","name":"Fable 5.2"},{"value":"opus","name":"Opus 5.9"}
+    ]}]});
+    let native = json!([
+        {"value":"fable","resolvedModel":"claude-fable-5-2"},
+        {"value":"opus","resolvedModel":"claude-opus-5-9"}
+    ]);
+    let choices = read_model_choices(agent, &session, true, Some(&native)).unwrap();
+    let sources = CatalogSources {
+        discovery: [(agent, choices)].into(),
+        ..Default::default()
+    };
+    let snapshot = Catalog::start(
+        inputs.revision(),
+        inputs.source(),
+        inputs.members_with(None, &sources).unwrap(),
+        OverrideState::None,
+    )
+    .current();
+    let config: AgentsConfig = serde_json::from_value(json!({
+        "workspace":"/workspace","selected":"claude",
+        "runtimes":{"claude":{"command":"/claude","model":"claude-sonnet-5","toolsEnabled":true}}
+    }))
+    .unwrap();
+    let offered = listed(&config, &HashSet::from([agent]), agent, &snapshot);
+    let shown: Vec<&str> = offered.items[0]
+        .models
+        .iter()
+        .filter(|model| model.unlisted.is_none())
+        .map(|model| model.model_id.as_str())
+        .collect();
+    assert_eq!(shown, ["claude-fable-5-2", "claude-opus-5-9"]);
+    assert_eq!(offered.items[0].default_model, "claude-opus-5-9");
+    let older = offered.items[0]
+        .models
+        .iter()
+        .find(|model| model.model_id == "claude-opus-5-5")
+        .unwrap();
+    assert_eq!(older.unlisted, Some(true));
+    assert_eq!(older.display_name, "Claude Opus 5.5");
+    let runtime = super::super::agent::AgentRuntime {
+        model: older.model_id.clone(),
+        ..config.runtime(agent).unwrap().clone()
+    };
+    assert!(super::super::agent::model(agent, &snapshot, &runtime).is_ok());
 }
 
 #[test]

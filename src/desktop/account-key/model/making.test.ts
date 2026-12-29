@@ -32,7 +32,7 @@ const create = { kind: "create" } as const
 const lost: CloudRefusal = { kind: "unanswered" }
 const standingOf = {
   none: { kind: "none" },
-  elsewhere: { kind: "locked", devices: [] },
+  elsewhere: { kind: "locked", version: 1, devices: [] },
   here: { kind: "open", servers: "only_me", requests: [] },
 } as const satisfies Record<World["key"], AccountKeyStanding>
 
@@ -126,11 +126,17 @@ function next(world: World, view: View): readonly World[] {
   if (shown.kind === "make_code" && world.session.code === "unasked")
     return [{ ...world, session: { ...world.session, code: "asked" } }]
   if (world.opening) return [...all, ...vaultAnswers(world)]
+  if (shown.kind === "tell")
+    return [
+      ...all,
+      { ...world, session: { ...world.session, told: true } },
+      { ...world, ended: true },
+    ]
   if (shown.kind === "send") return [asksToSend(world, { ...world.session, sent: true })]
   if (shown.kind === "make_code")
     for (const code of [true, false])
       all.push({
-        ...asksToSend(world, { sent: true, code: "made" }),
+        ...asksToSend(world, { nessaHelps: false, told: true, sent: true, code: "made" }),
         code,
         codes: world.codes + 1,
       })
@@ -166,6 +172,7 @@ function faults(world: World, view: View): readonly string[] {
     found.push("waits for nothing")
   if (shown.kind === "send" && (!world.mayStart || read.value?.kind !== "none"))
     found.push("sends unasked")
+  if (world.sends > 0 && !world.session.told) found.push("makes a key without a word")
   if (shown.kind === "make_code" && world.codes > 0) found.push("asks for a second code")
   if (shown.kind === "make_code" && !world.vaultHere)
     found.push("makes a code in the wrong vault")
@@ -217,7 +224,7 @@ describe("making the account key", () => {
     const { found, shown, states } = explore(makingView)
     expect([...found]).toEqual([])
     expect([...shown].sort()).toEqual(
-      ["make_code", "open_here", "problem", "ready", "send", "working"].sort(),
+      ["make_code", "open_here", "problem", "ready", "send", "tell", "working"].sort(),
     )
     expect(states).toBeGreaterThan(500)
   })
@@ -231,6 +238,13 @@ describe("making the account key", () => {
     [
       "sends unasked",
       (heard, change, session, where) => makingView(heard, change, sent(session), where),
+    ],
+    [
+      "makes a key without a word",
+      (heard, change, session, where) => {
+        const shown = makingView(heard, change, session, where)
+        return shown.kind === "tell" ? { kind: "send" } : shown
+      },
     ],
     [
       "asks for a second code",
@@ -273,5 +287,23 @@ describe("making the account key", () => {
     ],
   ])("ACCOUNTKEY-011 is-caught: a step that %s", (fault, view) => {
     expect([...explore(view, fault).found]).toContain(fault)
+  })
+})
+
+describe("an offer that was taken back", () => {
+  it("ACCOUNTKEY-021 chosen: asks again and never sends the old yes as only you", () => {
+    const change = { kind: "create", nessaHelps: true } as const
+    const refusal = { kind: "changed_since" } as const
+    const where = { opening: false, vaultHere: true }
+    const session = { ...newMaking, nessaHelps: true, told: true, sent: true }
+    const heard = { value: { kind: "none" }, refusal: undefined } as const
+    for (const held of [
+      { kind: "none" } as const,
+      { kind: "refused", id: "1", change, refusal } as const,
+    ])
+      expect(makingView(heard, held, session, where)).toEqual({
+        kind: "tell",
+        offersHelp: false,
+      })
   })
 })

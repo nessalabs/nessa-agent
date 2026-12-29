@@ -121,6 +121,7 @@ export interface SessionSummary {
   readonly ownerName?: string
   readonly away?: string
   readonly channelId: string
+  readonly sideOf?: string
   readonly gatewayId?: string
   readonly title: string
   readonly model: ModelRef

@@ -2,7 +2,7 @@ use super::*;
 use crate::application::{
     ChangesFuture, StoreFuture, Tracked, TrackedRow, Untracked, UntrackedPath,
 };
-use crate::domain::{ObjectFormat, ObjectId};
+use crate::domain::{ObjectFormat, ObjectId, PullFile};
 use crate::plain_guides::{PlainGuides, REFUSED_TITLE};
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -42,6 +42,9 @@ impl Disk {
 }
 
 impl RepositoryReader for Disk {
+    fn resolve<'a>(&'a self, folder: &'a Path) -> ChangesFuture<'a, Option<PathBuf>> {
+        Box::pin(async move { Ok(Some(folder.to_path_buf())) })
+    }
     fn open<'a>(&'a self, folder: &'a Path) -> ChangesFuture<'a, Opened> {
         let opened = if folder == Path::new("/repo") {
             Opened::Repository(root())
@@ -63,6 +66,13 @@ impl RepositoryReader for Disk {
                 base_commit: ObjectId::parse(&"c".repeat(40)),
             })
         })
+    }
+    fn push<'a>(
+        &'a self,
+        _: &'a RepositoryRoot,
+        _: &'a PushCommand,
+    ) -> ChangesFuture<'a, Option<Push>> {
+        Box::pin(async { Ok(None) })
     }
     fn tracked<'a>(
         &'a self,
@@ -653,4 +663,116 @@ fn at_most_sixteen_listings_are_kept_across_roots() {
         assert!(kept.used(&last.root, last.listing.version()).is_some());
         assert_eq!(kept.0.lock().unwrap().len(), KEPT_LISTINGS_TOTAL);
     });
+}
+
+fn pull(head: &str) -> PullChange {
+    let file = |path: &str, status, patch: Option<&str>| PullFile::new(path.into(), status, patch);
+    PullChange::new(
+        &PullName::new("Nessalabs/nessa", 7),
+        head,
+        "main",
+        vec![
+            file(
+                "a.txt",
+                ChangedStatus::Modified,
+                Some("@@ -1,2 +1,3 @@\n one\n-two\n+three\n+four"),
+            ),
+            file(
+                "gone.txt",
+                ChangedStatus::Deleted,
+                Some("@@ -1,3 +0,0 @@\n-x\n-y\n-z"),
+            ),
+            file("new.txt", ChangedStatus::Added, None),
+        ],
+    )
+}
+
+#[tokio::test]
+async fn spec_ghpage_008_a_guide_for_a_pull_request_is_kept_beside_those_for_folders() {
+    let (_, _, service) = fixture();
+    let name = PullName::new("nessalabs/nessa", 7);
+    let version = name.version("one", "main");
+    assert_eq!(service.pull_guide(&name).await.unwrap(), None);
+    service
+        .set_pull_guide(&name, read("one"), "chat-1", version.as_str(), whole())
+        .await
+        .unwrap();
+    let kept = service.pull_guide(&name).await.unwrap().unwrap();
+    assert_eq!((kept.version, kept.guide), (version, whole()));
+    let folder = service.guide(Path::new("/repo")).await.unwrap().unwrap();
+    assert_eq!(folder.1, None);
+    service.forget_guides_of("chat-1").await.unwrap();
+    assert_eq!(service.pull_guide(&name).await.unwrap(), None);
+}
+
+async fn read(head: &str) -> Result<PullChange, ChangesError> {
+    Ok(pull(head))
+}
+
+#[tokio::test]
+async fn spec_ghpage_008_a_guide_for_older_commits_never_replaces_a_newer_one() {
+    let (_, _, service) = fixture();
+    let name = PullName::new("nessalabs/nessa", 7);
+    let (one, two) = (name.version("one", "main"), name.version("two", "main"));
+    let (reading, started) = tokio::sync::oneshot::channel();
+    let (answer, answered) = tokio::sync::oneshot::channel::<()>();
+    let slow = async {
+        reading.send(()).unwrap();
+        answered.await.unwrap();
+        read("one").await
+    };
+    let first = service.set_pull_guide(&name, slow, "chat-1", one.as_str(), whole());
+    let second = async {
+        started.await.unwrap();
+        let second = service.set_pull_guide(&name, read("two"), "chat-2", two.as_str(), whole());
+        tokio::pin!(second);
+        let early = tokio::time::timeout(std::time::Duration::from_millis(20), &mut second);
+        assert!(early.await.is_err());
+        answer.send(()).unwrap();
+        second.await
+    };
+    let (first, second) = tokio::join!(first, second);
+    first.unwrap();
+    second.unwrap();
+    let kept = service.pull_guide(&name).await.unwrap().unwrap();
+    assert_eq!(kept.version, two);
+}
+
+#[tokio::test]
+async fn spec_ghpage_008_a_guide_that_does_not_fit_the_pull_request_is_refused() {
+    let (_, guides, service) = fixture();
+    let name = PullName::new("nessalabs/nessa", 7);
+    let version = name.version("one", "main").to_string();
+    let set = |head: &'static str, guide: Value| {
+        let (service, name, version) = (&service, &name, version.as_str());
+        async move {
+            service
+                .set_pull_guide(name, read(head), "chat", version, guide)
+                .await
+                .map(|()| unreachable!("it is refused"))
+        }
+    };
+    assert_eq!(refused(set("two", whole()).await), "guide_stale");
+    let lines = |path: &str, start: u64, end: u64| {
+        let mut files = vec![json!({"path": path, "lines": {"start": start, "end": end}})];
+        for other in ["a.txt", "gone.txt", "new.txt"] {
+            files.push(json!({"path": other}));
+        }
+        guide(vec![part(Value::Array(files))])
+    };
+    for (path, start, end) in [
+        ("a.txt", 3, 4),
+        ("a.txt", 3, 2),
+        ("gone.txt", 1, 4),
+        ("new.txt", 1, 1),
+    ] {
+        assert_eq!(
+            refused(set("one", lines(path, start, end)).await),
+            "guide_bad_range",
+            "{path}"
+        );
+    }
+    let missing = guide(vec![part(json!([{"path": "a.txt"}]))]);
+    assert_eq!(refused(set("one", missing).await), "guide_incomplete");
+    assert!(guides.0.lock().unwrap().is_empty());
 }

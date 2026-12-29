@@ -190,15 +190,15 @@ Totals: 20 files, 177 policies, 177 with `@id` (every policy carries one; counte
 | Installed apps | src/desktop/installed-apps/ | apps | `apps`, `appDesktop`, `dynamicApps` | no |
 | App mode (Simple/Advanced) | src/desktop/app-mode/ | window | `appMode` | no |
 | Capture | src/desktop/capture/ | window | none found | no |
-| Settings › Appearance (theme, header, motion) | src/desktop/settings/model/settings-catalogue.ts:6-11 | window | `seeThrough` (motion), vds/settings-page.mjs | no |
+| Settings › Appearance (light or dark, header, motion) | src/desktop/settings/model/settings-catalogue.ts:6-11 | window | `seeThrough` (motion), vds/settings-page.mjs | no |
 | Settings › Workspace (layout, sessions, keyboard) | settings-catalogue.ts:15-23 | window | `sidebarView`, vds/columns.mjs | no |
 | Settings › Chat settings › Decisions | settings-catalogue.ts:29-34 | turns | partial: `groupAsk` pauses auto-pick over the wire (groupAsk.mjs:76); the settings rows: none | no |
 | Settings › Terminal › Resume | settings-catalogue.ts:40-46 | window | `resume` | no |
 | Settings › Connections › MCP servers | settings-catalogue.ts:56 | apps | `mcp`, vds/mcp-servers-gateway.mjs | no |
 | Settings › Connections › Accounts | settings-catalogue.ts:61 | turns | `agentAccounts`, `github`, `boatSignIn`, `voice` | no |
 | Settings › Connections › Linked devices | settings-catalogue.ts:66 | devices | `linking`, vds/linked-devices.mjs | no |
-| Settings › Connections › Gateways (SSH hosts) | settings-catalogue.ts:71 | devices | `remoteHost`, vds/ssh-hosts-shots.mjs | no |
-| Settings › Teams / Organization / Usage and limits | settings-catalogue.ts:78-89 | sharing / enterprise | `teams`, `teamChatProfile`, `usageTab` | no |
+| Settings › Devices (SSH hosts) | settings-catalogue.ts:71 | devices | `remoteHost`, vds/ssh-hosts-shots.mjs | no |
+| Settings › Groups / Details / Usage and limits | settings-catalogue.ts:78-89 | sharing / enterprise | `teams`, `teamChatProfile`, `usageTab` | no |
 | Settings › Privacy › Access (remembered rules) | settings-catalogue.ts:100 | turns | vds/settings-page.mjs:366 (row at rest) | no |
 | Settings › Privacy › Native hooks | settings-catalogue.ts:105 | turns | vds/settings-page.mjs:78 (fixture `native-hooks-on`) | no |
 | Settings › Advanced › Mode / Experimental / Mock agents / Setup | settings-catalogue.ts:116-131 | window / turns / devices | `appMode`, `mockAgents`, `onboarding` | no |

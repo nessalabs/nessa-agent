@@ -1,3 +1,4 @@
+import type { AccessMode } from "../workspace/model/access"
 import {
   agentChoice,
   agentForCatalogProvider,
@@ -12,6 +13,9 @@ export interface ComposerModel {
   reasoning: { effortLevels: readonly string[]; startLevels: readonly string[] } | null
   fastMode: boolean
   maxContextWindowTokens: number
+  approvalModes?: readonly AccessMode[]
+  unlisted?: true
+  agentDefault?: true
 }
 
 export interface ComposerProvider {
@@ -65,12 +69,13 @@ export function defaultComposerModel(
   models: readonly ComposerModel[],
 ): ComposerModel | undefined {
   const offered = agentChoices().find((choice) => choice.offeredAtSetup)?.description
+  const listed = models.filter((model) => model.unlisted === undefined)
+  const own = listed.filter((model) => model.provider === offered?.catalogProvider)
   return (
-    models.find(
-      (model) =>
-        model.provider === offered?.catalogProvider &&
-        model.modelId === offered.composerDefaultModel,
-    ) ?? models[0]
+    own.find((model) => model.modelId === offered?.composerDefaultModel) ??
+    own.find((model) => model.agentDefault) ??
+    listed[0] ??
+    models[0]
   )
 }
 

@@ -1,26 +1,65 @@
+#[cfg(unix)]
+use super::aws;
 use super::leader::{Leader, ARTIFACTS};
 #[cfg(unix)]
 use crate::core::RunError;
 use nessa_artifacts::infrastructure::SqlArtifactRecords;
 #[cfg(unix)]
-use nessa_artifacts::{application::ArtifactStore, infrastructure::ArtifactFiles};
+use nessa_artifacts::{
+    application::{ArtifactBytes, ArtifactStore},
+    infrastructure::ArtifactFiles,
+};
+#[cfg(unix)]
+use nessa_artifacts_s3::S3ArtifactBytes;
 use nessa_auth::application::group_admin::WorkStore;
 #[cfg(unix)]
-use std::path::Path;
+use nessa_aws::s3::S3Bucket;
+#[cfg(unix)]
+use nessa_gateway_host::env::BlobSettings;
 use std::sync::Arc;
+#[cfg(unix)]
+use std::{path::Path, time::Duration};
 
 #[cfg(unix)]
-pub(super) fn open(leader: &Leader, directory: &Path) -> Result<Option<ArtifactStore>, RunError> {
+const S3_CALL_TIMEOUT: Duration = Duration::from_secs(30);
+
+#[cfg(unix)]
+pub(super) fn open(
+    leader: &Leader,
+    directory: &Path,
+    blobs: Option<&BlobSettings>,
+) -> Result<Option<ArtifactStore>, RunError> {
     let Some(records) = records(leader) else {
         return Ok(None);
     };
-    let root = directory
-        .parent()
-        .ok_or_else(|| RunError::Agent("invalid namespace directory".into()))?
-        .join("artifacts");
-    let files = ArtifactFiles::open(root)
-        .map_err(|error| RunError::Agent(format!("artifact files: {error}")))?;
-    let store = ArtifactStore::new(Arc::new(records), Arc::new(files));
+    let bytes: Arc<dyn ArtifactBytes> = match blobs {
+        Some(settings) => {
+            let keys = aws::credentials()
+                .map_err(|none| RunError::Agent(format!("{}: {}", none.what, none.why)))?;
+            let bucket = S3Bucket::new(
+                &settings.bucket,
+                &settings.region,
+                settings.endpoint.as_deref(),
+                keys,
+                S3_CALL_TIMEOUT,
+            )
+            .map_err(|error| RunError::Agent(format!("artifact s3 bucket: {error}")))?;
+            Arc::new(S3ArtifactBytes::with_prefix(
+                Arc::new(bucket),
+                &settings.prefix,
+            ))
+        }
+        None => {
+            let root = directory
+                .parent()
+                .ok_or_else(|| RunError::Agent("invalid namespace directory".into()))?
+                .join("artifacts");
+            let files = ArtifactFiles::open(root)
+                .map_err(|error| RunError::Agent(format!("artifact files: {error}")))?;
+            Arc::new(files)
+        }
+    };
+    let store = ArtifactStore::new(Arc::new(records), bytes);
     let sweeping = store.clone();
     leader.scheduler().spawn(
         "artifact_sweep",
@@ -80,7 +119,7 @@ mod tests {
             .put(BlobName::fresh(), b"no version names me".to_vec())
             .await
             .unwrap();
-        let store = open(&leader, &directory.path().join("conversations"))
+        let store = open(&leader, &directory.path().join("conversations"), None)
             .unwrap()
             .unwrap();
         tokio::time::timeout(Duration::from_secs(10), async {
@@ -98,6 +137,19 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let leader = leader(directory.path()).await;
         std::fs::write(directory.path().join("artifacts"), b"in the way").unwrap();
-        assert!(open(&leader, &directory.path().join("conversations")).is_err());
+        assert!(open(&leader, &directory.path().join("conversations"), None).is_err());
+    }
+
+    #[tokio::test]
+    async fn a_gateway_whose_artifact_s3_config_is_invalid_does_not_start() {
+        let directory = tempfile::tempdir().unwrap();
+        let leader = leader(directory.path()).await;
+        let bad = BlobSettings {
+            region: "us-east-1".to_owned(),
+            bucket: "nessa-artifacts".to_owned(),
+            prefix: "blobs".to_owned(),
+            endpoint: Some("not-a-url".to_owned()),
+        };
+        assert!(open(&leader, &directory.path().join("conversations"), Some(&bad)).is_err());
     }
 }

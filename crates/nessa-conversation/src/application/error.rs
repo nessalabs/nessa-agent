@@ -259,6 +259,7 @@ pub struct DeletionFailures {
     pub attachments: Option<ConversationError>,
     pub summary: Option<ConversationError>,
     pub schedule: Option<ConversationError>,
+    pub side_chats: Option<ConversationError>,
     pub artifacts: Option<ConversationError>,
     pub tombstone: Option<ConversationError>,
     pub interrupted: bool,
@@ -276,6 +277,7 @@ impl DeletionFailures {
             && self.attachments.is_none()
             && self.summary.is_none()
             && self.schedule.is_none()
+            && self.side_chats.is_none()
             && self.artifacts.is_none()
             && self.tombstone.is_none()
             && !self.interrupted

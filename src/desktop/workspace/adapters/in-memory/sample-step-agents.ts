@@ -6,11 +6,11 @@ import {
 } from "../../model/step-agents"
 
 const opus: StepPick = {
-  model: { provider: "anthropic", modelId: "claude-opus-5-5" },
+  model: { provider: "anthropic", modelId: "claude-opus-5-6" },
   level: "medium",
 }
 const sol: StepPick = {
-  model: { provider: "openai", modelId: "gpt-6.1-sol" },
+  model: { provider: "openai", modelId: "gpt-6.2-sol" },
   level: "medium",
 }
 const neon: StepPick = {

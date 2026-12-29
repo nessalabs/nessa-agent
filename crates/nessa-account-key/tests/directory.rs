@@ -3,7 +3,7 @@ mod support;
 use std::sync::Arc;
 
 use nessa_account_key::application::{Initiator, KeyDirectory, Status, Upkept};
-use nessa_account_key::domain::{Kept, KeyServiceProblem, OwnKey};
+use nessa_account_key::domain::{AccountKeyProblem, Kept, KeyServiceProblem, OwnKey};
 use nessa_account_key::infrastructure::stand_in::{
     signs_in_at, Fault, StandInDirectory, SLOWED_SECONDS,
 };
@@ -35,7 +35,7 @@ async fn an_account_key_is_stored_once_and_changed_by_revision() {
         assert_eq!(to.account_key().await, Ok(None));
         assert_eq!(to.account_public_key(&account(1), None).await, Ok(None));
         let keys = laptop.keys_over(to.clone());
-        keys.create(order(&keys)).await.unwrap();
+        keys.create(order(&keys), false).await.unwrap();
         let stored = to.account_key().await.unwrap().unwrap();
         assert_eq!(
             to.account_public_key(&account(1), Some(1)).await,
@@ -306,7 +306,7 @@ async fn a_whole_life_runs_over_the_network() {
     let desktop = cloud.device(1, 2, None);
     let here = laptop.keys_over(served(laptop.directory.clone()));
     let there = desktop.keys_over(served(desktop.directory.clone()));
-    here.create(order(&here)).await.unwrap();
+    here.create(order(&here), false).await.unwrap();
     let key = here
         .artifact_key_for(
             order_by(&here, Initiator::Upkeep),
@@ -359,4 +359,28 @@ fn no_secret_is_printed() {
         earlier: Vec::new(),
     });
     assert!(!format!("{next:?}").contains("171"));
+}
+
+#[tokio::test]
+async fn spec_acctkey_035_nessas_help_runs_over_the_network() {
+    let cloud = Cloud::new();
+    let laptop = cloud.device(1, 1, Some(1));
+    let desktop = cloud.device(1, 2, None);
+    let here = laptop.keys_over(served(laptop.directory.clone()));
+    let there = desktop.keys_over(served(desktop.directory.clone()));
+    assert_eq!(
+        here.create(order(&here), true).await.unwrap_err(),
+        AccountKeyProblem::NessaCannotHelp
+    );
+    cloud.service.helps(Some(support::code(200)));
+    let here = laptop.keys_over(served(laptop.directory.clone()));
+    here.create(order(&here), true).await.unwrap();
+    there.get_in_with_nessa(order(&there)).await.unwrap();
+    assert_eq!(there.keep_up().await, Ok(Upkept::Resting));
+    assert_eq!(there.status().await.unwrap().status, Status::Ready);
+    let devices = here.devices(&order(&here)).await.unwrap();
+    let let_in = devices
+        .iter()
+        .filter(|device| device.let_in_by_nessa_ms.is_some());
+    assert_eq!(let_in.count(), 1);
 }

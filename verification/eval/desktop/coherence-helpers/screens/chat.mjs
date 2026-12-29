@@ -10,6 +10,7 @@ import {
   joinCardSources,
   libraryActions,
   githubIssues,
+  pullRequestCode,
   openGithubIssue,
   handoverScreens,
   ARTIFACTS,
@@ -21,40 +22,44 @@ import {
   sketchPicture,
   terminalSources,
   openTerminal,
-  appPaneSources,
-  openAppPane,
   companionScreens,
   simulatorScreens,
   reloadedInTheme,
 } from "../shared.mjs"
 
+const sideChatSources = [
+  "src/desktop/workspace/ui/panes/side-chat.tsx",
+  "src/desktop/workspace/ui/panes/side-chat.css",
+]
+
+async function openSideChat(page) {
+  await page.getByRole("button", { name: "Pane actions" }).first().click()
+  await page.getByRole("menuitem", { name: "Start side chat" }).click()
+  await page
+    .getByRole("region", { name: "Side chat" })
+    .getByRole("textbox", { name: "Message" })
+    .waitFor()
+  await page.waitForTimeout(400)
+}
+
 export const screens = [
   {
-    name: "side-chat-page",
+    name: "side-chat",
     page: "/desktop.html",
     ready: css.workspace,
+    scope: ".workspace-pane",
     size: { width: 1280, height: 800 },
-    open: (page) => openAppPane(page, "Side chat"),
-    sources: [...appPaneSources, "packages/nessa-client/examples/side-chat/index.html"],
+    open: openSideChat,
+    sources: sideChatSources,
   },
   {
-    name: "side-chat-refused",
+    name: "side-chat-narrow",
     page: "/desktop.html",
     ready: css.workspace,
-    size: { width: 1280, height: 800 },
-    open: async (page) => {
-      await page.locator("[data-session-row]").first().click({ button: "right" })
-      await page.getByRole("menuitem", { name: "Start side chat" }).click()
-      await page
-        .locator(".workspace-app-pane")
-        .frameLocator("iframe[data-mounted-app-frame]")
-        .frameLocator("iframe")
-        .getByRole("button", { name: "Try again" })
-        .waitFor()
-      await page.mouse.move(900, 500)
-      await page.waitForTimeout(400)
-    },
-    sources: [...appPaneSources, "packages/nessa-client/examples/side-chat/index.html"],
+    scope: ".workspace-pane",
+    size: { width: 760, height: 800 },
+    open: openSideChat,
+    sources: sideChatSources,
   },
   {
     name: "terminal-pane",
@@ -448,17 +453,6 @@ export const screens = [
     sources: joinCardSources,
   },
   {
-    name: "join-organization-first-launch",
-    page: "/desktop.html?workspace-preview=first-launch",
-    ready: '[data-cover="workspace-first-launch"]',
-    size: { width: 1440, height: 900 },
-    open: async (page) => {
-      await page.locator('[data-first-launch-choice="organization"]').click()
-      await page.locator(".organization-card-art svg").waitFor()
-    },
-    sources: [...joinCardSources, "src/desktop/workspace/ui/workspace-first-launch."],
-  },
-  {
     name: "long-chat",
     page: `/desktop.html${seededSearch(longChatSpec)}`,
     ready: css.workspace,
@@ -763,7 +757,9 @@ export const screens = [
     "overview-filter",
     "overview-project",
     "overview-gateway",
-    "overview-own",
+    "helper-settings",
+    "helper-project",
+    "helper-rules",
     "helper-change",
     "folder",
     "folder-chosen",
@@ -784,6 +780,9 @@ export const screens = [
       "src/desktop/workspace/ui/decisions/decisions-talk.tsx",
       "src/desktop/workspace/ui/decisions/decision-reason.tsx",
       "src/desktop/workspace/ui/decisions/decisions-helper.tsx",
+      "src/desktop/workspace/ui/decisions/decisions-helper-settings.tsx",
+      "src/desktop/workspace/ui/decisions/project-filter.tsx",
+      "src/desktop/workspace/ui/decisions/project-rules.tsx",
       "src/desktop/workspace/ui/decisions/decision-pill.tsx",
       "src/desktop/workspace/ui/decisions/decision-doc.tsx",
       "src/desktop/workspace/ui/decisions/folder-answer.tsx",
@@ -883,16 +882,6 @@ export const screens = [
       ...(name === "security" ? ["src/desktop/settings/ui/saved-key-rows.tsx"] : []),
     ],
   })),
-  ...[1440, 760].map((width) => ({
-    name: `settings-gateways-cloud-boxes-${width}`,
-    page: "/settings-preview.html?view=gateways&boxes=some",
-    ready: "[data-other-machine]",
-    size: { width, height: 900 },
-    sources: [
-      "src/desktop/settings/ui/cloud-box-rows.tsx",
-      "src/desktop/settings/ui/row-actions.tsx",
-    ],
-  })),
   ...[
     ["builders", "?cloud=build-builders&view=builders", ".publish-row"],
     ["draft", "?cloud=build-draft&view=draft", ".building-strip"],
@@ -906,6 +895,16 @@ export const screens = [
     size: { width: 760, height: 480 },
     sources: ["building-preview.html", "src/desktop/publish/ui/"],
   })),
+  pullRequestCode("diff", 1280, (page) =>
+    page.locator("[data-slot=diff-file] [data-column-number]").first().waitFor(),
+  ),
+  pullRequestCode("overview", 1280, async (page) => {
+    await page.getByRole("button", { name: "Overview", exact: true }).click()
+    await page.getByText("Changed files", { exact: true }).last().waitFor()
+  }),
+  pullRequestCode("small-window", 960, (page) =>
+    page.locator("[data-slot=diff-file] [data-column-number]").first().waitFor(),
+  ),
   githubIssues("list"),
   githubIssues("opened", openGithubIssue),
   githubIssues("diagram", async (page) => {
@@ -960,6 +959,7 @@ export const screens = [
       "src/desktop/settings/enterprise/ui/join-dialog.tsx",
       "src/desktop/settings/enterprise/model/admin-refusals.ts",
       "src/desktop/settings/enterprise/fixture/preview-admin.ts",
+      "src/desktop/settings/enterprise/fixture/preview.states.tsx",
       "src/desktop/settings/enterprise/ui/enterprise.css",
       "src/desktop/settings/enterprise/fixture/preview.tsx",
       "src/desktop/settings/enterprise/fixture/states.ts",
@@ -978,7 +978,7 @@ export const screens = [
       await page.getByRole("switch").first().waitFor()
       if (view === "org") return
       await page.getByRole("button", { name: /actions$/ }).click()
-      await page.getByRole("menuitem", { name: "Leave enterprise…" }).click()
+      await page.getByRole("menuitem", { name: "Leave company…" }).click()
       await page.getByRole("dialog").waitFor()
     },
     sources: [
@@ -1047,7 +1047,7 @@ export const screens = [
   teams("access", ["project-access.tsx"]),
   teams("owner", ["owner-choices.tsx", "radio-list.tsx"]),
   ...[
-    "cloud",
+    "offered",
     "listed",
     "not-serving",
     "profiles",

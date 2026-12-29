@@ -219,7 +219,7 @@ pub(super) async fn forward_rule_changes(
                 let caller =
                     crate::product::conversation::caller(&session, "rule-changed".to_owned());
                 let admitted = service
-                    .admits_project_read(&caller, &notice.project_id)
+                    .admits_rules_read(&caller, &notice.project_id)
                     .await
                     .unwrap_or(false);
                 if !admitted {

@@ -126,7 +126,7 @@ describe("the desktop app's loopback sign-in return", () => {
     await expect(hostCancelled.wait("s")).rejects.toThrow("cancelled")
 
     vi.spyOn(host, "hostedSignInCancel").mockResolvedValue(undefined)
-    const waitSpy = vi.spyOn(host, "hostedSignInWait")
+    const waitSpy = vi.spyOn(host, "hostedSignInWait").mockClear()
     const cancelledEarly = await nativeHostedReturn()()
     cancelledEarly.cancel()
     await expect(cancelledEarly.wait("s")).rejects.toThrow("cancelled")

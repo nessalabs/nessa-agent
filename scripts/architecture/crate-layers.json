@@ -43,6 +43,10 @@
     "nessa-auth-core": {
       "layer": "domain"
     },
+    "nessa-bookmarks-core": {
+      "layer": "domain",
+      "only": []
+    },
     "nessa-browser-policy-core": {
       "layer": "domain"
     },
@@ -506,6 +510,14 @@
     "nessa-auth-adapters": {
       "layer": "adapters"
     },
+    "nessa-bookmarks": {
+      "layer": "use cases",
+      "only": ["nessa-bookmarks-core"]
+    },
+    "nessa-bookmarks-store": {
+      "layer": "adapters",
+      "only": ["nessa-bookmarks", "nessa-data", "nessa-telemetry", "nessa-timer"]
+    },
     "nessa-browser-sessions": {
       "layer": "use cases",
       "only": ["nessa-auth-ports", "nessa-types"]
@@ -630,6 +642,9 @@
     "nessa-keychain": {
       "layer": "adapters",
       "only": ["nessa-vault"]
+    },
+    "nessa-artifacts-s3": {
+      "layer": "adapters"
     },
     "nessa-kms-aws": {
       "layer": "adapters"

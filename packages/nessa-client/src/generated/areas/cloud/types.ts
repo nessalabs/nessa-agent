@@ -1204,7 +1204,7 @@ export interface CopiesReadParams {
   /** First byte wanted. */
   offset: number
 }
-/** Why the account key was not read, passed on or changed. No code or detail holds a key or a recovery code. not_supported: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. cloud_not_set_up: this gateway runs without Nessa Cloud. cloud_not_connected: no Nessa Cloud account is signed in here. cloud_unreachable: Nessa Cloud did not answer. A change may have been made; the same request again finds out and never makes it twice. account_key_exists: the account already has a key; ask another device to approve this one, or use the recovery code. account_key_missing: this device does not hold the key. account_key_replaced: somebody made a new key without the recovery code, and the person has to decide first. approval_not_found: the request ended, expired or was answered. approval_number_wrong: the number is not the request's own, and nothing was approved. recovery_code_missing: the vault has no recovery code yet; make and save one there first, then make the key. recovery_code_needed: only the recovery code can do this; ask for it and send it along. recovery_code_wrong: it does not open the key. device_not_found: the account has no such device. last_device: removing it would leave no device with the key. not_confirmed: letting Nessa's servers unlock things needs confirmed. request_reused: the request id was already used for something else. unavailable: this device could not read or keep the key; applied says whether anything changed. audit_unavailable: the change's record could not be written, so it was not made. */
+/** Why the account key was not read, passed on or changed. No code or detail holds a key or a recovery code. not_supported: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. cloud_not_set_up: this gateway runs without Nessa Cloud. cloud_not_connected: no Nessa Cloud account is signed in here. cloud_unreachable: Nessa Cloud did not answer. A change may have been made; the same request again finds out and never makes it twice. account_key_exists: the account already has a key; ask another device to approve this one, or use the recovery code. account_key_missing: this device does not hold the key. account_key_replaced: somebody made a new key without the recovery code, and the person has to decide first. approval_not_found: the request ended, expired or was answered. approval_number_wrong: the number is not the request's own, and nothing was approved. recovery_code_missing: the vault has no recovery code yet; make and save one there first, then make the key. recovery_code_needed: only the recovery code can do this; ask for it and send it along. recovery_code_wrong: it does not open the key. device_not_found: the account has no such device. last_device: removing it would leave no device with the key. nessa_cannot_help: Nessa does not offer to open the key, or the person did not let it; nothing changed. not_confirmed: what was asked needs confirmed. request_reused: the request id was already used for something else. unavailable: this device could not read or keep the key; applied says whether anything changed. audit_unavailable: the change's record could not be written, so it was not made. */
 export const AccountKeyErrorCode = {
   NotSupported: "not_supported",
   VaultLocked: "vault_locked",
@@ -1221,6 +1221,7 @@ export const AccountKeyErrorCode = {
   RecoveryCodeWrong: "recovery_code_wrong",
   DeviceNotFound: "device_not_found",
   LastDevice: "last_device",
+  NessaCannotHelp: "nessa_cannot_help",
   NotConfirmed: "not_confirmed",
   RequestReused: "request_reused",
   Unavailable: "unavailable",
@@ -1257,9 +1258,11 @@ export interface AccountKeyStatus {
   state: AccountKeyState
   /** Whether the account lets Nessa's servers unlock its things. False while state is none or replaced. */
   serverAccess: boolean
+  /** Whether Nessa may open the account key for a device that signs in. Absent where Nessa does not offer it. */
+  nessaHelps?: boolean
   /** Present while state is waiting. */
   request?: AccountKeyRequest
-  /** Present while state is replaced: which key somebody made. */
+  /** Present while state is missing, waiting or replaced: the newest key the account has, which this device does not use. */
   version?: number
   /** Present and true while the vault has a new recovery code that the account key does not know yet. accountKey.replaceCode puts it in place. */
   newCodeWaiting?: boolean
@@ -1268,6 +1271,13 @@ export interface AccountKeyStatus {
 export interface AccountKeyRequestParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
+}
+/** Make the account key. */
+export interface AccountKeyCreateParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** True only when the person chose that Nessa may open the key, so that signing in is enough to get back in. Absent or false: only the person can. True is refused nessa_cannot_help, and no key is made, where AccountKeyStatus has no nessaHelps. */
+  nessaHelps?: boolean
 }
 /** The account key after the change. */
 export interface AccountKeyChangeResult {
@@ -1356,6 +1366,8 @@ export interface AccountDevice {
   thisDevice: boolean
   /** Whether it holds the account key, or may get it soon from a yes that is still under way. Removing it takes accountKey.removeDevice. Absent while this device does not hold the key: then it cannot tell. */
   opens?: boolean
+  /** Present when Nessa opened the key in use now for this device: when it last did, in milliseconds since the Unix epoch. */
+  letInByNessaAtMs?: number
   /** Whether it is signed in now. A device that opens and is not signed in gets nothing new until it signs in again. */
   signedIn: boolean
 }
@@ -1401,11 +1413,29 @@ export interface AccountKeyAcceptReplacedParams {
   /** The version that AccountKeyStatus showed. */
   version: number
 }
+/** Make a new account key when nothing opens the old one any more. Deletes every synced copy, and every page that isn't public (pages only people with a link can open are deleted too), from Nessa Cloud. What is on the person's computers stays. Needs the recovery code already made in the vault. */
+export interface AccountKeyStartOverParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The version nothing opens any more, as AccountKeyStatus showed it. When a newer one is there, nothing is deleted. */
+  version: number
+  /** The person saw what is deleted and said yes. */
+  confirmed: boolean
+}
 /** Let Nessa's servers unlock the account's things, or stop it. Stopping makes new keys and deletes the servers' copies. */
 export interface AccountKeySetServerAccessParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** Whether they may. */
+  on: boolean
+  /** True only when the person said yes to the question that names what this allows. Turning it on without it is refused not_confirmed. */
+  confirmed: boolean
+}
+/** Let Nessa open the account key for a device that signs in, or stop it. */
+export interface AccountKeySetNessaHelpParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** Whether it may. */
   on: boolean
   /** True only when the person said yes to the question that names what this allows. Turning it on without it is refused not_confirmed. */
   confirmed: boolean

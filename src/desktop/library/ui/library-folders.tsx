@@ -7,11 +7,11 @@ import {
   type ReactElement,
   type Ref,
 } from "react"
+import { Button } from "@nessa-ui/react/button"
 import { FolderTile } from "@nessa-ui/react/folder-tile"
 import { hueOf } from "../../ui/app-face/app-face"
 import { GlassFolder } from "../../ui/folder/glass-folder"
 import { DesktopIcon } from "../../ui/icons"
-import { IconButton } from "../../ui/icon-button"
 import {
   ContextMenu,
   ContextMenuContent,
@@ -147,7 +147,16 @@ export function LibraryAdd({
   return (
     <DropdownMenu onOpenChange={after.onOpenChange}>
       <DropdownMenuTrigger asChild>
-        <IconButton ref={button} icon="add" label="New" data-library-add="" />
+        <Button
+          ref={button}
+          variant="inverse"
+          size="30"
+          className="library-new"
+          data-library-add=""
+        >
+          <DesktopIcon name="add" />
+          New
+        </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" onCloseAutoFocus={after.onCloseAutoFocus}>
         <MakingItems making={making} choose={after.choose} />

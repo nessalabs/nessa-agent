@@ -6,8 +6,10 @@ use crate::sessions::{configuration, AcpConfig};
 use crate::wire::ErrorReading;
 use nessa_agent_domain::agent_execution::tools::ToolCallUpdate;
 use nessa_agent_domain::effective_capabilities::value_objects::EffectiveCapabilities;
+use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
 use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::executions::ExecutionRequest;
+use nessa_agent_ports::agent_execution::providers::{ApprovalMode, ModelChangeTiming};
 use nessa_agent_ports::agent_execution::tools::ToolReviewInput;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -20,58 +22,41 @@ use std::collections::HashMap;
 /// it refuses rather than guesses at.
 pub(super) const HARNESS: &str = "OpenCode";
 
-/// The session mode this binding runs Opencode in.
+/// The session mode this binding runs Opencode in, and the one Opencode opens
+/// every session in.
 ///
-/// Opencode offers two, `build` and `plan`, and this is the less permissive of
-/// them. What `plan` restricts is edits: it denies the `edit` tool outside its
-/// own plans directory, and leaves `bash`, `webfetch`, `websearch`, `task` and
-/// MCP tools at the global default of `allow`. So the mode is a preference, not
-/// the bound — the bound is the permission policy the process is launched with,
-/// which is `SESSION_POLICY` in `sessions::launch`. Pinned rather than offered
-/// for the reason the Codex binding pins its own least permissive preset — an
-/// agent that brings its own tools is bounded by the policy it was opened
-/// under, not by a tool set the host withheld.
-///
-/// `build` is the mode that makes Opencode a coding agent rather than a reading
-/// one, and moving to it is a deliberate next step rather than a default: it
-/// needs an observed `session/request_permission` round trip proving Opencode
-/// asks Nessa's permission owner before it writes or executes. That could not be
-/// observed here, because reaching it needs a model call and this environment's
-/// network policy does not allow OpenCode Zen's host. Until somebody has seen
-/// it, this binding does not claim it.
-///
-/// Opencode opens every session in `build` and offers no way to start in the
-/// other, so unlike the Codex binding nothing is set at launch to forestall it.
-/// It does not need to be: the shared worker applies this configuration while
-/// the session is being established and refuses the session if it does not
-/// take, so the window before `plan` is selected is one in which the session
-/// has not been prompted. What bounds that window is not the mode, which is
-/// `build` for the length of it, but the launch policy, which is in force from
-/// the process's first instruction.
-pub(super) const MODE: &str = "plan";
-
-/// The mode Opencode opens a session in, before this binding selects [`MODE`].
-///
-/// Named because it is the truthful value of `currentModeId` for the whole
-/// establishment window, and a session that announces it must not be refused
-/// for saying so. That is the same tolerance `verify_session` and the
-/// `config_option_update` arm already grant the config options, for the same
-/// reason: nothing has been selected yet.
-pub(super) const START_MODE: &str = "build";
+/// Opencode offers `build` and `plan`. `plan` denies the `edit` tool outside
+/// its own plans directory, so only `build` can do the work a person asks for.
+/// The mode is not the bound: what a session may do without an answer from
+/// Nessa is the permission policy its process is launched with, which is
+/// `SESSION_POLICY` in `sessions::launch` and is in force from the process's
+/// first instruction.
+pub(super) const MODE: &str = "build";
 
 /// Opencode's session contract: what this binding selects, checks, and retains.
 #[derive(Clone)]
 pub(crate) struct OpencodeProfile {
     model: String,
+    approval_mode: ApprovalMode,
     tools: HashMap<String, ObservedTool>,
 }
 
 impl OpencodeProfile {
-    pub(super) fn new(model: &str) -> Self {
+    pub(super) fn new(model: &str, approval_mode: ApprovalMode) -> Self {
         Self {
             model: model.to_owned(),
+            approval_mode,
             tools: HashMap::new(),
         }
+    }
+}
+
+fn accepted(mode: ApprovalMode) -> Result<ApprovalMode, AgentError> {
+    match mode {
+        ApprovalMode::Ask | ApprovalMode::Full => Ok(mode),
+        ApprovalMode::Auto => Err(AgentError::Unsupported(
+            "Opencode has no mode that decides for itself what to ask".into(),
+        )),
     }
 }
 
@@ -107,6 +92,57 @@ impl AcpProfile for OpencodeProfile {
         ]
     }
 
+    fn change_model(
+        &mut self,
+        session_id: &str,
+        capabilities: &EffectiveCapabilities,
+        _served_model_id: Option<&str>,
+    ) -> Result<Value, AgentError> {
+        self.model = capabilities.model().model_id().to_owned();
+        Ok(json!({"sessionId":session_id,"configId":"model","value":self.model}))
+    }
+
+    fn retain_model_configuration(
+        &mut self,
+        capabilities: &EffectiveCapabilities,
+        _served_model_id: Option<&str>,
+        mode: ApprovalMode,
+        _: Option<EffortLevel>,
+    ) -> Result<(), AgentError> {
+        self.approval_mode = accepted(mode)?;
+        self.model = capabilities.model().model_id().to_owned();
+        Ok(())
+    }
+
+    fn confirm_model(
+        &mut self,
+        result: &Value,
+        capabilities: &EffectiveCapabilities,
+    ) -> Result<(ApprovalMode, Option<EffortLevel>, ModelChangeTiming), AgentError> {
+        self.retain_model_configuration(capabilities, None, self.approval_mode, None)?;
+        self.verify_session(result, capabilities, true)?;
+        Ok((self.approval_mode, None, ModelChangeTiming::NextTurn))
+    }
+
+    fn verified_approval_mode(&self, _: &EffectiveCapabilities, mode: ApprovalMode) -> bool {
+        accepted(mode).is_ok()
+    }
+
+    /// Opencode's permission policy is fixed at launch: it asks either way, and
+    /// in Full Nessa allows each ask.
+    fn change_approval_mode(
+        &mut self,
+        _session_id: &str,
+        mode: ApprovalMode,
+    ) -> Result<Option<Value>, AgentError> {
+        self.approval_mode = accepted(mode)?;
+        Ok(None)
+    }
+
+    fn host_preset(&self) -> Option<ApprovalMode> {
+        Some(self.approval_mode)
+    }
+
     fn verify_session(
         &self,
         result: &Value,
@@ -128,13 +164,7 @@ impl AcpProfile for OpencodeProfile {
                 configuration::verify_config(update, &self.model, configured.then_some(MODE))
             }
             "current_mode_update" => {
-                let reported = string(update, "currentModeId")?;
-                let permitted = if configured {
-                    reported == MODE
-                } else {
-                    reported == MODE || reported == START_MODE
-                };
-                if permitted {
+                if string(update, "currentModeId")? == MODE {
                     Ok(())
                 } else {
                     Err(protocol("session mode changed"))

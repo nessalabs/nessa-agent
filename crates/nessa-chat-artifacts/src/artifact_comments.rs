@@ -6,7 +6,7 @@ use nessa_agent_ports::agent_execution::{
     sessions::{ArtifactId, LeaseWrite},
 };
 use nessa_artifacts::{
-    application::{ArtifactVersion, CommentWrite},
+    application::CommentWrite,
     domain::{
         anchor_admitted, anchorable, fill_reply_page, fill_thread_page, outdated, CommentAnchor,
         CommentAuthorKind, CommentChange, CommentId, CommentText, CommentThread, ReplyPage,
@@ -226,7 +226,7 @@ impl ChatArtifacts {
         let listed = self
             .admit_comment(&reach, &access, artifact, &steady)
             .await?;
-        let change = match ask {
+        let (change, recheck_admission) = match ask {
             CommentAsk::Thread {
                 version,
                 anchor,
@@ -235,6 +235,7 @@ impl ChatArtifacts {
                 if version == 0 || version > listed.newest.number {
                     return Err(ChatPortError::InvalidInput);
                 }
+                let anchored = anchor.is_some();
                 if let Some(anchor) = &anchor {
                     let text = self.version_text(artifact, version).await?;
                     let anchor = anchor.clone();
@@ -242,22 +243,32 @@ impl ChatArtifacts {
                         return Err(ChatPortError::InvalidInput);
                     }
                 }
-                CommentChange::Thread {
-                    id: fresh_id()?,
-                    version,
-                    anchor,
-                    text,
-                }
+                (
+                    CommentChange::Thread {
+                        id: fresh_id()?,
+                        version,
+                        anchor,
+                        text,
+                    },
+                    anchored,
+                )
             }
-            CommentAsk::Reply { thread, text } => CommentChange::Reply {
-                thread,
-                id: fresh_id()?,
-                text,
-            },
-            CommentAsk::Resolve { thread, resolved } => CommentChange::Resolve { thread, resolved },
+            CommentAsk::Reply { thread, text } => (
+                CommentChange::Reply {
+                    thread,
+                    id: fresh_id()?,
+                    text,
+                },
+                false,
+            ),
+            CommentAsk::Resolve { thread, resolved } => {
+                (CommentChange::Resolve { thread, resolved }, false)
+            }
         };
-        self.admit_comment(&reach, &access, artifact, &steady)
-            .await?;
+        if recheck_admission {
+            self.admit_comment(&reach, &access, artifact, &steady)
+                .await?;
+        }
         let write = CommentWrite {
             artifact,
             by,
@@ -309,9 +320,13 @@ impl ChatArtifacts {
         newest_version: u32,
         threads: Vec<CommentThread>,
     ) -> Result<Vec<ShownThread>, ChatPortError> {
-        let anchored_earlier = threads
-            .iter()
-            .any(|thread| thread.anchor.is_some() && thread.version != newest_version);
+        let anchored_earlier = threads.iter().any(|thread| {
+            thread
+                .anchor
+                .as_ref()
+                .is_some_and(|anchor| anchor.relative_positions().is_none())
+                && thread.version != newest_version
+        });
         if !anchored_earlier {
             return Ok(threads
                 .into_iter()
@@ -340,10 +355,10 @@ impl ChatArtifacts {
         version: u32,
     ) -> Result<VersionText, ChatPortError> {
         let store = self.artifacts()?;
-        let versions = store.versions(artifact).await.map_err(store_error)?;
-        let named: &ArtifactVersion = versions
-            .iter()
-            .find(|each| each.number == version)
+        let named = store
+            .version(artifact, version)
+            .await
+            .map_err(store_error)?
             .ok_or(ChatPortError::ArtifactNotFound)?;
         if !anchorable(named.file.media_type().as_str(), named.file.size()) {
             return Ok(VersionText::Unanchorable);

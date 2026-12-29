@@ -166,11 +166,78 @@ export const screens = [
       },
     },
     {
+      name: "account-key-start-over",
+      cloud: "library-new-computer",
+      open: async (page) => {
+        await page.getByRole("button", { name: "Open them…" }).click()
+        await page.getByRole("button", { name: "Use recovery code" }).click()
+        await page.getByRole("button", { name: "I lost it" }).click()
+        await page
+          .locator('[data-account-key-opening="lost"] button:enabled', {
+            hasText: "Delete and start over",
+          })
+          .waitFor()
+      },
+    },
+    {
+      name: "account-key-only-you",
+      cloud: "library-offer",
+      ready: '[data-setting="cloud-sync"] [role="switch"]',
+      open: async (page) => {
+        await page.getByRole("switch", { name: "Sync my artifacts" }).click()
+        await page.locator("[data-account-key-only-you]").waitFor()
+      },
+    },
+    {
+      name: "account-key-who-can-open",
+      cloud: "library-offer-help",
+      ready: '[data-setting="cloud-sync"] [role="switch"]',
+      open: async (page) => {
+        await page.getByRole("switch", { name: "Sync my artifacts" }).click()
+        await page.getByRole("radio", { name: "Me and Nessa" }).waitFor()
+      },
+    },
+    {
+      name: "account-key-open-with-nessa",
+      cloud: "library-new-computer-help",
+      open: async (page) => {
+        await page.getByRole("button", { name: "Open them…" }).click()
+        await page.getByRole("button", { name: "Open with Nessa" }).waitFor()
+      },
+    },
+    {
+      name: "account-key-let-in-by-nessa",
+      cloud: "library-new-computer-help",
+      open: async (page) => {
+        await page.getByRole("button", { name: "Open them…" }).click()
+        await page.getByRole("button", { name: "Open with Nessa" }).click()
+        await page.getByRole("button", { name: "See all…" }).click()
+        await page.getByText("Let in by Nessa on").waitFor()
+      },
+    },
+    {
+      name: "account-key-let-nessa-help",
+      cloud: "library-new-computer-help",
+      open: async (page) => {
+        await page.getByRole("button", { name: "Open them…" }).click()
+        await page.getByRole("button", { name: "Open with Nessa" }).click()
+        const picks = async (name) => {
+          await page.locator("[data-can-unlock] [data-choice-trigger]").click()
+          await page.getByRole("menuitemradio", { name }).click()
+        }
+        await picks("Only me")
+        await page.locator('[data-can-unlock="only_me"] button:enabled').waitFor()
+        await picks("Me and Nessa")
+        await page.getByText("Let Nessa open your things?").waitFor()
+      },
+    },
+    {
       name: "account-key-make-code",
       cloud: "library-offer&vault=no-code",
       ready: '[data-setting="cloud-sync"] [role="switch"]',
       open: async (page) => {
         await page.getByRole("switch", { name: "Sync my artifacts" }).click()
+        await page.getByRole("button", { name: "I understand" }).click()
         await page.locator('[data-vault-code="shown"]').waitFor()
       },
     },
@@ -180,6 +247,7 @@ export const screens = [
       ready: '[data-setting="cloud-sync"] [role="switch"]',
       open: async (page) => {
         await page.getByRole("switch", { name: "Sync my artifacts" }).click()
+        await page.getByRole("button", { name: "I understand" }).click()
         await page.locator("[data-account-key-step]").waitFor()
       },
     },
@@ -572,6 +640,39 @@ export const screens = [
     ],
   },
   {
+    name: "settings-agents-updating",
+    page: "/settings-preview.html?view=agents&claude=updating",
+    ready: '[data-agent-runtime="claude"][data-updating]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-agent-runtime="claude"]').click()
+      await page.locator(".agent-runtime-dialog").waitFor()
+    },
+    sources: ["src/desktop/settings/ui/agent-runtimes-tab.tsx"],
+  },
+  {
+    name: "settings-agents-update-failed",
+    page: "/settings-preview.html?view=agents&claude=update-failed",
+    ready: '[data-agent-runtime="claude"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-agent-runtime="claude"]').click()
+      await page.locator(".agent-runtime-dialog").waitFor()
+    },
+    sources: ["src/desktop/settings/ui/agent-runtimes-tab.tsx"],
+  },
+  {
+    name: "settings-agents-too-new",
+    page: "/settings-preview.html?view=agents&claude=too-new",
+    ready: '[data-agent-runtime="claude"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-agent-runtime="claude"]').click()
+      await page.locator(".agent-runtime-dialog").waitFor()
+    },
+    sources: ["src/desktop/settings/ui/agent-runtimes-tab.tsx"],
+  },
+  {
     name: "settings-agents-catalog",
     page: "/settings-preview.html?view=agents&catalog=off",
     ready: '[data-agent-runtime="quokka"]',
@@ -756,7 +857,10 @@ export const screens = [
         .click()
       await page.locator('[data-compute-dialog="lambda"]').waitFor()
     },
-    sources: ["src/desktop/settings/ui/rented-machines-rows.tsx"],
+    sources: [
+      "src/desktop/settings/ui/rented-machines-rows.tsx",
+      "src/desktop/settings/ui/connect-cloud-dialog.tsx",
+    ],
   },
   {
     name: "settings-accounts-connect-modal",
@@ -767,7 +871,10 @@ export const screens = [
       await page.locator('[data-setting="modal"] [data-compute-action="connect"]').click()
       await page.locator('[data-compute-dialog="modal"]').waitFor()
     },
-    sources: ["src/desktop/settings/ui/rented-machines-rows.tsx"],
+    sources: [
+      "src/desktop/settings/ui/rented-machines-rows.tsx",
+      "src/desktop/settings/ui/connect-cloud-dialog.tsx",
+    ],
   },
   {
     name: "settings-accounts-connect-modal-narrow",
@@ -778,7 +885,10 @@ export const screens = [
       await page.locator('[data-setting="modal"] [data-compute-action="connect"]').click()
       await page.locator('[data-compute-dialog="modal"]').waitFor()
     },
-    sources: ["src/desktop/settings/ui/rented-machines-rows.tsx"],
+    sources: [
+      "src/desktop/settings/ui/rented-machines-rows.tsx",
+      "src/desktop/settings/ui/connect-cloud-dialog.tsx",
+    ],
   },
   {
     name: "settings-accounts-stop-machines",
@@ -790,36 +900,6 @@ export const screens = [
       await page.locator("[data-compute-question]").waitFor()
     },
     sources: ["src/desktop/settings/ui/rented-machines-rows.tsx"],
-  },
-  {
-    name: "settings-gateways",
-    page: "/settings-preview.html?view=gateways",
-    ready: "[data-gateway-connect]",
-    size: { width: 1440, height: 900 },
-    sources: ["src/desktop/settings/ui/gateways-tab.tsx"],
-  },
-  {
-    name: "settings-gateways-delete-box",
-    page: "/settings-preview.html?view=gateways&boxes=some",
-    ready: "[data-other-machine]",
-    size: { width: 1440, height: 900 },
-    open: async (page) => {
-      await page.locator('[data-cloud-box="box-Notes"] [data-row-more]').click()
-      await page.locator('[data-row-action="delete"]').click()
-      await page.locator("[data-row-question]").waitFor()
-    },
-    sources: ["src/desktop/settings/ui/question.tsx"],
-  },
-  {
-    name: "settings-gateways-dialog",
-    page: "/settings-preview.html?view=gateways",
-    ready: "[data-gateway-connect]",
-    size: { width: 1440, height: 900 },
-    open: async (page) => {
-      await page.locator("[data-gateway-connect]").click()
-      await page.locator("[data-gateway-dialog]").waitFor()
-    },
-    sources: ["src/desktop/settings/ui/gateways-tab.tsx"],
   },
   {
     name: "settings-mcp-dialog",
@@ -1140,12 +1220,12 @@ export const screens = [
     ],
   },
   {
-    name: "settings-people-alone",
-    page: "/settings-preview.html?view=people-alone",
-    ready: "[data-people-alone]",
+    name: "settings-spaces-alone",
+    page: "/settings-preview.html?view=spaces",
+    ready: "[data-space]",
     size: { width: 1440, height: 900 },
     sources: [
-      "src/desktop/settings/ui/people-tab.tsx",
+      "src/desktop/settings/ui/spaces-tab.tsx",
       "src/desktop/settings/ui/settings-layout.tsx",
       "src/desktop/settings/ui/settings-controls.tsx",
       "src/desktop/settings/model/belonging.ts",
@@ -1155,15 +1235,32 @@ export const screens = [
     ],
   },
   {
-    name: "settings-people-alone-environments",
-    page: "/settings-preview.html?view=environments-people-alone",
-    ready: ".settings-environment",
+    name: "settings-spaces",
+    page: "/settings-preview.html?view=spaces&teams=several",
+    ready: "[data-team-server]",
     size: { width: 1440, height: 900 },
     sources: [
-      "src/desktop/settings/ui/people-tab.tsx",
-      "src/desktop/settings/ui/environment-picker.tsx",
-      "src/desktop/settings/ui/settings.css",
-      "src/desktop/settings/fixture/preview.tsx",
+      "src/desktop/org-link/",
+      "src/desktop/settings/ui/spaces-tab.tsx",
+      "src/desktop/workspace/ui/workspace-menu.tsx",
+      "src/desktop/workspace/ui/workspace-menu.css",
+      "src/desktop/settings/fixture/environments-fixture.ts",
+      "src/desktop/settings/ui/environments-provider.tsx",
+    ],
+  },
+  {
+    name: "settings-team-picker",
+    page: "/settings-preview.html?view=people&teams=several",
+    ready: "[data-people-page]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator("button[data-settings-team]").click()
+      await page.locator("[data-workspace-option]").first().waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/team-picker.tsx",
+      "src/desktop/workspace/ui/workspace-menu.tsx",
+      "src/desktop/workspace/ui/workspace-menu.css",
     ],
   },
   {
@@ -1173,7 +1270,7 @@ export const screens = [
     size: { width: 1440, height: 900 },
     open: async (page) => {
       await page.locator(".settings-nav-item", { hasText: "Usage and limits" }).click()
-      await page.getByText("Deleted team").waitFor()
+      await page.getByText("Deleted group").waitFor()
     },
     sources: [
       "src/desktop/settings/ui/usage-tab.tsx",
@@ -1183,8 +1280,8 @@ export const screens = [
   },
   {
     name: "settings-usage-alone",
-    page: "/settings-preview.html?view=people-alone",
-    ready: "[data-people-alone]",
+    page: "/settings-preview.html?view=spaces",
+    ready: "[data-space]",
     size: { width: 1440, height: 900 },
     open: async (page) => {
       await page.locator(".settings-nav-item", { hasText: "Usage and limits" }).click()
@@ -1233,7 +1330,7 @@ export const screens = [
     ready: "[data-people-page]",
     size: { width: 1440, height: 900 },
     open: async (page) => {
-      await page.locator(".settings-nav-item", { hasText: "Teams" }).click()
+      await page.locator(".settings-nav-item", { hasText: "Groups" }).click()
       await page.locator(".teams-list").waitFor()
     },
     sources: [
@@ -1247,7 +1344,7 @@ export const screens = [
     ready: "[data-people-page]",
     size: { width: 1440, height: 900 },
     open: async (page) => {
-      await page.locator(".settings-nav-item", { hasText: "Organization" }).click()
+      await page.locator(".settings-nav-item", { hasText: "Details" }).click()
       await page.locator("[data-model-keys] [data-model-key]").first().waitFor()
     },
     sources: [
@@ -1262,8 +1359,8 @@ export const screens = [
     ready: "[data-people-page]",
     size: { width: 1440, height: 900 },
     open: async (page) => {
-      await page.locator(".settings-nav-item", { hasText: "Organization" }).click()
-      await page.getByRole("button", { name: "Join an enterprise…" }).waitFor()
+      await page.locator(".settings-nav-item", { hasText: "Details" }).click()
+      await page.getByRole("button", { name: "Join a company…" }).waitFor()
     },
     sources: [
       "src/desktop/settings/ui/organization-tab.tsx",
@@ -1277,7 +1374,7 @@ export const screens = [
     ready: "[data-people-page]",
     size: { width: 1440, height: 900 },
     open: async (page) => {
-      await page.locator(".settings-nav-item", { hasText: "Teams" }).click()
+      await page.locator(".settings-nav-item", { hasText: "Groups" }).click()
       await page.getByRole("button", { name: "Engineering" }).click()
       await page.locator('button[aria-label="Add people"]').click()
       await page.locator(".teams-dialog").waitFor()
@@ -1294,7 +1391,7 @@ export const screens = [
     ready: "[data-people-page]",
     size: { width: 1440, height: 900 },
     open: async (page) => {
-      await page.locator(".settings-nav-item", { hasText: "Teams" }).click()
+      await page.locator(".settings-nav-item", { hasText: "Groups" }).click()
       await page.getByRole("button", { name: "Engineering" }).click()
       await page.locator('button[aria-label="Add people"]').click()
       await page.locator(".teams-dialog").waitFor()

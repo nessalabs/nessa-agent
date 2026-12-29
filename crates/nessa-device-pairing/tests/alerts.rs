@@ -71,6 +71,42 @@ fn causes(said: &[(&str, &str)]) -> Vec<(String, String)> {
 }
 
 #[test]
+fn spec_phonealerts_012_a_phone_apple_does_not_know_is_forgotten() {
+    let world = World::new();
+    let first = wanted(token('a'), &[AlertKind::NeedsYou]);
+    world
+        .alerts
+        .set(change("phone", "one"), first.clone())
+        .unwrap();
+    assert_eq!(world.alerts.kept(), Ok(vec![("phone".to_owned(), first)]));
+    let gone = |digit| {
+        let change = change("phone", "phone_gone");
+        world.alerts.forget_gone(change, &token(digit))
+    };
+    assert_eq!(gone('b'), Ok(()));
+    assert_eq!(world.causes(), causes(&[("phone", "set")]));
+    assert_eq!(gone('a'), Ok(()));
+    assert_eq!(world.alerts.kept(), Ok(vec![]));
+    let both = causes(&[("phone", "set"), ("phone", "gone_at_apple")]);
+    assert_eq!(world.causes(), both);
+}
+
+#[test]
+fn spec_phonealerts_012_a_new_token_is_not_forgotten_for_an_old_one() {
+    let world = World::new();
+    let set = |digit| {
+        let wanted = wanted(token(digit), &[AlertKind::Failed]);
+        world.alerts.set(change("phone", "set"), wanted).unwrap();
+    };
+    set('a');
+    set('b');
+    let gone = change("phone", "phone_gone");
+    assert_eq!(world.alerts.forget_gone(gone, &token('a')), Ok(()));
+    let kept = world.alerts.kept().unwrap();
+    assert_eq!(kept[0].1.token, token('b'));
+}
+
+#[test]
 fn spec_phonealerts_002_set_replaces_and_the_same_again_does_nothing() {
     let world = World::new();
     let first = wanted(token('a'), &[AlertKind::NeedsYou, AlertKind::Failed]);

@@ -8,6 +8,7 @@ import {
   hasImmediateDesktopCfg,
   hasNoImmediateCfg,
 } from "./architecture/platform-boundaries.mjs"
+import { hasReachViolations } from "./architecture/has-reach.mjs"
 import { overlayPlacementViolations } from "./architecture/overlay-placement.mjs"
 import { cloudAddressViolations } from "./architecture/cloud-address.mjs"
 import { relayLegViolations } from "./architecture/relay-legs.mjs"
@@ -457,6 +458,12 @@ const stylesheet = join(src, "styles.css")
 for (const violation of composerBudgetViolations(readFileSync(stylesheet, "utf8"))) {
   fail(stylesheet, violation)
 }
+
+const stylesheets = readdirSync(src, { recursive: true }).filter((name) =>
+  name.endsWith(".css"),
+)
+for (const file of stylesheets.map((name) => join(src, name)))
+  for (const violation of hasReachViolations(file, readText(file))) fail(file, violation)
 
 const architecture = join(root, "scripts", "architecture")
 for (const file of [

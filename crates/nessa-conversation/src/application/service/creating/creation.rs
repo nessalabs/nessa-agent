@@ -294,6 +294,7 @@ impl ConversationService {
                 channel: None,
                 begun_by: None,
                 fork: false,
+                side_of: None,
                 effort: requested.effort.clone(),
                 base: None,
             },
@@ -448,6 +449,10 @@ fn binding(
             b"\0on-branch\0".as_slice()
         });
         digest.update(&base.branch);
+    }
+    if let Some(source) = &requested.side_of {
+        digest.update(b"\0beside\0");
+        digest.update(source.to_string());
     }
     Ok(CreationBinding::new(
         caller.actor()?,

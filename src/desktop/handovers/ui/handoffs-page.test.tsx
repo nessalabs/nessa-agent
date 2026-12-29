@@ -209,6 +209,12 @@ describe("the Handoffs of one project", () => {
       return { sessionId: null, stays: "That agent isn’t set up on this computer" }
     })
     await answer("Accept")
+    const understands = () =>
+      [...document.querySelectorAll("button")].find(
+        (each) => each.textContent === "I understand",
+      )
+    await vi.waitFor(() => expect(understands()).toBeDefined())
+    await act(async () => understands()?.click())
     await vi.waitFor(() => expect(accept.mock.calls).toEqual([["i1", project]]))
     expect(kinds).toEqual(["open"])
   })

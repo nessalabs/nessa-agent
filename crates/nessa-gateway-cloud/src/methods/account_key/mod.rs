@@ -17,7 +17,8 @@ use nessa_gateway_frame::Caller;
 
 use self::changes::{
     accept_replaced, approve, cancel_request, confirm_request, create, deny, recover,
-    remove_device, replace_code, request_approval, set_server_access,
+    recover_with_nessa, remove_device, replace_code, request_approval, set_nessa_help,
+    set_server_access, start_over,
 };
 #[cfg(test)]
 pub(crate) use self::reading::the_page_after;
@@ -58,7 +59,10 @@ answers! {
         AccountKeySignOutDevice => sign_out_device,
         AccountKeyReplaceCode => replace_code,
         AccountKeyAcceptReplaced => accept_replaced,
+        AccountKeyStartOver => start_over,
         AccountKeySetServerAccess => set_server_access,
+        AccountKeySetNessaHelp => set_nessa_help,
+        AccountKeyRecoverWithNessa => recover_with_nessa,
         AccountKeyListUnlocks => unlocks,
     }
 }

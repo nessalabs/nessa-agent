@@ -1292,7 +1292,7 @@ async fn spec_runupd_005_pin_applies_to_next_spawn() {
 
 fn configured_warm_up_runtime(resolver: &CurrentAgentResolver) -> RuntimeFingerprint {
     let agent = AtCapture(resolver.clone())
-        .observe_keyed(AgentId::OPENCODE, None)
+        .observe_keyed(AgentId::OPENCODE, None, ApprovalMode::Ask)
         .provider
         .unwrap()
         .unwrap();
@@ -2715,4 +2715,41 @@ fn spec_agentmiss_003_each_refusal_maps_to_its_readiness_answer() {
         super::found_program(HostProgram::Ready(path.clone())),
         Ok(Some(path))
     );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_access_007_a_keyed_agent_is_built_in_the_mode_it_offers() {
+    let root = tempfile::tempdir().unwrap();
+    let (resolver, _) = kiro_resolver(root.path(), KIRO_SIGNED_IN, CredentialAnswer::Missing);
+    let model = "kiro_default";
+    let brief = AgentBrief {
+        place: Some(AgentPlace {
+            folder: root.path().to_path_buf(),
+            instructions: Default::default(),
+        }),
+        ..AgentBrief::default()
+    };
+    for (mode, expected) in [
+        (ConversationApprovalMode::Ask, ApprovalMode::Ask),
+        (ConversationApprovalMode::Full, ApprovalMode::Full),
+    ] {
+        for built in [
+            resolver.resolve_for(AgentId::KIRO, model, mode).await,
+            resolver
+                .resolve_briefed(AgentId::KIRO, model, mode, &brief)
+                .await,
+        ] {
+            assert_eq!(
+                built.unwrap().unwrap().provider.approval_mode(),
+                Some(expected)
+            );
+        }
+    }
+    assert!(matches!(
+        resolver
+            .resolve_for(AgentId::KIRO, model, ConversationApprovalMode::Auto)
+            .await,
+        Err(ConversationError::ApprovalModeUnavailable)
+    ));
 }

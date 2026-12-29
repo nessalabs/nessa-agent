@@ -71,17 +71,18 @@ none, with each alone, and the examples that need none.
 ## Model data
 
 [catalog/models.json](../../catalog/models.json) is the single catalog, checked against official
-provider documentation on **2026-09-29**. It contains the current general-purpose
-OpenAI lineup (GPT-6 Astra, GPT-5.6 Sol, Terra, Luna) and Anthropic lineup (Claude
-Fable 5.1, Opus 5, Sonnet 5, Haiku 4.5). Each entry links its source. The lineup is
+provider documentation on **2026-09-29**, with its OpenAI and Anthropic entries
+checked again on 2026-12-28. It contains the current general-purpose OpenAI lineup
+(GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.1 Terra, GPT-6 Luna) and Anthropic lineup (Claude
+Fable 5.2, Opus 5.6, Sonnet 5.6, Haiku 5.5), and the earlier models saved
+conversations still name. Each entry links its source. The lineup is
 selected from the [OpenAI catalog](https://developers.openai.com/api/docs/models)
 and [Claude catalog](https://platform.claude.com/docs/en/models/overview).
 
 OpenAI is the provider key for the models behind ChatGPT; Anthropic is the provider
 key for Claude. IDs are exact API model IDs. ChatGPT/Claude subscription access,
-ACP harness availability, and permissions are not inferred from this data. Older
-generations, convenience aliases, and specialized image/audio/embedding models
-are excluded. Haiku 4.5 remains the latest Haiku despite its older release date.
+ACP harness availability, and permissions are not inferred from this data.
+Convenience aliases and specialized image/audio/embedding models are excluded.
 
 `imageInput` is the one place image limits live: accepted media types, the largest
 single image as base64 text, the longest edge accepted at all, the lower edge

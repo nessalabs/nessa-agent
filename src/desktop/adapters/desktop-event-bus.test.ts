@@ -20,7 +20,7 @@ describe("createDesktopEventBus", () => {
     stopReview()
   })
 
-  it("supports payload-less events and stops delivering after unsubscribe", () => {
+  it("supports events without a payload and stops delivering after unsubscribe", () => {
     const bus = createDesktopEventBus()
     const closed = vi.fn()
     const joined = vi.fn()
@@ -29,14 +29,14 @@ describe("createDesktopEventBus", () => {
     const stopJoin = bus.on("join-organization", joined)
 
     bus.emit("close-settings")
-    bus.emit("join-organization")
+    bus.emit("join-organization", {})
     expect(closed).toHaveBeenCalledTimes(1)
     expect(joined).toHaveBeenCalledTimes(1)
 
     stopClose()
     stopJoin()
     bus.emit("close-settings")
-    bus.emit("join-organization")
+    bus.emit("join-organization", {})
     expect(closed).toHaveBeenCalledTimes(1)
     expect(joined).toHaveBeenCalledTimes(1)
   })

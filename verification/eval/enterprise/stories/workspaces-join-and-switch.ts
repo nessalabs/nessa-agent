@@ -1,0 +1,311 @@
+import assert from "node:assert/strict"
+import {
+  closeSettings,
+  gateway,
+  openSettings,
+  person,
+  story,
+  waitFor,
+} from "../../src/index.ts"
+import { gatewayExecutable } from "../../src/gateway-env.ts"
+import { repoRoot } from "../../src/capabilities.ts"
+import { startHostedOrgGateway, writeNativeConfig } from "../guest-topology.ts"
+import {
+  joinTeamFromSettings,
+  signInHostedSession,
+  type HostedSession,
+} from "../hosted-window.ts"
+
+const ORGANIZATION = "Acme Robotics"
+const FIRST_ADMIN_EMAIL = "first.admin.workspaces@eval.example"
+const ADMIN_USER = "user_workspaces_admin"
+const UI_TIMEOUT_MS = 30_000
+
+export default story(
+  {
+    rule: "WORKSP-006",
+    scenario: "join-invite-switch",
+    needs: [
+      "world.local",
+      "world.window.chromium",
+      "world.window.webkit",
+      "world.window.host",
+    ],
+    world: {
+      gateway: gateway.local(),
+      people: { owner: person({ role: "owner" }) },
+    },
+  },
+  async ({ world, people, seed, abort }) => {
+    assert.ok(world.gateway, "world has a local gateway")
+    writeNativeConfig(world.gateway.namespace, "127.0.0.1:0")
+    await world.server.restart()
+
+    const gatewayBin = gatewayExecutable(undefined, process.env, repoRoot)
+    const wallNow = () => world.clock.wallNow()
+
+    const org = await startHostedOrgGateway(
+      {
+        executable: gatewayBin,
+        instance: `eval-workspaces-${seed}`,
+        oidc: {
+          provider: "oidc",
+          organization: false,
+          groupsClaim: "role",
+        },
+        environment: {
+          NESSA_ORGANIZATION_NAME: ORGANIZATION,
+          NESSA_IDENTITY_MEMBERS: "roster",
+          NESSA_IDENTITY_FIRST_ADMIN: FIRST_ADMIN_EMAIL,
+        },
+      },
+      abort,
+    )
+
+    let adminSession: HostedSession | undefined
+    let stopFresh: (() => void) | undefined
+    try {
+      org.idp.person(ADMIN_USER, {
+        email: FIRST_ADMIN_EMAIL,
+        name: "Workspace Admin",
+      })
+      adminSession = await signInHostedSession(
+        org.url,
+        ADMIN_USER,
+        wallNow,
+        `eval-workspaces-${seed}`,
+      )
+      stopFresh = adminSession.signIn.keepFresh(adminSession.client.connection)
+
+      for (const engine of ["chromium", "webkit"] as const) {
+        const ownerWindow = await people.owner.window(engine, {
+          host: "desktop",
+        })
+        const { page } = ownerWindow
+        const consoleErrors: string[] = []
+        page.on("console", (msg) => {
+          if (msg.type() === "error") consoleErrors.push(msg.text())
+        })
+
+        try {
+          await page
+            .locator('[data-cover="connecting"]')
+            .waitFor({ state: "detached", timeout: UI_TIMEOUT_MS })
+          const switcher = page.locator("[data-workspace-switcher]")
+          await page
+            .locator("[data-workspace]")
+            .first()
+            .waitFor({ timeout: UI_TIMEOUT_MS })
+          assert.equal(await switcher.count(), 0, "alone, there is nothing to switch")
+          await joinTeamFromSettings(page, org.url, org.idp, ADMIN_USER, abort)
+
+          await waitFor(
+            async () => {
+              if ((await switcher.count()) === 0) return null
+              const activeId = await switcher.getAttribute("data-active-workspace")
+              if (!activeId || activeId === "local") return null
+              return activeId
+            },
+            (id) => id !== null,
+            AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
+            "workspace switcher to activate joined organization",
+          )
+          const orgGatewayId = await switcher.getAttribute("data-active-workspace")
+          assert.ok(
+            orgGatewayId && orgGatewayId !== "local",
+            "active workspace is the joined organization",
+          )
+          const orgWorkspaceLabel = (
+            (await switcher.locator(".gateway-switcher-label").textContent()) ?? ""
+          ).trim()
+          assert.ok(
+            orgWorkspaceLabel.length > 0 && orgWorkspaceLabel !== "Personal",
+            `workspace switcher displays organization workspace name: ${orgWorkspaceLabel}`,
+          )
+
+          const stepAbort = () =>
+            AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)])
+
+          await openSettings(page, stepAbort(), "Appearance")
+          await openSettings(page, stepAbort(), "People")
+          const heading = page.locator("#settings-heading")
+          await waitFor(
+            async () => ((await heading.textContent()) ?? "").trim() === "People",
+            (matched) => matched,
+            stepAbort(),
+            "Settings heading to show People",
+          )
+          await page
+            .locator(`[data-settings-team="${orgGatewayId}"]`, {
+              hasText: orgWorkspaceLabel,
+            })
+            .waitFor({ timeout: UI_TIMEOUT_MS })
+
+          const inviteButton = page.getByRole("button", { name: "Invite…" })
+          await inviteButton.waitFor({ timeout: UI_TIMEOUT_MS })
+          await inviteButton.click({ timeout: 15_000 })
+
+          const invitedEmail = `teammate.${engine}.${seed}@workspaces.example`
+          const invitedName = `Teammate ${engine} ${seed}`
+          await page
+            .getByRole("textbox", { name: "Email" })
+            .fill(invitedEmail, { timeout: 15_000 })
+          await page
+            .getByRole("textbox", { name: "Name" })
+            .fill(invitedName, { timeout: 15_000 })
+          await page
+            .getByRole("button", { name: "Invite", exact: true })
+            .click({ timeout: 15_000 })
+
+          await page
+            .locator("[data-people-page]")
+            .getByText(/^Invited/)
+            .first()
+            .click({ timeout: 15_000 })
+          const inviteRow = page.locator("[data-invite-row]", { hasText: invitedEmail })
+          await inviteRow.waitFor({ timeout: UI_TIMEOUT_MS })
+
+          const hostedInvites = await waitFor(
+            async () => {
+              const listed = (await adminSession!.client.organization.listInvites()).items
+              return listed.filter((each) => each.email === invitedEmail)
+            },
+            (matches) => matches.length === 1,
+            stepAbort(),
+            `hosted gateway invite list to contain ${invitedEmail}`,
+          )
+          assert.equal(hostedInvites.length, 1)
+          assert.equal(hostedInvites[0]?.email, invitedEmail)
+          assert.equal(hostedInvites[0]?.displayName, invitedName)
+
+          await closeSettings(page, stepAbort())
+          await switcher.click({ timeout: 15_000 })
+          const localOption = page.locator('[data-workspace-option="local"]')
+          await localOption.waitFor({ timeout: 15_000 })
+          await localOption.click({ timeout: 15_000 })
+
+          await waitFor(
+            async () =>
+              (await switcher.getAttribute("data-active-workspace")) === "local",
+            (isLocal) => isLocal,
+            stepAbort(),
+            "workspace switcher to switch to Personal",
+          )
+          assert.equal(
+            (
+              (await switcher.locator(".gateway-switcher-label").textContent()) ?? ""
+            ).trim(),
+            "Personal",
+            "workspace switcher displays Personal",
+          )
+
+          await openSettings(page, stepAbort(), "Teams")
+          await page
+            .locator('[data-space="local"][aria-current="true"]')
+            .waitFor({ timeout: UI_TIMEOUT_MS })
+          assert.equal(
+            await page.locator("[data-space]").count(),
+            2,
+            "Teams lists Personal and the joined team",
+          )
+          assert.equal(
+            await page.getByRole("button", { name: /^Invite/ }).count(),
+            0,
+            "Teams in Personal shows no Invite action",
+          )
+          assert.deepEqual(
+            await page.locator(".settings-scope").allTextContents(),
+            ["General", "Agents"],
+            "Personal has no Team tab",
+          )
+          for (const name of ["People", "Groups", "Details", "Company"])
+            assert.equal(
+              await page
+                .locator(".settings-nav-item")
+                .filter({ hasText: new RegExp(`^${name}$`) })
+                .count(),
+              0,
+              `Personal lists no ${name} page`,
+            )
+          await page.locator(".settings-masthead [data-join-organization]").waitFor({
+            timeout: 15_000,
+          })
+
+          await openSettings(page, stepAbort(), "Appearance")
+          assert.equal(
+            ((await page.locator("#settings-heading").textContent()) ?? "").trim(),
+            "Appearance",
+            "This device Appearance page remains intact in Personal",
+          )
+
+          await closeSettings(page, stepAbort())
+          await switcher.click({ timeout: 15_000 })
+          const orgOption = page.locator(`[data-workspace-option="${orgGatewayId}"]`)
+          await orgOption.waitFor({ timeout: 15_000 })
+          await orgOption.click({ timeout: 15_000 })
+
+          await waitFor(
+            async () =>
+              (await switcher.getAttribute("data-active-workspace")) === orgGatewayId,
+            (switchedBack) => switchedBack,
+            stepAbort(),
+            "workspace switcher to switch back to organization without signing in again",
+          )
+          assert.equal(
+            await page.locator('[data-devices-page="add-organization"]').count(),
+            0,
+            "switching back to organization does not prompt to sign in again",
+          )
+
+          await openSettings(page, stepAbort(), "People")
+          await waitFor(
+            async () => ((await heading.textContent()) ?? "").trim() === "People",
+            (matched) => matched,
+            stepAbort(),
+            "Settings heading to show People after switching back",
+          )
+          await page
+            .locator(`[data-settings-team="${orgGatewayId}"]`, {
+              hasText: orgWorkspaceLabel,
+            })
+            .waitFor({ timeout: UI_TIMEOUT_MS })
+          await page
+            .locator("[data-people-page]")
+            .getByText(/^Invited/)
+            .first()
+            .click({ timeout: 15_000 })
+          await page
+            .locator("[data-invite-row]", { hasText: invitedEmail })
+            .waitFor({ timeout: UI_TIMEOUT_MS })
+
+          await closeSettings(page, stepAbort())
+
+          assert.deepEqual(
+            ownerWindow.errors(),
+            [],
+            "joining a team and switching produces zero page errors",
+          )
+          assert.deepEqual(
+            consoleErrors,
+            [],
+            "joining a team and switching produces zero console errors",
+          )
+        } finally {
+          await ownerWindow.close()
+        }
+      }
+    } finally {
+      try {
+        stopFresh?.()
+      } catch (error) {
+        void error
+      }
+      try {
+        adminSession?.client.close()
+      } catch (error) {
+        void error
+      }
+      await org.close()
+    }
+  },
+)

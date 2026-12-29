@@ -128,6 +128,16 @@ impl KeyDirectory for Meddler {
         }
         self.inner.save_account_key(r).await
     }
+    async fn nessa_key(&self) -> Answer<Option<NessaKey>> {
+        self.inner.nessa_key().await
+    }
+    async fn open_account_key(&self, r: &OpenAccountKeyRequest) -> Answer<OpenedAccountKey> {
+        self.at("open").await;
+        self.inner.open_account_key(r).await
+    }
+    async fn account_key_openings(&self) -> Answer<AccountKeyOpenings> {
+        self.inner.account_key_openings().await
+    }
     async fn account_public_key(
         &self,
         a: &str,

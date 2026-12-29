@@ -9,7 +9,7 @@ describe("what a person reads about startup (ADR 221)", () => {
     [{ revision: 1, state: "starting", step: "launching" }, "Starting…"],
     [
       { revision: 1, state: "failed", message: "launchctl bootstrap: 5" },
-      "Nessa couldn’t start",
+      "Nessa can’t start",
     ],
     [
       { state: "unavailable", message: "no host" },

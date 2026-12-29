@@ -1,5 +1,4 @@
 use super::{generation::random_generation, runtime_fingerprint};
-use crate::gateway::application::{RuntimeCopyPhase, RuntimeCopyProgress};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 #[cfg(test)]
@@ -264,11 +263,6 @@ macro_rules! note_link {
     }};
 }
 
-struct SealedFile {
-    file: fs::File,
-    bytes: u64,
-}
-
 struct FileQueue {
     bound: usize,
     inner: Mutex<FileQueueState>,
@@ -276,7 +270,7 @@ struct FileQueue {
 }
 
 struct FileQueueState {
-    files: VecDeque<SealedFile>,
+    files: VecDeque<fs::File>,
     closed: bool,
 }
 
@@ -292,7 +286,7 @@ impl FileQueue {
         }
     }
 
-    fn push(&self, file: SealedFile) -> Result<(), String> {
+    fn push(&self, file: fs::File) -> Result<(), String> {
         let mut state = mutex_lock(&self.inner);
         while state.files.len() >= self.bound && !state.closed {
             state = self
@@ -309,7 +303,7 @@ impl FileQueue {
         Ok(())
     }
 
-    fn pop(&self) -> Option<SealedFile> {
+    fn pop(&self) -> Option<fs::File> {
         let mut state = mutex_lock(&self.inner);
         loop {
             if let Some(file) = state.files.pop_front() {
@@ -437,19 +431,15 @@ fn mutex_lock<T: ?Sized>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 #[cfg(test)]
 type CopyHookFn = dyn FnMut(&Path) -> Result<(), String> + Send;
-#[cfg(test)]
-type SyncHookFn = dyn FnMut() + Send;
 
 #[cfg(test)]
 thread_local! {
     static COPY_HOOK: RefCell<Option<Arc<Mutex<CopyHookFn>>>> = const { RefCell::new(None) };
-    static SYNC_HOOK: RefCell<Option<Arc<Mutex<SyncHookFn>>>> = const { RefCell::new(None) };
 }
 
 #[cfg(test)]
 struct AttemptHooks {
     copy: Option<Arc<Mutex<CopyHookFn>>>,
-    before_sync: Option<Arc<Mutex<SyncHookFn>>>,
 }
 
 #[cfg(not(test))]
@@ -461,7 +451,6 @@ impl AttemptHooks {
         {
             Self {
                 copy: COPY_HOOK.with(|slot| slot.borrow().clone()),
-                before_sync: SYNC_HOOK.with(|slot| slot.borrow().clone()),
             }
         }
         #[cfg(not(test))]
@@ -477,15 +466,6 @@ impl AttemptHooks {
         }
         let _ = (self, path);
         Ok(())
-    }
-
-    fn note_before_sync(&self) {
-        #[cfg(test)]
-        if let Some(hook) = &self.before_sync {
-            mutex_lock(hook)();
-        }
-        #[cfg(not(test))]
-        let _ = self;
     }
 }
 
@@ -507,30 +487,12 @@ impl Drop for CopyHookGuard {
     }
 }
 
-#[cfg(test)]
-struct SyncHookGuard;
-
-#[cfg(test)]
-impl SyncHookGuard {
-    fn set(hook: impl FnMut() + Send + 'static) -> Self {
-        SYNC_HOOK.with(|slot| *slot.borrow_mut() = Some(Arc::new(Mutex::new(hook))));
-        Self
-    }
-}
-
-#[cfg(test)]
-impl Drop for SyncHookGuard {
-    fn drop(&mut self) {
-        SYNC_HOOK.with(|slot| *slot.borrow_mut() = None);
-    }
-}
-
 pub(super) fn stage_runtime(
     source: &Path,
     installations: &Path,
     expected: &str,
 ) -> Result<PathBuf, String> {
-    stage_runtime_tree(source, installations, expected, None, &clone_directory)
+    stage_runtime_tree(source, installations, expected, &clone_directory)
 }
 
 pub(super) fn stage_runtime_cached(
@@ -552,7 +514,6 @@ pub(super) fn stage_runtime_cached(
 struct PlannedFile {
     source: PathBuf,
     destination: PathBuf,
-    bytes: u64,
     mode: u32,
 }
 
@@ -648,113 +609,14 @@ fn substituted_symlink(path: &Path) -> String {
     format!("Cloned runtime substituted a symlink at {}", path.display())
 }
 
-struct CopyProgress<'a> {
-    state: Mutex<CopyCount>,
-    report: Option<&'a (dyn Fn(RuntimeCopyProgress) + Sync)>,
-}
-
-struct CopyCount {
-    files_completed: u64,
-    bytes_completed: u64,
-    files_total: u64,
-    bytes_total: u64,
-    last_percent: u64,
-    final_sent: bool,
-}
-
-impl<'a> CopyProgress<'a> {
-    fn start(
-        files_total: u64,
-        bytes_total: u64,
-        report: Option<&'a (dyn Fn(RuntimeCopyProgress) + Sync)>,
-    ) -> Self {
-        let progress = Self {
-            state: Mutex::new(CopyCount {
-                files_completed: 0,
-                bytes_completed: 0,
-                files_total,
-                bytes_total,
-                last_percent: u64::MAX,
-                final_sent: false,
-            }),
-            report,
-        };
-        progress.synced(0, true);
-        progress
-    }
-
-    fn synced(&self, bytes: u64, opening: bool) {
-        let Some(report) = self.report else {
-            return;
-        };
-        let mut state = mutex_lock(&self.state);
-        if state.final_sent || state.files_total == 0 {
-            return;
-        }
-        if !opening {
-            state.files_completed += 1;
-            state.bytes_completed += bytes;
-        }
-        let files = state.files_completed;
-        let done = state.bytes_completed;
-        let percent = copy_percent(files, done, state.files_total, state.bytes_total);
-        let is_final = files == state.files_total;
-        if !is_final && state.last_percent != u64::MAX && percent <= state.last_percent {
-            return;
-        }
-        state.last_percent = percent;
-        state.final_sent = is_final;
-        let progress = RuntimeCopyProgress {
-            state: RuntimeCopyPhase::Copying,
-            files_completed: files,
-            files_total: state.files_total,
-            bytes_completed: done,
-            bytes_total: state.bytes_total,
-        };
-        report(progress);
-    }
-}
-
-fn copy_percent(files: u64, bytes: u64, files_total: u64, bytes_total: u64) -> u64 {
-    let (done, total) = if bytes_total > 0 {
-        (bytes, bytes_total)
-    } else {
-        (files, files_total)
-    };
-    done.saturating_mul(100).checked_div(total).unwrap_or(100)
-}
-
-pub(super) fn stage_runtime_reporting(
-    source: &Path,
-    installations: &Path,
-    expected: &str,
-    report: &(dyn Fn(RuntimeCopyProgress) + Sync),
-) -> Result<PathBuf, String> {
-    stage_runtime_tree(
-        source,
-        installations,
-        expected,
-        Some(report),
-        &clone_directory,
-    )
-}
-
 #[cfg(test)]
 fn stage_runtime_using(
     source: &Path,
     installations: &Path,
     expected: &str,
     clone: impl Fn(&Path, &Path) -> Result<bool, String> + Sync,
-    report: Option<&(dyn Fn(RuntimeCopyProgress) + Sync)>,
 ) -> Result<PathBuf, String> {
-    stage_files(
-        source,
-        installations,
-        expected,
-        report,
-        parallelism(),
-        &clone,
-    )
+    stage_files(source, installations, expected, parallelism(), &clone)
 }
 
 #[cfg(test)]
@@ -762,16 +624,14 @@ fn stage_runtime_sequential(
     source: &Path,
     installations: &Path,
     expected: &str,
-    report: Option<&(dyn Fn(RuntimeCopyProgress) + Sync)>,
 ) -> Result<PathBuf, String> {
-    stage_files(source, installations, expected, report, 1, &clone_file)
+    stage_files(source, installations, expected, 1, &clone_file)
 }
 
 fn stage_runtime_tree(
     source: &Path,
     installations: &Path,
     expected: &str,
-    report: Option<&(dyn Fn(RuntimeCopyProgress) + Sync)>,
     clone_tree: &(impl Fn(&Path, &Path) -> Result<bool, String> + Sync),
 ) -> Result<PathBuf, String> {
     stage_attempt(
@@ -779,7 +639,7 @@ fn stage_runtime_tree(
         installations,
         expected,
         false,
-        |staged, source, hooks| copy_tree(staged, source, expected, clone_tree, report, hooks),
+        |staged, source, hooks| copy_tree(staged, source, expected, clone_tree, hooks),
     )
 }
 
@@ -788,7 +648,6 @@ fn stage_files(
     source: &Path,
     installations: &Path,
     expected: &str,
-    report: Option<&(dyn Fn(RuntimeCopyProgress) + Sync)>,
     workers: usize,
     clone: &(impl Fn(&Path, &Path) -> Result<bool, String> + Sync),
 ) -> Result<PathBuf, String> {
@@ -798,7 +657,7 @@ fn stage_files(
         expected,
         true,
         |staged, source, hooks| {
-            copy_sync_and_match(staged, source, expected, clone, workers, report, hooks)
+            copy_sync_and_match(staged, source, expected, clone, workers, hooks)
         },
     )
 }
@@ -857,7 +716,6 @@ fn copy_sync_and_match(
     expected: &str,
     clone: &(impl Fn(&Path, &Path) -> Result<bool, String> + Sync),
     workers: usize,
-    report: Option<&(dyn Fn(RuntimeCopyProgress) + Sync)>,
     hooks: &AttemptHooks,
 ) -> Result<(), String> {
     let mut plan = PlannedCopy {
@@ -866,9 +724,7 @@ fn copy_sync_and_match(
         links: Vec::new(),
     };
     walk_tree(source, source, staged, &mut plan, true)?;
-    let bytes_total = plan.files.iter().map(|file| file.bytes).sum();
-    let progress = CopyProgress::start(plan.files.len() as u64, bytes_total, report);
-    run_planned(staged, expected, &plan, workers, &progress, hooks, clone)
+    run_planned(staged, expected, &plan, workers, hooks, clone)
 }
 
 fn copy_tree(
@@ -876,7 +732,6 @@ fn copy_tree(
     source: &Path,
     expected: &str,
     clone_tree: &(impl Fn(&Path, &Path) -> Result<bool, String> + Sync),
-    report: Option<&(dyn Fn(RuntimeCopyProgress) + Sync)>,
     hooks: &AttemptHooks,
 ) -> Result<(), String> {
     let mut plan = PlannedCopy {
@@ -885,17 +740,15 @@ fn copy_tree(
         links: Vec::new(),
     };
     walk_tree(source, source, staged, &mut plan, false)?;
-    let bytes_total = plan.files.iter().map(|file| file.bytes).sum();
-    let progress = CopyProgress::start(plan.files.len() as u64, bytes_total, report);
     let cloned = phase!(Phase::Clone, clone_tree(source, staged))?;
     if cloned {
         #[cfg(test)]
         with_phases(|phases| phases.tree_cloned = true);
-        return seal_cloned_tree(staged, expected, &plan, &progress, hooks);
+        return seal_cloned_tree(staged, expected, &plan, hooks);
     }
     discard_tree(staged)?;
     materialize(&plan)?;
-    run_planned(staged, expected, &plan, 1, &progress, hooks, &clone_file)
+    run_planned(staged, expected, &plan, 1, hooks, &clone_file)
 }
 
 fn run_planned(
@@ -903,7 +756,6 @@ fn run_planned(
     expected: &str,
     plan: &PlannedCopy,
     workers: usize,
-    progress: &CopyProgress<'_>,
     hooks: &AttemptHooks,
     clone: &(impl Fn(&Path, &Path) -> Result<bool, String> + Sync),
 ) -> Result<(), String> {
@@ -936,13 +788,12 @@ fn run_planned(
         for _ in 0..workers {
             let queue = &queue;
             let syncs = &syncs;
-            let progress = &progress;
             #[cfg(test)]
             let ledger = ledger.clone();
             scope.spawn(move || {
                 #[cfg(test)]
                 install_measurement(ledger);
-                sync_queued_files(queue, syncs, progress, hooks);
+                sync_queued_files(queue, syncs);
             });
         }
         for _ in 0..workers {
@@ -980,7 +831,6 @@ fn seal_cloned_tree(
     staged: &Path,
     expected: &str,
     plan: &PlannedCopy,
-    progress: &CopyProgress<'_>,
     hooks: &AttemptHooks,
 ) -> Result<(), String> {
     cloned_tree_matches(staged, plan)?;
@@ -1002,9 +852,11 @@ fn seal_cloned_tree(
             Phase::FileSync,
             sealed.sync_all().map_err(|error| error.to_string())
         )?;
-        progress.synced(file.bytes, false);
         #[cfg(test)]
-        note_file(true, file.bytes);
+        note_file(
+            true,
+            sealed.metadata().map_err(|error| error.to_string())?.len(),
+        );
     }
     let digest = phase!(Phase::Digest, tree_fingerprint(staged));
     matched_tree(staged, expected, &plan.directories, digest)
@@ -1056,25 +908,16 @@ fn discard_tree(path: &Path) -> Result<(), String> {
     }
 }
 
-fn sync_queued_files(
-    queue: &FileQueue,
-    syncs: &SyncWait,
-    progress: &CopyProgress<'_>,
-    hooks: &AttemptHooks,
-) {
-    while let Some(sealed) = queue.pop() {
+fn sync_queued_files(queue: &FileQueue, syncs: &SyncWait) {
+    while let Some(file) = queue.pop() {
         let mut finish = SyncFinish {
             wait: syncs,
             result: None,
         };
-        hooks.note_before_sync();
         let result = phase!(
             Phase::FileSync,
-            sealed.file.sync_all().map_err(|error| error.to_string())
+            file.sync_all().map_err(|error| error.to_string())
         );
-        if result.is_ok() {
-            progress.synced(sealed.bytes, false);
-        }
         finish.result = Some(result);
     }
 }
@@ -1110,7 +953,6 @@ fn copy_planned_files(
         match copy_file(
             &file.source,
             &file.destination,
-            file.bytes,
             clone,
             attempt.queue,
             attempt.syncs,
@@ -1163,7 +1005,6 @@ fn walk_tree(
             plan.files.push(PlannedFile {
                 source: path,
                 destination: output,
-                bytes: metadata.len(),
                 mode: metadata.permissions().mode(),
             });
         } else {
@@ -1223,7 +1064,6 @@ fn checked_link(root: &Path, path: &Path) -> Result<PathBuf, String> {
 fn copy_file(
     path: &Path,
     output: &Path,
-    planned_bytes: u64,
     clone: &(impl Fn(&Path, &Path) -> Result<bool, String> + Sync),
     queue: &FileQueue,
     syncs: &SyncWait,
@@ -1264,10 +1104,7 @@ fn copy_file(
     seal_file(&file, opened.permissions().mode())?;
     drop(input);
     let queued = SyncQueued::arm(syncs);
-    queue.push(SealedFile {
-        file,
-        bytes: planned_bytes,
-    })?;
+    queue.push(file)?;
     queued.queued();
     #[cfg(test)]
     note_file(cloned, opened.len());
@@ -1421,7 +1258,10 @@ fn validate_private_tree(path: &Path) -> Result<(), String> {
         if metadata.permissions().mode() & 0o7777 != 0o700 {
             return Err("Published runtime directories must remain private".into());
         }
-        for (_, child) in children(path)? {
+        for (name, child) in children(path)? {
+            if is_finder_view_file(&name, &child)? {
+                continue;
+            }
             validate_private_tree(&child)?;
         }
     } else if metadata.is_file() {
@@ -1462,6 +1302,17 @@ fn publication_checks(directory: &Path, expected: &str) -> Result<(), String> {
     Ok(())
 }
 
+const FINDER_VIEW_FILE: &str = ".DS_Store";
+
+fn is_finder_view_file(name: &str, path: &Path) -> Result<bool, String> {
+    if name != FINDER_VIEW_FILE {
+        return Ok(false);
+    }
+    fs::symlink_metadata(path)
+        .map(|metadata| metadata.is_file())
+        .map_err(|error| error.to_string())
+}
+
 fn tree_fingerprint(directory: &Path) -> Result<String, String> {
     let root = directory
         .canonicalize()
@@ -1497,6 +1348,9 @@ fn plan_entry(
         plan.push(PlanStep::Bytes(framed(json!([name, "directory"]))?));
         for (child, path) in children(path)? {
             if name.is_empty() && child == "manifest.json" {
+                continue;
+            }
+            if is_finder_view_file(&child, &path)? {
                 continue;
             }
             let relative = if name.is_empty() {

@@ -1,5 +1,31 @@
 import { css, openProjectBrowser, dragBrowserBeside } from "../shared.mjs"
 
+const bookmarksPage = [
+  "src/desktop/issues/ui/project-bookmarks",
+  "src/desktop/issues/ui/bookmark-drag.ts",
+]
+
+const somePages = [
+  ["https://news.test/", "Morning news", "Bookmarks"],
+  ["https://docs.test/rust/book", "The Rust book", "Reading"],
+  ["https://blog.test/a-long-post", "A post on how lists are kept in order", "Reading"],
+  ["https://mail.test/", "Mail", "Bookmarks"],
+  ["https://charts.test/", "Charts for the team", "Work"],
+].map(([url, name, folder], at) => ({ id: `${at}`, url, name, folder }))
+
+async function openBookmarks(page, pages = somePages) {
+  await page.evaluate(
+    (kept) => window.localStorage.setItem("nessa.browser-bookmarks", kept),
+    JSON.stringify(pages),
+  )
+  await openProjectBrowser(page)
+  const bar = page.locator(".project-browser .workspace-browser-toolbar")
+  await bar.getByRole("button", { name: "More", exact: true }).click()
+  await page.getByRole("menuitem", { name: "Bookmarks", exact: true }).press("Enter")
+  await page.getByRole("menuitem", { name: "Show all bookmarks" }).click()
+  await page.getByRole("heading", { name: "Bookmarks" }).waitFor()
+}
+
 export const screens = [
   {
     name: "project-browser-tab",
@@ -14,6 +40,35 @@ export const screens = [
       "src/desktop/browser/browser-failure.tsx",
       "src/desktop/browser/sample-browser.tsx",
     ],
+  },
+  {
+    name: "sidebar-pages-playing",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.evaluate(() => {
+        window.__coherenceLoud = true
+      })
+      await openProjectBrowser(page)
+      const field = page.locator(".project-new-tab-field input:visible")
+      const signs = page.locator(".issues-side .issues-side-playing")
+      const visit = async (opens) => {
+        await opens.click()
+        await field.fill("example.com")
+        await page.keyboard.press("Enter")
+        await field.waitFor({ state: "detached" })
+      }
+      await visit(page.locator(".issues-side .issues-side-new"))
+      await signs.nth(1).waitFor()
+      await visit(page.locator(".issues-side .issues-side-new"))
+      await signs.nth(2).waitFor()
+      await visit(page.locator(".issues-add:visible").first())
+      await page
+        .locator('.issues-side-space-count[aria-label="2 tabs, playing sound"]')
+        .waitFor()
+    },
+    sources: ["src/desktop/issues/ui/kept-pages.tsx"],
   },
   {
     name: "project-browser-address",
@@ -282,6 +337,57 @@ export const screens = [
       "src/desktop/issues/ui/project-history.tsx",
       "src/desktop/issues/ui/project-history.css",
     ],
+  },
+  {
+    name: "project-bookmarks",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openBookmarks(page)
+      await page.locator(".project-bookmarks-row").nth(1).hover()
+    },
+    sources: bookmarksPage,
+  },
+  {
+    name: "project-bookmarks-carried",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openBookmarks(page)
+      const rows = page.locator(".project-bookmarks-row")
+      const from = await rows.nth(0).boundingBox()
+      const to = await rows.nth(2).boundingBox()
+      await page.mouse.move(from.x + 200, from.y + 24)
+      await page.mouse.down()
+      await page.mouse.move(to.x + 224, to.y + 46, { steps: 8 })
+      await page.locator(".project-bookmarks-gap").waitFor()
+    },
+    sources: bookmarksPage,
+  },
+  {
+    name: "project-bookmarks-naming",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openBookmarks(page)
+      await page.getByRole("button", { name: "New folder" }).click()
+      await page.getByLabel("Folder name").waitFor()
+    },
+    sources: bookmarksPage,
+  },
+  {
+    name: "project-bookmarks-empty",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openBookmarks(page, [])
+      await page.getByText("No bookmarks yet").waitFor()
+    },
+    sources: bookmarksPage,
   },
   {
     name: "project-browser-private",

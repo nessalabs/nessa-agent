@@ -434,7 +434,7 @@
 }
 
 .artifact-thread[data-pending] .artifact-comment p,
-.artifact-comment:has(.artifact-comment-sending) p {
+.artifact-comment[data-sending] p {
   color: var(--muted-foreground);
 }
 
@@ -519,7 +519,6 @@
   font: inherit;
   font-size: var(--desktop-text-body);
   line-height: 1.5;
-  resize: none;
   outline: none;
 }
 
@@ -1019,8 +1018,7 @@
 
 @container artifact-toolbar (max-width: 320px) {
   .artifact-toolbar:has(.artifact-live-note, [data-artifact-people])
-    .publish-action
-    > span {
+    .publish-action-words {
     display: none;
   }
 }

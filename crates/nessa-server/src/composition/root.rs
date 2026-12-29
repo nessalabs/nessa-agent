@@ -266,14 +266,16 @@ impl CompositionRoot {
             )?;
         }
         let dependencies = runtime_dependencies(&config);
-        let composed = super::local_auth::product_state(
-            &config,
-            dependencies.clock.clone(),
-            bundle,
-            &leader,
-            deferred_open.map(nessa_server_backup::preparation_for),
-        )
-        .await?;
+        let (desktop_identity, composed) = tokio::try_join!(
+            desktop_identity(bundle, service),
+            super::local_auth::product_state(
+                &config,
+                dependencies.clock.clone(),
+                bundle,
+                &leader,
+                deferred_open.map(nessa_server_backup::preparation_for),
+            ),
+        )?;
         let mut headless_vault_session = match options.vault_passphrase_file {
             Some(passphrase_file) => {
                 let vault = composed.vault.clone();
@@ -303,6 +305,7 @@ impl CompositionRoot {
             devices,
             compute,
             desk,
+            agent_updates,
             webhooks,
             webhook_delivery,
             record_reader,
@@ -310,6 +313,7 @@ impl CompositionRoot {
             warm_ups,
             mcp,
             native,
+            reserve,
             #[cfg(unix)]
             restart,
             sandboxes,
@@ -318,26 +322,12 @@ impl CompositionRoot {
             voice,
             github_live,
             workflows,
+            documents,
         } = composed;
         let conversations = product.conversation.service.clone();
         let warm_ups = Arc::new(warm_ups);
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         let retirement_clock = product.clock.clone();
-        let desktop_identity = if let (Some(bundle), Service::Desktop) = (bundle, service) {
-            let configured = std::env::var("NESSA_RUNTIME_FINGERPRINT")
-                .map_err(|_| RunError::Runtime("missing desktop runtime fingerprint".into()))?;
-            let generation = Environment::service_generation_from_system()
-                .ok_or_else(|| RunError::Runtime("missing desktop service generation".into()))?;
-            Some(super::desktop::runtime_identity(
-                bundle,
-                configured,
-                generation,
-                Uuid::new_v4().to_string(),
-                std::process::id(),
-            )?)
-        } else {
-            None
-        };
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         let retirement_files = if let Some(identity) = &desktop_identity {
             let root = config
@@ -402,8 +392,24 @@ impl CompositionRoot {
             Some(path) => Some(GatewaySocket::bind(path).map_err(RunError::Serve)?),
             None => None,
         };
-        let native = match native {
-            Some(prepared) => {
+        let (native_failure, native_failed) = tokio::sync::watch::channel(None);
+        let mut native_failure = Some(native_failure);
+        let native = match (native, &reserve) {
+            (Some(prepared), Some(reserve)) => {
+                if let Some(failure) = native_failure.take() {
+                    reserve
+                        .hold(super::linking_reserve::Held {
+                            prepared,
+                            clock: dependencies.clock.clone(),
+                            product: product.clone(),
+                            devices: devices.clone(),
+                            failure,
+                        })
+                        .await;
+                }
+                None
+            }
+            (Some(prepared), None) => {
                 let bound = super::native_pairing::bind(
                     prepared,
                     dependencies.clock.clone(),
@@ -420,7 +426,7 @@ impl CompositionRoot {
                         .with_announcer(nessa_device_pairing::infrastructure::platform_announcer()),
                 )
             }
-            None => None,
+            (None, _) => None,
         };
         let endpoint_identity = EndpointIdentity::new(
             desktop_identity
@@ -499,8 +505,23 @@ impl CompositionRoot {
         });
         let shutdown_product = product.clone();
         let (feeds, within) = (product.feeds.clone(), product.settings.handshake_timeout());
+        let binary_ws_auth = super::live_docs_ws::BinaryWsAuth {
+            verifier: product.verifier.clone(),
+            access: product.access.clone(),
+            audience: product.audience.clone(),
+        };
         let live = live_route(feeds, served.clone(), within);
         let mut router = http::router(product).merge(preview_routes(desk.previews).merge(live));
+        if let Some(hub) = documents {
+            let tickets = std::sync::Arc::new(super::live_docs_ws::BinaryDocTickets::new());
+            router = router.merge(super::live_docs_ws::router(
+                hub,
+                tickets,
+                Some(binary_ws_auth),
+                served.clone(),
+                within,
+            ));
+        }
         if let Some(sandboxes) = &sandboxes {
             router = router.merge(sandboxes.router(served.clone()));
         }
@@ -741,9 +762,10 @@ impl CompositionRoot {
                 }),
             );
         }
-        let (native_failure, native_failed) = tokio::sync::watch::channel(None);
-        let mut native = native.map(|bound| super::native_pairing::start(bound, native_failure));
-        let native_watch = native.as_ref().map(|_| native_failed.clone());
+        let mut native = native
+            .zip(native_failure.take())
+            .map(|(bound, failure)| super::native_pairing::start(bound, failure));
+        let native_watch = (native.is_some() || reserve.is_some()).then(|| native_failed.clone());
         let report: Arc<ReportSlot> = Arc::new(Mutex::new(None));
         let slot = report.clone();
         #[cfg(unix)]
@@ -780,8 +802,14 @@ impl CompositionRoot {
         let (served, cleanup) =
             serve_with_cleanup(listener, unix_listener, router, stop, async move {
                 desk.hub.freeze();
+                if let (None, Some(reserve)) = (&native, &reserve) {
+                    native = reserve.close().await;
+                }
                 if let Some(native) = native.as_mut() {
                     native.signal_stop();
+                }
+                if let Some(updates) = agent_updates {
+                    updates.stop().await;
                 }
                 cleanup_product(
                     &slot,
@@ -871,6 +899,32 @@ impl CompositionRoot {
         restart.finish(crate::core::self_restart::RestartEnd::Cancelled);
         ended
     }
+}
+
+async fn desktop_identity(
+    bundle: Option<&std::path::Path>,
+    service: Service,
+) -> Result<Option<crate::desktop_runtime::domain::RunningRuntime>, RunError> {
+    let (Some(bundle), Service::Desktop) = (bundle, service) else {
+        return Ok(None);
+    };
+    let configured = std::env::var("NESSA_RUNTIME_FINGERPRINT")
+        .map_err(|_| RunError::Runtime("missing desktop runtime fingerprint".into()))?;
+    let generation = Environment::service_generation_from_system()
+        .ok_or_else(|| RunError::Runtime("missing desktop service generation".into()))?;
+    let bundle = bundle.to_path_buf();
+    nessa_telemetry::blocking(move || {
+        super::desktop::runtime_identity(
+            &bundle,
+            configured,
+            generation,
+            Uuid::new_v4().to_string(),
+            std::process::id(),
+        )
+    })
+    .await
+    .map_err(|error| RunError::Runtime(format!("desktop runtime check failed: {error}")))?
+    .map(Some)
 }
 
 fn compose_run_result(

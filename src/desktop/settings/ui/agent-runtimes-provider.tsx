@@ -37,6 +37,7 @@ import {
   answered,
   asked,
   isChecking,
+  isUpdating,
   noChecks,
   unasked,
   settled,
@@ -44,6 +45,7 @@ import {
 } from "../model/runtime-checks"
 import {
   AgentRuntimesContext,
+  canUpdate,
   type AgentRuntimesHost,
   type AgentRuntimesSource,
 } from "./agent-runtimes-context"
@@ -74,7 +76,7 @@ export function useAgentRuntimesSource(options: {
       activeWorkspace
         ? {
             kind: activeWorkspace.isLocal ? "local" : "remote",
-            name: activeWorkspace.activeLabel,
+            name: activeWorkspace.activeGateway?.label ?? activeWorkspace.activeLabel,
           }
         : host,
     [activeWorkspace, host],
@@ -139,13 +141,14 @@ export function useAgentRuntimesSource(options: {
         readonly gatewayEpoch: string
         readonly generations: readonly { agent: string; generation: number }[]
       },
+      updating = false,
     ): Promise<RuntimeCommandProblem | undefined> => {
       const asking = latest.current
       if (!asking) return { kind: "unanswered" }
       if (agents.some((agent) => isChecking(current.current, agent)))
         return { kind: "in-progress" }
       const opGeneration = generationRef.current
-      update((now) => asked(now, agents, asking))
+      update((now) => asked(now, agents, asking, updating))
       const answer = await send().catch(() => undefined)
       if (!mounted.current || generationRef.current !== opGeneration) {
         return answer?.ok === false ? answer.problem : undefined
@@ -175,6 +178,20 @@ export function useAgentRuntimesSource(options: {
           agents,
           () => gateway.recheck(agent, newId()),
           (ok) => ok,
+        )
+      },
+      isUpdating: (agent) =>
+        isUpdating(checks, agent) ||
+        held?.statuses.find((status) => status.agent === agent)?.update === "running",
+      update: async (agent) => {
+        const agents = agent
+          ? [agent]
+          : (held?.statuses ?? []).filter(canUpdate).map((status) => status.agent)
+        return command(
+          agents,
+          () => gateway.update(agent, newId()),
+          (ok) => ok,
+          true,
         )
       },
       choosePath: async (agent, path) => {

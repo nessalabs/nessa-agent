@@ -1,6 +1,6 @@
 use crate::application::{
     LinkingApply, LinkingAudit, LinkingAuditPhase, LinkingAuditRecord, LinkingAuditUnavailable,
-    LinkingError, LinkingRestart, LinkingSubject, TunnelSnapshot,
+    LinkingError, LinkingInitiator, LinkingRestart, LinkingSubject, TunnelSnapshot,
 };
 use nessa_auth_ports::application::ports::Clock;
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
@@ -70,6 +70,7 @@ fn fact(record: &LinkingAuditRecord) -> Fact {
 const fn applies_word(applies: LinkingApply) -> &'static str {
     match applies {
         LinkingApply::Unchanged => "unchanged",
+        LinkingApply::Started => "started",
         LinkingApply::Restarting => "restarting",
     }
 }
@@ -128,6 +129,18 @@ fn stored(record: &LinkingAuditRecord) -> Value {
             )],
         ),
     };
+    let (cause, initiator) = match &record.initiator {
+        LinkingInitiator::Caller(caller) => (
+            "caller_requested",
+            json!({
+                "kind": "caller",
+                "organizationId": caller.organization_id,
+                "principalId": caller.principal_id,
+                "credentialId": caller.credential_id,
+            }),
+        ),
+        LinkingInitiator::SignIn => ("nessa_cloud_sign_in", json!({ "kind": "system" })),
+    };
     let mut value = json!({
         "kind": kind,
         "operationId": record.operation_id,
@@ -135,13 +148,8 @@ fn stored(record: &LinkingAuditRecord) -> Value {
         "enabled": record.enabled,
         "running": record.running,
         "outcome": outcome,
-        "cause": "caller_requested",
-        "initiator": {
-            "kind": "caller",
-            "organizationId": record.caller.organization_id,
-            "principalId": record.caller.principal_id,
-            "credentialId": record.caller.credential_id,
-        },
+        "cause": cause,
+        "initiator": initiator,
     });
     if let Value::Object(fields) = &mut value {
         for (key, target) in target {
@@ -191,6 +199,14 @@ mod tests {
     use super::*;
     use crate::application::{LinkingCaller, ListenMoved};
 
+    fn owner() -> LinkingInitiator {
+        LinkingInitiator::Caller(LinkingCaller {
+            organization_id: "org".into(),
+            principal_id: "owner".into(),
+            credential_id: "panel".into(),
+        })
+    }
+
     struct Fixed;
     impl Clock for Fixed {
         fn unix_milliseconds(&self) -> u64 {
@@ -206,11 +222,7 @@ mod tests {
         assert!(!directory.path().join("native-linking").exists());
         let mut record = LinkingAuditRecord {
             operation_id: "op".into(),
-            caller: LinkingCaller {
-                organization_id: "org".into(),
-                principal_id: "owner".into(),
-                credential_id: "panel".into(),
-            },
+            initiator: owner(),
             subject: LinkingSubject::Linking,
             enabled: true,
             running: false,
@@ -261,17 +273,46 @@ mod tests {
     }
 
     #[test]
+    fn spec_ndev_076_a_change_by_the_sign_in_names_no_caller() {
+        let directory = tempfile::tempdir().unwrap();
+        let audit = DurableLinkingAudit::new(directory.path().join("audit"), Arc::new(Fixed));
+        let record = LinkingAuditRecord {
+            operation_id: "op".into(),
+            initiator: LinkingInitiator::SignIn,
+            subject: LinkingSubject::Linking,
+            enabled: true,
+            running: false,
+            phase: LinkingAuditPhase::Applied {
+                applies: LinkingApply::Started,
+                written: true,
+                moved: None,
+                tunnel: None,
+                relay_named: None,
+            },
+        };
+        audit.record(&record).unwrap();
+        let outcome: Value = serde_json::from_slice(
+            &std::fs::read(
+                directory
+                    .path()
+                    .join("audit/native-linking-op-outcome.json"),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(outcome["cause"], "nessa_cloud_sign_in");
+        assert_eq!(outcome["initiator"], json!({ "kind": "system" }));
+        assert_eq!(outcome["outcome"]["applies"], "started");
+    }
+
+    #[test]
     fn a_tunnel_change_is_its_own_kind_with_its_mode() {
         use crate::tunnel::application::TunnelMode;
         let directory = tempfile::tempdir().unwrap();
         let audit = DurableLinkingAudit::new(directory.path().join("audit"), Arc::new(Fixed));
         let record = LinkingAuditRecord {
             operation_id: "op".into(),
-            caller: LinkingCaller {
-                organization_id: "org".into(),
-                principal_id: "owner".into(),
-                credential_id: "panel".into(),
-            },
+            initiator: owner(),
             subject: LinkingSubject::Tunnel {
                 mode: Some(TunnelMode::Named),
             },
@@ -303,11 +344,7 @@ mod tests {
         };
         let record = LinkingAuditRecord {
             operation_id: "op".into(),
-            caller: LinkingCaller {
-                organization_id: "org".into(),
-                principal_id: "owner".into(),
-                credential_id: "panel".into(),
-            },
+            initiator: owner(),
             subject: LinkingSubject::Tunnel { mode: None },
             enabled: true,
             running: true,
@@ -342,11 +379,7 @@ mod tests {
             DurableLinkingAudit::new(directory.path().join("native-linking"), Arc::new(Fixed));
         let mut record = LinkingAuditRecord {
             operation_id: "op".into(),
-            caller: LinkingCaller {
-                organization_id: "org".into(),
-                principal_id: "owner".into(),
-                credential_id: "panel".into(),
-            },
+            initiator: owner(),
             subject: LinkingSubject::Linking,
             enabled: true,
             running: false,

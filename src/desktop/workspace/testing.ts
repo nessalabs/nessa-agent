@@ -425,6 +425,17 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
         emit({ kind: "session", session: { ...session, id: forked, revision: 1 } })
         return forked
       }),
+    startSideChat: (sessionId, initiator) =>
+      answer("startSideChat", [sessionId, initiator], () => {
+        const session = summaries.get(sessionId)
+        if (!session) throw new WorkspaceSourceError("unknown-session")
+        const side = `${sessionId}-side`
+        emit({
+          kind: "session",
+          session: { ...session, id: side, sideOf: sessionId, revision: 1 },
+        })
+        return side
+      }),
     delete: (sessionId, initiator) =>
       answer("delete", [sessionId, initiator], () => {
         const session = summaries.get(sessionId)

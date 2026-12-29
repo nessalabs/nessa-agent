@@ -13,20 +13,8 @@ export function gatewayHost({
   setup = false,
   panel = false,
   zoomSteps = null,
-  runtimeCopy = null,
-  firstLaunch = false,
+  startup = { revision: 1, state: "ready" },
 }) {
-  if (!firstLaunch) {
-    try {
-      if (window.localStorage.getItem("nessa.desktop.activeWorkspace.v1") === null)
-        window.localStorage.setItem(
-          "nessa.desktop.activeWorkspace.v1",
-          JSON.stringify({ activeWorkspaceId: "local", chosen: true }),
-        )
-    } catch (error) {
-      void error
-    }
-  }
   const started = setup || panel
   const APPS_CHANGED = "nessa://installed-apps-changed"
   const launchers = new Map()
@@ -63,7 +51,6 @@ export function gatewayHost({
   window.__fakeHostSetupFinishes = []
   window.__fakeHostTrayAsks = 0
   window.__fakeHostPicks = {
-    folders: [],
     resources: [],
     programs: [],
     appFolders: [],
@@ -113,6 +100,12 @@ export function gatewayHost({
       pillWire.postMessage({ kind: "picture", picture: pillPicture })
   })
   pillWire.postMessage({ kind: "read" })
+  let gatewayStartup = startup
+  window.__fakeHostStartupRetries = 0
+  window.__fakeHostStartup = (next) => {
+    gatewayStartup = next
+    return window.__fakeHostEmit("nessa://gateway-startup", next)
+  }
   const appsChanged = () => window.__fakeHostEmit(APPS_CHANGED, null)
   const placeApp = (args) => {
     const manifest = JSON.parse(atob(args.package.manifest))
@@ -167,10 +160,6 @@ export function gatewayHost({
       if (notices) {
         const answered = noticeHost(command, args)
         if (answered) return answered
-      }
-      if (command === "choose_channel_folder") {
-        window.__fakeHostPicked.push("folder")
-        return Promise.resolve(window.__fakeHostPicks.folders.shift() ?? null)
       }
       if (command === "installed_app_from_folder") {
         window.__fakeHostPicked.push("appFolder")
@@ -384,8 +373,11 @@ export function gatewayHost({
         return Promise.resolve([...runningApps].sort())
       if (started && command === "host_startup")
         return Promise.resolve({ state: "ready" })
-      if (started && command === "gateway_startup")
-        return Promise.resolve({ revision: 1, state: "ready" })
+      if (started && command === "gateway_startup") return Promise.resolve(gatewayStartup)
+      if (started && command === "retry_gateway_startup") {
+        window.__fakeHostStartupRetries += 1
+        return Promise.resolve(null)
+      }
       const dragged =
         DRAGGED_EVENTS.has(args?.event) ||
         args?.event === PILL_PICTURE ||
@@ -412,7 +404,6 @@ export function gatewayHost({
         return Promise.resolve({ width: innerWidth, height: innerHeight })
       if (panel && command === "chosen_agent") return Promise.resolve(null)
       if (setup && command === "reveal_setup_window") return Promise.resolve(null)
-      if (setup && command === "runtime_copy") return Promise.resolve(runtimeCopy)
       if (setup && command === "linger_status")
         return Promise.resolve({ shown: "not-applicable" })
       if (setup && command === "setup_tray_point") {

@@ -4,9 +4,10 @@ use nessa_account_key::application::{Change, Holding};
 use nessa_contract_cloud::methods;
 use nessa_contract_cloud::shapes::{
     AccountKeyAcceptReplacedParams, AccountKeyApproveParams, AccountKeyChangeResult,
-    AccountKeyConfirmRequestParams, AccountKeyDenyParams, AccountKeyErrorCode,
-    AccountKeyRecoverParams, AccountKeyRemoveDeviceParams, AccountKeyReplaceCodeParams,
-    AccountKeyRequestParams, AccountKeySetServerAccessParams,
+    AccountKeyConfirmRequestParams, AccountKeyCreateParams, AccountKeyDenyParams,
+    AccountKeyErrorCode, AccountKeyRecoverParams, AccountKeyRemoveDeviceParams,
+    AccountKeyReplaceCodeParams, AccountKeyRequestParams, AccountKeySetNessaHelpParams,
+    AccountKeySetServerAccessParams, AccountKeyStartOverParams,
 };
 use nessa_gateway_frame::Caller;
 use nessa_product_values::Method;
@@ -24,9 +25,12 @@ type Changed = Result<AccountKeyChangeResult, Refusal>;
 pub(super) async fn create(
     area: &AccountKeyArea,
     caller: &Caller,
-    asked: AccountKeyRequestParams,
+    asked: AccountKeyCreateParams,
 ) -> Changed {
-    changes::<methods::AccountKeyCreate>(area, caller, asked.request_id, Change::Create).await
+    let change = Change::Create {
+        nessa_helps: asked.nessa_helps.unwrap_or(false),
+    };
+    changes::<methods::AccountKeyCreate>(area, caller, asked.request_id, change).await
 }
 
 pub(super) async fn request_approval(
@@ -122,6 +126,18 @@ pub(super) async fn accept_replaced(
     changes::<methods::AccountKeyAcceptReplaced>(area, caller, asked.request_id, change).await
 }
 
+pub(super) async fn start_over(
+    area: &AccountKeyArea,
+    caller: &Caller,
+    asked: AccountKeyStartOverParams,
+) -> Changed {
+    let change = Change::StartOver {
+        version: a_version(asked.version)?,
+        confirmed: asked.confirmed,
+    };
+    changes::<methods::AccountKeyStartOver>(area, caller, asked.request_id, change).await
+}
+
 pub(super) async fn set_server_access(
     area: &AccountKeyArea,
     caller: &Caller,
@@ -132,6 +148,27 @@ pub(super) async fn set_server_access(
         confirmed: asked.confirmed,
     };
     changes::<methods::AccountKeySetServerAccess>(area, caller, asked.request_id, change).await
+}
+
+pub(super) async fn set_nessa_help(
+    area: &AccountKeyArea,
+    caller: &Caller,
+    asked: AccountKeySetNessaHelpParams,
+) -> Changed {
+    let change = Change::SetNessaHelp {
+        on: asked.on,
+        confirmed: asked.confirmed,
+    };
+    changes::<methods::AccountKeySetNessaHelp>(area, caller, asked.request_id, change).await
+}
+
+pub(super) async fn recover_with_nessa(
+    area: &AccountKeyArea,
+    caller: &Caller,
+    asked: AccountKeyRequestParams,
+) -> Changed {
+    let change = Change::GetInWithNessa;
+    changes::<methods::AccountKeyRecoverWithNessa>(area, caller, asked.request_id, change).await
 }
 
 async fn changes<M: Method>(

@@ -23,6 +23,7 @@ mod auth_command;
 mod away;
 mod away_keys;
 mod aws;
+mod bookmark_tools;
 #[cfg(unix)]
 mod cloud_aws;
 mod companion_views;
@@ -59,6 +60,8 @@ mod issues;
 mod keyed_profile;
 mod leader;
 mod lent_tools;
+mod linking_reserve;
+pub mod live_docs_ws;
 mod local_auth;
 mod machine_tools;
 mod model_offer_audit;
@@ -69,6 +72,8 @@ mod native_pairing;
 mod nessa_cloud;
 mod pages;
 mod peer_discovery;
+#[cfg(unix)]
+mod phone_alerts;
 mod record_tools;
 mod relay_command;
 mod remote_gateways;
@@ -128,6 +133,8 @@ mod background_tools;
 mod mcp_servers;
 #[cfg(unix)]
 mod mcp_transport_authorization;
+#[cfg(unix)]
+mod startup_capture;
 #[cfg(unix)]
 mod thread_machine_tools;
 

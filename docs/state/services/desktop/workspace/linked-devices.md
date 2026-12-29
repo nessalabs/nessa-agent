@@ -6,7 +6,7 @@ status: implemented
 summary: Settings shows the gateway's pairing state, approves the exact
   displayed device key, and rereads after uncertain changes.
 parent: desktop-workspace
-sourceRevision: "07151ddeed988db8bf70f9a674ef13a68d76a0f7"
+sourceRevision: "9e0292ef87593235f654bce489dd701b39309046"
 sources:
   - src/desktop/settings/model/linked-devices.ts
   - src/desktop/settings/model/linked-devices.test.ts
@@ -71,7 +71,7 @@ modelCheck:
 ---
 # Pair, approve and revoke a linked device
 
-Settings → Connections → Linked devices shows the gateway's current linking state. Pair a device asks for a short-lived code; a claimed request shows a fingerprint for approval or denial. A paired owner phone may do what its owner may. A PeerRead gateway requires separate conversation shares; a same-person link adds no capability.
+Settings → Devices → Phones shows the gateway's current linking state. Pair a device asks for a short-lived code; a claimed request shows a fingerprint for approval or denial. A paired owner phone may do what its owner may. A PeerRead gateway requires separate conversation shares; a same-person link adds no capability.
 
 These charts follow the desktop reducer and its displayed invitation/device evidence. The gateway remains the authorization and physical enrollment owner. A sample window without a gateway offers no pairing action.
 
@@ -95,6 +95,7 @@ stateDiagram-v2
     Unreachable --> Checking: Reconnected
     Off --> Switching: Pair / request linking on, remember to pair after
     Ready --> Switching: Disable linking / request gateway change
+    Switching --> Checking: Linking started in the running gateway / read again
     Switching --> Checking: Gateway drops and returns / read after reconnect
     Checking --> Ready: Read answers on [pair was pressed and nothing is open] / create a code
     Switching --> Unavailable: Wait expires / show saved or unconfirmed outcome
@@ -108,11 +109,11 @@ Cancel carries the invitation identity displayed by the control. The reducer acc
 
 Linking is turned on by pressing Pair while it is off; there is no switch
 for it then. The reducer sends one linking change and keeps
-`pairAfterLinking`; the first read that answers for the gateway that came
-back settles it: on with nothing open creates a code, and off, an open code,
+`pairAfterLinking`; the first read after linking started, or for the gateway
+that came back from a restart, settles it: on with nothing open creates a code, and off, an open code,
 a refusal or a stalled restart drop the wait without a create (row L34 in
 [device pairing](../../../../design/auth/device-pairing.md)). Turning phone
-linking off is the switch under More options. Either change can restart the gateway. The switch holds the requested value through that restart and waits for a read after the connection has dropped. A lost acknowledgement does not prove the setting was unsaved. The restart deadline supplies a stalled/unconfirmed notice, not proof of process termination. UI unmount removes connection observers and timers; it does not undo an admitted gateway command.
+linking off is the switch under More options. Turning it on usually starts linking in the running gateway; turning it off restarts it. The switch holds the requested value through that restart and waits for a read after the connection has dropped. A lost acknowledgement does not prove the setting was unsaved. The restart deadline supplies a stalled/unconfirmed notice, not proof of process termination. UI unmount removes connection observers and timers; it does not undo an admitted gateway command.
 
 ```mermaid
 stateDiagram-v2
@@ -184,7 +185,7 @@ stateDiagram-v2
 
 A phone signed in to the owner's Nessa Cloud account can ask to pair without a code ([ADR 2111](../../../../adr/todo/2111-account-introduced-phone-pairing.md)). The gateway lists it as an ordinary enrollment in phase `claimed` carrying an `introduction` (device name, platform), and pushes `pairings.waitingChanged`, the whole set still waiting, on every change and once when the session starts. The client hands a late subscriber the latest set, as it does `reviews.waitingChanged`.
 
-- **Devices** draws each waiting phone first, as a phone tile with the attention dot ("Wants to connect"). `devices-gateway.ts` is the window's one reader of `pairings.waitingChanged` (`scripts/architecture/stream-owners.mjs`) and the only place the page, the notices and the sidebar's count take these phones from: the gateway sends the whole set when a session starts, so a window that lost its connection is right again as soon as it is back, and the page's quiet reads leave them alone.
+- **Devices**, in the sidebar and in Settings, draws each waiting phone first, as a phone tile with the attention dot ("Wants to connect"). `devices-gateway.ts` is the window's one reader of `pairings.waitingChanged` (`scripts/architecture/stream-owners.mjs`) and the only place the page, the notices and the sidebar's count take these phones from: the gateway sends the whole set when a session starts, so a window that lost its connection is right again as soon as it is back, and the page's quiet reads leave them alone.
 - **Allow and Decline** are the existing `pairings.approve` (the exact claimed key) and `pairings.deny`, called through the linked-devices gateway, so their refusals are this page's sentences (`noticeText`). The dialog's deadline is the injected clock: past `expiresAtMs` it says the request expired and offers no Allow. Allow closes once activation finishes and the list reads again; an activation stop says the same retry or pair-again sentence as a code pairing.
 - **This tab** shows the same phone as a Review row in Waiting for approval, which opens the same dialog (`devices/ui/allow-phone-dialog.tsx`); a code-paired device keeps its inline Approve.
 - **The short fingerprint** (`shortFingerprint`, beside `deviceKeyFingerprint`) is the first 16 hex characters of the device key fingerprint in four groups, the string the phone shows.

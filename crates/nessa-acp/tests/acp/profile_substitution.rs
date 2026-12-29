@@ -317,7 +317,7 @@ impl AcpProfile for ProvenStopProfile {
         &mut self,
         session_id: &str,
         mode: ApprovalMode,
-    ) -> Result<Value, AgentError> {
+    ) -> Result<Option<Value>, AgentError> {
         self.inner.change_approval_mode(session_id, mode)
     }
     fn effort_option(&self) -> Option<&'static str> {

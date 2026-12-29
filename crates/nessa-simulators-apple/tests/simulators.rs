@@ -5,7 +5,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
         Arc, Mutex,
     },
     time::Duration,
@@ -25,7 +25,7 @@ use nessa_simulators_apple::{
 };
 use nessa_timer::clock;
 use serde_json::{json, Value};
-use tokio::time::sleep;
+use tokio::{sync::watch, time::sleep};
 
 const OFF: &str = "4F2E1B6A-0000-4000-8000-000000000001";
 const ON: &str = "4F2E1B6A-0000-4000-8000-000000000002";
@@ -35,6 +35,8 @@ struct Kept {
     changes: Mutex<Vec<PowerChange>>,
     installs: Mutex<Vec<Option<InstallEnd>>>,
     room: AtomicUsize,
+    is_captured: watch::Sender<bool>,
+    captures_again: AtomicBool,
 }
 
 #[async_trait]
@@ -43,6 +45,9 @@ impl Audit for Kept {
         let change = match change {
             Change::Power(change) => change,
             Change::Install(change) => {
+                if self.captures_again.load(Ordering::Relaxed) {
+                    self.is_captured.send_replace(false);
+                }
                 self.installs.lock().unwrap().push(change.end);
                 return Ok(());
             }
@@ -124,17 +129,27 @@ fn world_on(
     let folder = tempfile::tempdir().unwrap();
     fs::write(folder.path().join("devices.json"), devices.to_string()).unwrap();
     let at = folder.path().as_os_str().to_owned();
-    let env: ProgramEnv = Arc::new(move || {
-        vec![
-            ("PATH".into(), std::env::var_os("PATH").unwrap()),
-            ("TMPDIR".into(), at.clone()),
-            (OsString::from("NESSA_STAND_IN_PHONES"), at.clone()),
-        ]
-    });
     let audit = Arc::new(Kept {
         changes: Mutex::default(),
         installs: Mutex::default(),
         room: usize::MAX.into(),
+        is_captured: watch::channel(true).0,
+        captures_again: false.into(),
+    });
+    let kept = audit.clone();
+    let env: ProgramEnv = Arc::new(move || {
+        let (at, mut is_captured) = (at.clone(), kept.is_captured.subscribe());
+        Box::pin(async move {
+            is_captured
+                .wait_for(|is_captured| *is_captured)
+                .await
+                .unwrap();
+            vec![
+                ("PATH".into(), std::env::var_os("PATH").unwrap()),
+                ("TMPDIR".into(), at.clone()),
+                (OsString::from("NESSA_STAND_IN_PHONES"), at),
+            ]
+        })
     });
     let version = format!(
         "<plist><dict><key>ProductVersion</key>\n<string>{}</string></dict></plist>",
@@ -1115,6 +1130,34 @@ async fn spec_simsetup_005_a_cancel_that_comes_at_once_ends_apples_program() {
     world.all.cancel_install(new()).await.unwrap();
     let ended = world.audit.installs.lock().unwrap().last().cloned();
     assert!(matches!(ended, Some(Some(InstallEnd::Cancelled(_)))));
+}
+
+#[tokio::test]
+async fn spec_simsetup_005_a_cancel_before_the_shell_has_answered_starts_no_program() {
+    for answers_with_the_cancel in [false, true] {
+        let programs = tempfile::tempdir().unwrap();
+        let xcrun = programs.path().join("xcrun");
+        std::os::unix::fs::symlink(stand_in("xcrun.mjs"), &xcrun).unwrap();
+        let world = world_with(no_phones(json!({})), Some(xcrun.clone()), "/none".into());
+        world.audit.captures_again.store(true, Ordering::Relaxed);
+        world.all.install(new(), Part::System).await.unwrap();
+        until(|| world.audit.is_captured.receiver_count() == 1).await;
+        fs::remove_file(&xcrun).unwrap();
+        let (cancelled, ()) = soon(async {
+            tokio::join!(world.all.cancel_install(new()), async {
+                if answers_with_the_cancel {
+                    world.audit.is_captured.send_replace(true);
+                }
+            })
+        })
+        .await;
+        cancelled.unwrap();
+        let ended = world.audit.installs.lock().unwrap().last().cloned();
+        assert!(
+            matches!(ended, Some(Some(InstallEnd::Cancelled(_)))),
+            "{ended:?}"
+        );
+    }
 }
 
 #[tokio::test]

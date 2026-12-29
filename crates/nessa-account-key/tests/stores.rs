@@ -414,11 +414,11 @@ async fn spec_keyrun_005_the_vaults_own_code_and_store_carry_a_device_through() 
     let laptop = cloud.device(1, 1, None);
     let keys = computer.keys_of(&laptop);
     assert_eq!(
-        keys.create(order(&keys)).await,
+        keys.create(order(&keys), false).await,
         Err(AccountKeyProblem::RecoveryCodeMissing)
     );
     let written = computer.makes_a_code();
-    keys.create(order(&keys)).await.unwrap();
+    keys.create(order(&keys), false).await.unwrap();
     keys.keep_up().await.unwrap();
     let at = computer.generation();
     let codes = VaultCodes::new(computer.vault.clone());

@@ -3,7 +3,7 @@ import {
   advancedMode,
   gateway,
   mock,
-  openSettings,
+  openAddDevice,
   story,
   waitFor,
 } from "../../src/index.ts"
@@ -73,13 +73,13 @@ export default story(
         () => page.locator("[data-workspace]").count(),
         (count) => count > 0,
         abort,
-        "workspace to mount before opening Gateways settings",
+        "workspace to mount before opening Devices settings",
       )
       await advancedMode(page, abort)
-      await openSettings(page, abort, "Gateways")
+      await openAddDevice(page, abort, "ssh")
 
       await waitFor(
-        () => page.getByText("No hosts in your ~/.ssh/config").count(),
+        () => page.getByText("No hosts left in ~/.ssh/config.").count(),
         (count) => count === 1,
         abort,
         "empty SSH hosts note to render",

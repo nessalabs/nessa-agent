@@ -43,6 +43,7 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
     key_hint: None,
     terminal_apps: &[named("agy")],
     composer_default_model: None,
+    former_default_models: &[],
     usual_model: Some(UsualModel {
         model: named("gemini-4-neon"),
         plans: true,

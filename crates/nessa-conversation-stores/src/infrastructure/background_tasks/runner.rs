@@ -4,6 +4,7 @@ use crate::{
     },
     domain::{BackgroundCommand, TaskCause, TaskOutcome, TaskStop},
 };
+use nessa_agent_ports::agent_execution::search_path::LaunchSearchPath;
 use shepherd::{
     BackgroundTask, BackgroundTaskCause, BackgroundTaskOptions, Clock, EnvPolicy, GracePeriod,
     OutputStream, ProcessSpec, ProcessSupervisor, TerminateOptions,
@@ -14,17 +15,20 @@ use tokio::sync::watch;
 pub struct ShepherdBackgroundTasks {
     supervisor: ProcessSupervisor,
     environment: Vec<(OsString, OsString)>,
+    search_path: Arc<dyn LaunchSearchPath>,
     clock: Arc<dyn Clock>,
 }
 impl ShepherdBackgroundTasks {
     pub fn new(
         supervisor: ProcessSupervisor,
         environment: Vec<(OsString, OsString)>,
+        search_path: Arc<dyn LaunchSearchPath>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
             supervisor,
             environment,
+            search_path,
             clock,
         }
     }
@@ -42,6 +46,14 @@ impl BackgroundRunner for ShepherdBackgroundTasks {
                 result.error = Some("this runner starts tasks on this machine only".to_owned());
                 return result;
             };
+            let mut environment = self.environment.clone();
+            if environment.iter().all(|(name, _)| name != "PATH") {
+                let path = tokio::select! {
+                    path = self.search_path.search_path() => path,
+                    Ok(_) = stop.wait_for(Option::is_some) => None,
+                };
+                environment.extend(path.map(|path| ("PATH".into(), path)));
+            }
             if stop.borrow().is_some() {
                 result.cause = TaskCause::Cancelled;
                 return result;
@@ -52,7 +64,7 @@ impl BackgroundRunner for ShepherdBackgroundTasks {
                 .arg("-c")
                 .arg(command.text())
                 .cwd(workspace)
-                .env(EnvPolicy::Clear(self.environment.clone()));
+                .env(EnvPolicy::Clear(environment));
             let options = BackgroundTaskOptions {
                 timeout: Duration::from_secs(command.timeout_seconds()),
                 output_bytes: NonZeroUsize::new(TaskOutcome::MAX_OUTPUT_BYTES)
@@ -140,3 +152,7 @@ impl BackgroundRunner for ShepherdBackgroundTasks {
         })
     }
 }
+
+#[cfg(all(test, unix))]
+#[path = "../../../tests/conversation/background_runner.rs"]
+mod tests;

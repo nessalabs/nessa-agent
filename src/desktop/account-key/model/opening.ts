@@ -34,6 +34,8 @@ export function sawStanding(
   }
 }
 
+export type OpeningStep = "ask" | "code" | "lost"
+
 export type OpeningView =
   | { readonly kind: "reading" }
   | {
@@ -42,8 +44,10 @@ export type OpeningView =
       readonly runId?: string | undefined
     }
   | { readonly kind: "done" }
-  | (Asked & { readonly kind: "ask" })
+  | (Asked & { readonly kind: "ask"; readonly nessaHelps: boolean })
   | (Asked & { readonly kind: "code" })
+  | (Asked & { readonly kind: "lost" })
+  | { readonly kind: "make_code"; readonly confirmed: AccountKeyChange }
   | (Asked & { readonly kind: "asking" })
   | (Asked & {
       readonly kind: "compare"
@@ -63,8 +67,9 @@ interface Asked {
 export function openingView(
   { value: standing, refusal }: HeardStanding,
   change: HeldChange<AccountKeyChange>,
-  typing: boolean,
+  step: OpeningStep,
   session: OpeningSession,
+  vaultHere: boolean,
 ): OpeningView {
   if (standing === undefined)
     return refusal
@@ -76,7 +81,7 @@ export function openingView(
   const base: Asked = {
     devices,
     busy: outcome.kind === "busy",
-    alert: alertFor(change, outcome, session.ended && !typing),
+    alert: alertFor(change, outcome, session.ended && step === "ask"),
     runId: runAfter(outcome),
     again:
       outcome.kind === "unsure"
@@ -85,8 +90,17 @@ export function openingView(
           ? "read"
           : undefined,
   }
-  if (typing) return { ...base, kind: "code" }
-  if (standing.kind === "locked") return { ...base, kind: "ask" }
+  if (step === "code") return { ...base, kind: "code" }
+  if (step === "lost")
+    return outcome.kind === "refused" &&
+      outcome.refusal.kind === "recovery_code_missing" &&
+      change.kind === "refused" &&
+      change.change.kind === "start_over" &&
+      vaultHere
+      ? { kind: "make_code", confirmed: change.change }
+      : { ...base, kind: "lost" }
+  if (standing.kind === "locked")
+    return { ...base, kind: "ask", nessaHelps: standing.nessaHelps === true }
   const { number, requestId, confirmed } = standing
   if (number === undefined) return { ...base, kind: "asking" }
   return confirmed

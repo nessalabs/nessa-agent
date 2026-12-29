@@ -6,7 +6,9 @@ use nessa_catalog::application::CatalogAdmission;
 use nessa_gateway_machines::agents::application::{
     AdmittedRuntime, CandidateRefusal, HostRuntimes, LaunchSourceAudit, LaunchSourceAuditFailed,
     LaunchSourceChange, LaunchSourceEvidence, LaunchSourcePhase, LaunchSourceRestart,
-    LaunchSourceRestartPhase, RuntimeCommandRefusal, SharedHostRuntimes, RECHECKS_PER_WINDOW,
+    LaunchSourceRestartPhase, RequestedUpdate, RuntimeCommandRefusal, RuntimeUpdate,
+    RuntimeUpdater, SharedHostRuntimes, UpdateAudit, UpdateAuditFailed, UpdateCommands,
+    UpdateOutcome, UpdaterRun, RECHECKS_PER_WINDOW,
 };
 use nessa_types::agents::runtimes::{
     AgentRuntimeStatus, InvalidReason, RuntimeRefusal, RuntimeState,
@@ -556,4 +558,62 @@ async fn a_launch_source_that_can_not_be_stored_or_reuses_a_request_says_so() {
         choose("default", "r2").await,
         unknown("agent_runtime_storage_failed")
     );
+}
+
+struct NeverRuns;
+
+impl RuntimeUpdater for NeverRuns {
+    fn run(&self, _: &RuntimeUpdate) -> UpdaterRun {
+        panic!("nothing was started")
+    }
+}
+
+impl UpdateAudit for NeverRuns {
+    fn requested(&self, _: &RequestedUpdate) -> Result<(), UpdateAuditFailed> {
+        panic!("nothing was started")
+    }
+
+    fn finished(&self, _: &RequestedUpdate, _: &UpdateOutcome) -> Result<(), UpdateAuditFailed> {
+        panic!("nothing was started")
+    }
+}
+
+fn updating(runtimes: Arc<Runtimes>) -> AgentProgramsArea {
+    AgentProgramsArea::new(AgentProgramsParts {
+        shown: ShownAgents {
+            runtimes: SharedHostRuntimes(runtimes),
+            ..Default::default()
+        },
+        updates: Some(Arc::new(UpdateCommands::new(
+            Arc::new(NeverRuns),
+            Arc::new(NeverRuns),
+        ))),
+        ..parts()
+    })
+}
+
+#[tokio::test]
+async fn spec_runupd_024_agents_with_nothing_to_update_are_left_out_of_the_answer() {
+    let area = updating(Runtimes::new(false, None));
+    let answer = call::<AgentsUpdateRuntimes>(&area, json!({ "requestId": "all" }))
+        .await
+        .unwrap();
+    assert_eq!(answer["generations"], json!([]));
+    assert_eq!(
+        call::<AgentsUpdateRuntimes>(&area, json!({ "agent": "codex", "requestId": "all" })).await,
+        nothing("request_reused")
+    );
+}
+
+#[tokio::test]
+async fn spec_runupd_007_an_update_is_refused_where_programs_are_not_this_gateways() {
+    for (area, code) in [
+        (updating(Runtimes::new(true, None)), "agent_runtime_managed"),
+        (AgentProgramsArea::new(parts()), "not_supported"),
+    ] {
+        assert_eq!(
+            call::<AgentsUpdateRuntimes>(&area, json!({ "requestId": "all" })).await,
+            nothing(code)
+        );
+    }
 }

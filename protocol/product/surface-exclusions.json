@@ -100,12 +100,15 @@
   "accountKey.approve": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",
   "accountKey.deny": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",
   "accountKey.recover": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",
+  "accountKey.recoverWithNessa": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",
   "accountKey.listDevices": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",
   "accountKey.signOutDevice": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",
   "accountKey.removeDevice": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",
   "accountKey.replaceCode": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",
   "accountKey.acceptReplaced": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",
+  "accountKey.startOver": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",
   "accountKey.setServerAccess": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",
+  "accountKey.setNessaHelp": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",
   "accountKey.listUnlocks": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",
   "github.mergePull": "A person merges after reading the pull request in Nessa's own window or phone. An agent, a command line or an MCP call never merges with the person's GitHub sign-in.",
   "localPages.request": "A page that runs on this computer, for the person's own phone. An agent or a command line on this computer asks the page itself.",
@@ -113,5 +116,6 @@
   "window.publishBrowserPages": "What a desktop window's browser shows, which only that window knows.",
   "browserPages.list": "The person's own browsing, for their own phone. An agent asks for the tabs it was given.",
   "phoneAlerts.set": "A phone's own push token, which only that phone has.",
-  "phoneAlerts.remove": "A phone's own push token, which only that phone has."
+  "phoneAlerts.remove": "A phone's own push token, which only that phone has.",
+  "bookmarks.follow": "Follows the person's bookmarks by a stream of events after the answer. One call would drop the stream."
 }

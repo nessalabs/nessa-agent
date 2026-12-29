@@ -110,6 +110,7 @@ export { elapsed, sessionTime } from "./model/time-labels"
 export { ReadOnlyTranscript } from "./ui/transcript/read-only-transcript"
 export {
   LOCAL_GATEWAY_ID,
+  canReconnect,
   gatewayStatusLabel,
   normalizeGatewayUrl,
   parseQualifiedId,
@@ -183,13 +184,15 @@ export {
   selectGatewayRuntimes,
   selectGateways,
 } from "./adapters/store/selectors"
+export { WorkspaceMark, WorkspaceMenu } from "./ui/workspace-menu"
 export {
+  PERSONAL_SPACE,
+  spaceName,
   belongsToActiveWorkspace,
   gatewaysReadIn,
   initialActiveWorkspaceState,
   isWorkspaceGateway,
   reconcileActiveWorkspace,
-  resolveInitialActiveWorkspace,
   stepActiveWorkspace,
   workspaceConnectionLabel,
   workspaceGateways,
@@ -217,7 +220,8 @@ export {
   useActiveWorkspace,
   useActiveWorkspaceController,
 } from "./ui/active-workspace-context"
-export { WorkspaceSwitcher, type WorkspaceSwitcherProps } from "./ui/workspace-switcher"
+export { JoinOrganizationHost, openJoinOrganization } from "./ui/join-organization-host"
+export { WorkspaceSwitcher } from "./ui/workspace-switcher"
 export { workspaceActions } from "./adapters/store/slice"
 export type { Transcript } from "./model/transcript"
 export {
@@ -227,3 +231,4 @@ export {
   useSharePeople,
   type ShareableWork,
 } from "./ui/share-people"
+export { sessionOf } from "./application/workspace-state"

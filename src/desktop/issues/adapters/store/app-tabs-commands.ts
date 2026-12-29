@@ -2,12 +2,14 @@ import type { UnknownAction } from "@reduxjs/toolkit"
 import {
   canOpenBeside,
   focusPane,
+  loadWorkspace,
   newTerminal,
   openTerminalBeside,
   openBeside,
   type WorkspaceCommand,
 } from "../../../workspace/adapters/store/commands"
 import {
+  chatHolding,
   outputsAt,
   type WorkspaceState,
 } from "../../../workspace/application/workspace-state"
@@ -21,11 +23,13 @@ import type {
   TabOutcome,
 } from "../../../installed-apps/model/app-tabs"
 import type { ArrivingTab } from "../../model/project-tabs"
+import { projectsEnded } from "../../model/app-places"
 import {
   appSpaceOf,
   placeOfProject,
   projectOfPlace,
   type AppOpening,
+  type AppProjects,
 } from "../../model/space"
 import { focusedPane, panesOf } from "../../../split-panes/model/pane-layout"
 import { paneItemOf } from "../../../workspace/model/pane-item"
@@ -67,8 +71,9 @@ const openingOf = {
   newSession: "chat",
 } as const satisfies Readonly<Record<TabKind, AppOpening>>
 
-const isListed = ({ sessions }: WorkspaceState, tab: TabAsk | ReadyTab) =>
-  !("sessionId" in tab) || Object.hasOwn(sessions, tab.sessionId)
+const isListed = (state: WorkspaceState, tab: TabAsk | ReadyTab) =>
+  !("sessionId" in tab) ||
+  Object.hasOwn(state.sessions, chatHolding(state, tab.sessionId))
 
 export function answerAppOpenings(
   appId: string,
@@ -81,6 +86,14 @@ export function answerAppOpenings(
 }
 
 type Root = Parameters<typeof splitStays>[0]
+
+export function listApps(apps: AppProjects): WorkspaceCommand {
+  return (dispatch, getState) => {
+    const before = (getState() as unknown as Root).issues.places.appProjects
+    dispatch(placesActions.appsListed({ apps }))
+    if (projectsEnded(before, apps)) void dispatch(loadWorkspace())
+  }
+}
 
 function pageInFront(
   { workspace, issues }: Root,
@@ -169,8 +182,12 @@ function besideThePage(tab: ReadyTab): WorkspaceCommand<boolean> {
 export function openAppTab(asked: AppTabAsked<ReadyTab>): WorkspaceCommand<boolean> {
   return (dispatch, getState, { newId }) => {
     const root = getState() as unknown as Root
-    const { appId, tab } = asked
-    if (!isListed(root.workspace, tab)) return false
+    const { appId } = asked
+    if (!isListed(root.workspace, asked.tab)) return false
+    const tab =
+      asked.tab.kind === "session"
+        ? { ...asked.tab, sessionId: chatHolding(root.workspace, asked.tab.sessionId) }
+        : asked.tab
     const front = pageInFront(root, asked)
     const overPanes = asked.inView?.kind === "pane" || asked.inView?.kind === "focus"
     const from = asked.inView?.kind === "newTab" ? asked.inView.tab : undefined

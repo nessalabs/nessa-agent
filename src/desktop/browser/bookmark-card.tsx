@@ -5,8 +5,13 @@ import { ChoiceMenu } from "../ui/choice-menu"
 import { composing } from "../ui/composing"
 import { MenuItem, MenuSeparator } from "../ui/menu"
 import { PointedCard } from "../ui/pointed-card"
-import { browserBookmarks, useBookmarks } from "./bookmarks"
-import { bookmarkFolders, bookmarkLimits, type Bookmark } from "./model/bookmarks"
+import { useBookmarks } from "./bookmarks"
+import {
+  bookmarkFolders,
+  filedSteps,
+  type Bookmark,
+  type BookmarkFiling,
+} from "./model/bookmarks"
 import { useBrowserOverlay } from "./browser-runtime"
 import "./bookmark-card.css"
 
@@ -25,11 +30,11 @@ export function BookmarkCard({
 }) {
   const [name, setName] = useState(bookmark.name)
   const [folder, setFolder] = useState<string | null>(null)
-  const folders = bookmarkFolders(useBookmarks())
+  const { items, store } = useBookmarks()
   const field = useRef<HTMLInputElement>(null)
   const id = useId()
   const [placed, setPlaced] = useState("")
-  const written = useRef<{ name?: string; folder?: string }>({})
+  const written = useRef<BookmarkFiling>({})
   const label = fresh ? "Bookmark added" : "Edit bookmark"
   useBrowserOverlay(true, placed)
   useEffect(() => {
@@ -38,11 +43,18 @@ export function BookmarkCard({
   }, [])
   useEffect(
     () => () => {
-      browserBookmarks.change(bookmark.id, written.current)
+      const filing = written.current
+      written.current = {}
+      store.change(
+        filedSteps(store.view().items, store.known(bookmark.id), filing, {
+          name: store.limits.name,
+          newId: store.newId,
+        }),
+      )
     },
-    [bookmark.id],
+    [bookmark.id, store],
   )
-  const write = (next: { name?: string; folder?: string }) => {
+  const write = (next: BookmarkFiling) => {
     written.current = { ...written.current, ...next }
   }
   return (
@@ -73,7 +85,7 @@ export function BookmarkCard({
             ref={field}
             id={`${id}-name`}
             value={name}
-            maxLength={bookmarkLimits.name}
+            maxLength={store.limits.name}
             autoComplete="off"
             spellCheck={false}
             onChange={(event) => {
@@ -87,9 +99,16 @@ export function BookmarkCard({
               label="Folder"
               align="start"
               className="bookmark-card-folder"
-              value={bookmark.folder}
-              options={folders.map((each) => ({ id: each.name, label: each.name }))}
-              onChange={(next) => browserBookmarks.change(bookmark.id, { folder: next })}
+              value={bookmark.folder ?? ""}
+              options={bookmarkFolders(items).map((each) => ({
+                id: each.id ?? "",
+                label: each.path,
+              }))}
+              onChange={(next) =>
+                store.change([
+                  { kind: "move", id: bookmark.id, folder: next || null, before: null },
+                ])
+              }
               extra={
                 <>
                   <MenuSeparator />
@@ -102,12 +121,12 @@ export function BookmarkCard({
               autoFocus
               id={`${id}-folder`}
               value={folder}
-              maxLength={bookmarkLimits.folder}
+              maxLength={store.limits.name}
               placeholder="Folder name"
               autoComplete="off"
               onChange={(event) => {
                 setFolder(event.target.value)
-                write({ folder: event.target.value })
+                write({ newFolder: event.target.value })
               }}
             />
           )}
@@ -120,7 +139,7 @@ export function BookmarkCard({
             className="bookmark-card-remove"
             onClick={() => {
               written.current = {}
-              browserBookmarks.remove(bookmark.id)
+              store.change([{ kind: "delete", id: bookmark.id }])
               onClose()
             }}
           >
@@ -131,35 +150,6 @@ export function BookmarkCard({
           </Button>
         </div>
       </form>
-    </PointedCard>
-  )
-}
-
-export function BookmarksFullCard({
-  anchor,
-  opener,
-  onClose,
-}: {
-  anchor: () => HTMLElement | null
-  opener: () => HTMLElement | null
-  onClose: () => void
-}) {
-  const [placed, setPlaced] = useState("")
-  useBrowserOverlay(true, placed)
-  return (
-    <PointedCard
-      label="Bookmark not added"
-      anchor={anchor}
-      opener={opener}
-      className="bookmark-card"
-      onPlaced={setPlaced}
-      onDismiss={onClose}
-    >
-      <p className="bookmark-card-title">Bookmark not added</p>
-      <p className="bookmark-card-note">
-        You have {bookmarkLimits.count.toLocaleString()} bookmarks, the most Nessa keeps.
-        Remove one to keep this page.
-      </p>
     </PointedCard>
   )
 }

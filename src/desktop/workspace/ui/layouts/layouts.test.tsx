@@ -980,6 +980,7 @@ describe("a pane's close is offered where closing it does something", () => {
                   sessionId=""
                   moves={false}
                   onChooseHeaderPicture={() => {}}
+                  onStartSideChat={() => {}}
                 />
               </DropdownMenuContent>
             </DropdownMenu>

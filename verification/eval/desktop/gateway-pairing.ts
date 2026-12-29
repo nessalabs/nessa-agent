@@ -1,9 +1,8 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
-import { waitFor, type CheckContext } from "../src/index.ts"
+import { openAddDevice, waitFor, type CheckContext } from "../src/index.ts"
 
-const SIDEBAR_VIEW_TOGGLE = ".sidebar-view-toggle"
-const SIDEBAR_PLACE = ".sidebar-place"
+const DEVICES_BACK = '[data-devices-action="back"]'
 const DEVICES_ADD_ACTION = '[data-devices-action="add"]'
 const DEVICES_GATEWAY_TILE = '[data-devices-add="gateway"]'
 const GATEWAY_PAIRING_PAGE = '[data-devices-page="add-gateway"]'
@@ -23,46 +22,7 @@ export async function invitationLifecycle(
   const { page } = opened
 
   const enterAddGateway = async () => {
-    const toggle = page.locator(SIDEBAR_VIEW_TOGGLE).first()
-    await waitFor(
-      () => toggle.count(),
-      (count) => count === 1,
-      abort,
-      "sidebar Places toggle to render",
-    )
-    if ((await toggle.getAttribute("data-view")) !== "places") {
-      await toggle.click()
-      await waitFor(
-        async () =>
-          (await toggle.count()) > 0 ? toggle.getAttribute("data-view") : null,
-        (view) => view === "places",
-        abort,
-        "sidebar to switch to Places view",
-      )
-    }
-    const devicesRow = page.locator(SIDEBAR_PLACE, { hasText: "Devices" }).first()
-    await waitFor(
-      () => devicesRow.count(),
-      (count) => count === 1,
-      abort,
-      "Devices row to render",
-    )
-    await devicesRow.click()
-    const addButton = page.locator(DEVICES_ADD_ACTION).first()
-    await waitFor(
-      () => addButton.count(),
-      (count) => count === 1,
-      abort,
-      "Add device button to render",
-    )
-    await addButton.click()
-    await waitFor(
-      () => page.locator(DEVICES_GATEWAY_TILE).count(),
-      (count) => count === 1,
-      abort,
-      "Add gateway tile to render",
-    )
-    await page.locator(DEVICES_GATEWAY_TILE).click()
+    await openAddDevice(page, abort, "gateway")
     await waitFor(
       () => page.locator(GATEWAY_PAIRING_PAGE).count(),
       (count) => count === 1,
@@ -98,8 +58,8 @@ export async function invitationLifecycle(
   )
   const choiceText = (await page.locator(GATEWAY_PAIRING_CHOICE).textContent()) ?? ""
   assert.ok(
-    choiceText.includes("no person link"),
-    `default invitation must show no person link, got: ${choiceText}`,
+    choiceText.includes("Not marked as yours"),
+    `default invitation must show it is not marked as yours, got: ${choiceText}`,
   )
 
   await page.getByRole("button", { name: "Cancel invitation", exact: true }).click()
@@ -110,7 +70,7 @@ export async function invitationLifecycle(
     "cancelling invitation to clear pending list",
   )
 
-  await page.getByRole("button", { name: "Back", exact: true }).click()
+  await page.locator(DEVICES_BACK).click()
   await waitFor(
     () => page.locator(DEVICES_ADD_ACTION).count(),
     (count) => count === 1,
@@ -174,14 +134,10 @@ export async function invitationLifecycle(
 
   await page.reload()
   await enterAddGateway()
-  await page
-    .getByRole("button", { name: "Resume owner invitations", exact: true })
-    .click()
+  await page.getByRole("checkbox", { name: "Both gateways belong to me" }).check()
   await page.getByLabel("Owner access token").fill(ownerToken)
   await page.getByRole("button", { name: "Continue", exact: true }).click()
-  const resumeBtn = page.getByRole("button", {
-    name: new RegExp(`Resume ${invitationHex}`),
-  })
+  const resumeBtn = page.locator(`[data-gateway-pending="${invitationHex}"] button`)
   await waitFor(
     () => resumeBtn.count(),
     (count) => count === 1,
@@ -197,7 +153,7 @@ export async function invitationLifecycle(
   )
   const resumedChoice = (await page.locator(GATEWAY_PAIRING_CHOICE).textContent()) ?? ""
   assert.ok(
-    resumedChoice.includes("same person"),
+    resumedChoice.includes("Both gateways are yours"),
     `resumed invitation kept same person choice, got: ${resumedChoice}`,
   )
   assert.equal(

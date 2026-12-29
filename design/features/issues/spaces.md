@@ -91,6 +91,8 @@ the latest answer.
 - **SPACE-005** [property]: A chat started in a place that is not a project belongs to no project. It is filed among the conversations, whichever project was viewed before. The one exception is an app that keeps chats: a chat started in its place belongs to the project made for that app.
 - **SPACE-006** [property]: The project made for an app that keeps chats shows only as that app. Every way of asking for it opens the app's place, with the chat asked for in a tab there. Tabs opened or parked in it before the window knew move along once, and the shown one stays shown; the project's own home becomes the app's page, and its main chat is one more chat. In that place the person can open everything but tasks, whatever the app itself was allowed, unless the app shows its own New tab ([APPTAB-007](../desktop/app-tabs.md)), which offers what the app chose, and an app is still held to its own answer. A task of that project shows among all tasks. The app's page is always the first tab and has no close button. When the app is not pinned, the Projects page lists it, and its place stays while it is shown. The project of an app that keeps no chats is listed as a project only when it holds one.
   Required scenarios: an-app-and-its-chats-are-one-place
+- **SPACE-007**: An app that is no longer listed takes its project with it. The gateway removes the project on uninstall ([PLUGIN-011](../gateway/plugins.md)) and the window reads its projects again when a listed app's project is gone from the list of apps, so the project never stays behind as one of the person's own, on Projects or in the sidebar. Nothing is read again while every app is still there. If that read fails, the projects last read stay until the next one.
+  Required scenarios: an-uninstalled-app-takes-its-project
 
 Projects and loose tabs keep the behaviour they had. PROJ-001 to PROJ-019 in
 [project places](project-places.md) own it, and their checks did not change.
@@ -114,3 +116,6 @@ one of the lists changes.
   `src/desktop/issues/model/app-places.test.ts`,
   `spec_space_006_*` in `crates/nessa-app-package/tests/static_package.rs`, and
   `verification/eval/desktop/stories/app-place.ts` in the real window.
+- SPACE-007: `src/desktop/issues/adapters/store/app-projects.test.ts`, and
+  `verification/eval/desktop/stories/app-uninstalled-takes-project.ts` in the
+  real window.

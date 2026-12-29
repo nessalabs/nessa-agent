@@ -279,7 +279,11 @@
 .workspace-browser-bookmarks {
   max-width: 280px;
   max-height: min(440px, var(--radix-dropdown-menu-content-available-height));
-  overflow-y: auto;
+}
+
+.workspace-browser-bookmarks .browser-address-favicon {
+  width: 16px;
+  height: 16px;
 }
 
 .workspace-browser-bookmark-name {
@@ -413,11 +417,12 @@
 }
 
 .workspace-browser-clear-list [data-slot="checkbox-list-card"] {
+  margin-inline: calc(var(--spacing) * -3.5);
   border: 0;
   background: none;
 }
 
 .workspace-browser-clear-list [data-slot="checkbox-list-row"] {
-  padding-inline: 0;
   border: 0;
+  border-radius: var(--desktop-radius-sm);
 }

@@ -4,7 +4,9 @@ import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { ClipboardProvider } from "../../conversation"
 import { createToasts, Toaster, ToastsProvider } from "../toasts"
-import { browserBookmarks } from "./bookmarks"
+import { bookmarksInMemory } from "./adapters/window-bookmarks"
+import { BrowserRuntimeProvider, createBrowserRuntime } from "./browser-runtime"
+import type { Bookmarks } from "./model/bookmarks"
 import { BrowserMenu, type BrowserMenuActions } from "./browser-menu"
 
 const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -16,7 +18,6 @@ let root: ReturnType<typeof createRoot>
 beforeEach(() => {
   previous = env.IS_REACT_ACT_ENVIRONMENT
   env.IS_REACT_ACT_ENVIRONMENT = true
-  localStorage.clear()
   Element.prototype.hasPointerCapture ??= () => false
   Element.prototype.scrollIntoView ??= () => {}
   globalThis.ResizeObserver ??= class {
@@ -33,7 +34,6 @@ afterEach(async () => {
   await act(async () => root.unmount())
   await settle()
   host.remove()
-  localStorage.clear()
   Reflect.deleteProperty(navigator, "share")
   env.IS_REACT_ACT_ENVIRONMENT = previous
 })
@@ -44,7 +44,9 @@ const settle = () => act(async () => new Promise((done) => setTimeout(done, 20))
 async function open(
   over: Partial<BrowserMenuActions> = {},
   write: (text: string) => Promise<void> = async () => {},
+  marks: Bookmarks = [],
 ) {
+  const runtime = createBrowserRuntime({ bookmarks: bookmarksInMemory(marks) })
   const actions: BrowserMenuActions = {
     url,
     bookmarkUrl: url,
@@ -72,7 +74,9 @@ async function open(
     root.render(
       <ToastsProvider toasts={createToasts(timers)}>
         <ClipboardProvider write={write}>
-          <BrowserMenu {...actions} />
+          <BrowserRuntimeProvider runtime={runtime}>
+            <BrowserMenu {...actions} />
+          </BrowserRuntimeProvider>
           <Toaster />
         </ClipboardProvider>
       </ToastsProvider>,
@@ -104,17 +108,28 @@ it("[BROWSERMARK-004] bookmarks this page from More", async () => {
 })
 
 it("[BROWSERMARK-005] lists every bookmark by folder and opens the one chosen", async () => {
-  browserBookmarks.save("https://one.test/", "One")
-  const two = browserBookmarks.save("https://two.test/", "Two")
-  if (two.kind !== "added") throw new Error(two.kind)
-  browserBookmarks.change(two.bookmark.id, { folder: "Reading" })
+  const marks: Bookmarks = [
+    { id: "1", url: "https://one.test/", name: "One", folder: null },
+    { id: "f", url: null, name: "Reading", folder: null },
+    { id: "g", url: null, name: "Rust", folder: "f" },
+    { id: "2", url: "https://two.test/", name: "Two", folder: "g" },
+  ]
   const onOpenUrl = vi.fn()
-  await open({ onOpenUrl })
+  await open({ onOpenUrl }, undefined, marks)
   await key(item("Bookmarks") ?? null, "ArrowRight")
   const list = document.querySelector(".workspace-browser-bookmarks")
-  expect(list?.textContent).toBe("BookmarksOneReadingTwo")
+  expect(list?.textContent).toBe("BookmarksOneReading / RustTwo")
   await choose("Two")
   expect(onOpenUrl).toHaveBeenCalledWith("https://two.test/")
+})
+
+it("[BOOKMARKPAGE-001|test|opened-from-more] opens the page of all bookmarks", async () => {
+  const onBookmarks = vi.fn()
+  await open({ onBookmarks })
+  await key(item("Bookmarks") ?? null, "ArrowRight")
+  await choose("Show all bookmarks")
+  await settle()
+  expect(onBookmarks).toHaveBeenCalledTimes(1)
 })
 
 it("[BROWSERMARK-009] offers no bookmark of a passing address", async () => {

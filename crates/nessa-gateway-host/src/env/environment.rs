@@ -27,7 +27,17 @@ pub struct Environment {
     public_origin: Option<PublicOrigin>,
     kms_endpoint: Option<String>,
     sandbox_provider: Option<SandboxProviderConfig>,
+    artifact_blobs: Option<BlobSettings>,
+    cell_worker: Option<CellWorkerSettings>,
+    disable_shared_docs_mirroring: bool,
     thread_machine: bool,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CellWorkerSettings {
+    pub worker_id: String,
+    pub shard_index: u32,
+    pub shard_count: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -294,6 +304,7 @@ impl Environment {
             aws_endpoint.as_ref().map(LoopbackOrigin::as_str),
         )?;
         let sandbox_provider = load_sandbox_provider(source, stage, aws_endpoint.as_ref())?;
+        let artifact_blobs = load_artifact_blobs(source, aws_endpoint.as_ref())?;
 
         Ok(Self {
             stage,
@@ -311,6 +322,9 @@ impl Environment {
             public_origin,
             kms_endpoint,
             sandbox_provider,
+            artifact_blobs,
+            cell_worker: load_cell_worker(source)?,
+            disable_shared_docs_mirroring: load_disable_shared_docs_mirroring(source)?,
             thread_machine: load_thread_machine(source)?,
         })
     }
@@ -382,6 +396,18 @@ impl Environment {
 
     pub fn sandbox_provider(&self) -> Option<&SandboxProviderConfig> {
         self.sandbox_provider.as_ref()
+    }
+
+    pub fn artifact_blobs(&self) -> Option<&BlobSettings> {
+        self.artifact_blobs.as_ref()
+    }
+
+    pub fn cell_worker(&self) -> Option<&CellWorkerSettings> {
+        self.cell_worker.as_ref()
+    }
+
+    pub fn disable_shared_docs_mirroring(&self) -> bool {
+        self.disable_shared_docs_mirroring
     }
 
     pub fn hosted_identity(&self) -> Option<&HostedIdentity> {
@@ -668,6 +694,88 @@ fn read_millis(
                 "a NESSA_SANDBOX_*_MS value must be a whole number of milliseconds above zero",
             )),
         },
+    }
+}
+
+fn load_artifact_blobs(
+    source: &impl EnvSource,
+    aws_endpoint: Option<&LoopbackOrigin>,
+) -> Result<Option<BlobSettings>, EnvironmentError> {
+    let bucket = read_optional(source, key::ARTIFACT_BUCKET)?;
+    let region = read_optional(source, key::ARTIFACT_REGION)?;
+    let prefix = read_optional(source, key::ARTIFACT_PREFIX)?;
+    let explicit_endpoint = read_optional(source, key::ARTIFACT_ENDPOINT)?;
+    let Some(bucket) = bucket else {
+        if region.is_some() || prefix.is_some() || explicit_endpoint.is_some() {
+            return Err(EnvironmentError::Backend(
+                "NESSA_ARTIFACT_REGION, NESSA_ARTIFACT_PREFIX and NESSA_ARTIFACT_ENDPOINT require NESSA_ARTIFACT_BUCKET",
+            ));
+        }
+        return Ok(None);
+    };
+    let Some(region) = region else {
+        return Err(EnvironmentError::Backend(
+            "NESSA_ARTIFACT_BUCKET requires NESSA_ARTIFACT_REGION",
+        ));
+    };
+    if explicit_endpoint.is_some() && aws_endpoint.is_some() {
+        return Err(EnvironmentError::Backend(
+            "AWS_ENDPOINT_URL cannot be combined with NESSA_ARTIFACT_ENDPOINT",
+        ));
+    }
+    let endpoint =
+        explicit_endpoint.or_else(|| aws_endpoint.map(|origin| origin.as_str().to_owned()));
+    Ok(Some(BlobSettings {
+        region,
+        bucket,
+        prefix: prefix.unwrap_or_default(),
+        endpoint,
+    }))
+}
+
+fn load_cell_worker(
+    source: &impl EnvSource,
+) -> Result<Option<CellWorkerSettings>, EnvironmentError> {
+    let shard_count = read_optional(source, key::CELL_SHARD_COUNT)?;
+    let pod_name = read_optional(source, key::WORKER_POD_NAME)?;
+    match (shard_count, pod_name) {
+        (None, None) => Ok(None),
+        (Some(_), None) | (None, Some(_)) => Err(EnvironmentError::Backend(
+            "NESSA_CELL_SHARD_COUNT and NESSA_WORKER_POD_NAME must be set together",
+        )),
+        (Some(count_raw), Some(worker_id)) => {
+            let shard_count = count_raw.parse::<u32>().ok().filter(|&n| n > 0).ok_or(
+                EnvironmentError::Backend(
+                    "NESSA_CELL_SHARD_COUNT must be a positive 32-bit integer",
+                ),
+            )?;
+            let shard_index = worker_id
+                .rsplit_once('-')
+                .and_then(|(_, ordinal)| ordinal.parse::<u32>().ok())
+                .ok_or(EnvironmentError::Backend(
+                    "NESSA_WORKER_POD_NAME must end with a StatefulSet ordinal suffix (e.g. doc-worker-0)",
+                ))?;
+            if shard_index >= shard_count {
+                return Err(EnvironmentError::Backend(
+                    "NESSA_WORKER_POD_NAME ordinal must be less than NESSA_CELL_SHARD_COUNT",
+                ));
+            }
+            Ok(Some(CellWorkerSettings {
+                worker_id,
+                shard_index,
+                shard_count,
+            }))
+        }
+    }
+}
+
+fn load_disable_shared_docs_mirroring(source: &impl EnvSource) -> Result<bool, EnvironmentError> {
+    match read_optional(source, key::DISABLE_SHARED_DOCS_MIRRORING)?.as_deref() {
+        None => Ok(false),
+        Some("yes") => Ok(true),
+        Some(_) => Err(EnvironmentError::Backend(
+            "NESSA_DISABLE_SHARED_DOCS_MIRRORING is yes or not set",
+        )),
     }
 }
 
@@ -1470,6 +1578,98 @@ mod tests {
                 .join("instances")
                 .join("worker-7")
                 .join("logs")
+        );
+    }
+
+    #[test]
+    fn artifact_blobs_defaults_to_none_and_parses_s3_settings() {
+        let none = Environment::load(&MockEnv::new()).unwrap();
+        assert_eq!(none.artifact_blobs(), None);
+
+        let configured = Environment::load(
+            &MockEnv::new()
+                .set(key::ARTIFACT_BUCKET, "nessa-cell-01")
+                .set(key::ARTIFACT_REGION, "us-east-1")
+                .set(key::ARTIFACT_PREFIX, "/cell-blobs/")
+                .set(key::ARTIFACT_ENDPOINT, "http://127.0.0.1:4566"),
+        )
+        .unwrap();
+        assert_eq!(
+            configured.artifact_blobs(),
+            Some(&BlobSettings {
+                region: "us-east-1".to_owned(),
+                bucket: "nessa-cell-01".to_owned(),
+                prefix: "/cell-blobs/".to_owned(),
+                endpoint: Some("http://127.0.0.1:4566".to_owned()),
+            })
+        );
+
+        let default_prefix = Environment::load(
+            &MockEnv::new()
+                .set(key::ARTIFACT_BUCKET, "nessa-cell-01")
+                .set(key::ARTIFACT_REGION, "us-west-2")
+                .set(key::AWS_ENDPOINT_URL, "http://127.0.0.1:4566"),
+        )
+        .unwrap();
+        assert_eq!(
+            default_prefix.artifact_blobs(),
+            Some(&BlobSettings {
+                region: "us-west-2".to_owned(),
+                bucket: "nessa-cell-01".to_owned(),
+                prefix: String::new(),
+                endpoint: Some("http://127.0.0.1:4566".to_owned()),
+            })
+        );
+
+        assert!(Environment::load(&MockEnv::new().set(key::ARTIFACT_BUCKET, "b")).is_err());
+        assert!(Environment::load(&MockEnv::new().set(key::ARTIFACT_REGION, "us-east-1")).is_err());
+        assert!(Environment::load(
+            &MockEnv::new()
+                .set(key::ARTIFACT_BUCKET, "b")
+                .set(key::ARTIFACT_REGION, "us-east-1")
+                .set(key::ARTIFACT_ENDPOINT, "http://127.0.0.1:4566")
+                .set(key::AWS_ENDPOINT_URL, "http://127.0.0.1:4566")
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn disable_shared_docs_mirroring_parses_yes_or_unset() {
+        assert!(!Environment::load(&MockEnv::new())
+            .unwrap()
+            .disable_shared_docs_mirroring());
+        assert!(
+            Environment::load(&MockEnv::new().set(key::DISABLE_SHARED_DOCS_MIRRORING, "yes"))
+                .unwrap()
+                .disable_shared_docs_mirroring()
+        );
+        assert!(
+            Environment::load(&MockEnv::new().set(key::DISABLE_SHARED_DOCS_MIRRORING, "no"))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn cloudflare_r2_artifact_blobs_config_is_accepted() {
+        let r2 = Environment::load(
+            &MockEnv::new()
+                .set(key::ARTIFACT_BUCKET, "nessa-cell-shared-1")
+                .set(key::ARTIFACT_REGION, "auto")
+                .set(
+                    key::ARTIFACT_ENDPOINT,
+                    "https://acct123.r2.cloudflarestorage.com",
+                )
+                .set(key::ARTIFACT_PREFIX, "blobs"),
+        )
+        .unwrap();
+        assert_eq!(
+            r2.artifact_blobs(),
+            Some(&BlobSettings {
+                region: "auto".to_owned(),
+                bucket: "nessa-cell-shared-1".to_owned(),
+                prefix: "blobs".to_owned(),
+                endpoint: Some("https://acct123.r2.cloudflarestorage.com".to_owned()),
+            })
         );
     }
 }

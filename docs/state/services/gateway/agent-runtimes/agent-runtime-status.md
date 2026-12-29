@@ -33,9 +33,9 @@ model:
       from 0.
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-10T05:17:48.053Z
+  date: 2026-12-28T22:29:13.217Z
   config: tla/services/gateway/AgentRuntimeStatus.cfg
-  modelDigest: 1c124256f96123031a0f9530c8100b9bc802ba6587af3e720cf4b97b85444e25
+  modelDigest: 57c7a740ac5a774ec3004a07a9b9a645901b38574a6783d3ffe00df9bd084092
   states: 1360
   held:
     - TypeOK
@@ -82,8 +82,9 @@ passed 3, and could show `ready` for a program that is now `outdated`.
 | `agents.listRuntimes` | read | `agents.read` | Returns the published status of every agent with its generation and `snapshotId`. Never starts a process. |
 | `agents.checkRuntimes { agent? , requestId }` | command | `agents.manage`, six per gateway a minute ([pin command](runtime-pin-command.md#re-check-budget)) | Calls `HostRuntimes::recheck`, which recaptures (single flight) and re-probes; answers the new generation at once. The window shows "Checking" until a status at or after that generation arrives on `agents.follow`. |
 | `agents.setExecutablePath { agent, path \| null, requestId }` | command | `agents.manage` | Asks `HostRuntimes::validate_candidate`; refuses `agent_executable_invalid` with the reason and stores nothing; otherwise writes the pin to `launch-sources.json` (requested record, file replaced, outcome record) and calls `after_pin_change`, which starts a new generation ([pin command](runtime-pin-command.md)). A pin to an outdated or blocked copy is stored and the status says so. `null` clears it. Live processes keep their program; the next opening uses the pin. |
+| `agents.updateRuntimes { agent?, requestId }` | command | `agents.manage` | Has each agent's own program bring itself up to date ([update](agent-runtime-update.md)). The end of an updater starts a new generation, like an external re-probe. |
 
-On team sandboxes and hosted team gateways both commands answer
+On team sandboxes and hosted team gateways these commands answer
 `agent_runtime_managed` and change nothing (C1). A duplicate `requestId`
 follows the existing launch-sources pattern: the same request for the same
 target is `request_reused` (it refuses, it does not replay).
@@ -110,8 +111,10 @@ Safety only; convergence is a-resolve's `Converges`.
 | `ready` + `provisional` | Found; still reading your shell settings | none (a turn waits) |
 | `missing` | Not installed here, with the install command for this platform | Copy command, Re-check, Choose file / type a path |
 | `unresolved` | Could not read your shell's settings | Re-check |
-| `outdated` | Found 2.0.3 at path; Nessa needs 2.1.0 or newer; the exact update command | Copy command, Re-check |
-| `blocked` | This version is known not to work with Nessa | Copy command, Re-check |
+| `outdated` | Found 2.0.3 at path; Nessa needs 2.1.0 or newer; the exact update command where Nessa can't run it or an update failed | Update or Copy command, Re-check |
+| `blocked` | Nessa doesn't support this version | Re-check |
+| `update` running (any status) | Updating | none |
+| `update` failed (any status) | Why, and the update command | Update, Copy command, Re-check |
 | `shadowed` | A newer copy (2.1.4) is at another path | Use newer path (`setExecutablePath`), Re-check |
 | `invalid` | Why (unsafe folder, version-manager shim, not this agent) | Choose another path, Re-check |
 | `managed` | Provided by this workspace | none |

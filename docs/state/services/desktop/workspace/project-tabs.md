@@ -271,12 +271,13 @@ that is no longer in front.
 | Command-T | New tab (page) | New tab (page) | New tab (page) | New tab (page) |
 | Command-1 to Command-9 | the tab in that place (page) | the tab in that place (page) | the tab in that place (page) | the tab in that place (page) |
 | Command-L | left alone | left alone | address bar, selected | its field, selected |
-| Command-W (app window) | the window's: close the pane | close the tab | close the tab | close the tab |
+| Command-W (app window) | the window's: close the pane | close the focused pane of a split, else the tab | close the focused pane of a split, else the tab | close the tab |
 | Option-Command-W, Shift-Command-W (browser) | nothing | close the tab | close the tab | close the tab |
 
-While a browser page beside another pane has focus, Command-W closes that
-pane and the page in it. A tab of something else that held the page stays; the
-page's own tab goes with it, and what stood beside comes forward. Otherwise closing with a key
+While the tab in front is split, Command-W closes the focused pane and nothing
+else, whatever the pane shows; a page's pane takes its page with it. The tab
+stays with what is left ([project-tabs-split](project-tabs-split.md)).
+Option-Command-P parks the focused pane in the same way. Otherwise closing with a key
 closes the tab in front, so its neighbour comes forward
 (`CloseToNeighbour`). Unlike the ×, it does not start a width hold of its own (that hold only keeps the next × under a pointer); a hold an earlier × started still applies. When the close takes focus away with it, focus moves to the tab that came
 forward. The tab in front is read

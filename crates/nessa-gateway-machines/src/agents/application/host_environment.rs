@@ -144,22 +144,15 @@ impl HostEnvironment for UncapturedEnvironment {
 }
 
 pub async fn settled(environment: &dyn HostEnvironment) -> Capture {
-    nessa_timer::clock::timeout(
-        nessa_login_shell::SETTLE_LIMIT,
-        settled_unbounded(environment),
-    )
-    .await
-    .unwrap_or_else(|_| environment.current())
-}
-
-async fn settled_unbounded(environment: &dyn HostEnvironment) -> Capture {
     let mut changes = environment.changes();
     loop {
         let capture = environment.current();
         if !matches!(capture.state, CaptureState::InFlight) {
             return capture;
         }
-        if changes.changed().await.is_err() {
+        let changed =
+            nessa_timer::clock::timeout(nessa_login_shell::SETTLE_LIMIT, changes.changed()).await;
+        if !matches!(changed, Ok(Ok(()))) {
             return environment.current();
         }
     }

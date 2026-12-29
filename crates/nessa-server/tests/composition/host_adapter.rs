@@ -461,10 +461,7 @@ fn spec_hostrt_020_direct_version_is_the_verified_one() {
         .expect("a direct agent's version is checked");
     guard.spawned();
     assert_eq!(reported.check(Some("2.1.257")), Ok(VersionFit::Tested));
-    assert_eq!(
-        reported.check(Some("1.18.31")),
-        Err(RuntimeRefusal::Changed)
-    );
+    assert_eq!(reported.check(Some("1.19.6")), Err(RuntimeRefusal::Changed));
     guard.release().unwrap();
 }
 
@@ -923,9 +920,9 @@ fn quokka_members(
                 "blockedCliVersions": []
             }],
             "display": {
-                "installCommand": { "macos": "quokka install", "linux": "quokka install" },
-                "updateCommand": { "macos": "quokka update", "linux": "quokka update" }
-            }
+                "installCommand": { "macos": "quokka install", "linux": "quokka install" }
+            },
+            "update": { "arguments": ["update"], "takesVersion": false }
         }}
     });
     let enablements = enabled_for

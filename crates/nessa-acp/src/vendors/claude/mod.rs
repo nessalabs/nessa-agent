@@ -12,10 +12,16 @@ mod errors;
 pub mod sessions;
 pub(crate) mod tools;
 
-use super::{discovery::Profile, Vendor};
+use super::{
+    discovery::{Choice, NativeList, NativeReply, Profile},
+    Vendor,
+};
 use crate::executions::usage_limit::UsageLimitFrame;
 use crate::wire::ErrorReading;
+use nessa_agent_domain::model_metadata::value_objects::{EffortLevel, EffortLevels};
 use nessa_agent_ports::agent_execution::agents::{AgentError, UsageLimit};
+use nessa_agent_ports::dto::ReasoningDto;
+use nessa_agent_ports::model_catalog::ListCoverage;
 use serde_json::Value;
 
 /// Claude's wire: its own sign-in and usage-limit reports.
@@ -82,7 +88,76 @@ const DISCOVERY: Profile = Profile {
         ("DISABLE_AUTOUPDATER", "1"),
         ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1"),
     ],
-    selectable: |value| value != "default",
-    whole_list: false,
-    native: None,
+    choice: exact_choice,
+    default_row: Some("default"),
+    coverage: ListCoverage::Lineup,
+    native: Some(NativeList {
+        args: &[
+            "--print",
+            "--verbose",
+            "--input-format",
+            "stream-json",
+            "--output-format",
+            "stream-json",
+            "--setting-sources",
+            "",
+            "--strict-mcp-config",
+            "--tools",
+            "",
+            "--no-session-persistence",
+            "--settings",
+            r#"{"disableAllHooks":true,"disableClaudeAiConnectors":true}"#,
+        ],
+        requests: || {
+            vec![serde_json::json!({
+                "type":"control_request","request_id":"models","request":{"subtype":"initialize"}
+            })]
+        },
+        reply: |request, message| {
+            if message["type"] != "control_response" {
+                return NativeReply::Other;
+            }
+            let response = &message["response"];
+            if response["request_id"] != request["request_id"] || response["subtype"] != "success" {
+                return NativeReply::Refused;
+            }
+            NativeReply::Answer(response["response"]["models"].clone())
+        },
+    }),
 };
+
+fn exact_choice(value: &str, label: &str, native: Option<&Value>) -> Option<Choice> {
+    let row = native?
+        .as_array()?
+        .iter()
+        .find(|row| row["value"] == value || row["resolvedModel"] == value)?;
+    let resolved = row["resolvedModel"].as_str()?;
+    let id = resolved.strip_suffix("[1m]").unwrap_or(resolved);
+    if !id.starts_with("claude-") {
+        return None;
+    }
+    let levels = row["supportedEffortLevels"].as_array().and_then(|levels| {
+        let levels = levels
+            .iter()
+            .map(|level| EffortLevel::new(level.as_str()?.to_owned()).ok())
+            .collect::<Option<Vec<_>>>()?;
+        EffortLevels::new(levels).ok()
+    });
+    let label = label.strip_suffix(" (1M context)").unwrap_or(label);
+    Some(Choice {
+        id: id.into(),
+        label: match label.strip_prefix("Claude ") {
+            Some(_) => label.into(),
+            None => format!("Claude {label}"),
+        },
+        image: None,
+        reasoning: levels.map(|levels| ReasoningDto {
+            effort_levels: levels
+                .levels()
+                .iter()
+                .map(|level| level.as_str().to_owned())
+                .collect(),
+        }),
+        fast_mode: row["supportsFastMode"] == true,
+    })
+}

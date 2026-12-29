@@ -43,6 +43,9 @@ pub mod names {
     pub const LOCAL_PAGES_READ: &str = "localPages.read";
     pub const WINDOW_PUBLISH_BROWSER_PAGES: &str = "window.publishBrowserPages";
     pub const BROWSER_PAGES_LIST: &str = "browserPages.list";
+    pub const BOOKMARKS_LIST: &str = "bookmarks.list";
+    pub const BOOKMARKS_FOLLOW: &str = "bookmarks.follow";
+    pub const BOOKMARKS_CHANGE: &str = "bookmarks.change";
     pub const ALL: &[&str] = &[
         CONNECTION_AUTHENTICATE,
         CONNECTION_GET,
@@ -80,6 +83,9 @@ pub mod names {
         LOCAL_PAGES_READ,
         WINDOW_PUBLISH_BROWSER_PAGES,
         BROWSER_PAGES_LIST,
+        BOOKMARKS_LIST,
+        BOOKMARKS_FOLLOW,
+        BOOKMARKS_CHANGE,
     ];
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -499,6 +505,52 @@ impl ErrorCode for BrowserPagesListError {
         }
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BookmarksListError {}
+impl ErrorCode for BookmarksListError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BookmarksFollowError {
+    FollowLimitReached,
+}
+impl ErrorCode for BookmarksFollowError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FollowLimitReached => "follow_limit_reached",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BookmarksChangeError {
+    BookmarkNotFound,
+    BookmarkFolderNotFound,
+    BookmarkPlaceGone,
+    BookmarkInsideItself,
+    BookmarkTooDeep,
+    BookmarkIdTaken,
+    BookmarksFull,
+    BookmarkFoldersFull,
+}
+impl ErrorCode for BookmarksChangeError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::BookmarkNotFound => "bookmark_not_found",
+            Self::BookmarkFolderNotFound => "bookmark_folder_not_found",
+            Self::BookmarkPlaceGone => "bookmark_place_gone",
+            Self::BookmarkInsideItself => "bookmark_inside_itself",
+            Self::BookmarkTooDeep => "bookmark_too_deep",
+            Self::BookmarkIdTaken => "bookmark_id_taken",
+            Self::BookmarksFull => "bookmarks_full",
+            Self::BookmarkFoldersFull => "bookmark_folders_full",
+        }
+    }
+}
 pub struct ConnectionAuthenticate;
 impl Method for ConnectionAuthenticate {
     const NAME: &'static str = names::CONNECTION_AUTHENTICATE;
@@ -894,4 +946,37 @@ impl Method for BrowserPagesList {
     type Params = shapes::BrowserPagesListParams;
     type Answer = shapes::BrowserPagesListResult;
     type Error = BrowserPagesListError;
+}
+pub struct BookmarksList;
+impl Method for BookmarksList {
+    const NAME: &'static str = names::BOOKMARKS_LIST;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("window.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::BookmarksListParams;
+    type Answer = shapes::BookmarksListResult;
+    type Error = BookmarksListError;
+}
+pub struct BookmarksFollow;
+impl Method for BookmarksFollow {
+    const NAME: &'static str = names::BOOKMARKS_FOLLOW;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("window.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::BookmarksFollowParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = BookmarksFollowError;
+}
+pub struct BookmarksChange;
+impl Method for BookmarksChange {
+    const NAME: &'static str = names::BOOKMARKS_CHANGE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("window.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::BookmarksChangeParams;
+    type Answer = shapes::BookmarksChangeResult;
+    type Error = BookmarksChangeError;
 }

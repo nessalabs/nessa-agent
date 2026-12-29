@@ -148,7 +148,7 @@ export function cloudBoxActions(box: CloudBox): readonly CloudBoxAction[] {
 const REFUSAL_WORDS: Readonly<Record<string, string>> = {
   vault_locked: "Your saved sign-ins are locked. Unlock them, then try again.",
   box_provider_not_connected:
-    "No account of this box’s cloud is connected. Connect it in Devices.",
+    "No account of this box’s cloud is connected. Connect one in Settings › Accounts.",
   box_not_found: "Nessa doesn’t have this box any more.",
   box_not_active: "This box isn’t set up. Try again, or delete it.",
   box_active_work:
@@ -171,10 +171,10 @@ const REFUSAL_WORDS: Readonly<Record<string, string>> = {
   box_account_not_ready: "The cloud account isn’t ready to make boxes. Try again.",
   box_no_clear_answer: `The cloud didn’t answer clearly. ${MAY_EXIST} Nessa keeps looking. Try again, or delete the box.`,
   box_several_machines:
-    "The cloud has more than one machine for this box, and each may cost money. Settings › Gateways shows them.",
+    "The cloud has more than one machine for this box, and each may cost money. Settings lists your boxes.",
   box_still_being_set_up: "The machine is still being set up. Try again.",
   box_admission_refused:
-    "The machine isn’t what Nessa asked for, so Nessa doesn’t use it. Settings › Gateways shows what is left of it.",
+    "The machine isn’t what Nessa asked for, so Nessa doesn’t use it. Settings lists what is left of it with your boxes.",
   box_machine_gone: "The cloud no longer has this box’s machine.",
   box_another_machine:
     "This box’s own machine is gone, and the cloud has another one under its name.",
@@ -182,6 +182,8 @@ const REFUSAL_WORDS: Readonly<Record<string, string>> = {
     "This box’s machine no longer carries Nessa’s label, so Nessa can’t use or delete it. Delete it on the cloud’s site; it costs money until then.",
   box_image_missing:
     "The cloud no longer has the system Nessa starts boxes from. Update Nessa.",
+  box_no_release:
+    "A new box needs Nessa’s published version, and Nessa couldn’t get it. No machine was made.",
   box_bootstrap_failed:
     "Nessa couldn’t set the box up. Its machine is there and costs money. Try again, or delete the box.",
   unavailable: `Nessa couldn’t read or save its own records. ${MAY_EXIST} Try again.`,
@@ -201,16 +203,19 @@ function refusalOf(error: unknown): string | undefined {
   return typeof refusal === "string" ? refusal : undefined
 }
 
+const changedNothing = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  "changedNothing" in error &&
+  error.changedNothing === true
+
+export const cloudBoxMayBeLeft = (error: unknown): boolean => !changedNothing(error)
+
 export function cloudBoxRefusalWords(error: unknown): string | undefined {
   const refusal = refusalOf(error)
   if (refusal === undefined || !Object.hasOwn(REFUSAL_WORDS, refusal)) return undefined
-  const unchanged =
-    typeof error === "object" &&
-    error !== null &&
-    "changedNothing" in error &&
-    error.changedNothing === true
   const words = REFUSAL_WORDS[refusal]
-  return refusal === "box_not_offered" && unchanged
+  return refusal === "box_not_offered" && changedNothing(error)
     ? `${words} Nothing was changed.`
     : words
 }

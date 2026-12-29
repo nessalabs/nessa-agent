@@ -923,11 +923,11 @@ it("spec_awssign_005_keeps the company's address when AWS does not know it", asy
   await press("company")
   await type("start-url", "compnay.awsapps.com/start")
   await press("sign-in")
-  const scroller = container.querySelector<HTMLElement>("[data-aws-page]")
-  if (scroller) scroller.scrollTop = 90
+  container.className = "settings-scroll"
+  container.scrollTop = 90
   state.signIn = { attempt: 1, step: "waiting", url: "https://signin.example.com" }
   await settle()
-  expect(scroller?.scrollTop).toBe(0)
+  expect(container.scrollTop).toBe(0)
   state.signIn = { attempt: 1, step: "failed", cause: "unknownAddress" }
   await settle()
   const address = container.querySelector<HTMLInputElement>(

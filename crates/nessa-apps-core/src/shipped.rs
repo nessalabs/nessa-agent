@@ -16,16 +16,10 @@ pub const SHIPPED: &[ShippedVersion<&str>] = &[
 },
     ShippedVersion {
         app: "experiments",
-        digest: "d3824a43babc24dfaae18087402ac34a56a855611dbdaf74212cf6b5eb9da787",
+        digest: "3b9def6a0bad3b719efc676adb2fb9813a428e7886bbc0d5d0f9dee1a99872de",
         name: "Experiments",
         description:
             "Say what to improve and how to measure it. An agent tries changes and keeps what helps.",
-    },
-    ShippedVersion {
-        app: "side-chat",
-        digest: "4c18ebea0e8a20a56426b28afa720a705ed73eb0b7c3a265c399cba05e0b5de2",
-        name: "Side chat",
-        description: "Ask on the side. Opens a chat beside yours that knows what was said, and leaves yours as it was.",
     },
     ShippedVersion {
         app: "workflows",

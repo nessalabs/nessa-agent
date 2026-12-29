@@ -9,6 +9,7 @@ use crate::conversation::{
 use crate::core::{Outcome, ShutdownReport};
 use crate::product::{ProductDependencies, ProductRouteState};
 use crate::server::entrypoint::http;
+use crate::test_common::bootstrap::OwnerBootstrap;
 use crate::webhooks::infrastructure::{ConfiguredWebhook, WebhookRuntime};
 use futures_util::{FutureExt, SinkExt, StreamExt};
 use nessa_auth::{
@@ -18,18 +19,11 @@ use nessa_auth::{
             IssueCredentialOutcome, IssueCredentialRequest, ListCredentialsRequest,
             RevokeCredentialOutcome, RevokeCredentialRequest,
         },
-        dto::{
-            CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
-            OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
-        },
         ports::{AccessReader, Clock, PortFuture},
     },
     domain::{AudienceId, CredentialId, IssuanceCause, OrganizationId, PrincipalId, ResourceId},
 };
-use nessa_auth_adapters::{
-    cedar::CedarPolicyEvaluator,
-    local::{BootstrapRequest, SignInStore},
-};
+use nessa_auth_adapters::{cedar::CedarPolicyEvaluator, local::SignInStore};
 use nessa_conversation_stores::infrastructure::{
     CedarConversationAccessPolicy, CedarOwnerPhonePolicyEvaluator, GrantWritePause,
     LocalConversationStore,
@@ -337,38 +331,18 @@ impl Harness {
             .unwrap(),
         );
         let credentials = Arc::new(SignInStore::new(Arc::clone(&registry_file)));
-        let grant = |action: &str| CredentialGrantDto {
-            action: action.into(),
-            resource: ResourceDto {
-                organization_id: "org".into(),
-                id: "gateway".into(),
-            },
-        };
         let bootstrap = credentials
-            .bootstrap(BootstrapRequest {
-                gateway_id: "gateway".into(),
-                organization: OrganizationInputDto { id: "org".into() },
-                principal: PrincipalInputDto {
-                    id: "owner".into(),
-                    kind: PrincipalKindDto::Human,
-                    display_name: Some("Ada".to_owned()),
-                },
-                membership: MembershipInputDto {
-                    id: "owner-member".into(),
-                    principal_id: "owner".into(),
-                    organization_id: "org".into(),
-                    role: MembershipRoleDto::Admin,
-                    state: MembershipStateDto::Active,
-                },
-                credential_id: "owner-key".into(),
-                issued_at: 1,
-                expires_at: None,
-                grants: nessa_types::permissions::MANAGE
-                    .into_iter()
-                    .chain(owner_read.then_some("sessions.history"))
-                    .map(grant)
-                    .collect(),
-            })
+            .bootstrap(
+                OwnerBootstrap::new(
+                    1,
+                    nessa_types::permissions::MANAGE
+                        .into_iter()
+                        .chain(owner_read.then_some("sessions.history")),
+                )
+                .membership("owner-member")
+                .credential_id("owner-key")
+                .build(),
+            )
             .unwrap();
         let owner = String::from_utf8(bootstrap.evidence.expose_bytes().to_vec()).unwrap();
         let clock = Arc::new(Time::new(2000));
@@ -459,7 +433,14 @@ impl Harness {
         .with_admin(runtime.clone());
         let credential_routes = super::areas::credentials(&state);
         let host = Arc::new(crate::terminal::SystemTerminalHost);
-        let desk = super::desk_area::desk(&state, None, host, Some(runtime.clone()));
+        let desk = super::desk_area::desk(
+            &state,
+            nessa_device_pairing::application::LinkingSwitch::new(true),
+            None,
+            host,
+            Some(runtime.clone()),
+            None,
+        );
         let chats = super::areas::chat_grants(&state, Some(runtime.clone()));
         let (sessions, follows) =
             super::sessions_area::sessions(&state, None, Some(runtime.clone()));

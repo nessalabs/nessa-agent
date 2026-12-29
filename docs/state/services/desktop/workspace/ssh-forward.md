@@ -23,7 +23,7 @@ sources:
   - src/desktop/workspace/application/gateway-registry.ts
   - src/desktop/workspace/adapters/gateway/gateway-registry-adapter.ts
   - src/desktop/workspace/model/gateway-entry.ts
-  - src/desktop/settings/ui/ssh-hosts-group.tsx
+  - src/desktop/devices/ui/ssh-hosts.tsx
   - verification/eval/desktop/stories/remote-host.ts
   - verification/eval/desktop/stories/remote-ssh-host.ts
   - crates/nessa-gateway/src/product/socket.rs
@@ -319,8 +319,8 @@ ready, and one that spawns without waiting for the exit) each break a rule.
   how a changed host gets its new forward once the old one has ended. A host gone from `remoteGateways.list` leaves the
   registry before its forward is let go, so the window never dials a port
   nobody holds.
-- Settings › Connections › Gateways lists the hosts in Advanced mode
-  (`ssh-hosts`): the ssh config's names from `nessa host list`, then any host
+- Settings › Devices shows the added hosts, and its Add device page lists the
+  others: the ssh config's names from `nessa host list`, then any host
   added but gone from the config. A row says Connected only when the forward
   is up and the entry connected; `needsAuth` asks for `ssh <alias>` in a
   terminal and Retry; `unreachable` offers Retry; `authRefused` and

@@ -91,7 +91,10 @@ impl CloudBoxes {
                     why: Why::NeverGood,
                     ..
                 } => {
-                    self.setup.check().await?;
+                    self.setup.check().await.map_err(|error| match error {
+                        CloudBoxError::NoRelease(_) => CloudBoxError::NotActive,
+                        error => error,
+                    })?;
                     let placed = self.offered(record).await?;
                     let left = self.removed(placed, who).await?;
                     self.look_again();

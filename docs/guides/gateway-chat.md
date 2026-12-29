@@ -927,8 +927,9 @@ one budget, and a shell that overruns is killed with its process group. The
 agent's `PATH` is the captured one followed by what the gateway's own `PATH`
 adds; until the capture has an answer, or when it has none, it is the gateway's
 own. The staged runtime is never on it, so the agent's `node` is the user's or
-none at all. Configured MCP servers and the background-task runner keep the
-startup capture for the life of the process; a changed profile reaches them on
+none at all. The gateway serves while the first capture runs; a configured MCP
+server or background task that starts meanwhile waits for it. Both keep that
+capture's `PATH` for the life of the process; a changed profile reaches them on
 the next gateway start.
 
 The desktop bootstrap registers `so.nessa.gateway.prod` in the user's launchd

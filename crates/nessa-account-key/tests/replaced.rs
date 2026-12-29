@@ -4,7 +4,7 @@ use std::sync::atomic::Ordering;
 
 use nessa_account_key::application::{Action, KeyDirectory, Outcome, Status, UnsignedCopy, Upkept};
 use nessa_account_key::domain::{
-    device_of, devices_of, own_secret, AccountKeyProblem, Draft, KeyServiceProblem,
+    device_of, devices_of, own_secret, with_nessa, AccountKeyProblem, Draft, KeyServiceProblem,
     LONGEST_CHAIN_MS, MOST_VERSIONS_BEHIND,
 };
 use nessa_account_key::infrastructure::stand_in::{keys_of, Fault, Lie};
@@ -225,6 +225,34 @@ async fn spec_acctkey_027_the_code_takes_the_key_back() {
     support::stores_unchecked(&cloud, &laptop.account, request);
     assert_eq!(status(&laptop).await, Status::Replaced { version: 4 });
     assert_eq!(version_of(&laptop), 3);
+}
+
+#[tokio::test]
+async fn spec_acctkey_035_taking_back_ends_the_help_so_nobody_left_out_returns() {
+    for (theirs, thiefs) in [(true, true), (true, false), (false, true), (false, false)] {
+        let cloud = Cloud::new();
+        cloud.service.helps(Some(support::code(200)));
+        let (laptop, _, phone) = stolen(&cloud).await;
+        if theirs {
+            let on = order(laptop.keys());
+            laptop.keys().set_nessa_help(on, true).await.unwrap();
+        }
+        let thief = a_thief_replaces(&cloud, &phone).await;
+        if thiefs {
+            let nessa = support::half(200);
+            let draft = with_nessa(&OsEntropy, &thief.record, &thief.secret, Some(&nessa));
+            let id = nessa_cloud_sealing::random_id(&OsEntropy, "request_").unwrap();
+            let request = draft
+                .unwrap()
+                .sign(id, &KeyPairs::of(&thief.secret).unwrap());
+            let saved = phone.directory.save_account_key(&request.unwrap()).await;
+            saved.unwrap();
+        }
+        takes_back(&laptop, "code 1").await.unwrap();
+        assert_eq!(cloud.service.nessas_locks(&laptop.account), 0);
+        let returns = phone.keys().get_in_with_nessa(order(phone.keys())).await;
+        assert!(returns.is_err(), "{theirs} {thiefs}");
+    }
 }
 
 #[tokio::test]

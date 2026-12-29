@@ -144,16 +144,110 @@
     },
     true,
   )
-  const later = window.setTimeout.bind(window)
+  const frame = window.requestAnimationFrame.bind(window)
+  const styleOf = window.getComputedStyle.bind(window)
+  const stillFrames = 10
   const repaintRest = 100
-  let owed = 0
-  let resting = false
-  const tellRepaint = () => {
-    resting = owed > 0
-    if (!resting) return
-    owed -= 1
-    post({ kind: "repainted" })
-    later(tellRepaint, repaintRest)
+  const repaintBurst = 60
+  const repaintRefill = 50
+  let pictures = new Set()
+  const topNow = () => {
+    pictures = new Set()
+    const fades = new Map()
+    const fadeOf = (element) => {
+      if (!element) return 1
+      if (!fades.has(element)) {
+        const around = element.parentElement ?? element.getRootNode().host
+        fades.set(element, styleOf(element).opacity * fadeOf(around))
+      }
+      return fades.get(element)
+    }
+    const parts = []
+    const coveredBy = (element) => {
+      const fade = fadeOf(element)
+      const { backgroundColor, backgroundImage, backgroundPosition, backgroundSize } =
+        styleOf(element)
+      const source = element.currentSrc ?? element.src
+      const drawn = backgroundImage !== "none" || Boolean(source)
+      if (fade === 0 || (!drawn && backgroundColor === "rgba(0, 0, 0, 0)")) return false
+      parts.push(backgroundColor, fade)
+      if (drawn) {
+        pictures.add(element)
+        const { left, top } = element.getBoundingClientRect()
+        parts.push(backgroundPosition, backgroundSize)
+        parts.push(backgroundImage, source, Math.round(left), Math.round(top))
+      }
+      return fade === 1 && backgroundColor.startsWith("rgb(")
+    }
+    const coveredIn = (root, x) =>
+      root
+        .elementsFromPoint(x, 1)
+        .some(
+          (element) =>
+            root.contains(element) &&
+            ((element.shadowRoot && coveredIn(element.shadowRoot, x)) || coveredBy(element)),
+        )
+    try {
+      for (const share of [0.5, 0.3, 0.7, 0.1, 0.9]) {
+        parts.push("at")
+        if (!coveredIn(document, innerWidth * share) && document.body) coveredBy(document.body)
+      }
+    } catch {
+      return ""
+    }
+    return parts.join()
+  }
+  const isMoving = (where) => {
+    try {
+      return document
+        .getAnimations()
+        .some(({ playState, effect }) => playState === "running" && effect?.target && where(effect.target))
+    } catch {
+      return false
+    }
+  }
+  const overTop = (element) => {
+    const { top, bottom } = element.getBoundingClientRect()
+    return top <= 1 && bottom >= 0
+  }
+  let top = ""
+  let looking = false
+  let still = 0
+  let owed = false
+  let unsettled = false
+  let toldAt = -repaintRest
+  let lookedAt = 0
+  let credit = repaintBurst
+  const look = (at) => {
+    const now = topNow()
+    const changed = now !== top
+    if (pictures.size > 0 && isMoving((element) => pictures.has(element))) owed = true
+    still = changed ? 0 : still + 1
+    credit = Math.min(repaintBurst, credit + (at - lookedAt) / repaintRefill)
+    lookedAt = at
+    if (credit >= 1 && (changed || (owed && at - toldAt >= repaintRest))) {
+      top = now
+      owed = false
+      still = 0
+      unsettled = true
+      toldAt = at
+      credit -= 1
+      post({ kind: "repainted" })
+    }
+    if (still < stillFrames || owed) {
+      frame(look)
+      return
+    }
+    if (unsettled) post({ kind: "repainted" })
+    unsettled = false
+    looking = isMoving(overTop)
+    if (looking) frame(look)
+  }
+  const watchTop = () => {
+    still = 0
+    if (looking) return
+    looking = true
+    frame(look)
   }
   const atTop = (node) =>
     node === document ||
@@ -161,18 +255,28 @@
     node === document.documentElement ||
     (node instanceof Element && node.getBoundingClientRect().top <= 1)
   const onRepaint = (event) => {
-    if (!event.isTrusted || owed === 2) return
+    if (!event.isTrusted || owed) return
     if (event.target !== window && !atTop(event.target)) return
-    owed = 2
-    if (!resting) tellRepaint()
+    owed = true
+    watchTop()
   }
   if (window.top === window) {
     const early = { capture: true, passive: true }
-    window.addEventListener("scroll", onRepaint, early)
-    window.addEventListener("transitionend", onRepaint, early)
+    for (const kind of ["scroll", "load", "transitionend", "animationend"])
+      window.addEventListener(kind, onRepaint, early)
     window.addEventListener("DOMContentLoaded", onRepaint)
-    window.addEventListener("load", onRepaint)
     window.addEventListener("pageshow", onRepaint)
+    for (const kind of ["transitionrun", "animationstart"])
+      window.addEventListener(kind, watchTop, early)
+    new MutationObserver(watchTop).observe(document, {
+      attributes: true,
+      childList: true,
+      subtree: true,
+    })
+    new PerformanceObserver(() => {
+      owed = true
+      watchTop()
+    }).observe({ type: "paint", buffered: true })
   }
   const every = window.setInterval.bind(window)
   const stop = window.clearInterval.bind(window)

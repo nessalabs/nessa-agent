@@ -201,11 +201,17 @@
 
 .chat-place-note > span {
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 1 1 var(--chat-place-note-words, auto);
 }
 
 .chat-place-note > button {
   flex: none;
+}
+
+.chat-place-note:has(> button + button) {
+  --chat-place-note-words: 100%;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .chat-place-note:empty {

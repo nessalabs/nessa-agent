@@ -5,6 +5,7 @@ import type {
   SessionSummary,
 } from "../../model/workspace-index"
 import type { Activity, Message, Transcript } from "../../model/transcript"
+import { DEFAULT_CHANNEL_ID } from "../../model/gateway-id"
 import type { ChatProfile } from "../../model/team-chat-profile"
 import type { SampleSession } from "./sample-content"
 import { labsSamples } from "./sample-labs"
@@ -50,6 +51,7 @@ const channels: Channel[] = [
   channel("home-lab", "personal", "The NAS, the Pi, and backups"),
   channel("writing", "personal", "Drafts and notes"),
   channel("dotfiles", "personal", "Shell, editor and machine setup"),
+  { ...channel(DEFAULT_CHANNEL_ID, "personal", ""), name: "No project" },
 ]
 
 export const sampleProfiles: ChatProfile[] = [

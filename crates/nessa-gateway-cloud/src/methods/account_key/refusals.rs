@@ -65,6 +65,7 @@ fn code_of(problem: &AccountKeyProblem) -> AccountKeyErrorCode {
         Problem::ApprovalNumberWrong => Code::ApprovalNumberWrong,
         Problem::DeviceNotFound => Code::DeviceNotFound,
         Problem::LastDevice => Code::LastDevice,
+        Problem::NessaCannotHelp => Code::NessaCannotHelp,
         Problem::Service(_)
         | Problem::KeyChanging
         | Problem::NotTrusted

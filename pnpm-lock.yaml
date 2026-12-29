@@ -45,8 +45,8 @@ importers:
         specifier: ^2.12.0
         version: 2.12.0(react-redux@9.3.0(@types/react@19.2.18)(react@19.2.8)(redux@5.0.1))(react@19.2.8)
       '@tauri-apps/api':
-        specifier: ^2.9.0
-        version: 2.11.1
+        specifier: ~2.12.5
+        version: 2.12.5
       '@tauri-apps/plugin-clipboard-manager':
         specifier: 2.3.3
         version: 2.3.3
@@ -198,8 +198,8 @@ importers:
   verification/eval:
     devDependencies:
       '@nessalabs/mock-agents':
-        specifier: git+https://github.com/nessalabs/mock-agents.git#0617cac60ab75dcab71e5d567eb8ea7f929b0f30
-        version: https://codeload.github.com/nessalabs/mock-agents/tar.gz/0617cac60ab75dcab71e5d567eb8ea7f929b0f30
+        specifier: git+https://github.com/nessalabs/mock-agents.git#62bc04f00de9ab050c6ab3e7e5183c235272ca77
+        version: https://codeload.github.com/nessalabs/mock-agents/tar.gz/62bc04f00de9ab050c6ab3e7e5183c235272ca77
 
 packages:
 
@@ -900,8 +900,8 @@ packages:
       playwright:
         optional: true
 
-  '@nessalabs/mock-agents@https://codeload.github.com/nessalabs/mock-agents/tar.gz/0617cac60ab75dcab71e5d567eb8ea7f929b0f30':
-    resolution: {gitHosted: true, integrity: sha512-HXTx/eY7fUulFp/+iKHfAYmB6XvxSHzobxaYnCuW1HpIWsgL1LxxyhXPkjK5a6PLO/69j/GC2ltDlBh3gQy6Qw==, tarball: https://codeload.github.com/nessalabs/mock-agents/tar.gz/0617cac60ab75dcab71e5d567eb8ea7f929b0f30}
+  '@nessalabs/mock-agents@https://codeload.github.com/nessalabs/mock-agents/tar.gz/62bc04f00de9ab050c6ab3e7e5183c235272ca77':
+    resolution: {gitHosted: true, integrity: sha512-U8j1gcNeG/y+EiQJmW6hWq2p9BePO5flT35qsU8Safidf/dq4Jk74rkxGEYeNVySdwInJBxOIeHLUVqSLc08pQ==, tarball: https://codeload.github.com/nessalabs/mock-agents/tar.gz/62bc04f00de9ab050c6ab3e7e5183c235272ca77}
     version: 0.1.0
     engines: {node: '>=22'}
     hasBin: true
@@ -1300,8 +1300,8 @@ packages:
     peerDependencies:
       vite: ^5.2.0 || ^6 || ^7 || ^8
 
-  '@tauri-apps/api@2.11.1':
-    resolution: {integrity: sha512-M2FPuYND2m+wh5hfW9ZpSdxMPdEJovPBWwoHJmwUpysTYNHaOkVFN419m/K0LIgjb/7KU2vBgsUepJWugQCvAA==}
+  '@tauri-apps/api@2.12.5':
+    resolution: {integrity: sha512-G9QIMt5fzED+aS4QhVK3w1HWLKpLIwH/MnpCr9z1ugGEHnS2ORmqrLkc0uALOjRK4qXJy+4Yiw8LDl/KicC1Hg==}
 
   '@tauri-apps/cli-darwin-arm64@2.11.4':
     resolution: {integrity: sha512-1ryOF3ZhpZ/nemHV5zVwBQBz9jDGKmKPvWPADOhc83ig0P4bMc2iER4NbC6r9sjeIZ6RVQ4g3RZIYvezhcl4TQ==}
@@ -3112,7 +3112,7 @@ snapshots:
     optionalDependencies:
       playwright: 1.63.0
 
-  '@nessalabs/mock-agents@https://codeload.github.com/nessalabs/mock-agents/tar.gz/0617cac60ab75dcab71e5d567eb8ea7f929b0f30': {}
+  '@nessalabs/mock-agents@https://codeload.github.com/nessalabs/mock-agents/tar.gz/62bc04f00de9ab050c6ab3e7e5183c235272ca77': {}
 
   '@nessalabs/nessa-sync-web@https://codeload.github.com/nessalabs/sync-engine/tar.gz/9ee5d0a3d17e51e53590702b357f12812f6fb619#path:/clients/web': {}
 
@@ -3384,7 +3384,7 @@ snapshots:
       tailwindcss: 4.3.3
       vite: 7.3.8(@types/node@26.4.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.13)(yaml@2.9.0)
 
-  '@tauri-apps/api@2.11.1': {}
+  '@tauri-apps/api@2.12.5': {}
 
   '@tauri-apps/cli-darwin-arm64@2.11.4':
     optional: true
@@ -3435,7 +3435,7 @@ snapshots:
 
   '@tauri-apps/plugin-clipboard-manager@2.3.3':
     dependencies:
-      '@tauri-apps/api': 2.11.1
+      '@tauri-apps/api': 2.12.5
 
   '@types/babel__core@7.20.5':
     dependencies:

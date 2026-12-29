@@ -58,7 +58,7 @@ async fn spec_keyrun_013_leaving_at_any_step_of_making_a_key_ends_it() {
         Box::pin(async {
             let keys = computer.here.keys();
             if let Ok(order) = keys.admits(by_person()).await {
-                let _ = keys.create(order).await;
+                let _ = keys.create(order, false).await;
             }
         })
     })

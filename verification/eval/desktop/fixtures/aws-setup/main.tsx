@@ -187,7 +187,7 @@ const devices: DevicesGateway = {
   pollMs: 5_000,
   awsSetup,
   list: () => ok({}),
-  cloud: () => ok("disconnected" as const),
+  load: () => ok(undefined),
   linked: () => ok([]),
   allow: unanswered,
   decline: unanswered,

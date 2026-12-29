@@ -35,8 +35,7 @@ export async function connectHosted(
     store,
     ...(deps.fetch && { fetch: deps.fetch }),
   })
-  if (!signIn)
-    throw new Error("This gateway no longer signs people in with an organization.")
+  if (!signIn) throw new Error("This gateway no longer signs people in as a team.")
   const client = await (deps.connect ?? connectWindow)({
     ...options,
     credentialSource: signIn.credentialSource(),

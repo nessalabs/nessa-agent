@@ -3,7 +3,7 @@
 ## User intent
 
 My things in Nessa Cloud can be opened only by me and the people I share them
-with. A new computer, browser or server of mine gets in when I say so on one I
+with, and by Nessa only if I choose that. A new computer, browser or server of mine gets in when I say so on one I
 already use, and both show the same number. If I lose every device, my recovery
 code still gets me in.
 
@@ -25,7 +25,7 @@ This file holds what the gateway decides. The charts and models are in
   Proof: `proof_acctkey_002`
 - **ACCTKEY-003** [provable]: A new device counts as in only after the person confirmed on it, and only with a secret that gives the public key it was answered with.
   Proof: `proof_acctkey_003`
-- **ACCTKEY-004** [model]: A dishonest service never gets the account secret, and never makes a new device join an account of its own, restarts included. It gets no more guesses at a number by ending approvals early.
+- **ACCTKEY-004** [model]: A dishonest service never gets the account secret, unless the person let Nessa open it (ACCTKEY-035), and never makes a new device join an account of its own, restarts included, unless that device opens things with Nessa's help. It gets no more guesses at a number by ending approvals early.
   Model rules: gateway-account-device-approval#OnlyTheNewDeviceIsLetIn, gateway-account-device-approval#NeverInAStrangersAccount, gateway-account-device-approval#InMeansLetIn, gateway-account-device-approval#FewGuesses
 - **ACCTKEY-005** [model]: Two devices making the first key at once end with one key, and a crash or a lost answer never leaves a stored key nobody can go on from.
   Model rules: gateway-account-key-keeping#OneFirstKey, gateway-account-key-keeping#SomebodyCanGoOn
@@ -95,9 +95,61 @@ This file holds what the gateway decides. The charts and models are in
   Required scenarios: a-links-key-stays-the-same-and-goes-to-no-server, a-removed-device-can-not-choose-a-links-key
 - **ACCTKEY-033**: What one person sends another under an invitation opens only for that person, on any of their devices, and only when the sender's account key signed exactly it, for that invitation and that way. A person whose key changed is asked about again first, by the rule for sharing. What was locked for a key that was replaced since still opens. What the older key signed doesn't open, and says so. Work that comes back is then sent again; a chat that is offered has to be cancelled and offered again.
   Required scenarios: a-parcel-opens-for-the-person-it-is-for-and-only-from-who-sent-it, a-key-that-was-replaced-since-opens-what-was-locked-and-signs-nothing
+- **ACCTKEY-034**: A person who lost every device and the code can start over. It needs their yes and a recovery code in the vault, and only a device that is not in can do it. It first deletes what only the old key opens: every synced copy of every computer, and every locked page the person owns (a page for whoever has its link is locked too). Then it removes the artifact keys and makes the next version of the account key, for this device alone, with nothing earlier. Pages open to anyone, other people's pages and what is on the computers stay. A try that stopped halfway goes on where it was. The yes names the version of the key that was lost, as the screen showed it, so asking again never reaches a newer key. Before each thing it deletes, it checks that the lost key is still the newest; a key made meanwhile by another computer stops it. Each thing is on record, and so is the version each try named. Other devices of the account are told that the key was replaced and are let in again with the number.
+  Required scenarios: starting-over-gives-a-new-key-with-every-device-and-code-lost, the-new-code-opens-and-the-old-one-does-not, nothing-is-removed-while-this-device-is-in-or-has-no-code, a-try-that-stopped-halfway-goes-on, another-device-asks-and-gets-in-again-with-the-number, starting-over-is-on-record, the-record-names-each-thing-also-when-it-stops-halfway, a-key-made-meanwhile-by-another-computer-stays, a-yes-counts-only-for-the-key-it-was-said-for, a-lost-answer-leaves-a-key-to-go-on-from, every-computer-stops-and-nothing-stays-on-the-shelves, only-locked-pages-are-deleted, a-page-somebody-else-owns-stays, starting-over-deletes-what-nobody-opens-and-makes-a-new-key
+- **ACCTKEY-035**: Nessa can open the account key only after the person's yes, given when the key is made or later. Where Nessa Cloud does not offer it, a yes is refused before anything is made. With the yes, a new computer signed in to the account gets in without another device or the code, with the same key, and reads everything. Turned off, nobody gets in that way. A new recovery code keeps the choice, for the key Nessa Cloud offers now, and ends it where nothing is offered any more. A new version of the key that leaves a device out always ends it: removing a device, taking the key back, starting over. Otherwise that device, still signed in, could ask Nessa for the new key. Turning off the servers' access ends it too: "Only me" is one answer. The choice and each try to get in are on record. A device that was let in this way is listed with the time, also when it hides, and can be removed.
+  Required scenarios: without-a-yes-nessa-can-open-nothing, a-new-computer-gets-in-with-nessas-help-and-reads-everything, said-when-the-key-is-made-it-is-one-step, turned-off-nobody-gets-in-that-way, not-offered-it-is-refused-before-anything-is-made, a-new-code-keeps-the-choice-for-what-nessa-offers-now, starting-over-ends-the-choice, the-choice-and-each-opening-are-on-record, a-computer-that-took-the-key-and-hides-is-listed-and-can-be-removed, taking-back-ends-the-help-so-nobody-left-out-returns, only-me-ends-the-help-and-the-servers-together, an-offer-taken-back-is-not-shown-after-a-yes-was-refused
+
+### Starting over, step by step
+
+| Step | If it stops here | What the next try does |
+|---|---|---|
+| Check: not in, a code in the vault, the version the yes was said for is still the newest | Nothing happened | Starts again |
+| Stop one computer's copies, or delete one page | That one is gone or not; its record says which, or that nobody knows | Lists what is left and goes on |
+| Remove one key and its versions | The same | Lists the keys that are left |
+| Store the next version | The answer is lost: the key waits on this device | Finds its own key stored, and is in |
+| Another computer stored a newer version first | Stops with "changed meanwhile" | Asks to be let in, or starts over from that newer key after a new yes |
+
+## Letting Nessa help
+
+A person who fears losing every device and the code can let Nessa open the account
+key. It is one more lock of the account secret in the record, made for Nessa Cloud's
+own key and signed by the account like every other lock. That lock is the whole
+choice: with it Nessa can open everything the person keeps private, without it nobody
+at Nessa can. The app never picks it for the person.
+
+| What happens | The lock |
+|---|---|
+| The key is made, or Nessa's help is turned on, with the person's yes | Added |
+| Help or the servers' access is turned off | Removed, in the same version of the key |
+| The recovery code is replaced | Kept, for the new key and what Nessa Cloud offers now |
+| A device is removed, or the key is taken back with the recovery code | Gone, until the person allows it again |
+| Starting over | Gone |
+
+```mermaid
+sequenceDiagram
+    participant New as New computer
+    participant Cloud as Nessa Cloud
+    participant Old as The person's other device
+    New->>Cloud: read the newest record
+    Cloud-->>New: record with a lock for Nessa
+    New->>Cloud: open it (revision, this device's key)
+    Cloud->>Cloud: write down device, version and time
+    Cloud-->>New: the account secret, locked for this device
+    New->>New: check it against the record
+    New->>Cloud: save the record with a lock for this device
+    Old->>Cloud: which devices may have the key?
+    Cloud-->>Old: every opening of the newest version
+    Old->>Old: list the new computer: let in by Nessa, and when
+```
+
+A device that Nessa let in counts as one that has the key from that moment, also when
+it never saved its own lock or signed out since. It is in the list, and removing it
+makes a new key without Nessa's lock. The window says so before.
 
 ## Known limits
 
+- Starting over reads the newest key before each thing it deletes. Something another computer locks with a newer key in the moment between that read and the deletion can still go: a computer that turns syncing on in that moment has to turn it on again.
 - A device that got in with only the recovery code is a stranger to the others. When one of them removes a device, it is left out too and has to be let in again, with the number.
 - An introduction has no end. With two stolen devices, the second can write the first one back after it was removed, with an old introduction from a device that is still trusted. Whoever trusts that device then trusts the first one again.
 - A thief who holds a stolen device can replace the account key at any time until it is removed. Your devices then stop and ask, and only the recovery code gets the key back. Without the code, and with a thief who replaced the key first, the old things can't be opened again.
@@ -119,7 +171,14 @@ This file holds what the gateway decides. The charts and models are in
 - A person who reads a page can't open it with an earlier version of its key after the owner's account key changed. The page has to be published again with the newest one.
 - When the list names a newer key for a person than the one this device keeps, and the service doesn't show how they belong together, the person here has to stop sharing and share again.
 - A service can hide the newest record from a device, or show two devices different ones. Each device keeps to what it accepted.
-- No Nessa app offers starting over with a new account key when every device and the code are lost (KEYS-013). Devices of the old account refuse the new one.
+- Starting over deletes what the old key opened. Whoever signs in as the person can do it too: it deletes things, and shows them to nobody.
+- While Nessa may help, whoever signs in as the person gets the key, and so does Nessa. The question says so. The person hears of it only from the list of devices, not at once.
+- A new device that opens things with Nessa's help has nothing of the person's to check the key against. It believes the record Nessa Cloud shows it, that the person chose the help included. A number compared on another device, or the recovery code, needs no such trust.
+- A device that was removed but is still signed in gets in again once the person lets Nessa help again. The window asks to sign it out right after removing it.
+- A yes whose answer was lost can still arrive after the person started over with "Only me". The key is then there with the help on; Settings shows it and turns it off.
+- The history names the change that ended the help (a device removed, the key taken back, the servers' access turned off), not the end itself. A new code made while Nessa Cloud offers nothing ends it with no word of it there.
+- Turning the help off takes Nessa's lock out of the newest record. What was opened before that stays opened; removing the device that was let in makes a new key.
+- Nessa keeps the last 100 openings. A device let in before those is listed only while its own lock is in the record.
 
 ## Plan
 

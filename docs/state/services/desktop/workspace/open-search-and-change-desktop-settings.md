@@ -3,7 +3,7 @@ id: "desktop-workspace-open-search-and-change-desktop-settings"
 title: "open, search, and change desktop settings"
 kind: "statechart"
 status: "implemented"
-sourceRevision: "8fdac35e690cf63bc83772c8fbde3631352d3a63"
+sourceRevision: "c588a0cd23803dd2c32b283b0bc7d70d214acd00"
 summary: "Settings opens inside the desktop."
 parent: "desktop-workspace"
 sources:
@@ -103,7 +103,7 @@ apps and MCP servers are the workspace gateway's, while each agent's own
 hooks and the cookie helpers are this computer's. Those cards say "On this
 computer" as their author, as the Browser tab's helpers do.
 
-Choosing a theme changes every colour at once, so the window crossfades as one
+Choosing light or dark changes every colour at once, so the window crossfades as one
 surface instead of each part running its own transition. Setup can be replayed
 only where there is a native setup window to open; elsewhere the row says so
 instead of offering a button that does nothing.
@@ -122,7 +122,7 @@ environment picker at the end of its title's row
 environments** and sends one change to each connected one; a setting whose
 values differ says so, and an environment that was offline or refused the
 change is named under it for as long as the window is open. A page of one environment (Accounts, Installed
-agents, People and others) starts on the active workspace and names the
+agents and others) starts on the active workspace and names the
 environment it shows. Picking one never switches the window's workspace. The
 states of one environment are in
 [Settings for all environments or one](../../../../../design/features/desktop/settings-environments.md).
@@ -130,25 +130,25 @@ states of one environment are in
 Without a pick, workspace-scoped Settings adapters (`teams`, `usage`, `agentRuntimes`,
 `mcpServers`, `nessaCloudWebhooks`, `decisionSettings`, `replyStyle`,
 `nessaCloud`, `github`, `boat`, `agent37`, and `rentedMachines`) route through the single
-`activeWorkspaceClient()` seam in `src/desktop/dependencies.ts`. On
-**This Mac**, that seam resolves to the local gateway; on a joined
+`activeWorkspaceClient()` seam in `src/desktop/dependencies.ts`. In
+**Personal**, that seam resolves to the local gateway; on a joined
 organization, it resolves to `gatewayRegistry.remoteClient(activeWorkspaceId)`.
 For an environment picked in Settings, the same adapters are built over that
 gateway's own client (`settingsEnvironments`). Switching workspaces reloads workspace-scoped Settings pages against the newly
 active gateway. `voiceKey` remains device-scoped alongside `voice` on the local
 gateway (`source.connected()`), and its Voice row in Accounts is shown only when
-**This Mac** is active.
+**Personal** is active.
 
-On **This Mac** (where `organization.getMembershipSource` reports an unmanaged local gateway),
-the person is alone: `placeOf` puts People and Usage and limits in General and lists
-none of Teams, Organization and Enterprise, so the third tab is gone. In an organization
-that tab carries the organization's name: `organizationName` reads it from the active
-workspace, and `scopeLabel` says "Organization" when there is none. People shows the person and
-**Join an organization**, which dispatches `nessa:join-organization` to open
-the window's Join Organization dialog. While the first-launch workspace cover
-(`workspace-first-launch`) is shown, Settings stays closed and the underlying
-workspace remains inert. Enterprise is listed only when `enterprise.get`
-reports an enterprise of more than one organization. Checked by WORKSP-004 and WORKSP-005.
+In **Personal** (where `organization.getMembershipSource` reports an unmanaged local gateway),
+the person is alone: `placeOf` puts Usage and limits in General and lists none of People,
+Groups, Details and Company, so the third tab is gone. In a team that tab is called
+"Team", and `TeamPicker` names the active team below it, as a menu once there are
+several. General's Teams page (`SpacesTab`) lists Personal and every team from the active
+workspace's snapshot and switches between them. Its **Join a team** emits
+`join-organization` to open the window's one Join a team dialog (`JoinOrganizationHost`)
+in front of Settings. A page asked for and not listed opens Teams when alone, and People
+in a team. Company is listed only when `enterprise.get` reports an enterprise of more
+than one organization. Checked by WORKSP-004 and WORKSP-005.
 
 ## Further reading
 

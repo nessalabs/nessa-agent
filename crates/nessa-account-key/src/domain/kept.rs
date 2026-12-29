@@ -96,8 +96,9 @@ impl Kept {
     pub const MOST_MAKING: usize = 8;
 
     #[must_use]
-    pub fn first_with(&self, code: &CodeHalves) -> Option<&OwnKey> {
-        self.firsts.iter().find(|one| one.code == *code)
+    pub fn first_with(&self, version: u32, code: &CodeHalves) -> Option<&OwnKey> {
+        let mut firsts = self.firsts.iter();
+        firsts.find(|one| one.version == version && one.code == *code)
     }
 
     pub fn starts_with(&mut self, first: OwnKey) {

@@ -234,6 +234,43 @@ fixed profile; new OpenCode mode switching and paid-provider probes are deferred
   these models until their own matrix is verified. Haiku Auto and unknown models remain unavailable.
   The report records the pinned adapters, failed probe attempts, repeated
   evidence, current Codex approval shapes and remaining platform limits.
+- **Newest models (2026-12-28, issue #3135).** The same matrix ran on macOS 26.6
+  with the installed Claude Code 2.1.358 and Codex 0.180.0 behind the pinned
+  adapters. Claude Fable 5.2, Opus 5.6, Sonnet 5.6 and Haiku 5.5, and GPT-6.3
+  Astra, GPT-6.2 Sol and GPT-6.1 Terra ran every action in Auto and Full and
+  asked again for each guarded action after going back to Ask, so they offer
+  both on macOS.
+- **Opus 5.5, Sonnet 5.5 and GPT-6 Luna (2026-12-28, issue #3159).** Run once
+  each the same way. All three offer Auto and Full on macOS. Luna had stayed on
+  Ask because one approval request, a shell write outside the workspace, could
+  not be read and was declined without being shown: Codex announced the command
+  and then asked about it wrapped in double quotes, which was taken for a
+  different command. The request is now read as the shell reads it and shows the
+  announced command. Going back to Ask from Auto and from Full, Luna asked for
+  the MCP tool, the shell and the network; from Full it also asked for the
+  outside write. In Auto its sandbox blocked that write without asking.
+- **Full on every Claude and Codex model (2026-12-29).** The owner decided that
+  no model may lack Full: it is a setting of the agent, not of the model. Every
+  Claude and Codex model now offers it on every system, tested or not, and an
+  agent that refuses it is reported as a refusal. Auto still waits for a test
+  of the model, because the agent can answer it with another mode. This
+  replaces, for Full on these two agents, the sentences above that keep Full
+  to verified models and to macOS, and the behaviour tests required below. A
+  model the person's override file adds has Full too.
+- **Full where the agent has no such setting (2026-12-29).** Antigravity and
+  Kiro always ask over ACP. In Full, Nessa's ACP worker allows each ask once,
+  as `ApprovalBasis::Mode` by the actor `approval-preset`. The worker owns it
+  because it already answers by remembered rules there, before a person is
+  told; who chose Full is in the record of the mode change. Starting Kiro with
+  `--trust-all-tools` was rejected: it is fixed at launch and leaves no record
+  of what was allowed.
+- **OpenCode acts, in Ask and Full (2026-12-29).** The owner asked for OpenCode
+  to have Full too, and for Claude and GPT models in it. It now runs `build`
+  under a launch policy that asks before an edit, a command, a page fetch and a
+  path outside the workspace; a person answers in Ask and the rule above does
+  in Full. MCP tools and subagents stay denied, because OpenCode 1.19.6 asks
+  about the first with empty arguments and never sends the asks of the second.
+  This replaces "OpenCode is deferred" below and its column in the table above.
 - **Newly enabled presets require behaviour tests**, not
   just a configuration acknowledgement. Exercise reads, edits, shell, network,
   MCP and denied tools where the binding exposes them, using the complete Nessa

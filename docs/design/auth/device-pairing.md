@@ -760,13 +760,13 @@ Substituted-port barriers identify test phases only. They do not claim an OS sys
 
 ## Product startup and owner consent integration
 
-Approved configuration: optional `native.listenAddress` is a numeric `SocketAddr`; absent/null native is disabled, without private-state acquisition or a native listener. Explicit nonloopback addresses are allowed only for the existing TLS1.3/raw-public-key native profile. Browser bind policy is unchanged. Requested native key/audit/cleanup uncertainty fails current startup before listener/readiness success; no separate readiness state. The namespace-relative private target is `native-pairing/`, retained by the existing private state owner.
+Approved configuration: optional `native.listenAddress` is a numeric `SocketAddr`; absent/null native is disabled, without a native listener. A gateway for one person still acquires its private state, so linking can start without a restart (NDEV-076); when that fails, linking starts with the next gateway. Explicit nonloopback addresses are allowed only for the existing TLS1.3/raw-public-key native profile. Browser bind policy is unchanged. Requested native key/audit/cleanup uncertainty fails current startup before listener/readiness success; no separate readiness state. The namespace-relative private target is `native-pairing/`, retained by the existing private state owner.
 
 ### Startup ordering table
 
 | Row | Event / ordering | Canonical result and exact enforcer / intended fixture |
 | --- | --- | --- |
-| S1 | native absent/null | No native private-store acquisition/key creation/socket; ordinary browser service remains current. RuntimeConfig constructor and composition test `native_disabled_has_no_native_effect`. |
+| S1 | native absent/null | No native socket. A gateway for one person prepares the private store and key for a later start (NDEV-076); ordinary browser service remains current. RuntimeConfig constructor and composition test `spec_ndev_076_while_linking_is_off_no_address_is_open`. |
 | S2 | explicit native configuration malformed/unknown fields/non-numeric address | Config owner refuses before private effects or listener bind; standard SocketAddr parser, not hostname/network lookup. `native_config_refuses_before_effect`. |
 | S3 | first key absent, canonical all-history empty | Existing publish_first_gateway_key guard retained through key-intent → key rename → audit outcome; only then identity restore and bind. No enrollment/grant/receiver issuance. `native_startup_first_key_uses_canonical_guard`. |
 | S4 | key absent with any retained enrollment history or key/audit contradiction | Refuse requested native startup; never regenerate a different key or erase evidence. Current key/registry owners, `native_startup_history_without_key_refuses_before_bind`. |
@@ -1926,7 +1926,7 @@ TLS 1.3 raw-public-key profile.
 
 | Row | Event or ordering | Result | Test |
 | --- | --- | --- | --- |
-| S1 | `native` absent or `null` | No private-state directory, no key, no socket. Owner methods answer `not_supported`; every other method is unchanged. | `native_disabled_has_no_native_effect`; `owner_route_without_native_pairing_is_not_configured` |
+| S1 | `native` absent or `null` | No socket. A gateway for one person prepares the private-state directory and key, so linking can start without a restart (NDEV-076). Owner methods answer `not_supported`; every other method is unchanged. | `spec_ndev_076_while_linking_is_off_no_address_is_open`; `owner_route_without_native_pairing_is_not_configured` |
 | S2 | `native` malformed: unknown field, hostname, address without port | `RuntimeConfig` refuses before any private-state or socket effect. The refusal is `RunError::RuntimeConfig`, reported as the `configuration` reason and `Restart::Pointless`: re-reading an unchanged `config.json` cannot succeed, so a managed gateway records the startup-failure file and exits 0 instead of relaunching forever. This holds for every refusal `RuntimeConfig::parse` makes (serde shape, registry and session limits), on every startup path including first-start provisioning; checks made later outside that parser (for example the `agents` section's selected agent and paths) keep their own classification. | `native_config_refuses_before_effect`; `invalid_runtime_configuration_stops_the_service_and_says_why`; `refused_runtime_configuration_survives_provisioning` |
 | S3 | First start with native configured | Composition creates `native-pairing/` beneath the namespace, opens `FilePairingState`, and `restore_gateway_identity` publishes the first key through Auth's guarded `publish_first_gateway_key` (key, then audit). Only then `GatewayPairing::open`, then the browser bind, then the native bind. | `mounted_gateway_enrolls_a_device_to_approved`; `native_restart_ends_available_and_keeps_the_key` |
 | S4 | Key file absent, enrollment history present | Startup fails with `RunError::Native` before either socket is bound; nothing is regenerated or erased. Which typed cause depends on what else is missing: the key file alone gone while its publication audit remains is `Identity(PrivateState(Corrupt))` (the private state contradicts itself); the whole `native-pairing/` directory gone is `Identity(Registry(GatewayKeyHistoryExists))` (the registry's history refuses a first publication). Both are permanent (row S16). | `native_startup_history_without_key_refuses_before_bind` (both cases) |
@@ -2264,9 +2264,12 @@ deny and revoke are disabled: the reducer would ignore the click.
 Native linking is on only when `pairings.list` succeeds. `not_supported`
 is off. The switch turns it on or off with `pairings.setLinking`
 (`machines.manage`, answered whether linking is on or not): the gateway
-saves the choice in `config.json` and, when the running gateway does not
-match it, drains and replaces itself with the same executable (`execve`, so
-the process id and its supervisor stay). On keeps a `native.listenAddress`
+saves the choice in `config.json`. Turned on, linking starts in the running
+gateway (`started`), which keeps serving with its vault unlocked. For any
+other change that the running gateway does not match, and when that start
+fails, it drains and replaces itself with the same executable (`execve`, so
+the process id and its supervisor stay). Signing in to Nessa Cloud turns
+linking on where nobody chose (NDEV-077). On keeps a `native.listenAddress`
 already there or names `0.0.0.0:47650`, after checking it can be bound,
 because a saved address that cannot be bound stops the next startup (S10).
 `127.0.0.1:47650`, which Settings named before linking listened on the
@@ -2376,7 +2379,7 @@ already saved either way.
 | L22 | A first read fails, then the quiet poll | The read is asked again; success leaves the failure sentence | `linked-devices.test.ts` |
 | L23 | The switch is flipped and `pairings.setLinking` answers restarting | The switch holds the new value, polls stop, and the "cannot reach" sentence is not shown, until a read after the connection drops says where linking stands | `linked-devices.test.ts`; `linked-devices-tab.test.tsx`; `linked-devices.mjs` `toggle`; `conversation-stress.mjs` `linking` |
 | L24 | The answer is lost to the restart, or the gateway is not back within the switch's wait | A lost answer holds the switch as restarting does; past the wait the switch shows the gateway's last state and says the change is saved (or, for a lost answer, only that the gateway has not answered), until the gateway answers again. A wait ending while the returned gateway's read is out leaves that read to answer | `linked-devices.test.ts`; `linked-devices-tab.test.tsx` |
-| L25 | `pairings.setLinking` is refused (address in use, busy, unavailable, audit) or answers unchanged | A refusal is said under the switch; either way the switch shows the gateway's state, read again | `linked-devices.test.ts` |
+| L25 | `pairings.setLinking` is refused (address in use, busy, unavailable, audit) or answers unchanged or started | A refusal is said under the switch; either way the switch shows the gateway's state, read again | `linked-devices.test.ts` |
 | L26 | The modal is closed (Escape or its close button) with the code still open | The code stays open; the row says so and offers Show code, which takes focus and reopens the same code even when pointer activation left focus on an unrelated control. Closing is view state only and sends nothing | `linked-devices-tab.test.tsx`; `linked-devices.mjs` `pair`; `conversation-stress.mjs` `linking` |
 | L27 | The window's injected clock passes an open code's deadline, or a code is shown already past it | No orb is drawn; the code says expired | `linked-devices-tab.test.tsx`; `linked-devices.mjs` `expired` |
 | L28 | A device uses the code while the modal is up | Its fingerprint, Approve and Deny are in the modal, not again on the page; a notice is said in the modal while it is up | `linked-devices-tab.test.tsx` |
@@ -2385,4 +2388,4 @@ already saved either way.
 | L31 | The poll settles before Cancel is admitted | A captured A command remains admissible only while A is held. Removing A or replacing it with B rejects the stale A command; a fresh B gesture explicitly targets B. Cancel buttons change DOM identity with their invitation so a pressed A target cannot be rebound to B | `linked-devices-cancel.test.ts`; `linked-devices-tab.test.tsx`; `linked-devices.mjs` `cancel-retarget` |
 | L32 | Initial/reconciliation read, mutation, status, restart, disconnected state or revoke confirmation | Cancel stays held. An unanswered cancellation reconciles through the existing read; reconnect never replays the mutation | `linked-devices-cancel.test.ts`; `linked-devices-tab.test.tsx` |
 | L33 | A quiet poll is pending for a hidden invitation whose code is not held | Cancel captures that invitation without inventing a secret; its old poll cannot restore it after cancellation | `linked-devices-cancel.test.ts` |
-| L34 | Pair is pressed while linking is off | One `pairings.setLinking` on, which restarts the gateway; the row says it is turning on. The first read for the gateway that came back settles it: linking on with nothing open creates one code (the modal opens); off, a code already open, a refusal or a stalled restart ends the wait with no create. A read before the drop keeps waiting | `linked-devices.test.ts`; `linked-devices-tab.test.tsx`; eval `linked-devices` |
+| L34 | Pair is pressed while linking is off | One `pairings.setLinking` on; the row says it is turning on. The first read after linking started, or after the gateway came back from a restart, settles it: linking on with nothing open creates one code (the modal opens); off, a code already open, a refusal or a stalled restart ends the wait with no create. A read before the drop keeps waiting | `linked-devices.test.ts`; `linked-devices-tab.test.tsx`; eval `linked-devices` |

@@ -106,6 +106,8 @@ impl KeyKeeper {
             problems.retain(|page, _| private.contains(page));
             problems.len() != before
         });
+        let mut turns = self.turns.lock().unwrap_or_else(PoisonError::into_inner);
+        turns.retain(|page, turn| private.contains(page) || Arc::strong_count(turn) > 1);
     }
 
     fn tell(&self, page: &str, failed: &BTreeMap<String, KeyProblem>) {

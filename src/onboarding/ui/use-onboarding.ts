@@ -244,6 +244,7 @@ export function useOnboarding(
     confirm: React.useCallback(() => {
       playCue("advance")
       summonVisit.current += 1
+      leavingSummon.current = false
       setState(confirmAgent)
     }, []),
     finish: React.useCallback(() => {

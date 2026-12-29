@@ -143,11 +143,12 @@ describe("active workspace Redux sync and selector scoping", () => {
         listener(gateways)
         return () => listeners.delete(listener)
       },
+      reconnect: () => {},
       async remove() {},
     }
     const activeWorkspace = createActiveWorkspaceController({
       registry,
-      store: memoryActiveWorkspaceStore({ chosen: true }),
+      store: memoryActiveWorkspaceStore(),
     })
 
     const source = fakeSource(multiWorkspaceIndex())
@@ -223,11 +224,12 @@ describe("active workspace Redux sync and selector scoping", () => {
         listener(gateways)
         return () => {}
       },
+      reconnect: () => {},
       async remove() {},
     }
     const activeWorkspace = createActiveWorkspaceController({
       registry,
-      store: memoryActiveWorkspaceStore({ chosen: true }),
+      store: memoryActiveWorkspaceStore(),
     })
 
     const source = fakeSource(multiWorkspaceIndex())
@@ -280,11 +282,12 @@ describe("active workspace Redux sync and selector scoping", () => {
         listener(gateways)
         return () => {}
       },
+      reconnect: () => {},
       async remove() {},
     }
     const activeWorkspace = createActiveWorkspaceController({
       registry,
-      store: memoryActiveWorkspaceStore({ chosen: true }),
+      store: memoryActiveWorkspaceStore(),
     })
 
     const source = fakeSource(multiWorkspaceIndex())
@@ -341,11 +344,12 @@ describe("active workspace Redux sync and selector scoping", () => {
         listener(gateways)
         return () => {}
       },
+      reconnect: () => {},
       async remove() {},
     }
     const activeWorkspace = createActiveWorkspaceController({
       registry,
-      store: memoryActiveWorkspaceStore({ chosen: true, activeWorkspaceId: "org-acme" }),
+      store: memoryActiveWorkspaceStore({ activeWorkspaceId: "org-acme" }),
     })
 
     const localOnlyIndex: WorkspaceIndex = {
@@ -399,11 +403,12 @@ describe("active workspace Redux sync and selector scoping", () => {
         listener(gateways)
         return () => {}
       },
+      reconnect: () => {},
       async remove() {},
     }
     const activeWorkspace = createActiveWorkspaceController({
       registry,
-      store: memoryActiveWorkspaceStore({ chosen: true }),
+      store: memoryActiveWorkspaceStore(),
     })
 
     const source = fakeSource(multiWorkspaceIndex())

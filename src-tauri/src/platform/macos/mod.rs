@@ -40,6 +40,10 @@ impl Host for Macos {
         overlay::reveal(window)
     }
 
+    fn settle_overlay(&self, window: &WebviewWindow) {
+        overlay::settle(window)
+    }
+
     fn set_above_overlay(&self, window: &WebviewWindow, above: bool) {
         overlay::set_above_overlay(window, above)
     }

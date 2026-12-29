@@ -1,0 +1,69 @@
+.machines {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.machine {
+  display: flex;
+  min-height: 92px;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 20px;
+  padding: 16px 20px;
+  border-radius: var(--desktop-radius-lg);
+  background: var(--desktop-pane-fill);
+  box-shadow: var(--desktop-card-rim);
+}
+
+.machine-figure {
+  width: 72px;
+  flex: none;
+}
+
+.machine-figure.cloud-mark {
+  width: 40px;
+  margin-inline: 16px;
+}
+
+.machine-about {
+  min-width: 0;
+  flex: 1 1 180px;
+}
+
+.machine-about h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 2px;
+  font-size: var(--desktop-text-read);
+  font-weight: 600;
+}
+
+.machine-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.machine-load {
+  display: grid;
+  max-width: 440px;
+  flex: 1 1 320px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.machine-stat {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 5px;
+  font-size: var(--desktop-text-footnote);
+}
+
+.machine-value {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

@@ -2,7 +2,7 @@ use std::future::Future;
 
 use crate::support::*;
 use nessa_cloud_contract::{
-    AnyoneMay, LivePage, PageOptions, PageReach, PageStanding, Refusal, ReleaseContent,
+    AnyoneMay, LivePage, PageOptions, PageReach, PageRole, PageStanding, Refusal, ReleaseContent,
     ServiceFeature,
 };
 use nessa_publish::{
@@ -1673,4 +1673,55 @@ async fn spec_pagepub_022_a_page_that_was_not_sent_is_not_sent_after_signing_out
     assert!(published.is_err());
     assert_eq!(cloud.calls(), [Operation::Create]);
     assert!(cloud.switches().is_empty());
+}
+
+#[tokio::test]
+async fn spec_acctkey_034_only_locked_pages_are_deleted() {
+    let fixture = fixture();
+    let published = async |request: &str, artifact: &str, access: Access| {
+        let first = first(request, artifact, access);
+        fixture.pages.publish(&caller(), &first).await.unwrap()
+    };
+    let version = fixture.artifacts.0.lock().unwrap()[&("plan".to_owned(), 1)].clone();
+    let another = ("another".to_owned(), 1);
+    fixture.artifacts.0.lock().unwrap().insert(another, version);
+    let private = published("request_1", "plan", Access::Private).await;
+    let open = published("request_2", "another", public("another")).await;
+    let was_private = published("request_3", "planner", Access::Private).await;
+    let set = SetAccess {
+        ask: ask("request_4", &was_private),
+        access: public("trip"),
+    };
+    let was_private = fixture.pages.set_access(&caller(), &set).await.unwrap();
+    assert!(!was_private.page.locked);
+
+    let (pages, by) = (&fixture.pages, caller());
+    let other = pages.locked_pages_of("somebody else").await;
+    assert_eq!(other, Err(PageProblem::NotConnected));
+    let locked = pages.locked_pages_of(ACCOUNT).await.unwrap();
+    let named: Vec<_> = locked.iter().map(|one| one.page.as_str()).collect();
+    assert_eq!(named, [&private.page.page]);
+    let deletes =
+        |account, revision| pages.delete_locked(&by, account, &private.page.page, revision);
+    let revision = locked[0].revision;
+    let other = deletes("somebody else", revision).await;
+    assert_eq!(other, Err(PageProblem::NotConnected));
+    let older = deletes(ACCOUNT, revision + 1).await;
+    assert!(matches!(older, Err(PageProblem::Stale(_))), "{older:?}");
+    deletes(ACCOUNT, revision).await.unwrap();
+    deletes(ACCOUNT, revision).await.unwrap();
+    let left = fixture.pages.list(&caller(), None).await.unwrap().pages;
+    let is_left = |page: &str| left.iter().any(|one| one.page.page == page);
+    assert!(is_left(&open.page.page) && is_left(&was_private.page.page));
+    assert!(private.page.locked && !is_left(&private.page.page));
+}
+
+#[tokio::test]
+async fn spec_acctkey_034_a_page_somebody_else_owns_stays() {
+    let fixture = fixture();
+    let view = fixture.published("plan", Access::Private).await;
+    fixture.cloud.invite_as(&view.page.page, PageRole::Build);
+    let locked = fixture.pages.locked_pages_of(ACCOUNT).await;
+    assert_eq!(locked, Ok(Vec::new()));
+    assert!(fixture.pages.page(&caller(), &view.page.page).await.is_ok());
 }

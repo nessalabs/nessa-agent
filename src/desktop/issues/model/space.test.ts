@@ -26,13 +26,15 @@ const kinds: readonly OpenKind[] = [
   "chats",
   "artifacts",
   "history",
+  "bookmarks",
   "chat",
   "terminal",
   "browser",
   "new",
 ]
 const openings = kinds.filter(
-  (kind): kind is AppOpening => kind !== "new" && kind !== "history",
+  (kind): kind is AppOpening =>
+    kind !== "new" && kind !== "history" && kind !== "bookmarks",
 )
 const appIds = ["notes", "a/b", "~library", "~general/a", "constructor", "__proto__", "é"]
 
@@ -74,6 +76,7 @@ describe("[SPACE-001|property] a Space's home and what opens in it", () => {
     expect(opened(librarySpace)).toEqual([
       "artifacts",
       "history",
+      "bookmarks",
       "chat",
       "browser",
       "new",
@@ -96,9 +99,8 @@ describe("[SPACE-004|property] what an app may open", () => {
       const apps = answered({ notes: allowed })
       for (const kind of openings)
         expect(mayOpen(appSpaceOf("notes"), kind, apps)).toBe(allowed.includes(kind))
-      expect(mayOpen(appSpaceOf("notes"), "history", apps)).toBe(
-        allowed.includes("browser"),
-      )
+      for (const list of ["history", "bookmarks"] as const)
+        expect(mayOpen(appSpaceOf("notes"), list, apps)).toBe(allowed.includes("browser"))
       expect(mayOpen(appSpaceOf("notes"), "new", apps)).toBe(false)
     }
   })

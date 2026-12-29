@@ -78,6 +78,15 @@ const AUTO: ApprovalModeChoice = ApprovalModeChoice {
         "Antigravity changes files and runs safe commands, and asks before anything it cannot undo.",
 };
 
+/// Antigravity has no mode over ACP that never asks (agy 1.5.25 offers
+/// `default`, `accept-edits`, `auto` and `plan`), so Full runs in `default`
+/// and Nessa allows each thing it asks.
+const FULL: ApprovalModeChoice = ApprovalModeChoice {
+    id: ApprovalMode::Full,
+    name: "Full access",
+    description: "Antigravity acts without asking you. Nessa allows everything it asks for.",
+};
+
 /// Antigravity's wire: standard ACP, with its signed-out error and its usage
 /// limits (the `limits` module).
 #[derive(Clone, Copy, Debug)]
@@ -223,6 +232,7 @@ impl AcpProfile for AntigravityProfile {
     ) -> Result<(ApprovalMode, Option<EffortLevel>, ModelChangeTiming), AgentError> {
         let mode = match configuration::current_value(result, "mode")? {
             "auto" => ApprovalMode::Auto,
+            "default" if self.approval_mode == ApprovalMode::Full => ApprovalMode::Full,
             "default" => ApprovalMode::Ask,
             _ => return Err(protocol("unknown mode after model change")),
         };
@@ -232,17 +242,23 @@ impl AcpProfile for AntigravityProfile {
         Ok((mode, effort, ModelChangeTiming::NextTurn))
     }
 
-    fn verified_approval_mode(&self, _: &EffectiveCapabilities, mode: ApprovalMode) -> bool {
-        matches!(mode, ApprovalMode::Ask | ApprovalMode::Auto)
+    fn verified_approval_mode(&self, _: &EffectiveCapabilities, _: ApprovalMode) -> bool {
+        true
+    }
+
+    fn host_preset(&self) -> Option<ApprovalMode> {
+        Some(self.approval_mode)
     }
 
     fn change_approval_mode(
         &mut self,
         session_id: &str,
         mode: ApprovalMode,
-    ) -> Result<Value, AgentError> {
+    ) -> Result<Option<Value>, AgentError> {
         self.approval_mode = mode;
-        Ok(json!({"sessionId": session_id, "configId": "mode", "value": native_mode(mode)}))
+        Ok(Some(
+            json!({"sessionId": session_id, "configId": "mode", "value": native_mode(mode)}),
+        ))
     }
 
     fn effort_option(&self) -> Option<&'static str> {

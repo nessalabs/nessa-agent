@@ -144,6 +144,7 @@ answered_by_areas! {
     ProjectFilesGetBranch
     ProjectsListBranches
     ChangesGetGuide
+    PullGuidesGet
     ChangesSetGuide
     AttachmentsBeginUpload
     AttachmentsWriteUpload
@@ -205,6 +206,8 @@ answered_by_areas! {
     BrowserPagesList
     GatewayGetHealth
     WindowShow
+    BookmarksList
+    BookmarksChange
     WindowPublish
     WindowAnswer
     WindowArrange
@@ -477,6 +480,7 @@ answered_by_areas! {
     AgentsListDetails
     AgentsListRuntimes
     AgentsCheckRuntimes
+    AgentsUpdateRuntimes
     AgentsSetExecutablePath
     AgentsSetEnabled
     AgentsSetNativeHooks
@@ -552,12 +556,15 @@ answered_by_areas! {
     AccountKeyApprove
     AccountKeyDeny
     AccountKeyRecover
+    AccountKeyRecoverWithNessa
+    AccountKeyStartOver
     AccountKeyListDevices
     AccountKeyRemoveDevice
     AccountKeySignOutDevice
     AccountKeyReplaceCode
     AccountKeyAcceptReplaced
     AccountKeySetServerAccess
+    AccountKeySetNessaHelp
     AccountKeyListUnlocks
     CloudGetUsage
     SessionCopiesGet

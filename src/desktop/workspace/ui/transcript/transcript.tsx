@@ -46,7 +46,11 @@ import { LiveRow } from "./live-row"
 import { Message } from "./message"
 import { QuestionCard } from "./question-card"
 import { OwnerAsk } from "./owner-ask"
-import { type Message as MessageValue, refusedOpening } from "../../model/transcript"
+import {
+  drawsNothing,
+  type Message as MessageValue,
+  refusedOpening,
+} from "../../model/transcript"
 import { TranscriptHeading } from "./transcript-heading"
 import { useTranscriptViewPreference } from "../../adapters/storage/transcript-view-preference"
 import "./transcript.css"
@@ -254,7 +258,7 @@ export const Transcript = memo(function Transcript({
     const title = titleRef.current
     if (!scroller || !title) return
     const observer = new IntersectionObserver(
-      ([entry]) => report.current(entry.isIntersecting),
+      (entries) => report.current(entries.at(-1)?.isIntersecting ?? true),
       { root: scroller, rootMargin: "-4px 0px 0px 0px" },
     )
     observer.observe(title)
@@ -498,7 +502,8 @@ export const Transcript = memo(function Transcript({
       if (
         (message.role === "user" || message.role === "agent") &&
         message.turn !== undefined &&
-        message.turn < newestShown
+        message.turn < newestShown &&
+        message.splitAnswer?.ended !== false
       )
         (stayPut.current as Set<string>).add(message.id)
   }
@@ -507,7 +512,10 @@ export const Transcript = memo(function Transcript({
   }, [messages])
   const loaded = transcript !== undefined
   const unread = transcript?.history?.earlier === true ? transcript.unread : undefined
-  const rows = useMemo(() => shownRows(messages, unread), [messages, unread])
+  const rows = useMemo(
+    () => shownRows(messages, unread).filter((message) => !drawsNothing(message)),
+    [messages, unread],
+  )
   const edge = newestUnread(unread)
 
   const edgeKey = useMemo(() => {

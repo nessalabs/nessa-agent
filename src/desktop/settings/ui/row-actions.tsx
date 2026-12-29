@@ -31,7 +31,7 @@ function passFocusOn(id: string) {
   const next =
     rows[at + 1] ??
     rows[at - 1] ??
-    document.querySelector<HTMLElement>("[data-gateway-connect]")
+    document.querySelector<HTMLElement>('[data-devices-action="add"]')
   next?.focus()
 }
 

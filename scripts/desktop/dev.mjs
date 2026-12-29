@@ -68,7 +68,7 @@ try {
   if (panel.error) throw panel.error
   if (panel.status !== 0) throw new Error("Nessa Panel did not build")
   console.error(
-    "Nessa Panel was rebuilt. A Nessa Panel left running from an earlier run keeps its old code: quit it from the menu bar, then quit and reopen Nessa so it starts the new build.",
+    "Nessa Panel was rebuilt. A Nessa Panel left running from an earlier run keeps its old code until Nessa is quit and reopened: then it leaves and Nessa starts the new build.",
   )
   const result = spawnSync(
     process.execPath,

@@ -31,6 +31,8 @@ export interface AgentModelOption {
   startLevels: string[]
   /** Whether the model offers a fast mode. */
   fastMode: boolean
+  /** Present when the agent no longer puts this model forward. It still runs, so a conversation or a setting that names it keeps it; a picker leaves it out of the choices. */
+  unlisted?: true
 }
 /** One agent configured on this gateway. */
 export interface AgentOption {
@@ -162,6 +164,19 @@ export const AgentRuntimeInvalidReason = {
 } as const
 export type AgentRuntimeInvalidReason =
   (typeof AgentRuntimeInvalidReason)[keyof typeof AgentRuntimeInvalidReason]
+/** Where updating one agent's program stands: possible when it can be updated; running from the start of an update, its wait for its turn included, until the program was looked for again and the outcome was recorded. */
+export const AgentRuntimeUpdate = { Possible: "possible", Running: "running" } as const
+export type AgentRuntimeUpdate =
+  (typeof AgentRuntimeUpdate)[keyof typeof AgentRuntimeUpdate]
+/** Why the last update of one agent's program did not end well: failed when the updater did not run, was stopped with the gateway or reported a failure; timed_out when it took too long and was stopped; not_enough when it ended well and the program found afterwards is still not ready; not_recorded when the update's record could not be written. */
+export const AgentRuntimeUpdateTrouble = {
+  Failed: "failed",
+  TimedOut: "timed_out",
+  NotEnough: "not_enough",
+  NotRecorded: "not_recorded",
+} as const
+export type AgentRuntimeUpdateTrouble =
+  (typeof AgentRuntimeUpdateTrouble)[keyof typeof AgentRuntimeUpdateTrouble]
 /** One note on an agent's runtime status. */
 export interface AgentRuntimeNote {
   /** What the note is about. */
@@ -198,11 +213,15 @@ export interface AgentRuntimeStatus {
   invalidReason?: AgentRuntimeInvalidReason
   /** The catalog's install command for this platform, to show and copy. Nessa never runs it. */
   installCommand?: string
-  /** The catalog's update command for this platform, to show and copy. Nessa never runs it. */
+  /** The command that updates the program in a terminal, to show and copy. Absent when no update leads to a version Nessa supports. */
   updateCommand?: string
+  /** Whether agents.updateRuntimes can update this program or is updating it. Absent when this gateway cannot update it. */
+  update?: AgentRuntimeUpdate
+  /** Why the last update did not end well, whether or not the program can be updated now. Stays until the program is looked for again or updated. */
+  updateTrouble?: AgentRuntimeUpdateTrouble
   /** Things in the person's own setup that the agent's launch does not use, each shown as one line. A note never stops a launch. */
   notes?: AgentRuntimeNote[]
-  /** Grows with every input that can change this agent's status (capture, snapshot, pin, Re-check, re-probe) within one gatewayEpoch. A status with an older generation never replaces a newer one. */
+  /** Grows with every input that can change this agent's status (capture, snapshot, pin, Re-check, update, re-probe) within one gatewayEpoch. A status with an older generation never replaces a newer one. */
   generation: number
 }
 /** Every agent's runtime status, read from what HostRuntimes published. Starts no process. */
@@ -221,7 +240,7 @@ export interface AgentsCheckRuntimesParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
 }
-/** The generation a Re-check started for one agent. */
+/** The generation a command started for one agent. */
 export interface AgentRuntimeGeneration {
   /** The agent's wire name. */
   agent: string
@@ -231,6 +250,20 @@ export interface AgentRuntimeGeneration {
 /** The generations the Re-check started. */
 export interface AgentsCheckRuntimesResult {
   /** One entry per agent the Re-check covers. */
+  generations: AgentRuntimeGeneration[]
+  /** The gateway process this answer came from. A client orders answers by (gatewayEpoch, snapshotId) and by (gatewayEpoch, generation), and drops everything it held when the epoch changes. */
+  gatewayEpoch: GatewayEpoch
+}
+/** Bring each agent's program up to date by running the program's own updater on the gateway's computer. The answer comes as soon as the updates are recorded and started; each agent's status then says how its update goes (update, updateTrouble). Updaters run one at a time. An agent already being updated is joined, not updated twice. An agent that has nothing to update to, or that this gateway cannot update, is left out of the answer. Chats that are running keep the program they started with. Refusals carry an AgentRuntimeCommandErrorCode. */
+export interface AgentsUpdateRuntimesParams {
+  /** Only this agent; every agent that can be updated when absent. */
+  agent?: string
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+}
+/** The generations at which the updates started. */
+export interface AgentsUpdateRuntimesResult {
+  /** One entry per agent being updated; empty when none can be. */
   generations: AgentRuntimeGeneration[]
   /** The gateway process this answer came from. A client orders answers by (gatewayEpoch, snapshotId) and by (gatewayEpoch, generation), and drops everything it held when the epoch changes. */
   gatewayEpoch: GatewayEpoch
@@ -275,7 +308,7 @@ export interface AgentsSetEnabledResult {
   /** The gateway process this enablement was applied in (on a retry after a restart, the earlier process, so the answer names the snapshot of that process; read agents.listDetails for this process's state). A client orders answers by (gatewayEpoch, snapshotId). */
   gatewayEpoch: GatewayEpoch
 }
-/** Why the gateway refused a method of the agents group. For agents.setEnabled (keyed by principal and requestId), request_reused is another agent, choice or launch, or an earlier attempt with that requestId that never finished because the gateway stopped (read agents.listDetails, then send a new requestId); a refused attempt may be sent again with the same requestId; launch_changed: the catalog's launch for the agent is no longer the one ifLaunchDigest names, and nothing was stored (enabled true without an ifLaunchDigest is invalid_request), so read agents.listDetails and ask the admin again; agent_runtime_storage_failed and agent_runtime_audit_failed mean the change may still be in effect, so read agents.listDetails again; not_a_catalog_agent: the agent is not a standard-acp agent the catalog lists now (and, for disabling, has no enablement stored), and nothing was stored. request_reused: nothing was done because the requestId was used before for another command. For agents.checkRuntimes, that is the same principal's requestId among the gateway's last x-recheckBudget.remembered Re-checks, asked for another agent. For agents.setExecutablePath (keyed by agent, principal and requestId), it is another path, a launch-source choice, or an unfinished first attempt whose pin has since been changed by another command. A retry of the same command with the same requestId is answered as the first one was. agent_executable_invalid: the path is not a program this gateway would start, and nothing was stored (details: AgentExecutableInvalidDetails). rate_limited: the Re-check budget is spent, and nothing was started (details: AgentRuntimeRateLimitedDetails). agent_runtime_managed: the agent's program belongs to the image this gateway runs in, so it is neither pinned nor looked for again. agent_runtime_storage_failed: the pin could not be made durable; it may still be in effect, so read the status again. agent_runtime_audit_failed: the pin's record could not be written; the pin may still be in effect, so read the status again. not_supported: this gateway runs no agents, so it has none to list, pin or change. busy: the gateway could not do it right now, and the same request may be sent again; the refusal's `applied` says whether something may have changed. For agents.setNativeHooks and agents.setLaunchSource, agent_runtime_storage_failed and agent_runtime_audit_failed mean the choice may still be in effect, so read agents.list again, and request_reused is another choice sent with a requestId that was used before. For agents.applyLaunchSources, agent_runtime_audit_failed means the restart could not be recorded, so it does not happen, and gateway_cannot_restart means this gateway cannot start itself again, so a stored choice takes effect the next time somebody starts it. */
+/** Why the gateway refused a method of the agents group. For agents.setEnabled (keyed by principal and requestId), request_reused is another agent, choice or launch, or an earlier attempt with that requestId that never finished because the gateway stopped (read agents.listDetails, then send a new requestId); a refused attempt may be sent again with the same requestId; launch_changed: the catalog's launch for the agent is no longer the one ifLaunchDigest names, and nothing was stored (enabled true without an ifLaunchDigest is invalid_request), so read agents.listDetails and ask the admin again; agent_runtime_storage_failed and agent_runtime_audit_failed mean the change may still be in effect, so read agents.listDetails again; not_a_catalog_agent: the agent is not a standard-acp agent the catalog lists now (and, for disabling, has no enablement stored), and nothing was stored. request_reused: nothing was done because the requestId was used before for another command. For agents.checkRuntimes, that is the same principal's requestId among the gateway's last x-recheckBudget.remembered Re-checks, asked for another agent; for agents.updateRuntimes, the same among its own last x-recheckBudget.remembered updates. For agents.setExecutablePath (keyed by agent, principal and requestId), it is another path, a launch-source choice, or an unfinished first attempt whose pin has since been changed by another command. A retry of the same command with the same requestId is answered as the first one was. agent_executable_invalid: the path is not a program this gateway would start, and nothing was stored (details: AgentExecutableInvalidDetails). rate_limited: the Re-check budget is spent, and nothing was started (details: AgentRuntimeRateLimitedDetails). agent_runtime_managed: the agent's program belongs to the image this gateway runs in, so it is neither pinned, updated nor looked for again. agent_runtime_storage_failed: the pin could not be made durable; it may still be in effect, so read the status again. agent_runtime_audit_failed: the pin's record could not be written; the pin may still be in effect, so read the status again; for agents.updateRuntimes no update was started. not_supported: this gateway runs no agents, so it has none to list, pin or change. busy: the gateway could not do it right now, and the same request may be sent again; the refusal's `applied` says whether something may have changed. For agents.setNativeHooks and agents.setLaunchSource, agent_runtime_storage_failed and agent_runtime_audit_failed mean the choice may still be in effect, so read agents.list again, and request_reused is another choice sent with a requestId that was used before. For agents.applyLaunchSources, agent_runtime_audit_failed means the restart could not be recorded, so it does not happen, and gateway_cannot_restart means this gateway cannot start itself again, so a stored choice takes effect the next time somebody starts it. */
 export const AgentRuntimeCommandErrorCode = {
   RequestReused: "request_reused",
   AgentExecutableInvalid: "agent_executable_invalid",
@@ -1134,14 +1167,15 @@ export interface PairingsListResult {
   /** The caller's unfinished enrollments, including ended ones still owed cleanup. Bounded by the registry's configured capacity rather than a wire constant. */
   items: PairingOwnerStatus[]
 }
-/** Turn native linking on or off for this gateway. The gateway saves the choice in its config.json and, when the running gateway does not already match it, restarts itself to apply it. Turning it on keeps a listen address already named there, or names 127.0.0.1:47650; turning it off keeps the native settings and marks them off. */
+/** Turn native linking on or off for this gateway. The gateway saves the choice in its config.json. Turning it on starts linking in the running gateway; what can't change while it runs, such as turning it off, restarts it. Turning it on keeps a listen address already named there, or names 0.0.0.0:47650; turning it off keeps the native settings and marks them off. */
 export interface PairingsSetLinkingParams {
   /** True turns native linking on; false turns it off. Sending the same value again changes nothing, so a retry is safe. */
   enabled: boolean
 }
-/** How the choice takes effect. unchanged: the running gateway already matches it. restarting: the gateway is restarting itself now; the connection closes and reconnects to a gateway that matches it. A signal that stops the gateway before it restarts wins: it stays stopped, and the choice applies the next time it starts. */
+/** How the choice takes effect. unchanged: the running gateway already matches it. started: linking now runs in this gateway, which keeps serving. restarting: the gateway is restarting itself now; the connection closes and reconnects to a gateway that matches it. A signal that stops the gateway before it restarts wins: it stays stopped, and the choice applies the next time it starts. */
 export const PairingLinkingApply = {
   Unchanged: "unchanged",
+  Started: "started",
   Restarting: "restarting",
 } as const
 export type PairingLinkingApply =
@@ -2166,7 +2200,7 @@ export interface BoxesRemoveResult {
   /** UUID of the box. */
   boxId: string
 }
-/** Typed refusal codes for persistent cloud gateway VM lifecycle operations. box_in_use: boxes.delete named a box some project's new sessions start on (projects.setHome); nothing was deleted. box_stopping: the box was asked to stop and its cloud does not yet say whether it did; asking again shortly settles it. box_still_running: its cloud did not stop it. box_being_removed: the box is being removed and can only go. box_on_another_account: the box was made with another account of its cloud; nothing was asked about it. box_on_this_account: boxes.remove named a box whose own account is connected; boxes.delete removes it. box_not_offered: the cloud cannot make such a box. box_not_running: the box's machine does not run yet. box_held: the machine is being moved. box_sign_in_refused: the cloud no longer accepts the saved sign-in. box_no_funds: the cloud account has no money or room left for this. box_account_not_ready: the cloud account is not ready to make boxes. box_no_clear_answer: the cloud did not answer clearly, so a machine may exist; asking again with the same box id never makes a second one. box_several_machines: the cloud has more than one machine for this box. box_still_being_set_up: the machine is not finished yet. box_admission_refused: the machine is not what Nessa asked for. box_machine_gone: the cloud no longer has the machine. box_another_machine: the box's own machine is gone and another one carries its key. box_lost_its_label: the box's machine exists and no longer carries its key. box_image_missing: the cloud no longer has the system Nessa starts boxes from. Whether anything changed is said by the refusal's applied field, never by its code. */
+/** Typed refusal codes for persistent cloud gateway VM lifecycle operations. box_in_use: boxes.delete named a box some project's new sessions start on (projects.setHome); nothing was deleted. box_stopping: the box was asked to stop and its cloud does not yet say whether it did; asking again shortly settles it. box_still_running: its cloud did not stop it. box_being_removed: the box is being removed and can only go. box_on_another_account: the box was made with another account of its cloud; nothing was asked about it. box_on_this_account: boxes.remove named a box whose own account is connected; boxes.delete removes it. box_not_offered: the cloud cannot make such a box. box_not_running: the box's machine does not run yet. box_held: the machine is being moved. box_sign_in_refused: the cloud no longer accepts the saved sign-in. box_no_funds: the cloud account has no money or room left for this. box_account_not_ready: the cloud account is not ready to make boxes. box_no_clear_answer: the cloud did not answer clearly, so a machine may exist; asking again with the same box id never makes a second one. box_several_machines: the cloud has more than one machine for this box. box_still_being_set_up: the machine is not finished yet. box_admission_refused: the machine is not what Nessa asked for. box_machine_gone: the cloud no longer has the machine. box_another_machine: the box's own machine is gone and another one carries its key. box_lost_its_label: the box's machine exists and no longer carries its key. box_image_missing: the cloud no longer has the system Nessa starts boxes from. box_no_release: Nessa could not get a published release of itself to set a new box up with, so it asked its cloud for no machine. box_bootstrap_failed: the box has its machine, and setting Nessa up on it failed. Whether anything changed is said by the refusal's applied field, never by its code. */
 export const CloudBoxErrorCode = {
   InvalidRequest: "invalid_request",
   VaultLocked: "vault_locked",
@@ -2195,6 +2229,7 @@ export const CloudBoxErrorCode = {
   BoxAnotherMachine: "box_another_machine",
   BoxLostItsLabel: "box_lost_its_label",
   BoxImageMissing: "box_image_missing",
+  BoxNoRelease: "box_no_release",
   BoxBootstrapFailed: "box_bootstrap_failed",
   Unavailable: "unavailable",
 } as const
@@ -3081,7 +3116,7 @@ export const PhoneAlertKind = {
   Handoff: "handoff",
 } as const
 export type PhoneAlertKind = (typeof PhoneAlertKind)[keyof typeof PhoneAlertKind]
-/** Say which alerts the calling phone wants and where Apple reaches it, replacing what it asked for before. The same values again change nothing. Only a paired device asks, and only for itself. They are kept with the phone's credential and go when it is revoked, or when the same phone asks again under another one. The gateway only keeps this: it sends no alert yet. An alert will carry the computer, the chat and the kind, and no text of the chat. */
+/** Say which alerts the calling phone wants and where Apple reaches it, replacing what it asked for before. The same values again change nothing. Only a paired device asks, and only for itself. They are kept with the phone's credential and go when it is revoked, or when the same phone asks again under another one. While the phone isn't connected, the gateway sends its alerts through Nessa Cloud. An alert carries the computer, the chat, what it is about and the kind, and no text of the chat. */
 export interface PhoneAlertsSetParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string

@@ -50,11 +50,21 @@ export type AccountKeyHalves = {
   readonly signing: Bytes32
 }
 
-export type AccountKeyHolder = DeviceHolder | RecoveryHolder | PasswordHolder
+export type AccountKeyHolder = DeviceHolder | RecoveryHolder | PasswordHolder | NessaHolder
 
 export type AccountKeyLock = {
   readonly holder: AccountKeyHolder
   readonly locked: LockedSecret
+}
+
+export type AccountKeyOpening = {
+  readonly device: DeviceId
+  readonly version: AccountKeyVersion
+  readonly atMs: TimeMs
+}
+
+export type AccountKeyOpenings = {
+  readonly openings: readonly (AccountKeyOpening)[]
 }
 
 export type AccountKeyReplaced = {
@@ -1043,6 +1053,15 @@ export type MemberState = "invited" | "joined"
 
 export type Mode = "public" | "private"
 
+export type NessaHolder = {
+  readonly kind: "nessa"
+  readonly sealing: Bytes32
+}
+
+export type NessaKey = {
+  readonly sealing: Bytes32
+}
+
 export type NewAccountLimits = {
   readonly days: number
   readonly tier: TierLimits
@@ -1090,6 +1109,11 @@ export type OfferInvitationRequest = {
 
 export type OneLine = string
 
+export type OpenAccountKeyRequest = {
+  readonly revision: Revision
+  readonly sealing: Bytes32
+}
+
 export type OpenContent = {
   readonly kind: "open"
   readonly data: Base64Url
@@ -1104,6 +1128,13 @@ export type OpenPageRequest = {
   readonly origin: PageOrigin
   readonly valueDigest: Digest
   readonly sealing?: Bytes32
+}
+
+export type OpenedAccountKey = {
+  readonly device: DeviceId
+  readonly version: AccountKeyVersion
+  readonly revision: Revision
+  readonly locked: LockedSecret
 }
 
 export type OpenedCopy = {
@@ -1444,6 +1475,20 @@ export type PersonIsGoneRequest = {
   readonly goneAtMs: TimeMs
 }
 
+export type PhoneAlertAnswer = {
+  readonly outcome: PhoneAlertOutcome
+}
+
+export type PhoneAlertEnvironment = "development" | "production"
+
+export type PhoneAlertKind = "needs_you" | "finished" | "failed" | "handoff"
+
+export type PhoneAlertOutcome = "sent" | "phone_gone" | "not_offered"
+
+export type PhoneAlertPlace = string
+
+export type PhoneToken = string
+
 export type PlacedMessage = {
   readonly kind: "placed"
   readonly requestId: RequestId
@@ -1756,6 +1801,15 @@ export type SavedMessage = {
 export type Sealed = {
   readonly key: KeyRef
   readonly sealed: Base64Url
+}
+
+export type SendPhoneAlertRequest = {
+  readonly token: PhoneToken
+  readonly environment: PhoneAlertEnvironment
+  readonly kind: PhoneAlertKind
+  readonly computer: PhoneAlertPlace
+  readonly chat: PhoneAlertPlace | null
+  readonly thing: PhoneAlertPlace
 }
 
 export type ServerAccess = "off" | "on"
@@ -2655,6 +2709,13 @@ export type Operations = {
     readonly answer: OwnSettingsRecord
     readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | NotFound | Changed | RequestReused | SlowDown | TemporarilyUnavailable
   }
+  sendPhoneAlert: {
+    readonly path: null
+    readonly query: null
+    readonly body: SendPhoneAlertRequest
+    readonly answer: PhoneAlertAnswer
+    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | SlowDown | TemporarilyUnavailable
+  }
   listBlockedPeople: {
     readonly path: null
     readonly query: ListBlockedPeopleQuery
@@ -2942,6 +3003,20 @@ export type Operations = {
     readonly answer: AccountKey
     readonly refusal: InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
   }
+  openAccountKey: {
+    readonly path: null
+    readonly query: null
+    readonly body: OpenAccountKeyRequest
+    readonly answer: OpenedAccountKey
+    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | Changed | SlowDown | TemporarilyUnavailable
+  }
+  listAccountKeyOpenings: {
+    readonly path: null
+    readonly query: null
+    readonly body: null
+    readonly answer: AccountKeyOpenings
+    readonly refusal: InvalidRequest | SignInRequired | SlowDown | TemporarilyUnavailable
+  }
   listApprovals: {
     readonly path: null
     readonly query: ListApprovalsQuery
@@ -3018,6 +3093,13 @@ export type Operations = {
     readonly body: RemoveArtifactKeyRequest
     readonly answer: null
     readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | Changed | RequestReused | KeyInUse | SlowDown | TemporarilyUnavailable
+  }
+  getNessaKey: {
+    readonly path: null
+    readonly query: null
+    readonly body: null
+    readonly answer: NessaKey
+    readonly refusal: InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
   }
   getAccountPublicKey: {
     readonly path: GetAccountPublicKeyPath
@@ -3508,6 +3590,11 @@ export const routes = {
     "path": "/_api/v1/accounts/{account}/settings",
     "status": 200
   },
+  "sendPhoneAlert": {
+    "method": "POST",
+    "path": "/_api/v1/alerts/send",
+    "status": 200
+  },
   "listBlockedPeople": {
     "method": "GET",
     "path": "/_api/v1/blocked-people",
@@ -3713,6 +3800,16 @@ export const routes = {
     "path": "/_api/v1/keys/account/approved",
     "status": 200
   },
+  "openAccountKey": {
+    "method": "POST",
+    "path": "/_api/v1/keys/account/open",
+    "status": 200
+  },
+  "listAccountKeyOpenings": {
+    "method": "GET",
+    "path": "/_api/v1/keys/account/openings",
+    "status": 200
+  },
   "listApprovals": {
     "method": "GET",
     "path": "/_api/v1/keys/approvals",
@@ -3767,6 +3864,11 @@ export const routes = {
     "method": "POST",
     "path": "/_api/v1/keys/artifacts/{key}/{version}/remove",
     "status": 204
+  },
+  "getNessaKey": {
+    "method": "GET",
+    "path": "/_api/v1/keys/nessa",
+    "status": 200
   },
   "getAccountPublicKey": {
     "method": "GET",

@@ -42,7 +42,7 @@ export function DeleteTeamDialog({
         open
         size="sm"
         title={`Delete ${name}?`}
-        description="Its people leave the team. Their chats stay."
+        description="Its people leave the group. Their chats stay."
         initialFocus={cancel}
         className="teams-dialog"
         onOpenChange={close}
@@ -58,7 +58,7 @@ export function DeleteTeamDialog({
               Cancel
             </Button>
             <Button variant="destructive" size="30" disabled={sending} onClick={onDelete}>
-              Delete team
+              Delete group
             </Button>
           </>
         }
@@ -71,7 +71,7 @@ export function DeleteTeamDialog({
       initialFocus={cancel}
       title={
         blocked === "children"
-          ? `${name} still has teams inside`
+          ? `${name} still has groups inside`
           : `${name} still owns work`
       }
       className="teams-dialog"
@@ -88,7 +88,7 @@ export function DeleteTeamDialog({
             Done
           </Button>
           <Button variant="destructive" size="30" disabled={sending} onClick={onDelete}>
-            Delete team
+            Delete group
           </Button>
         </>
       }

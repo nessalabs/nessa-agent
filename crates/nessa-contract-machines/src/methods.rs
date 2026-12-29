@@ -42,6 +42,7 @@ pub mod names {
     pub const AGENTS_FOLLOW: &str = "agents.follow";
     pub const AGENTS_LIST_RUNTIMES: &str = "agents.listRuntimes";
     pub const AGENTS_CHECK_RUNTIMES: &str = "agents.checkRuntimes";
+    pub const AGENTS_UPDATE_RUNTIMES: &str = "agents.updateRuntimes";
     pub const AGENTS_SET_EXECUTABLE_PATH: &str = "agents.setExecutablePath";
     pub const AGENTS_SET_ENABLED: &str = "agents.setEnabled";
     pub const PHONES_GET_ENDPOINT: &str = "phones.getEndpoint";
@@ -188,6 +189,7 @@ pub mod names {
         AGENTS_FOLLOW,
         AGENTS_LIST_RUNTIMES,
         AGENTS_CHECK_RUNTIMES,
+        AGENTS_UPDATE_RUNTIMES,
         AGENTS_SET_EXECUTABLE_PATH,
         AGENTS_SET_ENABLED,
         PHONES_GET_ENDPOINT,
@@ -742,6 +744,20 @@ impl ErrorCode for AgentsCheckRuntimesError {
         match self {
             Self::RateLimited(details) => Some(json!(details)),
             _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentsUpdateRuntimesError {
+    AgentRuntimeAuditFailed,
+    AgentRuntimeManaged,
+}
+impl ErrorCode for AgentsUpdateRuntimesError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AgentRuntimeAuditFailed => "agent_runtime_audit_failed",
+            Self::AgentRuntimeManaged => "agent_runtime_managed",
         }
     }
 }
@@ -1843,6 +1859,7 @@ pub enum BoxesCreateError {
     BoxNotFound,
     BoxExists,
     BoxImageMissing,
+    BoxNoRelease,
 }
 impl ErrorCode for BoxesCreateError {
     fn code(&self) -> &'static str {
@@ -1870,6 +1887,7 @@ impl ErrorCode for BoxesCreateError {
             Self::BoxNotFound => "box_not_found",
             Self::BoxExists => "box_exists",
             Self::BoxImageMissing => "box_image_missing",
+            Self::BoxNoRelease => "box_no_release",
         }
     }
 }
@@ -1897,6 +1915,7 @@ pub enum BoxesEnsureError {
     BoxAdmissionRefused,
     BoxBootstrapFailed,
     BoxImageMissing,
+    BoxNoRelease,
 }
 impl ErrorCode for BoxesEnsureError {
     fn code(&self) -> &'static str {
@@ -1922,6 +1941,7 @@ impl ErrorCode for BoxesEnsureError {
             Self::BoxAdmissionRefused => "box_admission_refused",
             Self::BoxBootstrapFailed => "box_bootstrap_failed",
             Self::BoxImageMissing => "box_image_missing",
+            Self::BoxNoRelease => "box_no_release",
         }
     }
 }
@@ -3457,6 +3477,17 @@ impl Method for AgentsCheckRuntimes {
     type Params = shapes::AgentsCheckRuntimesParams;
     type Answer = shapes::AgentsCheckRuntimesResult;
     type Error = AgentsCheckRuntimesError;
+}
+pub struct AgentsUpdateRuntimes;
+impl Method for AgentsUpdateRuntimes {
+    const NAME: &'static str = names::AGENTS_UPDATE_RUNTIMES;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("agents.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AgentsUpdateRuntimesParams;
+    type Answer = shapes::AgentsUpdateRuntimesResult;
+    type Error = AgentsUpdateRuntimesError;
 }
 pub struct AgentsSetExecutablePath;
 impl Method for AgentsSetExecutablePath {

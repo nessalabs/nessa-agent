@@ -83,7 +83,7 @@ client.close()
   `sessionId`.
 
 - `client.sessions.follow`, `followView`, `followTurnView` and `followList`, `client.agents.follow`,
-  `client.artifacts.follow`, `client.issues.follow`, `client.workflows.followList`,
+  `client.artifacts.follow`, `client.issues.follow`, `client.window.followBookmarks`, `client.workflows.followList`,
   `followRunList` and `followRunView` and, with a plugin's key,
   `client.records.follow` follow what changes. Each is a
   loop: a turn gives `{ start, changes }`. The loop comes back by itself after a lost
@@ -330,7 +330,7 @@ document.querySelector("#start")?.addEventListener("click", async () => {
 | `context`, `onContext` | The page's view, place and project; `projectId` is absent until the window has read the plugin's setup. A subscriber is given the current one, then each change. |
 | `onCommand` | A command of the plugin's that the person picked. One picked before anyone listened goes to the first listener. |
 | `open` | Shows something in Nessa's window, while the page has the keyboard or once after a picked command. Otherwise refused `not_focused`. |
-| `pick` | Asks the person for a folder (`{ kind: "folder", asks, start, here }`; `here` offers only the computer the plugin runs on) or a model (`{ kind: "model", value }`) with Nessa's own window, after a press in the page. Resolves with the choice, or null when they closed it. A folder is a computer and a path; it gives no access by itself. A model comes with its name and the agent that runs it, as `sessions.create` takes them. |
+| `pick` | Asks the person for a folder (`{ kind: "folder", asks, start, here }`; `here` offers only the computer the plugin runs on), a model (`{ kind: "model", value }`) or a connected account (`{ kind: "account", service }`, one of `boat`, `modal`, `lambda`) with Nessa's own window, after a press in the page. Resolves with the choice, or null when they closed it. A folder is a computer and a path; it gives no access by itself. A model comes with its name and the agent that runs it, as `sessions.create` takes them. An account that is connected already is answered at once; otherwise Nessa signs the person in, and the page never sees the key. |
 | `theme`, `onTheme` | Light or dark. Nessa's CSS tokens on `:root` follow by themselves. |
 
 Each `on…` returns a function that stops listening.
@@ -541,7 +541,9 @@ whose effect the types do not say.
   `terminals.read.everywhere` to list and read and `terminals.change.everywhere` for
   the rest; views are the window's alone.
 - `client.voice.getStatus()` says whether voice is set up, and `client.voice.startCall`
-  answers a short-lived pass to talk about one session. A plugin needs
+  answers a short-lived pass to talk about one session. Pass `windowTools: true` only
+  if you answer the voice's `end_call`, `open_browser_tab` and `open_place` calls;
+  otherwise it is not told about them. A plugin needs
   `voice.read.everywhere` and `voice.change.everywhere`, and a call also needs a right
   to change the session it is about. The voice key and calls about decisions are the
   window's alone.

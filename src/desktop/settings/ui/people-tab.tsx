@@ -1,8 +1,6 @@
 import { useCallback, useContext, useMemo } from "react"
-import { Button } from "@nessa-ui/react/button"
 import {
   PeoplePage,
-  PersonMark,
   ReadFailure,
   listRefusalText,
   teamTree,
@@ -11,20 +9,14 @@ import {
   useTeamRead,
   type InviteSent,
 } from "../../teams"
-import { desktopEventBus } from "../../adapters/desktop-event-bus"
 import { LOCAL_GATEWAY_ID, useActiveWorkspace } from "../../workspace"
 import { useNow } from "../../../clock"
 import { DesktopIcon } from "../../ui/icons"
 import { useLimitEditor, type LimitScope } from "../../usage"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 import { scopeName } from "../model/scope-name"
-import { BelongingContext } from "./belonging-context"
 import { SettingsHeaderAction } from "./settings-controls"
 import { LimitsContext, TeamsContext } from "./teams-context"
-
-function dispatchJoinOrganization() {
-  desktopEventBus.emit("join-organization")
-}
 
 function useOrganizationPeople(gateway: TeamsGateway) {
   const [list] = useTeamRead(
@@ -44,51 +36,10 @@ function useOrganizationPeople(gateway: TeamsGateway) {
   return { list, tree, people, peopleAnswered }
 }
 
-function OnlyYou({ gateway }: { gateway: TeamsGateway }) {
-  const { list, people } = useOrganizationPeople(gateway)
-  const failed = [list, people].find((read) => read.kind === "failed")
-  return (
-    <div className="settings-teams teams-page" data-people-alone="">
-      <SettingsHeaderAction>
-        <Button
-          variant="inverse"
-          size="30"
-          data-join-organization=""
-          onClick={dispatchJoinOrganization}
-        >
-          Join an organization
-        </Button>
-      </SettingsHeaderAction>
-      <div className="teams-card">
-        {failed?.kind === "failed" ? (
-          <ReadFailure text="People couldn’t be read." retry={failed.retry} />
-        ) : people.kind === "read" && people.value.length > 0 ? (
-          people.value.map((person) => (
-            <div key={person.principalId} className="teams-item">
-              <PersonMark id={person.principalId} name={person.name} />
-              <span className="teams-row-text">
-                <span className="teams-row-name">
-                  {person.name}
-                  {person.you ? <span className="teams-quiet"> (you)</span> : null}
-                </span>
-              </span>
-            </div>
-          ))
-        ) : (
-          <p className="teams-empty" role="status">
-            {"\u00a0"}
-          </p>
-        )}
-      </div>
-    </div>
-  )
-}
-
 export function PeopleTab() {
   const gateway = useContext(TeamsContext)
   const activeWorkspace = useActiveWorkspace()
   const activeWorkspaceId = activeWorkspace?.activeWorkspaceId ?? LOCAL_GATEWAY_ID
-  const { belonging } = useContext(BelongingContext)
   if (!gateway)
     return (
       <div className="settings-empty">
@@ -96,8 +47,7 @@ export function PeopleTab() {
         <p>Connect a gateway to view people.</p>
       </div>
     )
-  const Shown = belonging === "alone" ? OnlyYou : People
-  return <Shown key={activeWorkspaceId} gateway={gateway} />
+  return <People key={activeWorkspaceId} gateway={gateway} />
 }
 
 function People({ gateway }: { gateway: TeamsGateway }) {

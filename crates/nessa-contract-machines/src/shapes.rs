@@ -31,6 +31,8 @@ pub struct AgentModelOption {
     pub effort_levels: Vec<String>,
     pub start_levels: Vec<String>,
     pub fast_mode: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unlisted: Option<bool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -204,6 +206,42 @@ impl AgentRuntimeInvalidReason {
         }
     }
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AgentRuntimeUpdate {
+    #[serde(rename = "possible")]
+    Possible,
+    #[serde(rename = "running")]
+    Running,
+}
+impl AgentRuntimeUpdate {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Possible => "possible",
+            Self::Running => "running",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AgentRuntimeUpdateTrouble {
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "timed_out")]
+    TimedOut,
+    #[serde(rename = "not_enough")]
+    NotEnough,
+    #[serde(rename = "not_recorded")]
+    NotRecorded,
+}
+impl AgentRuntimeUpdateTrouble {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Failed => "failed",
+            Self::TimedOut => "timed_out",
+            Self::NotEnough => "not_enough",
+            Self::NotRecorded => "not_recorded",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentRuntimeNote {
@@ -247,6 +285,10 @@ pub struct AgentRuntimeStatus {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update_command: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update: Option<AgentRuntimeUpdate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update_trouble: Option<AgentRuntimeUpdateTrouble>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<Vec<AgentRuntimeNote>>,
     pub generation: u64,
 }
@@ -277,6 +319,23 @@ pub struct AgentRuntimeGeneration {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentsCheckRuntimesResult {
+    pub generations: Vec<AgentRuntimeGeneration>,
+    pub gateway_epoch: GatewayEpoch,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentsUpdateRuntimesParams {
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub agent: Option<String>,
+    pub request_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentsUpdateRuntimesResult {
     pub generations: Vec<AgentRuntimeGeneration>,
     pub gateway_epoch: GatewayEpoch,
 }
@@ -1361,6 +1420,8 @@ pub struct PairingsSetLinkingParams {
 pub enum PairingLinkingApply {
     #[serde(rename = "unchanged")]
     Unchanged,
+    #[serde(rename = "started")]
+    Started,
     #[serde(rename = "restarting")]
     Restarting,
 }
@@ -1368,6 +1429,7 @@ impl PairingLinkingApply {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Unchanged => "unchanged",
+            Self::Started => "started",
             Self::Restarting => "restarting",
         }
     }
@@ -2933,6 +2995,8 @@ pub enum CloudBoxErrorCode {
     BoxLostItsLabel,
     #[serde(rename = "box_image_missing")]
     BoxImageMissing,
+    #[serde(rename = "box_no_release")]
+    BoxNoRelease,
     #[serde(rename = "box_bootstrap_failed")]
     BoxBootstrapFailed,
     #[serde(rename = "unavailable")]
@@ -2968,6 +3032,7 @@ impl CloudBoxErrorCode {
             Self::BoxAnotherMachine => "box_another_machine",
             Self::BoxLostItsLabel => "box_lost_its_label",
             Self::BoxImageMissing => "box_image_missing",
+            Self::BoxNoRelease => "box_no_release",
             Self::BoxBootstrapFailed => "box_bootstrap_failed",
             Self::Unavailable => "unavailable",
         }

@@ -1006,6 +1006,7 @@ const bounds = {
   maxRecordResponseBytes: schema.$defs.SessionsListRecordsResult["x-maxEncodedBytes"],
   maxRuntimeRequestIdBytes: agreeing("runtime command request id bytes", [
     schema.$defs.AgentsCheckRuntimesParams.properties.requestId["x-utf8MaxBytes"],
+    schema.$defs.AgentsUpdateRuntimesParams.properties.requestId["x-utf8MaxBytes"],
     schema.$defs.AgentsSetExecutablePathParams.properties.requestId["x-utf8MaxBytes"],
   ]),
   maxCloudRequestIdBytes: agreeing(
@@ -1044,6 +1045,20 @@ const bounds = {
   maxBrowserPageIdCharacters: browserPageLimit("pageId"),
   maxBrowserPageTitleCharacters: browserPageLimit("title"),
   maxBrowserPageAddressCharacters: browserPageLimit("address"),
+  maxBookmarkSteps: schema.$defs.BookmarksChangeParams.properties.steps.maxItems,
+  maxBookmarkFoldersDeep: schema.$defs.BookmarkItem.properties.folderId["x-maxDepth"],
+  maxBookmarkIdCharacters: agreeing("bookmark id length", [
+    schema.$defs.BookmarkItem.properties.itemId.maxLength,
+    schema.$defs.BookmarkStep.properties.itemId.maxLength,
+  ]),
+  maxBookmarkNameCharacters: agreeing("bookmark name length", [
+    schema.$defs.BookmarkItem.properties.name.maxLength,
+    schema.$defs.BookmarkStep.properties.name.maxLength,
+  ]),
+  maxBookmarkAddressCharacters: agreeing("bookmark address length", [
+    schema.$defs.BookmarkItem.properties.url.maxLength,
+    schema.$defs.BookmarkStep.properties.url.maxLength,
+  ]),
   maxListedCredentials: schema.$defs.CredentialsListResult.properties.items.maxItems,
   maxListedDirectoryGrants: schema.$defs.FolderGrantsListResult.properties.items.maxItems,
   maxConfiguredAgents: schema.$defs.AgentsListResult.properties.items.maxItems,
@@ -1271,6 +1286,11 @@ for (const name of [
   "maxBrowserPageIdCharacters",
   "maxBrowserPageTitleCharacters",
   "maxBrowserPageAddressCharacters",
+  "maxBookmarkSteps",
+  "maxBookmarkFoldersDeep",
+  "maxBookmarkIdCharacters",
+  "maxBookmarkNameCharacters",
+  "maxBookmarkAddressCharacters",
   "maxListedCredentials",
   "maxListedDirectoryGrants",
   "maxSharePage",

@@ -54,6 +54,10 @@ fn every_error() -> Vec<(CloudBoxError, Told)> {
         ),
         (CloudBoxError::LostItsLabel, ("box_lost_its_label", false)),
         (
+            CloudBoxError::NoRelease("x".into()),
+            ("box_no_release", true),
+        ),
+        (
             CloudBoxError::SetupFailed("x".into()),
             ("box_bootstrap_failed", false),
         ),
@@ -179,6 +183,7 @@ fn spec_boxmachine_009_each_method_tells_the_codes_it_can_meet() {
                 "box_machine_gone",
                 "box_no_clear_answer",
                 "box_no_funds",
+                "box_no_release",
                 "box_not_active",
                 "box_not_found",
                 "box_not_offered",
@@ -206,6 +211,7 @@ fn spec_boxmachine_009_each_method_tells_the_codes_it_can_meet() {
                 "box_machine_gone",
                 "box_no_clear_answer",
                 "box_no_funds",
+                "box_no_release",
                 "box_not_active",
                 "box_not_offered",
                 "box_not_running",

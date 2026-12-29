@@ -67,7 +67,6 @@
 
 .new-project-notes {
   min-height: 128px;
-  resize: vertical;
 }
 
 .new-project-drop {
@@ -162,6 +161,10 @@
   margin-left: auto;
   color: var(--desktop-ink-2, var(--foreground));
   font-size: var(--desktop-text-footnote);
+}
+
+.new-project-where .new-project-text-button + .new-project-text-button {
+  margin-left: 4px;
 }
 
 .new-project-text-button:hover {

@@ -19,6 +19,7 @@ import {
   sampleRecoveryCode,
 } from "../../cloud/adapters/in-memory/in-memory-account-key"
 import { standInWorld, testNow } from "../../cloud/testing/stand-in-world"
+import { ClockProvider } from "../../../clock"
 import { VaultProvider } from "../../../vault"
 import { VaultDialog } from "../../../vault/ui/dialog"
 import { PretendVault, pretendCode } from "../../../vault/testing/pretend-vault"
@@ -70,14 +71,16 @@ async function shows(
   const newId = () => `id-${++ids}`
   await act(async () =>
     root.render(
-      <VaultProvider dialog={VaultDialog} source={vault}>
-        <CloudProvider sources={sources} newId={newId}>
-          <AccountKeyApprovals sources={sources}>
-            <WhoCanUnlockRow account="me" />
-            {above}
-          </AccountKeyApprovals>
-        </CloudProvider>
-      </VaultProvider>,
+      <ClockProvider now={() => testNow} elapsed={() => 0}>
+        <VaultProvider dialog={VaultDialog} source={vault}>
+          <CloudProvider sources={sources} newId={newId}>
+            <AccountKeyApprovals sources={sources}>
+              <WhoCanUnlockRow account="me" />
+              {above}
+            </AccountKeyApprovals>
+          </CloudProvider>
+        </VaultProvider>
+      </ClockProvider>,
     ),
   )
   await rest()
@@ -131,7 +134,11 @@ async function type(value: string, within = dialog()) {
 }
 
 const onlyMe: AccountKeyStanding = { kind: "open", servers: "only_me", requests: [] }
-const locked: AccountKeyStanding = { kind: "locked", devices: ["MacBook Pro"] }
+const locked: AccountKeyStanding = {
+  kind: "locked",
+  version: 1,
+  devices: ["MacBook Pro"],
+}
 const request = (requestId: string, name: string, number: string): KeyRequest => ({
   requestId,
   name,
@@ -243,6 +250,105 @@ describe("opening things on a new computer", () => {
   })
 })
 
+describe("letting Nessa help", () => {
+  it("ACCOUNTKEY-021 settings: asks first, then says that Nessa can open them, and can be turned off", async () => {
+    const { sent } = await shows({ ...onlyMe, nessaHelps: false })
+    expect(said()).toContain("Nessa can’t read them")
+    await choose("Me and Nessa")
+    expect(said()).toContain("so can anyone signed in as you")
+    expect(sent).toEqual([])
+    await press("Allow")
+    expect(said()).toContain("Nessa can open them too")
+    await choose("Only me")
+    expect(said()).toContain("Nessa can’t read them")
+    expect(sent.map(({ change }) => change)).toEqual([
+      { kind: "let_nessa_help", understood: true },
+      { kind: "stop_nessa_help" },
+    ])
+  })
+
+  it("ACCOUNTKEY-021 opens-here: opens them on a new computer in one press", async () => {
+    const { sent } = await shows({ ...locked, nessaHelps: true })
+    await press("Open them…")
+    await press("Open with Nessa")
+    expect(sent.map(({ change }) => change)).toEqual([{ kind: "open_with_nessa" }])
+    expect(dialog()).toBeNull()
+    expect(said()).toContain("Nessa can open them too")
+  })
+
+  it("ACCOUNTKEY-021 not-chosen: offers no way in through Nessa", async () => {
+    await shows({ ...locked, nessaHelps: false })
+    await press("Open them…")
+    expect(button("Open with Nessa")).toBeUndefined()
+    expect(button("Ask my devices")).toBeDefined()
+  })
+
+  it("ACCOUNTKEY-021 each-opening: the list says which device Nessa let in, and when", async () => {
+    const other: KeyDevice = {
+      deviceId: "b",
+      name: "Mac mini",
+      kind: "computer",
+      here: false,
+      opens: true,
+      signedIn: true,
+      nessaLetInAt: testNow,
+    }
+    await shows({ ...onlyMe, nessaHelps: true }, undefined, [other])
+    await press("See all…")
+    await rest()
+    expect(said()).toMatch(
+      /Let in by Nessa on [A-Z][a-z]{2} \d+$|Let in by Nessa on [A-Z][a-z]{2} \d+[^,\d]/,
+    )
+    await press("Remove…")
+    expect(said()).toContain("Nessa can’t open your things after this until")
+  })
+})
+
+describe("starting over", () => {
+  it("ACCOUNTKEY-020 start-over: says what is deleted first, and sends nothing before the answer", async () => {
+    const { sent } = await shows(locked)
+    await press("Open them…")
+    await press("Use recovery code")
+    await press("I lost it")
+    expect(said()).toContain("every page that isn’t public")
+    expect(said()).toContain("What’s on your computers stays")
+    expect(button("Delete and start over")?.disabled).toBe(true)
+    await press("Back")
+    await press("I lost it")
+    await rest()
+    expect(sent).toEqual([])
+    await press("Delete and start over")
+    expect(sent.map(({ change }) => change)).toEqual([
+      { kind: "start_over", version: 1, understood: true },
+    ])
+    expect(dialog()).toBeNull()
+    expect(said()).toContain("Nessa can’t read them")
+  })
+
+  it("ACCOUNTKEY-020 lost-answer: goes on under the same id", async () => {
+    let lose = true
+    const { sent } = await shows(locked, (source) => ({
+      ...source,
+      change: async (id, change) => {
+        if (lose) {
+          lose = false
+          throw new CloudRefused({ kind: "unanswered" })
+        }
+        await source.change(id, change)
+      },
+    }))
+    await press("Open them…")
+    await press("Use recovery code")
+    await press("I lost it")
+    await rest()
+    await press("Delete and start over")
+    expect(said()).toContain("Nessa Cloud didn’t answer")
+    await press("Try again")
+    expect(sent.map(({ id }) => id)).toEqual(["id-1"])
+    expect(dialog()).toBeNull()
+  })
+})
+
 describe("when Nessa Cloud can't be reached", () => {
   it("ACCOUNTKEY-006 wrong-code-after-lost-answer: the code can still be corrected", async () => {
     let lose = true
@@ -269,7 +375,7 @@ describe("when Nessa Cloud can't be reached", () => {
   })
 
   it("ACCOUNTKEY-004 names-unknown: asks the other devices also when their names are not known here", async () => {
-    await shows({ kind: "locked", devices: [] })
+    await shows({ kind: "locked", version: 1, devices: [] })
     await press("Open them…")
     expect(said()).toContain("Approve this computer on one of your other devices")
     await press("Ask my devices")
