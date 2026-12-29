@@ -119,7 +119,7 @@ fn spec_bookmarks_011_only_its_own_follow_is_opened() {
 async fn spec_bookmarks_015_only_the_person_themselves_is_answered() {
     let desk = desk();
     let dana = PrincipalId::new("dana").unwrap();
-    let app = ExtensionAppId::new("com.example.notes").unwrap();
+    let app = ExtensionAppId::new("notes").unwrap();
     let others = [
         AdmittedAs::Grant {
             receiver: "alex".into(),
