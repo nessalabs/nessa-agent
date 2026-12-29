@@ -105,7 +105,14 @@ async function signedIn(
       await owner.account.unlockVault({ passphrase: PASSPHRASE })
     },
     becomesAnotherComputer: async () => {
+      const signedIn = devices.names
       await owner.cloud.disconnect()
+      await waitFor(
+        async () => devices.names,
+        (names) => names.length === signedIn.length - 1,
+        abort,
+        "the pretend Nessa Cloud to end the sign-in",
+      )
       await owner.account.lockVault()
       const vaults = files((path) => basename(path) === "vault")
       assert.equal(vaults.length, 1, "the gateway keeps one vault")
