@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: nessa-cell
+resources:
+  - namespace.yaml
+  - doc-worker-service.yaml
+  - doc-worker-statefulset.yaml
+configMapGenerator:
+  - name: cell-storage-config
+    literals:
+      - artifact-bucket=nessa-cell-artifacts
+      - artifact-region=us-east-1
+      - artifact-prefix=blobs

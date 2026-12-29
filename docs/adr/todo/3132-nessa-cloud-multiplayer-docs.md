@@ -104,6 +104,8 @@ isolation). Within each cell:
 - **#3227** (closes #3226): Added `CellWorker` and `CellCluster` coordinator in `crates/nessa-docs/src/application/cell_worker.rs` wiring `DocLeases`, `doc_worker_for`, and `CellRouter` with per-document claim serialization, draining admission barrier (`CellRouteError::Draining`), retryable unconfirmed release retention, and Memory + PostgreSQL 16 failover tests.
 - **#3232** (closes #3230): Added `DocCheckpoints` port, validated `CheckpointRecord`/`CheckpointPolicy` domain types, fsync-durable `LocalDocCheckpoints` + `MemoryDocCheckpoints` in `nessa-docs`, and `S3DocCheckpoints` in `nessa-artifacts-s3` with rolling retention (`compact_and_prune`) lifting the `MAX_VERSIONS = 200` ceiling both locally and on S3/Floci.
 - **#3235** (closes #3233): Added local (Memory + LocalDisk) and cloud (PostgreSQL 16 + Floci S3) traffic simulator (`crates/nessa-artifacts-s3/tests/multi_cell_sim.rs`) covering 12-pod multi-cell routing/failover, 500 simultaneously connected binary Yjs editors, and >250-edit snapshot checkpoint compaction.
+- **#3242** (closes #3240): Added `binaryWsDocsConnection` (`src/desktop/live-docs/adapters/gateway/binary-ws-docs.ts`) implementing `DocsConnection`/`GatewayDocs` over `createBinaryWsDocClient` (`/ws/live-docs`, zero `getDocPart` chunking) and wired optional `binaryWs` into `windowLiveDocs`.
+- **#3244** (closes #3243): Added Kustomize multi-cell manifests (`deploy/k8s/multi-cell/base`, `overlays/shared-cell`, `overlays/enterprise-cell`), local Docker Compose stack (`docker-compose.local.yml`), `CellWorkerSettings` (`NESSA_CELL_SHARD_COUNT` + `NESSA_WORKER_POD_NAME`) wired into `nessa-server::composition::live_docs`, and `NESSA_DISABLE_SHARED_DOCS_MIRRORING=yes` to disable cloud-to-cloud `SharedDocs` mirroring on multi-cell pods.
 
 ### Release Load Simulation Results (Single-Node VM, PostgreSQL 16 + Floci 2.6.0 S3)
 Commands:
@@ -120,8 +122,7 @@ Commands:
 | W6: Binary Yjs CRDT sync (50 rooms x 10 editors = **500 simultaneously connected**, 3,000 ops) | 69.1 ops/s (W4 legacy save path) | **746.6 ops/s (10.8x vs W4)** (`p50=727.90ms`, `p95=826.78ms`) | **94,496.2 ops/s** (`p50=0.02ms`, `p95=5.39ms`) |
 | W7: Checkpoint compact + prune (`keep_last=5`) + cold recovery (10 docs x 260 edits) | — (capped at `MAX_VERSIONS=200`) | **553.8 ops/s** (`p50=14.22ms`, `p95=40.43ms`) | **414.9 ops/s** (`p50=23.24ms`, `p95=40.38ms`, fsync) |
 
-### Remaining (Production cutover & legacy retirement)
-- Flip desktop `live-docs` feature flag to `createBinaryWsDocClient` in production rollout, then delete legacy `DocsGetPart` chunking, `SIGNAL_LANE = 16`, and `<ArtifactMerge>` fallback once all active clients are upgraded.
-- Deploy Kubernetes cell manifests running `CellWorker`/`CellCluster` pods per cell, then retire cloud-to-cloud `SharedDocs` mirroring in favor of direct Cedar-gated room sharing.
+### Post-rollout cleanup (after all deployed clients upgrade to `/ws/live-docs`)
+- Delete legacy `DocsGetPart` chunking RPCs and `SIGNAL_LANE = 16` from `nessa-gateway-cloud` once zero legacy desktop clients remain active (`<ArtifactMerge>` is guarded to `!live` so live Yjs documents never enter it, while offline/non-live artifact drafts retain conflict resolution).
 
 

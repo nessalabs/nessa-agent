@@ -28,7 +28,16 @@ pub struct Environment {
     kms_endpoint: Option<String>,
     sandbox_provider: Option<SandboxProviderConfig>,
     artifact_blobs: Option<BlobSettings>,
+    cell_worker: Option<CellWorkerSettings>,
+    disable_shared_docs_mirroring: bool,
     thread_machine: bool,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CellWorkerSettings {
+    pub worker_id: String,
+    pub shard_index: u32,
+    pub shard_count: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -314,6 +323,8 @@ impl Environment {
             kms_endpoint,
             sandbox_provider,
             artifact_blobs,
+            cell_worker: load_cell_worker(source)?,
+            disable_shared_docs_mirroring: load_disable_shared_docs_mirroring(source)?,
             thread_machine: load_thread_machine(source)?,
         })
     }
@@ -389,6 +400,14 @@ impl Environment {
 
     pub fn artifact_blobs(&self) -> Option<&BlobSettings> {
         self.artifact_blobs.as_ref()
+    }
+
+    pub fn cell_worker(&self) -> Option<&CellWorkerSettings> {
+        self.cell_worker.as_ref()
+    }
+
+    pub fn disable_shared_docs_mirroring(&self) -> bool {
+        self.disable_shared_docs_mirroring
     }
 
     pub fn hosted_identity(&self) -> Option<&HostedIdentity> {
@@ -712,6 +731,52 @@ fn load_artifact_blobs(
         prefix: prefix.unwrap_or_default(),
         endpoint,
     }))
+}
+
+fn load_cell_worker(
+    source: &impl EnvSource,
+) -> Result<Option<CellWorkerSettings>, EnvironmentError> {
+    let shard_count = read_optional(source, key::CELL_SHARD_COUNT)?;
+    let pod_name = read_optional(source, key::WORKER_POD_NAME)?;
+    match (shard_count, pod_name) {
+        (None, None) => Ok(None),
+        (Some(_), None) | (None, Some(_)) => Err(EnvironmentError::Backend(
+            "NESSA_CELL_SHARD_COUNT and NESSA_WORKER_POD_NAME must be set together",
+        )),
+        (Some(count_raw), Some(worker_id)) => {
+            let shard_count = count_raw.parse::<u32>().ok().filter(|&n| n > 0).ok_or(
+                EnvironmentError::Backend(
+                    "NESSA_CELL_SHARD_COUNT must be a positive 32-bit integer",
+                ),
+            )?;
+            let shard_index = worker_id
+                .rsplit_once('-')
+                .and_then(|(_, ordinal)| ordinal.parse::<u32>().ok())
+                .ok_or(EnvironmentError::Backend(
+                    "NESSA_WORKER_POD_NAME must end with a StatefulSet ordinal suffix (e.g. doc-worker-0)",
+                ))?;
+            if shard_index >= shard_count {
+                return Err(EnvironmentError::Backend(
+                    "NESSA_WORKER_POD_NAME ordinal must be less than NESSA_CELL_SHARD_COUNT",
+                ));
+            }
+            Ok(Some(CellWorkerSettings {
+                worker_id,
+                shard_index,
+                shard_count,
+            }))
+        }
+    }
+}
+
+fn load_disable_shared_docs_mirroring(source: &impl EnvSource) -> Result<bool, EnvironmentError> {
+    match read_optional(source, key::DISABLE_SHARED_DOCS_MIRRORING)?.as_deref() {
+        None => Ok(false),
+        Some("yes") => Ok(true),
+        Some(_) => Err(EnvironmentError::Backend(
+            "NESSA_DISABLE_SHARED_DOCS_MIRRORING is yes or not set",
+        )),
+    }
 }
 
 fn load_thread_machine(source: &impl EnvSource) -> Result<bool, EnvironmentError> {
@@ -1566,5 +1631,21 @@ mod tests {
                 .set(key::AWS_ENDPOINT_URL, "http://127.0.0.1:4566")
         )
         .is_err());
+    }
+
+    #[test]
+    fn disable_shared_docs_mirroring_parses_yes_or_unset() {
+        assert!(!Environment::load(&MockEnv::new())
+            .unwrap()
+            .disable_shared_docs_mirroring());
+        assert!(
+            Environment::load(&MockEnv::new().set(key::DISABLE_SHARED_DOCS_MIRRORING, "yes"))
+                .unwrap()
+                .disable_shared_docs_mirroring()
+        );
+        assert!(
+            Environment::load(&MockEnv::new().set(key::DISABLE_SHARED_DOCS_MIRRORING, "no"))
+                .is_err()
+        );
     }
 }

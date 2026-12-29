@@ -494,6 +494,23 @@ impl McpServers {
             .await
     }
 
+    fn may_launch(
+        &self,
+        launch: &McpServerLaunch,
+        owner: Option<&McpOwner>,
+    ) -> Result<(), McpError> {
+        if *self.inner.stopping.borrow() {
+            return Err(McpError::Stopped);
+        }
+        let Some(owner) = owner else {
+            return Ok(());
+        };
+        if owner.revoked() {
+            return Err(McpError::Closed);
+        }
+        self.still_configured(launch)
+    }
+
     fn still_configured(&self, launch: &McpServerLaunch) -> Result<(), McpError> {
         match self.launches().get(&launch.server.name) {
             None => Err(McpError::NotConfigured),
@@ -793,18 +810,11 @@ impl McpServers {
     ) -> Result<McpSession, McpError> {
         let inner = &self.inner;
         let asked = launch;
+        self.may_launch(asked, owner.as_ref())?;
         let on_path = self.with_search_path(asked).await?;
+        self.may_launch(asked, owner.as_ref())?;
         let launch = on_path.as_ref().unwrap_or(asked);
         let server = launch.server.name.as_str();
-        if *inner.stopping.borrow() {
-            return Err(McpError::Stopped);
-        }
-        if owner.as_ref().is_some_and(McpOwner::revoked) {
-            return Err(McpError::Closed);
-        }
-        if owner.is_some() {
-            self.still_configured(asked)?;
-        }
         let deadline = inner.clock.now() + INITIALIZE_TIMEOUT;
         let mut given = owner
             .is_some()

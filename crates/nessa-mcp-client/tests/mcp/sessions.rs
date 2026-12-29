@@ -996,6 +996,17 @@ async fn stopping_or_revoking_while_the_search_path_is_awaited_launches_nothing(
 }
 
 #[tokio::test]
+async fn a_grant_revoked_before_its_session_opens_does_not_wait_for_the_search_path() {
+    let (servers, launcher, _) = servers(Behaviour::default());
+    let _finding = Finding::given_to(&servers);
+    let owner = super::owner();
+    owner.revoke();
+    let opened = tokio::time::timeout(Duration::from_secs(5), servers.open("fixture", owner)).await;
+    assert_eq!(opened.unwrap().map(|_| ()), Err(McpError::Closed));
+    assert_eq!(launcher.launches(), 0);
+}
+
+#[tokio::test]
 async fn a_server_changed_while_the_search_path_is_awaited_is_not_launched_as_it_was() {
     let mut changed = launch("fixture");
     changed.environment.insert("MODE".into(), "new".into());
