@@ -62,6 +62,7 @@ mod groups;
 mod offers;
 mod org_rules;
 mod people;
+mod surfaces;
 mod windows;
 use windows::{
     catalogue_membership, check_window, owner_credential_ids, window_credential_ids, WindowCommit,
@@ -78,6 +79,7 @@ pub use org_rules::OrganizationStore;
 use pairing::StoredPairing;
 pub use pairing::{DeviceCredentialVerifier, DeviceStore, GrantorPeer};
 pub use people::PeopleStore;
+pub use surfaces::{given_to, PermissionUpdate, MCP_SURFACE, PANEL_SURFACE};
 
 const ISSUES_CREDENTIALS: &str = "organization.manage";
 
@@ -238,6 +240,10 @@ struct Registry {
     org_rule_transitions: Vec<org_rules::StoredRuleTransition>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     enterprise_leave_requests: Vec<org_rules::StoredLeaveRequest>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    chosen_permissions: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    permission_updates: Vec<surfaces::StoredPermissionUpdate>,
 }
 
 struct RegistryLock(Option<File>);
@@ -262,6 +268,7 @@ pub(crate) const PANEL_PRINCIPAL: &str = "surface:nessa-panel";
 
 enum IssueAdmission<'a> {
     Plain,
+    Chosen,
     App(AppIssueCommit<'a>),
     Window(WindowCommit<'a>),
 }
@@ -709,6 +716,8 @@ impl SignInStore {
             org_rules: vec![],
             org_rule_transitions: vec![],
             enterprise_leave_requests: vec![],
+            chosen_permissions: vec![],
+            permission_updates: vec![],
             gateway_registrations: vec![],
             share_offers: vec![],
             offer_transitions: vec![],
@@ -798,6 +807,8 @@ impl SignInStore {
             org_rules: vec![],
             org_rule_transitions: vec![],
             enterprise_leave_requests: vec![],
+            chosen_permissions: vec![],
+            permission_updates: vec![],
             gateway_registrations: vec![],
             share_offers: vec![],
             offer_transitions: vec![],
@@ -867,8 +878,9 @@ impl RegistryFile {
         admission: IssueAdmission<'_>,
         mut slot: RegistrySlot<'_>,
     ) -> Result<IssueCredentialOutcome, LocalStoreError> {
+        let chosen = matches!(admission, IssueAdmission::Chosen);
         let (app, window) = match admission {
-            IssueAdmission::Plain => (None, None),
+            IssueAdmission::Plain | IssueAdmission::Chosen => (None, None),
             IssueAdmission::App(app) => (Some(app), None),
             IssueAdmission::Window(window) => (None, Some(window)),
         };
@@ -1063,6 +1075,9 @@ impl RegistryFile {
                 None => StoredProof::Bearer(verifier),
             },
         });
+        if chosen {
+            next.chosen_permissions.push(metadata.id.clone());
+        }
         next.issue_receipts.push(IssueReceipt {
             issuer_principal_id: request.issuer_principal_id,
             request_id: request.request_id,
@@ -1084,84 +1099,6 @@ impl RegistryFile {
 }
 
 impl SignInStore {
-    pub fn provision_surface(
-        &self,
-        surface_id: &str,
-        request_id: String,
-        credential_id: String,
-        actions: Vec<String>,
-        issued_at: u64,
-        expires_at: Option<u64>,
-    ) -> Result<IssueCredentialOutcome, LocalStoreError> {
-        let (mut principal, mut membership, audience_id) = {
-            let slot = self.registry()?;
-            let current = slot.as_ref().ok_or(LocalStoreError::NotInitialized)?;
-            let owner_membership_id = current
-                .owner_membership_id
-                .as_deref()
-                .ok_or(LocalStoreError::Conflict)?;
-            let membership = current
-                .memberships
-                .iter()
-                .find(|member| member.id == owner_membership_id)
-                .ok_or(LocalStoreError::Corrupt)?
-                .clone();
-            let principal = current
-                .principals
-                .iter()
-                .find(|principal| principal.id == membership.principal_id)
-                .ok_or(LocalStoreError::Corrupt)?
-                .clone();
-            (principal, membership, current.gateway_id.clone())
-        };
-        if surface_id.is_empty()
-            || !surface_id
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
-        {
-            return Err(LocalStoreError::Conflict);
-        }
-        let issuer_principal_id = principal.id.clone();
-        principal.id = format!("{SURFACE_PREFIX}{surface_id}");
-        principal.kind = PrincipalKindDto::Integration;
-        principal.display_name = None;
-        membership.role = if actions
-            .iter()
-            .any(|action| nessa_types::permissions::MANAGE.contains(&action.as_str()))
-        {
-            MembershipRoleDto::Admin
-        } else {
-            MembershipRoleDto::Member
-        };
-        membership.principal_id = principal.id.clone();
-        membership.id = format!("{SURFACE_PREFIX}{surface_id}");
-        let grants = actions
-            .into_iter()
-            .map(|action| CredentialGrantDto {
-                action,
-                resource: ResourceDto {
-                    organization_id: membership.organization_id.clone(),
-                    id: audience_id.clone(),
-                },
-            })
-            .collect();
-        self.issue_internal(
-            IssueCredentialRequest {
-                purpose: CredentialIssuePurpose::Product,
-                request_id,
-                issuer_principal_id,
-                credential_id,
-                principal,
-                membership,
-                audience_id,
-                issued_at,
-                expires_at,
-                grants,
-            },
-            IssuePath::SurfaceProvision,
-        )
-    }
-
     pub fn recover_owner(
         &self,
         credential_id: String,
@@ -2238,7 +2175,9 @@ fn validate_registry(
             RegistryInvariant::Capacity,
         ));
     }
-    if !offers::history_holds(registry) {
+    if !offers::history_holds(registry)
+        || !surfaces::permission_updates_hold(registry, config.max_receipts)
+    {
         return Err(CredentialRegistryFault::InvalidState(
             RegistryInvariant::TransitionHistory,
         ));

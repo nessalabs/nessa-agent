@@ -62,7 +62,7 @@ pub(super) fn catalogue_membership(
         .unwrap_or(owner))
 }
 
-fn live(metadata: &CredentialMetadataDto, at: u64) -> bool {
+pub(super) fn live(metadata: &CredentialMetadataDto, at: u64) -> bool {
     metadata.revoked_at.is_none() && metadata.expires_at.is_none_or(|expiry| at < expiry)
 }
 

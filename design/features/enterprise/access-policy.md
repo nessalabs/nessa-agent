@@ -63,6 +63,9 @@ Sources, each quoted where a rule below rests on it:
 - **AUTHZ-009**: A permission the gateway does not know allows nothing, is said once in its log and never stops it from starting. The gateway names, in the list of credentials, each one to make again: one with no permission it knows, or a paired device that no longer holds what its pairing gave. Such a device is refused at sign-in, still belongs to the person it was linked to until it is removed, and can be paired again.
   Required scenarios: a-word-is-known-when-someone-may-be-given-it, every-kind-and-path-is-asked, a-credential-with-an-unknown-word-loads-and-recovers, a-phone-whose-signed-words-changed-loads-and-is-refused, a-webhook-with-an-unknown-word-loads-and-can-be-removed, an-unfinished-webhook-with-an-unknown-word-does-not-stop-the-start, a-linked-gateway-with-an-unknown-word-keeps-its-link, a-window-joins-a-panel-with-an-unknown-word-without-it, made-again-is-listed
 
+- **AUTHZ-010**: When a gateway that sets itself up starts, the credentials Nessa made for this computer hold every permission this Nessa gives them: the owner's, the desktop window's, `nessa mcp`'s and those of signed-in browsers and computers acting as the window. What is missing is added to the same credential, so nobody signs in again, and each addition is recorded with its time and cause. One whose permissions a person chose, a surface of another name, and one that ended or ran out keep what they hold.
+  Required scenarios: an-updated-nessa-gives-its-own-credentials-what-is-new, each-change-is-recorded, what-a-person-chose-stays, an-ended-one-stays-as-it-was, an-updated-gateway-lets-its-window-do-what-is-new
+
 ### One permission for each thing, in place of four
 
 `conversation.write`, `conversation.read` and `server.read` used to stand for a
@@ -213,7 +216,25 @@ sequenceDiagram
     end
 ```
 
-This keeps no state: each answer is a function of the stored credential and the policy,
+### A permission that is new
+
+A credential lists its permissions, and the list is written when it is made. A Nessa with a
+new permission would refuse its own window the methods that ask for it. So
+`SignInStore::give_new_permissions` compares, once at each start with `--provision-local`,
+what each of Nessa's own credentials holds with what `given_to` and `owner` say now. How a
+credential was made says whether it is one of them: the bootstrap and owner recovery make the owner's,
+surface provisioning the window's and `nessa mcp`'s, and a window credential follows the window
+it acts as.
+
+`chosenPermissions` in the registry names the credentials whose permissions a person listed
+with `--grants` or `--chat-grants`. `permissionUpdates` keeps, for each addition, the credential,
+what was added, the time, the revision and the cause. A window that was given less before the
+registry had that list can't be told from an older one, and gets everything once.
+
+A phone signed the permissions it was given, so it is paired again instead (AUTHZ-009). Keys
+for outside apps are made again by the person.
+
+What a stored credential may do keeps no state: each answer is a function of the credential and the policy,
 so a comparison of every kind of holder, path and permission takes the place of a model.
 
 
@@ -270,3 +291,6 @@ lists them as not building.
   `pairing/owner_phone_purpose_tests.rs` open registries with a word nobody ever used, and
   `crates/nessa-auth/tests/domain/pairing/disclosure.rs` checks what a pairing gave.
 - `src/desktop/workspace/adapters/gateway/sharing-gateway.test.ts` holds the share targets.
+- `crates/nessa-auth-adapters/src/local/registry/surfaces_tests.rs` and
+  `crates/nessa-server/tests/updated_permissions.rs`: `spec_authz_010_*`. The second starts the
+  real program on an older registry and checks that the window's token file stays the same.
