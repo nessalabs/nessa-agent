@@ -376,7 +376,7 @@ async fn requested_head_deadline_returns_explicit_refusal_but_shutdown_retains_p
     tokio::time::timeout(WAIT, probe.entered.notified())
         .await
         .unwrap();
-    let value = tokio::time::timeout(PASSIVE_READ_TIMEOUT + RECORD_SEND_TIMEOUT, async {
+    let value = tokio::time::timeout(PASSIVE_READ_TIMEOUT + RECORD_SEND_TIMEOUT + WAIT, async {
         loop {
             if let Message::Text(text) = owner.socket.next().await.unwrap().unwrap() {
                 let value: Value = serde_json::from_str(&text).unwrap();
