@@ -894,14 +894,14 @@ async fn wait_for_removal(store: &GatedStore, reason: RemovalReason) {
             if store.removals.lock().unwrap().contains(&reason) {
                 break;
             }
-            tokio::task::yield_now().await;
+            nessa_timer::clock::sleep(std::time::Duration::from_millis(1)).await;
         }
     })
     .await
     .unwrap();
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn timed_out_login_is_reclaimed_after_the_committed_insert_finishes() {
     let (mut state, _) = fixture(MembershipRole::Admin);
     state.settings = state
@@ -926,7 +926,7 @@ async fn timed_out_login_is_reclaimed_after_the_committed_insert_finishes() {
     assert!(store.inner.get(id).await.unwrap().is_none());
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn timed_out_replacement_login_atomically_restores_the_prior_cookie() {
     let (mut state, _) = fixture(MembershipRole::Admin);
     state.settings = state
@@ -975,7 +975,7 @@ async fn timed_out_replacement_login_atomically_restores_the_prior_cookie() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn timed_out_logout_finishes_the_exact_signout_transition() {
     let (state, _) = fixture(MembershipRole::Admin);
     let store = Arc::new(GatedStore::new(GatedMutation::Remove));
@@ -1006,7 +1006,7 @@ async fn timed_out_logout_finishes_the_exact_signout_transition() {
     wait_for_removal(&store, RemovalReason::SignOut).await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn timed_out_check_finishes_the_exact_renewal_transition() {
     let (mut state, authority) = fixture(MembershipRole::Admin);
     let store = Arc::new(GatedStore::new(GatedMutation::Renew));
@@ -1144,7 +1144,7 @@ async fn logout_resolves_current_authority_before_attributing_sign_out() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn check_returns_service_unavailable_when_admission_or_deadline_is_exhausted() {
     let (state, _) = fixture(MembershipRole::Admin);
     let state = state.with_browser_sessions(Arc::new(MemorySessions::default()));

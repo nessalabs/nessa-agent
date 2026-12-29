@@ -14,6 +14,7 @@ import { gatewayExecutable } from "../../src/gateway-env.ts"
 import { repoRoot } from "../../src/capabilities.ts"
 import { startPersonalGateway, writeNativeConfig } from "../guest-topology.ts"
 import { pairGateway } from "../pair-gateways.ts"
+import { refused } from "../refusal.ts"
 import { newChat } from "../../src/client-steps.ts"
 
 const CHATS = 6
@@ -121,9 +122,21 @@ export default story(
       }
       await settled("after taking everything back")
       for (const chat of chats)
-        await assert.rejects(
-          follower.sessions.get({ sessionId: chat }),
-          (refused: { code?: unknown }) => refused.code === "session_not_found",
+        await waitFor(
+          async () => {
+            const code = await refused(
+              follower.sessions.get({ sessionId: chat }),
+              (error) => (error as { code?: unknown }).code,
+            )
+            assert.ok(
+              code === "session_not_found" || code === "busy",
+              `a chat taken back must not open: ${String(code)}`,
+            )
+            return code
+          },
+          (code) => code === "session_not_found",
+          AbortSignal.any([abort, AbortSignal.timeout(LONGEST_WAIT_TO_COME_BACK_MS)]),
+          "the follower to know nothing of a chat that was taken back",
         )
     } finally {
       if (paired)

@@ -88,7 +88,11 @@ fn proof_folder_008() {
     let into = any_folder();
     let owned: u64 = kani::any();
     let there = into.is_none_or(|into| forest[into].is_some());
-    match decide_new_folder(|folder| forest[folder], owned, into) {
+    let decision = decide_new_folder(|folder| forest[folder], owned, into);
+    kani::cover!(decision == Arrangement::Change && into.is_some());
+    kani::cover!(decision == Arrangement::Refused(Refusal::FolderGone));
+    kani::cover!(decision == Arrangement::Refused(Refusal::FoldersFull));
+    match decision {
         Arrangement::Change => assert!(there && owned < MAX_FOLDERS),
         Arrangement::Refused(Refusal::FolderGone) => assert!(!there),
         Arrangement::Refused(Refusal::FoldersFull) => assert!(there && owned >= MAX_FOLDERS),

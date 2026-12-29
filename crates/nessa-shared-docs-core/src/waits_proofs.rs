@@ -12,8 +12,8 @@ fn proof_shareddoc_008_waits_stay_between_a_second_and_forty_five() {
 fn proof_shareddoc_007_replacing_again_waits_longer() {
     let tries: usize = kani::any();
     kani::assume(tries < usize::MAX);
-    kani::cover!(tries == 0);
-    kani::cover!(tries > 0);
+    kani::cover!(replace_wait_ms(tries) < replace_wait_ms(tries + 1));
+    kani::cover!(tries > 0 && replace_wait_ms(tries) == replace_wait_ms(tries + 1));
     assert!(replace_wait_ms(tries) <= replace_wait_ms(tries + 1));
     assert!(tries == 0 || replace_wait_ms(tries) >= 30_000);
 }

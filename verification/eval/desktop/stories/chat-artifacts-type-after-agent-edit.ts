@@ -58,7 +58,19 @@ export default story(
     )
     await page.locator('[data-published-file="plan.md"]').nth(1).waitFor()
     await body.getByText("Two.").click()
-    await page.keyboard.press("End")
+    await waitFor(
+      async () => {
+        const stood = await page.evaluate(() => {
+          const caret = getSelection()
+          return `${caret?.anchorNode?.textContent}:${caret?.anchorOffset}`
+        })
+        await page.keyboard.press("End")
+        return stood
+      },
+      (caret) => caret === "Two.:4",
+      abort,
+      "the caret to stay behind the second line",
+    )
     await page.keyboard.type(" mine")
     await body.getByText("Two. mine").waitFor()
     await artifact.locator('[data-artifact-action="edit"]').click()

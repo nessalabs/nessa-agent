@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, useLayoutEffect, useRef, useSyncExternalStore } from "react"
+import { act, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 import { arrivalWaitingAttribute } from "./arrival"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -35,6 +35,7 @@ import { marks } from "../../../split-panes"
 import {
   focusBudgetMs,
   focusedPaneAttribute,
+  panelWidgetAttribute,
   focusAfterPaint,
   focusInFront,
   retireHomeFocus,
@@ -51,7 +52,15 @@ function manualClock(): FocusClock & { time: number } {
   }
 }
 
+const windowCode = { late: false, arrive: () => {} }
+
+afterEach(() => {
+  windowCode.late = false
+})
+
 function Page() {
+  const [windowLoaded, setWindowLoaded] = useState(!windowCode.late)
+  windowCode.arrive = () => setWindowLoaded(true)
   const root = useRef<HTMLDivElement>(null)
   const store = useWorkspaceStore()
   useFocusFollowsPane(store, root)
@@ -89,7 +98,7 @@ function Page() {
       <button type="button" data-list-row>
         A row in a list
       </button>
-      {windowWidget ? (
+      {windowWidget && windowLoaded ? (
         <section data-widget-window>
           <div
             {...{ [widgetBodyAttribute]: "" }}
@@ -521,6 +530,83 @@ it("waits for a window widget's body rather than focusing the pane beneath it", 
   } finally {
     stop()
   }
+})
+
+const widgetWindow = {
+  widget: { plugin: "test", id: "window" },
+  place: "window",
+} as const
+
+const runFrames = async (count: number) => {
+  for (let frame = 0; frame < count; frame++) await act(async () => animation.runFrame())
+}
+
+it("puts the caret in a widget's window once its code has loaded", async () => {
+  windowCode.late = true
+  const store = await page()
+  const row = host.querySelector<HTMLElement>("[data-list-row]")
+  await act(async () => row?.focus())
+  await act(async () => store.dispatch(openWidget(widgetWindow)))
+  await runFrames(4)
+  expect(document.activeElement).toBe(row)
+  await act(async () => windowCode.arrive())
+  await runFrames(2)
+  expect(caretIn()).toBe("Window widget")
+})
+
+it("puts the caret in a widget's window after the dialog that was open when it loaded", async () => {
+  windowCode.late = true
+  const store = await page()
+  const row = host.querySelector<HTMLElement>("[data-list-row]")
+  await act(async () => row?.focus())
+  await act(async () => store.dispatch(openWidget(widgetWindow)))
+  await runFrames(4)
+  const dialog = document.createElement("div")
+  dialog.setAttribute("role", "dialog")
+  dialog.setAttribute("aria-modal", "true")
+  dialog.innerHTML = "<input />"
+  document.body.append(dialog)
+  await act(async () => dialog.querySelector("input")?.focus())
+  await act(async () => windowCode.arrive())
+  await runFrames(2)
+  expect(document.activeElement).toBe(dialog.querySelector("input"))
+  dialog.remove()
+  await act(async () => row?.focus())
+  await runFrames(2)
+  expect(caretIn()).toBe("Window widget")
+})
+
+it("leaves the caret where the person took it while a widget's window loads", async () => {
+  windowCode.late = true
+  const store = await page()
+  await act(async () => store.dispatch(openWidget(widgetWindow)))
+  await runFrames(4)
+  const row = host.querySelector<HTMLElement>("[data-list-row]")
+  await act(async () => row?.focus())
+  await act(async () => windowCode.arrive())
+  await runFrames(2)
+  expect(document.activeElement).toBe(row)
+})
+
+it("gives the panel the caret when it is asked for right after a widget's window", async () => {
+  windowCode.late = true
+  const store = await page()
+  const panel = document.createElement("aside")
+  panel.setAttribute(panelWidgetAttribute, "")
+  panel.setAttribute("inert", "")
+  panel.innerHTML = `<div ${widgetBodyAttribute} tabindex="-1" aria-label="Panel widget"></div>`
+  host.firstElementChild?.append(panel)
+  await act(async () => {
+    store.dispatch(openWidget(widgetWindow))
+    store.dispatch(
+      openWidget({ widget: { plugin: "test", id: "panel" }, place: "panel" }),
+    )
+  })
+  await runFrames(1)
+  await act(async () => windowCode.arrive())
+  panel.removeAttribute("inert")
+  await runFrames(3)
+  expect(caretIn()).toBe("Panel widget")
 })
 
 async function queueSettlement(store: ReturnType<typeof testStore>, cause: string) {

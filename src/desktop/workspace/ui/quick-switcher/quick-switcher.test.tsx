@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, useState } from "react"
+import { act, useLayoutEffect, useState } from "react"
 import { createRoot } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, expect, it } from "vitest"
@@ -34,12 +34,13 @@ function composerLater() {
   return pane
 }
 
-async function openSwitcher() {
+async function openSwitcher(beforeDrawn = () => {}) {
   const store = testStore()
   await store.dispatch(loadWorkspace())
   await settle()
   function Host() {
     const [open, setOpen] = useState(true)
+    useLayoutEffect(beforeDrawn, [])
     return open ? (
       <QuickSwitcher
         mode="open"
@@ -76,6 +77,15 @@ async function pickAndClose() {
   await pressEnter()
   return root
 }
+
+it("has the caret before it is drawn, so no key typed at once is lost", async () => {
+  let caret: Element | null = null
+  const root = await openSwitcher(() => {
+    caret = document.activeElement
+  })
+  expect(caret).toBe(host.querySelector("input"))
+  await act(async () => root.unmount())
+})
 
 it("hands the caret to the composer once it is on the page", async () => {
   const root = await pickAndClose()

@@ -70,7 +70,7 @@ sources are [agent thread tools](../../../docs/design/agent-thread-tools.md)
 - **THREAD-001**: An agent that hands work to a thread is woken by that thread's report, once, with the thread's outcome and final reply, shown as one line whose pill opens the thread.
   Required scenarios: report-wakes-the-sender
   Tier: pr
-- **THREAD-002**: An agent that waits in one subscribe call for the turn it sent gets the reply there, and no report follows.
+- **THREAD-002**: An agent that waits in one subscribe call for the turn it sent gets the reply there, and no report follows. Known gap: a turn that ended before the call has already queued its report, which still follows.
   Required scenarios: subscribe-takes-the-reply
   Tier: pr
 - **THREAD-003**: A thread follows a relayed message back to the person's exact words and the device they sent from. An agent can also [send those words with its message](person-words.md).

@@ -196,10 +196,21 @@ export function useFocusFollowsPane(
       const inOtherPane = !lost && !inFocused && grid?.contains(active) === true
       if (lost || inOtherPane || (moved && !inFocused)) follow()
     }
+    const windowDrawn = () => scope.querySelector(`[${widgetWindowAttribute}]`) !== null
+    let awaited: { readonly held: Element | null } | null = null
     const intoWindow = () => {
       const active = document.activeElement
       if (inModal(active)) return
-      follow()
+      if (selectWindowWidget(store.getState()) === null || windowDrawn()) return follow()
+      stop()
+      awaited = { held: active }
+    }
+    const windowArrives = () => {
+      const active = document.activeElement
+      if (!awaited || !windowDrawn() || inModal(active)) return
+      const { held } = awaited
+      awaited = null
+      if (active === held || active === document.body) follow()
     }
 
     const intoPanel = () => {
@@ -213,6 +224,7 @@ export function useFocusFollowsPane(
       const next = signature(store)
       const was = seen
       seen = next
+      if (next.shown !== was.shown || next.panel !== was.panel) awaited = null
       if (next.panel !== was.panel) {
         afterPaint(intoPanel)
         return
@@ -239,7 +251,11 @@ export function useFocusFollowsPane(
       stop()
       stop = focusAfterPaint(() => panelTarget(scope) ?? caretTarget(scope), clock)
     }
-    const watcher = new MutationObserver(fellAway((held) => !held.isConnected))
+    const leftThePage = fellAway((held) => !held.isConnected)
+    const watcher = new MutationObserver(() => {
+      leftThePage()
+      windowArrives()
+    })
     watcher.observe(scope, { childList: true, subtree: true })
     const hiding =
       typeof ResizeObserver === "undefined"
@@ -255,6 +271,7 @@ export function useFocusFollowsPane(
       lastInPanel = last?.closest(`[${chatPanelAttribute}]`) != null
       hiding?.disconnect()
       if (last) hiding?.observe(last)
+      windowArrives()
     }
     scope.addEventListener("focusin", onFocusIn)
     return () => {

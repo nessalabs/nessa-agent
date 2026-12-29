@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { openFromSwitcher } from "../pages/switcher.ts"
 
 const PANE = "[data-pane-key]"
-const SWITCHER_FIELD = '[role="dialog"] input'
 const APP_VIEW = "[data-app-view]"
 const APP_FRAME = "[data-app-frame]"
 const APP_NOTICE =
@@ -37,15 +37,7 @@ export default story(
         abort,
         "sample workspace to mount for MCP App sandbox check",
       )
-      await page.keyboard.press("ControlOrMeta+k")
-      await waitFor(
-        () => page.locator(SWITCHER_FIELD).isVisible(),
-        (visible) => visible,
-        abort,
-        "quick switcher to open",
-      )
-      await page.keyboard.type("An MCP App, in its sandbox")
-      await page.keyboard.press("Enter")
+      await openFromSwitcher(page, "An MCP App, in its sandbox", abort)
       await waitFor(
         () => page.locator(APP_VIEW).count(),
         (count) => count >= 1,

@@ -15,6 +15,7 @@ const SURFACES = {
 interface Frame {
   readonly at: number
   readonly sliding: boolean
+  readonly window: string
   readonly sidebarRight: number
   readonly surfaceLeft: number
   readonly surfaceRight: number
@@ -51,6 +52,22 @@ async function toggle(
         return {
           at: Number(document.timeline.currentTime),
           sliding: document.documentElement.hasAttribute("data-split-flipping"),
+          window: [
+            ...Array.from(find("[data-workspace]").attributes)
+              .filter(({ name }) =>
+                /^data-(sidebar|panes-alone|spare|fold|peek)/.test(name),
+              )
+              .map(({ name, value }) => `${name.slice(5)}=${value}`),
+            ...[page, find("#workspace-sidebar")].flatMap((each) =>
+              each
+                .getAnimations()
+                .map(({ playState, playbackRate, currentTime }) =>
+                  [playState, `x${playbackRate}`, Math.round(Number(currentTime))].join(
+                    " ",
+                  ),
+                ),
+            ),
+          ].join("; "),
           sidebarRight: find("#workspace-sidebar").getBoundingClientRect().right,
           surfaceLeft: surface.left,
           surfaceRight: surface.right,
@@ -82,7 +99,7 @@ async function toggle(
       }
       const flipping = () => document.documentElement.hasAttribute("data-split-flipping")
       const drawnAs = (frame: ReturnType<typeof read> | undefined) =>
-        JSON.stringify({ ...frame, at: 0 })
+        JSON.stringify({ ...frame, at: 0, window: "" })
       let begun = flipping()
       let waited = 0
       do {
@@ -137,8 +154,8 @@ function whatItSaw(frames: readonly Frame[]): string {
   return frames
     .slice(0, 6)
     .map(
-      ({ at, sliding, surfaceLeft }) =>
-        `${Math.round(at - frames[0].at)} ms ${sliding ? "sliding" : "still"} at ${surfaceLeft}`,
+      ({ at, sliding, surfaceLeft, sidebarRight, window }) =>
+        `${Math.round(at - frames[0].at)} ms ${sliding ? "sliding" : "still"} at ${surfaceLeft}, sidebar to ${sidebarRight} (${window})`,
     )
     .join(", ")
 }
@@ -198,10 +215,14 @@ async function sidebarBackMidSplit(page: Page, surface: string) {
     while (Math.abs(read().sidebarRight - rest.sidebarRight) < 4) await nextFrame()
     find('[aria-controls="workspace-sidebar"]').click()
     const frames = [read()]
+    const away = () => Math.abs(read().sidebarRight - rest.sidebarRight) > 1
     do {
       await nextFrame()
       frames.push(read())
-    } while (document.documentElement.hasAttribute("data-split-flipping"))
+    } while (
+      document.documentElement.hasAttribute("data-split-flipping") ||
+      (away() && frames.length < 600)
+    )
     document.documentElement.removeAttribute("data-watching-split")
     return { rest, frames }
   }, surface)
@@ -219,6 +240,22 @@ async function sidebarBackMidSplit(page: Page, surface: string) {
       `mid-split: frame ${at} keeps the page beside the sidebar (gap ${gap}, at rest ${rest.gap})`,
     ),
   )
+}
+
+async function atRest(page: Page, abort: AbortSignal, what: string): Promise<void> {
+  await waitFor(
+    () =>
+      page.evaluate(() => {
+        const drawsPane = Array.from(
+          document.querySelectorAll<HTMLElement>('[data-flip="pane"]'),
+        ).some((pane) => pane.offsetWidth > 0)
+        return drawsPane && document.querySelector("[data-list-held]") !== null
+      }),
+    (changing) => !changing,
+    abort,
+    `${what}, its panes drawn`,
+  )
+  await motionSettled(page, abort, what)
 }
 
 interface OpeningWindow extends Window {
@@ -271,13 +308,13 @@ export async function slidesAsOne(page: Page, project: Locator, abort: AbortSign
     const surface = SURFACES[layout]
     const fills = layout !== "columns"
     for (const way of ["hides", "shows"]) {
-      await motionSettled(page, abort, `${where}: the window to settle`)
+      await atRest(page, abort, `${where}: the window to settle`)
       const frames = await toggle(page, surface)
       leavesFromRest(frames, `${where}, sidebar ${way}`)
       movesAsOne(frames, `${where}, sidebar ${way}`, fills)
       controlsKeepTheirEdges(frames, `${where}, sidebar ${way}`)
     }
-    await motionSettled(page, abort, `${where}: the window to settle`)
+    await atRest(page, abort, `${where}: the window to settle`)
     staysBesideTheSidebar(
       await toggle(page, surface, [8, 6, 9]),
       `${where}, toggled on its way`,
@@ -293,11 +330,11 @@ export async function slidesAsOne(page: Page, project: Locator, abort: AbortSign
   await everyWay("a project", "issues")
   await show("columns")
   await everyWay("the columns layout", "columns")
-  await motionSettled(page, abort, "the columns layout: the window to settle")
+  await atRest(page, abort, "the columns layout: the window to settle")
   await page.setViewportSize({ width: 1000, height: 900 })
-  await motionSettled(page, abort, "a narrower window: the window to settle")
+  await atRest(page, abort, "a narrower window: the window to settle")
   await sidebarBackMidSplit(page, ".workspace-list-inner")
-  await motionSettled(page, abort, "the split: the window to settle")
+  await atRest(page, abort, "the split: the window to settle")
   await page.setViewportSize({ width: 1440, height: 900 })
   await show("sidebar")
   await everyWay("the sidebar layout", "sidebar")
