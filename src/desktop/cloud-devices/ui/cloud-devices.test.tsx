@@ -101,7 +101,7 @@ it("[NDEV-083|test|notice-closed] a closed notice stays closed, also in the next
   await shown()
   await press("Close")
   expect(said()).not.toContain("signed in to your account")
-  expect(signInsSeen.current()).toBe(testNow - 1)
+  expect(signInsSeen.current()).toMatchObject({ signedInAt: testNow - 1 })
   await act(async () => root.render(null))
   await shown()
   expect(said()).not.toContain("signed in to your account")

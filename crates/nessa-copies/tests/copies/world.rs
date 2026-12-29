@@ -71,7 +71,14 @@ impl World {
     }
 
     pub fn beside(cloud: Arc<StandInCloud>, gateway: &str) -> Self {
-        let (dir, sql) = sqlite();
+        Self::keeping(sqlite(), cloud, gateway)
+    }
+
+    pub fn keeping(
+        (dir, sql): (tempfile::TempDir, SqlCopies),
+        cloud: Arc<StandInCloud>,
+        gateway: &str,
+    ) -> Self {
         let source = Arc::new(MemorySource::default());
         let store = Arc::new(FaultyStore {
             faults: Faults::default(),

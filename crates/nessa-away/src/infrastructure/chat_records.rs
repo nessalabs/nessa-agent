@@ -52,6 +52,7 @@ struct StoredBetween {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct StoredReturn {
+    #[serde(alias = "key")]
     parcel: String,
     is_saved: bool,
 }

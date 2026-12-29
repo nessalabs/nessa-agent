@@ -1,9 +1,14 @@
 import { storedPreference } from "../../adapters/stored-preference"
+import { noSignIn, type SignIn } from "../model/new-sign-in"
 
-export const signInsSeen = storedPreference<number>({
-  key: "nessa.cloud.sign-ins-seen",
+export const signInsSeen = storedPreference<SignIn>({
+  key: "nessa.cloud.last-sign-in-seen",
+  serialize: ({ signedInAt, deviceId }) => `${signedInAt} ${deviceId}`,
   parse: (stored) => {
-    const until = typeof stored === "string" ? Number(stored) : 0
-    return Number.isFinite(until) && until > 0 ? until : 0
+    const [, signedInAt, deviceId] =
+      (typeof stored === "string" && /^(\d{1,15}) (.*)$/.exec(stored)) || []
+    return signedInAt && deviceId
+      ? { signedInAt: Number(signedInAt), deviceId }
+      : noSignIn
   },
 })

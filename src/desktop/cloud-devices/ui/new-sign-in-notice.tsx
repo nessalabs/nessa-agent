@@ -19,22 +19,23 @@ export function NewSignInNotice({ sources }: { sources: CloudSources | undefined
 
 function Notice() {
   const { value } = useCloudDevices("notice").heard
-  const [seenUntil, setSeenUntil] = signInsSeen.usePreference()
+  const [lastSeen, setLastSeen] = signInsSeen.usePreference()
   const [isOpen, setIsOpen] = useState(false)
   const raise = useRaiseFailure()
   const resolve = useResolveFailure()
   const close = useCallback(() => setIsOpen(false), [])
-  const { label, signedInAt: at } = (value && newSignIn(named(value), seenUntil)) ?? {}
+  const { label, signedInAt, deviceId } =
+    (value && newSignIn(named(value), lastSeen)) ?? {}
   useEffect(() => {
-    if (at === undefined || label === undefined) return
+    if (signedInAt === undefined || deviceId === undefined || label === undefined) return
     raise({
       key: noticeKey,
       title: `${label} signed in to your account`,
       body: "Not you? Sign it out.",
-      seen: () => setSeenUntil(at),
+      seen: () => setLastSeen({ signedInAt, deviceId }),
       action: { label: "See devices", run: () => setIsOpen(true) },
     })
     return () => resolve(noticeKey)
-  }, [at, label, raise, resolve, setSeenUntil])
+  }, [signedInAt, deviceId, label, raise, resolve, setLastSeen])
   return isOpen ? <CloudDevices account="notice-devices" onClose={close} /> : null
 }

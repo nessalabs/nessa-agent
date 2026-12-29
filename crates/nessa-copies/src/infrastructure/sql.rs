@@ -5,7 +5,7 @@ use crate::domain::{
     Place, Refused, Standing, StoreProblem, There, Trouble,
 };
 use async_trait::async_trait;
-use nessa_data::{params, Row, SqlError, SqlSchema, SqlStore, Tx};
+use nessa_data::{params, Row, SqlError, SqlSchema, SqlStep, SqlStore, Tx};
 use nessa_sync::publishing::application::{Cause, Changed, Facts, Record};
 use nessa_telemetry::{Fact as Told, Run};
 use std::sync::Arc;
@@ -14,9 +14,38 @@ use tokio::sync::Semaphore;
 const MAX_BLOCKING: usize = 4;
 const RECEIPTS_LAST_MS: u64 = 30 * 24 * 60 * 60 * 1000;
 
+const TO_SECOND: SqlStep = SqlStep {
+    from: 1,
+    sqlite: "DELETE FROM items WHERE left_out = 0;
+UPDATE items SET there = 'no', says = NULL, trouble = NULL, tried = NULL, again = 0, leaving_for = NULL;
+ALTER TABLE items ADD COLUMN held INTEGER NOT NULL DEFAULT 0 CHECK(held IN (0, 1));
+ALTER TABLE items DROP COLUMN key_id;
+UPDATE versions SET newest = newest + 1, forgotten = newest + 1;
+DELETE FROM seen;
+UPDATE standings SET phase = 'off', asked_at = NULL, start_request = NULL, run = NULL
+WHERE phase = 'stopping';
+UPDATE standings SET phase = 'starting', run = NULL,
+    asked_at = CAST(strftime('%s', 'now') AS INTEGER) * 1000,
+    start_request = 'request_' || lower(hex(randomblob(16)))
+WHERE phase IN ('starting', 'on');
+PRAGMA user_version = 2;",
+    postgres: "DELETE FROM items WHERE left_out = 0;
+UPDATE items SET there = 'no', says = NULL, trouble = NULL, tried = NULL, again = 0, leaving_for = NULL;
+ALTER TABLE items ADD COLUMN held bigint NOT NULL DEFAULT 0 CHECK(held IN (0, 1));
+ALTER TABLE items DROP COLUMN key_id;
+UPDATE versions SET newest = newest + 1, forgotten = newest + 1;
+DELETE FROM seen;
+UPDATE standings SET phase = 'off', asked_at = NULL, start_request = NULL, run = NULL
+WHERE phase = 'stopping';
+UPDATE standings SET phase = 'starting', run = NULL,
+    asked_at = (extract(epoch FROM now()) * 1000)::bigint,
+    start_request = 'request_' || replace(gen_random_uuid()::text, '-', '')
+WHERE phase IN ('starting', 'on');",
+};
+
 pub const SCHEMA: SqlSchema = SqlSchema {
     name: "cloud_copies",
-    sqlite: "PRAGMA user_version = 1;
+    sqlite: "PRAGMA user_version = 2;
 CREATE TABLE standings(
     account TEXT PRIMARY KEY,
     person TEXT,
@@ -125,7 +154,7 @@ CREATE TABLE events(
     credential text,
     at bigint NOT NULL);
 CREATE INDEX events_by_account ON events(account, seq);",
-    steps: &[],
+    steps: &[TO_SECOND],
 };
 
 #[derive(Clone)]

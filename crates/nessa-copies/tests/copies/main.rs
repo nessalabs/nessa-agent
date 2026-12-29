@@ -8,4 +8,5 @@ mod served;
 mod signed_requests;
 mod store;
 mod told;
+mod upgraded;
 mod world;

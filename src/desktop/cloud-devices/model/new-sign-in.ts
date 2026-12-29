@@ -1,13 +1,23 @@
 import type { CloudDevice } from "../../cloud"
 
+export type SignIn = Pick<CloudDevice, "signedInAt" | "deviceId">
+
+export const noSignIn: SignIn = { signedInAt: 0, deviceId: "" }
+
+const inOrder = (one: SignIn, other: SignIn) =>
+  one.signedInAt - other.signedInAt ||
+  Number(one.deviceId > other.deviceId) - Number(one.deviceId < other.deviceId)
+
 export function newSignIn<Device extends CloudDevice>(
   devices: readonly Device[],
-  seenUntil: number,
+  lastSeen: SignIn,
 ): Device | undefined {
   const here = devices.find((each) => each.here)
   if (!here) return undefined
-  const since = Math.max(here.signedInAt, seenUntil)
   return devices
-    .filter((each) => !each.here && each.signedInAt > since)
-    .sort((one, other) => one.signedInAt - other.signedInAt)[0]
+    .filter(
+      (each) =>
+        !each.here && each.signedInAt >= here.signedInAt && inOrder(each, lastSeen) > 0,
+    )
+    .sort(inOrder)[0]
 }

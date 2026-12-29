@@ -143,6 +143,8 @@ and the database.
   Required scenarios: another-admin, only-the-person, a-new-sign-in-in-between, a-new-sign-in-while-reading, another-admins-window, another-admins-window-in-webkit
 - **COPY-026**: Every call about copies holds the pass of the sign-in it is made for. Once somebody is signing out no new call is made for them, except the ones that end this computer's copies.
   Required scenarios: leaving-at-any-step-of-sending-a-copy-sends-nothing-more
+- **COPY-027**: Copies that an older Nessa made with keys of its own are made again. After the update, copies that were on start again by themselves and everything is sent anew. Copies that were being ended are off. What a person left out stays left out.
+  Required scenarios: copies-made-by-an-older-nessa-are-sent-again
 
 ## Order
 
@@ -206,6 +208,7 @@ Reading a piece costs at most two parts, and the last one is kept.
 - `reading.rs`: COPY-006, COPY-011 and COPY-012.
 - `served.rs` runs the story over HTTP. `store.rs` holds SQLite and Postgres to
   the same rules, with the engine's own check of what it needs from a store.
+- `upgraded.rs`: a store as an older Nessa left it, opened by this one. COPY-027.
 - `crates/nessa-gateway-cloud/tests/methods/computer/copies/`: COPY-010, COPY-011, COPY-014 and
   COPY-016 to COPY-018, COPY-020, COPY-021, COPY-024 and COPY-025 with the real methods and artifact store, and a cloud in memory.
   `tests/nessa_cloud/enrollment.rs`: the order of a sign-out.
