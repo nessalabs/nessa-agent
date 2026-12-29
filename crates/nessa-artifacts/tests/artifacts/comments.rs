@@ -5,8 +5,8 @@ use nessa_artifacts::{
         ArtifactStoreError, ArtifactWrite, AuditAction, CommentWrite, RecordsError, VersionAsk,
     },
     domain::{
-        ArtifactCommentLimits, CommentAnchor, CommentAuthorKind, CommentChange, CommentId,
-        CommentRefusal, CommentText, Refusal,
+        outdated, ArtifactCommentLimits, CommentAnchor, CommentAuthorKind, CommentChange,
+        CommentId, CommentRefusal, CommentText, Refusal, VersionText,
     },
     infrastructure::RecordsFault,
 };
@@ -596,5 +596,55 @@ async fn a_stored_comment_outside_the_caps_reads_as_corrupt() {
             world.store.comments(made.id, 0).await,
             Err(ArtifactStoreError::Records(RecordsError::Corrupt(_)))
         ));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_037_relative_position_comment_anchors_roundtrip() {
+    for world in worlds() {
+        let made = world.publish(1, "plan.md", "hello world").await;
+        let ann = Writer::new(made.id, "ann");
+        let start = vec![1, 2, 3, 4];
+        let end = vec![5, 6, 7, 8, 9];
+        let anchor = CommentAnchor::new("hello", "", " world")
+            .unwrap()
+            .with_relative_positions(start.clone(), end.clone())
+            .unwrap();
+        let change = CommentChange::Thread {
+            id: id(1),
+            version: 1,
+            anchor: Some(anchor.clone()),
+            text: CommentText::new("CRDT anchored note").unwrap(),
+        };
+        let written = world.store.comment(ann.ask("r1", change)).await.unwrap();
+        assert_eq!(
+            written.thread.anchor.as_ref(),
+            Some(&anchor),
+            "{}",
+            world.kind
+        );
+        assert_eq!(
+            written
+                .thread
+                .anchor
+                .as_ref()
+                .and_then(CommentAnchor::relative_positions),
+            Some((start.as_slice(), end.as_slice())),
+            "{}",
+            world.kind
+        );
+        let read = world.store.comments(made.id, 0).await.unwrap();
+        assert_eq!(read.threads.len(), 1, "{}", world.kind);
+        assert_eq!(
+            read.threads[0].anchor.as_ref(),
+            Some(&anchor),
+            "{}",
+            world.kind
+        );
+        assert!(
+            !outdated(&read.threads[0], 2, &VersionText::Unanchorable),
+            "{}",
+            world.kind
+        );
     }
 }

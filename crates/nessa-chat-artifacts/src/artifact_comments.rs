@@ -320,9 +320,13 @@ impl ChatArtifacts {
         newest_version: u32,
         threads: Vec<CommentThread>,
     ) -> Result<Vec<ShownThread>, ChatPortError> {
-        let anchored_earlier = threads
-            .iter()
-            .any(|thread| thread.anchor.is_some() && thread.version != newest_version);
+        let anchored_earlier = threads.iter().any(|thread| {
+            thread
+                .anchor
+                .as_ref()
+                .is_some_and(|anchor| anchor.relative_positions().is_none())
+                && thread.version != newest_version
+        });
         if !anchored_earlier {
             return Ok(threads
                 .into_iter()
