@@ -606,15 +606,14 @@ describe("gateway conversation projection", () => {
         id: "c0",
         control: {
           kind: "answer",
-          target: reviewTarget(id!),
-          optionId: "deny",
+          answers: [{ target: reviewTarget(id!), optionId: "deny" }],
         },
       }),
     )
     await store.dispatch(
       controlConversation({
         id: "c0",
-        control: { kind: "cancel", target: reviewTarget(id!) },
+        control: { kind: "answer", answers: [{ target: reviewTarget(id!) }] },
       }),
     )
     await store.dispatch(
@@ -743,7 +742,11 @@ it("viewsEqual distinguishes identical views from non-revision changes", async (
         title: "Shell",
         toolName: "Shell",
         argumentsJson: "{}",
-        options: [{ id: "allow", label: "Allow" }],
+        origin: { kind: "harness" },
+        ask: "tool",
+        options: [
+          { id: "allow", label: "Allow", effect: "allow" as const, remembers: false },
+        ],
       },
     ],
   }

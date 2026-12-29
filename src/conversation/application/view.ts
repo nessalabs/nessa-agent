@@ -15,6 +15,7 @@ import type {
 } from "../model"
 import type { AgentPart } from "../model/types"
 import type { OwnerAskView } from "../model/owner-ask"
+import type { PermissionAsk } from "../model/permission-ask"
 export type ConversationView = {
   agent: string
   model: string
@@ -68,23 +69,7 @@ export type ConversationView = {
     mode: "queued" | "steering"
   }[]
   reviewsWaiting: { reviewId: string; toolName: string; failed: boolean }[]
-  permissions: {
-    reviewId: string
-    turnId: string
-    permissionId: string
-    toolName: string
-    argumentsJson: string
-    toolId: string
-    title: string
-    options: { id: string; label: string }[]
-    deadline?: {
-      waitMs: number
-      dueAtMs: number
-      effect: "allow" | "deny"
-      reason: string
-      stopsTurn: boolean
-    }
-  }[]
+  permissions: PermissionAsk[]
   questionsWaiting: { questionSetId: string; message: string; failed: boolean }[]
   questions: {
     questionSetId: string

@@ -370,8 +370,10 @@ function submissionFailure(error: unknown, agent?: string): unknown {
 const controlOutcome = (error: Refusal | CallFailed): ControlOutcome =>
   error.applied === "no" ? "refused" : "unknown"
 
-const answerOutcome = (error: Refusal | CallFailed): ControlOutcome =>
-  reviewSelection(error) === "consumed" ? "applied" : controlOutcome(error)
+const answerOutcome = (error: Refusal | CallFailed): ControlOutcome => {
+  if (codeOf(error) === "stale_permission") return "settled"
+  return reviewSelection(error) === "consumed" ? "applied" : controlOutcome(error)
+}
 
 function controlFailure(error: unknown, outcomeOf = controlOutcome): unknown {
   if (!endedCall(error)) return error
@@ -671,7 +673,7 @@ export function gatewayEffects(
       try {
         await chat().cancelReview(target, "Dismissed from the conversation panel")
       } catch (error) {
-        throw controlFailure(error)
+        throw controlFailure(error, answerOutcome)
       }
     },
     async close(conversationId) {

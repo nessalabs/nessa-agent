@@ -27,6 +27,7 @@ import {
   messageFiles,
   storedImages,
   type CommandFailure,
+  type Conversation,
   type ConversationSelection,
   type AttachmentResource,
   type MessageContent,
@@ -37,6 +38,7 @@ import {
 import {
   createAsyncThunk,
   createSlice,
+  type Draft,
   type GetThunkAPI,
   type PayloadAction,
 } from "@reduxjs/toolkit"
@@ -92,7 +94,42 @@ export type SendDraftArg = {
   steering?: boolean
   besideDraft?: boolean
   connected?: boolean
+  turnDown?: readonly PermissionAnswer[]
 }
+
+export type PermissionAnswer = {
+  readonly target: PermissionTarget
+  readonly optionId?: string
+}
+
+async function givePermissionAnswer(
+  effects: ConversationEffects,
+  { target, optionId }: PermissionAnswer,
+): Promise<void> {
+  try {
+    if (optionId === undefined) await effects.cancel(target)
+    else await effects.answer(target, optionId)
+  } catch (error) {
+    if (error instanceof ControlFailedError && error.outcome === "settled") return
+    throw error
+  }
+}
+
+async function turnedDown(
+  effects: ConversationEffects,
+  answer: PermissionAnswer,
+): Promise<void> {
+  try {
+    await givePermissionAnswer(effects, answer)
+  } catch (error) {
+    if (error instanceof ControlFailedError && error.outcome === "applied") return
+    throw error
+  }
+}
+
+const reviewsOf = (answers: readonly PermissionAnswer[], serverId: string) =>
+  answers.every(({ target }) => permissionTargetConversation(target) === serverId)
+
 const detail = (error: unknown) =>
   error instanceof Error ? error.message : "The gateway request failed."
 const refusalDetail = (error: unknown) =>
@@ -165,6 +202,10 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
     const images = storedImages(content)
     const files = messageFiles(content)
     const serverId = conv.serverConversationId ?? crypto.randomUUID()
+    const turnDown = reviewsOf(input.turnDown ?? [], serverId)
+      ? (input.turnDown ?? []).map((answer) => ({ ...answer }))
+      : []
+    const holdsControls = turnDown.length > 0 && !conv.controlPending
     const executionId = crypto.randomUUID()
     const actionId = crypto.randomUUID()
     let prepared: PreparedSubmission
@@ -198,12 +239,14 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
         besideDraft: input.besideDraft,
       }),
     )
+    if (holdsControls) dispatch(controlStarted(id))
     let admissionAttempted = false
     try {
       const created = await extra.conversation.create(serverId, conv.selection)
       if (created.sessionId !== serverId)
         throw new Error("Gateway returned a different conversation identity.")
       dispatch(conversationReady(id))
+      for (const answer of turnDown) await turnedDown(extra.conversation, answer)
       admissionAttempted = true
       const receipt = await extra.conversation.submit(prepared)
       if (receipt.sessionId !== prepared.sessionId || receipt.turnId !== executionId)
@@ -231,7 +274,10 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
           },
         }),
       )
+      if (turnDown.length > 0) await dispatch(refollowConversation(id))
       throw error
+    } finally {
+      if (holdsControls) dispatch(controlFinished(id))
     }
   },
 )
@@ -509,13 +555,12 @@ export type Control =
   | { kind: "close" }
   | { kind: "reorder"; executionIds: string[] }
   | { kind: "remove"; target: ExecutionTarget }
-  | { kind: "answer"; target: PermissionTarget; optionId: string }
+  | { kind: "answer"; answers: readonly PermissionAnswer[] }
   | {
       kind: "answerQuestion"
       target: QuestionTarget
       choices: readonly QuestionChoice[] | null
     }
-  | { kind: "cancel"; target: PermissionTarget }
   | { kind: "stop"; target: ExecutionTarget }
   | { kind: "retry"; target: ExecutionTarget }
 function captureControl(source: Control): Control {
@@ -526,6 +571,8 @@ function captureControl(source: Control): Control {
       executionIds.push(command.executionIds[index])
     command.executionIds = executionIds
   }
+  if (command.kind === "answer")
+    command.answers = command.answers.map((answer) => Object.freeze({ ...answer }))
   if (command.kind === "answerQuestion")
     command.choices = captureQuestionChoices(command.choices)
   return Object.freeze(command)
@@ -549,11 +596,7 @@ export const controlConversation = createAsyncThunk<
     const current = getState().conversation.conversations.find((item) => item.id === id)
     if (!current?.serverConversationId) return
     const serverId = current.serverConversationId
-    if (
-      (control.kind === "answer" || control.kind === "cancel") &&
-      permissionTargetConversation(control.target) !== serverId
-    )
-      return
+    if (control.kind === "answer" && !reviewsOf(control.answers, serverId)) return
     if (
       control.kind === "answerQuestion" &&
       questionTargetConversation(control.target) !== serverId
@@ -643,13 +686,11 @@ export const controlConversation = createAsyncThunk<
           await extra.conversation.remove(control.target)
           break
         case "answer":
-          await extra.conversation.answer(control.target, control.optionId)
+          for (const answer of control.answers)
+            await givePermissionAnswer(extra.conversation, answer)
           break
         case "answerQuestion":
           await extra.conversation.answerQuestion(control.target, control.choices)
-          break
-        case "cancel":
-          await extra.conversation.cancel(control.target)
           break
         case "retry": {
           const executionId = control.target.turnId
@@ -948,7 +989,7 @@ const conversationSlice = createSlice({
         state.conversations[index] = {
           ...applyView(current, view),
           readRequest: requestId,
-        }
+        } as Draft<Conversation>
       }
     },
     controlStarted(state, action: PayloadAction<string>) {

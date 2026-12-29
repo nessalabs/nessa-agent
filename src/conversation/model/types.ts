@@ -1,3 +1,4 @@
+import type { PermissionAsk } from "./permission-ask"
 import type { ImageReference } from "./attachments"
 import type { AgentSource } from "./authorship"
 import type { MessageContent } from "./content"
@@ -223,23 +224,7 @@ type ConversationState = {
     }
     running: boolean
     reviewsWaiting: { reviewId: string; toolName: string; failed: boolean }[]
-    permissions: {
-      reviewId: string
-      turnId: string
-      permissionId: string
-      toolId: string
-      title: string
-      toolName: string
-      argumentsJson: string
-      options: { id: string; label: string }[]
-      deadline?: {
-        waitMs: number
-        dueAtMs: number
-        effect: "allow" | "deny"
-        reason: string
-        stopsTurn: boolean
-      }
-    }[]
+    permissions: PermissionAsk[]
     questionsWaiting: { questionSetId: string; message: string; failed: boolean }[]
     questions: {
       questionSetId: string

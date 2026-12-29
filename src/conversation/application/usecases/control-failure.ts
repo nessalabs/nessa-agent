@@ -10,6 +10,7 @@ export function controlFailureMessage(
   if (deletedAnyway(reason)) return deletedMessage(reason, "The conversation")
   switch (outcome) {
     case "unknown":
+    case "settled":
       return undefined
     case "applied":
       return "The gateway recorded your choice before the request failed, so there is nothing to answer again. The conversation has been read again to show where it stands."

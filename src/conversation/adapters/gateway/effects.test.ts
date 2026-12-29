@@ -1339,7 +1339,6 @@ const answeredWith = (error: Error) =>
 
 it.each([
   ["audit_unavailable", undefined],
-  ["stale_permission", undefined],
   ["session_not_found", "conversation-not-found"],
 ] as const)(
   "reports a review the gateway left pending as refused, under %s",
@@ -1349,6 +1348,12 @@ it.each([
     expect(error).toMatchObject({ reason, outcome: "refused" })
   },
 )
+
+it("[PANELASK-006|test|settled-elsewhere] reports a review that no longer waits as settled", async () => {
+  const error = await answeredWith(answerRefused("stale_permission", "pending"))
+  expect(error).toBeInstanceOf(ControlFailedError)
+  expect(error).toMatchObject({ reason: undefined, outcome: "settled" })
+})
 
 it("reports a review the gateway consumed as applied, not as an untrustworthy answer", async () => {
   const error = await answeredWith(answerRefused("audit_unavailable", "consumed"))

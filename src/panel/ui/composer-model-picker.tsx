@@ -13,7 +13,7 @@ function contextLabel(tokens: number) {
     : `${Math.round(tokens / 1_000)}K`
 }
 
-function agentMark(agent: string) {
+export function agentMark(agent: string) {
   const known = agentChoice(agent)
   const name = known?.name ?? agent
   const mark = known ? (

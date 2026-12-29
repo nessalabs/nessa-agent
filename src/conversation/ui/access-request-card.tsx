@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { useChatApproval, useChatApprovals } from "./access-approvals"
 import {
   atLeast,
@@ -21,6 +21,15 @@ interface AccessAsk {
   }
 }
 
+export interface AccessRequestDrawing {
+  readonly ask: AccessAsk
+  readonly state: AccessRequestState
+  readonly held: string | null
+  readonly failure: string | null
+  readonly onApprove: () => void
+  readonly onDecline: () => void
+}
+
 export function AccessRequestCard({
   ask,
   state,
@@ -28,14 +37,7 @@ export function AccessRequestCard({
   failure,
   onApprove,
   onDecline,
-}: {
-  ask: AccessAsk
-  state: AccessRequestState
-  held: string | null
-  failure: string | null
-  onApprove: () => void
-  onDecline: () => void
-}) {
+}: AccessRequestDrawing) {
   const [approve, decline] = ask.choices
   return (
     <AccessRequest
@@ -71,6 +73,7 @@ export function AccessRequestHost<Ask extends AccessAsk>({
   revision,
   raise,
   answer,
+  draw = (drawing) => <AccessRequestCard {...drawing} />,
 }: {
   chat: string
   ask: (Omit<Ask, "access"> & { readonly access?: Ask["access"] }) | undefined
@@ -80,6 +83,7 @@ export function AccessRequestHost<Ask extends AccessAsk>({
   revision: string | number | undefined
   raise: (mode: "auto" | "full") => Promise<RaiseOutcome>
   answer: (text: string) => Promise<boolean>
+  draw?: (drawing: AccessRequestDrawing) => ReactNode
 }) {
   const approvals = useChatApprovals()
   const approval = useChatApproval<Ask>(chat)
@@ -131,31 +135,29 @@ export function AccessRequestHost<Ask extends AccessAsk>({
       : decline?.askId === shown.askId && decline.failed
         ? "Not now was not sent. Press it again, or write your answer."
         : null
-  return (
-    <AccessRequestCard
-      ask={shown}
-      state={state}
-      held={held}
-      failure={failure}
-      onApprove={() => {
-        const mode = shown.access.mode
-        dispatch({ kind: "approve", ask: shown, mode })
-        const raised = (outcome: RaiseOutcome) =>
-          dispatch({ kind: "raised", outcome, snapshot: latest.current })
-        if (atLeast(latest.current.runsAt, mode)) return raised("taken")
-        raise(mode).then(raised, () => raised("refused"))
-      }}
-      onDecline={() => {
-        const label = shown.choices[1]?.label
-        if (!label) return
-        setDecline({ askId: shown.askId, failed: false })
-        answer(label).then(
-          (ok) => setDecline({ askId: shown.askId, failed: !ok }),
-          () => setDecline({ askId: shown.askId, failed: true }),
-        )
-      }}
-    />
-  )
+  return draw({
+    ask: shown,
+    state,
+    held,
+    failure,
+    onApprove: () => {
+      const mode = shown.access.mode
+      dispatch({ kind: "approve", ask: shown, mode })
+      const raised = (outcome: RaiseOutcome) =>
+        dispatch({ kind: "raised", outcome, snapshot: latest.current })
+      if (atLeast(latest.current.runsAt, mode)) return raised("taken")
+      raise(mode).then(raised, () => raised("refused"))
+    },
+    onDecline: () => {
+      const label = shown.choices[1]?.label
+      if (!label) return
+      setDecline({ askId: shown.askId, failed: false })
+      answer(label).then(
+        (ok) => setDecline({ askId: shown.askId, failed: !ok }),
+        () => setDecline({ askId: shown.askId, failed: true }),
+      )
+    },
+  })
 }
 
 const endingCopy: Record<ApprovalEnding, string> = {

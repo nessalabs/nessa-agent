@@ -765,9 +765,9 @@ it.each([
       : kind === "remove"
         ? { kind, target }
         : kind === "answer"
-          ? { kind, target: permission, optionId: "allow" }
+          ? { kind, answers: [{ target: permission, optionId: "allow" }] }
           : kind === "cancel"
-            ? { kind, target: permission }
+            ? { kind: "answer", answers: [{ target: permission }] }
             : kind === "setApprovalMode"
               ? { kind, mode: "ask" }
               : kind === "reorder"
@@ -788,6 +788,7 @@ it.each([
       pending: [{ turnId: "other" }],
     })[0]!,
     optionId: "changed",
+    answers: [],
     mode: "dontAsk",
   })
   waiting.resolve()

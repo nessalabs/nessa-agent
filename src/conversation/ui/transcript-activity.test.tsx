@@ -94,7 +94,11 @@ function workingConversation(id: string): Conversation {
           title: "Approve shell",
           toolName: "Shell",
           argumentsJson: "{}",
-          options: [{ id: "allow", label: "Allow" }],
+          origin: { kind: "harness" },
+          ask: "tool",
+          options: [
+            { id: "allow", label: "Allow", effect: "allow" as const, remembers: false },
+          ],
         },
       ],
       tools: [
@@ -450,14 +454,14 @@ it("shows queued input before an assistant row without inventing activity or dup
   expect(container.querySelector('[data-slot="agent-activity"]')).toBeNull()
 })
 
-it("renders one working status, with permission controls still reachable", async () => {
+it("renders one working status and leaves the permission question to the composer", async () => {
   await render(workingConversation("first"))
 
   const activities = container.querySelectorAll('[data-slot="agent-activity"]')
   expect(activities).toHaveLength(1)
   expect(activities.item(0).textContent).toBe("Running")
   expect(activities.item(0).querySelector("button")).toBeNull()
-  expect(container.querySelector('[aria-label="Approve Approve shell"]')).not.toBeNull()
+  expect(container.textContent).not.toContain("Approve shell")
 })
 
 it("opens a finished turn's working in order, and clears a stale or foreign selection", async () => {
@@ -795,46 +799,4 @@ it("hides an authentication diagnostic beside sign-in unless required work faile
   expect(container.querySelector(".provider-sign-in")).not.toBeNull()
   expect(container.textContent).not.toContain("Internal error: OAuth session expired")
   expect(container.querySelector("[data-slot=transcript-divider]")).toBeNull()
-})
-
-it("counts a permission's deadline down by the clock composition supplies", async () => {
-  vi.useFakeTimers()
-  const waiting = queuedConversation()
-  if (!waiting.remote) throw new Error("fixture has no remote state")
-  await render({
-    ...waiting,
-    remote: {
-      ...waiting.remote,
-      running: true,
-      permissions: [
-        {
-          reviewId: "0".repeat(32),
-          turnId: "queued-run",
-          permissionId: "permission",
-          toolId: "tool",
-          title: "Run tests",
-          toolName: "Shell",
-          argumentsJson: "{}",
-          options: [{ id: "cancel", label: "Cancel" }],
-          deadline: {
-            waitMs: 30_000,
-            dueAtMs: time + 30_000,
-            effect: "deny",
-            reason: "No human answered in time.",
-            stopsTurn: false,
-          },
-        },
-      ],
-    },
-  })
-  expect(container.textContent).toContain(
-    "Shell. If nobody answers within 30 seconds, this is denied automatically.",
-  )
-  await React.act(async () => {
-    time += 12_000
-    await vi.advanceTimersByTimeAsync(1_000)
-  })
-  expect(container.textContent).toContain(
-    "Shell. If nobody answers within 18 seconds, this is denied automatically.",
-  )
 })

@@ -1,6 +1,5 @@
 import * as React from "react"
 import {
-  AccessRequestHost,
   isScreeningAsk,
   OwnerAskCard,
   OwnerAskScreening,
@@ -8,23 +7,11 @@ import {
 } from "../../conversation"
 
 export function PanelOwnerAsk({
-  chat,
   ask,
   submit,
-  raiseAccess,
-  access,
-  underway,
-  revision,
-  working,
 }: {
-  chat: string
   ask: OwnerAskView | undefined
   submit: (text: string) => Promise<boolean>
-  raiseAccess: (mode: "auto" | "full") => Promise<"taken" | "changing" | "refused">
-  access: "ask" | "auto" | "full" | undefined
-  underway?: "ask" | "auto" | "full" | undefined
-  revision?: string | undefined
-  working: boolean
 }) {
   const [sending, setSending] = React.useState<{ askId: string; label: string } | null>(
     null,
@@ -37,16 +24,6 @@ export function PanelOwnerAsk({
   }, [askId])
   return (
     <>
-      <AccessRequestHost
-        chat={chat}
-        ask={ask}
-        runsAt={access}
-        underway={underway}
-        working={working}
-        revision={revision}
-        raise={raiseAccess}
-        answer={(text) => submit(text).catch(() => false)}
-      />
       {ask && !ask.access && isScreeningAsk(ask) ? <OwnerAskScreening ask={ask} /> : null}
       {ask && !ask.access && !isScreeningAsk(ask) ? (
         <OwnerAskCard

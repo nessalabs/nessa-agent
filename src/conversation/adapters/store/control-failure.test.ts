@@ -171,8 +171,7 @@ it.each([
         id: "c0",
         control: {
           kind: "answer",
-          target: reviewTarget(conversationId),
-          optionId: "deny",
+          answers: [{ target: reviewTarget(conversationId), optionId: "deny" }],
         },
       }),
     )

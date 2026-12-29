@@ -322,10 +322,7 @@ export const Transcript = React.memo(function Transcript({
               conversation={conversation}
               gatewayAvailable={gatewayAvailable}
             />
-            <ConversationControls
-              conversation={conversation}
-              gatewayAvailable={gatewayAvailable}
-            />
+            <ConversationControls conversation={conversation} />
           </MessageScrollerContent>
         </MessageScrollerViewport>
         <MessageScrollerButton />

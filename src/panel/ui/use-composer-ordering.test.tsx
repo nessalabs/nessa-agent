@@ -30,7 +30,12 @@ function Surface({
     submit,
     setDraft: vi.fn(),
   } as unknown as ReturnType<typeof useConversation>
-  composer = useComposer(chat, () => false, sent)
+  composer = useComposer(
+    chat,
+    () => false,
+    sent,
+    () => [],
+  )
   return (
     <form onSubmit={composer.submit}>
       <button type="submit">Send</button>

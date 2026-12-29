@@ -30,6 +30,8 @@ import {
   AGENT_HUES,
   ConversationQueue,
   ConversationNotification,
+  PermissionQuestion,
+  usePermissionAsks,
   Transcript,
   useConversation,
   useOwnerAsks,
@@ -39,6 +41,7 @@ import {
   AgentMessageMarkdown,
 } from "../../conversation"
 import { host, startResizeFromLeftEdge, type CompositorKind } from "../../host"
+import { PanelAccessAsk } from "./access-ask"
 import { PanelOwnerAsk } from "./owner-ask"
 import { useSession } from "../../session"
 import { useColorScheme } from "../adapters/color-scheme"
@@ -71,7 +74,7 @@ import { useHostDrop } from "./use-host-drop"
 import { ChatAttachmentTile } from "@nessa-ui/react/chat-bubbles"
 
 import { approvalLabel, ComposerTray } from "./composer-tray"
-import { ComposerModelPicker } from "./composer-model-picker"
+import { agentMark, ComposerModelPicker } from "./composer-model-picker"
 import { useBindCatalogFallback, useConversationChoices } from "./use-agent-choices"
 import { AttachmentDropZone } from "./attachment-drop-zone"
 import { AttachmentNotices, AttachmentReadingStatus } from "./attachment-notices"
@@ -187,6 +190,11 @@ export function App({
   const update = useUpdate()
   const { messages, move: moveMessages } = useMessagesTab(() => chat.forgetListNotices())
   const link = usePanelLinkNotice()
+  const drawn = !composerHidden(update.viewing, messages)
+  const permissions = usePermissionAsks(chat.active, {
+    gatewayAvailable: chat.gatewayAvailable,
+    drawn,
+  })
   const {
     expanded,
     changeExpanded,
@@ -208,6 +216,7 @@ export function App({
       return true
     },
     attachments.draftSent,
+    permissions.turnDown,
   )
   const revealDraft = React.useEffectEvent((target: string = chat.active.id) => {
     if (!dropShowsDraft(messages, target, chat.active.id)) return false
@@ -336,6 +345,11 @@ export function App({
   )
 
   const generating = chat.active.phase !== "idle"
+  const ownerAsk = chat.active.serverConversationId
+    ? asks.get(chat.active.serverConversationId)?.ask
+    : undefined
+  const asking = permissions.total > 0 || ownerAsk?.access !== undefined
+  const agent = modelValue ? agentMark(modelValue.agent).name : "the agent"
 
   const conversationTabs: ChatTabItem[] = chat.conversations.map((item) => ({
     id: item.id,
@@ -563,10 +577,7 @@ export function App({
               onRename={(title) => chat.rename(tabDetails.id, title)}
             />
           )}
-          <div
-            className="nessa-composer"
-            hidden={composerHidden(update.viewing, messages) || undefined}
-          >
+          <div className="nessa-composer" hidden={!drawn || undefined}>
             <ComposerNotices
               link={
                 link.notice ? (
@@ -630,24 +641,8 @@ export function App({
                   )}
                   <PanelOwnerAsk
                     key={`ask:${chat.active.id}`}
-                    chat={chat.active.id}
-                    ask={
-                      chat.active.serverConversationId
-                        ? asks.get(chat.active.serverConversationId)?.ask
-                        : undefined
-                    }
+                    ask={ownerAsk}
                     submit={(text) => chat.answer(textContent(text))}
-                    raiseAccess={chat.raiseAccess}
-                    access={
-                      chat.active.remote && !chat.active.remote.approvalModeChange
-                        ? chat.active.remote.approvalMode
-                        : undefined
-                    }
-                    underway={chat.active.remote?.approvalModeChange?.requestedMode}
-                    revision={chat.active.revision}
-                    working={
-                      chat.active.phase !== "idle" || !!chat.active.remote?.running
-                    }
                   />
                 </>
               }
@@ -657,7 +652,7 @@ export function App({
               conversation={chat.active}
               gatewayAvailable={chat.gatewayAvailable}
             />
-            {generating && chat.active.remote?.capabilities.steer && (
+            {generating && !asking && chat.active.remote?.capabilities.steer && (
               <ComposerDeliveryMode
                 className="mb-2"
                 value={chat.deliveryMode}
@@ -667,12 +662,36 @@ export function App({
             )}
             <PillComposer
               key={`composer:${chat.active.id}`}
-              expandable={viewedPaste === null && attachments.viewed === null}
+              expandable={!asking && viewedPaste === null && attachments.viewed === null}
               expanded={expanded}
               onExpandedChange={changeExpanded}
               generating={false}
               onSubmit={submit}
             >
+              <PermissionQuestion
+                asks={permissions}
+                agent={agent}
+                gatewayAvailable={chat.gatewayAvailable}
+                onEnd={focusComposer}
+              />
+              <PanelAccessAsk
+                key={`access:${chat.active.id}`}
+                chat={chat.active.id}
+                ask={ownerAsk}
+                agent={agent}
+                drawn={drawn && permissions.total === 0}
+                submit={(text) => chat.answer(textContent(text))}
+                raiseAccess={chat.raiseAccess}
+                access={
+                  chat.active.remote && !chat.active.remote.approvalModeChange
+                    ? chat.active.remote.approvalMode
+                    : undefined
+                }
+                underway={chat.active.remote?.approvalModeChange?.requestedMode}
+                revision={chat.active.revision}
+                working={generating || !!chat.active.remote?.running}
+                onEnd={focusComposer}
+              />
               <AttachmentReadingStatus reading={attachments.pendingFiles.length > 0} />
               <ChatComposerAttachments>
                 {attachments.pendingFiles.map((file, index) => (
@@ -747,7 +766,7 @@ export function App({
                   pasteAttachmentMinLength={500}
                   onPasteAttachment={pasteAttachment}
                   onPasteFiles={(files) => void attachments.addFiles(files)}
-                  placeholder="Ask me anything"
+                  placeholder={asking ? "Or say what to do instead" : "Ask me anything"}
                   aria-label="Message"
                   maxHeight={240}
                 />

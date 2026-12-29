@@ -56,9 +56,11 @@ const view: ConversationView = {
       title: "Read",
       toolName: "Read",
       argumentsJson: '{"path":"/exact/path"}',
+      origin: { kind: "harness" },
+      ask: "tool",
       options: [
-        { id: "allow", label: "Allow once" },
-        { id: "deny", label: "Deny" },
+        { id: "allow", label: "Allow once", effect: "allow" as const, remembers: false },
+        { id: "deny", label: "Deny", effect: "deny" as const, remembers: false },
       ],
     },
   ],

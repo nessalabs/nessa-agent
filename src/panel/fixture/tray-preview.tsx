@@ -26,7 +26,6 @@ createRoot(element).render(
   <main className="bg-background text-foreground flex min-h-screen flex-col justify-end p-4">
     {ask ? (
       <PanelOwnerAsk
-        chat="preview"
         ask={{
           askId: "preview",
           question: "Retry failed payment events in place, or through a queue?",
@@ -48,9 +47,6 @@ createRoot(element).render(
           ...(ask === "screening" ? { screeningDeadlineMs: 60_000 } : {}),
         }}
         submit={async () => true}
-        raiseAccess={async () => "refused"}
-        access="ask"
-        working={false}
       />
     ) : null}
     <PillComposer generating={false} onSubmit={() => {}}>
