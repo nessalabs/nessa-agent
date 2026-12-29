@@ -38,7 +38,7 @@ import {
 import {
   issuesActions,
   selectIssuesShown,
-  selectProjectTabs,
+  shownTab,
 } from "../adapters/store/issues-store"
 import {
   askAboutPage,
@@ -526,14 +526,12 @@ export function AddButton({ shortcut, onAdd }: { shortcut?: string; onAdd: () =>
 }
 
 export function useAddShown(project: string | null): boolean {
-  return useIssuesSelector(
-    (root) =>
-      project === null ||
-      (selectMayOpen(root, project, "new") &&
-        !(
-          project === librarySpace && selectProjectTabs(root, project).front === leadTab
-        )),
-  )
+  return useIssuesSelector((root) => {
+    if (project === null) return true
+    if (!selectMayOpen(root, project, "new")) return false
+    const front = shownTab(root.issues.places)
+    return front?.project !== librarySpace || front.tab !== null
+  })
 }
 
 export function TitlebarNewTab() {
