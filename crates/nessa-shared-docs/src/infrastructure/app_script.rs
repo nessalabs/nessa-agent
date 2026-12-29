@@ -1,4 +1,4 @@
-use crate::application::{part_name, AppChange, Bytes};
+use crate::application::{part_name, AppChange};
 use nessa_cloud_contract::{ChangePart, Person};
 use rquickjs::allocator::{Allocator, RustAllocator};
 use rquickjs::{
@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 use std::io::{self, Read, Write};
 use std::process;
 use std::thread;
-use zeroize::Zeroizing;
 
 pub const MOVING_COMMAND: &str = "move-app-content";
 
@@ -50,12 +49,12 @@ impl Ending {
     }
 }
 
-pub(super) fn read_answer(from: &mut impl Read, most: usize) -> io::Result<(Ending, Bytes)> {
+pub(super) fn read_answer(from: &mut impl Read, most: usize) -> io::Result<(Ending, Vec<u8>)> {
     let mut told = [0];
     from.read_exact(&mut told)?;
     let ending = Ending::of(told[0]);
     if ending != Ending::Moved {
-        return Ok((ending, Bytes::default()));
+        return Ok((ending, Vec::new()));
     }
     let length = read_length(from)?;
     if length > most {
@@ -74,7 +73,7 @@ struct Actor<'a> {
 
 pub(super) struct Given {
     pub(super) memory_bytes: usize,
-    pub(super) saved: Option<Bytes>,
+    pub(super) saved: Option<Vec<u8>>,
     pub(super) changes: Vec<AppChange>,
     pub(super) keeps_comments: bool,
 }
@@ -102,8 +101,8 @@ fn read_length(from: &mut impl Read) -> io::Result<usize> {
     usize::try_from(u64::from_be_bytes(length)).map_err(io::Error::other)
 }
 
-fn read_exactly(from: &mut impl Read, length: usize) -> io::Result<Bytes> {
-    let mut bytes = Zeroizing::new(vec![0; length]);
+fn read_exactly(from: &mut impl Read, length: usize) -> io::Result<Vec<u8>> {
+    let mut bytes = vec![0; length];
     from.read_exact(&mut bytes)?;
     Ok(bytes)
 }
@@ -224,7 +223,7 @@ unsafe impl Allocator for EndsOverLimit {
     }
 }
 
-fn ran<'js>(ctx: &Ctx<'js>, given: &Given) -> rquickjs::Result<Option<Bytes>> {
+fn ran<'js>(ctx: &Ctx<'js>, given: &Given) -> rquickjs::Result<Option<Vec<u8>>> {
     let globals = ctx.globals();
     globals.set("hostEncode", Function::new(ctx.clone(), encoded)?)?;
     globals.set("hostDecode", Function::new(ctx.clone(), decoded)?)?;
@@ -252,10 +251,10 @@ fn ran<'js>(ctx: &Ctx<'js>, given: &Given) -> rquickjs::Result<Option<Bytes>> {
     let moved_copy: Function<'js> = globals.get("movedCopy")?;
     let moved: Option<TypedArray<'js, u8>> =
         moved_copy.call((saved, changes, given.keeps_comments))?;
-    Ok(moved.map(|moved| Zeroizing::new(copied(&moved))))
+    Ok(moved.map(|moved| copied(&moved)))
 }
 
-fn moved(given: &Given) -> rquickjs::Result<Option<Bytes>> {
+fn moved(given: &Given) -> rquickjs::Result<Option<Vec<u8>>> {
     let changes = given.changes.iter().map(|change| change.plain.len());
     let saved = given.saved.as_ref().map_or(0, |saved| saved.len());
     let runtime = Runtime::new_with_alloc(EndsOverLimit {

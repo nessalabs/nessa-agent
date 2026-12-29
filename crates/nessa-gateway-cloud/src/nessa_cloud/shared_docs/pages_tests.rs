@@ -1,8 +1,8 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use nessa_account_key::application::{SignIn, SignIns, SignedIn, StoreProblem};
-use nessa_account_key::infrastructure::stand_in::sign_in_of;
+use nessa_account_sign_in::application::{SignIn, SignIns, SignedIn, StoreProblem};
+use nessa_account_sign_in::infrastructure::stand_in::sign_in_of;
 use nessa_agent_domain::common::value_objects::MediaType;
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_agent_ports::agent_execution::sessions::{ArtifactId, ArtifactName, ArtifactSource};
@@ -25,11 +25,10 @@ use nessa_publish::application::Ledger;
 use nessa_publish::domain::{PageProblem, PageRecord};
 use nessa_publish::infrastructure::SqliteLedger;
 use nessa_shared_docs::application::{
-    AppChange, AppMoving, Bytes, Carried, Follower, KeyKeeper, LiveService, LocalNames,
-    MovingProblem, NotKnown, Shared, SharedDocPorts, SharedDocs, SharedNow, SharedPages,
+    AppChange, AppMoving, Carried, Follower, LiveService, LocalNames, MovingProblem, NotKnown,
+    Shared, SharedDocPorts, SharedDocs, SharedPages,
 };
-use nessa_shared_docs::domain::PageLock;
-use nessa_shared_docs::stand_ins::{StandInEntropy, StandInKeys, StandInLive, StandInPeople};
+use nessa_shared_docs::stand_ins::{StandInEntropy, StandInLive};
 
 use super::pages_content::{ready, settle};
 use super::LedgerPages;
@@ -76,10 +75,10 @@ impl AppMoving for NoApps {
 
     async fn moved(
         &self,
-        _: Option<Bytes>,
+        _: Option<Vec<u8>>,
         _: Vec<AppChange>,
         _: bool,
-    ) -> Result<Bytes, MovingProblem> {
+    ) -> Result<Vec<u8>, MovingProblem> {
         Err(MovingProblem::NotMoved)
     }
 }
@@ -148,13 +147,12 @@ impl Gateway {
         self.pages.signed_in.changes();
     }
 
-    fn documents(&self, artifact: &str, live: &StandInLive, keys: &StandInKeys) -> SharedDocs {
+    fn documents(&self, artifact: &str, live: &StandInLive) -> SharedDocs {
         let access = MemoryAccess::default();
         let doc = DocId::new(artifact);
         access.allow(&doc, &PersonId::new("ana"), Some(AccessAsk::Write));
         SharedDocs::new(SharedDocPorts {
             live: Arc::new(live.clone()),
-            keys: Arc::new(keys.clone()),
             docs: Arc::new(LiveDocs::new(DocPorts {
                 merge: Arc::new(YrsMerge),
                 log: Arc::new(MemoryDocLog::default()),
@@ -219,13 +217,10 @@ async fn spec_shareddoc_017_the_kept_pages_say_what_is_carried() {
     }
     assert!(changes.has_changed().unwrap());
     let now = gateway.pages.shared().await.unwrap();
-    let mut without = now.private_without_content.clone();
-    without.sort();
-    assert_eq!(without, ["page_gone"]);
-    let mut carried: Vec<&str> = now.carried.iter().map(Shared::page).collect();
+    let mut carried: Vec<&str> = now.iter().map(Shared::page).collect();
     carried.sort_unstable();
     assert_eq!(carried, ["page_app", "page_doc", "page_team"]);
-    let doc = now.carried.iter().find_map(|one| match one {
+    let doc = now.iter().find_map(|one| match one {
         Shared::Doc(doc) if doc.page == "page_doc" => Some(doc),
         _ => None,
     });
@@ -233,7 +228,7 @@ async fn spec_shareddoc_017_the_kept_pages_say_what_is_carried() {
     assert_eq!(doc.doc, DocId::new(plan));
     assert_eq!(doc.owner.author.person, PersonId::new("ana"));
     assert_eq!(doc.owner.organization.as_str(), "org");
-    assert_eq!((doc.lock, doc.was_public), (PageLock::RoomKey, false));
+    assert_eq!(doc.mode, Mode::Private);
 }
 
 #[tokio::test]
@@ -244,7 +239,7 @@ async fn spec_shareddoc_017_not_known_is_never_nothing() {
     gateway.recorded(&page).await;
     gateway.faults.next(RecordsFault::Offline);
     assert_eq!(gateway.pages.shared().await, Err(NotKnown));
-    assert_eq!(gateway.pages.shared().await.unwrap().carried.len(), 1);
+    assert_eq!(gateway.pages.shared().await.unwrap().len(), 1);
     gateway.pages.signed_in.ends().await;
     assert_eq!(
         gateway.pages.shared().await,
@@ -254,7 +249,7 @@ async fn spec_shareddoc_017_not_known_is_never_nothing() {
     gateway.sign_in_is(Err(StoreProblem::Locked));
     assert_eq!(gateway.pages.shared().await, Err(NotKnown));
     gateway.sign_in_is(Ok(Some("user_kai")));
-    assert_eq!(gateway.pages.shared().await, Ok(SharedNow::default()));
+    assert_eq!(gateway.pages.shared().await, Ok(Vec::new()));
 }
 
 async fn becomes(docs: &SharedDocs, wanted: impl Fn(Option<Carried>) -> bool) {
@@ -279,27 +274,24 @@ async fn spec_shareddoc_017_signing_out_ends_the_sharing() {
     gateway.recorded(&page).await;
     let live = StandInLive::new("user_ana");
     live.publish(PAGE, Mode::Public);
-    let keys = StandInKeys::default();
-    let docs = Arc::new(gateway.documents(&plan, &live, &keys));
-    let people = Arc::new(StandInPeople::default());
-    let keeper = KeyKeeper::new(Arc::new(live), Arc::new(keys), people);
+    let docs = Arc::new(gateway.documents(&plan, &live));
     let pages = Arc::new(gateway.pages.clone());
-    let follower = Arc::new(Follower::new(pages, docs.clone(), Arc::new(keeper)));
+    let follower = Arc::new(Follower::new(pages, docs.clone()));
     let running = follower.clone();
     let running = tokio::spawn(async move { running.run().await });
     in_step(&docs).await;
 
     gateway.sign_in_is(Err(StoreProblem::Locked));
-    follower.people_changed();
+    follower.look_now();
     tokio::time::sleep(Duration::from_millis(100)).await;
     in_step(&docs).await;
 
     gateway.sign_in_is(Ok(None));
-    follower.people_changed();
+    follower.look_now();
     becomes(&docs, |status| status.is_none()).await;
 
     gateway.sign_in_is(Ok(Some("user_ana")));
-    follower.people_changed();
+    follower.look_now();
     in_step(&docs).await;
     running.abort();
 }
@@ -310,7 +302,7 @@ async fn spec_shareddoc_017_a_switch_moves_the_document_of_the_kept_page() {
     let plan = gateway.written(DOC, ana()).await;
     let live = StandInLive::new("user_ana");
     live.publish(PAGE, Mode::Public);
-    let docs = gateway.documents(&plan, &live, &StandInKeys::default());
+    let docs = gateway.documents(&plan, &live);
     let public = record(PAGE, &plan, PageKind::Doc, PageReach::Public);
     settle(&docs, &gateway.pages, &public).await.unwrap();
     let room = live.change_mode(PAGE, Mode::Private);
@@ -321,7 +313,6 @@ async fn spec_shareddoc_017_a_switch_moves_the_document_of_the_kept_page() {
     settle(&docs, &gateway.pages, &private).await.unwrap();
     let page = live.page(PAGE).await.unwrap();
     assert_eq!((page.room, page.mode), (room, Mode::Private));
-    assert!(page.key.is_some());
     in_step(&docs).await;
 
     let gone = ArtifactId::from_bytes(*b"a-deleted-docume").to_string();

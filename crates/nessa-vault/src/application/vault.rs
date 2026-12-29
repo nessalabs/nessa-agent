@@ -215,10 +215,6 @@ impl Vault {
     pub fn is_unlocked(&self) -> bool {
         self.unlocked_generation().is_some()
     }
-    pub fn is_open_for(&self, lease: &Lease) -> bool {
-        self.state()
-            .is_ok_and(|mut state| Self::held(&mut state, lease).is_ok())
-    }
     pub fn unlocked_generation(&self) -> Option<u64> {
         let mut state = self.state().ok()?;
         Self::live(&mut state)?;

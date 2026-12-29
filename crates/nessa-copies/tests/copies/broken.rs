@@ -89,13 +89,12 @@ async fn story(on: impl Fn(&World) -> &Faults, nth: usize, fault: Fault) -> bool
         assert_eq!(status.state, CopiesState::UpToDate, "{}", story.label);
         assert_eq!((status.copied, status.waiting), (1, 0), "{}", story.label);
     }
-    let laptop = World::beside(story.world.cloud.clone(), story.world.keys.clone(), LAPTOP);
+    let laptop = World::beside(story.world.cloud.clone(), LAPTOP);
     let calls = on(&story.world).calls();
     let reached = calls > nth;
     if reached {
         let read = content(&laptop.reader(), DESK, "a", 2).await;
         assert_eq!(read, b"second", "{}", story.label);
-        assert_eq!(story.world.keys.count(), 1, "{}", story.label);
         let found = story.world.state(&story.copies, "a").await;
         assert_eq!(found, Some(ArtifactCopyState::Copied), "{}", story.label);
     }
@@ -119,11 +118,6 @@ async fn break_every_call(on: impl Fn(&World) -> &Faults) {
 #[tokio::test(start_paused = true)]
 async fn every_cloud_call_can_break() {
     break_every_call(|world| &world.cloud.faults).await;
-}
-
-#[tokio::test(start_paused = true)]
-async fn every_key_call_can_break() {
-    break_every_call(|world| &world.keys.faults).await;
 }
 
 #[tokio::test(start_paused = true)]

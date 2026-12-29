@@ -1,6 +1,5 @@
 use crate::world::{by, content, signed_in, World, DESK, LAPTOP, ME, PERSON};
-use nessa_copies::application::{ChangeProblem, Copies, CopiesStatus, CopyKeys, Turn};
-use nessa_copies::domain::Place;
+use nessa_copies::application::{ChangeProblem, Copies, CopiesStatus, Turn};
 use nessa_copies::stand_ins::{Fault, Faults};
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -49,7 +48,7 @@ struct Day {
 impl Day {
     fn new(seed: u64) -> Self {
         let desk = World::new();
-        let laptop = World::beside(desk.cloud.clone(), desk.keys.clone(), LAPTOP);
+        let laptop = World::beside(desk.cloud.clone(), LAPTOP);
         Self {
             seed,
             dice: Dice(seed),
@@ -161,23 +160,6 @@ impl Day {
         self.is_signed_in = !self.is_signed_in;
     }
 
-    async fn is_locked_again(&mut self) {
-        self.heals();
-        let other = self.laptop.copies();
-        for locked in other.locked_copies().await.unwrap() {
-            let Ok(from) = self.desk.keys.key_for(&locked.key).await else {
-                continue;
-            };
-            let to = self.desk.keys.new_version(&locked.key);
-            let place = Place {
-                owner: ME.into(),
-                gateway: DESK.into(),
-                artifact: locked.place.artifact,
-            };
-            let _outdated = other.seal_again(&place, &from, &to).await;
-        }
-    }
-
     fn breaks(&mut self) {
         let (on, later) = (self.dice.below(3), self.dice.below(12));
         let fault = FAULTS[self.dice.below(FAULTS.len())];
@@ -229,7 +211,7 @@ impl Day {
                 10 if !self.is_signed_in || self.dice.below(5) == 0 => {
                     self.signs_in_or_out().await;
                 }
-                11 => self.is_locked_again().await,
+                11 => self.is_read_elsewhere().await,
                 12 => self.restarts(),
                 13..=14 => self.breaks(),
                 15 => self.desk.cloud.late_requests_arrive(),

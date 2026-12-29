@@ -1,15 +1,13 @@
-use crate::served::{over_http, people_served};
+use crate::served::over_http;
 use crate::world::{OWNER, PAGE};
 use nessa_cloud_contract::{
-    ChangePart, EndReason, Held, KeyRef, LiveContent, LiveMessage, LiveMessageRequest, LiveRefusal,
-    Member, MemberPage, MemberState, Mode, PageRole, Refusal, RoomKeyRequest,
+    ChangePart, EndReason, Held, LiveContent, LiveMessage, LiveMessageRequest, LiveRefusal, Mode,
+    PageRole, Refusal,
 };
 use nessa_shared_docs::application::{
-    digest_of, JoinedPeople, LiveService, NewContent, NotKnown, PagePeople, RoomLine,
-    ServiceProblem,
+    digest_of, LiveService, NewContent, RoomLine, ServiceProblem,
 };
 use nessa_shared_docs::stand_ins::{Fault, StandInLive};
-use std::collections::BTreeSet;
 use std::sync::Arc;
 
 struct Case {
@@ -73,7 +71,7 @@ fn change(request: &str) -> LiveMessageRequest {
     LiveMessageRequest::Change {
         request_id: request.into(),
         part: ChangePart::Content,
-        content: LiveContent::Open {
+        content: LiveContent {
             data: "AAEC".into(),
         },
         as_host: None,
@@ -95,26 +93,6 @@ async fn spec_shareddoc_011_port_contract_page() {
 }
 
 #[tokio::test]
-async fn spec_shareddoc_011_port_contract_key() {
-    for case in cases(Mode::Private).await {
-        let request = RoomKeyRequest {
-            request_id: "request_1".into(),
-            revision: 1,
-            key: KeyRef {
-                key: "key_1".into(),
-                version: 1,
-            },
-        };
-        let theirs = refused(case.zoe.set_key(&case.room, &request).await);
-        assert!(matches!(theirs, Refusal::NotFound { .. }));
-        let page = case.owner.set_key(&case.room, &request).await.unwrap();
-        assert_eq!(page.key, Some(request.key.clone()));
-        let late = refused(case.owner.set_key(&case.room, &request).await);
-        assert!(matches!(late, Refusal::Changed { current: 2, .. }));
-    }
-}
-
-#[tokio::test]
 async fn spec_shareddoc_011_port_contract_content() {
     for case in cases(Mode::Public).await {
         let bytes = vec![7; 300_000];
@@ -132,7 +110,6 @@ async fn spec_shareddoc_011_port_contract_content() {
             revision: 1,
             through: 0,
             content: content.clone(),
-            key: None,
         };
         let page = case.owner.replace(&case.room, &new).await.unwrap();
         assert_eq!((page.generation, page.revision), (2, 2));
@@ -239,49 +216,4 @@ async fn spec_shareddoc_011_nobody_is_there() {
     assert_eq!(signed_out[0].page(PAGE).await, wanted);
     let dots = over_http(&live, &[OWNER]).await;
     assert_eq!(dots[0].page("..").await, Err(ServiceProblem::Malformed));
-}
-
-fn member(account: Option<&str>, role: PageRole) -> Member {
-    Member {
-        member: "member_1".into(),
-        revision: 1,
-        role,
-        state: account.map_or(MemberState::Invited, |_| MemberState::Joined),
-        account: account.map(Into::into),
-        name: String::new(),
-        email: None,
-        here: false,
-    }
-}
-
-#[tokio::test]
-async fn spec_shareddoc_010_people_are_read_to_the_end() {
-    let list = |next: Option<&str>| {
-        let first = MemberPage {
-            items: vec![
-                member(Some(OWNER), PageRole::Owner),
-                member(Some("max"), PageRole::View),
-                member(None, PageRole::Edit),
-            ],
-            next: Some("1".into()),
-        };
-        let second = MemberPage {
-            items: vec![member(Some("zoe"), PageRole::Edit)],
-            next: next.map(Into::into),
-        };
-        vec![first, second]
-    };
-    let whole = JoinedPeople {
-        owner: Some(OWNER.into()),
-        accounts: BTreeSet::from(["max".into(), "zoe".into()]),
-        still_invited: 1,
-    };
-    assert_eq!(
-        people_served(list(None)).await.joined(PAGE).await,
-        Ok(whole)
-    );
-    for endless_or_cut_short in [Some("1"), Some("2")] {
-        let people = people_served(list(endless_or_cut_short)).await;
-        assert_eq!(people.joined(PAGE).await, Err(NotKnown));
-    }
 }

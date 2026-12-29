@@ -7,7 +7,7 @@ publish = false
 description = "The gateway's handlers for Nessa Cloud: the account, webhooks, pages, live documents, copies and the account key"
 
 [dependencies]
-nessa-account-key = { path = "../nessa-account-key" }
+nessa-account-sign-in = { path = "../nessa-account-sign-in" }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-artifacts = { path = "../nessa-artifacts" }
@@ -58,7 +58,7 @@ zeroize = "=1.9.0"
 
 [dev-dependencies]
 nessa-auth-adapters = { path = "../nessa-auth-adapters" }
-nessa-account-key = { path = "../nessa-account-key", features = ["stand-in"] }
+nessa-account-sign-in = { path = "../nessa-account-sign-in", features = ["stand-in"] }
 nessa-agent-domain = { path = "../nessa-agent-domain", features = ["test-support"] }
 nessa-agent-ports = { path = "../nessa-agent-ports", features = ["test-support"] }
 nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }

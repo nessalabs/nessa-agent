@@ -1,0 +1,10 @@
+[package]
+name = "nessa-account-sign-in-core"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.85"
+publish = false
+description = "Who is signed in to Nessa Cloud here, and how a sign-out ends the work under way; pure, no IO, no runtime, no dependencies"
+
+[lints]
+workspace = true

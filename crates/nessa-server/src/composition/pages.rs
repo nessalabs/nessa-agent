@@ -1,20 +1,18 @@
 use std::{path::Path, sync::Arc};
 
-use nessa_account_key::application::AccountKeeper;
 use nessa_auth::application::ports::Clock;
 use nessa_builders::{
-    application::{BuildersParts, PageBuilders, PageKeys},
+    application::{BuildersParts, PageBuilders},
     domain::{PageHosts, PagesProblem},
     infrastructure::{DurableBuildersAudit, SqlReleaseRecords, UnixMilliseconds, WirePages},
 };
 use nessa_conversation::application::AgentPages;
 use nessa_data::SqlStore;
 use nessa_gateway_cloud::nessa_cloud::{
-    account_key::infrastructure::CopiesAndPages,
-    builders::{ArtifactShelf, BuildersGate, PageKeysNotReady, PublishedReleases},
+    builders::{ArtifactShelf, BuildersGate, PublishedReleases},
     publish::{
-        AccountPageKeys, Approvers, ConversationArtifacts, DurablePagesAudit, PagesForAgents,
-        PublishingAccounts, SignedInAccounts, SystemRandomness,
+        Approvers, ConversationArtifacts, DurablePagesAudit, PagesForAgents, PublishingAccounts,
+        SignedInAccounts,
     },
 };
 use nessa_gateway_cloud::{PageBuilding, SignedInBuilding};
@@ -27,11 +25,6 @@ use url::Url;
 
 use super::local_auth::SystemClock;
 
-pub(super) struct Shared {
-    pub(super) content: Arc<dyn SharedContent>,
-    pub(super) keys: Arc<dyn PageKeys>,
-}
-
 pub(super) struct Composed {
     pub(super) pages: Arc<Pages>,
     pub(super) builders: Option<Arc<dyn PageBuilding>>,
@@ -41,8 +34,6 @@ pub(super) struct Composed {
 pub(super) struct Inputs<'a> {
     pub(super) directory: &'a Path,
     pub(super) accounts: Arc<SignedInAccounts>,
-    pub(super) account_key: Option<Arc<AccountKeeper>>,
-    pub(super) locked_things: Option<Arc<CopiesAndPages>>,
     pub(super) pages_url: Url,
     pub(super) artifacts: Arc<nessa_chat_artifacts::ChatArtifacts>,
     pub(super) approvers: Approvers,
@@ -51,13 +42,11 @@ pub(super) struct Inputs<'a> {
 
 pub(super) fn compose(
     inputs: Inputs<'_>,
-    shared: impl FnOnce(Arc<dyn Ledger>) -> Shared,
+    shared: impl FnOnce(Arc<dyn Ledger>) -> Arc<dyn SharedContent>,
 ) -> Option<Composed> {
     let Inputs {
         directory,
         accounts,
-        account_key,
-        locked_things,
         pages_url,
         artifacts,
         approvers,
@@ -80,22 +69,16 @@ pub(super) fn compose(
     };
     let gate = Arc::new(BuildersGate::default());
     let accounts = Arc::new(PublishingAccounts::new(accounts, gate.clone()));
-    let shared = shared(ledger.clone());
     let pages = Arc::new(Pages::new(World {
         accounts: accounts.clone(),
         artifacts: Arc::new(ConversationArtifacts::new(artifacts.clone())),
-        keys: Arc::new(AccountPageKeys::new(account_key)),
-        shared: shared.content,
+        shared: shared(ledger.clone()),
         ledger,
         audit: Arc::new(DurablePagesAudit::new(
             directory.join("audit").join("pages"),
             Arc::new(SystemClock),
         )),
-        entropy: Arc::new(SystemRandomness),
     }));
-    if let Some(things) = locked_things {
-        things.bind(&pages);
-    }
     let agent_pages: Arc<dyn AgentPages> = Arc::new(PagesForAgents::new(
         pages.clone(),
         approvers,
@@ -113,7 +96,6 @@ pub(super) fn compose(
                 now.clone(),
             )),
             records: records.clone(),
-            keys: Arc::new(PageKeysNotReady),
             maker: Arc::new(PublishedReleases::new(nobodys)),
             requests: records,
             audit: Arc::new(DurableBuildersAudit::new(
@@ -128,7 +110,6 @@ pub(super) fn compose(
             accounts,
             pages: pages.clone(),
             builders,
-            keys: shared.keys,
             conversations: artifacts,
             now,
         });

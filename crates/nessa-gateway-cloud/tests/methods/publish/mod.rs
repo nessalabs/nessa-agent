@@ -10,8 +10,7 @@ use nessa_auth_ports::{
     },
     domain::{AudienceId, CredentialId, MembershipRole, OrganizationId, PrincipalId},
 };
-use nessa_cloud_contract::{KeyRef, LimitedUse, Refusal, ServiceFeature};
-use nessa_cloud_sealing::{ArtifactSecret, Entropy, SealingProblem};
+use nessa_cloud_contract::{LimitedUse, Refusal, ServiceFeature};
 use nessa_conversation::application::{
     AgentPages, AgentPublish, ConversationCaller, NotPublished, PageAccessAsk, ReviewAnswerer,
 };
@@ -84,61 +83,6 @@ impl ArtifactVersions for Held {
     }
 }
 
-struct OneKey;
-
-#[async_trait]
-impl PageKeys for OneKey {
-    async fn ready(&self, _caller: &Caller, _account: &str) -> Result<(), KeyProblem> {
-        Ok(())
-    }
-
-    async fn key_for_room(
-        &self,
-        _caller: &Caller,
-        _account: &str,
-        _room: &str,
-    ) -> Result<KeySecret, KeyProblem> {
-        Ok(KeySecret {
-            key: KeyRef {
-                key: "key_00000000000000000000000000000001".into(),
-                version: 1,
-            },
-            secret: ArtifactSecret::read(&[7; 32]).unwrap(),
-        })
-    }
-
-    async fn shared_key_for_room(
-        &self,
-        caller: &Caller,
-        account: &str,
-        _owner: &str,
-        room: &str,
-    ) -> Result<KeySecret, KeyProblem> {
-        self.key_for_room(caller, account, room).await
-    }
-
-    async fn key_for_link(
-        &self,
-        caller: &Caller,
-        account: &str,
-        page: &str,
-        _revision: u64,
-    ) -> Result<KeySecret, KeyProblem> {
-        self.key_for_room(caller, account, page).await
-    }
-
-    async fn key_in_link(
-        &self,
-        caller: &Caller,
-        account: &str,
-        _owner: &str,
-        page: &str,
-        _key: &KeyRef,
-    ) -> Result<KeySecret, KeyProblem> {
-        self.key_for_room(caller, account, page).await
-    }
-}
-
 #[derive(Default)]
 struct Kept(std::sync::Mutex<Vec<AuditRecord>>);
 
@@ -146,15 +90,6 @@ struct Kept(std::sync::Mutex<Vec<AuditRecord>>);
 impl PagesAudit for Kept {
     async fn record(&self, record: &AuditRecord) -> Result<(), AuditUnavailable> {
         self.0.lock().unwrap().push(record.clone());
-        Ok(())
-    }
-}
-
-struct Fixed;
-
-impl Entropy for Fixed {
-    fn fill(&self, bytes: &mut [u8]) -> Result<(), SealingProblem> {
-        bytes.fill(5);
         Ok(())
     }
 }
@@ -173,7 +108,7 @@ pub(super) struct Publishing {
     cloud: Arc<PagesStandIn>,
     signed: Arc<Signed>,
     held: Arc<Held>,
-    pub(super) pages: Arc<Pages>,
+    pages: Arc<Pages>,
     audit: Arc<Kept>,
     _folder: tempfile::TempDir,
 }
@@ -183,7 +118,7 @@ impl Publishing {
         Self::of("user_1").await
     }
 
-    pub(super) async fn of(account: &str) -> Self {
+    async fn of(account: &str) -> Self {
         let folder = tempfile::tempdir().unwrap();
         let private = folder.path().join("pages");
         nessa_local_storage::create_directory(&private).unwrap();
@@ -203,11 +138,9 @@ impl Publishing {
         let pages = Arc::new(Pages::new(World {
             accounts: signed.clone(),
             artifacts: held.clone(),
-            keys: Arc::new(OneKey),
             shared: Arc::new(AppsStay),
             ledger: Arc::new(SqliteLedger::open(&private.join("pages.sqlite3")).unwrap()),
             audit: audit.clone(),
-            entropy: Arc::new(Fixed),
         }));
         let front = Front {
             pages: Some(pages.clone()),
@@ -260,20 +193,6 @@ impl Publishing {
             },
             "https://nessa.page".parse().unwrap(),
         )
-    }
-
-    pub(super) async fn publishes_privately(&self) {
-        let mut asked = first("private", DOC);
-        asked["first"]["access"] = json!("private");
-        asked["first"]["options"]["searchable"] = json!(false);
-        asked["first"].as_object_mut().unwrap().remove("name");
-        self.told("pages.publish", asked).await;
-        assert_eq!(self.pages_there().await, 1);
-    }
-
-    pub(super) async fn pages_there(&self) -> usize {
-        let listed = self.told("pages.list", json!({})).await;
-        listed["items"].as_array().unwrap().len()
     }
 
     async fn published(&self) -> Value {
@@ -491,7 +410,6 @@ async fn access_and_live_settings_are_changed_on_the_page() {
         .await["page"]
         .clone();
     assert_eq!(private["summary"]["access"], "private");
-    assert_eq!(private["serverUnlock"], false);
     assert_eq!(private["options"]["searchable"], false);
 
     let mut app = first("request-3", APP);
@@ -551,13 +469,11 @@ async fn a_link_only_page_shows_its_link_and_gets_a_new_one() {
         page["options"],
         json!({"copies": true, "searchable": false})
     );
-    assert_eq!(page.get("serverUnlock"), None);
-    let (_, key) = link_of(&page).split_once("#key=").unwrap();
+    assert!(!link_of(&page).contains('#'));
 
     let ask = on(&page, "request-3");
     let renewed = publishing.told("pages.replaceLink", ask.clone()).await["page"].clone();
     assert_ne!(link_of(&renewed), link_of(&page));
-    assert!(link_of(&renewed).ends_with(key));
     let again = publishing.told("pages.replaceLink", ask).await["page"].clone();
     assert_eq!(link_of(&again), link_of(&renewed));
     assert_eq!(
@@ -578,7 +494,8 @@ async fn a_link_only_page_shows_its_link_and_gets_a_new_one() {
     assert!(records
         .iter()
         .any(|record| record.act == PageAct::ReplaceLink));
-    assert!(!format!("{records:?}").contains(key));
+    let (_, secret) = link_of(&renewed).rsplit_once('/').unwrap();
+    assert!(!secret.is_empty() && !format!("{records:?}").contains(secret));
 }
 
 #[tokio::test]

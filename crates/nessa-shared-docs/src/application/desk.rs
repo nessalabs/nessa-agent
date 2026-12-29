@@ -1,5 +1,5 @@
 use super::carrier::{Carrier, Desk, Room, Stay, ANSWER_WAIT};
-use super::page_side::Kept;
+use super::page_side::{next, Kept};
 use crate::domain::{Rest, Then};
 use nessa_cloud_contract::LivePage;
 use nessa_docs::application::{HostedDoc, LiveEvent, Outside};
@@ -107,14 +107,13 @@ impl Carrier {
     ) -> Kept<(LivePage, Desk)> {
         let mut was_read = false;
         loop {
-            match self.side.next(&page, was_read).await? {
+            match next(&page, was_read) {
                 Step::ReadOld => {
                     if let Some(old) = &page.moved_from {
                         desk = self.read_to_the_end(old, desk).await?;
                     }
                     was_read = true;
                 }
-                Step::SetKey => page = self.side.set_key(&page).await?,
                 Step::Fill => page = self.fill(&page, &mut desk).await?,
                 Step::Open => return Ok((page, desk)),
             }
@@ -122,7 +121,7 @@ impl Carrier {
     }
 
     async fn read_to_the_end(&mut self, old: &str, desk: Desk) -> Kept<Desk> {
-        let mut stay = self.join(old, None, None, desk).await?;
+        let mut stay = self.join(old, desk).await?;
         loop {
             let message = clock::timeout(ANSWER_WAIT, stay.line.receive.recv()).await;
             match self.hear(&mut stay, message.ok().flatten()).await {

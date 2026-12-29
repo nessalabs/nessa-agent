@@ -1,7 +1,7 @@
 use std::sync::{atomic::Ordering, Arc, Mutex as StdMutex};
 
 use async_trait::async_trait;
-use nessa_account_key::application::{DeviceView, Holding};
+use nessa_account_sign_in::application::Holding;
 use nessa_cloud_client::{is_reach_of, stand_in::Fault, CallError, DeviceCard};
 use nessa_cloud_contract::{Device, DeviceKind, DeviceList};
 use nessa_cloud_sealing::{from_text_32, to_text};
@@ -11,8 +11,8 @@ use nessa_device_pairing::application::{
 
 use super::seat::{caller, Seat, DEVICE, NOW_MS};
 use crate::nessa_cloud::{
-    account_key::application::{AccountDeviceView, KnownDevices, NamedDevice, NamedKind},
     application::{CloudAuditEvent, CloudConnectionWatcher},
+    directory::application::{KnownDevices, NamedDevice, NamedKind},
     directory::{
         application::{
             AccountDevices, DeviceRemover, DirectoryInputs, NessaCloudDirectory, NewDescription,
@@ -413,71 +413,28 @@ async fn spec_ndev_068_settings_shows_the_one_list_and_who_may_open_the_key() {
         f.seat.held(),
         f.seat.clock.clone(),
     );
-    let holds_the_key = |device: &str, this: bool| DeviceView {
-        device: device.into(),
-        this,
-        let_in_by_nessa_ms: None,
-    };
-    let may_open = || {
-        vec![
-            holds_the_key("device_signed_out", false),
-            holds_the_key(DEVICE, true),
-        ]
-    };
     let holding = f.holds().await;
-    let shown = |device: &str, name: &str, kind, is_this_one, opens, is_signed_in| {
-        let named = NamedDevice {
-            device: device.into(),
-            name: name.into(),
-            kind,
-        };
-        AccountDeviceView {
-            named,
-            is_this_one,
-            opens,
-            let_in_by_nessa_ms: None,
-            is_signed_in,
-        }
-    };
-    let computer = NamedKind::Computer;
+    let shown = known.all(&holding).await.unwrap();
+    let shown: Vec<_> = shown
+        .iter()
+        .map(|one| {
+            (
+                &*one.named.device,
+                &*one.named.name,
+                one.named.kind,
+                one.is_this_one,
+            )
+        })
+        .collect();
     assert_eq!(
-        known.all(&holding, Some(may_open())).await.unwrap(),
+        shown,
         [
-            shown(
-                "device_signed_out",
-                "Device _out",
-                computer,
-                false,
-                Some(true),
-                false
-            ),
-            shown(
-                DEVICE,
-                "Ada’s MacBook Pro",
-                computer,
-                true,
-                Some(true),
-                true
-            ),
-            shown(
-                PHONE,
-                "Ada’s iPhone",
-                NamedKind::Phone,
-                false,
-                Some(false),
-                true
-            ),
-        ]
-    );
-    assert_eq!(
-        known.all(&holding, None).await.unwrap(),
-        [
-            shown(DEVICE, "Ada’s MacBook Pro", computer, true, None, true),
-            shown(PHONE, "Ada’s iPhone", NamedKind::Phone, false, None, true),
+            (PHONE, "Ada’s iPhone", NamedKind::Phone, false),
+            (DEVICE, "Ada’s MacBook Pro", NamedKind::Computer, true),
         ]
     );
     f.seat.service.next([Fault::NeverLeaves]);
-    assert!(known.all(&holding, Some(may_open())).await.is_err());
+    assert!(known.all(&holding).await.is_err());
 }
 
 #[tokio::test]

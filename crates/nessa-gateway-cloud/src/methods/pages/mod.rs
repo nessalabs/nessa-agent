@@ -10,8 +10,7 @@ mod shown;
 use std::sync::Arc;
 
 use nessa_auth_ports::application::session::AuthenticatedSession;
-use nessa_contract_cloud::shapes::{PageChangeResult, PageErrorCode, PagesSetServerUnlockParams};
-use nessa_gateway_frame::Caller;
+use nessa_contract_cloud::shapes::PageErrorCode;
 use nessa_publish::application::{Caller as PagesCaller, Pages};
 
 use self::builds::{check_out, close_draft, copy, publish_draft, restore_save, saves, standing};
@@ -44,7 +43,6 @@ answers! {
         PagesReplaceLink => replace_link,
         PagesSetOptions => set_options,
         PagesSetLive => set_live,
-        PagesSetServerUnlock => set_server_unlock,
         PagesUnpublish => take_down,
         PagesDelete => delete,
         PagesGetStanding => standing,
@@ -75,14 +73,6 @@ impl PagesArea {
 
 fn not_available_yet() -> Refusal {
     own(PageErrorCode::NotSupported)
-}
-
-async fn set_server_unlock(
-    _: &PagesArea,
-    _: &Caller,
-    _: PagesSetServerUnlockParams,
-) -> Result<PageChangeResult, Refusal> {
-    Err(not_available_yet())
 }
 
 fn person(session: &AuthenticatedSession) -> PagesCaller {

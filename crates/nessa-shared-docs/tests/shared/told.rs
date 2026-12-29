@@ -1,4 +1,4 @@
-use crate::world::{lock_of, World, PAGE};
+use crate::world::{World, PAGE};
 use nessa_cloud_contract::Mode;
 use nessa_shared_docs::application::{Carried, LiveService};
 use nessa_shared_docs::domain::Rest;
@@ -24,7 +24,7 @@ async fn spec_devrun_010_a_shared_page_tells_what_became_of_it() {
     becomes(&world, Carried::InStep).await;
 
     world.live.change_mode(TOLD, Mode::Private);
-    world.shared.lock = lock_of(Mode::Private);
+    world.shared.mode = Mode::Private;
     let request = told.begin();
     request
         .carry(async { assert_eq!(world.settle().await, Ok(())) })
@@ -41,7 +41,6 @@ async fn spec_devrun_010_a_shared_page_tells_what_became_of_it() {
     assert_eq!(
         told.in_run(&request),
         [
-            "shared_page.key_set page=page_told",
             "shared_page.content_set page=page_told",
             "shared_page.ready page=page_told"
         ]
@@ -61,8 +60,8 @@ async fn spec_devrun_010_a_shared_page_tells_what_became_of_it() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn spec_devrun_010_a_key_or_content_is_told_only_once_the_cloud_has_it() {
-    for at in 0..10 {
+async fn spec_devrun_010_content_is_told_only_once_the_cloud_has_it() {
+    for at in 0..8 {
         let told = told_lines_in(async {
             let mut world = World::shared(Mode::Public, "a plan").await;
             world.switch(Mode::Private);
@@ -73,7 +72,6 @@ async fn spec_devrun_010_a_key_or_content_is_told_only_once_the_cloud_has_it() {
             let page = world.live.page(PAGE).await.unwrap();
             let run = nessa_telemetry::Run::here();
             let fact = nessa_telemetry::Fact::new("test.cloud_has")
-                .number("key", u64::from(page.key.is_some()))
                 .number("content", u64::from(page.waits_for_content != Some(true)))
                 .number("ready", u64::from(settled.is_ok()));
             run.raise(fact);
@@ -81,8 +79,7 @@ async fn spec_devrun_010_a_key_or_content_is_told_only_once_the_cloud_has_it() {
         .await;
         let has = |name: &str| u64::from(told.iter().any(|line| line.starts_with(name)));
         let is_told = format!(
-            "test.cloud_has key={} content={} ready={}",
-            has("shared_page.key_set"),
+            "test.cloud_has content={} ready={}",
             has("shared_page.content_set"),
             has("shared_page.ready "),
         );

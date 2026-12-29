@@ -3,15 +3,15 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use nessa_cloud_contract::{KeyRef, PageKind, PageReach, PageRecord as Page};
+use nessa_cloud_contract::{PageKind, PageReach};
 use tokio::sync::Barrier;
 
 use super::{hold, StandInPages, StandInService};
 use crate::application::{
-    Added, Caller, Filed, Filing, Handed, KeyTurn, Locked, Made, MadeRelease, PageKeys, Place,
-    ReleaseMaker, ReleaseRecord, ReleaseRecords, Shelf, VersionHere,
+    Added, Caller, Filed, Filing, Made, MadeRelease, Place, ReleaseMaker, ReleaseRecord,
+    ReleaseRecords, Shelf, VersionHere,
 };
-use crate::domain::{digest_of, request_id_for, BuildersProblem, NewFile, PagesProblem};
+use crate::domain::{digest_of, request_id_for, BuildersProblem, NewFile};
 
 #[derive(Clone)]
 struct Kept {
@@ -340,124 +340,6 @@ impl Shelf for StandInShelf {
             .requests
             .insert(request.to_owned(), (asked, filed.clone()));
         Ok(Added::Filed(filed))
-    }
-}
-
-pub struct StandInKeys {
-    handed: Mutex<Handed>,
-    refuse: Arc<Mutex<Option<&'static str>>>,
-    told: Arc<Mutex<Vec<Told>>>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Told {
-    Turn,
-    TurnOver,
-    PeopleChanged,
-    TakenBack(String, String),
-}
-
-struct StandInTurn {
-    page: String,
-    refuse: Arc<Mutex<Option<&'static str>>>,
-    told: Arc<Mutex<Vec<Told>>>,
-}
-
-impl Drop for StandInTurn {
-    fn drop(&mut self) {
-        hold(&self.told).push(Told::TurnOver);
-    }
-}
-
-#[async_trait]
-impl KeyTurn for StandInTurn {
-    async fn take_back(&self, _: &Caller, account: &str) -> Result<(), &'static str> {
-        if let Some(cause) = *hold(&self.refuse) {
-            return Err(cause);
-        }
-        hold(&self.told).push(Told::TakenBack(self.page.clone(), account.to_owned()));
-        Ok(())
-    }
-}
-
-impl StandInKeys {
-    #[must_use]
-    pub fn new(handed: Handed) -> Arc<Self> {
-        Arc::new(Self {
-            handed: Mutex::new(handed),
-            refuse: Arc::default(),
-            told: Arc::default(),
-        })
-    }
-
-    pub fn answer(&self, handed: Handed) {
-        *hold(&self.handed) = handed;
-    }
-
-    pub fn refuse(&self, cause: &'static str) {
-        *hold(&self.refuse) = Some(cause);
-    }
-
-    pub fn allow(&self) {
-        *hold(&self.refuse) = None;
-    }
-
-    pub fn taken_back(&self) -> Vec<(String, String)> {
-        self.told()
-            .into_iter()
-            .filter_map(|told| match told {
-                Told::TakenBack(page, account) => Some((page, account)),
-                _ => None,
-            })
-            .collect()
-    }
-
-    pub fn told(&self) -> Vec<Told> {
-        hold(&self.told).clone()
-    }
-
-    #[must_use]
-    pub fn lock(page: &str, what: Locked<'_>, bytes: &[u8]) -> Vec<u8> {
-        let bound = format!("{page} {what:?}\n").into_bytes();
-        bound.iter().chain(bytes).map(|byte| byte ^ 0x5a).collect()
-    }
-}
-
-#[async_trait]
-impl PageKeys for StandInKeys {
-    async fn handed(&self, _: &str) -> Handed {
-        hold(&self.handed).clone()
-    }
-
-    async fn turn(&self, page: &str) -> Box<dyn KeyTurn> {
-        hold(&self.told).push(Told::Turn);
-        Box::new(StandInTurn {
-            page: page.to_owned(),
-            refuse: self.refuse.clone(),
-            told: self.told.clone(),
-        })
-    }
-
-    async fn people_changed(&self, _: &str) {
-        hold(&self.told).push(Told::PeopleChanged);
-    }
-
-    async fn open(
-        &self,
-        page: &Page,
-        _: &KeyRef,
-        what: Locked<'_>,
-        locked: Vec<u8>,
-    ) -> Result<Vec<u8>, BuildersProblem> {
-        if hold(&self.refuse).is_some() {
-            return Err(BuildersProblem::KeyMissing);
-        }
-        let opened: Vec<u8> = locked.iter().map(|byte| byte ^ 0x5a).collect();
-        let bound = format!("{} {what:?}\n", page.page);
-        let plain = opened.strip_prefix(bound.as_bytes());
-        plain
-            .map(<[u8]>::to_vec)
-            .ok_or(BuildersProblem::Pages(PagesProblem::Malformed))
     }
 }
 

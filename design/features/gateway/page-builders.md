@@ -72,9 +72,8 @@ The orders of steps are on two state pages:
 - **Who published in between is one lookup.** It reads the page, its live release
   and the name on the list. Publishing and drafts use the same one. When the
   name can't be read the answer still says that the page changed.
-- **One list for apps and docs.** For a private page the key is passed on by the
-  private docs part, through a port. If taking the key back fails, the person is
-  still off the list, because Nessa pages checks the list first.
+- **One list for apps and docs.** Nessa pages checks the list each time it opens
+  a page, so someone who is off it reads nothing more.
 - **A copy is its own app.** It has no page, no saved content and no link back.
 - **Copying and taking in need the right to change artifacts too.** They make an
   artifact, so the gateway asks for `artifacts.change` beside the page's own
@@ -105,17 +104,17 @@ The orders of steps are on two state pages:
 - **PAGEBUILD-009**: Taking the live version in makes the artifact the first time, and later adds it as the next version. The same request answers the same version, also after a lost answer.
   Required scenarios: the-first-time-makes-the-artifact, it-becomes-the-next-version, the-same-request-again, unpublished-work-is-kept, over-a-version-that-is-not-the-newest, an-edit-lands-meanwhile, a-page-with-nothing-live, an-answer-names-the-release-it-took, a-version-made-before-a-stop-keeps-its-release, a-request-is-for-one-thing, two-windows-make-one-artifact, already-in-is-remembered, what-was-made-is-found-first, a-removed-release-does-not-block-a-request, a-deleted-artifact-does-not-block-a-request, a-refused-request-can-be-decided-again, a-forgotten-request-is-not-answered-with-another-release, what-was-taken-in-is-here
 - **PAGEBUILD-010**: A page that is more than one file, too large, or whose bytes do not match their digest does not become an artifact, and nothing is written.
-  Required scenarios: more-than-one-file, too-large, wrong-bytes, wrong-bytes-on-a-private-page
+  Required scenarios: more-than-one-file, too-large, wrong-bytes, a-private-page-is-taken-in
 - **PAGEBUILD-011**: Whatever follows # in a link is dropped before anything is sent, logged or recorded. A link that is not one of the pages service this gateway uses (its scheme, host and port) is refused and nothing is sent.
   Required scenarios: the-name-after-the-hash-goes-nowhere, not-a-page-link, a-link-is-of-the-pages-service-this-gateway-uses
 - **PAGEBUILD-012**: A copy is a new artifact with no page, in the folder or project the person chose. The Library's own rules say who may put something there and whose it is then ([FOLDER-009](library-folders.md)). When that place is gone or not theirs to change, the answer is `folder_not_found` or `project_not_found` and nothing is made. When the owner does not allow copies the answer is `copies_off` and nothing is made. A repeat gets its first answer, which names the copy and shows nothing of it.
   Required scenarios: a-copy-has-no-page, a-copy-is-made-in-the-folder-that-was-chosen-or-not-at-all, a-place-that-is-gone-makes-nothing-and-can-be-tried-again, copies-are-off, the-same-copy-again, the-same-copy-after-a-new-release, a-removed-release-does-not-block-a-copy
 - **PAGEBUILD-013**: Trying out a version replaces the draft the person saw or none, and a draft someone else set meanwhile is answered with `page_changed`. A repeated request is done, and when it arrives twice at once both use the release that was remembered first. Closing another draft than the one there is `draft_not_found` and closes nothing.
   Required scenarios: the-first-draft, replaces-the-one-seen, someone-else-set-one, the-same-draft-again, the-same-draft-after-someone-published, closing-an-older-draft, a-closed-or-replaced-draft-does-not-go-live, a-draft-without-the-live-version-does-not-go-live, a-refused-draft-can-be-decided-again
-- **PAGEBUILD-014**: Each person on the list is shown as invited, joined or waiting for the key. When it is not known whether they have the key, they are shown as joined with no check code.
-  Required scenarios: who-waits-for-the-key, key-state-not-known, a-public-page-has-no-key
-- **PAGEBUILD-015**: Removing someone is done when Nessa pages has closed it for them. The key is taken back after that, and a failure there does not undo the removal. When Nessa pages does not answer, the key stays theirs and the caller is told it is not confirmed; a repeat takes it back, unless they were invited again meanwhile. Whose key it is is read first, and without that nothing is removed.
-  Required scenarios: removed-then-the-key, the-key-cannot-be-taken-back, removal-not-answered, whose-key-it-is-comes-first, someone-invited-again-keeps-the-key, a-key-still-owed-is-taken-back-by-a-repeat, someone-who-joined-meanwhile-loses-the-key, a-removal-whose-key-holder-is-not-known-says-so, a-key-is-owed-after-the-service-forgot, an-account-found-late-is-remembered, not-found-alone-is-no-removal
+- **PAGEBUILD-014**: Each person on the list is shown as invited or joined, and an email is on it once.
+  Required scenarios: someone-invited-once-is-on-the-list
+- **PAGEBUILD-015**: Removing someone is done when Nessa pages has closed it for them. When Nessa pages does not answer, the caller is told it is not confirmed; a repeat finishes it and leaves someone who was invited again meanwhile. Who is on the list is read first, and without that nothing is removed.
+  Required scenarios: removed-and-off-the-list, removal-not-answered, who-is-on-the-list-is-read-first, someone-invited-again-stays, an-invitation-taken-back-twice, not-found-alone-is-no-removal
 - **PAGEBUILD-016**: The whole list of a page is answered whole or as not known, never cut short.
   Required scenarios: many-pages-of-people, a-page-of-the-list-fails, a-list-that-never-ends
 - **PAGEBUILD-017**: Putting an earlier copy back keeps the content it replaces as a copy and names it. A page changed meanwhile refuses it.
@@ -133,8 +132,8 @@ The orders of steps are on two state pages:
 - **PAGEBUILD-019**: The stand-in for Nessa pages and the adapter that builds each HTTP request pass the same tests, with answers that are slow, lost, refused and malformed.
   Required scenarios: same-answers, lost-answers, malformed-answers
 
-- **PAGEBUILD-024**: One request works for one sign-in from start to end, and holds its pass ([KEYRUN-013](account-key-connection.md)). After signing out it sends nothing more, also when somebody else signs in meanwhile. The next request works for whoever is signed in then. The sign-in is opened once, and the download, the record of whose page it is, a release that is made, the keys of a private page and the page in the answer all use that one. So a page that is taken in while the sign-in changes is never filed for the next person.
-  Required scenarios: one-request-never-works-for-two-sign-ins, nobody-signed-in-opens-nothing, a-page-is-filed-for-the-person-who-asked, the-gate-asks-as-the-sign-in-that-publishes, every-part-uses-the-sign-in-that-was-opened, someone-else-signs-in-during-the-download, someone-else-signs-in-during-a-removal, keys-work-only-for-the-sign-in-of-the-request, signing-out-waits-for-the-keys
+- **PAGEBUILD-024**: One request works for one sign-in from start to end, and holds its pass ([KEYRUN-013](account-key-connection.md)). After signing out it sends nothing more, also when somebody else signs in meanwhile. The next request works for whoever is signed in then. The sign-in is opened once, and the download, the record of whose page it is, a release that is made and the page in the answer all use that one. So a page that is taken in while the sign-in changes is never filed for the next person.
+  Required scenarios: one-request-never-works-for-two-sign-ins, nobody-signed-in-opens-nothing, a-page-is-filed-for-the-person-who-asked, the-gate-asks-as-the-sign-in-that-publishes, every-part-uses-the-sign-in-that-was-opened, someone-else-signs-in-during-the-download, someone-else-signs-in-during-a-removal
 
 ## Bounds
 
@@ -161,7 +160,6 @@ Nessa pages' revision and the artifact's newest version, not by this gateway.
 - [x] `adapter` The same port tests on the stand-in and through the requests and answers of the contract. The HTTP client itself is the publishing part's.
 - [x] `gateway` The handlers in `crates/nessa-gateway-cloud/src/methods/`, and `pages.getStanding`.
 - [x] `join` The server builds `PageBuilders` over the artifact store, publishing and the signed-in account.
-- [x] `keys` Private pages: `BuilderKeys` of shared documents answers `PageKeys`. When shared documents could not start, `PageKeysNotReady` refuses what needs a key.
 
 ## Verification
 

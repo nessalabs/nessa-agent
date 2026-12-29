@@ -35,7 +35,7 @@ CREATE TABLE versions(
 CREATE TABLE items(
     account TEXT NOT NULL,
     artifact TEXT NOT NULL,
-    key_id TEXT,
+    held INTEGER NOT NULL CHECK(held IN (0, 1)),
     there TEXT NOT NULL CHECK(there IN ('no', 'maybe', 'leaving')),
     says INTEGER,
     trouble TEXT CHECK(trouble IN ('failed', 'full', 'not_removed')),
@@ -89,7 +89,7 @@ CREATE TABLE versions(
 CREATE TABLE items(
     account text NOT NULL,
     artifact text COLLATE \"C\" NOT NULL,
-    key_id text,
+    held bigint NOT NULL CHECK(held IN (0, 1)),
     there text NOT NULL CHECK(there IN ('no', 'maybe', 'leaving')),
     says bigint,
     trouble text CHECK(trouble IN ('failed', 'full', 'not_removed')),
@@ -200,17 +200,16 @@ fn read_standing(row: &Row) -> Result<AccountStanding, Failure> {
     })
 }
 
-const ITEM_COLUMNS: &str =
-    "artifact, key_id, there, says, trouble, tried, again, left_out, version";
+const ITEM_COLUMNS: &str = "artifact, there, says, trouble, tried, again, left_out, version, held";
 
 fn read_item(row: &Row) -> Result<KeptItem, Failure> {
-    let there = match row.get::<String>(2)?.as_str() {
+    let there = match row.get::<String>(1)?.as_str() {
         "no" => There::No,
         "maybe" => There::Maybe,
         "leaving" => There::Leaving,
         _ => return Err(corrupt("an unknown place")),
     };
-    let trouble = match (row.get::<Option<String>>(4)?, row.get::<Option<u64>>(5)?) {
+    let trouble = match (row.get::<Option<String>>(3)?, row.get::<Option<u64>>(4)?) {
         (None, None) => None,
         (Some(kind), None) if kind == "not_removed" => Some(Trouble::NotRemoved),
         (Some(kind), Some(change)) => Some(match kind.as_str() {
@@ -223,16 +222,16 @@ fn read_item(row: &Row) -> Result<KeptItem, Failure> {
     Ok(KeptItem {
         item: Item {
             id: read_id(&row.get::<String>(0)?)?,
-            version: row.get(8)?,
-            held: row.get(1)?,
+            version: row.get(7)?,
+            held: row.get::<bool>(8)?.then_some(()),
             fact: Fact {
                 there,
-                says: row.get(3)?,
+                says: row.get(2)?,
                 trouble,
-                again: row.get(6)?,
+                again: row.get(5)?,
             },
         },
-        left_out: row.get(7)?,
+        left_out: row.get(6)?,
     })
 }
 
@@ -480,17 +479,17 @@ fn put_item(tx: &mut dyn Tx, account: &Id, kept: &KeptItem) -> Result<(), Failur
         Some(Trouble::NotRemoved) => (Some("not_removed"), None),
     };
     tx.execute(
-        "INSERT INTO items(account, artifact, key_id, there, says, trouble, tried,
+        "INSERT INTO items(account, artifact, held, there, says, trouble, tried,
              again, left_out, version)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(account, artifact) DO UPDATE SET key_id = excluded.key_id,
+         ON CONFLICT(account, artifact) DO UPDATE SET held = excluded.held,
              there = excluded.there, says = excluded.says, trouble = excluded.trouble,
              tried = excluded.tried, again = excluded.again, left_out = excluded.left_out,
              version = excluded.version",
         params![
             account.as_str(),
             item.id.as_str(),
-            item.held,
+            item.held.is_some(),
             there,
             item.fact.says,
             trouble,

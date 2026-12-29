@@ -1,6 +1,4 @@
-use nessa_cloud_contract::{
-    KeyRef, Mode, PageKind, PageReach, PageRole, PageStanding, StartReleaseRequest,
-};
+use nessa_cloud_contract::{PageKind, PageStanding, StartReleaseRequest};
 use nessa_publish_core::{
     begin,
     content::{files, kind_of, File, Kind},
@@ -9,15 +7,15 @@ use nessa_publish_core::{
 use tokio::sync::watch;
 
 use super::{
-    files::{private_version, public_version, Version},
+    files::version,
     first::{first_is_allowed, Mine},
     service::Acting,
-    After, ArtifactVersion, AuditRecord, Caller, KeySecret, Outcome, PageAct, PageView, Pages,
-    PublishFirst, ReleaseAsk, Session,
+    After, ArtifactVersion, AuditRecord, Caller, Outcome, PageAct, PageView, Pages, PublishFirst,
+    ReleaseAsk, Session,
 };
 use crate::domain::{
-    content_of, digest, is_made_as, request_id, same_address, Access, Asked, Making, Page,
-    PageProblem, PageRecord, PageSlot, Refused, RequestRecord, SwitchCall,
+    digest, is_made_as, request_id, same_address, Asked, Making, Page, PageProblem, PageSlot,
+    Refused, RequestRecord, SwitchCall,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -238,7 +236,7 @@ impl Pages {
                 let Want::First(first) = &publish.want else {
                     return Err(PageProblem::InvalidRequest);
                 };
-                let ready = self.first_ready(caller, session, publish, first).await?;
+                let ready = self.first_ready(caller, publish, first).await?;
                 Self::shown_can_be_made(session, publish, first)?;
                 publish.still_wanted()?;
                 let record = self.claim(asked, fresh).await?;
@@ -272,7 +270,7 @@ impl Pages {
             }
             Begin::Look(page) => {
                 let ready = match &publish.want {
-                    Want::First(first) => self.first_ready(caller, session, publish, first).await?,
+                    Want::First(first) => self.first_ready(caller, publish, first).await?,
                     Want::Again { .. } => self.ready(caller, publish).await?,
                 };
                 publish.still_wanted()?;
@@ -313,7 +311,6 @@ impl Pages {
     async fn first_ready(
         &self,
         caller: &Caller,
-        session: &Session,
         publish: &Publish,
         first: &PublishFirst,
     ) -> Result<Ready, PageProblem> {
@@ -321,7 +318,6 @@ impl Pages {
         if !first_is_allowed(ready.kind, first) {
             return Err(PageProblem::InvalidRequest);
         }
-        self.can_lock(caller, session, &first.access).await?;
         Ok(ready)
     }
 
@@ -337,18 +333,6 @@ impl Pages {
                 Err(PageProblem::Stale(Box::default()))
             }
             _ => Ok(()),
-        }
-    }
-
-    pub(super) async fn can_lock(
-        &self,
-        caller: &Caller,
-        session: &Session,
-        access: &Access,
-    ) -> Result<(), PageProblem> {
-        match content_of(access.reach()) {
-            Mode::Public => Ok(()),
-            Mode::Private => Ok(self.world.keys.ready(caller, &session.account.id).await?),
         }
     }
 
@@ -390,13 +374,7 @@ impl Pages {
                 Self::shown_can_be_made(session, publish, first)?;
             }
             mine = self
-                .fit(
-                    (caller, session),
-                    &publish.request,
-                    mine,
-                    first,
-                    record.again,
-                )
+                .fit(session, &publish.request, mine, first, record.again)
                 .await?;
             decided = decide(&publish.ask(), now(&mine.page));
         }
@@ -438,9 +416,7 @@ impl Pages {
             note: publish.note.clone(),
         };
         publish.still_wanted()?;
-        let release = self
-            .send_release(caller, session, &ask, &mine, &ready)
-            .await?;
+        let release = self.send_release(session, &ask, &mine, &ready).await?;
         let switch = SwitchCall {
             page,
             revision,
@@ -453,89 +429,15 @@ impl Pages {
             .await
     }
 
-    async fn locked(
-        &self,
-        caller: &Caller,
-        session: &Session,
-        Mine { page, record }: &Mine,
-        files: &[File],
-    ) -> Result<Version, PageProblem> {
-        match record.content() {
-            Mode::Public => Ok(public_version(files.to_vec())),
-            Mode::Private => {
-                let held = self.key_of(caller, session, page, record).await?;
-                private_version(
-                    self.world.entropy.as_ref(),
-                    &page.page,
-                    &held.key,
-                    &held.secret,
-                    files,
-                )
-                .map_err(|_| PageProblem::StorageUnavailable)
-            }
-        }
-    }
-
-    async fn key_of(
-        &self,
-        caller: &Caller,
-        session: &Session,
-        page: &Page,
-        record: &PageRecord,
-    ) -> Result<KeySecret, PageProblem> {
-        let (keys, account) = (&self.world.keys, &session.account.id);
-        if record.reach == PageReach::Link {
-            let link = self.read(session.pages.page_link(&page.page)).await?;
-            let key = link.key.ok_or(PageProblem::AccessChanged)?;
-            return self
-                .key_in_link(caller, session, &page.page, record.role, &key)
-                .await;
-        }
-        if record.role == PageRole::Owner {
-            return Ok(keys.key_for_room(caller, account, &page.room).await?);
-        }
-        let owner = Self::owner_of(session, &page.page).await?;
-        Ok(keys
-            .shared_key_for_room(caller, account, &owner, &page.room)
-            .await?)
-    }
-
-    async fn owner_of(session: &Session, page: &str) -> Result<String, PageProblem> {
-        let everyone = session.builders.everyone(page).await;
-        everyone
-            .into_iter()
-            .find(|person| person.role == PageRole::Owner)
-            .map(|owner| owner.account)
-            .ok_or(PageProblem::Unavailable)
-    }
-
-    pub(super) async fn key_in_link(
-        &self,
-        caller: &Caller,
-        session: &Session,
-        page: &str,
-        role: PageRole,
-        key: &KeyRef,
-    ) -> Result<KeySecret, PageProblem> {
-        let account = &session.account.id;
-        let owner = match role {
-            PageRole::Owner => account.clone(),
-            _ => Self::owner_of(session, page).await?,
-        };
-        let keys = &self.world.keys;
-        Ok(keys.key_in_link(caller, account, &owner, page, key).await?)
-    }
-
     pub(super) async fn send_files(
         &self,
-        caller: &Caller,
         session: &Session,
         request: &str,
         mine: &Mine,
         files: &[File],
     ) -> Result<String, PageProblem> {
         let page = &mine.page.page;
-        let version = self.locked(caller, session, mine, files).await?;
+        let version = version(files);
         let body =
             serde_json::to_vec(&version.content).map_err(|_| PageProblem::StorageUnavailable)?;
         let call = StartReleaseRequest {

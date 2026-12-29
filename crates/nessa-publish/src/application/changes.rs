@@ -592,14 +592,8 @@ impl Pages {
                     self.opened_before(session, record, &moving).await?
                 } else {
                     let record = record.chosen_by(&ask.request);
-                    self.move_page(
-                        (caller, session),
-                        &ask.request,
-                        record,
-                        moving,
-                        started.again,
-                    )
-                    .await?
+                    self.move_page(session, &ask.request, record, moving, started.again)
+                        .await?
                 };
                 let revision = moved.page.revision;
                 let started = RequestRecord {
@@ -733,9 +727,6 @@ impl Pages {
         }
         let version = self.live_version(caller, session, page, record).await?;
         self.world.shared.ready(record).await?;
-        self.can_lock(caller, session, wanted).await?;
-        self.new_reach((caller, session), &page.page, wanted, page.revision)
-            .await?;
         Ok(version)
     }
 

@@ -1,5 +1,5 @@
 use nessa_cloud_contract::{
-    ChangePart, EndReason, Held, KeyRef, LiveContent, LiveHost, LiveLimits, LiveMessage, LivePage,
+    ChangePart, EndReason, Held, LiveContent, LiveHost, LiveLimits, LiveMessage, LivePage,
     LivePerson, LiveRefusal, Mode, PageRole, Person, SavedContent, UploadedContent,
 };
 use std::collections::HashMap;
@@ -35,7 +35,6 @@ pub enum LeavesOut {
 pub(super) struct Room {
     pub(super) id: String,
     pub(super) mode: Mode,
-    pub(super) key: Option<KeyRef>,
     pub(super) generation: u64,
     pub(super) head: u64,
     pub(super) begins: u64,
@@ -71,7 +70,6 @@ impl Room {
         Self {
             id,
             mode,
-            key: None,
             generation: 1,
             head: 0,
             begins: 0,
@@ -172,22 +170,6 @@ impl Room {
         if let Some(order) = self.placed.get(&id) {
             return Ok(*order);
         }
-        match (&sent.content, &self.key, self.mode) {
-            (LiveContent::Open { .. }, _, Mode::Public) => {}
-            (LiveContent::Locked { key, .. }, Some(newest), Mode::Private) if key == newest => {}
-            (LiveContent::Locked { .. }, Some(newest), Mode::Private) => {
-                return Err(LiveRefusal::KeyReplaced {
-                    message,
-                    newest: newest.version,
-                });
-            }
-            _ => {
-                return Err(LiveRefusal::InvalidRequest {
-                    message,
-                    field: None,
-                });
-            }
-        }
         self.head += 1;
         self.placed.insert(id, self.head);
         let told = LiveMessage::Change {
@@ -238,7 +220,7 @@ impl Room {
         if !self.has(&saved.content) {
             return Err(LiveRefusal::ContentMissing { message });
         }
-        if saved.key != self.key || saved.through > self.head {
+        if saved.through > self.head {
             return Err(LiveRefusal::InvalidRequest {
                 message,
                 field: None,

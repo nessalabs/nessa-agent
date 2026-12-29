@@ -1,5 +1,3 @@
-use nessa_account_key::application::RecoveryCodes;
-use nessa_account_key::domain::CodeHalves;
 use nessa_auth::domain::{AudienceId, OrganizationId, Resource, ResourceId};
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth_adapters::local::SignInStore;
@@ -15,12 +13,11 @@ use super::*;
 const PASSPHRASE: &str = "a long disposable test passphrase";
 
 #[tokio::test]
-async fn opening_the_vault_lends_it_to_the_account_keys() {
+async fn opening_the_vault_starts_what_waits_for_the_sign_in() {
     let root = tempfile::tempdir().unwrap();
     let namespace = root.path().join("namespace");
     nessa_local_storage::create_directory(&namespace.join("auth")).unwrap();
     let kept = compose_with(&namespace, Arc::new(NoDeviceKeys));
-    let vault = kept.vault.clone();
     let policy = Arc::new(CedarPolicyEvaluator::new().unwrap());
     let access = nessa_auth_adapters::local::RegistryFile::open(
         namespace.join("auth"),
@@ -29,25 +26,32 @@ async fn opening_the_vault_lends_it_to_the_account_keys() {
     )
     .map(|file| SignInStore::new(std::sync::Arc::new(file)));
     let organization = OrganizationId::new("acme").unwrap();
+    let copies = root.path().join("copies.sqlite3");
+    let copies_store = nessa_data::SqlStore::sqlite(
+        &copies,
+        nessa_copies::infrastructure::SCHEMA,
+        nessa_data::Epoch::new(1).unwrap(),
+    )
+    .unwrap();
     let tasks = nessa_deployment::infrastructure::TermTasks::new();
     let cloud = nessa_cloud::compose(nessa_cloud::Inputs {
         namespace: &namespace,
-        vault: vault.clone(),
+        vault: kept.vault.clone(),
         audience: AudienceId::new("gateway").unwrap(),
         gateway_resource: Resource::new(organization, ResourceId::new("gateway").unwrap()),
         access: Arc::new(access.unwrap()),
         policy,
         native: None,
         linking: nessa_device_pairing::application::LinkingSwitch::new(false),
-        copies_store: None,
+        copies_store: Some(copies_store),
         scheduler: &tasks,
     })
     .unwrap();
-    let account_key = cloud.account_key.parts.clone();
+    let mut known = cloud.account.signed_in.known_again();
 
     let reads_the_vault = Cloud {
         webhooks: Some(cloud.webhooks.clone()),
-        account_key: Some(account_key.clone()),
+        copies: cloud.copies.clone(),
         ..Cloud::default()
     };
     let area = area(kept, None, reads_the_vault.vault_opened());
@@ -57,11 +61,6 @@ async fn opening_the_vault_lends_it_to_the_account_keys() {
     let typed = json!({ "passphrase": PASSPHRASE });
     ask::<VaultCreate>(&*area, &ada, typed).await.unwrap();
 
-    let generation = vault.unlocked_generation().unwrap();
-    let halves = CodeHalves {
-        sealing: [7; 32],
-        approver: [8; 32],
-    };
-    let taken = account_key.codes.take(generation, &halves).await;
-    assert_eq!(taken, Ok(true), "only a lent vault takes a code");
+    let looked = tokio::time::timeout(std::time::Duration::from_secs(5), known.changed());
+    looked.await.unwrap().unwrap();
 }

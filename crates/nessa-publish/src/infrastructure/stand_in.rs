@@ -4,9 +4,9 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use async_trait::async_trait;
 use nessa_cloud_contract::{
     AnyoneMay, ChangePageOptionsRequest, ChangePageReachRequest, CreatePageRequest,
-    DeletePageRequest, Draft, KeyRef, LimitedUse, LivePage, LiveSettingsRequest, Mode,
-    NewPageReach, PageAccess, PageKind, PageLink, PageOptions, PageReach, PageRole, PageStanding,
-    PageVisitDay, PageVisits, Refusal, Release, ReleaseContent, ReleaseSummary, ReleaseSummaryPage,
+    DeletePageRequest, Draft, LimitedUse, LivePage, LiveSettingsRequest, Mode, NewPageReach,
+    PageAccess, PageKind, PageLink, PageOptions, PageReach, PageRole, PageStanding, PageVisitDay,
+    PageVisits, Refusal, Release, ReleaseContent, ReleaseSummary, ReleaseSummaryPage,
     ReplaceLinkRequest, StartReleaseRequest, SwitchPageRequest, TakeDownPageRequest, VisitSources,
 };
 
@@ -55,7 +55,6 @@ pub enum Stage {
 
 struct Link {
     secret: String,
-    key: Option<KeyRef>,
     since_ms: u64,
 }
 
@@ -84,7 +83,6 @@ struct World {
     count: u64,
     pages: Vec<Held>,
     addresses: BTreeSet<String>,
-    keys_used: BTreeSet<String>,
     answered: HashMap<String, (String, Result<Page, Box<Refusal>>)>,
     live_answered: HashMap<String, (String, LivePage)>,
     faults: HashMap<Operation, VecDeque<Fault>>,
@@ -126,12 +124,8 @@ fn no<Answer>(refusal: Refusal) -> Result<Answer, Box<Refusal>> {
 }
 
 fn digests(content: &ReleaseContent) -> BTreeSet<String> {
-    match content {
-        ReleaseContent::Public { files } => files.iter().map(|file| file.digest.clone()).collect(),
-        ReleaseContent::Private { files, .. } => {
-            files.iter().map(|file| file.digest.clone()).collect()
-        }
-    }
+    let files = content.files.iter();
+    files.map(|file| file.digest.clone()).collect()
 }
 
 impl PagesStandIn {
@@ -145,7 +139,6 @@ impl PagesStandIn {
                 count: 0,
                 pages: Vec::new(),
                 addresses: BTreeSet::new(),
-                keys_used: BTreeSet::new(),
                 answered: HashMap::new(),
                 live_answered: HashMap::new(),
                 faults: HashMap::new(),
@@ -293,12 +286,7 @@ impl PagesStandIn {
                 revision,
                 to: match access {
                     Access::Public { name } => NewPageReach::Public { name },
-                    Access::Link => NewPageReach::Link {
-                        key: Some(KeyRef {
-                            key: format!("key_elsewhere_{revision}"),
-                            version: 1,
-                        }),
-                    },
+                    Access::Link => NewPageReach::Link,
                     Access::Private => NewPageReach::Private,
                 },
             },
@@ -385,7 +373,7 @@ impl World {
 
     fn address(&mut self, to: &NewPageReach, own: &[String]) -> Result<String, Box<Refusal>> {
         match to {
-            NewPageReach::Private | NewPageReach::Link { .. } => {
+            NewPageReach::Private | NewPageReach::Link => {
                 self.count += 1;
                 Ok(format!("r{:011}", self.count))
             }
@@ -523,29 +511,19 @@ impl World {
                     });
                 }
                 let own = held.addresses.clone();
-                if let NewPageReach::Link { key: Some(key) } = &ask.to {
-                    if !self.keys_used.insert(key.key.clone()) {
-                        return no(Refusal::InvalidRequest {
-                            message: message(),
-                            field: Some("to.key".to_owned()),
-                        });
-                    }
-                }
                 let address = self.address(&ask.to, &own)?;
                 let room = self.next_id("room");
                 let secret = self.next_id("secret");
                 let now = self.tick();
                 let held = self.held(&page)?;
                 held.link = match &ask.to {
-                    NewPageReach::Link { key } => Some(Link {
+                    NewPageReach::Link => Some(Link {
                         secret,
-                        key: key.clone(),
                         since_ms: now,
                     }),
                     _ => None,
                 };
                 held.page.reach = reach;
-                held.page.locked = is_locked(&ask.to);
                 held.name = match ask.to {
                     NewPageReach::Public { name } => Some(name),
                     _ => None,
@@ -637,7 +615,6 @@ impl World {
             url: url(&address, reach),
             address,
             reach,
-            locked: is_locked(&to),
             options: PageOptions {
                 copies: false,
                 searchable: false,
@@ -699,45 +676,14 @@ impl World {
         if held.page.stopped_by_nessa {
             return no(Refusal::PageStopped { message: message() });
         }
-        let (mode, wanted): (Mode, BTreeSet<String>) = match &ask.content {
-            ReleaseContent::Public { files } => {
-                let start = match held.page.kind {
-                    PageKind::App => "index.html",
-                    PageKind::Doc => "index.md",
-                };
-                if !files.iter().any(|file| file.path == start) {
-                    return no(Refusal::InvalidRequest {
-                        message: message(),
-                        field: Some("content.files".to_owned()),
-                    });
-                }
-                (Mode::Public, digests(&ask.content))
-            }
-            ReleaseContent::Private { files, index, .. } => {
-                if !files.iter().any(|file| file.digest == *index) {
-                    return no(Refusal::InvalidRequest {
-                        message: message(),
-                        field: Some("content.index".to_owned()),
-                    });
-                }
-                (Mode::Private, digests(&ask.content))
-            }
+        let start = match held.page.kind {
+            PageKind::App => "index.html",
+            PageKind::Doc => "index.md",
         };
-        if mode != mode_of(&held.page) {
-            return no(Refusal::WrongMode {
-                message: message(),
-                mode: mode_of(&held.page),
-            });
-        }
-        let locks = match &ask.content {
-            ReleaseContent::Private { key, .. } => Some(key),
-            ReleaseContent::Public { .. } => None,
-        };
-        let in_link = held.link.as_ref().and_then(|link| link.key.as_ref());
-        if in_link.is_some() && in_link != locks {
+        if !ask.content.files.iter().any(|file| file.path == start) {
             return no(Refusal::InvalidRequest {
                 message: message(),
-                field: Some("content.key".to_owned()),
+                field: Some("content.files".to_owned()),
             });
         }
         let release = Release {
@@ -746,7 +692,7 @@ impl World {
             created_at_ms: now,
             last_live_at_ms: None,
             content: ask.content.clone(),
-            missing: wanted
+            missing: digests(&ask.content)
                 .into_iter()
                 .filter(|file| !held.files.contains_key(file))
                 .collect(),
@@ -766,11 +712,9 @@ impl World {
             mode: mode_of(&held.page),
             together: held.together,
             anyone: held.anyone,
-            key: held.link.as_ref().and_then(|link| link.key.clone()),
             generation: held.generation,
             role: Some(held.role),
             live_role: Some(held.role),
-            keys_needed: None,
             moved_from: None,
             waits_for_content: None,
             has_content: Some(held.has_content),
@@ -788,23 +732,15 @@ fn url(address: &str, reach: PageReach) -> String {
 const fn reach_of(to: &NewPageReach) -> PageReach {
     match to {
         NewPageReach::Public { .. } => PageReach::Public,
-        NewPageReach::Link { .. } => PageReach::Link,
+        NewPageReach::Link => PageReach::Link,
         NewPageReach::Private => PageReach::Private,
     }
 }
 
-const fn is_locked(to: &NewPageReach) -> bool {
-    matches!(
-        to,
-        NewPageReach::Private | NewPageReach::Link { key: Some(_) }
-    )
-}
-
 const fn mode_of(page: &Page) -> Mode {
-    if page.locked {
-        Mode::Private
-    } else {
-        Mode::Public
+    match page.reach {
+        PageReach::Public => Mode::Public,
+        PageReach::Link | PageReach::Private => Mode::Private,
     }
 }
 
@@ -815,12 +751,7 @@ fn link_of(held: &Held) -> Result<PageLink, Box<Refusal>> {
         address,
         ..
     } = held.page.clone();
-    let Some(Link {
-        secret,
-        key,
-        since_ms,
-    }) = &held.link
-    else {
+    let Some(Link { secret, since_ms }) = &held.link else {
         return no(Refusal::NotLinkOnly {
             message: message(),
             reach: held.page.reach,
@@ -832,7 +763,6 @@ fn link_of(held: &Held) -> Result<PageLink, Box<Refusal>> {
         revision,
         address,
         secret: secret.clone(),
-        key: key.clone(),
         link_since_ms: *since_ms,
     })
 }

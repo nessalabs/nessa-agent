@@ -1,6 +1,5 @@
 use crate::support::*;
-use nessa_cloud_contract::{LimitedUse, PageReach, ReachedLimit, Refusal, ReleaseContent};
-use nessa_cloud_sealing::{open_content, Field};
+use nessa_cloud_contract::{LimitedUse, PageReach, ReachedLimit, Refusal};
 use nessa_publish::{
     application::{Outcome, Publish, PublishFirst, Shown, Want},
     domain::{Access, PageProblem},
@@ -353,44 +352,23 @@ async fn spec_pagepub_004_a_refusal_after_a_lost_switch_stays_unconfirmed() {
 }
 
 #[tokio::test]
-async fn spec_pagepub_005_a_private_page_leaves_here_locked_and_without_its_name() {
-    let fixture = fixture();
-    let view = fixture.published("plan", Access::Private).await;
-    let release = fixture
-        .cloud
-        .release(&view.page.page, &live(&view))
-        .unwrap();
-    let sent = serde_json::to_string(&(&release, &view.page)).unwrap();
-    assert!(!sent.contains("Secret"));
-    assert!(view.url.ends_with("#Secret-plan"));
-    let ReleaseContent::Private { index, .. } = &release.content else {
-        panic!("not locked");
-    };
-    let page = view.page.page.as_str();
-    let locked = fixture.cloud.file(page, index).unwrap();
-    let opened = open_content(
-        &secret(),
-        &key(&view.page.room),
-        &[Field::Text("page_index"), Field::Text(page)],
-        &locked,
-    )
-    .unwrap();
-    let opened: nessa_cloud_contract::PrivateIndex = serde_json::from_slice(&opened).unwrap();
-    let file = &opened.files[0];
-    assert_eq!(file.path, "index.md");
-    let locked = fixture.cloud.file(page, &file.digest).unwrap();
-    assert_ne!(locked, b"plan 1");
-    let fields = [
-        Field::Text("page_file"),
-        Field::Text(page),
-        Field::Text("index.md"),
-    ];
-    assert_eq!(
-        open_content(&secret(), &key(&view.page.room), &fields, &locked)
-            .unwrap()
-            .as_slice(),
-        b"plan 1"
-    );
+async fn spec_pagepub_005_every_page_is_sent_as_its_files() {
+    for (request, artifact, access) in [
+        ("request_private", "plan", Access::Private),
+        ("request_public", "planner", public("trip")),
+    ] {
+        let fixture = fixture();
+        let publish = first(request, artifact, access);
+        let view = fixture.pages.publish(&caller(), &publish).await.unwrap();
+        let page = view.page.page.as_str();
+        let release = fixture.cloud.release(page, &live(&view)).unwrap();
+        let file = &release.content.files[0];
+        let sent = fixture.cloud.file(page, &file.digest).unwrap();
+        assert_eq!(sent, format!("{artifact} 1").into_bytes());
+        assert_eq!(file.bytes, sent.len() as u64);
+        let told = serde_json::to_string(&(&release, &view.page)).unwrap();
+        assert!(!told.contains("Secret"));
+    }
 }
 
 #[tokio::test]
@@ -409,22 +387,6 @@ async fn spec_pagepub_005_the_service_cannot_talk_a_private_page_into_the_open()
         Err(PageProblem::AccessChanged)
     );
     assert_eq!(fixture.cloud.switches().len(), 1);
-}
-
-#[tokio::test]
-async fn spec_pagepub_005_without_a_key_nothing_private_is_sent() {
-    let fixture = fixture();
-    fixture
-        .keys
-        .fail(Some(nessa_publish::application::KeyProblem::Missing));
-    assert_eq!(
-        fixture
-            .pages
-            .publish(&caller(), &first("request_a", "plan", Access::Private))
-            .await,
-        Err(PageProblem::AccountKeyMissing)
-    );
-    assert!(!fixture.cloud.calls().contains(&Operation::Start));
 }
 
 #[tokio::test]

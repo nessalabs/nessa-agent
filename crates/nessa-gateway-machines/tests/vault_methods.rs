@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use nessa_contract_machines::methods::{
@@ -12,9 +12,7 @@ use nessa_gateway_frame::{Caller, ConnectionIds, OnConnection, UntilItEnds};
 use nessa_gateway_machines::local_vault::{
     KeptVault, Migration, MigrationSnapshot, OnVaultOpened, VaultArea,
 };
-use nessa_vault::application::{
-    Audit, AuditRecord, Clock, Lease, ObservationClock, Repository, Vault,
-};
+use nessa_vault::application::{Audit, AuditRecord, Clock, ObservationClock, Repository, Vault};
 use nessa_vault::contract::{COOLDOWN_SECONDS, FAILED_ATTEMPTS};
 use nessa_vault::domain::{
     ChangePublication, DeviceKey, EntryName, Failure, Passphrase, Secret, Status, VaultKey,
@@ -109,11 +107,11 @@ impl MigrationSnapshot for Found {
 }
 
 #[derive(Default)]
-struct Told(Mutex<Vec<Lease>>);
+struct Told(AtomicUsize);
 
 impl OnVaultOpened for Told {
-    fn opened(&self, lease: Lease) {
-        self.0.lock().unwrap().push(lease);
+    fn opened(&self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
     }
 }
 
@@ -381,16 +379,16 @@ async fn a_vault_whose_old_secrets_were_not_all_moved_is_locked_again_and_nobody
     world.old.unfinished.store(false, Ordering::SeqCst);
     window.setup(typed(LONG)).await.unwrap();
     window.lock(none()).await.unwrap();
-    assert_eq!(world.told.0.lock().unwrap().len(), 1);
+    assert_eq!(world.told.0.load(Ordering::SeqCst), 1);
 
     world.old.unfinished.store(true, Ordering::SeqCst);
     assert_eq!(window.unlock(typed(LONG)).await, unknown("unavailable"));
     assert_eq!(world.vault.status(), Ok(Status::Locked));
-    assert_eq!(world.told.0.lock().unwrap().len(), 1);
+    assert_eq!(world.told.0.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]
-async fn whoever_waits_for_the_vault_is_handed_the_lease_that_opened_it() {
+async fn whoever_waits_for_the_vault_is_told_only_when_it_opened() {
     let root = tempfile::tempdir().unwrap();
     let world = World::at(root.path());
     let (window, other) = (world.window(), world.window());
@@ -398,13 +396,10 @@ async fn whoever_waits_for_the_vault_is_handed_the_lease_that_opened_it() {
     window.status(none()).await.unwrap();
     window.lock(none()).await.unwrap();
     assert!(window.unlock(typed(OTHER)).await.is_err());
-    assert_eq!(world.told.0.lock().unwrap().len(), 1);
+    assert_eq!(world.told.0.load(Ordering::SeqCst), 1);
 
     other.unlock(typed(LONG)).await.unwrap();
-    let told = world.told.0.lock().unwrap();
-    assert_eq!(told.len(), 2);
-    assert!(!world.vault.is_open_for(&told[0]));
-    assert!(world.vault.is_open_for(&told[1]));
+    assert_eq!(world.told.0.load(Ordering::SeqCst), 2);
 }
 
 #[tokio::test]

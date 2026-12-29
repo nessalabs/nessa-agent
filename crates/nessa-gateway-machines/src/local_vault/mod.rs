@@ -42,7 +42,7 @@ use refusals::{change_refused, NotDone};
 const KEY_STORE_ANSWER: Duration = Duration::from_secs(1);
 
 pub trait OnVaultOpened: Send + Sync {
-    fn opened(&self, lease: Lease);
+    fn opened(&self);
 }
 
 #[derive(Clone)]
@@ -172,10 +172,10 @@ impl VaultArea {
         caller: &Caller,
         work: impl FnOnce(&KeptVault, &Lease) -> Result<Standing, NotDone> + Send + 'static,
     ) -> Result<VaultStatus, NotDone> {
-        let (kept, lease) = self.held_by(caller)?;
+        let (kept, _) = self.held_by(caller)?;
         let standing = self.moves(caller, work).await?;
         if let Some(on_opened) = &self.on_opened {
-            on_opened.opened(Lease::clone(&lease));
+            on_opened.opened();
         }
         if let Some(github) = &self.github {
             if github.restore().await.is_err() {

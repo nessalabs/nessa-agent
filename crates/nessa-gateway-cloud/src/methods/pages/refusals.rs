@@ -105,7 +105,6 @@ fn code_of(problem: &BuildersProblem) -> Option<PageErrorCode> {
         }
         BuildersProblem::TooLarge => PageErrorCode::PageTooLarge,
         BuildersProblem::RequestReused => PageErrorCode::RequestReused,
-        BuildersProblem::KeyMissing => PageErrorCode::AccountKeyMissing,
         BuildersProblem::VaultLocked => PageErrorCode::VaultLocked,
         BuildersProblem::StorageUnavailable => PageErrorCode::Unavailable,
         BuildersProblem::AuditUnavailable => PageErrorCode::AuditUnavailable,

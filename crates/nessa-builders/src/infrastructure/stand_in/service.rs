@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use nessa_cloud_contract::{
     AnyoneMay, CloseDraftRequest, Draft, InviteRequest, InviteRole, LivePage, Member, MemberPage,
     MemberRoleRequest, MemberState, Mode, PageKind, PageOptions, PageReach, PageRecord as Page,
-    PageRole, PageStanding, PageToCopy, Person, PublicFile, Release, ReleaseContent,
+    PageRole, PageStanding, PageToCopy, Person, Release, ReleaseContent, ReleaseFile,
     ReleaseSummary, ReleaseSummaryPage, RemoveMemberRequest, ReplacedContent, RestoreSaveRequest,
     Save, SavePage, SetDraftRequest,
 };
@@ -127,18 +127,16 @@ impl Stored {
             page: self.page.page.clone(),
             room: self.page.room.clone(),
             revision: self.live_revision,
-            mode: if self.page.locked {
-                Mode::Private
-            } else {
+            mode: if self.page.reach == PageReach::Public {
                 Mode::Public
+            } else {
+                Mode::Private
             },
             together: true,
             anyone: (self.page.reach == PageReach::Public).then_some(AnyoneMay::View),
-            key: None,
             generation: 1,
             role: Some(PageRole::Owner),
             live_role: Some(PageRole::Owner),
-            keys_needed: None,
             moved_from: None,
             waits_for_content: None,
             has_content: None,
@@ -205,7 +203,6 @@ impl StandInService {
                     address: address.to_owned(),
                     url: format!("https://{address}.nessa.page"),
                     reach,
-                    locked: reach == PageReach::Private,
                     options: PageOptions {
                         copies: false,
                         searchable: false,
@@ -318,8 +315,8 @@ impl StandInService {
 
     pub fn plain_content(kind: PageKind, bytes: &[u8]) -> ReleaseContent {
         let main = start_file(kind);
-        ReleaseContent::Public {
-            files: vec![PublicFile {
+        ReleaseContent {
+            files: vec![ReleaseFile {
                 digest: digest_of(bytes),
                 bytes: bytes.len() as u64,
                 path: main.path.to_owned(),
@@ -393,26 +390,14 @@ impl StandInService {
         }
     }
 
-    pub fn damage_one(&self, page: &str, digest: &str) {
-        let mut world = hold(&self.world);
-        let stored = world.stored(page).ok();
-        if let Some(bytes) = stored.and_then(|stored| stored.files.get_mut(digest)) {
-            if let Some(last) = bytes.last_mut() {
-                *last ^= 1;
-            }
-        }
-    }
-
     pub fn live_bytes(&self, page: &str) -> Option<Vec<u8>> {
         let mut world = hold(&self.world);
         let stored = world.stored(page).ok()?;
         let PageStanding::Live { release, .. } = &stored.page.standing else {
             return None;
         };
-        match &stored.release(release).ok()?.content {
-            ReleaseContent::Public { files } => stored.files.get(&files.first()?.digest).cloned(),
-            ReleaseContent::Private { .. } => None,
-        }
+        let files = &stored.release(release).ok()?.content.files;
+        stored.files.get(&files.first()?.digest).cloned()
     }
 
     pub fn releases_made(&self, page: &str) -> usize {

@@ -325,11 +325,11 @@ fn account_rows(rows: &mut Vec<Row<Ask>>) {
         };
         Ask::Actor(actor(Admin, &[action]), action, target)
     };
-    for action in ["copies.read", "copies.change", "accountKey.change"] {
+    for action in ["copies.read", "copies.change", "cloudDevices.change"] {
         rows.push(allow("account-its-person", whose(action, "principal-1")));
         rows.push(deny("account-another-admin", whose(action, "principal-2")));
     }
-    for action in ["accountKey.read", "pages.publish"] {
+    for action in ["cloudDevices.read", "pages.publish"] {
         rows.push(allow("account-every-admin", whose(action, "principal-2")));
     }
 }

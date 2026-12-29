@@ -16,18 +16,18 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::sync::Arc;
 
-use super::world::signed_in;
+use super::world::{signed_in, ME};
 
 type Cloud = State<Arc<StandInCloud>>;
-type At = Path<(String, String, String)>;
+type At = Path<(String, String)>;
 
 fn me(headers: &HeaderMap, gateway: &str) -> SignedIn {
     signed_in(headers[ACCOUNT_HEADER].to_str().unwrap(), gateway)
 }
 
-fn place((owner, gateway, artifact): (String, String, String)) -> Place {
+fn place((gateway, artifact): (String, String)) -> Place {
     Place {
-        owner,
+        owner: ME.to_owned(),
         gateway,
         artifact,
     }
@@ -78,7 +78,6 @@ struct Page {
 struct PartQuery {
     run: u64,
     attempt: u64,
-    key_version: u32,
 }
 
 async fn shelves(State(cloud): Cloud, headers: HeaderMap, Query(page): Query<Page>) -> Response {
@@ -165,18 +164,17 @@ async fn remove(
 async fn put_part(
     State(cloud): Cloud,
     headers: HeaderMap,
-    Path((owner, gateway, artifact, digest)): Path<(String, String, String, String)>,
+    Path((gateway, artifact, digest)): Path<(String, String, String)>,
     Query(query): Query<PartQuery>,
-    sealed: Bytes,
+    bytes: Bytes,
 ) -> Response {
     let part = NewPart {
         run: query.run,
         attempt: query.attempt,
-        key_version: query.key_version,
         digest: &digest,
-        sealed: &sealed,
+        bytes: &bytes,
     };
-    let at = place((owner, gateway, artifact));
+    let at = place((gateway, artifact));
     match cloud.put_part(&me(&headers, ""), &at, part).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(problem) => refusal(problem),
@@ -186,17 +184,17 @@ async fn put_part(
 async fn part(
     State(cloud): Cloud,
     headers: HeaderMap,
-    Path((owner, gateway, artifact, digest)): Path<(String, String, String, String)>,
+    Path((gateway, artifact, digest)): Path<(String, String, String)>,
 ) -> Response {
-    let at = place((owner, gateway, artifact));
+    let at = place((gateway, artifact));
     match cloud.part(&me(&headers, ""), &at, &digest).await {
-        Ok(sealed) => sealed.into_response(),
+        Ok(bytes) => bytes.into_response(),
         Err(problem) => refusal(problem),
     }
 }
 
 pub fn router(cloud: Arc<StandInCloud>) -> Router {
-    let one = "/{owner}/{gateway}/{artifact}";
+    let one = "/{gateway}/{artifact}";
     let copies = Router::new()
         .route("/shelves", get(shelves))
         .route("/shelves/{gateway}/start", post(start_copies))

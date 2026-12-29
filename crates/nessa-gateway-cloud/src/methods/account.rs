@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use nessa_cloud_contract::{Account, Plan};
-use nessa_contract_cloud::methods::AccountKeyApprove;
+use nessa_contract_cloud::methods::CloudDevicesSignOut;
 use nessa_contract_cloud::shapes::{
     CloudUsage, CloudUsageAmount, CloudUsageErrorCode, NessaCloudAccount, NessaCloudDirectoryState,
     NessaCloudErrorCode, NessaCloudSignInCause, NessaCloudSignInState, NessaCloudStatus,
@@ -118,7 +118,7 @@ impl AccountArea {
         };
         let asked = self
             .its_person
-            .is::<AccountKeyApprove>(caller.session(), by.clone());
+            .is::<CloudDevicesSignOut>(caller.session(), by.clone());
         if !matches!(asked.await, Ok(true)) {
             url.clear();
         }

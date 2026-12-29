@@ -2,14 +2,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use nessa_account_key::application::SignedIn as AccountSignedIn;
+use nessa_account_sign_in::application::SignedIn as AccountSignedIn;
 use nessa_copies::application::{Copies, CopyPorts, CopyReader, SignedIn, Span};
 use nessa_copies::domain::ByPerson;
 use nessa_timer::clock;
 use tokio::sync::watch;
 
-use crate::nessa_cloud::account_key::application::KnownDevices;
 use crate::nessa_cloud::application::{CloudConnectionWatcher, CloudDeparture, Departing};
+use crate::nessa_cloud::directory::application::KnownDevices;
 
 const CHANGES_GATHER_FOR: Duration = Duration::from_secs(2);
 
@@ -34,16 +34,8 @@ impl CopyKeeper {
         }
     }
 
-    pub async fn run(
-        self: Arc<Self>,
-        ready: watch::Receiver<Option<u32>>,
-        replaced: watch::Receiver<u64>,
-    ) {
-        tokio::join!(
-            self.copies.run(),
-            self.follows(ready),
-            self.follows(replaced)
-        );
+    pub async fn run(self: Arc<Self>) {
+        self.copies.run().await;
     }
 
     pub async fn follows_artifacts(self: Arc<Self>, mut changes: watch::Receiver<u64>) {
@@ -51,13 +43,6 @@ impl CopyKeeper {
             clock::sleep(CHANGES_GATHER_FOR).await;
             changes.borrow_and_update();
             self.copies.artifacts_changed();
-        }
-    }
-
-    async fn follows<Seen>(&self, mut key: watch::Receiver<Seen>) {
-        while key.changed().await.is_ok() {
-            self.reader.forget();
-            self.copies.look_now();
         }
     }
 }

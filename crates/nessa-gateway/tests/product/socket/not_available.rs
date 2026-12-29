@@ -44,7 +44,7 @@ fn nessa_cloud() -> Vec<&'static str> {
         "webhooks",
         "pages",
         "copies",
-        "accountKey",
+        "cloudDevices",
     ])
 }
 

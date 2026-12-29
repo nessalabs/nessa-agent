@@ -2,7 +2,7 @@ use std::sync::{atomic::Ordering, Arc, Mutex as StdMutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use nessa_account_key::application::SignIns as _;
+use nessa_account_sign_in::application::SignIns as _;
 use nessa_auth_ports::application::ports::Clock;
 use nessa_cloud_client::{stand_in::Fault, DeviceToken};
 use nessa_vault::{

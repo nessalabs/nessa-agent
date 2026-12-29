@@ -1,4 +1,4 @@
-use nessa_cloud_contract::{PageKind, PublicFile};
+use nessa_cloud_contract::{PageKind, ReleaseFile};
 
 use super::BuildersProblem;
 
@@ -35,9 +35,9 @@ pub struct NewFile {
 
 pub fn plain_file(
     kind: PageKind,
-    files: &[PublicFile],
+    files: &[ReleaseFile],
     most_bytes: u64,
-) -> Result<&PublicFile, BuildersProblem> {
+) -> Result<&ReleaseFile, BuildersProblem> {
     let [file] = files else {
         return Err(BuildersProblem::NotOneFile);
     };

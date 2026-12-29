@@ -1,7 +1,5 @@
-use super::{Fault, Faults, KeyRecords};
-use crate::application::SignedIn;
-use crate::application::{contents_digest, digest_of};
-use crate::application::{CopyService, NewPart, Signature, Unsigned};
+use super::{Fault, Faults};
+use crate::application::{digest_of, CopyService, NewPart, SignedIn};
 use crate::domain::{CloudProblem, Place};
 use async_trait::async_trait;
 use nessa_cloud_contract::{
@@ -10,7 +8,7 @@ use nessa_cloud_contract::{
 use nessa_copies_core::files::MOST_PARTS;
 use serde::{de::DeserializeOwned, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 type At = (String, String);
 
@@ -27,17 +25,11 @@ struct Attempts {
 }
 
 #[derive(Clone)]
-struct Part {
-    key_version: u32,
-    sealed: Vec<u8>,
-}
-
-#[derive(Clone)]
 pub struct Kept {
     shelves: BTreeMap<String, Shelf>,
     attempts: BTreeMap<At, Attempts>,
     copies: BTreeMap<At, Copy>,
-    parts: BTreeMap<At, BTreeMap<String, Part>>,
+    parts: BTreeMap<At, BTreeMap<String, Vec<u8>>>,
     remembered: HashMap<String, (String, serde_json::Value)>,
     allowed_bytes: u64,
     page: usize,
@@ -45,18 +37,22 @@ pub struct Kept {
     parts_sent: usize,
 }
 
-type Late = Box<dyn FnOnce(&mut Kept, &dyn KeyRecords) + Send>;
+type Late = Box<dyn FnOnce(&mut Kept) + Send>;
 
 pub struct StandInCloud {
     pub faults: Faults,
     account: String,
-    keys: Arc<dyn KeyRecords>,
     kept: Mutex<Kept>,
     late: Mutex<Vec<Late>>,
 }
 
 fn refused(code: &'static str) -> CloudProblem {
     CloudProblem::Refused { code }
+}
+
+fn contents_digest(parts: &[CopyPart]) -> String {
+    let all: Vec<&str> = parts.iter().map(|part| part.digest.as_str()).collect();
+    digest_of(all.join(" ").as_bytes())
 }
 
 fn at(place: &Place) -> At {
@@ -100,11 +96,11 @@ impl Kept {
     }
 
     fn bytes(&self) -> u64 {
-        let counted = |(at, parts): (&At, &BTreeMap<String, Part>)| {
+        let counted = |(at, parts): (&At, &BTreeMap<String, Vec<u8>>)| {
             let saved = self.saved_parts(at);
             let (mut in_use, mut waiting) = (0, 0);
             for (digest, part) in parts {
-                let bytes = part.sealed.len() as u64;
+                let bytes = part.len() as u64;
                 if saved.contains(digest.as_str()) {
                     in_use += bytes;
                 } else {
@@ -145,12 +141,7 @@ impl Kept {
     }
 }
 
-fn save(
-    kept: &mut Kept,
-    keys: &dyn KeyRecords,
-    place: &Place,
-    save: &SaveCopyRequest,
-) -> Result<Copy, CloudProblem> {
+fn save(kept: &mut Kept, place: &Place, save: &SaveCopyRequest) -> Result<Copy, CloudProblem> {
     kept.is_open(&place.gateway, save.run)?;
     let at = at(place);
     let attempts = kept.attempts.get(&at).copied().unwrap_or_default();
@@ -163,48 +154,20 @@ fn save(
     if attempts.newest != save.attempt {
         return Err(CloudProblem::AttemptReplaced);
     }
-    match keys.newest(&save.key.key) {
-        None => return Err(CloudProblem::NotFound),
-        Some(newest) if newest != save.key.version => return Err(CloudProblem::KeyReplaced),
-        Some(_) => {}
-    }
-    if keys.account_version() != save.account_key_version {
-        return Err(CloudProblem::AccountKeyReplaced);
-    }
     let parts = kept.parts.entry(at.clone()).or_default();
     let is_there = |part: &CopyPart| {
-        parts.get(&part.digest).is_some_and(|held| {
-            held.key_version == save.key.version && held.sealed.len() as u64 == part.bytes
-        })
+        let held = parts.get(&part.digest);
+        held.is_some_and(|held| held.len() as u64 == part.bytes)
     };
     if save.parts.len() > MOST_PARTS as usize || !save.parts.iter().all(is_there) {
         return Err(CloudProblem::PartsMissing);
     }
     let revision = attempts.last_revision.unwrap_or_default() + 1;
-    let contents = contents_digest(&save.parts).map_err(|_| refused("invalid_request"))?;
-    let unsigned = Unsigned {
-        place,
-        revision,
-        key: &save.key,
-        details: &save.details,
-        contents: &contents,
-    };
-    let signature = Signature {
-        account_key_version: save.account_key_version,
-        signature: save.signature.clone(),
-    };
-    if !keys.accepts(unsigned, &signature) {
-        return Err(refused("proof_refused"));
-    }
     let copy = Copy {
-        owner: place.owner.clone(),
         gateway: place.gateway.clone(),
         artifact: place.artifact.clone(),
         revision,
-        key: save.key.clone(),
         details: save.details.clone(),
-        account_key_version: save.account_key_version,
-        signature: save.signature.clone(),
         saved_at_ms: kept.now_ms,
         parts: save.parts.clone(),
     };
@@ -232,11 +195,10 @@ fn save(
 }
 
 impl StandInCloud {
-    pub fn new(account: &str, keys: Arc<dyn KeyRecords>) -> Self {
+    pub fn new(account: &str) -> Self {
         Self {
             faults: Faults::default(),
             account: account.to_owned(),
-            keys,
             kept: Mutex::new(Kept {
                 shelves: BTreeMap::new(),
                 attempts: BTreeMap::new(),
@@ -264,7 +226,7 @@ impl StandInCloud {
         let late = std::mem::take(&mut *self.late());
         let mut kept = self.lock();
         for request in late {
-            request(&mut kept, &*self.keys);
+            request(&mut kept);
         }
     }
 
@@ -294,7 +256,7 @@ impl StandInCloud {
         let at = (gateway.to_owned(), artifact.to_owned());
         let mut kept = self.lock();
         let part = kept.parts.get_mut(&at).and_then(|all| all.get_mut(digest));
-        if let Some(last) = part.and_then(|part| part.sealed.last_mut()) {
+        if let Some(last) = part.and_then(|part| part.last_mut()) {
             *last ^= 1;
         }
     }
@@ -323,7 +285,7 @@ impl StandInCloud {
     async fn call<T: Send + 'static>(
         &self,
         signed_in: &SignedIn,
-        work: impl FnOnce(&mut Kept, &dyn KeyRecords) -> Result<T, CloudProblem> + Send + 'static,
+        work: impl FnOnce(&mut Kept) -> Result<T, CloudProblem> + Send + 'static,
     ) -> Result<T, CloudProblem> {
         if signed_in.account != self.account {
             return Err(CloudProblem::SignInRequired);
@@ -331,24 +293,24 @@ impl StandInCloud {
         match self.faults.next().await {
             Some(Fault::Refuse) => Err(CloudProblem::Unavailable),
             Some(Fault::ArriveLate) => {
-                self.late().push(Box::new(move |kept, keys| {
-                    drop(work(kept, keys));
+                self.late().push(Box::new(move |kept| {
+                    drop(work(kept));
                 }));
                 Err(CloudProblem::Unavailable)
             }
             Some(Fault::LoseAnswer) => {
-                let _ = work(&mut self.lock(), &*self.keys);
+                let _ = work(&mut self.lock());
                 Err(CloudProblem::Unavailable)
             }
             Some(Fault::Malformed) => {
-                let _ = work(&mut self.lock(), &*self.keys);
+                let _ = work(&mut self.lock());
                 Err(CloudProblem::Malformed)
             }
             Some(Fault::HangAfter) => {
-                let _ = work(&mut self.lock(), &*self.keys);
+                let _ = work(&mut self.lock());
                 std::future::pending().await
             }
-            Some(Fault::HangBefore | Fault::Slow(_)) | None => work(&mut self.lock(), &*self.keys),
+            Some(Fault::HangBefore | Fault::Slow(_)) | None => work(&mut self.lock()),
         }
     }
 }
@@ -378,7 +340,7 @@ impl CopyService for StandInCloud {
         after: Option<&str>,
     ) -> Result<CopyShelfPage, CloudProblem> {
         let after = after.map(str::to_owned);
-        self.call(signed_in, move |kept, _| {
+        self.call(signed_in, move |kept| {
             let open = kept
                 .shelves
                 .iter()
@@ -396,7 +358,7 @@ impl CopyService for StandInCloud {
         request: &str,
     ) -> Result<CopyShelf, CloudProblem> {
         let (gateway, request) = (signed_in.gateway.clone(), request.to_owned());
-        self.call(signed_in, move |kept, _| {
+        self.call(signed_in, move |kept| {
             kept.once(&request, format!("start {gateway}"), |kept| {
                 let shelf = kept.shelves.entry(gateway.clone()).or_default();
                 shelf.run += 1;
@@ -416,7 +378,7 @@ impl CopyService for StandInCloud {
         request: &str,
     ) -> Result<(), CloudProblem> {
         let (gateway, request) = (gateway.to_owned(), request.to_owned());
-        self.call(signed_in, move |kept, _| {
+        self.call(signed_in, move |kept| {
             kept.once(&request, format!("stop {gateway} {run}"), |kept| {
                 let shelf = kept
                     .shelves
@@ -441,23 +403,19 @@ impl CopyService for StandInCloud {
         after: Option<&str>,
     ) -> Result<CopyPage, CloudProblem> {
         let (gateway, after) = (gateway.map(str::to_owned), after.map(str::to_owned));
-        self.call(signed_in, move |kept, _| {
+        self.call(signed_in, move |kept| {
             let mine = kept
                 .copies
                 .iter()
                 .filter(|(at, _)| gateway.as_ref().is_none_or(|gateway| at.0 == *gateway))
                 .map(|(at, copy)| {
                     let entry = CopyEntry {
-                        owner: copy.owner.clone(),
                         gateway: copy.gateway.clone(),
                         artifact: copy.artifact.clone(),
                         revision: copy.revision,
-                        key: copy.key.clone(),
                         details: copy.details.clone(),
-                        account_key_version: copy.account_key_version,
-                        signature: copy.signature.clone(),
                         saved_at_ms: copy.saved_at_ms,
-                        contents: contents_digest(&copy.parts).unwrap_or_default(),
+                        contents: contents_digest(&copy.parts),
                         bytes: copy.parts.iter().map(|part| part.bytes).sum(),
                     };
                     (format!("{}/{}", at.0, at.1), entry)
@@ -474,7 +432,7 @@ impl CopyService for StandInCloud {
         place: &Place,
     ) -> Result<Option<Copy>, CloudProblem> {
         let at = at(place);
-        self.call(signed_in, move |kept, _| Ok(kept.copies.get(&at).cloned()))
+        self.call(signed_in, move |kept| Ok(kept.copies.get(&at).cloned()))
             .await
     }
 
@@ -486,7 +444,7 @@ impl CopyService for StandInCloud {
         request: &str,
     ) -> Result<StartedCopy, CloudProblem> {
         let (place, request) = (place.clone(), request.to_owned());
-        self.call(signed_in, move |kept, _| {
+        self.call(signed_in, move |kept| {
             kept.once(&request, format!("begin {place:?} {run}"), |kept| {
                 kept.is_open(&place.gateway, run)?;
                 let at = at(&place);
@@ -509,10 +467,10 @@ impl CopyService for StandInCloud {
         request: &SaveCopyRequest,
     ) -> Result<Copy, CloudProblem> {
         let (place, request) = (place.clone(), request.clone());
-        self.call(signed_in, move |kept, keys| {
+        self.call(signed_in, move |kept| {
             let what = format!("save {place:?} {request:?}");
             kept.once(&request.request_id.clone(), what, |kept| {
-                save(kept, keys, &place, &request)
+                save(kept, &place, &request)
             })
         })
         .await
@@ -526,7 +484,7 @@ impl CopyService for StandInCloud {
         request: &str,
     ) -> Result<(), CloudProblem> {
         let (place, request) = (place.clone(), request.to_owned());
-        self.call(signed_in, move |kept, _| {
+        self.call(signed_in, move |kept| {
             kept.once(&request, format!("remove {place:?} {revision}"), |kept| {
                 let at = at(&place);
                 let copy = kept.copies.get(&at).ok_or(CloudProblem::NotFound)?;
@@ -551,10 +509,10 @@ impl CopyService for StandInCloud {
         part: NewPart<'_>,
     ) -> Result<(), CloudProblem> {
         let at = at(place);
-        let (run, attempt, key_version) = (part.run, part.attempt, part.key_version);
-        let (digest, sealed) = (part.digest.to_owned(), part.sealed.to_vec());
-        self.call(signed_in, move |kept, _| {
-            if digest_of(&sealed) != digest {
+        let (run, attempt) = (part.run, part.attempt);
+        let (digest, bytes) = (part.digest.to_owned(), part.bytes.to_vec());
+        self.call(signed_in, move |kept| {
+            if digest_of(&bytes) != digest {
                 return Err(refused("wrong_digest"));
             }
             kept.is_open(&at.0, run)?;
@@ -575,12 +533,8 @@ impl CopyService for StandInCloud {
                 return Err(refused("invalid_request"));
             }
             let bytes_before = kept.bytes();
-            let part = Part {
-                key_version,
-                sealed,
-            };
             let parts = kept.parts.entry(at.clone()).or_default();
-            parts.insert(digest.clone(), part);
+            parts.insert(digest.clone(), bytes);
             if !kept.fits(bytes_before) {
                 if let Some(parts) = kept.parts.get_mut(&at) {
                     parts.remove(&digest);
@@ -600,10 +554,10 @@ impl CopyService for StandInCloud {
         digest: &str,
     ) -> Result<Vec<u8>, CloudProblem> {
         let (at, digest) = (at(place), digest.to_owned());
-        self.call(signed_in, move |kept, _| {
+        self.call(signed_in, move |kept| {
             let parts = kept.parts.get(&at).ok_or(CloudProblem::NotFound)?;
             let part = parts.get(&digest).ok_or(CloudProblem::NotFound)?;
-            Ok(part.sealed.clone())
+            Ok(part.clone())
         })
         .await
     }

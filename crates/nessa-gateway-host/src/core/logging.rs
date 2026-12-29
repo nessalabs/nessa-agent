@@ -9,7 +9,7 @@ use tracing_subscriber::{EnvFilter, Layer, Registry};
 
 const DEFAULT_FILTER: &str = concat!(
     "nessa_=info,",
-    "nessa_account_key=off,",
+    "nessa_account_sign_in=off,",
     "nessa_acp=warn,",
     "nessa_agent_credentials=off,",
     "nessa_agent_domain=warn,",

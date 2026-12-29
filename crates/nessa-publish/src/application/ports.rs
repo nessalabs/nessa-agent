@@ -3,11 +3,10 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_cloud_contract::{
     AnyoneMay, ChangePageOptionsRequest, ChangePageReachRequest, CreatePageRequest,
-    DeletePageRequest, KeyRef, LivePage, LiveSettingsRequest, PageKind, PageLink, PageOptions,
-    PageReach, PageRole, PageStanding, PageVisits, Release, ReleaseSummaryPage, ReplaceLinkRequest,
+    DeletePageRequest, LivePage, LiveSettingsRequest, PageKind, PageLink, PageOptions, PageReach,
+    PageRole, PageStanding, PageVisits, Release, ReleaseSummaryPage, ReplaceLinkRequest,
     StartReleaseRequest, SwitchPageRequest, TakeDownPageRequest,
 };
-use nessa_cloud_sealing::ArtifactSecret;
 use serde::{Deserialize, Serialize};
 
 use crate::domain::{
@@ -170,72 +169,6 @@ pub trait ArtifactVersions: Send + Sync {
         caller: &Caller,
         artifact: &str,
     ) -> Result<Option<String>, ArtifactProblem>;
-}
-
-#[derive(Clone, Debug)]
-pub struct KeySecret {
-    pub key: KeyRef,
-    pub secret: ArtifactSecret,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum KeyProblem {
-    Missing,
-    Locked,
-    NotConnected,
-    StorageUnavailable,
-    AuditUnavailable,
-    Unavailable,
-}
-
-impl From<KeyProblem> for PageProblem {
-    fn from(problem: KeyProblem) -> Self {
-        match problem {
-            KeyProblem::Missing => Self::AccountKeyMissing,
-            KeyProblem::Locked => Self::Locked,
-            KeyProblem::NotConnected => Self::NotConnected,
-            KeyProblem::StorageUnavailable => Self::StorageUnavailable,
-            KeyProblem::AuditUnavailable => Self::AuditUnavailable,
-            KeyProblem::Unavailable => Self::Unavailable,
-        }
-    }
-}
-
-#[async_trait]
-pub trait PageKeys: Send + Sync {
-    async fn ready(&self, caller: &Caller, account: &str) -> Result<(), KeyProblem>;
-
-    async fn key_for_room(
-        &self,
-        caller: &Caller,
-        account: &str,
-        room: &str,
-    ) -> Result<KeySecret, KeyProblem>;
-
-    async fn shared_key_for_room(
-        &self,
-        caller: &Caller,
-        account: &str,
-        owner: &str,
-        room: &str,
-    ) -> Result<KeySecret, KeyProblem>;
-
-    async fn key_for_link(
-        &self,
-        caller: &Caller,
-        account: &str,
-        page: &str,
-        revision: u64,
-    ) -> Result<KeySecret, KeyProblem>;
-
-    async fn key_in_link(
-        &self,
-        caller: &Caller,
-        account: &str,
-        owner: &str,
-        page: &str,
-        key: &KeyRef,
-    ) -> Result<KeySecret, KeyProblem>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

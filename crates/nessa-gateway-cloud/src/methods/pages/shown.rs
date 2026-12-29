@@ -104,7 +104,6 @@ pub(super) fn page(view: &PageView) -> Result<Page, PageProblem> {
             revision: live.revision,
         },
         badge: view.badge,
-        server_unlock: (view.page.reach == PageReach::Private).then_some(false),
         access_fixed: view.access_fixed.then_some(PageAccessFixed::SharedContent),
         draft: view.draft.as_ref().map(|draft| PageDraft {
             release: draft.release.clone(),

@@ -21,7 +21,7 @@ const enterpriseAdminMethods = [
 const voiceMethodsOfChats = ["voice.startCall", "voice.callTool"]
 
 export const methodErrorEnums = {
-  AccountKeyErrorCode: ["accountKey."],
+  CloudDeviceErrorCode: ["cloudDevices."],
   Agent37ErrorCode: ["agent37."],
   AgentAccountErrorCode: ["agentAccounts."],
   AwayKeyErrorCode: ["awayKeys."],

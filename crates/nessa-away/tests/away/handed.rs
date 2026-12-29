@@ -37,7 +37,7 @@ fn between() -> Between {
 
 fn handed(wish: Wish, before: Option<(ChatPlace, String)>) -> ChatRuns {
     let came_back = before.as_ref().map(|_| CameBack {
-        key: "a-key".into(),
+        parcel: "a-parcel".into(),
         is_saved: wish == Wish::Nothing,
     });
     let handed = HandedChat::restored(between(), Giver::restored(wish), came_back, before);

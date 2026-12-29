@@ -4,7 +4,7 @@ use crate::world::{
 use nessa_copies::application::{
     ArtifactCopyState, CopiesState, CopiesStore, CopySource, OwnedArtifact, SourceArtifact, Turn,
 };
-use nessa_copies::domain::{KeyProblem, SourceProblem};
+use nessa_copies::domain::{SignInProblem, SourceProblem};
 use nessa_copies::stand_ins::{Fault, MemorySource};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -19,7 +19,7 @@ async fn nothing_is_sent_before_the_person_turns_copies_on() {
     let copies = world.copies();
     settle(&copies).await;
     assert_eq!(copies.status().await.unwrap().state, CopiesState::Off);
-    assert_eq!((world.cloud.faults.calls(), world.keys.count()), (0, 0));
+    assert_eq!(world.cloud.faults.calls(), 0);
 }
 
 #[tokio::test]
@@ -37,7 +37,6 @@ async fn catches_up_with_each_change_and_removes_what_is_deleted() {
     settle(&copies).await;
     assert_eq!(world.says(DESK, "a"), Some(2));
     assert_eq!(world.says(DESK, "b"), None);
-    assert_eq!(world.keys.count(), 1);
     let status = copies.status().await.unwrap();
     assert_eq!(status.state, CopiesState::UpToDate);
     assert_eq!((status.copied, status.waiting), (1, 0));
@@ -183,19 +182,18 @@ async fn offline_waits_grow_and_it_goes_on_afterwards() {
 }
 
 #[tokio::test]
-async fn a_locked_vault_or_a_missing_key_only_waits() {
+async fn a_locked_vault_only_waits() {
     for problem in [
-        KeyProblem::VaultLocked,
-        KeyProblem::Missing,
-        KeyProblem::Changing,
+        SignInProblem::VaultLocked,
+        SignInProblem::StorageUnavailable,
     ] {
         let world = World::new();
         let copies = turn_on(&world).await;
         world.source.write(PERSON, "a", vec![1]);
-        world.keys.answer_with(Some(problem));
+        world.sign_ins.set(Err(problem));
         assert!(matches!(copies.work().await, Turn::Wait(_)));
+        world.sign_ins.set(Ok(Some(signed_in(ME, DESK))));
         assert_eq!(copies.status().await.unwrap().state, CopiesState::Waiting);
-        world.keys.answer_with(None);
         settle(&copies).await;
         assert_eq!(world.says(DESK, "a"), Some(1));
     }
@@ -207,12 +205,10 @@ async fn one_refused_artifact_does_not_hold_up_the_others() {
     world.source.write(PERSON, "a", vec![1]);
     world.source.write(PERSON, "b", vec![2]);
     let copies = turn_on(&world).await;
-    world.source.write(PERSON, "a", vec![3]);
-    world.source.write(PERSON, "b", vec![4]);
-    world.keys.answer_with(Some(KeyProblem::NotTrusted));
+    world.source.write(PERSON, "a", Vec::new());
+    world.source.write(PERSON, "b", Vec::new());
     settle(&copies).await;
     assert_eq!(copies.status().await.unwrap().failed, 2);
-    world.keys.answer_with(None);
     world.source.write(PERSON, "b", vec![5]);
     settle(&copies).await;
     assert_eq!(
@@ -226,25 +222,11 @@ async fn one_refused_artifact_does_not_hold_up_the_others() {
 }
 
 #[tokio::test]
-async fn a_key_the_cloud_lost_is_replaced() {
-    let world = World::new();
-    world.source.write(PERSON, "a", vec![1]);
-    let copies = turn_on(&world).await;
-    let lost = world.cloud.copy_at(DESK, "a").unwrap().key;
-    world.keys.lose(&lost.key);
-    world.source.write(PERSON, "a", vec![2]);
-    settle(&copies).await;
-    let copy = world.cloud.copy_at(DESK, "a").unwrap();
-    assert_ne!(copy.key.key, lost.key);
-    assert_eq!(copy.parts.len(), 2);
-}
-
-#[tokio::test]
 async fn copies_stopped_from_another_device_turn_off_here() {
     let world = World::new();
     world.source.write(PERSON, "a", vec![1]);
     let copies = turn_on(&world).await;
-    let laptop = World::beside(world.cloud.clone(), world.keys.clone(), DESK);
+    let laptop = World::beside(world.cloud.clone(), DESK);
     laptop
         .ports
         .service
@@ -326,7 +308,7 @@ async fn each_computer_has_its_own_copies() {
     let world = World::new();
     world.source.write(PERSON, "a", vec![1]);
     let copies = turn_on(&world).await;
-    let laptop = World::beside(world.cloud.clone(), world.keys.clone(), LAPTOP);
+    let laptop = World::beside(world.cloud.clone(), LAPTOP);
     laptop.source.write(PERSON, "a", vec![1]);
     turn_on(&laptop).await;
     copies.departing(&signed_in(ME, DESK), by()).await;
@@ -469,7 +451,7 @@ async fn restored_after(missed: usize) {
         settle(&copies).await;
     }
     assert_eq!(world.says(DESK, "a"), Some(1 + missed as u64));
-    let laptop = World::beside(world.cloud.clone(), world.keys.clone(), LAPTOP);
+    let laptop = World::beside(world.cloud.clone(), LAPTOP);
     let newest = 1 + missed as u32;
     let read = content(&laptop.reader(), DESK, "a", newest).await;
     assert_eq!(read, b"next");
@@ -515,7 +497,7 @@ async fn a_removal_that_fails_is_recorded_once() {
 }
 
 #[tokio::test]
-async fn a_key_is_removed_when_its_artifact_went_while_copies_were_off() {
+async fn an_artifact_that_went_while_copies_were_off_is_forgotten() {
     let world = World::new();
     world.source.write(PERSON, "a", vec![1]);
     world.source.write(PERSON, "b", vec![1]);
@@ -525,7 +507,9 @@ async fn a_key_is_removed_when_its_artifact_went_while_copies_were_off() {
     world.source.delete("a");
     copies.set(by(), "on", true).await.unwrap();
     settle(&copies).await;
-    assert_eq!((world.keys.count(), world.cloud.copies_held()), (1, 1));
+    assert_eq!(world.cloud.copies_held(), 1);
+    let kept = world.store.item(&id(ME), &id("a")).await.unwrap();
+    assert!(kept.item.is_empty());
 }
 
 #[tokio::test]
@@ -562,7 +546,7 @@ async fn a_first_copy_that_arrives_during_its_removal_is_refused() {
         world.cloud.faults.heal();
         world.source.delete("a");
         let slow = Fault::Slow(Duration::from_secs(30));
-        world.keys.faults.break_next(1, slow);
+        world.cloud.faults.break_next(1, slow);
         tokio::join!(settle(&copies), async {
             tokio::time::sleep(Duration::from_secs(10)).await;
             world.cloud.late_requests_arrive();

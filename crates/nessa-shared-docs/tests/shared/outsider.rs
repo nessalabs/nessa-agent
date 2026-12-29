@@ -1,18 +1,13 @@
 use crate::world::{World, PAGE};
-use nessa_account_key::application::KeySecret;
 use nessa_cloud_contract::{
-    ChangePart, EndReason, LiveContent, LiveHost, LiveMessage, LiveMessageRequest, LivePage,
-    LiveRefusal, PageRole,
+    ChangePart, EndReason, LiveHost, LiveMessage, LiveMessageRequest, LivePage, LiveRefusal,
+    PageRole,
 };
-use nessa_cloud_sealing::Entropy;
 use nessa_docs::application::{DocMerge, MergedDoc};
 use nessa_docs::domain::WriterId;
 use nessa_docs::infrastructure::YrsMerge;
 use nessa_docs_core::edits::Splice;
-use nessa_shared_docs::application::{
-    digest_of, open, seal, Cover, Cursor, LiveService, PageKeys, RoomLine,
-};
-use nessa_shared_docs::stand_ins::StandInEntropy;
+use nessa_shared_docs::application::{digest_of, read, written, Cursor, LiveService, RoomLine};
 use nessa_timer::clock;
 use std::sync::Arc;
 use std::time::Duration;
@@ -25,11 +20,8 @@ pub struct Outsider {
     pub ended: Option<EndReason>,
     pub refused: Vec<LiveRefusal>,
     pub me: String,
-    entropy: Arc<dyn Entropy>,
-    keys: Arc<dyn PageKeys>,
     writer: u32,
     room: String,
-    key: Option<KeySecret>,
     line: Option<RoomLine>,
     host: Option<LiveHost>,
     unplaced: Vec<(String, Vec<u8>)>,
@@ -40,17 +32,12 @@ impl Outsider {
     pub async fn invited(world: &World, account: &str, writer: u32) -> Self {
         world.live.invite(PAGE, account, PageRole::Edit);
         let service = Arc::new(world.live.as_account(account));
-        let mut outsider = Self::on(PAGE, service, Arc::new(world.keys.clone()), writer);
+        let mut outsider = Self::on(PAGE, service, writer);
         outsider.comes().await;
         outsider
     }
 
-    pub fn on(
-        page: &str,
-        service: Arc<dyn LiveService>,
-        keys: Arc<dyn PageKeys>,
-        writer: u32,
-    ) -> Self {
+    pub fn on(page: &str, service: Arc<dyn LiveService>, writer: u32) -> Self {
         let writer = (1 << 31) + writer;
         Self {
             service,
@@ -60,11 +47,8 @@ impl Outsider {
             ended: None,
             refused: Vec::new(),
             me: String::new(),
-            entropy: Arc::new(StandInEntropy::from(u64::from(writer) << 32)),
-            keys,
             writer,
             room: String::new(),
-            key: None,
             line: None,
             host: None,
             unplaced: Vec::new(),
@@ -78,10 +62,6 @@ impl Outsider {
 
     pub async fn comes(&mut self) {
         let page = self.page().await;
-        self.key = match &page.key {
-            Some(key) => Some(self.keys.open(key).await.unwrap()),
-            None => None,
-        };
         self.room = page.room;
         self.ended = None;
         let line = self.service.connect(&self.room).await.unwrap();
@@ -104,16 +84,10 @@ impl Outsider {
     }
 
     pub async fn sends(&mut self, request: &str, change: &[u8]) {
-        let cover = Cover::Change {
-            room: &self.room,
-            request,
-            part: ChangePart::Content,
-        };
-        let content = seal(&*self.entropy, self.key.as_ref(), cover, change).unwrap();
         let message = LiveMessageRequest::Change {
             request_id: request.to_owned(),
             part: ChangePart::Content,
-            content,
+            content: written(change),
             as_host: None,
         };
         if let Some(line) = &self.line {
@@ -125,24 +99,17 @@ impl Outsider {
         self.hears().await;
         self.made += 1;
         let request_id = self.request();
-        let cover = Cover::Saved {
-            room: &self.room,
-            request: &request_id,
-        };
-        let key = self.key.as_ref();
-        let bytes = cover.seal_bytes(&*self.entropy, key, state).unwrap();
         let uploaded = self
             .service
-            .upload(&self.room, &digest_of(&bytes), bytes)
+            .upload(&self.room, &digest_of(state), state.to_vec())
             .await;
         let host = self.host.as_ref().unwrap();
         assert_eq!(host.connection, self.me);
         let save = LiveMessageRequest::Save {
-            request_id: request_id.clone(),
+            request_id,
             as_host: host.term,
             through,
             content: uploaded.unwrap(),
-            key: self.key.as_ref().map(|key| key.key.clone()),
         };
         self.line.as_ref().unwrap().send.send(save).await.unwrap();
         self.hears().await;
@@ -175,17 +142,13 @@ impl Outsider {
     }
 
     pub async fn points(&mut self, at: Option<Vec<u8>>) {
-        let cover = Cover::Signal {
-            room: &self.room,
-            connection: &self.me,
-        };
         let cursor = Cursor {
             writer: WriterId::new(self.writer),
             name: None,
             agent: false,
             at,
         };
-        let content = seal(&*self.entropy, self.key.as_ref(), cover, &cursor.write()).unwrap();
+        let content = written(&cursor.write());
         let line = self.line.as_ref().unwrap();
         line.send
             .send(LiveMessageRequest::Signal { content })
@@ -212,13 +175,6 @@ impl Outsider {
         }
     }
 
-    async fn key_of(&self, content: &LiveContent) -> Option<KeySecret> {
-        match content {
-            LiveContent::Open { .. } => None,
-            LiveContent::Locked { key, .. } => self.keys.open(key).await.ok(),
-        }
-    }
-
     async fn takes(&mut self, message: LiveMessage) {
         match message {
             LiveMessage::Joined {
@@ -227,51 +183,27 @@ impl Outsider {
                 self.me = you;
                 self.host = host;
                 if let Some(saved) = saved {
-                    let key = match &saved.key {
-                        Some(key) => self.keys.open(key).await.ok(),
-                        None => None,
-                    };
                     let Ok(stored) = self.service.read(&self.room, &saved.content).await else {
                         self.line = None;
                         return;
                     };
-                    let cover = Cover::Saved {
-                        room: &self.room,
-                        request: &saved.request_id,
-                    };
-                    let plain = cover.open_bytes(key.as_ref(), &stored);
-                    self.copy.merge(&plain.unwrap()).unwrap();
+                    self.copy.merge(&stored).unwrap();
                 }
             }
             LiveMessage::Change {
                 request_id,
-                part,
                 content,
                 ..
             } => {
-                let cover = Cover::Change {
-                    room: &self.room,
-                    request: &request_id,
-                    part,
-                };
-                let key = self.key_of(&content).await;
-                let plain = open(|_| key.clone(), cover, &content).unwrap();
-                let _broken = self.copy.merge(&plain);
+                let _broken = self.copy.merge(&read(&content).unwrap());
                 self.unplaced.retain(|(request, _)| *request != request_id);
             }
             LiveMessage::Placed { request_id, .. } => {
                 self.unplaced.retain(|(request, _)| *request != request_id);
             }
-            LiveMessage::Signal { from, content } => {
-                let cover = Cover::Signal {
-                    room: &self.room,
-                    connection: &from,
-                };
-                let key = self.key_of(&content).await;
-                let plain = open(|_| key.clone(), cover, &content).unwrap();
-                self.cursors.extend(Cursor::read(&plain));
+            LiveMessage::Signal { content, .. } => {
+                self.cursors.extend(Cursor::read(&read(&content).unwrap()));
             }
-            LiveMessage::RoomKey { key } => self.key = self.keys.open(&key).await.ok(),
             LiveMessage::Host { host } => self.host = host,
             LiveMessage::Refused { error, .. } => self.refused.push(error),
             LiveMessage::Ended { reason } => self.ended = Some(reason),

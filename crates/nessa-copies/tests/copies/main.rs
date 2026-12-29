@@ -2,7 +2,6 @@ mod broken;
 mod changes;
 mod following;
 mod leaving;
-mod locking;
 mod random;
 mod reading;
 mod served;

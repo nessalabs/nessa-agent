@@ -1,6 +1,6 @@
 use crate::world::{by, settle, signed_in, turn_on, World, DESK, ME, PERSON};
 use nessa_copies::application::{ChangeProblem, CopiesState, CopiesStore, StatusProblem};
-use nessa_copies::domain::{CopyEvent, KeyProblem};
+use nessa_copies::domain::{CopyEvent, SignInProblem};
 use nessa_copies::stand_ins::Fault;
 use std::sync::{Arc, Mutex};
 
@@ -67,16 +67,12 @@ async fn a_request_id_as_long_as_the_contract_allows_is_remembered_whole() {
 async fn turning_on_says_what_is_missing() {
     let world = World::new();
     let copies = world.copies();
-    world.keys.answer_with(Some(KeyProblem::Missing));
-    let answer = copies.set(by(), "r", true).await;
-    assert_eq!(answer, Err(ChangeProblem::AccountKeyMissing));
-    world.keys.answer_with(None);
     let missing = copies.set_artifact(by(), "r", "nothing", false).await;
     assert_eq!(missing, Err(ChangeProblem::ArtifactNotFound));
     world.sign_ins.set(Ok(None));
     let answer = copies.set(by(), "r", true).await;
     assert_eq!(answer, Err(ChangeProblem::NotConnected));
-    world.sign_ins.set(Err(KeyProblem::VaultLocked));
+    world.sign_ins.set(Err(SignInProblem::VaultLocked));
     let answer = copies.set(by(), "r", true).await;
     assert_eq!(answer, Err(ChangeProblem::VaultLocked));
 }
@@ -86,16 +82,16 @@ async fn a_refused_change_is_recorded_with_who_asked_for_what() {
     let world = World::new();
     world.source.write(PERSON, "a", vec![1]);
     let copies = world.copies();
-    world.keys.answer_with(Some(KeyProblem::Missing));
+    world.sign_ins.set(Err(SignInProblem::StorageUnavailable));
     copies.set(by(), "r1", true).await.unwrap_err();
-    world.keys.answer_with(None);
+    world.sign_ins.set(Ok(Some(signed_in(ME, DESK))));
     let missing = copies.set_artifact(by(), "r2", "nothing", false).await;
     missing.unwrap_err();
     copies.set_artifact(by(), "r3", "a", false).await.unwrap();
     copies.set(by(), "r3", false).await.unwrap_err();
     world.sign_ins.set(Ok(None));
     copies.set(by(), "r4", false).await.unwrap_err();
-    world.sign_ins.set(Err(KeyProblem::VaultLocked));
+    world.sign_ins.set(Err(SignInProblem::VaultLocked));
     copies
         .set_artifact(by(), "r5", "a", true)
         .await
@@ -103,7 +99,7 @@ async fn a_refused_change_is_recorded_with_who_asked_for_what() {
     assert_eq!(
         world.causes().await,
         [
-            "copies: off -> off (account_key_missing)",
+            "copies: unknown -> unknown (storage_unavailable)",
             "nothing: included -> included (artifact_not_found)",
             "a: included -> left_out (asked)",
             "copies: off -> off (request_conflict)",
@@ -119,7 +115,7 @@ async fn a_refused_change_is_recorded_with_who_asked_for_what() {
     assert_eq!(
         said,
         [
-            (Some(ME), Some("on")),
+            (None, Some("on")),
             (Some(ME), Some("leave_out")),
             (Some(ME), None),
             (Some(ME), Some("off")),
@@ -443,9 +439,9 @@ async fn a_sign_in_that_cannot_be_read_is_not_called_a_locked_vault() {
     let world = World::new();
     let copies = turn_on(&world).await;
     for (problem, answer) in [
-        (KeyProblem::VaultLocked, StatusProblem::VaultLocked),
+        (SignInProblem::VaultLocked, StatusProblem::VaultLocked),
         (
-            KeyProblem::StorageUnavailable,
+            SignInProblem::StorageUnavailable,
             StatusProblem::StorageUnavailable,
         ),
     ] {

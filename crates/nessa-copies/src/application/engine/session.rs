@@ -1,6 +1,6 @@
 use crate::application::SignIns;
 use crate::application::SignedIn;
-use crate::domain::KeyProblem;
+use crate::domain::SignInProblem;
 use nessa_sync::publishing::application::{self as engine, Accounts, WhoIsIn, Why};
 use nessa_sync::publishing::domain::Id;
 use std::sync::Arc;
@@ -32,18 +32,11 @@ impl engine::Session for Session {
     }
 }
 
-impl From<KeyProblem> for Why {
-    fn from(problem: KeyProblem) -> Self {
+impl From<SignInProblem> for Why {
+    fn from(problem: SignInProblem) -> Self {
         match problem {
-            KeyProblem::NotSignedIn => Self::SignIn,
-            KeyProblem::VaultLocked => Self::Host("vault_locked"),
-            KeyProblem::Missing => Self::Host("account_key_missing"),
-            KeyProblem::StorageUnavailable => Self::Storage,
-            KeyProblem::Changing
-            | KeyProblem::Unavailable
-            | KeyProblem::SlowDown { .. }
-            | KeyProblem::NotFound
-            | KeyProblem::NotTrusted => Self::Shelf,
+            SignInProblem::VaultLocked => Self::Host("vault_locked"),
+            SignInProblem::StorageUnavailable => Self::Storage,
         }
     }
 }
@@ -57,7 +50,7 @@ impl Accounts<super::CopyHost> for SignedInNow {
                 Some(session) => return WhoIsIn::SignedIn(session),
                 None => Why::Storage,
             },
-            Ok(None) | Err(KeyProblem::NotSignedIn) => return WhoIsIn::Nobody,
+            Ok(None) => return WhoIsIn::Nobody,
             Err(problem) => problem.into(),
         };
         WhoIsIn::CantTell(why)

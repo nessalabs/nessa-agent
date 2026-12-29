@@ -4,8 +4,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use nessa_cloud_contract::{KeyRef, PageOptions, PageStanding};
-use nessa_cloud_sealing::{ArtifactSecret, Entropy, SealingProblem};
+use nessa_cloud_contract::{PageOptions, PageStanding};
 use nessa_publish::{
     application::*,
     domain::Access,
@@ -77,116 +76,6 @@ impl Accounts for Signed {
 }
 
 #[derive(Default)]
-pub struct Keys {
-    pub not_ready: Mutex<Option<KeyProblem>>,
-    pub not_had: Mutex<Option<KeyProblem>>,
-}
-
-impl Keys {
-    pub fn fail(&self, problem: Option<KeyProblem>) {
-        *self.not_ready.lock().unwrap() = problem;
-        *self.not_had.lock().unwrap() = problem;
-    }
-}
-
-pub fn key(room: &str) -> KeyRef {
-    KeyRef {
-        key: format!("key_{room}"),
-        version: 1,
-    }
-}
-
-pub fn secret() -> ArtifactSecret {
-    ArtifactSecret::read(&[7; 32]).unwrap()
-}
-
-#[async_trait]
-impl PageKeys for Keys {
-    async fn ready(&self, _caller: &Caller, account: &str) -> Result<(), KeyProblem> {
-        assert_eq!(account, ACCOUNT);
-        self.not_ready.lock().unwrap().map_or(Ok(()), Err)
-    }
-
-    async fn key_for_room(
-        &self,
-        _caller: &Caller,
-        account: &str,
-        room: &str,
-    ) -> Result<KeySecret, KeyProblem> {
-        assert_eq!(account, ACCOUNT);
-        match *self.not_had.lock().unwrap() {
-            Some(problem) => Err(problem),
-            None => Ok(KeySecret {
-                key: key(room),
-                secret: secret(),
-            }),
-        }
-    }
-
-    async fn shared_key_for_room(
-        &self,
-        _caller: &Caller,
-        account: &str,
-        owner: &str,
-        room: &str,
-    ) -> Result<KeySecret, KeyProblem> {
-        assert_eq!(account, ACCOUNT);
-        Ok(KeySecret {
-            key: key(&format!("{room}_of_{owner}")),
-            secret: secret(),
-        })
-    }
-
-    async fn key_for_link(
-        &self,
-        _caller: &Caller,
-        account: &str,
-        page: &str,
-        revision: u64,
-    ) -> Result<KeySecret, KeyProblem> {
-        assert_eq!(account, ACCOUNT);
-        match *self.not_had.lock().unwrap() {
-            Some(problem) => Err(problem),
-            None => Ok(KeySecret {
-                key: link_key(page, revision),
-                secret: link_secret(),
-            }),
-        }
-    }
-
-    async fn key_in_link(
-        &self,
-        _caller: &Caller,
-        account: &str,
-        _owner: &str,
-        page: &str,
-        key: &KeyRef,
-    ) -> Result<KeySecret, KeyProblem> {
-        assert_eq!(account, ACCOUNT);
-        let is_link_key = key.key.starts_with(&format!("key_link_{page}_"));
-        match *self.not_had.lock().unwrap() {
-            Some(problem) => Err(problem),
-            None if !is_link_key => Err(KeyProblem::Unavailable),
-            None => Ok(KeySecret {
-                key: key.clone(),
-                secret: link_secret(),
-            }),
-        }
-    }
-}
-
-pub fn link_key(page: &str, revision: u64) -> KeyRef {
-    KeyRef {
-        key: format!("key_link_{page}_{revision}"),
-        version: 1,
-    }
-}
-
-pub fn link_secret() -> ArtifactSecret {
-    ArtifactSecret::read(&[9; 32]).unwrap()
-}
-
-#[derive(Default)]
 pub struct Audit {
     pub kept: Mutex<Vec<AuditRecord>>,
     pub fails_after: Mutex<Option<usize>>,
@@ -209,22 +98,10 @@ impl PagesAudit for Audit {
     }
 }
 
-pub struct Counting(Mutex<u8>);
-
-impl Entropy for Counting {
-    fn fill(&self, bytes: &mut [u8]) -> Result<(), SealingProblem> {
-        let mut count = self.0.lock().unwrap();
-        *count = count.wrapping_add(1);
-        bytes.fill(*count);
-        Ok(())
-    }
-}
-
 pub struct Fixture {
     pub cloud: Arc<PagesStandIn>,
     pub artifacts: Arc<Artifacts>,
     pub signed: Arc<Signed>,
-    pub keys: Arc<Keys>,
     pub audit: Arc<Audit>,
     pub pages: Pages,
     pub world: World,
@@ -287,22 +164,18 @@ pub fn fixture_with(service: impl FnOnce(Arc<PagesStandIn>) -> Arc<dyn PagesServ
             builders: Arc::new(JustMe::new(ACCOUNT)),
         })),
     });
-    let keys = Arc::new(Keys::default());
     let audit = Arc::new(Audit::default());
     let world = World {
         accounts: signed.clone(),
         artifacts: artifacts.clone(),
-        keys: keys.clone(),
         shared: Arc::new(AppsStay),
         ledger: Arc::new(ledger(&folder)),
         audit: audit.clone(),
-        entropy: Arc::new(Counting(Mutex::new(0))),
     };
     Fixture {
         cloud,
         artifacts,
         signed,
-        keys,
         audit,
         pages: Pages::new(world.clone()),
         world,

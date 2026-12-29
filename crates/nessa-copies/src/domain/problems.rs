@@ -7,8 +7,6 @@ pub enum CloudProblem {
     CopiesStopped,
     AttemptReplaced,
     Changed,
-    KeyReplaced,
-    AccountKeyReplaced,
     PartsMissing,
     LimitReached,
     NotFound,
@@ -27,8 +25,6 @@ impl CloudProblem {
             Self::CopiesStopped => "copies_stopped",
             Self::AttemptReplaced => "attempt_replaced",
             Self::Changed => "changed",
-            Self::KeyReplaced => "key_replaced",
-            Self::AccountKeyReplaced => "account_key_replaced",
             Self::PartsMissing => "parts_missing",
             Self::LimitReached => "limit_reached",
             Self::NotFound => "not_found",
@@ -40,16 +36,9 @@ impl CloudProblem {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum KeyProblem {
+pub enum SignInProblem {
     VaultLocked,
-    Missing,
-    NotSignedIn,
-    Changing,
-    Unavailable,
-    SlowDown { seconds: u32 },
     StorageUnavailable,
-    NotFound,
-    NotTrusted,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

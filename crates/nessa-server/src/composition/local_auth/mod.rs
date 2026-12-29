@@ -154,7 +154,7 @@ use nessa_conversation_stores::infrastructure::{
     LocalReceiverAuthority, MonotonicReviewNoticeClock, NessaCatalogueReadSource,
     NessaRecordReadSource, PairedDevices,
 };
-use nessa_gateway_cloud::nessa_cloud::{builders::PageKeysNotReady, publish::Approvers};
+use nessa_gateway_cloud::nessa_cloud::publish::Approvers;
 use nessa_gateway_cloud::ConnectedCloud;
 #[cfg(all(test, unix))]
 use nessa_product_values::shapes::ApprovalMode as WireApprovalMode;
@@ -888,8 +888,6 @@ pub(super) async fn product_state(
             };
             let pages = nessa_cloud.as_ref().map(|cloud| ConversationPagesSettings {
                 accounts: cloud.accounts.clone(),
-                account_key: Some(cloud.account_key.parts.keeper.clone()),
-                locked_things: Some(cloud.account_key.things.clone()),
                 pages_url: cloud.pages_url.clone(),
                 approvers: Approvers {
                     audience: audience.clone(),
@@ -905,7 +903,7 @@ pub(super) async fn product_state(
                     .sql(&super::leader::PAGE_BUILDERS)
                     .map(|opened| opened.store),
                 #[cfg(unix)]
-                shared_account: Some(cloud.account_key.clone()),
+                shared_account: Some(cloud.account.clone()),
             });
             let mut built = conversations(
                 agents,
@@ -1283,7 +1281,7 @@ pub(super) async fn product_state(
     #[cfg(unix)]
     let alerts_by = nessa_cloud
         .as_ref()
-        .map(|cloud| super::phone_alerts::ByAccount::from(&cloud.account_key));
+        .map(|cloud| super::phone_alerts::ByAccount::from(&cloud.account));
     #[cfg(unix)]
     let mut handed_over = None;
     #[cfg(unix)]
@@ -1291,7 +1289,7 @@ pub(super) async fn product_state(
     #[cfg(unix)]
     {
         if let (Some(moving), Some(cloud)) = (&mut moving_chats, &nessa_cloud) {
-            let handovers = moving.hands_over(&cloud.account_key);
+            let handovers = moving.hands_over(&cloud.account);
             cloud
                 .webhooks
                 .tells_of_invitations(Arc::new(super::away::HearsOfInvitations(handovers.clone())));
@@ -1327,7 +1325,7 @@ pub(super) async fn product_state(
             usage: nessa_cloud.usage,
         });
         cloud.webhooks = Some(nessa_cloud.webhooks);
-        cloud.account_key = Some(nessa_cloud.account_key.parts.clone());
+        cloud.devices = Some(nessa_cloud.account.devices.clone());
         cloud.copies = nessa_cloud.copies;
     }
     let kept_remotes = nessa_gateway_machines::KeptRemotesArea::new(remote_gateways);
@@ -1928,14 +1926,11 @@ struct BuiltCloud {
 #[cfg_attr(not(unix), allow(dead_code))]
 struct ConversationPagesSettings {
     accounts: Arc<nessa_gateway_cloud::nessa_cloud::publish::SignedInAccounts>,
-    account_key: Option<Arc<nessa_account_key::application::AccountKeeper>>,
-    locked_things:
-        Option<Arc<nessa_gateway_cloud::nessa_cloud::account_key::infrastructure::CopiesAndPages>>,
     pages_url: url::Url,
     approvers: Approvers,
     builders_store: Option<nessa_data::SqlStore>,
     #[cfg(unix)]
-    shared_account: Option<super::account_key::AccountKey>,
+    shared_account: Option<super::cloud_account::CloudAccount>,
 }
 
 #[cfg_attr(not(unix), allow(dead_code))]
@@ -2931,20 +2926,19 @@ async fn conversations(
                     if let (Some(artifacts), Some(docs)) =
                         (chat_artifacts.artifact_store(), chat_artifacts.live_docs())
                     {
-                        let mut hub = nessa_gateway_cloud::live_docs::DocHub::new(
-                            docs.clone(),
-                            Some(people),
-                        );
+                        let mut hub =
+                            nessa_gateway_cloud::live_docs::DocHub::new(docs.clone(), Some(people));
                         if let Some(keys) = doc_person_keys {
                             hub = hub.with_person_keys(keys);
                         }
                         if !disable_shared_docs_mirroring {
-                            shared_docs = shared_account.map(|account| super::shared_docs::Inputs {
-                                account,
-                                docs: docs.clone(),
-                                names: Arc::new(hub.clone()),
-                                artifacts: artifacts.clone(),
-                            });
+                            shared_docs =
+                                shared_account.map(|account| super::shared_docs::Inputs {
+                                    account,
+                                    docs: docs.clone(),
+                                    names: Arc::new(hub.clone()),
+                                    artifacts: artifacts.clone(),
+                                });
                         }
                         documents = Some(hub);
                     }
@@ -2953,30 +2947,16 @@ async fn conversations(
                             super::pages::Inputs {
                                 directory: &pages_directory,
                                 accounts: pages.accounts,
-                                account_key: pages.account_key,
-                                locked_things: pages.locked_things,
                                 pages_url: pages.pages_url,
                                 artifacts: chat_artifacts.clone(),
                                 builders_store: pages.builders_store,
                                 approvers: pages.approvers,
                             },
-                            |ledger| {
-                                if let Some(shared) = shared_docs
-                                    .and_then(|inputs| super::shared_docs::start(inputs, ledger))
-                                {
-                                    return super::pages::Shared {
-                                        keys: Arc::new(
-                                            nessa_gateway_cloud::nessa_cloud::shared_docs::BuilderKeys::new(
-                                                shared.documents.keeper.clone(),
-                                            ),
-                                        ),
-                                        content: shared,
-                                    };
-                                }
-                                super::pages::Shared {
-                                    keys: Arc::new(PageKeysNotReady),
-                                    content: Arc::new(nessa_publish::application::AppsStay),
-                                }
+                            |ledger| match shared_docs
+                                .and_then(|inputs| super::shared_docs::start(inputs, ledger))
+                            {
+                                Some(shared) => shared,
+                                None => Arc::new(nessa_publish::application::AppsStay),
                             },
                         )
                     });
