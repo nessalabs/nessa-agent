@@ -105,7 +105,7 @@ const rows = () =>
 it("[ENTORG-015|test|of-one-page] shows an organization alone as just this organization, named by the gateway", async () => {
   await open(async () => ofOne)
   expect(host.querySelector("h2")?.textContent).toBe("Nessa")
-  expect(text()).toContain("Just this organization")
+  expect(text()).toContain("Just this team")
   expect(rows()).toEqual([])
 })
 
@@ -180,7 +180,7 @@ it("[ENTORG-015|test|reads-again] Try again joins the poll: no second read while
   await act(async () => vi.advanceTimersByTime(statusEvery / 2 + 1_000))
   expect(gateway.status).toHaveBeenCalledTimes(2)
   await act(async () => settle(ofOne))
-  expect(text()).toContain("Just this organization")
+  expect(text()).toContain("Just this team")
   await act(async () => vi.advanceTimersByTime(statusEvery - 1))
   expect(gateway.status).toHaveBeenCalledTimes(2)
   await act(async () => vi.advanceTimersByTime(1))
@@ -192,7 +192,7 @@ it("[ENTORG-015|test|refusals] says a gateway without an organization link is in
   await open(async () => {
     throw new NessaRpcError("not_supported", "no link")
   })
-  expect(text()).toContain("This gateway isn’t set up for an enterprise yet")
+  expect(text()).toContain("This gateway isn’t set up for a company yet")
   act(() => root.unmount())
   root = createRoot(host)
   let calls = 0
@@ -201,13 +201,13 @@ it("[ENTORG-015|test|refusals] says a gateway without an organization link is in
     if (calls === 1) throw new NessaRpcError("unavailable", "no view yet")
     return ofOne
   })
-  expect(text()).toContain("Can’t reach the enterprise right now")
+  expect(text()).toContain("Can’t reach the company right now")
   const again = [...host.querySelectorAll("button")].find(
     (button) => button.textContent === "Try again",
   )
   await act(async () => again?.click())
   await act(async () => {})
-  expect(text()).toContain("Just this organization")
+  expect(text()).toContain("Just this team")
 })
 
 it("[ENTORG-015|test|stale-kept] keeps the last answer when a later read fails, and says so", async () => {
@@ -253,7 +253,7 @@ async function leaveFromMenu() {
   await openMenu()
   await act(async () => {
     ;[...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
-      .find((each) => each.textContent === "Leave enterprise…")
+      .find((each) => each.textContent === "Leave company…")
       ?.click()
   })
 }
@@ -271,8 +271,8 @@ it("[ENTORG-015|test|org-page] opens only your own organization and shows its ru
   expect(text()).toContain("Nessa")
   expect(switches()).toEqual([
     ["Show in people search", "true"],
-    ["Share with other organizations", "true"],
-    ["Accept shares from other organizations", "false"],
+    ["Share with other teams", "true"],
+    ["Accept shares from other teams", "false"],
   ])
   expect(gateway.rule).toHaveBeenCalledTimes(1)
   act(() => root.unmount())
@@ -301,7 +301,7 @@ it("[ENTORG-015|test|rule-saved] saves a changed rule at the revision read, keep
         }),
     ),
   })
-  await click(named("Accept shares from other organizations"))
+  await click(named("Accept shares from other teams"))
   expect(gateway.setRule).toHaveBeenCalledWith(3, {
     listed: true,
     sharingOut: true,
@@ -310,7 +310,7 @@ it("[ENTORG-015|test|rule-saved] saves a changed rule at the revision read, keep
   await click(named("Show in people search"))
   expect(gateway.setRule).toHaveBeenCalledTimes(1)
   await act(async () => finish(4))
-  expect(switches()[2]).toEqual(["Accept shares from other organizations", "true"])
+  expect(switches()[2]).toEqual(["Accept shares from other teams", "true"])
   await click(named("Show in people search"))
   expect(gateway.setRule).toHaveBeenCalledTimes(1)
   await act(async () =>
@@ -336,8 +336,8 @@ it("[ENTORG-015|test|rule-saved] saves a changed rule at the revision read, keep
   )
   expect(switches()).toEqual([
     ["Show in people search", "false"],
-    ["Share with other organizations", "true"],
-    ["Accept shares from other organizations", "true"],
+    ["Share with other teams", "true"],
+    ["Accept shares from other teams", "true"],
   ])
 })
 
@@ -381,10 +381,10 @@ it("[ENTORG-015|test|leave-refused] says why the enterprise could not be left an
   await leaveFromMenu()
   await click(named("Leave"))
   await act(async () => {})
-  expect(text()).toContain("Can’t reach the enterprise right now")
+  expect(text()).toContain("Can’t reach the company right now")
   expect(gateway.status).toHaveBeenCalledTimes(2)
   await openMenu()
-  expect(menuItems()).toContain("Leave enterprise…")
+  expect(menuItems()).toContain("Leave company…")
   expect(gateway.leave).toHaveBeenCalledTimes(1)
 })
 
@@ -403,7 +403,7 @@ it("[ENTORG-015|test|leave-refused] shows the newest refusal when a refused save
   await leaveFromMenu()
   await click(named("Leave"))
   await act(async () => {})
-  expect(text()).toContain("Can’t reach the enterprise right now")
+  expect(text()).toContain("Can’t reach the company right now")
   expect(text()).not.toContain("Only an admin can change this.")
 })
 
@@ -416,7 +416,7 @@ it("[ENTORG-015|test|leave-refused] reads the status again only when the leave m
   await leaveFromMenu()
   await click(named("Leave"))
   await act(async () => {})
-  expect(text()).toContain("The enterprise didn’t accept that. Try again later.")
+  expect(text()).toContain("The company didn’t accept that. Try again later.")
   expect(gateway.status).toHaveBeenCalledTimes(1)
 })
 
@@ -431,7 +431,7 @@ it("[ENTORG-015|test|rule-refused] keeps the switches off while the read after a
         : { revision: 4, chosen: true, rule: { ...quietRule.rule, sharingIn: true } }
     }),
   })
-  await click(named("Accept shares from other organizations"))
+  await click(named("Accept shares from other teams"))
   await act(async () => {})
   expect(text()).toContain("Couldn’t read the rule.")
   await click(named("Show in people search"))

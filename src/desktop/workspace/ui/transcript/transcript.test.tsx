@@ -459,7 +459,7 @@ describe("a transcript", () => {
     const line = host.querySelector<HTMLElement>("[data-usage-stop]")
     expect(line?.dataset.usageStop).toBe("team")
     expect(line?.querySelector("span")?.textContent).toBe(
-      "This team reached its cost limit.",
+      "This group reached its cost limit.",
     )
     expect(host.querySelector("[data-turn-terminal]")).toBeNull()
     await act(async () => line?.querySelector("button")?.click())
@@ -470,7 +470,7 @@ describe("a transcript", () => {
     root = createRoot(host)
     await shown(fakeSource(), stopped, () => {}, { ...noLimits, access: "closed" })
     expect(host.querySelector("[data-usage-stop]")?.textContent).toBe(
-      "This team reached its cost limit.",
+      "This group reached its cost limit.",
     )
     expect(host.querySelector("[data-usage-stop] button")).toBeNull()
   })
@@ -531,7 +531,7 @@ describe("a transcript", () => {
       host.querySelector(
         '[data-role="thread-report"] [data-usage-stop="organization"] span',
       )?.textContent,
-    ).toBe("This organization reached its cost limit.")
+    ).toBe("This team reached its cost limit.")
   })
 
   it("[USAGE-007|test|chat-line-in-transcript] a chat on another gateway shows the line without Change limit", async () => {
@@ -559,7 +559,7 @@ describe("a transcript", () => {
       ),
     )
     expect(host.querySelector("[data-usage-stop] span")?.textContent).toBe(
-      "This team reached its cost limit.",
+      "This group reached its cost limit.",
     )
     expect(host.querySelector("[data-usage-stop] button")).toBeNull()
   })

@@ -5,7 +5,7 @@ kind: statechart
 status: implemented
 sourceRevision: "9603be0070d0fdd079ec78b1308c8a05880b3f3b"
 parent: desktop-workspace
-summary: Settings › Enterprise reads enterprise.get from the active
+summary: Settings › Company reads enterprise.get from the active
   gateway when it opens and again a minute after each read settles, and shows
   what the gateway answered. An answer to an older ask, or to another gateway,
   moves nothing; a failed read again keeps what was shown and says so.
@@ -28,11 +28,11 @@ diagramLinks: {}
 
 # See the enterprise in Settings
 
-A person opens Settings › Enterprise. The page shows the enterprise
+A person opens Settings › Company. The page shows the enterprise
 the active gateway's organization is in, from the signed view that gateway
 holds: its name, the caller's role where the gateway names one, how old the
 view is, and the organizations it lists. An organization alone in its
-enterprise of one shows its name and "Just this organization".
+enterprise of one shows its name and "Just this team".
 
 The gateway's side is the organization link (`enterprise.get`,
 `crates/nessa-enterprise/src/link/`); the contract is section 7 of
@@ -95,7 +95,7 @@ a shown enterprise answers an ask about the gateway asked about now. Both fail
 when the reducer stops dropping older answers or answers for another key.
 `enterprise-tab.test.tsx` covers each page, the minute poll and that it leaves
 no timer behind. The eval story `enterprise-settings-window` checks in a real
-window that a gateway alone in its enterprise of one lists no Enterprise page
+window that a gateway alone in its enterprise of one lists no Company page
 (WORKSP-005).
 
 ## Your organization's rule and leaving
@@ -122,7 +122,7 @@ stateDiagram-v2
     Saving --> Saving: answer for another number / dropped
     state Leaving {
         [*] --> NotAsked
-        NotAsked --> Confirming: Leave enterprise…
+        NotAsked --> Confirming: Leave company…
         Confirming --> NotAsked: Cancel
         Confirming --> Asking: Leave / ask n
         Asking --> Asked: answered n / back to the enterprise page, read the status again

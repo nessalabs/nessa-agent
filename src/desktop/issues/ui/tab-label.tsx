@@ -8,7 +8,7 @@ import type { ProjectTab } from "../model/project-tabs"
 import { selectProjectCopy } from "../adapters/store/issues-store"
 import { PlaceGlyph, StatusRing } from "./issue-glyphs"
 import { appName } from "../../installed-apps/model/app-name"
-import { AppFace } from "../../ui/app-face/app-face"
+import { AppFace, GlyphTile } from "../../ui/app-face/app-face"
 import { agentOf } from "../../workspace/model/workspace-index"
 import { terminalAgentOf } from "../../workspace/model/terminal"
 import { artifactKindOf, artifactTitleOf } from "../../workspace/model/artifacts"
@@ -17,15 +17,17 @@ import { pageNames } from "../../workspace/model/sidebar-view"
 import { useIssuesSelector } from "./issues-selector"
 import { hostOf } from "./tab-ids"
 
+const tiled = (glyph: ReactNode) => <GlyphTile>{glyph}</GlyphTile>
+
 export function placeTabLabel(kind: "tasks" | "chats" | "artifacts"): {
   text: string
   icon: ReactNode
 } {
   if (kind === "artifacts")
-    return { text: "Artifacts", icon: <DesktopIcon name="library" /> }
+    return { text: "Artifacts", icon: tiled(<DesktopIcon name="library" />) }
   return kind === "tasks"
-    ? { text: "Tasks", icon: <PlaceGlyph name="issues" /> }
-    : { text: "Chats", icon: <DesktopIcon name="search" /> }
+    ? { text: "Tasks", icon: tiled(<PlaceGlyph name="issues" />) }
+    : { text: "Chats", icon: tiled(<DesktopIcon name="search" />) }
 }
 
 export function useTabLabel(
@@ -49,9 +51,9 @@ export function useTabLabel(
   if (tab.kind === "new")
     return { text: "New tab", icon: <AppFace face={{ kind: "newTab" }} size={16} /> }
   if (tab.kind === "handoffs")
-    return { text: pageNames.handoffs, icon: <DesktopIcon name="handOff" /> }
+    return { text: pageNames.handoffs, icon: tiled(<DesktopIcon name="handOff" />) }
   if (tab.kind === "history")
-    return { text: "History", icon: <DesktopIcon name="history" /> }
+    return { text: "History", icon: tiled(<DesktopIcon name="history" />) }
   if (tab.kind === "task") {
     const card: IssueCard | undefined = Object.hasOwn(copy.held, tab.issueId)
       ? copy.held[tab.issueId]
@@ -109,7 +111,7 @@ export function useTabLabel(
     icon: icon ? (
       <img alt="" className="browser-tab-favicon" src={icon} draggable={false} />
     ) : (
-      <DesktopIcon name="site" />
+      tiled(<DesktopIcon name="site" />)
     ),
   }
 }

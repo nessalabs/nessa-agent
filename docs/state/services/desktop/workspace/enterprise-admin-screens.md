@@ -40,9 +40,9 @@ the `EnterpriseAdmin` port, whose types the desktop owns;
 `enterpriseAdminGateway` answers it from the active gateway. A method the
 gateway answers `method_not_found` hides its screen and shows no error.
 
-Joining starts from the Organization page's header, because an organization
-alone in its enterprise has no Enterprise page. Everything else is on the
-Enterprise page, which appears once the joined enterprise's view arrives.
+Joining starts from the Details page's header, because an organization
+alone in its enterprise has no Company page. Everything else is on the
+Company page, which appears once the joined enterprise's view arrives.
 
 ## One owner for each fact
 

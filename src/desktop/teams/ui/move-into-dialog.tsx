@@ -53,7 +53,7 @@ export function MoveIntoDialog({
       }
     >
       <RadioList
-        label="Teams"
+        label="Groups"
         disabled={sending}
         items={[
           {

@@ -3,6 +3,7 @@ import {
   refusalAmong,
   type ClientGroups,
   type GithubFeedComment,
+  type GithubPullFile,
   type GithubAddReactionParams,
   type GithubRefusalCode as GithubRefusal,
 } from "@nessa/client/internal"
@@ -13,8 +14,28 @@ import {
   type ListedIssues,
   type RawFeedIssue,
 } from "../model/github-issues-model"
+import {
+  holdsEveryLine,
+  joinPullPart,
+  type PullFile,
+  type PullFiles,
+  type PullRead,
+} from "../model/pull-changes"
 
-export type GithubFeedCalls = Pick<ClientGroups, "issues">
+export type GithubFeedCalls = {
+  readonly issues: Pick<
+    ClientGroups["issues"],
+    | "getGithubFeed"
+    | "listGithubIssues"
+    | "getGithubDescription"
+    | "getGithubPull"
+    | "listGithubPullFiles"
+    | "listGithubComments"
+    | "addGithubComment"
+    | "addGithubReaction"
+    | "removeGithubReaction"
+  >
+}
 
 const refusalOf = refusalAmong(GithubRefusalCode)
 
@@ -65,11 +86,26 @@ export interface GithubDescription {
   readonly truncated: boolean
 }
 
+export type GithubPullFilesOutcome =
+  | { readonly ok: true; readonly read: PullFiles }
+  | { readonly ok: false; readonly sentence: string }
+
+export interface PullFilesFollower {
+  readonly wanted: () => boolean
+  readonly onPart: (read: PullFiles) => void
+}
+
 export interface GithubFeedGateway {
   peek?(repositories?: readonly string[]): GithubFeedData | undefined
   read(repositories?: readonly string[]): Promise<GithubFeedOutcome>
   peekDescription?(repository: string, number: number): GithubDescription | undefined
   readDescription?(repository: string, number: number): Promise<GithubDescriptionOutcome>
+  peekPullFiles?(repository: string, number: number): PullFiles | undefined
+  readPullFiles?(
+    repository: string,
+    number: number,
+    follower: PullFilesFollower,
+  ): Promise<GithubPullFilesOutcome>
   peekComments?(repository: string, number: number): GithubCommentsSnapshot | undefined
   readComments?(repository: string, number: number): Promise<GithubCommentsOutcome>
   addComment?(
@@ -107,6 +143,8 @@ const MAX_FEED_CACHE = 10
 const MAX_COMMENTS_CACHE = 50
 const MAX_LISTED_PARTS = 20
 const LISTED_AT_ONCE = 4
+const MAX_PULLS_CACHE = 5
+const PULL_READS = 3
 
 function feedCacheKey(repositories?: readonly string[]): string {
   if (!repositories || repositories.length === 0) return ""
@@ -166,6 +204,76 @@ async function listEachOpenIssue(
   return listed
 }
 
+async function markOf(file: GithubPullFile, head: string): Promise<string> {
+  const whole = file.patch !== undefined && !file.patchTruncated
+  const said = JSON.stringify([
+    file.status,
+    file.previousPath ?? null,
+    file.additions,
+    file.deletions,
+    file.patch ?? null,
+    whole ? null : head,
+  ])
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(said))
+  return Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("")
+}
+
+async function pullFile(file: GithubPullFile, head: string): Promise<PullFile> {
+  return { ...file, mark: await markOf(file, head) }
+}
+
+const pullMoved = "The pull request kept changing while it was read. Try again."
+const pullLeft = "Nobody waited for the code."
+
+type PullAnswer =
+  | { readonly state: "read"; readonly read: PullFiles }
+  | { readonly state: "left" }
+  | { readonly state: "moved" }
+
+async function readPullOnce(
+  { issues }: GithubFeedCalls,
+  repository: string,
+  number: number,
+  { wanted, onPart }: PullFilesFollower,
+): Promise<PullAnswer> {
+  const at = { repository, number }
+  const told = await issues.getGithubPull(at)
+  const { head } = told
+  const { additions, deletions } = told.pull
+  const lines = { additions, deletions }
+  let answer = await issues.listGithubPullFiles(at)
+  let read: PullRead<PullFile> = { head, files: [], sure: true }
+  for (;;) {
+    const items = await Promise.all(answer.items.map((file) => pullFile(file, head)))
+    const part = joinPullPart(read, { ...answer, items })
+    if (part.state === "moved") return part
+    read = part.read
+    if (part.state === "end") break
+    if (!wanted()) return { state: "left" }
+    if (read.sure) onPart({ files: read.files, lines, complete: false })
+    answer = await issues.listGithubPullFiles({ ...at, after: part.after })
+  }
+  if (!read.sure && (await issues.getGithubPull(at)).head !== head)
+    return { state: "moved" }
+  const { files } = read
+  const complete = holdsEveryLine(files, lines)
+  return { state: "read", read: { files, lines, complete } }
+}
+
+async function readWholePull(
+  calls: GithubFeedCalls,
+  repository: string,
+  number: number,
+  follower: PullFilesFollower,
+): Promise<PullAnswer> {
+  let answer: PullAnswer = { state: "moved" }
+  for (let reads = 0; reads < PULL_READS && answer.state === "moved"; reads += 1)
+    answer = await readPullOnce(calls, repository, number, follower)
+  return answer
+}
+
 function remember<V>(cache: Map<string, V>, key: string, value: V, limit: number) {
   if (cache.has(key)) cache.delete(key)
   cache.set(key, value)
@@ -181,6 +289,7 @@ export function githubFeedGateway(options: {
   const feedCache = new Map<string, GithubFeedData>()
   const commentsCache = new Map<string, GithubCommentsSnapshot>()
   const descriptionCache = new Map<string, GithubDescription>()
+  const pullCache = new Map<string, PullFiles>()
   const feedReadSeq = new Map<string, number>()
   const commentsSeq = new Map<string, number>()
   let cacheEpoch = 0
@@ -194,6 +303,7 @@ export function githubFeedGateway(options: {
     feedCache.clear()
     commentsCache.clear()
     descriptionCache.clear()
+    pullCache.clear()
     feedReadSeq.clear()
     commentsSeq.clear()
   }
@@ -273,6 +383,35 @@ export function githubFeedGateway(options: {
         return {
           ok: false,
           sentence: errorSentence(cause, "Couldn’t load the description from GitHub."),
+        }
+      }
+    },
+    peekPullFiles(repository, number) {
+      return pullCache.get(commentsCacheKey(repository, number))
+    },
+    async readPullFiles(repository, number, follower) {
+      const epoch = cacheEpoch
+      try {
+        const answer = await readWholePull(
+          await options.connected(),
+          repository,
+          number,
+          follower,
+        )
+        if (answer.state !== "read")
+          return { ok: false, sentence: answer.state === "moved" ? pullMoved : pullLeft }
+        if (epoch === cacheEpoch && follower.wanted())
+          remember(
+            pullCache,
+            commentsCacheKey(repository, number),
+            answer.read,
+            MAX_PULLS_CACHE,
+          )
+        return { ok: true, read: answer.read }
+      } catch (cause) {
+        return {
+          ok: false,
+          sentence: errorSentence(cause, "Couldn’t load the code from GitHub."),
         }
       }
     },

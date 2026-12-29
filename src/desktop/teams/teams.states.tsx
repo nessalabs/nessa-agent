@@ -29,8 +29,8 @@ const dialogs = {
   "Invite someone": ["people&invites=waiting", ["Invite…"]],
   "Add profile": ["team", ["Add profile"]],
   "Add a model key": ["team", ["Add the Anthropic key"]],
-  "Move into another team": ["team", ["Team actions", "Move into another team…"]],
-  "Delete team": ["team", ["Team actions", "Delete team…"]],
+  "Move into another team": ["team", ["Group actions", "Move into another group…"]],
+  "Delete team": ["team", ["Group actions", "Delete group…"]],
 } as const
 
 export const Dialogs = matrix(

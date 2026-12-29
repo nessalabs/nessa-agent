@@ -18,14 +18,21 @@
 }
 
 .app-face[data-face="draft"] {
-  background: color-mix(in oklab, var(--foreground) 12%, transparent);
+  background: color-mix(in oklab, var(--foreground) 12%, var(--background));
   color: var(--foreground);
 }
 
-.app-face[data-face="new-tab"] {
-  background: color-mix(in oklab, var(--foreground) 16%, var(--background));
+.app-face:is([data-face="new-tab"], [data-face="glyph"], [data-face="site"]) {
+  background: var(--desktop-tab-tile);
   box-shadow: inset 0 0 0 0.5px color-mix(in oklab, var(--foreground) 14%, transparent);
   color: var(--foreground);
+}
+
+.app-face:is([data-face="glyph"], [data-face="site"]) > :is(svg, img) {
+  width: 66.7%;
+  height: 66.7%;
+  color: inherit;
+  object-fit: contain;
 }
 
 .app-face[data-face="monogram"] {

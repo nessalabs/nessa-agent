@@ -4,7 +4,7 @@ import type { WorkspaceLayoutId } from "../../model/workspace-layout"
 export const settingsScopes = [
   { id: "general", label: "General" },
   { id: "agents", label: "Agents" },
-  { id: "teams", label: "Organization" },
+  { id: "teams", label: "Team" },
 ] as const satisfies readonly {
   id: string
   label: string

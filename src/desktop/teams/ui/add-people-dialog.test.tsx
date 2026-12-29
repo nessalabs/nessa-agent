@@ -119,7 +119,7 @@ describe("AddPeopleDialog invite states", () => {
   )
 
   it.each([
-    { reason: "local" as const, nobody: "Everyone is already in this team." },
+    { reason: "local" as const, nobody: "Everyone is already in this group." },
     { reason: "provider" as const, nobody: "Add people at your identity provider." },
   ])(
     "says one line when nobody is left to add and the $reason decides who is here",
@@ -148,7 +148,7 @@ describe("AddPeopleDialog invite states", () => {
       invite: { status: "managed", onInvite },
     })
 
-    expect(document.body.textContent).toContain("Everyone is already in this team.")
+    expect(document.body.textContent).toContain("Everyone is already in this group.")
     const buttons = inviteButtons()
     expect(buttons).toHaveLength(1)
     expect(buttons[0]?.textContent?.trim()).toBe("Invite someone…")

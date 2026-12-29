@@ -21,25 +21,25 @@ import "./enterprise.css"
 
 const ruleRows: readonly { readonly key: RuleKey; readonly label: string }[] = [
   { key: "listed", label: "Show in people search" },
-  { key: "sharingOut", label: "Share with other organizations" },
-  { key: "sharingIn", label: "Accept shares from other organizations" },
+  { key: "sharingOut", label: "Share with other teams" },
+  { key: "sharingIn", label: "Accept shares from other teams" },
 ]
 
 const retry = "That didn’t go through. Try again."
-const unreachable = "Can’t reach the enterprise right now."
+const unreachable = "Can’t reach the company right now."
 
 const ruleText: Readonly<Record<RuleRefusal, string>> = {
   conflict: "The rule changed just now. Try again.",
-  capacity: "This organization can’t keep more changes.",
+  capacity: "This team can’t keep more changes.",
   unavailable: retry,
   not_allowed: "Only an admin can change this.",
   failed: retry,
 }
 
 const leaveText: Readonly<Record<LeaveRefusal, string>> = {
-  ofOne: "Create an enterprise first.",
-  refused: "The enterprise didn’t accept that. Try again later.",
-  tooLarge: "This organization has more people than one update holds.",
+  ofOne: "Create a company first.",
+  refused: "The company didn’t accept that. Try again later.",
+  tooLarge: "This team has more people than one update holds.",
   unavailable: unreachable,
   not_allowed: "Only an admin can change this.",
   failed: retry,
@@ -106,7 +106,7 @@ export function EnterpriseOrgPage({
     org.state === "joined" && edit.leave.kind !== "asked"
       ? [
           {
-            label: "Leave enterprise…",
+            label: "Leave company…",
             onSelect: () => dispatch({ type: "leaveOpen" }),
           },
         ]

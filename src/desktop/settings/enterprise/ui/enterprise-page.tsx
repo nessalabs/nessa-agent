@@ -126,22 +126,19 @@ export function EnterprisePage({
         <EmptyState
           data-enterprise="not-configured"
           media={<EmptyArt scene="handoffs" />}
-          title="This gateway isn’t set up for an enterprise yet"
+          title="This gateway isn’t set up for a company yet"
         />
       )
     case "noView":
       return (
-        <EnterpriseFailure
-          title="Can’t reach the enterprise right now"
-          retry={page.retry}
-        />
+        <EnterpriseFailure title="Can’t reach the company right now" retry={page.retry} />
       )
     case "failed":
-      return <EnterpriseFailure title="Couldn’t read the enterprise" retry={page.retry} />
+      return <EnterpriseFailure title="Couldn’t read the company" retry={page.retry} />
     case "ofOne":
       return (
         <div className="teams-page enterprise-page" data-enterprise="of-one">
-          <Header name={page.name} meta="Just this organization" />
+          <Header name={page.name} meta="Just this team" />
           {page.stale ? <ReadFailure text={staleText} retry={page.stale} flush /> : null}
         </div>
       )
@@ -153,12 +150,12 @@ export function EnterprisePage({
             <Header name={page.name} meta={`${role}${viewText(page.view)}`} />
             <div className="teams-section">
               <div className="teams-section-head">
-                <h3>Organizations</h3>
+                <h3>Teams</h3>
                 {page.role === "admin" ? <InviteAction revision={page.revision} /> : null}
               </div>
               <div className="teams-card">
                 <StaleLine retry={page.stale} />
-                <div role="list" aria-label="Organizations">
+                <div role="list" aria-label="Teams">
                   {page.organizations.map((org) => (
                     <OrganizationRow key={org.organizationId} org={org} onOpen={onOpen} />
                   ))}

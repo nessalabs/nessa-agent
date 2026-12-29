@@ -103,6 +103,9 @@ lead chat starts on the gateway that holds the issue (project-place-starts:
   Required scenarios: tab-and-recents-row-share-their-measures, tab-and-recents-row-share-their-measures-webkit
   Check: the stacked icon by the visual coherence review.
   Tier: full
+- **PROJ-022**: The pages of Nessa's own that open as tabs (the Library, Tasks, Chats, Artifacts, Handoffs and History), and a web page with no icon of its own, have an icon on a solid tile, like a New tab's, wherever a tab is drawn. In a stack of icons each one stands on a solid tile, a site's icon and a task's ring too, so none shows the one behind it (Saurav, 2026-12-29: "on that tab the icon is transparent in history have proper tab").
+  Required scenarios: stacked-icons-are-solid-chromium, stacked-icons-are-solid-webkit
+  Tier: full
 
 ## Chaos envelope
 

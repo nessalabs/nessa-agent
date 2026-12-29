@@ -54,7 +54,7 @@ export const screens = [
     ready: css.workspace,
     size: { width: 1180, height: 900 },
     open: async (page) => {
-      await openTeamsTab(page, costLimits.allTeams)
+      await openTeamsTab(page, costLimits.groups)
       await page
         .locator(".settings-teams .teams-list")
         .getByText("Design", { exact: true })
@@ -97,13 +97,25 @@ export const screens = [
       await page.locator("[data-model-key-sheet]").waitFor()
     },
   },
+  ...[
+    ["team-move-dialog", "Move into another group…", "move-into-dialog.tsx"],
+    ["team-delete-dialog", "Delete group…", "delete-team-dialog.tsx"],
+  ].map(([name, item, file]) => ({
+    ...teams("team", [file, "src/desktop/teams/teams.states.tsx"], "&team=design"),
+    name,
+    open: async (page) => {
+      await page.getByRole("button", { name: "Group actions" }).click()
+      await page.getByRole("menuitem", { name: item }).click()
+      await page.getByRole("dialog").waitFor()
+    },
+  })),
   {
     name: "team-cost-limit-unread",
     page: `/${costLimits.page}?state=limits-down`,
     ready: css.workspace,
     size: { width: 1180, height: 900 },
     open: async (page) => {
-      await openTeamsTab(page, costLimits.allTeams)
+      await openTeamsTab(page, costLimits.groups)
       await page
         .locator(".settings-teams .teams-list")
         .getByText("Design", { exact: true })

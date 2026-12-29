@@ -343,7 +343,7 @@ it("degrades silently without invite button or unmanaged note when reading invit
   await flush()
 
   expect(invited).toHaveBeenCalledTimes(1)
-  expect(document.body.textContent).toContain("Everyone is already in this team.")
+  expect(document.body.textContent).toContain("Everyone is already in this group.")
   expect(
     [...document.querySelectorAll<HTMLButtonElement>("button")].filter((each) =>
       each.textContent?.includes("Invite"),
