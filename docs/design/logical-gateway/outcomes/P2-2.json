@@ -1193,7 +1193,7 @@
     "item": "`pages/pages.sqlite3` `SqliteLedger` (which artifact is which page, and each publish asked for)",
     "sites": [
       "crates/nessa-publish/src/infrastructure/ledger.rs",
-      "crates/nessa-server/src/composition/pages.rs"
+      "crates/nessa-server/src/composition/pages/composing.rs"
     ],
     "parts": [{ "outcome": "disabled" }],
     "text": "Disabled hosted",
@@ -1204,7 +1204,7 @@
     "item": "`page-builders.sqlite3` `SqlReleaseRecords` (which releases were made or taken in here, and each request remembered)",
     "sites": [
       "crates/nessa-builders/src/infrastructure/records.rs",
-      "crates/nessa-server/src/composition/pages.rs"
+      "crates/nessa-server/src/composition/pages/composing.rs"
     ],
     "parts": [{ "outcome": "disabled" }],
     "text": "Disabled hosted",
