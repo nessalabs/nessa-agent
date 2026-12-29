@@ -190,18 +190,24 @@ export default story(
       "world.local",
       "agent.mock",
       "agent.mock.claude",
+      "agent.mock.opencode",
       "world.window.chromium",
       "world.window.host",
     ],
     world: {
       gateway: gateway.local(),
-      agents: { codex: mock.codex(), claude: mock.claude() },
+      agents: {
+        codex: mock.codex(),
+        claude: mock.claude(),
+        opencode: mock.opencode(),
+      },
     },
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
     const codex = world.agent("codex")
     const claude = world.agent("claude")
+    const lead = world.agent("opencode")
     const { projectId, folder, coordinatorId } = await openScreenedProject(client, {
       coordinator: true,
       notes: INSTRUCTIONS_FACT,
@@ -219,10 +225,10 @@ export default story(
     await newChat(client, {
       sessionId: coordinatorId,
       requestId: randomUUID(),
-      agent: "codex",
+      agent: "opencode",
       projectId: projectId,
     })
-    await codex.queueTurn({
+    await lead.queueTurn({
       steps: [{ do: "text", chunks: [`Noted: ${CHAT_FACT}`] }, { do: "end" }],
     })
     await sendText(client, coordinatorId, "what is the refund window")
