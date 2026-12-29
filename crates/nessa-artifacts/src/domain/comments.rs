@@ -24,6 +24,7 @@ impl ArtifactCommentLimits {
     pub const REPLY_FRAME_BYTES: usize = 384;
     pub const AUTHOR_NAME_BYTES: usize = nessa_auth_ports::domain::MAX_PERSON_NAME_CHARS * 6;
     pub const MAX_ANCHORED_VERSION_BYTES: u64 = 4 * 1024 * 1024;
+    pub const MAX_RELPOS_BYTES: usize = 256;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,6 +33,7 @@ pub enum CommentValueError {
     Text,
     Quote,
     Context,
+    RelativePosition,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -97,6 +99,8 @@ pub struct CommentAnchor {
     quote: String,
     prefix: String,
     suffix: String,
+    start_relpos: Option<Vec<u8>>,
+    end_relpos: Option<Vec<u8>>,
 }
 
 impl CommentAnchor {
@@ -122,7 +126,25 @@ impl CommentAnchor {
             quote,
             prefix,
             suffix,
+            start_relpos: None,
+            end_relpos: None,
         })
+    }
+
+    pub fn with_relative_positions(
+        mut self,
+        start: Vec<u8>,
+        end: Vec<u8>,
+    ) -> Result<Self, CommentValueError> {
+        let valid = |bytes: &[u8]| {
+            !bytes.is_empty() && bytes.len() <= ArtifactCommentLimits::MAX_RELPOS_BYTES
+        };
+        if !valid(&start) || !valid(&end) {
+            return Err(CommentValueError::RelativePosition);
+        }
+        self.start_relpos = Some(start);
+        self.end_relpos = Some(end);
+        Ok(self)
     }
 
     pub fn quote(&self) -> &str {
@@ -135,6 +157,18 @@ impl CommentAnchor {
 
     pub fn suffix(&self) -> &str {
         &self.suffix
+    }
+
+    pub fn relative_positions(&self) -> Option<(&[u8], &[u8])> {
+        Some((self.start_relpos.as_deref()?, self.end_relpos.as_deref()?))
+    }
+
+    pub fn start_relpos(&self) -> Option<&[u8]> {
+        self.start_relpos.as_deref()
+    }
+
+    pub fn end_relpos(&self) -> Option<&[u8]> {
+        self.end_relpos.as_deref()
     }
 
     pub fn taken_from(&self, version: &[u8]) -> bool {
@@ -287,6 +321,7 @@ pub fn anchor_admitted(anchor: &CommentAnchor, version: &VersionText) -> bool {
 pub fn outdated(thread: &CommentThread, newest_version: u32, newest: &VersionText) -> bool {
     match (&thread.anchor, newest) {
         (None, _) => false,
+        (Some(anchor), _) if anchor.relative_positions().is_some() => false,
         (Some(_), _) if thread.version == newest_version => false,
         (Some(anchor), VersionText::Text(text)) => !anchor.found_in(text),
         (Some(_), VersionText::Unanchorable) => true,
@@ -416,6 +451,11 @@ impl CommentChange {
                         part(anchor.quote().as_bytes());
                         part(anchor.prefix().as_bytes());
                         part(anchor.suffix().as_bytes());
+                        if let Some((start, end)) = anchor.relative_positions() {
+                            part(b"relpos");
+                            part(start);
+                            part(end);
+                        }
                     }
                 }
                 part(text.as_str().as_bytes());
