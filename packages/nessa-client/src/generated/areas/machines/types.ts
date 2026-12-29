@@ -1219,6 +1219,25 @@ export const PairingTunnelStatus = {
 } as const
 export type PairingTunnelStatus =
   (typeof PairingTunnelStatus)[keyof typeof PairingTunnelStatus]
+/** What happens when a device signed in to this computer's Nessa Cloud account asks to be linked. ask: it waits until an owner allows it. always: it is allowed as soon as an owner's connection is open, in that owner's name. */
+export const PairingAccountDevices = { Ask: "ask", Always: "always" } as const
+export type PairingAccountDevices =
+  (typeof PairingAccountDevices)[keyof typeof PairingAccountDevices]
+/** Result of pairings.getAccountDevices. */
+export interface PairingsGetAccountDevicesResult {
+  /** The choice in force, ask when nobody chose. */
+  allow: PairingAccountDevices
+}
+/** Choose whether devices of this computer's Nessa Cloud account are allowed without asking. The gateway saves the choice in its config.json and follows it at once, also for devices that already wait. Devices that are linked stay linked when the choice goes back to ask. */
+export interface PairingsSetAccountDevicesParams {
+  /** The new choice. Sending the same choice again changes nothing, so a retry is safe. */
+  allow: PairingAccountDevices
+}
+/** Result of pairings.setAccountDevices. */
+export interface PairingsSetAccountDevicesResult {
+  /** The saved choice. */
+  allow: PairingAccountDevices
+}
 /** Result of pairings.getTunnel: the saved tunnel setting and the running tunnel. The token is never included. */
 export interface PairingsGetTunnelResult {
   /** Whether the saved setting turns the tunnel on. */

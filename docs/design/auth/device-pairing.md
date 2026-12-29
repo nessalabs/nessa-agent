@@ -2269,7 +2269,9 @@ gateway (`started`), which keeps serving with its vault unlocked. For any
 other change that the running gateway does not match, and when that start
 fails, it drains and replaces itself with the same executable (`execve`, so
 the process id and its supervisor stay). Signing in to Nessa Cloud turns
-linking on where nobody chose (NDEV-077). On keeps a `native.listenAddress`
+linking on where nobody chose (NDEV-077). `native.accountDevices` beside it
+says whether the account's devices are asked about (`ask`) or allowed
+(`always`, NDEV-078). On keeps a `native.listenAddress`
 already there or names `0.0.0.0:47650`, after checking it can be bound,
 because a saved address that cannot be bound stops the next startup (S10).
 `127.0.0.1:47650`, which Settings named before linking listened on the

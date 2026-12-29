@@ -203,6 +203,14 @@
     "readOnly": true,
     "destructive": false
   },
+  "pairings.getAccountDevices": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "pairings.setAccountDevices": {
+    "readOnly": false,
+    "destructive": false
+  },
   "machines.getOverview": {
     "readOnly": true,
     "destructive": false

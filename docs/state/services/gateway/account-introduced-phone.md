@@ -82,7 +82,7 @@ stateDiagram-v2
     [*] --> Refused: busy, recently declined or more than one person
     [*] --> Claimed: verified introduction for the proved key
     Claimed --> Claimed: same phone and key again, also while racing
-    Claimed --> Approved: owner approves the introduced key
+    Claimed --> Approved: owner approves the introduced key, or chose always and is connected
     Claimed --> Denied: owner denies
     Claimed --> Expired: 900 s pass unanswered
     Claimed --> SignedOut: the computer's sign-in ends
@@ -125,6 +125,14 @@ signal, and every owner socket hears it through its `pairings.waitingChanged`
 forwarder ([who hears about waiting phones](pairing-waiting.md)). The
 owner's phone is an owner socket too, so a paired phone hears of another one that
 waits and may answer it.
+
+The owner may choose `always` for the account's devices
+(`native.accountDevices`). An owner socket's forwarder then approves each phone
+that waits before it builds the snapshot, with that socket's own session and the
+same approval as a pressed Allow. `phone-allowed-by-choice` is written first and
+names the owner; when it or the approval fails, the phone stays Claimed and is
+in the snapshot. With no owner socket the phone waits for one. Saving the choice
+bumps the same signal, so a phone that already waits is allowed too.
 
 When the computer's sign-in ends, whatever the owner has not answered ends with
 it ([how, also while a phone is asking](introduced-phone-sign-out.md)).

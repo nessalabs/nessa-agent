@@ -26,6 +26,8 @@ const LIST = [
   "src/desktop/devices/ui/device-tile.tsx",
   "src/desktop/devices/ui/devices-view.tsx",
   "src/desktop/devices/ui/devices.css",
+  "src/desktop/settings/fixture/sample-linked-devices.ts",
+  "src/desktop/settings/ui/account-devices-group.tsx",
   "src/desktop/settings/ui/devices-tab.tsx",
 ]
 

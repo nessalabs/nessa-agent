@@ -10,7 +10,7 @@ export function IntroducedPhones({
   onSettled = () => {},
 }: {
   phones: readonly IntroducedPhone[]
-  gateway: Pick<DevicesGateway, "allow" | "decline">
+  gateway: Pick<DevicesGateway, "allow" | "alwaysAllow" | "decline">
   onSettled?: () => void
 }) {
   const [asked, setAsked] = useState<IntroducedPhone | null>(null)

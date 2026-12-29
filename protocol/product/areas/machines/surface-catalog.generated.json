@@ -386,6 +386,20 @@
       "destructive": false
     },
     {
+      "name": "pairings.getAccountDevices",
+      "params": null,
+      "grant": "machines.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "pairings.setAccountDevices",
+      "params": "PairingsSetAccountDevicesParams",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "machines.getOverview",
       "params": null,
       "grant": "machines.read",

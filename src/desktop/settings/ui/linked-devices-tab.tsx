@@ -249,6 +249,7 @@ function ManagedDevices({
             actions={{
               allow: (phone) => gateway.approve(phone.invitationId, phone.deviceKey),
               decline: (phone) => gateway.deny(phone.invitationId),
+              alwaysAllow: () => gateway.setAccountDevices("always"),
             }}
             onClose={() => setReviewing(null)}
             onSettled={() => dispatch({ type: "poll" })}

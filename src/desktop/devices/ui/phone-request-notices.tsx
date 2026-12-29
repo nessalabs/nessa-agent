@@ -61,6 +61,7 @@ function OpenRequests({
         if (outcome.ok) close(phone)
         return outcome
       }),
+    alwaysAllow: () => gateway.alwaysAllow(),
   }
   return (
     <div

@@ -165,7 +165,7 @@ button.devices-tile:focus-visible,
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 12px 14px 14px;
+  padding: 12px 16px 14px;
 }
 
 .devices-tile-row {

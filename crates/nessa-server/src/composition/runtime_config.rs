@@ -109,6 +109,14 @@ pub(super) struct TunnelConfig {
     pub hostname: Option<TunnelAddress>,
 }
 
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum AccountDevicesName {
+    #[default]
+    Ask,
+    Always,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct TunnelSection {
@@ -208,6 +216,8 @@ where
         advertised_address: Option<IpAddr>,
         #[serde(default, deserialize_with = "tunnel_section")]
         tunnel: Option<TunnelConfig>,
+        #[serde(default, rename = "accountDevices")]
+        _account_devices: AccountDevicesName,
     }
     Ok(Option::<Section>::deserialize(deserializer)?
         .filter(|section| section.enabled)

@@ -1494,6 +1494,36 @@ impl PairingTunnelStatus {
         }
     }
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum PairingAccountDevices {
+    #[serde(rename = "ask")]
+    Ask,
+    #[serde(rename = "always")]
+    Always,
+}
+impl PairingAccountDevices {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ask => "ask",
+            Self::Always => "always",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PairingsGetAccountDevicesResult {
+    pub allow: PairingAccountDevices,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PairingsSetAccountDevicesParams {
+    pub allow: PairingAccountDevices,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PairingsSetAccountDevicesResult {
+    pub allow: PairingAccountDevices,
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PairingsGetTunnelResult {

@@ -343,6 +343,19 @@
       "repeat": "safe",
       "errors": []
     },
+    "pairings.getAccountDevices": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "pairings.setAccountDevices": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "pairing_linking_off",
+        "audit_unavailable"
+      ]
+    },
     "machines.getOverview": {
       "changes": false,
       "repeat": "safe",

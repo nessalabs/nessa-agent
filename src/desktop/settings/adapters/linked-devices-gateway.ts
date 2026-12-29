@@ -20,6 +20,7 @@ import {
   deviceKeyFingerprint,
   hexToBytes,
 } from "../model/device-key"
+import type { AccountDevices } from "../model/account-devices"
 import type {
   Approval,
   CreatedCode,
@@ -65,6 +66,8 @@ export interface LinkedDevicesGateway {
   status(invitationId: string): Promise<Outcome<Enrollment>>
   revoke(credentialId: string): Promise<Outcome<{ credentialId: string }>>
   setLinking(enabled: boolean): Promise<Outcome<LinkingChange>>
+  accountDevices(): Promise<Outcome<AccountDevices>>
+  setAccountDevices(devices: AccountDevices): Promise<Outcome<AccountDevices>>
   tunnel(): Promise<Outcome<TunnelRead>>
   setTunnel(change: TunnelChange): Promise<Outcome<TunnelSaved>>
 }
@@ -335,6 +338,20 @@ export function linkedDevicesGateway(options: {
             const changed = await calls.machines.setPairingLinking({ enabled })
             return { enabled: changed.enabled, applies: changed.applies }
           }),
+        () => unanswered(),
+      ),
+    accountDevices: () =>
+      client().then(
+        (calls) =>
+          outcomeOf(async () => (await calls.machines.getPairingAccountDevices()).allow),
+        () => unanswered(),
+      ),
+    setAccountDevices: (allow) =>
+      client().then(
+        (calls) =>
+          outcomeOf(
+            async () => (await calls.machines.setPairingAccountDevices({ allow })).allow,
+          ),
         () => unanswered(),
       ),
     tunnel: () =>

@@ -5,6 +5,8 @@ export const sentences = {
   outdatedDevice: "Older sign-in · set it up again",
   checking: "Checking…",
   notConfigured: "Off",
+  accountDevices: "Always allow my devices",
+  accountDevicesDetail: "Devices on your Nessa Cloud account connect without asking.",
   restarting: "Restarting the gateway…",
   stalled: "The gateway has not come back yet. The change is saved.",
   addressInUse: "Another app is using the linking port. Nothing changed.",

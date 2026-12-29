@@ -1,4 +1,7 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    atomic::{AtomicUsize, Ordering},
+    Arc, Mutex,
+};
 
 use async_trait::async_trait;
 use nessa_auth_pairing::{
@@ -13,12 +16,14 @@ use nessa_auth_ports::{
     domain::{OrganizationId, Resource, ResourceId},
 };
 use nessa_contract_machines::methods::{
-    PairingsApprove, PairingsCancel, PairingsCreate, PairingsDeny, PairingsGet, PairingsGetTunnel,
-    PairingsList, PairingsSetLinking, PairingsSetTunnel, PhonesGetEndpoint,
+    PairingsApprove, PairingsCancel, PairingsCreate, PairingsDeny, PairingsGet,
+    PairingsGetAccountDevices, PairingsGetTunnel, PairingsList, PairingsSetAccountDevices,
+    PairingsSetLinking, PairingsSetTunnel, PhonesGetEndpoint,
 };
 use nessa_device_pairing::application::{
-    Approval, LinkingApply, LinkingCaller, LinkingChange, LinkingError, LinkingSwitch,
-    NativeLinking, OwnerError, ReceiverError, SavedTunnel, TunnelChange, TunnelRequest,
+    AccountDevices, Approval, LinkingApply, LinkingCaller, LinkingChange, LinkingError,
+    LinkingSwitch, NativeLinking, OwnerError, ReceiverError, SavedTunnel, TunnelChange,
+    TunnelRequest,
 };
 use nessa_device_pairing::infrastructure::{PairingRuntimeError, PhoneAuthorization};
 use nessa_device_pairing::tunnel::application::TunnelMode;
@@ -31,6 +36,7 @@ type Why = fn() -> PairingRuntimeError;
 struct Refusing {
     why: Why,
     asked: Mutex<Vec<String>>,
+    told_again: AtomicUsize,
 }
 
 impl Refusing {
@@ -113,6 +119,10 @@ impl OwnersPairing for Refusing {
     fn native_endpoint(&self) -> Option<(std::net::SocketAddr, [u8; 44])> {
         None
     }
+
+    fn tell_introductions_again(&self) {
+        self.told_again.fetch_add(1, Ordering::SeqCst);
+    }
 }
 
 #[derive(Default)]
@@ -163,6 +173,19 @@ impl NativeLinking for Linking {
             ingress: "127.0.0.1:4100".parse().unwrap(),
         };
         Box::pin(async move { self.answered(saved) })
+    }
+
+    fn account_devices(&self) -> AccountDevices {
+        AccountDevices::Ask
+    }
+
+    fn set_account_devices(
+        &self,
+        caller: LinkingCaller,
+        devices: AccountDevices,
+    ) -> Answer<'_, AccountDevices> {
+        self.callers.lock().unwrap().push(caller);
+        Box::pin(async move { self.answered(devices) })
     }
 }
 
@@ -225,6 +248,7 @@ async fn refused(why: Why) -> [Said; 6] {
     let pairing = Arc::new(Refusing {
         why,
         asked: Mutex::default(),
+        told_again: AtomicUsize::default(),
     });
     let said = refusals(&area(Some(pairing.clone()), None)).await;
     let asked = pairing.asked.lock().unwrap();
@@ -312,6 +336,7 @@ async fn spec_ndev_076_while_linking_is_off_nothing_is_linked() {
     let pairing = Arc::new(Refusing {
         why,
         asked: Mutex::default(),
+        told_again: AtomicUsize::default(),
     });
     let mut off = area(Some(pairing.clone()), None);
     off.served = LinkingSwitch::new(false);
@@ -388,4 +413,35 @@ async fn a_refused_tunnel_says_whether_the_choice_may_be_saved() {
     *linking.fails.lock().unwrap() = Some(LinkingError::Unavailable);
     let read = ask::<PairingsGetTunnel>(&area, &ada, json!({})).await;
     assert_eq!(read.unwrap_err(), nothing("unavailable"));
+}
+
+#[tokio::test]
+async fn spec_ndev_079_the_choice_for_the_accounts_devices_looks_at_who_waits_again() {
+    let why: Why = || PairingRuntimeError::Busy;
+    let pairing = Arc::new(Refusing {
+        why,
+        asked: Mutex::default(),
+        told_again: AtomicUsize::default(),
+    });
+    let linking = Arc::new(Linking::default());
+    let area = area(Some(pairing.clone()), Some(linking.clone()));
+    let ada = owner(person("ada", "acme"));
+    let always = json!({"allow": "always"});
+    let read = ask::<PairingsGetAccountDevices>(&area, &ada, json!({})).await;
+    assert_eq!(read.unwrap(), json!({"allow": "ask"}));
+    let set = ask::<PairingsSetAccountDevices>(&area, &ada, always.clone()).await;
+    assert_eq!(set.unwrap(), always);
+    assert_eq!(pairing.told_again.load(Ordering::SeqCst), 1);
+    assert_eq!(linking.callers.lock().unwrap()[0].principal_id, "ada");
+    for (failure, said) in [
+        (LinkingError::Busy, nothing("busy")),
+        (LinkingError::LinkingOff, nothing("pairing_linking_off")),
+        (LinkingError::Unavailable, unknown("unavailable")),
+        (LinkingError::AuditUnavailable, unknown("audit_unavailable")),
+    ] {
+        *linking.fails.lock().unwrap() = Some(failure);
+        let refused = ask::<PairingsSetAccountDevices>(&area, &ada, always.clone()).await;
+        assert_eq!(refused.unwrap_err(), said, "{failure:?}");
+    }
+    assert_eq!(pairing.told_again.load(Ordering::SeqCst), 1);
 }

@@ -57,7 +57,7 @@ use crate::{
 use nessa_conversation_stores::infrastructure::{LocalChannelStore, ShepherdBackgroundTasks};
 use nessa_device_pairing::alerts::application::PhoneAlerts;
 use nessa_device_pairing::alerts::infrastructure::FilePhoneAlerts;
-use nessa_device_pairing::application::LinkingSwitch;
+use nessa_device_pairing::application::{AccountDevicesChoice, LinkingSwitch};
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::link::application::ViewCachePersonNames;
 use nessa_gateway_frame::{FollowOpeners, OnConnections};
@@ -1370,6 +1370,11 @@ pub(super) async fn product_state(
                 .join("native-linking"),
             Arc::new(SystemClock),
         );
+        let account_devices = AccountDevicesChoice::default();
+        if let Ok(document) = linking_config.document() {
+            account_devices.set(super::native_linking::account_devices_of(&document));
+        }
+        product = product.with_account_devices(account_devices.clone());
         let linking = super::native_linking::ConfigLinking::new(
             linking_config,
             Arc::new(audit),
@@ -1377,6 +1382,7 @@ pub(super) async fn product_state(
             restart.clone(),
         )
         .with_reserve(reserve.clone())
+        .with_account_devices(account_devices.clone())
         .with_tunnel(
             nessa_device_pairing::tunnel::infrastructure::files::TunnelFiles::new(namespace),
             match &tunnel {

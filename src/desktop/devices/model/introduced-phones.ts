@@ -42,6 +42,7 @@ export type AllowStep =
   | { readonly kind: "allowing" }
   | { readonly kind: "declining" }
   | { readonly kind: "failed"; readonly sentence: string }
+  | { readonly kind: "unsaved" }
 
 export type AllowShown = AllowStep | { readonly kind: "expired" }
 
@@ -50,7 +51,7 @@ export function allowShown(
   phone: IntroducedPhone,
   now: number,
 ): AllowShown {
-  if (step.kind === "allowing" || step.kind === "declining") return step
+  if (step.kind !== "idle" && step.kind !== "failed") return step
   return requestExpired(phone, now) ? { kind: "expired" } : step
 }
 
@@ -64,6 +65,10 @@ export const allowPhoneText = {
   check: "Check that your iPhone shows:",
   allow: "Allow",
   decline: "Decline",
+  allowedTitle: (deviceName: string) => `“${deviceName}” is allowed`,
+  alwaysUnsaved:
+    "Nessa will still ask for the next device, because the choice couldn’t be saved.",
+  close: "Close",
   allowing: "Allowing…",
   declining: "Declining…",
   expired: "This request expired. Ask the iPhone to try again.",

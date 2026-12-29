@@ -9,6 +9,7 @@ import type { GatewayPairing } from "./gateway-pairing"
 import { linkedDevicesOf } from "../../adapters/linked-device"
 import type { LinkedDevice } from "../../model/linked-device"
 import type { LinkedDevicesGateway } from "../../settings/adapters/linked-devices-gateway"
+import type { AccountDevices } from "../../settings/model/account-devices"
 import type {
   Approval,
   Enrollment,
@@ -42,6 +43,7 @@ export interface DevicesGateway {
   linked(): Promise<Outcome<readonly LinkedDevice[]>>
   allow(phone: IntroducedPhone): Promise<PairingOutcome<Approval>>
   decline(phone: IntroducedPhone): Promise<PairingOutcome<Enrollment>>
+  alwaysAllow(): Promise<PairingOutcome<AccountDevices>>
   onWaiting(listener: (phones: readonly IntroducedPhone[]) => void): () => void
 }
 
@@ -51,7 +53,7 @@ export function devicesGateway(options: {
   readonly pollMs?: number
   readonly gatewayPairing?: GatewayPairing
   readonly awsSetup?: AwsSetupGateway
-  readonly pairing: Pick<LinkedDevicesGateway, "approve" | "deny">
+  readonly pairing: Pick<LinkedDevicesGateway, "approve" | "deny" | "setAccountDevices">
   readonly followClient?: (listener: (client: PairingNews) => void) => () => void
 }): DevicesGateway {
   async function answer<T>(
@@ -117,6 +119,7 @@ export function devicesGateway(options: {
     linked: () => answer(linkedDevicesOf),
     allow: (phone) => options.pairing.approve(phone.invitationId, phone.deviceKey),
     decline: (phone) => options.pairing.deny(phone.invitationId),
+    alwaysAllow: () => options.pairing.setAccountDevices("always"),
     onWaiting(listener) {
       if (!options.followClient) return () => {}
       listeners.add(listener)

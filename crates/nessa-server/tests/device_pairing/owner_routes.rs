@@ -22,8 +22,8 @@ use nessa_client_core::pairing::NativeEnrollmentClient;
 use nessa_device_pairing::tunnel::application::TunnelMode;
 use nessa_device_pairing::{
     application::{
-        LinkingApply, LinkingCaller, LinkingChange, LinkingError, NativeLinking, SavedTunnel,
-        TunnelChange, TunnelRequest,
+        AccountDevices, AccountDevicesChoice, LinkingApply, LinkingCaller, LinkingChange,
+        LinkingError, NativeLinking, SavedTunnel, TunnelChange, TunnelRequest,
     },
     infrastructure::{InvitationEntropy, PairingOwnerCommands},
 };
@@ -45,17 +45,19 @@ use std::{
     },
 };
 
-struct Linking {
+pub(super) struct Linking {
     asked: std::sync::Mutex<Vec<(LinkingCaller, bool)>>,
     tunnels: std::sync::Mutex<Vec<TunnelRequest>>,
+    devices: AccountDevicesChoice,
     answer: Result<LinkingApply, LinkingError>,
 }
 
 impl Linking {
-    fn answering(answer: Result<LinkingApply, LinkingError>) -> Arc<Self> {
+    pub(super) fn answering(answer: Result<LinkingApply, LinkingError>) -> Arc<Self> {
         Arc::new(Self {
             asked: std::sync::Mutex::new(Vec::new()),
             tunnels: std::sync::Mutex::new(Vec::new()),
+            devices: AccountDevicesChoice::default(),
             answer,
         })
     }
@@ -109,13 +111,35 @@ impl NativeLinking for Linking {
         });
         Box::pin(async move { answer })
     }
+
+    fn account_devices(&self) -> AccountDevices {
+        self.devices.get()
+    }
+
+    fn set_account_devices(
+        &self,
+        _caller: LinkingCaller,
+        devices: AccountDevices,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<AccountDevices, LinkingError>> + Send + '_>,
+    > {
+        let answer = self.answer.map(|_| {
+            self.devices.set(devices);
+            devices
+        });
+        Box::pin(async move { answer })
+    }
 }
 
 pub(super) async fn serve(fixture: &Fixture, pairing: bool) -> SocketAddr {
     serve_with(fixture, pairing, None).await
 }
 
-async fn serve_with(fixture: &Fixture, pairing: bool, linking: Option<Arc<Linking>>) -> SocketAddr {
+pub(super) async fn serve_with(
+    fixture: &Fixture,
+    pairing: bool,
+    linking: Option<Arc<Linking>>,
+) -> SocketAddr {
     serve_relaying(fixture, pairing, linking, None).await
 }
 
@@ -152,6 +176,9 @@ async fn serve_relaying(
             fixture.gateway.clone(),
             Arc::new(|| Box::new(OsEntropy) as Box<dyn InvitationEntropy>),
         )));
+    }
+    if let Some(linking) = &linking {
+        state = state.with_account_devices(linking.devices.clone());
     }
     let pairing = state.linking.commands.clone();
     let area = nessa_gateway_machines::DeviceLinkingArea {

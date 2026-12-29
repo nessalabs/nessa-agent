@@ -3,6 +3,8 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { ClockProvider } from "../../../clock"
+import type { LinkedDevicesGateway } from "../../settings/adapters/linked-devices-gateway"
+import { LinkedDevicesProvider } from "../../settings/ui/settings-wiring"
 import type { IntroducedPhone } from "../model/introduced-phones"
 import type { DevicesGateway, DevicesRead } from "../adapters/devices-gateway"
 import { SettingsFrame } from "../fixture/settings-frame"
@@ -61,6 +63,7 @@ function fakeGateway(overrides: Partial<DevicesGateway> = {}) {
       ],
     }),
     allow: async () => ({ ok: false, failure: { kind: "unanswered" } }),
+    alwaysAllow: async () => ({ ok: false, failure: { kind: "unanswered" } }),
     decline: async () => ({ ok: false, failure: { kind: "unanswered" } }),
     onWaiting: () => () => {},
     ...overrides,
@@ -92,6 +95,7 @@ function fakeRegistry(): GatewayRegistryPort {
 async function mount(
   gateway: DevicesGateway | undefined,
   registry?: GatewayRegistryPort,
+  linked?: LinkedDevicesGateway,
 ): Promise<{ host: HTMLElement; root: Root }> {
   const host = document.createElement("div")
   document.body.append(host)
@@ -99,11 +103,13 @@ async function mount(
   const view = (
     <ClockProvider now={() => 1_000_000} elapsed={() => 1_000_000}>
       <DevicesProvider gateway={gateway}>
-        <GatewayRegistryProvider registry={registry}>
-          <SettingsFrame title="Devices">
-            <DevicesView />
-          </SettingsFrame>
-        </GatewayRegistryProvider>
+        <LinkedDevicesProvider gateway={linked}>
+          <GatewayRegistryProvider registry={registry}>
+            <SettingsFrame title="Devices">
+              <DevicesView />
+            </SettingsFrame>
+          </GatewayRegistryProvider>
+        </LinkedDevicesProvider>
       </DevicesProvider>
     </ClockProvider>
   )
@@ -272,4 +278,28 @@ it.each([
   )
   expect(host.querySelector('[data-gateway-linking="off"]') !== null).toBe(off)
   await act(async () => root.unmount())
+})
+
+it("[NINTRO-012|test|while-linking-is-off-there-is-no-account-choice] holds the account choice only while linking is on", async () => {
+  const linked = {
+    pollMs: 0,
+    follow: (handler) => {
+      handler({ type: "connected" })
+      return () => {}
+    },
+    accountDevices: async () => ({ ok: true, value: "ask" }),
+  } as Partial<LinkedDevicesGateway> as LinkedDevicesGateway
+  for (const listening of [undefined, "0.0.0.0:47650"]) {
+    const { gateway } = fakeGateway({
+      list: async () => ({
+        ok: true,
+        value: { ...listed, ...(listening ? { listening } : {}) },
+      }),
+    })
+    const { host, root } = await mount(gateway, undefined, linked)
+    expect(host.querySelector("[data-account-devices]") !== null).toBe(
+      listening !== undefined,
+    )
+    await act(async () => root.unmount())
+  }
 })

@@ -11,8 +11,9 @@ use nessa_auth_pairing::{
 };
 use nessa_auth_ports::{application::session::AuthenticatedSession, domain::Resource};
 use nessa_contract_machines::methods::{
-    PairingsApprove, PairingsCancel, PairingsCreate, PairingsDeny, PairingsGet, PairingsGetTunnel,
-    PairingsList, PairingsSetLinking, PairingsSetTunnel, PhonesAuthorize, PhonesGetAuthorization,
+    PairingsApprove, PairingsCancel, PairingsCreate, PairingsDeny, PairingsGet,
+    PairingsGetAccountDevices, PairingsGetTunnel, PairingsList, PairingsSetAccountDevices,
+    PairingsSetLinking, PairingsSetTunnel, PhonesAuthorize, PhonesGetAuthorization,
     PhonesGetEndpoint,
 };
 use nessa_device_pairing::application::{Approval, LinkingSwitch, NativeLinking};
@@ -86,6 +87,8 @@ pub trait OwnersPairing: Send + Sync {
     ) -> Result<PhoneAuthorization, PairingRuntimeError>;
 
     fn native_endpoint(&self) -> Option<(SocketAddr, [u8; 44])>;
+
+    fn tell_introductions_again(&self);
 }
 
 #[async_trait]
@@ -159,6 +162,10 @@ impl OwnersPairing for PairingOwnerCommands {
     fn native_endpoint(&self) -> Option<(SocketAddr, [u8; 44])> {
         PairingOwnerCommands::native_endpoint(self)
     }
+
+    fn tell_introductions_again(&self) {
+        PairingOwnerCommands::tell_introductions_again(self);
+    }
 }
 
 pub struct DeviceLinkingArea {
@@ -183,6 +190,8 @@ impl DeviceLinkingArea {
             .on::<PairingsSetLinking, _>(&area)
             .on::<PairingsSetTunnel, _>(&area)
             .on::<PairingsGetTunnel, _>(&area)
+            .on::<PairingsGetAccountDevices, _>(&area)
+            .on::<PairingsSetAccountDevices, _>(&area)
             .on::<PhonesGetEndpoint, _>(&area)
             .on::<PhonesAuthorize, _>(&area)
             .on::<PhonesGetAuthorization, _>(&area)

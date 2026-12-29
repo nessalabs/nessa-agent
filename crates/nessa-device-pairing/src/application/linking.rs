@@ -12,6 +12,34 @@ pub trait NativeLinking: Send + Sync {
         -> Answer<'_, TunnelChange>;
 
     fn tunnel(&self) -> Answer<'_, SavedTunnel>;
+
+    fn account_devices(&self) -> AccountDevices;
+
+    fn set_account_devices(
+        &self,
+        caller: LinkingCaller,
+        devices: AccountDevices,
+    ) -> Answer<'_, AccountDevices>;
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AccountDevices {
+    #[default]
+    Ask,
+    Always,
+}
+
+#[derive(Clone, Default)]
+pub struct AccountDevicesChoice(watch::Sender<AccountDevices>);
+
+impl AccountDevicesChoice {
+    pub fn get(&self) -> AccountDevices {
+        *self.0.borrow()
+    }
+
+    pub fn set(&self, devices: AccountDevices) {
+        self.0.send_replace(devices);
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,6 +148,7 @@ pub struct LinkingAuditRecord {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LinkingSubject {
     Linking,
+    AccountDevices,
     Tunnel { mode: Option<TunnelMode> },
 }
 

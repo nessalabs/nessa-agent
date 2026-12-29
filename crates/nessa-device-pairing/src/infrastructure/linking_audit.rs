@@ -60,6 +60,7 @@ fn fact(record: &LinkingAuditRecord) -> Fact {
         "setting",
         match record.subject {
             LinkingSubject::Linking => "linking",
+            LinkingSubject::AccountDevices => "account_devices_always",
             LinkingSubject::Tunnel { .. } => "tunnel",
         },
     )
@@ -121,6 +122,7 @@ fn stored(record: &LinkingAuditRecord) -> Value {
     };
     let (kind, target) = match &record.subject {
         LinkingSubject::Linking => ("native_linking", vec![]),
+        LinkingSubject::AccountDevices => ("account_devices_always", vec![]),
         LinkingSubject::Tunnel { mode } => (
             "native_tunnel",
             vec![(
@@ -171,6 +173,7 @@ impl LinkingAudit for DurableLinkingAudit {
         create_directory(&self.directory).map_err(|_| LinkingAuditUnavailable)?;
         let subject = match record.subject {
             LinkingSubject::Linking => "native-linking",
+            LinkingSubject::AccountDevices => "account-devices",
             LinkingSubject::Tunnel { .. } => "native-tunnel",
         };
         let id = format!("{subject}-{}-{phase}", record.operation_id);

@@ -5,8 +5,9 @@ use super::{RegistrationError, RegistrationWorker};
 use crate::alerts::application::{AlertChange, Forgotten, PhoneAlerts};
 use crate::application::{
     Approval, CleanupError, DeviceStatusError, FreshStage, IntroducePhone, IntroductionAudit,
-    IntroductionVerifier, OwnerError, PairingOwner, PairingReceivers, ReadDevicePairing,
-    ReadOwnerPhoneRecovery, ReceiverError, SettleCleanup, WaitingIntroductions,
+    IntroductionAuditOutcome, IntroductionAuditRecord, IntroductionVerifier, LinkingCaller,
+    OwnerError, PairingOwner, PairingReceivers, ReadDevicePairing, ReadOwnerPhoneRecovery,
+    ReceiverError, SettleCleanup, WaitingIntroductions,
 };
 use nessa_auth_pairing::{
     adapters::pairing::{
@@ -184,6 +185,34 @@ impl GatewayPairing {
     }
     pub fn introductions_changed(&self) -> watch::Receiver<u64> {
         self.introductions_changed.subscribe()
+    }
+    pub fn tell_introductions_again(&self) {
+        self.introductions_changed
+            .send_modify(|generation| *generation += 1);
+    }
+    pub(super) async fn record_allowed(
+        &self,
+        session: &AuthenticatedSession,
+        invitation: InvitationId,
+        device: DeviceKey,
+    ) -> Result<(), PairingRuntimeError> {
+        let wiring = self.introduction.get().ok_or(PairingRuntimeError::Busy)?;
+        let context = session.context();
+        let record = IntroductionAuditRecord {
+            device,
+            outcome: IntroductionAuditOutcome::AllowedByChoice {
+                invitation,
+                owner: LinkingCaller {
+                    organization_id: context.organization_id().as_str().to_owned(),
+                    principal_id: context.principal_id().as_str().to_owned(),
+                    credential_id: context.credential_id().as_str().to_owned(),
+                },
+            },
+        };
+        wiring.audit.record(&record).await.map_err(|_| {
+            tracing::warn!("a device allowed by the owner's choice could not be recorded");
+            PairingRuntimeError::Busy
+        })
     }
     fn announce_if_introduced(&self, record: &PairingRecord) {
         if record.account_introduced() {

@@ -1,5 +1,5 @@
 use super::introduction::{introduce_on, phone};
-use super::owner_routes::{blocking, serve};
+use super::owner_routes::{blocking, serve, serve_with, Linking};
 use super::product_client::ProductClient;
 use super::support::{sockets, Fixture, NOW_MS, WAIT};
 use async_trait::async_trait;
@@ -17,7 +17,7 @@ use nessa_auth::application::{
 use nessa_auth_pairing::{
     adapters::pairing::OsEntropy,
     application::pairing::PairingStore,
-    domain::pairing::{AttemptId, PairingInitiator, PairingPhase, TerminalCause},
+    domain::pairing::{AttemptId, InvitationId, PairingInitiator, PairingPhase, TerminalCause},
 };
 use nessa_cloud_client::{
     contract::{Device, DeviceKind, DeviceList},
@@ -28,7 +28,7 @@ use nessa_cloud_sealing::{
     SigningSecret,
 };
 use nessa_device_pairing::{
-    application::WaitingIntroductions,
+    application::{LinkingApply, WaitingIntroductions},
     infrastructure::{IntroductionWiring, NativeEnrollmentConnections},
 };
 use nessa_gateway_cloud::nessa_cloud::{
@@ -282,6 +282,78 @@ async fn spec_ndev_053_an_account_phone_introduces_itself_and_the_owner_approves
         audit[0]["initiator"]["principalId"],
         format!("device:{}", encode_hex(phone(0x51).device_key().bytes()))
     );
+    fixture.gateway.shutdown().await;
+}
+
+async fn introduced(fixture: &Fixture, seed: u8) -> InvitationId {
+    let NativePairingReply::Status(NativePairingStatus::Claimed(consent)) =
+        introduce(fixture, seed, introduction(fixture, seed, ACCOUNT)).await
+    else {
+        panic!("the phone is answered Claimed");
+    };
+    consent.public().invitation()
+}
+
+async fn allowed(fixture: &Fixture, invitation: InvitationId) {
+    tokio::time::timeout(WAIT, async {
+        while fixture.devices.read_pairing(invitation).unwrap().phase() != PairingPhase::Active {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn spec_ndev_078_with_always_an_account_phone_is_allowed_in_the_owners_name() {
+    let fixture = Fixture::phone_owner().await;
+    sign_in(&fixture);
+    let linking = Linking::answering(Ok(LinkingApply::Started));
+    let address = serve_with(&fixture, true, Some(linking)).await;
+    let token = fixture.owner_token.clone();
+    let mut owner = blocking(|| ProductClient::connect(address, &token));
+    blocking(|| owner.event("pairings.waitingChanged"));
+    let first = introduced(&fixture, 0x51).await;
+    let waiting = blocking(|| owner.event("pairings.waitingChanged"));
+    assert_eq!(waiting["items"].as_array().unwrap().len(), 1);
+    let chosen = blocking(|| owner.ok("pairings.setAccountDevices", json!({"allow": "always"})));
+    assert_eq!(chosen, json!({"allow": "always"}));
+    allowed(&fixture, first).await;
+    let second = introduced(&fixture, 0x52).await;
+    allowed(&fixture, second).await;
+    let record = fixture.devices.read_pairing(second).unwrap();
+    assert_eq!(record.owner_approved_key(), Some(phone(0x52).device_key()));
+    let choices: Vec<Value> = audited(&fixture)
+        .into_iter()
+        .filter(|record| record["event"] == "phone-allowed-by-choice")
+        .collect();
+    assert_eq!(choices.len(), 2);
+    for choice in &choices {
+        assert_eq!(choice["initiator"]["principalId"], "owner");
+        assert_eq!(choice["cause"], "account_devices_always");
+    }
+    fixture.gateway.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn spec_ndev_078_an_allowance_that_cannot_be_recorded_still_asks() {
+    let fixture = Fixture::phone_owner().await;
+    sign_in(&fixture);
+    let linking = Linking::answering(Ok(LinkingApply::Started));
+    let address = serve_with(&fixture, true, Some(linking)).await;
+    let token = fixture.owner_token.clone();
+    let mut owner = blocking(|| ProductClient::connect(address, &token));
+    blocking(|| owner.event("pairings.waitingChanged"));
+    let phone = introduced(&fixture, 0x51).await;
+    blocking(|| owner.event("pairings.waitingChanged"));
+    let audit = fixture.directory.path().join("nessa-cloud-audit");
+    std::fs::remove_dir_all(&audit).unwrap();
+    std::fs::write(&audit, b"in the way").unwrap();
+    blocking(|| owner.ok("pairings.setAccountDevices", json!({"allow": "always"})));
+    let waiting = blocking(|| owner.event("pairings.waitingChanged"));
+    assert_eq!(waiting["items"].as_array().unwrap().len(), 1);
+    let record = fixture.devices.read_pairing(phone).unwrap();
+    assert_eq!(record.phase(), PairingPhase::Claimed);
     fixture.gateway.shutdown().await;
 }
 

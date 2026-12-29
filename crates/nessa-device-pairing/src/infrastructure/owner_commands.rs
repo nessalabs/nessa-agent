@@ -94,6 +94,18 @@ impl PairingOwnerCommands {
             .approve(session, id, key, Entropy((self.entropy)()))
             .await
     }
+    pub async fn allow_introduced(
+        &self,
+        session: &AuthenticatedSession,
+        id: InvitationId,
+        key: DeviceKey,
+    ) -> Result<Approval, PairingRuntimeError> {
+        self.gateway.record_allowed(session, id, key).await?;
+        self.approve(session, id, key).await
+    }
+    pub fn tell_introductions_again(&self) {
+        self.gateway.tell_introductions_again();
+    }
     pub async fn decide(
         &self,
         session: &AuthenticatedSession,

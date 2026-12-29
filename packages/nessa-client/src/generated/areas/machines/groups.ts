@@ -55,6 +55,8 @@ export const areaProductGroups = {
     setPairingLinking: "pairings.setLinking",
     setPairingTunnel: "pairings.setTunnel",
     getPairingTunnel: "pairings.getTunnel",
+    getPairingAccountDevices: "pairings.getAccountDevices",
+    setPairingAccountDevices: "pairings.setAccountDevices",
     getOverview: "machines.getOverview",
     addPeerGateway: "peerGateways.add",
     listPeerGateways: "peerGateways.list",

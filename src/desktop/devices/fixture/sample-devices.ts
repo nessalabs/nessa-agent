@@ -141,6 +141,7 @@ export const sampleDevices: DevicesGateway = {
       ? Promise.resolve({ ok: false, failure: { kind: "ineligible" } })
       : pending(),
   decline: pending,
+  alwaysAllow: pending,
   onWaiting: (listener) => {
     listener(params.has("quiet") ? [] : [phone])
     return () => {}

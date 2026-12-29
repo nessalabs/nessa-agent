@@ -61,7 +61,9 @@ The directory only helps the phone find `K` and the relay. It never grants.
    ([#3101](https://github.com/nessalabs/nessa-agent/issues/3101)).
 4. **One approval authority.** The desktop uses the existing `pairing.pending`,
    `pairing.approve` and `pairing.deny`. The new `pairing.waiting` event is a
-   snapshot of the same records, pushed when introductions change.
+   snapshot of the same records, pushed when introductions change. With
+   `always`, building that snapshot for a connected owner first approves what
+   waits, through the same `pairing.approve` and with that owner's session.
 5. **The directory listing is the Mac's.** `NessaCloudDirectory` lists the Mac
    while it is signed in, native linking is on and a relay is served, and
    removes it before the vault forgets the connection on sign-out. Signed out,
@@ -109,8 +111,11 @@ for them.
 
 - **A new approval method for introductions.** It would be a second authority
   over the same record; the existing methods already approve an exact key.
-- **Granting on account match alone.** Any phone signed in to the
-  account could then pair; the person at the Mac must still allow it.
+- **Granting on account match alone, as the default.** Any phone signed in to
+  the account could then pair, so the person at the Mac allows each one. An
+  owner may choose otherwise ([#3207](https://github.com/nessalabs/nessa-agent/issues/3207)):
+  with `native.accountDevices` set to `always`, the account match is enough.
+  Whoever gets into the account then also gets into this Mac.
 
 ## Consequences
 

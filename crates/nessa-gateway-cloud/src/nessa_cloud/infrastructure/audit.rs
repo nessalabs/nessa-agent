@@ -172,6 +172,7 @@ fn failure(event: &CloudAuditEvent) -> Option<&'static str> {
         | CloudAuditEvent::HookDeliveriesMissed { .. }
         | CloudAuditEvent::HookDeadLetterDismissed { .. }
         | CloudAuditEvent::PhoneIntroduced { .. }
+        | CloudAuditEvent::PhoneAllowedByChoice { .. }
         | CloudAuditEvent::SignedOutByCloud { .. }
         | CloudAuditEvent::DeviceRemovalRequested { .. }
         | CloudAuditEvent::DeviceRemoved { .. }
@@ -212,6 +213,7 @@ fn event_name(event: &CloudAuditEvent) -> &'static str {
             "cloud.hook_dead_letter_not_dismissed"
         }
         CloudAuditEvent::PhoneIntroduced { .. } => "cloud.phone_introduced",
+        CloudAuditEvent::PhoneAllowedByChoice { .. } => "cloud.phone_allowed_by_choice",
         CloudAuditEvent::PhoneIntroductionRefused { .. } => "cloud.phone_introduction_refused",
         CloudAuditEvent::DirectoryListed { .. } => "cloud.directory_listed",
         CloudAuditEvent::DirectoryListFailed { .. } => "cloud.directory_list_failed",
@@ -282,6 +284,7 @@ fn cause_slug(event: &CloudAuditEvent) -> &'static str {
         | CloudAuditEvent::HookDeliveryDeadLettered { .. } => "webhook_delivered",
         CloudAuditEvent::PhoneIntroduced { .. }
         | CloudAuditEvent::PhoneIntroductionRefused { .. } => "phone_introduced_itself",
+        CloudAuditEvent::PhoneAllowedByChoice { .. } => "account_devices_always",
         CloudAuditEvent::DirectoryListed { .. } | CloudAuditEvent::DirectoryListFailed { .. } => {
             "directory_reconciled"
         }
@@ -377,6 +380,10 @@ fn serialize_record(record: &CloudAuditRecord) -> Value {
         CloudAuditEvent::HookDeadLetterDismissed { entry }
         | CloudAuditEvent::HookDeadLetterNotDismissed { entry } => json!({ "entry": entry }),
         CloudAuditEvent::PhoneIntroduced {
+            invitation,
+            short_fingerprint,
+        }
+        | CloudAuditEvent::PhoneAllowedByChoice {
             invitation,
             short_fingerprint,
         } => json!({
@@ -621,6 +628,13 @@ mod tests {
                     short_fingerprint: "fingerprint".into(),
                 },
                 "phone-introduced",
+            ),
+            (
+                CloudAuditEvent::PhoneAllowedByChoice {
+                    invitation: "invitation".into(),
+                    short_fingerprint: "fingerprint".into(),
+                },
+                "phone-allowed-by-choice",
             ),
             (
                 CloudAuditEvent::PhoneIntroductionRefused { cause },
