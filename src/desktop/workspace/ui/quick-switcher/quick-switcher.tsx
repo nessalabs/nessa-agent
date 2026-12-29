@@ -164,10 +164,14 @@ export function QuickSwitcher({
   }
 
   const picked = useRef(false)
+  const cameFrom = useRef<Element | null>(null)
+  useLayoutEffect(() => {
+    cameFrom.current ??= document.activeElement
+    inputRef.current?.focus()
+  }, [])
   useEffect(() => {
     stopHanding()
-    const restore = document.activeElement as HTMLElement | null
-    inputRef.current?.focus()
+    const restore = cameFrom.current as HTMLElement | null
     const keep = (event: FocusEvent) => {
       if (!dialogRef.current?.contains(event.target as Node)) inputRef.current?.focus()
     }
