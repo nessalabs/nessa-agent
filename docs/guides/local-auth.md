@@ -155,7 +155,7 @@ come with `sessions.change`.
 | MCP apps a chat shows | `plugins.read`, `plugins.change` |
 | Voice calls | `voice.read`, `voice.change` |
 | Workflows and their runs | `workflows.read`, `workflows.change` |
-| The desktop window | `window.read`, `window.change` |
+| The desktop window and the person's bookmarks | `window.read`, `window.change` |
 | Stored records, transcripts and the catalog of chats | `sessions.history` |
 | The gateway and where it can be reached | `machines.read` |
 | Signing the statement a visitor shows to another gateway | `organization.visit` |

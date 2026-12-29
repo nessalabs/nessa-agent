@@ -12,19 +12,31 @@ import { useBookmarks } from "./bookmarks"
 import { bookmarkFolders } from "./model/bookmarks"
 import { SiteIcon } from "./site-icon"
 
-export function BookmarksSubmenu({ onOpen }: { onOpen: (url: string) => void }) {
-  const folders = bookmarkFolders(useBookmarks()).filter(
+export function BookmarksSubmenu({
+  onOpen,
+  onShowAll,
+}: {
+  onOpen: (url: string) => void
+  onShowAll?: () => void
+}) {
+  const folders = bookmarkFolders(useBookmarks().items).filter(
     (folder) => folder.bookmarks.length > 0,
   )
   return (
     <MenuSub>
       <MenuSubTrigger>Bookmarks</MenuSubTrigger>
       <MenuSubContent sideOffset={4} className="workspace-browser-bookmarks">
+        {onShowAll ? (
+          <>
+            <MenuItem onSelect={onShowAll}>Show all bookmarks</MenuItem>
+            <MenuSeparator />
+          </>
+        ) : null}
         {folders.length === 0 ? <MenuItem disabled>No bookmarks yet</MenuItem> : null}
         {folders.map((folder, at) => (
-          <Fragment key={folder.name}>
+          <Fragment key={folder.id ?? ""}>
             {at > 0 ? <MenuSeparator /> : null}
-            <MenuLabel>{folder.name}</MenuLabel>
+            <MenuLabel>{folder.path}</MenuLabel>
             {folder.bookmarks.map((each) => (
               <MenuItem
                 key={each.id}

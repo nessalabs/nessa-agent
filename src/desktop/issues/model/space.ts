@@ -12,7 +12,9 @@ export type Space =
 
 export type SpaceHome = "lead" | "none" | "library" | "app"
 
-export type AppOpening = Exclude<OpenKind, "new" | "history">
+type BrowserList = "history" | "bookmarks"
+
+export type AppOpening = Exclude<OpenKind, "new" | BrowserList>
 
 export type AppOpenings = Readonly<Record<string, readonly AppOpening[]>>
 
@@ -71,6 +73,7 @@ const everything: Readonly<Record<OpenKind, boolean>> = {
   artifacts: true,
   handoffs: true,
   history: true,
+  bookmarks: true,
   chat: true,
   terminal: true,
   browser: true,
@@ -122,7 +125,8 @@ export function projectOfPlace(id: string, projects: AppProjects): string | null
 
 export function appWasAllowed(appId: string, kind: OpenKind, apps: AppOpenings): boolean {
   const allowed = Object.hasOwn(apps, appId) ? (apps[appId] ?? []) : []
-  return kind !== "new" && allowed.includes(kind === "history" ? "browser" : kind)
+  const list = kind === "history" || kind === "bookmarks"
+  return kind !== "new" && allowed.includes(list ? "browser" : kind)
 }
 
 export function mayOpen(id: string, kind: OpenKind, places: AppPlaces): boolean {

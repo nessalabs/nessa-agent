@@ -5,14 +5,22 @@ import { waitFor, type CheckContext } from "../src/index.ts"
 export type Engine = "chromium" | "webkit"
 
 const BROWSER = ".project-browser:not([hidden])"
-const BAR = `${BROWSER} .workspace-browser-toolbar`
+export const BAR = `${BROWSER} .workspace-browser-toolbar`
 const LONG = "A page with a very long title that never fits beside the buttons of its bar"
 
-async function openWindow(engine: Engine, { people }: CheckContext) {
+export async function openWindow(
+  engine: Engine,
+  { people }: CheckContext,
+  earlier: readonly object[] = [],
+) {
   const opened = await people.owner.window(engine, { host: "desktop" })
   const { page } = opened
-  await page.evaluate(() =>
-    window.localStorage.setItem("nessa.desktop.workspace-layout", "issues"),
+  await page.evaluate(
+    (kept) => {
+      window.localStorage.setItem("nessa.desktop.workspace-layout", "issues")
+      if (kept) window.localStorage.setItem("nessa.browser-bookmarks", kept)
+    },
+    earlier.length > 0 && JSON.stringify(earlier),
   )
   await page.reload()
   await page.evaluate((title) => {
@@ -39,7 +47,7 @@ async function openWindow(engine: Engine, { people }: CheckContext) {
   return opened
 }
 
-async function openPage(page: Page, address: string): Promise<void> {
+export async function openPage(page: Page, address: string): Promise<void> {
   await page.locator(".issues-side .issues-side-new").click()
   const field = page.locator(".project-new-tab-field input")
   await field.waitFor()
@@ -169,7 +177,10 @@ export async function savedAndOpened(
   await page.getByRole("menuitem", { name: "Bookmarks", exact: true }).hover()
   const saved = page.locator(".workspace-browser-bookmarks")
   await saved.waitFor()
-  assert.equal(await saved.locator('[role="menuitem"]').count(), 1)
+  assert.deepEqual(await saved.locator('[role="menuitem"]').allTextContents(), [
+    "Show all bookmarks",
+    "First",
+  ])
   assert.match((await saved.textContent()) ?? "", /Reading.*First/)
   await saved.getByRole("menuitem", { name: "First" }).click()
   await page.locator(`${BAR} [data-url="https://one.test/start"]`).waitFor()

@@ -334,11 +334,21 @@ async fn finish_turn(
 }
 
 async fn send(service: &ConversationService, target: &ConversationId, execution: &str, text: &str) {
+    send_as(service, target, caller(execution), text).await;
+}
+
+async fn send_as(
+    service: &ConversationService,
+    target: &ConversationId,
+    caller: ConversationCaller,
+    text: &str,
+) {
+    let execution = caller.action_id.clone();
     service
         .submit(
             target.clone(),
-            caller(execution),
-            execution.into(),
+            caller,
+            execution,
             message(text),
             SubmissionMode::Queue,
         )
@@ -354,14 +364,24 @@ async fn hold_turn(
     target: &ConversationId,
     execution: &str,
 ) -> oneshot::Sender<()> {
+    hold_turn_on(service, provider, target, execution, "panel").await
+}
+
+async fn hold_turn_on(
+    service: &ConversationService,
+    provider: &ProviderFactory,
+    target: &ConversationId,
+    execution: &str,
+    surface: &str,
+) -> oneshot::Sender<()> {
     let (release, gate) = oneshot::channel();
     *provider.execution_gate.lock().unwrap() = Some(gate);
     let started = provider.execution_started.notified();
     let pending = {
         let service = service.clone();
         let target = target.clone();
-        let execution = execution.to_owned();
-        tokio::spawn(async move { send(&service, &target, &execution, "active").await })
+        let caller = caller_on(execution, surface);
+        tokio::spawn(async move { send_as(&service, &target, caller, "active").await })
     };
     if tokio::time::timeout(TURN_HOLD_HANG, started).await.is_err() {
         panic!(

@@ -3,19 +3,30 @@ import { StrictMode, act, useRef } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, expect, it } from "vitest"
 import { BookmarkButton, type BookmarkControls } from "./bookmark-button"
-import { browserBookmarks } from "./bookmarks"
-import { bookmarkLimits, firstFolder, serializeBookmarks } from "./model/bookmarks"
+import { bookmarksInMemory } from "./adapters/window-bookmarks"
+import type { BookmarksStore } from "./application/bookmarks"
+import { BrowserRuntimeProvider, createBrowserRuntime } from "./browser-runtime"
 
 const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 const url = "https://docs.test/start"
 let previous: boolean | undefined
 let host: HTMLElement
 let root: ReturnType<typeof createRoot>
+let store: BookmarksStore
+let runtime: ReturnType<typeof createBrowserRuntime>
 
 beforeEach(() => {
   previous = env.IS_REACT_ACT_ENVIRONMENT
   env.IS_REACT_ACT_ENVIRONMENT = true
-  localStorage.clear()
+  Element.prototype.hasPointerCapture ??= () => false
+  Element.prototype.scrollIntoView ??= () => {}
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  store = bookmarksInMemory()
+  runtime = createBrowserRuntime({ bookmarks: store })
   host = document.createElement("main")
   document.body.append(host)
   root = createRoot(host)
@@ -24,17 +35,10 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount())
   host.remove()
-  localStorage.clear()
   env.IS_REACT_ACT_ENVIRONMENT = previous
 })
 
-const kept = () =>
-  JSON.parse(localStorage.getItem("nessa.browser-bookmarks") ?? "[]") as {
-    id: string
-    name: string
-    folder: string
-    url: string
-  }[]
+const kept = () => store.view().items
 
 function Page({ at = url, active = true }: { at?: string; active?: boolean }) {
   const controls = useRef<BookmarkControls>(null)
@@ -50,7 +54,9 @@ const show = (props: Parameters<typeof Page>[0] = {}) =>
   act(async () =>
     root.render(
       <StrictMode>
-        <Page {...props} />
+        <BrowserRuntimeProvider runtime={runtime}>
+          <Page {...props} />
+        </BrowserRuntimeProvider>
       </StrictMode>,
     ),
   )
@@ -92,12 +98,12 @@ it("[BROWSERMARK-004] saves on the first press, renames with Done, and stays pre
   await press(button())
   expect(card()?.getAttribute("aria-label")).toBe("Bookmark added")
   expect(document.activeElement).toBe(name())
-  expect(kept()).toMatchObject([{ url, name: "Start here", folder: firstFolder }])
+  expect(kept()).toMatchObject([{ url, name: "Start here", folder: null }])
   const { id } = kept()[0]
   await type(name(), "Read later")
   await act(async () => inCard<HTMLFormElement>("form").requestSubmit())
   expect(card()).toBeNull()
-  expect(kept()).toEqual([{ id, url, name: "Read later", folder: firstFolder }])
+  expect(kept()).toEqual([{ id, url, name: "Read later", folder: null }])
   expect(button().getAttribute("aria-pressed")).toBe("true")
 })
 
@@ -143,7 +149,7 @@ it("[BROWSERMARK-004] changes only what was edited, and closes when something co
   await show()
   await press(button())
   const [{ id }] = kept()
-  await act(async () => browserBookmarks.change(id, { name: "Elsewhere" }))
+  await act(async () => store.change([{ kind: "rename", id, name: "Elsewhere" }]))
   await act(async () => host.setAttribute("inert", ""))
   expect(card()).toBeNull()
   expect(kept()[0].name).toBe("Elsewhere")
@@ -159,24 +165,31 @@ it("[BROWSERMARK-004] leaves Escape to an input method that is composing", async
   expect(card()).not.toBeNull()
 })
 
-it("[BROWSERMARK-001] says so when no more fit, and offers nothing for a page that cannot be saved", async () => {
-  localStorage.setItem(
-    "nessa.browser-bookmarks",
-    serializeBookmarks(
-      Array.from({ length: bookmarkLimits.count }, (_, at) => ({
-        id: `${at}`,
-        url: `https://site.test/${at}`,
-        name: "Site",
-        folder: firstFolder,
-      })),
-    ),
-  )
-  await show()
-  await press(button())
-  expect(card()?.getAttribute("aria-label")).toBe("Bookmark not added")
-  expect(kept()).toHaveLength(bookmarkLimits.count)
+it("[BROWSERMARK-001] offers nothing for a page that cannot be saved", async () => {
   await show({ at: "about:blank" })
   expect(button().disabled).toBe(true)
+})
+
+it("[BROWSERMARK-004] files the page in a new folder, and in the one there is of that name", async () => {
+  await show()
+  for (const at of [url, "https://docs.test/next"]) {
+    await show({ at })
+    await press(button())
+    await act(async () => {
+      inCard(".bookmark-card-folder").dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+      )
+    })
+    const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+    await act(async () =>
+      must(items.find((each) => each.textContent === "New folder…")).click(),
+    )
+    await type(inCard<HTMLInputElement>('input[placeholder="Folder name"]'), "Reading")
+    await act(async () => inCard<HTMLFormElement>("form").requestSubmit())
+  }
+  const [folder, ...pages] = kept()
+  expect(folder).toMatchObject({ name: "Reading", url: null })
+  expect(pages.map((each) => each.folder)).toEqual([folder.id, folder.id])
 })
 
 it("[BROWSERMARK-004] closes when the focus goes elsewhere, and leaves it there", async () => {

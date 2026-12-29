@@ -433,7 +433,7 @@ impl Harness {
         .with_admin(runtime.clone());
         let credential_routes = super::areas::credentials(&state);
         let host = Arc::new(crate::terminal::SystemTerminalHost);
-        let desk = super::desk_area::desk(&state, None, host, Some(runtime.clone()));
+        let desk = super::desk_area::desk(&state, None, host, Some(runtime.clone()), None);
         let chats = super::areas::chat_grants(&state, Some(runtime.clone()));
         let (sessions, follows) =
             super::sessions_area::sessions(&state, None, Some(runtime.clone()));

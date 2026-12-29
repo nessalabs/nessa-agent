@@ -231,6 +231,25 @@
       "grant": "projects.read",
       "lane": "requests",
       "result": "BrowserPagesListResult"
+    },
+    "bookmarks.list": {
+      "params": "BookmarksListParams",
+      "grant": "window.read",
+      "lane": "requests",
+      "result": "BookmarksListResult"
+    },
+    "bookmarks.follow": {
+      "params": "BookmarksFollowParams",
+      "grant": "window.read",
+      "lane": "requests",
+      "result": "EmptyResult",
+      "change": "BookmarksFollowed"
+    },
+    "bookmarks.change": {
+      "params": "BookmarksChangeParams",
+      "grant": "window.change",
+      "lane": "requests",
+      "result": "BookmarksChangeResult"
     }
   },
   "events": {

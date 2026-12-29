@@ -51,6 +51,12 @@
       "area": "desk",
       "client": "window",
       "permission": "projects"
+    },
+    "bookmarks": {
+      "one": "bookmark",
+      "many": "bookmarks",
+      "area": "desk",
+      "client": "window"
     }
   },
   "methods": {
@@ -271,6 +277,24 @@
       "area": "desk",
       "client": "window.listBrowserPages",
       "permission": "projects.read",
+      "right": null
+    },
+    "bookmarks.list": {
+      "area": "desk",
+      "client": "window.listBookmarks",
+      "permission": "window.read",
+      "right": null
+    },
+    "bookmarks.follow": {
+      "area": "desk",
+      "client": "window.followBookmarks",
+      "permission": "window.read",
+      "right": null
+    },
+    "bookmarks.change": {
+      "area": "desk",
+      "client": "window.changeBookmark",
+      "permission": "window.change",
       "right": null
     }
   },

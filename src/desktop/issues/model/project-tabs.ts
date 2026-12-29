@@ -16,6 +16,7 @@ export type ProjectTab =
   | { readonly kind: "artifacts"; readonly id: "artifacts" }
   | { readonly kind: "handoffs"; readonly id: "handoffs" }
   | { readonly kind: "history"; readonly id: "history" }
+  | { readonly kind: "bookmarks"; readonly id: "bookmarks" }
   | { readonly kind: "chat"; readonly id: string; readonly sessionId: string }
   | { readonly kind: "terminal"; readonly id: string; readonly terminalId: string }
   | BrowserTab
@@ -377,6 +378,10 @@ export function arrive(
 
 export function openHistory(state: ProjectTabs): ProjectTabs {
   return select(ensure(state, { kind: "history", id: "history" }), "history")
+}
+
+export function openBookmarks(state: ProjectTabs): ProjectTabs {
+  return select(ensure(state, { kind: "bookmarks", id: "bookmarks" }), "bookmarks")
 }
 
 export function openArtifact(state: ProjectTabs, artifact: OpenedArtifact): ProjectTabs {

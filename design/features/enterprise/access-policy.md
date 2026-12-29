@@ -100,8 +100,8 @@ what a reader may be given beside it, and one of `manage` is administration.
 | `sharing.read` | Read shares, offers and guests. | 6 |
 | `voice.change` | Start, keep and end a voice call. | 3 |
 | `voice.read` | Read what a voice call about a decision asks for. | 1 |
-| `window.change` | Report what the window shows, and arrange it. | 6 |
-| `window.read` | Read the desktop window. | 1 |
+| `window.change` | Report what the window shows, arrange it, and change the person's bookmarks. | 7 |
+| `window.read` | Read the desktop window and the person's bookmarks. | 3 |
 
 Administration, for an active admin only:
 

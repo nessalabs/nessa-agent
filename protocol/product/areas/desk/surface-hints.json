@@ -42,5 +42,13 @@
   "window.closePane": {
     "readOnly": false,
     "destructive": true
+  },
+  "bookmarks.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "bookmarks.change": {
+    "readOnly": false,
+    "destructive": true
   }
 }

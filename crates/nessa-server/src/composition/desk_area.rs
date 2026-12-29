@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use nessa_bookmarks::application::PeoplesBookmarks;
 use nessa_contract_desk::shapes::WebhookStatus;
 use nessa_conversation::application::{
     ConversationCaller, ConversationError, ConversationService, Drain, TerminalOrigin,
@@ -14,9 +15,9 @@ use nessa_gateway::product::ProductRouteState;
 use nessa_gateway_desk::previews::{PreviewArea, Previews};
 use nessa_gateway_desk::terminal::{SystemTerminalClock, TerminalHost, TerminalHub};
 use nessa_gateway_desk::{
-    AboutThisGateway, AutoContinueArea, BrowserPagesArea, ChatWork, GatewayArea, LocalPagesArea,
-    NoPlace, NoProject, ReferencesArea, RunningChats, SeesProjects, StartsIn, TerminalPlaces,
-    TerminalsArea, WindowsArea,
+    AboutThisGateway, AutoContinueArea, BookmarksArea, BrowserPagesArea, ChatWork, GatewayArea,
+    LocalPagesArea, NoPlace, NoProject, ReferencesArea, RunningChats, SeesProjects, StartsIn,
+    TerminalPlaces, TerminalsArea, WindowsArea,
 };
 use nessa_gateway_frame::{Caller, Routes};
 use nessa_local_pages::{LoopbackPages, ThisProcess};
@@ -47,6 +48,7 @@ pub(super) fn desk(
     hub: Option<Arc<TerminalHub>>,
     host: Arc<dyn TerminalHost>,
     webhooks: Option<Arc<WebhookRuntime>>,
+    bookmarks: Option<Arc<PeoplesBookmarks>>,
 ) -> Desk {
     let hub = hub.unwrap_or_else(|| TerminalHub::new(None, Arc::new(SystemTerminalClock)));
     let chats = product.conversation.service.clone();
@@ -81,6 +83,7 @@ pub(super) fn desk(
             .join(references.routes())
             .join(local_pages.routes())
             .join(browser_pages.routes())
+            .join(BookmarksArea::new(bookmarks).routes())
             .join(PreviewArea::new(previews.clone()).routes()),
         at_work: DeskAtWork { hub, previews },
         terminals,

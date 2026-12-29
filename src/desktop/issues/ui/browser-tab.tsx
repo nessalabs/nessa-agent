@@ -199,6 +199,7 @@ function BrowserTabPage({
           dispatch(issuesActions.browserMoved({ project, tab: tab.id, url, title }))
       }}
       onOpenHistory={() => dispatch(issuesActions.historyOpened({ project }))}
+      onOpenBookmarks={() => dispatch(issuesActions.bookmarksOpened({ project }))}
       onAsk={ask}
       {...pane}
       aria-label={tab.title ?? "Browser"}

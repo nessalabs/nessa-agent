@@ -51,6 +51,7 @@ export type BrowserProps = HTMLAttributes<HTMLElement> & {
   onPageKey?: (press: ChordEvent) => boolean
   onPrivateChange?: (priv: boolean) => void
   onOpenHistory?: () => void
+  onOpenBookmarks?: () => void
   onAsk?: (query: string) => void
   pageAsk?: ReactNode
 }
@@ -74,6 +75,7 @@ export function BrowserView({
   onPageKey,
   onPrivateChange,
   onOpenHistory,
+  onOpenBookmarks,
   onAsk,
   pageAsk,
   active = true,
@@ -112,6 +114,7 @@ export function BrowserView({
           onPageKey={onPageKey}
           onPrivateChange={onPrivateChange}
           onOpenHistory={onOpenHistory}
+          onOpenBookmarks={onOpenBookmarks}
           onAsk={onAsk}
           pageAsk={pageAsk}
           active={active}
@@ -141,6 +144,7 @@ function OwnedBrowser({
   onPageKey,
   onPrivateChange,
   onOpenHistory,
+  onOpenBookmarks,
   onAsk,
   pageAsk,
   ...region
@@ -275,6 +279,7 @@ function OwnedBrowser({
             onPageKey={onPageKey}
             onPrivateChange={onPrivateChange}
             onOpenHistory={onOpenHistory}
+            onOpenBookmarks={onOpenBookmarks}
             {...(onAsk ? { onAsk } : {})}
             pageAsk={pageAsk}
             resolveAddress={resolveAddress}

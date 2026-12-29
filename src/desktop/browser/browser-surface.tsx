@@ -128,6 +128,7 @@ export function BrowserSurface({
   onPageKey,
   onPrivateChange,
   onOpenHistory,
+  onOpenBookmarks,
   onAsk,
   pageAsk,
   ...region
@@ -157,6 +158,7 @@ export function BrowserSurface({
   onPageKey?: (press: ChordEvent) => boolean
   onPrivateChange?: (priv: boolean) => void
   onOpenHistory?: () => void
+  onOpenBookmarks?: () => void
   onAsk?: (query: string) => void
   pageAsk?: ReactNode
 }) {
@@ -997,6 +999,7 @@ export function BrowserSurface({
             private={priv}
             onPrivate={togglePrivate}
             {...(onOpenHistory ? { onHistory: onOpenHistory } : {})}
+            {...(onOpenBookmarks ? { onBookmarks: onOpenBookmarks } : {})}
             onClearData={() => setClearOpen(true)}
             onOpenInBrowser={() => command("openInBrowser")}
             onSettings={() => openSettings("browser")}

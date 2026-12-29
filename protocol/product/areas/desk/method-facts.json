@@ -219,6 +219,33 @@
       "changes": false,
       "repeat": "safe",
       "errors": ["project_not_found"]
+    },
+    "bookmarks.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "bookmarks.follow": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["follow_limit_reached"]
+    },
+    "bookmarks.change": {
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-bookmarks-store/tests/bookmarks.rs::spec_bookmarks_007_a_repeat_is_answered_and_not_made_again"
+      ],
+      "errors": [
+        "bookmark_not_found",
+        "bookmark_folder_not_found",
+        "bookmark_place_gone",
+        "bookmark_inside_itself",
+        "bookmark_too_deep",
+        "bookmark_id_taken",
+        "bookmarks_full",
+        "bookmark_folders_full"
+      ]
     }
   },
   "errorDetails": {

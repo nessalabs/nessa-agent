@@ -1,0 +1,18 @@
+[package]
+name = "nessa-bookmarks"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "A person's bookmarks: the pages they keep, in folders and in an order, changed as a whole and with a record of who changed what"
+
+[dependencies]
+nessa-bookmarks-core = { path = "../nessa-bookmarks-core" }
+async-trait = "0.1"
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["sync"] }
+url = "2"
+
+[lints]
+workspace = true

@@ -46,6 +46,7 @@ const openers = (space: string): readonly Action[] => [
   placesActions.browserOpened({ project: space, url: "https://a.test" }),
   placesActions.pageAdded({ project: space, url: "https://b.test", private: false }),
   placesActions.historyOpened({ project: space }),
+  placesActions.bookmarksOpened({ project: space }),
   placesActions.taskOpened({ project: space, issueId: "i" }),
   placesActions.taskTabOpened({ project: space, issueId: "i" }),
   placesActions.newTaskAsked(),
@@ -172,16 +173,18 @@ function refused(places: PlacesState, action: Action): boolean {
       ? "browser"
       : placesActions.historyOpened.match(action)
         ? "history"
-        : placesActions.taskOpened.match(action)
-          ? "tasks"
-          : placesActions.taskTabOpened.match(action)
-            ? "task"
-            : placesActions.newTabChosen.match(action) &&
-                action.payload.choice.kind !== "lead"
-              ? action.payload.choice.kind
-              : placesActions.splitToTab.match(action)
-                ? "chat"
-                : null
+        : placesActions.bookmarksOpened.match(action)
+          ? "bookmarks"
+          : placesActions.taskOpened.match(action)
+            ? "tasks"
+            : placesActions.taskTabOpened.match(action)
+              ? "task"
+              : placesActions.newTabChosen.match(action) &&
+                  action.payload.choice.kind !== "lead"
+                ? action.payload.choice.kind
+                : placesActions.splitToTab.match(action)
+                  ? "chat"
+                  : null
   if (kind === null) return false
   const space = (action as Action & { payload: { project: string } }).payload.project
   const arrives = !tabsOf(places, space).tabs.some((tab) => tab.kind === kind)

@@ -853,3 +853,97 @@ export interface BrowserPagesListResult {
   /** False when pages were left out. */
   complete: boolean
 }
+/** A bookmark, or a folder of them. One without a url is a folder. */
+export interface BookmarkItem {
+  /** Names it for as long as it is kept, wherever it is moved. */
+  itemId: string
+  /** What it is called. */
+  name: string
+  /** The page's address. Left out for a folder. */
+  url?: string
+  /** The folder it is in. Left out at the top. */
+  folderId?: string
+}
+/** Why bookmarks.change changed nothing. bookmark_not_found: a step names something that is not kept. bookmark_folder_not_found: a step puts something into a folder that is not kept, or into a bookmark. bookmark_place_gone: the item beforeId names is not in that folder. bookmark_inside_itself: a folder can't go into itself. bookmark_too_deep: folders go 8 deep. bookmark_id_taken: an added id is in use. bookmarks_full: 1,000 bookmarks. bookmark_folders_full: 200 folders. */
+export const BookmarkErrorCode = {
+  BookmarkNotFound: "bookmark_not_found",
+  BookmarkFolderNotFound: "bookmark_folder_not_found",
+  BookmarkPlaceGone: "bookmark_place_gone",
+  BookmarkInsideItself: "bookmark_inside_itself",
+  BookmarkTooDeep: "bookmark_too_deep",
+  BookmarkIdTaken: "bookmark_id_taken",
+  BookmarksFull: "bookmarks_full",
+  BookmarkFoldersFull: "bookmark_folders_full",
+} as const
+export type BookmarkErrorCode = (typeof BookmarkErrorCode)[keyof typeof BookmarkErrorCode]
+/** List the caller's bookmarks and folders (bookmarks.list), a page at a time: each folder is followed by all it holds, in the order the person put them in. */
+export interface BookmarksListParams {
+  /** The next of the page before. Refused revision_moved when the bookmarks changed since that page: begin again without it. */
+  after?: string
+}
+/** A page of the caller's bookmarks. */
+export interface BookmarksListResult {
+  /** The revision of the whole list. 0 before anything was kept. */
+  revision: number
+  /** Bookmarks and folders, in order. */
+  items: BookmarkItem[]
+  /** Send it as after for the next page. Left out on the last. */
+  next?: string
+}
+/** Follow the caller's bookmarks: what bookmarks.list answers, told whole at once and each time they change. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
+export interface BookmarksFollowParams {
+  followId: FollowId
+}
+/** Part of the caller's bookmarks, as they are now. All parts of one telling have the same revision and come in order. */
+export interface BookmarksFollowed {
+  /** The revision of the whole list. 0 before anything was kept. */
+  revision: number
+  /** The bookmarks and folders of this part, in order. */
+  items: BookmarkItem[]
+}
+/** One step of a change. add: keep a new bookmark, or a folder when url is left out. An address is kept once: a second bookmark of it is not made, and the id then means the one that is kept. rename: give it another name. move: put it, with all it holds, in another place. delete: remove it and all it holds. */
+export interface BookmarkStep {
+  /** What the step does. */
+  kind: BookmarkStepKind
+  /** The bookmark or folder. For add, a new id the caller makes up, which later steps can use. */
+  itemId: string
+  /** For add and rename. A bookmark added with an empty name is called after its site. */
+  name?: string
+  /** For add: the page's http or https address. Leave it out to make a folder. */
+  url?: string
+  /** For add and move: the folder it goes into. Leave it out for the top. */
+  folderId?: string
+  /** For add and move: the item in that folder it goes in front of. Leave it out to put it last. */
+  beforeId?: string
+}
+/** Change the caller's bookmarks (bookmarks.change). The steps are made in order, all of them or none. Who asked, and what was there before, is kept with each change. */
+export interface BookmarksChangeParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** What to change, in order. */
+  steps: BookmarkStep[]
+  /** The revision the steps were made for. Refused revision_moved when the bookmarks have changed since. Leave it out to change them as they are now. */
+  ifRevision?: number
+}
+/** An address that was already kept. */
+export interface BookmarkHeld {
+  /** The id the step gave. */
+  itemId: string
+  /** The bookmark that has the address. */
+  keptId: string
+}
+/** The bookmarks were changed. */
+export interface BookmarksChangeResult {
+  /** The revision now. */
+  revision: number
+  /** The addresses that were kept already, so no second bookmark was made. */
+  held: BookmarkHeld[]
+}
+/** What a step of bookmarks.change does. */
+export const BookmarkStepKind = {
+  Add: "add",
+  Rename: "rename",
+  Move: "move",
+  Delete: "delete",
+} as const
+export type BookmarkStepKind = (typeof BookmarkStepKind)[keyof typeof BookmarkStepKind]

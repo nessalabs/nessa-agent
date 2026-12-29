@@ -551,6 +551,9 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "localPages.read",
     "window.publishBrowserPages",
     "browserPages.list",
+    "bookmarks.list",
+    "bookmarks.follow",
+    "bookmarks.change",
 ];
 
 pub fn action_for_method(method: &str) -> Option<&'static str> {
@@ -1109,6 +1112,9 @@ pub enum ProductMethod {
     LocalPagesRead,
     WindowPublishBrowserPages,
     BrowserPagesList,
+    BookmarksList,
+    BookmarksFollow,
+    BookmarksChange,
 }
 
 impl ProductMethod {
@@ -1664,6 +1670,9 @@ impl ProductMethod {
         ProductMethod::LocalPagesRead,
         ProductMethod::WindowPublishBrowserPages,
         ProductMethod::BrowserPagesList,
+        ProductMethod::BookmarksList,
+        ProductMethod::BookmarksFollow,
+        ProductMethod::BookmarksChange,
     ];
 
     pub fn parse(method: &str) -> Option<Self> {
@@ -2221,6 +2230,9 @@ impl ProductMethod {
             "localPages.read" => Some(ProductMethod::LocalPagesRead),
             "window.publishBrowserPages" => Some(ProductMethod::WindowPublishBrowserPages),
             "browserPages.list" => Some(ProductMethod::BrowserPagesList),
+            "bookmarks.list" => Some(ProductMethod::BookmarksList),
+            "bookmarks.follow" => Some(ProductMethod::BookmarksFollow),
+            "bookmarks.change" => Some(ProductMethod::BookmarksChange),
             _ => None,
         }
     }
@@ -2778,6 +2790,9 @@ impl ProductMethod {
             ProductMethod::LocalPagesRead => "localPages.read",
             ProductMethod::WindowPublishBrowserPages => "window.publishBrowserPages",
             ProductMethod::BrowserPagesList => "browserPages.list",
+            ProductMethod::BookmarksList => "bookmarks.list",
+            ProductMethod::BookmarksFollow => "bookmarks.follow",
+            ProductMethod::BookmarksChange => "bookmarks.change",
         }
     }
 
@@ -3334,6 +3349,9 @@ impl ProductMethod {
             ProductMethod::LocalPagesRead => Some("terminals.manage"),
             ProductMethod::WindowPublishBrowserPages => Some("window.change"),
             ProductMethod::BrowserPagesList => Some("projects.read"),
+            ProductMethod::BookmarksList => Some("window.read"),
+            ProductMethod::BookmarksFollow => Some("window.read"),
+            ProductMethod::BookmarksChange => Some("window.change"),
         }
     }
 
@@ -4568,6 +4586,9 @@ impl ProductMethod {
             ProductMethod::LocalPagesRead => None,
             ProductMethod::WindowPublishBrowserPages => None,
             ProductMethod::BrowserPagesList => None,
+            ProductMethod::BookmarksList => None,
+            ProductMethod::BookmarksFollow => None,
+            ProductMethod::BookmarksChange => None,
         }
     }
 
@@ -5124,6 +5145,9 @@ impl ProductMethod {
             ProductMethod::LocalPagesRead => false,
             ProductMethod::WindowPublishBrowserPages => false,
             ProductMethod::BrowserPagesList => false,
+            ProductMethod::BookmarksList => false,
+            ProductMethod::BookmarksFollow => false,
+            ProductMethod::BookmarksChange => false,
         }
     }
 
@@ -5680,6 +5704,9 @@ impl ProductMethod {
             ProductMethod::LocalPagesRead => false,
             ProductMethod::WindowPublishBrowserPages => false,
             ProductMethod::BrowserPagesList => false,
+            ProductMethod::BookmarksList => false,
+            ProductMethod::BookmarksFollow => false,
+            ProductMethod::BookmarksChange => false,
         }
     }
 
@@ -6236,6 +6263,9 @@ impl ProductMethod {
             ProductMethod::LocalPagesRead => false,
             ProductMethod::WindowPublishBrowserPages => true,
             ProductMethod::BrowserPagesList => false,
+            ProductMethod::BookmarksList => false,
+            ProductMethod::BookmarksFollow => false,
+            ProductMethod::BookmarksChange => true,
         }
     }
 
@@ -6792,6 +6822,9 @@ impl ProductMethod {
             ProductMethod::LocalPagesRead => false,
             ProductMethod::WindowPublishBrowserPages => true,
             ProductMethod::BrowserPagesList => false,
+            ProductMethod::BookmarksList => false,
+            ProductMethod::BookmarksFollow => false,
+            ProductMethod::BookmarksChange => true,
         }
     }
 
@@ -7348,6 +7381,9 @@ impl ProductMethod {
             ProductMethod::LocalPagesRead => ProductLane::Requests,
             ProductMethod::WindowPublishBrowserPages => ProductLane::Requests,
             ProductMethod::BrowserPagesList => ProductLane::Requests,
+            ProductMethod::BookmarksList => ProductLane::Requests,
+            ProductMethod::BookmarksFollow => ProductLane::Requests,
+            ProductMethod::BookmarksChange => ProductLane::Requests,
         }
     }
 
@@ -9393,6 +9429,15 @@ impl ProductMethod {
             }
             ProductMethod::BrowserPagesList => {
                 decodes::<nessa_contract_desk::methods::BrowserPagesList>(params)
+            }
+            ProductMethod::BookmarksList => {
+                decodes::<nessa_contract_desk::methods::BookmarksList>(params)
+            }
+            ProductMethod::BookmarksFollow => {
+                decodes::<nessa_contract_desk::methods::BookmarksFollow>(params)
+            }
+            ProductMethod::BookmarksChange => {
+                decodes::<nessa_contract_desk::methods::BookmarksChange>(params)
             }
         }
     }
