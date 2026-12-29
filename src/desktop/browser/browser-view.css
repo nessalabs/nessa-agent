@@ -208,6 +208,11 @@
   pointer-events: none;
 }
 
+.workspace-browser-cover[data-cover="left-page"] {
+  object-fit: cover;
+  object-position: top left;
+}
+
 [data-browser-held] {
   opacity: 0 !important;
   transition: none !important;

@@ -5,16 +5,21 @@ export interface PageUse {
   readonly audible: boolean
 }
 
+export type Farewell = () => Promise<() => void>
+
 export class BrowserResidency {
   private readonly shown = new Set<() => void>()
   private readonly hidden = new Set<() => void>()
   private readonly uses = new Map<() => void, PageUse>()
+  private readonly farewells = new Map<() => void, Farewell>()
+  private leaving: { readonly park: () => void } | null = null
   private trimming = false
 
   constructor(private readonly unmeasured = 10) {}
 
-  attach(park: () => void, visible = true) {
+  attach(park: () => void, visible = true, farewell?: Farewell) {
     this.shown.add(park)
+    if (farewell) this.farewells.set(park, farewell)
     if (!visible) this.visibility(park, false)
   }
 
@@ -38,6 +43,10 @@ export class BrowserResidency {
     this.shown.delete(park)
     this.hidden.delete(park)
     this.uses.delete(park)
+    this.farewells.delete(park)
+    if (this.leaving?.park !== park) return
+    this.leaving = null
+    this.settle()
   }
 
   private settle() {
@@ -50,10 +59,37 @@ export class BrowserResidency {
   }
 
   private trim() {
+    if (this.leaving) return
     for (let oldest = this.oldestOver(); oldest; oldest = this.oldestOver()) {
-      this.release(oldest)
-      oldest()
+      const farewell = this.farewells.get(oldest)
+      if (!farewell) {
+        this.letGo(oldest)
+        continue
+      }
+      const attempt = { park: oldest }
+      this.leaving = attempt
+      void farewell().then(
+        (gone) => this.finish(attempt, gone),
+        () => this.finish(attempt),
+      )
+      return
     }
+  }
+
+  private finish(attempt: { readonly park: () => void }, gone?: () => void) {
+    if (this.leaving !== attempt) return
+    this.leaving = null
+    const { park } = attempt
+    if (this.oldestOver() === park) {
+      gone?.()
+      this.letGo(park)
+    }
+    this.settle()
+  }
+
+  private letGo(park: () => void) {
+    this.release(park)
+    park()
   }
 
   private oldestOver(): (() => void) | undefined {

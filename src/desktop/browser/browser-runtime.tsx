@@ -11,6 +11,7 @@ import { bookmarksInMemory } from "./adapters/window-bookmarks"
 import type { BookmarksStore } from "./application/bookmarks"
 import { createAgentTabs, type AgentTabs } from "./agent-activity"
 import { createBrowserSession, type BrowserSession } from "./browser-session"
+import { LeftPages } from "./left-pages"
 import { createOverlayHold, type OverlayHold } from "./overlay-hold"
 import { createPageKeyboard, type PageKeyboard } from "./page-keyboard"
 import { createPageZoom, type PageZoomStore } from "./page-zoom"
@@ -65,6 +66,7 @@ export interface BrowserRuntime {
   readonly slots: PageSlots
   readonly zoom: PageZoomStore
   readonly session: BrowserSession
+  readonly leftPages: LeftPages
   readonly keyboard: PageKeyboard
   readonly forwards: BrowserForwards
 }
@@ -72,13 +74,15 @@ export interface BrowserRuntime {
 export function createBrowserRuntime({
   bookmarks = bookmarksInMemory(),
 }: { readonly bookmarks?: BookmarksStore } = {}): BrowserRuntime {
+  const leftPages = new LeftPages()
   return {
     bookmarks,
     agentTabs: createAgentTabs(),
     overlays: createOverlayHold(),
     slots: createPageSlots(),
     zoom: createPageZoom(),
-    session: createBrowserSession(),
+    session: createBrowserSession(leftPages),
+    leftPages,
     keyboard: createPageKeyboard(),
     forwards: createBrowserForwards(),
   }

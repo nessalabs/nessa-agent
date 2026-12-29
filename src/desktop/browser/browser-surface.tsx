@@ -74,7 +74,8 @@ import { sameOrigin } from "./page-zoom"
 import { browserFavicons } from "./favicon-cache"
 import type { BrowserBar, BrowserLocation } from "./browser-view"
 import { noReads, stepReads, type ReadCause } from "./model/page-reads"
-import { noTint, stepTint } from "./model/page-tint"
+import { leftPageMs, leftPageOf, tintOfLeft, type LeftPage } from "./model/left-page"
+import { stepTint } from "./model/page-tint"
 import { pageTintProps } from "./page-tint-props"
 import "./browser-view.css"
 
@@ -112,6 +113,8 @@ export function BrowserSurface({
   onUse,
   onFailure,
   onDetach,
+  left,
+  leaveRef,
   resolveAddress,
   cloud,
   initialError,
@@ -146,6 +149,8 @@ export function BrowserSurface({
   onAttach: (visible: boolean) => void
   onUse: (use: PageUse) => void
   onDetach: () => void
+  left: () => LeftPage | null
+  leaveRef: Ref<() => Promise<LeftPage | null>>
   onFailure: (cause: unknown, unseen: boolean) => void
   tabId?: string
   takes?: string
@@ -206,7 +211,21 @@ export function BrowserSurface({
     title: null,
     favicon: null,
   })
-  const [tint, tintStep] = useReducer(stepTint, noTint)
+  const [tint, tintStep] = useReducer(stepTint, left, (of) => tintOfLeft(of()))
+  const [behind, setBehind] = useState(left)
+  const tintNow = useRef(tint)
+  useLayoutEffect(() => {
+    tintNow.current = tint
+  }, [tint])
+  const forget = useCallback(() => {
+    tintStep({ kind: "gone" })
+    setBehind(null)
+  }, [])
+  useEffect(() => {
+    if (!behind) return
+    const timer = setTimeout(() => setBehind(null), leftPageMs)
+    return () => clearTimeout(timer)
+  }, [behind])
   const [priv, setPriv] = useState(privateTab)
   const privateRef = useRef(privateTab)
   const slot = useRef<HTMLDivElement>(null)
@@ -259,6 +278,21 @@ export function BrowserSurface({
       return
     pictureListener.current?.({ url: page.url, image: page.snapshot })
   }, [])
+  useImperativeHandle(
+    leaveRef,
+    () => async () => {
+      const key = owner.current
+      const url = current.current
+      const generation = navigation.current
+      if (!key || !native.current || !url) return null
+      const page = await previewPane(key, { kind: "snapshot", full: true }).catch(
+        () => null,
+      )
+      if (generation !== navigation.current) return null
+      return leftPageOf(url, page, tintNow.current)
+    },
+    [],
+  )
   const [covered] = useState<CoveredView>(() => ({
     key: () => owner.current,
     shown: () => visible.current,
@@ -419,13 +453,14 @@ export function BrowserSurface({
   const visitRef = useRef<(text: string) => Promise<void>>(async () => {})
   const session = useRef({
     close: async () => {
+      forget()
       const key = owner.current
       if (!key || !native.current) return
       await closePage(key)
       native.current = false
       navigation.current++
       onUse({ memory: null, audible: false })
-      tintStep({ kind: "gone" })
+      forget()
     },
     reopen: async () => {
       const url = current.current || resume.current
@@ -557,6 +592,7 @@ export function BrowserSurface({
         closeSwipe()
         noticeStep({ kind: "left" })
         const creating = !native.current
+        if (!creating) setBehind(null)
         if (creating) noticeStep({ kind: "viewMade" })
         const page = !creating
           ? await previewPane(key, { kind: "navigate", url })
@@ -653,6 +689,7 @@ export function BrowserSurface({
       }
       if (moved) {
         navigation.current++
+        setBehind(null)
         swipeMoved()
         coverStep({ kind: "moved", generation: navigation.current })
         const key = owner.current
@@ -672,6 +709,7 @@ export function BrowserSurface({
     if (!key) return
     if (!active) {
       unseen.current = true
+      setBehind(null)
       closeSwipe()
       resetCover()
       if (native.current)
@@ -841,6 +879,7 @@ export function BrowserSurface({
     privateRef.current = next
     setPriv(next)
     onPrivateChange?.(next)
+    if (leaving) forget()
     const key = owner.current
     const url = current.current
     if (!key || !native.current) return
@@ -859,7 +898,7 @@ export function BrowserSurface({
         onUse({ memory: null, audible: false })
         setDraft("")
         setPage(null)
-        tintStep({ kind: "gone" })
+        forget()
         onLocationChange({ url: "", favicon: null, title: null, audible: false })
       })()
       return
@@ -1090,6 +1129,15 @@ export function BrowserSurface({
           if (key) void showBrowserMenu(key)
         }}
       >
+        {behind ? (
+          <img
+            alt=""
+            data-cover="left-page"
+            className="workspace-browser-cover"
+            src={behind.image}
+            draggable={false}
+          />
+        ) : null}
         <PageCoverImage {...pageCover} />
         {swipe.layer}
         {openPopup ? (

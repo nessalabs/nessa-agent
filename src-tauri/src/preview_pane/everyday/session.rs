@@ -19,7 +19,7 @@ use crate::host::{
     BROWSER_DOWNLOADS, BROWSER_HISTORY, BROWSER_INPUT, BROWSER_OPEN_TAB, BROWSER_PERMISSION,
     BROWSER_REPAINTED,
 };
-use crate::preview_pane::{download, website, Action, BrowserChild};
+use crate::preview_pane::{download, snapshot, website, Action, BrowserChild};
 
 pub(in crate::preview_pane) fn begin_download(
     stores: &Rc<RefCell<EverydayStores>>,
@@ -96,6 +96,7 @@ impl BrowserChild {
             PageEvent::OpenTab(link) => self.open_page(link.as_str(), false),
             PageEvent::OpenPreview(link) => self.open_page(link.as_str(), true),
             PageEvent::Pressed => self.emit_input(None),
+            PageEvent::Painted => self.page_painted(),
             PageEvent::Repainted => {
                 let _ = self.window.emit(
                     BROWSER_REPAINTED,
@@ -161,6 +162,21 @@ impl BrowserChild {
 
     pub(in crate::preview_pane) fn page_came(&self) {
         self.look();
+    }
+
+    pub(in crate::preview_pane) fn page_painted(&self) {
+        if !self.painted.replace(true) {
+            snapshot::opaque(&self.view, true);
+        }
+    }
+
+    pub(in crate::preview_pane) fn picture(
+        &self,
+        full: bool,
+    ) -> Option<tokio::sync::mpsc::Receiver<String>> {
+        (self.painted.get() || !snapshot::SEES_THROUGH)
+            .then(|| snapshot::take(&self.view, full))
+            .flatten()
     }
 
     pub(in crate::preview_pane) fn forget_trail(&self) {
