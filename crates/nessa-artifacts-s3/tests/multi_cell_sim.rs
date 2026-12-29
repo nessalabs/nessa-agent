@@ -27,7 +27,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tempfile::tempdir;
-use tokio::sync::Semaphore;
+use tokio::sync::{Barrier, Semaphore};
 
 struct AllowAll;
 
@@ -227,20 +227,20 @@ async fn run_binary_sync_workload(label_prefix: &str, log: Arc<dyn DocLog>, scal
     let org = OrganizationId::new("org-sim").unwrap();
     let app = AppNamespace::parse("desktop").unwrap();
     let total_editors = scale.binary_rooms * scale.editors_per_room;
-    let sem = Arc::new(Semaphore::new(64));
-    let started = Instant::now();
+    let join_barrier = Arc::new(Barrier::new(total_editors));
+    let done_barrier = Arc::new(Barrier::new(total_editors));
     let mut handles = Vec::with_capacity(total_editors);
 
     for room in 0..scale.binary_rooms {
         let doc_id = format!("{label_prefix}-bin-room-{room}");
         for editor in 0..scale.editors_per_room {
             let docs = docs.clone();
-            let sem = sem.clone();
+            let join_barrier = join_barrier.clone();
+            let done_barrier = done_barrier.clone();
             let org = org.clone();
             let app = app.clone();
             let doc_id = doc_id.clone();
             handles.push(tokio::spawn(async move {
-                let _permit = sem.acquire_owned().await.unwrap();
                 let owner = DocOwner {
                     organization: org,
                     principal: PrincipalId::new(format!("user-r{room}-e{editor}")).unwrap(),
@@ -250,8 +250,6 @@ async fn run_binary_sync_workload(label_prefix: &str, log: Arc<dyn DocLog>, scal
                 let (session, mut rx) = BinarySyncSession::connect(docs, owner);
                 let drain = tokio::spawn(async move { while rx.recv().await.is_some() {} });
 
-                let mut local_micros = Vec::with_capacity(scale.edits_per_editor + 2);
-                let t_join = Instant::now();
                 let join_frame = SyncFrame::new(
                     doc_id.as_str(),
                     SyncMessage::sync_step_1(Vec::new()).unwrap(),
@@ -260,12 +258,15 @@ async fn run_binary_sync_workload(label_prefix: &str, log: Arc<dyn DocLog>, scal
                 .encode();
                 let reply = session.handle_bytes(&join_frame).await.unwrap();
                 assert!(reply.is_some());
-                local_micros.push(t_join.elapsed().as_micros());
 
                 let writer = session.writer_for(&doc_id).unwrap();
                 let merge = YrsMerge;
                 let mut local_doc = merge.open(writer).unwrap();
 
+                join_barrier.wait().await;
+                let burst_start = Instant::now();
+
+                let mut local_micros = Vec::with_capacity(scale.edits_per_editor + 1);
                 let t_aware = Instant::now();
                 let aware_frame = SyncFrame::new(
                     doc_id.as_str(),
@@ -297,25 +298,32 @@ async fn run_binary_sync_workload(label_prefix: &str, log: Arc<dyn DocLog>, scal
                     local_micros.push(t_upd.elapsed().as_micros());
                 }
 
+                let burst_elapsed = burst_start.elapsed();
+                done_barrier.wait().await;
                 session.close().await;
                 drop(session);
                 let _ = drain.await;
-                local_micros
+                (local_micros, burst_elapsed)
             }));
         }
     }
 
     let mut all_micros = Vec::new();
+    let mut max_burst = Duration::ZERO;
     for handle in handles {
-        all_micros.extend(handle.await.unwrap());
+        let (micros, elapsed) = handle.await.unwrap();
+        all_micros.extend(micros);
+        if elapsed > max_burst {
+            max_burst = elapsed;
+        }
     }
     report(
         &format!(
-            "{label_prefix} W6 binary Yjs sync ({} rooms x {} editors = {} concurrent)",
+            "{label_prefix} W6 binary Yjs sync ({} rooms x {} editors = {} simultaneously connected)",
             scale.binary_rooms, scale.editors_per_room, total_editors
         ),
         all_micros.len(),
-        started.elapsed(),
+        max_burst,
         all_micros,
     );
 }
