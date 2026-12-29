@@ -17,7 +17,7 @@ nessa-sync = { workspace = true, features = ["yrs"] }
 nessa-timer = { path = "../nessa-timer" }
 async-trait = "0.1"
 getrandom = "0.3"
-tokio = { version = "1", features = ["macros", "rt", "sync"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "rt", "sync"] }
 tracing = "0.1"
 
 [dev-dependencies]

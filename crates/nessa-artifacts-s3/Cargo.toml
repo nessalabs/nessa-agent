@@ -13,6 +13,8 @@ adapter = true
 async-trait = "0.1"
 nessa-artifacts = { path = "../nessa-artifacts" }
 nessa-aws = { path = "../nessa-aws" }
+nessa-docs = { path = "../nessa-docs" }
+nessa-docs-core = { path = "../nessa-docs-core" }
 tokio = { version = "1", features = ["sync"] }
 
 [dev-dependencies]
@@ -22,8 +24,6 @@ nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
 nessa-auth-ports = { path = "../nessa-auth-ports" }
 nessa-conversation-core = { path = "../nessa-conversation-core" }
 nessa-data = { path = "../nessa-data", features = ["postgres"] }
-nessa-docs = { path = "../nessa-docs" }
-nessa-docs-core = { path = "../nessa-docs-core" }
 nessa-postgres = { path = "../nessa-postgres" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
 
