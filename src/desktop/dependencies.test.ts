@@ -611,6 +611,7 @@ describe("the window's workspace", () => {
     const remote = fakeGateway()
     const devicesOf = (name: string) =>
       answeringClient({
+        "cloudDevices.signOut": (asked) => asked,
         "sessionPlaces.list": () => ({ items: [], complete: true }),
         "handovers.list": () => ({ items: [], complete: true }),
         "agents.listDetails": () => {
@@ -650,6 +651,12 @@ describe("the window's workspace", () => {
     activeWorkspace.switchWorkspace("cloud-1")
     expect(await cloud?.devices?.devices()).toMatchObject([{ name: "Cloud box" }])
     expect(await ownCloud?.devices?.devices()).toMatchObject([{ name: "This Mac" }])
+    const heard = vi.fn()
+    const stop = ownCloud?.devices?.follow(heard)
+    const deviceId = `device_${"b".repeat(32)}`
+    await cloud?.devices?.change("press-1", { kind: "sign_out", deviceId })
+    expect(heard).toHaveBeenCalledOnce()
+    stop?.()
     gatewayRegistry.dispose()
   })
 

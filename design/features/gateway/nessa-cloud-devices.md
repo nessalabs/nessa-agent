@@ -178,8 +178,8 @@ owns the chart. The desktop approval is
 - **NDEV-082**: The list is answered in pages of 50, and reading them all gives each device once.
   Required scenarios: window-every-page
 
-- **NDEV-083**: When another device signs in to the account after this one did, a window on this computer says so once: its name, and "Not you? Sign it out." The button leads to the devices of the account. Each device is told once, also over a restart of the app, and a notice that was closed stays closed. The window looks when it is opened or returned to and every 5 minutes, on its own gateway. Devices that were there before this computer signed in are not told.
-  Required scenarios: newer-than-here, each-told-once, nothing-new, notice-signs-out, notice-closed, own-computer, through-the-gateway
+- **NDEV-083**: When another device signs in to the account after this one did, a window on this computer says so once: its name, and "Not you? Sign it out." The button leads to the devices of the account. Each device is told once, also over a restart of the app, and a notice that was closed stays closed. The window looks when it is opened or returned to and every 5 minutes, on its own gateway. Devices that were there before this computer signed in are not told. A sign-out in any list of this window is read again by all of them, so a notice never offers a device that was just signed out.
+  Required scenarios: newer-than-here, each-told-once, nothing-new, notice-signs-out, notice-closed, own-computer, every-list-hears, through-the-gateway
 
 - **NDEV-084**: The devices of the account are listed with this computer first, and each other one can be signed out after one question. Only the pressed one is signed out, a lost answer is said as unknown until the list is read again, and devices of the same name are told apart by the end of their id.
   Required scenarios: every-order, never-stuck, same-names

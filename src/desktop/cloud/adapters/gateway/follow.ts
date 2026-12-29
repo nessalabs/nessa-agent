@@ -5,6 +5,23 @@ export type Follow = UsageSource["follow"]
 export const cloudChangesMs = 30_000
 export const cloudDevicesMs = 300_000
 
+export interface Announcement {
+  readonly tell: () => void
+  readonly follow: Follow
+}
+
+export function announcement(): Announcement {
+  const heard = new Set<() => void>()
+  return {
+    tell: () => [...heard].forEach((changed) => changed()),
+    follow: (changed) => {
+      const hear = () => changed()
+      heard.add(hear)
+      return () => heard.delete(hear)
+    },
+  }
+}
+
 export function windowReturns(
   host: Pick<Window, "addEventListener" | "removeEventListener">,
 ): Follow {

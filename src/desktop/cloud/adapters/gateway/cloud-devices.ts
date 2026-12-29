@@ -8,15 +8,17 @@ import {
 import type { CloudDevicesSource } from "../../application/ports"
 import type { CloudDevice } from "../../model/cloud-device"
 import { CloudRefused, inRun, type CloudRefusal } from "../../model/refusal"
-import type { Follow } from "./follow"
+import type { Announcement, Follow } from "./follow"
 
 const mostPages = 20
 
 export function gatewayCloudDevices({
   connected,
+  signOuts,
   changes,
 }: {
   connected: () => Promise<Pick<ClientGroups, "cloud">>
+  signOuts: Announcement
   changes: readonly Follow[]
 }): CloudDevicesSource {
   const ask = async <T>(run: (cloud: ClientGroups["cloud"]) => Promise<T>) => {
@@ -31,9 +33,9 @@ export function gatewayCloudDevices({
     change: (requestId, { deviceId }) =>
       ask(async (cloud) => {
         await cloud.signOutDevice({ deviceId }, { requestId })
-      }),
+      }).finally(signOuts.tell),
     follow: (changed) => {
-      const stops = changes.map((follow) => follow(changed))
+      const stops = [signOuts.follow, ...changes].map((follow) => follow(changed))
       return () => stops.forEach((stop) => stop())
     },
   }

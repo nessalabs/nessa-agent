@@ -25,6 +25,7 @@ import { gatewayCloudDevices } from "./cloud/adapters/gateway/cloud-devices"
 import { copiesWhenUsed } from "./cloud/adapters/gateway/copies-when-used"
 import { gatewayUsage } from "./cloud/adapters/gateway/usage"
 import {
+  announcement,
   cloudChangesMs,
   cloudDevicesMs,
   everySoOften,
@@ -779,6 +780,7 @@ export function createDesktopDependencies(
       }),
     ),
   )
+  const deviceSignOuts = announcement()
   const settingsGateways = (
     connected: () => Promise<WindowGatewayClient>,
     gatewayId: () => string,
@@ -832,6 +834,7 @@ export function createDesktopDependencies(
         usage: gatewayUsage({ connected: calls, changes: [windowReturns(window)] }),
         devices: gatewayCloudDevices({
           connected: calls,
+          signOuts: deviceSignOuts,
           changes: [
             windowReturns(window),
             pageShown(document),
