@@ -67,7 +67,14 @@ it("[CHATVIDEO-003|test|a-large-video-waits-for-play] a large video is read only
   await render(long)
   expect(read).not.toHaveBeenCalled()
   expect(video()).toBeNull()
+  let arrive = (_: Blob) => {}
+  read.mockImplementation(() => new Promise((resolve) => (arrive = resolve)))
   await React.act(async () => button("Play walkthrough.mp4")?.click())
+  expect(container.textContent).toContain("Loading video…")
+  expect(document.activeElement?.getAttribute("aria-label")).toBe(
+    "walkthrough.mp4 player",
+  )
+  await React.act(async () => arrive(new Blob(["film"])))
   await settle()
   expect(read).toHaveBeenCalledOnce()
   expect(video()?.autoplay).toBe(true)

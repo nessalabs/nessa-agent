@@ -1,14 +1,15 @@
 import { MAX_IMAGE_ATTACHMENT_BYTES } from "@nessa/client/internal"
-import { useId, useState, type ReactNode } from "react"
+import { useId, useRef, useState, type ReactNode } from "react"
 import {
   ChevronDown,
   Download,
   File as FileIcon,
-  Film,
   Image as ImageIcon,
   Play,
+  SquarePlay,
 } from "lucide-react"
 import { Button } from "@nessa-ui/react/button"
+import { useKeptState } from "@nessa-ui/react/lib/kept-state"
 import { Card } from "@nessa-ui/react/card"
 import { fileExtension, formatFileSize } from "@nessa-ui/react/file-preview"
 import {
@@ -195,7 +196,10 @@ function PublishedFileRow({
       {previewableImage(file.mediaType) ? (
         <ImageIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
       ) : isVideoFile(file.mediaType) ? (
-        <Film aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+        <SquarePlay
+          aria-hidden="true"
+          className="size-4 shrink-0 text-muted-foreground"
+        />
       ) : (
         <FileIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
       )}
@@ -258,23 +262,35 @@ function PublishedVideo({
   conversationId: string | undefined
   file: PublishedFile
 }) {
-  const [pressed, setPressed] = useState(false)
-  if (pressed || readUnasked(file))
-    return (
-      <VideoPlayer conversationId={conversationId} file={file} playAtOnce={pressed} />
-    )
+  const [asked, setAsked] = useKeptState(`video:${file.digest}`, readUnasked(file))
+  const [playAtOnce, setPlayAtOnce] = useState(false)
+  const player = useRef<HTMLDivElement>(null)
   return (
-    <span className={videoArea} data-held-file="unasked">
-      <Button
-        type="button"
-        variant="tinted"
-        aria-label={`Play ${file.name}`}
-        onClick={() => setPressed(true)}
-      >
-        <Play aria-hidden="true" />
-        Play
-      </Button>
-    </span>
+    <div ref={player} role="group" aria-label={`${file.name} player`} tabIndex={-1}>
+      {asked ? (
+        <VideoPlayer
+          conversationId={conversationId}
+          file={file}
+          playAtOnce={playAtOnce}
+        />
+      ) : (
+        <span className={videoArea} data-held-file="unasked">
+          <Button
+            type="button"
+            variant="tinted"
+            aria-label={`Play ${file.name}`}
+            onClick={() => {
+              player.current?.focus({ preventScroll: true })
+              setPlayAtOnce(true)
+              setAsked(true)
+            }}
+          >
+            <Play aria-hidden="true" />
+            Play
+          </Button>
+        </span>
+      )}
+    </div>
   )
 }
 
@@ -291,7 +307,14 @@ function VideoPlayer({
   const retry = useRetryHeldFile(conversationId, file)
   const [unplayable, setUnplayable] = useState<string>()
   if (shown?.state !== "shown")
-    return <NotShown area={videoArea} shown={shown} retry={retry} />
+    return (
+      <NotShown
+        area={videoArea}
+        shown={shown}
+        retry={retry}
+        waiting={readUnasked(file) ? undefined : "Loading video…"}
+      />
+    )
   if (unplayable === shown.url)
     return (
       <AreaNote area={videoArea} state="unplayable" text="This video can’t play here" />
@@ -315,10 +338,12 @@ function NotShown({
   area,
   shown,
   retry,
+  waiting,
 }: {
   area: string
   shown: Exclude<HeldFileShown, { state: "shown" }> | undefined
   retry: (() => void) | undefined
+  waiting?: string | undefined
 }) {
   if (shown?.state === "failed")
     return (
@@ -332,10 +357,13 @@ function NotShown({
     )
   return (
     <span
-      className={`${area} animate-pulse`}
+      className={`${area} animate-pulse font-sans nessa-text-1 text-muted-foreground`}
+      role={waiting ? "status" : undefined}
       aria-busy={shown ? true : undefined}
       data-held-file={shown?.state ?? "unread"}
-    />
+    >
+      {waiting}
+    </span>
   )
 }
 

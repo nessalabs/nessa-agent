@@ -44,7 +44,7 @@ Issue `#3268`.
   Required scenarios: every-video-extension-is-a-video
 - **CHATVIDEO-002**: A video an agent publishes plays in its card in the chat, with controls, and can be moved to any point. It never starts by itself. The card stays inside the transcript column and keeps its height while the video arrives.
   Required scenarios: published-video-plays-in-the-chat, a-video-does-not-start-by-itself
-- **CHATVIDEO-003**: A video larger than a picture the chat reads by itself (10 MiB) is read only once the person presses Play, and then starts.
+- **CHATVIDEO-003**: A video larger than a picture the chat reads by itself (10 MiB) is read only once the person presses Play. It says that it is loading, keeps the keyboard's place, and then starts.
   Required scenarios: a-large-video-waits-for-play
 - **CHATVIDEO-004**: A video the window cannot play says so in its card and can still be saved.
   Required scenarios: an-unplayable-video-says-so
@@ -54,6 +54,9 @@ Issue `#3268`.
   Required scenarios: agent-told-of-video
 - **CHATVIDEO-007**: The installed app's content policy lets a window play media from its own object URLs and from no other new place.
   Required scenarios: policy-allows-held-media
+
+- **CHATVIDEO-008**: The video the person started last goes on, with its sound and place, however far they scroll in that chat. Only that one is kept, so a chat holds the bytes of at most one video that is out of sight.
+  Required scenarios: a-started-video-goes-on-out-of-sight
 
 ## Plan
 
@@ -65,6 +68,8 @@ Issue `#3268`.
 - [x] `eval` CHATVIDEO-002 and CHATVIDEO-005 in
   `verification/eval/desktop/stories/chat-video.ts` and `chat-video-outputs.ts`,
   in Chromium with a VP9 file: that build has no H.264.
+- [x] `eval` CHATVIDEO-008 in
+  `verification/eval/desktop/stories/chat-video-out-of-sight.ts`.
 
 ## Verification
 
@@ -74,3 +79,4 @@ Issue `#3268`.
 - `src/desktop/desktop-csp.test.ts`
 - `verification/eval/desktop/stories/chat-video.ts`
 - `verification/eval/desktop/stories/chat-video-outputs.ts`
+- `verification/eval/desktop/stories/chat-video-out-of-sight.ts`
