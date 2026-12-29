@@ -1,4 +1,6 @@
+import { useState } from "react"
 import { appName } from "../../../installed-apps/model/app-name"
+import { useClearsComposer } from "../../../ui/clears-composer"
 import { AppFace } from "../../../ui/app-face/app-face"
 import { DesktopIcon } from "../../../ui/icons"
 import {
@@ -25,6 +27,8 @@ function CompanionFace({ appId }: Pick<Companion, "appId">) {
 
 export function ComposerCompanions({ sessionId }: { sessionId: string }) {
   const dispatch = useWorkspaceDispatch()
+  const [isOpen, setIsOpen] = useState(false)
+  const { trigger, side, sideOffset } = useClearsComposer(isOpen, "top")
   const companions = useWorkspaceSelector(
     (state) => selectTranscript(state, sessionId)?.companions,
   )
@@ -49,9 +53,10 @@ export function ComposerCompanions({ sessionId }: { sessionId: string }) {
   }
   const count = `${others.length + 1} open beside this chat`
   return (
-    <DropdownMenu>
+    <DropdownMenu open={isOpen} onOpenChange={setIsOpen}>
       <DropdownMenuTrigger asChild>
         <button
+          ref={trigger}
           type="button"
           className="desktop-chip desktop-composer-companion"
           aria-label={count}
@@ -62,9 +67,9 @@ export function ComposerCompanions({ sessionId }: { sessionId: string }) {
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        side="top"
+        side={side}
         align="end"
-        sideOffset={6}
+        sideOffset={sideOffset}
         className="desktop-composer-companion-list"
       >
         {[first, ...others].map((companion) => (
