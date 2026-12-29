@@ -1,54 +1,29 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
-import {
-  ComposerAccessMode,
-  ComposerAccessModeIcon,
-  composerAccessModeLabels,
-  type ComposerAccessModeValue,
-} from "@nessa-ui/react/composer-access-mode"
+import { useRef, useState, type ReactNode } from "react"
+import type { ComposerAccessModeValue } from "@nessa-ui/react/composer-access-mode"
 import { ChatAttachmentTile } from "@nessa-ui/react/chat-bubbles"
-import { ModelFastMode } from "@nessa-ui/react/model-capability-controls"
-import { useFeature } from "../app-mode"
 import { pastedFiles } from "../adapters/pasted-files"
 import {
+  defaultThinkingLevel,
   listedModel,
-  shortModelName,
   type ComposerModel,
 } from "../model/composer-options"
+import { defaultComposerLayout, type ComposerLayout } from "../model/composer-layout"
 import type { DraftImage } from "../workspace/model/draft-images"
 import { ComposerQuoteChips, type ComposerQuotes } from "./composer-quotes"
-import { defaultThinkingLevel } from "../model/composer-options"
-import { pageModeFor } from "../model/page-mode"
 import { composerFieldSelector } from "../model/composer-field"
 import { ComposerField } from "./composer-field"
+import { useComposerFit } from "./composer-fit"
+import { ComposerAccessPicker } from "./composer-access-picker"
+import { ComposerMore } from "./composer-more"
 import { ComposerModelPicker, ModelMark } from "./catalogue-model-picker"
 import { ComposerSpoken } from "./composer-spoken"
 import { ComposerProfilePicker, type ComposerProfile } from "./composer-profile-picker"
+import { useFullAccessShade } from "./full-access-shade"
 import { DesktopIcon } from "./icons"
-import { IconButton } from "./icon-button"
 import { tooltip } from "./tooltip"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-  MenuItem,
-  MenuRadioGroup,
-  MenuRadioItem,
-  MenuShortcut,
-  MenuSub,
-  MenuSubContent,
-  MenuSubTrigger,
-} from "./menu"
 import { composing } from "./composing"
 
 const noImages: readonly DraftImage[] = []
-
-function draftLines(field: HTMLElement): number {
-  const style = getComputedStyle(field)
-  const lineHeight = Number.parseFloat(style.lineHeight)
-  const padding =
-    Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom)
-  return lineHeight > 0 ? Math.round((field.scrollHeight - padding) / lineHeight) : 1
-}
 
 export interface ComposerNote {
   readonly tone: "neutral" | "warning"
@@ -87,11 +62,13 @@ export function Composer({
   onSend: offeredSend,
   unsendable,
   onStop,
-  access,
+  access: givenAccess,
   voice,
   text,
   onTextChange,
   placeholder = "What would you like to work on?",
+  layout = defaultComposerLayout,
+  stripOpens = "top",
   settings = true,
   profile,
   companions,
@@ -113,6 +90,8 @@ export function Composer({
   placeholder?: string
   images?: ComposerImages
   quotes?: ComposerQuotes
+  layout?: ComposerLayout
+  stripOpens?: "top" | "bottom"
   settings?: boolean
   profile?: ComposerProfile
   companions?: ReactNode
@@ -122,12 +101,8 @@ export function Composer({
   const formRef = useRef<HTMLFormElement>(null)
   const field = () => formRef.current?.querySelector<HTMLElement>(composerFieldSelector)
 
-  useLayoutEffect(() => {
-    const typedIn = field()
-    if (!typedIn || !onPageChange) return
-    const next = pageModeFor(page, draft, () => draftLines(typedIn))
-    if (next !== page) onPageChange(next)
-  }, [draft, page, onPageChange])
+  const below = layout === "below"
+  const opens = below ? stripOpens : "top"
   const images = attached?.images ?? noImages
   const quoteCount = quotes?.quotes.length ?? 0
   const empty = draft.trim() === "" && images.length === 0 && quoteCount === 0
@@ -148,191 +123,144 @@ export function Composer({
   const [thinking, setThinking] = useState(defaultThinkingLevel)
 
   const [fast, setFast] = useState(false)
-  const simplified = useFeature("simplified-composer")
-  const [pickerOpen, setPickerOpen] = useState(false)
+  const { access, rising } = useFullAccessShade(givenAccess)
+  const shape = useComposerFit(formRef, {
+    asked: layout,
+    page,
+    attached: images.length > 0 || quoteCount > 0,
+    draft,
+    onPageChange,
+  })
   const notes = profile
     ? [modelNote, attached?.note, unsendable]
     : [modelNote, access?.note, attached?.note, unsendable]
   const warning = notes.find((note) => note?.tone === "warning")
 
-  const picker = (
-    <ComposerModelPicker
-      models={models}
-      disabled={modelDisabled}
-      value={shown}
-      onModelChange={onModelChange}
-      thinking={thinking}
-      onThinkingChange={setThinking}
-      fast={{ pressed: fast, onPressedChange: setFast }}
-      className="desktop-chip desktop-chip-model"
-      open={pickerOpen}
-      onOpenChange={setPickerOpen}
+  const chooser = !settings ? null : profile ? (
+    <ComposerProfilePicker
+      profile={profile}
+      side={opens}
+      align={below || shape === "line" ? "end" : "start"}
     />
+  ) : (
+    <span
+      className="desktop-tip-anchor"
+      {...said(modelNote)}
+      {...tooltip(
+        modelNote?.text ??
+          (onModelChange
+            ? "Model and thinking"
+            : "Thinking. Start a new chat to choose another model"),
+        { side: "above" },
+      )}
+    >
+      <ComposerModelPicker
+        models={models}
+        disabled={modelDisabled}
+        value={shown}
+        onModelChange={onModelChange}
+        thinking={thinking}
+        onThinkingChange={setThinking}
+        fast={{ pressed: fast, onPressedChange: setFast }}
+        className="desktop-chip desktop-chip-model"
+        alignTo={below || page ? undefined : formRef}
+        align={below ? "end" : "start"}
+        side={opens}
+      />
+    </span>
   )
 
   return (
     <>
       <ComposerSpoken notes={notes} />
-      <form
-        ref={formRef}
-        className="desktop-composer"
-        data-running={onStop ? "" : undefined}
-        data-empty={
-          draft === "" && images.length === 0 && quoteCount === 0 ? "" : undefined
+      <div
+        className="desktop-composer-seat"
+        data-full-access={
+          settings && !profile && access?.value === "full-access" ? "" : undefined
         }
-        onSubmit={(event) => {
-          event.preventDefault()
-          send()
-        }}
+        data-rising={rising ? "" : undefined}
       >
-        <div
-          className="desktop-composer-body"
-          onMouseDown={(event) => {
-            if (event.target !== event.currentTarget) return
+        <form
+          ref={formRef}
+          className="desktop-composer"
+          data-shape={shape}
+          data-running={onStop ? "" : undefined}
+          data-empty={
+            draft === "" && images.length === 0 && quoteCount === 0 ? "" : undefined
+          }
+          onSubmit={(event) => {
             event.preventDefault()
-            field()?.focus()
+            send()
           }}
         >
-          {images.length || quotes?.quotes.length ? (
-            <ul className="desktop-composer-images" aria-label="Attachments to send">
-              {quotes ? <ComposerQuoteChips quotes={quotes} /> : null}
-              {images.map((image) => (
-                <li
-                  key={image.id}
-                  className="desktop-composer-image"
-                  data-kind={image.kind}
-                >
-                  {image.kind === "image" ? (
-                    <ChatAttachmentTile label={image.name} imageSrc={image.url} />
-                  ) : (
-                    <ChatAttachmentTile
-                      label={image.name}
-                      icon={<DesktopIcon name="file" />}
-                    />
-                  )}
-                  <button
-                    type="button"
-                    className="desktop-composer-image-remove"
-                    aria-label={`Remove ${image.name}`}
-                    {...tooltip(`Remove ${image.name}`, { side: "above" })}
-                    onClick={() => attached?.onRemove(image.id)}
+          <div
+            className="desktop-composer-body"
+            onMouseDown={(event) => {
+              if (event.target !== event.currentTarget) return
+              event.preventDefault()
+              field()?.focus()
+            }}
+          >
+            {images.length || quotes?.quotes.length ? (
+              <ul className="desktop-composer-images" aria-label="Attachments to send">
+                {quotes ? <ComposerQuoteChips quotes={quotes} /> : null}
+                {images.map((image) => (
+                  <li
+                    key={image.id}
+                    className="desktop-composer-image"
+                    data-kind={image.kind}
                   >
-                    <DesktopIcon name="close" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <ComposerField
-            placeholder={placeholder}
-            value={draft}
-            onChange={onTextChange}
-            onPaste={(event) => {
-              if (!attached) return
-              const files = pastedFiles(event.clipboardData)
-              if (files.length === 0) return
-              event.preventDefault()
-              attached.onPaste(files)
-            }}
-            onKeyDown={(event) => {
-              if (event.key !== "Enter" || event.shiftKey || composing(event)) return
-              event.preventDefault()
-              if (!event.repeat) send()
-            }}
-          />
-        </div>
-        <div className="desktop-composer-row">
-          <div className="desktop-composer-controls">
-            {!settings ? null : !simplified ? (
-              <>
-                {attached ? (
-                  <AttachButton onFiles={attached.onPaste} note={attached.note} />
-                ) : null}
-                {profile ? (
-                  <ComposerProfilePicker profile={profile} />
-                ) : (
-                  <>
-                    <span
-                      className="desktop-tip-anchor"
-                      {...said(modelNote)}
-                      {...tooltip(
-                        modelNote?.text ??
-                          (onModelChange
-                            ? "Model and thinking"
-                            : "Thinking. Start a new chat to choose another model"),
-                        { side: "above" },
-                      )}
-                    >
-                      {picker}
-                    </span>
-                    <span
-                      className="desktop-tip-anchor"
-                      {...tooltip(
-                        model?.fastMode ? "Fast mode" : "This model has no Fast mode",
-                        { side: "above" },
-                      )}
-                    >
-                      <ModelFastMode
-                        pressed={fast && model?.fastMode === true}
-                        onPressedChange={setFast}
-                        disabled={!model?.fastMode}
-                        className="desktop-chip desktop-composer-fast"
+                    {image.kind === "image" ? (
+                      <ChatAttachmentTile label={image.name} imageSrc={image.url} />
+                    ) : (
+                      <ChatAttachmentTile
+                        label={image.name}
+                        icon={<DesktopIcon name="file" />}
                       />
-                    </span>
-                  </>
-                )}
-              </>
-            ) : (
-              <>
-                {profile && !attached ? null : (
-                  <MoreMenu
-                    profiled={profile !== undefined}
-                    attach={attached}
-                    model={model ? shortModelName(model, models) : undefined}
-                    modelDisabled={modelDisabled}
-                    modelNote={
-                      modelNote ??
-                      (onModelChange
-                        ? undefined
-                        : {
-                            tone: "neutral",
-                            text: "Thinking. Start a new chat to choose another model",
-                          })
-                    }
-                    onModel={() => setPickerOpen(true)}
-                    access={access}
-                  />
-                )}
-                {profile ? null : <span hidden>{picker}</span>}
-                {profile ? <ComposerProfilePicker profile={profile} /> : null}
-              </>
-            )}
+                    )}
+                    <button
+                      type="button"
+                      className="desktop-composer-image-remove"
+                      aria-label={`Remove ${image.name}`}
+                      {...tooltip(`Remove ${image.name}`, { side: "above" })}
+                      onClick={() => attached?.onRemove(image.id)}
+                    >
+                      <DesktopIcon name="close" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <ComposerField
+              placeholder={placeholder}
+              value={draft}
+              onChange={onTextChange}
+              onPaste={(event) => {
+                if (!attached) return
+                const files = pastedFiles(event.clipboardData)
+                if (files.length === 0) return
+                event.preventDefault()
+                attached.onPaste(files)
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || event.shiftKey || composing(event)) return
+                event.preventDefault()
+                if (!event.repeat) send()
+              }}
+            />
           </div>
-          <div className="desktop-composer-controls">
-            {simplified || !settings || profile ? null : (
-              <ComposerAccessMode
-                value={access?.value ?? "ask-approval"}
-                onValueChange={access?.onChange}
-                unavailable={access?.unavailable}
-                alignTo={formRef}
-                disabled={!access}
-                className="desktop-chip"
-                contentClassName="desktop-popover"
-                title=""
-                {...said(access?.note)}
-                {...tooltip(
-                  access?.note?.text ?? (access ? "Access" : "Chat isn’t connected yet"),
-                  {
-                    side: "above",
-                  },
-                )}
+          <div className="desktop-composer-row">
+            {settings ? (
+              <ComposerMore
+                attach={attached}
+                voice={voice}
+                access={access}
+                givesAccess={!profile && !below}
               />
-            )}
-            {simplified || !settings || profile ? null : (
-              <span className="desktop-composer-divider" aria-hidden="true" />
-            )}
+            ) : null}
+            {below ? null : chooser}
+            <span className="desktop-composer-gap" aria-hidden="true" />
             {companions}
-            {voice ? <VoiceControls voice={voice} /> : null}
             {onStop ? (
               <button
                 key="stop"
@@ -363,22 +291,28 @@ export function Composer({
               </button>
             )}
           </div>
+          <button
+            type="button"
+            className="desktop-composer-wake"
+            aria-label="Write a message"
+            {...said(warning)}
+            {...tooltip(warning?.text ?? "Write a message", { side: "above" })}
+            onClick={(event) => event.currentTarget.focus()}
+          >
+            {shown && model ? (
+              <ModelMark provider={shown.provider} models={models} />
+            ) : (
+              <DesktopIcon name="edit" />
+            )}
+          </button>
+        </form>
+      </div>
+      {below && settings ? (
+        <div className="desktop-composer-strip">
+          {profile ? null : <ComposerAccessPicker access={access} side={opens} />}
+          {chooser}
         </div>
-        <button
-          type="button"
-          className="desktop-composer-wake"
-          aria-label="Write a message"
-          {...said(warning)}
-          {...tooltip(warning?.text ?? "Write a message", { side: "above" })}
-          onClick={(event) => event.currentTarget.focus()}
-        >
-          {shown && model ? (
-            <ModelMark provider={shown.provider} models={models} />
-          ) : (
-            <DesktopIcon name="edit" />
-          )}
-        </button>
-      </form>
+      ) : null}
     </>
   )
 }
@@ -389,186 +323,4 @@ export function said(note: ComposerNote | undefined) {
     "aria-description": note.text,
     ...(note.tone === "warning" ? { "data-attention": "warning" } : {}),
   }
-}
-
-function VoiceControls({ voice }: { voice: ComposerVoice }) {
-  return voice.active ? (
-    <IconButton
-      key="voice"
-      icon="voice"
-      label="In a call"
-      tooltipSide="above"
-      className="desktop-voice-start"
-      aria-pressed
-      aria-disabled
-      data-active=""
-    />
-  ) : (
-    <IconButton
-      key="voice"
-      icon="voice"
-      label="Talk"
-      tooltipSide="above"
-      className="desktop-voice-start"
-      onClick={voice.start}
-    />
-  )
-}
-
-function useFilePicker(onFiles: ((files: File[]) => void) | undefined) {
-  const input = useRef<HTMLInputElement>(null)
-  const element = onFiles ? (
-    <input
-      ref={input}
-      type="file"
-      multiple
-      hidden
-      aria-hidden="true"
-      tabIndex={-1}
-      className="desktop-composer-attach-input"
-      onChange={(event) => {
-        const files = Array.from(event.currentTarget.files ?? [])
-        event.currentTarget.value = ""
-        if (files.length) onFiles(files)
-      }}
-    />
-  ) : null
-  return { element, pick: () => input.current?.click() }
-}
-
-function AttachButton({
-  onFiles,
-  note,
-}: {
-  onFiles: (files: File[]) => void
-  note?: ComposerNote
-}) {
-  const files = useFilePicker(onFiles)
-  return (
-    <>
-      {files.element}
-      <button
-        type="button"
-        className="desktop-chip desktop-composer-attach"
-        aria-label="Attach files"
-        {...said(note)}
-        {...tooltip(note?.text ?? "Attach files", { side: "above" })}
-        onClick={files.pick}
-      >
-        <DesktopIcon name="attach" />
-      </button>
-    </>
-  )
-}
-
-const accessModes = [
-  "ask-approval",
-  "auto-approval",
-  "full-access",
-] as const satisfies readonly ComposerAccessModeValue[]
-
-function MoreMenu({
-  profiled,
-  attach,
-  model,
-  modelDisabled,
-  modelNote,
-  onModel,
-  access,
-}: {
-  profiled: boolean
-  attach: ComposerImages | undefined
-  model: string | undefined
-  modelDisabled: boolean
-  modelNote: ComposerNote | undefined
-  onModel: () => void
-  access: ComposerAccess | undefined
-}) {
-  const files = useFilePicker(attach?.onPaste)
-  const notes = (
-    profiled ? [attach?.note, modelNote] : [attach?.note, modelNote, access?.note]
-  ).filter((each) => each !== undefined)
-  const note: ComposerNote | undefined = notes.length
-    ? {
-        tone: notes.some((each) => each.tone === "warning") ? "warning" : "neutral",
-        text: notes.map((each) => each.text).join("\n"),
-      }
-    : undefined
-  const accessShown = access?.value ?? "ask-approval"
-  return (
-    <>
-      {files.element}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            className="desktop-chip desktop-composer-more"
-            aria-label="More"
-            {...said(note)}
-            {...tooltip(
-              note?.text ??
-                (profiled
-                  ? "Attach files"
-                  : attach
-                    ? "Attach files, model and access"
-                    : "Model and access"),
-              {
-                side: "above",
-              },
-            )}
-          >
-            <DesktopIcon name="add" />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent side="top" align="start" sideOffset={6}>
-          {attach ? (
-            <MenuItem onSelect={files.pick} {...said(attach.note)}>
-              <DesktopIcon name="file" />
-              Attach files
-            </MenuItem>
-          ) : null}
-          {profiled ? null : (
-            <>
-              <MenuItem disabled={modelDisabled} onSelect={onModel} {...said(modelNote)}>
-                <DesktopIcon name="thinking" />
-                Model
-                {model ? <MenuShortcut>{model}</MenuShortcut> : null}
-              </MenuItem>
-              <MenuSub>
-                <MenuSubTrigger disabled={!access} {...said(access?.note)}>
-                  <ComposerAccessModeIcon value={accessShown} />
-                  Access
-                  <MenuShortcut>{composerAccessModeLabels[accessShown]}</MenuShortcut>
-                </MenuSubTrigger>
-                <MenuSubContent sideOffset={4}>
-                  <MenuRadioGroup
-                    value={accessShown}
-                    onValueChange={(next) => {
-                      const mode = accessModes.find((each) => each === next)
-                      if (mode && mode !== accessShown) access?.onChange(mode)
-                    }}
-                  >
-                    {accessModes.map((mode) => (
-                      <MenuRadioItem
-                        key={mode}
-                        value={mode}
-                        data-access={mode}
-                        disabled={access?.unavailable?.[mode] !== undefined}
-                      >
-                        <ComposerAccessModeIcon value={mode} />
-                        {composerAccessModeLabels[mode]}
-                        {access?.unavailable?.[mode] ? (
-                          <MenuShortcut>{access.unavailable[mode]}</MenuShortcut>
-                        ) : null}
-                      </MenuRadioItem>
-                    ))}
-                  </MenuRadioGroup>
-                </MenuSubContent>
-              </MenuSub>
-            </>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </>
-  )
 }

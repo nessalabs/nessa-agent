@@ -1,38 +1,17 @@
 import assert from "node:assert/strict"
 import { advancedMode, gateway, mock, story, waitFor } from "../../src/index.ts"
 import { closeSettings } from "../../src/window-settings.ts"
+import { ACCESS_VALUES, chat, pickAccessMode } from "../../turns/pages/chat.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
 
 const FOCUSED_DOCK = "[data-pane-key][data-pane-focused] .workspace-dock"
-const MODEL_CHIP = '[data-slot="model-level-picker-trigger"]'
-const MODEL_PICKER = '[data-slot="model-level-picker"]'
-const MODEL_SEARCH = '[data-slot="model-level-picker-search"] input'
-const MODEL_OPTION = '[data-slot="model-level-picker-row"]'
-const MODEL_OPTION_LABEL = '[data-slot="model-level-picker-row-label"]'
-const MODEL_RAIL = '[data-slot="model-level-picker-rail-item"]'
-const MODEL_BAR = '[data-slot="model-level-picker-bar"]'
-const MODEL_STAR = '[data-slot="model-level-picker-star"]'
-const COMPOSER_FAST = ".desktop-composer-fast"
-const ACCESS_BUTTON = '[data-slot="composer-access-mode"]'
-const COMPOSER_SAID =
-  ".desktop-composer > :not(.desktop-composer-body, .desktop-composer-row, .desktop-composer-wake), .desktop-composer [role=status], .desktop-composer [role=alert], .desktop-composer [aria-live]"
-
-const ACCESS_LABEL: Readonly<Record<"ask" | "auto" | "full", string>> = {
-  ask: "Ask for approval",
-  auto: "Auto approval",
-  full: "Full access",
-}
-
-const ACCESS_VALUE: Readonly<Record<"ask" | "auto" | "full", string>> = {
-  ask: "ask-approval",
-  auto: "auto-approval",
-  full: "full-access",
-}
+const MODEL_STARS = '[data-slot="model-level-picker-star"]'
+const MODEL_FAST = '[data-slot="model-level-picker-foot"] [aria-pressed]'
 
 export default story(
   {
     rule: "PICKER-001",
-    scenario: "star-swipe-level-and-switch-model",
+    scenario: "star-short-list-level-and-switch-model",
     needs: ["world.local", "world.window.chromium", "agent.mock"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
@@ -55,7 +34,7 @@ export default story(
     await closeSettings(page, abort)
 
     const dock = page.locator(FOCUSED_DOCK)
-    const chip = dock.locator(MODEL_CHIP)
+    const chip = dock.locator(chat.modelChip)
     await waitFor(
       async () => (await chip.count()) > 0 && !(await chip.isDisabled()),
       (ready) => ready,
@@ -71,12 +50,10 @@ export default story(
         entry.models.some((model) => model.modelId === before.runtime?.model),
     )
     const current = runs?.models.find((model) => model.modelId === before.runtime?.model)
-    const barsOf = (model: { readonly effortLevels: readonly string[] }) =>
-      model.effortLevels.filter((level) => level !== "none")
     const target =
       current &&
       runs?.models.find(
-        (model) => model.modelId !== current.modelId && barsOf(model).length >= 2,
+        (model) => model.modelId !== current.modelId && model.effortLevels.length >= 2,
       )
     assert.ok(
       current && target,
@@ -92,10 +69,7 @@ export default story(
       ? "auto"
       : "ask"
     if (before.approvalMode !== startMode) {
-      await dock.locator(ACCESS_BUTTON).click()
-      await page
-        .getByRole("menuitemradio", { name: ACCESS_LABEL[startMode], exact: true })
-        .click()
+      await pickAccessMode(page, dock, startMode, abort)
       await waitFor(
         async () => (await client.sessions.get({ sessionId: chatId })).approvalMode,
         (mode) => mode === startMode,
@@ -107,13 +81,10 @@ export default story(
       ? startMode
       : "ask"
 
-    const picker = page.locator(MODEL_PICKER)
-    const row = () =>
-      page.locator(MODEL_OPTION).filter({
-        has: page
-          .locator(MODEL_OPTION_LABEL)
-          .getByText(target.displayName, { exact: true }),
-      })
+    const picker = page.locator(chat.modelPicker)
+    const row = (name = target.displayName) => picker.locator(chat.modelNamed(name))
+    const star = () => row().locator("..").locator(MODEL_STARS)
+    const pageShown = () => picker.getAttribute("data-page")
     const waitClosed = (what: string) =>
       waitFor(
         () => picker.count(),
@@ -121,93 +92,80 @@ export default story(
         abort,
         what,
       )
+    const waitStar = (pressed: "true" | "false") =>
+      waitFor(
+        () => star().getAttribute("aria-pressed"),
+        (now) => now === pressed,
+        abort,
+        `the star to read ${pressed}`,
+      )
 
     await chip.click()
     await picker.waitFor()
-    await page.locator(MODEL_SEARCH).fill(target.displayName)
-    await waitFor(
-      () => row().count(),
-      (count) => count === 1,
-      abort,
-      `${target.displayName} row to match search`,
-    )
+    assert.equal(await pageShown(), "catalog", "nothing starred opens every model")
+    await picker.locator(chat.modelSearch).fill(target.displayName)
     await row().hover()
-    const firstStar = row().locator(MODEL_STAR)
-    await firstStar.click()
-    assert.equal(await firstStar.getAttribute("aria-pressed"), "true")
-    await page.locator(MODEL_SEARCH).fill("")
+    const place = await row().boundingBox()
+    await star().click()
+    await waitStar("true")
+    assert.deepEqual(await row().boundingBox(), place, "starring moves nothing")
+    assert.equal(await pageShown(), "catalog")
+    await picker.locator(chat.modelSearch).fill("")
     await page.keyboard.press("Escape")
     await waitClosed("Escape to close model picker after starring")
 
     await chip.click()
     await picker.waitFor()
-    const starredRail = page.locator(`${MODEL_RAIL}[data-filter="starred"]`)
+    assert.equal(await pageShown(), "short", "a starred model opens the short list")
+    assert.deepEqual(
+      (
+        await picker
+          .locator(chat.modelOption)
+          .evaluateAll((rows) => rows.map((each) => each.getAttribute("aria-label")))
+      ).sort(),
+      [current.displayName, target.displayName].sort(),
+      "the short list holds the starred model and the one in use",
+    )
+    await row().click()
+    await waitClosed("choosing a model to close the picker")
+
+    const chipSays = () => chip.getAttribute("aria-label")
     await waitFor(
-      () => starredRail.count(),
-      (count) => count > 0,
+      chipSays,
+      (label) => label?.includes(target.displayName) === true,
       abort,
-      "Starred rail item to mount",
+      `the chip to name ${target.displayName}`,
+    )
+    await chip.click()
+    await picker.waitFor()
+    const slider = page.locator(chat.modelLevel)
+    const levelNow = () => slider.getAttribute("aria-valuetext")
+    await slider.focus()
+    await page.keyboard.press("Home")
+    const least = await levelNow()
+    await page.keyboard.press("ArrowRight")
+    const chosenLevel = await waitFor(
+      levelNow,
+      (level) => level !== null && level !== least,
+      abort,
+      "the thinking level to move one step",
+    )
+    assert.equal(await picker.count(), 1, "the slider keeps the picker open")
+    const named = `Change model, currently ${target.displayName}, ${chosenLevel}`
+    await waitFor(
+      chipSays,
+      (label) => label === named,
+      abort,
+      "the chip to say the level",
     )
     assert.equal(
-      await starredRail.getAttribute("aria-current"),
-      "true",
-      "picker opens on Starred when a model is starred",
-    )
-    assert.equal(await row().count(), 1, "Starred lists the starred model once")
-    assert.notEqual(await row().getAttribute("aria-disabled"), "true")
-
-    const litCount = () => row().locator(`${MODEL_BAR}[data-lit]`).count()
-    const totalBars = await row().locator(MODEL_BAR).count()
-    const litBefore = await litCount()
-    const up = litBefore < totalBars
-    const sign = up ? -1 : 1
-    await row().hover()
-    await Promise.all(Array.from({ length: 4 }, () => page.mouse.wheel(sign * 16, 0)))
-    const litAfter = litBefore + (up ? 1 : -1)
-    await waitFor(
-      litCount,
-      (count) => count === litAfter,
-      abort,
-      `sideways swipe to move ${target.displayName} thinking bars to ${litAfter}`,
-    )
-    assert.equal(await picker.count(), 1, "sideways swipe keeps model picker open")
-
-    const barLevel = async (bar: ReturnType<typeof row>) =>
-      (await bar.getAttribute("aria-label"))?.split(", ").at(-1)
-    const chipSays = (level: string | undefined) =>
-      `Change model, currently ${target.displayName}, ${level}`
-    const waitChipLabel = (expected: string, what: string) =>
-      waitFor(
-        async () => ((await chip.count()) > 0 ? chip.getAttribute("aria-label") : null),
-        (label) => label === expected,
-        abort,
-        what,
-      )
-
-    const lastBar = row().locator(MODEL_BAR).last()
-    const lastLevel = await barLevel(lastBar)
-    await lastBar.click()
-    await waitChipLabel(chipSays(lastLevel), `bar click to stage ${lastLevel}`)
-    assert.equal(await picker.count(), 1, "bar click keeps model picker open")
-    assert.equal(await row().getAttribute("aria-selected"), "true")
-
-    const firstBar = row().locator(MODEL_BAR).first()
-    const chosenLevel = await barLevel(firstBar)
-    await firstBar.click()
-    const named = chipSays(chosenLevel)
-    await waitChipLabel(named, `second bar click to stage ${chosenLevel}`)
-    assert.equal(await picker.count(), 1, "second bar click keeps model picker open")
-
-    await row().locator(MODEL_OPTION_LABEL).click()
-    await waitClosed("clicking model name to close model picker")
-    await waitChipLabel(named, "model name click to keep staged level")
-
-    const fast = dock.locator(COMPOSER_FAST)
-    assert.equal(
-      await fast.isDisabled(),
+      await picker.locator(MODEL_FAST).isDisabled(),
       !target.fastMode,
       `Fast availability matches ${target.displayName}`,
     )
+    await page.keyboard.press("Escape")
+    await waitClosed("Escape to close model picker after the level")
+    assert.equal(await chipSays(), named, "closing keeps the level")
 
     const preSendView = await client.sessions.get({ sessionId: chatId })
     const seen = new Set(preSendView.messages.map((message) => message.turnId))
@@ -246,7 +204,7 @@ export default story(
     assert.equal(afterView.approvalMode, endMode)
 
     const stepped = endMode !== startMode ? "This chat uses Ask for approval." : undefined
-    const accessButton = dock.locator(ACCESS_BUTTON)
+    const accessButton = dock.locator(chat.accessShield)
     const readTooltip = async () =>
       (await accessButton.count()) > 0
         ? ((await accessButton.getAttribute("data-tooltip")) ?? "")
@@ -261,64 +219,32 @@ export default story(
     } else {
       assert.equal((await readTooltip()).includes("This chat uses"), false)
     }
-    assert.equal(await dock.locator(COMPOSER_SAID).count(), 0)
+    assert.equal(await dock.locator(chat.composerSaid).count(), 0)
     assert.equal(
       await accessButton.getAttribute("data-access-mode"),
-      ACCESS_VALUE[endMode],
+      ACCESS_VALUES[endMode],
     )
     assert.equal(await chip.getAttribute("aria-label"), named)
 
     await chip.click()
     await picker.waitFor()
-    const starButton = () => row().locator(MODEL_STAR)
+    await picker.locator(chat.modelEvery).click()
+    await waitFor(pageShown, (page) => page === "catalog", abort, "All models to open")
+    await picker.locator(chat.modelTab("starred")).click()
     await row().hover()
-    await starButton().click()
-    await waitFor(
-      async () =>
-        (await starButton().count()) > 0
-          ? starButton().getAttribute("aria-pressed")
-          : null,
-      (pressed) => pressed === "false",
-      abort,
-      "unstarring model on Starred tab",
-    )
-    assert.equal(await row().count(), 1, "unstarred model stays on Starred until closed")
-    assert.equal(await starButton().isVisible(), true)
-    const starredText = (await starredRail.textContent()) ?? ""
-    assert.match(starredText, /\D0\s*$/, "Starred rail count updates to 0")
-
-    await starButton().click()
-    await waitFor(
-      async () =>
-        (await starButton().count()) > 0
-          ? starButton().getAttribute("aria-pressed")
-          : null,
-      (pressed) => pressed === "true",
-      abort,
-      "re-starring model on Starred tab",
-    )
-    await starButton().click()
-    await waitFor(
-      async () =>
-        (await starButton().count()) > 0
-          ? starButton().getAttribute("aria-pressed")
-          : null,
-      (pressed) => pressed === "false",
-      abort,
-      "unstarring model a second time",
+    await star().click()
+    await waitStar("false")
+    assert.equal(
+      await row().count(),
+      1,
+      "an unstarred model stays until the list reopens",
     )
     await page.keyboard.press("Escape")
     await waitClosed("Escape to close model picker after unstarring")
 
     await chip.click()
     await picker.waitFor()
-    await starredRail.click()
-    await waitFor(
-      () => row().count(),
-      (count) => count === 0,
-      abort,
-      "unstarred model to leave Starred on reopen",
-    )
+    assert.equal(await pageShown(), "catalog", "nothing starred opens every model again")
     await page.keyboard.press("Escape")
     await waitClosed("Escape to close model picker at end")
 

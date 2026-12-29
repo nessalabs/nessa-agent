@@ -346,7 +346,7 @@ export function collectRows({
           .filter((control) => own(row, control) && shown(control, row))
           .map((control) => {
             const whole = control.closest(
-              '[data-slot="segmented-control"], [data-slot="stepper"], [data-slot="model-level-picker-bars"]',
+              '[data-slot="segmented-control"], [data-slot="stepper"], [data-slot="model-level-picker-level"]',
             )
             return whole && own(row, whole) ? whole : control
           }),

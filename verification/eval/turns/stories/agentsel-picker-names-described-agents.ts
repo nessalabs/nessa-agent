@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story } from "../../src/index.ts"
-import { chat, openChat, openModelPicker } from "../pages/chat.ts"
+import { chat, openChat, openEveryModel } from "../pages/chat.ts"
 import { newChat, sendText } from "../../src/client-steps.ts"
 
 export default story(
@@ -38,18 +38,16 @@ export default story(
     await sendText(client, created.sessionId, "pick a model")
     const window = await people.owner.window("chromium")
     const dock = await openChat(window.page, created.sessionId)
-    const picker = await openModelPicker(window.page, dock)
+    const picker = await openEveryModel(window.page, dock)
     const displayNames = described.map((agent) => agent.displayName)
     for (const agent of described.filter((each) => configured.includes(each.name))) {
-      const item = picker.locator(
-        `${chat.modelRail}[data-filter="${agent.catalogProvider}"]`,
-      )
+      const item = picker.locator(chat.modelTab(agent.catalogProvider))
       assert.equal(
         await item.count(),
         1,
         `the picker does not list ${agent.displayName}'s models once`,
       )
-      const label = ((await item.getAttribute("title")) ?? "").trim()
+      const label = ((await item.getAttribute("aria-label")) ?? "").trim()
       assert.ok(
         label !== "",
         `the picker lists ${agent.displayName}'s models with no name`,

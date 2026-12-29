@@ -1,5 +1,5 @@
 import { openTasks } from "../../issues/window/issues-view.ts"
-import { chat, openModelPicker, pickModel } from "../../turns/pages/chat.ts"
+import { chat, openEveryModel, pickModel } from "../../turns/pages/chat.ts"
 import { EDGE_SAME } from "../coherence-measure.ts"
 import { composerControls, css, names } from "./selectors.mjs"
 
@@ -66,19 +66,18 @@ async function queueAnswer(page, dock) {
   await decision.locator("[data-decisions-waiting]").waitFor()
 }
 
-async function pickerRailFindings(page) {
-  const positions = await page.locator(chat.modelRail).evaluateAll((rows) =>
-    rows.map((row) => {
-      const [mark, label] = row.children
-      const { left, width } = mark.getBoundingClientRect()
-      return { left, width, text: label.getBoundingClientRect().left }
+async function pickerTabFindings(page) {
+  const positions = await page.locator(chat.modelTab()).evaluateAll((tabs) =>
+    tabs.map((tab) => {
+      const { top, height } = tab.getBoundingClientRect()
+      return { top, height }
     }),
   )
-  if (positions.length < 2) return ["Missing provider rows in the model picker"]
-  return ["left", "width", "text"].flatMap((edge) => {
-    const values = positions.map((row) => row[edge])
+  if (positions.length < 2) return ["Missing provider tabs in the model picker"]
+  return ["top", "height"].flatMap((edge) => {
+    const values = positions.map((tab) => tab[edge])
     const gap = Math.max(...values) - Math.min(...values)
-    return gap > EDGE_SAME ? [`Provider rail ${edge} differs by ${gap} px`] : []
+    return gap > EDGE_SAME ? [`Provider tab ${edge} differs by ${gap} px`] : []
   })
 }
 
@@ -179,16 +178,13 @@ export const selectionScreens = [
       "picker",
       [...composer, ...transcript, "src/desktop/ui/catalogue-model-picker.tsx"],
       async (page, dock) => {
-        const picker = await openModelPicker(page, dock)
+        const picker = await openEveryModel(page, dock)
         await picker.getByRole("button", { name: "OpenCode", exact: true }).click()
-        await picker
-          .locator(chat.modelOptionLabel)
-          .getByText(target, { exact: true })
-          .waitFor()
+        await picker.locator(chat.modelNamed(target)).waitFor()
       },
       '[data-slot="model-level-picker-list"]',
     ),
-    check: pickerRailFindings,
+    check: pickerTabFindings,
   },
   screen("waiting", delivery, async (page, dock) => {
     await pickModel(page, dock, names.modelWithLeastLevel)

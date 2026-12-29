@@ -12,8 +12,8 @@ interface AppFeatureShape {
 
 export const appFeatures = [
   {
-    id: "simplified-composer",
-    label: "Simplified composer",
+    id: "auto-approval-start",
+    label: "Start chats in Auto approval",
     simple: true,
     advanced: false,
   },

@@ -306,7 +306,6 @@ export const inventory: Inventory = {
     "Attachment failed",
     "Pasted text",
     "Model picker",
-    "Simplified",
   ],
   "Remote hosts/SSH": ["No hosts", "Host added", "Host unreachable"],
   "Voice/Call": ["Talk permission", "In a call", "Call failed"],

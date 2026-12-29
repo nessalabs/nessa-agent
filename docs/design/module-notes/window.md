@@ -93,7 +93,7 @@ show it; it never asks which mode is in force.
   (an agent, later, once the   ├──▶ changeFeatures ──▶ stored preference
    gateway's policy allows)  ──┘    (adapters/)        nessa.desktop.app-mode
                                                               │
-  composer, …  ◀── useFeature(id) ◀── featureOn (model/) ◀────┘
+  sidebar, … ◀── useFeature(id) ◀── featureOn (model/) ◀──────┘
 ```
 
 `model/app-mode.ts` owns the feature table, what each mode shows, and the

@@ -47,6 +47,7 @@ export default defineConfig({
     globalSetup: designSystemLinked ? ["scripts/vitest-vendor-pin.mjs"] : [],
     setupFiles: [
       "src/test/match-media.ts",
+      "src/test/resize-observer.ts",
       "src/test/lazy-surfaces.ts",
       "src/test/agents-described.ts",
     ],

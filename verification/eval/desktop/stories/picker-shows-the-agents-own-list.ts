@@ -8,7 +8,7 @@ const FOCUSED_DOCK = "[data-pane-key][data-pane-focused] .workspace-dock"
 const MODEL_CHIP = '[data-slot="model-level-picker-trigger"]'
 const MODEL_PICKER = '[data-slot="model-level-picker"]'
 const MODEL_SEARCH = '[data-slot="model-level-picker-search"] input'
-const MODEL_OPTION_LABEL = '[data-slot="model-level-picker-row-label"]'
+const MODEL_OPTION = '[data-slot="model-level-picker-row"]'
 const OLDER = "claude-opus-5-5"
 const LISTED = [
   ["fable", "claude-fable-5-2", "Fable 5.2"],
@@ -66,7 +66,11 @@ export default story(
     await page.locator(MODEL_PICKER).waitFor()
     await page.locator(MODEL_SEARCH).fill("Claude")
     const names = await waitFor(
-      () => page.locator(MODEL_PICKER).locator(MODEL_OPTION_LABEL).allInnerTexts(),
+      () =>
+        page
+          .locator(MODEL_PICKER)
+          .locator(MODEL_OPTION)
+          .evaluateAll((rows) => rows.map((row) => row.getAttribute("aria-label"))),
       (shown) => shown.length === 3,
       abort,
       "the picker to show Claude's list and the model in use",

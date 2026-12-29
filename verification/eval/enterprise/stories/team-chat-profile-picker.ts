@@ -28,15 +28,11 @@ async function selectModelInPicker(
   const search = page.locator('[data-slot="model-level-picker-search"] input')
   await search.waitFor({ timeout: 10_000 })
   await search.fill(displayName)
-  const choice = page.locator('[data-slot="model-level-picker-row"]').filter({
-    has: page
-      .locator('[data-slot="model-level-picker-row-label"]')
-      .getByText(displayName, { exact: true }),
-  })
+  const choice = page.locator(
+    `[data-slot="model-level-picker-row"][aria-label=${JSON.stringify(displayName)}]`,
+  )
   assert.equal(await choice.count(), 1, `model picker uniquely offers ${displayName}`)
-  await choice.locator('[data-slot="model-level-picker-row-label"]').click({
-    timeout: 10_000,
-  })
+  await choice.click({ timeout: 10_000 })
 }
 
 async function waitConversationForPrompt(

@@ -1,4 +1,4 @@
-.desktop-popover[role="menu"] {
+.desktop-popover:is([role="menu"], [data-slot="model-level-picker"]) {
   border-radius: 15px;
   background: var(--popover);
   backdrop-filter: none;
@@ -9,6 +9,17 @@
     0 4px 12px -6px rgb(0 0 0 / 32%);
   -webkit-user-select: none;
   user-select: none;
+}
+
+.desktop-popover[data-slot="model-level-picker"][data-state="open"] {
+  animation: desktop-picker-open var(--desktop-base) var(--desktop-ease);
+}
+
+@keyframes desktop-picker-open {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
 }
 
 .desktop-popover[role="menu"] {

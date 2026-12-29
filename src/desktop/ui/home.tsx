@@ -73,6 +73,7 @@ export function Home({
             <Composer
               page={page}
               onPageChange={setPage}
+              stripOpens="bottom"
               onSend={onSend}
               unsendable={unsendable}
               model={model}

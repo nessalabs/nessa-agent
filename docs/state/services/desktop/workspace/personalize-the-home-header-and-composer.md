@@ -13,6 +13,9 @@ sources:
   - "src/desktop/adapters/header-image.ts"
   - "src/desktop/model/image-palette.ts"
   - "src/desktop/ui/composer.tsx"
+  - "src/desktop/ui/composer-fit.ts"
+  - "src/desktop/ui/full-access-shade.ts"
+  - "src/desktop/model/composer-layout.ts"
   - "src/desktop/model/page-mode.ts"
   - "src/desktop/model/header-image.test.ts"
   - "src/desktop/adapters/header-image.test.tsx"
@@ -41,6 +44,8 @@ modelCheck:
 # personalize the home header and composer
 
 Nessa has no header picture of its own: until you choose one, a new chat and a conversation are plain. You can choose a home image, adjust its focal position, remove it, and change local composer appearance. Cancelling an edit restores the previous choice.
+
+The composer stands as one line and takes two rows while its draft, an attachment or a narrow pane needs them. One `layout` prop chooses where the model and access stand: inside the line, under the composer, or on a row of their own. The shape is a function of what the composer holds and how wide it is, with no state of its own, so it is not modelled. Turning on Full access raises a shade once; it settles by itself into a thin line that stays while Full access is on.
 
 Images are stored locally in the browser's database and are limited to 25 MB. Animated images play for the focused pane. These preferences do not change agent configuration or server history.
 

@@ -163,21 +163,15 @@ export async function openFilePicker(
   page: Page,
   container: Locator,
 ): Promise<FileChooser> {
-  const attachButton = container.getByRole("button", {
-    name: "Attach files",
-    exact: true,
-  })
-  if ((await attachButton.count()) > 0 && (await attachButton.first().isVisible())) {
-    const [chooser] = await Promise.all([
-      page.waitForEvent("filechooser"),
-      attachButton.first().click(),
-    ])
-    return chooser
-  }
-  await container.getByRole("button", { name: "More", exact: true }).first().click()
+  await container.locator(".desktop-composer-more").first().click()
   const [chooser] = await Promise.all([
     page.waitForEvent("filechooser"),
     page.getByRole("menuitem", { name: "Attach files", exact: true }).click(),
   ])
   return chooser
+}
+
+export async function startVoiceCall(page: Page, container: Locator): Promise<void> {
+  await container.locator(".desktop-composer-more").first().click()
+  await page.getByRole("menuitem", { name: "Start a voice call", exact: true }).click()
 }

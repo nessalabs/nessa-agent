@@ -324,13 +324,13 @@ describe("a pane's composer shows the model the next message is sent with", () =
     expect(host.querySelector("[data-unsent-retry]")?.textContent).toBe("Retry")
   })
 
-  it("says nothing of an access pick on its way or held for the turn's end, only the shield shows it", async () => {
+  it("says nothing of an access pick on its way or held for the turn's end, only its menu shows it", async () => {
     const { store } = await conversation()
-    const shield = () => host.querySelector('[data-slot="composer-access-mode"]')
+    const more = () => host.querySelector(".desktop-composer-more")
     await act(async () => {
       store.dispatch(workspaceActions.accessChanging({ sessionId: "a", mode: "full" }))
     })
-    expect(shield()?.getAttribute("data-tooltip")).toBe("Access")
+    expect(more()?.hasAttribute("aria-description")).toBe(false)
     await act(async () => {
       store.dispatch(
         workspaceActions.accessRefused({
@@ -342,8 +342,8 @@ describe("a pane's composer shows the model the next message is sent with", () =
         }),
       )
     })
-    expect(shield()?.getAttribute("data-tooltip")).toBe("Access")
-    expect(shield()?.hasAttribute("data-attention")).toBe(false)
+    expect(more()?.hasAttribute("aria-description")).toBe(false)
+    expect(more()?.hasAttribute("data-attention")).toBe(false)
     expect(composerSaysNothing()).toBe(true)
     expect(store.getState().workspace.accessChoices.a?.state).toBe("pending")
   })
@@ -453,7 +453,9 @@ describe("a new session's home in a pane", () => {
     await mount(store, <PaneHome sessionId={draftId} onSend={() => {}} />)
     expect(host.querySelectorAll(".desktop-composer")).toHaveLength(1)
     expect(
-      host.querySelector(".desktop-home .workspace-dock > .desktop-composer"),
+      host.querySelector(
+        ".desktop-home .workspace-dock > .desktop-composer-seat > .desktop-composer",
+      ),
     ).not.toBeNull()
   })
 })
