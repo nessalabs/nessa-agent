@@ -29,6 +29,10 @@ const copiedStyles = [
   "border-radius",
   "background-color",
   "text-decoration",
+  "text-decoration-thickness",
+  "text-underline-offset",
+  "text-underline-position",
+  "text-align",
   "vertical-align",
 ]
 
@@ -234,6 +238,17 @@ export function flyFromLink(
         ...timing,
         frames: [{ opacity: 1 }, { opacity: 0, offset: 0.7 }, { opacity: 0 }],
       }),
+      ...(words
+        ? []
+        : [
+            surface.animate(
+              [{ opacity: 0 }, { opacity: 1, offset: 0.4 }, { opacity: 1 }],
+              {
+                ...timing,
+                easing: "linear",
+              },
+            ),
+          ]),
     ]
     whenOver(flights, land, () => undefined)
   })
@@ -256,6 +271,7 @@ export function flyToLink(
   const duration = durationToken(panel, "--link-flight-back")
   if (!surface || !overlay || !link || !duration) return
   const now = getComputedStyle(surface)
+  const seen = now.opacity || "1"
   const box = panel.getBoundingClientRect()
   const path = [
     poseOf(now, restingPose(now.borderTopLeftRadius)),
@@ -287,7 +303,7 @@ export function flyToLink(
   if (words) origin.link.setAttribute("data-link-away", trip)
   const flights = [
     page.animate(path, timing),
-    page.animate([{ opacity: 1 }, { opacity: 1, offset: 0.5 }, { opacity: 0 }], fade),
+    page.animate([{ opacity: seen }, { opacity: 1, offset: 0.5 }, { opacity: 0 }], fade),
     ghost.animate([dim, noBackdrop], timing),
     ...flyWords(words, path, timing, {
       ...fade,
