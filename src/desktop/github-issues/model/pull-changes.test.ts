@@ -58,10 +58,12 @@ describe("a changed file in the review", () => {
 
   it("tells the lines of the whole pull request while its files still arrive", () => {
     const lines = { additions: 400, deletions: 9 }
-    expect(pullTotals({ files: [file("a")], lines, complete: false })).toEqual({
-      files: 1,
-      ...lines,
-    })
+    expect(pullTotals({ head: "h", files: [file("a")], lines, complete: false })).toEqual(
+      {
+        files: 1,
+        ...lines,
+      },
+    )
   })
 })
 

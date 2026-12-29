@@ -323,6 +323,10 @@
     "readOnly": true,
     "destructive": false
   },
+  "changes.getPullGuide": {
+    "readOnly": true,
+    "destructive": false
+  },
   "changes.setGuide": {
     "readOnly": false,
     "destructive": false

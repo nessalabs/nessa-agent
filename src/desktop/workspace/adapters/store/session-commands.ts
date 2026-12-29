@@ -385,6 +385,24 @@ export function sendMessage({
   }
 }
 
+export function startChatOutOfSight({
+  channelId,
+  text,
+}: {
+  channelId: string
+  text: string
+}): WorkspaceCommand<string | null> {
+  return (dispatch, getState, { newId }) => {
+    const before = getState().workspace.drafts
+    dispatch(workspaceActions.draftOutOfSight({ draftId: newId(), channelId }))
+    const { drafts } = getState().workspace
+    const sessionId = Object.keys(drafts).find((id) => !Object.hasOwn(before, id))
+    if (sessionId === undefined) return null
+    void dispatch(sendMessage({ sessionId, text, initiator: "person" }))
+    return sessionOf(getState().workspace, sessionId) ? sessionId : null
+  }
+}
+
 export function sendOrKeep(sessionId: string, text: string): WorkspaceCommand {
   return (dispatch) =>
     void dispatch(sendMessage({ sessionId, text, initiator: "person" })).then(

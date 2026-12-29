@@ -5,9 +5,9 @@ use super::ports::{
 };
 use crate::domain::{
     blob_id, check_range, is_binary, line_count, ChangeVersion, ChangedFile, ChangedStatus,
-    GuideRefusal, Listing, NewSide, Push, PushCommand, RangeCheck, RepoPath, Side, GITLINK_MODE,
-    MAX_GUIDE_BYTES, MAX_HASHED_BYTES, MAX_LISTED_FILES, MAX_PATH_BYTES, MAX_TEXT_BYTES,
-    MAX_UNTRACKED_FILES,
+    GuideOutline, GuideRefusal, Listing, NewSide, PullChange, PullName, Push, PushCommand,
+    RangeCheck, RepoPath, Side, GITLINK_MODE, MAX_GUIDE_BYTES, MAX_HASHED_BYTES, MAX_LISTED_FILES,
+    MAX_PATH_BYTES, MAX_TEXT_BYTES, MAX_UNTRACKED_FILES,
 };
 use serde_json::Value;
 use std::collections::HashMap;
@@ -343,17 +343,7 @@ impl ChangesService {
         version: &str,
         guide: Value,
     ) -> Result<(PathBuf, ChangeVersion), ChangesError> {
-        let written_for = ChangeVersion::parse(version)
-            .ok_or_else(|| ChangesError::InvalidRequest("version".into()))?;
-        let shown = self
-            .shape
-            .outline(&guide)
-            .ok_or_else(|| ChangesError::InvalidRequest("guide is not a ChangeGuide".into()))?;
-        if !self.shape.accepts(&guide) {
-            return Err(ChangesError::InvalidRequest(
-                "guide is outside the ChangeGuide schema's bounds".into(),
-            ));
-        }
+        let (written_for, shown) = self.outlined(version, &guide)?;
         let repository = match self.reader.open(folder).await? {
             Opened::Repository(repository) => repository,
             Opened::NotRepository | Opened::FolderMissing => return Err(ChangesError::Unavailable),
@@ -383,8 +373,66 @@ impl ChangesService {
             check_range(range, lines).map_err(ChangesError::Guide)?;
         }
         shown.check_sequences().map_err(ChangesError::Guide)?;
+        self.keep(&repository.root, &written_for, conversation, guide)
+            .await?;
+        Ok((repository.root, written_for))
+    }
+
+    pub async fn pull_guide(&self, pull: &PullName) -> Result<Option<StoredGuide>, ChangesError> {
+        self.guides
+            .guide(&pull.root())
+            .await
+            .map_err(|_| ChangesError::StoreUnavailable)
+    }
+
+    pub async fn set_pull_guide(
+        &self,
+        pull: &PullChange,
+        conversation: &str,
+        version: &str,
+        guide: Value,
+    ) -> Result<(), ChangesError> {
+        let (written_for, shown) = self.outlined(version, &guide)?;
+        let ranges = shown
+            .check_against(&written_for, pull)
+            .map_err(ChangesError::Guide)?;
+        shown.check_parts().map_err(ChangesError::Guide)?;
+        for range in &ranges {
+            check_range(range, pull.last_line(range)).map_err(ChangesError::Guide)?;
+        }
+        shown.check_sequences().map_err(ChangesError::Guide)?;
+        self.keep(&pull.name().root(), &written_for, conversation, guide)
+            .await
+    }
+
+    fn outlined(
+        &self,
+        version: &str,
+        guide: &Value,
+    ) -> Result<(ChangeVersion, GuideOutline), ChangesError> {
+        let written_for = ChangeVersion::parse(version)
+            .ok_or_else(|| ChangesError::InvalidRequest("version".into()))?;
+        let shown = self
+            .shape
+            .outline(guide)
+            .ok_or_else(|| ChangesError::InvalidRequest("guide is not a ChangeGuide".into()))?;
+        if !self.shape.accepts(guide) {
+            return Err(ChangesError::InvalidRequest(
+                "guide is outside the ChangeGuide schema's bounds".into(),
+            ));
+        }
+        Ok((written_for, shown))
+    }
+
+    async fn keep(
+        &self,
+        root: &Path,
+        written_for: &ChangeVersion,
+        conversation: &str,
+        guide: Value,
+    ) -> Result<(), ChangesError> {
         let read_back = serde_json::json!({
-            "root": repository.root.to_string_lossy(),
+            "root": root.to_string_lossy(),
             "guide": &guide,
             "version": written_for.as_str(),
         });
@@ -394,7 +442,7 @@ impl ChangesService {
         }
         self.guides
             .put(
-                &repository.root,
+                root,
                 StoredGuide {
                     version: written_for.clone(),
                     guide,
@@ -402,8 +450,7 @@ impl ChangesService {
                 },
             )
             .await
-            .map_err(|_| ChangesError::StoreUnavailable)?;
-        Ok((repository.root, written_for))
+            .map_err(|_| ChangesError::StoreUnavailable)
     }
 
     pub async fn forget_guides_of(&self, conversation: &str) -> Result<(), ChangesError> {

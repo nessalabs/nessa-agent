@@ -34,6 +34,7 @@ pub const REQUEST_ACCESS_TOOL: &str = "request_access";
 pub const READ_CHANGES_TOOL: &str = "read_changes";
 
 pub const SET_CHANGE_GUIDE_TOOL: &str = "set_change_guide";
+pub const SET_PULL_GUIDE_TOOL: &str = "nessa-github.set_pull_guide";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccessRequestOutcome {
@@ -758,7 +759,7 @@ impl ConversationService {
         });
         let decision = self.inner.access_policy.evaluate(&AccessAsk {
             subject,
-            action: match tool.as_str() {
+            action: match tool.split_once(':').map_or(tool.as_str(), |(name, _)| name) {
                 READ_TURN_TOOL
                 | LIST_ARTIFACTS_TOOL
                 | READ_ARTIFACT_TOOL
@@ -780,7 +781,7 @@ impl ConversationService {
                 | super::super::HELPER_PROPOSE_RULE_TOOL => AccessAction::HelperContextRead,
                 REQUEST_ACCESS_TOOL => AccessAction::RequestAccess,
                 READ_CHANGES_TOOL => AccessAction::ChangesRead,
-                SET_CHANGE_GUIDE_TOOL => AccessAction::ChangesGuideWrite,
+                SET_CHANGE_GUIDE_TOOL | SET_PULL_GUIDE_TOOL => AccessAction::ChangesGuideWrite,
                 PUBLISH_FILE_TOOL | EDIT_ARTIFACT_TOOL | REPLY_TO_ARTIFACT_COMMENT_TOOL => {
                     AccessAction::PublishFile
                 }

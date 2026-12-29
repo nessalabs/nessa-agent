@@ -10,7 +10,8 @@ use nessa_gateway_frame::testing::{
 use nessa_gateway_frame::{LaneSizes, Lanes, Refusal, WayIn};
 use nessa_gateway_frame_core::Happened;
 use nessa_gateway_work::github::{
-    Github, GithubArea, LiveChoice, LiveEvents, LiveNow, LiveUnread, NotChosen, RunTasks,
+    Github, GithubArea, LiveChoice, LiveEvents, LiveNow, LiveUnread, NotChosen, PullPart, PullRead,
+    RunTasks,
 };
 use nessa_github::application::{
     ApiFailure, DeviceAuthorization, DeviceCode, GithubAnswerMeta, GithubApi, GithubBody,
@@ -2162,4 +2163,70 @@ async fn spec_workarea_049_what_github_refuses_about_one_thing_is_told_apart() {
             );
         }
     }
+}
+
+fn at(path: &str, head: &str) -> Value {
+    let mut row = file(path, "@@ -1 +1 @@\n-a\n+b");
+    row["contents_url"] = json!(format!("https://api.github.com/x?ref={head}"));
+    row
+}
+
+fn reading<'a>(
+    desk: &'a Desk,
+    on: &'a GithubRepository,
+    stop: &tokio::sync::watch::Sender<bool>,
+) -> PullRead<'a> {
+    PullRead {
+        connections: &desk.connections,
+        on,
+        number: 8,
+        stop: stop.subscribe(),
+    }
+}
+
+#[tokio::test]
+async fn spec_ghpage_007_an_agent_reads_the_files_with_or_without_their_lines() {
+    let desk = Desk::signed_in().await;
+    let on = GithubRepository::new("nessalabs", "nessa-agent").unwrap();
+    let (stop, _held) = tokio::sync::watch::channel(false);
+    desk.github.says(FILES, Ok(json!([at("a.rs", HEAD)])));
+    for patches in [true, false] {
+        let part = PullPart {
+            after: 0,
+            room: 1_000,
+            patches,
+        };
+        let read = reading(&desk, &on, &stop).part(part).await.unwrap();
+        assert_eq!(read.items[0].path, "a.rs");
+        assert_eq!(read.items[0].patch.is_some(), patches);
+        assert!(!read.items[0].patch_truncated);
+    }
+}
+
+#[tokio::test]
+async fn spec_ghpage_008_a_whole_pull_request_is_of_one_commit_or_is_not_told() {
+    let desk = Desk::signed_in().await;
+    let on = GithubRepository::new("nessalabs", "nessa-agent").unwrap();
+    let (stop, _held) = tokio::sync::watch::channel(false);
+    let full =
+        |head: &str| -> Vec<Value> { (0..30).map(|n| at(&format!("{n}.rs"), head)).collect() };
+    let mut gone = file("gone.rs", "@@ -1 +0,0 @@\n-a");
+    gone["status"] = json!("removed");
+    pull_is(&desk.github, &open_pull());
+    desk.github.says(FILES, Ok(json!(full(HEAD))));
+    desk.github.says(pull_files(2), Ok(json!([gone])));
+    let pull = reading(&desk, &on, &stop);
+    assert_eq!(pull.head().await.unwrap(), HEAD);
+    let whole = pull.whole(HEAD.to_owned()).await.unwrap().unwrap();
+    assert_eq!((whole.head.as_str(), whole.files.len()), (HEAD, 31));
+
+    let mut moved = open_pull();
+    moved["head"]["sha"] = json!(COMMIT);
+    pull_is(&desk.github, &moved);
+    assert!(pull.whole(HEAD.to_owned()).await.unwrap().is_none());
+
+    pull_is(&desk.github, &open_pull());
+    desk.github
+        .says(pull_files(2), Ok(json!([at("late.rs", COMMIT)])));
+    assert!(pull.whole(HEAD.to_owned()).await.unwrap().is_none());
 }

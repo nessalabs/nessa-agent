@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_changes::application::{FileAnswer, FileRequest, StoredGuide};
-use nessa_changes::domain::ChangeVersion;
+use nessa_changes::domain::{ChangeVersion, PullName};
 use nessa_conversation::application::{ChangesFailure, ConversationCaller, ConversationChanges};
 use nessa_gateway_frame::Routes;
 use nessa_product_values::Applied;
@@ -48,6 +48,8 @@ pub trait ChatChanges: Send + Sync {
         version: &str,
         guide: Value,
     ) -> Result<(PathBuf, ChangeVersion), ChangesRefused>;
+
+    async fn pull_guide(&self, pull: &PullName) -> Result<Option<StoredGuide>, ChangesRefused>;
 }
 
 pub struct ChangesArea {
@@ -61,6 +63,7 @@ impl ChangesArea {
             .on::<nessa_contract_sessions::methods::ChangesList, _>(&area)
             .on::<nessa_contract_sessions::methods::ChangesReadFile, _>(&area)
             .on::<nessa_contract_sessions::methods::ChangesGetGuide, _>(&area)
+            .on::<nessa_contract_sessions::methods::ChangesGetPullGuide, _>(&area)
             .on::<nessa_contract_sessions::methods::ChangesSetGuide, _>(&area)
     }
 }

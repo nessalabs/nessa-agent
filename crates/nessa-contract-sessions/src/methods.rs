@@ -95,6 +95,7 @@ pub mod names {
     pub const CHANGES_LIST: &str = "changes.list";
     pub const CHANGES_READ_FILE: &str = "changes.readFile";
     pub const CHANGES_GET_GUIDE: &str = "changes.getGuide";
+    pub const CHANGES_GET_PULL_GUIDE: &str = "changes.getPullGuide";
     pub const CHANGES_SET_GUIDE: &str = "changes.setGuide";
     pub const PROJECT_FILES_LIST: &str = "projectFiles.list";
     pub const PROJECT_FILES_SEARCH: &str = "projectFiles.search";
@@ -189,6 +190,7 @@ pub mod names {
         CHANGES_LIST,
         CHANGES_READ_FILE,
         CHANGES_GET_GUIDE,
+        CHANGES_GET_PULL_GUIDE,
         CHANGES_SET_GUIDE,
         PROJECT_FILES_LIST,
         PROJECT_FILES_SEARCH,
@@ -3884,6 +3886,19 @@ impl ReadBack for ChangesGetGuideError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChangesGetPullGuideError {}
+impl ErrorCode for ChangesGetPullGuideError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+impl ReadBack for ChangesGetPullGuideError {
+    fn from_wire(_code: &str, _details: Option<Value>) -> Option<Self> {
+        None
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChangesSetGuideError {
     SessionNotFound,
     NotARepository,
@@ -5029,6 +5044,17 @@ impl Method for ChangesGetGuide {
     type Params = shapes::ChangesGetGuideParams;
     type Answer = shapes::ChangesGetGuideResult;
     type Error = WithDetails<ChangesGetGuideError, shapes::ChangesErrorDetails>;
+}
+pub struct ChangesGetPullGuide;
+impl Method for ChangesGetPullGuide {
+    const NAME: &'static str = names::CHANGES_GET_PULL_GUIDE;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::ChangeReads;
+    const GRANT: Option<&'static str> = Some("issues.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
+    type Params = shapes::ChangesGetPullGuideParams;
+    type Answer = shapes::ChangesGetPullGuideResult;
+    type Error = ChangesGetPullGuideError;
 }
 pub struct ChangesSetGuide;
 impl Method for ChangesSetGuide {

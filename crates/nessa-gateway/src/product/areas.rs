@@ -144,6 +144,7 @@ answered_by_areas! {
     ProjectFilesGetBranch
     ProjectsListBranches
     ChangesGetGuide
+    ChangesGetPullGuide
     ChangesSetGuide
     AttachmentsBeginUpload
     AttachmentsWriteUpload

@@ -590,6 +590,13 @@
       "destructive": false
     },
     {
+      "name": "changes.getPullGuide",
+      "params": "ChangesGetPullGuideParams",
+      "grant": "issues.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "changes.setGuide",
       "params": "ChangesSetGuideParams",
       "grant": "projects.change",

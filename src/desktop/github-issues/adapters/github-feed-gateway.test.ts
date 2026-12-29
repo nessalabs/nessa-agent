@@ -64,7 +64,7 @@ const feed: GithubGetFeedResult = {
 function over(answers: Answers) {
   const { calls, asked } = answeringClient(answers)
   const gateway = githubFeedGateway({
-    connected: async () => calls as Pick<ClientGroups, "issues">,
+    connected: async () => calls as Pick<ClientGroups, "issues" | "sessions">,
   })
   return { gateway, asked }
 }

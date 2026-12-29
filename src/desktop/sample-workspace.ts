@@ -170,7 +170,7 @@ function sampleParts(
       owners: sampleOwners,
     }),
     issues: sampleIssues(now),
-    githubFeed: sampleGithubFeed({ now, after }),
+    githubFeed: sampleGithubFeed({ now, after, onAnswered: source.onAnswered }),
     decisions: sampleDecisions({ now, live: source.ownerDecisions }),
     decisionInsights: sampleDecisionInsights({
       now,

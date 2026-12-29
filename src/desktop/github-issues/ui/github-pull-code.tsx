@@ -17,6 +17,7 @@ import {
 } from "../model/pull-changes"
 import { GithubDescriptionText } from "./github-description"
 import { useGithubFeedGateway } from "./use-github-feed-gateway"
+import { usePullGuide } from "./use-pull-guide"
 
 function oncePerFile() {
   const texts = new WeakMap<PullFile, DiffFileText>()
@@ -117,6 +118,7 @@ export function GithubPullCode({
   const root = `${pull.fullRepo.toLowerCase()}#${pull.number}`
 
   const files = useMemo(() => (read?.files ?? []).map(changedFile), [read])
+  const guide = usePullGuide(pull, read?.head ?? null, files, retry)
   const totals = useMemo(
     () => (read ? pullTotals(read) : { files: 0, additions: 0, deletions: 0 }),
     [read],
@@ -160,12 +162,7 @@ export function GithubPullCode({
       repository={{ name: pull.fullRepo, branch: pull.branch, baseRef: pull.base }}
       totals={totals}
       files={files}
-      guide={null}
-      guideStale={false}
-      guideOffer={{
-        message:
-          "Nobody has written a guide for this pull request. Diff shows every file.",
-      }}
+      {...guide}
       intro={{
         title: pull.title,
         body: (

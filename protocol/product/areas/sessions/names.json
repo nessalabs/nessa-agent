@@ -466,6 +466,12 @@
       "permission": "projects.read",
       "right": "projects.read"
     },
+    "changes.getPullGuide": {
+      "area": "sessions",
+      "client": "sessions.getChangePullGuide",
+      "permission": "issues.manage",
+      "right": null
+    },
     "changes.list": {
       "area": "sessions",
       "client": "sessions.listChanges",

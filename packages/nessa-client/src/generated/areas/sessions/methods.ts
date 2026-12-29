@@ -8,6 +8,8 @@ import type {
   AttachmentsWriteUploadResult,
   ChangesGetGuideParams,
   ChangesGetGuideResult,
+  ChangesGetPullGuideParams,
+  ChangesGetPullGuideResult,
   ChangesListParams,
   ChangesListResult,
   ChangesReadFileParams,
@@ -1428,6 +1430,11 @@ export interface AreaMethods {
       | "changes_git_unavailable"
       | "changes_git_failed"
   }
+  "changes.getPullGuide": {
+    params: ChangesGetPullGuideParams
+    result: ChangesGetPullGuideResult
+    errors: never
+  }
   "changes.setGuide": {
     params: ChangesSetGuideParams
     result: ChangesSetGuideResult
@@ -1572,6 +1579,7 @@ export const areaMethodNames = {
   ChangesList: "changes.list",
   ChangesReadFile: "changes.readFile",
   ChangesGetGuide: "changes.getGuide",
+  ChangesGetPullGuide: "changes.getPullGuide",
   ChangesSetGuide: "changes.setGuide",
   ProjectFilesList: "projectFiles.list",
   ProjectFilesSearch: "projectFiles.search",
@@ -1667,6 +1675,7 @@ export const areaReadyMethods = [
   "changes.list",
   "changes.readFile",
   "changes.getGuide",
+  "changes.getPullGuide",
   "changes.setGuide",
   "projectFiles.list",
   "projectFiles.search",
@@ -1762,6 +1771,7 @@ export const areaMethodGrants = {
   "changes.list": "projects.read",
   "changes.readFile": "projects.read",
   "changes.getGuide": "projects.read",
+  "changes.getPullGuide": "issues.manage",
   "changes.setGuide": "projects.change",
   "projectFiles.list": "projects.read",
   "projectFiles.search": "projects.read",

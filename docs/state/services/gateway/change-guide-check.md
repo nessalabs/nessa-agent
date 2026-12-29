@@ -72,6 +72,16 @@ sequenceDiagram
     G-->>A: revision_moved, current version B
 ```
 
+## A guide to a pull request
+
+`set_pull_guide` keeps a guide for a pull request under the repository's name and
+the pull request's number. Its version stands for the head commit. There is no
+listing to share: after the guide arrives, the gateway reads the head, every
+changed file with the commit it belongs to (or the head again where GitHub does not
+say), and keeps the guide only if the head never moved
+and its version is the guide's. The app reads it with `changes.getPullGuide`, names
+the commit it shows, and is told whether the guide was written for that one.
+
 ## Rules the model checks
 
 [`ChangeGuideCheck.tla`](../../tla/services/gateway/ChangeGuideCheck.tla)

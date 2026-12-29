@@ -1,7 +1,13 @@
-import type { GithubFeedComment, GithubPullFile } from "@nessa/client/internal"
+import type {
+  ChangeGuide,
+  GithubFeedComment,
+  GithubPullFile,
+} from "@nessa/client/internal"
+import { guideRequest } from "../../model/pull-guide"
 import type { ConnectedFeed } from "../../ui/github-issues-context"
 import type { GithubFeedCalls } from "../github-feed-gateway"
 import { largePullFiles, smallPullFiles } from "./sample-pull-files"
+import { sampleGuide } from "./sample-pull-guide"
 
 const site = "mira/atlas-site"
 const engine = "nessalabs/orbit-engine"
@@ -25,6 +31,7 @@ interface SamplePull {
     Partial<FeedPull>
   readonly body: string
   readonly files: readonly GithubPullFile[] | "unreachable"
+  readonly earlierGuide?: ChangeGuide
   readonly hoursAgo: number
 }
 
@@ -70,6 +77,7 @@ Now a worker holds a **lease** for 30 seconds and renews it while it works. A le
     },
     body: "The picture keeps its shape instead of a fixed height, so phones no longer crop it.",
     files: smallPullFiles,
+    earlierGuide: sampleGuide("Show the whole hero image", smallPullFiles.slice(0, 1)),
     hoursAgo: 5,
   },
   {
@@ -182,10 +190,30 @@ export function samplePart(files: readonly GithubPullFile[], after = 0) {
 export function sampleGithubFeed({
   now,
   after,
+  onAnswered,
 }: {
   readonly now: () => number
   readonly after: (ms: number, run: () => void) => () => void
+  readonly onAnswered: (listener: (asked: string) => void) => void
 }): ConnectedFeed {
+  const written = new Map<
+    SamplePull["pull"],
+    { readonly guide: ChangeGuide; readonly head: string }
+  >(
+    pulls.flatMap(({ pull, earlierGuide }) =>
+      earlierGuide ? [[pull, { guide: earlierGuide, head: "earlier" }] as const] : [],
+    ),
+  )
+  onAnswered((asked) => {
+    const held = pulls.find(
+      ({ pull }) => guideRequest(pull.repository, pull.number) === asked,
+    )
+    if (held && held.files !== "unreachable")
+      written.set(held.pull, {
+        guide: sampleGuide(held.pull.title, held.files),
+        head: sampleHead,
+      })
+  })
   const comments = new Map<string, GithubFeedComment[]>()
   const wait = () => new Promise<void>((done) => after(120, done))
   const pullOf = (repository: string, number: number) =>
@@ -257,5 +285,15 @@ export function sampleGithubFeed({
     addGithubReaction: async ({ content }) => ({ id: 1, content, created: true }),
     removeGithubReaction: async () => ({ removed: true }),
   }
-  return async () => ({ issues })
+  const sessions: GithubFeedCalls["sessions"] = {
+    async getChangePullGuide({ repository, number, head }) {
+      await wait()
+      const pull = pullOf(repository, number)?.pull
+      const held = pull && written.get(pull)
+      return held
+        ? { guide: held.guide, current: held.head === head }
+        : { current: false }
+    },
+  }
+  return async () => ({ issues, sessions })
 }

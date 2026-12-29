@@ -1320,6 +1320,13 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
     ],
     answeredWithin: { ms: 60000 },
   },
+  "changes.getPullGuide": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: [],
+    answeredWithin: { ms: 60000 },
+  },
   "changes.setGuide": {
     changes: true,
     repeat: "once",

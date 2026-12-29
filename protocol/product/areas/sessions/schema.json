@@ -1740,6 +1740,50 @@
       },
       "required": ["sessionId"]
     },
+    "ChangesGetPullGuideParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read the guide an agent wrote for a pull request.",
+      "properties": {
+        "repository": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
+          "description": "Repository full name in owner/repo form."
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Pull request number within its repository."
+        },
+        "head": {
+          "type": "string",
+          "minLength": 40,
+          "maxLength": 40,
+          "pattern": "^[0-9a-f]{40}$",
+          "description": "The head commit of the files the reader shows."
+        }
+      },
+      "required": ["repository", "number", "head"]
+    },
+    "ChangesGetPullGuideResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The latest guide written for a pull request. It is kept on this machine and is never sent to GitHub.",
+      "properties": {
+        "guide": {
+          "$ref": "#/$defs/ChangeGuide",
+          "description": "The guide; left out when none was written."
+        },
+        "current": {
+          "type": "boolean",
+          "description": "Whether the guide was written for the head commit asked about. False when there is no guide."
+        }
+      },
+      "required": ["current"]
+    },
     "ChangesGetGuideResult": {
       "type": "object",
       "additionalProperties": false,

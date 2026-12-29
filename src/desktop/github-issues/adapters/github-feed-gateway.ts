@@ -21,6 +21,7 @@ import {
   type PullFiles,
   type PullRead,
 } from "../model/pull-changes"
+import type { PullGuide } from "../model/pull-guide"
 
 export type GithubFeedCalls = {
   readonly issues: Pick<
@@ -35,6 +36,7 @@ export type GithubFeedCalls = {
     | "addGithubReaction"
     | "removeGithubReaction"
   >
+  readonly sessions: Pick<ClientGroups["sessions"], "getChangePullGuide">
 }
 
 const refusalOf = refusalAmong(GithubRefusalCode)
@@ -90,6 +92,10 @@ export type GithubPullFilesOutcome =
   | { readonly ok: true; readonly read: PullFiles }
   | { readonly ok: false; readonly sentence: string }
 
+export type GithubPullGuideOutcome =
+  | { readonly ok: true; readonly guide: PullGuide }
+  | { readonly ok: false; readonly sentence: string }
+
 export interface PullFilesFollower {
   readonly wanted: () => boolean
   readonly onPart: (read: PullFiles) => void
@@ -106,6 +112,11 @@ export interface GithubFeedGateway {
     number: number,
     follower: PullFilesFollower,
   ): Promise<GithubPullFilesOutcome>
+  readPullGuide?(
+    repository: string,
+    number: number,
+    head: string,
+  ): Promise<GithubPullGuideOutcome>
   peekComments?(repository: string, number: number): GithubCommentsSnapshot | undefined
   readComments?(repository: string, number: number): Promise<GithubCommentsOutcome>
   addComment?(
@@ -252,14 +263,14 @@ async function readPullOnce(
     read = part.read
     if (part.state === "end") break
     if (!wanted()) return { state: "left" }
-    if (read.sure) onPart({ files: read.files, lines, complete: false })
+    if (read.sure) onPart({ head, files: read.files, lines, complete: false })
     answer = await issues.listGithubPullFiles({ ...at, after: part.after })
   }
   if (!read.sure && (await issues.getGithubPull(at)).head !== head)
     return { state: "moved" }
   const { files } = read
   const complete = holdsEveryLine(files, lines)
-  return { state: "read", read: { files, lines, complete } }
+  return { state: "read", read: { head, files, lines, complete } }
 }
 
 async function readWholePull(
@@ -412,6 +423,22 @@ export function githubFeedGateway(options: {
         return {
           ok: false,
           sentence: errorSentence(cause, "Couldn’t load the code from GitHub."),
+        }
+      }
+    },
+    async readPullGuide(repository, number, head) {
+      try {
+        const { sessions } = await options.connected()
+        const { guide, current } = await sessions.getChangePullGuide({
+          repository,
+          number,
+          head,
+        })
+        return { ok: true, guide: { guide: guide ?? null, current } }
+      } catch (cause) {
+        return {
+          ok: false,
+          sentence: errorSentence(cause, "Couldn’t read this pull request’s guide."),
         }
       }
     },

@@ -877,6 +877,12 @@
       "anyErrorDetails": "ChangesErrorDetails",
       "answeredWithin": 60
     },
+    "changes.getPullGuide": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [],
+      "answeredWithin": 60
+    },
     "changes.setGuide": {
       "changes": true,
       "repeat": "once",

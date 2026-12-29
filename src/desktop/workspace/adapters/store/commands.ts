@@ -133,6 +133,7 @@ export {
   retryOpening,
   retryReview,
   sendMessage,
+  startChatOutOfSight,
   sendWaits,
   sendOrKeep,
   sendWaitingMessage,

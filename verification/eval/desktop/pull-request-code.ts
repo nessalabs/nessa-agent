@@ -6,6 +6,7 @@ import { waitFor } from "../src/index.ts"
 
 const PAGE = "/desktop.html"
 const LARGE = "Give each running job a lease"
+const GUIDED = "Show the whole hero image on phones"
 const LONG_NUMBERS = "services/scheduler/tests/scheduler.test.ts"
 const HELD_BACK = [
   ["pnpm-lock.yaml", "GitHub doesn’t send changes this large."],
@@ -37,6 +38,7 @@ async function withLargePull(
   engine: WindowEngine,
   { people, abort }: Context,
   look: (page: Page, seeCode: Locator) => Promise<void>,
+  { title, files } = { title: LARGE, files: "271 files" },
 ) {
   const preview = await startPreviewServer(abort)
   try {
@@ -57,13 +59,13 @@ async function withLargePull(
           .first()
           .click()
         await page.getByRole("button", { name: "Pull requests" }).click()
-        await page.getByText(LARGE).first().click()
+        await page.getByText(title).first().click()
         const seeCode = page.getByRole("button", { name: /^Code, / })
         await seeCode.click()
         await page.locator("[data-changes-view]").waitFor()
         assert.equal(await seeCode.count(), 0, "the code replaces the pull request")
 
-        await page.getByText("271 files").first().waitFor()
+        await page.getByText(files).first().waitFor()
         await look(page, seeCode)
       } finally {
         await context.close()
@@ -146,4 +148,31 @@ export function pullRequestCode(engine: WindowEngine, context: Context) {
       "Code has the focus again",
     )
   })
+}
+
+export async function pullRequestGuide(engine: WindowEngine, context: Context) {
+  const ask = async (page: Page, offer: string, working: string) => {
+    await page.getByRole("button", { name: "Guide", exact: true }).click()
+    await page.getByRole("button", { name: offer }).click()
+    const busy = page.getByRole("button", { name: working })
+    await busy.waitFor()
+    assert.ok(await busy.isDisabled(), "a second agent cannot be asked")
+    assert.equal(
+      await page.locator("[data-changes-view]").count(),
+      1,
+      "the pull request's code stays open",
+    )
+    await busy.waitFor({ state: "detached" })
+    await page.locator("[data-slot=change-guide-part]").first().waitFor()
+    assert.equal(await page.getByRole("button", { name: offer }).count(), 0)
+  }
+  await withLargePull(engine, context, (page) =>
+    ask(page, "Create guide", "Writing guide"),
+  )
+  await withLargePull(
+    engine,
+    context,
+    (page) => ask(page, "Update guide", "Updating guide"),
+    { title: GUIDED, files: "2 files" },
+  )
 }

@@ -378,6 +378,10 @@ const workspaceSlice = createSlice({
         about?: ArtifactAsk
       }>,
     ) => panes.createDraft(state, payload),
+    draftOutOfSight: (
+      state,
+      { payload }: Payload<{ draftId: string; channelId: string }>,
+    ) => panes.draftOutOfSight(state, payload),
 
     showContent: (state, { payload }: Payload<{ content: ContentView }>) =>
       navigation.showContent(state, payload),
