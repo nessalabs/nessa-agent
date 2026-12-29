@@ -239,9 +239,16 @@ fixed profile; new OpenCode mode switching and paid-provider probes are deferred
   adapters. Claude Fable 5.2, Opus 5.6, Sonnet 5.6 and Haiku 5.5, and GPT-6.3
   Astra, GPT-6.2 Sol and GPT-6.1 Terra ran every action in Auto and Full and
   asked again for each guarded action after going back to Ask, so they offer
-  both on macOS. GPT-6 Luna stays on Ask: after Full it wrote outside the
-  workspace through its shell, and that one approval request could not be read
-  and was declined without being shown.
+  both on macOS.
+- **Opus 5.5, Sonnet 5.5 and GPT-6 Luna (2026-12-28, issue #3159).** Run once
+  each the same way. All three offer Auto and Full on macOS. Luna had stayed on
+  Ask because one approval request, a shell write outside the workspace, could
+  not be read and was declined without being shown: Codex announced the command
+  and then asked about it wrapped in double quotes, which was taken for a
+  different command. The request is now read as the shell reads it and shows the
+  announced command. Going back to Ask from Auto and from Full, Luna asked for
+  the MCP tool, the shell and the network; from Full it also asked for the
+  outside write. In Auto its sandbox blocked that write without asking.
 - **Newly enabled presets require behaviour tests**, not
   just a configuration acknowledgement. Exercise reads, edits, shell, network,
   MCP and denied tools where the binding exposes them, using the complete Nessa
