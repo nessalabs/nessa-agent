@@ -229,6 +229,64 @@ describe("the Library as a place with tabs", () => {
     expect(tabs().tabs.map((tab) => tab.kind)).toEqual(["artifact", "artifact"])
   })
 
+  it("[LIBTAB-014|test] draws Add beside an artifact and not on the Library page", async () => {
+    const { store, tabs } = await mount()
+    const adds = () =>
+      [...host.querySelectorAll(".issues-add")].filter(
+        (each) => !each.closest("[hidden]"),
+      ).length
+    await press("Library", sidebar)
+    await eventually(() => named("Open Our trip"))
+    expect(adds()).toBe(0)
+    await press("Open Our trip")
+    await eventually(() => expect(labels()).toEqual(["Library", "Our trip"]))
+    expect(adds()).toBe(1)
+    await press("Library", sidebar)
+    expect(tabs().front).toBe("lead")
+    expect(adds()).toBe(0)
+    await act(async () => {
+      store.dispatch(issuesActions.newTabAdded({ project: librarySpace }))
+    })
+    expect(adds()).toBe(1)
+  })
+
+  it("[LIBTAB-014|test] draws Add over a parked tab opened on the Library page", async () => {
+    const { store, tabs } = await mount()
+    const adds = () =>
+      [...host.querySelectorAll(".issues-add")].filter(
+        (each) => !each.closest("[hidden]"),
+      ).length
+    const rules = () => host.querySelectorAll(".project-tabs-rule").length
+    const places = () => store.getState().issues.places
+    await press("Library", sidebar)
+    await eventually(() => named("Open Our trip"))
+    await act(async () => {
+      store.dispatch(
+        issuesActions.browserOpened({ project: librarySpace, url: "https://a.test" }),
+      )
+    })
+    const [page] = tabs().tabs
+    await act(async () => {
+      store.dispatch(
+        issuesActions.tabParked({ project: librarySpace, tab: page?.id ?? "" }),
+      )
+    })
+    expect(adds()).toBe(0)
+    expect(rules()).toBe(0)
+    const [parked] = places().parking.parked
+    await act(async () => {
+      store.dispatch(issuesActions.parkedShown({ key: parked?.key ?? "" }))
+    })
+    expect(tabs().front).toBe("lead")
+    expect(adds()).toBe(1)
+    expect(rules()).toBe(1)
+    await act(async () => {
+      store.dispatch(issuesActions.parkedHidden())
+    })
+    expect(adds()).toBe(0)
+    expect(rules()).toBe(0)
+  })
+
   it("[LIBTAB-008|test] marks the artifact opened", async () => {
     const { artifacts } = await openPlan()
     const page = await artifacts.library("local", { sort: "recent", limit: 10 })
