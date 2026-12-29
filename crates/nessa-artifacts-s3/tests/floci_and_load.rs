@@ -211,7 +211,7 @@ async fn load_simulation_postgres_and_floci_s3() {
     let concurrency = Arc::new(Semaphore::new(32));
     let payload = Arc::new(
         format!(
-            "# Quarterly Plan\n{}",
+            "# Quarterly Plan\n[slot-0]\n[slot-1]\n[slot-2]\n[slot-3]\n[slot-4]\n{}",
             "Lorem ipsum dolor sit amet. ".repeat(120)
         )
         .into_bytes(),
@@ -447,28 +447,31 @@ async fn load_simulation_postgres_and_floci_s3() {
                 };
                 let joined = live.join(&doc, caller.clone(), None).await.unwrap();
                 let mut lats = Vec::with_capacity(edits_per_editor);
+                let mut prev_marker = format!("[slot-{e}]");
                 for step in 0..edits_per_editor {
                     let _permit = sem.clone().acquire_owned().await.unwrap();
                     let t0 = Instant::now();
                     let n = req_seq.fetch_add(1, Ordering::Relaxed);
+                    let next_marker = format!("[slot-{e}-s{step}]");
                     let edit = TextEdit {
-                        old: "# Quarterly Plan".into(),
-                        new: format!("# Quarterly Plan [e{e}-s{step}]"),
+                        old: prev_marker.clone(),
+                        new: next_marker.clone(),
                     };
-                    let _ = live
-                        .save(
-                            &doc,
-                            &Save {
-                                author: caller.author.clone(),
-                                request: Request {
-                                    id: RequestId::new(format!("r-{n}")),
-                                    ask: "edit".into(),
-                                },
-                                new: NewText::Edits(vec![edit]),
-                                thread: None,
+                    live.save(
+                        &doc,
+                        &Save {
+                            author: caller.author.clone(),
+                            request: Request {
+                                id: RequestId::new(format!("r-{n}")),
+                                ask: "edit".into(),
                             },
-                        )
-                        .await;
+                            new: NewText::Edits(vec![edit]),
+                            thread: None,
+                        },
+                    )
+                    .await
+                    .unwrap();
+                    prev_marker = next_marker;
                     lats.push(t0.elapsed().as_micros());
                 }
                 live.leave(&joined.live).await;
