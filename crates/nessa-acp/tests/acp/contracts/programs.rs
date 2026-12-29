@@ -1,12 +1,18 @@
 use super::support::*;
 use crate::vendors::{bind, AcpProgram, BindingRequest};
+use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_domain::model_metadata::value_objects::ModelProvider;
+use nessa_agent_engine::agent_execution::hooks::{
+    HookError, InvocationHook, InvocationObservationWindow, ProposedToolCall, ToolVerdict,
+};
+use nessa_agent_engine::agent_execution::sessions::RuntimeMessageCommitClock;
 use nessa_agent_launch::vendors::adapter_versions;
 use nessa_agent_ports::agent_execution::providers::{
     contract_tests::{agent_program_contract, ProgramHarness},
     stand_in::Conduct,
     AgentProgram, CredentialEnvironment, NativeHooksSwitch, ProcessAdmission, ProviderOpenRequest,
 };
+use nessa_session_store::InMemoryStorage;
 use nessa_types::agents::{
     launch::{OpeningLease, OpeningPurpose, OpeningRefusal, Unrecorded},
     vendors, AgentId, AgentRegistry, EnabledLaunch, StandardAcpEntry, StandardAcpFacts,
@@ -165,8 +171,6 @@ impl RealProgram {
 
 impl ProgramHarness for RealProgram {
     fn program(&self, conduct: Conduct) -> Arc<dyn AgentProvider> {
-        let (root, mut config, _) = test_acp_configuration("", 16);
-        let model = self.model();
         let conduct = match conduct {
             Conduct::Answers => "answers",
             Conduct::Stalls => "stalls",
@@ -174,6 +178,23 @@ impl ProgramHarness for RealProgram {
             Conduct::Malformed => "malformed",
             Conduct::LosesAnswer => "loses-answer",
         };
+        self.bound(
+            conduct,
+            ApprovalMode::Ask,
+            Arc::new(RecordingAudit::default()),
+        )
+    }
+}
+
+impl RealProgram {
+    fn bound(
+        &self,
+        conduct: &str,
+        approval_mode: ApprovalMode,
+        audit: Arc<dyn ExecutionAudit>,
+    ) -> Arc<dyn AgentProvider> {
+        let (root, mut config, _) = test_acp_configuration("", 16);
+        let model = self.model();
         let adapter = adapter_versions()
             .into_iter()
             .find_map(|(agent, version)| (agent == self.agent).then_some(version));
@@ -199,9 +220,9 @@ impl ProgramHarness for RealProgram {
                 config,
                 model,
                 limits: TokenLimits::new(900, 100).unwrap(),
-                audit: Arc::new(RecordingAudit::default()),
+                audit,
                 prompt: None,
-                approval_mode: ApprovalMode::Ask,
+                approval_mode,
                 effort: None,
                 native_hooks: NativeHooksSwitch::off(),
                 state_directory,
@@ -258,4 +279,70 @@ async fn spec_program_004_a_catalog_agent() {
     let agent = entry.name;
     let facts = Arc::new(StandardAcpFacts::new(entry, Some(enabled)).unwrap());
     agent_program_contract(&RealProgram::new(agent, Some(facts))).await;
+}
+
+async fn told(agent: &Agent) -> String {
+    let outcome = timeout(
+        Duration::from_secs(20),
+        agent.invoke(prompt("test it"), Submitter::owner(close_action())),
+    )
+    .await
+    .expect("the turn did not finish");
+    assert_eq!(outcome, Ok(ExecutionOutcome::Completed));
+    let snapshot = agent.session_manager().snapshot().await.unwrap();
+    format!("{:?}", snapshot.invocations.last().unwrap().events)
+}
+
+struct Reviewed(ToolVerdict);
+impl InvocationHook for Reviewed {
+    fn before_permission_review(
+        &self,
+        _: &ProposedToolCall<'_>,
+        _: &InvocationObservationWindow<'_>,
+    ) -> Result<ToolVerdict, HookError> {
+        Ok(self.0.clone())
+    }
+}
+
+#[tokio::test]
+async fn full_allows_each_ask_once_as_the_preset() {
+    let _process_slot = process_test_slot().await;
+    for id in [AgentId::KIRO, AgentId::ANTIGRAVITY] {
+        for hook in [
+            None,
+            Some(ToolVerdict::Allow),
+            Some(ToolVerdict::refuse(
+                "not this one",
+                RefusalOutcome::Continue,
+            )),
+        ] {
+            let program = RealProgram::new(id, None);
+            let audit = Arc::new(RecordingAudit::default());
+            let provider = program.bound("asks", ApprovalMode::Full, audit.clone());
+            let manager = SessionManager::open(
+                Some(SessionId::new("full-access").unwrap()),
+                Arc::new(InMemoryStorage::new()),
+                Arc::new(RuntimeMessageCommitClock::new()),
+            )
+            .await
+            .unwrap();
+            let agent = attached_agent(provider, manager).await.unwrap();
+            let refused = hook
+                .as_ref()
+                .is_some_and(|verdict| *verdict != ToolVerdict::Allow);
+            if let Some(verdict) = hook {
+                agent.add_invocation_hook(Arc::new(Reviewed(verdict)));
+            }
+            let told = told(&agent).await;
+            let _ = agent.close(close_action()).await;
+            let answers = format!("{:?}", audit.answers.lock().unwrap());
+            if refused {
+                assert!(told.contains("told no"), "{id}: {told}");
+                assert!(!answers.contains("approval-preset"), "{id}: {answers}");
+            } else {
+                assert!(told.contains("told once"), "{id}: {told}");
+                assert!(answers.contains("approval-preset"), "{id}: {answers}");
+            }
+        }
+    }
 }

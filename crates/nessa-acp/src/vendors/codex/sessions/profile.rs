@@ -279,9 +279,11 @@ impl AcpProfile for CodexProfile {
         &mut self,
         session_id: &str,
         mode: ApprovalMode,
-    ) -> Result<Value, AgentError> {
+    ) -> Result<Option<Value>, AgentError> {
         self.approval_mode = mode;
-        Ok(json!({"sessionId":session_id,"configId":"mode","value":native_mode(mode)}))
+        Ok(Some(
+            json!({"sessionId":session_id,"configId":"mode","value":native_mode(mode)}),
+        ))
     }
     fn effort_option(&self) -> Option<&'static str> {
         Some(EFFORT)

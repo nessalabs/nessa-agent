@@ -255,7 +255,15 @@ fixed profile; new OpenCode mode switching and paid-provider probes are deferred
   agent that refuses it is reported as a refusal. Auto still waits for a test
   of the model, because the agent can answer it with another mode. This
   replaces, for Full on these two agents, the sentences above that keep Full
-  to verified models and to macOS, and the behaviour tests required below.
+  to verified models and to macOS, and the behaviour tests required below. A
+  model the person's override file adds has Full too.
+- **Full where the agent has no such setting (2026-12-29).** Antigravity and
+  Kiro always ask over ACP. In Full, Nessa's ACP worker allows each ask once,
+  as `ApprovalBasis::Mode` by the actor `approval-preset`. The worker owns it
+  because it already answers by remembered rules there, before a person is
+  told; who chose Full is in the record of the mode change. Starting Kiro with
+  `--trust-all-tools` was rejected: it is fixed at launch and leaves no record
+  of what was allowed.
 - **Newly enabled presets require behaviour tests**, not
   just a configuration acknowledgement. Exercise reads, edits, shell, network,
   MCP and denied tools where the binding exposes them, using the complete Nessa

@@ -159,12 +159,20 @@ pub(crate) trait AcpProfile: Send + Sync + 'static {
     /// notifications preceding the reply are checked against the requested
     /// state. The caller must retire this generation if application is not
     /// verified; it cannot roll this profile back on an ambiguous error.
+    /// `None` when the agent has no control for it: the change is the host's
+    /// alone and nothing is sent.
     fn change_approval_mode(
         &mut self,
         _session_id: &str,
         _mode: ApprovalMode,
-    ) -> Result<Value, AgentError> {
+    ) -> Result<Option<Value>, AgentError> {
         Err(AgentError::Unsupported("live approval mode change".into()))
+    }
+    /// Whether this agent still asks under the session's preset and that preset
+    /// answers yes, so the host allows each review once instead of putting it
+    /// to a person. False for an agent that has a full-access setting of its own.
+    fn preset_allows_reviews(&self) -> bool {
+        false
     }
     /// The id of the agent's `thought_level` option this profile sends an
     /// effort level to, or `None` for a profile that sends none. Only an

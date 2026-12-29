@@ -51,8 +51,11 @@ window never shows a choice as made before it is. The sources:
   Model rules: gateway-create-thread-access#NeverAboveTheCaller, gateway-create-thread-access#RefusalMeansNoThread, gateway-create-thread-access#DefaultAccessUnchanged
   Required scenarios: thread-starts-at-or-below-its-parent
   Tier: merge
-- **ACCESS-006**: Every Claude and Codex model offers Full access, on every system, whether or not Nessa has tested it; only Auto waits for a test of the model. A model a person adds in the gateway's override file is the one exception ([CATALOG-004](catalog.md)). When the agent itself refuses Full, the chat keeps its mode and says so.
+- **ACCESS-006**: Every model of Claude, Codex, Antigravity and Kiro offers Full access, on every system, whether or not Nessa has tested it, and so does a model a person adds in the gateway's override file; only Auto waits for a test of the model. When the agent itself refuses Full, the chat keeps its mode and says so.
   Required scenarios: full-on-every-claude-and-codex-model
+  Tier: pr
+- **ACCESS-007**: An agent with no full access setting of its own (Antigravity, Kiro) keeps asking in Full, and Nessa allows each ask once, at once, attributed to the preset and not to a person. A review hook's refusal and a remembered deny still win, a review offering no allow for one request stays the person's, and nothing is allowed while a change of mode is unconfirmed.
+  Required scenarios: full-allows-what-the-agent-asks
   Tier: pr
 
 ## Divergence rows
@@ -63,5 +66,5 @@ window never shows a choice as made before it is. The sources:
 
 ## Plan
 
-- [ ] `stories` Stories for ACCESS-001 to ACCESS-005; the access mode record is read from the owner the census names.
+- [ ] `stories` Stories for ACCESS-001 to ACCESS-007; the access mode record is read from the owner the census names.
 - [ ] `delete` The old steps switch, raise, refused-access and accessRequest and the check mode-publication, with their receipts.

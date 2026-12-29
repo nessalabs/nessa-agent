@@ -21,14 +21,16 @@ const SET_MODE: &str = "session/set_mode";
 #[derive(Clone)]
 pub(crate) struct KiroProfile {
     agent: String,
+    approval_mode: ApprovalMode,
     heard: Option<String>,
     tools: HashMap<String, ObservedTool>,
 }
 
 impl KiroProfile {
-    pub(super) fn new(agent: &str) -> Self {
+    pub(super) fn new(agent: &str, approval_mode: ApprovalMode) -> Self {
         Self {
             agent: agent.to_owned(),
+            approval_mode,
             heard: None,
             tools: HashMap::new(),
         }
@@ -56,6 +58,15 @@ fn offered_agents(result: &Value) -> Result<Option<Vec<&str>>, AgentError> {
         })
         .collect::<Result<Vec<_>, _>>()
         .map(Some)
+}
+
+fn accepted(mode: ApprovalMode) -> Result<ApprovalMode, AgentError> {
+    match mode {
+        ApprovalMode::Ask | ApprovalMode::Full => Ok(mode),
+        ApprovalMode::Auto => Err(AgentError::Unsupported(
+            "Kiro has no mode that decides for itself what to ask".into(),
+        )),
+    }
 }
 
 fn current_agent(result: &Value) -> Option<&str> {
@@ -108,7 +119,22 @@ impl AcpProfile for KiroProfile {
     }
 
     fn verified_approval_mode(&self, _: &EffectiveCapabilities, mode: ApprovalMode) -> bool {
-        mode == ApprovalMode::Ask
+        matches!(mode, ApprovalMode::Ask | ApprovalMode::Full)
+    }
+
+    /// Kiro has no control for it over ACP: it asks either way, and in Full
+    /// Nessa allows each ask.
+    fn change_approval_mode(
+        &mut self,
+        _session_id: &str,
+        mode: ApprovalMode,
+    ) -> Result<Option<Value>, AgentError> {
+        self.approval_mode = accepted(mode)?;
+        Ok(None)
+    }
+
+    fn preset_allows_reviews(&self) -> bool {
+        self.approval_mode == ApprovalMode::Full
     }
 
     fn retain_model_configuration(
@@ -118,11 +144,7 @@ impl AcpProfile for KiroProfile {
         mode: ApprovalMode,
         _: Option<EffortLevel>,
     ) -> Result<(), AgentError> {
-        if mode != ApprovalMode::Ask {
-            return Err(AgentError::Unsupported(
-                "Kiro runs with its approval policy fixed to ask".into(),
-            ));
-        }
+        self.approval_mode = accepted(mode)?;
         self.agent = capabilities.model().model_id().to_owned();
         Ok(())
     }
@@ -132,9 +154,9 @@ impl AcpProfile for KiroProfile {
         result: &Value,
         capabilities: &EffectiveCapabilities,
     ) -> Result<(ApprovalMode, Option<EffortLevel>, ModelChangeTiming), AgentError> {
-        self.retain_model_configuration(capabilities, None, ApprovalMode::Ask, None)?;
+        self.retain_model_configuration(capabilities, None, self.approval_mode, None)?;
         self.verify_session(result, capabilities, true)?;
-        Ok((ApprovalMode::Ask, None, ModelChangeTiming::NextTurn))
+        Ok((self.approval_mode, None, ModelChangeTiming::NextTurn))
     }
 
     fn verify_session(

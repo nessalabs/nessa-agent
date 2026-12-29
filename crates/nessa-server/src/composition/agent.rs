@@ -440,7 +440,7 @@ pub(super) fn offered_modes(
     };
     modes
         .iter()
-        .filter(|choice| !added || choice.id == ApprovalMode::Ask)
+        .filter(|choice| !added || choice.id != ApprovalMode::Auto)
         .copied()
         .collect()
 }
@@ -668,6 +668,7 @@ pub(super) fn provider_for(
     agent: AgentId,
     config: &AgentsConfig,
     runtime: &AgentRuntime,
+    mode: ApprovalMode,
     dependencies: &ProviderDependencies,
     sign_in: KeyedLaunchSignIn,
     policy: &ValidatedKeyedPolicy,
@@ -682,7 +683,7 @@ pub(super) fn provider_for(
         agent,
         config,
         runtime,
-        ApprovalMode::Ask,
+        mode,
         dependencies,
         build::signed_in(agent, &dependencies.capture, sign_in),
         Some(policy),

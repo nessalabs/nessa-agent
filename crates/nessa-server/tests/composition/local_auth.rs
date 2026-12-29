@@ -133,7 +133,10 @@ fn spec_catalog_004_a_model_the_override_adds_is_never_offered_auto_at_launch() 
             .iter()
             .any(|choice| choice.id == ApprovalMode::Auto)
     );
-    assert_eq!(ids("gemini-test-1"), vec![ApprovalMode::Ask]);
+    assert_eq!(
+        ids("gemini-test-1"),
+        vec![ApprovalMode::Ask, ApprovalMode::Full]
+    );
     let baseline = catalog
         .models()
         .models()
@@ -146,7 +149,7 @@ fn spec_catalog_004_a_model_the_override_adds_is_never_offered_auto_at_launch() 
 }
 
 #[test]
-fn spec_catalog_004_a_model_the_override_adds_is_listed_ask_only_and_never_a_default() {
+fn spec_catalog_004_a_model_the_override_adds_never_offers_auto_and_is_never_a_default() {
     use nessa_catalog::application::{CatalogInputs, CatalogReader};
     let inputs = nessa_catalog::infrastructure::CompiledBaseline::load().unwrap();
     let document = serde_json::json!({
@@ -211,7 +214,10 @@ fn spec_catalog_004_a_model_the_override_adds_is_listed_ask_only_and_never_a_def
             .map(|mode| mode.id)
             .collect::<Vec<_>>()
     };
-    assert_eq!(modes("claude-test-1"), vec![WireApprovalMode::Ask]);
+    assert_eq!(
+        modes("claude-test-1"),
+        vec![WireApprovalMode::Ask, WireApprovalMode::Full]
+    );
     assert_eq!(modes("claude-sonnet-5").len(), 3);
     let defaulted: AgentsConfig = serde_json::from_value(serde_json::json!({
         "workspace": "/workspace",
