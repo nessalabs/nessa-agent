@@ -6,7 +6,7 @@ status: implemented
 summary: The Swift product worker serializes short native handoffs while ticket
   waits remain concurrent.
 parent: client
-sourceRevision: "49823537b894301241a9f7f02adc6391df5120a4"
+sourceRevision: "b1b576914ae3284f6ccf9dc07a862187faf5ee4d"
 sources:
   - crates/nessa-device-client/swift/ProductSubmitLane.swift
   - crates/nessa-device-client/swift/NativeProductWorker.swift

@@ -6,7 +6,7 @@ status: "implemented"
 summary: "The client opens a connection, checks that the gateway speaks the
   expected protocol, and authenticates before it becomes connected."
 parent: "client"
-sourceRevision: "49823537b894301241a9f7f02adc6391df5120a4"
+sourceRevision: "b1b576914ae3284f6ccf9dc07a862187faf5ee4d"
 sources:
   - "packages/nessa-client/src/application/managed-session.ts"
   - "packages/nessa-client/src/application/product-connect-flow.ts"
@@ -14,6 +14,8 @@ sources:
   - "packages/nessa-client/src/domain/model/silence.ts"
   - "packages/nessa-client/src/transport/silence-watch.ts"
   - "crates/nessa-client-core/src/product/silence.rs"
+  - "crates/nessa-client-core/tests/product/heartbeat.rs"
+  - "crates/nessa-client-core/tests/product/worker.rs"
   - "crates/nessa-client-core/src/product/worker.rs"
   - "crates/nessa-client-core/src/product/worker/direct.rs"
   - "crates/nessa-client-core/src/product/ports.rs"
