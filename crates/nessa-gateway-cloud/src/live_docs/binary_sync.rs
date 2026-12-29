@@ -8,10 +8,10 @@ use nessa_docs_core::{
     binary_sync::{FrameError, SyncFrame, SyncMessage},
 };
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{Arc, Mutex, PoisonError},
 };
-use tokio::sync::mpsc;
+use tokio::{sync::mpsc, task::JoinHandle};
 
 const BINARY_LANE: usize = 256;
 
@@ -20,6 +20,7 @@ pub enum BinarySyncError {
     Frame(FrameError),
     Doc(DocRefusal),
     NotJoined,
+    Closed,
     UnexpectedMessage,
 }
 
@@ -35,10 +36,21 @@ impl From<DocRefusal> for BinarySyncError {
     }
 }
 
+struct ActiveDoc {
+    live: LiveId,
+    forwarder: JoinHandle<()>,
+}
+
+#[derive(Default)]
+struct SessionState {
+    closed: bool,
+    docs: HashMap<Box<str>, ActiveDoc>,
+}
+
 pub struct BinarySyncSession {
     docs: Arc<LiveDocs>,
     owner: DocOwner,
-    joined: Arc<Mutex<HashMap<Box<str>, LiveId>>>,
+    state: Arc<Mutex<SessionState>>,
     outbound: mpsc::Sender<Vec<u8>>,
 }
 
@@ -48,7 +60,7 @@ impl BinarySyncSession {
         let session = Self {
             docs,
             owner,
-            joined: Arc::new(Mutex::new(HashMap::new())),
+            state: Arc::new(Mutex::new(SessionState::default())),
             outbound,
         };
         (session, rx)
@@ -67,20 +79,24 @@ impl BinarySyncSession {
     }
 
     fn live_for(&self, doc_id: &str) -> Result<LiveId, BinarySyncError> {
-        self.joined
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        if state.closed {
+            return Err(BinarySyncError::Closed);
+        }
+        state
+            .docs
             .get(doc_id)
-            .cloned()
+            .map(|active| active.live.clone())
             .ok_or(BinarySyncError::NotJoined)
     }
 
     pub fn writer_for(&self, doc_id: &str) -> Option<WriterId> {
-        self.joined
+        self.state
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
+            .docs
             .get(doc_id)
-            .map(|live| live.writer)
+            .map(|active| active.live.writer)
     }
 
     pub async fn handle_bytes(&self, raw: &[u8]) -> Result<Option<Vec<u8>>, BinarySyncError> {
@@ -88,39 +104,66 @@ impl BinarySyncSession {
         let doc_id = frame.doc_id();
         match frame.message() {
             SyncMessage::SyncStep1(have) => {
+                {
+                    let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+                    if state.closed {
+                        return Err(BinarySyncError::Closed);
+                    }
+                }
                 let have_bytes = (!have.as_bytes().is_empty()).then_some(have.as_bytes());
                 let joined = self
                     .docs
                     .join(&DocId::new(doc_id), self.caller(), have_bytes)
                     .await?;
-                let inserted = {
-                    let mut map = self.joined.lock().unwrap_or_else(PoisonError::into_inner);
-                    if !map.contains_key(doc_id) && map.len() >= MAX_JOINED {
-                        None
-                    } else {
-                        Some(map.insert(doc_id.into(), joined.live.clone()))
+                let reply = match SyncMessage::sync_step_2(joined.change)
+                    .and_then(|msg| SyncFrame::new(doc_id, msg))
+                {
+                    Ok(frame) => frame.encode(),
+                    Err(error) => {
+                        self.docs.leave(&joined.live).await;
+                        return Err(error.into());
                     }
                 };
-                let Some(previous) = inserted else {
-                    self.docs.leave(&joined.live).await;
-                    return Err(BinarySyncError::Doc(DocRefusal::Full));
-                };
-                if let Some(prev) = previous {
-                    self.docs.leave(&prev).await;
-                }
-                let reply = SyncFrame::new(doc_id, SyncMessage::sync_step_2(joined.change)?)?;
                 let doc_key: Box<str> = doc_id.into();
                 let live_id = joined.live.clone();
-                let joined_map = self.joined.clone();
+                let state_ref = self.state.clone();
                 let outbound = self.outbound.clone();
-                tokio::spawn(forward_binary(
-                    doc_key,
-                    live_id,
-                    joined.events,
-                    joined_map,
-                    outbound,
-                ));
-                Ok(Some(reply.encode()))
+                let outcome = {
+                    let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+                    if state.closed {
+                        Err(BinarySyncError::Closed)
+                    } else if !state.docs.contains_key(doc_id) && state.docs.len() >= MAX_JOINED {
+                        Err(BinarySyncError::Doc(DocRefusal::Full))
+                    } else {
+                        let forwarder = tokio::spawn(forward_binary(
+                            doc_key.clone(),
+                            live_id.clone(),
+                            joined.events,
+                            state_ref,
+                            outbound,
+                        ));
+                        let prev = state.docs.insert(
+                            doc_key,
+                            ActiveDoc {
+                                live: live_id,
+                                forwarder,
+                            },
+                        );
+                        Ok(prev)
+                    }
+                };
+                match outcome {
+                    Ok(Some(prev)) => {
+                        prev.forwarder.abort();
+                        self.docs.leave(&prev.live).await;
+                        Ok(Some(reply))
+                    }
+                    Ok(None) => Ok(Some(reply)),
+                    Err(error) => {
+                        self.docs.leave(&joined.live).await;
+                        Err(error)
+                    }
+                }
             }
             SyncMessage::Update(bytes) => {
                 let live = self.live_for(doc_id)?;
@@ -143,20 +186,68 @@ impl BinarySyncSession {
                 self.docs.presence(&live, data).await?;
                 Ok(None)
             }
-            SyncMessage::SyncStep2(_) | SyncMessage::Ack { .. } => {
-                Err(BinarySyncError::UnexpectedMessage)
-            }
+            SyncMessage::SyncStep2(_)
+            | SyncMessage::Ack { .. }
+            | SyncMessage::PresenceLeft { .. } => Err(BinarySyncError::UnexpectedMessage),
         }
     }
 
     pub async fn close(&self) {
-        let lives: Vec<LiveId> = {
-            let mut map = self.joined.lock().unwrap_or_else(PoisonError::into_inner);
-            map.drain().map(|(_, live)| live).collect()
+        let active: Vec<ActiveDoc> = {
+            let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+            state.closed = true;
+            state.docs.drain().map(|(_, entry)| entry).collect()
         };
-        for live in lives {
-            self.docs.leave(&live).await;
+        for entry in active {
+            entry.forwarder.abort();
+            self.docs.leave(&entry.live).await;
         }
+    }
+}
+
+impl Drop for BinarySyncSession {
+    fn drop(&mut self) {
+        let active: Vec<ActiveDoc> = {
+            let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+            state.closed = true;
+            state.docs.drain().map(|(_, entry)| entry).collect()
+        };
+        if active.is_empty() {
+            return;
+        }
+        let mut lives = Vec::with_capacity(active.len());
+        for entry in active {
+            entry.forwarder.abort();
+            lives.push(entry.live);
+        }
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            let docs = self.docs.clone();
+            handle.spawn(async move {
+                for live in lives {
+                    docs.leave(&live).await;
+                }
+            });
+        }
+    }
+}
+
+fn is_still_active(state: &Mutex<SessionState>, doc_id: &str, live_id: &LiveId) -> bool {
+    let guard = state.lock().unwrap_or_else(PoisonError::into_inner);
+    !guard.closed
+        && guard
+            .docs
+            .get(doc_id)
+            .is_some_and(|entry| entry.live == *live_id)
+}
+
+fn remove_active(state: &Mutex<SessionState>, doc_id: &str, live_id: &LiveId) {
+    let mut guard = state.lock().unwrap_or_else(PoisonError::into_inner);
+    if guard
+        .docs
+        .get(doc_id)
+        .is_some_and(|entry| entry.live == *live_id)
+    {
+        guard.docs.remove(doc_id);
     }
 }
 
@@ -164,52 +255,91 @@ async fn forward_binary(
     doc_id: Box<str>,
     live_id: LiveId,
     mut events: LiveEvents,
-    joined: Arc<Mutex<HashMap<Box<str>, LiveId>>>,
+    state: Arc<Mutex<SessionState>>,
     outbound: mpsc::Sender<Vec<u8>>,
 ) {
-    let end = events.end();
-    while let Some(event) = events.next().await {
-        match event {
+    let mut end = events.end();
+    let mut aware: HashSet<WriterId> = HashSet::new();
+    loop {
+        let event = tokio::select! {
+            biased;
+            () = outbound.closed() => break,
+            () = end.wait() => break,
+            next = events.next() => match next {
+                Some(event) => event,
+                None => break,
+            },
+        };
+        let encoded = match event {
             LiveEvent::Changed { change, .. } => {
-                if end.ended().is_some() {
-                    break;
-                }
                 let Ok(message) = SyncMessage::update(change.as_ref()) else {
-                    continue;
+                    break;
                 };
                 let Ok(frame) = SyncFrame::new(doc_id.as_ref(), message) else {
-                    continue;
-                };
-                if outbound.send(frame.encode()).await.is_err() {
                     break;
-                }
+                };
+                frame.encode()
             }
             LiveEvent::Presence {
-                data: Some(data), ..
+                writer,
+                here: true,
+                data: Some(data),
+                ..
             } => {
-                if end.ended().is_some() {
-                    break;
-                }
+                aware.insert(writer);
                 let Ok(message) = SyncMessage::awareness(data) else {
-                    continue;
+                    break;
                 };
                 let Ok(frame) = SyncFrame::new(doc_id.as_ref(), message) else {
-                    continue;
-                };
-                if outbound.send(frame.encode()).await.is_err() {
                     break;
-                }
+                };
+                frame.encode()
             }
-            LiveEvent::Presence { data: None, .. } => {}
-            LiveEvent::Ended(_) => {
-                let mut map = joined.lock().unwrap_or_else(PoisonError::into_inner);
-                if map.get(doc_id.as_ref()) == Some(&live_id) {
-                    map.remove(doc_id.as_ref());
+            LiveEvent::Presence {
+                writer,
+                here: true,
+                data: None,
+                ..
+            } => {
+                if !aware.remove(&writer) {
+                    continue;
                 }
-                break;
+                let Ok(frame) =
+                    SyncFrame::new(doc_id.as_ref(), SyncMessage::presence_left(writer.get()))
+                else {
+                    break;
+                };
+                frame.encode()
             }
+            LiveEvent::Presence {
+                writer,
+                here: false,
+                ..
+            } => {
+                aware.remove(&writer);
+                let Ok(frame) =
+                    SyncFrame::new(doc_id.as_ref(), SyncMessage::presence_left(writer.get()))
+                else {
+                    break;
+                };
+                frame.encode()
+            }
+            LiveEvent::Ended(_) => break,
+        };
+        let permit = tokio::select! {
+            biased;
+            () = end.wait() => break,
+            reserved = outbound.reserve() => match reserved {
+                Ok(permit) => permit,
+                Err(_) => break,
+            },
+        };
+        if end.ended().is_some() || !is_still_active(&state, doc_id.as_ref(), &live_id) {
+            break;
         }
+        permit.send(encoded);
     }
+    remove_active(&state, doc_id.as_ref(), &live_id);
 }
 
 #[cfg(test)]
@@ -278,7 +408,8 @@ mod tests {
             other => panic!("expected SyncStep2, got {other:?}"),
         };
 
-        let mut alice_doc = YrsMerge.open(alice.writer_for(doc_str).unwrap()).unwrap();
+        let alice_writer = alice.writer_for(doc_str).unwrap();
+        let mut alice_doc = YrsMerge.open(alice_writer).unwrap();
         alice_doc.merge(&alice_init_bytes).unwrap();
         assert_eq!(alice_doc.text(), "hello");
 
@@ -331,6 +462,20 @@ mod tests {
             &SyncMessage::awareness(b"cursor:5".to_vec()).unwrap()
         );
 
+        let clear_awareness = SyncFrame::new(doc_str, SyncMessage::awareness([]).unwrap())
+            .unwrap()
+            .encode();
+        assert_eq!(alice.handle_bytes(&clear_awareness).await.unwrap(), None);
+        let bob_left = tokio::time::timeout(Duration::from_secs(2), bob_rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        let bob_left = SyncFrame::decode(&bob_left).unwrap();
+        assert_eq!(
+            bob_left.message(),
+            &SyncMessage::presence_left(alice_writer.get())
+        );
+
         access.allow(&doc, &PersonId::new("bob"), None);
         docs.access_changed(Some(&doc), Some(&PersonId::new("bob")))
             .await;
@@ -356,6 +501,10 @@ mod tests {
         );
 
         alice.close().await;
+        assert_eq!(
+            alice.handle_bytes(&join_frame).await,
+            Err(BinarySyncError::Closed)
+        );
         bob.close().await;
         drop(alice_rx);
     }
@@ -378,6 +527,14 @@ mod tests {
             .encode();
         assert_eq!(
             session.handle_bytes(&ack).await,
+            Err(BinarySyncError::UnexpectedMessage)
+        );
+
+        let left = SyncFrame::new(doc.as_str(), SyncMessage::presence_left(1))
+            .unwrap()
+            .encode();
+        assert_eq!(
+            session.handle_bytes(&left).await,
             Err(BinarySyncError::UnexpectedMessage)
         );
 
