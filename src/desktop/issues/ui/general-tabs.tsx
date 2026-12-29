@@ -8,13 +8,8 @@ import {
 import { createPortal } from "react-dom"
 import { Button } from "@nessa-ui/react/button"
 import { SidebarMenuItem } from "@nessa-ui/react/sidebar"
-import { browserBookmarks, useBookmarks } from "../../browser/bookmarks"
-import {
-  bookmarkAddress,
-  bookmarkFor,
-  bookmarkLimits,
-  canBookmark,
-} from "../../browser/model/bookmarks"
+import { useBookmarks } from "../../browser/bookmarks"
+import { bookmarkAddress, bookmarkFor, canBookmark } from "../../browser/model/bookmarks"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { IconButton } from "../../ui/icon-button"
 import { tooltip } from "../../ui/tooltip"
@@ -35,7 +30,11 @@ import {
   useWorkspaceDispatch,
   useWorkspaceSelector,
 } from "../../workspace/adapters/store/hooks"
-import { issuesActions, selectIssuesShown } from "../adapters/store/issues-store"
+import {
+  issuesActions,
+  selectIssuesShown,
+  shownTab,
+} from "../adapters/store/issues-store"
 import {
   askAboutPage,
   openGeneralSpace,
@@ -362,18 +361,17 @@ function PageRowItems({
   page: BrowserTab
   onAsk?: (url: string) => void
 }) {
-  const bookmarks = useBookmarks()
-  const saved = bookmarkFor(bookmarks, page.url)
-  const fits =
-    canBookmark(bookmarkAddress(page.url, cloudAddressOf(page))) &&
-    bookmarks.length < bookmarkLimits.count
+  const { items, status, store } = useBookmarks()
+  const saved = bookmarkFor(items, page.url)
+  const address = bookmarkAddress(page.url, cloudAddressOf(page))
+  const fits = status === "ready" && canBookmark(address, store.limits.address)
   return (
     <>
       <MenuItem
         disabled={!saved && !fits}
         onSelect={() => {
-          if (saved) browserBookmarks.remove(saved.id)
-          else browserBookmarks.save(page.url, page.title)
+          if (saved) store.change([{ kind: "delete", id: saved.id }])
+          else store.save(page.url, page.title)
         }}
       >
         <DesktopIcon name="bookmark" />
@@ -521,6 +519,15 @@ export function AddButton({ shortcut, onAdd }: { shortcut?: string; onAdd: () =>
   )
 }
 
+export function useAddShown(project: string | null): boolean {
+  return useIssuesSelector((root) => {
+    if (project === null) return true
+    if (!selectMayOpen(root, project, "new")) return false
+    const front = shownTab(root.issues.places)
+    return front?.project !== librarySpace || front.tab !== null
+  })
+}
+
 export function TitlebarNewTab() {
   const dispatch = useWorkspaceDispatch()
   const sidebar = useSidebarView()
@@ -529,11 +536,9 @@ export function TitlebarNewTab() {
   )
   const project = shown.kind === "project" ? shown.project : null
   const strip = useStripShown(project)
-  const mayAdd = useIssuesSelector(
-    (root) => project === null || selectMayOpen(root, project, "new"),
-  )
+  const addShown = useAddShown(project)
   if (
-    !mayAdd ||
+    !addShown ||
     strip ||
     shown.kind === "page" ||
     shown.kind === "projects" ||

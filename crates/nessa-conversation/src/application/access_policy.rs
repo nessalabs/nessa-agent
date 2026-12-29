@@ -103,6 +103,8 @@ pub enum AccessAction {
     AppMachinesUse,
     WorkflowsRead,
     WorkflowsChange,
+    BookmarksRead,
+    BookmarksChange,
     WorkflowsStartDue,
     CompanionShow,
     CompanionSet,
@@ -137,7 +139,7 @@ pub enum AccessAction {
 }
 
 impl AccessAction {
-    pub const ALL: [Self; 82] = [
+    pub const ALL: [Self; 84] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -187,6 +189,8 @@ impl AccessAction {
         Self::AppRecordsChange,
         Self::AppMachinesRead,
         Self::AppMachinesUse,
+        Self::BookmarksRead,
+        Self::BookmarksChange,
         Self::WorkflowsRead,
         Self::WorkflowsChange,
         Self::WorkflowsStartDue,
@@ -273,6 +277,8 @@ impl AccessAction {
             Self::AppRecordsChange => "app.records.change",
             Self::AppMachinesRead => "app.machines.read",
             Self::AppMachinesUse => "app.machines.use",
+            Self::BookmarksRead => "bookmarks.read",
+            Self::BookmarksChange => "bookmarks.change",
             Self::WorkflowsRead => "workflows.read",
             Self::WorkflowsChange => "workflows.change",
             Self::WorkflowsStartDue => "workflows.start_due",

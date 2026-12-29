@@ -131,18 +131,7 @@ const signInAndClose = async (alias: string) => {
 }
 
 describe("SSH hosts in Settings › Gateways", () => {
-  it("is not there in Simple mode, and reads nothing", () => {
-    const hosts = controller()
-    draw(hosts)
-    expect(host.querySelector("[data-ssh-host]")).toBeNull()
-    expect(hosts.list).not.toHaveBeenCalled()
-  })
-
-  it("lists each host with icon buttons named for what they do, in Advanced mode", async () => {
-    localStorage.setItem(
-      "nessa.desktop.app-mode",
-      JSON.stringify({ mode: "advanced", picks: {} }),
-    )
+  it("lists each host with icon buttons named for what they do", async () => {
     const hosts = controller()
     draw(hosts)
     expect(hosts.sync).toHaveBeenCalled()
@@ -170,10 +159,6 @@ describe("SSH hosts in Settings › Gateways", () => {
   })
 
   it("after signing in, retries an added host and adds one not added yet", async () => {
-    localStorage.setItem(
-      "nessa.desktop.app-mode",
-      JSON.stringify({ mode: "advanced", picks: {} }),
-    )
     const hosts = controller({
       listed: true,
       rows: [
@@ -200,10 +185,6 @@ describe("SSH hosts in Settings › Gateways", () => {
   })
 
   it("says how to get a host listed when the config names none", () => {
-    localStorage.setItem(
-      "nessa.desktop.app-mode",
-      JSON.stringify({ mode: "advanced", picks: {} }),
-    )
     draw(controller({ listed: true, rows: [] }))
     expect(host.textContent).toContain("No hosts in your ~/.ssh/config.")
   })

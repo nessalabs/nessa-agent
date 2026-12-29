@@ -35,7 +35,9 @@ const FULL: ApprovalModeChoice = ApprovalModeChoice {
     description: "Claude may run allowed actions without asking; Nessa's fixed denied tools remain unavailable.",
 };
 
-/// Additional presets are verified on macOS only (review report #239, issues #3135 and #3159).
+/// Full belongs to the harness, so every model offers it. Auto belongs to the
+/// model: it is verified per model, elsewhere than Sonnet 5 on macOS only
+/// (review report #239, issues #3135 and #3159).
 /// Haiku 4.5's advertised `auto` falls back to `acceptEdits`, which is not Auto.
 pub(super) fn approval_modes(model_id: &str) -> &'static [ApprovalModeChoice] {
     match model_id {
@@ -46,8 +48,7 @@ pub(super) fn approval_modes(model_id: &str) -> &'static [ApprovalModeChoice] {
         {
             &[ASK, AUTO, FULL]
         }
-        "claude-haiku-4-5-20251001" if cfg!(target_os = "macos") => &[ASK, FULL],
-        _ => &[ASK],
+        _ => &[ASK, FULL],
     }
 }
 
@@ -333,9 +334,11 @@ impl AcpProfile for ClaudeProfile {
         &mut self,
         session_id: &str,
         mode: ApprovalMode,
-    ) -> Result<Value, AgentError> {
+    ) -> Result<Option<Value>, AgentError> {
         self.approval_mode = mode;
-        Ok(json!({"sessionId":session_id,"configId":"mode","value":native_mode(mode)}))
+        Ok(Some(
+            json!({"sessionId":session_id,"configId":"mode","value":native_mode(mode)}),
+        ))
     }
     fn effort_option(&self) -> Option<&'static str> {
         Some(EFFORT)

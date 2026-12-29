@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { type DeviceMachine, bytes, cloudListed, hubCard, statusWord } from "./devices"
+import { type DeviceMachine, bytes, hubCard, machineLoad, statusWord } from "./devices"
 
 const GB = 1024 ** 3
 const machine: DeviceMachine = {
@@ -16,17 +16,6 @@ const machine: DeviceMachine = {
 }
 
 describe("devices model", () => {
-  it("lists a cloud only while it is connected", () => {
-    const states = ["connected", "locked", "disconnected", null, undefined] as const
-    expect(states.map((state) => [state, cloudListed(state)])).toEqual([
-      ["connected", true],
-      ["locked", false],
-      ["disconnected", false],
-      [null, false],
-      [undefined, false],
-    ])
-  })
-
   it("reads the hub's usage in people's units", () => {
     const hub = hubCard({
       ...machine,
@@ -35,12 +24,13 @@ describe("devices model", () => {
       osVersion: "26.1",
       arch: "aarch64",
     })
+    const load = machineLoad(machine)
     expect(hub.name).toBe("Studio")
     expect(hub.system).toBe("macOS 26.1 · Apple silicon")
-    expect(hub.cpu).toEqual({ fraction: 0.612, value: "61%", of: "" })
-    expect(hub.memory.value).toBe("20 GB")
-    expect(hub.memory.of).toBe("of 64 GB")
-    expect(hub.disk.of).toBe("of 2 TB")
+    expect(load.cpu).toEqual({ fraction: 0.612, value: "61%", of: "" })
+    expect(load.memory.value).toBe("20 GB")
+    expect(load.memory.of).toBe("of 64 GB")
+    expect(load.disk.of).toBe("of 2 TB")
   })
 
   it("names a hub that says no name as this Mac", () => {

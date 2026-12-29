@@ -34,9 +34,9 @@ A person changes one gateway's catalog through `<namespace>/catalog/override.jso
   Required scenarios: starts-offline
 - **CATALOG-003** [model]: An override adds priced models with limits and tightens version rules only; it cannot replace or remove a model, lower a minimum or unblock a version.
   Model rules: gateway-catalog-snapshot#OverrideOnlyTightens, gateway-catalog-snapshot#PublishedModelsPriced
-- **CATALOG-004** [model]: An override never grants Auto or Full; a model it adds is Ask only, at listing and at launch, and is never a configured default.
+- **CATALOG-004** [model]: An override never grants a mode; a model it adds has only what its agent gives every model (Ask and, where the agent has it, Full), never Auto, at listing and at launch, and is never a configured default.
   Model rules: gateway-catalog-snapshot#OverrideNeverGrantsModes
-  Required scenarios: override-model-ask-only
+  Required scenarios: override-model-never-auto
 - **CATALOG-005** [model]: An invalid override is reported in `agents.list` and changes nothing, across a restart too.
   Model rules: gateway-catalog-snapshot#InvalidOverrideChangesNothing
   Required scenarios: invalid-override-keeps-last

@@ -82,6 +82,7 @@ export const tabKeys: Readonly<Record<TabKind, readonly Binding<TabCommand>[]>> 
   artifact: [],
   view: [],
   history: [],
+  bookmarks: [],
   chat: [],
   terminal: [],
   browser: [

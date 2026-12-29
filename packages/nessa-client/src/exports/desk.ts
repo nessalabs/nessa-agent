@@ -1,4 +1,9 @@
 export {
+  BookmarkErrorCode,
+  type BookmarkItem,
+  type BookmarksChangeResult,
+  type BookmarksFollowed,
+  type BookmarkStep,
   type BrowserAgentChanged,
   type ServerHealthResult,
   type TerminalListed,

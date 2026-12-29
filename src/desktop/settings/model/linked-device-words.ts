@@ -12,7 +12,7 @@ export const sentences = {
   linkingBusy: "Another change is still applying. Try again in a moment.",
   linkingOff: "Turn on phone linking first.",
   linkingForOrganization: (name: string) =>
-    `To link this Mac to ${name}, press Pair in Settings › Connections › Linked devices. That turns on linking.`,
+    `To link this Mac to ${name}, choose Add device, then Phone, in Settings › Devices and press Pair. That turns on linking.`,
   tunnelIncomplete: "A named tunnel needs a hostname and a token.",
   unconfirmed: "The gateway hasn’t answered yet.",
   on: "Phones can find this Mac.",

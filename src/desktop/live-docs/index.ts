@@ -31,3 +31,9 @@ export {
   type SyncFrame,
   type SyncMessage,
 } from "./adapters/gateway/binary-sync-codec"
+export {
+  createBinaryWsDocClient,
+  type BinarySocket,
+  type BinaryWsClientOptions,
+  type BinaryWsDocClient,
+} from "./adapters/gateway/binary-ws-client"

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import type { Page } from "playwright"
 import productMeta from "../../../../protocol/product/meta.json" with { type: "json" }
-import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
+import { gateway, mock, openAddDevice, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 import { managePermissions, pairedReaderPermissions } from "../../src/permissions.ts"
 
@@ -42,7 +42,7 @@ async function openLinkedDevicesTab(page: Page, abort: AbortSignal): Promise<voi
     abort,
     "workspace to mount before opening Linked devices",
   )
-  await openSettings(page, abort, "Devices")
+  await openAddDevice(page, abort, "phone")
   await waitFor(
     async () => {
       const root = page.locator(LINKED)

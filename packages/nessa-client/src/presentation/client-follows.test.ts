@@ -290,3 +290,21 @@ it("[WORKFLOW-027|test|in-every-client] follows workflows, the runs of one and o
     await expect(next).rejects.toThrow()
   }
 })
+
+it("[BOOKMARKS-011|test|followed-from-the-client] follows the bookmarks, and throws what it cannot read", async () => {
+  const { connection, follower } = followed()
+  const bookmarks = clientFollows(follower).window.followBookmarks()
+  const first = bookmarks.next()
+  expect(connection.sends).toMatchObject([
+    { method: "bookmarks.follow", params: { followId: "f1" } },
+  ])
+  const items = [
+    { itemId: "work", name: "Work" },
+    { itemId: "docs", name: "Docs", url: "https://docs.test/", folderId: "work" },
+  ]
+  connection.say("changed", { followId: "f1", change: { revision: 3, items } })
+  expect((await first).value).toMatchObject({ changes: [{ revision: 3, items }] })
+  const next = bookmarks.next()
+  connection.say("changed", { followId: "f1", change: { items } })
+  await expect(next).rejects.toThrow()
+})

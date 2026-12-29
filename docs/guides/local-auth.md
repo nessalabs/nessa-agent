@@ -155,7 +155,7 @@ come with `sessions.change`.
 | MCP apps a chat shows | `plugins.read`, `plugins.change` |
 | Voice calls | `voice.read`, `voice.change` |
 | Workflows and their runs | `workflows.read`, `workflows.change` |
-| The desktop window | `window.read`, `window.change` |
+| The desktop window and the person's bookmarks | `window.read`, `window.change` |
 | Stored records, transcripts and the catalog of chats | `sessions.history` |
 | The gateway and where it can be reached | `machines.read` |
 | Signing the statement a visitor shows to another gateway | `organization.visit` |
@@ -333,7 +333,7 @@ keeps it off:
 ```
 
 That address serves only this machine, and turning Native linking on in
-Settings › Connections › Linked devices keeps a saved address like it. With
+Settings › Devices › Phones keeps a saved address like it. With
 no address saved, Settings names `0.0.0.0:47650`, so a phone on the local
 network can reach the gateway; for a phone, write a `0.0.0.0:…` address
 here instead. (Settings once named `127.0.0.1:47650` itself, and turning
@@ -538,7 +538,7 @@ using that browser session on the next state check, without cancelling agents.
 
 ## Explicit Human sign-in for a gateway invitation
 
-Devices → Add device → Gateway creates a read-only gateway invitation. Choose
+Settings → Devices → Add device → Gateway creates a read-only gateway invitation. Choose
 “Both gateways belong to me” before creating the code. That choice asks for the
 Human owner's existing access token, opens a separate temporary session to this
 window's gateway, and keeps the panel credential in place. It does not read the

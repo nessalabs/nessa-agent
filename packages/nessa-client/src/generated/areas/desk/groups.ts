@@ -38,6 +38,8 @@ export const areaProductGroups = {
     readLocalPage: "localPages.read",
     publishBrowserPages: "window.publishBrowserPages",
     listBrowserPages: "browserPages.list",
+    listBookmarks: "bookmarks.list",
+    changeBookmark: "bookmarks.change",
   },
 } as const
 export const areaPluginGroups = {
@@ -65,4 +67,5 @@ export const areaPluginFollows = {} as const
 export const areaInternalMethods = {
   "connection.authenticate": "handshake",
   "follows.stop": "following",
+  "bookmarks.follow": "following",
 } as const

@@ -131,7 +131,7 @@ export default story(
     await waitState(tasksView, "sidebar on Tasks")
     await page.locator(".sidebar-view-toggle").click()
     await waitState(placesView, "sidebar on Places")
-    await page.locator('[data-devices-action="add"]').waitFor()
+    await page.locator('[data-devices-action="manage"]').waitFor()
     await page.locator(".sidebar-view-toggle").click()
     await waitState(tasksView, "sidebar back on Tasks")
 

@@ -26,6 +26,15 @@
           "additionalAttributes": false
         }
       },
+      "Session": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "approvalMode": { "type": "String", "required": true }
+          },
+          "additionalAttributes": false
+        }
+      },
       "HistoryRead": {
         "shape": {
           "type": "Record",
@@ -39,6 +48,12 @@
       }
     },
     "actions": {
+      "review.skip": {
+        "appliesTo": {
+          "principalTypes": ["Owner", "Grant"],
+          "resourceTypes": ["Session"]
+        }
+      },
       "history.read_own": {
         "appliesTo": {
           "principalTypes": ["Owner", "Grant"],

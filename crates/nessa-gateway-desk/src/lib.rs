@@ -1,4 +1,5 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
+pub mod bookmarks;
 mod browser_pages;
 mod gateway_methods;
 pub mod host_client;
@@ -9,6 +10,7 @@ pub mod terminal;
 mod terminal_methods;
 mod window_methods;
 
+pub use bookmarks::{BookmarkFollows, BookmarksArea};
 pub use browser_pages::{BrowserPagesArea, NoProject, SeesProjects};
 pub use gateway_methods::{
     AboutThisGateway, AutoContinue, AutoContinueArea, ChatWork, GatewayArea, NotSet, RunningChats,

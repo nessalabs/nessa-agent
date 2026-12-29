@@ -67,9 +67,7 @@ it("lets go of the return address when the provider cannot be reached", async ()
           registry={{ add: vi.fn() } as unknown as GatewayRegistryPort}
           hostedReturn={hostedReturn}
           openInBrowser={vi.fn()}
-          onBack={vi.fn()}
           onDone={vi.fn()}
-          surface="page"
         />
       </ClockProvider>,
     ),
@@ -123,9 +121,7 @@ it("never adds the gateway when the sign-in is cancelled while its code is excha
           registry={{ add } as unknown as GatewayRegistryPort}
           hostedReturn={hostedReturn}
           openInBrowser={vi.fn()}
-          onBack={vi.fn()}
           onDone={onDone}
-          surface="page"
         />
       </ClockProvider>,
     ),
@@ -174,9 +170,7 @@ it("offers the provider's page again from a press, for a browser that blocked th
           registry={{ add: vi.fn() } as unknown as GatewayRegistryPort}
           hostedReturn={hostedReturn}
           openInBrowser={openInBrowser}
-          onBack={vi.fn()}
           onDone={vi.fn()}
-          surface="page"
         />
       </ClockProvider>,
     ),
@@ -261,9 +255,7 @@ it("passes the added gatewayId to onDone after sign-in completes", async () => {
           registry={{ add } as unknown as GatewayRegistryPort}
           hostedReturn={hostedReturn}
           openInBrowser={vi.fn()}
-          onBack={vi.fn()}
           onDone={onDone}
-          surface="page"
         />
       </ClockProvider>,
     ),
@@ -344,9 +336,7 @@ it("tells the person when the provider refuses the app's return address", async 
           registry={{ add: vi.fn() } as unknown as GatewayRegistryPort}
           hostedReturn={hostedReturn}
           openInBrowser={openInBrowser}
-          onBack={vi.fn()}
           onDone={vi.fn()}
-          surface="page"
         />
       </ClockProvider>,
     ),
@@ -375,7 +365,7 @@ it("tells the person when the provider refuses the app's return address", async 
   )
 })
 
-async function renderCard(surface: "dialog" | "page", onBack = vi.fn()) {
+async function renderCard() {
   await act(async () =>
     root.render(
       <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
@@ -387,14 +377,11 @@ async function renderCard(surface: "dialog" | "page", onBack = vi.fn()) {
             cancel: vi.fn(),
           })}
           openInBrowser={vi.fn()}
-          onBack={onBack}
           onDone={vi.fn()}
-          surface={surface}
         />
       </ClockProvider>,
     ),
   )
-  return onBack
 }
 
 async function type(text: string) {
@@ -417,7 +404,7 @@ it("[ORGCARD-002|test|back-keeps-the-link] goes back from the organization's sig
   vi.spyOn(HostedSignIn, "forGateway").mockResolvedValue(
     signInThat(() => Promise.reject(new Error("unused"))),
   )
-  await renderCard("dialog")
+  await renderCard()
   expect(container.querySelector('[data-organization-action="back"]')).toBeNull()
   await type("team.example.com")
   await press('[data-organization-action="check"]')
@@ -434,7 +421,7 @@ it("[ORGCARD-002|test|back-keeps-the-link] goes back from the organization's sig
 })
 
 it("[ORGCARD-003|test|a-typed-problem-clears-on-typing] says what is wrong with what was typed and clears it once the person types again", async () => {
-  await renderCard("dialog")
+  await renderCard()
   expect(
     container.querySelector<HTMLButtonElement>('[data-organization-action="check"]')
       ?.disabled,
@@ -448,11 +435,9 @@ it("[ORGCARD-003|test|a-typed-problem-clears-on-typing] says what is wrong with 
   expect(container.querySelector("[data-organization-message]")).toBeNull()
 })
 
-it("[ORGCARD-001|test|one-back-at-a-time] leaves the page by its own back on the first step, and by the card's after it", async () => {
-  const fromPage = await renderCard("page")
+it("[ORGCARD-001|test|one-back-at-a-time] has no back on the first step and one after it", async () => {
+  await renderCard()
   expect(container.querySelector('[data-organization-action="back"]')).toBeNull()
-  expect(container.querySelector('[data-devices-action="back"]')).not.toBeNull()
-  expect(fromPage).not.toHaveBeenCalled()
 
   vi.spyOn(HostedSignIn, "forGateway").mockResolvedValue(
     signInThat(() => Promise.reject(new Error("unused"))),
@@ -460,7 +445,6 @@ it("[ORGCARD-001|test|one-back-at-a-time] leaves the page by its own back on the
   await type("team.example.com")
   await press('[data-organization-action="check"]')
   expect(container.querySelector('[data-organization-action="back"]')).not.toBeNull()
-  expect(container.querySelector('[data-devices-action="back"]')).toBeNull()
 })
 
 it("[ORGCARD-001|test|one-back-at-a-time] offers no way out while the organization is being added", async () => {
@@ -473,43 +457,36 @@ it("[ORGCARD-001|test|one-back-at-a-time] offers no way out while the organizati
     complete: async () => ({ token: "e30.e30.sig", expiresAt: 2_000, refreshToken: "r" }),
   } as unknown as HostedSignIn
   vi.spyOn(HostedSignIn, "forGateway").mockResolvedValue(signIn)
-  for (const surface of ["dialog", "page"] as const) {
-    const onBack = vi.fn()
-    await act(async () =>
-      root.render(
-        <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
-          <AddOrganization
-            key={surface}
-            registry={
-              { add: () => new Promise(() => {}) } as unknown as GatewayRegistryPort
-            }
-            hostedReturn={async () => ({
-              redirectUri: "http://127.0.0.1:4000/callback",
-              wait: async () => "http://127.0.0.1:4000/callback?code=c&state=s",
-              cancel: vi.fn(),
-            })}
-            openInBrowser={vi.fn()}
-            onBack={onBack}
-            onDone={vi.fn()}
-            surface={surface}
-          />
-        </ClockProvider>,
-      ),
-    )
-    await type("team.example.com")
-    await press('[data-organization-action="check"]')
-    await press('[data-organization-action="sign-in"]')
-    expect(stepShown()).toBe("adding")
-    expect(container.querySelector('[data-organization-action="back"]')).toBeNull()
-    expect(container.querySelector('[data-devices-action="back"]')).toBeNull()
-  }
+  await act(async () =>
+    root.render(
+      <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
+        <AddOrganization
+          registry={
+            { add: () => new Promise(() => {}) } as unknown as GatewayRegistryPort
+          }
+          hostedReturn={async () => ({
+            redirectUri: "http://127.0.0.1:4000/callback",
+            wait: async () => "http://127.0.0.1:4000/callback?code=c&state=s",
+            cancel: vi.fn(),
+          })}
+          openInBrowser={vi.fn()}
+          onDone={vi.fn()}
+        />
+      </ClockProvider>,
+    ),
+  )
+  await type("team.example.com")
+  await press('[data-organization-action="check"]')
+  await press('[data-organization-action="sign-in"]')
+  expect(stepShown()).toBe("adding")
+  expect(container.querySelector('[data-organization-action="back"]')).toBeNull()
 })
 
 it("[ORGCARD-002|test|back-keeps-the-link] keeps focus in the card when a step changes", async () => {
   vi.spyOn(HostedSignIn, "forGateway").mockResolvedValue(
     signInThat(() => new Promise<never>(() => {})),
   )
-  await renderCard("dialog")
+  await renderCard()
   expect(document.activeElement?.hasAttribute("data-organization-address")).toBe(true)
   await type("team.example.com")
   await press('[data-organization-action="check"]')
@@ -529,7 +506,7 @@ it("[ORGCARD-002|test|back-keeps-the-link] leaves focus where the person put it 
       found = resolve
     }),
   )
-  await renderCard("dialog")
+  await renderCard()
   const outside = document.createElement("button")
   document.body.append(outside)
   await type("team.example.com")

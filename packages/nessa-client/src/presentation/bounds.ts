@@ -31,6 +31,13 @@ export const browserPageBounds = {
   },
 } as const
 
+export const bookmarkBounds = {
+  stepsAtOnce: bounds.maxBookmarkSteps,
+  foldersDeep: bounds.maxBookmarkFoldersDeep,
+  nameCharacters: bounds.maxBookmarkNameCharacters,
+  addressCharacters: bounds.maxBookmarkAddressCharacters,
+} as const
+
 export const artifactBounds = {
   nameBytes: bounds.maxArtifactNameBytes,
   quoteBytes: bounds.maxArtifactQuoteBytes,

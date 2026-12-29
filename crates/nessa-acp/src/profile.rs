@@ -159,12 +159,23 @@ pub(crate) trait AcpProfile: Send + Sync + 'static {
     /// notifications preceding the reply are checked against the requested
     /// state. The caller must retire this generation if application is not
     /// verified; it cannot roll this profile back on an ambiguous error.
+    /// `None` when the agent has no control for it: the change is the host's
+    /// alone and nothing is sent.
     fn change_approval_mode(
         &mut self,
         _session_id: &str,
         _mode: ApprovalMode,
-    ) -> Result<Value, AgentError> {
+    ) -> Result<Option<Value>, AgentError> {
         Err(AgentError::Unsupported("live approval mode change".into()))
+    }
+    /// The preset the session runs in, for an agent that has no full-access
+    /// setting of its own and asks under every preset. The host then decides
+    /// whether that preset answers a review ([`PermissionRules::preset_allows`]).
+    /// `None` for an agent that carries out its presets itself.
+    ///
+    /// [`PermissionRules::preset_allows`]: nessa_agent_ports::agent_execution::permissions::PermissionRules::preset_allows
+    fn host_preset(&self) -> Option<ApprovalMode> {
+        None
     }
     /// The id of the agent's `thought_level` option this profile sends an
     /// effort level to, or `None` for a profile that sends none. Only an

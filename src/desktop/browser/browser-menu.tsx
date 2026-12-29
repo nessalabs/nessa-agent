@@ -39,6 +39,7 @@ export type BrowserMenuActions = {
   private: boolean
   onPrivate: () => void
   onHistory?: () => void
+  onBookmarks?: () => void
   onClearData: () => void
   onOpenInBrowser: () => void
   onSettings: () => void
@@ -61,7 +62,9 @@ export function BrowserMenu(actions: BrowserMenuActions) {
     },
   }))
   const { zoom, ready, url, title } = actions
-  const saved = bookmarkFor(useBookmarks(), actions.bookmarkUrl) !== null
+  const bookmarks = useBookmarks()
+  const { address: longest } = bookmarks.store.limits
+  const saved = bookmarkFor(bookmarks.items, actions.bookmarkUrl) !== null
   const write = useClipboardWrite()
   const raise = useRaiseFailure()
   const resolve = useResolveFailure()
@@ -112,7 +115,9 @@ export function BrowserMenu(actions: BrowserMenuActions) {
         </MenuItem>
         <MenuSeparator />
         <MenuItem
-          disabled={!canBookmark(actions.bookmarkUrl)}
+          disabled={
+            bookmarks.status !== "ready" || !canBookmark(actions.bookmarkUrl, longest)
+          }
           onSelect={menu.choose(actions.onBookmark)}
         >
           {saved ? "Edit bookmark…" : "Bookmark this page"}
@@ -177,7 +182,10 @@ export function BrowserMenu(actions: BrowserMenuActions) {
         <MenuItem onSelect={menu.choose(actions.onPrivate)}>
           {actions.private ? "Leave private browsing" : "Private browsing"}
         </MenuItem>
-        <BookmarksSubmenu onOpen={actions.onOpenUrl} />
+        <BookmarksSubmenu
+          onOpen={actions.onOpenUrl}
+          onShowAll={actions.onBookmarks && menu.choose(actions.onBookmarks)}
+        />
         {actions.onHistory ? (
           <MenuItem onSelect={menu.choose(actions.onHistory)}>History</MenuItem>
         ) : null}

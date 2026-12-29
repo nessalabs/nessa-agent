@@ -50,6 +50,7 @@ export { waitFor } from "./wait.ts"
 export {
   advancedMode,
   closeSettings,
+  openAddDevice,
   openSettings,
   openSettingsTab,
   settingsPanel,

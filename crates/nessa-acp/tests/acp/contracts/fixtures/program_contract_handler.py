@@ -62,6 +62,16 @@ for line in sys.stdin:
         elif conduct == "stalls":
             turn = message["id"]
             say("working")
+        elif conduct == "asks":
+            turn = message["id"]
+            send({"id": 900, "method": "session/request_permission", "params": {
+                "sessionId": session,
+                "toolCall": {"toolCallId": "tool", "title": "Run the tests", "kind": "execute",
+                             "status": "pending", "rawInput": {"command": "make test"},
+                             "_meta": {"kiro": {"toolName": "shell"}}},
+                "options": [{"optionId": "always", "name": "Always", "kind": "allow_always"},
+                            {"optionId": "once", "name": "Once", "kind": "allow_once"},
+                            {"optionId": "no", "name": "No", "kind": "reject_once"}]}})
         elif conduct == "malformed":
             print("not an answer", flush=True)
         elif conduct == "loses-answer":
@@ -72,4 +82,8 @@ for line in sys.stdin:
             sys.exit(17)
     elif method == "session/cancel" and turn is not None:
         send({"id": turn, "result": {"stopReason": "cancelled"}})
+        turn = None
+    elif method is None and message.get("id") == 900:
+        say("told " + message["result"]["outcome"].get("optionId", "nothing"))
+        send({"id": turn, "result": {"stopReason": "end_turn"}})
         turn = None

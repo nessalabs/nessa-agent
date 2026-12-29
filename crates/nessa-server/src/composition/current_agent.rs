@@ -341,7 +341,7 @@ impl CurrentAgentResolver {
                 let settled = source.settled().await;
                 let result = nessa_timer::clock::timeout(
                     RESOLUTION_DEADLINE,
-                    settled.resolve_keyed(agent, None),
+                    settled.resolve_keyed(agent, None, ApprovalMode::Ask),
                 )
                 .await;
                 match result {
@@ -523,7 +523,12 @@ impl AtCapture {
         .map_err(|_| ConversationError::Unavailable)?
     }
 
-    fn observe_keyed(&self, agent: AgentId, model: Option<&str>) -> Observation {
+    fn observe_keyed(
+        &self,
+        agent: AgentId,
+        model: Option<&str>,
+        mode: ApprovalMode,
+    ) -> Observation {
         let profile = self
             .keyed_profile(agent)
             .expect("unconfigured profiles return before observation");
@@ -554,6 +559,7 @@ impl AtCapture {
                             agent,
                             &self.config,
                             &runtime,
+                            mode,
                             &self.provider,
                             credential.launch(profile),
                             policy,
@@ -696,6 +702,7 @@ impl AtCapture {
         &self,
         agent: AgentId,
         model: Option<String>,
+        mode: ApprovalMode,
     ) -> Result<Option<ConversationAgent>, ConversationError> {
         self.settle_keyed(agent).await;
         loop {
@@ -709,7 +716,9 @@ impl AtCapture {
             let requested = model.clone();
             let observation = nessa_telemetry::blocking(move || {
                 let _permit = permit;
-                source.observe_keyed(agent, requested.as_deref()).provider
+                source
+                    .observe_keyed(agent, requested.as_deref(), mode)
+                    .provider
             })
             .await
             .map_err(|_| ConversationError::Unavailable)??;
@@ -765,7 +774,9 @@ impl AgentProbe for CurrentAgentResolver {
                 authenticated: Some(Err(ProbeFailure::Unanswered)),
             });
         };
-        let observation = source.observe_keyed(agent, None).evidence;
+        let observation = source
+            .observe_keyed(agent, None, ApprovalMode::Ask)
+            .evidence;
         drop(permit);
         observation
     }
@@ -807,7 +818,7 @@ impl CurrentAgentResolver {
             if self.keyed_profile(agent).is_none() {
                 return Ok(None);
             }
-            if mode != ConversationApprovalMode::Ask {
+            if !self.offers_mode(agent, &model, selected) {
                 return Err(ConversationError::ApprovalModeUnavailable);
             }
             let source = self.settled().await;
@@ -823,7 +834,9 @@ impl CurrentAgentResolver {
                 RESOLUTION_DEADLINE,
                 nessa_telemetry::blocking(move || {
                     let _permit = permit;
-                    source.observe_keyed(agent, Some(&requested)).provider
+                    source
+                        .observe_keyed(agent, Some(&requested), selected)
+                        .provider
                 }),
             )
             .await
@@ -840,8 +853,7 @@ impl CurrentAgentResolver {
         if !hosted && !self.fixed.contains_key(&agent) {
             return Ok(None);
         }
-        let offered = super::agent::offered_modes(agent, &self.provider.catalog.current(), &model);
-        if !offered.iter().any(|choice| choice.id == selected) {
+        if !self.offers_mode(agent, &model, selected) {
             return Err(ConversationError::ApprovalModeUnavailable);
         }
         if self.config.on_default_account() {
@@ -1021,6 +1033,12 @@ impl CurrentAgentResolver {
         .map_err(|_| ConversationError::Unavailable)?
     }
 
+    fn offers_mode(&self, agent: AgentId, model: &str, mode: ApprovalMode) -> bool {
+        super::agent::offered_modes(agent, &self.provider.catalog.current(), model)
+            .iter()
+            .any(|choice| choice.id == mode)
+    }
+
     fn listed(&self, agent: AgentId) -> bool {
         self.provider
             .catalog
@@ -1052,7 +1070,7 @@ impl CurrentAgentResolver {
             );
         }
         if is_keyed(agent) {
-            if mode != ConversationApprovalMode::Ask {
+            if !self.offers_mode(agent, model, selected) {
                 return Box::pin(async { Err(ConversationError::ApprovalModeUnavailable) });
             }
             if self.keyed_profile(agent).is_none() {
@@ -1062,7 +1080,7 @@ impl CurrentAgentResolver {
                 let source = self.settled().await;
                 let configured = nessa_timer::clock::timeout(
                     RESOLUTION_DEADLINE,
-                    source.resolve_keyed(agent, Some(model.to_owned())),
+                    source.resolve_keyed(agent, Some(model.to_owned()), selected),
                 )
                 .await
                 .map_err(|_| ConversationError::Unavailable)??;
@@ -1078,8 +1096,7 @@ impl CurrentAgentResolver {
         if !hosted && !self.fixed.contains_key(&agent) {
             return Box::pin(async { Ok(None) });
         }
-        let offered = super::agent::offered_modes(agent, &self.provider.catalog.current(), model);
-        if !offered.iter().any(|choice| choice.id == selected) {
+        if !self.offers_mode(agent, model, selected) {
             return Box::pin(async { Err(ConversationError::ApprovalModeUnavailable) });
         }
         if let Some(refused) = self.offer_refusal(agent, model, requester) {
@@ -1178,9 +1195,12 @@ impl ConversationAgentSource for CurrentAgentResolver {
         let source = self.clone();
         Box::pin(async move {
             let source = source.settled().await;
-            nessa_timer::clock::timeout(RESOLUTION_DEADLINE, source.resolve_keyed(agent, None))
-                .await
-                .map_err(|_| crate::conversation::application::ConversationError::Unavailable)?
+            nessa_timer::clock::timeout(
+                RESOLUTION_DEADLINE,
+                source.resolve_keyed(agent, None, ApprovalMode::Ask),
+            )
+            .await
+            .map_err(|_| crate::conversation::application::ConversationError::Unavailable)?
         })
     }
 

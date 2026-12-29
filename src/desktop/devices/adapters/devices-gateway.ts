@@ -33,14 +33,12 @@ export interface DevicesRead {
   readonly listening?: string
 }
 
-export type CloudState = "connected" | "disconnected" | "locked"
-
 export interface DevicesGateway {
   readonly gatewayPairing?: GatewayPairing
   readonly awsSetup?: AwsSetupGateway
   readonly pollMs: number
   list(): Promise<Outcome<DevicesRead>>
-  cloud(): Promise<Outcome<CloudState>>
+  load(gatewayId: string): Promise<Outcome<DeviceMachine | undefined>>
   linked(): Promise<Outcome<readonly LinkedDevice[]>>
   allow(phone: IntroducedPhone): Promise<PairingOutcome<Approval>>
   decline(phone: IntroducedPhone): Promise<PairingOutcome<Enrollment>>
@@ -49,6 +47,7 @@ export interface DevicesGateway {
 
 export function devicesGateway(options: {
   readonly connected: () => Promise<DevicesCalls>
+  readonly machinesOn: (gatewayId: string) => Promise<Pick<ClientGroups, "machines">>
   readonly pollMs?: number
   readonly gatewayPairing?: GatewayPairing
   readonly awsSetup?: AwsSetupGateway
@@ -107,7 +106,14 @@ export function devicesGateway(options: {
           ...(listed.listening !== undefined ? { listening: listed.listening } : {}),
         }
       }),
-    cloud: () => answer(async ({ machines }) => (await machines.getBoatStatus()).state),
+    async load(gatewayId) {
+      try {
+        const { machines } = await options.machinesOn(gatewayId)
+        return { ok: true, value: (await machines.getOverview()).hub }
+      } catch {
+        return { ok: false }
+      }
+    },
     linked: () => answer(linkedDevicesOf),
     allow: (phone) => options.pairing.approve(phone.invitationId, phone.deviceKey),
     decline: (phone) => options.pairing.deny(phone.invitationId),

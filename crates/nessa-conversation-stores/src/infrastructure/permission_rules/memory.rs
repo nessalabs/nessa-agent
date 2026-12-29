@@ -5,6 +5,7 @@ use nessa_agent_ports::agent_execution::permissions::{
     ActionContext, ApprovalRuleReference, PermissionCaller, PermissionRules, RememberError,
     RememberRequest, ReviewNotice, ReviewNotices, ReviewedMcpCall, SettledRule,
 };
+use nessa_agent_ports::agent_execution::providers::ApprovalMode;
 use nessa_auth_ports::application::ports::Clock;
 use nessa_data::local::OpenError;
 use std::collections::{HashMap, VecDeque};
@@ -232,6 +233,12 @@ impl PermissionRules for PermissionMemory {
         let nessa = ActionContext::new("nessa", "host", OWN_HISTORY_RULE).ok()?;
         let reference = ApprovalRuleReference::new(OWN_HISTORY_RULE, "1", nessa).ok()?;
         Some(SettledRule::new(reference, PermissionEffect::Allow))
+    }
+
+    fn preset_allows(&self, caller: PermissionCaller, preset: ApprovalMode) -> bool {
+        self.evaluator
+            .may_act_without_review(rule_principal(caller), preset)
+            .unwrap_or(false)
     }
 
     fn offers_remember(&self, conversation: &str, execution: &ExecutionId) -> bool {

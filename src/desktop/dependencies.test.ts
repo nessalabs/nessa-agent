@@ -43,6 +43,12 @@ const settingsParts = {
       throw new Error("No artifact is followed here")
     },
   },
+  window: {
+    ...describedCalls.window,
+    followBookmarks: () => {
+      throw new Error("No bookmarks are followed here")
+    },
+  },
   issues: {
     ...describedCalls.issues,
     follow: () => {
@@ -397,7 +403,11 @@ function fixtureCalls(
     connection: { ...calls.connection, ...client.connection },
     organization: { ...calls.organization, ...client.organization },
     sessions: { ...calls.sessions, ...client.sessions },
-    window: { ...calls.window, ...client.window },
+    window: {
+      ...calls.window,
+      ...client.window,
+      followBookmarks: settingsParts.window.followBookmarks,
+    },
   }
 }
 

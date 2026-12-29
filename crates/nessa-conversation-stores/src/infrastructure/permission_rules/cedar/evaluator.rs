@@ -13,6 +13,7 @@ use crate::application::{
 };
 use crate::infrastructure::validated::Validated;
 use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
+use nessa_agent_ports::agent_execution::providers::ApprovalMode;
 
 const SCHEMA: &str = include_str!("schema.json");
 const RULES: &str = include_str!("rules.cedar");
@@ -21,6 +22,7 @@ const OWNER: &str = "Nessa::Owner";
 const GRANT: &str = "Nessa::Grant";
 const TOOL: &str = "Nessa::Tool";
 const HISTORY_READ: &str = "Nessa::HistoryRead";
+const SESSION: &str = "Nessa::Session";
 const ACTION: &str = "Nessa::Action";
 
 struct Bundle {
@@ -119,6 +121,24 @@ impl PermissionRulePolicyEvaluator for CedarPermissionRuleEvaluator {
             principal(who)?,
             "history.read_own",
             resource,
+            Context::empty(),
+        )?;
+        Ok(response.decision() == Decision::Allow)
+    }
+
+    fn may_act_without_review(
+        &self,
+        who: RulePrincipal,
+        preset: ApprovalMode,
+    ) -> Result<bool, PermissionRuleUnavailable> {
+        let bundle = &self.loaded.bundle;
+        let mode = RestrictedExpression::new_string(preset.as_str().to_owned());
+        let response = authorized(
+            bundle,
+            &bundle.policies,
+            principal(who)?,
+            "review.skip",
+            entity(SESSION, "session", [("approvalMode", mode)])?,
             Context::empty(),
         )?;
         Ok(response.decision() == Decision::Allow)
@@ -601,6 +621,32 @@ mod tests {
         }
     }
 
+    fn preset_asks() -> Vec<(RulePrincipal, ApprovalMode, nessa_policy_table::Decision)> {
+        use nessa_policy_table::Decision;
+        [RulePrincipal::Owner, RulePrincipal::Grant]
+            .into_iter()
+            .flat_map(|who| {
+                [
+                    (who, ApprovalMode::Ask, Decision::Deny),
+                    (who, ApprovalMode::Auto, Decision::Deny),
+                    (who, ApprovalMode::Full, Decision::Allow),
+                ]
+            })
+            .collect()
+    }
+
+    #[test]
+    fn spec_access_007_only_full_access_skips_the_review() {
+        let evaluator = CedarPermissionRuleEvaluator::validated().unwrap();
+        for (who, preset, expected) in preset_asks() {
+            assert_eq!(
+                evaluator.may_act_without_review(who, preset).unwrap(),
+                expected == nessa_policy_table::Decision::Allow,
+                "{who:?} {preset:?}"
+            );
+        }
+    }
+
     #[test]
     fn only_the_owner_may_change_rules() {
         let evaluator = CedarPermissionRuleEvaluator::validated().unwrap();
@@ -638,6 +684,7 @@ mod tests {
         enum Asked {
             Change(Ask),
             History(RulePrincipal, HistoryRead<'static>),
+            Preset(RulePrincipal, ApprovalMode),
         }
         #[derive(Clone, Copy)]
         struct Ask {
@@ -731,6 +778,13 @@ mod tests {
                 expected,
             ));
         }
+        for (who, preset, expected) in preset_asks() {
+            rows.push(Row::new(
+                format!("{who:?} in {preset:?}"),
+                Asked::Preset(who, preset),
+                expected,
+            ));
+        }
         let report = nessa_policy_table::check(
             RULES,
             |rules| CedarPermissionRuleEvaluator::from_sources(SCHEMA, rules),
@@ -738,6 +792,13 @@ mod tests {
             |evaluator, row| {
                 let ask = match row.request {
                     Asked::Change(ask) => ask,
+                    Asked::Preset(who, preset) => {
+                        return if evaluator.may_act_without_review(who, preset).unwrap() {
+                            Decision::Allow
+                        } else {
+                            Decision::Deny
+                        };
+                    }
                     Asked::History(who, read) => {
                         return if evaluator.may_read_own_history(who, read).unwrap() {
                             Decision::Allow

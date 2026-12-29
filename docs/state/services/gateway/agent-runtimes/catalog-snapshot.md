@@ -5,8 +5,8 @@ kind: statechart
 status: proposed
 summary: "The gateway builds one snapshot from the compiled baseline and the
   person's override.json plus local desktop model choices, numbers every publish with a new SnapshotId, and swaps
-  it whole. An override can add priced, Ask-only models and tighten version
-  rules, nothing else. A launch is admitted only on a runtime status evaluated
+  it whole. An override can add priced models, which never offer Auto, and tighten
+  version rules, nothing else. A launch is admitted only on a runtime status evaluated
   under the current SnapshotId."
 parent: gateway
 sourceRevision: "12ef554a9a310ba59d3f8ae8e6f1bcab0d253634"
@@ -204,7 +204,8 @@ from a snapshot enters the restoration fingerprint.
 
 `<namespace>/catalog/override.json` is written only by a person. What it may
 contain is owned by [contract C6](https://github.com/nessalabs/nessa-agent/issues/2109).
-The merge: an added model must carry a price row and limits, is Ask only (the
+The merge: an added model must carry a price row and limits, never offers
+Auto and otherwise has what its agent gives every model (the
 listing and the launch both read `composition::agent::offered_modes`). An
 image-capable Codex model without explicit limits uses the [gateway image
 profile](../../../../design/codex-phone-images.md). Other models require
@@ -345,7 +346,7 @@ Codex list leaves unoffered (`spec_catalog_018_*`) and a custom provider's
 own IDs and default (`spec_catalog_034_*`).
 `crates/nessa-catalog/tests/override.rs` (`spec_catalog_002` to `_012`),
 `crates/nessa-server/tests/composition/local_auth.rs`
-(`spec_catalog_004_a_model_the_override_adds_is_listed_ask_only`),
+(`spec_catalog_004_a_model_the_override_adds_never_offers_auto_and_is_never_a_default`),
 `runtime_config.rs` (`spec_catalog_013`), `crates/nessa-catalog/tests/agents.rs`
 (`spec_agent_036_*`, `spec_agent_037_*`, `spec_agent_041_*`), and the eval stories
 `verification/eval/turns/stories/catalog-*.ts` and `registry-standard-agent-runs.ts`,
@@ -378,7 +379,7 @@ upstream serving model and account entitlement are outside this review.
 | Rule | Kind | Meaning |
 |---|---|---|
 | OverrideOnlyTightens | invariant | Every published snapshot keeps the baseline's models and at least its minimum version. |
-| OverrideNeverGrantsModes | invariant | The models that allow Auto/Full are exactly the code's (later: the signed catalog's); an override adds none. |
+| OverrideNeverGrantsModes | invariant | The models that allow Auto are exactly the code's (later: the signed catalog's); an override adds none. Full belongs to the agent, not to a model, so it is not part of this rule. |
 | PublishedModelsPriced | invariant | Every model in a published snapshot has a price row. |
 | AdmitMatchesCurrentRules | invariant | No launch is admitted for a CLI version the current snapshot refuses. |
 | InvalidOverrideChangesNothing | step | While override.json is invalid, the accepted override does not change, across restarts too. |

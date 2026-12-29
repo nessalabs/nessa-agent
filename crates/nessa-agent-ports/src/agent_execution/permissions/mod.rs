@@ -12,6 +12,7 @@
 //!                  --> with_delivery (same identity, refusal and stopping rule)
 //! configured refusal --> admit_configured_outcome --> OperationCapabilities
 //! permission deadline --> ApprovalBasis::Deadline (actor permission-deadline)
+//! full-access preset --> ApprovalBasis::Mode (actor approval-preset)
 //! remembered rule --> PermissionRules::settle --> ApprovalBasis::Rule
 //! waiting review --> ReviewNotices (cleared on answer, cancel, deadline)
 //! ```

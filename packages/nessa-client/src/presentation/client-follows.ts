@@ -5,6 +5,7 @@ import {
   ProductMethod,
   type AgentsListResult,
   type ArtifactsFollowed,
+  type BookmarksFollowed,
   type SessionEvent,
   type SessionEventKind,
   type SessionsListFollowed,
@@ -83,6 +84,9 @@ export type ClientFollows = {
     followTurnView(turn: TurnToFollow, options?: PictureOptions): Following<TurnFollowed>
     answer(turn: TurnToFollow, options?: AnswerOptions): Promise<Answer>
   }
+  readonly window: {
+    followBookmarks(options?: PictureOptions): Following<BookmarksFollowed>
+  }
   readonly workflows: {
     followList(options?: PictureOptions): Following<WorkflowsListResult>
     followRunList(
@@ -102,8 +106,10 @@ export type PluginFollows = {
   >
 }
 
-export const pluginClientFollows: (follower: Follower) => PluginFollows = (follower) =>
-  clientFollows(follower)
+export const pluginClientFollows: (follower: Follower) => PluginFollows = (follower) => {
+  const { window: _window, ...open } = clientFollows(follower)
+  return open
+}
 
 const followTurnView = (
   follower: Follower,
@@ -203,6 +209,18 @@ export const clientFollows = (follower: Follower): ClientFollows => ({
     followTurnView: (turn, options) => followTurnView(follower, turn, options),
     answer: (turn, options) =>
       answerOf((signal) => followTurnView(follower, turn, signal && { signal }), options),
+  },
+  window: {
+    followBookmarks: (options) =>
+      follower.follow(
+        {
+          method: ProductMethod.BookmarksFollow,
+          params: {},
+          read: (change) =>
+            checkedChange("bookmarks.follow", change) as BookmarksFollowed,
+        },
+        options,
+      ),
   },
   workflows: {
     followList: (options) =>

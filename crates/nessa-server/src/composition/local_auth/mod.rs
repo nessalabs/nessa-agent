@@ -216,6 +216,7 @@ pub(super) struct LocalProduct {
     pub(super) github_app: Option<super::github_app::TeamGithubApp>,
     pub(super) voice: Option<super::voice::Voice>,
     pub(super) github_live: Option<Arc<crate::github_relay::application::LiveEvents>>,
+    pub(super) documents: Option<nessa_gateway_cloud::live_docs::DocHub>,
 }
 
 #[cfg(unix)]
@@ -715,6 +716,8 @@ pub(super) async fn product_state(
     let machine_tools = super::machine_tools::MachineTools::new(compute.clone());
     let secret_tools = super::secret_tools::SecretTools::new(named_secrets.clone());
     let workflow_tools = nessa_gateway_work::workflows::WorkflowTools::new();
+    let bookmarks = super::bookmark_tools::compose(namespace);
+    let bookmark_tools = super::bookmark_tools::BookmarkTools::new(bookmarks.clone());
     nessa_gateway_work::github::remove_plaintext_sign_in(namespace.join("github"))
         .await
         .map_err(|_| RunError::Agent("the plaintext GitHub sign-in could not be removed".into()))?;
@@ -905,6 +908,7 @@ pub(super) async fn product_state(
                     secret_tools: secret_tools.clone(),
                     thread_machine: config.thread_machine(),
                     workflow_tools: workflow_tools.clone(),
+                    bookmark_tools: bookmark_tools.clone(),
                     sandboxes: sandboxes.clone(),
                     #[cfg(unix)]
                     local_team: local_team.clone(),
@@ -1730,6 +1734,9 @@ pub(super) async fn product_state(
     {
         workflow_tools.attach(service, workflows);
     }
+    if let Some(service) = &product.conversation.service {
+        bookmark_tools.attach((**service).clone());
+    }
     let work = super::work_area::work(
         &product,
         vault.vault.clone(),
@@ -1739,8 +1746,15 @@ pub(super) async fn product_state(
     product = product.with_areas(work.routes);
     let kept_vault = vault.vault.clone();
     let vault = super::vault::area(vault, product.accounts.github.clone(), cloud.vault_opened());
+    let doc_hub = cloud.documents.clone();
     let (cloud, documents) = cloud.set_up(&product);
-    let desk = super::desk_area::desk(&product, terminals, terminal_host, webhooks.clone());
+    let desk = super::desk_area::desk(
+        &product,
+        terminals,
+        terminal_host,
+        webhooks.clone(),
+        bookmarks.clone(),
+    );
     product = product.with_areas(vault.routes().join(cloud).join(desk.routes));
     let connected = Arc::new(nessa_gateway_machines::phone_alerts::Connected::default());
     let connection_work = OnConnections::default()
@@ -1779,6 +1793,9 @@ pub(super) async fn product_state(
     product = product.with_follow_openers(
         FollowOpeners::new()
             .and(work.follows)
+            .and(Arc::new(nessa_gateway_desk::BookmarkFollows::new(
+                bookmarks,
+            )))
             .and(Arc::new(session_follows))
             .and(Arc::new(nessa_gateway_machines::AgentsFollow::new(
                 shown_agents,
@@ -1813,6 +1830,7 @@ pub(super) async fn product_state(
         voice,
         github_live,
         workflows,
+        documents: doc_hub,
     })
 }
 
@@ -1895,6 +1913,7 @@ struct ConversationSettings {
     secret_tools: Arc<super::secret_tools::SecretTools>,
     thread_machine: bool,
     workflow_tools: Arc<nessa_gateway_work::workflows::WorkflowTools>,
+    bookmark_tools: Arc<super::bookmark_tools::BookmarkTools>,
     sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
     #[cfg(unix)]
     local_team: Option<Arc<super::local_team::LocalTeamTurns>>,
@@ -1999,6 +2018,7 @@ async fn conversations(
         secret_tools,
         thread_machine,
         workflow_tools,
+        bookmark_tools,
         record_origin,
         sandboxes,
         local_team,
@@ -2044,6 +2064,7 @@ async fn conversations(
     built_in.push(machine_tools);
     built_in.push(secret_tools.clone());
     built_in.push(workflow_tools);
+    built_in.push(bookmark_tools);
     let issue_notes = issues.as_ref().map(|issues| {
         super::issue_notes::IssueNotes::new(issues.outbox.clone(), issues.service.clone())
     });

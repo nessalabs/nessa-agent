@@ -1,6 +1,11 @@
 /* eslint-disable */
 /* Generated from protocol/product/v1.json and manifest.json. Do not edit. */
 export type AreaShapeName =
+  | "BookmarkHeld"
+  | "BookmarkItem"
+  | "BookmarksChangeResult"
+  | "BookmarksFollowed"
+  | "BookmarksListResult"
   | "BrowserAgentChanged"
   | "BrowserPage"
   | "BrowserPagesListResult"
@@ -58,6 +63,16 @@ export type AreaShapeName =
   | "WorkspaceWidget"
   | "WorkspaceWindow"
 export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
+  BookmarkHeld:
+    '{"type":["object"],"additionalProperties":false,"properties":{"itemId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"keptId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"}},"required":["itemId","keptId"]}',
+  BookmarkItem:
+    '{"type":["object"],"additionalProperties":false,"properties":{"itemId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"name":{"type":["string"],"minLength":1,"maxLength":200},"url":{"type":["string"],"minLength":1,"maxLength":2048},"folderId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"}},"required":["itemId","name"]}',
+  BookmarksChangeResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"held":{"type":["array"],"maxItems":100,"items":{"$ref":"BookmarkHeld"}}},"required":["revision","held"]}',
+  BookmarksFollowed:
+    '{"type":["object"],"additionalProperties":false,"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"items":{"type":["array"],"maxItems":1200,"items":{"$ref":"BookmarkItem"}}},"required":["revision","items"]}',
+  BookmarksListResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"items":{"type":["array"],"maxItems":1200,"items":{"$ref":"BookmarkItem"}},"next":{"type":["string"],"minLength":1,"maxLength":64}},"required":["revision","items"]}',
   BrowserAgentChanged:
     '{"type":["object"],"additionalProperties":false,"properties":{"tab":{"type":["string"],"maxLength":24},"active":{"type":["boolean"]},"reset":{"type":["boolean"]},"tabs":{"type":["array"],"items":{"type":["string"],"maxLength":24}}},"required":["tab","active","reset","tabs"]}',
   BrowserPage:
@@ -219,5 +234,8 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "localPages.read": ["LocalPagesReadResult"],
   "window.publishBrowserPages": ["EmptyResult"],
   "browserPages.list": ["BrowserPagesListResult"],
+  "bookmarks.list": ["BookmarksListResult"],
+  "bookmarks.follow": ["EmptyResult"],
+  "bookmarks.change": ["BookmarksChangeResult"],
 }
-export const areaMethodChanges = {} as const
+export const areaMethodChanges = { "bookmarks.follow": "BookmarksFollowed" } as const

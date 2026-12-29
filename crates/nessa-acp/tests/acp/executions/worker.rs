@@ -273,6 +273,8 @@ async fn worker_initial_and_fallback_cancellation_share_grace_with_a_full_pipe()
             session_key: None,
             admitted_version: None,
             hold_remembered_allows: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            preset_revision: 0,
+            preset_changing: false,
             traces: TraceRecorder::new(LocalTraceStore::new(), ContentCapture::off()),
         };
         if pending_permission {
