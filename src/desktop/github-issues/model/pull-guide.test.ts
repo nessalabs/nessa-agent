@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { ChangeGuide } from "../../workspace/model/changes"
-import { guideOffer, shownPullGuide, type GuideWork } from "./pull-guide"
+import { guideAt, guideOffer, shownPullGuide, type GuideWork } from "./pull-guide"
 
 const guide: ChangeGuide = {
   overview: { title: "t", summary: "s", points: [], flow: { unchanged: "same" } },
@@ -47,6 +47,11 @@ describe("guideOffer", () => {
     expect(older?.actions?.map(({ step }) => step)).toEqual(["write", "openChat"])
   })
 
+  it("still leads to a stopped agent’s chat when another can’t be started", () => {
+    const offer = guideOffer({ ...at, held: none, work: "ended", refused: true })
+    expect(offer?.actions?.map(({ step }) => step)).toEqual(["write", "openChat"])
+  })
+
   it("does not call an unread guide a missing one", () => {
     expect(
       guideOffer({ ...at, held: null, work: "none", failure: "No answer." }),
@@ -57,6 +62,15 @@ describe("guideOffer", () => {
     expect(
       guideOffer({ ...at, held: none, work: "none", canWrite: false })?.actions,
     ).toEqual([])
+  })
+})
+
+describe("guideAt", () => {
+  it("never calls a guide current for a commit it was not asked about", () => {
+    expect(guideAt({ head: "a", guide: current }, "a")?.current).toBe(true)
+    expect(guideAt({ head: "a", guide: current }, "b")?.current).toBe(false)
+    expect(guideAt({ head: "a", guide: earlier }, "a")?.current).toBe(false)
+    expect(guideAt({ head: "a", guide: null }, "a")).toBeNull()
   })
 })
 

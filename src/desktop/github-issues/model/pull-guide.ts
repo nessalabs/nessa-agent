@@ -9,6 +9,11 @@ export interface PullGuide {
   readonly current: boolean
 }
 
+export interface HeldGuide {
+  readonly head: string
+  readonly guide: PullGuide | null
+}
+
 export type GuideWork = "none" | "writing" | "asking" | "ended"
 
 export type GuideStep = "write" | "openChat" | "readAgain"
@@ -27,6 +32,12 @@ export function guideRequest(repository: string, number: number): string {
   ].join("\n")
 }
 
+export function guideAt(held: HeldGuide, head: string | null): PullGuide | null {
+  return (
+    held.guide && { ...held.guide, current: held.guide.current && held.head === head }
+  )
+}
+
 export function shownPullGuide(
   held: PullGuide | null,
   files: readonly ChangedFile[],
@@ -42,6 +53,10 @@ const openChat = { label: "Open chat", step: "openChat" } as const
 export const guideSought: GuideOffer = {
   title: "Looking for a guide…",
   message: "Guides are kept on this computer.",
+}
+
+export const newerGuideSought: GuideOffer = {
+  message: "Looking for a guide to these changes…",
 }
 
 export function guideOffer({
@@ -80,12 +95,12 @@ export function guideOffer({
   const write = canWrite
     ? [{ label: earlier ? "Update guide" : "Create guide", step: "write" as const }]
     : []
+  const actions = work === "ended" ? [...write, openChat] : write
   if (refused)
     return {
       message: "No agent on this computer can write it yet. Set one up in Settings.",
-      actions: write,
+      actions,
     }
-  const actions = work === "ended" ? [...write, openChat] : write
   if (earlier)
     return {
       message:

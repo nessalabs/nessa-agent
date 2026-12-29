@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { DesktopStore } from "../../../store"
 import { startChatOutOfSight } from "../../../workspace/adapters/store/commands"
+import { workspaceActions } from "../../../workspace/adapters/store/slice"
 import { DEFAULT_CHANNEL_ID } from "../../../workspace/model/gateway-id"
 import { fakeSource, ready, settle, shown, testIndex } from "../../../workspace/testing"
 import { guideWriter } from "./guide-writer"
@@ -38,6 +39,29 @@ describe("guideWriter", () => {
     expect(source).toBeDefined()
     guides.openChat(...pull)
     expect(shown(store)).toContain(started[0])
+  })
+
+  it("tells its listeners once it knows the chat, and forgets a chat that was deleted", async () => {
+    const { store, guides } = await opened()
+    const told: string[] = []
+    const leave = guides.subscribe(() => told.push(guides.work(...pull)))
+    guides.write(...pull)
+    expect(told.at(-1)).toBe("writing")
+    await settle()
+    const { sessions } = store.getState().workspace
+    const writing = Object.keys(sessions).find(
+      (id) => sessions[id]?.channelId === DEFAULT_CHANNEL_ID,
+    )
+    store.dispatch(
+      workspaceActions.sessionRemoved({
+        sessionId: writing!,
+        revision: 99,
+        draftId: "after",
+      }),
+    )
+    expect(guides.work(...pull)).toBe("none")
+    expect(told.at(-1)).toBe("none")
+    leave()
   })
 
   it("leaves no draft behind when the message is not taken", async () => {

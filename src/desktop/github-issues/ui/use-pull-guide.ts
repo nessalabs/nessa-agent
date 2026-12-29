@@ -11,19 +11,20 @@ import type { ChangedFile } from "../../workspace/model/changes"
 import type { GithubPullItem } from "../model/github-issues-model"
 import {
   guideOffer,
+  guideAt,
   guideSought,
+  newerGuideSought,
   shownPullGuide,
   type GuideStep,
-  type PullGuide,
+  type HeldGuide,
 } from "../model/pull-guide"
 import { GithubFeedContext } from "./github-issues-context"
 import { useGithubFeedGateway } from "./use-github-feed-gateway"
 
 const nothing = () => () => {}
 
-interface Held {
+interface Held extends HeldGuide {
   readonly working: boolean
-  readonly guide: PullGuide | null
   readonly failure: string | null
 }
 
@@ -43,22 +44,23 @@ export function usePullGuide(
   const [refused, setRefused] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const working = work === "writing" || work === "asking"
-  const wasWorking = useRef(working)
+  const awaitsGuide = useRef(working)
 
   useEffect(() => {
     if (head === null || !gateway?.readPullGuide) return
-    const ended = wasWorking.current && !working
-    wasWorking.current = working
+    if (working) awaitsGuide.current = true
     let left = false
     void gateway.readPullGuide(fullRepo, number, head).then((outcome) => {
       if (left) return
       setHeld((shown) => ({
         working,
-        guide: outcome.ok ? outcome.guide : (shown?.guide ?? null),
+        head,
+        guide: outcome.ok ? outcome.guide : shown && guideAt(shown, head),
         failure: outcome.ok ? null : outcome.sentence,
       }))
-      if (ended && outcome.ok && outcome.guide.guide && !outcome.guide.current)
-        readFilesAgain()
+      if (working || !outcome.ok || !awaitsGuide.current) return
+      awaitsGuide.current = false
+      if (outcome.guide.guide && !outcome.guide.current) readFilesAgain()
     })
     return () => {
       left = true
@@ -74,16 +76,20 @@ export function usePullGuide(
     [guides, fullRepo, number],
   )
 
-  const shown = shownPullGuide(held?.guide ?? null, files)
-  const offer = held
-    ? guideOffer({
-        held: held.guide,
-        work: held.working && !working ? "writing" : work,
-        failure: held.failure,
-        refused,
-        canWrite: guides !== undefined,
-      })
-    : guideSought
+  const guide = held && guideAt(held, head)
+  const shown = shownPullGuide(guide, files)
+  const offer =
+    held && held.head === head
+      ? guideOffer({
+          held: guide,
+          work: held.working && !working ? "writing" : work,
+          failure: held.failure,
+          refused,
+          canWrite: guides !== undefined,
+        })
+      : guide?.guide
+        ? newerGuideSought
+        : guideSought
   return {
     guide: shown.guide,
     guideStale: shown.stale,
