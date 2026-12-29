@@ -40,7 +40,7 @@ use control::{
     bounded_output, classify, forward_recovery, health, legacy_listener_pid, lock_namespace,
     read_pending_retirement, read_retirement_evidence, retire, service_status, unload,
     wait_fingerprint, Health, InstallFailure, ManagedRuntime, Registration, ServiceState,
-    ServiceStatus, LAUNCHCTL_DEADLINE, UNLOAD_DEADLINE,
+    ServiceStatus, Unload, LAUNCHCTL_DEADLINE, UNLOAD_DEADLINE,
 };
 use generation::service_generation;
 use pruning::{prune_runtime, removable_runtime_names, retained_runtimes, RetainedRuntimes};
@@ -50,7 +50,7 @@ pub(super) trait Launchctl: Send + Sync {
     fn status(&self, service: &str) -> Result<ServiceStatus, String>;
     fn health(&self, port: u16) -> Option<Health>;
     fn bootstrap(&self, domain: &str, plist: &Path) -> std::io::Result<Output>;
-    fn bootout(&self, service: &str) -> Result<(), String>;
+    fn bootout(&self, service: &str) -> LifecycleCommandResult;
     fn signal(
         &self,
         service: &str,
@@ -85,7 +85,7 @@ impl Launchctl for NativeLaunchctl {
             control::BoundedOutputError::Run(error) => std::io::Error::other(error),
         })
     }
-    fn bootout(&self, service: &str) -> Result<(), String> {
+    fn bootout(&self, service: &str) -> LifecycleCommandResult {
         control::bootout(service)
     }
     #[allow(clippy::disallowed_types)]
@@ -725,30 +725,29 @@ fn cleanup_bootstrap_with(
     cleanup_step: &LifecyclePlanStep,
     target: &ReconciliationTarget,
     observe_before: impl FnOnce() -> Result<(bool, Option<ReconciliationIncarnation>), String>,
-    unload: impl FnOnce() -> Result<(), String>,
+    unload: impl FnOnce() -> Unload,
     observe_after: impl FnOnce() -> Result<(bool, Option<ReconciliationIncarnation>), String>,
 ) -> Result<(), String> {
     let (loaded, observed) = observe_before()?;
     let decision = bootstrap_cleanup_decision(loaded, observed.as_ref(), target);
-    let cleanup_result = match decision {
+    let Unload {
+        command,
+        dropped: cleanup_result,
+    } = match decision {
         BootstrapCleanupDecision::UnloadExactTarget => unload(),
-        BootstrapCleanupDecision::AlreadyAbsent => Ok(()),
-        BootstrapCleanupDecision::RefuseReplacement => Err(
-            "the label is loaded, but not by the exact healthy bootstrap target; bootout refused"
-                .to_owned(),
-        ),
-    };
-    let command = match &cleanup_result {
-        Ok(()) if decision == BootstrapCleanupDecision::UnloadExactTarget => {
-            LifecycleCommandResult::Accepted
+        BootstrapCleanupDecision::AlreadyAbsent => Unload {
+            command: LifecycleCommandResult::Indeterminate(
+                "The exact bootstrap target was already absent during cleanup".into(),
+            ),
+            dropped: Ok(()),
+        },
+        BootstrapCleanupDecision::RefuseReplacement => {
+            let refusal = "the label is loaded, but not by the exact healthy bootstrap target; bootout refused";
+            Unload {
+                command: LifecycleCommandResult::Rejected(refusal.into()),
+                dropped: Err(refusal.into()),
+            }
         }
-        Ok(()) => LifecycleCommandResult::Indeterminate(
-            "The exact bootstrap target was already absent during cleanup".into(),
-        ),
-        Err(error) if decision == BootstrapCleanupDecision::RefuseReplacement => {
-            LifecycleCommandResult::Rejected(error.clone())
-        }
-        Err(error) => LifecycleCommandResult::Failed(error.clone()),
     };
 
     progress
@@ -787,16 +786,35 @@ fn run_planned_effect_answering<T, E: Display>(
     run: impl FnOnce() -> Result<T, E>,
     observe: impl FnOnce() -> Result<(Option<ReconciliationIncarnation>, bool), String>,
 ) -> Result<Result<T, E>, RegisterFailure> {
+    run_planned_command(
+        progress,
+        plan_id,
+        effect,
+        || {
+            let result = run();
+            let command = match &result {
+                Ok(_) => LifecycleCommandResult::Accepted,
+                Err(error) => LifecycleCommandResult::Failed(error.to_string()),
+            };
+            (command, result)
+        },
+        observe,
+    )
+}
+
+fn run_planned_command<T, E: Display>(
+    progress: &dyn GatewayReconciliationProgress,
+    plan_id: &str,
+    effect: LifecycleEffect,
+    run: impl FnOnce() -> (LifecycleCommandResult, Result<T, E>),
+    observe: impl FnOnce() -> Result<(Option<ReconciliationIncarnation>, bool), String>,
+) -> Result<Result<T, E>, RegisterFailure> {
     let step = LifecyclePlanStep::new("primary".into(), effect, LifecycleEffectPredicate::Always)
         .map_err(|error| RegisterFailure::Physical(error.to_string()))?;
     progress
         .effect_planned(plan_id, &step, &[])
         .map_err(RegisterFailure::Audit)?;
-    let result = run();
-    let completion = match &result {
-        Ok(_) => LifecycleCommandResult::Accepted,
-        Err(error) => LifecycleCommandResult::Failed(error.to_string()),
-    };
+    let (completion, result) = run();
     if let Err(audit) = progress.effect_completed(plan_id, step.id(), &completion) {
         return Err(audit_after_physical(audit, &result));
     }
@@ -1017,11 +1035,14 @@ fn unload_service(
     let effect = LifecycleEffect::UnloadService {
         service: service.into(),
     };
-    run_planned_effect(
+    run_planned_command(
         progress,
         plan_id,
         effect.clone(),
-        || unload(launchctl, service, UNLOAD_DEADLINE),
+        || {
+            let unload = unload(launchctl, service, UNLOAD_DEADLINE);
+            (unload.command, unload.dropped)
+        },
         || {
             let status = launchctl.status(service)?;
             Ok((
@@ -1029,7 +1050,8 @@ fn unload_service(
                 artifacts.present(&effect, status.loaded)?,
             ))
         },
-    )
+    )?
+    .map_err(RegisterFailure::Physical)
 }
 
 struct BootstrapRequest<'a> {
@@ -2236,7 +2258,7 @@ mod tests {
         recovery_probe_port, run_bootstrap, runtime_fingerprint, service_environment,
         service_matches, startup, unavailable_service, unload_plan_after_retirement,
         unreadable_process_identity, BootstrapCleanupDecision, BootstrapFailure,
-        BootstrapRecoveryDecision,
+        BootstrapRecoveryDecision, Unload,
     };
     use crate::gateway::application::{
         GatewayError, GatewayReconciliationIntent, GatewayReconciliationProgress,
@@ -2570,7 +2592,10 @@ mod tests {
             || Ok((true, Some(bootstrap_incarnation(&replacement_target)))),
             || {
                 unloaded.store(true, Ordering::SeqCst);
-                Ok(())
+                Unload {
+                    command: LifecycleCommandResult::Accepted,
+                    dropped: Ok(()),
+                }
             },
             || Ok((true, Some(bootstrap_incarnation(&replacement_target)))),
         );
@@ -2722,7 +2747,10 @@ mod tests {
                     let events = events.clone();
                     move || {
                         events.lock().unwrap().push("unload".into());
-                        Ok(())
+                        Unload {
+                            command: LifecycleCommandResult::Accepted,
+                            dropped: Ok(()),
+                        }
                     }
                 },
                 || Ok((false, None)),
@@ -2757,7 +2785,10 @@ mod tests {
             &bootstrap_cleanup_step(),
             &target,
             || Ok((true, Some(incarnation.clone()))),
-            || Err("bootout failed".into()),
+            || Unload {
+                command: LifecycleCommandResult::Rejected("bootout failed".into()),
+                dropped: Err("bootout failed".into()),
+            },
             || Ok((true, Some(incarnation_after))),
         );
 
@@ -3341,15 +3372,15 @@ mod recovery_tests {
                 stderr: b"Bootstrap failed: 5: Input/output error".to_vec(),
             })
         }
-        fn bootout(&self, _: &str) -> Result<(), String> {
+        fn bootout(&self, _: &str) -> LifecycleCommandResult {
             assert!(self.commands, "recovery runs no command");
             *self.bootouts.lock().unwrap() += 1;
             if let Some(failure) = &self.bootout_failure {
-                return Err(failure.clone());
+                return LifecycleCommandResult::Rejected(failure.clone());
             }
             *self.state.lock().unwrap() = FakeState::default();
             *self.leaving.lock().unwrap() = self.looks_while_leaving;
-            Ok(())
+            LifecycleCommandResult::Accepted
         }
         fn signal(
             &self,
@@ -4520,12 +4551,13 @@ mod recovery_tests {
         let mut launchctl = FakeLaunchctl::new(&scenario.target, running_target());
         launchctl.commands = true;
         launchctl.looks_while_leaving = usize::MAX;
-        let error = control::unload(
+        let unload = control::unload(
             &launchctl,
             scenario.target.service(),
             std::time::Duration::from_millis(60),
-        )
-        .unwrap_err();
+        );
+        assert_eq!(unload.command, LifecycleCommandResult::Accepted);
+        let error = unload.dropped.unwrap_err();
         assert!(error.contains("launchd still lists"), "{error}");
     }
 
@@ -4540,10 +4572,20 @@ mod recovery_tests {
             })
         };
         let slow = Err(control::BoundedOutputError::Deadline(LAUNCHCTL_DEADLINE));
-        assert!(control::bootout_answer("s", exited(0)).is_ok());
-        assert!(control::bootout_answer("s", exited(libc::EINPROGRESS)).is_ok());
-        assert!(control::bootout_answer("s", slow).is_ok());
-        assert!(control::bootout_answer("s", exited(5)).is_err());
+        let accepted = LifecycleCommandResult::Accepted;
+        assert_eq!(control::bootout_answer("s", exited(0)), accepted);
+        assert_eq!(
+            control::bootout_answer("s", exited(libc::EINPROGRESS)),
+            accepted
+        );
+        assert!(matches!(
+            control::bootout_answer("s", slow),
+            LifecycleCommandResult::Indeterminate(_)
+        ));
+        assert!(matches!(
+            control::bootout_answer("s", exited(5)),
+            LifecycleCommandResult::Rejected(_)
+        ));
 
         let (result, progress, bootouts) =
             unload_with(FakeState::default(), Some("No such process"));
@@ -4551,7 +4593,7 @@ mod recovery_tests {
         assert_eq!(bootouts, 1);
         assert_eq!(
             progress.written()[1..],
-            ["primary:accepted", "observed:primary:false"]
+            ["primary:rejected", "observed:primary:false"]
         );
     }
 
@@ -4581,7 +4623,7 @@ mod recovery_tests {
             progress.written(),
             [
                 "plan:unload-stale-service",
-                "primary:failed",
+                "primary:rejected",
                 "observed:primary:true",
             ]
         );
