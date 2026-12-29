@@ -98,4 +98,3 @@ of these away and breaks a rule.
 ## Further reading
 
 - [One client for Nessa Cloud](../../../../design/features/gateway/cloud-client.md), the rules and their tests
-- [When the gateway works on the account key](account-key-upkeep.md)

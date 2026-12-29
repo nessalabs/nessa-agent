@@ -1,27 +1,10 @@
 /* eslint-disable */
 /* Generated from protocol/product/manifest.json. Do not edit. */
 import type {
-  AccountKeyAcceptReplacedParams,
-  AccountKeyApproveParams,
-  AccountKeyChangeResult,
-  AccountKeyConfirmRequestParams,
-  AccountKeyCreateParams,
-  AccountKeyDenyParams,
-  AccountKeyListApprovalsParams,
-  AccountKeyListApprovalsResult,
-  AccountKeyListDevicesParams,
-  AccountKeyListDevicesResult,
-  AccountKeyListUnlocksParams,
-  AccountKeyListUnlocksResult,
-  AccountKeyRecoverParams,
-  AccountKeyRemoveDeviceParams,
-  AccountKeyReplaceCodeParams,
-  AccountKeyRequestParams,
-  AccountKeySetNessaHelpParams,
-  AccountKeySetServerAccessParams,
-  AccountKeySignOutDeviceParams,
-  AccountKeyStartOverParams,
-  AccountKeyStatus,
+  CloudDevicesListParams,
+  CloudDevicesListResult,
+  CloudDevicesSignOutParams,
+  CloudDevicesSignOutResult,
   CloudUsage,
   CopiesChangeResult,
   CopiesFindParams,
@@ -88,7 +71,6 @@ import type {
   PagesSetLiveParams,
   PagesSetOptionsParams,
   PagesSetRoleParams,
-  PagesSetServerUnlockParams,
   PagesUnpublishParams,
   WebhooksCreateParams,
   WebhooksCreateResult,
@@ -337,7 +319,6 @@ export interface AreaMethods {
       | "page_stopped"
       | "publish_unconfirmed"
       | "audit_unavailable"
-      | "account_key_missing"
       | "artifact_not_found"
       | "not_publishable"
       | "page_too_large"
@@ -365,7 +346,6 @@ export interface AreaMethods {
       | "page_stopped"
       | "publish_unconfirmed"
       | "audit_unavailable"
-      | "account_key_missing"
       | "artifact_not_found"
       | "not_publishable"
       | "page_too_large"
@@ -390,7 +370,6 @@ export interface AreaMethods {
       | "page_stopped"
       | "publish_unconfirmed"
       | "audit_unavailable"
-      | "account_key_missing"
       | "artifact_not_found"
       | "save_not_found"
   }
@@ -412,7 +391,6 @@ export interface AreaMethods {
       | "page_stopped"
       | "publish_unconfirmed"
       | "audit_unavailable"
-      | "account_key_missing"
       | "artifact_not_found"
       | "not_publishable"
       | "page_too_large"
@@ -482,12 +460,6 @@ export interface AreaMethods {
       | "audit_unavailable"
       | "artifact_not_found"
   }
-  "pages.setServerUnlock": {
-    params: Omit<PagesSetServerUnlockParams, "requestId">
-    result: PageChangeResult
-    requestId: true
-    errors: never
-  }
   "pages.unpublish": {
     params: Omit<PagesUnpublishParams, "requestId">
     result: PageChangeResult
@@ -544,7 +516,6 @@ export interface AreaMethods {
       | "page_stopped"
       | "publish_unconfirmed"
       | "audit_unavailable"
-      | "account_key_missing"
       | "artifact_not_found"
       | "person_not_found"
       | "already_invited"
@@ -566,7 +537,6 @@ export interface AreaMethods {
       | "page_stopped"
       | "publish_unconfirmed"
       | "audit_unavailable"
-      | "account_key_missing"
       | "artifact_not_found"
       | "person_not_found"
   }
@@ -587,7 +557,6 @@ export interface AreaMethods {
       | "page_stopped"
       | "publish_unconfirmed"
       | "audit_unavailable"
-      | "account_key_missing"
       | "person_not_found"
   }
   "pages.publishDraft": {
@@ -607,7 +576,6 @@ export interface AreaMethods {
       | "page_stopped"
       | "publish_unconfirmed"
       | "audit_unavailable"
-      | "account_key_missing"
       | "artifact_not_found"
       | "not_publishable"
       | "page_too_large"
@@ -662,7 +630,6 @@ export interface AreaMethods {
       | "page_stopped"
       | "publish_unconfirmed"
       | "audit_unavailable"
-      | "account_key_missing"
       | "artifact_not_found"
       | "not_publishable"
       | "page_too_large"
@@ -690,7 +657,6 @@ export interface AreaMethods {
       | "page_stopped"
       | "publish_unconfirmed"
       | "audit_unavailable"
-      | "account_key_missing"
       | "artifact_not_found"
       | "not_publishable"
       | "page_too_large"
@@ -726,11 +692,7 @@ export interface AreaMethods {
     result: CopiesChangeResult
     requestId: true
     errors:
-      | "cloud_not_set_up"
-      | "vault_locked"
-      | "cloud_not_connected"
-      | "cloud_unreachable"
-      | "account_key_missing"
+      "cloud_not_set_up" | "vault_locked" | "cloud_not_connected" | "cloud_unreachable"
   }
   "copies.setArtifact": {
     params: Omit<CopiesSetArtifactParams, "requestId">
@@ -741,7 +703,6 @@ export interface AreaMethods {
       | "vault_locked"
       | "cloud_not_connected"
       | "cloud_unreachable"
-      | "account_key_missing"
       | "artifact_not_found"
       | "not_copyable"
   }
@@ -749,11 +710,7 @@ export interface AreaMethods {
     params: CopiesListComputersParams
     result: CopiesListComputersResult
     errors:
-      | "cloud_not_set_up"
-      | "vault_locked"
-      | "cloud_not_connected"
-      | "cloud_unreachable"
-      | "account_key_missing"
+      "cloud_not_set_up" | "vault_locked" | "cloud_not_connected" | "cloud_unreachable"
   }
   "copies.list": {
     params: CopiesListParams
@@ -763,7 +720,6 @@ export interface AreaMethods {
       | "vault_locked"
       | "cloud_not_connected"
       | "cloud_unreachable"
-      | "account_key_missing"
       | "computer_not_found"
   }
   "copies.find": {
@@ -780,186 +736,19 @@ export interface AreaMethods {
       | "vault_locked"
       | "cloud_not_connected"
       | "cloud_unreachable"
-      | "account_key_missing"
       | "computer_not_found"
       | "copy_not_found"
       | "copy_unreadable"
   }
-  "accountKey.getStatus": {
-    params: Record<string, never>
-    result: AccountKeyStatus
+  "cloudDevices.list": {
+    params: CloudDevicesListParams
+    result: CloudDevicesListResult
     errors:
-      | "cloud_not_set_up"
-      | "vault_locked"
-      | "cloud_not_connected"
-      | "cloud_unreachable"
-      | "audit_unavailable"
+      "cloud_not_set_up" | "vault_locked" | "cloud_not_connected" | "cloud_unreachable"
   }
-  "accountKey.create": {
-    params: Omit<AccountKeyCreateParams, "requestId">
-    result: AccountKeyChangeResult
-    requestId: true
-    errors:
-      | "cloud_not_set_up"
-      | "vault_locked"
-      | "cloud_not_connected"
-      | "cloud_unreachable"
-      | "account_key_missing"
-      | "account_key_replaced"
-      | "audit_unavailable"
-      | "account_key_exists"
-      | "recovery_code_missing"
-      | "nessa_cannot_help"
-  }
-  "accountKey.requestApproval": {
-    params: Omit<AccountKeyRequestParams, "requestId">
-    result: AccountKeyChangeResult
-    requestId: true
-    errors:
-      | "cloud_not_set_up"
-      | "vault_locked"
-      | "cloud_not_connected"
-      | "cloud_unreachable"
-      | "account_key_missing"
-      | "account_key_replaced"
-      | "audit_unavailable"
-      | "account_key_exists"
-      | "approval_not_found"
-  }
-  "accountKey.confirmRequest": {
-    params: Omit<AccountKeyConfirmRequestParams, "requestId">
-    result: AccountKeyChangeResult
-    requestId: true
-    errors:
-      | "cloud_not_set_up"
-      | "vault_locked"
-      | "cloud_not_connected"
-      | "cloud_unreachable"
-      | "account_key_missing"
-      | "account_key_replaced"
-      | "audit_unavailable"
-      | "approval_not_found"
-      | "approval_number_wrong"
-  }
-  "accountKey.cancelRequest": {
-    params: Omit<AccountKeyRequestParams, "requestId">
-    result: AccountKeyChangeResult
-    requestId: true
-    errors:
-      | "cloud_not_set_up"
-      | "vault_locked"
-      | "cloud_not_connected"
-      | "cloud_unreachable"
-      | "account_key_missing"
-      | "account_key_replaced"
-      | "audit_unavailable"
-      | "approval_not_found"
-  }
-  "accountKey.listApprovals": {
-    params: AccountKeyListApprovalsParams
-    result: AccountKeyListApprovalsResult
-    errors:
-      | "cloud_not_set_up"
-      | "vault_locked"
-      | "cloud_not_connected"
-      | "cloud_unreachable"
-      | "account_key_missing"
-      | "account_key_replaced"
-      | "audit_unavailable"
-  }
-  "accountKey.approve": {
-    params: Omit<AccountKeyApproveParams, "requestId">
-    result: AccountKeyChangeResult
-    requestId: true
-    errors:
-      | "cloud_not_set_up"
-      | "vault_locked"
-      | "cloud_not_connected"
-      | "cloud_unreachable"
-      | "account_key_missing"
-      | "account_key_replaced"
-      | "audit_unavailable"
-      | "approval_not_found"
-      | "approval_number_wrong"
-      | "recovery_code_needed"
-  }
-  "accountKey.deny": {
-    params: Omit<AccountKeyDenyParams, "requestId">
-    result: AccountKeyChangeResult
-    requestId: true
-    errors:
-      | "cloud_not_set_up"
-      | "vault_locked"
-      | "cloud_not_connected"
-      | "cloud_unreachable"
-      | "account_key_missing"
-      | "account_key_replaced"
-      | "audit_unavailable"
-      | "approval_not_found"
-      | "recovery_code_needed"
-  }
-  "accountKey.recover": {
-    params: Omit<AccountKeyRecoverParams, "requestId">
-    result: AccountKeyChangeResult
-    requestId: true
-    errors:
-      | "cloud_not_set_up"
-      | "vault_locked"
-      | "cloud_not_connected"
-      | "cloud_unreachable"
-      | "account_key_missing"
-      | "account_key_replaced"
-      | "audit_unavailable"
-      | "account_key_exists"
-      | "recovery_code_missing"
-      | "recovery_code_wrong"
-  }
-  "accountKey.recoverWithNessa": {
-    params: Omit<AccountKeyRequestParams, "requestId">
-    result: AccountKeyChangeResult
-    requestId: true
-    errors:
-      | "cloud_not_set_up"
-      | "vault_locked"
-      | "cloud_not_connected"
-      | "cloud_unreachable"
-      | "account_key_missing"
-      | "account_key_replaced"
-      | "audit_unavailable"
-      | "account_key_exists"
-      | "nessa_cannot_help"
-  }
-  "accountKey.listDevices": {
-    params: AccountKeyListDevicesParams
-    result: AccountKeyListDevicesResult
-    errors:
-      | "cloud_not_set_up"
-      | "vault_locked"
-      | "cloud_not_connected"
-      | "cloud_unreachable"
-      | "audit_unavailable"
-  }
-  "accountKey.removeDevice": {
-    params: Omit<AccountKeyRemoveDeviceParams, "requestId">
-    result: AccountKeyChangeResult
-    requestId: true
-    errors:
-      | "cloud_not_set_up"
-      | "vault_locked"
-      | "cloud_not_connected"
-      | "cloud_unreachable"
-      | "account_key_missing"
-      | "account_key_replaced"
-      | "audit_unavailable"
-      | "device_not_found"
-      | "last_device"
-      | "recovery_code_missing"
-      | "recovery_code_needed"
-      | "recovery_code_wrong"
-  }
-  "accountKey.signOutDevice": {
-    params: Omit<AccountKeySignOutDeviceParams, "requestId">
-    result: AccountKeyChangeResult
+  "cloudDevices.signOut": {
+    params: Omit<CloudDevicesSignOutParams, "requestId">
+    result: CloudDevicesSignOutResult
     requestId: true
     errors:
       | "cloud_not_set_up"
@@ -967,87 +756,6 @@ export interface AreaMethods {
       | "cloud_not_connected"
       | "cloud_unreachable"
       | "audit_unavailable"
-  }
-  "accountKey.replaceCode": {
-    params: Omit<AccountKeyReplaceCodeParams, "requestId">
-    result: AccountKeyChangeResult
-    requestId: true
-    errors:
-      | "cloud_not_set_up"
-      | "vault_locked"
-      | "cloud_not_connected"
-      | "cloud_unreachable"
-      | "account_key_missing"
-      | "account_key_replaced"
-      | "audit_unavailable"
-      | "recovery_code_missing"
-      | "recovery_code_needed"
-      | "recovery_code_wrong"
-  }
-  "accountKey.acceptReplaced": {
-    params: Omit<AccountKeyAcceptReplacedParams, "requestId">
-    result: AccountKeyChangeResult
-    requestId: true
-    errors:
-      | "cloud_not_set_up"
-      | "vault_locked"
-      | "cloud_not_connected"
-      | "cloud_unreachable"
-      | "account_key_missing"
-      | "account_key_replaced"
-      | "audit_unavailable"
-      | "account_key_exists"
-  }
-  "accountKey.startOver": {
-    params: Omit<AccountKeyStartOverParams, "requestId">
-    result: AccountKeyChangeResult
-    requestId: true
-    errors:
-      | "cloud_not_set_up"
-      | "vault_locked"
-      | "cloud_not_connected"
-      | "cloud_unreachable"
-      | "account_key_missing"
-      | "account_key_replaced"
-      | "audit_unavailable"
-      | "account_key_exists"
-      | "not_confirmed"
-      | "recovery_code_missing"
-  }
-  "accountKey.setServerAccess": {
-    params: Omit<AccountKeySetServerAccessParams, "requestId">
-    result: AccountKeyChangeResult
-    requestId: true
-    errors:
-      | "cloud_not_set_up"
-      | "vault_locked"
-      | "cloud_not_connected"
-      | "cloud_unreachable"
-      | "account_key_missing"
-      | "account_key_replaced"
-      | "audit_unavailable"
-      | "not_confirmed"
-      | "recovery_code_missing"
-  }
-  "accountKey.setNessaHelp": {
-    params: Omit<AccountKeySetNessaHelpParams, "requestId">
-    result: AccountKeyChangeResult
-    requestId: true
-    errors:
-      | "cloud_not_set_up"
-      | "vault_locked"
-      | "cloud_not_connected"
-      | "cloud_unreachable"
-      | "account_key_missing"
-      | "account_key_replaced"
-      | "audit_unavailable"
-      | "not_confirmed"
-      | "nessa_cannot_help"
-  }
-  "accountKey.listUnlocks": {
-    params: AccountKeyListUnlocksParams
-    result: AccountKeyListUnlocksResult
-    errors: never
   }
   "cloud.getUsage": {
     params: Record<string, never>
@@ -1089,7 +797,6 @@ export const areaMethodNames = {
   PagesReplaceLink: "pages.replaceLink",
   PagesSetOptions: "pages.setOptions",
   PagesSetLive: "pages.setLive",
-  PagesSetServerUnlock: "pages.setServerUnlock",
   PagesUnpublish: "pages.unpublish",
   PagesDelete: "pages.delete",
   PagesInvite: "pages.invite",
@@ -1108,25 +815,8 @@ export const areaMethodNames = {
   CopiesList: "copies.list",
   CopiesFind: "copies.find",
   CopiesRead: "copies.read",
-  AccountKeyGetStatus: "accountKey.getStatus",
-  AccountKeyCreate: "accountKey.create",
-  AccountKeyRequestApproval: "accountKey.requestApproval",
-  AccountKeyConfirmRequest: "accountKey.confirmRequest",
-  AccountKeyCancelRequest: "accountKey.cancelRequest",
-  AccountKeyListApprovals: "accountKey.listApprovals",
-  AccountKeyApprove: "accountKey.approve",
-  AccountKeyDeny: "accountKey.deny",
-  AccountKeyRecover: "accountKey.recover",
-  AccountKeyRecoverWithNessa: "accountKey.recoverWithNessa",
-  AccountKeyListDevices: "accountKey.listDevices",
-  AccountKeyRemoveDevice: "accountKey.removeDevice",
-  AccountKeySignOutDevice: "accountKey.signOutDevice",
-  AccountKeyReplaceCode: "accountKey.replaceCode",
-  AccountKeyAcceptReplaced: "accountKey.acceptReplaced",
-  AccountKeyStartOver: "accountKey.startOver",
-  AccountKeySetServerAccess: "accountKey.setServerAccess",
-  AccountKeySetNessaHelp: "accountKey.setNessaHelp",
-  AccountKeyListUnlocks: "accountKey.listUnlocks",
+  CloudDevicesList: "cloudDevices.list",
+  CloudDevicesSignOut: "cloudDevices.signOut",
   CloudGetUsage: "cloud.getUsage",
 } as const
 export const areaReadyMethods = [
@@ -1161,7 +851,6 @@ export const areaReadyMethods = [
   "pages.replaceLink",
   "pages.setOptions",
   "pages.setLive",
-  "pages.setServerUnlock",
   "pages.unpublish",
   "pages.delete",
   "pages.invite",
@@ -1180,25 +869,8 @@ export const areaReadyMethods = [
   "copies.list",
   "copies.find",
   "copies.read",
-  "accountKey.getStatus",
-  "accountKey.create",
-  "accountKey.requestApproval",
-  "accountKey.confirmRequest",
-  "accountKey.cancelRequest",
-  "accountKey.listApprovals",
-  "accountKey.approve",
-  "accountKey.deny",
-  "accountKey.recover",
-  "accountKey.recoverWithNessa",
-  "accountKey.listDevices",
-  "accountKey.removeDevice",
-  "accountKey.signOutDevice",
-  "accountKey.replaceCode",
-  "accountKey.acceptReplaced",
-  "accountKey.startOver",
-  "accountKey.setServerAccess",
-  "accountKey.setNessaHelp",
-  "accountKey.listUnlocks",
+  "cloudDevices.list",
+  "cloudDevices.signOut",
   "cloud.getUsage",
 ] as const
 export const areaMethodGrants = {
@@ -1233,7 +905,6 @@ export const areaMethodGrants = {
   "pages.replaceLink": "pages.share",
   "pages.setOptions": "pages.share",
   "pages.setLive": "pages.share",
-  "pages.setServerUnlock": "pages.share",
   "pages.unpublish": "pages.publish",
   "pages.delete": "pages.publish",
   "pages.invite": "pages.share",
@@ -1252,24 +923,7 @@ export const areaMethodGrants = {
   "copies.list": "copies.read",
   "copies.find": "copies.read",
   "copies.read": "copies.read",
-  "accountKey.getStatus": "accountKey.read",
-  "accountKey.create": "accountKey.change",
-  "accountKey.requestApproval": "accountKey.change",
-  "accountKey.confirmRequest": "accountKey.change",
-  "accountKey.cancelRequest": "accountKey.change",
-  "accountKey.listApprovals": "accountKey.read",
-  "accountKey.approve": "accountKey.change",
-  "accountKey.deny": "accountKey.change",
-  "accountKey.recover": "accountKey.change",
-  "accountKey.recoverWithNessa": "accountKey.change",
-  "accountKey.listDevices": "accountKey.read",
-  "accountKey.removeDevice": "accountKey.change",
-  "accountKey.signOutDevice": "accountKey.change",
-  "accountKey.replaceCode": "accountKey.change",
-  "accountKey.acceptReplaced": "accountKey.change",
-  "accountKey.startOver": "accountKey.change",
-  "accountKey.setServerAccess": "accountKey.change",
-  "accountKey.setNessaHelp": "accountKey.change",
-  "accountKey.listUnlocks": "accountKey.read",
+  "cloudDevices.list": "cloudDevices.read",
+  "cloudDevices.signOut": "cloudDevices.change",
   "cloud.getUsage": "cloud.manage",
 } as const

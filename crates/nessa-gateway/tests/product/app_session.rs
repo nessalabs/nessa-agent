@@ -68,7 +68,7 @@ fn spec_appright_001_what_is_the_persons_alone_has_no_right() {
 #[test]
 fn spec_appright_001_the_persons_nessa_cloud_and_folders_are_open_to_no_app() {
     let closed = [
-        "accountKey.",
+        "cloudDevices.",
         "copies.",
         "docs.",
         "folders.",

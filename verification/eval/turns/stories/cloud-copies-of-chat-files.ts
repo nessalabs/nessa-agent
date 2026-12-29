@@ -31,9 +31,6 @@ export default story(
         abort,
         "the pretend Nessa Cloud to be connected",
       )
-      const { code } = await owner.account.createVaultRecoveryCode()
-      await owner.account.confirmVaultRecoveryCode({ code })
-      await owner.cloud.createAccountKey({}, { requestId: "make" })
       await owner.cloud.setCopy({ on: true }, { requestId: "on" })
       await waitFor(
         () => owner.cloud.getCopyStatus(),
@@ -115,8 +112,8 @@ export default story(
         "the second version to be copied",
       )
       assert.equal(await readsBack(plan, 2), second)
-      assert.ok(!cloud.copies.held.includes("secret plan"))
-      assert.ok(!cloud.copies.held.includes("plan.md"))
+      assert.ok(cloud.copies.held.includes("the second secret plan"))
+      assert.ok(cloud.copies.held.includes("plan.md"))
 
       await owner.cloud.disconnect()
       assert.equal(cloud.copies.revisionOf(plan), 0)

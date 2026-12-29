@@ -4,14 +4,12 @@ mod folders;
 mod histories;
 mod invitation_desk;
 mod key_sign_ins;
-mod parcel_keys;
 
 use self::{
     box_machines::BoxMachines, chats::GatewayChats, folders::GatewayFolders,
     histories::StoredHistories, invitation_desk::CloudDesk, key_sign_ins::KeySignIns,
-    parcel_keys::AccountParcelKeys,
 };
-use super::account_key::AccountKey;
+use super::cloud_account::CloudAccount;
 use crate::{
     conversation::application::{
         ConversationRepository, ConversationService, OtherMachines, WorkingCopies,
@@ -126,14 +124,13 @@ pub(super) struct Moving {
 }
 
 impl Moving {
-    pub(super) fn hands_over(&mut self, account: &AccountKey) -> Arc<Handovers> {
+    pub(super) fn hands_over(&mut self, account: &CloudAccount) -> Arc<Handovers> {
         let handovers = Arc::new(Handovers::new(
             self.moves.clone(),
             Arc::new(CloudDesk {
                 signed_in: account.signed_in.clone(),
                 calls: account.calls.clone(),
             }),
-            Arc::new(AccountParcelKeys(account.parts.keeper.clone())),
             Arc::new(DiskParcels),
             account.entropy.clone(),
             ANSWER_LOOK,

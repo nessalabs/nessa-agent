@@ -12,9 +12,8 @@ thousand codes take about half an hour to try at the vault's own hashing cost.
 
 Sources:
 
-- [Counting wrong vault passwords](../../../docs/state/services/gateway/vault-guesses.md),
-  [the ways into the vault](../../../docs/state/services/gateway/vault-locks.md) and
-  [the account key follows the recovery code](../../../docs/state/services/gateway/vault-code-follows.md)
+- [Counting wrong vault passwords](../../../docs/state/services/gateway/vault-guesses.md) and
+  [the ways into the vault](../../../docs/state/services/gateway/vault-locks.md)
   own the charts and the TLA+ models.
 - [Local vault](../../../docs/state/services/gateway/local-vault.md) and
   [ADR 1152](../../../docs/adr/todo/1152-local-vault.md) own the vault.
@@ -25,10 +24,9 @@ Sources:
   4 to 14 also need a random key kept in this computer's key store.
 - A short password needs a recovery code the person has typed back, because a
   lost key store would otherwise lose the vault.
-- One person has one recovery code. It makes two key pairs: X25519, to which the
-  vault and the cloud account key are locked, and Ed25519, which approves a new
-  account key. The vault keeps only the two public halves, always together, so a
-  stolen computer can open what it could open but can't approve a new account key.
+- One vault has one recovery code. It makes an X25519 key pair, to which the vault
+  is locked. The vault keeps only the public half. The code opens this
+  computer's vault and nothing in Nessa Cloud, so losing it loses no copy and no page.
 - One count of wrong passwords for the whole vault. A paired device that types
   wrong passwords can make the owner wait, and the recovery code opens the vault
   meanwhile.
@@ -63,8 +61,8 @@ Sources:
   Required scenarios: reads-back, one-wrong-letter, published-vectors
 - **VAULTSHORT-009**: The recovery code opens the vault without the computer's key, during a wait and while the key store stalls; the vault then asks for a new password before it makes a new code.
   Required scenarios: opens-on-another-computer, opens-during-a-wait, password-first, a-stalled-key-store-holds-up-no-recovery-code
-- **VAULTSHORT-010** [model]: Whenever the account key is locked to another code than the vault, the vault says it needs locking again.
-  Model rules: vault-code-follows#AccountFollowsTheCode
+- **VAULTSHORT-010**: The newest confirmed code is the one that opens the vault, and the vault answers which code that is only from what it has authenticated.
+  Required scenarios: the-newest-code-is-the-one-that-opens, only-an-authenticated-public-half-is-answered
 - **VAULTSHORT-011**: A vault made before recovery codes opens with its password as before, and becomes the new layout when a code is confirmed, keeping every entry and its password. A password under 15 characters has to be changed first.
   Required scenarios: earlier-file-opens, earlier-file-gains-a-code, earlier-short-password-first, old-copy-stays-old
 - **VAULTSHORT-012**: Only a connection that may manage credentials makes, confirms or uses a recovery code. The code is answered once, and is in no log or record.
@@ -81,13 +79,13 @@ Sources:
 ## Plan
 
 - [x] `nessa-vault-core`: password, tries and recovery-code rules with proofs.
-- [x] `nessa-hpke`: the sealed-box functions the webhook inbox already uses, shared with the vault. The account key's locks follow the Nessa Cloud contract, which names another cipher, and belong to `nessa-cloud-sealing`.
+- [x] `nessa-hpke`: the sealed-box functions the webhook inbox already uses, shared with the vault.
 - [x] `nessa-vault`: the second file layout, computer key and saved count.
 - [x] Wire, native host, client and readers; the unlock dialog takes four characters. The full screens are chunk D7.
 
 ## Verification
 
-- Models with their probes: `node scripts/state-docs/probe-models.mjs --page=vault-locks --page=vault-guesses --page=vault-code-follows`.
+- Models with their probes: `node scripts/state-docs/probe-models.mjs --page=vault-locks --page=vault-guesses`.
 - `cargo test -p nessa-vault-core -p nessa-hpke -p nessa-vault`, and Kani for `nessa-vault-core`.
 - `crates/nessa-gateway/tests/product/socket/vault.rs` for the wire.
 - On a Mac: save and read the real keychain item, after an app update and after a local rebuild, and Touch ID with a short password.

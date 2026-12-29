@@ -39,8 +39,6 @@ export function refusalWords(refusal: CloudRefusal): string {
       return pageStopped
     case "locked":
       return "Unlock your Nessa vault first."
-    case "account_key_missing":
-      return "This computer doesn’t have your account key yet. Open it in Settings › Accounts first."
     case "not_your_account":
       return "Only the person who signed in to Nessa Cloud here can do this."
     case "not_allowed":
@@ -71,12 +69,6 @@ export function refusalWords(refusal: CloudRefusal): string {
       return "The owner doesn’t let others copy this."
     case "shared_content_stays":
       return "This can’t be changed right now for an app with shared content."
-    case "wrong_code":
-      return "That isn’t the right code."
-    case "recovery_code_needed":
-      return "This takes your recovery code."
-    case "recovery_code_missing":
-      return "Save your recovery code first."
   }
 }
 
@@ -90,7 +82,6 @@ const lostThings: Readonly<Record<PageChange["kind"], string>> = {
   renew_link: "the new link",
   set_options: "a changed rule",
   set_together: "a changed rule",
-  let_servers_read: "a changed rule",
   take_down: "taking it down",
   delete: "deleting the page",
   go_back_to_content: "the earlier copy",
@@ -116,7 +107,6 @@ const undone: Readonly<Record<PageChange["kind"], (name: string) => string>> = {
   renew_link: (name) => `make a new link for ${name}`,
   set_options: (name) => `change a rule of ${name}`,
   set_together: (name) => `change a rule of ${name}`,
-  let_servers_read: (name) => `change a rule of ${name}`,
   take_down: (name) => `take ${name} down`,
   delete: (name) => `delete ${name}’s page`,
   go_back_to_content: (name) => `go back to an earlier copy of ${name}`,

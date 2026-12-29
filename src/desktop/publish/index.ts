@@ -9,7 +9,6 @@ export type {
   OverPageChange,
   PageChange,
   PeopleChange,
-  ServerChange,
   TogetherChange,
 } from "./model/page-change"
 export type { PublishSource } from "./application/ports"

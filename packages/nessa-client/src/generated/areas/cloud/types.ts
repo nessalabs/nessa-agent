@@ -392,14 +392,13 @@ export interface DocEnded {
 }
 /** One whole version of a page, as Nessa pages names it. */
 export type CloudReleaseId = string
-/** Why a page was not published, read or changed. not_supported: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. cloud_not_set_up: this gateway runs without Nessa Cloud. cloud_not_connected: no Nessa Cloud account is signed in here. cloud_unreachable: Nessa Cloud could not be reached, and nothing people see was changed. account_key_missing: this computer has not been approved for the account's key, which private pages need. username_needed: the account has no username yet, so it has no addresses. folder_not_found, project_not_found and library_limit_reached: the Library here can't take the artifact a page would make. version_limit_reached: the artifact here holds as many versions as it may. unpublished_versions: the artifact here has versions that were never published, and checking out would hide them. page_not_found also answers for a page the account may not see. release_not_found and save_not_found: that release or earlier copy is gone. page_changed: what the request names changed since the caller read it, such as another builder publishing first; details is a PageChangedDetails when it was the page. access_changed: another computer made the page public or private, or a move to private from here was never confirmed, and nothing is sent until pages.setAccess says here which it should be. shared_content_stays: the page is an app with shared content, and this gateway can't move that between public and private; nothing was changed, and Page says so in accessFixed. address_taken: another page holds that address, or once did. not_publishable: this kind of artifact can't be a page. copies_off: the page's owner does not let people copy it. page_too_large: the version is bigger than one page may be. page_limit_reached: one of the account's limits does not allow it; details is a CloudLimitDetails when Nessa Cloud said which, and cloud.getUsage says how much is left. publishing_paused: Nessa paused publishing, and details is a PublishingPausedDetails that says for whom; what is published stays. page_stopped: Nessa stopped this page, and nothing can be published to it. not_live: the page is not up, so it can't be taken down. page_role_too_low: the account's role on this page does not allow it. already_published: the artifact has a page; name it with pageId. already_invited: that email is on the page's list; change that person instead. publish_unconfirmed: Nessa pages did not answer, so it is not known whether the change was made; the same request again finds out and never makes it twice. When others changed the page since, it may stay unknown: read the page. request_reused: the request id was already used for something else. unavailable: this gateway could not read or keep its own record; applied says whether anything changed. audit_unavailable: the change's record could not be written, so it was not made. */
+/** Why a page was not published, read or changed. not_supported: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. cloud_not_set_up: this gateway runs without Nessa Cloud. cloud_not_connected: no Nessa Cloud account is signed in here. cloud_unreachable: Nessa Cloud could not be reached, and nothing people see was changed. username_needed: the account has no username yet, so it has no addresses. folder_not_found, project_not_found and library_limit_reached: the Library here can't take the artifact a page would make. version_limit_reached: the artifact here holds as many versions as it may. unpublished_versions: the artifact here has versions that were never published, and checking out would hide them. page_not_found also answers for a page the account may not see. release_not_found and save_not_found: that release or earlier copy is gone. page_changed: what the request names changed since the caller read it, such as another builder publishing first; details is a PageChangedDetails when it was the page. access_changed: another computer made the page public or private, or a move to private from here was never confirmed, and nothing is sent until pages.setAccess says here which it should be. shared_content_stays: the page is an app with shared content, and this gateway can't move that between public and private; nothing was changed, and Page says so in accessFixed. address_taken: another page holds that address, or once did. not_publishable: this kind of artifact can't be a page. copies_off: the page's owner does not let people copy it. page_too_large: the version is bigger than one page may be. page_limit_reached: one of the account's limits does not allow it; details is a CloudLimitDetails when Nessa Cloud said which, and cloud.getUsage says how much is left. publishing_paused: Nessa paused publishing, and details is a PublishingPausedDetails that says for whom; what is published stays. page_stopped: Nessa stopped this page, and nothing can be published to it. not_live: the page is not up, so it can't be taken down. page_role_too_low: the account's role on this page does not allow it. already_published: the artifact has a page; name it with pageId. already_invited: that email is on the page's list; change that person instead. publish_unconfirmed: Nessa pages did not answer, so it is not known whether the change was made; the same request again finds out and never makes it twice. When others changed the page since, it may stay unknown: read the page. request_reused: the request id was already used for something else. unavailable: this gateway could not read or keep its own record; applied says whether anything changed. audit_unavailable: the change's record could not be written, so it was not made. */
 export const PageErrorCode = {
   NotSupported: "not_supported",
   VaultLocked: "vault_locked",
   CloudNotSetUp: "cloud_not_set_up",
   CloudNotConnected: "cloud_not_connected",
   CloudUnreachable: "cloud_unreachable",
-  AccountKeyMissing: "account_key_missing",
   UsernameNeeded: "username_needed",
   ArtifactNotFound: "artifact_not_found",
   FolderNotFound: "folder_not_found",
@@ -461,7 +460,7 @@ export interface PageSummary {
   title: string
   /** Its address. For a public or private page it is the whole link to copy: a private page's has a random address and its title after #, which this gateway adds and Nessa pages is never told; the link opens the page whatever follows #. For a page that opens by its link it lets in only the people on its list; link is the one to copy. */
   url: string
-  /** The whole link to copy, with the key that opens the page after #. Whoever has it can open the page. Present while access is link and this gateway could read it. */
+  /** The whole link to copy, with its secret after #. Whoever has it can open the page. Present while access is link and this gateway could read it. */
   link?: string
   /** Whether it opens. */
   state: PageState
@@ -475,7 +474,7 @@ export interface PageSummary {
   artifactVersion?: ArtifactVersion
   /** When that release went live. Present with release, in milliseconds since the Unix epoch. */
   publishedAtMs?: number
-  /** Counts changes to the page's release, access and options, and not to people, live settings, its draft or its keys at Nessa pages. Send it back as what was last read; to tell which of two answers is newer, compare seen. */
+  /** Counts changes to the page's release, access and options, and not to people, live settings or its draft at Nessa pages. Send it back as what was last read; to tell which of two answers is newer, compare seen. */
   revision: number
   /** This gateway's own count of what it learned about the page, whatever changed. It never goes down, also over a restart. Of two answers about one page, show the one with the higher number. */
   seen: number
@@ -512,8 +511,6 @@ export interface Page {
   live: PageLive
   /** Whether Nessa pages shows Made with Nessa on it, by the owner's plan. */
   badge: boolean
-  /** Whether Nessa's servers can unlock it. Absent while public, when there is nothing to unlock. */
-  serverUnlock?: boolean
   /** Why pages.setAccess would refuse to switch it between public and private. shared_content: it is an app with shared content, and this gateway can't move that. Absent when it can be switched. */
   accessFixed?: PageAccessFixed
   /** The draft open for testing. Absent when there is none. */
@@ -614,7 +611,7 @@ export interface PublishingPausedDetails {
 export interface PageChangedDetails {
   /** This gateway's own count of what it learned about the page, whatever changed. It never goes down, also over a restart. Of two answers about one page, show the one with the higher number. */
   seen: number
-  /** Counts changes to the page's release, access and options, and not to people, live settings, its draft or its keys at Nessa pages. Send it back as what was last read; to tell which of two answers is newer, compare seen. */
+  /** Counts changes to the page's release, access and options, and not to people, live settings or its draft at Nessa pages. Send it back as what was last read; to tell which of two answers is newer, compare seen. */
   revision: number
   /** The release people see now. Absent when none is live. */
   release?: CloudReleaseId
@@ -712,7 +709,7 @@ export interface PagesSetAccessParams {
   /** As PageFirst.name: required when public, and may be refused address_taken; refused invalid_request otherwise. */
   name?: string
 }
-/** Give a page that opens by its link a new link. The earlier one stops at once, also for people who have the page open and are not on its list. The page stays up and its key stays the same. Refused invalid_request when the page doesn't open by a link. The owner only. */
+/** Give a page that opens by its link a new link. The earlier one stops at once, also for people who have the page open and are not on its list. The page stays up. Refused invalid_request when the page doesn't open by a link. The owner only. */
 export interface PagesReplaceLinkParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
@@ -745,17 +742,6 @@ export interface PagesSetLiveParams {
   /** What people who are not on the list may do. Absent for nothing. Refused invalid_request when private. */
   anyone?: PageAnyoneRole
 }
-/** Let Nessa's servers unlock one private page, or stop it. The latest answer stands. Refused invalid_request while public. */
-export interface PagesSetServerUnlockParams {
-  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
-  requestId: string
-  /** The page. */
-  pageId: CloudPageId
-  /** Whether they may. */
-  on: boolean
-  /** True only when the person said yes to the question that names what this allows. Turning it on without it is refused not_confirmed. */
-  confirmed: boolean
-}
 /** Take a page down. Its address stops opening it for everyone at once. The artifact here stays, and publishing again brings the page back at the same address. The owner only. */
 export interface PagesUnpublishParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
@@ -783,12 +769,8 @@ export interface PagesDeleteResult {
 }
 /** One person on one page's list, from their invite until they are removed. Inviting them again makes a new one. */
 export type PagePersonId = string
-/** joined: they can open it. invited: nobody has opened the page with this email yet. waiting_for_key: they have an account, and one of the owner's devices has yet to pass them the key. */
-export const PagePersonState = {
-  Joined: "joined",
-  Invited: "invited",
-  WaitingForKey: "waiting_for_key",
-} as const
+/** joined: they can open it. invited: nobody has opened the page with this email yet. */
+export const PagePersonState = { Joined: "joined", Invited: "invited" } as const
 export type PagePersonState = (typeof PagePersonState)[keyof typeof PagePersonState]
 /** Someone on a page's list. People who open a public page without an invite are not on it. */
 export interface PagePerson {
@@ -804,8 +786,6 @@ export interface PagePerson {
   state: PagePersonState
   /** Whether they have it open now. */
   here: boolean
-  /** The number both people can compare to know the key went to the right person. Absent for a public page. */
-  checkCode?: string
   /** This person's own change number: only changes to their role or state count. Of two answers about them, the higher number is newer; whether they are here comes from the list read last. */
   revision: number
 }
@@ -831,7 +811,7 @@ export const PageInviteRole = {
   View: "view",
 } as const
 export type PageInviteRole = (typeof PageInviteRole)[keyof typeof PageInviteRole]
-/** Invite someone by email. A Nessa user can open a private page once a device of the owner's has passed the key; anyone else is sent an invite to sign up first. The invitation never names a private page. The owner only. */
+/** Invite someone by email. A Nessa user can open the page at once; anyone else is sent an invite to sign up first. The invitation never names a private page. The owner only. */
 export interface PagesInviteParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
@@ -895,7 +875,7 @@ export interface PagesCreateArtifactParams {
   requestId: string
   /** The page. */
   pageId: CloudPageId
-  /** Whether the person was shown this page as public or private. Versions they publish leave this computer unlocked only while they saw it public and it is. Its owner's own choice (pages.setAccess) is not changed. */
+  /** Whether the person was shown this page as public or private. Versions they publish become public only while they saw it public and it is. Its owner's own choice (pages.setAccess) is not changed. */
   access: PageAccess
   /** Lay the live release over this version, the newest one here, though it was never published. The newer versions stay as earlier versions. A newer version than this one is refused (page_changed). Absent, versions that were never published are refused (unpublished_versions). */
   over?: ArtifactVersion
@@ -1036,13 +1016,12 @@ export interface PagesListVisitsResult {
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ListCursor
 }
-/** Why copies in Nessa Cloud were not read or changed. vault_locked: unlock the vault first. cloud_not_set_up: this gateway runs without Nessa Cloud. cloud_not_connected: no Nessa Cloud account is signed in here. cloud_unreachable: Nessa Cloud did not answer. A change may have been made; the same request again finds out and never makes it twice. account_key_missing: this computer has not been approved for the account's key. computer_not_found: the account has no such computer. copy_not_found: there is no copy of that artifact or version. not_copyable: only artifacts the account's own person owns are copied. request_reused: the request id was already used for something else. copy_unreadable: the copy does not open with this account's key or was changed. unavailable: this gateway could not read or keep its own record; applied says whether anything changed. */
+/** Why copies in Nessa Cloud were not read or changed. vault_locked: unlock the vault first. cloud_not_set_up: this gateway runs without Nessa Cloud. cloud_not_connected: no Nessa Cloud account is signed in here. cloud_unreachable: Nessa Cloud did not answer. A change may have been made; the same request again finds out and never makes it twice. computer_not_found: the account has no such computer. copy_not_found: there is no copy of that artifact or version. not_copyable: only artifacts the account's own person owns are copied. request_reused: the request id was already used for something else. copy_unreadable: the copy is damaged: it is not what was saved. unavailable: this gateway could not read or keep its own record; applied says whether anything changed. */
 export const CopiesErrorCode = {
   VaultLocked: "vault_locked",
   CloudNotSetUp: "cloud_not_set_up",
   CloudNotConnected: "cloud_not_connected",
   CloudUnreachable: "cloud_unreachable",
-  AccountKeyMissing: "account_key_missing",
   ArtifactNotFound: "artifact_not_found",
   ComputerNotFound: "computer_not_found",
   CopyNotFound: "copy_not_found",
@@ -1052,7 +1031,7 @@ export const CopiesErrorCode = {
   Unavailable: "unavailable",
 } as const
 export type CopiesErrorCode = (typeof CopiesErrorCode)[keyof typeof CopiesErrorCode]
-/** off: nothing is copied. starting: turned on, and nothing sent yet. copying: some artifacts are still to send. up_to_date: every one is copied but those counted in failed. waiting: Nessa Cloud can't be reached, the vault is locked, this computer has no account key yet, or storage failed; it goes on by itself once that ends. full: the plan's space is used up. stopping: turned off, and the copies are being deleted. */
+/** off: nothing is copied. starting: turned on, and nothing sent yet. copying: some artifacts are still to send. up_to_date: every one is copied but those counted in failed. waiting: Nessa Cloud can't be reached, the vault is locked, or storage failed; it goes on by itself once that ends. full: the plan's space is used up. stopping: turned off, and the copies are being deleted. */
 export const CopiesState = {
   Off: "off",
   Starting: "starting",
@@ -1193,7 +1172,7 @@ export interface CopiesReadResult {
   /** The bytes from offset, at most 32 KiB, standard base64 with padding. Fewer than that means the copy's end. */
   data: string
 }
-/** Read one range of a copy. The gateway opens each part with the account key and checks it, and answers copy_unreadable for one that was changed; the caller reads range by range up to the size. */
+/** Read one range of a copy. The gateway checks each part, and answers copy_unreadable for one that was changed; the caller reads range by range up to the size. */
 export interface CopiesReadParams {
   /** The computer. */
   computerId: CloudDeviceId
@@ -1204,264 +1183,62 @@ export interface CopiesReadParams {
   /** First byte wanted. */
   offset: number
 }
-/** Why the account key was not read, passed on or changed. No code or detail holds a key or a recovery code. not_supported: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. cloud_not_set_up: this gateway runs without Nessa Cloud. cloud_not_connected: no Nessa Cloud account is signed in here. cloud_unreachable: Nessa Cloud did not answer. A change may have been made; the same request again finds out and never makes it twice. account_key_exists: the account already has a key; ask another device to approve this one, or use the recovery code. account_key_missing: this device does not hold the key. account_key_replaced: somebody made a new key without the recovery code, and the person has to decide first. approval_not_found: the request ended, expired or was answered. approval_number_wrong: the number is not the request's own, and nothing was approved. recovery_code_missing: the vault has no recovery code yet; make and save one there first, then make the key. recovery_code_needed: only the recovery code can do this; ask for it and send it along. recovery_code_wrong: it does not open the key. device_not_found: the account has no such device. last_device: removing it would leave no device with the key. nessa_cannot_help: Nessa does not offer to open the key, or the person did not let it; nothing changed. not_confirmed: what was asked needs confirmed. request_reused: the request id was already used for something else. unavailable: this device could not read or keep the key; applied says whether anything changed. audit_unavailable: the change's record could not be written, so it was not made. */
-export const AccountKeyErrorCode = {
-  NotSupported: "not_supported",
+/** Why the account's devices were not read or one was not signed out. vault_locked: unlock the vault first. cloud_not_set_up: this gateway runs without Nessa Cloud. cloud_not_connected: no Nessa Cloud account is signed in here. cloud_unreachable: Nessa Cloud did not answer. A device may have been signed out; the same request again finds out and never does it twice. unavailable: this gateway could not read or keep its own record; applied says whether anything changed. audit_unavailable: the change's record could not be written, so it was not made. */
+export const CloudDeviceErrorCode = {
   VaultLocked: "vault_locked",
   CloudNotSetUp: "cloud_not_set_up",
   CloudNotConnected: "cloud_not_connected",
   CloudUnreachable: "cloud_unreachable",
-  AccountKeyExists: "account_key_exists",
-  AccountKeyMissing: "account_key_missing",
-  AccountKeyReplaced: "account_key_replaced",
-  ApprovalNotFound: "approval_not_found",
-  ApprovalNumberWrong: "approval_number_wrong",
-  RecoveryCodeMissing: "recovery_code_missing",
-  RecoveryCodeNeeded: "recovery_code_needed",
-  RecoveryCodeWrong: "recovery_code_wrong",
-  DeviceNotFound: "device_not_found",
-  LastDevice: "last_device",
-  NessaCannotHelp: "nessa_cannot_help",
-  NotConfirmed: "not_confirmed",
-  RequestReused: "request_reused",
   Unavailable: "unavailable",
   AuditUnavailable: "audit_unavailable",
 } as const
-export type AccountKeyErrorCode =
-  (typeof AccountKeyErrorCode)[keyof typeof AccountKeyErrorCode]
-/** none: the account has no key yet. missing: it has one, and this device does not hold it. waiting: this device asked for approval. ready: this device holds the key. changing: the keys of the account's things are being locked again. replaced: somebody made a new account key without the recovery code. This device keeps the one it has and uses neither until the person says it was them (accountKey.acceptReplaced) or takes the key back with the code (accountKey.recover). */
-export const AccountKeyState = {
-  None: "none",
-  Missing: "missing",
-  Waiting: "waiting",
-  Ready: "ready",
-  Changing: "changing",
-  Replaced: "replaced",
-} as const
-export type AccountKeyState = (typeof AccountKeyState)[keyof typeof AccountKeyState]
-/** One device's request for the account key. */
-export type AccountApprovalId = string
-/** This device's own request for the key. */
-export interface AccountKeyRequest {
-  /** The request. */
-  approvalId: AccountApprovalId
-  /** The number both devices show. Absent until another device answered; then the person is asked here whether they match, and says so with accountKey.confirmRequest. */
-  number?: string
-  /** Whether the person said here that the numbers match. */
-  confirmed: boolean
-  /** When the request ends, in milliseconds since the Unix epoch. */
-  expiresAtMs: number
-}
-/** The account key, seen from this device. It never holds the key. */
-export interface AccountKeyStatus {
-  /** Where this device stands. */
-  state: AccountKeyState
-  /** Whether the account lets Nessa's servers unlock its things. False while state is none or replaced. */
-  serverAccess: boolean
-  /** Whether Nessa may open the account key for a device that signs in. Absent where Nessa does not offer it. */
-  nessaHelps?: boolean
-  /** Present while state is waiting. */
-  request?: AccountKeyRequest
-  /** Present while state is missing, waiting or replaced: the newest key the account has, which this device does not use. */
-  version?: number
-  /** Present and true while the vault has a new recovery code that the account key does not know yet. accountKey.replaceCode puts it in place. */
-  newCodeWaiting?: boolean
-}
-/** One change to the account key that names nothing else. */
-export interface AccountKeyRequestParams {
-  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
-  requestId: string
-}
-/** Make the account key. */
-export interface AccountKeyCreateParams {
-  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
-  requestId: string
-  /** True only when the person chose that Nessa may open the key, so that signing in is enough to get back in. Absent or false: only the person can. True is refused nessa_cannot_help, and no key is made, where AccountKeyStatus has no nessaHelps. */
-  nessaHelps?: boolean
-}
-/** The account key after the change. */
-export interface AccountKeyChangeResult {
-  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
-  requestId: string
-  /** Where this device stands. */
-  status: AccountKeyStatus
-}
-/** Get the account key on this device with the vault's recovery code, one code per person. The code alone opens it, so a computer whose vault was only just set up can call this. */
-export interface AccountKeyRecoverParams {
-  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
-  requestId: string
-  /** The code. Case, spaces and dashes do not matter. */
-  recoveryCode: string
-}
+export type CloudDeviceErrorCode =
+  (typeof CloudDeviceErrorCode)[keyof typeof CloudDeviceErrorCode]
 /** computer: a computer or server that runs Nessa. phone: a phone. browser: a browser that signed in on Nessa's website. */
-export const AccountDeviceKind = {
+export const CloudDeviceKind = {
   Computer: "computer",
   Phone: "phone",
   Browser: "browser",
 } as const
-export type AccountDeviceKind = (typeof AccountDeviceKind)[keyof typeof AccountDeviceKind]
-/** A device asking for the account key. */
-export interface AccountApproval {
-  /** The request. */
-  approvalId: AccountApprovalId
-  /** The device's name, as it gave it. */
-  deviceName: string
-  /** What it is. */
-  kind: AccountDeviceKind
-  /** The number that device shows too. The person checks that they match. */
-  number: string
-  /** When it asked, in milliseconds since the Unix epoch. */
-  askedAtMs: number
-  /** When the request ends, in milliseconds since the Unix epoch. */
-  expiresAtMs: number
-}
-/** List the devices asking for the account key. */
-export interface AccountKeyListApprovalsParams {
-  /** The previous page's next; absent for the first page. */
-  after?: ListCursor
-}
-/** One page of requests, the oldest first. A request is listed once its number can be shown. */
-export interface AccountKeyListApprovalsResult {
-  /** These requests. */
-  items: AccountApproval[]
-  /** Present when later rows may remain: pass it as cursor for the next page. */
-  next?: ListCursor
-  /** Present and true while a device asks and its number can't be shown yet. Ask again soon: the request is listed once the number is known. */
-  numberPending?: boolean
-}
-/** Pass the account key to a device. It names the number this window showed, so a request that changed meanwhile is not approved. */
-export interface AccountKeyApproveParams {
-  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
-  requestId: string
-  /** The request. */
-  approvalId: AccountApprovalId
-  /** The number the person saw match. */
-  number: string
-}
-/** Say on the device asking for the key that its number matches the approving device's. The key is taken only after both devices said so, so a dishonest server can't pass one of its own. */
-export interface AccountKeyConfirmRequestParams {
-  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
-  requestId: string
-  /** This device's request. */
-  approvalId: AccountApprovalId
-  /** The number the person saw match. */
-  number: string
-}
-/** Refuse a device's request for the account key. */
-export interface AccountKeyDenyParams {
-  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
-  requestId: string
-  /** The request. */
-  approvalId: AccountApprovalId
-}
-/** One device that is signed in to the account, or that may hold its key. */
-export interface AccountDevice {
+export type CloudDeviceKind = (typeof CloudDeviceKind)[keyof typeof CloudDeviceKind]
+/** One device that is signed in to the Nessa Cloud account. */
+export interface CloudDevice {
   /** The device. */
   deviceId: CloudDeviceId
   /** Its name. */
   name: string
   /** What it is. */
-  kind: AccountDeviceKind
+  kind: CloudDeviceKind
   /** Whether it is this one. */
   thisDevice: boolean
-  /** Whether it holds the account key, or may get it soon from a yes that is still under way. Removing it takes accountKey.removeDevice. Absent while this device does not hold the key: then it cannot tell. */
-  opens?: boolean
-  /** Present when Nessa opened the key in use now for this device: when it last did, in milliseconds since the Unix epoch. */
-  letInByNessaAtMs?: number
-  /** Whether it is signed in now. A device that opens and is not signed in gets nothing new until it signs in again. */
-  signedIn: boolean
+  /** When it signed in, in milliseconds since the Unix epoch. */
+  signedInAtMs: number
 }
-/** List the account's devices: the ones that may hold its key first, then the others that are signed in. */
-export interface AccountKeyListDevicesParams {
+/** List the devices signed in to the Nessa Cloud account. */
+export interface CloudDevicesListParams {
   /** The previous page's next; absent for the first page. */
   after?: ListCursor
 }
-/** One page of devices: the ones that may hold the account key, the oldest first, and then the others, the newest sign-in first. */
-export interface AccountKeyListDevicesResult {
+/** One page of devices, the newest sign-in first. */
+export interface CloudDevicesListResult {
   /** These devices. */
-  items: AccountDevice[]
+  items: CloudDevice[]
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ListCursor
 }
-/** Sign another device out for good. It keeps an account key it already holds: accountKey.removeDevice takes that away. A device that is not signed in is answered like one that was. */
-export interface AccountKeySignOutDeviceParams {
+/** Sign another device out for good: it gets nothing more from Nessa Cloud until somebody signs in on it again. A device that is not signed in is answered like one that was. */
+export interface CloudDevicesSignOutParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The device. This one is refused with invalid_request: cloud.disconnect signs it out. */
   deviceId: CloudDeviceId
 }
-/** Stop a device from getting the account key again. What it already read can't be taken back. */
-export interface AccountKeyRemoveDeviceParams {
+/** The device is signed out. */
+export interface CloudDevicesSignOutResult {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
-  /** The device. */
+  /** Which one. */
   deviceId: CloudDeviceId
-  /** The vault's recovery code. Without it the answer is recovery_code_needed. Case, spaces and dashes do not matter. */
-  code?: string
-}
-/** Put the vault's new recovery code in place of the account key's old one. With the old code, every other device goes on by itself. Without it, for someone who lost it, each other device says that the key was replaced and asks. */
-export interface AccountKeyReplaceCodeParams {
-  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
-  requestId: string
-  /** The old recovery code, unless it is lost. Case, spaces and dashes do not matter. */
-  code?: string
-}
-/** Say on this device that the person made the new account key themselves. It counts only for the version named. A device the new key leaves out lets go of the one it has. */
-export interface AccountKeyAcceptReplacedParams {
-  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
-  requestId: string
-  /** The version that AccountKeyStatus showed. */
-  version: number
-}
-/** Make a new account key when nothing opens the old one any more. Deletes every synced copy, and every page that isn't public (pages only people with a link can open are deleted too), from Nessa Cloud. What is on the person's computers stays. Needs the recovery code already made in the vault. */
-export interface AccountKeyStartOverParams {
-  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
-  requestId: string
-  /** The version nothing opens any more, as AccountKeyStatus showed it. When a newer one is there, nothing is deleted. */
-  version: number
-  /** The person saw what is deleted and said yes. */
-  confirmed: boolean
-}
-/** Let Nessa's servers unlock the account's things, or stop it. Stopping makes new keys and deletes the servers' copies. */
-export interface AccountKeySetServerAccessParams {
-  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
-  requestId: string
-  /** Whether they may. */
-  on: boolean
-  /** True only when the person said yes to the question that names what this allows. Turning it on without it is refused not_confirmed. */
-  confirmed: boolean
-}
-/** Let Nessa open the account key for a device that signs in, or stop it. */
-export interface AccountKeySetNessaHelpParams {
-  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
-  requestId: string
-  /** Whether it may. */
-  on: boolean
-  /** True only when the person said yes to the question that names what this allows. Turning it on without it is refused not_confirmed. */
-  confirmed: boolean
-}
-/** One time Nessa's servers unlocked something, or tried to. */
-export interface AccountKeyUnlock {
-  /** When, in milliseconds since the Unix epoch. */
-  atMs: number
-  /** What it was, by its name when this device can read it. */
-  what: string
-  /** The task it was for. */
-  task: string
-  /** False when it was refused. */
-  allowed: boolean
-}
-/** List when Nessa's servers unlocked the account's things. */
-export interface AccountKeyListUnlocksParams {
-  /** The previous page's next; absent for the first page. */
-  after?: ListCursor
-}
-/** One page of unlocks, the newest first. */
-export interface AccountKeyListUnlocksResult {
-  /** These unlocks. */
-  items: AccountKeyUnlock[]
-  /** Present when later rows may remain: pass it as cursor for the next page. */
-  next?: ListCursor
 }
 /** Why the account's usage could not be read. vault_locked: unlock the vault first. cloud_not_set_up: this gateway runs without Nessa Cloud. cloud_not_connected: no Nessa Cloud account is signed in here, or Nessa Cloud no longer takes its sign-in; sign in again. cloud_unreachable: Nessa Cloud did not answer, its answer could not be read, or the account changed while it was asked. Show no numbers rather than old ones as new. */
 export const CloudUsageErrorCode = {

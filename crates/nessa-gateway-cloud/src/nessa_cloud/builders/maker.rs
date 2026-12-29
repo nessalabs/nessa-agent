@@ -35,7 +35,6 @@ pub fn not_done(problem: PageProblem) -> BuildersProblem {
         PageProblem::NotConnected => PagesProblem::NotConnected.into(),
         PageProblem::Unavailable | PageProblem::UsernameNeeded => PagesProblem::Unavailable.into(),
         PageProblem::Unconfirmed => PagesProblem::Unconfirmed.into(),
-        PageProblem::AccountKeyMissing => BuildersProblem::KeyMissing,
         PageProblem::ArtifactNotFound => BuildersProblem::ArtifactNotFound,
         PageProblem::NotPublishable => BuildersProblem::NotPublishable,
         PageProblem::TooLarge => BuildersProblem::TooLarge,

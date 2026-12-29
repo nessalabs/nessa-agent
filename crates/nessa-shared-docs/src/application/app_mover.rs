@@ -1,15 +1,13 @@
 use super::carrier::{until, Carried, ANSWER_WAIT};
-use super::locked::{Bytes, Cover};
-use super::page_side::{is_not_found, Kept, PageSide};
+use super::content::read;
+use super::page_side::{is_not_found, next, Kept, PageSide};
 use super::ports::{AppChange, MovingProblem, SharedDocPorts};
-use super::rooms::Rooms;
 use super::told::{Asker, Status};
-use crate::domain::{after_end, after_join_refusal, PageLock, Rest, Then};
+use crate::domain::{after_end, after_join_refusal, Rest, Then};
 use nessa_cloud_contract::{LiveMessage, LiveMessageRequest, LivePage, Mode};
 use nessa_shared_docs_core::switch::Step;
 use nessa_sync::shared_log::domain::Welcome;
 use nessa_timer::clock;
-use std::sync::Arc;
 use std::time::Duration;
 
 const AROUND_A_CHANGE: usize = 512;
@@ -18,13 +16,12 @@ const LOOK_AGAIN: Duration = Duration::from_secs(3_600);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SharedApp {
     pub page: String,
-    pub lock: PageLock,
-    pub was_public: bool,
+    pub mode: Mode,
 }
 
 struct OldContent {
     mode: Mode,
-    saved: Option<Bytes>,
+    saved: Option<Vec<u8>>,
     changes: Vec<AppChange>,
 }
 
@@ -50,27 +47,23 @@ pub(super) struct AppMover {
     ports: SharedDocPorts,
     shared: SharedApp,
     side: PageSide,
-    rooms: Arc<Rooms>,
 }
 
 impl AppMover {
-    pub(super) fn new(ports: SharedDocPorts, shared: SharedApp, rooms: Arc<Rooms>) -> Self {
-        let side = PageSide::new(ports.clone(), &shared.page, shared.lock, shared.was_public);
+    pub(super) fn new(ports: SharedDocPorts, shared: SharedApp) -> Self {
+        let side = PageSide::new(ports.clone(), &shared.page, shared.mode);
         Self {
             ports,
             shared,
             side,
-            rooms,
         }
     }
 
     pub(super) async fn turn(&mut self, settled: &mut Vec<Asker>, status: &Status) -> Then {
         loop {
-            let page = match status.answering(settled, self.settle()).await {
-                Ok(page) => page,
-                Err(then) => return then,
-            };
-            self.rooms.entered(&page.page, &page.room);
+            if let Err(then) = status.answering(settled, self.settle()).await {
+                return then;
+            }
             status.is_now(Carried::InStep);
             until(Some(clock::now() + LOOK_AGAIN)).await;
         }
@@ -80,24 +73,23 @@ impl AppMover {
         let mut page = self.side.page().await?;
         let mut old = None;
         loop {
-            match self.side.next(&page, old.is_some()).await? {
+            match next(&page, old.is_some()) {
                 Step::ReadOld => {
                     let room = page.moved_from.clone().ok_or(Then::AGAIN)?;
                     old = Some(self.read_old(&room).await?);
                 }
-                Step::SetKey => page = self.side.set_key(&page).await?,
                 Step::Fill => {
                     let content = old.take().ok_or(Then::AGAIN)?;
                     let moved = self.moved(content).await?;
-                    page = self.side.fill(&page, 0, &moved).await?;
+                    page = self.side.fill(&page, 0, moved).await?;
                 }
                 Step::Open => return Ok(page),
             }
         }
     }
 
-    async fn moved(&self, old: OldContent) -> Kept<Bytes> {
-        let goes_public = old.mode == Mode::Private && self.shared.lock.mode() == Mode::Public;
+    async fn moved(&self, old: OldContent) -> Kept<Vec<u8>> {
+        let goes_public = old.mode == Mode::Private && self.shared.mode == Mode::Public;
         let moved = self
             .ports
             .moving
@@ -155,7 +147,7 @@ impl AppMover {
                 head,
                 ..
             } => {
-                if page.room != room || !self.side.may_be(page.mode) {
+                if page.room != room {
                     return Err(Then::Rest(Rest::NotAllowed));
                 }
                 let welcome = Welcome {
@@ -170,12 +162,9 @@ impl AppMover {
                 }
                 let saved = match saved {
                     None => None,
-                    Some(saved) => {
-                        let plain = self.side.read_saved(room, Some(page.mode), &saved).await?;
-                        Some(plain.ok_or(Then::Rest(Rest::NotMoved))?)
-                    }
+                    Some(saved) => Some(self.side.read_saved(room, &saved).await?),
                 };
-                let saved_bytes = saved.as_ref().map_or(0, |saved| saved.len());
+                let saved_bytes = saved.as_ref().map_or(0, Vec::len);
                 let mut read = Reading {
                     content: OldContent {
                         mode: page.mode,
@@ -193,23 +182,17 @@ impl AppMover {
             LiveMessage::Change {
                 order,
                 at_ms,
-                request_id,
                 by,
                 agent,
                 part,
                 content,
+                ..
             } => {
                 let reading = reading.as_mut().ok_or(Then::AGAIN)?;
                 if order != reading.at + 1 {
                     return Err(Then::AGAIN);
                 }
-                let cover = Cover::Change {
-                    room,
-                    request: &request_id,
-                    part,
-                };
-                let plain = self.side.open(Some(reading.content.mode), &content, cover);
-                if let Some(plain) = plain.await? {
+                if let Some(plain) = read(&content) {
                     let named = agent.as_ref().map_or(0, String::len);
                     reading.takes(plain.len() + named + AROUND_A_CHANGE)?;
                     reading.content.changes.push(AppChange {
@@ -223,7 +206,7 @@ impl AppMover {
                     tracing::warn!(
                         %room,
                         order,
-                        "left out a change to an app that can't be opened"
+                        "left out a change to an app that can't be read"
                     );
                 }
                 reading.at = order;

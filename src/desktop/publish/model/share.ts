@@ -58,8 +58,6 @@ export function pageAsPressed(
           ...(change.anyone ? { anyone: change.anyone } : {}),
         },
       }
-    case "let_servers_read":
-      return { ...page, serversCanRead: change.on }
     default:
       return page
   }

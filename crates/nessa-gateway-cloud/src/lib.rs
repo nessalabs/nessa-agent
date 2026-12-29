@@ -7,7 +7,7 @@ pub mod nessa_cloud;
 mod told_facts;
 
 pub use methods::{
-    AccountArea, AccountKeyArea, AccountKeyParts, ChatClosed, ConnectedCloud, CopiesArea, DocsArea,
+    AccountArea, ChatClosed, ConnectedCloud, CopiesArea, DevicesArea, DevicesParts, DocsArea,
     HookChats, ItsPerson, LibraryDoor, NoCopies, PageBuilderRoutes, PageBuilding, PageViews,
     PagesArea, PublishedViews, SignedInBuilding, WebhooksArea,
 };

@@ -9,6 +9,7 @@ import "./toast-stack.css"
 
 export interface ToastView {
   readonly id: string
+  readonly mark?: "device"
   readonly title: string
   readonly body?: string
   readonly details?: string
@@ -91,8 +92,12 @@ function Toast({
       inert={depth >= STACKED}
       style={{ "--toast-depth": depth } as React.CSSProperties}
     >
-      <span className="desktop-toast-mark desktop-notice-mark" aria-hidden="true">
-        <DesktopIcon name="failed" size={16} />
+      <span
+        className="desktop-toast-mark desktop-notice-mark"
+        data-mark={toast.mark}
+        aria-hidden="true"
+      >
+        <DesktopIcon name={toast.mark ?? "failed"} size={16} />
       </span>
       <div className="desktop-notice-words" role="alert">
         <p className="desktop-notice-title">

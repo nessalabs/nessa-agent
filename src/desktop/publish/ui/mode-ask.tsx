@@ -5,11 +5,9 @@ import { maySend, type CloudRefusal } from "../../cloud"
 import { linkToSend, type PageAccess, type PublishedPage } from "../model/page"
 import type { PagePerson } from "../model/people"
 import { accessFixed, nextStepToPrivate, openChange } from "../model/share"
-import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import { AddressField } from "./address-field"
 import { SharingNote, isBusy, isMoving } from "./change-note"
 import { useAddress } from "./first-publish"
-import { waitingForKey, useKeyFirst } from "../../account-key/ui/key-first"
 import { PersonAvatar } from "./person-row"
 import { FrameCancel, ShareFrame } from "./share-frame"
 import { refusalWords } from "./refusal-words"
@@ -99,7 +97,6 @@ function GoLinkOnly({ sharing, page, onDone }: Omit<ModeAskProps, "people">) {
     if (isLinkOnly) onDone()
   }, [isLinkOnly, onDone])
   const start = () => void sharing.send({ kind: "make_link_only", pageId, over })
-  const keyFirst = useKeyFirst(parseQualifiedId(pageId).gatewayId, start)
   const aside = () => {
     sharing.dismiss()
     onDone()
@@ -114,14 +111,10 @@ function GoLinkOnly({ sharing, page, onDone }: Omit<ModeAskProps, "people">) {
           <Button
             variant="inverse"
             size="30"
-            disabled={keyFirst.isAsking || isBusy(sharing) || fixed !== undefined}
-            onClick={keyFirst.start}
+            disabled={isBusy(sharing) || fixed !== undefined}
+            onClick={start}
           >
-            {keyFirst.isAsking
-              ? waitingForKey
-              : isMoving(sharing)
-                ? "Making it link only…"
-                : "Make link only"}
+            {isMoving(sharing) ? "Making it link only…" : "Make link only"}
           </Button>
         </>
       }
@@ -138,7 +131,6 @@ function GoLinkOnly({ sharing, page, onDone }: Omit<ModeAskProps, "people">) {
       </p>
       <Fixed why={fixed} />
       <SharingNote sharing={sharing} />
-      {keyFirst.step}
     </ShareFrame>
   )
 }
@@ -211,8 +203,7 @@ function GoPrivate({ sharing, page, people: known, onDone }: ModeAskProps) {
     onDone()
   }
   const start = () => void press.goPrivate(leftOut)
-  const keyFirst = useKeyFirst(parseQualifiedId(page.pageId).gatewayId, start)
-  const busy = keyFirst.isAsking || going !== null || isBusy(sharing)
+  const busy = going !== null || isBusy(sharing)
   return (
     <ShareFrame
       title={`Make ${page.name} private?`}
@@ -224,17 +215,15 @@ function GoPrivate({ sharing, page, people: known, onDone }: ModeAskProps) {
             variant="inverse"
             size="30"
             disabled={busy || next.kind !== "send"}
-            onClick={page.access === "private" ? start : keyFirst.start}
+            onClick={start}
           >
             {isElsewhere
               ? isMoving(sharing)
                 ? "Removing…"
                 : "Remove them"
-              : keyFirst.isAsking
-                ? waitingForKey
-                : going !== null && isMoving(sharing)
-                  ? "Making it private…"
-                  : "Make private"}
+              : going !== null && isMoving(sharing)
+                ? "Making it private…"
+                : "Make private"}
           </Button>
         </>
       }
@@ -268,7 +257,6 @@ function GoPrivate({ sharing, page, people: known, onDone }: ModeAskProps) {
       </div>
       <Fixed why={next.kind === "cannot" ? next.why : undefined} />
       <SharingNote sharing={sharing} />
-      {keyFirst.step}
     </ShareFrame>
   )
 }

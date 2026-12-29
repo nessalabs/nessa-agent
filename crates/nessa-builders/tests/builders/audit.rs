@@ -30,7 +30,6 @@ async fn a_change_leaves_what_was_asked_and_how_it_ended() {
         .record(&invited(Outcome::Done {
             result: Some("member_1".into()),
             taken: None,
-            left: None,
         }))
         .await
         .unwrap();
@@ -74,7 +73,6 @@ async fn what_changed_is_written_down() {
             release: "release_1".into(),
             how: How::AlreadyIn,
         }),
-        left: None,
     });
     record.action = Action::TakeIn {
         page: "page_1".into(),
@@ -100,7 +98,6 @@ async fn what_changed_is_written_down() {
             "result": "artifact-1@2",
             "release": "release_1",
             "how": "already_in",
-            "left": null,
         })
     );
     assert_eq!(
@@ -123,7 +120,6 @@ async fn spec_devrun_010_a_change_of_a_pages_builders_is_told_once_it_is_kept() 
         let done = invited(Outcome::Done {
             result: Some("member_1".into()),
             taken: None,
-            left: None,
         });
         audit.record(&done).await.unwrap();
         audit.record(&done).await.unwrap_err();

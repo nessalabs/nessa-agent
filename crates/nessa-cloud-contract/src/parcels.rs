@@ -1,2 +1,2 @@
 pub const MOST_PARCEL_PARTS: u64 = 256;
-pub const MOST_PARCEL_PART_BYTES: u64 = 8_388_636;
+pub const MOST_PARCEL_PART_BYTES: u64 = 8_388_608;

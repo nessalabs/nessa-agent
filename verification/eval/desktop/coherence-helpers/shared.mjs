@@ -323,13 +323,6 @@ const handoverScreens = [
     await page.getByRole("menuitem", { name: "Hand off…" }).click()
     await page.locator("[data-handover-dialog]").waitFor()
   }),
-  handover("key", "ready&cloud=publish-new-computer", async (page) => {
-    await page.getByRole("button", { name: "Pane actions" }).first().click()
-    await page.getByRole("menuitem", { name: "Hand off…" }).click()
-    await page.getByPlaceholder("Username").fill("alex")
-    await page.getByRole("button", { name: "Hand off", exact: true }).click()
-    await page.locator("[data-account-key-opening]").waitFor()
-  }),
   handover("take-back", "theirs", async (page) => {
     await handedChat(page)
     await page.locator("[data-handover-bar] button").click()
@@ -340,15 +333,6 @@ const handoverScreens = [
   handover("place", "invitations", async (page) => {
     await page.getByRole("button", { name: /^Handoffs/ }).click()
     await page.locator("[data-handoffs]").waitFor()
-  }),
-  handover("accept-key", "invitations&cloud=publish-new-computer", async (page) => {
-    await page.getByRole("button", { name: /^Handoffs/ }).click()
-    await page
-      .getByRole("button", { name: /^Answer/ })
-      .first()
-      .click()
-    await page.getByRole("menuitem").first().click()
-    await page.locator("[data-account-key-opening]").waitFor()
   }),
 ]
 

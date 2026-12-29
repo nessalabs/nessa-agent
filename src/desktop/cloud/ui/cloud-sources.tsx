@@ -8,16 +8,15 @@ import {
   type ReactNode,
 } from "react"
 import type { PublishSource } from "../../publish/application/ports"
-import type { AccountKeySource, CopiesSource, UsageSource } from "../application/ports"
+import type { CloudDevicesSource, CopiesSource, UsageSource } from "../application/ports"
 import { heldSource, type HeldPorts, type HeldSource } from "../application/held-source"
 import type { HeldView } from "../model/held"
 
 export interface CloudSources {
   readonly publish?: PublishSource
   readonly copies?: CopiesSource
-  readonly accountKey?: AccountKeySource
+  readonly devices?: CloudDevicesSource
   readonly usage?: UsageSource
-  readonly vaultHere?: () => boolean
   readonly on?: (gatewayId: string) => CloudSources | undefined
 }
 

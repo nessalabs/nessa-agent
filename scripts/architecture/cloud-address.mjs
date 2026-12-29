@@ -24,7 +24,7 @@ const TEXT_OR_COMMENT =
   /("(?:\\[\s\S]|[^"\\])*"|'(?:\\.|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`)|(?<!:)\/\/[^\n]*|\/\*[\s\S]*?\*\//g
 
 const CALL_THROUGH_THE_CLIENT = [
-  "crates/nessa-account-key/src/",
+  "crates/nessa-account-sign-in/src/",
   "crates/nessa-builders/src/",
   "crates/nessa-client-core/src/nessa_cloud/",
   "crates/nessa-copies/src/",

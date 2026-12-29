@@ -1,19 +1,14 @@
 use nessa_builders_core::{decide_take, Here, TakeAsk, TakeDecision};
-use nessa_cloud_contract::{
-    PageKind, PageReach, PageRecord as Page, PrivateIndex, PublicFile, Release, ReleaseContent,
-};
+use nessa_cloud_contract::{PageKind, PageReach, PageRecord as Page, Release};
 use serde::{Deserialize, Serialize};
 
 use super::kept::{Asked, Remembered};
 use super::service::{Done, PageBuilders};
 use super::standing::{has, of_page, waiting};
 use super::{
-    Action, Added, Caller, Filed, Filing, How, Locked, Made, Place, ReleaseRecord, TakenHow,
-    TakenRecord,
+    Action, Added, Caller, Filed, Filing, How, Made, Place, ReleaseRecord, TakenHow, TakenRecord,
 };
 use crate::domain::{digest_of, plain_file, start_file, BuildersProblem, NewFile, PagesProblem};
-
-const MOST_INDEX_BYTES: u64 = 1024 * 1024;
 
 const MOST_TAKES: usize = 3;
 
@@ -389,51 +384,12 @@ impl PageBuilders {
 
     async fn main_bytes(&self, page: &Page, release: &Release) -> Result<Vec<u8>, BuildersProblem> {
         let most = self.parts.most_file_bytes;
-        match &release.content {
-            ReleaseContent::Public { files } => {
-                let file = plain_file(page.kind, files, most)?;
-                self.part(page, release, file).await
-            }
-            ReleaseContent::Private { key, index, .. } => {
-                let locked = self.locked(page, release, index, MOST_INDEX_BYTES).await?;
-                let opened = self
-                    .parts
-                    .keys
-                    .open(page, key, Locked::Index, locked)
-                    .await?;
-                let index: PrivateIndex = serde_json::from_slice(&opened)
-                    .map_err(|_| BuildersProblem::Pages(PagesProblem::Malformed))?;
-                let file = plain_file(page.kind, &index.files, most)?;
-                let locked = self.part(page, release, file).await?;
-                let what = Locked::File { path: &file.path };
-                self.parts.keys.open(page, key, what, locked).await
-            }
-        }
-    }
-
-    async fn part(
-        &self,
-        page: &Page,
-        release: &Release,
-        file: &PublicFile,
-    ) -> Result<Vec<u8>, BuildersProblem> {
-        self.locked(page, release, &file.digest, file.bytes).await
-    }
-
-    async fn locked(
-        &self,
-        page: &Page,
-        release: &Release,
-        digest: &str,
-        most_bytes: u64,
-    ) -> Result<Vec<u8>, BuildersProblem> {
-        let bytes = self
+        let file = plain_file(page.kind, &release.content.files, most)?;
+        let read = self
             .parts
             .pages
-            .file(&page.page, &release.release, digest, most_bytes)
-            .await
-            .map_err(of_page)?;
-        matching(bytes, digest)
+            .file(&page.page, &release.release, &file.digest, file.bytes);
+        matching(read.await.map_err(of_page)?, &file.digest)
     }
 
     pub async fn copy(
@@ -481,9 +437,7 @@ impl PageBuilders {
                     .page_to_copy(address)
                     .await
                     .map_err(of_page)?;
-                let ReleaseContent::Public { files } = &found.release.content else {
-                    return Err(BuildersProblem::Pages(PagesProblem::Malformed));
-                };
+                let files = &found.release.content.files;
                 let file = plain_file(found.kind, files, self.parts.most_file_bytes)?;
                 let plan = CopyPlan {
                     kind: found.kind,

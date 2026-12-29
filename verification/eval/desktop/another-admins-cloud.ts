@@ -1,5 +1,4 @@
 import assert from "node:assert/strict"
-import { readdirSync } from "node:fs"
 import type { CheckContext, WindowEngine } from "../src/api.ts"
 import { waitFor } from "../src/index.ts"
 import { openSettingsTab } from "../src/window-settings.ts"
@@ -47,14 +46,13 @@ export async function anotherAdminsCloud(
       await only.first().waitFor({ timeout: STEP_MS })
       const asked = { requestId: "adas", on: true }
       await assert.rejects(other.cloud.setCopy(...sameAsk(asked)))
-      await assert.rejects(other.cloud.createAccountKey({}, { requestId: "adas-key" }))
+      const { device: deviceId } = cloud.devices.newestDevice
+      await assert.rejects(
+        other.cloud.signOutDevice({ deviceId }, { requestId: "adas-sign-out" }),
+      )
+      assert.equal(cloud.devices.names.length, 1)
       assert.equal((await owner.cloud.getCopyStatus()).state, "off")
       assert.ok(!cloud.copies.calls.some((call) => call.startsWith("POST")))
-      const kept = readdirSync(world.server.directory, {
-        recursive: true,
-        encoding: "utf8",
-      })
-      assert.ok(kept.some((path) => /account-key-operation_.*-ended\.json$/.test(path)))
       assert.deepEqual(errors(), [])
     } finally {
       await close()

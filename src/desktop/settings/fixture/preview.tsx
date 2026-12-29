@@ -21,7 +21,6 @@ import type { BoatGateway } from "../adapters/boat-gateway"
 import type { McpServersGateway } from "../adapters/mcp-servers-gateway"
 import type { NativeHooksGateway } from "../adapters/native-hooks-gateway"
 import { sampleInstalledApps } from "../../installed-apps/adapters/sample-installed-apps"
-import { AccountKeyApprovals } from "../../account-key"
 import { CloudProvider } from "../../cloud"
 import {
   sampleCloud,
@@ -109,16 +108,14 @@ const devicesPreview = teamsPreviewed
     : undefined
 const Settings = (props: ComponentProps<typeof SettingsSurface>) => (
   <VaultProvider dialog={VaultDialog} source={vaultFixture}>
-    <AccountKeyApprovals sources={cloudPreview}>
-      <DevicesProvider gateway={devicesPreview}>
-        <OrgLinkProvider orgLink={teamsPreviewed ? sampleOrgLink : undefined}>
-          <SettingsSurface
-            {...props}
-            setting={view === "linked-devices" ? "linked-devices" : undefined}
-          />
-        </OrgLinkProvider>
-      </DevicesProvider>
-    </AccountKeyApprovals>
+    <DevicesProvider gateway={devicesPreview}>
+      <OrgLinkProvider orgLink={teamsPreviewed ? sampleOrgLink : undefined}>
+        <SettingsSurface
+          {...props}
+          setting={view === "linked-devices" ? "linked-devices" : undefined}
+        />
+      </OrgLinkProvider>
+    </DevicesProvider>
   </VaultProvider>
 )
 
@@ -821,20 +818,14 @@ const environments = view?.startsWith("environments")
   ? environmentsFixture(() => ({ nessaCloud: nessaCloudFixture }))
   : undefined
 const cloudScene = sampleCloudScene(window.location.search)
-const vaultElsewhere = params.get("vault") === "elsewhere"
 const cloudPreview = cloudScene && {
-  ...sampleCloud(
-    cloudScene,
-    {
-      now: () => 1_700_086_400_000,
-      after: (ms, run) => {
-        const timer = setTimeout(run, ms)
-        return () => clearTimeout(timer)
-      },
+  ...sampleCloud(cloudScene, {
+    now: () => 1_700_086_400_000,
+    after: (ms, run) => {
+      const timer = setTimeout(run, ms)
+      return () => clearTimeout(timer)
     },
-    () => !vaultElsewhere && vaultFixture.codeSetAt !== undefined,
-  ),
-  vaultHere: () => !vaultElsewhere,
+  }),
 }
 let previewIds = 0
 

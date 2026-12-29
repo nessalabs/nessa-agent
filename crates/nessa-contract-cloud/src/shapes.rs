@@ -567,8 +567,6 @@ pub enum PageErrorCode {
     CloudNotConnected,
     #[serde(rename = "cloud_unreachable")]
     CloudUnreachable,
-    #[serde(rename = "account_key_missing")]
-    AccountKeyMissing,
     #[serde(rename = "username_needed")]
     UsernameNeeded,
     #[serde(rename = "artifact_not_found")]
@@ -638,7 +636,6 @@ impl PageErrorCode {
             Self::CloudNotSetUp => "cloud_not_set_up",
             Self::CloudNotConnected => "cloud_not_connected",
             Self::CloudUnreachable => "cloud_unreachable",
-            Self::AccountKeyMissing => "account_key_missing",
             Self::UsernameNeeded => "username_needed",
             Self::ArtifactNotFound => "artifact_not_found",
             Self::FolderNotFound => "folder_not_found",
@@ -796,8 +793,6 @@ pub struct Page {
     pub options: PageOptions,
     pub live: PageLive,
     pub badge: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub server_unlock: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub access_fixed: Option<PageAccessFixed>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1026,14 +1021,6 @@ pub struct PagesSetLiveParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PagesSetServerUnlockParams {
-    pub request_id: String,
-    pub page_id: CloudPageId,
-    pub on: bool,
-    pub confirmed: bool,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PagesUnpublishParams {
     pub request_id: String,
     pub page_id: CloudPageId,
@@ -1059,15 +1046,12 @@ pub enum PagePersonState {
     Joined,
     #[serde(rename = "invited")]
     Invited,
-    #[serde(rename = "waiting_for_key")]
-    WaitingForKey,
 }
 impl PagePersonState {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Joined => "joined",
             Self::Invited => "invited",
-            Self::WaitingForKey => "waiting_for_key",
         }
     }
 }
@@ -1081,8 +1065,6 @@ pub struct PagePerson {
     pub role: PageRole,
     pub state: PagePersonState,
     pub here: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub check_code: Option<String>,
     pub revision: u64,
 }
 #[derive(Deserialize, Serialize)]
@@ -1301,8 +1283,6 @@ pub enum CopiesErrorCode {
     CloudNotConnected,
     #[serde(rename = "cloud_unreachable")]
     CloudUnreachable,
-    #[serde(rename = "account_key_missing")]
-    AccountKeyMissing,
     #[serde(rename = "artifact_not_found")]
     ArtifactNotFound,
     #[serde(rename = "computer_not_found")]
@@ -1325,7 +1305,6 @@ impl CopiesErrorCode {
             Self::CloudNotSetUp => "cloud_not_set_up",
             Self::CloudNotConnected => "cloud_not_connected",
             Self::CloudUnreachable => "cloud_unreachable",
-            Self::AccountKeyMissing => "account_key_missing",
             Self::ArtifactNotFound => "artifact_not_found",
             Self::ComputerNotFound => "computer_not_found",
             Self::CopyNotFound => "copy_not_found",
@@ -1508,9 +1487,7 @@ pub struct CopiesReadParams {
     pub offset: u64,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum AccountKeyErrorCode {
-    #[serde(rename = "not_supported")]
-    NotSupported,
+pub enum CloudDeviceErrorCode {
     #[serde(rename = "vault_locked")]
     VaultLocked,
     #[serde(rename = "cloud_not_set_up")]
@@ -1519,145 +1496,30 @@ pub enum AccountKeyErrorCode {
     CloudNotConnected,
     #[serde(rename = "cloud_unreachable")]
     CloudUnreachable,
-    #[serde(rename = "account_key_exists")]
-    AccountKeyExists,
-    #[serde(rename = "account_key_missing")]
-    AccountKeyMissing,
-    #[serde(rename = "account_key_replaced")]
-    AccountKeyReplaced,
-    #[serde(rename = "approval_not_found")]
-    ApprovalNotFound,
-    #[serde(rename = "approval_number_wrong")]
-    ApprovalNumberWrong,
-    #[serde(rename = "recovery_code_missing")]
-    RecoveryCodeMissing,
-    #[serde(rename = "recovery_code_needed")]
-    RecoveryCodeNeeded,
-    #[serde(rename = "recovery_code_wrong")]
-    RecoveryCodeWrong,
-    #[serde(rename = "device_not_found")]
-    DeviceNotFound,
-    #[serde(rename = "last_device")]
-    LastDevice,
-    #[serde(rename = "nessa_cannot_help")]
-    NessaCannotHelp,
-    #[serde(rename = "not_confirmed")]
-    NotConfirmed,
-    #[serde(rename = "request_reused")]
-    RequestReused,
     #[serde(rename = "unavailable")]
     Unavailable,
     #[serde(rename = "audit_unavailable")]
     AuditUnavailable,
 }
-impl AccountKeyErrorCode {
+impl CloudDeviceErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::NotSupported => "not_supported",
             Self::VaultLocked => "vault_locked",
             Self::CloudNotSetUp => "cloud_not_set_up",
             Self::CloudNotConnected => "cloud_not_connected",
             Self::CloudUnreachable => "cloud_unreachable",
-            Self::AccountKeyExists => "account_key_exists",
-            Self::AccountKeyMissing => "account_key_missing",
-            Self::AccountKeyReplaced => "account_key_replaced",
-            Self::ApprovalNotFound => "approval_not_found",
-            Self::ApprovalNumberWrong => "approval_number_wrong",
-            Self::RecoveryCodeMissing => "recovery_code_missing",
-            Self::RecoveryCodeNeeded => "recovery_code_needed",
-            Self::RecoveryCodeWrong => "recovery_code_wrong",
-            Self::DeviceNotFound => "device_not_found",
-            Self::LastDevice => "last_device",
-            Self::NessaCannotHelp => "nessa_cannot_help",
-            Self::NotConfirmed => "not_confirmed",
-            Self::RequestReused => "request_reused",
             Self::Unavailable => "unavailable",
             Self::AuditUnavailable => "audit_unavailable",
         }
     }
 }
-impl nessa_product_values::ErrorCode for AccountKeyErrorCode {
+impl nessa_product_values::ErrorCode for CloudDeviceErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum AccountKeyState {
-    #[serde(rename = "none")]
-    None,
-    #[serde(rename = "missing")]
-    Missing,
-    #[serde(rename = "waiting")]
-    Waiting,
-    #[serde(rename = "ready")]
-    Ready,
-    #[serde(rename = "changing")]
-    Changing,
-    #[serde(rename = "replaced")]
-    Replaced,
-}
-impl AccountKeyState {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::None => "none",
-            Self::Missing => "missing",
-            Self::Waiting => "waiting",
-            Self::Ready => "ready",
-            Self::Changing => "changing",
-            Self::Replaced => "replaced",
-        }
-    }
-}
-pub type AccountApprovalId = String;
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountKeyRequest {
-    pub approval_id: AccountApprovalId,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub number: Option<String>,
-    pub confirmed: bool,
-    pub expires_at_ms: u64,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountKeyStatus {
-    pub state: AccountKeyState,
-    pub server_access: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub nessa_helps: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub request: Option<AccountKeyRequest>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub version: Option<u64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub new_code_waiting: Option<bool>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountKeyRequestParams {
-    pub request_id: String,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountKeyCreateParams {
-    pub request_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub nessa_helps: Option<bool>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountKeyChangeResult {
-    pub request_id: String,
-    pub status: AccountKeyStatus,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountKeyRecoverParams {
-    pub request_id: String,
-    pub recovery_code: String,
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum AccountDeviceKind {
+pub enum CloudDeviceKind {
     #[serde(rename = "computer")]
     Computer,
     #[serde(rename = "phone")]
@@ -1665,7 +1527,7 @@ pub enum AccountDeviceKind {
     #[serde(rename = "browser")]
     Browser,
 }
-impl AccountDeviceKind {
+impl CloudDeviceKind {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Computer => "computer",
@@ -1676,143 +1538,37 @@ impl AccountDeviceKind {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountApproval {
-    pub approval_id: AccountApprovalId,
-    pub device_name: String,
-    pub kind: AccountDeviceKind,
-    pub number: String,
-    pub asked_at_ms: u64,
-    pub expires_at_ms: u64,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountKeyListApprovalsParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub after: Option<ListCursor>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountKeyListApprovalsResult {
-    pub items: Vec<AccountApproval>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub next: Option<ListCursor>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub number_pending: Option<bool>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountKeyApproveParams {
-    pub request_id: String,
-    pub approval_id: AccountApprovalId,
-    pub number: String,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountKeyConfirmRequestParams {
-    pub request_id: String,
-    pub approval_id: AccountApprovalId,
-    pub number: String,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountKeyDenyParams {
-    pub request_id: String,
-    pub approval_id: AccountApprovalId,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountDevice {
+pub struct CloudDevice {
     pub device_id: CloudDeviceId,
     pub name: String,
-    pub kind: AccountDeviceKind,
+    pub kind: CloudDeviceKind,
     pub this_device: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub opens: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub let_in_by_nessa_at_ms: Option<u64>,
-    pub signed_in: bool,
+    pub signed_in_at_ms: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountKeyListDevicesParams {
+pub struct CloudDevicesListParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<ListCursor>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountKeyListDevicesResult {
-    pub items: Vec<AccountDevice>,
+pub struct CloudDevicesListResult {
+    pub items: Vec<CloudDevice>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<ListCursor>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountKeySignOutDeviceParams {
+pub struct CloudDevicesSignOutParams {
     pub request_id: String,
     pub device_id: CloudDeviceId,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountKeyRemoveDeviceParams {
+pub struct CloudDevicesSignOutResult {
     pub request_id: String,
     pub device_id: CloudDeviceId,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub code: Option<String>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountKeyReplaceCodeParams {
-    pub request_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub code: Option<String>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountKeyAcceptReplacedParams {
-    pub request_id: String,
-    pub version: u64,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountKeyStartOverParams {
-    pub request_id: String,
-    pub version: u64,
-    pub confirmed: bool,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountKeySetServerAccessParams {
-    pub request_id: String,
-    pub on: bool,
-    pub confirmed: bool,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountKeySetNessaHelpParams {
-    pub request_id: String,
-    pub on: bool,
-    pub confirmed: bool,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountKeyUnlock {
-    pub at_ms: u64,
-    pub what: String,
-    pub task: String,
-    pub allowed: bool,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountKeyListUnlocksParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub after: Option<ListCursor>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AccountKeyListUnlocksResult {
-    pub items: Vec<AccountKeyUnlock>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub next: Option<ListCursor>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum CloudUsageErrorCode {

@@ -1,6 +1,6 @@
 use super::engine::{reader, same_span, Reader, Session};
 use super::CopyPorts;
-use crate::domain::{Id, KeyProblem};
+use crate::domain::{Id, SignInProblem};
 use nessa_sync::publishing::application::{self as engine, Why};
 
 pub const MOST_READ_BYTES: usize = 32 * 1024;
@@ -9,7 +9,6 @@ pub const MOST_READ_BYTES: usize = 32 * 1024;
 pub enum ReadProblem {
     VaultLocked,
     NotConnected,
-    AccountKeyMissing,
     CloudUnavailable,
     ComputerNotFound,
     CopyNotFound,
@@ -24,7 +23,6 @@ impl From<Why> for ReadProblem {
             Why::SignIn => Self::NotConnected,
             Why::Storage | Why::Host("storage_unavailable") => Self::StorageUnavailable,
             Why::Host("vault_locked") => Self::VaultLocked,
-            Why::Host("account_key_missing") => Self::AccountKeyMissing,
             Why::Shelf
             | Why::Host(_)
             | Why::Item(_)
@@ -51,8 +49,8 @@ impl From<engine::ReadProblem> for ReadProblem {
     }
 }
 
-impl From<KeyProblem> for ReadProblem {
-    fn from(problem: KeyProblem) -> Self {
+impl From<SignInProblem> for ReadProblem {
+    fn from(problem: SignInProblem) -> Self {
         Why::from(problem).into()
     }
 }

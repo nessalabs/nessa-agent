@@ -1,7 +1,6 @@
 use super::app_mover::{AppMover, SharedApp};
 use super::carrier::{until, wait_ms, Carried, Carrier, SharedDoc};
 use super::ports::SharedDocPorts;
-use super::rooms::Rooms;
 use super::told::{Asker, Status};
 use crate::domain::{Rest, Then};
 use nessa_cloud_contract::Mode;
@@ -29,7 +28,6 @@ pub enum SettleProblem {
 
 enum Ask {
     LookAgain,
-    JoinAgain,
     Settle(Asker),
 }
 
@@ -61,8 +59,8 @@ impl Shared {
 
     pub const fn mode(&self) -> Mode {
         match self {
-            Self::Doc(doc) => doc.lock.mode(),
-            Self::App(app) => app.lock.mode(),
+            Self::Doc(doc) => doc.mode,
+            Self::App(app) => app.mode,
         }
     }
 }
@@ -104,7 +102,6 @@ impl Drop for Running {
 pub struct SharedDocs {
     ports: SharedDocPorts,
     running: Mutex<HashMap<String, Running>>,
-    rooms: Arc<Rooms>,
     settles: AtomicU64,
 }
 
@@ -113,7 +110,6 @@ impl SharedDocs {
         Self {
             ports,
             running: Mutex::default(),
-            rooms: Arc::default(),
             settles: AtomicU64::new(0),
         }
     }
@@ -125,11 +121,11 @@ impl SharedDocs {
     fn start(&self, shared: Shared) -> Running {
         let (asks, asked) = mpsc::channel(8);
         let (told, status) = Status::new(shared.page());
-        let (ports, rooms) = (self.ports.clone(), self.rooms.clone());
+        let ports = self.ports.clone();
         let entropy = self.ports.entropy.clone();
         let worker = match shared.clone() {
-            Shared::Doc(doc) => Worker::Doc(Box::new(Carrier::new(ports, doc, rooms))),
-            Shared::App(app) => Worker::App(Box::new(AppMover::new(ports, app, rooms))),
+            Shared::Doc(doc) => Worker::Doc(Box::new(Carrier::new(ports, doc))),
+            Shared::App(app) => Worker::App(Box::new(AppMover::new(ports, app))),
         };
         Running {
             shared,
@@ -142,10 +138,6 @@ impl SharedDocs {
 
     pub fn settles(&self) -> u64 {
         self.settles.load(Ordering::Acquire)
-    }
-
-    pub fn moved(&self) -> watch::Receiver<u64> {
-        self.rooms.moved()
     }
 
     fn place(&self, running: &mut HashMap<String, Running>, shared: Shared) {
@@ -170,9 +162,7 @@ impl SharedDocs {
         let gone = running
             .extract_if(|page, one| !kept.contains(page) && one.settled_at <= as_of)
             .map(|(page, _)| page);
-        let gone: Vec<String> = gone.collect();
-        gone.iter().for_each(|page| self.rooms.left(page));
-        gone
+        gone.collect()
     }
 
     pub fn status(&self, page: &str) -> Option<watch::Receiver<Carried>> {
@@ -189,10 +179,6 @@ impl SharedDocs {
 
     pub fn look_again(&self, page: Option<&str>) {
         self.ask(page, || Ask::LookAgain);
-    }
-
-    pub fn keys_replaced(&self) {
-        self.ask(None, || Ask::JoinAgain);
     }
 
     pub async fn settle(&self, shared: impl Into<Shared>) -> Result<(), SettleProblem> {
@@ -245,8 +231,7 @@ async fn run(
                     ask = asks.recv() => match ask {
                         None => return,
                         Some(Ask::LookAgain) => looks_again = true,
-                        Some(Ask::JoinAgain) => break Err(None),
-                        Some(Ask::Settle(asker)) => break Err(Some(asker)),
+                        Some(Ask::Settle(asker)) => break Err(asker),
                     },
                 }
             }
@@ -255,7 +240,7 @@ async fn run(
         let then = match ended {
             Ok(then) => then,
             Err(asker) => {
-                settle.extend(asker);
+                settle.push(asker);
                 looks_again = false;
                 continue;
             }
@@ -291,7 +276,7 @@ async fn run(
             () = until(Some(clock::now() + wait)) => {}
             ask = asks.recv() => match ask {
                 None => return,
-                Some(Ask::LookAgain | Ask::JoinAgain) => {}
+                Some(Ask::LookAgain) => {}
                 Some(Ask::Settle(asker)) => settle.push(asker),
             },
         }

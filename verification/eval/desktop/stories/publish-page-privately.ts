@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { gateway, mock, story } from "../../src/index.ts"
 import { startPagesCloud } from "../pages-cloud.ts"
 import { signInToPages } from "../pages/share-box.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
@@ -8,12 +8,11 @@ import { askToPublish } from "../steps/pages.ts"
 
 const FIRST = "<!doctype html><title>Surprise party</title><p>Hide at six</p>\n"
 const SECOND = "<!doctype html><title>Surprise party</title><p>Hide at seven</p>\n"
-const SECRETS = ["Surprise party", "Hide at", "surprise.html"]
 
 export default story(
   {
     rule: "PAGEPUB-016",
-    scenario: "a-private-page-leaves-only-locked",
+    scenario: "a-private-page-stays-private",
     needs: ["world.local", "world.window.chromium", "agent.mock"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
@@ -45,68 +44,26 @@ export default story(
         steps: [
           writeFile("surprise.html", FIRST),
           publish("surprise.html", undefined, { save: "kept" }),
-          publishPage(
-            "${kept.artifactId}",
-            { access: "private" },
-            { save: "page", keepErrors: true },
-          ),
-          say("First try: ${page.error}"),
-          end,
-        ],
-      })
-      const refused = await allow("publish the party privately")
-      assert.ok(refused.includes("First try: account_key_missing"), refused)
-      assert.deepEqual(cloud.pages(), [], "without a key nothing leaves this computer")
-
-      const { code } = await owner.account.createVaultRecoveryCode()
-      await owner.account.confirmVaultRecoveryCode({ code })
-      await owner.cloud.createAccountKey({}, { requestId: "make" })
-      await waitFor(
-        () => owner.cloud.getAccountKeyStatus(),
-        (status) => status.state === "ready",
-        abort,
-        "the account key to be ready",
-      )
-
-      const artifact = (await client.sessions.get({ sessionId: chat })).artifacts?.find(
-        (each) => each.name === "surprise.html",
-      )
-      assert.ok(artifact, "the chat keeps the page's artifact")
-      await agent.queueTurn({
-        steps: [
-          publishPage(artifact.artifactId, { access: "private" }, { save: "page" }),
+          publishPage("${kept.artifactId}", { access: "private" }, { save: "page" }),
           say("Version ${page.version}"),
           end,
         ],
       })
-      const said = await allow("try it again")
+      const said = await allow("publish the party privately")
       assert.ok(said.includes("Version 1"), said)
+      const artifact = (await client.sessions.get({ sessionId: chat })).artifacts?.find(
+        (each) => each.name === "surprise.html",
+      )
+      assert.ok(artifact, "the chat keeps the page's artifact")
       const [made, ...others] = cloud.pages()
       assert.ok(made)
       assert.deepEqual(others, [], "one artifact has one page")
 
-      const locked = () => {
-        const live = cloud.live(made.page)
-        assert.equal(live?.mode, "private")
-        for (const { path } of live.files) {
-          const bytes = cloud.served(made.page, path)
-          assert.ok(bytes)
-          for (const secret of SECRETS) assert.ok(!bytes.includes(secret))
-        }
-        const told = JSON.stringify([live, made, cloud.keys.bodies])
-        for (const secret of SECRETS) assert.ok(!told.includes(secret))
-        return live
-      }
-      const first = locked()
-      const [key, ...more] = cloud.keys.artifactKeys
-      assert.ok(key)
-      assert.deepEqual(more, [], "one page has one key")
-      assert.deepEqual(first.key, key.key)
-      assert.equal(key.use, "page")
-      assert.deepEqual(
-        key.holders.map(({ holder }) => holder.kind),
-        ["account"],
-      )
+      const { summary } = (await client.cloud.getPage({ pageId: made.page })).page
+      assert.equal(summary.access, "private")
+      assert.equal(summary.link, undefined, "no link opens it for others")
+      assert.equal(cloud.reachOf(made.page), "private")
+      assert.equal(cloud.served(made.page, "index.html"), FIRST)
 
       await agent.queueTurn({
         steps: [
@@ -123,10 +80,8 @@ export default story(
       })
       const updated = await allow("an hour later")
       assert.ok(updated.includes("Version 2"), updated)
-      const second = locked()
-      assert.deepEqual(second.key, first.key, "a new version keeps the page's key")
-      assert.equal(cloud.keys.artifactKeys.length, 1)
-      assert.notDeepEqual(second.files, first.files)
+      assert.equal(cloud.reachOf(made.page), "private")
+      assert.equal(cloud.served(made.page, "index.html"), SECOND)
     } finally {
       await cloud.close()
     }

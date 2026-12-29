@@ -38,9 +38,6 @@ export const probes = [
   without("HearOfEachOpening", "Hear only of the vault's first opening", [
     "ReadyOnceOpen",
   ]),
-  without("LookBeforeUsingCodes", "Use codes that an ended opening lent", [
-    "NothingAfterItsEnd",
-  ]),
   reaches("NeverMadeUnheard", "A change that was made can end as unknown"),
-  reaches("NeverLentAgain", "The area is lent the codes again after a lock"),
+  reaches("NeverLooksAgain", "The area looks again after a lock"),
 ]

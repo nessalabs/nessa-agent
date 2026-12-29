@@ -1,6 +1,6 @@
 ---- MODULE CloudArea ----
-\* One call that the gateway's cloud area answers, and the vault codes the area
-\* works with. The person can sign out, somebody else can sign in, and the vault
+\* One call that the gateway's cloud area answers, and what the area hears of the
+\* vault. The person can sign out, somebody else can sign in, and the vault
 \* can lock and open again, at any moment. What a call asked of Nessa Cloud can
 \* still happen there after the call was answered.
 EXTENDS Naturals
@@ -12,14 +12,13 @@ LookBeforeAsking == TRUE
 LookBeforeShowing == TRUE
 SayUnknownWhenUnsure == TRUE
 HearOfEachOpening == TRUE
-LookBeforeUsingCodes == TRUE
 
 VARIABLES
   signedIn, \* the account signed in to Nessa Cloud, 0 for none. Never comes back
   vault,    \* "open" or "locked"
   openings, \* how often the vault opened
   hears,    \* the area has still to hear of the newest opening
-  lent,     \* the opening whose codes the area was lent
+  looked,   \* the opening after which the area looked at the account
   person,   \* whose account the person asking may use
   kind,     \* "read" or "change"
   call,     \* "asked", "held" or "over"
@@ -27,7 +26,7 @@ VARIABLES
   change,   \* "none", "asked", "made" or "refused", at Nessa Cloud
   told,     \* what the person heard
   strayed   \* something was asked, shown or read for a sign-in or opening that ended
-vars == <<signedIn, vault, openings, hears, lent, person, kind, call, held, change, told,
+vars == <<signedIn, vault, openings, hears, looked, person, kind, call, held, change, told,
           strayed>>
 
 Accounts == 1..2
@@ -37,7 +36,7 @@ TypeOK ==
   /\ vault \in {"open", "locked"}
   /\ openings \in 0..MaxOpenings
   /\ hears \in BOOLEAN
-  /\ lent \in 0..MaxOpenings
+  /\ looked \in 0..MaxOpenings
   /\ person \in Accounts
   /\ kind \in {"read", "change"}
   /\ call \in {"asked", "held", "over"}
@@ -51,7 +50,7 @@ Init ==
   /\ vault = "locked"
   /\ openings = 0
   /\ hears = FALSE
-  /\ lent = 0
+  /\ looked = 0
   /\ person \in Accounts
   /\ kind \in {"read", "change"}
   /\ call = "asked"
@@ -67,13 +66,13 @@ SignInChanges ==
   /\ \/ signedIn' = 0
      \/ signedIn' = 2
   /\ signedIn' # signedIn
-  /\ UNCHANGED <<vault, openings, hears, lent, person, kind, call, held, change, told, strayed>>
+  /\ UNCHANGED <<vault, openings, hears, looked, person, kind, call, held, change, told, strayed>>
 
 VaultLocks ==
   /\ vault = "open"
   /\ vault' = "locked"
   /\ hears' = FALSE
-  /\ UNCHANGED <<signedIn, openings, lent, person, kind, call, held, change, told, strayed>>
+  /\ UNCHANGED <<signedIn, openings, looked, person, kind, call, held, change, told, strayed>>
 
 VaultOpens ==
   /\ vault = "locked"
@@ -81,20 +80,13 @@ VaultOpens ==
   /\ vault' = "open"
   /\ openings' = openings + 1
   /\ hears' = (HearOfEachOpening \/ openings = 0)
-  /\ UNCHANGED <<signedIn, lent, person, kind, call, held, change, told, strayed>>
+  /\ UNCHANGED <<signedIn, looked, person, kind, call, held, change, told, strayed>>
 
-AreaHears ==
+AreaLooks ==
   /\ hears
   /\ hears' = FALSE
-  /\ lent' = openings
+  /\ looked' = openings
   /\ UNCHANGED <<signedIn, vault, openings, person, kind, call, held, change, told, strayed>>
-
-\* The area reads a code from the vault, to work on the account key.
-AreaUsesCodes ==
-  /\ lent # 0
-  /\ LookBeforeUsingCodes => vault = "open" /\ lent = openings
-  /\ strayed' = (strayed \/ vault # "open" \/ lent # openings)
-  /\ UNCHANGED <<signedIn, vault, openings, hears, lent, person, kind, call, held, change, told>>
 
 Ends(what) ==
   /\ call' = "over"
@@ -108,12 +100,12 @@ IsLetIn ==
   /\ AskWhoseAccount => person = signedIn
   /\ held' = signedIn
   /\ call' = "held"
-  /\ UNCHANGED <<signedIn, vault, openings, hears, lent, person, kind, change, told, strayed>>
+  /\ UNCHANGED <<signedIn, vault, openings, hears, looked, person, kind, change, told, strayed>>
 
 IsRefused ==
   /\ call = "asked"
   /\ Ends("no")
-  /\ UNCHANGED <<signedIn, vault, openings, hears, lent, person, kind, held, change, strayed>>
+  /\ UNCHANGED <<signedIn, vault, openings, hears, looked, person, kind, held, change, strayed>>
 
 AsksTheCloud ==
   /\ call = "held"
@@ -122,13 +114,13 @@ AsksTheCloud ==
   /\ LookBeforeAsking => StillCounts
   /\ change' = "asked"
   /\ strayed' = (strayed \/ ~StillCounts)
-  /\ UNCHANGED <<signedIn, vault, openings, hears, lent, person, kind, call, held, told>>
+  /\ UNCHANGED <<signedIn, vault, openings, hears, looked, person, kind, call, held, told>>
 
 \* It may happen long after the call was answered.
 TheCloudDecides ==
   /\ change = "asked"
   /\ change' \in {"made", "refused"}
-  /\ UNCHANGED <<signedIn, vault, openings, hears, lent, person, kind, call, held, told, strayed>>
+  /\ UNCHANGED <<signedIn, vault, openings, hears, looked, person, kind, call, held, told, strayed>>
 
 Shows ==
   /\ call = "held"
@@ -136,28 +128,27 @@ Shows ==
   /\ LookBeforeShowing => StillCounts
   /\ Ends("shown")
   /\ strayed' = (strayed \/ ~StillCounts)
-  /\ UNCHANGED <<signedIn, vault, openings, hears, lent, person, kind, held, change>>
+  /\ UNCHANGED <<signedIn, vault, openings, hears, looked, person, kind, held, change>>
 
 AnswersTheChange ==
   /\ call = "held"
   /\ \/ change = "made" /\ StillCounts /\ Ends("done")
      \/ /\ change \in {"asked", "made", "refused"}
         /\ Ends(IF SayUnknownWhenUnsure THEN "unknown" ELSE "no")
-  /\ UNCHANGED <<signedIn, vault, openings, hears, lent, person, kind, held, change, strayed>>
+  /\ UNCHANGED <<signedIn, vault, openings, hears, looked, person, kind, held, change, strayed>>
 
 EndsWithNothingAsked ==
   /\ call = "held"
   /\ change = "none"
   /\ Ends("no")
-  /\ UNCHANGED <<signedIn, vault, openings, hears, lent, person, kind, held, change, strayed>>
+  /\ UNCHANGED <<signedIn, vault, openings, hears, looked, person, kind, held, change, strayed>>
 
 Next ==
   /\ ~strayed
   /\ \/ SignInChanges
      \/ VaultLocks
      \/ VaultOpens
-     \/ AreaHears
-     \/ AreaUsesCodes
+     \/ AreaLooks
      \/ IsLetIn
      \/ IsRefused
      \/ AsksTheCloud
@@ -170,7 +161,7 @@ Spec == Init /\ [][Next]_vars
 
 \* Must be reachable: a probe expects each to break.
 NeverMadeUnheard == ~(told = "unknown" /\ change = "made")
-NeverLentAgain == ~(lent = 2 /\ vault = "open")
+NeverLooksAgain == ~(looked = 2 /\ vault = "open")
 
 \* A call works for the account of the person who asked.
 OnlyTheirOwn == held # 0 => held = person
@@ -184,6 +175,6 @@ NoIsTrue == told = "no" => change = "none"
 \* "Done" is said only when it is made.
 DoneIsTrue == told = "done" => change = "made"
 
-\* While the vault is open, the area has its codes or is about to be lent them.
-ReadyOnceOpen == vault = "open" => hears \/ lent = openings
+\* While the vault is open, the area looked at the account or is about to.
+ReadyOnceOpen == vault = "open" => hears \/ looked = openings
 ====

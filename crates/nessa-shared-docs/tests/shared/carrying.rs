@@ -302,22 +302,6 @@ async fn spec_shareddoc_005_a_saved_copy_carries_everything() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn spec_shareddoc_002_nothing_stored_can_be_read() {
-    let world = World::shared(Mode::Private, "a secret plan").await;
-    let mut zoe = Outsider::invited(&world, "zoe", 1).await;
-    zoe.adds(" from zoe").await;
-    all_the_same(&world, &mut [&mut zoe]).await;
-    world.live.ask_for_a_copy(&world.room);
-    world.in_step().await;
-    let stored = world.live.everything_stored();
-    assert!(!stored.is_empty());
-    for bytes in stored {
-        let text = String::from_utf8_lossy(&bytes);
-        assert!(!text.contains("secret") && !text.contains("from"));
-    }
-}
-
-#[tokio::test(start_paused = true)]
 async fn spec_shareddoc_007_saved_copy_with_other_text() {
     let mut world = World::shared(Mode::Private, "one").await;
     let mut max = Outsider::invited(&world, "max", 2).await;
@@ -436,7 +420,7 @@ async fn spec_shareddoc_019_the_log_went_back() {
 async fn spec_shareddoc_019_the_owner_types_on_the_web_too() {
     let world = World::shared(Mode::Private, "one").await;
     let owner = Arc::new(world.live.as_account(OWNER));
-    let mut web = Outsider::on(PAGE, owner, Arc::new(world.keys.clone()), 7);
+    let mut web = Outsider::on(PAGE, owner, 7);
     web.comes().await;
     web.adds(" web").await;
     let mut zoe = Outsider::invited(&world, "zoe", 1).await;

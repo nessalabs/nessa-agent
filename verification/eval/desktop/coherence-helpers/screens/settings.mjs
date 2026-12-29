@@ -109,7 +109,6 @@ export const screens = [
     ],
   },
   ...[
-    { name: "settings-who-can-unlock", cloud: "servers-allowed" },
     {
       name: "settings-account-outage",
       cloud: "limits-usage&cloudWeather=outage",
@@ -119,262 +118,36 @@ export const screens = [
       name: "settings-account-not-yours",
       cloud: "account-not-yours",
       open: async (page) => {
-        await page.locator("[data-can-unlock] [data-choice-trigger]").click()
-        await page.getByRole("menuitemradio", { name: "Only me" }).click()
-        await page
-          .getByText("Only the person who signed in here can change this.")
-          .waitFor()
-        await page.getByRole("menu").waitFor({ state: "hidden" })
-      },
-    },
-    {
-      name: "account-key-let-servers",
-      cloud: "limits-usage",
-      open: async (page) => {
-        await page.locator("[data-can-unlock] [data-choice-trigger]").click()
-        await page.getByRole("menuitemradio", { name: "Me and Nessa" }).click()
-        await page.locator("[data-let-servers-unlock]").waitFor()
-      },
-    },
-    { name: "settings-things-locked", cloud: "library-new-computer" },
-    {
-      name: "account-key-ask",
-      cloud: "library-new-computer",
-      open: async (page) => {
-        await page.getByRole("button", { name: "Open them…" }).click()
-        await page.locator('[data-account-key-opening="ask"]').waitFor()
-      },
-    },
-    {
-      name: "account-key-code",
-      cloud: "library-new-computer",
-      open: async (page) => {
-        await page.getByRole("button", { name: "Open them…" }).click()
-        await page.getByRole("button", { name: "Use recovery code" }).click()
-        await page.getByLabel("Recovery code").fill("7KQM-0000")
-        await page.getByRole("button", { name: "Open", exact: true }).click()
+        await page.getByRole("button", { name: "See all…" }).click()
+        await page.getByRole("button", { name: "Sign Mac mini out" }).click()
+        await page.getByRole("button", { name: "Sign out", exact: true }).click()
         await page.getByRole("alert").waitFor()
       },
     },
     {
-      name: "account-key-compare",
-      cloud: "library-new-computer",
-      open: async (page) => {
-        await page.getByRole("button", { name: "Open them…" }).click()
-        await page.getByRole("button", { name: "Ask my devices" }).click()
-        await page.locator('[data-account-key-opening="compare"]').waitFor()
-      },
-    },
-    {
-      name: "account-key-start-over",
-      cloud: "library-new-computer",
-      open: async (page) => {
-        await page.getByRole("button", { name: "Open them…" }).click()
-        await page.getByRole("button", { name: "Use recovery code" }).click()
-        await page.getByRole("button", { name: "I lost it" }).click()
-        await page
-          .locator('[data-account-key-opening="lost"] button:enabled', {
-            hasText: "Delete and start over",
-          })
-          .waitFor()
-      },
-    },
-    {
-      name: "account-key-only-you",
-      cloud: "library-offer",
-      ready: '[data-setting="cloud-sync"] [role="switch"]',
-      open: async (page) => {
-        await page.getByRole("switch", { name: "Sync my artifacts" }).click()
-        await page.locator("[data-account-key-only-you]").waitFor()
-      },
-    },
-    {
-      name: "account-key-who-can-open",
-      cloud: "library-offer-help",
-      ready: '[data-setting="cloud-sync"] [role="switch"]',
-      open: async (page) => {
-        await page.getByRole("switch", { name: "Sync my artifacts" }).click()
-        await page.getByRole("radio", { name: "Me and Nessa" }).waitFor()
-      },
-    },
-    {
-      name: "account-key-open-with-nessa",
-      cloud: "library-new-computer-help",
-      open: async (page) => {
-        await page.getByRole("button", { name: "Open them…" }).click()
-        await page.getByRole("button", { name: "Open with Nessa" }).waitFor()
-      },
-    },
-    {
-      name: "account-key-let-in-by-nessa",
-      cloud: "library-new-computer-help",
-      open: async (page) => {
-        await page.getByRole("button", { name: "Open them…" }).click()
-        await page.getByRole("button", { name: "Open with Nessa" }).click()
-        await page.getByRole("button", { name: "See all…" }).click()
-        await page.getByText("Let in by Nessa on").waitFor()
-      },
-    },
-    {
-      name: "account-key-let-nessa-help",
-      cloud: "library-new-computer-help",
-      open: async (page) => {
-        await page.getByRole("button", { name: "Open them…" }).click()
-        await page.getByRole("button", { name: "Open with Nessa" }).click()
-        const picks = async (name) => {
-          await page.locator("[data-can-unlock] [data-choice-trigger]").click()
-          await page.getByRole("menuitemradio", { name }).click()
-        }
-        await picks("Only me")
-        await page.locator('[data-can-unlock="only_me"] button:enabled').waitFor()
-        await picks("Me and Nessa")
-        await page.getByText("Let Nessa open your things?").waitFor()
-      },
-    },
-    {
-      name: "account-key-make-code",
-      cloud: "library-offer&vault=no-code",
-      ready: '[data-setting="cloud-sync"] [role="switch"]',
-      open: async (page) => {
-        await page.getByRole("switch", { name: "Sync my artifacts" }).click()
-        await page.getByRole("button", { name: "I understand" }).click()
-        await page.locator('[data-vault-code="shown"]').waitFor()
-      },
-    },
-    {
-      name: "account-key-not-made",
-      cloud: "library-offer&vault=elsewhere",
-      ready: '[data-setting="cloud-sync"] [role="switch"]',
-      open: async (page) => {
-        await page.getByRole("switch", { name: "Sync my artifacts" }).click()
-        await page.getByRole("button", { name: "I understand" }).click()
-        await page.locator("[data-account-key-step]").waitFor()
-      },
-    },
-    {
-      name: "account-key-replaced",
-      cloud: "key-replaced",
-      ready: '[data-account-key-replaced="ask"]',
-    },
-    {
-      name: "account-key-take-back",
-      cloud: "key-replaced",
-      ready: '[data-account-key-replaced="ask"]',
-      open: async (page) => {
-        await page.getByRole("button", { name: "No, take it back" }).click()
-        await page.getByLabel("Recovery code").fill("7KQM-0000")
-        await page.getByRole("button", { name: "Take it back", exact: true }).click()
-        await page.getByRole("alert").waitFor()
-      },
-    },
-    {
-      name: "settings-key-replaced",
-      cloud: "key-replaced",
-      ready: '[data-account-key-replaced="ask"]',
-      open: async (page) => {
-        await page.keyboard.press("Escape")
-        await page.locator("[data-account-key-replaced]").waitFor({ state: "detached" })
-      },
-    },
-    { name: "settings-new-code-waits", cloud: "key-new-code" },
-    {
-      name: "security-new-code-waits",
-      cloud: "key-new-code",
-      open: async (page) => {
-        await page.getByRole("button", { name: "Security", exact: true }).click()
-        await page.locator('[data-setting="new-recovery-code"]').waitFor()
-      },
-    },
-    {
-      name: "account-key-new-code",
-      cloud: "key-new-code",
-      open: async (page) => {
-        await page.getByRole("button", { name: "Switch…" }).click()
-        await page.locator('[data-new-recovery-code="old_code"]').waitFor()
-      },
-    },
-    {
-      name: "account-key-lost-code",
-      cloud: "key-new-code",
-      open: async (page) => {
-        await page.getByRole("button", { name: "Switch…" }).click()
-        await page.getByRole("button", { name: "I lost it" }).click()
-        await page.locator('[data-new-recovery-code="lost"]').waitFor()
-      },
-    },
-    {
-      name: "account-key-computers",
+      name: "cloud-devices",
       cloud: "limits-usage",
       open: async (page) => {
         await page.getByRole("button", { name: "See all…" }).click()
-        await page.locator('[data-account-key-computers="list"]').waitFor()
+        await page.locator('[data-cloud-devices="list"]').waitFor()
       },
     },
     {
-      name: "account-key-remove-computer",
+      name: "cloud-devices-sign-out",
       cloud: "limits-usage",
       open: async (page) => {
         await page.getByRole("button", { name: "See all…" }).click()
-        await page.getByRole("button", { name: "Remove Mac mini" }).click()
-        await page.getByLabel("Recovery code").fill("7KQM-0000")
-        await page.getByRole("button", { name: "Remove", exact: true }).click()
-        await page.getByRole("alert").waitFor()
-      },
-    },
-    {
-      name: "account-key-remove-phone",
-      cloud: "limits-usage",
-      open: async (page) => {
-        await page.getByRole("button", { name: "See all…" }).click()
-        await page.getByRole("button", { name: "Remove iPhone" }).click()
-        await page
-          .locator('[data-account-key-computers="remove"] button:enabled', {
-            hasText: "Remove",
-          })
-          .waitFor()
-      },
-    },
-    {
-      name: "account-key-sign-out-too",
-      cloud: "limits-usage",
-      open: async (page) => {
-        await page.getByRole("button", { name: "See all…" }).click()
-        await page.getByRole("button", { name: "Remove Mac mini" }).click()
-        await page.getByLabel("Recovery code").fill("7KQM-4TXD-91RA-VH3E")
-        await page.getByRole("button", { name: "Remove", exact: true }).click()
-        await page.locator('button:enabled:has-text("Sign out")').waitFor()
-      },
-    },
-    {
-      name: "account-key-approve",
-      cloud: "library-approve",
-      ready: "[data-account-key-approve]",
-    },
-    {
-      name: "account-key-approve-locked",
-      cloud: "library-approve&vault=locked",
-      ready: "[data-account-key-approve]",
-      open: async (page) => {
-        await page.getByRole("button", { name: "Approve", exact: true }).click()
-        await page.getByLabel("Password", { exact: true }).waitFor()
-      },
-    },
-    {
-      name: "settings-computer-asks",
-      cloud: "library-approve",
-      ready: "[data-account-key-approve]",
-      open: async (page) => {
-        await page.keyboard.press("Escape")
-        await page.locator("[data-account-key-approve]").waitFor({ state: "detached" })
+        await page.getByRole("button", { name: "Sign Mac mini out" }).click()
+        await page.locator('[data-cloud-devices="sign_out"]').waitFor()
       },
     },
   ].map(({ name, cloud, ready, open }) => ({
     name,
     page: `/settings-preview.html?view=accounts&directory=listed&cloud=${cloud}`,
-    ready: ready ?? '[data-setting="who-can-unlock"]',
+    ready: ready ?? '[data-setting="cloud-devices"]',
     size: { width: 1280, height: 900 },
     ...(open ? { open } : {}),
-    sources: ["src/desktop/account-key/", "src/desktop/cloud/ui/"],
+    sources: ["src/desktop/cloud-devices/", "src/desktop/cloud/ui/"],
   })),
   {
     name: "settings-mcp-loading",

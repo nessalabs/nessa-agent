@@ -8,15 +8,11 @@ use hpke::{
     single_shot_open, single_shot_seal_with_rng, Deserializable, Kem, OpModeR, OpModeS,
     Serializable,
 };
-use nessa_cloud_contract::KeyRef;
 use zeroize::Zeroizing;
 
-use crate::{
-    bound, from_text, to_text, AccountSecret, ArtifactSecret, Entropy, Field, SealingProblem,
-    SealingSecret,
-};
+use crate::{bound, from_text, to_text, Entropy, Field, SealingProblem, SealingSecret};
 
-pub(crate) const KEY_LOCK: &[u8] = b"nessa-key-lock/v1";
+const KEY_LOCK: &[u8] = b"nessa-key-lock/v1";
 const SENT_BYTES: usize = 32;
 
 struct Drawn<'a> {
@@ -77,17 +73,6 @@ pub(crate) fn lock(
     Ok(to_text(&out))
 }
 
-pub fn can_be_locked_for(
-    entropy: &dyn Entropy,
-    sealing: &[u8; 32],
-) -> Result<bool, SealingProblem> {
-    match lock(entropy, KEY_LOCK, &[0; 32], sealing, &[]) {
-        Ok(_) => Ok(true),
-        Err(SealingProblem::UnusableKey) => Ok(false),
-        Err(problem) => Err(problem),
-    }
-}
-
 pub(crate) fn unlock(
     secret: &SealingSecret,
     purpose: &[u8],
@@ -112,65 +97,6 @@ pub(crate) fn unlock(
     )
     .map(Zeroizing::new)
     .map_err(|_| SealingProblem::CannotOpen)
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AccountSecretFor<'a> {
-    Device(&'a str),
-    Recovery,
-    Nessa,
-    Newest(u32),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct AccountSecretLock<'a> {
-    pub account: &'a str,
-    pub version: u32,
-    pub holder: AccountSecretFor<'a>,
-}
-
-impl AccountSecretLock<'_> {
-    fn additional(&self) -> Vec<u8> {
-        let mut fields = vec![
-            Field::Text("account_secret"),
-            Field::Text(self.account),
-            Field::Number(self.version.into()),
-        ];
-        match self.holder {
-            AccountSecretFor::Device(device) => {
-                fields.extend([Field::Text("device"), Field::Text(device)]);
-            }
-            AccountSecretFor::Recovery => fields.push(Field::Text("recovery")),
-            AccountSecretFor::Nessa => fields.push(Field::Text("nessa")),
-            AccountSecretFor::Newest(newest) => {
-                fields.extend([Field::Text("newest"), Field::Number(newest.into())]);
-            }
-        }
-        bound(&fields)
-    }
-}
-
-pub fn lock_account_secret(
-    entropy: &dyn Entropy,
-    secret: &AccountSecret,
-    lock_for: AccountSecretLock<'_>,
-    sealing: &[u8; 32],
-) -> Result<String, SealingProblem> {
-    lock(
-        entropy,
-        KEY_LOCK,
-        secret.expose(),
-        sealing,
-        &lock_for.additional(),
-    )
-}
-
-pub fn open_account_secret(
-    with: &SealingSecret,
-    lock_for: AccountSecretLock<'_>,
-    locked: &str,
-) -> Result<AccountSecret, SealingProblem> {
-    AccountSecret::read(&unlock(with, KEY_LOCK, &lock_for.additional(), locked)?)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -204,48 +130,4 @@ pub fn open_sign_in(
     locked: &str,
 ) -> Result<Zeroizing<Vec<u8>>, SealingProblem> {
     unlock(with, KEY_LOCK, &lock_for.additional(), locked)
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ArtifactKeyLock<'a> {
-    pub key: &'a KeyRef,
-    pub owner: &'a str,
-    pub account: &'a str,
-    pub account_key_version: u32,
-}
-
-impl ArtifactKeyLock<'_> {
-    fn additional(&self) -> Vec<u8> {
-        bound(&[
-            Field::Text("artifact_key"),
-            Field::Text(self.owner),
-            Field::Text(&self.key.key),
-            Field::Number(self.key.version.into()),
-            Field::Text(self.account),
-            Field::Number(self.account_key_version.into()),
-        ])
-    }
-}
-
-pub fn lock_artifact_key(
-    entropy: &dyn Entropy,
-    secret: &ArtifactSecret,
-    lock_for: ArtifactKeyLock<'_>,
-    sealing: &[u8; 32],
-) -> Result<String, SealingProblem> {
-    lock(
-        entropy,
-        KEY_LOCK,
-        secret.expose(),
-        sealing,
-        &lock_for.additional(),
-    )
-}
-
-pub fn open_artifact_key(
-    with: &SealingSecret,
-    lock_for: ArtifactKeyLock<'_>,
-    locked: &str,
-) -> Result<ArtifactSecret, SealingProblem> {
-    ArtifactSecret::read(&unlock(with, KEY_LOCK, &lock_for.additional(), locked)?)
 }

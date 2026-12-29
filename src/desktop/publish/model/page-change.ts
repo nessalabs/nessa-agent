@@ -80,16 +80,5 @@ export type BuildingChange =
       readonly access: PageAccess
     } & OnPage)
 
-export type ServerChange = {
-  readonly kind: "let_servers_read"
-  readonly on: boolean
-  readonly understood: true
-} & OnPage
-
 export type PageChange =
-  | FirstPublish
-  | OverPageChange
-  | TogetherChange
-  | PeopleChange
-  | BuildingChange
-  | ServerChange
+  FirstPublish | OverPageChange | TogetherChange | PeopleChange | BuildingChange

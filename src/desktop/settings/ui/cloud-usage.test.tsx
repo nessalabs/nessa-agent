@@ -7,7 +7,6 @@ import type { NessaCloudStatus } from "@nessa/client/internal"
 import {
   CloudProvider,
   CloudRefused,
-  type AccountKeySource,
   type CloudRefusal,
   type CloudSources,
   type CloudUsage,
@@ -92,13 +91,6 @@ function cloud() {
   let tell = () => {}
   let tellCopies = () => {}
   const sources: CloudSources = {
-    accountKey: {
-      devices: async () => [],
-      followDevices: () => () => {},
-      standing: async () => ({ kind: "open", servers: "only_me", requests: [] }),
-      follow: () => () => {},
-      change: async () => {},
-    },
     usage: {
       usage: reads.ask,
       follow: (changed) => {
@@ -611,119 +603,5 @@ describe("the sync switch", () => {
     await opened("full")
     expect(row("cloud-sync")).toContain("Your Nessa Cloud storage is full.")
     expect(sync()?.getAttribute("aria-checked")).toBe("true")
-  })
-})
-
-describe("turning syncing on without a key", () => {
-  async function turnedOn(refusal?: CloudRefusal) {
-    const part = cloud()
-    const made: string[] = []
-    const accountKey: AccountKeySource = {
-      devices: async () => [],
-      followDevices: () => () => {},
-      standing: async () =>
-        made.length > 0 && !refusal
-          ? { kind: "open", servers: "only_me", requests: [] }
-          : { kind: "none" },
-      follow: () => () => {},
-      change: async (_id, { kind }) => {
-        made.push(kind)
-        if (refusal) throw new CloudRefused(refusal)
-      },
-    }
-    await render(gatewayOf(connected("sam")), { ...part.sources, accountKey })
-    await part.standings[0]?.answer(standing("off"))
-    await press(sync())
-    await act(async () => new Promise((done) => setTimeout(done)))
-    if (vault.opens) {
-      expect(made).toEqual([])
-      await press(
-        [...document.querySelectorAll("button")].find(
-          (each) => each.textContent === "I understand",
-        ),
-      )
-      await act(async () => new Promise((done) => setTimeout(done)))
-    }
-    return { part, made }
-  }
-
-  it("[ACCOUNTKEY-013|test|sync-turned-on] makes the key before anything is synced", async () => {
-    const { part, made } = await turnedOn()
-    expect(made).toEqual(["create"])
-    expect(part.presses.map(({ change }) => change)).toEqual([
-      { kind: "keep_all", on: true },
-    ])
-  })
-
-  it("[ACCOUNTKEY-013|test|no-key-no-sync] syncs nothing when no key was made", async () => {
-    const { part } = await turnedOn({ kind: "paused" })
-    expect(document.body.textContent).toContain("Nessa couldn’t make your key")
-    expect(rests()).toBe(true)
-    await press(
-      [...document.querySelectorAll("button")].find(
-        (each) => each.textContent === "Close",
-      ),
-    )
-    expect(part.presses).toEqual([])
-    expect(rests()).toBe(false)
-    expect(sync()?.getAttribute("aria-checked")).toBe("false")
-  })
-
-  it("[ACCOUNTKEY-013|test|vault-stays-locked] leaves the switch off when the vault stays locked", async () => {
-    vault.opens = false
-    const { part, made } = await turnedOn()
-    expect([...made, ...part.presses]).toEqual([])
-    expect(rests()).toBe(false)
-  })
-})
-
-describe("who can unlock things in Accounts", () => {
-  it("[ACCOUNTKEY-003|test|sign-in-renewed] keeps a change whose answer was lost when the sign-in is renewed", async () => {
-    let again = false
-    const gateway: NessaCloudGateway = {
-      ...gatewayOf(connected("sam")),
-      read: async () => ({
-        ...connected("sam"),
-        ...(again
-          ? { signIn: { state: "waiting", url: "https://nessa.example/sign-in" } }
-          : {}),
-      }),
-    }
-    const part = cloud()
-    const sent: string[] = []
-    const accountKey: AccountKeySource = {
-      devices: async () => [],
-      followDevices: () => () => {},
-      standing: async () => ({ kind: "open", servers: "servers", requests: [] }),
-      follow: () => () => {},
-      change: async (id) => {
-        sent.push(id)
-        throw new CloudRefused({ kind: "unanswered" })
-      },
-    }
-    await render(gateway, { ...part.sources, accountKey })
-    const before = row("who-can-unlock")
-    await act(async () => {
-      const trigger = host.querySelector<HTMLElement>("[data-choice-trigger]")
-      trigger?.focus()
-      trigger?.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
-      )
-    })
-    await press(
-      [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
-        (each) => each.textContent === "Only me",
-      ),
-    )
-    const lost = row("who-can-unlock")
-    expect(lost).not.toBe(before)
-    again = true
-    const reads = part.reads.length
-    await part.reads[0]?.refuse({ kind: "signed_out" })
-    again = false
-    await act(async () => window.dispatchEvent(new Event("focus")))
-    expect(part.reads.length).toBeGreaterThan(reads)
-    expect(row("who-can-unlock")).toBe(lost)
-    expect(sent).toHaveLength(1)
   })
 })

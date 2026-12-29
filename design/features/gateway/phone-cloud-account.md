@@ -46,7 +46,7 @@ itself.
 
 ## Known bounds
 
-- The phone doesn't hold the account key yet. So it takes a computer's key from the list the first time it sees it, and keeps to that one. A list that lied at that moment would name a wrong computer. The owner's approval on the real computer, with the short number both show, is what stops it.
+- The phone takes a computer's key from the list the first time it sees it, and keeps to that one. A list that lied at that moment would name a wrong computer. The owner's approval on the real computer, with the short number both show, is what stops it.
 - Signing in to another account forgets the computers of the first one, so it takes their keys anew after signing in there again.
 - The minute in which a lost request may still arrive is measured on the phone's clock. A wrong clock makes no difference, but one that is set forward by hand within that minute can make the phone give the wrong reason.
 - The phone's own name changes on the list only when it signs in again.

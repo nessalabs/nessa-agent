@@ -41,14 +41,9 @@ fn spec_vaultshort_003_every_change_makes_a_new_data_key() {
         });
         key
     };
-    let persons = RecoveryKey::of(&codes[2]).unwrap().public_key;
     let mut key = vault.unlock(&phrase(LONG), None).unwrap();
-    for change in [
-        RecoveryChange::New(&codes[0]),
-        RecoveryChange::New(&codes[1]),
-        RecoveryChange::Shared(persons),
-    ] {
-        let RecoveryPublication::Committed(next) = vault.change_recovery(&key, change) else {
+    for code in &codes {
+        let RecoveryPublication::Committed(next) = vault.change_recovery(&key, code) else {
             panic!("the new lock must be saved")
         };
         key = changed(next);

@@ -3,12 +3,13 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use futures_util::future::join_all;
-use nessa_account_key::domain::DeviceKeys;
+use nessa_account_sign_in::domain::DeviceKeys;
 use nessa_cloud_client::{
     Applied, CallProblem, CloudClient, DeviceCard, DeviceToken, FinishSignInError, PendingSignIn,
     SeedKey, SignInCode, Target,
 };
 use nessa_cloud_contract::{Account, DeviceKind};
+use nessa_cloud_sealing::{public_half, signing_half};
 use nessa_device_pairing::application::MachineName;
 use nessa_telemetry::{Failure, Run, RunId};
 use tokio::sync::Notify;
@@ -603,14 +604,13 @@ impl NessaCloudConnections {
     }
 
     fn card(&self, own: &DeviceIdentity) -> Result<DeviceCard, CloudError> {
-        let keys = own.keys.card(&own.device);
-        let keys = keys.map_err(|_| CloudError::StorageUnavailable)?;
+        let sealing = public_half(&own.keys.sealing);
         Ok(DeviceCard {
-            device: keys.device,
+            device: own.device.clone(),
             kind: DeviceKind::Computer,
             name: listed_name(self.machine.machine_name()),
-            signing: keys.signing,
-            sealing: keys.sealing,
+            signing: signing_half(&own.keys.signing),
+            sealing: sealing.map_err(|_| CloudError::StorageUnavailable)?,
         })
     }
 

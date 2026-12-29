@@ -1,10 +1,8 @@
-use super::{artifacts_failed, CopyHost, Entry, SealedPart};
-use crate::application::engine::shelf::place_of;
-use crate::application::sealing::{contents_digest, open_part, seal_details, seal_part, FilesOf};
-use crate::application::{CopyKey, CopyKeys, CopySource, SourceArtifact, SourceVersion, Unsigned};
-use crate::domain::{KeyProblem, SourceProblem};
+use super::{artifacts_failed, CopyHost, Entry};
+use crate::application::files::{digest_of, FilesOf};
+use crate::application::{CopySource, SourceArtifact, SourceVersion};
+use crate::domain::SourceProblem;
 use nessa_cloud_contract::{CopyDetails, CopyFile, CopyFileKind, CopyPart};
-use nessa_cloud_sealing::{Entropy, SealingProblem};
 use nessa_copies_core::files::{
     first_that_fits, parts_of, Room, MOST_DETAILS_BYTES, MOST_PARTS, PART_BYTES,
 };
@@ -13,14 +11,11 @@ use nessa_sync::publishing::application::{
 };
 use nessa_sync::publishing::domain::Id;
 use std::sync::Arc;
-use std::time::Duration;
 
 const COMMENTS_TYPE: &str = "application/json";
 
 pub struct ArtifactPacking {
     pub source: Arc<dyn CopySource>,
-    pub keys: Arc<dyn CopyKeys>,
-    pub entropy: Arc<dyn Entropy>,
 }
 
 pub struct Contents {
@@ -54,38 +49,12 @@ impl Piece {
     }
 }
 
-pub(super) fn key_failed(problem: KeyProblem) -> PackingProblem {
-    match problem {
-        KeyProblem::VaultLocked => PackingProblem::NotNow("vault_locked"),
-        KeyProblem::Missing => PackingProblem::NotNow("account_key_missing"),
-        KeyProblem::NotSignedIn => PackingProblem::SignedOut,
-        KeyProblem::Changing | KeyProblem::Unavailable => {
-            PackingProblem::Unavailable("cloud_unavailable")
-        }
-        KeyProblem::SlowDown { seconds } => {
-            PackingProblem::SlowDown(Duration::from_secs(seconds.into()))
-        }
-        KeyProblem::StorageUnavailable => PackingProblem::Unavailable("storage_unavailable"),
-        KeyProblem::NotFound => PackingProblem::Refused("key_not_found"),
-        KeyProblem::NotTrusted => PackingProblem::Refused("key_not_trusted"),
-    }
-}
-
 fn source_failed(problem: SourceProblem) -> PackingProblem {
     match problem {
         SourceProblem::Gone => PackingProblem::Changed,
         SourceProblem::Unavailable(detail) => {
             artifacts_failed(&detail);
             PackingProblem::Unavailable("storage_unavailable")
-        }
-    }
-}
-
-fn sealing_failed(problem: SealingProblem) -> PackingProblem {
-    match problem {
-        SealingProblem::NoRandomness => PackingProblem::Unavailable("storage_unavailable"),
-        SealingProblem::Malformed | SealingProblem::CannotOpen | SealingProblem::UnusableKey => {
-            PackingProblem::Refused("cannot_be_sealed")
         }
     }
 }
@@ -207,52 +176,38 @@ impl ArtifactPacking {
     }
 }
 
-pub(super) fn artifact_says(
-    artifact: String,
-    details: CopyDetails,
-    entry: &Entry,
-) -> Says<CopyHost> {
-    let part = |part: &CopyPart| SealedPart {
-        part: part.clone(),
-        key_version: entry.key.version,
-    };
+pub(super) fn artifact_says(artifact: String, entry: &Entry) -> Says<CopyHost> {
     Says {
-        change: details.change,
+        change: entry.details.change,
         contents: Contents {
-            details,
+            details: entry.details.clone(),
             newest_first: Vec::new(),
             artifact,
             comments: Vec::new(),
         },
-        parts: entry.parts.iter().map(part).collect(),
+        parts: entry.parts.clone(),
     }
 }
 
 impl Packing<CopyHost> for ArtifactPacking {
     async fn ready(&self) -> Result<(), PackingProblem> {
-        self.keys.ready().await.map_err(key_failed)
+        Ok(())
     }
 
-    async fn hold(&self, _: &String, _: &Id) -> Result<String, PackingProblem> {
-        nessa_cloud_sealing::random_id(&*self.entropy, "key_").map_err(sealing_failed)
+    async fn hold(&self, _: &String, _: &Id) -> Result<(), PackingProblem> {
+        Ok(())
     }
 
-    async fn open(&self, held: &String) -> Result<Option<CopyKey>, PackingProblem> {
-        match self.keys.key_for(held).await {
-            Err(KeyProblem::NotFound) => Ok(None),
-            answer => answer.map(Some).map_err(key_failed),
-        }
+    async fn open(&self, (): &()) -> Result<Option<()>, PackingProblem> {
+        Ok(Some(()))
     }
 
-    async fn release(&self, held: &String) -> Result<(), PackingProblem> {
-        match self.keys.remove_key(held).await {
-            Ok(()) | Err(KeyProblem::NotFound) => Ok(()),
-            Err(problem) => Err(key_failed(problem)),
-        }
+    async fn release(&self, (): &()) -> Result<(), PackingProblem> {
+        Ok(())
     }
 
-    fn is_held(&self, held: &String, key: &CopyKey) -> bool {
-        *held == key.key.key
+    fn is_held(&self, (): &(), (): &()) -> bool {
+        true
     }
 
     async fn plan(&self, owner: &String, item: &Id) -> Result<Plan<CopyHost>, PackingProblem> {
@@ -272,7 +227,7 @@ impl Packing<CopyHost> for ArtifactPacking {
         }
     }
 
-    fn already_there(&self, earlier: &Says<CopyHost>, piece: &Piece) -> Option<SealedPart> {
+    fn already_there(&self, earlier: &Says<CopyHost>, piece: &Piece) -> Option<CopyPart> {
         if piece.kind != CopyFileKind::Content {
             return None;
         }
@@ -287,29 +242,32 @@ impl Packing<CopyHost> for ArtifactPacking {
 
     fn seal_part(
         &self,
-        key: &CopyKey,
-        place: &Place,
+        (): &(),
+        _: &Place,
         plain: &[u8],
-    ) -> Result<(SealedPart, Vec<u8>), PackingProblem> {
-        let place = place_of(place);
-        let sealed = seal_part(&*self.entropy, &place, key.pair(), plain);
-        let (part, sealed) = sealed.map_err(sealing_failed)?;
-        let key_version = key.key.version;
-        Ok((SealedPart { part, key_version }, sealed))
+    ) -> Result<(CopyPart, Vec<u8>), PackingProblem> {
+        let part = CopyPart {
+            digest: digest_of(plain),
+            bytes: plain.len() as u64,
+        };
+        Ok((part, plain.to_vec()))
     }
 
     fn open_part(
         &self,
-        key: &CopyKey,
-        place: &Place,
-        part: &SealedPart,
-        sealed: &[u8],
+        (): &(),
+        _: &Place,
+        part: &CopyPart,
+        bytes: &[u8],
     ) -> Result<Vec<u8>, PackingProblem> {
-        let plain = open_part(&place_of(place), key.pair(), &part.part, sealed);
-        Ok(plain.map_err(sealing_failed)?.to_vec())
+        if digest_of(bytes) == part.digest {
+            Ok(bytes.to_vec())
+        } else {
+            Err(PackingProblem::Refused("part_changed"))
+        }
     }
 
-    fn cut(&self, contents: &Contents, sent: &[Vec<SealedPart>]) -> (Contents, Vec<SealedPart>) {
+    fn cut(&self, contents: &Contents, sent: &[Vec<CopyPart>]) -> (Contents, Vec<CopyPart>) {
         let first = sent.len().checked_sub(1);
         let first = first.and_then(|last| contents.newest_first.get(last).copied());
         let files = contents.details.files.get(first.unwrap_or_default()..);
@@ -327,55 +285,29 @@ impl Packing<CopyHost> for ArtifactPacking {
 
     async fn seal_entry(
         &self,
-        key: &CopyKey,
-        place: &Place,
-        revision: u64,
+        (): &(),
+        _: &Place,
+        _: u64,
         contents: &Contents,
-        parts: &[SealedPart],
+        parts: &[CopyPart],
     ) -> Result<Entry, PackingProblem> {
-        let place = place_of(place);
-        let parts: Vec<CopyPart> = parts.iter().map(|one| one.part.clone()).collect();
-        let digest = contents_digest(&parts).map_err(sealing_failed)?;
-        let details = seal_details(
-            &*self.entropy,
-            &place,
-            key.pair(),
-            revision,
-            &digest,
-            &contents.details,
-        )
-        .map_err(sealing_failed)?;
-        let signature = self.keys.sign(Unsigned {
-            place: &place,
-            revision,
-            key: &key.key,
-            details: &details,
-            contents: &digest,
-        });
-        let signature = signature.await.map_err(key_failed)?;
         Ok(Entry {
-            key: key.key.clone(),
-            details,
-            parts,
-            account_key_version: signature.account_key_version,
-            signature: signature.signature,
+            details: contents.details.clone(),
+            parts: parts.to_vec(),
         })
     }
 
-    fn is_sealed_with(&self, entry: &Entry, key: &CopyKey) -> bool {
-        entry.key == key.key
+    fn is_sealed_with(&self, _: &Entry, (): &()) -> bool {
+        true
     }
 
     async fn check(
         &self,
         place: &Place,
         entry: &OnShelf<Entry>,
-        key: &CopyKey,
+        (): &(),
     ) -> Result<Option<Says<CopyHost>>, PackingProblem> {
-        let known = Some(Arc::new(key.clone()));
-        Ok(self
-            .open_entry(place, entry, known)
-            .await?
-            .map(|one| one.what))
+        let opened = self.open_entry(place, entry, None).await?;
+        Ok(opened.map(|one| one.what))
     }
 }

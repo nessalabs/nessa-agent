@@ -1,23 +1,21 @@
 use axum::body::Bytes;
 use axum::extract::ws::{Message, WebSocket};
-use axum::extract::{DefaultBodyLimit, Path, Query, State, WebSocketUpgrade};
+use axum::extract::{DefaultBodyLimit, Path, State, WebSocketUpgrade};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
-use nessa_account_key::application::{SignIn, SignedIn};
-use nessa_account_key::infrastructure::cloud::CloudCalls;
-use nessa_account_key::infrastructure::stand_in::{sign_in_of, StandInSignIns};
+use nessa_account_sign_in::application::{SignIn, SignedIn};
+use nessa_account_sign_in::infrastructure::cloud::CloudCalls;
+use nessa_account_sign_in::infrastructure::stand_in::{sign_in_of, StandInSignIns};
 use nessa_cloud_client::{CloudClient, DeviceToken, HttpTransport, ServiceAddress};
 use nessa_cloud_contract::{
-    MemberPage, Refusal, Refused, ReplaceContentRequest, ReplacedContent, RoomKeyRequest,
-    UploadedContent,
+    Refusal, Refused, ReplaceContentRequest, ReplacedContent, UploadedContent,
 };
 use nessa_shared_docs::application::{Answer, LiveService, NewContent, ServiceProblem};
 use nessa_shared_docs::infrastructure::CloudLive;
 use nessa_shared_docs::stand_ins::StandInLive;
 use serde::Serialize;
-use std::collections::HashMap;
 use std::sync::Arc;
 
 pub fn signed_in(account: &str) -> SignIn {
@@ -72,15 +70,6 @@ async fn page(State(to): Served, headers: HeaderMap, Path(page): Path<String>) -
     answered(caller(&to, &headers).page(&page).await)
 }
 
-async fn set_key(
-    State(to): Served,
-    headers: HeaderMap,
-    Path(room): Path<String>,
-    Json(request): Json<RoomKeyRequest>,
-) -> Response {
-    answered(caller(&to, &headers).set_key(&room, &request).await)
-}
-
 async fn upload(
     State(to): Served,
     headers: HeaderMap,
@@ -114,7 +103,6 @@ async fn replace(
         revision: request.revision,
         through: request.through,
         content: request.content,
-        key: request.key,
     };
     let replaced = caller(&to, &headers).replace(&room, &content).await;
     answered(replaced.map(|page| ReplacedContent {
@@ -160,29 +148,11 @@ async fn socket(
     })
 }
 
-async fn people(
-    State(pages): State<Arc<Vec<MemberPage>>>,
-    Query(asked): Query<HashMap<String, usize>>,
-) -> Response {
-    let page = pages.get(asked.get("after").copied().unwrap_or_default());
-    page.map_or_else(
-        || StatusCode::BAD_GATEWAY.into_response(),
-        |page| Json(page).into_response(),
-    )
-}
-
 async fn serve(app: Router) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     base
-}
-
-pub async fn people_served(pages: Vec<MemberPage>) -> CloudLive {
-    let app = Router::new()
-        .route("/_api/v1/live/pages/{page}/people", get(people))
-        .with_state(Arc::new(pages));
-    live_for(&serve(app).await, "owner")
 }
 
 pub async fn over_http(live: &StandInLive, accounts: &[&str]) -> Vec<Arc<dyn LiveService>> {
@@ -196,7 +166,6 @@ pub async fn over_http(live: &StandInLive, accounts: &[&str]) -> Vec<Arc<dyn Liv
 pub async fn served(live: &StandInLive) -> String {
     let routes = Router::new()
         .route("/pages/{page}", get(page))
-        .route("/rooms/{room}/key", post(set_key))
         .route("/rooms/{room}/content/{digest}", put(upload).get(read))
         .route("/rooms/{room}/replace", post(replace))
         .route("/rooms/{room}/socket", get(socket))

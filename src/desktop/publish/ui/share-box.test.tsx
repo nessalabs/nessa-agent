@@ -3,10 +3,6 @@ import { act } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { desktopEventBus } from "../../adapters/desktop-event-bus"
 import { CloudRefused, inRun } from "../../cloud/model/refusal"
-import {
-  sampleCloud,
-  sampleCloudScene,
-} from "../../cloud/adapters/in-memory/sample-cloud"
 import type { PageChange } from "../model/page-change"
 import { tripArtifacts } from "../../workspace/sample"
 import {
@@ -25,7 +21,6 @@ import {
   isOff,
   maybe,
   named,
-  nameOf,
   pick,
   press,
   said,
@@ -150,83 +145,6 @@ describe("the Share box", () => {
     await window_.passTime()
   }
 
-  it("[PAGEUI-010|test|publish-opens-the-key] opens the account key here before it publishes privately, and publishes once", async () => {
-    const yes = "Yes, it’s the same"
-    await opened("publish-new-computer")
-    await pick("Who can open it", "Only people you add")
-    await press("button", "Publish")
-    await settle()
-    expect(isOff("button", "Waiting for your key…")).toBe(true)
-    expect(changes()).toEqual([])
-    await press("button", "Ask my devices")
-    await settle()
-    await vi.waitFor(async () => {
-      await settle()
-      expect(isOff("button", yes)).toBe(false)
-    })
-    await press("button", yes)
-    await settle()
-    await settle()
-    expect(changes()).toEqual([
-      expect.objectContaining({ kind: "publish", to: { access: "private" } }),
-    ])
-    expect(said()).toContain("nessa.page/p/")
-  })
-
-  it("[PAGEUI-010|test|key-put-off] publishes nothing when the key is put off, and a public page never asks for it", async () => {
-    await opened("publish-new-computer")
-    await pick("Who can open it", "Only people you add")
-    await press("button", "Publish")
-    await settle()
-    const [, step] = document.querySelectorAll<HTMLElement>("[role=dialog]")
-    await act(async () =>
-      [...(step?.querySelectorAll("button") ?? [])]
-        .find((each) => nameOf(each) === "Close")
-        ?.click(),
-    )
-    await settle()
-    expect(document.querySelectorAll("[role=dialog]")).toHaveLength(1)
-    expect(changes()).toEqual([])
-    expect(isOff("button", "Publish")).toBe(false)
-    await pick("Who can open it", "Everyone")
-    await press("button", "Publish")
-    expect(changes()).toEqual([
-      expect.objectContaining({
-        kind: "publish",
-        to: expect.objectContaining({ access: "public" }),
-      }),
-    ])
-    await pick("Who can open it", "Only people you add")
-    await press("button", "Make private")
-    await settle()
-    expect(maybe("button", "Ask my devices")).toBeDefined()
-    expect(changes()).toHaveLength(1)
-  })
-
-  it("[PAGEUI-010|test|key-of-its-computer] asks the artifact's own computer for the key", async () => {
-    const asked: string[] = []
-    const elsewhere = sampleCloudScene("?cloud=publish-new-computer")
-    if (!elsewhere) throw new Error("the sample scene is missing")
-    const { publish: _publish, ...there } = sampleCloud(elsewhere, {
-      now: () => 0,
-      after: () => () => {},
-    })
-    window_ = shareWindow("publish-new", {
-      on: (gatewayId) => {
-        asked.push(gatewayId)
-        return there
-      },
-    })
-    await window_.show(<ShareBoxHost />)
-    await act(async () => openShareBox({ artifact: trip, name: "Trip planner" }))
-    await pick("Who can open it", "Only people you add")
-    await press("button", "Publish")
-    await settle()
-    expect(new Set(asked)).toEqual(new Set(["local"]))
-    expect(maybe("button", "Ask my devices")).toBeDefined()
-    expect(changes()).toEqual([])
-  })
-
   it("[PAGEUI-012|test|typed-email-stays] keeps a half-typed address while another tab shows", async () => {
     window_ = shareWindow("publish-live")
     await window_.show(<ShareBoxHost />)
@@ -238,7 +156,7 @@ describe("the Share box", () => {
     expect(named("textbox", "Add someone by email")).toHaveProperty("value", "ana@exam")
   })
 
-  it("[PAGEUI-013|test|first-by-link] publishes with a link once this computer holds the key, and shows the link to copy", async () => {
+  it("[PAGEUI-013|test|first-by-link] publishes with a link, and shows the link to copy", async () => {
     await opened("publish-new")
     await pick("Who can open it", "Anyone with the link")
     expect(maybe("textbox", "Address")).toBeUndefined()
@@ -248,7 +166,6 @@ describe("the Share box", () => {
       expect.objectContaining({ kind: "publish", to: { access: "link" } }),
     ])
     expect(said()).toContain(".nessa.page/_nessa/link/")
-    expect(said()).not.toContain("#key=")
     expect(maybe("switch", "Let others make their own copy")).toBeUndefined()
   })
 
@@ -302,16 +219,6 @@ describe("the Share box", () => {
     expect(said()).toContain("The link can’t be shown right now.")
     expect(said()).not.toContain("nessa.page")
     expect(maybe("button", "Copy link")).toBeUndefined()
-  })
-
-  it("[PAGEUI-010|test|key-wait-is-said] says that it waits for the key", async () => {
-    window_ = shareWindow("publish-new")
-    await window_.show(<ShareBoxHost />)
-    await act(async () => openShareBox({ artifact: trip, name: "Trip planner" }))
-    await pick("Who can open it", "Only people you add")
-    window_.setWeather({ kind: "slow" })
-    await press("button", "Publish")
-    expect(isOff("button", "Waiting for your key…")).toBe(true)
   })
 
   it("[PAGEUI-001|test|sign-in-on-its-computer] opens Accounts for the computer that holds the artifact", async () => {
@@ -624,7 +531,7 @@ describe("the Share box", () => {
     expect(said()).toContain("Make Lisbon notes public?")
     await press("button", "Cancel")
     expect(changes()).toEqual([])
-    expect(said()).toContain("End-to-end encrypted.")
+    expect(said()).toContain("Only people you add open it.")
   })
 
   it("[PAGEUI-004|test|make-public] goes public at the address shown and then shows its link", async () => {
@@ -650,7 +557,7 @@ describe("the Share box", () => {
       expect.objectContaining({ kind: "remove_person", personId: "rita" }),
       expect.objectContaining({ kind: "make_private" }),
     ])
-    expect(said()).toContain("End-to-end encrypted.")
+    expect(said()).toContain("Only people you add open it.")
     expect(said()).toContain("Maya")
     expect(said()).not.toContain("Tom")
   })
@@ -782,7 +689,7 @@ describe("the Share box", () => {
       expect.objectContaining({ kind: "remove_person", personId: "tom" }),
     ])
     expect(document.querySelectorAll("[role=dialog]")).toHaveLength(1)
-    expect(said()).toContain("End-to-end encrypted.")
+    expect(said()).toContain("Only people you add open it.")
   })
 
   it("[PAGEUI-001|test|down-brings-back] a page taken down comes back at the version people saw", async () => {

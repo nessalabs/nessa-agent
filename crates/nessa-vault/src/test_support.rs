@@ -127,9 +127,9 @@ macro_rules! passes_on_locks {
         fn change_recovery(
             &self,
             key: &$crate::domain::VaultKey,
-            change: $crate::domain::RecoveryChange<'_>,
+            code: &$crate::domain::RecoveryCode,
         ) -> $crate::domain::RecoveryPublication {
-            self.$inner.change_recovery(key, change)
+            self.$inner.change_recovery(key, code)
         }
         fn recovery_set_at(&self) -> Result<Option<u64>, $crate::domain::Failure> {
             self.$inner.recovery_set_at()
@@ -139,13 +139,6 @@ macro_rules! passes_on_locks {
             key: &$crate::domain::VaultKey,
         ) -> Result<Option<$crate::domain::RecoveryLock>, $crate::domain::Failure> {
             self.$inner.recovery(key)
-        }
-        fn account_locked(
-            &self,
-            key: &$crate::domain::VaultKey,
-            public_key: &$crate::domain::RecoveryPublicKey,
-        ) -> Result<bool, $crate::domain::Failure> {
-            self.$inner.account_locked(key, public_key)
         }
         fn keeps_device_keys(&self) -> bool {
             self.$inner.keeps_device_keys()

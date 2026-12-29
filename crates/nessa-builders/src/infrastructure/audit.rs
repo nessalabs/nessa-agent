@@ -63,10 +63,7 @@ impl BuildersAudit for DurableBuildersAudit {
 fn fact(record: &AuditRecord) -> Fact {
     let fact = match &record.outcome {
         Outcome::Requested => Fact::new("page_builders.change_requested"),
-        Outcome::Done { left: None, .. } => Fact::new("page_builders.changed"),
-        Outcome::Done {
-            left: Some(left), ..
-        } => Fact::new("page_builders.changed").word("left", left),
+        Outcome::Done { .. } => Fact::new("page_builders.changed"),
         Outcome::Failed { cause } => Fact::new("page_builders.change_failed").word("cause", cause),
     };
     fact.word("act", record.action.name())
@@ -87,17 +84,12 @@ fn write(directory: &Path, name: &str, value: &Value) -> std::io::Result<()> {
 fn outcome_json(outcome: &Outcome) -> (&'static str, Value) {
     match outcome {
         Outcome::Requested => ("requested", json!({})),
-        Outcome::Done {
-            result,
-            taken,
-            left,
-        } => (
+        Outcome::Done { result, taken } => (
             "done",
             json!({
                 "result": result,
                 "release": taken.as_ref().map(|taken| &taken.release),
                 "how": taken.as_ref().map(|taken| how(taken.how)),
-                "left": left,
             }),
         ),
         Outcome::Failed { cause } => ("failed", json!({ "failure": cause })),

@@ -1,7 +1,7 @@
 use super::Faults;
 use crate::application::SignedIn;
 use crate::application::{CopyClock, SignIns};
-use crate::domain::KeyProblem;
+use crate::domain::SignInProblem;
 use async_trait::async_trait;
 use nessa_cloud_sealing::{Entropy, SealingProblem};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -52,7 +52,7 @@ impl Entropy for SeededEntropy {
 
 pub struct StandInSignIns {
     pub faults: Faults,
-    answer: Mutex<Result<Option<SignedIn>, KeyProblem>>,
+    answer: Mutex<Result<Option<SignedIn>, SignInProblem>>,
 }
 
 impl StandInSignIns {
@@ -63,16 +63,16 @@ impl StandInSignIns {
         }
     }
 
-    pub fn set(&self, answer: Result<Option<SignedIn>, KeyProblem>) {
+    pub fn set(&self, answer: Result<Option<SignedIn>, SignInProblem>) {
         *self.answer.lock().unwrap_or_else(PoisonError::into_inner) = answer;
     }
 }
 
 #[async_trait]
 impl SignIns for StandInSignIns {
-    async fn current(&self) -> Result<Option<SignedIn>, KeyProblem> {
+    async fn current(&self) -> Result<Option<SignedIn>, SignInProblem> {
         if self.faults.next().await.is_some() {
-            return Err(KeyProblem::Unavailable);
+            return Err(SignInProblem::StorageUnavailable);
         }
         self.answer
             .lock()

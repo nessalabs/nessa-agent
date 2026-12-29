@@ -34,7 +34,6 @@ const page: PublishedPage = {
   options: { copies: false, searchable: false },
   together: { on: true, anyone: "view", change: 1 },
   badge: true,
-  serversCanRead: true,
   address: { suggested: "trip", ending: "-sam.nessa.page", longest: 30 },
 }
 const person = (personId: string, role: PagePerson["role"] = "edit"): PagePerson => ({
@@ -154,10 +153,6 @@ describe("what a control shows while a change is open", () => {
       ...page.together,
       on: false,
     })
-    const servers = { kind: "let_servers_read", pageId: "page", understood: true }
-    expect(
-      pageAsPressed(page, { ...servers, on: false } as PageChange).serversCanRead,
-    ).toBe(false)
   })
 })
 

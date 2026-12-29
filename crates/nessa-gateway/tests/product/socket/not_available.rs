@@ -44,7 +44,7 @@ fn nessa_cloud() -> Vec<&'static str> {
         "webhooks",
         "pages",
         "copies",
-        "accountKey",
+        "cloudDevices",
     ])
 }
 
@@ -89,7 +89,7 @@ fn conversations() -> Vec<&'static str> {
 
 #[tokio::test]
 async fn a_cloud_or_library_method_is_refused_without_its_grant_before_its_params_are_read() {
-    assert_eq!((nessa_cloud().len(), docs().len()), (62, 8));
+    assert_eq!((nessa_cloud().len(), docs().len()), (44, 8));
     let owner = nessa_types::permissions::owner();
     let (member, member_session) = signed_in(MembershipRole::Member, &owner).await;
     let little = ["machines.read", "agents.read"];

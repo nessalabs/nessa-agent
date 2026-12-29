@@ -1,4 +1,4 @@
-use nessa_cloud_contract::{Mode, PageReach};
+use nessa_cloud_contract::{NewPageReach, PageReach};
 
 pub use nessa_cloud_contract::PageRecord as Page;
 
@@ -51,10 +51,12 @@ impl Access {
     }
 }
 
-#[must_use]
-pub const fn content_of(reach: PageReach) -> Mode {
-    match reach {
-        PageReach::Public => Mode::Public,
-        PageReach::Link | PageReach::Private => Mode::Private,
+impl From<&Access> for NewPageReach {
+    fn from(access: &Access) -> Self {
+        match access {
+            Access::Public { name } => Self::Public { name: name.clone() },
+            Access::Link => Self::Link,
+            Access::Private => Self::Private,
+        }
     }
 }

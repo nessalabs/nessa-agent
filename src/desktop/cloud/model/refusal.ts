@@ -37,7 +37,6 @@ export type CloudRefusal =
   | { readonly kind: "paused"; readonly forEveryone?: boolean }
   | { readonly kind: "page_stopped" }
   | { readonly kind: "locked" }
-  | { readonly kind: "account_key_missing" }
   | { readonly kind: "not_allowed" }
   | { readonly kind: "not_your_account" }
   | { readonly kind: "gone" }
@@ -53,9 +52,6 @@ export type CloudRefusal =
   | { readonly kind: "unpublished_versions" }
   | { readonly kind: "copies_off" }
   | { readonly kind: "shared_content_stays" }
-  | { readonly kind: "wrong_code" }
-  | { readonly kind: "recovery_code_missing" }
-  | { readonly kind: "recovery_code_needed" }
 
 export type CloudRefusalKind = CloudRefusal["kind"]
 
@@ -84,7 +80,6 @@ const uncertain: Readonly<Record<CloudRefusalKind, boolean>> = {
   paused: false,
   page_stopped: false,
   locked: false,
-  account_key_missing: false,
   not_allowed: false,
   not_your_account: false,
   gone: false,
@@ -100,9 +95,6 @@ const uncertain: Readonly<Record<CloudRefusalKind, boolean>> = {
   unpublished_versions: false,
   copies_off: false,
   shared_content_stays: false,
-  wrong_code: false,
-  recovery_code_missing: false,
-  recovery_code_needed: false,
 }
 
 export function mayHaveHappened(refusal: CloudRefusal): boolean {

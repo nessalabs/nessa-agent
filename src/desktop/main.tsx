@@ -158,9 +158,9 @@ import {
   type GatewaySnapshot,
   type PathPicker,
 } from "./workspace"
-import { AccountKeyApprovals } from "./account-key"
 import { WindowVaultDialog } from "./ui/vault-dialog"
 import { CloudProvider } from "./cloud"
+import { NewSignInNotice } from "./cloud-devices"
 import { LibraryProvider } from "./library"
 import { SimulatorsContext } from "./simulators/ui/simulators-context"
 import { MachineFoldersContext } from "./folder-picker/ui/machine-folders-context"
@@ -732,59 +732,58 @@ function startWindow(
                                                                                                       dependencies.newId
                                                                                                     }
                                                                                                   >
-                                                                                                    <AccountKeyApprovals
+                                                                                                    <NewSignInNotice
                                                                                                       sources={
                                                                                                         dependencies.ownCloud
                                                                                                       }
+                                                                                                    />
+                                                                                                    <RentedMachinesProvider
+                                                                                                      gateway={
+                                                                                                        dependencies.rentedMachines
+                                                                                                      }
+                                                                                                      awayKeys={
+                                                                                                        dependencies.awayKeys
+                                                                                                      }
                                                                                                     >
-                                                                                                      <RentedMachinesProvider
-                                                                                                        gateway={
-                                                                                                          dependencies.rentedMachines
-                                                                                                        }
-                                                                                                        awayKeys={
-                                                                                                          dependencies.awayKeys
+                                                                                                      <SimulatorsContext.Provider
+                                                                                                        value={
+                                                                                                          dependencies.simulators
                                                                                                         }
                                                                                                       >
-                                                                                                        <SimulatorsContext.Provider
+                                                                                                        <MachineFoldersContext.Provider
                                                                                                           value={
-                                                                                                            dependencies.simulators
+                                                                                                            dependencies.machineFolders
                                                                                                           }
                                                                                                         >
-                                                                                                          <MachineFoldersContext.Provider
-                                                                                                            value={
-                                                                                                              dependencies.machineFolders
+                                                                                                          <LibraryProvider
+                                                                                                            folders={
+                                                                                                              dependencies.libraryFolders
                                                                                                             }
                                                                                                           >
-                                                                                                            <LibraryProvider
-                                                                                                              folders={
-                                                                                                                dependencies.libraryFolders
+                                                                                                            <SecretsProvider
+                                                                                                              value={
+                                                                                                                dependencies.secrets
                                                                                                               }
                                                                                                             >
-                                                                                                              <SecretsProvider
-                                                                                                                value={
-                                                                                                                  dependencies.secrets
+                                                                                                              <DesktopWindow
+                                                                                                                hostKind={
+                                                                                                                  host.kind
                                                                                                                 }
-                                                                                                              >
-                                                                                                                <DesktopWindow
-                                                                                                                  hostKind={
-                                                                                                                    host.kind
-                                                                                                                  }
-                                                                                                                  browserSurface={
-                                                                                                                    host.kind ===
-                                                                                                                    "browser"
-                                                                                                                  }
-                                                                                                                  inspectable={
-                                                                                                                    import.meta
-                                                                                                                      .env
-                                                                                                                      .DEV
-                                                                                                                  }
-                                                                                                                />
-                                                                                                              </SecretsProvider>
-                                                                                                            </LibraryProvider>
-                                                                                                          </MachineFoldersContext.Provider>
-                                                                                                        </SimulatorsContext.Provider>
-                                                                                                      </RentedMachinesProvider>
-                                                                                                    </AccountKeyApprovals>
+                                                                                                                browserSurface={
+                                                                                                                  host.kind ===
+                                                                                                                  "browser"
+                                                                                                                }
+                                                                                                                inspectable={
+                                                                                                                  import.meta
+                                                                                                                    .env
+                                                                                                                    .DEV
+                                                                                                                }
+                                                                                                              />
+                                                                                                            </SecretsProvider>
+                                                                                                          </LibraryProvider>
+                                                                                                        </MachineFoldersContext.Provider>
+                                                                                                      </SimulatorsContext.Provider>
+                                                                                                    </RentedMachinesProvider>
                                                                                                   </CloudProvider>
                                                                                                 </WindowZoomProvider>
                                                                                               </ColorSchemeCodeBlocks>

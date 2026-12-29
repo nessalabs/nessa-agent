@@ -61,10 +61,6 @@
       "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
     },
     {
-      "method": "pages.setServerUnlock",
-      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
-    },
-    {
       "method": "pages.unpublish",
       "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
     },
@@ -121,80 +117,12 @@
       "reason": "Shows what the person keeps private on their other computers. It is for the window's Library."
     },
     {
-      "method": "accountKey.getStatus",
-      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
+      "method": "cloudDevices.list",
+      "reason": "Shows and signs out the devices of the person's Nessa Cloud account. Only Nessa's own window does it, with the person there."
     },
     {
-      "method": "accountKey.create",
-      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
-    },
-    {
-      "method": "accountKey.requestApproval",
-      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
-    },
-    {
-      "method": "accountKey.confirmRequest",
-      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
-    },
-    {
-      "method": "accountKey.cancelRequest",
-      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
-    },
-    {
-      "method": "accountKey.listApprovals",
-      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
-    },
-    {
-      "method": "accountKey.approve",
-      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
-    },
-    {
-      "method": "accountKey.deny",
-      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
-    },
-    {
-      "method": "accountKey.recover",
-      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
-    },
-    {
-      "method": "accountKey.recoverWithNessa",
-      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
-    },
-    {
-      "method": "accountKey.listDevices",
-      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
-    },
-    {
-      "method": "accountKey.signOutDevice",
-      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
-    },
-    {
-      "method": "accountKey.removeDevice",
-      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
-    },
-    {
-      "method": "accountKey.replaceCode",
-      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
-    },
-    {
-      "method": "accountKey.acceptReplaced",
-      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
-    },
-    {
-      "method": "accountKey.startOver",
-      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
-    },
-    {
-      "method": "accountKey.setServerAccess",
-      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
-    },
-    {
-      "method": "accountKey.setNessaHelp",
-      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
-    },
-    {
-      "method": "accountKey.listUnlocks",
-      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
+      "method": "cloudDevices.signOut",
+      "reason": "Shows and signs out the devices of the person's Nessa Cloud account. Only Nessa's own window does it, with the person there."
     }
   ],
   "methods": [

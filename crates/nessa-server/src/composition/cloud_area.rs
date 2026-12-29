@@ -7,7 +7,7 @@ use nessa_gateway_cloud::nessa_cloud::application::CloudConnectionWatcher;
 use nessa_gateway_cloud::nessa_cloud::copies::application::CopyKeeper;
 use nessa_gateway_cloud::nessa_cloud::webhooks::application::NessaCloudWebhooks;
 use nessa_gateway_cloud::{
-    AccountArea, AccountKeyArea, AccountKeyParts, ChatClosed, ConnectedCloud, CopiesArea, DocsArea,
+    AccountArea, ChatClosed, ConnectedCloud, CopiesArea, DevicesArea, DevicesParts, DocsArea,
     HookChats, ItsPerson, LibraryDoor, NoCopies, PageBuilding, PagesArea, WebhooksArea,
 };
 use nessa_gateway_frame::{Caller, Routes};
@@ -15,13 +15,12 @@ use nessa_gateway_machines::local_vault::OnVaultOpened;
 use nessa_product_values::SharedRefusal;
 use nessa_publish::application::Pages;
 use nessa_session_view::domain::ConversationId;
-use nessa_vault::application::Lease;
 
 #[derive(Default)]
 pub(super) struct Cloud {
     pub(super) connected: Option<ConnectedCloud>,
     pub(super) webhooks: Option<Arc<NessaCloudWebhooks>>,
-    pub(super) account_key: Option<Arc<AccountKeyParts>>,
+    pub(super) devices: Option<Arc<DevicesParts>>,
     pub(super) copies: Option<Arc<CopyKeeper>>,
     pub(super) documents: Option<DocHub>,
     pub(super) pages: Option<Arc<Pages>>,
@@ -32,7 +31,7 @@ impl Cloud {
     pub(super) fn vault_opened(&self) -> Option<Arc<dyn OnVaultOpened>> {
         Some(Arc::new(CloudReadsTheVault {
             webhooks: self.webhooks.clone()?,
-            account_key: self.account_key.clone()?,
+            copies: self.copies.clone(),
         }))
     }
 
@@ -67,8 +66,8 @@ impl Cloud {
             keeper: self.copies.ok_or(no_copies),
             its_person: its_person.clone(),
         });
-        let account_key = Arc::new(AccountKeyArea {
-            key: self.account_key,
+        let devices = Arc::new(DevicesArea {
+            parts: self.devices,
             its_person,
         });
         let routes = account
@@ -77,21 +76,21 @@ impl Cloud {
             .join(documents.routes())
             .join(pages.routes())
             .join(copies.routes())
-            .join(account_key.routes());
+            .join(devices.routes());
         (routes, documents)
     }
 }
 
 struct CloudReadsTheVault {
     webhooks: Arc<NessaCloudWebhooks>,
-    account_key: Arc<AccountKeyParts>,
+    copies: Option<Arc<CopyKeeper>>,
 }
 
 impl OnVaultOpened for CloudReadsTheVault {
-    fn opened(&self, lease: Lease) {
+    fn opened(&self) {
         self.webhooks.connection_changed();
-        if self.account_key.codes.lend(lease) {
-            self.account_key.keeper.looks_soon();
+        if let Some(copies) = &self.copies {
+            copies.connection_changed();
         }
     }
 }

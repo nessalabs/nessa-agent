@@ -30,9 +30,9 @@
       "area": "cloud",
       "client": "cloud"
     },
-    "accountKey": {
-      "one": "accountKey",
-      "many": "accountKey",
+    "cloudDevices": {
+      "one": "device",
+      "many": "devices",
       "area": "cloud",
       "client": "cloud"
     }
@@ -290,12 +290,6 @@
       "permission": "pages.share",
       "right": null
     },
-    "pages.setServerUnlock": {
-      "area": "cloud",
-      "client": "cloud.setPageServerUnlock",
-      "permission": "pages.share",
-      "right": null
-    },
     "pages.unpublish": {
       "area": "cloud",
       "client": "cloud.unpublishPage",
@@ -344,118 +338,16 @@
       "permission": "copies.change",
       "right": null
     },
-    "accountKey.acceptReplaced": {
+    "cloudDevices.list": {
       "area": "cloud",
-      "client": "cloud.acceptAccountKeyReplaced",
-      "permission": "accountKey.change",
+      "client": "cloud.listDevices",
+      "permission": "cloudDevices.read",
       "right": null
     },
-    "accountKey.approve": {
+    "cloudDevices.signOut": {
       "area": "cloud",
-      "client": "cloud.approveAccountKey",
-      "permission": "accountKey.change",
-      "right": null
-    },
-    "accountKey.cancelRequest": {
-      "area": "cloud",
-      "client": "cloud.cancelAccountKeyRequest",
-      "permission": "accountKey.change",
-      "right": null
-    },
-    "accountKey.confirmRequest": {
-      "area": "cloud",
-      "client": "cloud.confirmAccountKeyRequest",
-      "permission": "accountKey.change",
-      "right": null
-    },
-    "accountKey.create": {
-      "area": "cloud",
-      "client": "cloud.createAccountKey",
-      "permission": "accountKey.change",
-      "right": null
-    },
-    "accountKey.deny": {
-      "area": "cloud",
-      "client": "cloud.denyAccountKey",
-      "permission": "accountKey.change",
-      "right": null
-    },
-    "accountKey.getStatus": {
-      "area": "cloud",
-      "client": "cloud.getAccountKeyStatus",
-      "permission": "accountKey.read",
-      "right": null
-    },
-    "accountKey.listApprovals": {
-      "area": "cloud",
-      "client": "cloud.listAccountKeyApprovals",
-      "permission": "accountKey.read",
-      "right": null
-    },
-    "accountKey.listDevices": {
-      "area": "cloud",
-      "client": "cloud.listAccountKeyDevices",
-      "permission": "accountKey.read",
-      "right": null
-    },
-    "accountKey.listUnlocks": {
-      "area": "cloud",
-      "client": "cloud.listAccountKeyUnlocks",
-      "permission": "accountKey.read",
-      "right": null
-    },
-    "accountKey.recover": {
-      "area": "cloud",
-      "client": "cloud.recoverAccountKey",
-      "permission": "accountKey.change",
-      "right": null
-    },
-    "accountKey.recoverWithNessa": {
-      "area": "cloud",
-      "client": "cloud.recoverAccountKeyWithNessa",
-      "permission": "accountKey.change",
-      "right": null
-    },
-    "accountKey.removeDevice": {
-      "area": "cloud",
-      "client": "cloud.removeAccountKeyDevice",
-      "permission": "accountKey.change",
-      "right": null
-    },
-    "accountKey.signOutDevice": {
-      "area": "cloud",
-      "client": "cloud.signOutAccountKeyDevice",
-      "permission": "accountKey.change",
-      "right": null
-    },
-    "accountKey.replaceCode": {
-      "area": "cloud",
-      "client": "cloud.replaceAccountKeyCode",
-      "permission": "accountKey.change",
-      "right": null
-    },
-    "accountKey.requestApproval": {
-      "area": "cloud",
-      "client": "cloud.requestAccountKeyApproval",
-      "permission": "accountKey.change",
-      "right": null
-    },
-    "accountKey.setServerAccess": {
-      "area": "cloud",
-      "client": "cloud.setAccountKeyServerAccess",
-      "permission": "accountKey.change",
-      "right": null
-    },
-    "accountKey.setNessaHelp": {
-      "area": "cloud",
-      "client": "cloud.setAccountKeyNessaHelp",
-      "permission": "accountKey.change",
-      "right": null
-    },
-    "accountKey.startOver": {
-      "area": "cloud",
-      "client": "cloud.startAccountKeyOver",
-      "permission": "accountKey.change",
+      "client": "cloud.signOutDevice",
+      "permission": "cloudDevices.change",
       "right": null
     }
   },

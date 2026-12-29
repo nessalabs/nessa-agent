@@ -1,0 +1,69 @@
+.cloud-devices {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cloud-devices li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 76px;
+  box-sizing: border-box;
+  padding-block: 12px;
+}
+.cloud-devices li + li {
+  border-top: 1px solid
+    var(--desktop-rim, color-mix(in oklab, var(--foreground) 7%, transparent));
+}
+[data-cloud-devices] [data-slot="dialog-title"] {
+  overflow-wrap: anywhere;
+}
+.cloud-device-figure {
+  display: grid;
+  width: 60px;
+  height: 52px;
+  flex: none;
+  place-items: center;
+  border-radius: var(--desktop-radius-md, 12px);
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
+}
+.cloud-device-figure [data-slot="device-figure"] {
+  width: 52px;
+}
+.cloud-device-name {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--desktop-text-callout, 14px);
+  overflow-wrap: anywhere;
+}
+.cloud-device-hint {
+  font-size: var(--desktop-text-footnote, 12px);
+  line-height: 1.45;
+  color: var(--desktop-muted, var(--muted-foreground));
+}
+.cloud-devices-dialog {
+  max-width: 34rem;
+}
+.cloud-devices-dialog [data-slot="dialog-header"] {
+  padding: 32px 40px 16px;
+}
+.cloud-devices-dialog [data-slot="dialog-body"] {
+  padding-inline: 40px;
+}
+.cloud-devices-dialog [data-slot="dialog-footer"] {
+  padding: 20px 40px 32px;
+}
+@media (max-width: 480px) {
+  .cloud-devices-dialog
+    :is(
+      [data-slot="dialog-header"],
+      [data-slot="dialog-body"],
+      [data-slot="dialog-footer"]
+    ) {
+    padding-inline: 20px;
+  }
+}

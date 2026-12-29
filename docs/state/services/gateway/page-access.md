@@ -32,10 +32,9 @@ modelCheck:
 # Choose who can open a page
 
 A page is open to everyone, to anyone with its link, or only to people who were
-added. A public page's files leave this computer open. A link page's leave
-locked with the key in its link, and a private page's with the key of its room.
-The gateway decides which by its own record, so a mistake at the service, or
-another computer, can't open what the person here made private.
+added. The gateway sends a version only while the page is open to nobody more
+than its own record says, so a mistake at the service, or another computer, can't
+get a new version sent to more people than the person here chose.
 
 ```mermaid
 stateDiagram-v2
@@ -84,7 +83,7 @@ stateDiagram-v2
 
 | Rule | Meaning |
 |---|---|
-| `OpenOnlyByChoice` | Files never leave for more people than the last choice made here allows: open only when it was public, with the key in the link only when it was not private. |
+| `OpenOnlyByChoice` | Files never leave for more people than the last choice made here allows: to everyone only when it was public, by the link only when it was not private. |
 
 Uploading and page names are left out. The negative controls are in
 [page-publish.mjs](../../../../scripts/state-docs/probes/page-publish.mjs).

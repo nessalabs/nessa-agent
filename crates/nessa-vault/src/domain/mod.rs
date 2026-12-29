@@ -4,7 +4,5 @@ mod recovery;
 mod values;
 pub use passphrase::Passphrase;
 pub use passphrase_change::ChangePublication;
-pub use recovery::{
-    DeviceKey, RecoveryChange, RecoveryCode, RecoveryLock, RecoveryPublicKey, RecoveryPublication,
-};
+pub use recovery::{DeviceKey, RecoveryCode, RecoveryLock, RecoveryPublicKey, RecoveryPublication};
 pub use values::{EntryName, Failure, Secret, Status, VaultKey};

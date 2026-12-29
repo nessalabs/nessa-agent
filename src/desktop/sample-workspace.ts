@@ -205,7 +205,6 @@ function sampleParts(
           cloud: sampleCloud(
             scene,
             { now, after },
-            undefined,
             (from, to, { folderId, channelId }) => {
               const inside =
                 folderId === undefined ? undefined : folders?.keep(to, folderId)

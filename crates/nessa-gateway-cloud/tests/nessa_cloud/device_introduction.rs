@@ -4,7 +4,7 @@ use std::sync::{
 };
 
 use async_trait::async_trait;
-use nessa_account_key::{
+use nessa_account_sign_in::{
     application::{Holding, SignedIn},
     infrastructure::cloud::CloudCalls,
 };
@@ -431,7 +431,7 @@ async fn spec_ndev_065_strangers_cannot_cause_many_reads() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn spec_keyrun_014_no_phone_is_introduced_once_signing_out_has_begun() {
+async fn spec_csign_003_no_phone_is_introduced_once_signing_out_has_begun() {
     let devices = Arc::new(Devices::listing(vec![row()]));
     let seat = Seat::of(ACCOUNT).await;
     let verifier =

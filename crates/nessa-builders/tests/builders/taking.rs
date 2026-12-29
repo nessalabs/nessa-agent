@@ -1,16 +1,12 @@
-use std::sync::Arc;
-
-use nessa_builders::application::{Action, How, Locked, Outcome, Place, TakenHow};
+use nessa_builders::application::{Action, How, Outcome, Place, TakenHow};
 use nessa_builders::domain::{digest_of, BuildersProblem, PagesProblem};
-use nessa_builders::infrastructure::stand_in::{Fault, StandInKeys, StandInService};
-use nessa_cloud_contract::{
-    InviteRole, KeyRef, PageKind, PageReach, PrivateIndex, PublicFile, ReleaseContent, StoredFile,
-};
+use nessa_builders::infrastructure::stand_in::{Fault, StandInService};
+use nessa_cloud_contract::{InviteRole, PageKind, PageReach, ReleaseContent, ReleaseFile};
 
 use super::support::{caller, two_builders, Nessa, Via, BOTH};
 
-fn file(path: &str, bytes: &[u8]) -> PublicFile {
-    PublicFile {
+fn file(path: &str, bytes: &[u8]) -> ReleaseFile {
+    ReleaseFile {
         digest: digest_of(bytes),
         bytes: bytes.len() as u64,
         path: path.to_owned(),
@@ -271,50 +267,14 @@ async fn spec_pagebuild_009_a_page_with_nothing_live() {
     }
 }
 
-struct PrivatePage {
-    page: String,
-    index: String,
-    file: String,
-}
-
-fn private_page(service: &Arc<StandInService>) -> PrivatePage {
-    let page = service.add_page("k7x2m9qp4t3w", PageKind::Doc, ("user_dana", "Dana"));
-    let locked = StandInKeys::lock(&page, Locked::File { path: "index.md" }, b"# Plan");
-    let index = StandInKeys::lock(
-        &page,
-        Locked::Index,
-        &serde_json::to_vec(&PrivateIndex {
-            files: vec![file("index.md", &locked)],
-        })
-        .unwrap(),
-    );
-    let stored = |bytes: &[u8]| StoredFile {
-        digest: digest_of(bytes),
-        bytes: bytes.len() as u64,
-    };
-    let content = ReleaseContent::Private {
-        key: KeyRef {
-            key: "key_1".into(),
-            version: 1,
-        },
-        index: digest_of(&index),
-        files: vec![stored(&index), stored(&locked)],
-    };
-    publish(service, &page, content, vec![index.clone(), locked.clone()]);
-    PrivatePage {
-        index: digest_of(&index),
-        file: digest_of(&locked),
-        page,
-    }
-}
-
 #[tokio::test]
-async fn spec_pagebuild_010_a_private_page_is_opened_with_its_key() {
+async fn spec_pagebuild_010_a_private_page_is_taken_in() {
     for via in BOTH {
         let service = StandInService::new();
-        let page = private_page(&service).page;
+        let page = service.add_page("k7x2m9qp4t3w", PageKind::Doc, ("user_dana", "Dana"));
+        let content = StandInService::plain_content(PageKind::Doc, b"# Plan");
+        publish(&service, &page, content, vec![b"# Plan".to_vec()]);
         let dana = Nessa::of(&service, "user_dana", via);
-
         let taken = dana
             .builders
             .take_in(&caller(), "one", &page, PageReach::Private, None)
@@ -324,16 +284,6 @@ async fn spec_pagebuild_010_a_private_page_is_opened_with_its_key() {
             dana.shelf.versions_of(&taken.filed.artifact),
             [b"# Plan".to_vec()]
         );
-
-        let other = Nessa::of(&service, "user_dana", via);
-        other.keys.refuse("locked");
-        let refused = other
-            .builders
-            .take_in(&caller(), "one", &page, PageReach::Private, None)
-            .await
-            .unwrap_err();
-        assert_eq!(refused, BuildersProblem::KeyMissing);
-        assert!(other.shelf.artifacts().is_empty());
     }
 }
 
@@ -342,7 +292,7 @@ async fn spec_pagebuild_010_more_than_one_file() {
     for via in BOTH {
         let service = StandInService::new();
         let page = service.add_page("trip-planner-dana", PageKind::App, ("user_dana", "Dana"));
-        let content = ReleaseContent::Public {
+        let content = ReleaseContent {
             files: vec![file("index.html", b"a"), file("app.js", b"b")],
         };
         publish(&service, &page, content, vec![b"a".to_vec(), b"b".to_vec()]);
@@ -394,30 +344,6 @@ async fn spec_pagebuild_010_wrong_bytes() {
             .unwrap_err();
         assert_eq!(refused, BuildersProblem::Pages(PagesProblem::Malformed));
         assert!(both.maya.shelf.artifacts().is_empty());
-    }
-}
-
-#[tokio::test]
-async fn spec_pagebuild_010_wrong_bytes_on_a_private_page() {
-    for via in BOTH {
-        for damages_the_index in [true, false] {
-            let service = StandInService::new();
-            let private = private_page(&service);
-            let damaged = if damages_the_index {
-                &private.index
-            } else {
-                &private.file
-            };
-            service.damage_one(&private.page, damaged);
-            let dana = Nessa::of(&service, "user_dana", via);
-            let refused = dana
-                .builders
-                .take_in(&caller(), "one", &private.page, PageReach::Private, None)
-                .await
-                .unwrap_err();
-            assert_eq!(refused, BuildersProblem::Pages(PagesProblem::Malformed));
-            assert!(dana.shelf.artifacts().is_empty());
-        }
     }
 }
 
@@ -606,7 +532,6 @@ async fn spec_pagebuild_018_before_and_after() {
                 release: both.first.clone(),
                 how,
             }),
-            left: None,
         };
         assert_eq!(records[1].outcome, done(How::Made));
         both.maya

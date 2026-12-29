@@ -9,22 +9,18 @@ use super::{
     sightings::{Sight, Sightings},
     turns::Turns,
     AccountProblem, Accounts, After, ArtifactVersions, AuditRecord, Builder, Caller, DraftView,
-    Found, FoundLive, Ledger, LedgerUnavailable, Outcome, PageAct, PageKeys, PageView, PagesAudit,
-    Session, SharedContent,
+    Found, FoundLive, Ledger, LedgerUnavailable, Outcome, PageAct, PageView, PagesAudit, Session,
+    SharedContent,
 };
-use crate::domain::{
-    link, whole_link, Elsewhere, Page, PageProblem, PageRecord, Refused, ServiceProblem,
-};
+use crate::domain::{link, Elsewhere, Page, PageProblem, PageRecord, Refused, ServiceProblem};
 
 #[derive(Clone)]
 pub struct World {
     pub accounts: Arc<dyn Accounts>,
     pub artifacts: Arc<dyn ArtifactVersions>,
-    pub keys: Arc<dyn PageKeys>,
     pub shared: Arc<dyn SharedContent>,
     pub ledger: Arc<dyn Ledger>,
     pub audit: Arc<dyn PagesAudit>,
-    pub entropy: Arc<dyn nessa_cloud_sealing::Entropy>,
 }
 
 pub struct Pages {
@@ -300,7 +296,7 @@ impl Pages {
             draft,
             url: link(&page, title.as_deref()),
             link: match record.is_none() || title.is_some() {
-                true => self.link_of(caller, session, &page, role).await,
+                true => self.link_of(session, &page).await,
                 false => None,
             },
             badge: session.account.badge,
@@ -317,23 +313,12 @@ impl Pages {
         })
     }
 
-    async fn link_of(
-        &self,
-        caller: &Caller,
-        session: &Session,
-        page: &Page,
-        role: PageRole,
-    ) -> Option<String> {
+    async fn link_of(&self, session: &Session, page: &Page) -> Option<String> {
         if page.reach != PageReach::Link {
             return None;
         }
         let link = self.read(session.pages.page_link(&page.page)).await.ok()?;
-        let Some(key) = &link.key else {
-            return Some(link.url);
-        };
-        let held = self.key_in_link(caller, session, &page.page, role, key);
-        let held = held.await.ok()?;
-        whole_link(&link.url, held.secret.expose())
+        Some(link.url)
     }
 
     pub(super) async fn look(

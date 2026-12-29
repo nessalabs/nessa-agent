@@ -19,7 +19,7 @@ use crate::nessa_cloud::publish::PublishingAccounts;
 use crate::nessa_cloud::seat::{knows_accounts, Seat};
 use crate::{PageBuilding, SignedInBuilding};
 use futures_util::FutureExt;
-use nessa_builders::infrastructure::stand_in::{StandInKeys, StandInService, StandInWire};
+use nessa_builders::infrastructure::stand_in::{StandInService, StandInWire};
 use nessa_chat_artifacts::{ChatArtifacts, LibraryChange};
 use nessa_cloud_client::{stand_in::ACCOUNT_HEADER, CloudRequest, SignedCalls, Target};
 use nessa_conversation::application::{
@@ -89,11 +89,9 @@ impl Here {
         let pages = Arc::new(Pages::new(World {
             accounts: publishing.signed.clone(),
             artifacts: Arc::new(Held::default()),
-            keys: Arc::new(OneKey),
             shared: Arc::new(AppsStay),
             ledger: ledger.clone(),
             audit: publishing.audit.clone(),
-            entropy: Arc::new(Fixed),
         }));
         let store = ArtifactStore::new(
             Arc::new(nessa_artifacts::infrastructure::MemoryRecords::default()),
@@ -788,7 +786,6 @@ struct Together {
     here: Here,
     building: SignedInBuilding,
     served: Served,
-    keys: Arc<StandInKeys>,
     page: String,
     seat: Arc<Seat>,
     _gateway: super::super::page_builders::Gateway,
@@ -816,7 +813,6 @@ impl Together {
         seat.signs_in(who).await;
         let accounts = seat.accounts();
         let gateway = super::super::page_builders::Gateway::of(&service, "user_1").await;
-        let keys = StandInKeys::new(nessa_builders::application::Handed::NoKeyNeeded);
         let building = SignedInBuilding {
             accounts: Arc::new(PublishingAccounts::new(
                 accounts,
@@ -824,7 +820,6 @@ impl Together {
             )),
             pages: here.pages.clone(),
             builders: gateway.builders.clone(),
-            keys: keys.clone(),
             conversations: here.artifacts.clone(),
             now: Arc::new(|| 7),
         };
@@ -832,7 +827,6 @@ impl Together {
             here,
             building,
             served,
-            keys,
             page,
             seat: Arc::new(seat),
             _gateway: gateway,
@@ -947,5 +941,4 @@ async fn spec_pagebuild_024_someone_else_signs_in_during_a_removal() {
         .remove_person(&ana, "remove-1", page, &kai, 1);
     removed.await.unwrap();
     has_switched.clone().wait_for(|done| *done).await.unwrap();
-    assert!(together.keys.taken_back().is_empty());
 }

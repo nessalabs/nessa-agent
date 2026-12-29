@@ -266,7 +266,6 @@
         {
           "group": "changingAPage"
         },
-        "account_key_missing",
         "artifact_not_found",
         "not_publishable",
         "page_too_large",
@@ -292,7 +291,6 @@
         {
           "group": "changingAPage"
         },
-        "account_key_missing",
         "artifact_not_found",
         "not_publishable",
         "page_too_large",
@@ -311,7 +309,6 @@
         {
           "group": "changingAPage"
         },
-        "account_key_missing",
         "artifact_not_found",
         "save_not_found"
       ]
@@ -327,7 +324,6 @@
         {
           "group": "changingAPage"
         },
-        "account_key_missing",
         "artifact_not_found",
         "not_publishable",
         "page_too_large",
@@ -381,11 +377,6 @@
         "artifact_not_found"
       ]
     },
-    "pages.setServerUnlock": {
-      "changes": true,
-      "repeat": "once",
-      "errors": []
-    },
     "pages.unpublish": {
       "changes": true,
       "repeat": "once",
@@ -423,7 +414,6 @@
         {
           "group": "changingAPage"
         },
-        "account_key_missing",
         "artifact_not_found",
         "person_not_found",
         "already_invited"
@@ -439,7 +429,6 @@
         {
           "group": "changingAPage"
         },
-        "account_key_missing",
         "artifact_not_found",
         "person_not_found"
       ]
@@ -454,7 +443,6 @@
         {
           "group": "changingAPage"
         },
-        "account_key_missing",
         "person_not_found"
       ]
     },
@@ -468,7 +456,6 @@
         {
           "group": "changingAPage"
         },
-        "account_key_missing",
         "artifact_not_found",
         "not_publishable",
         "page_too_large",
@@ -514,7 +501,6 @@
         {
           "group": "changingAPage"
         },
-        "account_key_missing",
         "artifact_not_found",
         "not_publishable",
         "page_too_large",
@@ -537,7 +523,6 @@
         {
           "group": "changingAPage"
         },
-        "account_key_missing",
         "artifact_not_found",
         "not_publishable",
         "page_too_large",
@@ -583,8 +568,7 @@
         "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
-        },
-        "account_key_missing"
+        }
       ],
       "proofs": [
         "crates/nessa-copies/tests/copies/changes.rs::the_same_request_gives_the_same_answer_and_a_reused_one_is_refused"
@@ -598,7 +582,6 @@
         {
           "group": "reachingNessaCloud"
         },
-        "account_key_missing",
         "artifact_not_found",
         "not_copyable"
       ]
@@ -610,8 +593,7 @@
         "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
-        },
-        "account_key_missing"
+        }
       ]
     },
     "copies.list": {
@@ -622,7 +604,6 @@
         {
           "group": "reachingNessaCloud"
         },
-        "account_key_missing",
         "computer_not_found"
       ]
     },
@@ -644,188 +625,22 @@
         {
           "group": "reachingNessaCloud"
         },
-        "account_key_missing",
         "computer_not_found",
         "copy_not_found",
         "copy_unreadable"
       ]
     },
-    "accountKey.getStatus": {
+    "cloudDevices.list": {
       "changes": false,
       "repeat": "safe",
       "errors": [
         "cloud_not_set_up",
         {
           "group": "reachingNessaCloud"
-        },
-        "audit_unavailable"
+        }
       ]
     },
-    "accountKey.create": {
-      "changes": true,
-      "repeat": "once",
-      "errors": [
-        "cloud_not_set_up",
-        {
-          "group": "reachingNessaCloud"
-        },
-        {
-          "group": "changingTheAccountKey"
-        },
-        "account_key_exists",
-        "recovery_code_missing",
-        "nessa_cannot_help"
-      ]
-    },
-    "accountKey.requestApproval": {
-      "changes": true,
-      "repeat": "once",
-      "errors": [
-        "cloud_not_set_up",
-        {
-          "group": "reachingNessaCloud"
-        },
-        {
-          "group": "changingTheAccountKey"
-        },
-        "account_key_exists",
-        "approval_not_found"
-      ]
-    },
-    "accountKey.confirmRequest": {
-      "changes": true,
-      "repeat": "once",
-      "errors": [
-        "cloud_not_set_up",
-        {
-          "group": "reachingNessaCloud"
-        },
-        {
-          "group": "changingTheAccountKey"
-        },
-        "approval_not_found",
-        "approval_number_wrong"
-      ]
-    },
-    "accountKey.cancelRequest": {
-      "changes": true,
-      "repeat": "once",
-      "errors": [
-        "cloud_not_set_up",
-        {
-          "group": "reachingNessaCloud"
-        },
-        {
-          "group": "changingTheAccountKey"
-        },
-        "approval_not_found"
-      ]
-    },
-    "accountKey.listApprovals": {
-      "changes": false,
-      "repeat": "safe",
-      "errors": [
-        "cloud_not_set_up",
-        {
-          "group": "reachingNessaCloud"
-        },
-        "account_key_missing",
-        "account_key_replaced",
-        "audit_unavailable"
-      ]
-    },
-    "accountKey.approve": {
-      "changes": true,
-      "repeat": "once",
-      "errors": [
-        "cloud_not_set_up",
-        {
-          "group": "reachingNessaCloud"
-        },
-        {
-          "group": "changingTheAccountKey"
-        },
-        "approval_not_found",
-        "approval_number_wrong",
-        "recovery_code_needed"
-      ]
-    },
-    "accountKey.deny": {
-      "changes": true,
-      "repeat": "once",
-      "errors": [
-        "cloud_not_set_up",
-        {
-          "group": "reachingNessaCloud"
-        },
-        {
-          "group": "changingTheAccountKey"
-        },
-        "approval_not_found",
-        "recovery_code_needed"
-      ]
-    },
-    "accountKey.recover": {
-      "changes": true,
-      "repeat": "once",
-      "errors": [
-        "cloud_not_set_up",
-        {
-          "group": "reachingNessaCloud"
-        },
-        {
-          "group": "changingTheAccountKey"
-        },
-        "account_key_exists",
-        "recovery_code_missing",
-        "recovery_code_wrong"
-      ]
-    },
-    "accountKey.recoverWithNessa": {
-      "changes": true,
-      "repeat": "once",
-      "errors": [
-        "cloud_not_set_up",
-        {
-          "group": "reachingNessaCloud"
-        },
-        {
-          "group": "changingTheAccountKey"
-        },
-        "account_key_exists",
-        "nessa_cannot_help"
-      ]
-    },
-    "accountKey.listDevices": {
-      "changes": false,
-      "repeat": "safe",
-      "errors": [
-        "cloud_not_set_up",
-        {
-          "group": "reachingNessaCloud"
-        },
-        "audit_unavailable"
-      ]
-    },
-    "accountKey.removeDevice": {
-      "changes": true,
-      "repeat": "once",
-      "errors": [
-        "cloud_not_set_up",
-        {
-          "group": "reachingNessaCloud"
-        },
-        {
-          "group": "changingTheAccountKey"
-        },
-        "device_not_found",
-        "last_device",
-        "recovery_code_missing",
-        "recovery_code_needed",
-        "recovery_code_wrong"
-      ]
-    },
-    "accountKey.signOutDevice": {
+    "cloudDevices.signOut": {
       "changes": true,
       "repeat": "once",
       "errors": [
@@ -835,87 +650,6 @@
         },
         "audit_unavailable"
       ]
-    },
-    "accountKey.replaceCode": {
-      "changes": true,
-      "repeat": "once",
-      "errors": [
-        "cloud_not_set_up",
-        {
-          "group": "reachingNessaCloud"
-        },
-        {
-          "group": "changingTheAccountKey"
-        },
-        "recovery_code_missing",
-        "recovery_code_needed",
-        "recovery_code_wrong"
-      ]
-    },
-    "accountKey.acceptReplaced": {
-      "changes": true,
-      "repeat": "once",
-      "errors": [
-        "cloud_not_set_up",
-        {
-          "group": "reachingNessaCloud"
-        },
-        {
-          "group": "changingTheAccountKey"
-        },
-        "account_key_exists"
-      ]
-    },
-    "accountKey.startOver": {
-      "changes": true,
-      "repeat": "once",
-      "errors": [
-        "cloud_not_set_up",
-        {
-          "group": "reachingNessaCloud"
-        },
-        {
-          "group": "changingTheAccountKey"
-        },
-        "account_key_exists",
-        "not_confirmed",
-        "recovery_code_missing"
-      ]
-    },
-    "accountKey.setServerAccess": {
-      "changes": true,
-      "repeat": "once",
-      "errors": [
-        "cloud_not_set_up",
-        {
-          "group": "reachingNessaCloud"
-        },
-        {
-          "group": "changingTheAccountKey"
-        },
-        "not_confirmed",
-        "recovery_code_missing"
-      ]
-    },
-    "accountKey.setNessaHelp": {
-      "changes": true,
-      "repeat": "once",
-      "errors": [
-        "cloud_not_set_up",
-        {
-          "group": "reachingNessaCloud"
-        },
-        {
-          "group": "changingTheAccountKey"
-        },
-        "not_confirmed",
-        "nessa_cannot_help"
-      ]
-    },
-    "accountKey.listUnlocks": {
-      "changes": false,
-      "repeat": "safe",
-      "errors": []
     },
     "cloud.getUsage": {
       "changes": false,
@@ -958,11 +692,6 @@
       "publishing_paused",
       "page_stopped",
       "publish_unconfirmed",
-      "audit_unavailable"
-    ],
-    "changingTheAccountKey": [
-      "account_key_missing",
-      "account_key_replaced",
       "audit_unavailable"
     ]
   }

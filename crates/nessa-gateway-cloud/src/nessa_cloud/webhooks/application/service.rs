@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex as StdMutex, OnceLock, Weak};
 use std::time::Duration;
 
 use base64::Engine as _;
-use nessa_account_key::application::{Over, Pass};
+use nessa_account_sign_in::application::{Over, Pass};
 use nessa_auth_ports::application::ports::Clock;
 use tokio::sync::{Mutex, Notify};
 use zeroize::Zeroizing;
