@@ -39,7 +39,7 @@ export default story(
       client,
       agent,
       "open chat for composer row check",
-      "composer row ready",
+      Array(160).fill("The composer row is ready for a check.").join(" "),
       abort,
     )
 
@@ -128,6 +128,50 @@ export default story(
       abort,
       "an empty composer to go back to one line",
     )
+
+    const view = page.viewportSize()
+    await page.setViewportSize({ width: 1000, height: 420 })
+    const fromEnd = () =>
+      page
+        .locator(`${FOCUSED_PANE} .workspace-transcript`)
+        .evaluate((shown) =>
+          Math.round(shown.scrollHeight - shown.clientHeight - shown.scrollTop),
+        )
+    const hidden = await page
+      .locator(`${FOCUSED_PANE} .workspace-transcript`)
+      .evaluate((shown) => shown.scrollHeight - shown.clientHeight)
+    assert.ok(hidden > 200, `the chat is longer than its pane: ${hidden} px`)
+    await waitFor(fromEnd, (gap) => gap <= 1, abort, "the chat to rest at its end")
+    await field.click()
+    await page.keyboard.type("One long paragraph without a break. ".repeat(14))
+    await waitFor(
+      boxes,
+      (row) => row.shape === "rows" && row.height > line.height * 3,
+      abort,
+      "a long paragraph to grow the composer",
+    )
+    assert.ok(
+      (await fromEnd()) <= 1,
+      `the chat keeps its end in sight while a paragraph is written: ${await fromEnd()} px`,
+    )
+    await field.fill("")
+    const narrowed = new Set<string | undefined>()
+    for (const width of [1000, 760, 640, 560, 480, 420, 380]) {
+      await page.setViewportSize({ width, height: 700 })
+      const at = await waitFor(
+        () =>
+          form.evaluate((element) => ({
+            shape: (element as HTMLElement).dataset.shape,
+            field: element.querySelector("[data-composer-field]")?.clientWidth ?? 0,
+          })),
+        (now) => now.shape === "rows" || now.field >= 120,
+        abort,
+        `a usable field in a window ${width} px wide`,
+      )
+      narrowed.add(at.shape)
+    }
+    assert.deepEqual([...narrowed].sort(), ["line", "rows"])
+    if (view) await page.setViewportSize(view)
 
     await modelChip.click()
     await page.locator(MODEL_PICKER).waitFor()

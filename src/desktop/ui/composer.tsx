@@ -129,9 +129,6 @@ export function Composer({
     page,
     attached: images.length > 0 || quoteCount > 0,
     draft,
-    chip: profile
-      ? (profile.shown?.name ?? "")
-      : [model?.displayName ?? shown?.modelId, thinking, fast && model?.fastMode].join(),
     onPageChange,
   })
   const notes = profile

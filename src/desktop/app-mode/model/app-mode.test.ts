@@ -102,7 +102,7 @@ describe("app modes", () => {
     ).toEqual({ mode: "advanced", picks: { "terminal-settings": false } })
   })
 
-  it("simplifies the composer in Simple, and shows it whole in Advanced until picked", () => {
+  it("starts chats in Auto approval in Simple, and in Advanced only once picked", () => {
     expect(featureOn(defaultFeatureSettings, "auto-approval-start")).toBe(true)
     expect(featureOn(advanced, "auto-approval-start")).toBe(false)
     const picked = applyFeatureChange(advanced, {

@@ -1193,12 +1193,14 @@ html:not(.dark) [data-surface] {
   white-space: nowrap;
 }
 
-.desktop-composer [data-attention="warning"]:not(.desktop-tip-anchor) {
+:is(.desktop-composer, .desktop-composer-strip)
+  [data-attention="warning"]:not(.desktop-tip-anchor) {
   position: relative;
 }
 
-.desktop-composer [data-attention="warning"]:not(.desktop-tip-anchor)::after,
-.desktop-composer
+:is(.desktop-composer, .desktop-composer-strip)
+  [data-attention="warning"]:not(.desktop-tip-anchor)::after,
+:is(.desktop-composer, .desktop-composer-strip)
   .desktop-tip-anchor[data-attention="warning"]
   > .desktop-chip-model::after {
   content: "";
@@ -1210,13 +1212,14 @@ html:not(.dark) [data-surface] {
   pointer-events: none;
 }
 
-.desktop-composer [data-attention="warning"]:not(.desktop-tip-anchor)::after {
+:is(.desktop-composer, .desktop-composer-strip)
+  [data-attention="warning"]:not(.desktop-tip-anchor)::after {
   position: absolute;
   top: 5px;
   right: 5px;
 }
 
-.desktop-composer
+:is(.desktop-composer, .desktop-composer-strip)
   .desktop-tip-anchor[data-attention="warning"]
   > .desktop-chip-model
   > svg:last-child {
@@ -1225,7 +1228,7 @@ html:not(.dark) [data-surface] {
 
 .desktop-composer-row {
   display: flex;
-  height: 32px;
+  min-height: 32px;
   align-items: center;
   gap: 2px;
   margin: 10px 0 0 -10px;

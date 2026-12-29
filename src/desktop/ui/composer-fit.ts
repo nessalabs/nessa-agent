@@ -14,11 +14,16 @@ function drawnAs<Result>(
   read: () => Result,
 ): Result {
   const drawn = form.dataset.shape
+  if (drawn === shape) return read()
+  const seat = form.parentElement
+  const height = seat?.style.height ?? ""
+  if (seat) seat.style.height = `${seat.getBoundingClientRect().height}px`
   form.dataset.shape = shape
   try {
     return read()
   } finally {
     form.dataset.shape = drawn
+    if (seat) seat.style.height = height
   }
 }
 
@@ -45,14 +50,12 @@ export function useComposerFit(
     page,
     attached,
     draft,
-    chip,
     onPageChange,
   }: {
     asked: ComposerLayout
     page: boolean
     attached: boolean
     draft: string
-    chip: string
     onPageChange: ((page: boolean) => void) | undefined
   },
 ): ComposerShape {
@@ -69,13 +72,22 @@ export function useComposerFit(
         : false,
     )
   }, [formRef, measured])
-  useLayoutEffect(measure, [measure, draft, chip])
+  useLayoutEffect(measure, [measure, draft])
   useLayoutEffect(() => {
     const form = formRef.current
     if (!measured || !form || typeof ResizeObserver === "undefined") return
     const resized = new ResizeObserver(measure)
     resized.observe(form)
-    return () => resized.disconnect()
+    const body = form.querySelector(".desktop-composer-body")
+    const gap = form.querySelector(".desktop-composer-gap")
+    if (body) resized.observe(body)
+    if (gap) resized.observe(gap)
+    const replaced = new MutationObserver(measure)
+    if (body) replaced.observe(body, { childList: true })
+    return () => {
+      resized.disconnect()
+      replaced.disconnect()
+    }
   }, [formRef, measured, measure])
   useLayoutEffect(() => {
     const form = formRef.current
