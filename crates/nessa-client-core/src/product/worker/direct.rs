@@ -1,4 +1,6 @@
-use super::{lock, Cancellation, NativeIdentity, Open, Owner, ProductConnector, Route, Stream};
+use super::{
+    lock, Cancellation, NativeIdentity, Open, Owner, ProductConnector, ProductPath, Route, Stream,
+};
 use crate::protected::DeadlineStream;
 use nessa_auth_pairing::adapters::pairing::{GatewayTrust, NativeTransport};
 use std::net::SocketAddr;
@@ -25,15 +27,12 @@ pub(super) struct Return {
     next: u64,
     delay: u64,
     connector: Arc<dyn ProductConnector>,
+    stale: bool,
     checking: Option<JoinHandle<Option<u64>>>,
 }
 
 impl Return {
-    pub(super) fn new(
-        candidate: Option<SocketAddr>,
-        open: &Open,
-        owner: &Arc<Owner>,
-    ) -> Option<Self> {
+    pub(super) fn new(path: ProductPath, open: &Open, owner: &Arc<Owner>) -> Option<Self> {
         let Route::Native {
             identity,
             pin,
@@ -43,7 +42,7 @@ impl Return {
         else {
             return None;
         };
-        if candidate? != *address {
+        if path != ProductPath::Remote(*address) {
             return None;
         }
         Some(Self {
@@ -54,8 +53,15 @@ impl Return {
             next: owner.clock.elapsed_ms().saturating_add(FIRST_MS),
             delay: FIRST_MS,
             connector: open.connector.clone(),
+            stale: false,
             checking: None,
         })
+    }
+
+    pub(super) fn network_changed(&mut self, now: u64) {
+        self.stale = self.checking.is_some();
+        self.delay = FIRST_MS;
+        self.next = now;
     }
 
     pub(super) fn verified_until(&mut self, now: u64) -> Option<u64> {
@@ -67,6 +73,9 @@ impl Return {
                 .checking
                 .take()
                 .and_then(|handle| handle.join().ok().flatten());
+            if std::mem::take(&mut self.stale) {
+                return None;
+            }
             if verified.is_some() {
                 self.delay = FIRST_MS;
                 self.next = now.saturating_add(FIRST_MS);

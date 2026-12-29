@@ -10,11 +10,22 @@ use std::net::{Shutdown, SocketAddr, TcpStream};
 use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::Duration;
 
+/// Path selected by the physical dial and the alternative it can check.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ProductPath {
+    /// No alternative is known.
+    Single,
+    /// A local socket won against a configured remote alternative.
+    DirectWithFallback,
+    /// A remote leg won and the original direct address is known.
+    Remote(SocketAddr),
+}
+
 /// The sole worker's physical byte stream.
 pub trait ProductStream: Read + Write + Send {
-    /// Saved direct address when a remote route won the dial.
-    fn direct_candidate(&self) -> Option<SocketAddr> {
-        None
+    /// Selected path, used only for liveness and return to direct.
+    fn path(&self) -> ProductPath {
+        ProductPath::Single
     }
     /// Bound the next read wait.
     fn read_timeout(&self, timeout: Duration) -> IoResult<()>;
@@ -58,9 +69,9 @@ pub trait ProductConnector: Send + Sync {
         timeout: Duration,
     ) -> IoResult<ConnectedProduct> {
         let socket = crate::hosted_link::dial(address, timeout)?;
-        let interrupt = Arc::new(Socket(socket.try_clone()?, None));
+        let interrupt = Arc::new(Socket(socket.try_clone()?, ProductPath::Single));
         Ok(ConnectedProduct {
-            stream: Box::new(Socket(socket, None)),
+            stream: Box::new(Socket(socket, ProductPath::Single)),
             interrupt,
         })
     }
@@ -247,7 +258,7 @@ fn bounded<T: Send + 'static>(
     )
 }
 
-struct Socket(TcpStream, Option<SocketAddr>);
+struct Socket(TcpStream, ProductPath);
 impl Read for Socket {
     fn read(&mut self, bytes: &mut [u8]) -> IoResult<usize> {
         self.0.read(bytes)
@@ -262,7 +273,7 @@ impl Write for Socket {
     }
 }
 impl ProductStream for Socket {
-    fn direct_candidate(&self) -> Option<SocketAddr> {
+    fn path(&self) -> ProductPath {
         self.1
     }
     fn read_timeout(&self, timeout: Duration) -> IoResult<()> {
@@ -288,7 +299,7 @@ impl ProductConnector for LocalProductConnector {
     ) -> IoResult<Box<dyn ProductStream>> {
         Ok(Box::new(Socket(
             TcpStream::connect_timeout(&address, timeout)?,
-            None,
+            ProductPath::Single,
         )))
     }
 
@@ -298,7 +309,9 @@ impl ProductConnector for LocalProductConnector {
         timeout: Duration,
     ) -> IoResult<ConnectedProduct> {
         let secret = self.secret();
-        let (socket, candidate) = match self.relay_route() {
+        let relay = self.relay_route();
+        let has_fallback = relay.is_some() || (self.tunnel.is_some() && secret.is_some());
+        let (socket, candidate) = match relay {
             Some(route) => {
                 let remote = RemoteDial {
                     route,
@@ -326,9 +339,14 @@ impl ProductConnector for LocalProductConnector {
                 (None, None) => return Err(Error::from(ErrorKind::AddrNotAvailable)),
             },
         };
-        let interrupt = Arc::new(Socket(socket.try_clone()?, None));
+        let path = match candidate {
+            Some(address) => ProductPath::Remote(address),
+            None if address.is_some() && has_fallback => ProductPath::DirectWithFallback,
+            None => ProductPath::Single,
+        };
+        let interrupt = Arc::new(Socket(socket.try_clone()?, ProductPath::Single));
         Ok(ConnectedProduct {
-            stream: Box::new(Socket(socket, candidate)),
+            stream: Box::new(Socket(socket, path)),
             interrupt,
         })
     }

@@ -44,6 +44,7 @@ fn owner(cause: Option<ProductFailure>) -> Arc<Owner> {
             ready: None,
             failure: cause,
             closing: cause.is_some(),
+            network_changed: false,
             drained: false,
             interrupt: None,
             next_id: 1,

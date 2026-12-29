@@ -46,6 +46,7 @@ public final class NativeProductSession: @unchecked Sendable {
     let blockInRequest: Bool
     private var closeDidEnter = false
     init(blockInRequest: Bool = false) { self.blockInRequest = blockInRequest }
+    func networkChanged() {}
     func waitReady() throws -> NativeProductReady { NativeProductReady() }
     func events(timeoutMs: UInt64) throws -> NativeProductEventBatch {
         _ = timeoutMs

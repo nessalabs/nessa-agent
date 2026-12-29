@@ -109,6 +109,7 @@ public final class NativeProductWorker: @unchecked Sendable {
     private func release(_ lane: Lane) {
         lock.withLock { _ = admitted.remove(lane) }
     }
+    public func networkChanged() { session.networkChanged() }
     public func requestClose() { _ = beginClose() }
     public func close() async throws { try await beginClose().value }
     private func beginClose() -> Task<Void, Error> {

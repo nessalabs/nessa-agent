@@ -13,7 +13,8 @@ use std::sync::{mpsc, Arc};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-const LIMIT: Duration = Duration::from_secs(65);
+const LIMIT: Duration = Duration::from_secs(35);
+const RECOVERY_BUDGET: Duration = Duration::from_secs(3);
 
 struct Tap {
     outgoing: Arc<AtomicUsize>,
@@ -116,10 +117,22 @@ fn paired_product_route_recovery_silent_loss() {
     recover(Outage::Silent);
 }
 
+#[test]
+fn paired_product_route_recovery_path_change() {
+    recover(Outage::PathChange);
+}
+
+#[test]
+fn paired_product_route_recovery_stalled_tls() {
+    recover(Outage::StalledTls);
+}
+
 #[derive(Debug)]
 enum Outage {
     Cut,
     Silent,
+    StalledTls,
+    PathChange,
     InvalidRestoration,
 }
 
@@ -157,11 +170,30 @@ fn recover(outage: Outage) {
     let (native, product) = dial();
     first.reads(&product, &expected, "direct");
     assert_eq!(through_relay.counts(), (0, 0));
+    if matches!(outage, Outage::PathChange) {
+        let before = first.counts();
+        product.network_changed();
+        let until = os::now() + Duration::from_millis(550);
+        while first.counts().0 <= before.0 || first.counts().1 <= before.1 {
+            assert!(
+                os::now() < until,
+                "path hint did not prompt a live heartbeat"
+            );
+            thread::sleep(Duration::from_millis(5));
+        }
+        first.reads(&product, &expected, "healthy direct after path hint");
+    }
     drop(local);
     let lost = os::now();
-    if matches!(outage, Outage::Silent) {
+    if matches!(
+        outage,
+        Outage::Silent | Outage::PathChange | Outage::StalledTls
+    ) {
         let before = first.counts();
         first.enabled.store(false, Ordering::SeqCst);
+        if matches!(outage, Outage::PathChange) {
+            product.network_changed();
+        }
         assert_eq!(
             await_reconnect(native, product),
             Some(NativeProductCloseReason::TransportInterrupted)
@@ -181,11 +213,25 @@ fn recover(outage: Outage) {
     }
     let detected = os::now();
     first.worker.join().unwrap();
+    let stalled = matches!(outage, Outage::StalledTls).then(|| TcpListener::bind(direct).unwrap());
 
     let (native, product) = dial();
     through_relay.reads(&product, &expected, "relay after direct loss");
     let relay_read = os::now();
-    let restored = TcpListener::bind(direct).unwrap();
+    assert!(
+        relay_read.duration_since(lost) < RECOVERY_BUDGET,
+        "{outage:?} took {:?} through both relay reads",
+        relay_read.duration_since(lost)
+    );
+    let restored = if let Some(listener) = stalled {
+        let mut socket = Stream::accept(&listener, os::now() + LIMIT).unwrap();
+        let mut hello = [0; 5];
+        socket.read_exact(&mut hello).unwrap();
+        assert_eq!(hello[0], 22);
+        listener
+    } else {
+        TcpListener::bind(direct).unwrap()
+    };
     if matches!(outage, Outage::InvalidRestoration) {
         let mut invalid = Stream::accept(&restored, os::now() + LIMIT).unwrap();
         invalid.read_exact(&mut [0; 5]).unwrap();
@@ -195,6 +241,9 @@ fn recover(outage: Outage) {
     }
     let available = os::now();
     let probe = Tap::start(&restored, gateway);
+    if matches!(outage, Outage::PathChange) {
+        product.network_changed();
+    }
     probe.worker.join().unwrap();
     assert!(probe.incoming.load(Ordering::SeqCst) > 0 && probe.outgoing.load(Ordering::SeqCst) > 0);
     assert_eq!(
@@ -208,6 +257,12 @@ fn recover(outage: Outage) {
     let (native, product) = dial();
     last.reads(&product, &expected, "direct after pinned probe");
     let direct_read = os::now();
+    if matches!(outage, Outage::PathChange) {
+        assert!(
+            direct_read.duration_since(available) < RECOVERY_BUDGET,
+            "path hint did not bypass direct backoff"
+        );
+    }
     eprintln!("recovery_ms {outage:?} loss_to_close={} loss_to_reads={} restored_to_reads={} close_to_direct_reads={}",
         detected.duration_since(lost).as_millis(), relay_read.duration_since(lost).as_millis(),
         direct_read.duration_since(available).as_millis(), direct_read.duration_since(promoted).as_millis());

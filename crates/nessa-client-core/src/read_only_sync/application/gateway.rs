@@ -26,6 +26,10 @@ pub(crate) trait GatewayStream: Read + Write + Send {
     fn shutdown(&self) -> IoResult<()>;
 }
 pub(crate) trait GatewayConnector {
+    fn direct_with_fallback(&self) -> bool {
+        false
+    }
+
     fn connect(
         &self,
         address: Option<SocketAddr>,

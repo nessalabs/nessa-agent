@@ -7,8 +7,8 @@ mod session;
 mod silence;
 mod worker;
 pub use ports::{
-    ConnectedProduct, LocalProductConnector, ProductConnector, ProductInterrupt, ProductStream,
-    ProductWake, ThreadProductWake,
+    ConnectedProduct, LocalProductConnector, ProductConnector, ProductInterrupt, ProductPath,
+    ProductStream, ProductWake, ThreadProductWake,
 };
 pub use session::{
     ProductCompletion, ProductEventBatch, ProductFailure, ProductLimits, ProductSession,

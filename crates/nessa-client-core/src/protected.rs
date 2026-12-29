@@ -54,6 +54,13 @@ impl Write for Link {
         }
     }
 }
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum FramePoll {
+    Idle,
+    Partial,
+    Complete(String),
+}
+
 impl Channel {
     pub(crate) fn send(&mut self, text: &str) -> Result<(), GatewayError> {
         let frame = encode_frame(MAX_PROTECTED_REQUEST_BYTES, text.as_bytes())
@@ -86,9 +93,9 @@ impl Channel {
             }
         }
     }
-    /// One complete message or an idle tick. FrameReader and rustls retain their
+    /// One complete message, partial progress or an idle tick. FrameReader and rustls retain their
     /// partial progress; DeadlineStream owns the total partial-frame budget.
-    pub(crate) fn poll(&mut self) -> Result<Option<String>, GatewayError> {
+    pub(crate) fn poll(&mut self) -> Result<FramePoll, GatewayError> {
         self.transport.stream_mut().remaining()?;
         loop {
             let buffer = self
@@ -101,7 +108,7 @@ impl Channel {
                 Err(error) if error.kind() == ErrorKind::Interrupted => continue,
                 Err(error) if error.kind() == ErrorKind::WouldBlock => {
                     self.transport.stream_mut().remaining()?;
-                    return Ok(None);
+                    return Ok(FramePoll::Idle);
                 }
                 Err(error) => return Err(self.io_failure(&error)),
             };
@@ -114,10 +121,10 @@ impl Channel {
             {
                 self.transport.stream_mut().complete_frame();
                 return String::from_utf8(body)
-                    .map(Some)
+                    .map(FramePoll::Complete)
                     .map_err(|_| GatewayError::Protocol);
             }
-            return Ok(None);
+            return Ok(FramePoll::Partial);
         }
     }
     /// The cause the stream recorded comes first (a deadline, cancellation,

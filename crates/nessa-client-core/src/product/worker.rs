@@ -1,10 +1,10 @@
 //! The sole physical pump and its canonical retained-session handshake adapter.
 mod direct;
-use super::ports::{ConnectedProduct, ProductConnector, ProductStream};
+use super::ports::{ConnectedProduct, ProductConnector, ProductPath, ProductStream};
 use super::session::{lock, Owner, ProductCompletion, ProductFailure};
-use super::silence::{Quiet, Silence};
+use super::silence::{Cadence, Quiet, Silence, DIRECT, STANDARD};
 use crate::local_product::HostedAddress;
-use crate::protected::Channel;
+use crate::protected::{Channel, FramePoll};
 use crate::read_only_sync::application::{
     Cancellation, GatewayConnector, GatewayError, GatewayPolicy, GatewayStream,
 };
@@ -57,7 +57,7 @@ impl Cancellation for Stop {
 }
 struct Connector<'a> {
     open: &'a Open,
-    candidate: Cell<Option<SocketAddr>>,
+    path: Cell<ProductPath>,
     owner: Arc<Owner>,
 }
 impl Connector<'_> {
@@ -70,7 +70,7 @@ impl Connector<'_> {
         Ok(self.adopt(connected))
     }
     fn adopt(&self, connected: ConnectedProduct) -> Box<dyn GatewayStream> {
-        self.candidate.set(connected.stream.direct_candidate());
+        self.path.set(connected.stream.path());
         let stopped = {
             let mut state = lock(&self.owner.state);
             state.interrupt = Some(connected.interrupt.clone());
@@ -86,13 +86,28 @@ impl Connector<'_> {
     }
 }
 impl GatewayConnector for Connector<'_> {
+    fn direct_with_fallback(&self) -> bool {
+        self.path.get() == ProductPath::DirectWithFallback
+    }
+
     fn connect(
         &self,
         address: Option<SocketAddr>,
         timeout: Duration,
     ) -> IoResult<Box<dyn GatewayStream>> {
         let connected = self.open.connector.connect(address, timeout)?;
-        Ok(self.adopt(connected))
+        let fallback = address.is_none() && self.direct_with_fallback();
+        let stream = self.adopt(connected);
+        if fallback {
+            if let Route::Native {
+                address: Some(direct),
+                ..
+            } = &self.open.route
+            {
+                self.path.set(ProductPath::Remote(*direct));
+            }
+        }
+        Ok(stream)
     }
 }
 struct Stream {
@@ -143,7 +158,7 @@ const CLIENT_ID: &str = "app.nessa.mobile";
 fn pump(owner: &Arc<Owner>, open: &Open) -> Result<(), ProductFailure> {
     let limits = owner.limits;
     let connector = Connector {
-        candidate: Cell::new(None),
+        path: Cell::new(ProductPath::Single),
         open,
         owner: owner.clone(),
     };
@@ -184,9 +199,15 @@ fn pump(owner: &Arc<Owner>, open: &Open) -> Result<(), ProductFailure> {
     let (mut channel, ready) = session.into_product_channel();
     lock(&owner.state).ready = Some(Arc::new(ready));
     owner.notify();
-    let mut direct = direct::Return::new(connector.candidate.get(), open, owner);
+    let path = connector.path.get();
+    let cadence = if path == ProductPath::DirectWithFallback {
+        DIRECT
+    } else {
+        STANDARD
+    };
+    let mut direct = direct::Return::new(path, open, owner);
     let result = catch_unwind(AssertUnwindSafe(|| {
-        exchange(owner, &mut channel, &mut direct)
+        exchange(owner, &mut channel, &mut direct, cadence)
     }))
     .unwrap_or(Err(ProductFailure::WorkerPanicked));
     if let Err(cause) = result {
@@ -200,20 +221,22 @@ fn exchange(
     owner: &Arc<Owner>,
     channel: &mut Channel,
     direct: &mut Option<direct::Return>,
+    cadence: Cadence,
 ) -> Result<(), ProductFailure> {
     let limits = owner.limits;
-    let mut silence = Silence::from(owner.clock.elapsed_ms());
+    let mut silence = Silence::new(owner.clock.elapsed_ms(), cadence);
     let mut asked_through = VecDeque::new();
     loop {
         let now = owner.clock.elapsed_ms();
-        let (overdue, next, undelivered) = {
+        let (overdue, next, undelivered, changed) = {
             let mut state = lock(&owner.state);
             if state.closing {
                 return Err(state.failure.unwrap_or(ProductFailure::Cancelled));
             }
             let overdue = state.calls.take_overdue(now);
             let next = state.calls.send_next();
-            (overdue, next, state.calls.undelivered_bytes())
+            let changed = next.is_none() && std::mem::take(&mut state.network_changed);
+            (overdue, next, state.calls.undelivered_bytes(), changed)
         };
         for (ticket, completion) in overdue {
             ticket.complete(completion);
@@ -224,6 +247,12 @@ fn exchange(
             channel.transport.stream_mut().begin_operation(deadline);
             channel.send(&ticket.text)?;
             continue;
+        }
+        if changed {
+            silence.path_changed(now);
+            if let Some(probe) = direct.as_mut() {
+                probe.network_changed(now);
+            }
         }
         if let Some(deadline) = direct.as_mut().and_then(|probe| probe.verified_until(now)) {
             if !channel.transport.stream_mut().is_mid_frame() && owner.return_to_direct(deadline) {
@@ -257,10 +286,11 @@ fn exchange(
             .stream_mut()
             .begin_poll(None, limits.poll_ms, limits.frame_ms);
         let polled = channel.poll()?;
-        if polled.is_some() || channel.transport.stream_mut().is_mid_frame() {
-            silence = Silence::from(owner.clock.elapsed_ms());
+        if polled == FramePoll::Idle {
+            continue;
         }
-        let Some(text) = polled else {
+        silence = Silence::new(owner.clock.elapsed_ms(), cadence);
+        let FramePoll::Complete(text) = polled else {
             continue;
         };
         let message = OutgoingMessage::decode(&text).map_err(|_| ProductFailure::Protocol)?;
