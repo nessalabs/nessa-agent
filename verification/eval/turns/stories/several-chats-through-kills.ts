@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { join } from "node:path"
 import type { Page } from "playwright"
 import { openChat, runTurn } from "../../desktop/artifacts.ts"
 import { libraryRows } from "../../desktop/library.ts"
@@ -6,6 +7,7 @@ import { messageText } from "../../desktop/pages/composer.ts"
 import { chatRow } from "../../desktop/pages/rows.ts"
 import { end, publish, say, writeFile } from "../../desktop/steps/artifacts.ts"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { repoRoot, webWindowDirectory } from "../../src/capabilities.ts"
 import { realTimer } from "../../src/time.ts"
 import { isEnded } from "../turns.ts"
 import {
@@ -34,6 +36,13 @@ function chances(seed: number): () => number {
     state = (state * 1103515245 + 12345) % 2147483648
     return state / 2147483648
   }
+}
+
+async function keepWindowFilesOnDisk(page: Page): Promise<void> {
+  const files = webWindowDirectory(process.env, repoRoot)
+  await page.route("**/assets/*", (route) =>
+    route.fulfill({ path: join(files, new URL(route.request().url()).pathname) }),
+  )
 }
 
 async function show(page: Page, chat: string): Promise<void> {
@@ -95,6 +104,7 @@ export default story(
     }
     const window = await people.owner.window("chromium", { host: "desktop" })
     const { page } = window
+    await keepWindowFilesOnDisk(page)
     const sent: Sent[] = []
     const scripts: string[] = []
 

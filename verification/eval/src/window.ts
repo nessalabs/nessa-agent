@@ -5,6 +5,7 @@ import type { ProcessSpec, Window, WindowEngine } from "./api.ts"
 import { evalRoot } from "./capabilities.ts"
 import { STOP_GRACE_MS } from "./gateway-env.ts"
 import { WorldStopping } from "./people.ts"
+import { nameResizeLoops } from "./resize-trace.ts"
 import type { Timer } from "./time.ts"
 
 export const WINDOW_ENGINES: readonly WindowEngine[] = ["chromium", "webkit"]
@@ -105,6 +106,7 @@ export async function openWindowOn(
   openOptions?.onContextOpen?.(context)
   const errors: string[] = []
   try {
+    if (engine === "webkit") await nameResizeLoops(context)
     const page = await context.newPage()
     page.on("pageerror", (error) => errors.push(error.message))
     page.on("console", (message) => {

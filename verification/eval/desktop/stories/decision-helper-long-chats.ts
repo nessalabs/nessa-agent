@@ -32,16 +32,21 @@ export default story(
   {
     rule: "DHLP-015",
     scenario: "long-chats-still-answered",
-    needs: ["world.local", "agent.mock", "agent.mock.claude"],
+    needs: ["world.local", "agent.mock", "agent.mock.claude", "agent.mock.opencode"],
     world: {
       gateway: gateway.local(),
-      agents: { codex: mock.codex(), claude: mock.claude() },
+      agents: {
+        codex: mock.codex(),
+        claude: mock.claude(),
+        opencode: mock.opencode(),
+      },
     },
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
     const codex = world.agent("codex")
     const claude = world.agent("claude")
+    const lead = world.agent("opencode")
     const { projectId, coordinatorId } = await openScreenedProject(client, {
       coordinator: true,
     })
@@ -49,12 +54,15 @@ export default story(
     await newChat(client, {
       sessionId: coordinatorId,
       requestId: randomUUID(),
-      agent: "codex",
+      agent: "opencode",
       projectId: projectId,
     })
     const asking = await newProjectChat(client, codex, projectId, abort)
-    for (const chat of [coordinatorId, asking]) {
-      await codex.queueTurn({
+    for (const [chat, agent] of [
+      [coordinatorId, lead],
+      [asking, codex],
+    ] as const) {
+      await agent.queueTurn({
         steps: [{ do: "text", chunks: [LONG] }, { do: "end" }],
       })
       await sendText(client, chat, "explain it")
