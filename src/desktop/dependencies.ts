@@ -353,9 +353,10 @@ export function createDesktopDependencies(
 ): DesktopDependencies {
   const now = options.now ?? monotonicWallClock()
   const elapsed = options.elapsed ?? monotonicElapsed()
+  const page = globalThis.window
   const after = (ms: number, run: () => void) => {
-    const timer = window.setTimeout(run, ms)
-    return () => window.clearTimeout(timer)
+    const timer = page.setTimeout(run, ms)
+    return () => page.clearTimeout(timer)
   }
   const newId = options.newId ?? (() => crypto.randomUUID())
   const { apps, gateway } = options
