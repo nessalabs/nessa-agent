@@ -4477,7 +4477,9 @@ dependencies = [
  "nessa-data",
  "nessa-docs",
  "nessa-docs-core",
+ "nessa-gateway-cloud",
  "nessa-postgres",
+ "tempfile",
  "tokio",
 ]
 
