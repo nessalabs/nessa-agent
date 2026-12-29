@@ -1,0 +1,26 @@
+name: launchd probe
+on:
+  push:
+    branches: [claude/project-thread-jitkk2]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      NESSA_STAGE: prod
+      VITE_NESSA_STAGE: prod
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - uses: ./.github/actions/pnpm-install
+      - run: pnpm build
+      - run: cargo test -p nessa-app --lib -- gateway roles app_link
+      - name: The new test fails without the wait
+        run: |
+          sed -i '' 's/while launchctl.status(service)?.loaded {/while false {/' src-tauri/src/gateway/infrastructure/macos/control.rs
+          ! cargo test -p nessa-app --lib -- the_new_service_starts_only a_label_launchd_never_drops
