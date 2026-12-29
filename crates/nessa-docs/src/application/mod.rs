@@ -10,7 +10,7 @@ pub use merge::{HostedDoc, HostedMerge};
 pub use nessa_sync::shared_log::application::{MergeProblem, WhenEnded};
 pub use nessa_sync::shared_log::domain::Piece;
 pub use ports::{
-    AccessAsk, ClaimedLog, DocAccess, DocClock, DocLog, DocLogError, DocMerge, DocPorts,
+    AccessAsk, ClaimedLog, DocAccess, DocClock, DocLeases, DocLog, DocLogError, DocMerge, DocPorts,
     DocVersions, Draws, LiveEvent, LiveEvents, LogEntry, LoggedDoc, MergedDoc, NewVersion,
     NewestVersion, OwedRecord, Receipt, SavedChange, VersionRefusal, VersionsLeft,
 };
