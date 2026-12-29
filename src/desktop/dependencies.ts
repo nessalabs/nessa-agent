@@ -1039,7 +1039,7 @@ export function createDesktopDependencies(
             .then((gateways) => gateways.outsideKeysGateway(() => source.connected())),
         )
       : undefined,
-    githubFeed: source ? () => source.connected() : undefined,
+    githubFeed: source ? () => source.connected() : samples?.githubFeed,
     voice: source ? voiceGateway(() => source.connected()) : undefined,
     machineFolders: source
       ? machineFoldersWhenUsed(async () =>

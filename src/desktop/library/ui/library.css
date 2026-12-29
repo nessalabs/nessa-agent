@@ -646,8 +646,12 @@
     max-width: calc(100% - 140px);
   }
 
-  .library-crumb:has(> :nth-child(4)) > :nth-child(-n + 2) {
-    display: none;
+  .library-crumb:has(> :nth-child(4)) {
+    --library-crumb-start: none;
+  }
+
+  .library-crumb > :nth-child(-n + 2) {
+    display: var(--library-crumb-start, block);
   }
 
   .library-head .library-search {

@@ -109,7 +109,7 @@ export default function ChannelSettingsSheet({
           <span>{name}</span>
         </span>
       }
-      description="Project settings"
+      description={<span className="channel-settings-about">Project settings</span>}
       aside={
         <div role="tablist" aria-orientation="vertical" className="channel-settings-tabs">
           {pages.map((each, at) => (

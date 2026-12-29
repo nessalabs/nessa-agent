@@ -210,6 +210,57 @@ describe("GithubIssuesView", () => {
     const jumpedModal = document.body.querySelector('[role="dialog"][aria-modal="true"]')
     expect(jumpedModal?.textContent).toContain("feature/health-plugin")
   })
+  it("replaces the pull request with its code, says why it can't be read, and comes back", async () => {
+    let reachable = false
+    const readPullFiles = vi.fn(async () =>
+      reachable
+        ? {
+            ok: true as const,
+            read: {
+              files: [],
+              lines: { additions: 0, deletions: 0 },
+              complete: true,
+            },
+          }
+        : { ok: false as const, sentence: "Couldn’t reach GitHub." },
+    )
+    await renderView({
+      peek: () => feedData,
+      read: vi.fn().mockResolvedValue({ ok: true, data: feedData }),
+      readPullFiles,
+    })
+    await act(async () => buttonWithText(/^Pull requests/).click())
+    const row = [...host.querySelectorAll<HTMLElement>(".gh-title")].find((each) =>
+      each.textContent?.includes("Feature/health plugin"),
+    )
+    await act(async () => row?.click())
+    const seeCode = () => document.body.querySelector<HTMLButtonElement>(".gh-code")
+    expect(seeCode()?.textContent).toContain("+13,756")
+
+    await act(async () => seeCode()?.click())
+    expect((readPullFiles.mock.lastCall as unknown[] | undefined)?.slice(0, 2)).toEqual([
+      "nessalabs/pulse",
+      21,
+    ])
+    expect(seeCode()).toBeNull()
+    expect(document.body.textContent).toContain("Couldn’t reach GitHub.")
+
+    reachable = true
+    const again = [...document.body.querySelectorAll("button")].find(
+      (each) => each.textContent === "Try again",
+    )
+    await act(async () => again?.click())
+    expect(document.body.textContent).toContain("This pull request changes no files.")
+
+    await act(async () => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      )
+    })
+    expect(document.body.textContent).not.toContain("changes no files")
+    expect(document.activeElement).toBe(seeCode())
+  })
+
   it("names the repositories whose open issues are not all shown", async () => {
     const data = { ...feedData, moreIssuesIn: ["nessalabs/nessa-agent"] }
     await renderView({ read: vi.fn().mockResolvedValue({ ok: true, data }) })
