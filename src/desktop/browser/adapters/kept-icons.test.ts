@@ -1,0 +1,90 @@
+import { afterEach, expect, it, vi } from "vitest"
+import { FaviconCache } from "../favicon-cache"
+import { withKeptIcons } from "./kept-icons"
+import { bookmarksInMemory } from "./window-bookmarks"
+
+const icon = (name: string) => `data:image/png;base64,${name}`
+const url = "https://a.test/page"
+
+function disk() {
+  const held = new Map<string, string>()
+  return {
+    held,
+    getItem: (key: string) => held.get(key) ?? null,
+    setItem: (key: string, value: string) => void held.set(key, value),
+  }
+}
+
+function opened(storage: ReturnType<typeof disk>, urls: readonly string[]) {
+  const cache = new FaviconCache()
+  const items = urls.map((each, at) => ({
+    id: `${at}`,
+    name: each,
+    url: each,
+    folder: null,
+  }))
+  const store = withKeptIcons(bookmarksInMemory(items), cache, () => storage)
+  store.subscribe(() => undefined)
+  return { cache, store }
+}
+
+afterEach(() => vi.restoreAllMocks())
+
+it("[BROWSERMARK-011|test|there-after-a-restart] has a visited site's icon after a restart", async () => {
+  const storage = disk()
+  const first = opened(storage, [url])
+  await vi.waitFor(() => expect(first.store.view().status).toBe("ready"))
+  first.cache.remember("https://a.test/other", icon("a"))
+  first.cache.remember("https://not-saved.test/", icon("n"))
+  const second = opened(storage, [url])
+  expect(second.cache.peek(url)).toBe(icon("a"))
+  expect(second.cache.peek("https://not-saved.test/")).toBeNull()
+})
+
+it("[BROWSERMARK-011|test|gone-with-the-last-bookmark] forgets the icon with the bookmark", async () => {
+  const storage = disk()
+  const first = opened(storage, [url])
+  await vi.waitFor(() => expect(first.store.view().status).toBe("ready"))
+  first.cache.remember(url, icon("a"))
+  const second = opened(storage, [])
+  await vi.waitFor(() => expect(second.store.view().status).toBe("ready"))
+  await vi.waitFor(() => expect(second.cache.peek(url)).toBeNull())
+  expect([...storage.held.values()]).toEqual(["{}"])
+})
+
+it("[BROWSERMARK-011|test|a-private-visit-keeps-nothing] keeps nothing from a private visit", async () => {
+  const storage = disk()
+  const { cache, store } = opened(storage, [url])
+  await vi.waitFor(() => expect(store.view().status).toBe("ready"))
+  cache.remember(url, icon("p"), true)
+  expect(cache.peek(url)).toBe(icon("p"))
+  expect(storage.held.size).toBe(0)
+})
+
+it("[BROWSERMARK-011|test|two-windows] keeps what another window kept", async () => {
+  const storage = disk()
+  const urls = [url, "https://b.test/"]
+  const one = opened(storage, urls)
+  const two = opened(storage, urls)
+  await vi.waitFor(() => expect(two.store.view().status).toBe("ready"))
+  one.cache.remember(url, icon("a"))
+  two.cache.remember("https://b.test/", icon("b"))
+  const third = opened(storage, urls)
+  expect([third.cache.peek(url), third.cache.peek("https://b.test/")]).toEqual([
+    icon("a"),
+    icon("b"),
+  ])
+})
+
+it("[BROWSERMARK-011|test|storage-that-refuses] still shows icons when the storage refuses", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => undefined)
+  const refuses = () => {
+    throw new Error("full")
+  }
+  const { cache, store } = opened({ ...disk(), getItem: refuses, setItem: refuses }, [
+    url,
+  ])
+  await vi.waitFor(() => expect(store.view().status).toBe("ready"))
+  cache.remember(url, icon("a"))
+  expect(cache.peek(url)).toBe(icon("a"))
+})

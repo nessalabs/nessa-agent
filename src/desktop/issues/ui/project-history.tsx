@@ -80,7 +80,7 @@ export function ProjectHistory({ onOpen }: { onOpen: (url: string) => void }) {
   }
   const searched = query.trim()
   return (
-    <div className="project-chats project-history">
+    <div className="project-chats project-history desktop-slim-scroll">
       <div className="project-chats-in">
         <div className="project-chats-head">
           <h1 className="project-chats-title">History</h1>

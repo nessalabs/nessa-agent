@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import type { Locator, Page } from "playwright"
 import { waitFor, type CheckContext } from "../src/index.ts"
-import { BAR, openPage, openWindow, type Engine } from "./browser-bookmark.ts"
+import { BAR, loadAgain, openPage, openWindow, type Engine } from "./browser-bookmark.ts"
 import { newChat, sendText } from "../src/client-steps.ts"
 
 const EARLIER = [
@@ -196,9 +196,24 @@ export async function bookmarksPage(
   await asked.getByRole("button", { name: "Delete folder" }).click()
   await both(["Rust", "Work", "> Mail", "News"], "a folder goes with all it holds")
 
+  const iconOf = (name: string) =>
+    rowOf(page, name).locator(".desktop-list-row-leading > img")
+  assert.equal(await iconOf("News").count(), 0, "a site never visited has no icon")
+  const bar = await page
+    .locator(".project-bookmarks")
+    .evaluate((list) => getComputedStyle(list, "::-webkit-scrollbar").width)
+  assert.equal(bar, "8px", "the scroll bar is the slim one")
+
   await rowOf(page, "News").locator(".project-bookmarks-row").click()
   await page.locator(`${BAR} [data-url="https://news.test/"]`).waitFor()
   await showAll()
   await both(["Rust", "Work", "> Mail", "News"], "the page comes back as it was")
+  await iconOf("News").waitFor()
+
+  await loadAgain(page)
+  await openPage(page, "one.test/start")
+  await showAll()
+  await iconOf("News").waitFor()
+  assert.equal(await iconOf("Mail").count(), 0, "only the visited site has one")
   assert.deepEqual(opened.errors(), [])
 }

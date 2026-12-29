@@ -307,7 +307,7 @@ export function ProjectBookmarks({ onOpen }: { onOpen: (url: string) => void }) 
       />
     )
   return (
-    <div className="project-chats project-bookmarks">
+    <div className="project-chats project-bookmarks desktop-slim-scroll">
       <div className="project-chats-in">
         <div className="project-chats-head">
           <h1 className="project-chats-title">{topFolderName}</h1>
@@ -563,7 +563,10 @@ function RowItems({
           <DesktopIcon name="folder" />
           Move to
         </MenuSubTrigger>
-        <MenuSubContent sideOffset={4} className="project-bookmarks-folders">
+        <MenuSubContent
+          sideOffset={4}
+          className="project-bookmarks-folders desktop-slim-scroll"
+        >
           {folders.map((each) => (
             <MenuItem
               key={each.id ?? ""}

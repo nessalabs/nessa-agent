@@ -181,7 +181,7 @@ export function ChatsList({
   }
   return (
     <div
-      className="project-chats"
+      className="project-chats desktop-slim-scroll"
       data-project={project}
       onKeyDown={onListKey}
       ref={

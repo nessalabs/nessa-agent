@@ -279,7 +279,6 @@
 .workspace-browser-bookmarks {
   max-width: 280px;
   max-height: min(440px, var(--radix-dropdown-menu-content-available-height));
-  overflow-y: auto;
 }
 
 .workspace-browser-bookmark-name {

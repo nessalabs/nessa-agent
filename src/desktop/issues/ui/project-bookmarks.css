@@ -163,7 +163,6 @@
 .project-bookmarks-folders {
   max-width: 280px;
   max-height: min(440px, var(--radix-dropdown-menu-content-available-height, 440px));
-  overflow-y: auto;
 }
 
 @media (prefers-reduced-motion: reduce) {
