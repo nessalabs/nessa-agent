@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
   cloudBoxActions,
   cloudBoxNotes,
+  cloudBoxMayBeLeft,
   cloudBoxRefusalIsFinal,
   cloudBoxRefusalWords,
   connectedBoxDetail,
@@ -147,6 +148,23 @@ describe("spec_boxmachine_009 the words for a refusal", () => {
         )
         expect(said.match(/cost money/g), state).toHaveLength(1)
       }
+  })
+
+  it("tells a box that was never made from one whose setup failed", () => {
+    const unmade = {
+      refusal: CloudBoxErrorCode.BoxNoRelease,
+      changedNothing: true,
+    }
+    const halfMade = {
+      refusal: CloudBoxErrorCode.BoxBootstrapFailed,
+      changedNothing: false,
+    }
+    expect(cloudBoxRefusalWords(unmade)).toContain("No machine was made")
+    expect(cloudBoxRefusalWords(unmade)).not.toMatch(/cost/)
+    expect(cloudBoxMayBeLeft(unmade)).toBe(false)
+    expect(cloudBoxRefusalWords(halfMade)).toContain("costs money")
+    expect(cloudBoxMayBeLeft(halfMade)).toBe(true)
+    expect(cloudBoxMayBeLeft(new Error("socket closed"))).toBe(true)
   })
 
   it("has no words for what isn't a refusal", () => {

@@ -1,5 +1,6 @@
 import {
   LOCAL_GATEWAY_ID,
+  spaceName,
   type ActiveWorkspacePort,
   type ActiveWorkspaceSnapshot,
   type GatewayRegistryPort,
@@ -23,7 +24,6 @@ export function workspaceSeenAs(
     gateways = listed
     if (
       seen &&
-      seen.chosen === now.chosen &&
       seen.workspaces === now.workspaces &&
       known?.label === gateway?.label &&
       known?.status === gateway?.status
@@ -31,11 +31,10 @@ export function workspaceSeenAs(
       return seen
     seen = {
       activeWorkspaceId: id,
-      chosen: now.chosen,
       activeGateway: gateway,
       workspaces: now.workspaces,
       isLocal: id === LOCAL_GATEWAY_ID,
-      activeLabel: gateway?.label ?? id,
+      activeLabel: gateway ? spaceName(gateway) : id,
     }
     return seen
   }

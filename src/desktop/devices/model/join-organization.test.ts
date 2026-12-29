@@ -77,7 +77,7 @@ function holds(state: State) {
   return step.kind === "address"
 }
 
-describe("Join an organization steps", () => {
+describe("Join a team steps", () => {
   const states = reachable()
 
   it("reaches every step from the start", () => {

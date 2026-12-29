@@ -658,7 +658,7 @@ impl super::box_release::BoxReleases for LocalBoxHost {
                 .ok()
                 .and_then(|bytes| serde_json::from_slice(&bytes).ok())
                 .ok_or_else(|| {
-                    CloudBoxError::SetupFailed("the stand-in cloud names no release".into())
+                    CloudBoxError::NoRelease("the stand-in cloud names no release".into())
                 })
         })
     }
