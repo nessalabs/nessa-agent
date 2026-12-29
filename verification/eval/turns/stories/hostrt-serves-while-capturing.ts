@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { setTimeout } from "node:timers/promises"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { shellQuoted } from "../catalog-agents.ts"
 
@@ -64,10 +65,15 @@ export default story(
           heldShell(holding, release, answered),
         ),
     })
+    await waitFor(
+      () => existsSync(holding),
+      (started) => started,
+      abort,
+      "the login shell to start",
+    )
     const client = await people.owner.connect({ app: true })
     const runtimes = await client.agents.listRuntimes()
     assert.ok(runtimes.items.length > 0)
-    assert.ok(existsSync(holding), "the login shell was started")
     assert.ok(
       !existsSync(answered),
       "the gateway answers while its login shell is still running",
@@ -76,6 +82,12 @@ export default story(
     const checked = client.plugins
       .checkMcpServer({ name: "envprobe" })
       .catch(() => undefined)
+    const meanwhile = await Promise.race([
+      checked.then(() => "ended"),
+      setTimeout(1_000, "waits", { signal: abort }),
+    ])
+    assert.equal(meanwhile, "waits", "the check waits for the login shell")
+    assert.ok(!existsSync(pathFile), "the MCP server is not started before it")
     writeFileSync(release, "")
     await checked
     const path = await waitFor(
