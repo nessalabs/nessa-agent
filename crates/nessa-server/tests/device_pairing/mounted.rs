@@ -739,13 +739,16 @@ async fn a_composed_gateway_names_only_the_relay_this_run_serves() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn native_disabled_has_no_native_effect() {
+async fn spec_ndev_076_while_linking_is_off_no_address_is_open() {
     let mut gateway = Gateway::new(false);
     let server = tokio::task::block_in_place(|| gateway.start());
     let refused =
         tokio::task::block_in_place(|| gateway.owner().refused("pairings.create", json!({})));
     assert_eq!(refused, "not_supported");
-    assert!(!gateway.private_directory().exists());
+    assert_eq!(
+        reported_native(&gateway.root.path().join("server.log")),
+        None
+    );
     let stopped = tokio::task::block_in_place(|| server.stop());
     assert!(stopped.success(), "{stopped}");
 }
@@ -776,21 +779,23 @@ async fn native_restart_ends_available_and_keeps_the_key() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn native_disabled_then_enabled_keeps_one_key_and_avoids_org_keys_not_rotated() {
     let mut gateway = Gateway::new(false);
-    let statement_key_path = gateway
-        .root
-        .path()
-        .join("data/ci/statement-signer/gateway-key");
+    let statement_directory = gateway.root.path().join("data/ci/statement-signer");
     let log_path = gateway.root.path().join("server.log");
     let config_path = gateway.root.path().join("data/ci/config.json");
 
     let server = tokio::task::block_in_place(|| gateway.start());
-    assert!(!gateway.private_directory().exists());
-    let key_disabled = std::fs::read(&statement_key_path).unwrap();
+    let key_disabled = gateway.key();
     let log_disabled = std::fs::read_to_string(&log_path).unwrap();
     assert!(
         !log_disabled.contains("OrgKeysNotRotated"),
         "unexpected OrgKeysNotRotated on native-disabled boot: {log_disabled}"
     );
+    assert!(tokio::task::block_in_place(|| server.stop()).success());
+
+    std::fs::rename(gateway.private_directory(), &statement_directory).unwrap();
+    let server = tokio::task::block_in_place(|| gateway.start());
+    assert_eq!(gateway.key(), key_disabled);
+    assert!(!statement_directory.exists());
     assert!(tokio::task::block_in_place(|| server.stop()).success());
 
     std::fs::write(
