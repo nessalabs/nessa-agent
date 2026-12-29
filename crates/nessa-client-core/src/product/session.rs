@@ -180,6 +180,7 @@ pub(super) struct State {
     pub(super) ready: Option<Arc<ConnectionReady>>,
     pub(super) failure: Option<ProductFailure>,
     pub(super) closing: bool,
+    pub(super) network_changed: bool,
     pub(super) drained: bool,
     pub(super) interrupt: Option<Arc<dyn ProductInterrupt>>,
     pub(super) next_id: u64,
@@ -213,6 +214,24 @@ fn store_failure(state: &mut State, cause: ProductFailure) {
     }
 }
 impl Owner {
+    pub(super) fn return_to_direct(&self, deadline: u64) -> bool {
+        if self.clock.elapsed_ms() >= deadline {
+            return false;
+        }
+        let Ok(mut state) = self.state.try_lock() else {
+            return false;
+        };
+        if state.closing || state.network_changed || !state.calls.idle() || !state.events.is_empty()
+        {
+            return false;
+        }
+        store_failure(
+            &mut state,
+            ProductFailure::Closed(Some(ConnectionCloseReason::TransportInterrupted)),
+        );
+        true
+    }
+
     pub(super) fn record(&self, cause: ProductFailure) {
         {
             let mut state = lock(&self.state);
@@ -391,6 +410,7 @@ impl ProductSession {
                 ready: None,
                 failure: None,
                 closing: false,
+                network_changed: false,
                 drained: false,
                 interrupt: None,
                 next_id: 1,
@@ -589,6 +609,13 @@ impl ProductSession {
             .checked_add(timeout_ms)
             .ok_or(ProductFailure::InvalidLimits)?;
         self.events(deadline)
+    }
+    /// Coalesce network path hints until the next poll. A hint cannot close the session.
+    pub fn network_changed(&self) {
+        let mut state = lock(&self.handle.owner.state);
+        if !state.closing {
+            state.network_changed = true;
+        }
     }
     /// Fence admission and independently interrupt blocked native I/O.
     pub fn request_close(&self) {

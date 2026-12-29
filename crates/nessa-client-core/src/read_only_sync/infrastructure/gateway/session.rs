@@ -8,7 +8,7 @@
 //! "Protected reads over the native channel", rows PR1, PR3, PR9).
 use super::grant_follow::{GrantDelivery, GrantFollow, GRANT_FOLLOW_ID};
 use super::view_follow::{ViewDelivery, ViewFollow, VIEW_FOLLOW_ID};
-use crate::protected::{io_cause, Channel, DeadlineStream, Link};
+use crate::protected::{io_cause, Channel, DeadlineStream, FramePoll, Link, DIRECT_TLS_MS};
 use crate::read_only_sync::application::{
     held_file::busy, Cancellation, FollowRefusal, GatewayConnector, GatewayError, GatewayOutcome,
     GatewayPolicy, GatewayStream, HeldFileRefusal,
@@ -151,23 +151,43 @@ pub(crate) fn select_native(
     request: &NativePairingRequest,
 ) -> Result<EnrollmentChannel<DeadlineStream>, GatewayError> {
     let deadline = handshake_deadline(clock.as_ref(), handshake_ms)?;
-    let stream = dial_within(
-        &|timeout| connector.connect(address, timeout),
-        clock.as_ref(),
-        cancellation.as_ref(),
-        deadline,
-    )?;
-    let observer = cancellation.clone();
-    let stream = DeadlineStream::new(stream, clock.clone(), cancellation, deadline);
-    stream.remaining()?;
-    let failure = stream.failure_owner();
-    let transport = NativeTransport::connect_observed(
-        stream,
-        device.identity,
-        GatewayTrust::Pinned(device.pin),
-        |_| observer.record_failure(failure.get().unwrap_or(GatewayError::NativeHandshake)),
-    )
-    .map_err(|_| failure.take().unwrap_or(GatewayError::NativeHandshake))?;
+    let mut target = address;
+    let (transport, failure) = loop {
+        let stream = dial_within(
+            &|timeout| connector.connect(target, timeout),
+            clock.as_ref(),
+            cancellation.as_ref(),
+            deadline,
+        )?;
+        let mut stream = DeadlineStream::new(stream, clock.clone(), cancellation.clone(), deadline);
+        stream.remaining()?;
+        let direct_until = clock.elapsed_ms().saturating_add(DIRECT_TLS_MS);
+        let fallback =
+            target.is_some() && connector.direct_with_fallback() && direct_until < deadline;
+        if fallback {
+            stream.begin_direct_tls(direct_until);
+        }
+        let failure = stream.failure_owner();
+        let result = NativeTransport::connect_observed(
+            stream,
+            device.identity,
+            GatewayTrust::Pinned(device.pin),
+            |_| {
+                let error = failure.get().unwrap_or(GatewayError::NativeHandshake);
+                if !(fallback && error == GatewayError::TimedOut) {
+                    cancellation.record_failure(error);
+                }
+            },
+        );
+        match result {
+            Ok(mut transport) => {
+                transport.stream_mut().begin_operation(deadline);
+                break (transport, failure);
+            }
+            Err(_) if fallback && failure.get() == Some(GatewayError::TimedOut) => target = None,
+            Err(_) => return Err(failure.take().unwrap_or(GatewayError::NativeHandshake)),
+        }
+    };
     let mut selector = EnrollmentChannel::new(transport);
     let envelope = encode_envelope(request).map_err(|_| GatewayError::Protocol)?;
     selector
@@ -627,7 +647,7 @@ impl Session {
             Ok(text) => text,
             Err(error) => return Err(self.fail(error)),
         };
-        let Some(text) = text else {
+        let FramePoll::Complete(text) = text else {
             return Ok(false);
         };
         let message =

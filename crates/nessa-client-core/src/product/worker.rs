@@ -1,9 +1,10 @@
 //! The sole physical pump and its canonical retained-session handshake adapter.
-use super::ports::{ConnectedProduct, ProductConnector, ProductStream};
+mod direct;
+use super::ports::{ConnectedProduct, ProductConnector, ProductPath, ProductStream};
 use super::session::{lock, Owner, ProductCompletion, ProductFailure};
-use super::silence::{Quiet, Silence};
+use super::silence::{Cadence, Quiet, Silence, DIRECT, STANDARD};
 use crate::local_product::HostedAddress;
-use crate::protected::Channel;
+use crate::protected::{Channel, FramePoll};
 use crate::read_only_sync::application::{
     Cancellation, GatewayConnector, GatewayError, GatewayPolicy, GatewayStream,
 };
@@ -15,6 +16,7 @@ use nessa_protocol::product::handshake::accepted_termination;
 use nessa_protocol::product::passive_read::encode_request;
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage};
 use serde_json::json;
+use std::cell::Cell;
 use std::collections::VecDeque;
 use std::io::{Error, Read, Result as IoResult, Write};
 use std::net::SocketAddr;
@@ -55,6 +57,7 @@ impl Cancellation for Stop {
 }
 struct Connector<'a> {
     open: &'a Open,
+    path: Cell<ProductPath>,
     owner: Arc<Owner>,
 }
 impl Connector<'_> {
@@ -67,6 +70,7 @@ impl Connector<'_> {
         Ok(self.adopt(connected))
     }
     fn adopt(&self, connected: ConnectedProduct) -> Box<dyn GatewayStream> {
+        self.path.set(connected.stream.path());
         let stopped = {
             let mut state = lock(&self.owner.state);
             state.interrupt = Some(connected.interrupt.clone());
@@ -77,52 +81,69 @@ impl Connector<'_> {
         }
         Box::new(Stream {
             inner: connected.stream,
-            owner: self.owner.clone(),
+            owner: Some(self.owner.clone()),
         })
     }
 }
 impl GatewayConnector for Connector<'_> {
+    fn direct_with_fallback(&self) -> bool {
+        self.path.get() == ProductPath::DirectWithFallback
+    }
+
     fn connect(
         &self,
         address: Option<SocketAddr>,
         timeout: Duration,
     ) -> IoResult<Box<dyn GatewayStream>> {
         let connected = self.open.connector.connect(address, timeout)?;
-        Ok(self.adopt(connected))
+        let fallback = address.is_none() && self.direct_with_fallback();
+        let stream = self.adopt(connected);
+        if fallback {
+            if let Route::Native {
+                address: Some(direct),
+                ..
+            } = &self.open.route
+            {
+                self.path.set(ProductPath::Remote(*direct));
+            }
+        }
+        Ok(stream)
     }
 }
 struct Stream {
     inner: Box<dyn ProductStream>,
-    owner: Arc<Owner>,
+    owner: Option<Arc<Owner>>,
 }
-fn guarded<T>(owner: &Owner, operation: impl FnOnce() -> IoResult<T>) -> IoResult<T> {
+fn guarded<T>(owner: Option<&Owner>, operation: impl FnOnce() -> IoResult<T>) -> IoResult<T> {
     catch_unwind(AssertUnwindSafe(operation)).unwrap_or_else(|_| {
-        owner.record(ProductFailure::WorkerPanicked);
+        if let Some(owner) = owner {
+            owner.record(ProductFailure::WorkerPanicked);
+        }
         Err(Error::other("native product stream callback panicked"))
     })
 }
 impl Read for Stream {
     fn read(&mut self, bytes: &mut [u8]) -> IoResult<usize> {
-        guarded(&self.owner, || self.inner.read(bytes))
+        guarded(self.owner.as_deref(), || self.inner.read(bytes))
     }
 }
 impl Write for Stream {
     fn write(&mut self, bytes: &[u8]) -> IoResult<usize> {
-        guarded(&self.owner, || self.inner.write(bytes))
+        guarded(self.owner.as_deref(), || self.inner.write(bytes))
     }
     fn flush(&mut self) -> IoResult<()> {
-        guarded(&self.owner, || self.inner.flush())
+        guarded(self.owner.as_deref(), || self.inner.flush())
     }
 }
 impl GatewayStream for Stream {
     fn read_timeout(&self, timeout: Duration) -> IoResult<()> {
-        guarded(&self.owner, || self.inner.read_timeout(timeout))
+        guarded(self.owner.as_deref(), || self.inner.read_timeout(timeout))
     }
     fn write_timeout(&self, timeout: Duration) -> IoResult<()> {
-        guarded(&self.owner, || self.inner.write_timeout(timeout))
+        guarded(self.owner.as_deref(), || self.inner.write_timeout(timeout))
     }
     fn shutdown(&self) -> IoResult<()> {
-        guarded(&self.owner, || self.inner.shutdown())
+        guarded(self.owner.as_deref(), || self.inner.shutdown())
     }
 }
 pub(super) fn run(owner: Arc<Owner>, open: Open) {
@@ -137,6 +158,7 @@ const CLIENT_ID: &str = "app.nessa.mobile";
 fn pump(owner: &Arc<Owner>, open: &Open) -> Result<(), ProductFailure> {
     let limits = owner.limits;
     let connector = Connector {
+        path: Cell::new(ProductPath::Single),
         open,
         owner: owner.clone(),
     };
@@ -177,8 +199,17 @@ fn pump(owner: &Arc<Owner>, open: &Open) -> Result<(), ProductFailure> {
     let (mut channel, ready) = session.into_product_channel();
     lock(&owner.state).ready = Some(Arc::new(ready));
     owner.notify();
-    let result = catch_unwind(AssertUnwindSafe(|| exchange(owner, &mut channel)))
-        .unwrap_or(Err(ProductFailure::WorkerPanicked));
+    let path = connector.path.get();
+    let cadence = if path == ProductPath::DirectWithFallback {
+        DIRECT
+    } else {
+        STANDARD
+    };
+    let mut direct = direct::Return::new(path, open, owner);
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        exchange(owner, &mut channel, &mut direct, cadence)
+    }))
+    .unwrap_or(Err(ProductFailure::WorkerPanicked));
     if let Err(cause) = result {
         owner.record(cause);
     }
@@ -186,20 +217,26 @@ fn pump(owner: &Arc<Owner>, open: &Open) -> Result<(), ProductFailure> {
 }
 const ASK_ID: &str = "still-there";
 
-fn exchange(owner: &Arc<Owner>, channel: &mut Channel) -> Result<(), ProductFailure> {
+fn exchange(
+    owner: &Arc<Owner>,
+    channel: &mut Channel,
+    direct: &mut Option<direct::Return>,
+    cadence: Cadence,
+) -> Result<(), ProductFailure> {
     let limits = owner.limits;
-    let mut silence = Silence::from(owner.clock.elapsed_ms());
+    let mut silence = Silence::new(owner.clock.elapsed_ms(), cadence);
     let mut asked_through = VecDeque::new();
     loop {
         let now = owner.clock.elapsed_ms();
-        let (overdue, next, undelivered) = {
+        let (overdue, next, undelivered, changed) = {
             let mut state = lock(&owner.state);
             if state.closing {
                 return Err(state.failure.unwrap_or(ProductFailure::Cancelled));
             }
             let overdue = state.calls.take_overdue(now);
             let next = state.calls.send_next();
-            (overdue, next, state.calls.undelivered_bytes())
+            let changed = next.is_none() && std::mem::take(&mut state.network_changed);
+            (overdue, next, state.calls.undelivered_bytes(), changed)
         };
         for (ticket, completion) in overdue {
             ticket.complete(completion);
@@ -210,6 +247,19 @@ fn exchange(owner: &Arc<Owner>, channel: &mut Channel) -> Result<(), ProductFail
             channel.transport.stream_mut().begin_operation(deadline);
             channel.send(&ticket.text)?;
             continue;
+        }
+        if changed {
+            silence.path_changed(now);
+            if let Some(probe) = direct.as_mut() {
+                probe.network_changed(now);
+            }
+        }
+        if let Some(deadline) = direct.as_mut().and_then(|probe| probe.verified_until(now)) {
+            if !channel.transport.stream_mut().is_mid_frame() && owner.return_to_direct(deadline) {
+                return Err(ProductFailure::Closed(Some(
+                    ConnectionCloseReason::TransportInterrupted,
+                )));
+            }
         }
         let (still, quiet) = silence.at(now, undelivered);
         silence = still;
@@ -236,10 +286,11 @@ fn exchange(owner: &Arc<Owner>, channel: &mut Channel) -> Result<(), ProductFail
             .stream_mut()
             .begin_poll(None, limits.poll_ms, limits.frame_ms);
         let polled = channel.poll()?;
-        if polled.is_some() || channel.transport.stream_mut().is_mid_frame() {
-            silence = Silence::from(owner.clock.elapsed_ms());
+        if polled == FramePoll::Idle {
+            continue;
         }
-        let Some(text) = polled else {
+        silence = Silence::new(owner.clock.elapsed_ms(), cadence);
+        let FramePoll::Complete(text) = polled else {
             continue;
         };
         let message = OutgoingMessage::decode(&text).map_err(|_| ProductFailure::Protocol)?;
@@ -292,75 +343,5 @@ fn session_termination(event: &EventFrame) -> Option<ProductFailure> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::session_termination;
-    use nessa_product_values::shapes::ConnectionCloseReason;
-    use nessa_product_values::shapes::ConnectionEnded;
-    use nessa_protocol::protocol::EventFrame;
-    use serde_json::json;
-
-    fn frame(payload: &serde_json::Value) -> EventFrame {
-        EventFrame::push(
-            nessa_product_values::events::CONNECTION_ENDED,
-            payload,
-            1,
-            0,
-        )
-        .unwrap()
-    }
-
-    #[test]
-    fn every_termination_reason_closes_and_a_malformed_one_does_not_queue() {
-        for reason in [
-            ConnectionCloseReason::AuthenticationFailed,
-            ConnectionCloseReason::CredentialRevoked,
-            ConnectionCloseReason::CredentialExpired,
-            ConnectionCloseReason::AuthorizationLost,
-            ConnectionCloseReason::ProtocolIncompatible,
-            ConnectionCloseReason::HandshakeTimeout,
-            ConnectionCloseReason::TemporaryUnavailable,
-            ConnectionCloseReason::GatewayRestarting,
-            ConnectionCloseReason::GatewayOverloaded,
-            ConnectionCloseReason::ServerShutdown,
-            ConnectionCloseReason::TransportInterrupted,
-        ] {
-            let event = frame(
-                &serde_json::to_value(ConnectionEnded {
-                    code: reason,
-                    retryable: reason.retryable(),
-                    retry_after_ms: None,
-                })
-                .unwrap(),
-            );
-            let failure = session_termination(&event);
-            assert_eq!(failure, Some(super::ProductFailure::Closed(Some(reason))));
-            assert_eq!(
-                failure.unwrap().connection_outcome(),
-                Some(nessa_protocol::product_contract::connection_outcome(Some(
-                    reason
-                )))
-            );
-        }
-        let ordinary = EventFrame::push("artifact.changed", &json!({}), 1, 0).unwrap();
-        assert_eq!(session_termination(&ordinary), None);
-        assert_eq!(
-            session_termination(&frame(
-                &json!({"code":"credential_revoked","retryable":true})
-            )),
-            Some(super::ProductFailure::Protocol)
-        );
-        assert_eq!(
-            session_termination(&frame(&json!({
-                "code": "temporary_unavailable",
-                "retryable": true,
-                "retryAfterMs": 60_001
-            }))),
-            Some(super::ProductFailure::Protocol)
-        );
-        assert_eq!(
-            super::ProductFailure::Closed(None).connection_outcome(),
-            Some(nessa_protocol::product_contract::ConnectionOutcome::Retryable)
-        );
-        assert_eq!(super::ProductFailure::Protocol.connection_outcome(), None);
-    }
-}
+#[path = "../../tests/product/worker.rs"]
+mod tests;

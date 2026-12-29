@@ -66,7 +66,7 @@ fn elapsed_ms(started: Instant, now: Instant) -> u64 {
     u64::try_from(now.saturating_duration_since(started).as_millis()).unwrap_or(u64::MAX)
 }
 
-pub(super) fn dial_with_relay<T: Send + 'static>(
+pub(crate) fn dial_with_relay<T: Send + 'static>(
     direct: Option<impl FnOnce(Duration) -> IoResult<T> + Send + 'static>,
     relay: impl FnOnce(Duration) -> IoResult<T> + Send + 'static,
     timeout: Duration,

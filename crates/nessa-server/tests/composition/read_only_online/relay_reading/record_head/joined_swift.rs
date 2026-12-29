@@ -43,8 +43,14 @@ fn generated_swift_worker_commits_two_joined_record_pages() {
     let cache = root.join(state_directory).join("retained.sqlite3");
     let conversation = ConversationId::new(&setup.conversation).unwrap();
 
-    let native =
-        NativeSession::open(root, Path::new(state_directory), Some(device.address), None).unwrap();
+    let native = NativeSession::open(
+        root,
+        Path::new(state_directory),
+        Some(device.address),
+        None,
+        false,
+    )
+    .unwrap();
     let refresh = native.refresh(ReadStop::new()).unwrap();
     assert!(refresh.read().unwrap().result().as_ref().unwrap().complete);
     let stamp = native.bind_saved_receiver().unwrap();

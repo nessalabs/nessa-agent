@@ -28,7 +28,7 @@ fn ids(list: &Value) -> BTreeSet<String> {
     ids
 }
 
-fn check(product: &NativeProductSession, expected: &BTreeSet<String>) {
+pub(super) fn check(product: &NativeProductSession, expected: &BTreeSet<String>) {
     let list = call(product, "sessions.list", json!({}));
     assert_eq!(&ids(&list), expected);
     assert_eq!(list["complete"], true);
@@ -82,6 +82,7 @@ fn connect(root: &Path, instance: &str) -> (NativeDeviceSession, Arc<NativeProdu
         profile["stateDirectory"].as_str().unwrap().into(),
         Some(profile["gatewayAddress"].as_str().unwrap().into()),
         None,
+        false,
     )
     .unwrap();
     let product = native.open_product(instance.into()).unwrap();
@@ -190,6 +191,7 @@ fn a_phone_away_from_its_network_reaches_the_gateway_through_its_tunnel() {
         profile["stateDirectory"].as_str().unwrap().into(),
         Some(away.to_string()),
         Some(tunnel),
+        false,
     )
     .unwrap();
     let product = native.open_product("away".into()).unwrap();

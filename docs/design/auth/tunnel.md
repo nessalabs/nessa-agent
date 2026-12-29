@@ -100,7 +100,7 @@ next handshake. The tunnel permit is what an open session holds.
 | Cloudflare service | The one provider today: a pinned, digest-checked `cloudflared`, what it is run with, and how its metrics say it is ready and at which address. Another way to reach the gateway is another service behind the same supervisor | `nessa-server` `tunnel` |
 | Switch | `pairings.setTunnel` (`machines.manage`), saved in `config.json` `native.tunnel`, audited with the setting before and after (hostname, token by fingerprint), applied by restarting the gateway; `pairings.getTunnel` reads its state. In Settings → Connections → Linked devices, the Web tunnel group is folded behind `More options…` while off, shown automatically while on, changing or reporting a notice, and kept open once shown. Its off sentence names the relay `pairings.getTunnel` says this run serves: `DEFAULT_NATIVE_RELAY` as the Nessa relay (published to clients as the schema's `x-nessaRelay`), another relay by its address, and no relay when none is served | product, composition, desktop |
 | Address | `gateway.getReach` (`machines.read`) gives a paired device the current public address. The gateway also publishes that address on the #266 relay under its key. A paired device reads it there when the address it saved no longer connects | product, relay |
-| Phone dial | The phone keeps the origin `gateway.getReach` last named beside its paired gateway and opens its native session with it (`NativeSession::open`'s `tunnel`), and keeps the relay `gateway.getReach` last named the same way (`remember_relay`; with none named, the session dials no relay). Its product dial races direct LAN first; after the head start it dials a saved tunnel origin, or asks that relay (`Lookup{K}`) when a tunnel secret is present—dialing the web tunnel if the gateway signed its origin, refusing one signed by any other key, and otherwise joining directly over the relay (`Connect{K}`). Retained reads, live subscriptions and artifact fetches likewise race direct LAN against `Connect{K}` on the relay (reporting `away` on `Offline`); initial enrollment and status checks still dial directly | `nessa-device-client`, nessa-ios |
+| Phone dial | The phone keeps the origin `gateway.getReach` last named beside its paired gateway and opens its native session with it (`NativeSession::open`'s `tunnel`), and keeps the relay `gateway.getReach` last named the same way (`remember_relay`; with none named, the session dials no relay). See [Product connection order](#product-connection-order). Retained reads, live subscriptions and artifact fetches likewise race direct LAN against `Connect{K}` on the relay (reporting `away` on `Offline`); initial enrollment and status checks still dial directly | `nessa-device-client`, nessa-ios |
 
 Why a loopback pair, not a new stream type: every reader and the gateway
 are built on a TCP stream, for their deadlines, their wake on shutdown and
@@ -108,6 +108,100 @@ their TLS. A bridged loopback socket keeps all of that unchanged on both
 sides, for one extra copy on the same machine. The ingress checks that the
 socket it accepted is the one it just connected, so another local process
 cannot slip into the pair.
+
+## Product connection order
+
+The phone reads its local Nessa Cloud account when opening a linked product.
+Only a signed-in account prefers forwarding. A missing, ended or unreadable
+account uses the tunnel first. The preference grants no access. The gateway's
+advertised relay and the paired key still determine where forwarding can go.
+
+| Event | Next attempt | Check |
+| --- | --- | --- |
+| Direct connects within its head start and completes pinned TLS | Use it without contacting either remote route | direct_wins |
+| Direct is absent, fails or exceeds its head start, signed in | Join the configured relay before looking up or dialing a tunnel | signed_in_relay |
+| Relay join fails while signed in | Try the saved tunnel or discover a signed origin | relay_unavailable |
+| Same direct outcome, signed out | Try a saved tunnel first, then discover a changed address if needed | signed_out_tunnel, a_hung_lan_dial_and_a_stale_address_still_connect_in_time |
+| Published tunnel refuses or stalls | Join the configured relay if not already tried | unreachable_origin, silent_origin |
+| The origin signature is invalid | Refuse the lookup without a relay join | a_relay_that_names_an_attackers_origin_is_never_sent_the_secret |
+| Direct wins while a remote attempt is pending | Discard the late result and start no more attempts | direct_stops_fallback |
+| A relay trickles a partial answer | Bound the whole join and start the tunnel within the deadline | slow_relay |
+| No usable tunnel secret or no published origin | Join the configured relay if not already tried | a_product_connection_falls_back_to_connect_over_the_relay_without_a_tunnel |
+
+The direct dial keeps racing the remote attempts. All share one deadline.
+Reserve half the remaining time for the next transport when both are possible.
+When direct wins with a fallback configured, allow 500 ms for its pinned
+TLS handshake inside the opening deadline. If that interval expires before
+the overall deadline, dial remote once using the same preference order and
+pinned identity. A rejected key or malformed TLS ends the attempt. The
+client sends the session selector only after TLS succeeds. It never replays
+a request on another route.
+
+### Local two-process check
+
+Run `cargo test -p nessa-client-core --lib two_process_routes -- --nocapture`
+from the repository root. The test process hosts loopback TCP, relay protocol
+and WebSocket endpoints. A second copy of the test executable drives the real
+product connector with a synthetic pairing and a sign-in flag. Each case uses
+fresh ports. The host checks the attempted routes in order and the client
+checks a reply from the selected endpoint. Unexpected connections, missing
+replies and a client that fails to exit within the budget fail the test.
+
+The matrix covers both sign-in states, direct success and unavailability, remote
+preference, a refused or silent relay, a closed or silent tunnel, address rotation,
+a forged origin, missing configuration and exhausted routes. A lookup asks
+for an address. Only a relay join forwards bytes. This transport check excludes
+live providers, Keychain, native TLS and session admission.
+
+The output lists the host and client PIDs, dial times and checked paths.
+A remote case uses a bound TCP port with no listener for the direct route.
+Depending on the OS the dial can fail immediately or remain pending through
+the direct head start. The four-second budget applies per dial. Timings
+measure local fallback behavior, not provider latency.
+
+### Paired gateway and relay check
+
+Run `cargo test -p nessa-server --lib paired_product_over_real_relay -- --nocapture`.
+The client runs in the test process. The child hosts the native gateway and
+the production TCP relay on separate loopback ports. The temporary invitation
+passes through a private file. Pairing uses the direct listener.
+
+| Event | Evidence in `paired_product_over_real_relay` |
+| --- | --- |
+| The client claims the invitation | Only the owner in the child approves the claimed key |
+| Approval completes | Pinned status returns Active and the issued credential identifies the direct product session |
+| The client reopens without a LAN address, signed in | The relay carries the authenticated catalogue reads without contacting the tunnel |
+| The client reopens without a LAN address, signed out | A local endpoint refuses the WebSocket upgrade, then the real relay carries the same reads |
+| The relay path corrupts a TLS handshake | The client refuses to open the product session |
+
+The child uses the test gateway's local owner and seeded conversations. The
+sign-in input and unavailable Cloudflare endpoint are controlled locally.
+
+### Recovering a live connection
+
+Run `cargo test --locked -p nessa-server --lib paired_product_route_recovery -- --nocapture --test-threads=1`.
+Each case pairs once. Two TCP forwarding adapters observe encrypted traffic in
+both directions. The child hosts the real relay and gateway. The test plays
+the app's role of draining and reopening after a retryable close. Every dial
+uses the same direct and relay addresses, gateway pin, instance and credential.
+
+| Fault | Expected observation |
+| --- | --- |
+| Cut an established direct socket and remove the listener | The client reports a retryable close. Both authenticated catalogue calls travel over the configured relay |
+| Keep the socket open but discard traffic in both directions | The client asks for a sign of life and closes on [silence](../../state/services/client/connection.md#is-the-gateway-still-there) |
+| Leave direct TCP listening but stall its TLS response after silent loss | The client sends a TLS hello and completes both relay calls within three seconds of loss |
+| Inject a network change | A healthy path answers immediately. A silent path recovers through relay within three seconds. Another hint after restoration returns to direct within three seconds |
+| Delay two valid direct TLS responses by 650 ms each | Both exceed the handshake budget and the relay stays usable |
+| Accept a direct probe with malformed TLS | The relay continues to serve both calls |
+| Restore the gateway at the original address | A pinned TLS probe succeeds. Once idle, the client signals a retryable close and the next connection carries both calls directly |
+
+The `recovery_ms` line times each transition with the monotonic clock.
+`loss_to_close` includes draining the failed session. `loss_to_reads` ends after
+the two authenticated relay calls. `restored_to_reads` starts when the real
+direct path is offered and ends after both direct calls. `close_to_direct_reads`
+measures the last reopen and read interval. These are loopback timings with
+an immediate redial. The tests do not measure mobile scheduling, NAT traversal,
+or whether every intervening subscription event reached the app.
 
 ## Quick and named tunnels
 
@@ -123,8 +217,7 @@ not. A phone that is away asks the relay, where it already looks the
 gateway up by its key, and uses the address the gateway has published.
 Only a paired device's tunnel secret is told that address. The phone
 checks the gateway's signature on that address before it sends the secret
-to it. The lookup starts while the direct dial is still in progress, and
-both share the one handshake deadline.
+to it. Discovery shares the product connection deadline.
 
 The named tunnel's token is written to a file only the gateway can read
 and passed with `--token-file`, never on the command line, where other

@@ -58,8 +58,9 @@ impl NativeDeviceSession {
                 .map_err(|_| NativeCallError::InvalidArgument)?,
         };
         let refused = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
-        let value = super::NativeSession::open(&root, Path::new(&directory), Some(refused), None)
-            .map_err(NativeCallError::from)?;
+        let value =
+            super::NativeSession::open(&root, Path::new(&directory), Some(refused), None, false)
+                .map_err(NativeCallError::from)?;
         Ok(Self {
             value,
             verifier_route: Some(route),

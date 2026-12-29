@@ -310,6 +310,10 @@ pub struct NativeProductSession {
 }
 #[uniffi::export]
 impl NativeProductSession {
+    /// Notify the live product worker that the device's network path changed.
+    pub fn network_changed(&self) {
+        self.value.value.network_changed();
+    }
     /// Historical actual Ready when captured, even after terminal close.
     pub fn ready(&self) -> Option<Arc<NativeProductReady>> {
         self.value

@@ -23,15 +23,15 @@ public final class NativeSessionWorker: @unchecked Sendable {
 
     public static func open(
         root: String, directory: String, address: String?, tunnel: String? = nil,
-        relay: String? = nil
+        relay: String? = nil, cloudSignedIn: Bool = false
     ) async throws -> NativeSessionWorker {
         try await open(root: root, directory: directory, address: address, tunnel: tunnel,
-                       relay: relay, queue: DispatchQueue(label: "nessa.native.session"))
+                       relay: relay, cloudSignedIn: cloudSignedIn, queue: DispatchQueue(label: "nessa.native.session"))
     }
 
     static func open(
         root: String, directory: String, address: String?, tunnel: String? = nil,
-        relay: String? = nil, queue: DispatchQueue
+        relay: String? = nil, cloudSignedIn: Bool = false, queue: DispatchQueue
     ) async throws -> NativeSessionWorker {
         try Task.checkCancellation()
         let workerQueue = DispatchQueue(label: "nessa.native.session.worker", target: queue)
@@ -39,7 +39,7 @@ public final class NativeSessionWorker: @unchecked Sendable {
             workerQueue.async {
                 do {
                     let session = try NativeDeviceSession.open(
-                        root: root, directory: directory, address: address, tunnel: tunnel)
+                        root: root, directory: directory, address: address, tunnel: tunnel, cloudSignedIn: cloudSignedIn)
                     if let relay {
                         do {
                             try session.rememberRelay(relay: relay)

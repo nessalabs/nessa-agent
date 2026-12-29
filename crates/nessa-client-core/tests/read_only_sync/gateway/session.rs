@@ -1762,7 +1762,10 @@ fn a_frame_an_rpc_finishes_drops_the_poll_deadline() {
     saw.recv_timeout(Duration::from_secs(15)).unwrap();
     let (mut channel, _) = session.into_product_channel();
     channel.transport.stream_mut().begin_poll(None, 200, 5_000);
-    assert_eq!(channel.poll().unwrap(), None);
+    assert_eq!(
+        channel.poll().unwrap(),
+        crate::protected::FramePoll::Partial
+    );
     release.send(()).unwrap();
     let finished = channel.receive().unwrap();
     assert!(finished.contains("follows.changed"));

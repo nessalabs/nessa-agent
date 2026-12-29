@@ -226,7 +226,7 @@ Every paired reader gets the same order: **direct, then relay**.
 | Side | Setting | Where the dial lives |
 | --- | --- | --- |
 | Gateway | `native.relay: "host:port"` in `config.json`. Turning Native linking on with no `"relay"` key writes `DEFAULT_NATIVE_RELAY` (`nessa-protocol`'s `relay` module), restarts the gateway so the run serves it, and keeps the relay it named in the change's audit outcome (`relayNamed`); `"relay": null` opts out and is left as it is. While set, the gateway keeps its serve connection, redialing with a bounded backoff. `gateway.getReach` and `pairings.getTunnel` name the relay this run serves (`relay`), and name none when it serves none | `device_pairing` listener: see below; composition injects the served relay into the product routes |
-| Phone and peer-gateway reader | A phone dials no relay of its own choosing. `NativeSession::open` starts with none; the host passes the relay its last `gateway.getReach` named (`NativeSessionWorker.open`'s `relay`, applied with `remember_relay`, which an empty value clears). The session passes it to retained reads, live subscriptions, artifact fetches and product sessions. A product session with a tunnel secret looks the gateway's origin up first: a signed origin is dialed, an origin signed by any other key is refused and nothing is dialed, and every other answer (no origin, `Unlisted`, `Offline`) joins `Connect{K}`, so an offline gateway is refused `Offline` as without a secret. A peer gateway's record carries an optional relay beside its address (`peerGateways.add` takes it, and `peerGateways.setRelay` sets or clears it) | `nessa-client-core`'s retained reader and `LocalProductConnector` |
+| Phone and peer-gateway reader | A phone dials no relay of its own choosing. `NativeSession::open` starts with none; the host passes the relay its last `gateway.getReach` named (`NativeSessionWorker.open`'s `relay`, applied with `remember_relay`, which an empty value clears). The session passes it to retained reads, live subscriptions, artifact fetches and product sessions. Product sessions follow the [product connection order](tunnel.md#product-connection-order). A peer gateway's record carries an optional relay beside its address (`peerGateways.add` takes it, and `peerGateways.setRelay` sets or clears it) | `nessa-client-core`'s retained reader and `LocalProductConnector` |
 | ~~Paired environment~~ | Retired with the environment role (ADR 1417, #1421): no machine dials in to serve leases. | — |
 
 **On the gateway, the relay is a second source inside the one listening
@@ -394,7 +394,8 @@ no relay permit: permits are taken only for announced readers.
 - Enroll through the relay. A reader or environment learns the gateway's
   key by pairing, which needs the gateway's own address once; only then
   can it ask a relay for that key.
-- Find a relay, or move a joined connection back to direct when direct
-  starts working. The next read dials direct first again.
+- Find a relay or migrate a joined byte stream. A retained read dials direct
+  first on its next attempt. A paired product session can also
+  [return to direct](tunnel.md#recovering-a-live-connection) by reconnecting.
 - Change the pairing or product protocol. What crosses the relay is
   byte for byte what crosses a direct connection.

@@ -1083,7 +1083,7 @@ impl NativeDeviceSession {
     /// Compose numeric address and an existing private directory. No port offset,
     /// hostname-derived origin, socket connect or enrollment is performed.
     /// `tunnel` is the origin `gateway.getReach` last named (`https://host`), which
-    /// status and product dials fall back on when the direct one does not
+    /// product dials can use when the direct one does not
     /// connect. One this build cannot read is left out rather than refused:
     /// the local network still works, and the next `gateway.getReach` replaces it.
     /// The relay `gateway.getReach` names is given separately, by `remember_relay`.
@@ -1093,19 +1093,26 @@ impl NativeDeviceSession {
         directory: String,
         address: Option<String>,
         tunnel: Option<String>,
+        cloud_signed_in: bool,
     ) -> Result<Self, NativeCallError> {
         let address: Option<SocketAddr> = address
             .map(|address| address.parse())
             .transpose()
             .map_err(|_| NativeCallError::InvalidArgument)?;
         let tunnel = tunnel.and_then(|origin| TunnelAddress::try_from(origin).ok());
-        NativeSession::open(Path::new(&root), Path::new(&directory), address, tunnel)
-            .map(|value| Self {
-                value,
-                #[cfg(feature = "joined-record-verifier")]
-                verifier_route: None,
-            })
-            .map_err(Into::into)
+        NativeSession::open(
+            Path::new(&root),
+            Path::new(&directory),
+            address,
+            tunnel,
+            cloud_signed_in,
+        )
+        .map(|value| Self {
+            value,
+            #[cfg(feature = "joined-record-verifier")]
+            verifier_route: None,
+        })
+        .map_err(Into::into)
     }
     /// Remember the relay the paired gateway's `gateway.getReach` last named, or
     /// forget it when `relay` is empty because the answer named none. The

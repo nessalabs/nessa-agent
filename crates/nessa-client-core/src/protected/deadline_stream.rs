@@ -42,6 +42,7 @@ pub(crate) struct DeadlineStream {
     clock: Arc<dyn Clock>,
     cancellation: Arc<dyn Cancellation>,
     deadline: u64,
+    provisional_tls: bool,
     failure: Arc<StreamFailure>,
     poll: Option<(u64, u64)>,
     partial_deadline: Option<u64>,
@@ -58,6 +59,7 @@ impl DeadlineStream {
             clock,
             cancellation,
             deadline,
+            provisional_tls: false,
             failure: Arc::new(StreamFailure::default()),
             poll: None,
             partial_deadline: None,
@@ -98,7 +100,12 @@ impl DeadlineStream {
             .ok_or(GatewayError::TimedOut)?;
         Ok(Duration::from_millis(remaining))
     }
+    pub(crate) fn begin_direct_tls(&mut self, deadline: u64) {
+        self.provisional_tls = true;
+        self.deadline = deadline;
+    }
     pub(crate) fn begin_operation(&mut self, deadline: u64) {
+        self.provisional_tls = false;
         self.deadline = deadline;
         self.poll = None;
     }
@@ -135,7 +142,8 @@ impl DeadlineStream {
         self.failure.clone()
     }
     pub(crate) fn record_failure(&self, error: GatewayError) {
-        if self.failure.record(error) {
+        if self.failure.record(error) && !(self.provisional_tls && error == GatewayError::TimedOut)
+        {
             self.cancellation.record_failure(error);
         }
     }
