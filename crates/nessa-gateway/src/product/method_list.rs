@@ -326,6 +326,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "changes.list",
     "changes.readFile",
     "changes.getGuide",
+    "pullGuides.get",
     "changes.setGuide",
     "projectFiles.list",
     "projectFiles.search",
@@ -886,6 +887,7 @@ pub enum ProductMethod {
     ChangesList,
     ChangesReadFile,
     ChangesGetGuide,
+    PullGuidesGet,
     ChangesSetGuide,
     ProjectFilesList,
     ProjectFilesSearch,
@@ -1444,6 +1446,7 @@ impl ProductMethod {
         ProductMethod::ChangesList,
         ProductMethod::ChangesReadFile,
         ProductMethod::ChangesGetGuide,
+        ProductMethod::PullGuidesGet,
         ProductMethod::ChangesSetGuide,
         ProductMethod::ProjectFilesList,
         ProductMethod::ProjectFilesSearch,
@@ -2004,6 +2007,7 @@ impl ProductMethod {
             "changes.list" => Some(ProductMethod::ChangesList),
             "changes.readFile" => Some(ProductMethod::ChangesReadFile),
             "changes.getGuide" => Some(ProductMethod::ChangesGetGuide),
+            "pullGuides.get" => Some(ProductMethod::PullGuidesGet),
             "changes.setGuide" => Some(ProductMethod::ChangesSetGuide),
             "projectFiles.list" => Some(ProductMethod::ProjectFilesList),
             "projectFiles.search" => Some(ProductMethod::ProjectFilesSearch),
@@ -2564,6 +2568,7 @@ impl ProductMethod {
             ProductMethod::ChangesList => "changes.list",
             ProductMethod::ChangesReadFile => "changes.readFile",
             ProductMethod::ChangesGetGuide => "changes.getGuide",
+            ProductMethod::PullGuidesGet => "pullGuides.get",
             ProductMethod::ChangesSetGuide => "changes.setGuide",
             ProductMethod::ProjectFilesList => "projectFiles.list",
             ProductMethod::ProjectFilesSearch => "projectFiles.search",
@@ -3123,6 +3128,7 @@ impl ProductMethod {
             ProductMethod::ChangesList => Some("projects.read"),
             ProductMethod::ChangesReadFile => Some("projects.read"),
             ProductMethod::ChangesGetGuide => Some("projects.read"),
+            ProductMethod::PullGuidesGet => Some("issues.manage"),
             ProductMethod::ChangesSetGuide => Some("projects.change"),
             ProductMethod::ProjectFilesList => Some("projects.read"),
             ProductMethod::ProjectFilesSearch => Some("projects.read"),
@@ -4094,6 +4100,7 @@ impl ProductMethod {
                 access: nessa_types::app_rights::AppRightAccess::Read,
                 reach: nessa_types::app_rights::AppRightReach::Own,
             }),
+            ProductMethod::PullGuidesGet => None,
             ProductMethod::ChangesSetGuide => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Projects,
                 access: nessa_types::app_rights::AppRightAccess::Change,
@@ -4919,6 +4926,7 @@ impl ProductMethod {
             ProductMethod::ChangesList => false,
             ProductMethod::ChangesReadFile => false,
             ProductMethod::ChangesGetGuide => false,
+            ProductMethod::PullGuidesGet => false,
             ProductMethod::ChangesSetGuide => false,
             ProductMethod::ProjectFilesList => false,
             ProductMethod::ProjectFilesSearch => false,
@@ -5478,6 +5486,7 @@ impl ProductMethod {
             ProductMethod::ChangesList => false,
             ProductMethod::ChangesReadFile => false,
             ProductMethod::ChangesGetGuide => false,
+            ProductMethod::PullGuidesGet => false,
             ProductMethod::ChangesSetGuide => false,
             ProductMethod::ProjectFilesList => false,
             ProductMethod::ProjectFilesSearch => false,
@@ -6037,6 +6046,7 @@ impl ProductMethod {
             ProductMethod::ChangesList => false,
             ProductMethod::ChangesReadFile => false,
             ProductMethod::ChangesGetGuide => false,
+            ProductMethod::PullGuidesGet => false,
             ProductMethod::ChangesSetGuide => true,
             ProductMethod::ProjectFilesList => false,
             ProductMethod::ProjectFilesSearch => false,
@@ -6596,6 +6606,7 @@ impl ProductMethod {
             ProductMethod::ChangesList => false,
             ProductMethod::ChangesReadFile => false,
             ProductMethod::ChangesGetGuide => false,
+            ProductMethod::PullGuidesGet => false,
             ProductMethod::ChangesSetGuide => false,
             ProductMethod::ProjectFilesList => false,
             ProductMethod::ProjectFilesSearch => false,
@@ -7155,6 +7166,7 @@ impl ProductMethod {
             ProductMethod::ChangesList => ProductLane::ChangeReads,
             ProductMethod::ChangesReadFile => ProductLane::ChangeReads,
             ProductMethod::ChangesGetGuide => ProductLane::ChangeReads,
+            ProductMethod::PullGuidesGet => ProductLane::ChangeReads,
             ProductMethod::ChangesSetGuide => ProductLane::ChangeReads,
             ProductMethod::ProjectFilesList => ProductLane::ChangeReads,
             ProductMethod::ProjectFilesSearch => ProductLane::ChangeReads,
@@ -7653,6 +7665,9 @@ impl ProductMethod {
             }
             ProductMethod::ChangesGetGuide => {
                 within::<nessa_contract_sessions::methods::ChangesGetGuide>()
+            }
+            ProductMethod::PullGuidesGet => {
+                within::<nessa_contract_sessions::methods::PullGuidesGet>()
             }
             ProductMethod::ChangesSetGuide => {
                 within::<nessa_contract_sessions::methods::ChangesSetGuide>()
@@ -8769,6 +8784,9 @@ impl ProductMethod {
             }
             ProductMethod::ChangesGetGuide => {
                 decodes::<nessa_contract_sessions::methods::ChangesGetGuide>(params)
+            }
+            ProductMethod::PullGuidesGet => {
+                decodes::<nessa_contract_sessions::methods::PullGuidesGet>(params)
             }
             ProductMethod::ChangesSetGuide => {
                 decodes::<nessa_contract_sessions::methods::ChangesSetGuide>(params)

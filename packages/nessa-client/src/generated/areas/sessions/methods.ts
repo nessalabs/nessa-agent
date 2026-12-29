@@ -68,6 +68,8 @@ import type {
   ProjectsSetHomeResult,
   ProjectsWriteFolderPackParams,
   ProjectsWriteFolderPackResult,
+  PullGuidesGetParams,
+  PullGuidesGetResult,
   QuestionsAnswerParams,
   QuestionsReadParams,
   QuestionsReadResult,
@@ -1428,6 +1430,11 @@ export interface AreaMethods {
       | "changes_git_unavailable"
       | "changes_git_failed"
   }
+  "pullGuides.get": {
+    params: PullGuidesGetParams
+    result: PullGuidesGetResult
+    errors: never
+  }
   "changes.setGuide": {
     params: ChangesSetGuideParams
     result: ChangesSetGuideResult
@@ -1572,6 +1579,7 @@ export const areaMethodNames = {
   ChangesList: "changes.list",
   ChangesReadFile: "changes.readFile",
   ChangesGetGuide: "changes.getGuide",
+  PullGuidesGet: "pullGuides.get",
   ChangesSetGuide: "changes.setGuide",
   ProjectFilesList: "projectFiles.list",
   ProjectFilesSearch: "projectFiles.search",
@@ -1667,6 +1675,7 @@ export const areaReadyMethods = [
   "changes.list",
   "changes.readFile",
   "changes.getGuide",
+  "pullGuides.get",
   "changes.setGuide",
   "projectFiles.list",
   "projectFiles.search",
@@ -1762,6 +1771,7 @@ export const areaMethodGrants = {
   "changes.list": "projects.read",
   "changes.readFile": "projects.read",
   "changes.getGuide": "projects.read",
+  "pullGuides.get": "issues.manage",
   "changes.setGuide": "projects.change",
   "projectFiles.list": "projects.read",
   "projectFiles.search": "projects.read",

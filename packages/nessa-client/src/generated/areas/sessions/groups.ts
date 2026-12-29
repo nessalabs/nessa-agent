@@ -62,6 +62,7 @@ export const areaProductGroups = {
     listChanges: "changes.list",
     readChangeFile: "changes.readFile",
     getChangeGuide: "changes.getGuide",
+    getPullGuide: "pullGuides.get",
     setChangeGuide: "changes.setGuide",
     setProfile: "sessions.setProfile",
   },

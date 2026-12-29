@@ -15,7 +15,7 @@ import { InstalledAppsProvider } from "./installed-apps/ui/installed-apps-contex
 import { TeamsProvider } from "./settings/ui/teams-context"
 import { SharesProvider } from "./shares"
 import { DevicesProvider } from "./devices"
-import { GithubFeedProvider } from "./github-issues"
+import { guideWriter, GithubFeedProvider } from "./github-issues"
 import { ToastsProvider } from "./toasts"
 import { OrgLinkProvider } from "./org-link"
 import { IssuesProvider } from "./issues"
@@ -389,6 +389,7 @@ function startWindow(
         }
       : undefined
   const store = makeDesktopStore(dependencies)
+  const guides = guideWriter(store)
   void dependencies.sshHosts?.sync()
   followFeature("simplified-composer", (simplified) =>
     store.dispatch(
@@ -646,6 +647,9 @@ function startWindow(
                                                                                     }
                                                                                   >
                                                                                     <GithubFeedProvider
+                                                                                      guides={
+                                                                                        guides
+                                                                                      }
                                                                                       gateway={
                                                                                         dependencies.githubFeed
                                                                                       }

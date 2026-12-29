@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use async_trait::async_trait;
 use nessa_changes::application::{ChangesError, FileAnswer, FileRequest, StoredGuide};
-use nessa_changes::domain::ChangeVersion;
+use nessa_changes::domain::{ChangeVersion, PullName};
 use nessa_conversation::application::{
     ChangesFailure, ConversationCaller, ConversationChanges, ConversationService,
 };
@@ -71,5 +71,8 @@ impl ChatChanges for ServiceChanges {
     ) -> Result<(PathBuf, ChangeVersion), ChangesRefused> {
         let set = self.0.set_change_guide(by, chat, version, guide).await;
         set.map_err(not_set)
+    }
+    async fn pull_guide(&self, pull: &PullName) -> Result<Option<StoredGuide>, ChangesRefused> {
+        self.0.pull_guide(pull).await.map_err(not_read)
     }
 }

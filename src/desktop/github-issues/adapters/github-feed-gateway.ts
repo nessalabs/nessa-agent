@@ -8,6 +8,7 @@ import {
   type GithubRefusalCode as GithubRefusal,
 } from "@nessa/client/internal"
 import {
+  itemKey,
   fromGatewayFeed,
   withListedIssues,
   type GithubFeedData,
@@ -21,6 +22,7 @@ import {
   type PullFiles,
   type PullRead,
 } from "../model/pull-changes"
+import type { PullAt, PullGuide } from "../model/pull-guide"
 
 export type GithubFeedCalls = {
   readonly issues: Pick<
@@ -35,6 +37,7 @@ export type GithubFeedCalls = {
     | "addGithubReaction"
     | "removeGithubReaction"
   >
+  readonly sessions: Pick<ClientGroups["sessions"], "getPullGuide">
 }
 
 const refusalOf = refusalAmong(GithubRefusalCode)
@@ -90,6 +93,10 @@ export type GithubPullFilesOutcome =
   | { readonly ok: true; readonly read: PullFiles }
   | { readonly ok: false; readonly sentence: string }
 
+export type GithubPullGuideOutcome =
+  | { readonly ok: true; readonly guide: PullGuide }
+  | { readonly ok: false; readonly sentence: string }
+
 export interface PullFilesFollower {
   readonly wanted: () => boolean
   readonly onPart: (read: PullFiles) => void
@@ -106,6 +113,11 @@ export interface GithubFeedGateway {
     number: number,
     follower: PullFilesFollower,
   ): Promise<GithubPullFilesOutcome>
+  readPullGuide?(
+    repository: string,
+    number: number,
+    at: PullAt,
+  ): Promise<GithubPullGuideOutcome>
   peekComments?(repository: string, number: number): GithubCommentsSnapshot | undefined
   readComments?(repository: string, number: number): Promise<GithubCommentsOutcome>
   addComment?(
@@ -152,10 +164,6 @@ function feedCacheKey(repositories?: readonly string[]): string {
     .map((r) => r.toLowerCase())
     .sort()
     .join(",")
-}
-
-function commentsCacheKey(repository: string, number: number): string {
-  return `${repository.toLowerCase()}#${number}`
 }
 
 function endsTheSignIn(refusal: GithubRefusal | null | undefined): boolean {
@@ -241,10 +249,11 @@ async function readPullOnce(
   const at = { repository, number }
   const told = await issues.getGithubPull(at)
   const { head } = told
-  const { additions, deletions } = told.pull
+  const { additions, deletions, base } = told.pull
   const lines = { additions, deletions }
   let answer = await issues.listGithubPullFiles(at)
   let read: PullRead<PullFile> = { head, files: [], sure: true }
+  const inParts = answer.next !== undefined
   for (;;) {
     const items = await Promise.all(answer.items.map((file) => pullFile(file, head)))
     const part = joinPullPart(read, { ...answer, items })
@@ -252,14 +261,16 @@ async function readPullOnce(
     read = part.read
     if (part.state === "end") break
     if (!wanted()) return { state: "left" }
-    if (read.sure) onPart({ files: read.files, lines, complete: false })
+    if (read.sure) onPart({ head, base, files: read.files, lines, complete: false })
     answer = await issues.listGithubPullFiles({ ...at, after: part.after })
   }
-  if (!read.sure && (await issues.getGithubPull(at)).head !== head)
-    return { state: "moved" }
+  if (!read.sure || inParts) {
+    const now = await issues.getGithubPull(at)
+    if (now.head !== head || now.pull.base !== base) return { state: "moved" }
+  }
   const { files } = read
   const complete = holdsEveryLine(files, lines)
-  return { state: "read", read: { files, lines, complete } }
+  return { state: "read", read: { head, base, files, lines, complete } }
 }
 
 async function readWholePull(
@@ -359,7 +370,7 @@ export function githubFeedGateway(options: {
       }
     },
     peekDescription(repository, number) {
-      return descriptionCache.get(commentsCacheKey(repository, number))
+      return descriptionCache.get(itemKey(repository, number))
     },
     async readDescription(repository, number) {
       const epoch = cacheEpoch
@@ -373,7 +384,7 @@ export function githubFeedGateway(options: {
         if (epoch === cacheEpoch) {
           remember(
             descriptionCache,
-            commentsCacheKey(repository, number),
+            itemKey(repository, number),
             description,
             MAX_COMMENTS_CACHE,
           )
@@ -387,7 +398,7 @@ export function githubFeedGateway(options: {
       }
     },
     peekPullFiles(repository, number) {
-      return pullCache.get(commentsCacheKey(repository, number))
+      return pullCache.get(itemKey(repository, number))
     },
     async readPullFiles(repository, number, follower) {
       const epoch = cacheEpoch
@@ -401,12 +412,7 @@ export function githubFeedGateway(options: {
         if (answer.state !== "read")
           return { ok: false, sentence: answer.state === "moved" ? pullMoved : pullLeft }
         if (epoch === cacheEpoch && follower.wanted())
-          remember(
-            pullCache,
-            commentsCacheKey(repository, number),
-            answer.read,
-            MAX_PULLS_CACHE,
-          )
+          remember(pullCache, itemKey(repository, number), answer.read, MAX_PULLS_CACHE)
         return { ok: true, read: answer.read }
       } catch (cause) {
         return {
@@ -415,11 +421,27 @@ export function githubFeedGateway(options: {
         }
       }
     },
+    async readPullGuide(repository, number, at) {
+      try {
+        const { sessions } = await options.connected()
+        const { guide, current } = await sessions.getPullGuide({
+          repository,
+          number,
+          ...at,
+        })
+        return { ok: true, guide: { guide: guide ?? null, current } }
+      } catch (cause) {
+        return {
+          ok: false,
+          sentence: errorSentence(cause, "Couldn’t read this pull request’s guide."),
+        }
+      }
+    },
     peekComments(repository, number) {
-      return commentsCache.get(commentsCacheKey(repository, number))
+      return commentsCache.get(itemKey(repository, number))
     },
     async readComments(repository, number) {
-      const key = commentsCacheKey(repository, number)
+      const key = itemKey(repository, number)
       const epoch = cacheEpoch
       const seq = bumpCommentsSeq(key)
       try {
@@ -441,7 +463,7 @@ export function githubFeedGateway(options: {
       }
     },
     async addComment(repository, number, body) {
-      const key = commentsCacheKey(repository, number)
+      const key = itemKey(repository, number)
       const epoch = cacheEpoch
       try {
         const { issues } = await options.connected()
@@ -472,7 +494,7 @@ export function githubFeedGateway(options: {
       }
     },
     async reactComment(repository, number, commentId, content) {
-      const key = commentsCacheKey(repository, number)
+      const key = itemKey(repository, number)
       const epoch = cacheEpoch
       try {
         const { issues } = await options.connected()
@@ -512,7 +534,7 @@ export function githubFeedGateway(options: {
       }
     },
     async unreactComment(repository, number, commentId, reactionId) {
-      const key = commentsCacheKey(repository, number)
+      const key = itemKey(repository, number)
       const epoch = cacheEpoch
       try {
         const { issues } = await options.connected()

@@ -64,7 +64,7 @@ const feed: GithubGetFeedResult = {
 function over(answers: Answers) {
   const { calls, asked } = answeringClient(answers)
   const gateway = githubFeedGateway({
-    connected: async () => calls as Pick<ClientGroups, "issues">,
+    connected: async () => calls as Pick<ClientGroups, "issues" | "sessions">,
   })
   return { gateway, asked }
 }
@@ -184,7 +184,7 @@ describe("a pull request's files", () => {
     expect(outcome.read.files.map((file) => file.path)).toEqual(["a", "b"])
     expect(outcome.read.complete).toBe(true)
     expect(parts).toEqual([1])
-    expect(asked).toHaveLength(3)
+    expect(asked).toHaveLength(4)
     expect(gateway.peekPullFiles?.(agent.toUpperCase(), 90)).toBe(outcome.read)
   })
 
@@ -202,6 +202,26 @@ describe("a pull request's files", () => {
     const outcome = await gateway.readPullFiles?.(agent, 90, follow().follower)
     if (!outcome?.ok) throw new Error("refused")
     expect(outcome.read.files.map((file) => file.path)).toEqual(["first-2", "1-2"])
+  })
+
+  it("reads again when the base branch changes between two parts, and tells the new one", async () => {
+    let base = "main"
+    const { gateway } = over({
+      "github.getPull": () => {
+        const now = told(commit(1), 2)
+        return { ...now, pull: { ...now.pull, base } }
+      },
+      "github.listPullFiles": ({ after }: { after?: number }) => {
+        const at = { items: [changed(`${after ?? "first"}-${base}`)], head: commit(1) }
+        if (after !== undefined) return at
+        base = "next"
+        return { ...at, next: 1 }
+      },
+    })
+    const outcome = await gateway.readPullFiles?.(agent, 90, follow().follower)
+    if (!outcome?.ok) throw new Error("refused")
+    expect(outcome.read.base).toBe("next")
+    expect(outcome.read.files.map((file) => file.path)).toEqual(["first-next", "1-next"])
   })
 
   it("gives up on a pull request that never holds still", async () => {

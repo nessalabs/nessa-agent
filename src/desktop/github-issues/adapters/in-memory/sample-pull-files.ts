@@ -228,7 +228,7 @@ export const largePullFiles: readonly GithubPullFile[] = [
     patchTruncated: true,
   }),
   ...manyFiles(260),
-]
+].sort((one, other) => (one.path < other.path ? -1 : 1))
 
 export const smallPullFiles: readonly GithubPullFile[] = [
   sampleFile(

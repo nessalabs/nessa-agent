@@ -627,6 +627,24 @@ export interface ChangesGetGuideParams {
   /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
   sessionId: string
 }
+/** Read the guide an agent wrote for a pull request. */
+export interface PullGuidesGetParams {
+  /** Repository full name in owner/repo form. */
+  repository: string
+  /** Pull request number within its repository. */
+  number: number
+  /** The head commit of the files the reader shows. */
+  head: string
+  /** The branch the pull request is compared with. */
+  base: string
+}
+/** The latest guide written for a pull request. It is kept on this machine and is never sent to GitHub. */
+export interface PullGuidesGetResult {
+  /** The guide; left out when none was written. */
+  guide?: ChangeGuide
+  /** Whether the guide was written for the head commit and the base branch asked about. False when there is no guide. */
+  current: boolean
+}
 /** The repository that holds the session's folder now, and the latest guide written for it with the version it was written for. root is absent when the folder is not in a git repository on this machine; guide and version are both present or both absent, and only with root. Whether the guide is current is the reader's comparison with the listing it shows, for the same root. */
 export interface ChangesGetGuideResult {
   /** Absolute path of the repository's top folder, as changes.list names it. A reader applies the guide only to the listing of this root. */

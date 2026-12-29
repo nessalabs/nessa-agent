@@ -95,6 +95,7 @@ pub mod names {
     pub const CHANGES_LIST: &str = "changes.list";
     pub const CHANGES_READ_FILE: &str = "changes.readFile";
     pub const CHANGES_GET_GUIDE: &str = "changes.getGuide";
+    pub const PULL_GUIDES_GET: &str = "pullGuides.get";
     pub const CHANGES_SET_GUIDE: &str = "changes.setGuide";
     pub const PROJECT_FILES_LIST: &str = "projectFiles.list";
     pub const PROJECT_FILES_SEARCH: &str = "projectFiles.search";
@@ -189,6 +190,7 @@ pub mod names {
         CHANGES_LIST,
         CHANGES_READ_FILE,
         CHANGES_GET_GUIDE,
+        PULL_GUIDES_GET,
         CHANGES_SET_GUIDE,
         PROJECT_FILES_LIST,
         PROJECT_FILES_SEARCH,
@@ -3884,6 +3886,14 @@ impl ReadBack for ChangesGetGuideError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PullGuidesGetError {}
+impl ErrorCode for PullGuidesGetError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChangesSetGuideError {
     SessionNotFound,
     NotARepository,
@@ -5029,6 +5039,17 @@ impl Method for ChangesGetGuide {
     type Params = shapes::ChangesGetGuideParams;
     type Answer = shapes::ChangesGetGuideResult;
     type Error = WithDetails<ChangesGetGuideError, shapes::ChangesErrorDetails>;
+}
+pub struct PullGuidesGet;
+impl Method for PullGuidesGet {
+    const NAME: &'static str = names::PULL_GUIDES_GET;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::ChangeReads;
+    const GRANT: Option<&'static str> = Some("issues.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
+    type Params = shapes::PullGuidesGetParams;
+    type Answer = shapes::PullGuidesGetResult;
+    type Error = PullGuidesGetError;
 }
 pub struct ChangesSetGuide;
 impl Method for ChangesSetGuide {
