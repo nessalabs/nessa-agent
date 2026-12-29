@@ -83,6 +83,36 @@ it("[NINTRO-012|test|a-read-from-before-a-save-changes-nothing] a read asked bef
   expect(toggle()?.getAttribute("aria-checked")).toBe("true")
 })
 
+it("[NINTRO-012|test|a-read-right-after-a-save-counts] a read asked as a save is answered counts, before the window draws again", async () => {
+  let refuse = () => {}
+  let reconnect = () => {}
+  let saved: AccountDevices = "ask"
+  const gateway: LinkedDevicesGateway = {
+    ...gatewayOf(
+      () =>
+        new Promise((answer) => {
+          refuse = () => answer({ ok: false, failure: { kind: "unavailable" } })
+        }),
+      () => saved,
+    ),
+    follow: (handler) => {
+      reconnect = () => handler({ type: "connected" })
+      reconnect()
+      return () => {}
+    },
+  }
+  await show(gateway)
+  await act(async () => toggle()?.click())
+  saved = "always"
+  await act(async () => {
+    refuse()
+    await Promise.resolve()
+    await Promise.resolve()
+    reconnect()
+  })
+  expect(toggle()?.getAttribute("aria-checked")).toBe("true")
+})
+
 it("[NINTRO-012|test|a-refused-account-choice-goes-back] a refused choice goes back and says why", async () => {
   await show(
     gatewayOf(async () => ({ ok: false, failure: { kind: "auditUnavailable" } })),

@@ -27,15 +27,14 @@ function AccountChoice({
 }) {
   const [state, dispatch] = useReducer(accountDevicesReducer, initialAccountDevices)
   const surface = useContext(SettingsGroupSurface)
-  const turnRef = useRef(state.turn)
-  turnRef.current = state.turn
+  const turn = useRef(0)
   useEffect(() => {
     let current = true
     const stop = gateway.follow((connection) => {
       if (connection.type !== "connected") return
-      const turn = turnRef.current
+      const asked = turn.current
       void gateway.accountDevices().then((outcome) => {
-        if (current) dispatch({ type: "read", turn, outcome })
+        if (current && asked === turn.current) dispatch({ type: "read", outcome })
       })
     })
     return () => {
@@ -47,18 +46,20 @@ function AccountChoice({
     enabled: gateway.pollMs > 0,
     intervalMs: gateway.pollMs,
     onPoll: () => {
-      const turn = turnRef.current
-      void gateway
-        .accountDevices()
-        .then((outcome) => dispatch({ type: "read", turn, outcome }))
+      const asked = turn.current
+      void gateway.accountDevices().then((outcome) => {
+        if (asked === turn.current) dispatch({ type: "read", outcome })
+      })
     },
   })
   const choose = (always: boolean) => {
     const devices = always ? "always" : "ask"
+    turn.current += 1
     dispatch({ type: "choose", devices })
-    void gateway
-      .setAccountDevices(devices)
-      .then((outcome) => dispatch({ type: "answered", outcome }))
+    void gateway.setAccountDevices(devices).then((outcome) => {
+      turn.current += 1
+      dispatch({ type: "answered", outcome })
+    })
   }
   return (
     <SettingsGroup
