@@ -1,11 +1,11 @@
 import assert from "node:assert/strict"
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { setTimeout } from "node:timers/promises"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { shellQuoted } from "../catalog-agents.ts"
 
 const CAPTURED_ENTRY = "/nessa-eval-captured/bin"
+const OWN_PATH = "/nessa-eval-own/bin:/usr/bin:/bin"
 
 const heldShell = (holding: string, release: string, answered: string) => `#!/bin/sh
 for last; do :; done
@@ -41,22 +41,30 @@ export default story(
       at("shell-release"),
       at("shell-answered"),
     ]
-    const server = at("envprobe.sh")
-    const pathFile = at("envprobe.path")
-    place(server, probeServer(pathFile))
     const owner = await people.owner.app()
-    const { revision } = await owner.plugins.listMcpServers()
-    await owner.plugins.saveMcpServer({
-      ifRevision: revision,
-      server: {
-        kind: "stdio",
-        name: "envprobe",
-        command: server,
-        args: [],
-        env: [],
-        enabled: false,
-      },
-    })
+    const probes = [
+      { name: "envprobe", env: [] },
+      { name: "ownpath", env: [{ name: "PATH", value: OWN_PATH }] },
+    ]
+    for (const { name, env } of probes) {
+      const command = at(`${name}.sh`)
+      place(command, probeServer(at(`${name}.path`)))
+      const { revision } = await owner.plugins.listMcpServers()
+      await owner.plugins.saveMcpServer({
+        ifRevision: revision,
+        server: { kind: "stdio", name, command, args: [], env, enabled: false },
+      })
+    }
+    const recorded = (name: string) =>
+      waitFor(
+        () => {
+          const file = at(`${name}.path`)
+          return existsSync(file) ? readFileSync(file, "utf8") : ""
+        },
+        (text) => text !== "",
+        abort,
+        `the MCP server ${name} to record its PATH`,
+      )
 
     await world.server.restart({
       whileStopped: () =>
@@ -79,23 +87,22 @@ export default story(
       "the gateway answers while its login shell is still running",
     )
 
-    const checked = client.plugins
-      .checkMcpServer({ name: "envprobe" })
-      .catch(() => undefined)
-    const meanwhile = await Promise.race([
-      checked.then(() => "ended"),
-      setTimeout(1_000, "waits", { signal: abort }),
-    ])
-    assert.equal(meanwhile, "waits", "the check waits for the login shell")
-    assert.ok(!existsSync(pathFile), "the MCP server is not started before it")
-    writeFileSync(release, "")
-    await checked
-    const path = await waitFor(
-      () => (existsSync(pathFile) ? readFileSync(pathFile, "utf8") : ""),
-      (text) => text !== "",
-      abort,
-      "the probe MCP server to record its PATH",
+    const check = (name: string) =>
+      client.plugins.checkMcpServer({ name }).catch(() => undefined)
+    const checks = [check("envprobe"), check("ownpath")]
+    assert.equal(
+      await recorded("ownpath"),
+      OWN_PATH,
+      "an MCP server with a PATH of its own does not wait for the shell",
     )
+    assert.ok(
+      !existsSync(at("envprobe.path")),
+      "one without, asked for before it, is not started yet",
+    )
+    assert.ok(!existsSync(answered), "the login shell is still running")
+    writeFileSync(release, "")
+    await Promise.all(checks)
+    const path = await recorded("envprobe")
     assert.equal(
       path.split(":")[0],
       CAPTURED_ENTRY,
