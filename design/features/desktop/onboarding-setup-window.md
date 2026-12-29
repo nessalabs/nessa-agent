@@ -28,7 +28,7 @@ Sources:
 - **ONBOARD-006**: A regular file named `.DS_Store`, which Finder writes into a folder it opens, is not part of the bundled runtime's fingerprint, and its permissions do not make a published copy unusable. A link or a folder of that name still is. The packaging script, the gateway and both hosts agree.
   Required scenarios: packaging-ignores-finder-files, gateway-ignores-finder-files, host-ignores-finder-files, published-copy-stays-usable
 - **ONBOARD-007**: When a new build replaces a running gateway on macOS, the new service is started only once launchd no longer lists the old one. If launchd still lists it after 40 seconds, the start fails and says so, and the new service is not started over it.
-  Check: `cargo test -p nessa-app -- the_new_service_starts_only_after_launchd_dropped_the_old_one a_label_launchd_never_drops_fails_the_unload` on macOS.
+  Check: `cargo test -p nessa-app -- the_new_service_starts_only_after_launchd_dropped_the_old_one a_label_launchd_never_drops_fails_the_unload an_unload_is_judged_by_the_label_and_not_by_the_command` on macOS.
 
 ## Plan
 

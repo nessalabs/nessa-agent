@@ -3,7 +3,7 @@ id: "host-startup-menu-bar-panel-app"
 title: "run the menu-bar panel as its own app"
 kind: "statechart"
 status: "implemented"
-sourceRevision: "2751de6f248826435ae89d1eb4f5c29b4a526607"
+sourceRevision: "2cd34e2b3ba0699b8112324da5b62ead076aae43"
 summary: "Nessa is a regular app with a Dock icon; the floating panel is a
   separate menu-bar-only app inside Nessa.app that Nessa starts and keeps
   current."
@@ -61,9 +61,9 @@ model:
     NessaStartsGateway: Nessa starts the gateway again.
     PanelReconnects: The panel finds the gateway stopped.
 modelCheck:
-  sourceRevision: "2751de6f248826435ae89d1eb4f5c29b4a526607"
+  sourceRevision: "2cd34e2b3ba0699b8112324da5b62ead076aae43"
   checker: tlc-1.7.4
-  date: 2026-12-29T00:57:23.527Z
+  date: 2026-12-29T01:00:19.824Z
   config: tla/services/host/startup/MenuBarPanelApp.cfg
   modelDigest: 9cecbf33b6aa3bd6ab92912b90dc29dabfe9f0e8e5866cafb49141e48b647293
   states: 1853

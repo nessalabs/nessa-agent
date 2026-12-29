@@ -5,7 +5,7 @@ kind: "statechart"
 status: "implemented"
 summary: "The native host starts or reconciles the configured gateway."
 parent: "host-startup"
-sourceRevision: "2751de6f248826435ae89d1eb4f5c29b4a526607"
+sourceRevision: "2cd34e2b3ba0699b8112324da5b62ead076aae43"
 sources:
   - "src-tauri/src/gateway/application/service.rs"
   - "src-tauri/src/gateway/application/ports.rs"
@@ -63,9 +63,9 @@ model:
     RecoverStage: Observe and close the interrupted stage without relaunching it or
       running stage cleanup.
 modelCheck:
-  sourceRevision: "2751de6f248826435ae89d1eb4f5c29b4a526607"
+  sourceRevision: "2cd34e2b3ba0699b8112324da5b62ead076aae43"
   checker: tlc-1.7.4
-  date: 2026-12-29T00:57:24.445Z
+  date: 2026-12-29T01:00:20.732Z
   config: tla/services/host/startup/GatewayDeferredStage.cfg
   modelDigest: 2477e83a772cb606ab31bf11d1949776d56a9c95a037b9517c90c41efa39ea1b
   states: 326
