@@ -6,12 +6,15 @@ use std::{
     sync::{Arc, Mutex, PoisonError},
 };
 
+use tokio::sync::{Mutex as AsyncMutex, RwLock};
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CellRouteError {
     RedirectShard { expected: u32, actual: u32 },
     HeldByOther { owner: WorkerId, expires_at_ms: u64 },
     UnknownCell { organization: Box<str> },
     InvalidShardConfig,
+    Draining,
     Lease(LeaseRefusal),
 }
 
@@ -30,6 +33,11 @@ impl From<LeaseRefusal> for CellRouteError {
     }
 }
 
+struct HeldSlot {
+    gate: Arc<AsyncMutex<()>>,
+    grant: Option<DocLeaseGrant>,
+}
+
 pub struct CellWorker {
     worker_id: WorkerId,
     shard_index: u32,
@@ -37,7 +45,8 @@ pub struct CellWorker {
     lease_ttl_ms: u64,
     leases: Arc<dyn DocLeases>,
     clock: Arc<dyn DocClock>,
-    held: Mutex<HashMap<DocId, DocLeaseGrant>>,
+    lifecycle: RwLock<bool>,
+    held: Mutex<HashMap<DocId, HeldSlot>>,
 }
 
 impl CellWorker {
@@ -59,6 +68,7 @@ impl CellWorker {
             lease_ttl_ms,
             leases,
             clock,
+            lifecycle: RwLock::new(false),
             held: Mutex::new(HashMap::new()),
         })
     }
@@ -75,7 +85,9 @@ impl CellWorker {
         self.held
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .len()
+            .values()
+            .filter(|slot| slot.grant.is_some())
+            .count()
     }
 
     pub async fn claim_room(&self, doc: &DocId) -> Result<DocLeaseGrant, CellRouteError> {
@@ -95,12 +107,28 @@ impl CellWorker {
     }
 
     async fn acquire_or_renew(&self, doc: &DocId) -> Result<DocLeaseGrant, CellRouteError> {
+        let draining = self.lifecycle.read().await;
+        if *draining {
+            return Err(CellRouteError::Draining);
+        }
+        let gate = {
+            let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+            held.entry(doc.clone())
+                .or_insert_with(|| HeldSlot {
+                    gate: Arc::new(AsyncMutex::new(())),
+                    grant: None,
+                })
+                .gate
+                .clone()
+        };
+        let _doc_guard = gate.lock().await;
         let now_ms = self.clock.now_ms();
         let existing_epoch = self
             .held
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .get(doc)
+            .and_then(|slot| slot.grant.as_ref())
             .map(DocLeaseGrant::epoch);
         if let Some(epoch) = existing_epoch {
             if let Ok(renewed) = self
@@ -108,22 +136,44 @@ impl CellWorker {
                 .renew(doc, &self.worker_id, epoch, now_ms, self.lease_ttl_ms)
                 .await
             {
-                self.held
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .insert(doc.clone(), renewed.clone());
+                let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+                if let Some(slot) = held.get_mut(doc) {
+                    slot.grant = Some(renewed.clone());
+                }
                 return Ok(renewed);
             }
         }
-        let grant = self
+        match self
             .leases
             .acquire(doc, &self.worker_id, now_ms, self.lease_ttl_ms)
-            .await?;
-        self.held
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(doc.clone(), grant.clone());
-        Ok(grant)
+            .await
+        {
+            Ok(grant) => {
+                let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+                let slot = held.entry(doc.clone()).or_insert_with(|| HeldSlot {
+                    gate: gate.clone(),
+                    grant: None,
+                });
+                let stale = slot
+                    .grant
+                    .as_ref()
+                    .is_some_and(|current| current.epoch() > grant.epoch());
+                if !stale {
+                    slot.grant = Some(grant.clone());
+                }
+                Ok(grant)
+            }
+            Err(error) => {
+                let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+                let should_remove = held
+                    .get(doc)
+                    .is_some_and(|slot| slot.grant.is_none() && Arc::strong_count(&slot.gate) == 2);
+                if should_remove {
+                    held.remove(doc);
+                }
+                Err(error.into())
+            }
+        }
     }
 
     pub async fn verify_held(&self, doc: &DocId) -> Result<LeaseEpoch, CellRouteError> {
@@ -132,7 +182,7 @@ impl CellWorker {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .get(doc)
-            .cloned();
+            .and_then(|slot| slot.grant.clone());
         let Some(grant) = existing else {
             return Err(CellRouteError::Lease(LeaseRefusal::Fenced));
         };
@@ -144,10 +194,7 @@ impl CellWorker {
         {
             Ok(()) => Ok(grant.epoch()),
             Err(LeaseRefusal::Fenced) => {
-                let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-                if held.get(doc).map(DocLeaseGrant::epoch) == Some(grant.epoch()) {
-                    held.remove(doc);
-                }
+                self.evict_if_epoch(doc, grant.epoch());
                 Err(CellRouteError::Lease(LeaseRefusal::Fenced))
             }
             Err(other) => Err(other.into()),
@@ -160,7 +207,7 @@ impl CellWorker {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .iter()
-            .map(|(doc, grant)| (doc.clone(), grant.epoch()))
+            .filter_map(|(doc, slot)| slot.grant.as_ref().map(|g| (doc.clone(), g.epoch())))
             .collect();
         let now_ms = self.clock.now_ms();
         let mut renewed = 0usize;
@@ -173,16 +220,15 @@ impl CellWorker {
             {
                 Ok(grant) => {
                     let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-                    if held.get(&doc).map(DocLeaseGrant::epoch) == Some(epoch) {
-                        held.insert(doc, grant);
+                    if let Some(slot) = held.get_mut(&doc) {
+                        if slot.grant.as_ref().map(DocLeaseGrant::epoch) == Some(epoch) {
+                            slot.grant = Some(grant);
+                        }
                     }
                     renewed += 1;
                 }
                 Err(LeaseRefusal::Fenced) => {
-                    let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-                    if held.get(&doc).map(DocLeaseGrant::epoch) == Some(epoch) {
-                        held.remove(&doc);
-                    }
+                    self.evict_if_epoch(&doc, epoch);
                     evicted.push(doc);
                 }
                 Err(_) => {}
@@ -192,24 +238,49 @@ impl CellWorker {
     }
 
     pub async fn drain(&self) -> usize {
-        let drained: Vec<(DocId, LeaseEpoch)> = {
-            let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-            held.drain()
-                .map(|(doc, grant)| (doc, grant.epoch()))
-                .collect()
-        };
+        {
+            let mut draining = self.lifecycle.write().await;
+            *draining = true;
+        }
+        let snapshot: Vec<(DocId, LeaseEpoch)> = self
+            .held
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .filter_map(|(doc, slot)| slot.grant.as_ref().map(|g| (doc.clone(), g.epoch())))
+            .collect();
         let mut released = 0usize;
-        for (doc, epoch) in drained {
-            if self
-                .leases
-                .release(&doc, &self.worker_id, epoch)
-                .await
-                .is_ok()
-            {
-                released += 1;
+        for (doc, epoch) in snapshot {
+            match self.leases.release(&doc, &self.worker_id, epoch).await {
+                Ok(()) => {
+                    self.evict_if_epoch(&doc, epoch);
+                    released += 1;
+                }
+                Err(LeaseRefusal::Fenced | LeaseRefusal::HeldByOther { .. }) => {
+                    self.evict_if_epoch(&doc, epoch);
+                }
+                Err(LeaseRefusal::Unavailable(_) | LeaseRefusal::InvalidTtl) => {}
             }
         }
         released
+    }
+
+    fn evict_if_epoch(&self, doc: &DocId, epoch: LeaseEpoch) {
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        let matches = held
+            .get(doc)
+            .and_then(|slot| slot.grant.as_ref())
+            .is_some_and(|grant| grant.epoch() == epoch);
+        if matches {
+            let remove_slot = held
+                .get(doc)
+                .is_some_and(|slot| Arc::strong_count(&slot.gate) == 1);
+            if remove_slot {
+                held.remove(doc);
+            } else if let Some(slot) = held.get_mut(doc) {
+                slot.grant = None;
+            }
+        }
     }
 }
 
