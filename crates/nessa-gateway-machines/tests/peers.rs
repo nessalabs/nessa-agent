@@ -9,6 +9,7 @@ use nessa_contract_machines::methods::{
     PeerGatewaysAdd, PeerGatewaysList, PeerGatewaysRemove, PeerGatewaysSetCopied,
     PeerGatewaysSetRelay,
 };
+use nessa_device_pairing::application::LinkingSwitch;
 use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
 use nessa_gateway_machines::{OwnersPeers, PeersArea};
 use nessa_peer_gateways::infrastructure::{FollowChoice, PeerEntry, PeerError, PeerSync};
@@ -89,7 +90,10 @@ async fn every_refusal(error: PeerError) -> [Said; 5] {
         refuses: Mutex::new(error),
         asked: Mutex::default(),
     });
-    let area = PeersArea { peers: Some(peers) };
+    let area = PeersArea {
+        peers: Some(peers),
+        served: LinkingSwitch::new(true),
+    };
     let ada = owner(person("ada", "acme"));
     let enroll = json!({"address": "10.0.0.2:4000", "code": CODE});
     let follow = json!({"peerKey": key(), "sessions": [], "keepBytes": KEPT});
@@ -173,7 +177,10 @@ async fn every_refusal_of_enrolling(error: PeerError) -> Said {
         refuses: Mutex::new(error),
         asked: Mutex::default(),
     });
-    let area = PeersArea { peers: Some(peers) };
+    let area = PeersArea {
+        peers: Some(peers),
+        served: LinkingSwitch::new(true),
+    };
     let ada = owner(person("ada", "acme"));
     let enroll = json!({"address": "10.0.0.2:4000", "code": CODE});
     ask::<PeerGatewaysAdd>(&area, &ada, enroll)
@@ -189,6 +196,7 @@ async fn a_choice_is_kept_in_the_callers_name_and_told_back() {
     });
     let area = PeersArea {
         peers: Some(peers.clone()),
+        served: LinkingSwitch::new(true),
     };
     let ada = owner(person("ada", "acme"));
     let follow = json!({"peerKey": key(), "sessions": [], "keepBytes": KEPT});
@@ -210,6 +218,7 @@ async fn an_address_a_code_or_a_relay_that_can_not_be_read_asks_nobody() {
     });
     let area = PeersArea {
         peers: Some(peers.clone()),
+        served: LinkingSwitch::new(true),
     };
     let ada = owner(person("ada", "acme"));
     let wrong: [Value; 3] = [
@@ -233,7 +242,10 @@ async fn an_address_a_code_or_a_relay_that_can_not_be_read_asks_nobody() {
 
 #[tokio::test]
 async fn a_gateway_that_links_no_gateways_says_so() {
-    let area = PeersArea { peers: None };
+    let area = PeersArea {
+        peers: None,
+        served: LinkingSwitch::new(true),
+    };
     let ada = owner(person("ada", "acme"));
     let list = ask::<PeerGatewaysList>(&area, &ada, json!({}))
         .await

@@ -10,6 +10,7 @@ use nessa_conversation::application::{
     TerminalPlace,
 };
 use nessa_conversation::domain::ChannelId;
+use nessa_device_pairing::application::LinkingSwitch;
 use nessa_device_pairing::tunnel::application::TunnelView;
 use nessa_gateway::product::ProductRouteState;
 use nessa_gateway_desk::previews::{PreviewArea, Previews};
@@ -45,6 +46,7 @@ pub(super) struct DeskAtWork {
 
 pub(super) fn desk(
     product: &ProductRouteState,
+    linking: LinkingSwitch,
     hub: Option<Arc<TerminalHub>>,
     host: Arc<dyn TerminalHost>,
     webhooks: Option<Arc<WebhookRuntime>>,
@@ -57,6 +59,7 @@ pub(super) fn desk(
         webhooks,
         tunnel: product.linking.tunnel.clone(),
         relay: product.linking.relay.clone(),
+        linking,
     };
     let auto_continue = AutoContinueArea::new(Arc::new(ChatsAutoContinue {
         chats: chats.clone(),
@@ -98,6 +101,7 @@ struct ThisGateway {
     webhooks: Option<Arc<WebhookRuntime>>,
     tunnel: Option<TunnelView>,
     relay: Option<RelayAddress>,
+    linking: LinkingSwitch,
 }
 
 impl AboutThisGateway for ThisGateway {
@@ -115,7 +119,10 @@ impl AboutThisGateway for ThisGateway {
     }
 
     fn relay(&self) -> Option<String> {
-        self.relay.as_ref().map(|relay| relay.as_str().to_owned())
+        self.relay
+            .as_ref()
+            .filter(|_| self.linking.is_on())
+            .map(|relay| relay.as_str().to_owned())
     }
 }
 
@@ -222,6 +229,7 @@ mod tests {
             webhooks: None,
             tunnel: Some(TunnelView { status: watching }),
             relay: None,
+            linking: LinkingSwitch::new(false),
         };
         assert_eq!(about.tunnel(), None);
         let address = "https://a-b.trycloudflare.com";

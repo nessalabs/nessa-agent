@@ -32,6 +32,13 @@ token. Its row on the list took the place of that token, and the introduction by
 token is removed
 ([NDEV-064 to NDEV-067](../../../design/features/gateway/nessa-cloud-devices.md)).
 
+Amended 2026-12-29: signing in to Nessa Cloud turns native linking on, unless the
+person at the Mac had chosen for themselves
+([NDEV-076 and NDEV-077](../../../design/features/gateway/nessa-cloud-devices.md),
+[#3207](https://github.com/nessalabs/nessa-agent/issues/3207)). Before, a person
+signed in on both devices still had to find the switch, and turning it on
+restarted the gateway, which locked the vault that holds the sign-in.
+
 The directory only helps the phone find `K` and the relay. It never grants.
 
 ## Decision

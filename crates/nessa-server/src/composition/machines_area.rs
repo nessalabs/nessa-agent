@@ -3,7 +3,7 @@ use std::sync::Arc;
 use nessa_auth_pairing::application::pairing::CredentialDeviceSource;
 use nessa_aws_setup::application::{Desk, SignIn};
 
-use nessa_device_pairing::application::NativeLinking;
+use nessa_device_pairing::application::{LinkingSwitch, NativeLinking};
 use nessa_gateway::product::ProductRouteState;
 use nessa_gateway_frame::Routes;
 #[cfg(unix)]
@@ -48,6 +48,7 @@ pub(super) fn cloud_boxes(boxes: Arc<CloudBoxes>) -> Routes {
 pub(super) fn linked_devices(
     product: &ProductRouteState,
     linking: Option<Arc<dyn NativeLinking>>,
+    served: LinkingSwitch,
 ) -> Routes {
     let reached = &product.linking;
     let pairing = reached.commands.clone();
@@ -56,11 +57,13 @@ pub(super) fn linked_devices(
         gateway: product.gateway.clone(),
         pairing: pairing.map(|commands| commands as Arc<dyn OwnersPairing>),
         linking,
+        served: served.clone(),
         tunnel: reached.tunnel.clone(),
         relay: reached.relay.clone(),
     };
     let peers = PeersArea {
         peers: peers.map(|commands| commands as Arc<dyn OwnersPeers>),
+        served,
     };
     devices.routes().join(peers.routes())
 }

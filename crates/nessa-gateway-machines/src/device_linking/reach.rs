@@ -28,6 +28,7 @@ fn named(caller: &Caller) -> LinkingCaller {
 fn applies(how: LinkingApply) -> PairingLinkingApply {
     match how {
         LinkingApply::Unchanged => PairingLinkingApply::Unchanged,
+        LinkingApply::Started => PairingLinkingApply::Started,
         LinkingApply::Restarting => PairingLinkingApply::Restarting,
     }
 }
@@ -143,7 +144,11 @@ impl Handle<PairingsGetTunnel> for DeviceLinkingArea {
             status,
             address,
             failure,
-            relay: self.relay.as_ref().map(|relay| relay.as_str().to_owned()),
+            relay: self
+                .relay
+                .as_ref()
+                .filter(|_| self.served.is_on())
+                .map(|relay| relay.as_str().to_owned()),
         })
     }
 }

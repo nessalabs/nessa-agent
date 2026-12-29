@@ -6,7 +6,7 @@ use nessa_auth::{
     domain::{AudienceId, Resource},
 };
 use nessa_cloud_client::{CloudClient, HttpTransport, ServiceAddress};
-use nessa_device_pairing::infrastructure::HostMachineName;
+use nessa_device_pairing::{application::LinkingSwitch, infrastructure::HostMachineName};
 use nessa_gateway_cloud::nessa_cloud::{
     application::{
         CloudConnectionWatcher, CloudSignIns, ConnectionParts, HeldConnections,
@@ -18,7 +18,6 @@ use nessa_gateway_cloud::nessa_cloud::{
     },
     directory::{
         application::{DirectoryInputs, NessaCloudDirectory},
-        domain::NotListedReason,
         infrastructure::CloudDevices,
     },
     infrastructure::{
@@ -60,6 +59,7 @@ pub(super) struct Inputs<'a> {
     pub(super) access: Arc<dyn AccessReader>,
     pub(super) policy: Arc<dyn PolicyEvaluator>,
     pub(super) native: Option<&'a super::native_pairing::PreparedNative>,
+    pub(super) linking: LinkingSwitch,
     pub(super) copies_store: Option<nessa_data::SqlStore>,
     pub(super) scheduler: &'a dyn nessa_deployment::application::Scheduler,
 }
@@ -73,6 +73,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
         access,
         policy,
         native,
+        linking,
         copies_store,
         scheduler,
     } = inputs;
@@ -165,10 +166,8 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
     let directory = Arc::new(NessaCloudDirectory::new(DirectoryInputs {
         connections: held.clone(),
         devices: devices.clone(),
-        reach: match native {
-            Some(native) => native.reached().ok_or(NotListedReason::NoRelay),
-            None => Err(NotListedReason::LinkingOff),
-        },
+        linking,
+        reach: native.and_then(super::native_pairing::PreparedNative::reached),
         machine: Arc::new(HostMachineName),
         audit: audit.clone(),
         clock: clock.clone(),

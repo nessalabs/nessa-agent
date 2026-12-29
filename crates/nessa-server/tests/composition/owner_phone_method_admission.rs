@@ -120,7 +120,14 @@ async fn spec_ophone_003_a_request_is_refused_before_its_handler_once_the_phone_
             state.owner_phone.receivers = Some(receivers.clone());
             state.uptime_clock = health.clone();
             let terminal_host = Arc::new(crate::terminal::SystemTerminalHost);
-            let desk = crate::composition::desk_area::desk(&state, None, terminal_host, None, None);
+            let desk = crate::composition::desk_area::desk(
+                &state,
+                nessa_device_pairing::application::LinkingSwitch::new(true),
+                None,
+                terminal_host,
+                None,
+                None,
+            );
             state = state.with_areas(desk.routes);
             let alerts = FilePhoneAlerts::open(&namespace.root(), Arc::new(SystemClock));
             state = state.with_phone_alerts(Arc::new(alerts));

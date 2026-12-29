@@ -981,6 +981,22 @@ describe("linked devices", () => {
       expect(same.pending).toEqual({ kind: "read", seq: 3 })
     })
 
+    it("L34: linking started in the running gateway reads again and then pairs", () => {
+      const started = reduce(
+        off(),
+        { type: "pair" },
+        {
+          type: "answered",
+          seq: 2,
+          outcome: { ok: true, value: { enabled: true, applies: "started" } },
+        },
+      )
+      expect(started.switching).toBeNull()
+      expect(started.linkingNotice).toBeNull()
+      expect(started.pairAfterLinking).toBe(true)
+      expect(started.pending).toEqual({ kind: "read", seq: 3 })
+    })
+
     it("the switch is not offered while unknown, refused, unreachable or busy", () => {
       expect(canToggle(initialLinkedDevicesState())).toBe(false)
       expect(canToggle(connected({ ok: true, value: { kind: "refused" } }))).toBe(false)

@@ -452,7 +452,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["string"],"enum":["local_operator","principal","device","system"]}',
   PairingIntroduction:
     '{"type":["object"],"additionalProperties":false,"required":["source","deviceName","platform","phoneKey"],"properties":{"source":{"type":["string"],"const":"nessaCloud"},"deviceName":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"platform":{"type":["string"],"enum":["ios"]},"phoneKey":{"type":["array"],"items":{"type":["integer"],"minimum":0,"maximum":255},"minItems":32,"maxItems":32}}}',
-  PairingLinkingApply: '{"type":["string"],"enum":["unchanged","restarting"]}',
+  PairingLinkingApply: '{"type":["string"],"enum":["unchanged","started","restarting"]}',
   PairingOwnerPhase:
     '{"type":["string"],"enum":["available","claimed","approved","staging","active","terminal"]}',
   PairingOwnerStatus:

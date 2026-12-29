@@ -15,7 +15,7 @@ use nessa_contract_machines::methods::{
     PairingsList, PairingsSetLinking, PairingsSetTunnel, PhonesAuthorize, PhonesGetAuthorization,
     PhonesGetEndpoint,
 };
-use nessa_device_pairing::application::{Approval, NativeLinking};
+use nessa_device_pairing::application::{Approval, LinkingSwitch, NativeLinking};
 use nessa_device_pairing::infrastructure::{
     PairingOwnerCommands, PairingRuntimeError, PhoneAuthorization,
 };
@@ -165,6 +165,7 @@ pub struct DeviceLinkingArea {
     pub gateway: Resource,
     pub pairing: Option<Arc<dyn OwnersPairing>>,
     pub linking: Option<Arc<dyn NativeLinking>>,
+    pub served: LinkingSwitch,
     pub tunnel: Option<TunnelView>,
     pub relay: Option<RelayAddress>,
 }
@@ -188,6 +189,9 @@ impl DeviceLinkingArea {
     }
 
     fn pairing(&self) -> Result<&dyn OwnersPairing, NotPaired> {
-        self.pairing.as_deref().ok_or(NotPaired)
+        self.pairing
+            .as_deref()
+            .filter(|_| self.served.is_on())
+            .ok_or(NotPaired)
     }
 }

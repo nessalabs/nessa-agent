@@ -85,7 +85,7 @@ impl SubagentsConfig {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct NativeConfig {
     pub listen_address: SocketAddr,

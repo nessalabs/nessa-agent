@@ -6,7 +6,7 @@ status: implemented
 parent: gateway
 summary: A phone of the signed-in Nessa Cloud account claims a pairing record
   for its TLS-proved key; the owner still approves that exact key.
-sourceRevision: "f053b64d96dcf045234c07151de98e6cc51ce211"
+sourceRevision: "356c6c15d010b14fcaa11a4b35a461ac4712affe"
 sources:
   - crates/nessa-auth-pairing/src/domain/pairing/aggregates/invitation.rs
   - crates/nessa-auth-pairing/src/application/pairing/introductions.rs
@@ -15,6 +15,8 @@ sources:
   - crates/nessa-device-pairing/src/infrastructure/connection.rs
   - crates/nessa-gateway-cloud/src/nessa_cloud/infrastructure/phone_introduction.rs
   - crates/nessa-gateway-cloud/src/nessa_cloud/directory/application/directory.rs
+  - crates/nessa-server/src/composition/linking_reserve.rs
+  - crates/nessa-server/src/composition/native_linking.rs
   - crates/nessa-gateway/src/product/socket.rs
   - crates/nessa-gateway/src/product/socket/standing.rs
   - crates/nessa-server/tests/device_pairing/account_introduction.rs
@@ -140,13 +142,30 @@ introductions carry no marker and are code or signed-original pairings.
 stateDiagram-v2
     [*] --> Pending
     Pending --> Listed: the row is written, signed and audited
-    Pending --> LinkingOff: native linking not composed
+    Pending --> LinkingOff: a person turned linking off, or it could not start
+    LinkingOff --> Listed: linking starts in the running gateway
     Pending --> NoRelay: no relay served
     Pending --> Failed: refused or offline, or the audit failed
     Failed --> Listed: retry after 10 minutes succeeds
     Listed --> Listed: the list still says the same
     Listed --> Pending: the sign-in ends
     Failed --> Pending: the sign-in ends
+```
+
+A signed-in computer where nobody chose turns linking on by itself. The listener is
+prepared when the gateway starts and held closed in `LinkingReserve`; turning
+linking on binds it, and only then do the pairing methods, the relay's name and the
+list say that linking is on.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Composing: linking is off, no tunnel saved
+    Composing --> Held: the gateway is composed
+    Held --> Running: linking is turned on with the settings it was prepared for
+    Held --> Failed: the listener did not start, the gateway restarts
+    Held --> Closed: the gateway closes
+    Running --> Closed: the gateway closes
+    Failed --> Closed: the gateway closes
 ```
 
 The list is the list of sign-ins, so ending the sign-in ends the listing too, and

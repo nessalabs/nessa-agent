@@ -313,6 +313,7 @@ impl CompositionRoot {
             warm_ups,
             mcp,
             native,
+            reserve,
             #[cfg(unix)]
             restart,
             sandboxes,
@@ -391,8 +392,24 @@ impl CompositionRoot {
             Some(path) => Some(GatewaySocket::bind(path).map_err(RunError::Serve)?),
             None => None,
         };
-        let native = match native {
-            Some(prepared) => {
+        let (native_failure, native_failed) = tokio::sync::watch::channel(None);
+        let mut native_failure = Some(native_failure);
+        let native = match (native, &reserve) {
+            (Some(prepared), Some(reserve)) => {
+                if let Some(failure) = native_failure.take() {
+                    reserve
+                        .hold(super::linking_reserve::Held {
+                            prepared,
+                            clock: dependencies.clock.clone(),
+                            product: product.clone(),
+                            devices: devices.clone(),
+                            failure,
+                        })
+                        .await;
+                }
+                None
+            }
+            (Some(prepared), None) => {
                 let bound = super::native_pairing::bind(
                     prepared,
                     dependencies.clock.clone(),
@@ -409,7 +426,7 @@ impl CompositionRoot {
                         .with_announcer(nessa_device_pairing::infrastructure::platform_announcer()),
                 )
             }
-            None => None,
+            (None, _) => None,
         };
         let endpoint_identity = EndpointIdentity::new(
             desktop_identity
@@ -745,9 +762,10 @@ impl CompositionRoot {
                 }),
             );
         }
-        let (native_failure, native_failed) = tokio::sync::watch::channel(None);
-        let mut native = native.map(|bound| super::native_pairing::start(bound, native_failure));
-        let native_watch = native.as_ref().map(|_| native_failed.clone());
+        let mut native = native
+            .zip(native_failure.take())
+            .map(|(bound, failure)| super::native_pairing::start(bound, failure));
+        let native_watch = (native.is_some() || reserve.is_some()).then(|| native_failed.clone());
         let report: Arc<ReportSlot> = Arc::new(Mutex::new(None));
         let slot = report.clone();
         #[cfg(unix)]
@@ -784,6 +802,9 @@ impl CompositionRoot {
         let (served, cleanup) =
             serve_with_cleanup(listener, unix_listener, router, stop, async move {
                 desk.hub.freeze();
+                if let (None, Some(reserve)) = (&native, &reserve) {
+                    native = reserve.close().await;
+                }
                 if let Some(native) = native.as_mut() {
                     native.signal_stop();
                 }

@@ -158,6 +158,7 @@ async fn serve_relaying(
         gateway: state.gateway.clone(),
         pairing: pairing.map(|commands| commands as Arc<dyn nessa_gateway_machines::OwnersPairing>),
         linking: linking.map(|linking| linking as Arc<dyn NativeLinking>),
+        served: nessa_device_pairing::application::LinkingSwitch::new(true),
         tunnel: None,
         relay,
     };
