@@ -410,7 +410,12 @@ async fn spec_appright_012_an_app_that_changes_all_projects_makes_one_for_its_pe
             "{id}"
         );
     }
-    let missing = json!({ "requestId": "n5", "name": "Gone", "agent": "claude", "model": "test", "folder": "/no/such/folder" });
+    let nowhere = if cfg!(windows) {
+        "C:/no/such/folder"
+    } else {
+        "/no/such/folder"
+    };
+    let missing = json!({ "requestId": "n5", "name": "Gone", "agent": "claude", "model": "test", "folder": nowhere });
     assert_eq!(
         code_asked(&mut peer, "n5", "projects.create", missing).await,
         "project_folder_not_found"
@@ -418,7 +423,7 @@ async fn spec_appright_012_an_app_that_changes_all_projects_makes_one_for_its_pe
     let records = gateway.journal.settled(5).await;
     assert_eq!(denials(&records), ["projects.create"; 4]);
     let denied = records.last().unwrap();
-    assert_eq!(denied.target.as_deref(), Some("/no/such/folder"));
+    assert_eq!(denied.target.as_deref(), Some(nowhere));
 }
 
 #[tokio::test]

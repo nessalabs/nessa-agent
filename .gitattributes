@@ -6,13 +6,24 @@ verification/eval/fixtures/mcp-server/http-server.mjs text eol=lf
 verification/eval/fixtures/mcp-server/capture-http.mjs text eol=lf
 # Golden evidence is compared byte for byte; keep it LF on every host.
 crates/nessa-conversation/tests/conversation/golden/*.txt text eol=lf
+crates/nessa-agent-engine/tests/application/agent_execution/fates/*.txt text eol=lf
 verification/agents/golden/* text eol=lf
 protocol/product/samples/*.json text eol=lf
 # The app embeds these bytes and names them by digest; keep them LF on every host.
 packages/nessa-client/examples/student-workspace/index.html text eol=lf
 packages/nessa-client/examples/student-workspace/manifest.json text eol=lf
+packages/nessa-client/examples/workflows/index.html text eol=lf
+packages/nessa-client/examples/workflows/manifest.json text eol=lf
 crates/nessa-app-package/shipped/experiments/index.html text eol=lf
 crates/nessa-app-package/shipped/experiments/manifest.json text eol=lf
+crates/nessa-app-package/src/infrastructure/server-starter/index.html text eol=lf
+crates/nessa-app-package/src/infrastructure/server-starter/main.mjs text eol=lf
+# The app embeds these and runs them on Linux machines; keep them LF on every host.
+crates/nessa-compute/src/application/jobs/*.sh text eol=lf
+deploy/aws/cdk/lib/boot/gateway-setup.sh text eol=lf
+docs/guides/headless-gateway/gateway.env text eol=lf
+docs/guides/headless-gateway/install-cloud-box text eol=lf
+docs/guides/headless-gateway/nessa-gateway-bootstrap text eol=lf
 # The catalog revision check compares checkout bytes with the base commit; keep the catalog LF on every host.
 catalog/** text eol=lf
 # The copy's digest covers checkout bytes; keep it LF on every host.

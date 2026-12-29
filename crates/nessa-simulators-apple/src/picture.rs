@@ -1,11 +1,11 @@
-use std::path::PathBuf;
-
 use nessa_simulators::application::{HelperFailure, Picture};
 use serde::Deserialize;
 
 #[derive(Clone, Deserialize)]
 pub(crate) struct Asks {
-    pub(crate) socket: PathBuf,
+    #[cfg(unix)]
+    pub(crate) socket: std::path::PathBuf,
+    #[cfg(unix)]
     pub(crate) request: String,
 }
 

@@ -240,6 +240,7 @@ mod tests {
     }
 }
 
+#[cfg(unix)]
 pub(super) struct IssueChannelWork(pub(super) Arc<LocalIssueStore>);
 
 pub(super) struct IssueWebhookTargetResolver(pub(super) Arc<LocalIssueStore>);
@@ -276,6 +277,7 @@ impl nessa_gateway_cloud::nessa_cloud::webhooks::application::WebhookTargetResol
     }
 }
 
+#[cfg(unix)]
 impl crate::conversation::application::ChannelWork for IssueChannelWork {
     fn holds(
         &self,
@@ -288,8 +290,10 @@ impl crate::conversation::application::ChannelWork for IssueChannelWork {
     }
 }
 
+#[cfg(unix)]
 pub(super) struct IssueShares(pub(super) Arc<IssuesService>);
 
+#[cfg(unix)]
 impl crate::conversation::application::IssueShareAdmission for IssueShares {
     fn admit_issue_share<'a>(
         &'a self,
