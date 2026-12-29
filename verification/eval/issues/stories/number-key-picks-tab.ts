@@ -72,6 +72,12 @@ export default story(
     await page.keyboard.press("Meta+Digit3")
     await reach(3, "in a terminal")
     await caret('.project-tabs [aria-selected="true"]', "the browser's tab")
+    await waitFor(
+      () => yieldedPages(page),
+      (pages) => pages.length > 0,
+      abort,
+      "the web page to give up the keyboard for that press",
+    )
 
     await pressInPage(page, shown.key)
     const yields = (await yieldedPages(page)).length
