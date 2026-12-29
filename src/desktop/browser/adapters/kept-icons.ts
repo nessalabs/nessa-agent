@@ -33,8 +33,8 @@ export function withKeptIcons(
     let kept = stored(new Map())
     cache.keep(kept)
     const settle = () => {
-      const { status, items } = store.view()
-      if (status !== "ready") return
+      const items = store.confirmed()
+      if (items === null) return
       const wanted = (from: SiteIcons) =>
         iconsToKeep(items, (origin) => cache.seenInTheOpen(origin), from, room)
       if (sameIcons(kept, wanted(kept))) return

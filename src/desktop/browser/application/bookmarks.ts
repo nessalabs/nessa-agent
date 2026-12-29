@@ -82,6 +82,7 @@ export interface BookmarksView {
 export interface BookmarksStore {
   readonly limits: BookmarkLimits
   view(): BookmarksView
+  confirmed(): Bookmarks | null
   subscribe(listener: () => void): () => void
   save(url: string, title: string | null): SavedBookmark
   change(steps: readonly BookmarkStep[]): void
@@ -205,6 +206,7 @@ export function createBookmarks(options: BookmarksOptions): BookmarksStore {
     limits,
     newId,
     view: () => view,
+    confirmed: () => state.kept?.items ?? null,
     known: (id) => knownId(state, id),
     subscribe(listener) {
       listeners.add(listener)

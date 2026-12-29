@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest"
+import { createBookmarks, type BookmarkAnswer } from "../application/bookmarks"
 import { FaviconCache } from "../favicon-cache"
 import { withKeptIcons } from "./kept-icons"
 import { bookmarksInMemory } from "./window-bookmarks"
@@ -87,4 +88,39 @@ it("[BROWSERMARK-011|test|storage-that-refuses] still shows icons when the stora
   await vi.waitFor(() => expect(store.view().status).toBe("ready"))
   cache.remember(url, icon("a"))
   expect(cache.peek(url)).toBe(icon("a"))
+})
+
+it("[BROWSERMARK-011|test|a-refused-deletion] keeps the icon when deleting the bookmark is refused", async () => {
+  const storage = disk()
+  const first = opened(storage, [url])
+  first.cache.remember(url, icon("a"))
+  const { limits, newId } = first.store
+  let answer: (said: BookmarkAnswer) => void = () => undefined
+  const cache = new FaviconCache()
+  const store = withKeptIcons(
+    createBookmarks({
+      port: {
+        follow: (follower) =>
+          follower.told({
+            revision: 1,
+            items: [{ id: "0", name: "A", url, folder: null }],
+          }),
+        change: () => new Promise((resolve) => (answer = resolve)),
+      },
+      limits,
+      newId,
+      after: () => () => undefined,
+      retryMs: 0,
+      notKept: () => undefined,
+    }),
+    cache,
+    () => storage,
+  )
+  store.subscribe(() => undefined)
+  store.change([{ kind: "delete", id: "0" }])
+  expect(store.view().items).toEqual([])
+  answer({ kind: "refused", code: "unavailable" })
+  await vi.waitFor(() => expect(store.view().items).toHaveLength(1))
+  expect(cache.peek(url)).toBe(icon("a"))
+  expect(opened(storage, [url]).cache.peek(url)).toBe(icon("a"))
 })
