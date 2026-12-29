@@ -4527,9 +4527,32 @@ mod recovery_tests {
         )
         .unwrap_err();
         assert!(error.contains("launchd still lists"), "{error}");
-        assert!(control::bootout_accepted(Some(libc::EINPROGRESS)));
-        assert!(!control::bootout_accepted(Some(5)));
-        assert!(!control::bootout_accepted(None));
+    }
+
+    #[test]
+    fn an_unload_is_judged_by_the_label_and_not_by_the_command() {
+        use std::os::unix::process::ExitStatusExt;
+        let exited = |code: i32| {
+            Ok(Output {
+                status: std::process::ExitStatus::from_raw(code << 8),
+                stdout: Vec::new(),
+                stderr: b"Boot-out failed".to_vec(),
+            })
+        };
+        let slow = Err(control::BoundedOutputError::Deadline(LAUNCHCTL_DEADLINE));
+        assert!(control::bootout_answer("s", exited(0)).is_ok());
+        assert!(control::bootout_answer("s", exited(libc::EINPROGRESS)).is_ok());
+        assert!(control::bootout_answer("s", slow).is_ok());
+        assert!(control::bootout_answer("s", exited(5)).is_err());
+
+        let (result, progress, bootouts) =
+            unload_with(FakeState::default(), Some("No such process"));
+        assert!(result.is_ok(), "the label was already gone");
+        assert_eq!(bootouts, 1);
+        assert_eq!(
+            progress.written()[1..],
+            ["primary:accepted", "observed:primary:false"]
+        );
     }
 
     #[test]

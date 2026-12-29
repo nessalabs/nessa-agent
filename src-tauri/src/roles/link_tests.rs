@@ -442,7 +442,7 @@ async fn a_panel_of_the_build_on_disk_is_not_linked_or_relaunched_by_a_nessa_fro
 
     let outcome = nessa.ask(Reach::Start, PanelAsk::TrayRect, WAIT).await;
 
-    assert!(outcome.is_err_and(|reason| reason.contains("another version")));
+    assert!(outcome.is_err_and(|reason| reason.contains("another build")));
     assert_eq!(world.launcher.launches.load(Ordering::SeqCst), 0);
     assert!(!panel_host.left.load(Ordering::SeqCst));
 }

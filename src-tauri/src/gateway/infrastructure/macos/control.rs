@@ -202,24 +202,30 @@ pub(super) fn lock_namespace(data: &Path) -> Result<NamespaceLock, String> {
     }
 }
 pub(super) fn bootout(service: &str) -> Result<(), String> {
-    let output = bounded_output(
-        Command::new("/bin/launchctl")
-            .args(["bootout", service])
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped()),
-        LAUNCHCTL_DEADLINE,
-    )?;
-    if bootout_accepted(output.status.code()) {
-        Ok(())
-    } else {
-        Err(format!(
+    bootout_answer(
+        service,
+        bounded_output(
+            Command::new("/bin/launchctl")
+                .args(["bootout", service])
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped()),
+            LAUNCHCTL_DEADLINE,
+        ),
+    )
+}
+pub(super) fn bootout_answer(
+    service: &str,
+    answer: Result<Output, BoundedOutputError>,
+) -> Result<(), String> {
+    match answer {
+        Err(BoundedOutputError::Deadline(_)) => Ok(()),
+        Err(BoundedOutputError::Run(error)) => Err(error),
+        Ok(output) if matches!(output.status.code(), Some(0 | libc::EINPROGRESS)) => Ok(()),
+        Ok(output) => Err(format!(
             "launchctl bootout {service}: {}",
             String::from_utf8_lossy(&output.stderr).trim()
-        ))
+        )),
     }
-}
-pub(super) fn bootout_accepted(exit: Option<i32>) -> bool {
-    matches!(exit, Some(0) | Some(libc::EINPROGRESS))
 }
 pub(super) const LAUNCHCTL_DEADLINE: Duration = Duration::from_secs(30);
 pub(super) const UNLOAD_DEADLINE: Duration = Duration::from_secs(40);
@@ -229,9 +235,12 @@ pub(super) fn unload(
     service: &str,
     within: Duration,
 ) -> Result<(), String> {
-    launchctl.bootout(service)?;
+    let refused = launchctl.bootout(service).err();
     let deadline = nessa_timer::clock::os::now() + within;
     while launchctl.status(service)?.loaded {
+        if let Some(refused) = refused {
+            return Err(refused);
+        }
         if nessa_timer::clock::os::now() >= deadline {
             return Err(format!(
                 "launchd still lists {service} {} s after it was told to unload it",
