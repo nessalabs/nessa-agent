@@ -64,12 +64,14 @@ stands (tab, folder, filter) belongs to [library actions](library-actions.md).
 - **LIBTAB-011** [test]: Something elsewhere in the app that opens the Library at one of its tabs or filters shows the Library page there, once, and leaves the tabs beside it open.
 - **LIBTAB-012** [test]: The chat beside an artifact is one pane. Whatever is opened beside it opens in its own place instead, as it would from an artifact whose chat is hidden, and the artifact keeps its chat. A chat dropped at its edge changes nothing, and changing workspace leaves the artifact in front with that one pane. A hidden chat is in no pane, so its news stays unread.
 - **LIBTAB-013** [test]: On the Library page, Filter and the grid and list switch stand at the right end of the row of tabs, the switch ending where the row above it ends, at every window width. No tab's name is cut. When the row has no room for the tabs and the chosen filters, Filter and the switch go on a line of their own, still at the right (Saurav, 2026-12-29: "in the library have the filter to the right try to make that responsive").
+- **LIBTAB-014** [test]: While the Library page is in front, the window draws no Add, in its title bar or at the end of the strip, so the page's own New is the one button there that makes something. The main button at the right end of the title's row says New on Projects, in the Library and in a project's Artifacts tab; on Projects a screen reader hears New project. Add is drawn again while any tab beside the page is in front, and Command-T opens a New tab from the page either way (Saurav, 2026-12-29: "It just looks off because there's two add buttons", then, with a picture of Projects: "i guess kinda like this", "just say new there in projects as well as artifact").
 
 Where each rule is checked:
 
 - LIBTAB-001, LIBTAB-002, LIBTAB-004, LIBTAB-008, LIBTAB-010: `library-artifacts-as-tabs`, in a real window on a real gateway.
 - LIBTAB-005, LIBTAB-006, LIBTAB-007: `library-new-tab-by-keyboard`, the same way.
 - LIBTAB-013: `library-bar-keeps-right-chromium` and `library-bar-keeps-right-webkit`, measured at eight widths.
+- LIBTAB-014: `library-draws-one-add`, in a real window, and `library-tabs.test.tsx`.
 - LIBTAB-001 to LIBTAB-004: every reachable state, in `library-tabs.test.ts`.
 - LIBTAB-003, LIBTAB-007, LIBTAB-009, LIBTAB-011, LIBTAB-012: a deleted chat, an archived one, a refused first message, focus, a split, the Recents row and an opening from elsewhere, in `library-tabs.test.tsx`.
 

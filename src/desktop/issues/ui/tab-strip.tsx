@@ -20,8 +20,8 @@ import { dragToZone } from "./parked-drag"
 import { pageKeys } from "./tab-keys"
 import { noCard, shownTab, stepCard, tabCard } from "../model/tab-card"
 import type { TabPages } from "../model/tab-pages"
-import { AddButton } from "./general-tabs"
-import { selectKeepsChats, selectMayOpen } from "../adapters/store/places-slice"
+import { AddButton, useAddShown } from "./general-tabs"
+import { selectKeepsChats } from "../adapters/store/places-slice"
 import { hasHome } from "../model/space"
 import { useHomeTab } from "./home-tab"
 import { useIssuesSelector } from "./issues-selector"
@@ -61,7 +61,7 @@ export function TabStrip({
 }) {
   const dispatch = useWorkspaceDispatch()
   const home = useHomeTab(project)
-  const mayAdd = useIssuesSelector((root) => selectMayOpen(root, project, "new"))
+  const addShown = useAddShown(project)
   const keepsChats = useIssuesSelector((root) => selectKeepsChats(root, project))
   const choose = (tab: string) => dispatch(selectTab(project, tab))
   const list = useRef<HTMLDivElement>(null)
@@ -130,7 +130,7 @@ export function TabStrip({
           {parking.parked.length > 0 ? (
             <span className="project-tabs-rule" aria-hidden />
           ) : null}
-          {mayAdd ? (
+          {addShown ? (
             <AddButton
               shortcut={shortcutOf(pageKeys, "newTab")}
               onAdd={() => dispatch(issuesActions.newTabAdded({ project }))}

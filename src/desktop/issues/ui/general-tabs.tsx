@@ -35,7 +35,11 @@ import {
   useWorkspaceDispatch,
   useWorkspaceSelector,
 } from "../../workspace/adapters/store/hooks"
-import { issuesActions, selectIssuesShown } from "../adapters/store/issues-store"
+import {
+  issuesActions,
+  selectIssuesShown,
+  selectProjectTabs,
+} from "../adapters/store/issues-store"
 import {
   askAboutPage,
   openGeneralSpace,
@@ -521,6 +525,17 @@ export function AddButton({ shortcut, onAdd }: { shortcut?: string; onAdd: () =>
   )
 }
 
+export function useAddShown(project: string | null): boolean {
+  return useIssuesSelector(
+    (root) =>
+      project === null ||
+      (selectMayOpen(root, project, "new") &&
+        !(
+          project === librarySpace && selectProjectTabs(root, project).front === leadTab
+        )),
+  )
+}
+
 export function TitlebarNewTab() {
   const dispatch = useWorkspaceDispatch()
   const sidebar = useSidebarView()
@@ -529,11 +544,9 @@ export function TitlebarNewTab() {
   )
   const project = shown.kind === "project" ? shown.project : null
   const strip = useStripShown(project)
-  const mayAdd = useIssuesSelector(
-    (root) => project === null || selectMayOpen(root, project, "new"),
-  )
+  const addShown = useAddShown(project)
   if (
-    !mayAdd ||
+    !addShown ||
     strip ||
     shown.kind === "page" ||
     shown.kind === "projects" ||
