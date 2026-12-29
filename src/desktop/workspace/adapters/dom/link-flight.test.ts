@@ -151,21 +151,11 @@ it("[LINKPOP-008|unit|same-link] brings the link back only when its latest copy 
   expect(link.hasAttribute("data-link-away")).toBe(false)
 })
 
-it("[LINKPOP-008|unit|wrapped] shows only the clicked line's words of a link over two lines", () => {
+it("[LINKPOP-008|unit|wrapped] leaves a link over two lines in its paragraph, so its other lines stay", () => {
   link.getClientRects = () =>
     [box(400, 50, 40, 20), box(10, 70, 90, 20)] as unknown as DOMRectList
-  link.textContent = "ab cd"
-  const at = vi.spyOn(document, "createRange").mockImplementation(() => {
-    let start = 0
-    return {
-      setStart: (_: Node, to: number) => (start = to),
-      setEnd: () => {},
-      getBoundingClientRect: () =>
-        start < 3 ? box(400 + start * 10, 50, 10, 20) : box(start * 10 - 20, 70, 10, 20),
-    } as unknown as Range
-  })
   rememberOrigin("a", link, { x: 20, y: 80 })
   flyToLink(panel, originOf("a")!, () => {})
-  at.mockRestore()
-  expect(document.querySelector(".link-flight-words")!.textContent).toBe("cd")
+  expect(document.querySelector(".link-flight-words")!.textContent).toBe("one")
+  expect(link.hasAttribute("data-link-away")).toBe(false)
 })

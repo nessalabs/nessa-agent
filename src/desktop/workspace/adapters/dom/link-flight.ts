@@ -1,9 +1,24 @@
 import { durationToken, motionToken } from "../../../adapters/motion"
-import { lineText, originBox, type LinkOrigin } from "./link-origin"
+import { originBox, type LinkOrigin } from "./link-origin"
 
 const linkRadius = 4
+const textStyles = [
+  "font-family",
+  "font-size",
+  "font-weight",
+  "font-style",
+  "font-stretch",
+  "font-variant-numeric",
+  "font-feature-settings",
+  "line-height",
+  "direction",
+  "text-align",
+  "overflow-wrap",
+  "word-break",
+  "white-space",
+]
 const copiedStyles = [
-  "font",
+  ...textStyles,
   "letter-spacing",
   "color",
   "fill",
@@ -42,6 +57,9 @@ export function poseAt(link: FlightBox, panel: FlightBox) {
   }
 }
 
+const whereDrawn = ({ left, top, width, height }: DOMRect) =>
+  new DOMRect(left, Math.round(top), width, height)
+
 const poseOf = (style: CSSStyleDeclaration, rest: ReturnType<typeof restingPose>) => ({
   transform: style.transform === "none" ? rest.transform : style.transform,
   clipPath: style.clipPath === "none" ? rest.clipPath : style.clipPath,
@@ -59,10 +77,10 @@ const backdropOf = ({ backgroundColor, backdropFilter }: CSSStyleDeclaration) =>
 
 const noBackdrop = { backgroundColor: "transparent", backdropFilter: "blur(0px)" }
 
-function copyLook(from: Element, to: Element): void {
+function copyLook(from: Element, to: Element, names = copiedStyles): void {
   if (!(to instanceof HTMLElement || to instanceof SVGElement)) return
   const look = getComputedStyle(from)
-  for (const name of copiedStyles) to.style.setProperty(name, look.getPropertyValue(name))
+  for (const name of names) to.style.setProperty(name, look.getPropertyValue(name))
   Array.from(from.children).forEach((child, at) => {
     const copy = to.children[at]
     if (copy) copyLook(child, copy)
@@ -79,37 +97,47 @@ function anonymous(root: HTMLElement): void {
   }
 }
 
-function wordsOf(origin: LinkOrigin, box: DOMRect, panel: DOMRect): HTMLElement {
-  const { link } = origin
-  const part = lineText(origin)
-  const words = link.cloneNode(part === null) as HTMLElement
+function blockAround(link: HTMLElement): HTMLElement {
+  let block = link
+  while (block.parentElement && getComputedStyle(block).display.startsWith("inline"))
+    block = block.parentElement
+  return block
+}
+
+function wordsOf(
+  { link, line }: LinkOrigin,
+  box: DOMRect,
+  panel: DOMRect,
+  place: (words: HTMLElement) => void,
+): HTMLElement {
+  const scale = panel.width / box.width
+  const words = link.cloneNode(true) as HTMLElement
   copyLook(link, words)
-  if (part) {
-    words.textContent = part.text
-    words.style.marginLeft = `${part.left - box.left}px`
-  }
   anonymous(words)
-  const look = getComputedStyle(link)
-  const inline = look.display === "inline"
-  const lineHeight = Number.parseFloat(look.lineHeight) || box.height
-  const line = document.createElement("div")
-  Object.assign(line.style, {
-    display: inline ? "block" : "flex",
-    font: look.font,
-    lineHeight: `${lineHeight}px`,
-    whiteSpace: "nowrap",
-    marginTop: inline ? `${(box.height - lineHeight) / 2}px` : "0px",
+  const block = blockAround(link)
+  const look = getComputedStyle(block)
+  const around = block.getBoundingClientRect()
+  const start = around.left + Number.parseFloat(look.paddingLeft)
+  const end = around.right - Number.parseFloat(look.paddingRight)
+  const first = link.getClientRects()[0] ?? box
+  const indent = look.direction === "rtl" ? end - first.right : first.left - start
+  const lines = document.createElement("div")
+  copyLook(block, lines, textStyles)
+  Object.assign(lines.style, {
+    position: "relative",
+    width: `${block === link ? box.width : end - start}px`,
+    textIndent: block === link ? "0px" : `${indent}px`,
   })
-  line.append(words)
+  lines.append(words)
   const enlarged = document.createElement("div")
   Object.assign(enlarged.style, {
-    display: "flow-root",
+    clipPath: "inset(-2px)",
     width: `${box.width}px`,
     height: `${box.height}px`,
-    transform: `scale(${panel.width / box.width})`,
+    transform: `scale(${scale})`,
     transformOrigin: "0 0",
   })
-  enlarged.append(line)
+  enlarged.append(lines)
   const layer = document.createElement("div")
   layer.setAttribute("aria-hidden", "true")
   layer.className = "link-flight-words"
@@ -120,6 +148,14 @@ function wordsOf(origin: LinkOrigin, box: DOMRect, panel: DOMRect): HTMLElement 
     height: `${panel.height}px`,
   })
   layer.append(enlarged)
+  place(layer)
+  const frame = enlarged.getBoundingClientRect()
+  const copied = words.getClientRects()
+  const drawn = copied[line] ?? copied[0]
+  if (drawn) {
+    lines.style.left = `${(frame.left - drawn.left) / scale}px`
+    lines.style.top = `${(frame.top - drawn.top) / scale}px`
+  }
   return layer
 }
 
@@ -189,15 +225,17 @@ export function flyFromLink(
       fill: "both" as const,
     }
     const path = [
-      poseAt(link, box),
+      poseAt(whereDrawn(link), box),
       restingPose(getComputedStyle(surface).borderTopLeftRadius),
     ]
-    words = wordsOf(origin, link, box)
-    overlay.after(words)
+    words = wordsOf(origin, link, box, (layer) => overlay.after(layer))
     flights = [
       surface.animate(path, timing),
       overlay.animate([noBackdrop, backdropOf(getComputedStyle(overlay))], timing),
-      words.animate(path, timing),
+      words.animate(
+        path.map(({ transform }) => ({ transform })),
+        timing,
+      ),
       words.animate(
         [{ opacity: 1 }, { opacity: 0, offset: 0.7 }, { opacity: 0 }],
         timing,
@@ -225,7 +263,10 @@ export function flyToLink(
   if (!surface || !overlay || !link || !duration) return
   const now = getComputedStyle(surface)
   const box = panel.getBoundingClientRect()
-  const path = [poseOf(now, restingPose(now.borderTopLeftRadius)), poseAt(link, box)]
+  const path = [
+    poseOf(now, restingPose(now.borderTopLeftRadius)),
+    poseAt(whereDrawn(link), box),
+  ]
   const timing = {
     duration,
     easing: motionToken(panel, "--desktop-ease") ?? "ease-out",
@@ -245,16 +286,20 @@ export function flyToLink(
   ghost.setAttribute("data-link-flight", "")
   ghost.setAttribute("data-browser-card", "")
   frame.append(page)
-  const words = wordsOf(origin, link, box)
-  ghost.append(frame, words)
-  const trip = String(++trips)
-  origin.link.setAttribute("data-link-away", trip)
+  ghost.append(frame)
   overlay.after(ghost)
+  const words = wordsOf(origin, link, box, (layer) => ghost.append(layer))
+  const trip = String(++trips)
+  if (origin.link.getClientRects().length === 1)
+    origin.link.setAttribute("data-link-away", trip)
   const flights = [
     page.animate(path, timing),
     page.animate([{ opacity: 1 }, { opacity: 1, offset: 0.5 }, { opacity: 0 }], fade),
     ghost.animate([dim, noBackdrop], timing),
-    words.animate(path, timing),
+    words.animate(
+      path.map(({ transform }) => ({ transform })),
+      timing,
+    ),
     words.animate(
       [
         { opacity: 0 },

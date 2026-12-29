@@ -75,6 +75,7 @@ The pop-up itself is closed the moment `Flying` starts: the keyboard is back on 
 | Opening, Open or Leaving | kept as a tab, panel or pane | the flight stops, the live page goes to its tab |
 | Leaving | the picture is late, fails, or a sign-in window is open over the page | closes at once |
 | Leaving | close asked again | closes at once |
+| Flying | the link runs over several lines | the copy carries the clicked line, and the link itself stays in its paragraph |
 | Flying | another link is clicked | the new pop-up opens above the copy |
 | Flying | a browser page lies under the pop-up | it stays pictured until the copy has landed |
 
