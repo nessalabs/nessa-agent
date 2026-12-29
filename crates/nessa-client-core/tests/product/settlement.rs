@@ -218,3 +218,17 @@ fn observer_does_not_settle_a_batch_already_owned_by_a_finisher() {
     drop(ticket);
     assert_eq!(lock(&physical.state).permits, 0);
 }
+
+#[test]
+fn direct_return_requires_idle_calls() {
+    let owner = owner(None);
+    let active = ticket(&owner, 1, 1);
+    lock(&owner.state).calls.wait(active.ticket.clone());
+    assert!(!owner.return_to_direct());
+    lock(&owner.state).calls.send_next().unwrap();
+    assert!(!owner.return_to_direct());
+    lock(&owner.state).calls.answered("1").unwrap().unwrap();
+    assert!(owner.return_to_direct());
+    assert!(lock(&owner.state).closing);
+    assert!(!owner.return_to_direct());
+}

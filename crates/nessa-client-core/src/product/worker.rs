@@ -1,4 +1,5 @@
 //! The sole physical pump and its canonical retained-session handshake adapter.
+mod direct;
 use super::ports::{ConnectedProduct, ProductConnector, ProductStream};
 use super::session::{lock, Owner, ProductCompletion, ProductFailure};
 use super::silence::{Quiet, Silence};
@@ -15,6 +16,7 @@ use nessa_protocol::product::handshake::accepted_termination;
 use nessa_protocol::product::passive_read::encode_request;
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage};
 use serde_json::json;
+use std::cell::Cell;
 use std::collections::VecDeque;
 use std::io::{Error, Read, Result as IoResult, Write};
 use std::net::SocketAddr;
@@ -55,6 +57,7 @@ impl Cancellation for Stop {
 }
 struct Connector<'a> {
     open: &'a Open,
+    candidate: Cell<Option<SocketAddr>>,
     owner: Arc<Owner>,
 }
 impl Connector<'_> {
@@ -67,6 +70,7 @@ impl Connector<'_> {
         Ok(self.adopt(connected))
     }
     fn adopt(&self, connected: ConnectedProduct) -> Box<dyn GatewayStream> {
+        self.candidate.set(connected.stream.direct_candidate());
         let stopped = {
             let mut state = lock(&self.owner.state);
             state.interrupt = Some(connected.interrupt.clone());
@@ -137,6 +141,7 @@ const CLIENT_ID: &str = "app.nessa.mobile";
 fn pump(owner: &Arc<Owner>, open: &Open) -> Result<(), ProductFailure> {
     let limits = owner.limits;
     let connector = Connector {
+        candidate: Cell::new(None),
         open,
         owner: owner.clone(),
     };
@@ -177,8 +182,11 @@ fn pump(owner: &Arc<Owner>, open: &Open) -> Result<(), ProductFailure> {
     let (mut channel, ready) = session.into_product_channel();
     lock(&owner.state).ready = Some(Arc::new(ready));
     owner.notify();
-    let result = catch_unwind(AssertUnwindSafe(|| exchange(owner, &mut channel)))
-        .unwrap_or(Err(ProductFailure::WorkerPanicked));
+    let mut direct = direct::Return::new(connector.candidate.get(), open, owner);
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        exchange(owner, &mut channel, &mut direct)
+    }))
+    .unwrap_or(Err(ProductFailure::WorkerPanicked));
     if let Err(cause) = result {
         owner.record(cause);
     }
@@ -186,7 +194,11 @@ fn pump(owner: &Arc<Owner>, open: &Open) -> Result<(), ProductFailure> {
 }
 const ASK_ID: &str = "still-there";
 
-fn exchange(owner: &Arc<Owner>, channel: &mut Channel) -> Result<(), ProductFailure> {
+fn exchange(
+    owner: &Arc<Owner>,
+    channel: &mut Channel,
+    direct: &mut Option<direct::Return>,
+) -> Result<(), ProductFailure> {
     let limits = owner.limits;
     let mut silence = Silence::from(owner.clock.elapsed_ms());
     let mut asked_through = VecDeque::new();
@@ -210,6 +222,16 @@ fn exchange(owner: &Arc<Owner>, channel: &mut Channel) -> Result<(), ProductFail
             channel.transport.stream_mut().begin_operation(deadline);
             channel.send(&ticket.text)?;
             continue;
+        }
+        if let Some(direct) = direct {
+            if direct.available(now)
+                && !channel.transport.stream_mut().is_mid_frame()
+                && owner.return_to_direct()
+            {
+                return Err(ProductFailure::Closed(Some(
+                    ConnectionCloseReason::TransportInterrupted,
+                )));
+            }
         }
         let (still, quiet) = silence.at(now, undelivered);
         silence = still;

@@ -19,6 +19,10 @@ pub(super) struct Calls {
     delivered_bytes: u64,
 }
 impl Calls {
+    pub(super) fn idle(&self) -> bool {
+        self.queue.is_empty() && self.in_flight.is_empty()
+    }
+
     pub(super) fn wait(&mut self, ticket: Arc<Ticket>) {
         self.queue.push_back(ticket);
     }

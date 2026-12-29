@@ -12,6 +12,10 @@ use std::time::Duration;
 
 /// The sole worker's physical byte stream.
 pub trait ProductStream: Read + Write + Send {
+    /// Saved direct address when a remote route won the dial.
+    fn direct_candidate(&self) -> Option<SocketAddr> {
+        None
+    }
     /// Bound the next read wait.
     fn read_timeout(&self, timeout: Duration) -> IoResult<()>;
     /// Bound the next write wait.
@@ -37,6 +41,14 @@ pub trait ProductConnector: Send + Sync {
     /// only the connector's relay when there is no address.
     fn connect(&self, address: Option<SocketAddr>, timeout: Duration)
         -> IoResult<ConnectedProduct>;
+    /// Dial only the saved direct address for a bounded background TLS check.
+    fn probe_direct(
+        &self,
+        _address: SocketAddr,
+        _timeout: Duration,
+    ) -> IoResult<Box<dyn ProductStream>> {
+        Err(ErrorKind::Unsupported.into())
+    }
     /// Open a hosted organization gateway's link within the handshake
     /// budget: its WebSocket, bridged to a loopback socket that carries the
     /// same frames a paired gateway's channel does.
@@ -46,9 +58,9 @@ pub trait ProductConnector: Send + Sync {
         timeout: Duration,
     ) -> IoResult<ConnectedProduct> {
         let socket = crate::hosted_link::dial(address, timeout)?;
-        let interrupt = Arc::new(Socket(socket.try_clone()?));
+        let interrupt = Arc::new(Socket(socket.try_clone()?, None));
         Ok(ConnectedProduct {
-            stream: Box::new(Socket(socket)),
+            stream: Box::new(Socket(socket, None)),
             interrupt,
         })
     }
@@ -235,7 +247,7 @@ fn bounded<T: Send + 'static>(
     )
 }
 
-struct Socket(TcpStream);
+struct Socket(TcpStream, Option<SocketAddr>);
 impl Read for Socket {
     fn read(&mut self, bytes: &mut [u8]) -> IoResult<usize> {
         self.0.read(bytes)
@@ -250,6 +262,9 @@ impl Write for Socket {
     }
 }
 impl ProductStream for Socket {
+    fn direct_candidate(&self) -> Option<SocketAddr> {
+        self.1
+    }
     fn read_timeout(&self, timeout: Duration) -> IoResult<()> {
         self.0.set_read_timeout(Some(timeout))
     }
@@ -266,13 +281,24 @@ impl ProductInterrupt for Socket {
     }
 }
 impl ProductConnector for LocalProductConnector {
+    fn probe_direct(
+        &self,
+        address: SocketAddr,
+        timeout: Duration,
+    ) -> IoResult<Box<dyn ProductStream>> {
+        Ok(Box::new(Socket(
+            TcpStream::connect_timeout(&address, timeout)?,
+            None,
+        )))
+    }
+
     fn connect(
         &self,
         address: Option<SocketAddr>,
         timeout: Duration,
     ) -> IoResult<ConnectedProduct> {
         let secret = self.secret();
-        let socket = match self.relay_route() {
+        let (socket, candidate) = match self.relay_route() {
             Some(route) => {
                 let remote = RemoteDial {
                     route,
@@ -283,22 +309,26 @@ impl ProductConnector for LocalProductConnector {
                 let active = Arc::new(());
                 let attempt = Arc::downgrade(&active);
                 dial_with_relay(
-                    address.map(|address| move |left| TcpStream::connect_timeout(&address, left)),
-                    move |left| remote.dial(left, attempt),
+                    address.map(|address| {
+                        move |left| TcpStream::connect_timeout(&address, left).map(|s| (s, None))
+                    }),
+                    move |left| remote.dial(left, attempt).map(|s| (s, address)),
                     timeout,
                     DIRECT_HEAD_START,
                     &|| false,
                 )?
             }
             None => match (address, self.tunnel.as_ref().zip(secret.as_ref())) {
-                (Some(address), saved) => crate::retained::dial_native(address, saved, timeout)?,
-                (None, Some((origin, secret))) => tunnel::dial(origin, secret, timeout)?,
+                (Some(address), saved) => {
+                    crate::retained::dial_native_route(address, saved, timeout)?
+                }
+                (None, Some((origin, secret))) => (tunnel::dial(origin, secret, timeout)?, None),
                 (None, None) => return Err(Error::from(ErrorKind::AddrNotAvailable)),
             },
         };
-        let interrupt = Arc::new(Socket(socket.try_clone()?));
+        let interrupt = Arc::new(Socket(socket.try_clone()?, None));
         Ok(ConnectedProduct {
-            stream: Box::new(Socket(socket)),
+            stream: Box::new(Socket(socket, candidate)),
             interrupt,
         })
     }

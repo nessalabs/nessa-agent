@@ -213,6 +213,18 @@ fn store_failure(state: &mut State, cause: ProductFailure) {
     }
 }
 impl Owner {
+    pub(super) fn return_to_direct(&self) -> bool {
+        let mut state = lock(&self.state);
+        if state.closing || !state.calls.idle() || !state.events.is_empty() {
+            return false;
+        }
+        store_failure(
+            &mut state,
+            ProductFailure::Closed(Some(ConnectionCloseReason::TransportInterrupted)),
+        );
+        true
+    }
+
     pub(super) fn record(&self, cause: ProductFailure) {
         {
             let mut state = lock(&self.state);
