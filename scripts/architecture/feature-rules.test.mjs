@@ -16,6 +16,7 @@ test("scenarios and model rules may follow a rule in either order", () => {
     "  Required scenarios: again",
   ].join("\n")
   assert.deepEqual(failuresOf(text), [])
+  assert.deepEqual(failuresOf(text.replaceAll("\n", "\r\n")), [])
 })
 
 test("a rule that runs over two lines loses its scenarios", () => {

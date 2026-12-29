@@ -261,8 +261,13 @@ fn a_store_killed_part_way_through_a_write_gives_its_fence_and_opens_again() {
              INSERT INTO items(id, n, f) SELECT 'lost' || k, k, 0 FROM many;",
         )
         .unwrap();
-    std::fs::copy(&live, &killed).unwrap();
-    std::fs::copy(journal(&live), journal(&killed)).unwrap();
+    let copy = |from: &std::path::Path, to: &std::path::Path| {
+        let mode = nessa_local_storage::OpenMode::CreateNew;
+        let mut copied = nessa_local_storage::open(to, mode).unwrap();
+        std::io::copy(&mut std::fs::File::open(from).unwrap(), &mut copied).unwrap();
+    };
+    copy(&live, &killed);
+    copy(&journal(&live), &journal(&killed));
     drop(writer);
 
     assert_eq!(SqlStore::sqlite_fence(&killed).unwrap(), 4);

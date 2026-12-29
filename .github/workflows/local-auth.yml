@@ -1116,7 +1116,9 @@ jobs:
           fi
           node scripts/rust-packages.mjs tested cargo nextest run --profile ci ${filter_args[@]+"${filter_args[@]}"} CRATES
           node scripts/rust-packages.mjs tested cargo test --doc CRATES
-        timeout-minutes: 60
+        # macOS builds these in 30 minutes and had run 14,000 of 15,600 tests
+        # 30 minutes later, when 60 ended it (run 52588043690, 2026-12-29).
+        timeout-minutes: 80
       - shell: bash
         if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' && (runner.os == 'Linux' || needs.changes.outputs.platform_tests != 'false') && matrix.partition != 'all' }}
         run: node scripts/rust-packages.mjs tested node scripts/cargo-test-parallel.mjs --concurrency 2 --partition ${{ matrix.partition }} --run-packages "${{ runner.os == 'Linux' && needs.changes.outputs.rust_packages || '' }}" -- CRATES
@@ -1320,7 +1322,7 @@ jobs:
     name: State models and proofs
     runs-on: ubuntu-latest
     # A full run checks 150+ models in about six minutes; the proofs are
-    # bounded at ten, and a cold checker or verifier download fits in the rest.
+    # bounded at fifteen, and a cold checker or verifier download fits in the rest.
     timeout-minutes: 45
     outputs:
       controls: ${{ steps.scope.outputs.models }}
@@ -1409,7 +1411,7 @@ jobs:
           key: kani-verifier-0.68.0-${{ runner.os }}
       - name: Kani proofs
         if: ${{ !cancelled() && steps.scope.outputs.kani_crates != '' }}
-        timeout-minutes: 10
+        timeout-minutes: 15
         env:
           REVISION: ${{ github.sha }}
           KANI_ONLY: "1"

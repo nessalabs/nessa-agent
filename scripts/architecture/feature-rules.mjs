@@ -12,7 +12,7 @@ export function parseFeatureRules(text) {
   let fenced
   let current = null
 
-  for (const line of text.split("\n")) {
+  for (const line of text.split(/\r?\n/)) {
     const [, marker, rest] = line.match(fence) ?? []
     if (fenced !== undefined) {
       if (marker?.startsWith(fenced) && rest.trim() === "") fenced = undefined
@@ -70,7 +70,7 @@ export function featureRuleFailures(files) {
   for (const [file, text] of files) {
     let fenced
     let open
-    for (const [index, line] of text.split("\n").entries()) {
+    for (const [index, line] of text.split(/\r?\n/).entries()) {
       const place = `${file}:${index + 1}`
       const [, marker, rest] = line.match(fence) ?? []
       if (fenced !== undefined) {

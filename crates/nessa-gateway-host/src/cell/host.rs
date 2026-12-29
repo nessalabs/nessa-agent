@@ -965,15 +965,19 @@ mod tests {
         Some(failed_at.is_some())
     }
 
-    #[tokio::test]
-    async fn spec_cellhost_001_in_every_order_a_request_whose_start_failed_starts_nothing_more() {
+    #[test]
+    fn spec_cellhost_001_in_every_order_a_request_whose_start_failed_starts_nothing_more() {
         const DEPTH: usize = 10;
+        let without_io = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap();
         let mut schedules: Vec<Vec<u8>> = vec![vec![POLL, POLL, POLL]];
         let mut failed = 0;
         let mut walked = 0;
         while let Some(schedule) = schedules.pop() {
-            let Some(failure) = after_a_failed_start_the_request_starts_nothing(&schedule).await
-            else {
+            let one = after_a_failed_start_the_request_starts_nothing(&schedule);
+            let Some(failure) = without_io.block_on(one) else {
                 continue;
             };
             walked += 1;

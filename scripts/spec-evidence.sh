@@ -57,7 +57,7 @@ PYTHON
 prove_crates() {
   export out proof_revision="${stamp[1]:-}"
   export -f names_a_rule prove_crate
-  printf '%s\n' "${proved[@]}" | xargs -P 2 -I '{}' bash -c 'prove_crate "$1"' prove '{}'
+  printf '%s\n' "${proved[@]}" | xargs -P "$(nproc)" -I '{}' bash -c 'prove_crate "$1"' prove '{}'
 }
 
 ensure_spec_test() {

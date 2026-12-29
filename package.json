@@ -8,7 +8,7 @@
     "preinstall": "node scripts/ensure-nessa-ui.mjs",
     "prepare": "node scripts/install-git-hooks.mjs",
     "dev": "pnpm ui:check && node scripts/free-dev-port.mjs && vite",
-    "build": "pnpm ui:check && vite build",
+    "build": "pnpm ui:check && node --max-old-space-size=4096 node_modules/vite/bin/vite.js build",
     "bundle:check": "node scripts/bundle-budget.mjs",
     "preview": "vite preview",
     "typecheck": "pnpm ui:check && tsc --noEmit",
