@@ -386,6 +386,10 @@ Its `native_session/clock.rs` holds controlled elapsed time and a failing wall-t
 watchdog for refusal and budget ordering; the contract is in
 `docs/design/native-session-verification-997.md`. `NativeSession::open_with_clock`
 accepts the protocol clock at composition; `open` keeps the production default.
+The [two-process pairing check](../design/auth/tunnel.md#paired-gateway-and-relay-check)
+in `tests/composition/read_only_online/relay_reading/product.rs` pairs the native
+client with a child hosting the gateway and relay. It checks authenticated reads
+across routes and rejection of a corrupted TLS handshake.
 Core's `retained/active.rs` validates fresh status against the current immutable
 issued record before product selection. Release Apple packaging is verified.
 `NativeSession` binds a `PhoneLease` to the issued receiver and refuses a

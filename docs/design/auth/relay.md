@@ -394,7 +394,8 @@ no relay permit: permits are taken only for announced readers.
 - Enroll through the relay. A reader or environment learns the gateway's
   key by pairing, which needs the gateway's own address once; only then
   can it ask a relay for that key.
-- Find a relay, or move a joined connection back to direct when direct
-  starts working. The next read dials direct first again.
+- Find a relay or migrate a joined byte stream. A retained read dials direct
+  first on its next attempt. A paired product session can also
+  [return to direct](tunnel.md#recovering-a-live-connection) by reconnecting.
 - Change the pairing or product protocol. What crosses the relay is
   byte for byte what crosses a direct connection.

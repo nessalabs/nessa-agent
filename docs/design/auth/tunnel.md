@@ -118,7 +118,7 @@ advertised relay and the paired key still determine where forwarding can go.
 
 | Event | Next attempt | Check |
 | --- | --- | --- |
-| Direct connects within its head start | Use it without contacting either remote route | direct_wins |
+| Direct connects within its head start and completes pinned TLS | Use it without contacting either remote route | direct_wins |
 | Direct is absent, fails or exceeds its head start, signed in | Join the configured relay before looking up or dialing a tunnel | signed_in_relay |
 | Relay join fails while signed in | Try the saved tunnel or discover a signed origin | relay_unavailable |
 | Same direct outcome, signed out | Try a saved tunnel first, then discover a changed address if needed | signed_out_tunnel, a_hung_lan_dial_and_a_stale_address_still_connect_in_time |
@@ -130,8 +130,78 @@ advertised relay and the paired key still determine where forwarding can go.
 
 The direct dial keeps racing the remote attempts. All share one deadline.
 Reserve half the remaining time for the next transport when both are possible.
-Stop selecting routes once a socket wins. Native authentication and requests
-run once on that socket. The gateway's tunnel lifecycle is unchanged.
+When direct wins with a fallback configured, allow 500 ms for its pinned
+TLS handshake inside the opening deadline. If that interval expires before
+the overall deadline, dial remote once using the same preference order and
+pinned identity. A rejected key or malformed TLS ends the attempt. The
+client sends the session selector only after TLS succeeds. It never replays
+a request on another route.
+
+### Local two-process check
+
+Run `cargo test -p nessa-client-core --lib two_process_routes -- --nocapture`
+from the repository root. The test process hosts loopback TCP, relay protocol
+and WebSocket endpoints. A second copy of the test executable drives the real
+product connector with a synthetic pairing and a sign-in flag. Each case uses
+fresh ports. The host checks the attempted routes in order and the client
+checks a reply from the selected endpoint. Unexpected connections, missing
+replies and a client that fails to exit within the budget fail the test.
+
+The matrix covers both sign-in states, direct success and unavailability, remote
+preference, a refused or silent relay, a closed or silent tunnel, address rotation,
+a forged origin, missing configuration and exhausted routes. A lookup asks
+for an address. Only a relay join forwards bytes. This transport check excludes
+live providers, Keychain, native TLS and session admission.
+
+The output lists the host and client PIDs, dial times and checked paths.
+A remote case uses a bound TCP port with no listener for the direct route.
+Depending on the OS the dial can fail immediately or remain pending through
+the direct head start. The four-second budget applies per dial. Timings
+measure local fallback behavior, not provider latency.
+
+### Paired gateway and relay check
+
+Run `cargo test -p nessa-server --lib paired_product_over_real_relay -- --nocapture`.
+The client runs in the test process. The child hosts the native gateway and
+the production TCP relay on separate loopback ports. The temporary invitation
+passes through a private file. Pairing uses the direct listener.
+
+| Event | Evidence in `paired_product_over_real_relay` |
+| --- | --- |
+| The client claims the invitation | Only the owner in the child approves the claimed key |
+| Approval completes | Pinned status returns Active and the issued credential identifies the direct product session |
+| The client reopens without a LAN address, signed in | The relay carries the authenticated catalogue reads without contacting the tunnel |
+| The client reopens without a LAN address, signed out | A local endpoint refuses the WebSocket upgrade, then the real relay carries the same reads |
+| The relay path corrupts a TLS handshake | The client refuses to open the product session |
+
+The child uses the test gateway's local owner and seeded conversations. The
+sign-in input and unavailable Cloudflare endpoint are controlled locally.
+
+### Recovering a live connection
+
+Run `cargo test --locked -p nessa-server --lib paired_product_route_recovery -- --nocapture --test-threads=1`.
+Each case pairs once. Two TCP forwarding adapters observe encrypted traffic in
+both directions. The child hosts the real relay and gateway. The test plays
+the app's role of draining and reopening after a retryable close. Every dial
+uses the same direct and relay addresses, gateway pin, instance and credential.
+
+| Fault | Expected observation |
+| --- | --- |
+| Cut an established direct socket and remove the listener | The client reports a retryable close. Both authenticated catalogue calls travel over the configured relay |
+| Keep the socket open but discard traffic in both directions | The client asks for a sign of life and closes on [silence](../../state/services/client/connection.md#is-the-gateway-still-there) |
+| Leave direct TCP listening but stall its TLS response after silent loss | The client sends a TLS hello and completes both relay calls within three seconds of loss |
+| Inject a network change | A healthy path answers immediately. A silent path recovers through relay within three seconds. Another hint after restoration returns to direct within three seconds |
+| Delay two valid direct TLS responses by 650 ms each | Both exceed the handshake budget and the relay stays usable |
+| Accept a direct probe with malformed TLS | The relay continues to serve both calls |
+| Restore the gateway at the original address | A pinned TLS probe succeeds. Once idle, the client signals a retryable close and the next connection carries both calls directly |
+
+The `recovery_ms` line times each transition with the monotonic clock.
+`loss_to_close` includes draining the failed session. `loss_to_reads` ends after
+the two authenticated relay calls. `restored_to_reads` starts when the real
+direct path is offered and ends after both direct calls. `close_to_direct_reads`
+measures the last reopen and read interval. These are loopback timings with
+an immediate redial. The tests do not measure mobile scheduling, NAT traversal,
+or whether every intervening subscription event reached the app.
 
 ## Quick and named tunnels
 
