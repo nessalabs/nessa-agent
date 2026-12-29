@@ -151,11 +151,12 @@ it("[LINKPOP-008|unit|same-link] brings the link back only when its latest copy 
   expect(link.hasAttribute("data-link-away")).toBe(false)
 })
 
-it("[LINKPOP-008|unit|wrapped] leaves a link over two lines in its paragraph, so its other lines stay", () => {
+it("[LINKPOP-008|unit|wrapped] leaves a link over two lines alone, and flies only the page onto its clicked line", () => {
   link.getClientRects = () =>
     [box(400, 50, 40, 20), box(10, 70, 90, 20)] as unknown as DOMRectList
   rememberOrigin("a", link, { x: 20, y: 80 })
   flyToLink(panel, originOf("a")!, () => {})
-  expect(document.querySelector(".link-flight-words")!.textContent).toBe("one")
+  expect(document.querySelector("[data-link-flight]")).not.toBeNull()
+  expect(document.querySelector(".link-flight-words")).toBeNull()
   expect(link.hasAttribute("data-link-away")).toBe(false)
 })

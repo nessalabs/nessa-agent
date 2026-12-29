@@ -12,10 +12,6 @@ const textStyles = [
   "font-feature-settings",
   "line-height",
   "direction",
-  "text-align",
-  "overflow-wrap",
-  "word-break",
-  "white-space",
 ]
 const copiedStyles = [
   ...textStyles,
@@ -97,38 +93,27 @@ function anonymous(root: HTMLElement): void {
   }
 }
 
-function blockAround(link: HTMLElement): HTMLElement {
-  let block = link
-  while (block.parentElement && getComputedStyle(block).display.startsWith("inline"))
-    block = block.parentElement
-  return block
-}
+const onOneLine = (link: HTMLElement) => link.getClientRects().length === 1
 
 function wordsOf(
-  { link, line }: LinkOrigin,
+  link: HTMLElement,
   box: DOMRect,
   panel: DOMRect,
   place: (words: HTMLElement) => void,
-): HTMLElement {
+): HTMLElement | null {
+  if (!onOneLine(link)) return null
   const scale = panel.width / box.width
   const words = link.cloneNode(true) as HTMLElement
   copyLook(link, words)
   anonymous(words)
-  const block = blockAround(link)
-  const look = getComputedStyle(block)
-  const around = block.getBoundingClientRect()
-  const start = around.left + Number.parseFloat(look.paddingLeft)
-  const end = around.right - Number.parseFloat(look.paddingRight)
-  const first = link.getClientRects()[0] ?? box
-  const indent = look.direction === "rtl" ? end - first.right : first.left - start
-  const lines = document.createElement("div")
-  copyLook(block, lines, textStyles)
-  Object.assign(lines.style, {
+  const line = document.createElement("div")
+  copyLook(link.parentElement ?? link, line, textStyles)
+  Object.assign(line.style, {
     position: "relative",
-    width: `${block === link ? box.width : end - start}px`,
-    textIndent: block === link ? "0px" : `${indent}px`,
+    width: "max-content",
+    whiteSpace: "nowrap",
   })
-  lines.append(words)
+  line.append(words)
   const enlarged = document.createElement("div")
   Object.assign(enlarged.style, {
     clipPath: "inset(-2px)",
@@ -137,7 +122,7 @@ function wordsOf(
     transform: `scale(${scale})`,
     transformOrigin: "0 0",
   })
-  enlarged.append(lines)
+  enlarged.append(line)
   const layer = document.createElement("div")
   layer.setAttribute("aria-hidden", "true")
   layer.className = "link-flight-words"
@@ -150,12 +135,9 @@ function wordsOf(
   layer.append(enlarged)
   place(layer)
   const frame = enlarged.getBoundingClientRect()
-  const copied = words.getClientRects()
-  const drawn = copied[line] ?? copied[0]
-  if (drawn) {
-    lines.style.left = `${(frame.left - drawn.left) / scale}px`
-    lines.style.top = `${(frame.top - drawn.top) / scale}px`
-  }
+  const drawn = words.getBoundingClientRect()
+  line.style.left = `${(frame.left - drawn.left) / scale}px`
+  line.style.top = `${(frame.top - drawn.top) / scale + box.top - whereDrawn(box).top}px`
   return layer
 }
 
@@ -180,6 +162,22 @@ function stillCopy(surface: HTMLElement): HTMLElement {
   copy.removeAttribute("data-page-flight")
   anonymous(copy)
   return copy
+}
+
+function flyWords(
+  words: HTMLElement | null,
+  path: readonly { readonly transform: string }[],
+  timing: KeyframeAnimationOptions,
+  { frames, ...fade }: KeyframeAnimationOptions & { readonly frames: Keyframe[] },
+): readonly Animation[] {
+  if (!words) return []
+  return [
+    words.animate(
+      path.map(({ transform }) => ({ transform })),
+      timing,
+    ),
+    words.animate(frames, fade),
+  ]
 }
 
 function whenOver(
@@ -228,18 +226,14 @@ export function flyFromLink(
       poseAt(whereDrawn(link), box),
       restingPose(getComputedStyle(surface).borderTopLeftRadius),
     ]
-    words = wordsOf(origin, link, box, (layer) => overlay.after(layer))
+    words = wordsOf(origin.link, link, box, (layer) => overlay.after(layer))
     flights = [
       surface.animate(path, timing),
       overlay.animate([noBackdrop, backdropOf(getComputedStyle(overlay))], timing),
-      words.animate(
-        path.map(({ transform }) => ({ transform })),
-        timing,
-      ),
-      words.animate(
-        [{ opacity: 1 }, { opacity: 0, offset: 0.7 }, { opacity: 0 }],
-        timing,
-      ),
+      ...flyWords(words, path, timing, {
+        ...timing,
+        frames: [{ opacity: 1 }, { opacity: 0, offset: 0.7 }, { opacity: 0 }],
+      }),
     ]
     whenOver(flights, land, () => undefined)
   })
@@ -288,27 +282,22 @@ export function flyToLink(
   frame.append(page)
   ghost.append(frame)
   overlay.after(ghost)
-  const words = wordsOf(origin, link, box, (layer) => ghost.append(layer))
+  const words = wordsOf(origin.link, link, box, (layer) => ghost.append(layer))
   const trip = String(++trips)
-  if (origin.link.getClientRects().length === 1)
-    origin.link.setAttribute("data-link-away", trip)
+  if (words) origin.link.setAttribute("data-link-away", trip)
   const flights = [
     page.animate(path, timing),
     page.animate([{ opacity: 1 }, { opacity: 1, offset: 0.5 }, { opacity: 0 }], fade),
     ghost.animate([dim, noBackdrop], timing),
-    words.animate(
-      path.map(({ transform }) => ({ transform })),
-      timing,
-    ),
-    words.animate(
-      [
+    ...flyWords(words, path, timing, {
+      ...fade,
+      frames: [
         { opacity: 0 },
         { opacity: 0, offset: 0.45 },
         { opacity: 1, offset: 0.8 },
         { opacity: 1 },
       ],
-      fade,
-    ),
+    }),
   ]
   whenOver(flights, () => {
     ghost.remove()
