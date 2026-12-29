@@ -926,12 +926,10 @@ shared deployment, builds no `LiveDocs`, and `docs.*` answers
 ## Documents shared with people outside
 
 [`nessa-shared-docs`](../../crates/nessa-shared-docs/src/lib.rs) carries a live
-document's edits to the page's room in Nessa Cloud and back, moves the content
-when a page goes public or private, and hands the page's key to who joined. Its
-rules are [shared documents](../../design/features/gateway/shared-docs.md); its
-charts are [carrying edits](../state/services/gateway/shared-doc.md),
-[switching](../state/services/gateway/shared-doc-switch.md) and
-[handing out the key](../state/services/gateway/shared-doc-keys.md).
+document's edits to the page's room in Nessa Cloud and back, and moves the
+content when who can open a page changes. Its rules are [shared documents](../../design/features/gateway/shared-docs.md); its
+charts are [carrying edits](../state/services/gateway/shared-doc.md) and
+[switching](../state/services/gateway/shared-doc-switch.md).
 
 | Where | What it owns |
 | --- | --- |

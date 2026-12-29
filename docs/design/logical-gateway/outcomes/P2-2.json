@@ -1243,9 +1243,7 @@
   {
     "id": "A47",
     "item": "Documents shared outside: `SharedDocs`, one carrier for each shared page",
-    "sites": [
-      "crates/nessa-shared-docs/src/application/shared_docs.rs"
-    ],
+    "sites": ["crates/nessa-shared-docs/src/application/shared_docs.rs"],
     "parts": [
       {
         "outcome": "leader"
