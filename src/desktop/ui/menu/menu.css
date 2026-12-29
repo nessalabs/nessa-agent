@@ -1,4 +1,4 @@
-.desktop-popover[role="menu"] {
+.desktop-popover:is([role="menu"], [data-slot="model-level-picker"]) {
   border-radius: 15px;
   background: var(--popover);
   backdrop-filter: none;

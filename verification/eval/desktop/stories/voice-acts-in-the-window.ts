@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openVoiceChatPage } from "../pages/voice-chat.ts"
+import { startVoiceCall } from "../pages/workspace.ts"
 
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
 const FRONT_ADDRESS = '[role="combobox"][aria-label="Web address"]'
@@ -43,10 +44,7 @@ export default story(
       await page.locator(".issues-side .issues-side-new").click()
       await page.locator(".project-new-tab-tile").filter({ hasText: "Chats" }).click()
       await page.getByText("Voice eval chat", { exact: true }).last().click()
-      await page
-        .locator(FOCUSED_PANE)
-        .getByRole("button", { name: "Talk", exact: true })
-        .click()
+      await startVoiceCall(page, page.locator(FOCUSED_PANE))
       await waitFor(
         async () => voice.openCalls(),
         (open) => open === 1,
@@ -122,16 +120,11 @@ export default story(
       )
       assert.equal(voice.outputs().length, 3)
       await tabs.filter({ hasText: "Chats" }).click()
-      await waitFor(
-        () =>
-          page
-            .locator(FOCUSED_PANE)
-            .getByRole("button", { name: "Talk", exact: true })
-            .count(),
-        (count) => count === 1,
-        abort,
-        "Talk to be offered again",
-      )
+      await page.locator(FOCUSED_PANE).locator(".desktop-composer-more").click()
+      const again = page.getByRole("menuitem", { name: "Start a voice call" })
+      await again.waitFor()
+      await page.keyboard.press("Escape")
+      await again.waitFor({ state: "detached" })
       assert.equal(await dock.count(), 0)
       assert.deepEqual([sent, stopped], [[], []])
       assert.deepEqual(voice.pageErrors, [])

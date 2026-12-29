@@ -1,13 +1,13 @@
 import assert from "node:assert/strict"
 import { advancedMode, gateway, mock, story, waitFor } from "../../src/index.ts"
 import { closeSettings } from "../../src/window-settings.ts"
+import { pickAccessMode } from "../../turns/pages/chat.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
 
 const PANE = "[data-pane-key]"
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
 const PANE_HEADER = ".workspace-pane-header"
 const MODEL_PICKER = '[data-slot="model-level-picker"]'
-const MODEL_RAIL = '[data-slot="model-level-picker-rail-item"]'
 const MODEL_OPTION = '[data-slot="model-level-picker-row"]'
 
 type ComposerSnapshot = {
@@ -24,7 +24,7 @@ type ComposerSnapshot = {
 export default story(
   {
     rule: "COMPOSER-001",
-    scenario: "composer-row-order-model-tiles-and-stacked-fold",
+    scenario: "one-line-that-grows-and-stacked-fold",
     needs: ["world.local", "world.window.chromium", "agent.mock"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
@@ -47,16 +47,9 @@ export default story(
     await closeSettings(page, abort)
 
     const dock = page.locator(`${FOCUSED_PANE} .workspace-dock`)
-    const row = dock.locator(".desktop-composer-row")
-    await row.waitFor()
-
-    const modelChip = row.locator(".desktop-chip-model")
-    await waitFor(
-      () => modelChip.count(),
-      (count) => count > 0,
-      abort,
-      "model chip to mount in composer row",
-    )
+    const form = dock.locator("form.desktop-composer")
+    const modelChip = form.locator(".desktop-chip-model")
+    await modelChip.waitFor()
     const model = await modelChip.evaluate((chip) => ({
       drawn:
         chip.querySelector('[data-slot="model-level-picker-trigger-label"]')
@@ -77,42 +70,70 @@ export default story(
       "composer offers no project control",
     )
 
-    const edges = await row.evaluate((element) => {
-      const left = (selector: string) =>
-        element.querySelector(selector)?.getBoundingClientRect().left ?? null
-      return {
-        model: left(".desktop-chip-model"),
-        fast: left(".desktop-composer-fast"),
-        access: left('[data-slot="composer-access-mode"]'),
-        divider: left(".desktop-composer-divider"),
-        send: left(".desktop-send"),
-      }
-    })
-    const order = ["model", "fast", "access", "divider", "send"] as const
-    for (const part of order) {
-      assert.ok(edges[part] !== null, `composer row has ${part}`)
+    const boxes = () =>
+      form.evaluate((element) => {
+        const box = (selector: string) => {
+          const found = element.querySelector(selector)?.getBoundingClientRect()
+          return found ? { left: found.left, middle: found.top + found.height / 2 } : null
+        }
+        return {
+          shape: (element as HTMLElement).dataset.shape,
+          height: Math.round(element.getBoundingClientRect().height),
+          more: box(".desktop-composer-more"),
+          field: box("[data-composer-field]"),
+          model: box(".desktop-chip-model"),
+          send: box(".desktop-send"),
+        }
+      })
+    const leftToRight = (
+      row: Awaited<ReturnType<typeof boxes>>,
+      parts: readonly ("more" | "field" | "model" | "send")[],
+    ) => {
+      const placed = parts.map((part) => {
+        const box = row[part]
+        assert.ok(box, `composer has ${part}`)
+        return box
+      })
+      for (const [at, box] of placed.entries())
+        assert.ok(
+          at === 0 ||
+            ((placed[at - 1]?.left ?? 0) < box.left &&
+              Math.abs((placed[at - 1]?.middle ?? 0) - box.middle) <= 1),
+          `composer places ${parts.join(", ")} on one line: ${JSON.stringify(row)}`,
+        )
     }
-    for (let at = 1; at < order.length; at += 1) {
-      const prev = order[at - 1]
-      const next = order[at]
-      assert.ok(
-        (edges[prev] as number) < (edges[next] as number),
-        `composer row places ${prev} before ${next}: ${JSON.stringify(edges)}`,
-      )
-    }
+    const line = await boxes()
+    assert.equal(line.shape, "line")
+    leftToRight(line, ["more", "field", "model", "send"])
 
-    const under = await dock.evaluate((element) => {
-      const card = element.querySelector("form.desktop-composer")
-      return card?.nextElementSibling?.className ?? null
-    })
-    assert.equal(under, null, "nothing stands under the composer card")
+    const field = dock.locator("[data-composer-field]")
+    await field.fill("A short note")
+    assert.equal((await boxes()).shape, "line", "a short draft keeps the line")
+    await field.fill("Words past the end of the line. ".repeat(12))
+    const grown = await waitFor(
+      boxes,
+      (row) => row.shape === "rows",
+      abort,
+      "a long draft to take two rows",
+    )
+    leftToRight(grown, ["more", "model", "send"])
+    assert.ok(
+      (grown.field?.middle ?? 0) < (grown.more?.middle ?? 0),
+      "the draft stands over its controls",
+    )
+    await field.fill("")
+    await waitFor(
+      boxes,
+      (row) => row.shape === "line" && row.height === line.height,
+      abort,
+      "an empty composer to go back to one line",
+    )
 
     await modelChip.click()
     await page.locator(MODEL_PICKER).waitFor()
-    await page.locator(`${MODEL_RAIL}[data-filter="all"]`).click()
     const tiles = page.locator(`${MODEL_OPTION} [data-slot="model-level-picker-mark"]`)
     await tiles.first().waitFor()
-    const boxes = await tiles.evaluateAll((all) =>
+    const marks = await tiles.evaluateAll((all) =>
       all.map((tile) => {
         const box = tile.getBoundingClientRect()
         const option = tile.closest('[role="option"]')?.getBoundingClientRect()
@@ -128,13 +149,12 @@ export default story(
         }
       }),
     )
-    assert.ok(boxes.length > 0, "all-models list renders provider tiles")
-    for (const box of boxes) {
+    for (const box of marks) {
       assert.ok(
         Math.abs(box.width - box.height) <= 0.5 && box.width >= 12,
-        `provider tile is square >= 12px: ${box.width}x${box.height}`,
+        `provider mark is square >= 12px: ${box.width}x${box.height}`,
       )
-      assert.ok(box.fits, "provider tile fits inside its option row")
+      assert.ok(box.fits, "provider mark fits inside its option row")
     }
     await page.keyboard.press("Escape")
     await waitFor(
@@ -142,6 +162,29 @@ export default story(
       (count) => count === 0,
       abort,
       "Escape to close model picker",
+    )
+
+    const seat = dock.locator(".desktop-composer-seat")
+    await pickAccessMode(page, dock, "full", abort)
+    await waitFor(
+      () => seat.getAttribute("data-rising"),
+      (rising) => rising === "",
+      abort,
+      "the shade to rise when full access is turned on",
+    )
+    await waitFor(
+      () => seat.getAttribute("data-rising"),
+      (rising) => rising === null,
+      abort,
+      "the shade to settle",
+    )
+    assert.equal(await seat.getAttribute("data-full-access"), "")
+    await pickAccessMode(page, dock, "ask", abort)
+    await waitFor(
+      () => seat.getAttribute("data-full-access"),
+      (full) => full === null,
+      abort,
+      "the red line to leave with full access",
     )
 
     const originalViewport = page.viewportSize()

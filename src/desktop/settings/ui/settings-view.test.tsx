@@ -237,7 +237,7 @@ describe("Advanced", () => {
           ],
         )
       expect(features()).toEqual([
-        ["simplified-composer", "false"],
+        ["auto-approval-start", "false"],
         ["terminal-settings", "true"],
         ["ssh-hosts", "true"],
         ["teams", "true"],
@@ -245,10 +245,10 @@ describe("Advanced", () => {
       ])
       expect(navItem("Terminal")).toBeDefined()
       const pick = panel()?.querySelector<HTMLButtonElement>(
-        '[data-feature="simplified-composer"] [role="switch"]',
+        '[data-feature="auto-approval-start"] [role="switch"]',
       )
       expect(pick?.closest("[data-feature]")?.textContent).toContain(
-        "Simplified composer",
+        "Start chats in Auto approval",
       )
       await act(async () => pick?.click())
       expect(pick?.getAttribute("aria-checked")).toBe("true")
@@ -256,7 +256,7 @@ describe("Advanced", () => {
         JSON.parse(localStorage.getItem("nessa.desktop.app-mode") ?? "null"),
       ).toEqual({
         mode: "advanced",
-        picks: { "simplified-composer": true },
+        picks: { "auto-approval-start": true },
       })
       await act(async () =>
         panel()
@@ -272,7 +272,7 @@ describe("Advanced", () => {
         JSON.parse(localStorage.getItem("nessa.desktop.app-mode") ?? "null"),
       ).toEqual({
         mode: "simple",
-        picks: { "simplified-composer": true, "terminal-settings": false },
+        picks: { "auto-approval-start": true, "terminal-settings": false },
       })
     } finally {
       localStorage.removeItem("nessa.desktop.app-mode")

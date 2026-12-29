@@ -32,7 +32,15 @@ function ProfileMark({ profile }: { profile: ChatProfile }) {
   )
 }
 
-export function ComposerProfilePicker({ profile }: { profile: ComposerProfile }) {
+export function ComposerProfilePicker({
+  profile,
+  side,
+  align,
+}: {
+  profile: ComposerProfile
+  side: "top" | "bottom"
+  align: "start" | "end"
+}) {
   const { profiles, shown, open, onOpenChange, onPick, onManage } = profile
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
@@ -51,8 +59,8 @@ export function ComposerProfilePicker({ profile }: { profile: ComposerProfile })
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        side="top"
-        align="start"
+        side={side}
+        align={align}
         sideOffset={6}
         className="desktop-profile-menu"
       >

@@ -68,7 +68,7 @@ describe("app modes", () => {
       expect(parseFeatureSettings(serializeFeatureSettings(set))).toEqual(set)
       const own = applyFeatureChange(set, {
         kind: "feature",
-        id: "simplified-composer",
+        id: "auto-approval-start",
         on: true,
       })
       expect(presetShown(own)).toBeUndefined()
@@ -103,14 +103,14 @@ describe("app modes", () => {
   })
 
   it("simplifies the composer in Simple, and shows it whole in Advanced until picked", () => {
-    expect(featureOn(defaultFeatureSettings, "simplified-composer")).toBe(true)
-    expect(featureOn(advanced, "simplified-composer")).toBe(false)
+    expect(featureOn(defaultFeatureSettings, "auto-approval-start")).toBe(true)
+    expect(featureOn(advanced, "auto-approval-start")).toBe(false)
     const picked = applyFeatureChange(advanced, {
       kind: "feature",
-      id: "simplified-composer",
+      id: "auto-approval-start",
       on: true,
     })
-    expect(picked.picks).toEqual({ "simplified-composer": true })
-    expect(featureOn(picked, "simplified-composer")).toBe(true)
+    expect(picked.picks).toEqual({ "auto-approval-start": true })
+    expect(featureOn(picked, "auto-approval-start")).toBe(true)
   })
 })

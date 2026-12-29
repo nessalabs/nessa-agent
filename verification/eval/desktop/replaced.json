@@ -221,7 +221,7 @@
       "cases": [
         {
           "rule": "APPMODE-001",
-          "scenario": "simple-and-advanced-composer-modes",
+          "scenario": "simple-and-advanced-modes",
           "tier": "pr"
         }
       ]
@@ -251,7 +251,7 @@
       "cases": [
         {
           "rule": "COMPOSER-001",
-          "scenario": "composer-row-order-model-tiles-and-stacked-fold",
+          "scenario": "one-line-that-grows-and-stacked-fold",
           "tier": "pr"
         }
       ]
@@ -291,7 +291,7 @@
       "cases": [
         {
           "rule": "PICKER-001",
-          "scenario": "star-swipe-level-and-switch-model",
+          "scenario": "star-short-list-level-and-switch-model",
           "tier": "pr"
         }
       ]

@@ -391,10 +391,8 @@ function startWindow(
   const store = makeDesktopStore(dependencies)
   const guides = guideWriter(store)
   void dependencies.sshHosts?.sync()
-  followFeature("simplified-composer", (simplified) =>
-    store.dispatch(
-      workspaceActions.startingAccessSet({ mode: simplified ? "auto" : "ask" }),
-    ),
+  followFeature("auto-approval-start", (auto) =>
+    store.dispatch(workspaceActions.startingAccessSet({ mode: auto ? "auto" : "ask" })),
   )
   bindConversationTitles((conversationId) => {
     const title = sessionOf(store.getState().workspace, conversationId)?.title.trim()

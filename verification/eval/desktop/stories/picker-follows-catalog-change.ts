@@ -9,6 +9,7 @@ import {
   listedWhen,
   writeOverride,
 } from "../../turns/pages/catalog-override.ts"
+import { chat } from "../../turns/pages/chat.ts"
 import { chatRow } from "../pages/rows.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
 
@@ -16,9 +17,7 @@ const FOCUSED_DOCK = "[data-pane-key][data-pane-focused] .workspace-dock"
 const MODEL_CHIP = '[data-slot="model-level-picker-trigger"]'
 const MODEL_PICKER = '[data-slot="model-level-picker"]'
 const MODEL_SEARCH = '[data-slot="model-level-picker-search"] input'
-const MODEL_OPTION = '[data-slot="model-level-picker-row"]'
-const MODEL_OPTION_LABEL = '[data-slot="model-level-picker-row-label"]'
-const MODEL_BAR = '[data-slot="model-level-picker-bar"]'
+const MODEL_LEVEL = `${MODEL_PICKER} [role="slider"]`
 const ENGINES = ["chromium", "webkit"] as const
 
 async function rowsFor(page: Page, displayName: string, abort: AbortSignal) {
@@ -29,9 +28,7 @@ async function rowsFor(page: Page, displayName: string, abort: AbortSignal) {
     await picker.waitFor()
   }
   await page.locator(MODEL_SEARCH).fill(displayName)
-  const row = page.locator(MODEL_OPTION).filter({
-    has: page.locator(MODEL_OPTION_LABEL).getByText(displayName, { exact: true }),
-  })
+  const row = page.locator(chat.modelNamed(displayName))
   await waitFor(
     () => page.locator(MODEL_SEARCH).inputValue(),
     (value) => value === displayName,
@@ -107,9 +104,12 @@ export default story(
       "codex",
       `${ADDED_MODEL} runs on the chat's agent`,
     )
-    const listedLevels = (addedModel(after)?.model.effortLevels ?? []).filter(
-      (level) => level !== "none",
-    )
+    const listedLevels = addedModel(after)?.model.effortLevels ?? []
+    const used = (await client.sessions.get({ sessionId: chatId ?? "" })).runtime?.model
+    const usedName = after.items
+      .flatMap((entry) => entry.models)
+      .find((model) => model.modelId === used)?.displayName
+    assert.ok(usedName, "the gateway lists the model in use")
 
     for (const [at, page] of pages.entries()) {
       const engine = ENGINES[at]
@@ -120,11 +120,16 @@ export default story(
         abort,
         `${engine} picker to list ${ADDED_MODEL} without a reload`,
       )
+      await row.click()
+      await page.locator(MODEL_PICKER).waitFor({ state: "detached" })
+      await rowsFor(page, added.displayName, abort)
       assert.equal(
-        await row.locator(MODEL_BAR).count(),
+        Number(await page.locator(MODEL_LEVEL).getAttribute("aria-valuemax")) + 1,
         listedLevels.length,
         `${engine} picker offers the thinking levels the gateway lists`,
       )
+      await (await rowsFor(page, usedName, abort)).click()
+      await page.locator(MODEL_PICKER).waitFor({ state: "detached" })
     }
 
     writeOverride(world.gateway.namespace, { models: [], prices: [] })

@@ -3,7 +3,7 @@
 ## User intent
 
 Each chat carries its own access mode (Ask, Auto, Full), chosen from the
-composer's shield. The chat runs at the mode the person last committed, and the
+composer's access control. The chat runs at the mode the person last committed, and the
 window never shows a choice as made before it is. The sources:
 
 - A chat carries its own tool approval mode; a change is recorded, applied to

@@ -2,13 +2,11 @@
 
 ## User intent
 
-A person stars a model in the model picker so reopening lands on Starred,
-adjusts its thinking level by sideways wheel swipe or clicking level bars
-without closing the picker, closes the picker by clicking the model's name
-while keeping the chosen level, sees Fast enabled only when the model offers
-it, runs the next turn on that model with access mode updated or preserved as
-supported, and unstars the model so it remains visible unstarred until Starred
-is reopened.
+A person presses the model's name in the composer and gets a short list of the
+models they starred, with the one in use. "All models" opens every model, with
+search and a tab for each provider. With nothing starred, every model shows at
+once. Thinking is a slider in the same popover, with Fast beside it. Starring a
+model never moves the list or changes which list is open.
 
 Sources, each quoted where a rule below rests on it:
 
@@ -21,13 +19,13 @@ Sources, each quoted where a rule below rests on it:
 ## Observations and assumptions
 
 - The window is the gateway's web window in Chromium, signed in as the owner,
-  with a mock Codex agent and Advanced mode enabled so the composer model chip
-  and Fast control are mounted directly in the composer row.
+  with a mock Codex agent.
+- Which list opens is decided when the picker opens, and held until it closes.
 
 ## Requirements
 
-- **PICKER-001**: Starring a model opens the picker on Starred, sideways wheel swipes and bar clicks change the staged thinking level without closing the picker, clicking the model name closes the picker and keeps the level, Fast reflects the chosen model, the next turn runs on that model with supported access mode, and unstarring keeps the row visible until Starred is next opened.
-  Required scenarios: star-swipe-level-and-switch-model
+- **PICKER-001**: The picker opens on the starred models with the one in use, or on every model when nothing is starred. Starring moves nothing and an unstarred model stays until the picker is opened again. Moving the thinking slider keeps the picker open, choosing a model closes it and keeps the level, Fast is offered only for a model that has it, and the next turn runs on that model with supported access.
+  Required scenarios: star-short-list-level-and-switch-model
 
 ## Plan
 
