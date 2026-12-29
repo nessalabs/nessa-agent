@@ -69,6 +69,7 @@ import {
   useAfterMenuCloses,
 } from "../../ui/menu"
 import { dragBookmark, type BookmarkDrag } from "./bookmark-drag"
+import { ListScroll } from "./list-scroll"
 import "./project-chats.css"
 import "./project-bookmarks.css"
 
@@ -308,31 +309,31 @@ export function ProjectBookmarks({ onOpen }: { onOpen: (url: string) => void }) 
     )
   return (
     <div className="project-chats project-bookmarks">
-      <div className="project-chats-in">
-        <div className="project-chats-head">
-          <h1 className="project-chats-title">{topFolderName}</h1>
-          <SearchField
-            className="project-chats-search"
-            aria-label="Search bookmarks"
-            placeholder="Search"
-            value={query}
-            onValueChange={setQuery}
-            onKeyDown={(event) => {
-              if (event.key !== "Escape") return
-              setQuery("")
-              event.currentTarget.blur()
-            }}
-          />
-          <Button
-            variant="tinted"
-            size="30"
-            className="project-bookmarks-new"
-            disabled={!ready}
-            onClick={() => actions.addFolder(null)}
-          >
-            New folder
-          </Button>
-        </div>
+      <div className="project-chats-head">
+        <h1 className="project-chats-title">{topFolderName}</h1>
+        <SearchField
+          className="project-chats-search"
+          aria-label="Search bookmarks"
+          placeholder="Search"
+          value={query}
+          onValueChange={setQuery}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape") return
+            setQuery("")
+            event.currentTarget.blur()
+          }}
+        />
+        <Button
+          variant="tinted"
+          size="30"
+          className="project-bookmarks-new"
+          disabled={!ready}
+          onClick={() => actions.addFolder(null)}
+        >
+          New folder
+        </Button>
+      </div>
+      <ListScroll query={query}>
         {status === "unread" && !empty ? (
           <p className="project-chats-notice" role="status">
             Couldn’t read your bookmarks. These are the last ones Nessa knows.
@@ -369,7 +370,7 @@ export function ProjectBookmarks({ onOpen }: { onOpen: (url: string) => void }) 
             ) : null}
           </ul>
         )}
-      </div>
+      </ListScroll>
       {carriedItem
         ? createPortal(
             <div ref={ghost} className="project-bookmarks-ghost" aria-hidden="true">
@@ -563,7 +564,10 @@ function RowItems({
           <DesktopIcon name="folder" />
           Move to
         </MenuSubTrigger>
-        <MenuSubContent sideOffset={4} className="project-bookmarks-folders">
+        <MenuSubContent
+          sideOffset={4}
+          className="project-bookmarks-folders desktop-slim-scroll"
+        >
           {folders.map((each) => (
             <MenuItem
               key={each.id ?? ""}

@@ -42,8 +42,10 @@ Saving a page from the browser's bar is [bookmarks in the browser view](browser-
   Required scenarios: nothing-saved-before-it-was-read, shown-once-until-it-is-kept, sent-in-order, a-refused-change-is-taken-back, a-lost-answer, kept-under-another-id, removed-and-saved-again, cannot-be-read, a-read-that-keeps-waiting
 - **BOOKMARKPAGE-006**: Bookmarks kept by the window are carried over once, in their folders. Each is removed there once the gateway has it, and all that are left stay when it refuses them. One whose address the gateway can't keep is left out with a notice.
   Required scenarios: carried-over-once, the-list-moved-meanwhile, an-address-written-another-way, one-the-gateway-cannot-keep, not-again-after-a-stop, made-though-no-answer-came, refused-and-kept-in-the-window
-- **BOOKMARKPAGE-007**: In a real window: a folder is made and named, rows are dragged into it, out of it and past each other, Escape puts a carried row back, a key moves a row and keeps the focus, what an agent arranges shows without a reload, and deleting a folder asks first and says how many it holds.
+- **BOOKMARKPAGE-007**: In a real window: a folder is made and named, rows are dragged into it, out of it and past each other, Escape puts a carried row back, a key moves a row and keeps the focus, what an agent arranges shows without a reload, and deleting a folder asks first and says how many it holds. A site visited from it shows its icon, also after the window is opened again, and the scroll bar is the slim one of the Chats and History pages.
   Required scenarios: bookmarks-page-chromium, bookmarks-page-webkit
+- **BOOKMARKPAGE-008**: On the Bookmarks, History and Chats pages the title, the search and the buttons stay in place while the list scrolls under its own bar. A new search shows its results from the top. A row carried over the title aims at the first row that can be seen.
+  Required scenarios: a-search-starts-at-the-top, header-stays-chromium, header-stays-webkit
 
 One change, from the page to the list the gateway keeps:
 
@@ -63,6 +65,9 @@ stateDiagram-v2
 - `bookmarks-page-chromium` and `-webkit` (`BOOKMARKPAGE-007`): start with an old
   list in the window's storage, arrange it by pointer and by key, let an agent
   arrange it through its tools, search, delete, and open one.
+
+- `bookmarks-header-stays-chromium` and `-webkit` (`BOOKMARKPAGE-008`): scroll a long
+  list, find the title where it was, search, and carry a row up to the title.
 
 ## Not here
 

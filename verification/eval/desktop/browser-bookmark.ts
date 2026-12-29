@@ -22,6 +22,11 @@ export async function openWindow(
     },
     earlier.length > 0 && JSON.stringify(earlier),
   )
+  await loadAgain(page)
+  return opened
+}
+
+export async function loadAgain(page: Page): Promise<void> {
   await page.reload()
   await page.evaluate((title) => {
     const urls = new Map<string, string>()
@@ -32,7 +37,9 @@ export async function openWindow(
       if (action.kind !== "read") return Promise.resolve(null)
       return Promise.resolve({
         url: urls.get(key) ?? "",
-        favicon: null,
+        favicon: urls.get(key)?.startsWith("https://news.test/")
+          ? "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+          : null,
         faviconSettled: true,
         title,
         color: null,
@@ -44,7 +51,6 @@ export async function openWindow(
       })
     }
   }, LONG)
-  return opened
 }
 
 export async function openPage(page: Page, address: string): Promise<void> {
