@@ -206,10 +206,10 @@ export function useFocusFollowsPane(
       awaited = { held: active }
     }
     const windowArrives = () => {
-      if (!awaited || !windowDrawn()) return
+      const active = document.activeElement
+      if (!awaited || !windowDrawn() || inModal(active)) return
       const { held } = awaited
       awaited = null
-      const active = document.activeElement
       if (active === held || active === document.body) follow()
     }
 
@@ -271,6 +271,7 @@ export function useFocusFollowsPane(
       lastInPanel = last?.closest(`[${chatPanelAttribute}]`) != null
       hiding?.disconnect()
       if (last) hiding?.observe(last)
+      windowArrives()
     }
     scope.addEventListener("focusin", onFocusIn)
     return () => {

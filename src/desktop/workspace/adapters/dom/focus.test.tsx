@@ -553,6 +553,28 @@ it("puts the caret in a widget's window once its code has loaded", async () => {
   expect(caretIn()).toBe("Window widget")
 })
 
+it("puts the caret in a widget's window after the dialog that was open when it loaded", async () => {
+  windowCode.late = true
+  const store = await page()
+  const row = host.querySelector<HTMLElement>("[data-list-row]")
+  await act(async () => row?.focus())
+  await act(async () => store.dispatch(openWidget(widgetWindow)))
+  await runFrames(4)
+  const dialog = document.createElement("div")
+  dialog.setAttribute("role", "dialog")
+  dialog.setAttribute("aria-modal", "true")
+  dialog.innerHTML = "<input />"
+  document.body.append(dialog)
+  await act(async () => dialog.querySelector("input")?.focus())
+  await act(async () => windowCode.arrive())
+  await runFrames(2)
+  expect(document.activeElement).toBe(dialog.querySelector("input"))
+  dialog.remove()
+  await act(async () => row?.focus())
+  await runFrames(2)
+  expect(caretIn()).toBe("Window widget")
+})
+
 it("leaves the caret where the person took it while a widget's window loads", async () => {
   windowCode.late = true
   const store = await page()
