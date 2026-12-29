@@ -588,6 +588,15 @@ describe("a region", () => {
     expect([...played.keys()]).toEqual(["page", "sidebar"])
   })
 
+  it("lands at once when its first pane is drawn as the column folds", async () => {
+    await change(
+      { shape: "one", columns: "open", left: 240, hasPane: false },
+      { shape: "two", columns: "closed", left: 0 },
+    )
+    expect(played.has("page")).toBe(false)
+    expect(played.get("sidebar")?.[0]).toEqual({ translate: "240px" })
+  })
+
   it("carries a sidebar on its way out through a change of panes", async () => {
     await change(
       { shape: "one", columns: "closed", left: 100 },

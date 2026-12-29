@@ -240,8 +240,14 @@ async function sidebarBackMidSplit(page: Page, surface: string) {
 
 async function atRest(page: Page, abort: AbortSignal, what: string): Promise<void> {
   await waitFor(
-    () => page.locator("[data-workspace][data-list-held]").count(),
-    (held) => held === 0,
+    () =>
+      page.evaluate(() => {
+        const drawsPane = Array.from(
+          document.querySelectorAll<HTMLElement>('[data-flip="pane"]'),
+        ).some((pane) => pane.offsetWidth > 0)
+        return drawsPane && document.querySelector("[data-list-held]") !== null
+      }),
+    (changing) => !changing,
     abort,
     `${what}, its panes drawn`,
   )
