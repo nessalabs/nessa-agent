@@ -106,6 +106,7 @@ export function ComposerModelPicker({
   className,
   alignTo,
   side,
+  align,
 }: {
   models: readonly ComposerModel[]
   value: ModelRef | null | undefined
@@ -116,7 +117,8 @@ export function ComposerModelPicker({
   disabled?: boolean
   className: string
   alignTo?: RefObject<HTMLElement | null>
-  side?: "top" | "bottom"
+  side: "top" | "bottom"
+  align: "start" | "end"
 }) {
   const [starred, setStarred] = useStarredModels()
   useDescribedAgents()
@@ -175,7 +177,7 @@ export function ComposerModelPicker({
       contentClassName="desktop-popover"
       alignTo={alignTo}
       side={side}
-      align={alignTo ? "start" : "end"}
+      align={align}
     />
   )
 }

@@ -7,7 +7,9 @@ export function useClearsComposer(open: boolean, side: "top" | "bottom") {
   const [sideOffset, setSideOffset] = useState(gap)
   useLayoutEffect(() => {
     const button = trigger.current
-    const composer = button?.closest(".desktop-composer")
+    const composer = button?.closest(".desktop-home[data-page]")
+      ? null
+      : button?.closest(".desktop-composer")
     if (!open || !button) return
     const past =
       side === "top" && composer

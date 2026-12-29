@@ -163,7 +163,8 @@ export function Composer({
         onThinkingChange={setThinking}
         fast={{ pressed: fast, onPressedChange: setFast }}
         className="desktop-chip desktop-chip-model"
-        alignTo={below ? undefined : formRef}
+        alignTo={below || page ? undefined : formRef}
+        align={below ? "end" : "start"}
         side={opens}
       />
     </span>

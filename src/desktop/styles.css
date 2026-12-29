@@ -1038,6 +1038,10 @@ html:not(.dark) [data-surface] {
   display: none;
 }
 
+.desktop-home[data-page] .desktop-composer-seat[data-full-access]::after {
+  opacity: 0.5;
+}
+
 .desktop-home[data-page] .desktop-composer {
   --desktop-composer-field-height: none;
   display: flex;
