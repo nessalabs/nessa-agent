@@ -55,7 +55,7 @@ import Foundation
         precondition(!Thread.isMainThread)
         let (mode, root, directory, address) = (arguments[0], arguments[1], arguments[2], arguments[3])
         let (conversation, receiver, origin) = (arguments[4], arguments[5], arguments[6])
-        let native = try NativeDeviceSession.open(root: root, directory: directory, address: address)
+        let native = try NativeDeviceSession.open(root: root, directory: directory, address: address, tunnel: nil, cloudSignedIn: false)
         defer { try? native.close() }
         let revision = "00000000-0000-4000-8000-000000000001"
         let stopped = NativeReadStop()
@@ -185,7 +185,7 @@ import Foundation
             precondition(failure.kind() == .closed)
             precondition(failure.cache() == nil && failure.enrollment() == nil)
         }
-        let reopened = try NativeDeviceSession.open(root: root, directory: directory, address: address)
+        let reopened = try NativeDeviceSession.open(root: root, directory: directory, address: address, tunnel: nil, cloudSignedIn: false)
         let rebound = try reopened.bindSavedReceiver()
         let next = try reopened.publishedTranscript(stamp: rebound, conversation: conversation, revision: revision)
         precondition(next.downloaded() == snapshot.downloaded() && next.applied() == snapshot.applied())

@@ -501,14 +501,14 @@ impl ProductDependencies {
     fn reaching(
         tunnel: Option<TunnelAddress>,
         secrets: Arc<dyn nessa_auth_pairing::application::pairing::ClientPendingStore>,
+        cloud_signed_in: bool,
     ) -> Self {
         let relay = Arc::new(Mutex::new(None));
         Self {
-            connector: Arc::new(LocalProductConnector::reaching(
-                tunnel,
-                Some(secrets),
-                relay.clone(),
-            )),
+            connector: Arc::new(
+                LocalProductConnector::reaching(tunnel, Some(secrets), relay.clone())
+                    .with_cloud_sign_in(cloud_signed_in),
+            ),
             relay,
             ..Self::default()
         }
@@ -1019,8 +1019,16 @@ impl NativeSession {
         directory: &Path,
         address: Option<SocketAddr>,
         tunnel: Option<TunnelAddress>,
+        cloud_signed_in: bool,
     ) -> Result<Self, SessionFailure> {
-        Self::open_with_clock(root, directory, address, tunnel, Arc::new(Monotonic::new()))
+        Self::open_with_clock(
+            root,
+            directory,
+            address,
+            tunnel,
+            Arc::new(Monotonic::new()),
+            cloud_signed_in,
+        )
     }
 
     /// Remember the relay the paired gateway's `gateway.getReach` last named, or
@@ -1047,6 +1055,7 @@ impl NativeSession {
         address: Option<SocketAddr>,
         tunnel: Option<TunnelAddress>,
         clock: Arc<dyn Clock>,
+        cloud_signed_in: bool,
     ) -> Result<Self, SessionFailure> {
         let state = Arc::new(
             FilePairingState::open(root, directory).map_err(SessionFailure::PrivateState)?,
@@ -1069,7 +1078,7 @@ impl NativeSession {
             files: Arc::new(OsCacheFiles),
             artifacts: Arc::new(DiskArtifactFiles),
             runtime,
-            product: ProductDependencies::reaching(tunnel, secrets),
+            product: ProductDependencies::reaching(tunnel, secrets, cloud_signed_in),
         })
     }
     fn compose(dependencies: Dependencies) -> Result<Self, SessionFailure> {

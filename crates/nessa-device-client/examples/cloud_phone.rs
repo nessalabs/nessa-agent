@@ -45,7 +45,8 @@ fn main() {
     let config = fs::read_to_string(config).expect("the addresses of Nessa Cloud");
     let cloud = NativeNessaCloud::new(Arc::new(Keychain::default()), Some(config)).expect("cloud");
     create_directory_beneath(Path::new(&root), Path::new("phone")).expect("a private folder");
-    let session = NativeDeviceSession::open(root, "phone".to_owned(), None, None).expect("session");
+    let session =
+        NativeDeviceSession::open(root, "phone".to_owned(), None, None, false).expect("session");
     while let Some(asked) = line() {
         let answer = match asked.as_str() {
             "sign-in" => cloud
