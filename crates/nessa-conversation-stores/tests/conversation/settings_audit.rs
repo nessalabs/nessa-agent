@@ -158,7 +158,10 @@ async fn spec_devrun_010_a_setting_is_told_without_what_a_person_typed() {
     let made = SettingsChange::ChannelMade {
         channel: ChannelId::from_random([1; 10]),
         name: "Secret plan".into(),
-        folder: crate::domain::ChannelPath::new("/home/person/secret".into()).unwrap(),
+        folder: crate::domain::ChannelPath::new(
+            crate::conversation_test_support::absolute("/home/person/secret").into(),
+        )
+        .unwrap(),
     };
     let steps = [
         ("op-1", untrust.clone(), SettingsOutcome::Requested),

@@ -232,6 +232,9 @@ impl PrivateTempFile {
     pub fn as_file_mut(&mut self) -> &mut File {
         self.file.as_mut().expect("temporary file is open")
     }
+    pub fn close(&mut self) {
+        drop(self.file.take());
+    }
     pub fn persist(mut self, destination: &Path) -> io::Result<()> {
         replace(&self.path, destination)?;
         self.cleanup_required = false;
