@@ -35,6 +35,7 @@ import { marks } from "../../../split-panes"
 import {
   focusBudgetMs,
   focusedPaneAttribute,
+  panelWidgetAttribute,
   focusAfterPaint,
   focusInFront,
   retireHomeFocus,
@@ -585,6 +586,27 @@ it("leaves the caret where the person took it while a widget's window loads", as
   await act(async () => windowCode.arrive())
   await runFrames(2)
   expect(document.activeElement).toBe(row)
+})
+
+it("gives the panel the caret when it is asked for right after a widget's window", async () => {
+  windowCode.late = true
+  const store = await page()
+  const panel = document.createElement("aside")
+  panel.setAttribute(panelWidgetAttribute, "")
+  panel.setAttribute("inert", "")
+  panel.innerHTML = `<div ${widgetBodyAttribute} tabindex="-1" aria-label="Panel widget"></div>`
+  host.firstElementChild?.append(panel)
+  await act(async () => {
+    store.dispatch(openWidget(widgetWindow))
+    store.dispatch(
+      openWidget({ widget: { plugin: "test", id: "panel" }, place: "panel" }),
+    )
+  })
+  await runFrames(1)
+  await act(async () => windowCode.arrive())
+  panel.removeAttribute("inert")
+  await runFrames(3)
+  expect(caretIn()).toBe("Panel widget")
 })
 
 async function queueSettlement(store: ReturnType<typeof testStore>, cause: string) {

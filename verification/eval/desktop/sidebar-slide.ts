@@ -215,10 +215,14 @@ async function sidebarBackMidSplit(page: Page, surface: string) {
     while (Math.abs(read().sidebarRight - rest.sidebarRight) < 4) await nextFrame()
     find('[aria-controls="workspace-sidebar"]').click()
     const frames = [read()]
+    const away = () => Math.abs(read().sidebarRight - rest.sidebarRight) > 1
     do {
       await nextFrame()
       frames.push(read())
-    } while (document.documentElement.hasAttribute("data-split-flipping"))
+    } while (
+      document.documentElement.hasAttribute("data-split-flipping") ||
+      (away() && frames.length < 600)
+    )
     document.documentElement.removeAttribute("data-watching-split")
     return { rest, frames }
   }, surface)
