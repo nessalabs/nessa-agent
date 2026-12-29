@@ -40,13 +40,26 @@ export interface PermissionAsks {
   readonly tryAgain: () => void
 }
 
+type Remote = NonNullable<Conversation["remote"]>
+
+export type AskingConversation = Pick<
+  Conversation,
+  "id" | "serverConversationId" | "controlPending"
+> & {
+  readonly remote?:
+    | (Pick<Remote, "permissions" | "reviewsWaiting"> & {
+        readonly capabilities: Pick<Remote["capabilities"], "permissions">
+      })
+    | undefined
+}
+
 type Step = AskEvent | { readonly kind: "listed"; readonly listed: readonly string[] }
 
 const step = (desk: AskDesk, event: Step): AskDesk =>
   event.kind === "listed" ? deskListing(desk, event.listed) : deskAfter(desk, event)
 
 export function usePermissionAsks(
-  conversation: Conversation,
+  conversation: AskingConversation,
   { gatewayAvailable, drawn }: { gatewayAvailable: boolean; drawn: boolean },
 ): PermissionAsks {
   const dispatch = useConversationDispatch()

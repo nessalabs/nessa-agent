@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { gatewayHost } from "../../src/desktop-host.mjs"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { allowInPanel } from "../panel-questions.ts"
 import {
   STEP_MS,
   isEnded,
@@ -95,12 +96,7 @@ export default story(
       })
       const guarded = "run the guarded tool"
       const beforeTool = await send(guarded)
-      const card = panel.getByRole("group", { name: /^Approve / })
-      await card.waitFor({ timeout: STEP_MS })
-      await card
-        .getByRole("button", { name: /^Allow/ })
-        .first()
-        .click()
+      await allowInPanel(panel, "Change notes.txt?")
       const allowed = await waitForTurn(
         client,
         conversationId,

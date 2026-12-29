@@ -79,58 +79,60 @@ export function QuestionDock({
       data-risky={risky || undefined}
       onKeyDown={pressedOnce}
     >
-      <div className="question-dock-head">
-        <p id={`${id}-title`} className="question-dock-title" role="status">
-          <Saying said={title} />
-        </p>
-        {corner ? <span className="question-dock-corner">{corner}</span> : null}
-      </div>
-      {detail ? (
-        <p className="question-dock-detail">
-          <Saying said={detail} />
-        </p>
-      ) : null}
-      {command === undefined ? null : (
-        <pre className="question-dock-command" tabIndex={0} aria-label="Command">
-          {shownCommand(command)}
-        </pre>
-      )}
-      {children}
-      {open && facts.length > 0 ? (
-        <dl
-          id={`${id}-facts`}
-          className="question-dock-facts"
-          aria-label="Details"
-          tabIndex={0}
-        >
-          {facts.map((fact, index) => (
-            <div key={index}>
-              <dt>{shownCommand(fact.name)}</dt>
-              <dd>{shownCommand(fact.value)}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
-      {choicesOpen && choices.length > 0 ? (
-        <div
-          id={`${id}-choices`}
-          role="group"
-          aria-label="More choices"
-          className="question-dock-choices"
-        >
-          {covers}
-          {choices.map((choice) => (
-            <button
-              key={choice.key}
-              type="button"
-              aria-disabled={!ready}
-              onClick={press(choice.choose)}
-            >
-              {choice.label}
-            </button>
-          ))}
+      <div className="question-dock-body">
+        <div className="question-dock-head">
+          <p id={`${id}-title`} className="question-dock-title" role="status">
+            <Saying said={title} />
+          </p>
+          {corner ? <span className="question-dock-corner">{corner}</span> : null}
         </div>
-      ) : null}
+        {detail ? (
+          <p className="question-dock-detail">
+            <Saying said={detail} />
+          </p>
+        ) : null}
+        {command === undefined ? null : (
+          <pre className="question-dock-command" tabIndex={0} aria-label="Command">
+            {shownCommand(command)}
+          </pre>
+        )}
+        {children}
+        {open && facts.length > 0 ? (
+          <dl
+            id={`${id}-facts`}
+            className="question-dock-facts"
+            aria-label="Details"
+            tabIndex={0}
+          >
+            {facts.map((fact, index) => (
+              <div key={index}>
+                <dt>{shownCommand(fact.name)}</dt>
+                <dd>{shownCommand(fact.value)}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
+        {choicesOpen && choices.length > 0 ? (
+          <div
+            id={`${id}-choices`}
+            role="group"
+            aria-label="More choices"
+            className="question-dock-choices"
+          >
+            {covers}
+            {choices.map((choice) => (
+              <button
+                key={choice.key}
+                type="button"
+                aria-disabled={!ready}
+                onClick={press(choice.choose)}
+              >
+                {choice.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
       <div className="question-dock-row">
         {facts.length > 0 ? (
           <button

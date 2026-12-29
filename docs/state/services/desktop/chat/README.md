@@ -20,6 +20,7 @@ diagramLinks:
   F6: "desktop-chat-rename-a-tab-and-inspect-conversation-details"
   F7: "desktop-chat-find-archive-or-delete-a-conversation"
   F8: "desktop-chat-dictate-into-the-composer"
+  F9: "desktop-chat-answer-a-permission-question-in-the-panel"
 ---
 
 # Chat
@@ -53,10 +54,13 @@ flowchart TB
     Feature --> F7
     F8["Dictate into the desktop composer (proposed)"]
     Feature --> F8
+    F9["Answer a permission question in the panel"]
+    Feature --> F9
 ```
 
 ## Browse flows
 
+- [Answer a permission question in the panel](answer-a-permission-question-in-the-panel.md)
 - [Close, switch, reopen, and restore tabs](close-switch-reopen-and-restore-tabs.md)
 - [Compose and send the first message](compose-and-send-the-first-message.md)
 - [Dictate into the desktop composer (proposed)](dictate-into-the-composer.md)

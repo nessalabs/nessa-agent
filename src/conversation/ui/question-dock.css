@@ -6,9 +6,10 @@
   --dock-allow: var(--foreground);
   --dock-allow-ink: var(--background);
   max-height: calc(var(--nessa-window-height, 100vh) * 0.6);
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
   padding: 10px 10px 8px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
   color: var(--foreground);
   font-size: 14px;
   line-height: 20px;
@@ -28,6 +29,12 @@
 .question-dock pre,
 .question-dock ul {
   margin: 0;
+}
+
+.question-dock-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .question-dock-head {
@@ -173,6 +180,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
+  flex: none;
   height: 34px;
   margin-top: 14px;
 }
