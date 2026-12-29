@@ -16,6 +16,14 @@ packages/nessa-client/examples/workflows/index.html text eol=lf
 packages/nessa-client/examples/workflows/manifest.json text eol=lf
 crates/nessa-app-package/shipped/experiments/index.html text eol=lf
 crates/nessa-app-package/shipped/experiments/manifest.json text eol=lf
+crates/nessa-app-package/src/infrastructure/server-starter/index.html text eol=lf
+crates/nessa-app-package/src/infrastructure/server-starter/main.mjs text eol=lf
+# The app embeds these and runs them on Linux machines; keep them LF on every host.
+crates/nessa-compute/src/application/jobs/*.sh text eol=lf
+deploy/aws/cdk/lib/boot/gateway-setup.sh text eol=lf
+docs/guides/headless-gateway/gateway.env text eol=lf
+docs/guides/headless-gateway/install-cloud-box text eol=lf
+docs/guides/headless-gateway/nessa-gateway-bootstrap text eol=lf
 # The catalog revision check compares checkout bytes with the base commit; keep the catalog LF on every host.
 catalog/** text eol=lf
 # The copy's digest covers checkout bytes; keep it LF on every host.

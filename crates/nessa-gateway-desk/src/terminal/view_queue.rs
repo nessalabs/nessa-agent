@@ -62,6 +62,7 @@ impl ViewSender {
         Vec::from(its_own)
     }
 
+    #[cfg(unix)]
     pub(super) fn same_channel(&self, other: &Self) -> bool {
         self.queue.same_channel(&other.queue)
     }

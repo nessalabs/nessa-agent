@@ -313,6 +313,7 @@ impl CompositionRoot {
             warm_ups,
             mcp,
             native,
+            #[cfg(unix)]
             reserve,
             #[cfg(unix)]
             restart,
@@ -394,6 +395,7 @@ impl CompositionRoot {
         };
         let (native_failure, native_failed) = tokio::sync::watch::channel(None);
         let mut native_failure = Some(native_failure);
+        #[cfg(unix)]
         let native = match (native, &reserve) {
             (Some(prepared), Some(reserve)) => {
                 if let Some(failure) = native_failure.take() {
@@ -409,7 +411,10 @@ impl CompositionRoot {
                 }
                 None
             }
-            (Some(prepared), None) => {
+            (native, _) => native,
+        };
+        let native = match native {
+            Some(prepared) => {
                 let bound = super::native_pairing::bind(
                     prepared,
                     dependencies.clock.clone(),
@@ -426,7 +431,7 @@ impl CompositionRoot {
                         .with_announcer(nessa_device_pairing::infrastructure::platform_announcer()),
                 )
             }
-            (None, _) => None,
+            None => None,
         };
         let endpoint_identity = EndpointIdentity::new(
             desktop_identity
@@ -765,7 +770,10 @@ impl CompositionRoot {
         let mut native = native
             .zip(native_failure.take())
             .map(|(bound, failure)| super::native_pairing::start(bound, failure));
-        let native_watch = (native.is_some() || reserve.is_some()).then(|| native_failed.clone());
+        let watched = native.is_some();
+        #[cfg(unix)]
+        let watched = watched || reserve.is_some();
+        let native_watch = watched.then(|| native_failed.clone());
         let report: Arc<ReportSlot> = Arc::new(Mutex::new(None));
         let slot = report.clone();
         #[cfg(unix)]
@@ -802,6 +810,7 @@ impl CompositionRoot {
         let (served, cleanup) =
             serve_with_cleanup(listener, unix_listener, router, stop, async move {
                 desk.hub.freeze();
+                #[cfg(unix)]
                 if let (None, Some(reserve)) = (&native, &reserve) {
                     native = reserve.close().await;
                 }

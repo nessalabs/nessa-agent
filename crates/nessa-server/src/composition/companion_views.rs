@@ -1,15 +1,20 @@
-use crate::conversation::application::{
-    CompanionViews, ConversationError, ConversationFuture, ConversationService,
-};
+use crate::conversation::application::ConversationService;
+#[cfg(unix)]
+use crate::conversation::application::{CompanionViews, ConversationError, ConversationFuture};
+#[cfg(unix)]
 use nessa_installed_apps::application::InstalledApps;
+#[cfg(unix)]
 use nessa_types::app_identity::ExtensionAppId;
+#[cfg(unix)]
 use std::sync::Arc;
 use tokio::sync::watch;
 
+#[cfg(unix)]
 pub(super) struct DeclaredViews {
     pub(super) apps: Arc<InstalledApps>,
 }
 
+#[cfg(unix)]
 impl CompanionViews for DeclaredViews {
     fn declared<'a>(
         &'a self,

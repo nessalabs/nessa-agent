@@ -1,6 +1,5 @@
 use super::*;
 
-#[cfg(unix)]
 #[tokio::test]
 async fn spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_for_it() {
     let held = nessa_attachments::test_support::Fixture::new(
@@ -201,7 +200,6 @@ async fn spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_
     assert_eq!((revised.id, revised.version), (written.id, 2));
 }
 
-#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn spec_plugin_010_a_governed_app_saves_into_a_chat_it_creates_and_not_once_fenced() {
     let held = nessa_attachments::test_support::Fixture::new(
@@ -288,7 +286,6 @@ async fn spec_plugin_010_a_governed_app_saves_into_a_chat_it_creates_and_not_onc
     );
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn spec_plugin_010_the_longest_save_request_is_kept_and_answered_again() {
     let held = nessa_attachments::test_support::Fixture::new(
@@ -332,7 +329,6 @@ async fn spec_plugin_010_the_longest_save_request_is_kept_and_answered_again() {
     assert_eq!(again.version, 1);
 }
 
-#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn spec_plugin_010_a_save_refused_before_its_chat_says_why_and_leaves_no_chat() {
     use nessa_agent_ports::agent_execution::commands::CreationFailure;

@@ -55,7 +55,7 @@ pub fn open_encrypted(
         let source = super::open_existing(path, schema)?;
         source.pragma_update(None, "temp_store", "MEMORY")?;
         let mut temporary = PrivateTempFile::new_in(parent).map_err(OpenError::File)?;
-        temporary.close();
+        temporary.close().map_err(OpenError::File)?;
         let destination = temporary
             .path()
             .to_str()

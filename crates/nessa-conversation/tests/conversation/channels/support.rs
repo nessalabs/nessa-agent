@@ -187,6 +187,7 @@ pub struct Bound {
 
 pub struct Fixture {
     pub service: ConversationService,
+    #[cfg(unix)]
     pub artifacts: Arc<nessa_chat_artifacts::ChatArtifacts>,
     pub artifact_store: nessa_artifacts::application::ArtifactStore,
     pub source: Arc<RecordingSource>,
@@ -600,9 +601,13 @@ impl Fixture {
             wiring,
         )
         .unwrap();
+        #[cfg(unix)]
         let artifacts = built_artifacts.get();
+        #[cfg(not(unix))]
+        drop(built_artifacts);
         Self {
             service,
+            #[cfg(unix)]
             artifacts,
             artifact_store,
             source,
@@ -715,6 +720,7 @@ pub fn in_channel(channel: &Channel) -> RequestedConversation {
     }
 }
 
+#[cfg(unix)]
 pub fn arriving(channel: &Channel) -> crate::application::Arrival {
     crate::application::Arrival {
         choice: crate::application::SettledChoice {

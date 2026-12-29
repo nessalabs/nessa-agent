@@ -10,6 +10,7 @@ mod companion_calls;
 #[path = "../who_does_what.rs"]
 mod who_does_what;
 
+#[cfg(unix)]
 mod app_artifacts;
 mod app_projects;
 mod app_work;
