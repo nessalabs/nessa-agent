@@ -20,10 +20,12 @@ use nessa_agent_ports::agent_execution::mcp_servers::{
     ForwardedResults, GrantedSession, McpOwner, INITIALIZE_TIMEOUT, REQUEST_TIMEOUT,
 };
 use nessa_agent_ports::agent_execution::providers::OpenCredentials;
+use nessa_agent_ports::agent_execution::search_path::LaunchSearchPath;
 use nessa_agent_ports::clock::{within, Clock};
 use serde_json::{json, Map, Value};
 use std::{
     collections::BTreeMap,
+    ffi::OsString,
     sync::{Arc, Mutex, RwLock, Weak},
     time::Duration,
 };
@@ -77,6 +79,9 @@ pub(super) struct Inner {
     /// What a session of the named server is also started with, read at each
     /// opening for a harness (`give_open_credentials`).
     open_credentials: RwLock<BTreeMap<String, OpenCredentials>>,
+    /// The `PATH` of a server configured without one, asked at each opening
+    /// (`give_search_path`).
+    search_path: RwLock<Option<Arc<dyn LaunchSearchPath>>>,
     /// Set once, by `stop`; what an opening races.
     pub(super) stopping: watch::Sender<bool>,
     /// The sessions open now. A session is registered under this lock only
@@ -241,6 +246,7 @@ impl McpServers {
                 clock,
                 launcher,
                 open_credentials: RwLock::default(),
+                search_path: RwLock::default(),
                 stopping: watch::channel(false).0,
                 live: Mutex::default(),
             }),
@@ -295,6 +301,44 @@ impl McpServers {
             .write()
             .expect("open credentials")
             .insert(server.to_owned(), credentials);
+    }
+
+    /// Start every stdio session opened from now on, a look
+    /// ([`Self::open_once`]) included, with `search_path`'s `PATH` when its
+    /// launch has none of its own. The opening waits for it before its
+    /// [`INITIALIZE_TIMEOUT`] begins, and ends [`McpError::Stopped`] when
+    /// [`Self::stop`] comes first. The configured launches stay as they were
+    /// given: [`Self::configured`] and [`Self::open_as`] never see it.
+    ///
+    /// # Panics
+    ///
+    /// When another thread panicked while holding the search path's lock.
+    pub fn give_search_path(&self, search_path: Arc<dyn LaunchSearchPath>) {
+        *self.inner.search_path.write().expect("search path") = Some(search_path);
+    }
+
+    async fn with_search_path(
+        &self,
+        launch: &McpServerLaunch,
+    ) -> Result<Option<McpServerLaunch>, McpError> {
+        let name = OsString::from("PATH");
+        if launch.environment.contains_key(&name) {
+            return Ok(None);
+        }
+        let given = self.inner.search_path.read().expect("search path").clone();
+        let Some(given) = given else {
+            return Ok(None);
+        };
+        let mut stopping = self.inner.stopping.subscribe();
+        let path = tokio::select! {
+            path = given.search_path() => path,
+            _ = stopping.wait_for(|stopping| *stopping) => return Err(McpError::Stopped),
+        };
+        Ok(path.map(|path| {
+            let mut launch = launch.clone();
+            launch.environment.insert(name, path);
+            launch
+        }))
     }
 
     /// `launch` as a harness's session of it starts now: with the open
@@ -743,6 +787,8 @@ impl McpServers {
         frame_limit: usize,
     ) -> Result<McpSession, McpError> {
         let inner = &self.inner;
+        let on_path = self.with_search_path(launch).await?;
+        let launch = on_path.as_ref().unwrap_or(launch);
         let server = launch.server.name.as_str();
         if *inner.stopping.borrow() {
             return Err(McpError::Stopped);

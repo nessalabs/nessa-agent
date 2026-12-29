@@ -125,11 +125,11 @@ fn world_on(
     fs::write(folder.path().join("devices.json"), devices.to_string()).unwrap();
     let at = folder.path().as_os_str().to_owned();
     let env: ProgramEnv = Arc::new(move || {
-        vec![
+        Box::pin(std::future::ready(vec![
             ("PATH".into(), std::env::var_os("PATH").unwrap()),
             ("TMPDIR".into(), at.clone()),
             (OsString::from("NESSA_STAND_IN_PHONES"), at.clone()),
-        ]
+        ]))
     });
     let audit = Arc::new(Kept {
         changes: Mutex::default(),

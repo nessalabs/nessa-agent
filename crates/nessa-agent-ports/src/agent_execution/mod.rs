@@ -11,6 +11,7 @@ pub mod permissions;
 #[doc(hidden)]
 pub mod provider_fields;
 pub mod providers;
+pub mod search_path;
 pub mod sessions;
 pub mod subagents;
 pub mod tools;

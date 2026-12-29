@@ -1,4 +1,4 @@
-use super::agent::{agent_search_path, AgentsConfig};
+use super::agent::AgentsConfig;
 use super::mcp_transport_authorization::TransportAuthorization;
 use super::runtime_config::{RuntimeConfig, MAX_CONFIG_BYTES};
 use crate::conversation::application::{AppCallPolicyEvaluator, DroppedContexts, McpAppAudit};
@@ -25,6 +25,7 @@ use nessa_mcp_authorization::infrastructure::{
     FileAuthorizationAudit, FileRecords, HttpsOAuth, LoopbackCallback, OsEntropy, SystemAuthClock,
 };
 use nessa_sdk::mcp_servers::NoAuthorization;
+use nessa_sdk::search_path::LaunchSearchPath;
 use nessa_sdk::sessions::SessionId;
 use nessa_sdk::{
     acp::sessions::{McpServerList, McpServerSource, StandInSessions, StdioMcpServer},
@@ -133,19 +134,14 @@ pub(super) fn relay_socket(namespace: &Path, slot: &SlotId, uid: u32) -> PathBuf
 }
 
 pub(super) fn server_environment(
-    captured: &crate::agents::application::Capture,
     lookup: impl Fn(&str) -> Option<OsString>,
 ) -> BTreeMap<OsString, OsString> {
-    let mut environment: BTreeMap<OsString, OsString> = [
+    [
         "HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "TZ",
     ]
     .into_iter()
     .filter_map(|key| lookup(key).map(|value| (key.into(), value)))
-    .collect();
-    if let Some(path) = agent_search_path(captured, lookup("PATH")) {
-        environment.insert("PATH".into(), path);
-    }
-    environment
+    .collect()
 }
 
 pub(super) fn stand_ins(
@@ -322,15 +318,24 @@ pub(super) struct GatewayServers {
     pub(super) lent_tools: Option<Arc<dyn BuiltInServer>>,
 }
 
+pub(super) struct ServerBase {
+    pub(super) environment: BTreeMap<OsString, OsString>,
+    pub(super) search_path: Arc<dyn LaunchSearchPath>,
+}
+
 pub(super) async fn compose(
     agents: &mut AgentsConfig,
     socket: &Path,
     gateway: &Path,
-    environment: BTreeMap<OsString, OsString>,
+    base: ServerBase,
     bundled: bool,
     served: GatewayServers,
     runs: Runs,
 ) -> Result<Option<McpComposition>, RunError> {
+    let ServerBase {
+        environment,
+        search_path,
+    } = base;
     let GatewayServers {
         offered: built_in,
         lent_tools,
@@ -361,6 +366,7 @@ pub(super) async fn compose(
         .map_err(|problem| RunError::Agent(problem.to_string()))?;
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new()))
         .map_err(|error| RunError::Agent(error.to_string()))?;
+    servers.give_search_path(search_path);
     servers
         .replace_all(launch_set, remotes)
         .map_err(|error| RunError::Agent(error.to_string()))?;

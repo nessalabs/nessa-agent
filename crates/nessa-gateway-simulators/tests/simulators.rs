@@ -93,7 +93,7 @@ impl Apple for Pretend {
 
 #[async_trait]
 impl Helpers for Pretend {
-    fn missing(&self) -> Option<Missing> {
+    async fn missing(&self) -> Option<Missing> {
         None
     }
 

@@ -183,7 +183,7 @@ async fn world(pace: Pace) -> World {
         LambdaConfig {
             api,
             ssh,
-            env: Arc::new(move || env.clone()),
+            env: Arc::new(move || Box::pin(std::future::ready(env.clone()))),
             folder: folder.path().join("a folder"),
             pace,
         },
@@ -525,7 +525,7 @@ fn spec_compute_013_a_key_is_never_sent_in_the_clear() {
     let config = |api: &str| LambdaConfig {
         api: api.to_owned(),
         ssh: "ssh".into(),
-        env: Arc::new(Vec::new),
+        env: Arc::new(|| Box::pin(std::future::ready(Vec::new()))),
         folder: "x".into(),
         pace: NO_PACE,
     };

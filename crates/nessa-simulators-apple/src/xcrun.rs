@@ -154,11 +154,11 @@ fn percent(line: &str) -> Option<u8> {
 }
 
 impl Xcrun {
-    fn begin(&self, args: &[&str]) -> Result<Child, SimulatorError> {
+    async fn begin(&self, args: &[&str]) -> Result<Child, SimulatorError> {
         let Some(program) = &self.program else {
             return Err(SimulatorError::NotReady(Missing::Mac));
         };
-        let env = self.xcode.env().map_err(SimulatorError::NotReady)?;
+        let env = self.xcode.env().await.map_err(SimulatorError::NotReady)?;
         let child = Command::new(program)
             .args(args)
             .env_clear()
@@ -179,7 +179,7 @@ impl Xcrun {
     }
 
     async fn run(&self, args: &[&str], time: Duration) -> Result<Ended, SimulatorError> {
-        let child = self.begin(args)?;
+        let child = self.begin(args).await?;
         match clock::timeout(time, child.wait_with_output()).await {
             Ok(Ok(output)) => Ok(Ended {
                 code: output.status.code(),
@@ -368,7 +368,9 @@ impl Xcrun {
         reached: &(dyn Fn(u8) + Send + Sync),
         mut cancel: Cancel,
     ) -> Result<(), NotInstalled> {
-        let child = self.begin(&["xcodebuild", "-downloadPlatform", "iOS"]);
+        let child = self
+            .begin(&["xcodebuild", "-downloadPlatform", "iOS"])
+            .await;
         let mut child = child.map_err(why)?;
         let (told, wrong) = (child.stdout.take(), child.stderr.take());
         let said = async {

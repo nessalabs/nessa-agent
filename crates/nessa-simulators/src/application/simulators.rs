@@ -110,7 +110,9 @@ impl Simulators {
 
     pub(super) async fn read(&self) -> Result<Mac, SimulatorError> {
         let mut mac = self.apple.read().await?;
-        mac.missing = mac.missing.or_else(|| self.helpers.missing());
+        if mac.missing.is_none() {
+            mac.missing = self.helpers.missing().await;
+        }
         Ok(mac)
     }
 
@@ -457,7 +459,7 @@ mod tests {
 
     #[async_trait]
     impl Helpers for Here {
-        fn missing(&self) -> Option<Missing> {
+        async fn missing(&self) -> Option<Missing> {
             None
         }
 

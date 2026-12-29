@@ -149,6 +149,11 @@ pub mod mcp_servers {
     };
 }
 
+/// For a host: the `PATH` it starts its own programs with.
+pub mod search_path {
+    pub use nessa_agent_ports::agent_execution::search_path::LaunchSearchPath;
+}
+
 /// For a host: skills that MCP servers publish.
 pub mod mcp_skills {
     pub use nessa_agent_domain::mcp_skills::{

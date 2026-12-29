@@ -2041,8 +2041,10 @@ async fn conversations(
         artifact_blobs,
         pages,
     } = settings;
-    let startup_capture =
-        nessa_gateway_machines::agents::application::settled(&*host_environment).await;
+    let search_path = super::startup_capture::StartupSearchPath::of(
+        host_environment.clone(),
+        std::env::var_os("PATH"),
+    );
     let launches: Arc<dyn nessa_gateway_machines::agents::application::AccountLaunches> =
         agent_accounts.clone();
     let gate: Arc<dyn nessa_types::agents::launch::OpeningGate> = Arc::new(
@@ -2093,9 +2095,12 @@ async fn conversations(
                     libc::geteuid()
                 }),
                 &gateway,
-                super::mcp_servers::server_environment(&startup_capture, |key| {
-                    std::env::var_os(key)
-                }),
+                super::mcp_servers::ServerBase {
+                    environment: super::mcp_servers::server_environment(|key| {
+                        std::env::var_os(key)
+                    }),
+                    search_path: search_path.clone(),
+                },
                 packaged_agents,
                 super::mcp_servers::GatewayServers {
                     offered: built_in,
@@ -2230,6 +2235,8 @@ async fn conversations(
         .collect();
     let mut deferred = configured_keyed.clone();
     deferred.extend(host_adapters.iter().copied());
+    let startup_capture =
+        super::startup_capture::capture_to_build_from(agents, &deferred, &*host_environment).await;
     let agent_clock: Arc<dyn nessa_sdk::clock::Clock> =
         Arc::new(nessa_sdk::clock::RuntimeClock::new());
     let mut built = super::agent::providers(
@@ -2327,7 +2334,7 @@ async fn conversations(
     let fixed_probe = LocalAgentProbe::from_environment(
         launch_files(Some(agents), &built.unavailable, &startup_capture)
             .into_iter()
-            .filter(|(agent, _)| !is_keyed(*agent))
+            .filter(|(agent, _)| !is_keyed(*agent) && !deferred.contains(agent))
             .collect(),
         credentials.clone(),
     );
@@ -2605,7 +2612,7 @@ async fn conversations(
         nessa_conversation_stores::infrastructure::LocalBackgroundTasks::open(&background_path)
             .map_err(|error| RunError::Agent(format!("background task store: {error}")))?;
     let background_environment: Vec<(std::ffi::OsString, std::ffi::OsString)> =
-        super::mcp_servers::server_environment(&startup_capture, |key| std::env::var_os(key))
+        super::mcp_servers::server_environment(|key| std::env::var_os(key))
             .into_iter()
             .collect();
     let supervisor = shepherd::SupervisorBuilder::new().build();
@@ -2615,6 +2622,7 @@ async fn conversations(
     > = Arc::new(ShepherdBackgroundTasks::new(
         supervisor,
         background_environment,
+        search_path.clone(),
         Arc::new(shepherd::SystemClock),
     ));
     let background_runner = match &sandboxes {
@@ -2938,6 +2946,11 @@ async fn conversations(
     let ownership_snapshot = OwnershipStore::read(ownership_store.as_ref())
         .await
         .map_err(|error| RunError::Agent(format!("ownership read: {error:?}")))?;
+    let close_interrupted = ownership_snapshot
+        .lifetimes
+        .iter()
+        .any(|lifetime| lifetime.state == nessa_sdk::subagents::LifetimeState::Closing);
+    super::startup_capture::capture_for(close_interrupted, &*host_environment).await;
     service
         .recover_owned_threads(&ownership_snapshot)
         .await
@@ -2958,6 +2971,7 @@ async fn conversations(
             Arc::new(ShepherdBackgroundTasks::new(
                 processes.clone(),
                 environment,
+                search_path.clone(),
                 Arc::new(shepherd::SystemClock),
             ))
         }),

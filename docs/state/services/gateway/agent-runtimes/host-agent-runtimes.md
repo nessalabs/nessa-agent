@@ -15,6 +15,7 @@ sources:
   - crates/nessa-gateway-machines/src/agents/application/host_environment.rs
   - crates/nessa-gateway-machines/src/agents/application/login_shell.rs
   - crates/nessa-server/src/composition/host_environment.rs
+  - crates/nessa-server/src/composition/startup_capture.rs
   - crates/nessa-server/src/composition/agent.rs
   - crates/nessa-gateway-machines/src/agents/infrastructure/vendors/claude/settings.rs
   - crates/nessa-gateway-machines/src/agents/infrastructure/vendors/claude/auth_status.rs
@@ -171,15 +172,40 @@ the launch already holds, one any agent descriptor names, or a `NESSA_` name is
 not taken. An account other than the
 default and a team chat get none of it.
 
-Startup waits once for the first capture, bounded by its budget, before it
-composes the configured MCP servers and the background-task runner. Their
-environment is fixed for the life of the process: they keep the startup
-capture's `PATH`, and a Re-check or a later capture changes agent launches
-only. Using a changed `PATH` there needs a gateway restart. When the startup
+The gateway serves while the first capture runs. MCP servers and background
+tasks ask `StartupSearchPath` for their `PATH` as each one starts, and wait for
+it there: it answers with the first capture that settles and keeps that answer
+for the life of the process, so a Re-check or a later capture changes agent
+launches only. Using a changed `PATH` there needs a gateway restart. When that
 capture fails or times out, those two start with the gateway's own `PATH` and
-nothing else. A profile that hangs therefore costs at most the capture budget,
-once, at startup; after that it never blocks serving, and after a Re-check a
-conversation start waits at most `SETTLE_LIMIT`.
+nothing else. One with a `PATH` of its own neither waits nor takes this one,
+and a stop ends the wait. The configured MCP launches never hold this `PATH`,
+so the digests stand-ins are admitted by do not depend on when the capture
+ends. The helper programs of simulators and compute accounts wait for the
+current capture the same way (`program_env`). Bundled and keyed agents are built
+when a conversation starts; only an agent configured by hand without a key, on a
+gateway without bundled agents, is built from the capture at startup
+(`capture_to_build_from`), and with one startup waits for it. Startup also
+waits when the last gateway was stopped while closing a thread, because
+finishing that close may need its agent. Each wait is at most `SETTLE_LIMIT`,
+and starts again when a Re-check replaces the capture.
+
+~~~mermaid
+sequenceDiagram
+    participant G as Gateway
+    participant S as Login shell
+    participant P as StartupSearchPath
+    participant M as MCP server or task
+    G->>S: capture begins
+    G->>P: of(environment, own PATH)
+    opt an agent built from the capture at startup
+        S-->>G: settled
+    end
+    G->>G: serves
+    M->>P: search_path() as it starts
+    S-->>P: first capture settles
+    P-->>M: PATH, the same one from now on
+~~~
 
 ## Proposed behavior
 
