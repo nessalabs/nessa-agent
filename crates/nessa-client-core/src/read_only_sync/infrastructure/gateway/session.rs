@@ -8,7 +8,7 @@
 //! "Protected reads over the native channel", rows PR1, PR3, PR9).
 use super::grant_follow::{GrantDelivery, GrantFollow, GRANT_FOLLOW_ID};
 use super::view_follow::{ViewDelivery, ViewFollow, VIEW_FOLLOW_ID};
-use crate::protected::{io_cause, Channel, DeadlineStream, FramePoll, Link};
+use crate::protected::{io_cause, Channel, DeadlineStream, FramePoll, Link, DIRECT_TLS_MS};
 use crate::read_only_sync::application::{
     held_file::busy, Cancellation, FollowRefusal, GatewayConnector, GatewayError, GatewayOutcome,
     GatewayPolicy, GatewayStream, HeldFileRefusal,
@@ -161,7 +161,7 @@ pub(crate) fn select_native(
         )?;
         let mut stream = DeadlineStream::new(stream, clock.clone(), cancellation.clone(), deadline);
         stream.remaining()?;
-        let direct_until = clock.elapsed_ms().saturating_add(500);
+        let direct_until = clock.elapsed_ms().saturating_add(DIRECT_TLS_MS);
         let fallback =
             target.is_some() && connector.direct_with_fallback() && direct_until < deadline;
         if fallback {

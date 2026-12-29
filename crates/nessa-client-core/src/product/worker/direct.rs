@@ -1,7 +1,7 @@
 use super::{
     lock, Cancellation, NativeIdentity, Open, Owner, ProductConnector, ProductPath, Route, Stream,
 };
-use crate::protected::DeadlineStream;
+use crate::protected::{DeadlineStream, DIRECT_TLS_MS};
 use nessa_auth_pairing::adapters::pairing::{GatewayTrust, NativeTransport};
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -10,7 +10,6 @@ use std::time::Duration;
 
 const FIRST_MS: u64 = 5_000;
 const MAX_MS: u64 = 60_000;
-const BUDGET_MS: u64 = 1_000;
 
 struct Probe(Arc<Owner>);
 impl Cancellation for Probe {
@@ -92,7 +91,7 @@ impl Return {
         let pin = self.pin;
         let owner = self.owner.clone();
         let identity = self.identity.clone();
-        let deadline = now.saturating_add(BUDGET_MS);
+        let deadline = now.saturating_add(DIRECT_TLS_MS);
         self.checking = Builder::new()
             .name("nessa-direct".into())
             .spawn(move || {

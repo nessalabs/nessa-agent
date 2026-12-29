@@ -26,6 +26,10 @@ struct Tap {
 
 impl Tap {
     fn start(listener: &TcpListener, target: SocketAddr) -> Self {
+        Self::delayed(listener, target, Duration::ZERO)
+    }
+
+    fn delayed(listener: &TcpListener, target: SocketAddr, delay: Duration) -> Self {
         let listener = listener.try_clone().unwrap();
         let (send, cut) = mpsc::sync_channel(1);
         let outgoing = Arc::new(AtomicUsize::new(0));
@@ -44,6 +48,9 @@ impl Tap {
             let upload = thread::spawn(move || {
                 forward_when(reader, writer, up, || out.load(Ordering::SeqCst))
             });
+            if !delay.is_zero() {
+                thread::sleep(delay);
+            }
             forward_when(server, phone, down, || {
                 incoming_enabled.load(Ordering::SeqCst)
             });
@@ -127,11 +134,17 @@ fn paired_product_route_recovery_stalled_tls() {
     recover(Outage::StalledTls);
 }
 
+#[test]
+fn paired_product_route_recovery_slow_probe() {
+    recover(Outage::SlowProbe);
+}
+
 #[derive(Debug)]
 enum Outage {
     Cut,
     Silent,
     StalledTls,
+    SlowProbe,
     PathChange,
     InvalidRestoration,
 }
@@ -239,9 +252,19 @@ fn recover(outage: Outage) {
         drop(invalid);
         through_relay.reads(&product, &expected, "relay after failed TLS probe");
     }
+    if matches!(outage, Outage::SlowProbe) {
+        for _ in 0..2 {
+            let slow = Tap::delayed(&restored, gateway, Duration::from_millis(650));
+            product.network_changed();
+            slow.worker.join().unwrap();
+            let (up, down) = slow.counts();
+            assert!(up > 0 && down > 0);
+            through_relay.reads(&product, &expected, "relay after slow direct check");
+        }
+    }
     let available = os::now();
     let probe = Tap::start(&restored, gateway);
-    if matches!(outage, Outage::PathChange) {
+    if matches!(outage, Outage::PathChange | Outage::SlowProbe) {
         product.network_changed();
     }
     probe.worker.join().unwrap();

@@ -9,6 +9,8 @@ use nessa_auth_pairing::adapters::pairing::NativeTransport;
 use nessa_protocol::pairing::{encode_frame, FrameReader, MAX_PROTECTED_REQUEST_BYTES};
 use std::io::{Error, ErrorKind, Read, Write};
 
+pub(crate) const DIRECT_TLS_MS: u64 = 500;
+
 /// Product frames over one of the two links a product session runs on.
 pub(crate) struct Channel {
     pub(crate) transport: Link,
