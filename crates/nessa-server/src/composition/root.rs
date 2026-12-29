@@ -321,6 +321,7 @@ impl CompositionRoot {
             voice,
             github_live,
             workflows,
+            documents,
         } = composed;
         let conversations = product.conversation.service.clone();
         let warm_ups = Arc::new(warm_ups);
@@ -489,6 +490,15 @@ impl CompositionRoot {
         let (feeds, within) = (product.feeds.clone(), product.settings.handshake_timeout());
         let live = live_route(feeds, served.clone(), within);
         let mut router = http::router(product).merge(preview_routes(desk.previews).merge(live));
+        if let Some(hub) = documents {
+            let tickets = std::sync::Arc::new(super::live_docs_ws::BinaryDocTickets::new());
+            router = router.merge(super::live_docs_ws::router(
+                hub,
+                tickets,
+                served.clone(),
+                within,
+            ));
+        }
         if let Some(sandboxes) = &sandboxes {
             router = router.merge(sandboxes.router(served.clone()));
         }

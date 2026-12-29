@@ -216,6 +216,7 @@ pub(super) struct LocalProduct {
     pub(super) github_app: Option<super::github_app::TeamGithubApp>,
     pub(super) voice: Option<super::voice::Voice>,
     pub(super) github_live: Option<Arc<crate::github_relay::application::LiveEvents>>,
+    pub(super) documents: Option<nessa_gateway_cloud::live_docs::DocHub>,
 }
 
 #[cfg(unix)]
@@ -1739,6 +1740,7 @@ pub(super) async fn product_state(
     product = product.with_areas(work.routes);
     let kept_vault = vault.vault.clone();
     let vault = super::vault::area(vault, product.accounts.github.clone(), cloud.vault_opened());
+    let doc_hub = cloud.documents.clone();
     let (cloud, documents) = cloud.set_up(&product);
     let desk = super::desk_area::desk(&product, terminals, terminal_host, webhooks.clone());
     product = product.with_areas(vault.routes().join(cloud).join(desk.routes));
@@ -1813,6 +1815,7 @@ pub(super) async fn product_state(
         voice,
         github_live,
         workflows,
+        documents: doc_hub,
     })
 }
 
