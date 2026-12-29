@@ -1,22 +1,39 @@
 import { MAX_IMAGE_ATTACHMENT_BYTES } from "@nessa/client/internal"
-import { useId, useState } from "react"
-import { ChevronDown, Download, File as FileIcon, Image as ImageIcon } from "lucide-react"
+import { useId, useState, type ReactNode } from "react"
+import {
+  ChevronDown,
+  Download,
+  File as FileIcon,
+  Film,
+  Image as ImageIcon,
+  Play,
+} from "lucide-react"
 import { Button } from "@nessa-ui/react/button"
 import { Card } from "@nessa-ui/react/card"
 import { fileExtension, formatFileSize } from "@nessa-ui/react/file-preview"
-import { previewableImage, type OpenedImage, type PublishedFile } from "../model"
+import {
+  isVideoFile,
+  previewableImage,
+  type OpenedImage,
+  type PublishedFile,
+} from "../model"
 import {
   HELD_FILE_NOT_SAVED_TEXT,
   heldFileFailureText,
   useHeldFile,
   useRetryHeldFile,
   useSaveHeldFile,
+  type HeldFileShown,
   type HeldFileSaving,
 } from "./held-files"
 import "./published-files.css"
 
+const readUnasked = (file: PublishedFile) => file.size <= MAX_IMAGE_ATTACHMENT_BYTES
+
 export function previewedInCard(file: PublishedFile): boolean {
-  return previewableImage(file.mediaType) && file.size <= MAX_IMAGE_ATTACHMENT_BYTES
+  return (
+    isVideoFile(file.mediaType) || (previewableImage(file.mediaType) && readUnasked(file))
+  )
 }
 
 export function PublishedFiles({
@@ -33,7 +50,7 @@ export function PublishedFiles({
     file,
     key: `${file.digest}:${file.mediaType}:${index}`,
   }))
-  const pictures = entries.filter(({ file }) => previewedInCard(file))
+  const previewed = entries.filter(({ file }) => previewedInCard(file))
   const others = entries.filter(({ file }) => !previewedInCard(file))
   return (
     <ul
@@ -43,7 +60,7 @@ export function PublishedFiles({
       className="nessa-published-files m-0 flex list-none flex-col items-start gap-2 p-0"
       data-published-files
     >
-      {pictures.map(({ file, key }) => (
+      {previewed.map(({ file, key }) => (
         <li key={key} className="max-w-full">
           <PublishedFileCard
             conversationId={conversationId}
@@ -146,19 +163,21 @@ function PublishedFileCard({
   file: PublishedFile
   onOpen: (() => void) | undefined
 }) {
-  const previewed = previewedInCard(file)
+  const video = isVideoFile(file.mediaType)
   const size = formatFileSize(file.size)
   return (
     <Card
       role="group"
       aria-label={`${file.name}, ${size}`}
-      className="w-(--nessa-file-card) max-w-full gap-0 overflow-hidden py-0 shadow-none"
+      className={`${video ? "w-(--nessa-video-card)" : "w-(--nessa-file-card)"} max-w-full gap-0 overflow-hidden py-0 shadow-none`}
       data-published-file={file.name}
       title={`${file.name}, ${size}`}
     >
-      {previewed ? (
+      {video ? (
+        <PublishedVideo conversationId={conversationId} file={file} />
+      ) : (
         <PublishedPicture conversationId={conversationId} file={file} onOpen={onOpen} />
-      ) : null}
+      )}
       <PublishedFileRow conversationId={conversationId} file={file} />
     </Card>
   )
@@ -175,6 +194,8 @@ function PublishedFileRow({
     <div className="flex min-w-0 items-center gap-2 py-1.5 ps-3 pe-1.5">
       {previewableImage(file.mediaType) ? (
         <ImageIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+      ) : isVideoFile(file.mediaType) ? (
+        <Film aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
       ) : (
         <FileIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
       )}
@@ -225,28 +246,115 @@ function PublishedPicture({
       </span>
     )
   }
+  return <NotShown area={pictureArea} shown={shown} retry={retry} />
+}
+
+const videoArea = "flex aspect-video w-full items-center justify-center bg-accent"
+
+function PublishedVideo({
+  conversationId,
+  file,
+}: {
+  conversationId: string | undefined
+  file: PublishedFile
+}) {
+  const [pressed, setPressed] = useState(false)
+  if (pressed || readUnasked(file))
+    return (
+      <VideoPlayer conversationId={conversationId} file={file} playAtOnce={pressed} />
+    )
+  return (
+    <span className={videoArea} data-held-file="unasked">
+      <Button
+        type="button"
+        variant="tinted"
+        aria-label={`Play ${file.name}`}
+        onClick={() => setPressed(true)}
+      >
+        <Play aria-hidden="true" />
+        Play
+      </Button>
+    </span>
+  )
+}
+
+function VideoPlayer({
+  conversationId,
+  file,
+  playAtOnce,
+}: {
+  conversationId: string | undefined
+  file: PublishedFile
+  playAtOnce: boolean
+}) {
+  const shown = useHeldFile(conversationId, file)
+  const retry = useRetryHeldFile(conversationId, file)
+  const [unplayable, setUnplayable] = useState<string>()
+  if (shown?.state !== "shown")
+    return <NotShown area={videoArea} shown={shown} retry={retry} />
+  if (unplayable === shown.url)
+    return (
+      <AreaNote area={videoArea} state="unplayable" text="This video can’t play here" />
+    )
+  return (
+    <video
+      src={shown.url}
+      controls
+      playsInline
+      preload="auto"
+      autoPlay={playAtOnce}
+      aria-label={file.name}
+      className={`${videoArea} object-contain`}
+      data-held-file="shown"
+      onError={() => setUnplayable(shown.url)}
+    />
+  )
+}
+
+function NotShown({
+  area,
+  shown,
+  retry,
+}: {
+  area: string
+  shown: Exclude<HeldFileShown, { state: "shown" }> | undefined
+  retry: (() => void) | undefined
+}) {
   if (shown?.state === "failed")
     return (
-      <span
-        className={`${pictureArea} flex-col gap-1 px-3 text-center`}
-        data-held-file="failed"
-      >
-        <span className="font-sans nessa-text-1 text-muted-foreground">
-          {heldFileFailureText(shown.reason)}
-        </span>
+      <AreaNote area={area} state="failed" text={heldFileFailureText(shown.reason)}>
         {shown.reason === "unavailable" && retry ? (
           <Button type="button" variant="plain" size="sm" onClick={retry}>
             Retry
           </Button>
         ) : null}
-      </span>
+      </AreaNote>
     )
   return (
     <span
-      className={`${pictureArea} animate-pulse`}
+      className={`${area} animate-pulse`}
       aria-busy={shown ? true : undefined}
       data-held-file={shown?.state ?? "unread"}
     />
+  )
+}
+
+function AreaNote({
+  area,
+  state,
+  text,
+  children,
+}: {
+  area: string
+  state: "failed" | "unplayable"
+  text: string
+  children?: ReactNode
+}) {
+  return (
+    <span className={`${area} flex-col gap-1 px-3 text-center`} data-held-file={state}>
+      <span className="font-sans nessa-text-1 text-muted-foreground">{text}</span>
+      {children}
+    </span>
   )
 }
 
