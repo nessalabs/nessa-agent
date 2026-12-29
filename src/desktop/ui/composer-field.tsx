@@ -87,7 +87,7 @@ function PlainField({
     }
   }, [takesFocus, inFront])
   useLayoutEffect(() => {
-    const around = field.current?.parentElement
+    const around = field.current?.closest<HTMLElement>(".desktop-composer")
     if (!around) return
     return () => {
       around.style.minHeight = `${around.offsetHeight}px`

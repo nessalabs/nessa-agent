@@ -384,9 +384,12 @@ export default story(
       await scrollTo("end")
       const work = pane.locator('[data-slot="tool-trace-step"]').last()
       await work.waitFor({ state: "attached", timeout: STEP_MS })
-      const workBox = await work.boundingBox()
-      const runningBox = await newer.boundingBox()
-      assert.ok(workBox && runningBox && runningBox.y > workBox.y + workBox.height)
+      await waitFor(
+        async () => ({ work: await work.boundingBox(), plan: await newer.boundingBox() }),
+        ({ work, plan }) => Boolean(work && plan && plan.y > work.y + work.height),
+        abort,
+        "the newer plan to stand under the running work",
+      )
       const third = await waitForTurn(
         client,
         conversationId,

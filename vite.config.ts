@@ -9,6 +9,7 @@ import { lightbox } from "@nessalabs/lightbox/vite"
 
 import { sharedPackages, viteAliases } from "./scripts/nessa-ui-paths.mjs"
 import { limitGroupSelectors } from "./src/desktop/limit-group-selectors"
+import { lateStyles } from "./src/desktop/lazy/late-styles"
 import { preloadedWithLazyChunk } from "./src/desktop/lazy/preload-dependencies"
 import { appSandbox } from "./src/desktop/widgets/app/sandbox/serve"
 import { pageClient } from "./src/desktop/widgets/app/sandbox/page-client"
@@ -59,6 +60,7 @@ export default defineConfig({
     },
     react(),
     tailwindcss(),
+    lateStyles(),
     lightbox({ setup: "/src/desktop/lightbox.setup.tsx" }),
     {
       name: "limit-group-selectors",

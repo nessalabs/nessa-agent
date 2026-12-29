@@ -98,6 +98,13 @@ loads; nothing else asks the bundler for a surface's chunk.
   Try again's fresh window could never load the surface. A failed import
   belongs to the page's module map, which a reload replaces. The page's own
   startup preloads stay.
+- A lazy chunk's stylesheet is loaded with media that match nothing, and
+  matches everything once it has arrived (`lateStyles` in
+  `src/desktop/lazy/late-styles.ts` changes Vite's preload helper). While a
+  matching stylesheet loads, WebKit reports a size of 0 for everything new on
+  the page, so a chat opened in that moment was measured twice in one frame
+  and the window logged a ResizeObserver loop. The plugin fails the build
+  when Vite's helper no longer looks as it expects.
 - A reload is a new page to the host: what the window holds only in memory
   (open panel tabs, a voice call, the host's browser views) ends with it,
   and the window comes back on its saved workspace. A load failure means the
