@@ -237,6 +237,25 @@ describe("a pull request's files", () => {
     expect(outcome.read.files.map((file) => file.path)).toEqual(["read-2"])
   })
 
+  it("tells no part whose commit is not known yet", async () => {
+    const { gateway } = over({
+      "github.getPull": () => told(commit(1)),
+      "github.listPullFiles": ({ after }: { after?: number }) =>
+        after === undefined
+          ? { items: [changed("a", { status: "deleted" })], next: 1 }
+          : {
+              items: [changed(`b${after}`)],
+              head: commit(1),
+              ...(after === 1 && { next: 2 }),
+            },
+    })
+    const { parts, follower } = follow()
+    const outcome = await gateway.readPullFiles?.(agent, 90, follower)
+    if (!outcome?.ok) throw new Error("refused")
+    expect(outcome.read.files.map((file) => file.path)).toEqual(["a", "b1", "b2"])
+    expect(parts).toEqual([])
+  })
+
   it("asks for the files only once it knows the commit they should be of", async () => {
     const heads = [commit(1), commit(2)]
     let known = commit(1)

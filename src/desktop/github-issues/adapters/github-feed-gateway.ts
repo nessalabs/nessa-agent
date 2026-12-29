@@ -252,7 +252,7 @@ async function readPullOnce(
     read = part.read
     if (part.state === "end") break
     if (!wanted()) return { state: "left" }
-    onPart({ files: read.files, lines, complete: false })
+    if (read.sure) onPart({ files: read.files, lines, complete: false })
     answer = await issues.listGithubPullFiles({ ...at, after: part.after })
   }
   if (!read.sure && (await issues.getGithubPull(at)).head !== head)
