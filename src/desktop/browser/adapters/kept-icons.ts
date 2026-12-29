@@ -1,7 +1,9 @@
 import type { BookmarksStore } from "../application/bookmarks"
 import type { FaviconCache } from "../favicon-cache"
+import type { Bookmarks } from "../model/bookmarks"
 import {
   iconsToKeep,
+  originsOf,
   readIcons,
   sameIcons,
   storedIcons,
@@ -39,15 +41,21 @@ export function withKeptIcons(
       kept = icons
       cache.keep(icons)
     }
+    let settled: Bookmarks | null = null
     const settle = () => {
       const items = store.confirmed()
       if (items === null) return
+      const arrived = items !== settled
+      settled = items
       const stored = onDisk()
+      const here = originsOf(items)
+      const ofOtherWindows = [...(stored ?? [])].filter(([origin]) => !here.has(origin))
       const next = iconsToKeep(
         items,
         (origin) => cache.seenInTheOpen(origin),
         new Map([...kept, ...(stored ?? [])]),
         room,
+        arrived ? undefined : new Map(ofOtherWindows),
       )
       if (stored && !sameIcons(stored, next))
         try {

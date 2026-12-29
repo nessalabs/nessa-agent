@@ -7,14 +7,19 @@ export interface IconRoom {
   readonly all: number
 }
 
+export const originsOf = (bookmarks: Bookmarks): ReadonlySet<string> =>
+  new Set(bookmarks.filter(isBookmark).map(({ url }) => new URL(url).origin))
+
 export function iconsToKeep(
   bookmarks: Bookmarks,
   seen: (origin: string) => string | null,
   kept: SiteIcons,
   room: IconRoom,
+  held: SiteIcons = new Map(),
 ): SiteIcons {
-  const next = new Map<string, string>()
+  const next = new Map(held)
   let left = room.all
+  for (const [origin, icon] of held) left -= origin.length + icon.length
   for (const item of bookmarks) {
     if (!isBookmark(item)) continue
     const { origin } = new URL(item.url)

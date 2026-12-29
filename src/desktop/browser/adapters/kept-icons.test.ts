@@ -87,6 +87,17 @@ it("[BROWSERMARK-011|test|kept-by-a-window-now-closed] forgets an icon another w
   await vi.waitFor(() => expect([...storage.held.values()]).toEqual(["{}"]))
 })
 
+it("[BROWSERMARK-011|test|a-window-behind-the-others] leaves icons of bookmarks it has not heard of", async () => {
+  const storage = disk()
+  const behind = opened(storage, [url])
+  const ahead = opened(storage, [url, "https://b.test/"])
+  ahead.cache.remember("https://b.test/", icon("b"))
+  behind.cache.remember(url, icon("a"))
+  const next = opened(storage, [url, "https://b.test/"])
+  expect(next.cache.peek("https://b.test/")).toBe(icon("b"))
+  expect(next.cache.peek(url)).toBe(icon("a"))
+})
+
 it("[BROWSERMARK-011|test|storage-that-refuses] still shows icons when the storage refuses", async () => {
   vi.spyOn(console, "warn").mockImplementation(() => undefined)
   const refuses = () => {
