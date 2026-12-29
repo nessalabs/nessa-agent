@@ -988,6 +988,8 @@ pub(super) async fn product_state(
                     doc_person_keys,
                     #[cfg(unix)]
                     artifact_blobs: config.artifact_blobs().cloned(),
+                    #[cfg(unix)]
+                    disable_shared_docs_mirroring: config.disable_shared_docs_mirroring(),
                     pages,
                 },
             )
@@ -1988,6 +1990,8 @@ struct ConversationSettings {
     doc_person_keys: Option<nessa_gateway_cloud::live_docs::PersonKeys>,
     #[cfg(unix)]
     artifact_blobs: Option<nessa_gateway_host::env::BlobSettings>,
+    #[cfg(unix)]
+    disable_shared_docs_mirroring: bool,
     pages: Option<ConversationPagesSettings>,
 }
 
@@ -2088,6 +2092,7 @@ async fn conversations(
         people,
         doc_person_keys,
         artifact_blobs,
+        disable_shared_docs_mirroring,
         pages,
     } = settings;
     let search_path = super::startup_capture::StartupSearchPath::of(
@@ -2922,12 +2927,14 @@ async fn conversations(
                         if let Some(keys) = doc_person_keys {
                             hub = hub.with_person_keys(keys);
                         }
-                        shared_docs = shared_account.map(|account| super::shared_docs::Inputs {
-                            account,
-                            docs: docs.clone(),
-                            names: Arc::new(hub.clone()),
-                            artifacts: artifacts.clone(),
-                        });
+                        if !disable_shared_docs_mirroring {
+                            shared_docs = shared_account.map(|account| super::shared_docs::Inputs {
+                                account,
+                                docs: docs.clone(),
+                                names: Arc::new(hub.clone()),
+                                artifacts: artifacts.clone(),
+                            });
+                        }
                         documents = Some(hub);
                     }
                     let composed_pages = pages.and_then(|pages| {

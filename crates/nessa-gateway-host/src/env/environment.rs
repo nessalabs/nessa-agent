@@ -28,6 +28,7 @@ pub struct Environment {
     kms_endpoint: Option<String>,
     sandbox_provider: Option<SandboxProviderConfig>,
     artifact_blobs: Option<BlobSettings>,
+    disable_shared_docs_mirroring: bool,
     thread_machine: bool,
 }
 
@@ -314,6 +315,7 @@ impl Environment {
             kms_endpoint,
             sandbox_provider,
             artifact_blobs,
+            disable_shared_docs_mirroring: load_disable_shared_docs_mirroring(source)?,
             thread_machine: load_thread_machine(source)?,
         })
     }
@@ -389,6 +391,10 @@ impl Environment {
 
     pub fn artifact_blobs(&self) -> Option<&BlobSettings> {
         self.artifact_blobs.as_ref()
+    }
+
+    pub fn disable_shared_docs_mirroring(&self) -> bool {
+        self.disable_shared_docs_mirroring
     }
 
     pub fn hosted_identity(&self) -> Option<&HostedIdentity> {
@@ -712,6 +718,16 @@ fn load_artifact_blobs(
         prefix: prefix.unwrap_or_default(),
         endpoint,
     }))
+}
+
+fn load_disable_shared_docs_mirroring(source: &impl EnvSource) -> Result<bool, EnvironmentError> {
+    match read_optional(source, key::DISABLE_SHARED_DOCS_MIRRORING)?.as_deref() {
+        None => Ok(false),
+        Some("yes") => Ok(true),
+        Some(_) => Err(EnvironmentError::Backend(
+            "NESSA_DISABLE_SHARED_DOCS_MIRRORING is yes or not set",
+        )),
+    }
 }
 
 fn load_thread_machine(source: &impl EnvSource) -> Result<bool, EnvironmentError> {
@@ -1566,5 +1582,21 @@ mod tests {
                 .set(key::AWS_ENDPOINT_URL, "http://127.0.0.1:4566")
         )
         .is_err());
+    }
+
+    #[test]
+    fn disable_shared_docs_mirroring_parses_yes_or_unset() {
+        assert!(!Environment::load(&MockEnv::new())
+            .unwrap()
+            .disable_shared_docs_mirroring());
+        assert!(
+            Environment::load(&MockEnv::new().set(key::DISABLE_SHARED_DOCS_MIRRORING, "yes"))
+                .unwrap()
+                .disable_shared_docs_mirroring()
+        );
+        assert!(
+            Environment::load(&MockEnv::new().set(key::DISABLE_SHARED_DOCS_MIRRORING, "no"))
+                .is_err()
+        );
     }
 }

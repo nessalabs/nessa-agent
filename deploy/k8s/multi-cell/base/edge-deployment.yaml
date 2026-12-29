@@ -1,0 +1,96 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: live-docs-edge
+  namespace: nessa-cell
+  labels:
+    app.kubernetes.io/name: live-docs-edge
+    app.kubernetes.io/part-of: nessa-cloud
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: live-docs-edge
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: live-docs-edge
+        app.kubernetes.io/part-of: nessa-cloud
+    spec:
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: edge
+          image: ghcr.io/nessalabs/nessa-server:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http-ws
+              containerPort: 8080
+              protocol: TCP
+          env:
+            - name: NESSA_HOST
+              value: "0.0.0.0"
+            - name: NESSA_PORT
+              value: "8080"
+            - name: NESSA_CELL_SHARD_COUNT
+              value: "4"
+            - name: NESSA_DOC_WORKER_HEADLESS_SVC
+              value: "doc-worker.nessa-cell.svc.cluster.local:8080"
+            - name: NESSA_DISABLE_SHARED_DOCS_MIRRORING
+              value: "yes"
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http-ws
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http-ws
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "256Mi"
+            limits:
+              cpu: "1000m"
+              memory: "1Gi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: live-docs-edge
+  namespace: nessa-cell
+  labels:
+    app.kubernetes.io/name: live-docs-edge
+    app.kubernetes.io/part-of: nessa-cloud
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: live-docs-edge
+  ports:
+    - name: http-ws
+      port: 80
+      targetPort: 8080
+      protocol: TCP
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: live-docs-edge
+  namespace: nessa-cell
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: live-docs-edge
+  minReplicas: 2
+  maxReplicas: 20
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
