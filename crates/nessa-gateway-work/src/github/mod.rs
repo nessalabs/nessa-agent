@@ -20,7 +20,7 @@ mod vault_secret;
 pub use app_jwt::RsaAppJwt;
 pub use area::{Github, GithubArea, LiveChoice, LiveEvents, LiveNow, LiveUnread, NotChosen};
 pub use audit::DurableGithubAudit;
-pub use pull_files::{PullPart, PullRead};
+pub use pull_files::{PullAt, PullPart, PullRead, PullWhole};
 pub use tasks::RunTasks;
 pub use token_vault::{remove_plaintext_sign_in, GithubTokenVault};
 pub use vault_access::GithubVaultAccess;

@@ -77,9 +77,8 @@ sequenceDiagram
 `set_pull_guide` keeps a guide for a pull request under the repository's name and
 the pull request's number. Its version stands for the head commit. There is no
 listing to share: after the guide arrives, the gateway reads the head, every
-changed file with the commit it belongs to (or the head again where GitHub does not
-say), and keeps the guide only if the head never moved
-and its version is the guide's. The app reads it with `pullGuides.get`, names
+changed file, and the head again. It keeps the guide only if the head never moved,
+every changed file was listed, and the head's version is the guide's. The app reads it with `pullGuides.get`, names
 the commit it shows, and is told whether the guide was written for that one.
 
 ## Rules the model checks

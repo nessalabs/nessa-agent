@@ -69,6 +69,19 @@ pub struct PullPart {
     pub patches: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PullAt {
+    pub head: String,
+    pub files: u64,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum PullWhole<Kept> {
+    Read(Vec<Kept>),
+    Moved,
+    Cut,
+}
+
 pub struct PullRead<'a> {
     pub connections: &'a GithubConnections,
     pub on: &'a GithubRepository,
@@ -83,22 +96,26 @@ impl PullRead<'_> {
             .await
     }
 
-    pub async fn head(&self) -> Result<String, GithubReadError> {
-        self.one(GithubReadKind::PullRequest(self.number)).await?["head"]["sha"]
+    pub async fn at(&self) -> Result<PullAt, GithubReadError> {
+        let pull = self.one(GithubReadKind::PullRequest(self.number)).await?;
+        pull["head"]["sha"]
             .as_str()
             .and_then(CommitSha::parse)
-            .map(|head| head.as_str().to_owned())
+            .zip(pull["changed_files"].as_u64())
+            .map(|(head, files)| PullAt {
+                head: head.as_str().to_owned(),
+                files,
+            })
             .ok_or(GithubReadError::Api(GithubReadFailure::InvalidAnswer))
     }
 
     pub async fn whole<Kept>(
         &self,
-        head: &str,
+        at: &PullAt,
         keep: impl Fn(GithubPullFile) -> Kept,
-    ) -> Result<Option<Vec<Kept>>, GithubReadError> {
+    ) -> Result<PullWhole<Kept>, GithubReadError> {
         let mut files = Vec::new();
         let mut after = Some(0);
-        let mut sure = true;
         while let Some(passed) = after {
             let part = PullPart {
                 after: passed,
@@ -106,15 +123,32 @@ impl PullRead<'_> {
                 patches: true,
             };
             let read = self.part(part).await?;
-            match &read.head {
-                Some(at) if *at != head => return Ok(None),
-                at => sure &= at.is_some(),
+            if read.head.is_some_and(|head| head != at.head) {
+                return Ok(PullWhole::Moved);
             }
             files.extend(read.items.into_iter().map(&keep));
             after = read.next.and_then(|next| u32::try_from(next).ok());
         }
-        let still = sure || self.head().await? == head;
-        Ok(still.then_some(files))
+        Ok(if self.at().await?.head != at.head {
+            PullWhole::Moved
+        } else if (files.len() as u64) < at.files {
+            PullWhole::Cut
+        } else {
+            PullWhole::Read(files)
+        })
+    }
+
+    pub async fn part_of(
+        &self,
+        at: &PullAt,
+        part: PullPart,
+    ) -> Result<Option<GithubListPullFilesResult>, GithubReadError> {
+        let read = self.part(part).await?;
+        let head = match &read.head {
+            Some(head) => head.clone(),
+            None => self.at().await?.head,
+        };
+        Ok((head == at.head).then_some(read))
     }
 
     pub async fn part(&self, part: PullPart) -> Result<GithubListPullFilesResult, GithubReadError> {

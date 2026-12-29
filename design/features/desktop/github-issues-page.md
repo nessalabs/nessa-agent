@@ -28,9 +28,9 @@ Sources:
   Required scenarios: a-large-pull-request-read-in-the-app, a-large-pull-request-read-in-the-app-webkit
 - **GHPAGE-006**: A file marked as reviewed is open to review again once its change differs. Where its whole change is not known, any new commit reopens it.
   Required scenarios: none
-- **GHPAGE-007**: An agent reads the files a pull request changes in parts, each with its lines when it asks for them. Every part names the version the guide is saved with.
+- **GHPAGE-007**: An agent reads the files a pull request changes in parts, each with its lines when it asks for them. Every part names the version the guide is saved with, and one read while the pull request moved on is refused.
   Required scenarios: none
-- **GHPAGE-008**: An agent saves a guide to a pull request. One that names files or lines the change does not have is refused with the reason. One written for older commits is refused with the version to write for. A guide saved while an agent wrote for older commits never replaces a newer one. Saving needs the same yes as an agent's other tools, and an agent-started turn cannot give it. The guide stays on the gateway's machine, is not sent to GitHub, and goes when the chat that wrote it is deleted.
+- **GHPAGE-008**: An agent saves a guide to a pull request. One that names files or lines the change does not have is refused with the reason. A pull request with more files than GitHub lists takes no guide. One written for older commits is refused with the version to write for. A guide saved while an agent wrote for older commits never replaces a newer one. Saving needs the same yes as an agent's other tools, and an agent-started turn cannot give it. The guide stays on the gateway's machine, is not sent to GitHub, and goes when the chat that wrote it is deleted.
   Required scenarios: none
 - **GHPAGE-009**: The app reads the latest guide saved for a pull request, and is told whether it was written for the commit it shows.
   Required scenarios: none

@@ -54,3 +54,10 @@ fn spec_ghpage_008_a_guide_for_older_commits_is_told_the_version_to_write_for() 
         current.as_str()
     );
 }
+
+#[test]
+fn spec_ghpage_008_a_pull_request_listed_only_in_part_takes_no_guide() {
+    let refusal = refused(Unset::TooLarge);
+    assert_eq!(refusal["isError"], true);
+    assert!(refusal.to_string().contains("github_pull_too_large"));
+}

@@ -8,7 +8,7 @@ use nessa_contract_sessions::shapes::ChangeGuide;
 use nessa_contract_work::shapes::GithubPullFile;
 use nessa_conversation::application::{AgentToolSource, ChangesFailure};
 use nessa_conversation::changes_wire;
-use nessa_gateway_work::github::{PullPart, PullRead};
+use nessa_gateway_work::github::{PullPart, PullRead, PullWhole};
 use nessa_github::domain::{GithubReadInputError, GithubReadKind, GithubRepository};
 use nessa_github_access::{GithubConnections, GithubReadError};
 use serde::Deserialize;
@@ -19,6 +19,7 @@ pub(super) const READ_CHANGES: &str = "read_pull_changes";
 pub(super) const SET_GUIDE: &str = "set_pull_guide";
 const ANSWER_ITSELF: usize = 1024;
 const MOVED: &str = "github_pull_moved";
+const TOO_LARGE: &str = "github_pull_too_large";
 
 pub(super) fn definitions() -> Vec<Value> {
     let owner = json!({"type": "string"});
@@ -26,7 +27,7 @@ pub(super) fn definitions() -> Vec<Value> {
     vec![
         json!({
             "name": READ_CHANGES,
-            "description": format!("Read the files one GitHub pull request changes, with the current Nessa sign-in: each file's path, status and line counts, and the version set_pull_guide wants. An answer holds at most {} files: when it has next, call again with after set to it. With patches, each file also has its changed lines as a unified diff, so an answer holds fewer files; patchTruncated says the rest of a long one is left out. A file without a patch is binary, or too large for GitHub to send.", GithubReadKind::PULL_FILES_PER_PAGE),
+            "description": format!("Read the files one GitHub pull request changes, with the current Nessa sign-in: each file's path, status and line counts, the version set_pull_guide wants, and changedFiles, how many files it changes in all. An answer holds at most {} files: when it has next, call again with after set to it. With patches, each file also has its changed lines as a unified diff, so an answer holds fewer files; patchTruncated says the rest of a long one is left out. A file without a patch is binary, or too large for GitHub to send. GitHub lists no more than {} files.", GithubReadKind::PULL_FILES_PER_PAGE, GithubReadKind::MAX_PULL_FILES),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -43,7 +44,7 @@ pub(super) fn definitions() -> Vec<Value> {
         }),
         json!({
             "name": SET_GUIDE,
-            "description": format!("Write the guide a reviewer reads in Nessa beside a pull request's code. It is kept on this computer and never sent to GitHub; a new one replaces the one before. The guide has an overview (title, summary, 3 to 5 points, the flow before and after as sequence diagrams, or why the flow did not change), {MIN_GUIDE_PARTS} to {MAX_GUIDE_PARTS} core parts in reading order each with the files that do it, and smaller changes in labelled groups. Every changed file must be in a part or a group, or be left to smaller.rest. version is the one read_pull_changes answered; if commits were pushed since, this answers revision_moved with the current version: read the changes again and write the guide for it. Lines are 1-based and inclusive, on the new side (the old side for a deleted file), and no further than the last line the patch shows. Refusals name what to fix."),
+            "description": format!("Write the guide a reviewer reads in Nessa beside a pull request's code. It is kept on this computer and never sent to GitHub; a new one replaces the one before. The guide has an overview (title, summary, 3 to 5 points, the flow before and after as sequence diagrams, or why the flow did not change), {MIN_GUIDE_PARTS} to {MAX_GUIDE_PARTS} core parts in reading order each with the files that do it, and smaller changes in labelled groups. Every changed file must be in a part or a group, or be left to smaller.rest. version is the one read_pull_changes answered; if commits were pushed since, this answers revision_moved with the current version: read the changes again and write the guide for it. Lines are 1-based and inclusive, on the new side (the old side for a deleted file), and no further than the last line the patch shows. Refusals name what to fix. A pull request with more files than GitHub lists is refused with {TOO_LARGE}: it can't have a guide."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -155,8 +156,8 @@ impl ReadChanges {
         stop: watch::Receiver<bool>,
     ) -> Value {
         let pull = self.pull.reading(connections, stop);
-        let head = match pull.head().await {
-            Ok(head) => head,
+        let at = match pull.at().await {
+            Ok(at) => at,
             Err(problem) => return failed(error(problem)),
         };
         let part = PullPart {
@@ -164,16 +165,15 @@ impl ReadChanges {
             room: MAX_RESULT_BYTES - ANSWER_ITSELF,
             patches: self.patches,
         };
-        let read = match pull.part(part).await {
-            Ok(read) => read,
+        let read = match pull.part_of(&at, part).await {
+            Ok(Some(read)) => read,
+            Ok(None) => return failed(MOVED),
             Err(problem) => return failed(error(problem)),
         };
-        if read.head.is_some_and(|at| at != head) {
-            return failed(MOVED);
-        }
         let mut told = json!({
-            "version": self.pull.name().version(&head).as_str(),
-            "head": head,
+            "version": self.pull.name().version(&at.head).as_str(),
+            "head": at.head,
+            "changedFiles": at.files,
             "files": read.items,
         });
         if let Some(next) = read.next {
@@ -226,13 +226,17 @@ impl SetGuide {
         let version = self.version.as_str();
         let pull = self.pull.reading(connections, stop);
         let read = async {
-            let head = pull.head().await?;
-            let files = if name.version(&head).as_str() == version {
-                pull.whole(&head, change_of).await?.ok_or(Unset::Moved)?
+            let at = pull.at().await?;
+            let files = if name.version(&at.head).as_str() == version {
+                match pull.whole(&at, change_of).await? {
+                    PullWhole::Read(files) => files,
+                    PullWhole::Moved => return Err(Unset::Moved),
+                    PullWhole::Cut => return Err(Unset::TooLarge),
+                }
             } else {
                 Vec::new()
             };
-            Ok(PullChange::new(&name, &head, files))
+            Ok(PullChange::new(&name, &at.head, files))
         };
         let set = service
             .agent_set_pull_guide(source, &name, read, version, self.guide)
@@ -247,6 +251,7 @@ impl SetGuide {
 enum Unset {
     Github(GithubReadError),
     Moved,
+    TooLarge,
     Guide(ChangesFailure),
 }
 
@@ -272,6 +277,7 @@ fn refused(unset: Unset) -> Value {
     match unset {
         Unset::Github(problem) => failed(error(problem)),
         Unset::Moved => failed(MOVED),
+        Unset::TooLarge => failed(TOO_LARGE),
         Unset::Guide(ChangesFailure::NotFound) => failed("session_not_found"),
         Unset::Guide(ChangesFailure::Unavailable) => failed("github_tools_unavailable"),
         Unset::Guide(ChangesFailure::Changes(why)) => {
