@@ -14,14 +14,14 @@ export async function unavailableModesStayUnpicked(
     client,
     (turn) => opencode.queueTurn(turn),
     "opencode",
-    "seed a chat that only asks",
+    "seed a chat without Auto",
     abort,
     "ask",
   )
   const view = await client.sessions.get({ sessionId: conversationId })
   assert.deepEqual(
     view.approvalModes.map((mode) => mode.id),
-    ["ask"],
+    ["ask", "full"],
   )
 
   const window = await people.owner.window(engine)
@@ -44,9 +44,9 @@ export async function unavailableModesStayUnpicked(
     assert.deepEqual(rows, [
       ["Ask for approval", false],
       ["Auto approvalNot on this model", true],
-      ["Full accessNot on this model", true],
+      ["Full access", false],
     ])
-    await window.page.keyboard.press("End")
+    await window.page.keyboard.press("ArrowDown")
     await window.page.keyboard.press("Enter")
     await menu.waitFor({ state: "hidden", timeout: 5_000 })
 

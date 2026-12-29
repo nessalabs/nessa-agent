@@ -25,7 +25,7 @@ test("a recording names the program it runs, never a download", () => {
     () => programsFrom(["opencode", "/nowhere/opencode", "1.0.0"]),
     /does not exist/,
   )
-  assert.deepEqual(programsFrom(["opencode", process.execPath, "1.18.31"]), [
-    { agent: "opencode", binary: process.execPath, version: "1.18.31" },
+  assert.deepEqual(programsFrom(["opencode", process.execPath, "1.19.6"]), [
+    { agent: "opencode", binary: process.execPath, version: "1.19.6" },
   ])
 })

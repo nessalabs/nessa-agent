@@ -678,7 +678,7 @@ const OPENCODE_OPTIONS = [
 
 async function resourceReview(step, ctx) {
   if (ctx.agent !== "opencode") return { fail: "the resource review requires OpenCode" }
-  if (ctx.mode?.() !== "plan") return { fail: "the resource review requires plan mode" }
+  if (ctx.mode?.() !== "build") return { fail: "the resource review requires build mode" }
   const id = ctx.toolId()
   const announced = {
     toolCallId: id,

@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use std::time::Duration;
 use tokio::sync::oneshot;
 
-const IN_BAND: &str = "1.18.31";
+const IN_BAND: &str = "1.19.6";
 
 fn opencode() -> AgentId {
     AgentId::parse("opencode").unwrap()
@@ -446,8 +446,8 @@ async fn spec_catalog_006_publish_raises_minimum() {
     assert_eq!(ready.state, RuntimeState::Ready);
     let before = world.catalog.current().id();
     publish_rules(&world.catalog, |band| {
-        band["minCliVersion"] = serde_json::json!("1.18.32");
-        band["maxTestedCliVersion"] = serde_json::json!("1.18.32");
+        band["minCliVersion"] = serde_json::json!("1.19.7");
+        band["maxTestedCliVersion"] = serde_json::json!("1.19.7");
     });
     assert!(world.catalog.current().id() > before);
     assert_eq!(
@@ -469,7 +469,7 @@ async fn spec_catalog_006_publish_raises_minimum() {
     .await
     .unwrap();
     assert!(outdated.generation > ready.generation);
-    assert_eq!(outdated.required.as_deref(), Some("1.18.32"));
+    assert_eq!(outdated.required.as_deref(), Some("1.19.7"));
 }
 
 #[tokio::test]
@@ -792,10 +792,7 @@ async fn spec_hostrt_020_admission_verifies_the_probed_version() {
             .and_then(|rules| rules.band(&BandAdapter::Direct))
     );
     assert_eq!(opencode.check(Some(IN_BAND)), Ok(VersionFit::Tested));
-    assert_eq!(
-        opencode.check(Some("1.18.32")),
-        Err(RuntimeRefusal::Changed)
-    );
+    assert_eq!(opencode.check(Some("1.19.7")), Err(RuntimeRefusal::Changed));
     let kiro = world
         .runtimes
         .admit(AgentId::KIRO, &admission)
@@ -996,7 +993,7 @@ async fn spec_runupd_023_only_a_settled_program_with_a_supported_target_can_be_u
     assert_eq!(old.update, Some(RuntimeUpdateState::Possible));
     assert_eq!(
         old.update_command.as_deref(),
-        Some("opencode upgrade 1.18.31")
+        Some("opencode upgrade 1.19.6")
     );
     for (version, state) in [
         (IN_BAND, RuntimeState::Ready),

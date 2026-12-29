@@ -3,7 +3,7 @@
 
 use super::profile::OpencodeProfile;
 use crate::binding::{AcpBinding, LaunchHooks, VendorWire};
-use crate::sessions::AcpConfig;
+use crate::sessions::{identity, AcpConfig};
 use nessa_agent_domain::agent_execution::leases::SandboxProfiles;
 use nessa_agent_domain::common::value_objects::TokenLimits;
 use nessa_agent_domain::effective_capabilities::value_objects::{
@@ -27,33 +27,38 @@ use tokio::process::Command;
 /// What an Opencode session launched by this binding is allowed to do, as the
 /// `OPENCODE_PERMISSION` value its process is started with.
 ///
-/// The mode's name is not the policy. `plan` disallows *edits*; it leaves
-/// `bash`, `webfetch`, `websearch`, `task` and every MCP tool at the global
-/// default of `allow`. Nessa hands each session an MCP server whose only tool
-/// runs a shell command, so a session bounded by nothing but the mode could run
-/// anything in the workspace it was opened on. This is the bound instead, and
-/// it is a launch-time one: Opencode merges `OPENCODE_PERMISSION` into the
-/// top-level `permission` config, and merges *that* after the built-in rules of
-/// whichever agent is selected, so it outranks both the defaults and the mode.
+/// The mode's name is not the policy. `build` leaves `edit`, `bash`,
+/// `webfetch`, `task` and every MCP tool at the global default of `allow`, so
+/// a session bounded by nothing but the mode would act without asking anyone.
+/// This is the bound instead, and it is a launch-time one: Opencode merges
+/// `OPENCODE_PERMISSION` into the top-level `permission` config, and merges
+/// *that* after the built-in rules of whichever agent is selected, so it
+/// outranks both the defaults and the mode.
 ///
-/// Deny-first rather than a list of denied tools, because a deny list cannot
-/// name the MCP tools: those are whatever the servers handed over at
-/// `session/new` expose, so only `"*"` reaches them. Reading and searching are
-/// allowed back — what a read-and-plan session needs and nothing that acts. The
-/// shape is Opencode's own: its built-in `explore` agent is written the same
-/// way.
+/// Reading and searching are allowed. Changing a file, running a command,
+/// fetching a page and reaching outside the workspace are `ask`: Opencode sends
+/// `session/request_permission` with what it is about to do, and does nothing
+/// until Nessa answers. The policy is the same in Ask and in Full access, so a
+/// conversation changes between them without a new process: a person answers in
+/// Ask, and the preset does in Full. Observed with the pinned binary in
+/// `opencode_live_boundary.py`'s `acting-review` mode.
 ///
-/// Acting tools are denied, not `ask`: an `ask` is a bound a person can lift
-/// one call at a time, and the profile's claim is that these sessions do not
-/// act. The one `ask` is a read. Opencode checks its MCP resource tools
+/// The rest is denied, by a deny-first rule rather than a list, because a list
+/// cannot name the MCP tools: those are whatever the servers handed over at
+/// `session/new` expose, so only `"*"` reaches them. They are not `ask`
+/// because Opencode asks about an MCP tool with empty arguments and sends the
+/// real ones only after the answer, so nobody could see what they allow. `task`
+/// is not `ask` either: a subagent's own asks are never sent over ACP, so a
+/// subagent that wants to act waits for ever.
+///
+/// One more `ask` is a read. Opencode checks its MCP resource tools
 /// (`list_mcp_resources`, `read_mcp_resource`) under `read` with the pattern
 /// `mcp:<server>:<uri>`, and the permission request it sends names that server
-/// and URI. So reading data an MCP server holds waits for the person, once per
-/// call, and nothing that was allowed becomes wider. Opencode takes the last
-/// rule that matches, so `mcp:*` sits before the environment-file denials and
-/// they still win for a URI that ends in `.env`; `mcp:*.env.example` comes
-/// after the file-read exception so it does not let a resource skip the ask. Observed with the pinned
-/// 1.18.31 binary in `opencode_live_boundary.py`'s `resource-review` mode.
+/// and URI. Opencode takes the last rule that matches, so `mcp:*` sits before
+/// the environment-file denials and they still win for a URI that ends in
+/// `.env`; `mcp:*.env.example` comes after the file-read exception so it does
+/// not let a resource skip the ask. Observed in the same file's
+/// `resource-review` mode.
 ///
 /// # What this does not cover
 ///
@@ -69,7 +74,7 @@ use tokio::process::Command;
 /// be more than that. `lsp` is allowed on the same footing and has the same
 /// shape — its permission carries no path either — and it is inert today only
 /// because the tool is registered behind an experimental flag this launch does
-/// not set. It is allowed because a read-and-plan session wants it if it ever
+/// not set. It is allowed because a coding session wants it if it ever
 /// ships, not because it is bounded.
 ///
 /// **Custom tools are not subject to permissions at all.** Opencode loads
@@ -125,10 +130,10 @@ use tokio::process::Command;
 /// agent already denies that exact path. Narrow and its own scratch space, so
 /// it is left alone — but it does mean this policy is the last word among
 /// the permission rules rather than the last rule merged.
-pub(crate) const SESSION_POLICY: &str = r#"{"*":"deny","read":{"*":"allow","mcp:*":"ask","*.env":"deny","*.env.*":"deny","*.env.example":"allow","mcp:*.env.example":"ask"},"grep":"allow","glob":"allow","lsp":"allow","todowrite":"allow"}"#;
+pub(crate) const SESSION_POLICY: &str = r#"{"*":"deny","read":{"*":"allow","mcp:*":"ask","*.env":"deny","*.env.*":"deny","*.env.example":"allow","mcp:*.env.example":"ask"},"grep":"allow","glob":"allow","lsp":"allow","todowrite":"allow","edit":"ask","bash":"ask","webfetch":"ask","external_directory":"ask"}"#;
 
 impl super::super::Opencode {
-    /// Start a host-owned command under the same private-home and fixed-plan
+    /// Start a host-owned command under the same private-home and permission
     /// policy as local OpenCode. The host owns executable, credentials and its
     /// optional session database. The private home survives uncertain cleanup.
     ///
@@ -175,9 +180,8 @@ impl super::super::Opencode {
 /// Opencode brings its own tools, so what a session may do is decided by the
 /// policy it is launched under rather than by a tool set the host withholds:
 /// every session is launched under [`SESSION_POLICY`], which allows reading
-/// and searching and denies the rest. The session mode is pinned to the less
-/// permissive of the two Opencode has, but that is a preference on top of the
-/// policy, not the bound (see `sessions::profile`). Configuring a binding with
+/// and searching, asks before anything that acts, and denies what cannot be
+/// reviewed. Configuring a binding with
 /// tools disabled is refused rather than accepted as a text-only Opencode that
 /// does not exist.
 impl VendorWire for super::super::Opencode {
@@ -215,26 +219,26 @@ impl VendorWire for super::super::Opencode {
     /// Nessa's. The MCP servers are still handed over at `session/new`, but
     /// under `SESSION_POLICY` their tools are denied, so what is offered is a
     /// list Opencode can see and not call, and whose resources it reads only
-    /// after a person allows that one read. That is deliberate while the profile
-    /// reads and plans — Nessa's own server exposes a shell, which is exactly
-    /// what this policy is for — and it is the second thing to solve, with the
-    /// prompt, before Opencode is given a mode that acts.
+    /// after that one read is allowed.
     const TAKES_INSTRUCTIONS: bool = false;
     const PRIVATE_HOME: bool = true;
     const DELETES_IN_CONTEXT: bool = false;
     const DELETED: ProviderSessionDeletion = ProviderSessionDeletion::Acknowledged;
 
-    /// The existing fixed plan policy; OpenCode mode switching remains
-    /// unavailable until its approval behavior is verified with this binding's
-    /// complete launch profile.
+    /// Opencode asks before everything that acts, in both presets: the person
+    /// answers in Ask, and the preset in Full.
     fn approval_modes(_model_id: &str) -> &'static [ApprovalModeChoice] {
-        const FIXED: ApprovalModeChoice = ApprovalModeChoice {
+        const ASK: ApprovalModeChoice = ApprovalModeChoice {
             id: ApprovalMode::Ask,
-            name: "Fixed plan policy",
-            description:
-                "OpenCode reads and plans. It asks before reading an MCP resource and denies edits, commands and MCP tools.",
+            name: "Ask",
+            description: "OpenCode asks before it runs a command, changes a file or opens a page.",
         };
-        &[FIXED]
+        const FULL: ApprovalModeChoice = ApprovalModeChoice {
+            id: ApprovalMode::Full,
+            name: "Full access",
+            description: "OpenCode acts without asking you. Nessa allows everything it asks for.",
+        };
+        &[ASK, FULL]
     }
 
     fn prepare(config: AcpConfig) -> AcpConfig {
@@ -252,7 +256,7 @@ impl VendorWire for super::super::Opencode {
     }
 
     fn profile(binding: &AcpBinding<Self>, _hooks: LaunchHooks) -> OpencodeProfile {
-        OpencodeProfile::new(binding.effective().model().model_id())
+        OpencodeProfile::new(binding.effective().model().model_id(), binding.preset())
     }
 
     fn launch_environment(
@@ -295,8 +299,8 @@ impl VendorWire for super::super::Opencode {
         true
     }
 
-    fn model_change_context(_binding: &AcpBinding<Self>) -> Option<String> {
-        None
+    fn model_change_context(binding: &AcpBinding<Self>) -> Option<String> {
+        Some(identity::model_change_context(binding.config(), None))
     }
 }
 

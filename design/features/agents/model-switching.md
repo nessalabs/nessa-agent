@@ -118,7 +118,7 @@ Every message runs only on the selection it was written for.
 ### Approval mode on a switch (§2.4)
 
 - **MODEL-050**: A switch resolves `target_mode` through `resolve_for` before any write (stepping down to `ask` when `prior_mode` is unavailable), persists `target_mode` on S, verifies `settings().approval_mode()` and `settings().model()` after `Agent::open` before `Agent::start_after`, and commits `target_mode` on settlement without re-resolving if catalog offerings change later.
-  Required scenarios: full-to-ask-only-step-down, crash-after-attach-settles-target-mode, catalog-drops-target-before-save, catalog-drops-target-after-save, catalog-restores-prior-ignored, verify-mismatch-clean-close, verify-mismatch-cleanup-uncertain
+  Required scenarios: auto-to-ask-step-down, crash-after-attach-settles-target-mode, catalog-drops-target-before-save, catalog-drops-target-after-save, catalog-restores-prior-ignored, verify-mismatch-clean-close, verify-mismatch-cleanup-uncertain
 
 ### Initiation lock and lock-free settlement (§2.5)
 

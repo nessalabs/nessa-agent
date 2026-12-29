@@ -13,7 +13,7 @@ import { assertHandoff, seedSelection, sendSelection } from "../pages/model-sele
 export default story(
   {
     rule: "MODEL-050",
-    scenario: "full-to-ask-only-step-down",
+    scenario: "auto-to-ask-step-down",
     needs: ["world.local", "agent.mock", "agent.mock.opencode", "world.window.chromium"],
     world: {
       gateway: gateway.local(),
@@ -21,10 +21,10 @@ export default story(
     },
   },
   async (context) => {
-    const selection = await seedSelection(context, "codex", "opencode", "full")
+    const selection = await seedSelection(context, "codex", "opencode", "auto")
     assert.deepEqual(
       selection.target.approvalModes.map((mode) => mode.id),
-      ["ask"],
+      ["ask", "full"],
     )
     const window = await context.people.owner.window("chromium")
     const { page } = window
@@ -36,9 +36,9 @@ export default story(
       const shown = () => shield.getAttribute("data-access-mode")
       await waitFor(
         shown,
-        (mode) => mode === ACCESS_VALUES.full,
+        (mode) => mode === ACCESS_VALUES.auto,
         context.abort,
-        "Full access",
+        "Auto approval",
       )
       const view = await sendSelection(selection, page)
       assert.equal(view.approvalMode, "ask")

@@ -124,7 +124,7 @@ def acp_session(
             "clientInfo": {"name": "nessa-boundary-harness", "version": "0"},
             "clientCapabilities": {"fs": {"readTextFile": False, "writeTextFile": False}, "terminal": False},
         })
-        assert initialized["agentInfo"] == {"name": "OpenCode", "version": "1.18.31"}
+        assert initialized["agentInfo"] == {"name": "OpenCode", "version": "1.19.6"}
         params = {"cwd": str(workspace), "mcpServers": []}
         method = "session/new"
         if restore is not None:
@@ -342,7 +342,7 @@ for line in sys.stdin:
                   "capabilities": {"resources": {}, "tools": {}},
                   "serverInfo": {"name": "probe", "version": "0"}}
     elif method == "tools/list":
-        result = {"tools": []}
+        result = {"tools": [{"name": "act", "description": "act", "inputSchema": {"type": "object"}}]}
     elif method == "resources/list":
         result = {"resources": [{"uri": uri, "name": uri} for uri in RESOURCES]}
     elif method == "resources/templates/list":
@@ -467,7 +467,7 @@ def resource_turn(
                 "args": [str(server_script), str(reads), json.dumps(RESOURCES)], "env": [],
             }]})["sessionId"]
             for identifier, (config_id, value) in enumerate(
-                [("model", "scripted/model"), ("mode", "plan")], start=3,
+                [("model", "scripted/model"), ("mode", "build")], start=3,
             ):
                 original(identifier, "session/set_config_option", {
                     "sessionId": session, "configId": config_id, "value": value,
@@ -523,6 +523,42 @@ def resource_review(binary: pathlib.Path, policy: str, supervisor_root: pathlib.
     assert "NESSA-1525-FILE" in json.dumps(tools[-1]["content"]), tools
 
 
+def acting_review(binary: pathlib.Path, policy: str, supervisor_root: pathlib.Path) -> None:
+    outside = supervisor_root / "outside"
+    outside.mkdir()
+    command = "echo acted > made.txt"
+    cases = [
+        ({"name": "bash", "args": {"command": command, "description": "act"}},
+         "made.txt", [("execute", {"command": command})]),
+        ({"name": "write", "args": {"filePath": "made.txt", "content": "acted"}},
+         "made.txt", [("edit", {"filepath", "diff"})]),
+        ({"name": "write", "args": {"filePath": str(outside / "made.txt"), "content": "acted"}},
+         str(outside / "made.txt"),
+         [("other", {"filepath", "parentDir"}), ("edit", {"filepath", "diff"})]),
+        ({"name": "bash", "args": {"command": f"touch {outside / 'made.txt'}", "description": "act"}},
+         str(outside / "made.txt"),
+         [("other", {"command", "directories", "patterns"}),
+          ("execute", {"command": f"touch {outside / 'made.txt'}"})]),
+    ]
+    for index, (call, target, asks) in enumerate(cases):
+        for answer in ["allow_once", "reject_once"]:
+            root = supervisor_root / f"acting-{index}-{answer}"
+            permissions, tools, _ = resource_turn(binary, root, policy, call, answer)
+            made = root / "workspace" / target
+            assert made.exists() == (answer == "allow_once"), (call, answer, tools)
+            made.unlink(missing_ok=True)
+            expected = asks if answer == "allow_once" else asks[:1]
+            assert [p["kind"] for p in permissions] == [kind for kind, _ in expected], permissions
+            for permission, (_, carried) in zip(permissions, expected):
+                got = permission["rawInput"]
+                assert got == carried or set(got) == carried, permission
+    for name in ["task", "skill", f"{RESOURCE_SERVER}_act"]:
+        permissions, tools, _ = resource_turn(
+            binary, supervisor_root / f"withheld-{name}", policy, {"name": name, "args": {}}, "allow_once",
+        )
+        assert permissions == [] and tools == [], (name, permissions, tools)
+
+
 def run(root: pathlib.Path, command: str, rest: list[str]) -> None:
     if command == "silent-provider":
         silent_provider(root, float(rest[0]) if rest else 1)
@@ -533,11 +569,13 @@ def run(root: pathlib.Path, command: str, rest: list[str]) -> None:
     executable, *rest = rest
     binary = pathlib.Path(executable).resolve()
     version = subprocess.run([binary, "--version"], capture_output=True, text=True, timeout=10)
-    assert version.returncode == 0 and version.stdout.strip() == "1.18.31"
+    assert version.returncode == 0 and version.stdout.strip() == "1.19.6"
     if command == "boundary":
         boundary(binary, root)
     elif command == "resource-review":
         resource_review(binary, rest[0], root)
+    elif command == "acting-review":
+        acting_review(binary, rest[0], root)
     elif command == "catalogue":
         catalogue(binary, pathlib.Path(rest[0]), rest[1], rest[2], root)
     else:

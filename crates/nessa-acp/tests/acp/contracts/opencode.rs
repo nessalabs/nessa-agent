@@ -2,15 +2,8 @@
 //! it selects, what it refuses to proceed without, and what survives
 //! translation.
 //!
-//! Not all of the handler's frames were recorded, and the difference is stated
-//! in the handler's own docstring rather than glossed here. The `initialize`
-//! result and the `session/new` shapes were read off Opencode 1.18.31 by
-//! driving the binary with an empty home. The tool call, the permission request
-//! and the mid-turn mode change were not: each only happens during a model
-//! turn, and this environment's network policy does not allow OpenCode Zen's
-//! host, so those are written from the ACP specification. What the tests below
-//! prove about them is that this profile translates those shapes correctly —
-//! not that Opencode sends them.
+//! Which of the handler's frames were recorded off Opencode 1.19.6, and which
+//! come from the ACP specification, is stated in the handler's own docstring.
 use super::support::*;
 use crate::process::ProcessScope;
 use nessa_agent_domain::agent_execution::tools::ToolContent;
@@ -182,7 +175,7 @@ async fn immediate_inner_rpc_deadline_reaps_child_without_startup_evidence() {
 
 async fn run_live_opencode_harness(mode: &str, arguments: &[PathBuf]) {
     let binary = std::env::var_os("NESSA_PINNED_OPENCODE_BINARY")
-        .expect("set NESSA_PINNED_OPENCODE_BINARY to an audited 1.18.31 executable");
+        .expect("set NESSA_PINNED_OPENCODE_BINARY to an audited 1.19.6 executable");
     let binary = binary.to_string_lossy();
     let arguments = arguments
         .iter()
@@ -208,6 +201,13 @@ async fn pinned_binary_asks_before_an_mcp_resource_read_under_the_shipped_policy
     run_live_opencode_harness("resource-review", &[PathBuf::from(policy)]).await;
 }
 
+#[tokio::test]
+#[ignore = "requires NESSA_PINNED_OPENCODE_BINARY from the audited installer"]
+async fn pinned_binary_asks_before_it_acts_under_the_shipped_policy() {
+    let policy = crate::vendors::opencode::sessions::SESSION_POLICY;
+    run_live_opencode_harness("acting-review", &[PathBuf::from(policy)]).await;
+}
+
 /// The production launch disables remote model refresh, so this compares the
 /// shipped catalogue with the pinned binary's embedded, credentialed options.
 #[tokio::test]
@@ -216,8 +216,15 @@ async fn shipped_opencode_models_remain_in_the_pinned_catalogue() {
     let catalogue = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../catalog/models.json");
     for (model, auth_tier) in [
         ("opencode/big-pickle", "public"),
-        ("opencode/nemotron-3-ultra-free", "public"),
-        ("opencode/mimo-v2.5-free", "opencode-api"),
+        ("opencode/nemotron-3.5-lightning-free", "public"),
+        ("opencode/minimax-m3", "opencode-api"),
+        ("opencode/claude-fable-5-2", "opencode-api"),
+        ("opencode/claude-opus-5-5", "opencode-api"),
+        ("opencode/claude-sonnet-5-5", "opencode-api"),
+        ("opencode/claude-haiku-5-5", "opencode-api"),
+        ("opencode/gpt-6-astra", "opencode-api"),
+        ("opencode/gpt-6.1-sol", "opencode-api"),
+        ("opencode/gpt-6-luna", "opencode-api"),
     ] {
         run_live_opencode_harness(
             "catalogue",
@@ -235,10 +242,10 @@ async fn compiled_binding_opens_and_restores_with_the_pinned_binary() {
     let _process_slot = process_test_slot().await;
     let binary = PathBuf::from(
         std::env::var_os("NESSA_PINNED_OPENCODE_BINARY")
-            .expect("set NESSA_PINNED_OPENCODE_BINARY to an audited 1.18.31 executable"),
+            .expect("set NESSA_PINNED_OPENCODE_BINARY to an audited 1.19.6 executable"),
     );
-    let (_root, mut config, _) = opencode_configuration("unused-by-live-binary", 16);
-    config.executable = recorded_program(binary, "1.18.31");
+    let (root, mut config, _) = opencode_configuration("unused-by-live-binary", 16);
+    config.executable = recorded_program(binary, "1.19.6");
     config.arguments = vec!["acp".into()];
     config.launch_timeout = Duration::from_secs(30);
     config.startup_timeout = Duration::from_secs(15);
@@ -259,7 +266,8 @@ async fn compiled_binding_opens_and_restores_with_the_pinned_binary() {
         TokenLimits::new(128_000, 32_000).unwrap(),
         Arc::new(RecordingAudit::default()),
     )
-    .unwrap();
+    .unwrap()
+    .with_state_directory(root.path().to_path_buf());
 
     let opened = binding
         .open(ProviderOpenRequest::without_startup_control(None))
@@ -332,10 +340,8 @@ async fn a_session_is_opened_configured_and_prompted_through_the_shared_runtime(
     assert_gone(&root, "pid");
 }
 
-/// Opencode opens every session in `build` — it has no way to start in the
-/// other — so the session this binding hands back has to be one it moved into
-/// `plan` first. The handler asserts the order the selections arrive in; this
-/// asserts that they arrive at all before anything can be prompted.
+/// The handler asserts the order the selections arrive in; this asserts that
+/// they arrive at all before anything can be prompted.
 #[tokio::test]
 async fn a_session_is_in_the_configured_mode_before_it_can_be_prompted() {
     let _process_slot = process_test_slot().await;
@@ -456,10 +462,10 @@ impl ReportedVersion for AboveTested {
         &self,
         reported: Option<&str>,
     ) -> Result<VersionFit, nessa_types::agents::runtimes::RuntimeRefusal> {
-        assert_eq!(reported, Some("1.18.31"));
+        assert_eq!(reported, Some("1.19.6"));
         Ok(VersionFit::AboveTested {
             agent: "opencode".into(),
-            version: "1.18.31".into(),
+            version: "1.19.6".into(),
             max_tested: "1.18.0".into(),
         })
     }
@@ -480,7 +486,7 @@ async fn spec_hostrt_021_above_unenforced_max_audited() {
     let untested = audit.untested.lock().unwrap();
     assert_eq!(untested.len(), 1);
     assert_eq!(untested[0].agent(), "opencode");
-    assert_eq!(untested[0].version(), "1.18.31");
+    assert_eq!(untested[0].version(), "1.19.6");
     assert_eq!(untested[0].max_tested(), "1.18.0");
     assert_eq!(untested[0].cause(), NativeHooksLaunchCause::DirectOpen);
 }
@@ -565,27 +571,8 @@ async fn only_a_correlated_advisory_update_may_race_the_session_response() {
     }
 }
 
-/// Opencode opens every session in `build` and offers no way to start in the
-/// mode this binding wants, so until the selection lands, `build` is the honest
-/// answer to what mode the session is in. Announcing it is Opencode being
-/// truthful, and the session must survive it — the pair of this test and
-/// `a_session_that_leaves_its_mode_afterwards_fails_the_execution` is the whole
-/// rule: tolerated before the selection, refused after it.
-#[tokio::test]
-async fn opencode_naming_the_mode_it_opened_in_is_not_leaving_the_one_it_is_given() {
-    let _process_slot = process_test_slot().await;
-    let (_root, binding) = test_opencode_binding("announces-start-mode", 16);
-    assert!(binding
-        .open(ProviderOpenRequest::without_startup_control(None))
-        .await
-        .is_ok());
-}
-
-/// Tolerating the mode Opencode opens in is not tolerating any mode at all.
-/// The window before the selection lands admits the two modes the session
-/// offers and nothing else, so a session announcing a third is still refused —
-/// otherwise "we have not configured it yet" would be a hole a session could
-/// be put into any policy through.
+/// Not having configured the session yet is not a hole it could be put into
+/// another mode through.
 #[tokio::test]
 async fn a_mode_the_session_never_offered_is_refused_even_before_it_is_configured() {
     let _process_slot = process_test_slot().await;
@@ -627,12 +614,11 @@ async fn a_tool_call_arrives_with_what_it_read() {
 /// A permission request reaches the host naming what class of action it is and
 /// carrying the arguments it would act on.
 ///
-/// Named by its ACP kind, not by its title. The title here is "Edit
-/// src/main.rs", which is the friendlier label and the wrong thing to record: a
-/// title is display text Opencode composes, possibly out of what the model
-/// supplied, and nothing makes it agree with `rawInput`. The kind is one of the
-/// protocol's ten and the arguments say what is being acted on, which together
-/// are a decision somebody can be held to.
+/// Named by its ACP kind, not by its title, which Opencode can compose out of
+/// what the model supplied. An edit outside the workspace asks twice under one
+/// tool call, once to leave the workspace and once to edit, and each ask is its
+/// own decision. Opencode then asks Nessa to write the file too; that is
+/// refused, and the turn goes on.
 #[tokio::test]
 async fn an_edit_approval_reaches_the_host_with_what_it_would_change() {
     let _process_slot = process_test_slot().await;
@@ -642,46 +628,63 @@ async fn an_edit_approval_reaches_the_host_with_what_it_would_change() {
         .await
         .unwrap();
     let running = start(&opened, "first").await;
-    let ExecutionUpdate::PermissionRequested {
-        id, input, options, ..
-    } = next(&mut opened).await
-    else {
-        panic!("expected permission");
-    };
-    assert_eq!(input.name, "edit");
-    assert_eq!(
-        serde_json::from_str::<serde_json::Value>(&input.arguments_json).unwrap(),
-        serde_json::json!({"filePath": "src/main.rs", "newText": "fn main() {}"})
-    );
-    let allow = options
-        .choices()
-        .iter()
-        .find(|option| {
-            option.decision().clone()
-                == PermissionDecision::new(PermissionEffect::Allow, PermissionScope::request())
-        })
-        .unwrap()
-        .id()
-        .clone();
-    opened
-        .session
-        .answer_permission(PermissionAnswer {
-            key: None,
-            attribution: attribution(),
-            execution_id: ExecutionId::new("first").unwrap(),
-            id,
-            option_id: allow.clone(),
-        })
-        .await
-        .map_err(|failure| failure.into_error())
-        .unwrap();
+    let outside = root.path().canonicalize().unwrap();
+    let outside = outside.parent().unwrap().join("outside");
+    let file = outside.join("main.rs");
+    for (name, arguments) in [
+        (
+            "external_directory",
+            serde_json::json!({"filepath": file, "parentDir": outside}),
+        ),
+        (
+            "edit",
+            serde_json::json!({"filepath": file, "diff": "+fn main() {}"}),
+        ),
+    ] {
+        let ExecutionUpdate::PermissionRequested {
+            id, input, options, ..
+        } = next(&mut opened).await
+        else {
+            panic!("expected permission");
+        };
+        assert_eq!(input.name, name);
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&input.arguments_json).unwrap(),
+            arguments
+        );
+        let allow = options
+            .choices()
+            .iter()
+            .find(|option| {
+                option.decision().clone()
+                    == PermissionDecision::new(PermissionEffect::Allow, PermissionScope::request())
+            })
+            .unwrap()
+            .id()
+            .clone();
+        opened
+            .session
+            .answer_permission(PermissionAnswer {
+                key: None,
+                attribution: attribution(),
+                execution_id: ExecutionId::new("first").unwrap(),
+                id,
+                option_id: allow,
+            })
+            .await
+            .map_err(|failure| failure.into_error())
+            .unwrap();
+    }
     assert_eq!(running.await.unwrap().unwrap(), ExecutionOutcome::Completed);
     assert_eq!(
         serde_json::from_str::<serde_json::Value>(
             &std::fs::read_to_string(root.path().join("permission-outcome")).unwrap()
         )
         .unwrap(),
-        serde_json::json!({"outcome":"selected","optionId":allow.as_str()})
+        serde_json::json!([
+            {"outcome": "selected", "optionId": "once"},
+            {"outcome": "selected", "optionId": "once"},
+        ])
     );
 }
 
@@ -760,58 +763,78 @@ async fn an_answered_permission_is_recorded_against_the_session_and_the_tool_tha
     let _process_slot = process_test_slot().await;
     let audit = Arc::new(RecordingAudit::default());
     let (root, binding) = test_opencode_binding_with_audit("edit-permission", 16, audit.clone());
+    let outside = root.path().canonicalize().unwrap();
+    let outside = outside.parent().unwrap().join("outside");
     let mut harness = SessionHarness::open(root, &binding).await;
     let session_id = harness.session().id().clone();
     let running = harness.start("first").await;
-    let ExecutionUpdate::PermissionRequested { id, options, .. } = harness.next().await else {
-        panic!("expected permission");
-    };
-    let allow = options
-        .choices()
-        .iter()
-        .find(|option| {
-            option.decision().clone()
-                == PermissionDecision::new(PermissionEffect::Allow, PermissionScope::request())
-        })
-        .unwrap()
-        .id()
-        .clone();
-    harness
-        .session()
-        .answer_permission(PermissionAnswer {
-            key: None,
-            attribution: attribution(),
-            execution_id: ExecutionId::new("first").unwrap(),
-            id,
-            option_id: allow,
-        })
-        .await
-        .map_err(|failure| failure.into_error())
-        .unwrap();
+    for _ in 0..2 {
+        let ExecutionUpdate::PermissionRequested { id, options, .. } = harness.next().await else {
+            panic!("expected permission");
+        };
+        let allow = options
+            .choices()
+            .iter()
+            .find(|option| {
+                option.decision().clone()
+                    == PermissionDecision::new(PermissionEffect::Allow, PermissionScope::request())
+            })
+            .unwrap()
+            .id()
+            .clone();
+        harness
+            .session()
+            .answer_permission(PermissionAnswer {
+                key: None,
+                attribution: attribution(),
+                execution_id: ExecutionId::new("first").unwrap(),
+                id,
+                option_id: allow,
+            })
+            .await
+            .map_err(|failure| failure.into_error())
+            .unwrap();
+    }
     assert_eq!(running.await.unwrap().unwrap(), ExecutionOutcome::Completed);
     let answers = audit.answers.lock().unwrap().clone();
-    let [selected, written] = &answers[..] else {
+    let [left_selected, left_written, selected, written] = &answers[..] else {
         panic!(
-            "expected a selected and a written record, got {}",
+            "expected a selected and a written record for each ask, got {}",
             answers.len()
         );
     };
-    assert_eq!(selected.delivery(), &PermissionAnswerDelivery::Selected);
-    assert_eq!(written.delivery(), &PermissionAnswerDelivery::Written);
-    for answer in [selected, written] {
-        assert_eq!(answer.session_id(), &session_id);
-        let resolution = answer.resolution();
-        assert_eq!(resolution.session_id(), &session_id);
-        assert_eq!(resolution.input().name, "edit");
-        assert_eq!(
-            serde_json::from_str::<serde_json::Value>(&resolution.input().arguments_json).unwrap(),
-            serde_json::json!({"filePath": "src/main.rs", "newText": "fn main() {}"})
-        );
-        assert_eq!(
-            resolution.attribution().actor(),
-            attribution().actor(),
-            "the record credits somebody other than the actor that answered"
-        );
+    let file = outside.join("main.rs");
+    let asks = [
+        (
+            [left_selected, left_written],
+            "external_directory",
+            serde_json::json!({"filepath": file, "parentDir": outside}),
+        ),
+        (
+            [selected, written],
+            "edit",
+            serde_json::json!({"filepath": file, "diff": "+fn main() {}"}),
+        ),
+    ];
+    for ([selected, written], name, arguments) in asks {
+        assert_eq!(selected.delivery(), &PermissionAnswerDelivery::Selected);
+        assert_eq!(written.delivery(), &PermissionAnswerDelivery::Written);
+        for answer in [selected, written] {
+            assert_eq!(answer.session_id(), &session_id);
+            let resolution = answer.resolution();
+            assert_eq!(resolution.session_id(), &session_id);
+            assert_eq!(resolution.input().name, name);
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(&resolution.input().arguments_json)
+                    .unwrap(),
+                arguments
+            );
+            assert_eq!(
+                resolution.attribution().actor(),
+                attribution().actor(),
+                "the record credits somebody other than the actor that answered"
+            );
+        }
     }
     harness.close().await;
 }
