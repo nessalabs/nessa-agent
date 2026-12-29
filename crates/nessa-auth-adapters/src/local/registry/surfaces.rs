@@ -10,7 +10,7 @@ use nessa_auth::application::{
     },
     ports::IssuePath,
 };
-use nessa_types::permissions::{owner, person_and, GATEWAY_READER};
+use nessa_types::permissions::{owner, person_and, GATEWAY_READER, MANAGE};
 use serde::{Deserialize, Serialize};
 
 pub const PANEL_SURFACE: &str = "nessa-panel";
@@ -46,6 +46,14 @@ pub fn given_to(surface_id: &str) -> Vec<&'static str> {
     }
 }
 
+fn role_for<'a>(mut actions: impl Iterator<Item = &'a str>) -> MembershipRoleDto {
+    if actions.any(|action| MANAGE.contains(&action)) {
+        MembershipRoleDto::Admin
+    } else {
+        MembershipRoleDto::Member
+    }
+}
+
 pub(super) fn permission_updates_hold(registry: &Registry, limit: usize) -> bool {
     registry.permission_updates.len() <= limit
         && registry.permission_updates.iter().all(|update| {
@@ -78,7 +86,18 @@ fn issued_as(registry: &Registry, credential_id: &str) -> Option<IssuanceCauseDt
 fn given_now(registry: &Registry, metadata: &CredentialMetadataDto) -> Vec<&'static str> {
     let surface = metadata.principal_id.strip_prefix(SURFACE_PREFIX);
     let own = |surface: &str| match surface {
-        PANEL_SURFACE | MCP_SURFACE => given_to(surface),
+        PANEL_SURFACE | MCP_SURFACE => {
+            let given = given_to(surface);
+            let role = role_for(given.iter().copied());
+            let fits = registry.memberships.iter().any(|membership| {
+                membership.principal_id == metadata.principal_id && membership.role == role
+            });
+            if fits {
+                given
+            } else {
+                Vec::new()
+            }
+        }
         _ => Vec::new(),
     };
     if registry.chosen_permissions.contains(&metadata.id) {
@@ -254,14 +273,7 @@ impl SignInStore {
         principal.id = format!("{SURFACE_PREFIX}{surface_id}");
         principal.kind = PrincipalKindDto::Integration;
         principal.display_name = None;
-        membership.role = if actions
-            .iter()
-            .any(|action| nessa_types::permissions::MANAGE.contains(&action.as_str()))
-        {
-            MembershipRoleDto::Admin
-        } else {
-            MembershipRoleDto::Member
-        };
+        membership.role = role_for(actions.iter().map(String::as_str));
         membership.principal_id = principal.id.clone();
         membership.id = format!("{SURFACE_PREFIX}{surface_id}");
         let grants = actions

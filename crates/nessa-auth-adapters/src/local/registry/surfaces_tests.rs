@@ -10,6 +10,7 @@ use nessa_auth::{
 use std::path::PathBuf;
 
 const BEFORE: [&str; 1] = ["machines.read"];
+const BEFORE_AS_ADMIN: [&str; 2] = ["machines.read", "machines.manage"];
 
 struct At(u64);
 impl Clock for At {
@@ -108,7 +109,7 @@ fn spec_authz_010_an_updated_nessa_gives_its_own_credentials_what_is_new() {
         &store,
         SignInStore::provision_surface,
         PANEL_SURFACE,
-        &BEFORE,
+        &BEFORE_AS_ADMIN,
         None,
     );
     give(
@@ -221,13 +222,31 @@ fn spec_authz_010_a_browser_keeps_the_choice_after_the_window_ran_out() {
 }
 
 #[test]
-fn spec_authz_010_an_ended_one_stays_as_it_was() {
+fn spec_authz_010_a_window_that_was_no_admin_stays_so() {
     let (_root, _path, store) = started();
     give(
         &store,
         SignInStore::provision_surface,
         PANEL_SURFACE,
         &BEFORE,
+        None,
+    );
+    store
+        .issue_window("window".into(), "owner-credential", &At(155), None)
+        .unwrap();
+    assert_eq!(updated(&store), ["owner-credential"]);
+    assert_eq!(holds(&store, PANEL_SURFACE), BEFORE);
+    assert_eq!(holds(&store, "window"), BEFORE);
+}
+
+#[test]
+fn spec_authz_010_an_ended_one_stays_as_it_was() {
+    let (_root, _path, store) = started();
+    give(
+        &store,
+        SignInStore::provision_surface,
+        PANEL_SURFACE,
+        &BEFORE_AS_ADMIN,
         Some(155),
     );
     give(

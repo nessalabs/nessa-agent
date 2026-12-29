@@ -139,7 +139,7 @@ sequenceDiagram
 
 ## New permissions
 
-A newer Nessa can have permissions that an older one did not. When a gateway that sets itself up starts, it adds them to the credentials Nessa made for this computer: the owner's, the desktop window's, `nessa mcp`'s and those of browsers signed in as the window. The credential stays the same one, with the same secret, times and owner, and the chart above does not change. The registry records each addition in its own list. A credential whose permissions a person chose keeps them. The rule is [AUTHZ-010](../../../../design/features/enterprise/access-policy.md#a-permission-that-is-new).
+A newer Nessa can have permissions that an older one did not. When a gateway that sets itself up starts, it adds them to the credentials Nessa made for this computer: the owner's, the desktop window's, `nessa mcp`'s and those of browsers signed in as the window. The credential stays the same one, with the same secret, times and owner, and the chart above does not change. The registry records each addition in its own list. A credential whose permissions a person chose keeps them. One restricted before the registry noted such a choice can get everything once, which the rule describes. The rule is [AUTHZ-010](../../../../design/features/enterprise/access-policy.md#a-permission-that-is-new).
 
 ## Repeated revocation
 

@@ -129,7 +129,9 @@ and `artifacts.read` are what let it pair a device, whose consent is to read
 conversations. A gateway started with `--provision-local`, as the desktop app does, adds
 what a newer Nessa gives to the owner's, the panel's and the `nessa-mcp` credential, and to
 the browsers signed in as the panel. Their token files stay the same. Credentials whose
-permissions you listed yourself, and every other one, keep the grants they were issued with. A
+permissions you listed yourself, and every other one, keep the grants they were issued with.
+Nessa remembers that you listed them since 29 December 2026. A panel you restricted before that,
+but left a permission to manage something, gets every permission once, so restrict it again. A
 permission this gateway does not know allows nothing, and the gateway names it once in
 its log when it starts. With a plain `nessa server`, run `auth recover-owner`
 (below) to bring the owner credential to the current grants, and re-provision the

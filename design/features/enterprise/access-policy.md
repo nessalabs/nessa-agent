@@ -64,7 +64,7 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: a-word-is-known-when-someone-may-be-given-it, every-kind-and-path-is-asked, a-credential-with-an-unknown-word-loads-and-recovers, a-phone-whose-signed-words-changed-loads-and-is-refused, a-webhook-with-an-unknown-word-loads-and-can-be-removed, an-unfinished-webhook-with-an-unknown-word-does-not-stop-the-start, a-linked-gateway-with-an-unknown-word-keeps-its-link, a-window-joins-a-panel-with-an-unknown-word-without-it, made-again-is-listed
 
 - **AUTHZ-010**: When a gateway that sets itself up starts, the credentials Nessa made for this computer hold every permission this Nessa gives them: the owner's, the desktop window's, `nessa mcp`'s and those of signed-in browsers and computers acting as the window. What is missing is added to the same credential, so nobody signs in again, and each addition is recorded with its time and cause. One whose permissions a person chose, a surface of another name, and one that ended or ran out keep what they hold.
-  Required scenarios: an-updated-nessa-gives-its-own-credentials-what-is-new, each-change-is-recorded, what-a-person-chose-stays, a-browser-keeps-the-choice-after-the-window-ran-out, an-ended-one-stays-as-it-was, an-updated-gateway-lets-its-window-do-what-is-new
+  Required scenarios: an-updated-nessa-gives-its-own-credentials-what-is-new, each-change-is-recorded, what-a-person-chose-stays, a-browser-keeps-the-choice-after-the-window-ran-out, a-window-that-was-no-admin-stays-so, an-ended-one-stays-as-it-was, an-updated-gateway-lets-its-window-do-what-is-new
 
 ### One permission for each thing, in place of four
 
@@ -230,7 +230,8 @@ it acts as.
 with `--grants` or `--chat-grants`, and every browser that signed in with a copy of such a list,
 so the choice holds after the window it came from ended. `permissionUpdates` keeps, for each
 addition, the credential, what was added, the time, the revision and the cause. A window that was given less before the
-registry had that list can't be told from an older one, and gets everything once.
+registry had that list, and is no admin, stays as it is: Nessa makes its own window an admin. One
+that kept an admin's permission can't be told from an older one, and gets everything once.
 
 A phone signed the permissions it was given, so it is paired again instead (AUTHZ-009). Keys
 for outside apps are made again by the person.
