@@ -45,6 +45,7 @@ Sources, each quoted where a rule below rests on it:
 
 One owner, `BrowserResidency` in `src/desktop/browser/browser-residency.ts`. A
 page chosen to go is `leaving` while its picture is taken (two seconds at most).
+Only one page leaves at a time; the next is chosen once it has gone or stayed.
 When the picture is done, or failed, the owner asks its rule again: the page
 goes only if it is still the one to go.
 
@@ -55,7 +56,8 @@ goes only if it is still the one to go.
 | it plays sound | it stays | `stays` |
 | the page left after it is shown | it is now the one left last, and stays | `stays` |
 | its tab closes, or it stops working | it is gone already; nothing is kept | `stays` |
-| the person signs out of all sites | it closes, and no picture is kept | `signed-out` in `browser-view.test.tsx` |
+| another page no longer fits either | it waits, and goes next if it still must | `one-by-one`, `next` |
+| the person signs out of all sites | it closes, and no picture is kept | `signed-out-while-leaving` in `browser-view.test.tsx` |
 
 ## Plan
 

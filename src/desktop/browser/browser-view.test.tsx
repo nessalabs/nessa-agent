@@ -1140,7 +1140,10 @@ async function enterAddress(address: string) {
 }
 
 async function letGoAndBack(
-  during: (render: (active: boolean) => Promise<void>) => Promise<void> = async () => {},
+  during: (
+    render: (active: boolean) => Promise<void>,
+    runtime: ReturnType<typeof createBrowserRuntime>,
+  ) => Promise<void> = async () => {},
   { fails = false, privateTab = false } = {},
 ) {
   const runtime = createBrowserRuntime()
@@ -1177,7 +1180,7 @@ async function letGoAndBack(
   await act(async () => vi.advanceTimersByTimeAsync(1_000))
   await render(false)
   await makeRoom(async () => {
-    await during(render)
+    await during(render, runtime)
     await act(async () => release())
   })
   answer.color = null
@@ -1256,6 +1259,30 @@ it("[BROWTAB-008|component|signed-out] leaves no picture or color of a page afte
   await away.render(true)
   expect(leftPicture()).toBeNull()
   expect(barColor()).not.toContain("rgb(225, 82, 52)")
+})
+
+it("[BROWTAB-008|component|signed-out-while-leaving] keeps no picture asked for before signing out", async () => {
+  const kept: unknown[] = []
+  const at = await letGoAndBack(async (_, own) => {
+    const keep = own.leftPages.keep.bind(own.leftPages)
+    own.leftPages.keep = (owner, page) => {
+      kept.push(page)
+      keep(owner, page)
+    }
+    await act(async () => {
+      await own.session.signOutAll(async () => ({ kind: "wiped" }))
+    })
+  })
+  expect(kept.filter(Boolean)).toEqual([])
+  await at.render(true)
+  expect(leftPicture()).toBeNull()
+})
+
+it("[BROWTAB-008|component|closed] forgets the picture when the tab closes", async () => {
+  const { runtime } = await letGoAndBack()
+  const forgotten = vi.spyOn(runtime.leftPages, "forget")
+  await act(async () => show(null))
+  expect(forgotten).toHaveBeenCalled()
 })
 
 it("[BROWTAB-008|component|signed-out-in-front] takes the picture away when the person signs out with the page in front", async () => {

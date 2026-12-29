@@ -10,7 +10,7 @@ export class BrowserResidency {
   private readonly hidden = new Set<() => void>()
   private readonly uses = new Map<() => void, PageUse>()
   private readonly farewells = new Map<() => void, () => Promise<void>>()
-  private readonly leaving = new Set<() => void>()
+  private leaving: (() => void) | null = null
   private trimming = false
 
   constructor(private readonly unmeasured = 10) {}
@@ -42,7 +42,9 @@ export class BrowserResidency {
     this.hidden.delete(park)
     this.uses.delete(park)
     this.farewells.delete(park)
-    this.leaving.delete(park)
+    if (this.leaving !== park) return
+    this.leaving = null
+    this.settle()
   }
 
   private settle() {
@@ -55,20 +57,25 @@ export class BrowserResidency {
   }
 
   private trim() {
+    if (this.leaving) return
     for (let oldest = this.oldestOver(); oldest; oldest = this.oldestOver()) {
       const farewell = this.farewells.get(oldest)
-      if (farewell) {
-        this.leaving.add(oldest)
-        const said = () => this.finish(oldest)
-        void farewell().then(said, said)
-      } else this.letGo(oldest)
+      if (!farewell) {
+        this.letGo(oldest)
+        continue
+      }
+      this.leaving = oldest
+      const said = () => this.finish(oldest)
+      void farewell().then(said, said)
+      return
     }
   }
 
   private finish(park: () => void) {
-    if (!this.leaving.delete(park)) return
+    if (this.leaving !== park) return
+    this.leaving = null
     if (this.oldestOver() === park) this.letGo(park)
-    else this.settle()
+    this.settle()
   }
 
   private letGo(park: () => void) {
@@ -83,8 +90,7 @@ export class BrowserResidency {
     const measured: (() => void)[] = []
     const unmeasured: (() => void)[] = []
     let room = Infinity
-    const staying = [...this.hidden].filter((park) => !this.leaving.has(park))
-    for (const park of staying) {
+    for (const park of this.hidden) {
       const memory = this.uses.get(park)?.memory
       if (!memory) unmeasured.push(park)
       else if (!held.has(memory.process)) {
@@ -96,7 +102,7 @@ export class BrowserResidency {
     const last = [...this.hidden].at(-1)
     const stays = (park: () => void) =>
       park === last || this.uses.get(park)?.audible === true
-    for (const park of staying) if (stays(park)) held.add(processOf(park))
+    for (const park of this.hidden) if (stays(park)) held.add(processOf(park))
     const used = [...kept.values()].reduce((sum, each) => sum + each, 0)
     return [
       ...(used > room ? measured.filter((park) => !held.has(processOf(park))) : []),

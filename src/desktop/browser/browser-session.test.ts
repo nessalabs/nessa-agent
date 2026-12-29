@@ -38,4 +38,19 @@ describe("sign out of all sites", () => {
     expect(order).toEqual(["close", "signOut", "reopen"])
     expect(left.of(tab, "https://a.test/")).toBeNull()
   })
+
+  it("forgets a picture kept while the first try was refused", async () => {
+    const left = new LeftPages()
+    const tab = {}
+    const session = createBrowserSession(left)
+    let tries = 0
+    await session.signOutAll(async () => {
+      tries++
+      if (tries > 1) return { kind: "wiped" }
+      left.keep(tab, { url: "https://a.test/", image: "signed in", color: null })
+      return { kind: "refused", code: "views-open", message: "" }
+    })
+    expect(tries).toBe(2)
+    expect(left.of(tab, "https://a.test/")).toBeNull()
+  })
 })

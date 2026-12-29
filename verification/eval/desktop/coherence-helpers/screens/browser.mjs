@@ -103,8 +103,8 @@ export const screens = [
       await left.waitFor()
     },
     sources: [
-      "src/desktop/browser/left-pages.ts",
-      "src/desktop/browser/model/left-page.ts",
+      "src/desktop/browser/browser-runtime.tsx",
+      "src/desktop/browser/browser-surface.tsx",
     ],
   },
   {

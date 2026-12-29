@@ -177,3 +177,34 @@ it.each([
     expect(at.park).not.toHaveBeenCalled()
   },
 )
+
+it("[BROWTAB-008|unit|one-by-one] lets several pages go one after the other, only as many as must", async () => {
+  const pages = new BrowserResidency()
+  const gone: string[] = []
+  const asked: string[] = []
+  const page = (name: string, process: number, used: number) => {
+    const park = () => void gone.push(name)
+    const farewell = async () => void asked.push(name)
+    pages.attach(park, true, farewell)
+    pages.weigh(park, { memory: { process, used, room }, audible: false })
+    return park
+  }
+  const all = [page("a", 0, 75), page("b", 1, 750), page("c", 2, 300)]
+  for (const park of all) pages.visibility(park, false)
+  await vi.waitFor(() => expect(gone).toEqual(["a", "b"]))
+  for (let turn = 0; turn < 20; turn++) await settled()
+  expect(asked).toEqual(["a", "b"])
+})
+
+it("[BROWTAB-008|unit|next] turns to the next page when the one leaving is closed", async () => {
+  const { pages, park, last, end } = await leaving()
+  const next = vi.fn()
+  pages.attach(next)
+  pages.weigh(next, { memory: { process: 2, used: 900, room }, audible: false })
+  pages.visibility(next, false)
+  pages.release(park)
+  await settled()
+  expect(last).toHaveBeenCalledTimes(1)
+  await end()
+  expect(park).not.toHaveBeenCalled()
+})
