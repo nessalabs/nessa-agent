@@ -188,6 +188,15 @@ describe("CHATMOVE-013: Environment says where a chat runs and moves it", () => 
     expect(find("[data-chat-place-note]")?.textContent).toContain("See boxes")
   })
 
+  it("opens the list of boxes when the box is ready and the chat has to stay", async () => {
+    const { move } = await shown({ connect: async () => "connected" })
+    move.mockResolvedValue("This chat’s folder is too large to move.")
+    await press("[data-chat-place-open]")
+    await press('[data-chat-place-choice="cloud"]')
+    expect(find("[data-chat-place-note]")?.textContent).toContain("too large to move")
+    expect(find("[data-chat-place-note]")?.textContent).toContain("See boxes")
+  })
+
   it("offers this computer and the cloud, with the one it runs on marked", async () => {
     await shown()
     expect(find("[data-chat-place-choice]")).toBeNull()

@@ -230,6 +230,7 @@ export function placeTransition(
         cause: event.outcome,
         ...on(state.cloud),
         ...(event.said === undefined ? {} : { said: event.said }),
+        ...(state.target === "cloud" ? { boxMayBeLeft: true } : {}),
       })
     }
   }
