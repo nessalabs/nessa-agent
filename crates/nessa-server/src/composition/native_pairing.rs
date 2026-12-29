@@ -486,7 +486,8 @@ pub(super) async fn bind(
     let listener = match bound_socket {
         Some(socket) => {
             let bound = socket.local_addr().map_err(bind_failed)?;
-            if bound != address {
+            let any_port = address.port() == 0;
+            if bound.ip() != address.ip() || (!any_port && bound.port() != address.port()) {
                 return Err(bind_failed(std::io::Error::new(
                     ErrorKind::InvalidInput,
                     "prebound listener is not the configured address",

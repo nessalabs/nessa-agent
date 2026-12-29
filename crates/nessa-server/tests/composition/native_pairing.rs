@@ -875,6 +875,15 @@ mod reserve {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn spec_ndev_076_linking_starts_on_any_free_port_too() {
+        let off = Off::with(Some(off_at("127.0.0.1:0".parse().unwrap()))).await;
+        off.composed().await;
+        assert_eq!(off.turn_on().await, Ok(LinkingApply::Started));
+        assert!(off.served.is_on());
+        off.end().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn spec_ndev_076_a_start_waits_until_the_gateway_is_composed() {
         let off = Off::with(Some(off_at(free_address()))).await;
         let early = async {
