@@ -113,5 +113,6 @@
   "window.publishBrowserPages": "What a desktop window's browser shows, which only that window knows.",
   "browserPages.list": "The person's own browsing, for their own phone. An agent asks for the tabs it was given.",
   "phoneAlerts.set": "A phone's own push token, which only that phone has.",
-  "phoneAlerts.remove": "A phone's own push token, which only that phone has."
+  "phoneAlerts.remove": "A phone's own push token, which only that phone has.",
+  "bookmarks.follow": "Follows the person's bookmarks by a stream of events after the answer. One call would drop the stream."
 }

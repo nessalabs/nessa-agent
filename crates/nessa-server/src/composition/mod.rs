@@ -23,6 +23,7 @@ mod auth_command;
 mod away;
 mod away_keys;
 mod aws;
+mod bookmark_tools;
 #[cfg(unix)]
 mod cloud_aws;
 mod companion_views;

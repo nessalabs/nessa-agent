@@ -1,0 +1,27 @@
+[package]
+name = "nessa-bookmarks-store"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "Keeps people's bookmarks, and the record of who changed what, in one SQLite file"
+
+[package.metadata.nessa]
+adapter = true
+
+[dependencies]
+nessa-bookmarks = { path = "../nessa-bookmarks" }
+nessa-data = { path = "../nessa-data" }
+nessa-telemetry = { path = "../nessa-telemetry" }
+nessa-timer = { path = "../nessa-timer" }
+async-trait = "0.1"
+serde_json = "1"
+tokio = { version = "1", features = ["sync"] }
+
+[dev-dependencies]
+nessa-local-storage = { path = "../nessa-local-storage" }
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

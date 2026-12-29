@@ -2,67 +2,128 @@ import { describe, expect, it } from "vitest"
 import {
   bookmarkFolders,
   bookmarkFor,
-  bookmarkLimits,
-  changeBookmark,
-  firstFolder,
-  parseBookmarks,
-  removeBookmark,
-  saveBookmark,
-  serializeBookmarks,
+  canBookmark,
+  expected,
+  filedSteps,
+  isBookmark,
+  isWithin,
+  itemWithAll,
+  neighbours,
+  plainName,
+  sameAddress,
+  samePlace,
   type Bookmarks,
+  type BookmarkStep,
 } from "./bookmarks"
 
-const one = { id: "1", url: "https://one.test/", name: "One", folder: firstFolder }
+const ids = ["a", "b", "c", "d"]
 
-function randomOf(seed: number) {
-  let at = seed
-  return (below: number) => {
-    at = (at * 1_103_515_245 + 12_345) % 2_147_483_648
-    return at % below
-  }
+const shape = (marks: Bookmarks) =>
+  marks.map((each) => `${each.id}${isBookmark(each) ? "" : "/"}<${each.folder ?? ""}`)
+
+function steps(marks: Bookmarks): readonly BookmarkStep[] {
+  const places = [null, ...ids].flatMap((folder) =>
+    [null, ...ids].map((before) => ({ folder, before })),
+  )
+  const [next] = ids.filter((id) => !marks.some((each) => each.id === id))
+  return places.flatMap((place): readonly BookmarkStep[] => [
+    ...ids.map((id) => ({ kind: "move", id, ...place }) as const),
+    ...(next
+      ? [
+          { kind: "add", id: next, name: next, url: null, ...place } as const,
+          {
+            kind: "add",
+            id: next,
+            name: next,
+            url: `https://${next}.test/`,
+            ...place,
+          } as const,
+        ]
+      : []),
+  ])
 }
 
-describe("[BROWSERMARK-001] one bookmark for each page", () => {
-  it("keeps identities and addresses single through random runs", () => {
-    for (let seed = 1; seed <= 200; seed++) {
-      const random = randomOf(seed)
-      let marks: Bookmarks = []
-      const owners = new Map<string, string>()
-      for (let step = 0; step < 40; step++) {
-        const id = `${seed}-${step}`
-        const url = `https://site${random(6)}.test/`
-        const some = marks[random(Math.max(marks.length, 1))]
-        const move = random(4)
-        if (move <= 1) {
-          const held = bookmarkFor(marks, url)
-          const saved = saveBookmark(marks, { id, url, title: random(2) ? "A page" : "" })
-          if (held) expect(saved).toEqual({ kind: "held", bookmark: held })
-          else {
-            if (saved.kind !== "added") throw new Error(saved.kind)
-            marks = saved.bookmarks
-            owners.set(id, url)
-          }
-        } else if (some && move === 2)
-          marks = changeBookmark(marks, some.id, {
-            name: ["", "  ", "Named"][random(3)],
-            folder: ["", "Reading", firstFolder][random(3)],
-          })
-        else if (some) marks = removeBookmark(marks, some.id)
-        expect(new Set(marks.map((mark) => mark.id)).size).toBe(marks.length)
-        expect(new Set(marks.map((mark) => mark.url)).size).toBe(marks.length)
-        for (const mark of marks) {
-          expect(owners.get(mark.id)).toBe(mark.url)
-          expect(mark.name.trim()).not.toBe("")
-          expect(mark.folder.trim()).not.toBe("")
+function whole(marks: Bookmarks) {
+  expect(new Set(marks.map((each) => each.id)).size).toBe(marks.length)
+  marks.forEach((each, at) => {
+    if (each.folder === null) return
+    const folder = marks.findIndex((other) => other.id === each.folder)
+    expect(folder).toBeGreaterThanOrEqual(0)
+    expect(folder).toBeLessThan(at)
+    expect(isBookmark(marks[folder])).toBe(false)
+    const block = itemWithAll(marks, each.folder)
+    expect(marks.slice(folder, folder + block.length)).toEqual(block)
+  })
+}
+
+describe("what the window expects of a change", () => {
+  it("[BOOKMARKPAGE-002|test|every-list-of-up-to-four] keeps every folder before all it holds, in every list of up to four", () => {
+    const seen = new Map<string, Bookmarks>([["", []]])
+    const waiting: Bookmarks[] = [[]]
+    for (let marks = waiting.pop(); marks; marks = waiting.pop())
+      for (const step of steps(marks)) {
+        const next = expected(marks, [step])
+        const key = shape(next).join()
+        if (step.kind === "move") {
+          expect(next.length).toBe(marks.length)
+          if (next !== marks && samePlace(marks, step.id, step))
+            expect(shape(next)).toEqual(shape(marks))
         }
-        expect(parseBookmarks(serializeBookmarks(marks))).toEqual(marks)
-        expect(bookmarkFolders(marks).flatMap((folder) => folder.bookmarks).length).toBe(
-          marks.length,
-        )
+        if (seen.has(key)) continue
+        whole(next)
+        seen.set(key, next)
+        waiting.push(next)
       }
-    }
+    expect(seen.size).toBeGreaterThan(1_000)
+    for (const marks of seen.values())
+      for (const { id } of marks) {
+        const { up, down } = neighbours(marks, id)
+        for (const [there, back] of [
+          [up, "down"],
+          [down, "up"],
+        ] as const) {
+          if (!there) continue
+          const moved = expected(marks, [{ kind: "move", id, ...there }])
+          expect(shape(moved)).not.toEqual(shape(marks))
+          const home = neighbours(moved, id)[back]
+          expect(home).not.toBeNull()
+          if (home)
+            expect(shape(expected(moved, [{ kind: "move", id, ...home }]))).toEqual(
+              shape(marks),
+            )
+        }
+        const without = expected(marks, [{ kind: "delete", id }])
+        expect(without.length).toBe(marks.length - itemWithAll(marks, id).length)
+        expect(without.some((each) => isWithin(marks, each.id, id))).toBe(false)
+      }
   })
 
+  it("[BOOKMARKPAGE-002|test|a-step-that-cannot-be-made] changes nothing for a step that can’t be made", () => {
+    const marks: Bookmarks = [
+      { id: "f", name: "F", url: null, folder: null },
+      { id: "p", name: "P", url: "https://p.test/", folder: "f" },
+    ]
+    const cannot: readonly BookmarkStep[] = [
+      { kind: "move", id: "f", folder: "f", before: null },
+      { kind: "move", id: "f", folder: "p", before: null },
+      { kind: "move", id: "p", folder: null, before: "gone" },
+      { kind: "add", id: "p", name: "x", url: null, folder: null, before: null },
+      {
+        kind: "add",
+        id: "q",
+        name: "x",
+        url: "https://p.test/",
+        folder: null,
+        before: null,
+      },
+      { kind: "delete", id: "gone" },
+      { kind: "rename", id: "gone", name: "x" },
+    ]
+    for (const step of cannot) expect(expected(marks, [step])).toEqual(marks)
+  })
+})
+
+describe("[BROWSERMARK-001] one bookmark for each page", () => {
   it.each([
     "about:blank",
     "data:text/html,hi",
@@ -71,59 +132,52 @@ describe("[BROWSERMARK-001] one bookmark for each page", () => {
     "https://me:secret@one.test/",
     `https://one.test/${"a".repeat(2_048)}`,
     "",
-  ])("refuses %s", (url) => {
-    expect(saveBookmark([], { id: "1", url, title: "x" })).toEqual({ kind: "notAPage" })
+  ])("refuses %s", (url) => expect(canBookmark(url, 2_048)).toBe(false))
+
+  it("finds a page however its address is written", () => {
+    const marks: Bookmarks = [
+      { id: "1", name: "One", url: "https://one.test/", folder: null },
+    ]
+    expect(bookmarkFor(marks, "https://ONE.test")?.id).toBe("1")
+    expect(bookmarkFor(marks, "https://one.test/a")).toBeNull()
+    expect(canBookmark(`https://one.test/${"a".repeat(2_031)}`, 2_048)).toBe(true)
   })
 
-  it("keeps an address at the limit", () => {
-    const url = one.url + "a".repeat(bookmarkLimits.url - one.url.length)
-    expect(saveBookmark([], { id: "1", url, title: "x" }).kind).toBe("added")
+  it("knows an address its engine writes another way", () => {
+    expect(sameAddress("https://a.test/x^y", "https://a.test/x%5Ey")).toBe(true)
+    expect(sameAddress("https://a.test/x", "https://a.test/X")).toBe(false)
   })
 
-  it("refuses the one past the limit and drops nothing", () => {
-    const marks = Array.from({ length: bookmarkLimits.count }, (_, at) => ({
-      ...one,
-      id: `${at}`,
-      url: `https://site.test/${at}`,
-    }))
-    const last = marks.slice(0, -1)
-    expect(saveBookmark(last, { id: "x", url: one.url, title: null }).kind).toBe("added")
-    expect(saveBookmark(marks, { id: "x", url: one.url, title: null })).toEqual({
-      kind: "full",
-    })
-    expect(parseBookmarks(serializeBookmarks(marks))).toHaveLength(bookmarkLimits.count)
-  })
-
-  it("names a page with no title by its host and cuts a long one", () => {
-    const named = (title: string | null) => {
-      const saved = saveBookmark([], { id: "1", url: one.url, title })
-      return saved.kind === "added" ? saved.bookmark.name : saved.kind
-    }
-    expect(named(null)).toBe("one.test")
-    expect(named("   ")).toBe("one.test")
-    expect(named("n".repeat(900))).toHaveLength(bookmarkLimits.name)
+  it("makes a name plain and cuts a long one between letters", () => {
+    expect(plainName("  a\nb\t ", 200)).toBe("a b")
+    expect(plainName("😀😀😀", 2)).toBe("😀😀")
+    expect(plainName(" \n ", 200)).toBe("")
   })
 })
 
-describe("[BROWSERMARK-002] what storage holds", () => {
-  it.each([null, undefined, 4, "", "{", "{}", "null", '"text"'])(
-    "reads %j as none",
-    (at) => expect(parseBookmarks(at)).toEqual([]),
-  )
-
-  it("leaves out what is not a bookmark and keeps the rest", () => {
-    const two = { ...one, id: "2", url: "https://two.test/" }
-    const stored = JSON.stringify([
-      null,
-      3,
-      { ...one, url: "javascript:alert(1)" },
-      { ...one, name: "" },
-      { ...one, id: 7 },
-      one,
-      { ...two, id: "1" },
-      { ...one, id: "9" },
-      { ...two, extra: true },
+describe("[BROWSERMARK-005] folders by their path", () => {
+  it("names each by all it is in, and gives only its own bookmarks", () => {
+    const marks: Bookmarks = [
+      { id: "f", name: "F", url: null, folder: null },
+      { id: "g", name: "G", url: null, folder: "f" },
+      { id: "p", name: "P", url: "https://p.test/", folder: "g" },
+      { id: "t", name: "T", url: "https://t.test/", folder: null },
+    ]
+    expect(
+      bookmarkFolders(marks).map(({ path, bookmarks }) => [
+        path,
+        bookmarks.map((each) => each.id).join(),
+      ]),
+    ).toEqual([
+      ["Bookmarks", "t"],
+      ["F", ""],
+      ["F / G", "p"],
     ])
-    expect(parseBookmarks(stored)).toEqual([one, two])
+    const own = { name: 200, newId: () => "n" }
+    expect(filedSteps(marks, "t", { name: " ", newFolder: " " }, own)).toEqual([])
+    expect(filedSteps(marks, "gone", { name: "x" }, own)).toEqual([])
+    expect(filedSteps(marks, "t", { name: "T", newFolder: "F" }, own)).toEqual([
+      { kind: "move", id: "t", folder: "f", before: null },
+    ])
   })
 })

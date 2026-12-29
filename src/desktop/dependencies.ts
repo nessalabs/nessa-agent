@@ -35,6 +35,7 @@ import { readsFrom } from "./workspace/model/gateway-id"
 import { foldersWhenUsed } from "./library/adapters/gateway/folders-when-used"
 import type { BrowserAgentListener } from "./browser/agent-activity"
 import { listenHistory, listHistory } from "./browser/browser-everyday"
+import { windowBookmarksStore } from "./browser/adapters/window-bookmarks"
 import { pageTeller, type BrowserPagesClient } from "./browser/page-teller"
 import { createBrowserRuntime, type BrowserRuntime } from "./browser/browser-runtime"
 import { chatPlaces } from "./workspace/adapters/gateway/chat-places"
@@ -572,7 +573,15 @@ export function createDesktopDependencies(
     source ??
     samples?.source ??
     unreachable("a window with no workspace, gateway or sample")
-  const browserRuntime = createBrowserRuntime()
+  const browserRuntime = createBrowserRuntime({
+    bookmarks: windowBookmarksStore({
+      connected: source && (() => source.connected()),
+      after,
+      retryMs: defaultGatewayTiming.retryMs,
+      newId,
+      raise: (failure) => toasts.raise(failure),
+    }),
+  })
   const windowClients = source ? clientsSeen(() => source.connected()) : undefined
   if (windowClients)
     browserRuntime.agentTabs.follow(

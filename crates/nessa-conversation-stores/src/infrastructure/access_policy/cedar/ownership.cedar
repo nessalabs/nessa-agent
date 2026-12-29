@@ -1122,6 +1122,23 @@ when {
     !resource.deleted
 };
 
+@id("agent.bookmarks")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action in
+        [NessaConversation::Action::"bookmarks.read",
+         NessaConversation::Action::"bookmarks.change"],
+    resource is NessaConversation::Conversation
+)
+when {
+    !(resource has madeFor) &&
+    resource.ownerKind == "person" &&
+    principal in resource.owner &&
+    principal.organization == resource.organization &&
+    principal.ownerInitiated &&
+    !resource.deleted
+};
+
 @id("agent.app_workflows_read")
 permit (
     principal is NessaConversation::AgentTurn,

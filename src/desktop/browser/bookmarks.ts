@@ -1,43 +1,12 @@
-import { storedPreference } from "../adapters/stored-preference"
+import { useSyncExternalStore } from "react"
 import type { Chord } from "../model/keyboard"
-import {
-  changeBookmark,
-  parseBookmarks,
-  removeBookmark,
-  saveBookmark,
-  serializeBookmarks,
-  type Bookmarks,
-  type SavedBookmark,
-} from "./model/bookmarks"
+import type { BookmarksStore, BookmarksView } from "./application/bookmarks"
+import { useBrowserRuntime } from "./browser-runtime"
 
 export const bookmarkChord: Chord = { code: "KeyB", command: true, shift: true }
 
-const kept = storedPreference<Bookmarks>({
-  key: "nessa.browser-bookmarks",
-  parse: parseBookmarks,
-  serialize: serializeBookmarks,
-})
-
-function choose(from: Bookmarks, next: Bookmarks) {
-  if (next !== from) kept.choose(next)
-}
-
-export const browserBookmarks = {
-  save(url: string, title: string | null): SavedBookmark {
-    const saved = saveBookmark(kept.current(), { id: crypto.randomUUID(), url, title })
-    if (saved.kind === "added") kept.choose(saved.bookmarks)
-    return saved
-  },
-  change(id: string, change: { readonly name?: string; readonly folder?: string }): void {
-    const now = kept.current()
-    choose(now, changeBookmark(now, id, change))
-  },
-  remove(id: string): void {
-    const now = kept.current()
-    choose(now, removeBookmark(now, id))
-  },
-} as const
-
-export function useBookmarks(): Bookmarks {
-  return kept.usePreference()[0]
+export function useBookmarks(): BookmarksView & { readonly store: BookmarksStore } {
+  const { bookmarks: store } = useBrowserRuntime()
+  const view = useSyncExternalStore(store.subscribe, store.view)
+  return { ...view, store }
 }

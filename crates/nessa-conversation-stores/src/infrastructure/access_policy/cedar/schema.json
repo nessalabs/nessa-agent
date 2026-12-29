@@ -1396,6 +1396,24 @@
           }
         }
       },
+      "bookmarks.read": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "bookmarks.change": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
       "workflows.read": {
         "appliesTo": {
           "principalTypes": ["AgentTurn"],

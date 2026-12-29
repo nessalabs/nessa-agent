@@ -504,6 +504,10 @@ const placesSlice = createSlice({
       refuseUnlessHeld(state, payload.project)
       return change(state, payload.project, tabsModel.openHistory)
     },
+    bookmarksOpened: (state, { payload }: PayloadAction<Project>) => {
+      refuseUnlessHeld(state, payload.project)
+      return change(state, payload.project, tabsModel.openBookmarks)
+    },
     browserMoved: (
       state,
       {

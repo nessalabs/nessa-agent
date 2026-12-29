@@ -205,6 +205,8 @@ answered_by_areas! {
     BrowserPagesList
     GatewayGetHealth
     WindowShow
+    BookmarksList
+    BookmarksChange
     WindowPublish
     WindowAnswer
     WindowArrange

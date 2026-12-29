@@ -4703,6 +4703,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-bookmarks"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-bookmarks-core",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "url",
+]
+
+[[package]]
+name = "nessa-bookmarks-core"
+version = "0.1.0"
+
+[[package]]
+name = "nessa-bookmarks-store"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-bookmarks",
+ "nessa-data",
+ "nessa-local-storage",
+ "nessa-telemetry",
+ "nessa-timer",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "nessa-browser-contracts"
 version = "0.1.0"
 dependencies = [
@@ -5660,13 +5691,17 @@ dependencies = [
  "hex",
  "libc",
  "nessa-auth-ports",
+ "nessa-bookmarks",
+ "nessa-bookmarks-store",
  "nessa-client-core",
  "nessa-contract-desk",
  "nessa-conversation-core",
+ "nessa-gateway-follows",
  "nessa-gateway-frame",
  "nessa-host-core",
  "nessa-host-release",
  "nessa-local-pages",
+ "nessa-local-storage",
  "nessa-login-shell",
  "nessa-processes",
  "nessa-product-values",
@@ -6891,6 +6926,8 @@ dependencies = [
  "nessa-aws",
  "nessa-aws-setup",
  "nessa-backup",
+ "nessa-bookmarks",
+ "nessa-bookmarks-store",
  "nessa-browser-session-store",
  "nessa-browser-sessions",
  "nessa-builders",

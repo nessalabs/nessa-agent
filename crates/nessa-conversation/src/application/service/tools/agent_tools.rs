@@ -30,6 +30,8 @@ pub const READ_TURN_TOOL: &str = "read_turn";
 pub const ASK_OWNER_TOOL: &str = "ask_owner";
 
 pub const REQUEST_ACCESS_TOOL: &str = "request_access";
+pub const READ_BOOKMARKS_TOOL: &str = "bookmarks.read";
+pub const CHANGE_BOOKMARKS_TOOL: &str = "bookmarks.change";
 
 pub const READ_CHANGES_TOOL: &str = "read_changes";
 
@@ -133,6 +135,10 @@ pub(in crate::application::service) enum AnswerState {
     Waiting,
     Unconfirmed,
     Answered,
+}
+
+fn needs_person(tool: &str) -> bool {
+    [READ_BOOKMARKS_TOOL, CHANGE_BOOKMARKS_TOOL].contains(&tool)
 }
 
 fn app_needs(tool: &str) -> Option<PluginRight> {
@@ -686,6 +692,11 @@ impl ConversationService {
                 initiation.initiator(),
             )
             .await?;
+        let owner_initiated = owner_initiated
+            && (!needs_person(&tool)
+                || self
+                    .person_wrote(&source, &snapshot.invocations, &execution)
+                    .await?);
         let shared = match initiation.initiator() {
             Initiator::Shared(person) => Some(
                 PrincipalId::new(person.person()).map_err(|_| ConversationError::InvalidInput)?,
@@ -790,6 +801,8 @@ impl ConversationService {
                 WRITE_RECORD_TOOL => AccessAction::AppRecordsChange,
                 READ_MACHINES_TOOL => AccessAction::AppMachinesRead,
                 USE_MACHINES_TOOL => AccessAction::AppMachinesUse,
+                READ_BOOKMARKS_TOOL => AccessAction::BookmarksRead,
+                CHANGE_BOOKMARKS_TOOL => AccessAction::BookmarksChange,
                 READ_WORKFLOWS_TOOL => AccessAction::WorkflowsRead,
                 CHANGE_WORKFLOWS_TOOL => AccessAction::WorkflowsChange,
                 _ => AccessAction::AgentTools,

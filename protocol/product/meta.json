@@ -496,7 +496,7 @@
         "holder": "read"
       },
       "window.change": {
-        "means": "Report what the window shows, and arrange it.",
+        "means": "Report what the window shows, arrange it, and change the person's bookmarks.",
         "holder": "work"
       },
       "window.manage": {
@@ -504,7 +504,7 @@
         "holder": "manage"
       },
       "window.read": {
-        "means": "Read the desktop window.",
+        "means": "Read the desktop window and the person's bookmarks.",
         "holder": "work"
       },
       "workflows.change": {

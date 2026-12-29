@@ -2,7 +2,7 @@ use super::super::sending::project_notices::is_notice;
 use super::super::sending::turn_origins::owner_wrote;
 use super::super::{ConversationError, ConversationService};
 use crate::application::AgentToolSource;
-use nessa_agent_domain::agent_execution::executions::{Initiator, InvocationStage};
+use nessa_agent_domain::agent_execution::executions::{ExecutionId, Initiator, InvocationStage};
 use nessa_agent_ports::agent_execution::sessions::{
     InvocationRecord, NoteDelivery, NoteRecord, NoteState,
 };
@@ -39,6 +39,20 @@ impl ConversationService {
             NoteDelivery::RecordOnly,
         )
         .await
+    }
+
+    pub(super) async fn person_wrote(
+        &self,
+        chat: &ConversationId,
+        history: &[InvocationRecord],
+        turn: &ExecutionId,
+    ) -> Result<bool, ConversationError> {
+        let mut records = history.iter();
+        let Some(record) = records.find(|record| &record.request.execution_id == turn) else {
+            return Ok(false);
+        };
+        let origin = self.turn_origin(chat, record).await?;
+        Ok(owner_wrote(record.initiation.initiator(), &origin))
     }
 
     pub(super) async fn waits_for_person(

@@ -195,6 +195,42 @@ async fn spec_plugrec_006_agent_writes_for_its_app_until_records_are_off() {
     drop(release);
 }
 
+#[tokio::test]
+async fn spec_bookmarks_012_a_turn_nobody_started_reaches_no_bookmarks() {
+    for (surface, reached) in [
+        ("panel", true),
+        ("workflow:nightly", false),
+        ("event:hook", false),
+    ] {
+        let (service, provider, _metadata, _storage) =
+            nessa_conversation_stores::conversation_test_support::fixture_with_wiring(
+                ConversationLimits::default(),
+                ConversationWiring {
+                    agent_tool_audit: Some(Arc::new(Audit::default())),
+                    ..ConversationWiring::default()
+                },
+            );
+        let source = id();
+        opened(&service, &provider, &source).await;
+        let release = hold_turn_on(&service, &provider, &source, "source-turn", surface).await;
+        for tool in [
+            nessa_conversation::application::READ_BOOKMARKS_TOOL,
+            nessa_conversation::application::CHANGE_BOOKMARKS_TOOL,
+        ] {
+            let (_, stop) = tokio::sync::watch::channel(false);
+            let asked = AgentToolRequest {
+                logical: tool.into(),
+                command: tool.into(),
+            };
+            let admitted = service
+                .admit_agent_tool(source.clone(), tool.into(), tool.into(), None, asked, stop)
+                .await;
+            assert_eq!(admitted.is_ok(), reached, "{surface} {tool}");
+        }
+        drop(release);
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 enum SourceChange {
     Unchanged,
