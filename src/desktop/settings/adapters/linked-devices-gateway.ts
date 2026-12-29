@@ -20,6 +20,7 @@ import {
   deviceKeyFingerprint,
   hexToBytes,
 } from "../model/device-key"
+import type { AccountDevices } from "../model/account-devices"
 import type {
   Approval,
   CreatedCode,
@@ -65,6 +66,8 @@ export interface LinkedDevicesGateway {
   status(invitationId: string): Promise<Outcome<Enrollment>>
   revoke(credentialId: string): Promise<Outcome<{ credentialId: string }>>
   setLinking(enabled: boolean): Promise<Outcome<LinkingChange>>
+  accountDevices(): Promise<Outcome<AccountDevices>>
+  setAccountDevices(devices: AccountDevices): Promise<Outcome<AccountDevices>>
   tunnel(): Promise<Outcome<TunnelRead>>
   setTunnel(change: TunnelChange): Promise<Outcome<TunnelSaved>>
 }
@@ -235,6 +238,7 @@ async function readAll(calls: LinkedDevicesClient): Promise<Outcome<ReadValue>> 
 export function linkedDevicesGateway(options: {
   readonly connected: () => Promise<LinkedDevicesClient>
   readonly after: (ms: number, run: () => void) => () => void
+  readonly newId: () => string
   readonly retryMs?: number
   readonly pollMs?: number
   readonly switchWaitMs?: number
@@ -335,6 +339,26 @@ export function linkedDevicesGateway(options: {
             const changed = await calls.machines.setPairingLinking({ enabled })
             return { enabled: changed.enabled, applies: changed.applies }
           }),
+        () => unanswered(),
+      ),
+    accountDevices: () =>
+      client().then(
+        (calls) =>
+          outcomeOf(async () => (await calls.machines.getPairingAccountDevices()).allow),
+        () => unanswered(),
+      ),
+    setAccountDevices: (allow) =>
+      client().then(
+        (calls) =>
+          outcomeOf(
+            async () =>
+              (
+                await calls.machines.setPairingAccountDevices(
+                  { allow },
+                  { requestId: options.newId() },
+                )
+              ).allow,
+          ),
         () => unanswered(),
       ),
     tunnel: () =>

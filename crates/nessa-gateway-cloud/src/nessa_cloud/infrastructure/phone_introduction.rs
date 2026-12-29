@@ -205,19 +205,38 @@ impl IntroductionAudit for CloudIntroductionAudit {
     ) -> PortFuture<'a, (), IntroductionAuditUnavailable> {
         Box::pin(async move {
             let device = encode_hex(record.device.bytes());
-            let (operation_id, event) = match &record.outcome {
+            let introducing = CloudCaller {
+                organization_id: "local".into(),
+                principal_id: format!("device:{device}"),
+                credential_id: "native-pairing".into(),
+            };
+            let (operation_id, caller, event) = match &record.outcome {
                 IntroductionAuditOutcome::Introduced { invitation, .. } => {
                     let invitation = encode_hex(invitation.bytes());
                     (
                         format!("introduce-{invitation}"),
+                        introducing,
                         CloudAuditEvent::PhoneIntroduced {
                             invitation,
                             short_fingerprint: short_fingerprint_of(record.device.bytes()),
                         },
                     )
                 }
+                IntroductionAuditOutcome::AllowedByChoice { invitation, owner } => (
+                    format!("introduce-allowed-{}", encode_hex(invitation.bytes())),
+                    CloudCaller {
+                        organization_id: owner.organization_id.clone(),
+                        principal_id: owner.principal_id.clone(),
+                        credential_id: owner.credential_id.clone(),
+                    },
+                    CloudAuditEvent::PhoneAllowedByChoice {
+                        invitation: encode_hex(invitation.bytes()),
+                        short_fingerprint: short_fingerprint_of(record.device.bytes()),
+                    },
+                ),
                 IntroductionAuditOutcome::Refused(cause) => (
                     operation_id().ok_or(IntroductionAuditUnavailable)?,
+                    introducing,
                     CloudAuditEvent::PhoneIntroductionRefused {
                         cause: refusal_slug(*cause),
                     },
@@ -226,11 +245,7 @@ impl IntroductionAudit for CloudIntroductionAudit {
             self.audit
                 .record(&CloudAuditRecord {
                     operation_id,
-                    caller: CloudCaller {
-                        organization_id: "local".into(),
-                        principal_id: format!("device:{device}"),
-                        credential_id: "native-pairing".into(),
-                    },
+                    caller,
                     event,
                 })
                 .await

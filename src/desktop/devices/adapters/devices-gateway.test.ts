@@ -15,6 +15,9 @@ const unused = {
   approve: async () => {
     throw new Error("not asked")
   },
+  setAccountDevices: async () => {
+    throw new Error("not asked")
+  },
   deny: async () => {
     throw new Error("not asked")
   },

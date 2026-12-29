@@ -1,14 +1,18 @@
 use async_trait::async_trait;
 use nessa_contract_machines::methods::{
-    PairingsGetTunnel, PairingsGetTunnelError, PairingsSetLinking, PairingsSetLinkingError,
-    PairingsSetTunnel, PairingsSetTunnelError,
+    PairingsGetAccountDevices, PairingsGetAccountDevicesError, PairingsGetTunnel,
+    PairingsGetTunnelError, PairingsSetAccountDevices, PairingsSetAccountDevicesError,
+    PairingsSetLinking, PairingsSetLinkingError, PairingsSetTunnel, PairingsSetTunnelError,
 };
 use nessa_contract_machines::shapes::{
-    PairingLinkingApply, PairingTunnelMode, PairingTunnelStatus, PairingsGetTunnelResult,
-    PairingsSetLinkingParams, PairingsSetLinkingResult, PairingsSetTunnelParams,
-    PairingsSetTunnelResult,
+    PairingAccountDevices, PairingLinkingApply, PairingTunnelMode, PairingTunnelStatus,
+    PairingsGetAccountDevicesResult, PairingsGetTunnelResult, PairingsSetAccountDevicesParams,
+    PairingsSetAccountDevicesResult, PairingsSetLinkingParams, PairingsSetLinkingResult,
+    PairingsSetTunnelParams, PairingsSetTunnelResult,
 };
-use nessa_device_pairing::application::{LinkingApply, LinkingCaller, TunnelRequest};
+use nessa_device_pairing::application::{
+    AccountDevices, LinkingApply, LinkingCaller, TunnelRequest,
+};
 use nessa_device_pairing::tunnel::application::{TunnelMode, TunnelStatus, TunnelToken};
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::{NoParams, SharedRefusal};
@@ -149,6 +153,58 @@ impl Handle<PairingsGetTunnel> for DeviceLinkingArea {
                 .as_ref()
                 .filter(|_| self.served.is_on())
                 .map(|relay| relay.as_str().to_owned()),
+        })
+    }
+}
+
+fn told_devices(devices: AccountDevices) -> PairingAccountDevices {
+    match devices {
+        AccountDevices::Ask => PairingAccountDevices::Ask,
+        AccountDevices::Always => PairingAccountDevices::Always,
+    }
+}
+
+#[async_trait]
+impl Handle<PairingsGetAccountDevices> for DeviceLinkingArea {
+    async fn handle(
+        &self,
+        _: &Caller,
+        _: NoParams,
+    ) -> Result<PairingsGetAccountDevicesResult, Refused<PairingsGetAccountDevicesError>> {
+        let linking = self
+            .linking
+            .as_ref()
+            .ok_or(Refused::Shared(SharedRefusal::Unavailable))?;
+        Ok(PairingsGetAccountDevicesResult {
+            allow: told_devices(linking.account_devices()),
+        })
+    }
+}
+
+#[async_trait]
+impl Handle<PairingsSetAccountDevices> for DeviceLinkingArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: PairingsSetAccountDevicesParams,
+    ) -> Result<PairingsSetAccountDevicesResult, Refused<PairingsSetAccountDevicesError>> {
+        let linking = self
+            .linking
+            .as_ref()
+            .ok_or(Refused::Shared(SharedRefusal::Unavailable))?;
+        let devices = match params.allow {
+            PairingAccountDevices::Ask => AccountDevices::Ask,
+            PairingAccountDevices::Always => AccountDevices::Always,
+        };
+        let saved = linking
+            .set_account_devices(named(caller), params.request_id, devices)
+            .await
+            .map_err(ByLinking)?;
+        if let Some(pairing) = &self.pairing {
+            pairing.tell_introductions_again();
+        }
+        Ok(PairingsSetAccountDevicesResult {
+            allow: told_devices(saved),
         })
     }
 }

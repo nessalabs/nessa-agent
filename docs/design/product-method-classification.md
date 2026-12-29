@@ -209,6 +209,8 @@ as described above; unknown names are absent and retain Requests/Ordinary refusa
 | `pairings.setLinking` | `pairing` | Ordinary | Requests | Manifest |
 | `pairings.setTunnel` | `pairing` | Ordinary | Requests | Manifest |
 | `pairings.getTunnel` | `pairing` | Ordinary | Requests | Manifest |
+| `pairings.getAccountDevices` | `pairing` | Ordinary | Requests | Manifest |
+| `pairings.setAccountDevices` | `pairing` | Ordinary | Requests | Manifest |
 | `github.getStatus` | `github` | Ordinary | Requests | Manifest |
 | `github.connect` | `github` | Ordinary | Requests | Manifest |
 | `github.cancelConnect` | `github` | Ordinary | Requests | Manifest |

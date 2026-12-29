@@ -59,6 +59,8 @@ pub mod names {
     pub const PAIRINGS_SET_LINKING: &str = "pairings.setLinking";
     pub const PAIRINGS_SET_TUNNEL: &str = "pairings.setTunnel";
     pub const PAIRINGS_GET_TUNNEL: &str = "pairings.getTunnel";
+    pub const PAIRINGS_GET_ACCOUNT_DEVICES: &str = "pairings.getAccountDevices";
+    pub const PAIRINGS_SET_ACCOUNT_DEVICES: &str = "pairings.setAccountDevices";
     pub const MACHINES_GET_OVERVIEW: &str = "machines.getOverview";
     pub const PEER_GATEWAYS_ADD: &str = "peerGateways.add";
     pub const PEER_GATEWAYS_LIST: &str = "peerGateways.list";
@@ -206,6 +208,8 @@ pub mod names {
         PAIRINGS_SET_LINKING,
         PAIRINGS_SET_TUNNEL,
         PAIRINGS_GET_TUNNEL,
+        PAIRINGS_GET_ACCOUNT_DEVICES,
+        PAIRINGS_SET_ACCOUNT_DEVICES,
         MACHINES_GET_OVERVIEW,
         PEER_GATEWAYS_ADD,
         PEER_GATEWAYS_LIST,
@@ -1013,6 +1017,28 @@ pub enum PairingsGetTunnelError {}
 impl ErrorCode for PairingsGetTunnelError {
     fn code(&self) -> &'static str {
         match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PairingsGetAccountDevicesError {}
+impl ErrorCode for PairingsGetAccountDevicesError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PairingsSetAccountDevicesError {
+    PairingLinkingOff,
+    AuditUnavailable,
+}
+impl ErrorCode for PairingsSetAccountDevicesError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PairingLinkingOff => "pairing_linking_off",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
     }
 }
 
@@ -3664,6 +3690,28 @@ impl Method for PairingsGetTunnel {
     type Params = NoParams;
     type Answer = shapes::PairingsGetTunnelResult;
     type Error = PairingsGetTunnelError;
+}
+pub struct PairingsGetAccountDevices;
+impl Method for PairingsGetAccountDevices {
+    const NAME: &'static str = names::PAIRINGS_GET_ACCOUNT_DEVICES;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = shapes::PairingsGetAccountDevicesResult;
+    type Error = PairingsGetAccountDevicesError;
+}
+pub struct PairingsSetAccountDevices;
+impl Method for PairingsSetAccountDevices {
+    const NAME: &'static str = names::PAIRINGS_SET_ACCOUNT_DEVICES;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::PairingsSetAccountDevicesParams;
+    type Answer = shapes::PairingsSetAccountDevicesResult;
+    type Error = PairingsSetAccountDevicesError;
 }
 pub struct MachinesGetOverview;
 impl Method for MachinesGetOverview {

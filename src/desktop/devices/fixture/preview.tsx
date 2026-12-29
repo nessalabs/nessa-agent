@@ -15,10 +15,16 @@ import {
   TerminalOpenError,
   terminalOpenFailureNote,
 } from "../../workspace/model/terminal"
+import { sampleLinkedDevices } from "../../settings/fixture/sample-linked-devices"
+import { LinkedDevicesProvider } from "../../settings/ui/settings-wiring"
 import { sampleBoxes, sampleStudioBox } from "./sample-servers"
 import { sampleDevices, sampleMachines, sampleNow } from "./sample-devices"
 
 const params = new URLSearchParams(window.location.search)
+const linkedDevices = sampleLinkedDevices(
+  !params.has("quiet"),
+  params.get("answer") === "unread",
+)
 const inWindow = params.get("view") === "machines"
 
 const sshFailedDetail =
@@ -162,12 +168,14 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                   <MachinesView />
                 </section>
               ) : (
-                <SettingsSurface
-                  hostKind="browser"
-                  browserSurface
-                  tab="devices"
-                  onClose={() => {}}
-                />
+                <LinkedDevicesProvider gateway={linkedDevices}>
+                  <SettingsSurface
+                    hostKind="browser"
+                    browserSurface
+                    tab="devices"
+                    onClose={() => {}}
+                  />
+                </LinkedDevicesProvider>
               )}
             </div>
             <PhoneRequestNotices covered={!params.has("notice")} surface="window" />

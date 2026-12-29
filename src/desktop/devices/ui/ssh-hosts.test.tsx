@@ -39,6 +39,7 @@ const gateway: DevicesGateway = {
   load: async () => ({ ok: true, value: undefined }),
   linked: async () => ({ ok: true, value: [] }),
   allow: async () => ({ ok: false, failure: { kind: "unanswered" } }),
+  alwaysAllow: async () => ({ ok: false, failure: { kind: "unanswered" } }),
   decline: async () => ({ ok: false, failure: { kind: "unanswered" } }),
   onWaiting: () => () => {},
 }

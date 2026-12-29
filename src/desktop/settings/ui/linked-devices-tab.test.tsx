@@ -8,6 +8,7 @@ import type {
   LinkedDevicesGateway,
 } from "../adapters/linked-devices-gateway"
 import type { Outcome, ReadValue } from "../model/linked-devices"
+import type { AccountDevices } from "../model/account-devices"
 import type { TunnelChange, TunnelRead } from "../model/tunnel"
 import { LinkedDevicesTab } from "./linked-devices-tab"
 import { LinkedDevicesProvider } from "./settings-wiring"
@@ -81,6 +82,8 @@ function gateway(
       }
     },
     read,
+    accountDevices: async () => ({ ok: true as const, value: "ask" as const }),
+    setAccountDevices: async (value: AccountDevices) => ({ ok: true as const, value }),
     tunnel,
     setTunnel: async (change: TunnelChange) => {
       gate.tunnels.push(change)

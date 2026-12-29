@@ -3221,6 +3221,54 @@
       "enum": ["off", "starting", "ready", "failed"],
       "description": "Where the running gateway's tunnel stands. off: this run has no tunnel. starting: it is being started, or started again. ready: it answers at address. failed: the last attempt failed for failure; it is tried again."
     },
+    "PairingAccountDevices": {
+      "type": "string",
+      "enum": ["ask", "always"],
+      "description": "What happens when a device signed in to this computer's Nessa Cloud account asks to be linked. ask: it waits until an owner allows it. always: it is allowed as soon as an owner's connection is open, in that owner's name."
+    },
+    "PairingsGetAccountDevicesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of pairings.getAccountDevices.",
+      "properties": {
+        "allow": {
+          "$ref": "#/$defs/PairingAccountDevices",
+          "description": "The choice in force, ask when nobody chose."
+        }
+      },
+      "required": ["allow"]
+    },
+    "PairingsSetAccountDevicesParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Choose whether devices of this computer's Nessa Cloud account are allowed without asking. The gateway saves the choice in its config.json and follows it at once, also for devices that already wait. Devices that are linked stay linked when the choice goes back to ask.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command. The change's audit records name it."
+        },
+        "allow": {
+          "$ref": "#/$defs/PairingAccountDevices",
+          "description": "The new choice. Sending the saved choice again changes nothing."
+        }
+      },
+      "required": ["requestId", "allow"]
+    },
+    "PairingsSetAccountDevicesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of pairings.setAccountDevices.",
+      "properties": {
+        "allow": {
+          "$ref": "#/$defs/PairingAccountDevices",
+          "description": "The saved choice."
+        }
+      },
+      "required": ["allow"]
+    },
     "PairingsGetTunnelResult": {
       "type": "object",
       "additionalProperties": false,

@@ -88,6 +88,7 @@ async function mount(awsSetup: AwsSetupGateway | undefined, chosen = 0) {
     linked: async () => ({ ok: true, value: [] }),
     allow: unanswered,
     decline: unanswered,
+    alwaysAllow: unanswered,
     onWaiting: () => () => {},
   }
   await act(async () =>

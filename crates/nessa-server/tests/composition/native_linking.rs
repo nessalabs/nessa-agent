@@ -112,6 +112,11 @@ impl Linking {
     async fn set(&self, enabled: bool) -> Result<LinkingChange, LinkingError> {
         self.linking.set(caller(), enabled).await
     }
+    async fn choose(&self, devices: AccountDevices) -> Result<AccountDevices, LinkingError> {
+        self.linking
+            .set_account_devices(caller(), "request".into(), devices)
+            .await
+    }
     fn records(&self) -> Vec<LinkingAuditPhase> {
         self.audit.records.lock().unwrap().clone()
     }
@@ -167,6 +172,80 @@ async fn on_names_the_default_address_and_relay_and_keeps_the_rest() {
             }
         ]
     );
+}
+
+#[tokio::test]
+async fn spec_ndev_079_the_choice_for_the_accounts_devices_is_saved_and_followed_at_once() {
+    let files = files(Some(r#"{"native":{"listenAddress":"127.0.0.1:0"}}"#));
+    let linking = linking(files.clone(), true);
+    assert_eq!(linking.linking.account_devices(), AccountDevices::Ask);
+    for (choice, word) in [
+        (AccountDevices::Always, "always"),
+        (AccountDevices::Ask, "ask"),
+    ] {
+        assert_eq!(linking.choose(choice).await, Ok(choice));
+        assert_eq!(linking.linking.account_devices(), choice);
+        assert_eq!(native(&files).unwrap()["accountDevices"], word);
+    }
+    assert!(!linking.restart.restarts());
+    let subjects = linking.audit.subjects.lock().unwrap().clone();
+    assert!(subjects.iter().all(|subject| *subject
+        == LinkingSubject::AccountDevices {
+            request_id: "request".into()
+        }));
+    assert_eq!(subjects.len(), 4);
+}
+
+#[tokio::test]
+async fn spec_ndev_079_the_choice_outlives_linking_turned_off() {
+    let files = files(Some(
+        r#"{"native":{"listenAddress":"127.0.0.1:0","relay":"127.0.0.1:9","accountDevices":"always"}}"#,
+    ));
+    let linking = linking(files.clone(), true);
+    linking.set(false).await.unwrap();
+    let bytes = files.bytes.lock().unwrap().clone().unwrap();
+    let document = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(account_devices_of(&document), AccountDevices::Always);
+}
+
+#[tokio::test]
+async fn spec_ndev_079_always_is_refused_before_linking_was_ever_on() {
+    let files = files(Some("{}"));
+    let linking = linking(files.clone(), false);
+    assert_eq!(
+        linking.choose(AccountDevices::Always).await,
+        Err(LinkingError::LinkingOff)
+    );
+    assert_eq!(linking.linking.account_devices(), AccountDevices::Ask);
+    assert_eq!(native(&files), None);
+}
+
+#[tokio::test]
+async fn spec_ndev_079_an_unrecorded_choice_allows_nobody() {
+    let files = files(Some(r#"{"native":{"listenAddress":"127.0.0.1:0"}}"#));
+    let audit = Audit {
+        refuse: Some(|phase| !matches!(phase, LinkingAuditPhase::Requested)),
+        ..Audit::default()
+    };
+    let linking = linking_with(files.clone(), true, audit);
+    assert_eq!(
+        linking.choose(AccountDevices::Always).await,
+        Err(LinkingError::AuditUnavailable)
+    );
+    assert_eq!(linking.linking.account_devices(), AccountDevices::Ask);
+    let bytes = files.bytes.lock().unwrap().clone().unwrap();
+    let document = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(
+        account_devices_of(&document),
+        AccountDevices::Ask,
+        "the next start must not allow either"
+    );
+    linking.linking.account_devices.set(AccountDevices::Always);
+    assert_eq!(
+        linking.choose(AccountDevices::Ask).await,
+        Err(LinkingError::AuditUnavailable)
+    );
+    assert_eq!(linking.linking.account_devices(), AccountDevices::Ask);
 }
 
 #[tokio::test]

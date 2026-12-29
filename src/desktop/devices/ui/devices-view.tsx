@@ -6,6 +6,7 @@ import { useContext, useEffect, useRef, useState } from "react"
 import { useNow, useVisibilityPoll } from "../../../clock"
 import type { LinkedDevice } from "../../model/linked-device"
 import { dayOf } from "../../model/when"
+import { AccountDevicesGroup } from "../../settings/ui/account-devices-group"
 import { LinkedDevicesTab } from "../../settings/ui/linked-devices-tab"
 import { PageHeader } from "@nessa-ui/react/page-header"
 import {
@@ -39,7 +40,9 @@ interface Read {
   readonly unreachable: boolean
 }
 
-function useDevices(gateway: DevicesGateway | undefined): Read & { reload: () => void } {
+function useDevices(
+  gateway: DevicesGateway | undefined,
+): Read & { round: number; reload: () => void } {
   const [read, setRead] = useState<Read>({ unreachable: false })
   const [round, setRound] = useState(0)
   const loadRef = useRef<() => void>(() => undefined)
@@ -78,7 +81,7 @@ function useDevices(gateway: DevicesGateway | undefined): Read & { reload: () =>
     intervalMs: gateway?.pollMs ?? 0,
     onPoll: () => loadRef.current(),
   })
-  return { ...read, reload: () => setRound((value) => value + 1) }
+  return { ...read, round, reload: () => setRound((value) => value + 1) }
 }
 
 type Page =
@@ -184,6 +187,7 @@ export default function DevicesView({ phonesAsked = 0 }: { phonesAsked?: number 
       read={devices}
       gateway={gateway}
       onSettled={devices.reload}
+      settled={devices.round}
       sshHosts={ssh.view?.rows.filter((row) => row.added) ?? []}
       onSshHost={(alias) => setPage({ kind: "ssh-host", alias })}
       onPhone={() => setPage({ kind: "phones" })}
@@ -214,6 +218,7 @@ function DevicesList({
   read,
   gateway,
   onSettled,
+  settled,
   sshHosts,
   onSshHost,
   onPhone,
@@ -223,6 +228,7 @@ function DevicesList({
   read: Read
   gateway: DevicesGateway | undefined
   onSettled: () => void
+  settled: number
   sshHosts: readonly SshHostRow[]
   onSshHost: (alias: string) => void
   onPhone: () => void
@@ -277,6 +283,7 @@ function DevicesList({
           </div>
         </section>
       ) : null}
+      {drawn && read.listening ? <AccountDevicesGroup changes={settled} /> : null}
       {registry && drawn ? <Servers registry={registry} /> : null}
     </div>
   )

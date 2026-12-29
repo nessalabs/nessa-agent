@@ -6,11 +6,13 @@ status: implemented
 summary: Settings shows the gateway's pairing state, approves the exact
   displayed device key, and rereads after uncertain changes.
 parent: desktop-workspace
-sourceRevision: "9e0292ef87593235f654bce489dd701b39309046"
+sourceRevision: "81a48dc900981a94058ea4d99d9586062105a60d"
 sources:
   - src/desktop/settings/model/linked-devices.ts
   - src/desktop/settings/model/linked-devices.test.ts
   - src/desktop/settings/model/linked-devices-cancel.test.ts
+  - src/desktop/settings/model/account-devices.ts
+  - src/desktop/settings/ui/account-devices-group.tsx
   - src/desktop/settings/ui/linked-devices-tab.tsx
   - src/desktop/settings/ui/linked-devices-tab.test.tsx
   - src/desktop/settings/ui/settings-layout.tsx
@@ -135,6 +137,8 @@ stateDiagram-v2
 ## Approve the displayed key
 
 Approve requires both the claimed key and its computed fingerprint. The command captures that exact key with the invitation identity. Without a fingerprint, approval is withheld while denial remains available. The gateway decides whether that invitation and key may be approved; the UI does not replace that authorization rule.
+
+The Allow dialog for a phone of the account can also save "Always allow my devices". It approves the phone first and saves the choice after, so a phone that was not allowed changes nothing. The switch on the Devices page reads and saves the same choice (`pairings.getAccountDevices`, `pairings.setAccountDevices`); a refused change goes back to the saved one. The gateway owns the choice and does the allowing.
 
 A code is returned once by creation and retained only in the mounted UI. A later pending read may show an invitation without recovering its secret. The view says the code was not shown rather than inventing one. Refresh first cancels the old invitation; a failed cancel prevents creation of another code.
 

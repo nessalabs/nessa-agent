@@ -119,8 +119,11 @@ import type {
   PairingsApproveResult,
   PairingsCreateParams,
   PairingsCreateResult,
+  PairingsGetAccountDevicesResult,
   PairingsGetTunnelResult,
   PairingsListResult,
+  PairingsSetAccountDevicesParams,
+  PairingsSetAccountDevicesResult,
   PairingsSetLinkingParams,
   PairingsSetLinkingResult,
   PairingsSetTunnelParams,
@@ -494,6 +497,17 @@ export interface AreaMethods {
     params: Record<string, never>
     result: PairingsGetTunnelResult
     errors: never
+  }
+  "pairings.getAccountDevices": {
+    params: Record<string, never>
+    result: PairingsGetAccountDevicesResult
+    errors: never
+  }
+  "pairings.setAccountDevices": {
+    params: Omit<PairingsSetAccountDevicesParams, "requestId">
+    result: PairingsSetAccountDevicesResult
+    requestId: true
+    errors: "pairing_linking_off" | "audit_unavailable"
   }
   "machines.getOverview": {
     params: Record<string, never>
@@ -1429,6 +1443,8 @@ export const areaMethodNames = {
   PairingsSetLinking: "pairings.setLinking",
   PairingsSetTunnel: "pairings.setTunnel",
   PairingsGetTunnel: "pairings.getTunnel",
+  PairingsGetAccountDevices: "pairings.getAccountDevices",
+  PairingsSetAccountDevices: "pairings.setAccountDevices",
   MachinesGetOverview: "machines.getOverview",
   PeerGatewaysAdd: "peerGateways.add",
   PeerGatewaysList: "peerGateways.list",
@@ -1577,6 +1593,8 @@ export const areaReadyMethods = [
   "pairings.setLinking",
   "pairings.setTunnel",
   "pairings.getTunnel",
+  "pairings.getAccountDevices",
+  "pairings.setAccountDevices",
   "machines.getOverview",
   "peerGateways.add",
   "peerGateways.list",
@@ -1725,6 +1743,8 @@ export const areaMethodGrants = {
   "pairings.setLinking": "machines.manage",
   "pairings.setTunnel": "machines.manage",
   "pairings.getTunnel": "machines.manage",
+  "pairings.getAccountDevices": "machines.manage",
+  "pairings.setAccountDevices": "machines.manage",
   "machines.getOverview": "machines.read",
   "peerGateways.add": "machines.manage",
   "peerGateways.list": "machines.manage",
