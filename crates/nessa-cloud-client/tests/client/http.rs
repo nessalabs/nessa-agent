@@ -525,7 +525,7 @@ async fn spec_cloudcall_009_a_flood_of_messages_does_not_hold_back_what_is_sent(
         assert_eq!((heard[0], heard[15]), (0x81, 0x88));
         floods.abort();
     };
-    let both = async { tokio::join!(socket.close(), service) };
-    let done = tokio::time::timeout(Duration::from_secs(3), both).await;
-    assert!(done.is_ok());
+    let leaves = tokio::time::timeout(Duration::from_secs(3), service);
+    let ((), left) = tokio::join!(socket.close(), leaves);
+    assert!(left.is_ok());
 }
