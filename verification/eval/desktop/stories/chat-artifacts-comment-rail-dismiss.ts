@@ -40,7 +40,11 @@ export default story(
         sessionId: chat,
         artifactId: plan.artifactId,
         version: 1,
-        anchor: { quote: "Marked words", prefix: "One.\n\n", suffix: " here.\n" },
+        anchor: {
+          quote: "Marked words",
+          prefix: "# Plan\n\nOne.\n\n",
+          suffix: " here.\n",
+        },
         text: "about the marked words",
       },
       { requestId: randomUUID() },

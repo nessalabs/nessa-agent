@@ -77,16 +77,18 @@ async function toggle(
         press()
       }
       const flipping = () => document.documentElement.hasAttribute("data-split-flipping")
-      const pressed = frames.length
+      const same = (one: unknown, other: unknown) =>
+        JSON.stringify(one) === JSON.stringify(other)
       let begun = flipping()
       let waited = 0
       do {
-        if (!begun && frames.length > pressed) frames.pop()
-        frames.push(read())
+        const frame = read()
+        const still = !begun && waited > 0 && same(frame, frames.at(-1))
+        if (!still) frames.push(frame)
         await nextFrame()
         begun ||= flipping()
         waited += 1
-      } while (flipping() || (!begun && waited < 60))
+      } while (flipping() || (!begun && waited < 20))
       frames.push(read())
       return frames
     },
