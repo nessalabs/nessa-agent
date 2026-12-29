@@ -189,6 +189,49 @@ export const screens = [
       },
     },
     {
+      name: "account-key-who-can-open",
+      cloud: "library-offer-help",
+      ready: '[data-setting="cloud-sync"] [role="switch"]',
+      open: async (page) => {
+        await page.getByRole("switch", { name: "Sync my artifacts" }).click()
+        await page.getByRole("radio", { name: "Me and Nessa" }).waitFor()
+      },
+    },
+    {
+      name: "account-key-open-with-nessa",
+      cloud: "library-new-computer-help",
+      open: async (page) => {
+        await page.getByRole("button", { name: "Open them…" }).click()
+        await page.getByRole("button", { name: "Open with Nessa" }).waitFor()
+      },
+    },
+    {
+      name: "account-key-let-in-by-nessa",
+      cloud: "library-new-computer-help",
+      open: async (page) => {
+        await page.getByRole("button", { name: "Open them…" }).click()
+        await page.getByRole("button", { name: "Open with Nessa" }).click()
+        await page.getByRole("button", { name: "See all…" }).click()
+        await page.getByText("Let in by Nessa on").waitFor()
+      },
+    },
+    {
+      name: "account-key-let-nessa-help",
+      cloud: "library-new-computer-help",
+      open: async (page) => {
+        await page.getByRole("button", { name: "Open them…" }).click()
+        await page.getByRole("button", { name: "Open with Nessa" }).click()
+        const picks = async (name) => {
+          await page.locator("[data-can-unlock] [data-choice-trigger]").click()
+          await page.getByRole("menuitemradio", { name }).click()
+        }
+        await picks("Only me")
+        await page.locator('[data-can-unlock="only_me"] button:enabled').waitFor()
+        await picks("Me and Nessa")
+        await page.getByText("Let Nessa open your things?").waitFor()
+      },
+    },
+    {
       name: "account-key-make-code",
       cloud: "library-offer&vault=no-code",
       ready: '[data-setting="cloud-sync"] [role="switch"]',

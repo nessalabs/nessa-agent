@@ -509,6 +509,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "accountKey.approve",
     "accountKey.deny",
     "accountKey.recover",
+    "accountKey.recoverWithNessa",
     "accountKey.listDevices",
     "accountKey.removeDevice",
     "accountKey.signOutDevice",
@@ -516,6 +517,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "accountKey.acceptReplaced",
     "accountKey.startOver",
     "accountKey.setServerAccess",
+    "accountKey.setNessaHelp",
     "accountKey.listUnlocks",
     "cloud.getUsage",
     "connection.get",
@@ -1071,6 +1073,7 @@ pub enum ProductMethod {
     AccountKeyApprove,
     AccountKeyDeny,
     AccountKeyRecover,
+    AccountKeyRecoverWithNessa,
     AccountKeyListDevices,
     AccountKeyRemoveDevice,
     AccountKeySignOutDevice,
@@ -1078,6 +1081,7 @@ pub enum ProductMethod {
     AccountKeyAcceptReplaced,
     AccountKeyStartOver,
     AccountKeySetServerAccess,
+    AccountKeySetNessaHelp,
     AccountKeyListUnlocks,
     CloudGetUsage,
     ConnectionAuthenticate,
@@ -1631,6 +1635,7 @@ impl ProductMethod {
         ProductMethod::AccountKeyApprove,
         ProductMethod::AccountKeyDeny,
         ProductMethod::AccountKeyRecover,
+        ProductMethod::AccountKeyRecoverWithNessa,
         ProductMethod::AccountKeyListDevices,
         ProductMethod::AccountKeyRemoveDevice,
         ProductMethod::AccountKeySignOutDevice,
@@ -1638,6 +1643,7 @@ impl ProductMethod {
         ProductMethod::AccountKeyAcceptReplaced,
         ProductMethod::AccountKeyStartOver,
         ProductMethod::AccountKeySetServerAccess,
+        ProductMethod::AccountKeySetNessaHelp,
         ProductMethod::AccountKeyListUnlocks,
         ProductMethod::CloudGetUsage,
         ProductMethod::ConnectionAuthenticate,
@@ -2193,6 +2199,7 @@ impl ProductMethod {
             "accountKey.approve" => Some(ProductMethod::AccountKeyApprove),
             "accountKey.deny" => Some(ProductMethod::AccountKeyDeny),
             "accountKey.recover" => Some(ProductMethod::AccountKeyRecover),
+            "accountKey.recoverWithNessa" => Some(ProductMethod::AccountKeyRecoverWithNessa),
             "accountKey.listDevices" => Some(ProductMethod::AccountKeyListDevices),
             "accountKey.removeDevice" => Some(ProductMethod::AccountKeyRemoveDevice),
             "accountKey.signOutDevice" => Some(ProductMethod::AccountKeySignOutDevice),
@@ -2200,6 +2207,7 @@ impl ProductMethod {
             "accountKey.acceptReplaced" => Some(ProductMethod::AccountKeyAcceptReplaced),
             "accountKey.startOver" => Some(ProductMethod::AccountKeyStartOver),
             "accountKey.setServerAccess" => Some(ProductMethod::AccountKeySetServerAccess),
+            "accountKey.setNessaHelp" => Some(ProductMethod::AccountKeySetNessaHelp),
             "accountKey.listUnlocks" => Some(ProductMethod::AccountKeyListUnlocks),
             "cloud.getUsage" => Some(ProductMethod::CloudGetUsage),
             "connection.authenticate" => Some(ProductMethod::ConnectionAuthenticate),
@@ -2755,6 +2763,7 @@ impl ProductMethod {
             ProductMethod::AccountKeyApprove => "accountKey.approve",
             ProductMethod::AccountKeyDeny => "accountKey.deny",
             ProductMethod::AccountKeyRecover => "accountKey.recover",
+            ProductMethod::AccountKeyRecoverWithNessa => "accountKey.recoverWithNessa",
             ProductMethod::AccountKeyListDevices => "accountKey.listDevices",
             ProductMethod::AccountKeyRemoveDevice => "accountKey.removeDevice",
             ProductMethod::AccountKeySignOutDevice => "accountKey.signOutDevice",
@@ -2762,6 +2771,7 @@ impl ProductMethod {
             ProductMethod::AccountKeyAcceptReplaced => "accountKey.acceptReplaced",
             ProductMethod::AccountKeyStartOver => "accountKey.startOver",
             ProductMethod::AccountKeySetServerAccess => "accountKey.setServerAccess",
+            ProductMethod::AccountKeySetNessaHelp => "accountKey.setNessaHelp",
             ProductMethod::AccountKeyListUnlocks => "accountKey.listUnlocks",
             ProductMethod::CloudGetUsage => "cloud.getUsage",
             ProductMethod::ConnectionAuthenticate => "connection.authenticate",
@@ -3316,6 +3326,7 @@ impl ProductMethod {
             ProductMethod::AccountKeyApprove => Some("accountKey.change"),
             ProductMethod::AccountKeyDeny => Some("accountKey.change"),
             ProductMethod::AccountKeyRecover => Some("accountKey.change"),
+            ProductMethod::AccountKeyRecoverWithNessa => Some("accountKey.change"),
             ProductMethod::AccountKeyListDevices => Some("accountKey.read"),
             ProductMethod::AccountKeyRemoveDevice => Some("accountKey.change"),
             ProductMethod::AccountKeySignOutDevice => Some("accountKey.change"),
@@ -3323,6 +3334,7 @@ impl ProductMethod {
             ProductMethod::AccountKeyAcceptReplaced => Some("accountKey.change"),
             ProductMethod::AccountKeyStartOver => Some("accountKey.change"),
             ProductMethod::AccountKeySetServerAccess => Some("accountKey.change"),
+            ProductMethod::AccountKeySetNessaHelp => Some("accountKey.change"),
             ProductMethod::AccountKeyListUnlocks => Some("accountKey.read"),
             ProductMethod::CloudGetUsage => Some("cloud.manage"),
             ProductMethod::ConnectionAuthenticate => None,
@@ -4499,6 +4511,7 @@ impl ProductMethod {
             ProductMethod::AccountKeyApprove => None,
             ProductMethod::AccountKeyDeny => None,
             ProductMethod::AccountKeyRecover => None,
+            ProductMethod::AccountKeyRecoverWithNessa => None,
             ProductMethod::AccountKeyListDevices => None,
             ProductMethod::AccountKeyRemoveDevice => None,
             ProductMethod::AccountKeySignOutDevice => None,
@@ -4506,6 +4519,7 @@ impl ProductMethod {
             ProductMethod::AccountKeyAcceptReplaced => None,
             ProductMethod::AccountKeyStartOver => None,
             ProductMethod::AccountKeySetServerAccess => None,
+            ProductMethod::AccountKeySetNessaHelp => None,
             ProductMethod::AccountKeyListUnlocks => None,
             ProductMethod::CloudGetUsage => None,
             ProductMethod::ConnectionAuthenticate => None,
@@ -5116,6 +5130,7 @@ impl ProductMethod {
             ProductMethod::AccountKeyApprove => false,
             ProductMethod::AccountKeyDeny => false,
             ProductMethod::AccountKeyRecover => false,
+            ProductMethod::AccountKeyRecoverWithNessa => false,
             ProductMethod::AccountKeyListDevices => false,
             ProductMethod::AccountKeyRemoveDevice => false,
             ProductMethod::AccountKeySignOutDevice => false,
@@ -5123,6 +5138,7 @@ impl ProductMethod {
             ProductMethod::AccountKeyAcceptReplaced => false,
             ProductMethod::AccountKeyStartOver => false,
             ProductMethod::AccountKeySetServerAccess => false,
+            ProductMethod::AccountKeySetNessaHelp => false,
             ProductMethod::AccountKeyListUnlocks => false,
             ProductMethod::CloudGetUsage => false,
             ProductMethod::ConnectionAuthenticate => false,
@@ -5677,6 +5693,7 @@ impl ProductMethod {
             ProductMethod::AccountKeyApprove => false,
             ProductMethod::AccountKeyDeny => false,
             ProductMethod::AccountKeyRecover => false,
+            ProductMethod::AccountKeyRecoverWithNessa => false,
             ProductMethod::AccountKeyListDevices => false,
             ProductMethod::AccountKeyRemoveDevice => false,
             ProductMethod::AccountKeySignOutDevice => false,
@@ -5684,6 +5701,7 @@ impl ProductMethod {
             ProductMethod::AccountKeyAcceptReplaced => false,
             ProductMethod::AccountKeyStartOver => false,
             ProductMethod::AccountKeySetServerAccess => false,
+            ProductMethod::AccountKeySetNessaHelp => false,
             ProductMethod::AccountKeyListUnlocks => false,
             ProductMethod::CloudGetUsage => false,
             ProductMethod::ConnectionAuthenticate => false,
@@ -6238,6 +6256,7 @@ impl ProductMethod {
             ProductMethod::AccountKeyApprove => true,
             ProductMethod::AccountKeyDeny => true,
             ProductMethod::AccountKeyRecover => true,
+            ProductMethod::AccountKeyRecoverWithNessa => true,
             ProductMethod::AccountKeyListDevices => false,
             ProductMethod::AccountKeyRemoveDevice => true,
             ProductMethod::AccountKeySignOutDevice => true,
@@ -6245,6 +6264,7 @@ impl ProductMethod {
             ProductMethod::AccountKeyAcceptReplaced => true,
             ProductMethod::AccountKeyStartOver => true,
             ProductMethod::AccountKeySetServerAccess => true,
+            ProductMethod::AccountKeySetNessaHelp => true,
             ProductMethod::AccountKeyListUnlocks => false,
             ProductMethod::CloudGetUsage => false,
             ProductMethod::ConnectionAuthenticate => true,
@@ -6799,6 +6819,7 @@ impl ProductMethod {
             ProductMethod::AccountKeyApprove => true,
             ProductMethod::AccountKeyDeny => true,
             ProductMethod::AccountKeyRecover => true,
+            ProductMethod::AccountKeyRecoverWithNessa => true,
             ProductMethod::AccountKeyListDevices => false,
             ProductMethod::AccountKeyRemoveDevice => true,
             ProductMethod::AccountKeySignOutDevice => true,
@@ -6806,6 +6827,7 @@ impl ProductMethod {
             ProductMethod::AccountKeyAcceptReplaced => true,
             ProductMethod::AccountKeyStartOver => true,
             ProductMethod::AccountKeySetServerAccess => true,
+            ProductMethod::AccountKeySetNessaHelp => true,
             ProductMethod::AccountKeyListUnlocks => false,
             ProductMethod::CloudGetUsage => false,
             ProductMethod::ConnectionAuthenticate => false,
@@ -7360,6 +7382,7 @@ impl ProductMethod {
             ProductMethod::AccountKeyApprove => ProductLane::Requests,
             ProductMethod::AccountKeyDeny => ProductLane::Requests,
             ProductMethod::AccountKeyRecover => ProductLane::Requests,
+            ProductMethod::AccountKeyRecoverWithNessa => ProductLane::Requests,
             ProductMethod::AccountKeyListDevices => ProductLane::Requests,
             ProductMethod::AccountKeyRemoveDevice => ProductLane::Requests,
             ProductMethod::AccountKeySignOutDevice => ProductLane::Requests,
@@ -7367,6 +7390,7 @@ impl ProductMethod {
             ProductMethod::AccountKeyAcceptReplaced => ProductLane::Requests,
             ProductMethod::AccountKeyStartOver => ProductLane::Requests,
             ProductMethod::AccountKeySetServerAccess => ProductLane::Requests,
+            ProductMethod::AccountKeySetNessaHelp => ProductLane::Requests,
             ProductMethod::AccountKeyListUnlocks => ProductLane::Requests,
             ProductMethod::CloudGetUsage => ProductLane::Requests,
             ProductMethod::ConnectionAuthenticate => ProductLane::Requests,
@@ -9330,6 +9354,9 @@ impl ProductMethod {
             ProductMethod::AccountKeyRecover => {
                 decodes::<nessa_contract_cloud::methods::AccountKeyRecover>(params)
             }
+            ProductMethod::AccountKeyRecoverWithNessa => {
+                decodes::<nessa_contract_cloud::methods::AccountKeyRecoverWithNessa>(params)
+            }
             ProductMethod::AccountKeyListDevices => {
                 decodes::<nessa_contract_cloud::methods::AccountKeyListDevices>(params)
             }
@@ -9350,6 +9377,9 @@ impl ProductMethod {
             }
             ProductMethod::AccountKeySetServerAccess => {
                 decodes::<nessa_contract_cloud::methods::AccountKeySetServerAccess>(params)
+            }
+            ProductMethod::AccountKeySetNessaHelp => {
+                decodes::<nessa_contract_cloud::methods::AccountKeySetNessaHelp>(params)
             }
             ProductMethod::AccountKeyListUnlocks => {
                 decodes::<nessa_contract_cloud::methods::AccountKeyListUnlocks>(params)

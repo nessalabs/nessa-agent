@@ -157,6 +157,10 @@
       "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
     },
     {
+      "method": "accountKey.recoverWithNessa",
+      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
+    },
+    {
       "method": "accountKey.listDevices",
       "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
     },
@@ -182,6 +186,10 @@
     },
     {
       "method": "accountKey.setServerAccess",
+      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
+    },
+    {
+      "method": "accountKey.setNessaHelp",
       "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
     },
     {

@@ -56,6 +56,15 @@ impl KeyDirectory for BadNetwork {
     async fn save_account_key(&self, r: &SaveAccountKeyRequest) -> Answer<AccountKey> {
         self.carries(self.inner.save_account_key(r)).await
     }
+    async fn nessa_key(&self) -> Answer<Option<NessaKey>> {
+        self.carries(self.inner.nessa_key()).await
+    }
+    async fn open_account_key(&self, r: &OpenAccountKeyRequest) -> Answer<OpenedAccountKey> {
+        self.carries(self.inner.open_account_key(r)).await
+    }
+    async fn account_key_openings(&self) -> Answer<AccountKeyOpenings> {
+        self.carries(self.inner.account_key_openings()).await
+    }
     async fn account_public_key(
         &self,
         a: &str,

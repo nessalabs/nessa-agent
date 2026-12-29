@@ -894,7 +894,7 @@ async fn every_call_can_run_on_any_thread() {
     let (keys, id) = (laptop.keys(), support::key_id());
     may_move(&keys.keep_up());
     may_move(&keys.status());
-    may_move(&keys.create(order(keys)));
+    may_move(&keys.create(order(keys), false));
     may_move(&keys.recover(order(keys), "code 1"));
     may_move(&keys.ask_to_be_let_in(order(keys)));
     may_move(&keys.confirm_number(order(keys), &id, &id));

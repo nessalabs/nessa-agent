@@ -3,9 +3,10 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_cloud_client::{CallError, CallProblem, CloudRequest, SignedInClient, Target};
 use nessa_cloud_contract::{
-    AccountKey, AccountPublicKey, AnswerApprovalRequest, Approval, ApprovalPage, ArtifactKey,
-    AskForApprovalRequest, ChangeArtifactKeyRequest, CloseApprovalRequest, KeyRef,
-    LockForServersRequest, MakeArtifactKeyRequest, OwnedKeyPage, Refusal, RemoveArtifactKeyRequest,
+    AccountKey, AccountKeyOpenings, AccountPublicKey, AnswerApprovalRequest, Approval,
+    ApprovalPage, ArtifactKey, AskForApprovalRequest, ChangeArtifactKeyRequest,
+    CloseApprovalRequest, KeyRef, LockForServersRequest, MakeArtifactKeyRequest, NessaKey,
+    OpenAccountKeyRequest, OpenedAccountKey, OwnedKeyPage, Refusal, RemoveArtifactKeyRequest,
     SaveAccountKeyRequest, ServerLock, ShowApprovalRequest,
 };
 use serde::{de::DeserializeOwned, Serialize};
@@ -146,6 +147,21 @@ impl KeyDirectory for CloudKeyDirectory {
         request: &SaveAccountKeyRequest,
     ) -> Result<AccountKey, KeyServiceProblem> {
         self.post(&["account"], request).await
+    }
+
+    async fn nessa_key(&self) -> Result<Option<NessaKey>, KeyServiceProblem> {
+        self.find(&["nessa"], &[]).await
+    }
+
+    async fn open_account_key(
+        &self,
+        request: &OpenAccountKeyRequest,
+    ) -> Result<OpenedAccountKey, KeyServiceProblem> {
+        self.post(&["account", "open"], request).await
+    }
+
+    async fn account_key_openings(&self) -> Result<AccountKeyOpenings, KeyServiceProblem> {
+        self.get(&["account", "openings"], &[]).await
     }
 
     async fn account_public_key(

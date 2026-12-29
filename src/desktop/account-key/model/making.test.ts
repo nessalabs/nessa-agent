@@ -136,7 +136,7 @@ function next(world: World, view: View): readonly World[] {
   if (shown.kind === "make_code")
     for (const code of [true, false])
       all.push({
-        ...asksToSend(world, { told: true, sent: true, code: "made" }),
+        ...asksToSend(world, { nessaHelps: false, told: true, sent: true, code: "made" }),
         code,
         codes: world.codes + 1,
       })
@@ -287,5 +287,23 @@ describe("making the account key", () => {
     ],
   ])("ACCOUNTKEY-011 is-caught: a step that %s", (fault, view) => {
     expect([...explore(view, fault).found]).toContain(fault)
+  })
+})
+
+describe("an offer that was taken back", () => {
+  it("ACCOUNTKEY-021 chosen: asks again and never sends the old yes as only you", () => {
+    const change = { kind: "create", nessaHelps: true } as const
+    const refusal = { kind: "changed_since" } as const
+    const where = { opening: false, vaultHere: true }
+    const session = { ...newMaking, nessaHelps: true, told: true, sent: true }
+    const heard = { value: { kind: "none" }, refusal: undefined } as const
+    for (const held of [
+      { kind: "none" } as const,
+      { kind: "refused", id: "1", change, refusal } as const,
+    ])
+      expect(makingView(heard, held, session, where)).toEqual({
+        kind: "tell",
+        offersHelp: false,
+      })
   })
 })

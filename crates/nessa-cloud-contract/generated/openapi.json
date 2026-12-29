@@ -7870,6 +7870,262 @@
         }
       }
     },
+    "/_api/v1/keys/account/open": {
+      "post": {
+        "operationId": "openAccountKey",
+        "description": "For a device that is signed in and can't open the account key itself. forbidden if the person didn't ask for this help. The opening is on the list before the answer is sent. Sent again after a lost answer it opens again, and is one more on the list.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenedAccountKey"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/InvalidRequest"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/SignInRequired"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/Forbidden"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/NotFound"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/Changed"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/SlowDown"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/TemporarilyUnavailable"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenAccountKeyRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/_api/v1/keys/account/openings": {
+      "get": {
+        "operationId": "listAccountKeyOpenings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountKeyOpenings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/InvalidRequest"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/SignInRequired"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/SlowDown"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/TemporarilyUnavailable"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/_api/v1/keys/approvals": {
       "get": {
         "operationId": "listApprovals",
@@ -9643,6 +9899,119 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/RemoveArtifactKeyRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/_api/v1/keys/nessa": {
+      "get": {
+        "operationId": "getNessaKey",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NessaKey"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/InvalidRequest"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/SignInRequired"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/NotFound"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/SlowDown"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/TemporarilyUnavailable"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
               }
             }
           }
@@ -20292,6 +20661,9 @@
           },
           {
             "$ref": "#/components/schemas/PasswordHolder"
+          },
+          {
+            "$ref": "#/components/schemas/NessaHolder"
           }
         ],
         "discriminator": {
@@ -20299,7 +20671,8 @@
           "mapping": {
             "device": "#/components/schemas/DeviceHolder",
             "recovery": "#/components/schemas/RecoveryHolder",
-            "password": "#/components/schemas/PasswordHolder"
+            "password": "#/components/schemas/PasswordHolder",
+            "nessa": "#/components/schemas/NessaHolder"
           }
         },
         "description": "Who one locked copy of an account secret is for."
@@ -20319,6 +20692,42 @@
           }
         },
         "description": "The account secret, locked for one holder."
+      },
+      "AccountKeyOpening": {
+        "type": "object",
+        "required": [
+          "device",
+          "version",
+          "atMs"
+        ],
+        "properties": {
+          "device": {
+            "$ref": "#/components/schemas/DeviceId"
+          },
+          "version": {
+            "$ref": "#/components/schemas/AccountKeyVersion"
+          },
+          "atMs": {
+            "$ref": "#/components/schemas/TimeMs"
+          }
+        },
+        "description": "One time that Nessa opened the account secret for a device."
+      },
+      "AccountKeyOpenings": {
+        "type": "object",
+        "required": [
+          "openings"
+        ],
+        "properties": {
+          "openings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountKeyOpening"
+            },
+            "maxItems": 100
+          }
+        },
+        "description": "The newest first."
       },
       "AccountKeyReplaced": {
         "type": "object",
@@ -24522,6 +24931,37 @@
         ],
         "description": "public: anyone with the address can open it, and it has no key. private: only named, signed-in people can open it."
       },
+      "NessaHolder": {
+        "type": "object",
+        "required": [
+          "kind",
+          "sealing"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "nessa"
+            ]
+          },
+          "sealing": {
+            "$ref": "#/components/schemas/Bytes32"
+          }
+        },
+        "description": "Nessa itself, because the person asked for help with getting back in. sealing is the public half from getNessaKey. Whoever signs in as the person can then have this copy opened for their device."
+      },
+      "NessaKey": {
+        "type": "object",
+        "required": [
+          "sealing"
+        ],
+        "properties": {
+          "sealing": {
+            "$ref": "#/components/schemas/Bytes32"
+          }
+        },
+        "description": "Nessa's public half, to lock an account secret for. not_found where Nessa offers no help with getting back in."
+      },
       "NewAccountLimits": {
         "type": "object",
         "required": [
@@ -24730,6 +25170,23 @@
         "pattern": "^(?=.*(?:[^\\s\\u00ad\\u034f\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u2060-\\u206f\\u2800\\u3164\\ufe00-\\ufe0f\\ufeff\\uffa0\\ufff0-\\ufff8\\ud800-\\udfff]|(?![\\udb40-\\udb43]|\\ud80d[\\udc30-\\udc3f]|\\ud834[\\udd73-\\udd7a]|\\ud82f[\\udca0-\\udca3])[\\ud800-\\udbff][\\udc00-\\udfff]))[^\\x00-\\x1f\\x7f-\\x9f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]+$",
         "description": "One line of text, with something in it to read. No line breaks, and nothing that turns the direction of the text around it."
       },
+      "OpenAccountKeyRequest": {
+        "type": "object",
+        "required": [
+          "revision",
+          "sealing"
+        ],
+        "properties": {
+          "revision": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "sealing": {
+            "$ref": "#/components/schemas/Bytes32"
+          }
+        },
+        "description": "The half this device wants the account secret locked for. The device has to be the one that signs the request.",
+        "additionalProperties": false
+      },
       "OpenContent": {
         "type": "object",
         "required": [
@@ -24787,6 +25244,30 @@
         },
         "description": "What a page sends the sign-in page, as query values, to have a person sign in for it.",
         "additionalProperties": false
+      },
+      "OpenedAccountKey": {
+        "type": "object",
+        "required": [
+          "device",
+          "version",
+          "revision",
+          "locked"
+        ],
+        "properties": {
+          "device": {
+            "$ref": "#/components/schemas/DeviceId"
+          },
+          "version": {
+            "$ref": "#/components/schemas/AccountKeyVersion"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/Revision"
+          },
+          "locked": {
+            "$ref": "#/components/schemas/LockedSecret"
+          }
+        },
+        "description": "The account secret of the newest version, locked for the device that asked, as in its own lock of an AccountKey."
       },
       "OpenedCopy": {
         "type": "object",

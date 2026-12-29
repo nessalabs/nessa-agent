@@ -100,6 +100,14 @@ const failing =
 
 const isTelling = () => document.querySelector("[data-account-key-only-you]") !== null
 const said = () => document.querySelector('[role="dialog"]')?.textContent ?? ""
+const radios = () => [...document.querySelectorAll<HTMLElement>('[role="radio"]')]
+const picked = () =>
+  radios().find((each) => each.getAttribute("aria-checked") === "true")?.textContent
+function radio(name: string) {
+  const found = radios().find((each) => each.textContent?.startsWith(name))
+  if (!found) throw new Error(`No choice: ${name}`)
+  return found
+}
 async function press(name: string) {
   const found = [...document.querySelectorAll("button")].find(
     (each) => each.textContent === name,
@@ -139,6 +147,33 @@ describe("making the account key before something is kept private", () => {
     expect(sent.map(({ change }) => change.kind)).toEqual(["create"])
     expect(said()).toContain(pretendCode)
     expect(ends).toEqual([])
+  })
+
+  it("ACCOUNTKEY-021 only-me-unless-chosen: starts on Only me, and says who can open things either way", async () => {
+    const offered: AccountKeyStanding = { kind: "none", nessaHelps: false }
+    const { sent } = await starts(offered, undefined, true, false)
+    expect(said()).toContain("Who can open your things?")
+    expect(said()).toContain("Even Nessa can’t get them back")
+    expect(said()).toContain("Nessa can open them too")
+    expect(picked()).toContain("Only me")
+    await press("Continue")
+    expect(sent.map(({ change }) => change)).toEqual([{ kind: "create" }])
+  })
+
+  it("ACCOUNTKEY-021 chosen: makes the key with Nessa’s help, also after keeping a code first", async () => {
+    vault.codeSetAt = undefined
+    const offered: AccountKeyStanding = { kind: "none", nessaHelps: false }
+    const { sent, ends } = await starts(offered, undefined, true, false)
+    await act(async () => radio("Me and Nessa").click())
+    expect(picked()).toContain("Me and Nessa")
+    expect(sent).toEqual([])
+    await press("Continue")
+    await press("I’ve saved it")
+    await type(pretendCode)
+    await press("Confirm")
+    const asked = { kind: "create", nessaHelps: true }
+    expect(sent.map(({ change }) => change)).toEqual([asked, asked])
+    expect(ends).toEqual([{ kind: "ready" }])
   })
 
   it("ACCOUNTKEY-019 not-now: makes no key", async () => {

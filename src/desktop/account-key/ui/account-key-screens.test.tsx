@@ -19,6 +19,7 @@ import {
   sampleRecoveryCode,
 } from "../../cloud/adapters/in-memory/in-memory-account-key"
 import { standInWorld, testNow } from "../../cloud/testing/stand-in-world"
+import { ClockProvider } from "../../../clock"
 import { VaultProvider } from "../../../vault"
 import { VaultDialog } from "../../../vault/ui/dialog"
 import { PretendVault, pretendCode } from "../../../vault/testing/pretend-vault"
@@ -70,14 +71,16 @@ async function shows(
   const newId = () => `id-${++ids}`
   await act(async () =>
     root.render(
-      <VaultProvider dialog={VaultDialog} source={vault}>
-        <CloudProvider sources={sources} newId={newId}>
-          <AccountKeyApprovals sources={sources}>
-            <WhoCanUnlockRow account="me" />
-            {above}
-          </AccountKeyApprovals>
-        </CloudProvider>
-      </VaultProvider>,
+      <ClockProvider now={() => testNow} elapsed={() => 0}>
+        <VaultProvider dialog={VaultDialog} source={vault}>
+          <CloudProvider sources={sources} newId={newId}>
+            <AccountKeyApprovals sources={sources}>
+              <WhoCanUnlockRow account="me" />
+              {above}
+            </AccountKeyApprovals>
+          </CloudProvider>
+        </VaultProvider>
+      </ClockProvider>,
     ),
   )
   await rest()
@@ -244,6 +247,60 @@ describe("opening things on a new computer", () => {
     await press("Open")
     expect(dialog()).toBeNull()
     expect(said()).toContain("Nessa can’t read them")
+  })
+})
+
+describe("letting Nessa help", () => {
+  it("ACCOUNTKEY-021 settings: asks first, then says that Nessa can open them, and can be turned off", async () => {
+    const { sent } = await shows({ ...onlyMe, nessaHelps: false })
+    expect(said()).toContain("Nessa can’t read them")
+    await choose("Me and Nessa")
+    expect(said()).toContain("so can anyone signed in as you")
+    expect(sent).toEqual([])
+    await press("Allow")
+    expect(said()).toContain("Nessa can open them too")
+    await choose("Only me")
+    expect(said()).toContain("Nessa can’t read them")
+    expect(sent.map(({ change }) => change)).toEqual([
+      { kind: "let_nessa_help", understood: true },
+      { kind: "stop_nessa_help" },
+    ])
+  })
+
+  it("ACCOUNTKEY-021 opens-here: opens them on a new computer in one press", async () => {
+    const { sent } = await shows({ ...locked, nessaHelps: true })
+    await press("Open them…")
+    await press("Open with Nessa")
+    expect(sent.map(({ change }) => change)).toEqual([{ kind: "open_with_nessa" }])
+    expect(dialog()).toBeNull()
+    expect(said()).toContain("Nessa can open them too")
+  })
+
+  it("ACCOUNTKEY-021 not-chosen: offers no way in through Nessa", async () => {
+    await shows({ ...locked, nessaHelps: false })
+    await press("Open them…")
+    expect(button("Open with Nessa")).toBeUndefined()
+    expect(button("Ask my devices")).toBeDefined()
+  })
+
+  it("ACCOUNTKEY-021 each-opening: the list says which device Nessa let in, and when", async () => {
+    const other: KeyDevice = {
+      deviceId: "b",
+      name: "Mac mini",
+      kind: "computer",
+      here: false,
+      opens: true,
+      signedIn: true,
+      nessaLetInAt: testNow,
+    }
+    await shows({ ...onlyMe, nessaHelps: true }, undefined, [other])
+    await press("See all…")
+    await rest()
+    expect(said()).toMatch(
+      /Let in by Nessa on [A-Z][a-z]{2} \d+$|Let in by Nessa on [A-Z][a-z]{2} \d+[^,\d]/,
+    )
+    await press("Remove…")
+    expect(said()).toContain("Nessa can’t open your things after this until")
   })
 })
 

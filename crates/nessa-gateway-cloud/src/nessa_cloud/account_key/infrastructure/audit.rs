@@ -130,7 +130,11 @@ fn thing_json(thing: &LockedThing) -> Value {
 fn action_json(action: &Action) -> (&'static str, Value) {
     let nothing = Value::Null;
     match action {
-        Action::MakeAccountKey => ("make-account-key", nothing),
+        Action::MakeAccountKey { nessa_helps } => {
+            ("make-account-key", json!({ "nessaHelps": nessa_helps }))
+        }
+        Action::SetNessaHelp { on } => ("set-nessa-help", json!({ "on": on })),
+        Action::GetInWithNessa => ("get-in-with-nessa", nothing),
         Action::AskToBeLetIn => ("ask-to-be-let-in", nothing),
         Action::ConfirmNumber { approval } => ("confirm-number", json!({ "approval": approval })),
         Action::StopAsking => ("stop-asking", nothing),

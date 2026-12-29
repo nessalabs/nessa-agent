@@ -44,7 +44,7 @@ export type OpeningView =
       readonly runId?: string | undefined
     }
   | { readonly kind: "done" }
-  | (Asked & { readonly kind: "ask" })
+  | (Asked & { readonly kind: "ask"; readonly nessaHelps: boolean })
   | (Asked & { readonly kind: "code" })
   | (Asked & { readonly kind: "lost" })
   | { readonly kind: "make_code"; readonly confirmed: AccountKeyChange }
@@ -99,7 +99,8 @@ export function openingView(
       vaultHere
       ? { kind: "make_code", confirmed: change.change }
       : { ...base, kind: "lost" }
-  if (standing.kind === "locked") return { ...base, kind: "ask" }
+  if (standing.kind === "locked")
+    return { ...base, kind: "ask", nessaHelps: standing.nessaHelps === true }
   const { number, requestId, confirmed } = standing
   if (number === undefined) return { ...base, kind: "asking" }
   return confirmed

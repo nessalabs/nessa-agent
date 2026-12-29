@@ -12,6 +12,7 @@ use tokio::sync::{watch, Mutex};
 
 use super::following::Trusted;
 use super::line::{By, Line, Pauses, Progress, Reached, Ready, Recorded};
+use super::nessa_help::Offer;
 use super::upkeep::code_waits;
 use super::{
     AccountKeyAudit, Action, AuditRecord, Clock, Holding, Initiator, JoiningView, KeptStore,
@@ -19,14 +20,14 @@ use super::{
     PeopleStore, RecoveryCodes, Session, SignedIn, StoreProblem, TypedCode, VaultCode,
 };
 use crate::domain::{
-    code_of, devices_of, earlier_secret, first_record, is_for_a_link, names_each_device_once,
-    next_version, own_secret, same_key, staying, still_approved, with_device, Accepted,
-    AccountKeyProblem, Behind, CodeHalves, DeviceCard, Draft, Held, Kept, KeyServiceProblem,
-    KnownKey, OwnKey, Replacing, Settled,
+    code_of, devices_of, earlier_secret, first_record, is_for_a_link, is_nessas,
+    names_each_device_once, nessa_half, next_version, own_secret, same_key, staying,
+    still_approved, with_device, Accepted, AccountKeyProblem, Behind, CodeHalves, DeviceCard,
+    Draft, Held, Kept, KeyServiceProblem, KnownKey, OwnKey, Replacing, Settled,
 };
 
 pub(super) const MOST_TRIES: usize = 4;
-const MOST_LOCKS: usize = 100;
+pub(super) const MOST_LOCKS: usize = 100;
 
 pub struct World {
     pub signed_in: Arc<SignedIn>,
@@ -70,10 +71,12 @@ pub struct StatusView {
     pub new_code_waits: bool,
     pub joining: Option<JoiningView>,
     pub closed_version: Option<u32>,
+    pub nessa_helps: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeviceView {
+    pub let_in_by_nessa_ms: Option<u64>,
     pub device: String,
     pub this: bool,
 }
@@ -140,6 +143,7 @@ pub struct AccountKeys {
     replaced: watch::Sender<u64>,
     out_of_reach: std::sync::Mutex<Option<Accepted>>,
     unwritten: Mutex<Vec<AuditRecord>>,
+    pub(super) nessa_offers: Mutex<Option<Offer>>,
 }
 
 pub(super) fn hold<Value>(held: &std::sync::Mutex<Value>) -> std::sync::MutexGuard<'_, Value> {
@@ -152,7 +156,7 @@ pub(super) struct Open {
     pub(super) kept: Kept,
 }
 
-enum Sent {
+pub(super) enum Sent {
     Stored(Box<In>),
     StoredWithoutUs,
     Changed,
@@ -190,6 +194,7 @@ struct Replacement<'a> {
     follows: &'a OwnKey,
     newest: Seen,
     server_access: ServerAccess,
+    nessa: Option<[u8; 32]>,
     devices: Vec<(DeviceCard, Vec<DeviceIntroduction>)>,
     code: CodeHalves,
     typed: Option<&'a dyn TypedCode>,
@@ -253,7 +258,7 @@ pub(super) struct Here {
     doubts: u64,
 }
 
-fn accepted(record: &AccountKey) -> Accepted {
+pub(super) fn accepted(record: &AccountKey) -> Accepted {
     Accepted {
         seen: Seen {
             version: record.public_key.version,
@@ -294,6 +299,7 @@ impl AccountKeys {
             replaced: watch::Sender::new(0),
             out_of_reach: std::sync::Mutex::default(),
             unwritten: Mutex::default(),
+            nessa_offers: Mutex::default(),
         }
     }
 
@@ -661,7 +667,7 @@ impl AccountKeys {
         })
     }
 
-    async fn opens(
+    pub(super) async fn opens(
         &self,
         open: &Open,
         record: &AccountKey,
@@ -863,7 +869,7 @@ impl AccountKeys {
         self.refresh(open).await?.ok_or(AccountKeyProblem::Missing)
     }
 
-    async fn send(
+    pub(super) async fn send(
         &self,
         on: &Recorded,
         open: &mut Open,
@@ -927,6 +933,7 @@ impl AccountKeys {
             follows,
             newest,
             server_access,
+            nessa,
             devices,
             code,
             typed,
@@ -946,6 +953,7 @@ impl AccountKeys {
                 follows,
                 newest,
                 server_access,
+                nessa,
                 next: &next,
                 code,
                 devices: &devices,
@@ -1013,9 +1021,9 @@ impl AccountKeys {
         typed.ok_or(AccountKeyProblem::RecoveryCodeWrong)
     }
 
-    pub async fn create(&self, order: Order) -> Result<(), AccountKeyProblem> {
+    pub async fn create(&self, order: Order, nessa_helps: bool) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let action = Action::MakeAccountKey;
+        let action = Action::MakeAccountKey { nessa_helps };
         let (mut open, by) = self.open_for(&order, &action).await?;
         let line = open.line.clone();
         self.audited(&line, by, action, async |on| {
@@ -1029,11 +1037,17 @@ impl AccountKeys {
                 .vault_code(&line)
                 .await?
                 .ok_or(AccountKeyProblem::RecoveryCodeMissing)?;
-            match self.begins(&on, &mut open, None, recovery.halves).await? {
+            let nessa = if nessa_helps {
+                Some(self.nessas_half(&line).await?)
+            } else {
+                None
+            };
+            let begun = self.begins(&on, &mut open, None, recovery.halves, nessa);
+            match begun.await? {
                 Sent::Stored(_) => Ok(()),
                 _ => match self.refresh(&mut open).await? {
-                    Some(_) => Ok(()),
-                    None => Err(AccountKeyProblem::AlreadyExists),
+                    Some(found) if nessa_half(&found.record)?.is_some() == nessa_helps => Ok(()),
+                    _ => Err(AccountKeyProblem::AlreadyExists),
                 },
             }
         })
@@ -1046,12 +1060,14 @@ impl AccountKeys {
         open: &mut Open,
         before: Option<Seen>,
         code: CodeHalves,
+        nessa: Option<[u8; 32]>,
     ) -> Result<Sent, AccountKeyProblem> {
         let version = before.map_or(1, |before| before.version + 1);
         let first = self.first_key(open, version, code).await?;
         let mine = open.line.card()?;
         let account = &open.line.session().account;
-        let draft = first_record(&*self.world.entropy, account, &first, before, &mine)?;
+        let entropy = &*self.world.entropy;
+        let draft = first_record(entropy, account, &first, before, &mine, nessa.as_ref())?;
         let sent = self.send(on, open, draft, &first).await?;
         if let Sent::Stored(made) = &sent {
             open.kept.settled = Some(Settled {
@@ -1086,7 +1102,9 @@ impl AccountKeys {
                 if before.version != lost {
                     return Err(AccountKeyProblem::AlreadyExists);
                 }
-                let sent = self.begins(&on, &mut open, Some(before), code).await?;
+                let sent = self
+                    .begins(&on, &mut open, Some(before), code, None)
+                    .await?;
                 if matches!(sent, Sent::Stored(_)) {
                     return Ok(());
                 }
@@ -1177,6 +1195,7 @@ impl AccountKeys {
                             } else {
                                 ServerAccess::Off
                             },
+                            nessa: None,
                             devices: vec![(mine, Vec::new())],
                             code: typed.halves(),
                             typed: Some(&*typed),
@@ -1326,6 +1345,7 @@ impl AccountKeys {
                     follows: &now.own,
                     newest: now.accepted().seen,
                     server_access: now.record.server_access,
+                    nessa: self.nessas_half_if_chosen(&line, &now.record).await?,
                     devices: staying(&now.record, &[], &line.card()?)?,
                     code: new.halves,
                     typed: typed.as_deref(),
@@ -1355,9 +1375,16 @@ impl AccountKeys {
                 may_have_it.push(coming.device.clone());
             }
         }
+        let let_in = self.let_in_by_nessa(&open.line, &now.record).await?;
+        for device in let_in.keys() {
+            if !may_have_it.contains(device) {
+                may_have_it.push(device.clone());
+            }
+        }
         Ok(may_have_it
             .into_iter()
             .map(|device| DeviceView {
+                let_in_by_nessa_ms: let_in.get(&device).copied(),
                 this: device == open.line.session().device,
                 device,
             })
@@ -1384,6 +1411,10 @@ impl AccountKeys {
                 let held = open.kept.held.as_ref();
                 let seen = held.map_or_else(Vec::new, |held| held.devices.clone());
                 may_come |= seen.iter().any(|one| one == device);
+                may_come |= self
+                    .let_in_by_nessa(&line, &now.record)
+                    .await?
+                    .contains_key(device);
                 if !may_come {
                     return Err(AccountKeyProblem::DeviceNotFound);
                 }
@@ -1405,6 +1436,7 @@ impl AccountKeys {
                     follows: &now.own,
                     newest: now.accepted().seen,
                     server_access: now.record.server_access,
+                    nessa: None,
                     devices,
                     code: now.code(),
                     typed: Some(&*typed),
@@ -1433,10 +1465,12 @@ impl AccountKeys {
         };
         self.audited(&line, by, action, async |recorded| {
             self.change(&recorded, &mut open, |now| {
-                Ok(Some(Draft {
-                    server_access,
-                    ..Draft::of(&now.record)
-                }))
+                let mut draft = Draft::of(&now.record);
+                draft.server_access = server_access;
+                if !on {
+                    draft.locks.retain(|lock| !is_nessas(lock));
+                }
+                Ok(Some(draft))
             })
             .await
             .map(|_| ())

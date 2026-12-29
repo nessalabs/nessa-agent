@@ -13,18 +13,23 @@ export interface KeyDevice {
   readonly here: boolean
   readonly opens?: boolean
   readonly signedIn: boolean
+  readonly nessaLetInAt?: number
 }
 
 export type ServerAccess = "only_me" | "servers" | "changing"
 
+export interface NessaHelp {
+  readonly nessaHelps?: boolean
+}
+
 export type AccountKeyStanding =
-  | { readonly kind: "none" }
-  | {
+  | ({ readonly kind: "none" } & NessaHelp)
+  | ({
       readonly kind: "locked"
       readonly version: number
       readonly devices: readonly string[]
-    }
-  | {
+    } & NessaHelp)
+  | ({
       readonly kind: "waiting"
       readonly version: number
       readonly requestId: string
@@ -32,18 +37,21 @@ export type AccountKeyStanding =
       readonly number?: string
       readonly confirmed: boolean
       readonly until: number
-    }
-  | {
+    } & NessaHelp)
+  | ({
       readonly kind: "open"
       readonly servers: ServerAccess
       readonly requests: readonly KeyRequest[]
       readonly numberPending?: true
       readonly codeWaits?: true
-    }
+    } & NessaHelp)
   | { readonly kind: "replaced"; readonly version: number }
 
 export type AccountKeyChange =
-  | { readonly kind: "create" }
+  | { readonly kind: "create"; readonly nessaHelps?: true }
+  | { readonly kind: "let_nessa_help"; readonly understood: true }
+  | { readonly kind: "stop_nessa_help" }
+  | { readonly kind: "open_with_nessa" }
   | { readonly kind: "ask_devices" }
   | { readonly kind: "confirm"; readonly requestId: string; readonly number: string }
   | { readonly kind: "stop_asking" }

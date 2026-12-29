@@ -795,6 +795,7 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
       "audit_unavailable",
       "account_key_exists",
       "recovery_code_missing",
+      "nessa_cannot_help",
     ],
   },
   "accountKey.requestApproval": {
@@ -908,6 +909,22 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
       "recovery_code_wrong",
     ],
   },
+  "accountKey.recoverWithNessa": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: [
+      "cloud_not_set_up",
+      "vault_locked",
+      "cloud_not_connected",
+      "cloud_unreachable",
+      "account_key_missing",
+      "account_key_replaced",
+      "audit_unavailable",
+      "account_key_exists",
+      "nessa_cannot_help",
+    ],
+  },
   "accountKey.listDevices": {
     changes: false,
     repeat: "safe",
@@ -1014,6 +1031,22 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
       "audit_unavailable",
       "not_confirmed",
       "recovery_code_missing",
+    ],
+  },
+  "accountKey.setNessaHelp": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: [
+      "cloud_not_set_up",
+      "vault_locked",
+      "cloud_not_connected",
+      "cloud_unreachable",
+      "account_key_missing",
+      "account_key_replaced",
+      "audit_unavailable",
+      "not_confirmed",
+      "nessa_cannot_help",
     ],
   },
   "accountKey.listUnlocks": {

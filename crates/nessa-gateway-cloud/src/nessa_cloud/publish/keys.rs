@@ -92,6 +92,7 @@ fn problem(problem: AccountKeyProblem) -> KeyProblem {
         | Problem::ApprovalNumberWrong
         | Problem::DeviceNotFound
         | Problem::LastDevice
+        | Problem::NessaCannotHelp
         | Problem::PersonChanged { .. }
         | Problem::PersonNotFound
         | Problem::TooManyPeople => KeyProblem::Unavailable,

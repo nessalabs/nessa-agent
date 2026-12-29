@@ -159,6 +159,6 @@ function aboutReplaced(
     case "ask":
       return "A new recovery code was made without the old one. If that wasn’t you, someone may have one of your devices."
     case "code":
-      return "Paste your recovery code. Only this computer keeps the key. You let your other devices in again afterwards."
+      return "Paste your recovery code. Only this computer keeps the key. You let your other devices, and Nessa if you want, in again afterwards."
   }
 }

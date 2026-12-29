@@ -72,6 +72,7 @@ pub struct AccountDeviceView {
     pub named: NamedDevice,
     pub is_this_one: bool,
     pub opens: Option<bool>,
+    pub let_in_by_nessa_ms: Option<u64>,
     pub is_signed_in: bool,
 }
 
@@ -127,6 +128,7 @@ impl KnownDevices {
                 AccountDeviceView {
                     is_this_one: one.this,
                     opens: Some(true),
+                    let_in_by_nessa_ms: one.let_in_by_nessa_ms,
                     is_signed_in: listed.is_some(),
                     named: match listed {
                         _ if one.this => self.this_one(&one.device),
@@ -139,6 +141,7 @@ impl KnownDevices {
         devices.extend(signed_in.into_iter().map(|one| AccountDeviceView {
             is_this_one: one.device == *this,
             opens: others_open,
+            let_in_by_nessa_ms: None,
             is_signed_in: true,
             named: if one.device == *this {
                 self.this_one(this)

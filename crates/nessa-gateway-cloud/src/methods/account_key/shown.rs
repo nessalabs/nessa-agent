@@ -19,6 +19,7 @@ pub(super) fn status(view: StatusView) -> AccountKeyStatus {
             Status::Replaced { version } => Some(version.into()),
             _ => view.closed_version.map(Into::into),
         },
+        nessa_helps: view.nessa_helps,
         new_code_waiting: view.new_code_waits.then_some(true),
         state: match view.status {
             Status::NoneYet => AccountKeyState::None,

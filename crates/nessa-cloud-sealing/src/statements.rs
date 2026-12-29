@@ -35,6 +35,11 @@ fn lock_fields(lock: &AccountKeyLock) -> Result<Vec<u8>, SealingProblem> {
             Field::Bytes(&from_text(sealing)?),
             Field::Bytes(&locked),
         ]),
+        AccountKeyHolder::Nessa { sealing } => bound(&[
+            Field::Text("nessa"),
+            Field::Bytes(&from_text(sealing)?),
+            Field::Bytes(&locked),
+        ]),
         AccountKeyHolder::Password {
             salt,
             memory_kib,

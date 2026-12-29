@@ -3,6 +3,7 @@ import type {
   AccountKeyChange,
   AccountKeyStanding,
   KeyDevice,
+  NessaHelp,
 } from "../../model/account-key"
 import { CloudRefused } from "../../model/refusal"
 import { standIn, type StandInPorts } from "./stand-in"
@@ -42,7 +43,12 @@ function refuse(
 
 function asOf(standing: AccountKeyStanding, now: number): AccountKeyStanding {
   if (standing.kind === "waiting" && now >= standing.until)
-    return { kind: "locked", version: standing.version, devices: standing.devices }
+    return {
+      kind: "locked",
+      version: standing.version,
+      devices: standing.devices,
+      ...helpOf(standing),
+    }
   return standing.kind === "open"
     ? { ...standing, requests: standing.requests.filter(({ until }) => now < until) }
     : standing
@@ -51,7 +57,7 @@ function asOf(standing: AccountKeyStanding, now: number): AccountKeyStanding {
 function nextFromOtherDevice(standing: AccountKeyStanding): AccountKeyStanding {
   if (standing.kind !== "waiting") return standing
   if (standing.number === undefined) return { ...standing, number: sampleNumber }
-  return opened
+  return { ...opened, ...helpOf(standing) }
 }
 
 function step(
@@ -62,7 +68,15 @@ function step(
 ): AccountKeyStanding {
   switch (change.kind) {
     case "create":
-      return standing.kind === "none" ? opened : refuse("not_allowed")
+      if (standing.kind !== "none") return refuse("not_allowed")
+      if (change.nessaHelps && standing.nessaHelps === undefined)
+        return refuse("changed_since")
+      return { ...opened, ...helpOf(standing, change.nessaHelps === true) }
+    case "open_with_nessa":
+      return (standing.kind === "locked" || standing.kind === "waiting") &&
+        standing.nessaHelps
+        ? { ...opened, nessaHelps: true }
+        : refuse("changed_since")
     case "ask_devices":
       return standing.kind === "locked"
         ? {
@@ -72,6 +86,7 @@ function step(
             devices: standing.devices,
             confirmed: false,
             until: now + askLasts,
+            ...helpOf(standing),
           }
         : refuse("not_allowed")
     case "confirm":
@@ -82,16 +97,25 @@ function step(
         : refuse("wrong_code")
     case "stop_asking":
       return standing.kind === "waiting"
-        ? { kind: "locked", version: standing.version, devices: standing.devices }
+        ? {
+            kind: "locked",
+            version: standing.version,
+            devices: standing.devices,
+            ...helpOf(standing),
+          }
         : refuse("not_allowed")
     case "use_recovery_code":
       if (standing.kind === "none" || standing.kind === "open")
         return refuse("not_allowed")
-      return isSampleCode(change.code) ? opened : refuse("wrong_code")
+      return isSampleCode(change.code)
+        ? { ...opened, ...(standing.kind === "replaced" ? {} : helpOf(standing)) }
+        : refuse("wrong_code")
     case "start_over":
       if (standing.kind !== "locked" && standing.kind !== "waiting")
         return refuse("not_allowed")
-      return standing.version === change.version ? opened : refuse("changed_since")
+      return standing.version === change.version
+        ? { ...opened, ...helpOf(standing, false) }
+        : refuse("changed_since")
     case "accept_replaced":
       if (standing.kind !== "replaced") return refuse("not_allowed")
       return standing.version === change.version ? opened : refuse("unavailable")
@@ -99,6 +123,10 @@ function step(
       if (standing.kind === "replaced") return refuse("changed_since")
       return standing.kind === "open" ? whileOpen(standing, change) : refuse("locked")
   }
+}
+
+function helpOf({ nessaHelps }: NessaHelp, now = nessaHelps): NessaHelp {
+  return nessaHelps === undefined || now === undefined ? {} : { nessaHelps: now }
 }
 
 function isSampleCode(typed: string): boolean {
@@ -112,6 +140,7 @@ function whileOpen(
     {
       kind:
         | "create"
+        | "open_with_nessa"
         | "ask_devices"
         | "confirm"
         | "stop_asking"
@@ -135,9 +164,15 @@ function whileOpen(
     }
     case "let_servers_unlock":
       return { ...standing, servers: "servers" }
+    case "let_nessa_help":
+      return standing.nessaHelps === undefined
+        ? refuse("changed_since")
+        : { ...standing, nessaHelps: true }
+    case "stop_nessa_help":
+      return { ...standing, ...helpOf(standing, false) }
     case "stop_servers":
       return standing.servers === "servers"
-        ? { ...standing, servers: "changing" }
+        ? { ...standing, servers: "changing", ...helpOf(standing, false) }
         : standing
     case "replace_code": {
       const { codeWaits, ...inPlace } = standing
@@ -147,6 +182,7 @@ function whileOpen(
         : refuse("wrong_code")
     }
     case "remove_device":
+      return { ...standing, ...helpOf(standing, false) }
     case "sign_out_device":
       return standing
   }
@@ -156,7 +192,10 @@ function devicesAfter(
   devices: readonly KeyDevice[],
   standing: AccountKeyStanding,
   change: AccountKeyChange,
+  now: number,
 ): readonly KeyDevice[] {
+  if (change.kind === "open_with_nessa")
+    return devices.map((each) => (each.here ? { ...each, nessaLetInAt: now } : each))
   if (change.kind === "remove_device" && standing.kind === "open") {
     const removed = devices.find(({ deviceId }) => deviceId === change.deviceId)
     if (!removed) return refuse("gone")
@@ -232,7 +271,7 @@ export function inMemoryAccountKey(
     made += 1
     const before = current()
     const after = step(before, change, ports.now(), `asked-${made}`)
-    devices = devicesAfter(devices, before, change)
+    devices = devicesAfter(devices, before, change, ports.now())
     standing = after
     if (change.kind === "ask_devices") endInTime()
     if (change.kind === "ask_devices" || change.kind === "confirm") hearOtherDevice()
