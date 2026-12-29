@@ -1,7 +1,7 @@
 use serde::Serialize;
 use wry::WebView;
 
-const ROOM: u64 = 1 << 30;
+const ROOM: u64 = 4 << 30;
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -62,10 +62,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_window_is_told_a_gigabyte_of_room_by_the_names_it_reads() {
+    fn the_window_is_told_four_gigabytes_of_room_by_the_names_it_reads() {
         assert_eq!(
             serde_json::to_value(PageMemory::of(7, 5)).unwrap(),
-            serde_json::json!({"process": 7, "used": 5, "room": 1_073_741_824_u64})
+            serde_json::json!({"process": 7, "used": 5, "room": 4_294_967_296_u64})
         );
     }
 }

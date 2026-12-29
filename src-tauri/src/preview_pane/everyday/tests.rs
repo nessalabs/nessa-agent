@@ -573,6 +573,18 @@ fn spec_browtab_009_a_first_paint_needs_the_pages_channel() {
 }
 
 #[test]
+fn spec_browtab_009_a_page_is_opaque_and_pictured_only_once_it_painted() {
+    let pane = include_str!("../../preview_pane.rs");
+    let session = include_str!("session.rs");
+    let made = pane.find("snapshot::opaque(&view, false);").unwrap();
+    assert!(made < pane[made..].find("view.load_url").unwrap() + made);
+    assert!(pane.contains("wry::PageLoadEvent::Finished => Request::PageLoaded"));
+    assert!(pane.contains(".with_view(&key, BrowserChild::page_painted)"));
+    assert!(session.contains("PageEvent::Painted => self.page_painted()"));
+    assert!(!pane.contains("snapshot::take("));
+}
+
+#[test]
 fn spec_browsertint_006_a_repaint_needs_the_pages_channel() {
     let ask = |channel: &str| {
         parse_page_message(

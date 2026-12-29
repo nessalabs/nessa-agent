@@ -170,6 +170,15 @@ impl BrowserChild {
         }
     }
 
+    pub(in crate::preview_pane) fn picture(
+        &self,
+        full: bool,
+    ) -> Option<tokio::sync::mpsc::Receiver<String>> {
+        (self.painted.get() || !snapshot::SEES_THROUGH)
+            .then(|| snapshot::take(&self.view, full))
+            .flatten()
+    }
+
     pub(in crate::preview_pane) fn forget_trail(&self) {
         let view = self.look();
         self.trail.borrow_mut().clear(&view);

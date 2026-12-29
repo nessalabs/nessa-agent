@@ -874,6 +874,11 @@ async function dragBrowserBeside(page) {
 async function answerBrowserPane(page) {
   await page.evaluate(() => {
     let callbacks = 0
+    const processes = []
+    const processOf = (key) => {
+      if (!processes.includes(key)) processes.push(key)
+      return processes.indexOf(key)
+    }
     window.__TAURI_INTERNALS__ = {
       transformCallback: () => ++callbacks,
       invoke: (command, args) => {
@@ -913,7 +918,11 @@ async function answerBrowserPane(page) {
           title: "Example Domain",
           color: "#0d1117",
           audible: window.__coherenceLoud === true,
-          snapshot: null,
+          snapshot:
+            args.action.kind === "snapshot" ? (window.__coherencePicture ?? null) : null,
+          memory: window.__coherencePicture
+            ? { process: processOf(args.key), used: 2, room: 1 }
+            : null,
           canGoBack: false,
           canGoForward: false,
         })

@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -12,6 +13,7 @@ import type { ChordEvent } from "../model/keyboard"
 import { BrowserForwards, type BrowserForwardSource } from "./browser-forwards"
 import { BrowserBoundary } from "./browser-failure"
 import { BrowserResidency, type PageUse } from "./browser-residency"
+import { useBrowserRuntime } from "./browser-runtime"
 import {
   BrowserSurface,
   type BrowserControls,
@@ -211,29 +213,25 @@ function OwnedBrowser({
         parked: true,
       })
   }, [tell])
-  const attached = useRef(false)
+  const { leftPages } = useBrowserRuntime()
   const leave = useRef<(() => Promise<LeftPage | null>) | null>(null)
-  const [left, setLeft] = useState<LeftPage | null>(null)
+  const picture = useRef<LeftPage | null>(null)
   const makeRoom = useCallback(() => {
-    void (async () => {
-      const page = (await leave.current?.()) ?? null
-      if (!attached.current) return
-      if (shown.current) {
-        residency.attach(makeRoom, true)
-        return
-      }
-      setLeft(page)
-      park()
-    })()
-  }, [park])
+    leftPages.keep(tell, picture.current)
+    park()
+  }, [leftPages, park, tell])
+  const farewell = useCallback(async () => {
+    picture.current = null
+    picture.current = (await leave.current?.()) ?? null
+  }, [])
   const attach = useCallback(
     (visible: boolean) => {
-      attached.current = true
-      setLeft(null)
-      residency.attach(makeRoom, visible)
+      leftPages.forget(tell)
+      residency.attach(makeRoom, visible, farewell)
     },
-    [makeRoom],
+    [farewell, leftPages, makeRoom, tell],
   )
+  useEffect(() => () => leftPages.forget(tell), [leftPages, tell])
   const weigh = useCallback((use: PageUse) => residency.weigh(makeRoom, use), [makeRoom])
   const remember = useCallback(
     (location: BrowserLocation) => {
@@ -243,10 +241,7 @@ function OwnedBrowser({
     },
     [disconnect, tell],
   )
-  const detach = useCallback(() => {
-    attached.current = false
-    residency.release(makeRoom)
-  }, [makeRoom])
+  const detach = useCallback(() => residency.release(makeRoom), [makeRoom])
   useLayoutEffect(() => {
     shown.current = active
   }, [active])
@@ -256,10 +251,7 @@ function OwnedBrowser({
     (cause: unknown, unseen: boolean) => {
       if (!unseen) failing.current(cause)
       else if (shown.current) setReopened((times) => times + 1)
-      else {
-        setLeft(null)
-        park()
-      }
+      else park()
     },
     [park],
   )
@@ -312,7 +304,7 @@ function OwnedBrowser({
             onAttach={attach}
             onUse={weigh}
             onDetach={detach}
-            left={left?.url === address.current ? left : null}
+            left={leftPages.of(tell, address.current)}
             leaveRef={leave}
             onFailure={failed}
           />

@@ -51,7 +51,7 @@ afterEach(async () => {
   vi.useRealTimers()
 })
 
-const makeRoom = async () => {
+const makeRoom = async (during = async () => {}) => {
   const keys: string[] = []
   const each = invoke.getMockImplementation()
   invoke.mockImplementation(async (key, action) => {
@@ -74,6 +74,7 @@ const makeRoom = async () => {
   await see(true)
   await see(false)
   await act(async () => vi.advanceTimersByTimeAsync(5_000))
+  await during()
   await act(async () => other.unmount())
   if (each) invoke.mockImplementation(each)
 }
@@ -930,21 +931,7 @@ it("shows a typed page only its own answers, though the view is still on the las
   await wait()
   expect(text()).toContain("Microphone denied")
 
-  await act(async () =>
-    host.querySelector<HTMLElement>("button.browser-address")?.click(),
-  )
-  const field = host.querySelector<HTMLInputElement>(".browser-address input")
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
-      field,
-      "b.test",
-    )
-    field?.dispatchEvent(new Event("input", { bubbles: true }))
-  })
-  await act(async () => {
-    field?.form?.requestSubmit()
-    field?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
-  })
+  await enterAddress("b.test")
   expect(invoke).toHaveBeenCalledWith(
     expect.any(String),
     expect.objectContaining({ kind: "navigate", url: "https://b.test/" }),
@@ -1134,9 +1121,29 @@ it("[BROWTAB-005|component|reopened-out-of-sight] raises no failure for a hidden
   expect(host.querySelector('[role="alert"]')).toBeNull()
 })
 
+async function enterAddress(address: string) {
+  await act(async () =>
+    host.querySelector<HTMLElement>("button.browser-address")?.click(),
+  )
+  const field = host.querySelector<HTMLInputElement>(".browser-address input")
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+      field,
+      address,
+    )
+    field?.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  await act(async () => {
+    field?.form?.requestSubmit()
+    field?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+  })
+}
+
 async function letGoAndBack(
-  during: (render: (active: boolean) => Promise<void>) => Promise<void>,
+  during: (render: (active: boolean) => Promise<void>) => Promise<void> = async () => {},
+  { fails = false, privateTab = false } = {},
 ) {
+  const runtime = createBrowserRuntime()
   const url = "https://a.test/"
   const answer = {
     url,
@@ -1153,20 +1160,28 @@ async function letGoAndBack(
   invoke.mockImplementation(async (_, action) => {
     if (action.kind === "snapshot") {
       await new Promise<void>((done) => (release = done))
+      if (fails) throw new Error("No picture")
       return { ...answer, snapshot: "data:image/jpeg;base64,left" }
     }
     return action.kind === "read" ? answer : null
   })
   const render = (active: boolean) =>
-    act(async () => show(<BrowserView initialUrl={url} active={active} />))
+    act(async () =>
+      show(
+        <BrowserRuntimeProvider runtime={runtime}>
+          <BrowserView initialUrl={url} active={active} privateTab={privateTab} />
+        </BrowserRuntimeProvider>,
+      ),
+    )
   await render(true)
   await act(async () => vi.advanceTimersByTimeAsync(1_000))
   await render(false)
-  await makeRoom()
-  await during(render)
-  await act(async () => release())
+  await makeRoom(async () => {
+    await during(render)
+    await act(async () => release())
+  })
   answer.color = null
-  return { render, answer }
+  return { render, answer, runtime }
 }
 const kinds = () => invoke.mock.calls.map(([, action]) => action.kind)
 const leftPicture = () => host.querySelector('[data-cover="left-page"]')
@@ -1174,8 +1189,12 @@ const barColor = () =>
   host.querySelector(".workspace-browser-toolbar")?.getAttribute("style") ?? ""
 
 it("[BROWTAB-008|component|return] shows a page that was let go as it was left, with its color, until it moves on", async () => {
-  const { render, answer } = await letGoAndBack(async () => {})
+  const { render, answer } = await letGoAndBack()
   expect(kinds()).toContain("close")
+  expect(invoke).toHaveBeenCalledWith(expect.any(String), {
+    kind: "snapshot",
+    full: true,
+  })
   await render(true)
   expect(leftPicture()?.getAttribute("src")).toBe("data:image/jpeg;base64,left")
   expect(barColor()).toContain("rgb(225, 82, 52)")
@@ -1188,7 +1207,7 @@ it("[BROWTAB-008|component|return] shows a page that was let go as it was left, 
 })
 
 it("[BROWTAB-008|component|time] takes the picture away after ten seconds", async () => {
-  const { render } = await letGoAndBack(async () => {})
+  const { render } = await letGoAndBack()
   await render(true)
   await act(async () => vi.advanceTimersByTimeAsync(9_900))
   expect(leftPicture()).not.toBeNull()
@@ -1204,4 +1223,58 @@ it("[BROWTAB-008|component|back-in-time] keeps a page that is shown again while 
   await render(false)
   await makeRoom()
   expect(kinds().filter((kind) => kind === "snapshot").length).toBeGreaterThan(1)
+})
+
+it("[BROWTAB-008|component|left-again] takes the picture away when the tab is left", async () => {
+  const { render } = await letGoAndBack()
+  await render(true)
+  expect(leftPicture()).not.toBeNull()
+  await render(false)
+  await render(true)
+  expect(leftPicture()).toBeNull()
+})
+
+it("[BROWTAB-008|component|typed] takes the picture away when another address is entered", async () => {
+  const { render } = await letGoAndBack()
+  await render(true)
+  await enterAddress("b.test")
+  expect(leftPicture()).toBeNull()
+})
+
+it("[BROWTAB-008|component|no-picture] lets a page go that cannot be pictured, with nothing in its place", async () => {
+  const { render } = await letGoAndBack(undefined, { fails: true })
+  expect(kinds()).toContain("close")
+  await render(true)
+  expect(leftPicture()).toBeNull()
+})
+
+it("[BROWTAB-008|component|signed-out] leaves no picture or color of a page after signing out of all sites", async () => {
+  const away = await letGoAndBack()
+  await act(async () => {
+    await away.runtime.session.signOutAll(async () => ({ kind: "wiped" }))
+  })
+  await away.render(true)
+  expect(leftPicture()).toBeNull()
+  expect(barColor()).not.toContain("rgb(225, 82, 52)")
+})
+
+it("[BROWTAB-008|component|signed-out-in-front] takes the picture away when the person signs out with the page in front", async () => {
+  const { render, runtime } = await letGoAndBack()
+  await render(true)
+  expect(leftPicture()).not.toBeNull()
+  await act(async () => {
+    await runtime.session.signOutAll(async () => ({ kind: "wiped" }))
+  })
+  expect(leftPicture()).toBeNull()
+  expect(barColor()).not.toContain("rgb(225, 82, 52)")
+})
+
+it("[BROWTAB-008|component|left-private] takes a private page's picture away with private browsing", async () => {
+  const { render } = await letGoAndBack(undefined, { privateTab: true })
+  await render(true)
+  expect(leftPicture()).not.toBeNull()
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>(".workspace-browser-private")?.click(),
+  )
+  expect(leftPicture()).toBeNull()
 })

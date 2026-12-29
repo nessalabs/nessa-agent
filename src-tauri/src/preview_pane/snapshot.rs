@@ -93,6 +93,8 @@ fn png(surface: cairo::Surface, full: bool) -> Option<String> {
     data_url("png", &bytes)
 }
 
+pub(super) const SEES_THROUGH: bool = cfg!(target_os = "macos");
+
 #[cfg(target_os = "macos")]
 pub(super) fn opaque(view: &WebView, opaque: bool) {
     use objc2_foundation::{ns_string, NSNumber, NSObjectNSKeyValueCoding};

@@ -625,7 +625,7 @@ impl BrowserLoop {
     fn start_shot(&mut self, app: &tauri::AppHandle, key: &str, ticket: u64) {
         let receiver = self
             .children
-            .with_view(key, |view| snapshot::take(&view.view, false))
+            .with_view(key, |child| child.picture(false))
             .flatten();
         let Some(mut receiver) = receiver else {
             let current = self.agent.shot_site(ticket);
@@ -1868,7 +1868,7 @@ impl NativeBrowser for WryBrowser {
                     child.ways(),
                     child.popups.passkey_asks(),
                 );
-                return Ok((Some(page), snapshot::take(view, full).map(Pending::Picture)));
+                return Ok((Some(page), child.picture(full).map(Pending::Picture)));
             }
             Action::Back
             | Action::Forward

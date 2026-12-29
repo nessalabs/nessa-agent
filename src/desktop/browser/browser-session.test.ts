@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest"
 import type { ProfileAnswer, ProfileQuery } from "../../host/window"
 import { createBrowserSession } from "./browser-session"
+import { LeftPages } from "./left-pages"
 
 describe("sign out of all sites", () => {
   it("closes views before the wipe and reopens only after it", async () => {
-    const session = createBrowserSession()
+    const left = new LeftPages()
+    const tab = {}
+    left.keep(tab, { url: "https://a.test/", image: "signed in", color: null })
+    const session = createBrowserSession(left)
     const order: string[] = []
     let views = 1
     const unregister = session.register({
@@ -32,5 +36,6 @@ describe("sign out of all sites", () => {
     unregister()
     expect(answer.kind).toBe("wiped")
     expect(order).toEqual(["close", "signOut", "reopen"])
+    expect(left.of(tab, "https://a.test/")).toBeNull()
   })
 })

@@ -216,6 +216,10 @@ export function BrowserSurface({
   useLayoutEffect(() => {
     tintNow.current = tint
   }, [tint])
+  const forget = useCallback(() => {
+    tintStep({ kind: "gone" })
+    setBehind(null)
+  }, [])
   useEffect(() => {
     if (!behind) return
     const timer = setTimeout(() => setBehind(null), leftPageMs)
@@ -278,10 +282,12 @@ export function BrowserSurface({
     () => async () => {
       const key = owner.current
       const url = current.current
+      const generation = navigation.current
       if (!key || !native.current || !url) return null
       const page = await previewPane(key, { kind: "snapshot", full: true }).catch(
         () => null,
       )
+      if (generation !== navigation.current) return null
       return leftPageOf(url, page, tintNow.current)
     },
     [],
@@ -443,11 +449,12 @@ export function BrowserSurface({
     close: async () => {
       const key = owner.current
       if (!key || !native.current) return
+      forget()
       await closePage(key)
       native.current = false
       navigation.current++
       onUse({ memory: null, audible: false })
-      tintStep({ kind: "gone" })
+      forget()
     },
     reopen: async () => {
       const url = current.current || resume.current
@@ -884,7 +891,7 @@ export function BrowserSurface({
         onUse({ memory: null, audible: false })
         setDraft("")
         setPage(null)
-        tintStep({ kind: "gone" })
+        forget()
         onLocationChange({ url: "", favicon: null, title: null, audible: false })
       })()
       return
