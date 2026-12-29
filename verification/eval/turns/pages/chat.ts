@@ -128,8 +128,10 @@ export async function findReviewByTitle(
   return undefined
 }
 
-const toolAnswers = { allow: "Allow once", deny: "Deny" } as const
-const publishAnswers = { allow: /^(Publish|Update)$/, deny: "Not now" } as const
+const answers = {
+  allow: /^(Allow once|Publish|Update)$/,
+  deny: /^(Deny|Not now)$/,
+} as const
 
 export async function answerReviewCard(
   client: PersonClient,
@@ -155,9 +157,7 @@ export async function answerReviewCard(
 
   const card = page.locator(chat.reviewCard(review)).first()
   await card.waitFor({ state: "visible", timeout: STEP_MS })
-  const isPublishAsk = (await card.getAttribute("data-publish-ask")) !== null
-  const label = isPublishAsk ? publishAnswers[answer] : toolAnswers[answer]
-  await card.getByRole("button", { name: label, exact: true }).click({ timeout: STEP_MS })
+  await card.getByRole("button", { name: answers[answer] }).click({ timeout: STEP_MS })
 
   await waitFor(
     async () => {
@@ -166,7 +166,7 @@ export async function answerReviewCard(
     },
     (cleared) => cleared,
     abort,
-    `review ${review} to clear after ${label}`,
+    `review ${review} to clear after ${answer}`,
   )
   return review
 }
@@ -290,5 +290,35 @@ export async function waitForNoticeTakenBack(
     (gone) => gone,
     abort,
     what,
+  )
+}
+
+export async function cardFitsPane(
+  card: Locator,
+  what: string,
+  abort: AbortSignal,
+): Promise<void> {
+  await waitFor(
+    () =>
+      card.evaluate((element, focusedPane) => {
+        const box = element.getBoundingClientRect()
+        const room = element.closest(focusedPane)?.getBoundingClientRect()
+        return {
+          card: [box.left, box.right],
+          pane: room ? [room.left, room.right] : null,
+        }
+      }, chat.focusedPane),
+    ({ card: [left = 0, right = 0], pane }) => {
+      const [from, to] = pane ?? []
+      return (
+        from !== undefined &&
+        to !== undefined &&
+        right > left &&
+        left >= from - 1 &&
+        right <= to + 1
+      )
+    },
+    AbortSignal.any([abort, AbortSignal.timeout(STEP_MS)]),
+    `${what} to fit inside its pane`,
   )
 }

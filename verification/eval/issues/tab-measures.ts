@@ -6,6 +6,7 @@ import { secondProject } from "./projects.ts"
 import { PROJECT_TAB, openProject } from "./window/projects.ts"
 import { everyProject } from "../src/client-steps.ts"
 import { commandKey } from "../src/command-key.ts"
+import { openFromSwitcher } from "../desktop/pages/switcher.ts"
 
 const RECENTS_ROW = ".issues-side .issues-side-row[data-space]"
 const LONG_NAME = "Look into why the names of recent chats end so early"
@@ -36,7 +37,7 @@ const PANEL: Parts = {
   close: '[data-slot="chat-tab-close"]',
 }
 
-async function openPanelTab(beside: Page): Promise<Page> {
+async function openPanelTab(beside: Page, abort: AbortSignal): Promise<Page> {
   const page = await beside.context().newPage()
   await page.addInitScript(() =>
     window.localStorage.setItem("nessa.desktop.workspace-layout", "columns"),
@@ -44,9 +45,7 @@ async function openPanelTab(beside: Page): Promise<Page> {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(new URL("/desktop.html", beside.url()).href)
   await page.locator("[data-pane-key]").first().waitFor({ timeout: 15_000 })
-  await page.keyboard.press(`${await commandKey(page)}+k`)
-  await page.locator('[role="dialog"] input').fill("Widget hosts, every state")
-  await page.keyboard.press("Enter")
+  await openFromSwitcher(page, "Widget hosts, every state", abort)
   await page
     .locator("[data-sample-card]")
     .first()
@@ -123,7 +122,7 @@ async function measure(tab: Locator, parts: Parts) {
 
 export async function tabAndRowMatch(
   browser: "chromium" | "webkit",
-  { people }: Pick<CheckContext, "people">,
+  { people, abort }: Pick<CheckContext, "people" | "abort">,
 ) {
   const projectId = await asApp(people, (client) => secondProject(client))
   const name = await asApp(people, async (client) => {
@@ -150,7 +149,7 @@ export async function tabAndRowMatch(
   await row.waitFor({ timeout: 30_000 })
   const side = await measure(row, ROW)
 
-  const sample = await openPanelTab(page)
+  const sample = await openPanelTab(page, abort)
   const panelTab = sample.locator(PANEL_TAB).first()
   await assertNameWholeAtRest(panelTab, PANEL)
   const panel = await measure(panelTab, PANEL)

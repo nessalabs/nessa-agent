@@ -1,6 +1,6 @@
 use super::*;
 use crate::application::session_key::conversation_session;
-use crate::application::ScheduleActor;
+use crate::application::{ScheduleActor, ScheduledMessage};
 use nessa_agent_ports::agent_execution::agents::{UsageLimit, UsageLimitKind, UsageLimitProvider};
 use nessa_auth_ports::application::ports::Clock;
 use nessa_session_store::RecordStorage;
@@ -106,6 +106,19 @@ impl Desk {
         id
     }
 
+    pub(super) async fn continuation(&self, id: &ConversationId) -> ScheduledMessage {
+        tokio::time::timeout(BOUND, async {
+            loop {
+                if let Some(next) = self.schedule.open(&id.to_string()).await.unwrap() {
+                    return next;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("the continuation is scheduled")
+    }
+
     async fn outcomes(&self, id: &ConversationId) -> Vec<(String, bool)> {
         self.storage
             .read_committed(conversation_session(id))
@@ -183,19 +196,7 @@ async fn a_childs_report_waits_for_its_parents_scheduled_continuation() {
     let desk = Desk::new(true).await;
     let parent = desk.limited().await;
     let child = desk.limited().await;
-    tokio::time::timeout(BOUND, async {
-        while desk
-            .schedule
-            .open(&parent.to_string())
-            .await
-            .unwrap()
-            .is_none()
-        {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-    })
-    .await
-    .expect("the parent's continuation is scheduled");
+    desk.continuation(&parent).await;
     desk.reports_to(&parent, &child).await;
     let texts = desk.turns_after_the_reset(&parent).await;
     desk.service.shutdown().await.unwrap();

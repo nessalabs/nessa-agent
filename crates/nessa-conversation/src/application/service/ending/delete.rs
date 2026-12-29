@@ -229,6 +229,7 @@ impl ConversationService {
         }
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub(in crate::application::service) async fn fence(
         &self,
         id: &ConversationId,

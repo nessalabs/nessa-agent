@@ -5,13 +5,18 @@ import { STEP_MS, replyText, sendFromDock, waitForTurn } from "../turns.ts"
 import { newChat, sendText } from "../../src/client-steps.ts"
 
 const AWAITED_PREFIX = "Awaited "
+const CHILD_REPLY = "Child reply."
+const CHILD_WORKS_MS = 3_000
 
 export default story(
   {
     rule: "THREAD-002",
     scenario: "subscribe-takes-the-reply",
     needs: ["world.local", "agent.mock", "world.window.chromium"],
-    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
+    world: {
+      gateway: gateway.local(),
+      agents: { codex: mock.codex(), claude: mock.claude() },
+    },
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
@@ -44,7 +49,7 @@ export default story(
           call: {
             server: "nessa-agents",
             tool: "create_thread",
-            arguments: { message: "awaited work for child" },
+            arguments: { agent: "claude", message: "awaited work for child" },
           },
           save: "thread",
         },
@@ -68,6 +73,13 @@ export default story(
         { do: "end" },
       ],
     })
+    await world.agent("claude").queueTurn({
+      steps: [
+        { do: "pause", ms: CHILD_WORKS_MS },
+        { do: "text", chunks: [CHILD_REPLY] },
+        { do: "end" },
+      ],
+    })
 
     const awaitPrompt = "wait for child reply via subscribe"
     const seenBeforeAwait = await sendFromDock(client, parentId, dock, awaitPrompt)
@@ -85,10 +97,10 @@ export default story(
     assert.ok(match !== null, `unexpected await reply: ${said}`)
     const childId = match[1]
     assert.ok(
-      match[2].includes("Mock reply."),
+      match[2].includes(CHILD_REPLY),
       `subscribe did not return the child's reply: ${match[2]}`,
     )
-    await window.page.getByText("Mock reply.").first().waitFor({ timeout: STEP_MS })
+    await window.page.getByText(CHILD_REPLY).first().waitFor({ timeout: STEP_MS })
 
     await world.agent("codex").queueTurn({
       steps: [{ do: "text", chunks: ["quiet after await"] }, { do: "end" }],

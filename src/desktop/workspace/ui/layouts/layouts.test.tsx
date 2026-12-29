@@ -1871,7 +1871,7 @@ it("does not acquire a folding row when mounted after the sidebar already closed
     await act(async () =>
       root?.render(
         <Provider store={store}>
-          <FoldMark root={{ current: workspace }} />
+          <FoldMark root={{ current: workspace }} windowOpen={false} />
         </Provider>,
       ),
     )
@@ -1884,3 +1884,38 @@ it("does not acquire a folding row when mounted after the sidebar already closed
     frames.restore()
   }
 })
+
+it.each([false, true])(
+  "marks a sidebar hidden mid-change ahead of the window only while spare room is held (held=%s)",
+  async (held) => {
+    const frames = controlledAnimationFrames()
+    const store = testStore()
+    const workspace = document.createElement("main")
+    workspace.toggleAttribute("data-spare-held", held)
+    document.body.append(workspace)
+    let root: Root | undefined
+    try {
+      await store.dispatch(loadWorkspace())
+      await settle()
+      root = createRoot(host)
+      await act(async () =>
+        root?.render(
+          <Provider store={store}>
+            <FoldMark root={{ current: workspace }} windowOpen />
+          </Provider>,
+        ),
+      )
+      expect(workspace.dataset.sidebar).toBe("open")
+      await act(async () => {
+        store.dispatch(openBeside({ sessionId: "b" }))
+        store.dispatch(toggleSidebar({ open: false }))
+      })
+      for (let frame = 0; frame < 2; frame++) await act(async () => frames.runFrame())
+      expect(workspace.dataset.sidebar).toBe(held ? "closed" : "open")
+    } finally {
+      if (root) await act(async () => root?.unmount())
+      workspace.remove()
+      frames.restore()
+    }
+  },
+)

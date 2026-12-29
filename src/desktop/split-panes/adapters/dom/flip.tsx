@@ -35,6 +35,14 @@ function measure(root: HTMLElement): Rects {
   return rects
 }
 
+const drawsPane = (rects: Iterable<DOMRect>) =>
+  Array.from(rects).some(({ width, height }) => width > 0 && height > 0)
+
+function motionSeen(root: HTMLElement, { rects, motion }: Snapshot): Motion {
+  if (motion === "drawer" || drawsPane(rects.panes.values())) return motion
+  return drawsPane(measure(root).panes.values()) ? motion : "drawer"
+}
+
 const moved = (a: DOMRect, b: DOMRect) =>
   Math.abs(a.left - b.left) >= 0.5 ||
   Math.abs(a.top - b.top) >= 0.5 ||
@@ -374,7 +382,7 @@ export class FlipScope extends Component<{
       this.scope = root
     }
     if (!root) return
-    const from = snapshot?.root === root ? snapshot.rects : null
+    const from = snapshot?.root === root ? snapshot : null
     if (previous.shape !== this.props.shape) letGoOfDragPreview(root)
     const changed =
       previous.shape !== this.props.shape || previous.columns !== this.props.columns
@@ -394,22 +402,24 @@ export class FlipScope extends Component<{
     }
     reflectMark(root, marks.flipping, true)
     root.setAttribute(marks.measuring, "")
+    let motion: Motion
     let plan: ReturnType<typeof play>
     try {
-      plan = play(root, from, snapshot?.motion ?? "layout")
+      motion = motionSeen(root, from)
+      plan = play(root, from.rects, motion)
       plan.moving.forEach((pane) => pane.setAttribute(marks.flying, ""))
     } finally {
       root.removeAttribute(marks.measuring)
     }
     const { flying, moving } = plan
     this.flights = flying
-    this.playing = flying.length > 0 ? (snapshot?.motion ?? null) : null
+    this.playing = flying.length > 0 ? motion : null
     this.moving = moving
     if (flying.length === 0) {
       reflectMark(root, marks.flipping, false)
       return
     }
-    startOnceDrawn([...flying, ...columnTransitions(root, snapshot?.motion ?? "layout")])
+    startOnceDrawn([...flying, ...columnTransitions(root, motion)])
     Promise.all(flying.map((flight) => flight.finished))
       .then(() => {
         if (this.flights !== flying || this.scope !== root) return

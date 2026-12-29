@@ -5,6 +5,7 @@ import { createChatInWindow } from "../pages/workspace.ts"
 import { drag, installHistory, swipe, swipedPages, watchDrop } from "../swiped-pages.ts"
 
 const START = "https://notes.test/read"
+const LIST_TAKES_SCROLL_MS = 150
 const TITLES = ["First page", "Second page", "Third page", "Fourth page", "Fifth page"]
 
 export default story(
@@ -107,6 +108,7 @@ export default story(
       await drag(page, key, 0, 0, 24)
       await drag(page, key, 60, 0)
       await page.getByRole("listbox", { name: "Pages before" }).waitFor()
+      await page.waitForTimeout(LIST_TAKES_SCROLL_MS)
     }
     await openList()
     const rows = page.getByRole("option")

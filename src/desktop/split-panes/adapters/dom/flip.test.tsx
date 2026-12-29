@@ -494,15 +494,19 @@ describe("a region", () => {
     globalThis.getComputedStyle = style
   })
 
-  async function change(...changes: { shape: string; columns: string; left: number }[]) {
+  async function change(
+    ...changes: { shape: string; columns: string; left: number; hasPane?: boolean }[]
+  ) {
     function Page({
       shape,
       columns,
       left,
+      hasPane = true,
     }: {
       shape: string
       columns: string
       left: number
+      hasPane?: boolean
     }) {
       const scope = useRef<HTMLDivElement>(null)
       return (
@@ -516,7 +520,9 @@ describe("a region", () => {
               data-left={left - 240}
             />
             <div data-flip="region" data-flip-id="page" data-left={left}>
-              <article data-flip="pane" data-flip-id="pane" data-left={left} />
+              {hasPane ? (
+                <article data-flip="pane" data-flip-id="pane" data-left={left} />
+              ) : null}
             </div>
           </div>
         </FlipScope>
@@ -571,6 +577,24 @@ describe("a region", () => {
     await change({ shape: "two", columns: "closed", left: 0 })
     expect(played.has("page")).toBe(false)
     expect(played.get("pane")?.[0].transform).toBe("translate(120px, 0px) scale(0.76, 1)")
+  })
+
+  it("takes a folded column's room by its edge when only panes nobody sees change with it", async () => {
+    await change(
+      { shape: "one", columns: "open", left: 240, hasPane: false },
+      { shape: "two", columns: "closed", left: 0, hasPane: false },
+    )
+    expect(played.get("page")?.[0]).toEqual({ marginLeft: "240px" })
+    expect([...played.keys()]).toEqual(["page", "sidebar"])
+  })
+
+  it("lands at once when its first pane is drawn as the column folds", async () => {
+    await change(
+      { shape: "one", columns: "open", left: 240, hasPane: false },
+      { shape: "two", columns: "closed", left: 0 },
+    )
+    expect(played.has("page")).toBe(false)
+    expect(played.get("sidebar")?.[0]).toEqual({ translate: "240px" })
   })
 
   it("carries a sidebar on its way out through a change of panes", async () => {
@@ -639,6 +663,7 @@ it.each(["same", "changed"])(
               }}
             />
             <div data-flip="slide" data-flip-id="list" data-left={open ? 240 : 0} />
+            <article data-flip="pane" data-flip-id="pane" data-left={400} />
           </div>
         </FlipScope>
       )

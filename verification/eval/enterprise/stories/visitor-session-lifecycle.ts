@@ -11,6 +11,7 @@ import {
   waitFor,
 } from "../../src/index.ts"
 import { newChat, sendText } from "../../src/client-steps.ts"
+import { settled } from "../../desktop/conversations.ts"
 import { signInHostedSession } from "../hosted-window.ts"
 import { linkOrganizations } from "../linked-organizations.ts"
 import { startPublicOriginFront, type PublicOriginFront } from "../public-origin-front.ts"
@@ -95,8 +96,9 @@ export default story(
         steps: [{ do: "text", chunks: ["hello from Acme"] }, { do: "end" }],
       })
       await sendText(acme.admin, sessionId, "opening")
-      await world.clock.warp("wall", PAST_ROSTER_WARM_UP_MS)
+      assert.equal(await settled(acme.admin, sessionId, "opening", abort), "completed")
       await world.clock.warp("monotonic", PAST_ROSTER_WARM_UP_MS)
+      await world.clock.warp("wall", PAST_ROSTER_WARM_UP_MS)
 
       harness.idp.signInAs("admin_b")
       const visitors = await windowAt(browser, globexFront, errors, abort)

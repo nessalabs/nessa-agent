@@ -69,9 +69,16 @@ export default story(
     )
     await terminal.first().click()
     await caret(".workspace-terminal-pane", "the terminal")
+    const given = (await yieldedPages(page)).length
     await page.keyboard.press("Meta+Digit3")
     await reach(3, "in a terminal")
     await caret('.project-tabs [aria-selected="true"]', "the browser's tab")
+    await waitFor(
+      () => yieldedPages(page),
+      (pages) => pages.length > given,
+      abort,
+      "the web page to give up the keyboard for that press",
+    )
 
     await pressInPage(page, shown.key)
     const yields = (await yieldedPages(page)).length
