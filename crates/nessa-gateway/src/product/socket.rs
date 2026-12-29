@@ -867,6 +867,7 @@ fn dispatch_authorized(authorized: Authorized) -> OutgoingMessage {
         | ProductMethod::IssuesFollow
         | ProductMethod::ArtifactsFollow
         | ProductMethod::RecordsFollow
+        | ProductMethod::BookmarksFollow
         | ProductMethod::WorkflowsFollowList
         | ProductMethod::WorkflowRunsFollowList
         | ProductMethod::WorkflowRunsFollowView => nothing_done(&frame.id, "not_supported"),

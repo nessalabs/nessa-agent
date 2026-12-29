@@ -149,12 +149,12 @@ const MCP: &[&str] = &[
     "mcp:probe:file:///workspace/.env.example",
 ];
 
-const OTHER_PERMISSIONS: &[&str] = &[
-    "edit",
-    "bash",
-    "webfetch",
+const ACTING: &[&str] = &["edit", "bash", "webfetch", "external_directory"];
+
+/// What acts with nothing to review before it does: an MCP tool's arguments
+/// arrive after the answer, and a subagent's own asks never arrive.
+const UNREVIEWABLE: &[&str] = &[
     "websearch",
-    "external_directory",
     "task",
     "skill",
     "question",
@@ -164,9 +164,23 @@ const OTHER_PERMISSIONS: &[&str] = &[
 ];
 
 #[test]
-fn every_tool_that_acts_is_denied_for_every_target() {
+fn every_tool_that_acts_is_asked_about_for_every_target() {
     let rules = rules();
-    for permission in OTHER_PERMISSIONS {
+    for permission in ACTING {
+        for pattern in FILES.iter().chain(MCP) {
+            assert_eq!(
+                evaluate(&rules, permission, pattern),
+                Action::Ask,
+                "{permission} on {pattern}"
+            );
+        }
+    }
+}
+
+#[test]
+fn what_cannot_be_reviewed_is_denied_for_every_target() {
+    let rules = rules();
+    for permission in UNREVIEWABLE {
         for pattern in FILES.iter().chain(MCP) {
             assert_eq!(
                 evaluate(&rules, permission, pattern),
@@ -215,21 +229,5 @@ fn an_mcp_resource_is_read_or_listed_only_after_a_person_allows_it() {
             expected,
             "read {pattern}"
         );
-    }
-}
-
-#[test]
-fn the_only_question_the_policy_asks_is_an_mcp_resource_read() {
-    let rules = rules();
-    let permissions = OTHER_PERMISSIONS
-        .iter()
-        .chain(&["read", "grep", "glob", "lsp", "todowrite"]);
-    for permission in permissions {
-        for pattern in FILES.iter().chain(MCP) {
-            if evaluate(&rules, permission, pattern) == Action::Ask {
-                assert_eq!(*permission, "read", "{permission} on {pattern} asks");
-                assert!(pattern.starts_with("mcp:"), "read {pattern} asks");
-            }
-        }
     }
 }

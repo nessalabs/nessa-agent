@@ -405,9 +405,10 @@ fn images_for(agent: AgentId, model: &str) -> Option<ImageInputLimits> {
 #[test]
 fn no_opencode_model_nessa_ships_can_be_sent_an_image() {
     for model in [
-        "opencode/nemotron-3-ultra-free",
+        "opencode/nemotron-3.5-lightning-free",
         "opencode/big-pickle",
-        "opencode/mimo-v2.5-free",
+        "opencode/claude-opus-5-5",
+        "opencode/gpt-6-astra",
         "opencode/minimax-m3",
     ] {
         assert_eq!(images_for(AgentId::OPENCODE, model), None, "{model}");

@@ -202,6 +202,8 @@ async fn nested_startup_response_writes_observe_remaining_rpc_deadline() {
                     session_key: None,
                     admitted_version: None,
                     hold_remembered_allows: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+                    preset_revision: 0,
+                    preset_changing: false,
                     traces: TraceRecorder::new(LocalTraceStore::new(), ContentCapture::off()),
                 };
                 let mut execution = (method == "session/set_config_option").then(|| {

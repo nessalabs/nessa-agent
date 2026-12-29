@@ -54,6 +54,8 @@ export function useTabLabel(
     return { text: pageNames.handoffs, icon: tiled(<DesktopIcon name="handOff" />) }
   if (tab.kind === "history")
     return { text: "History", icon: tiled(<DesktopIcon name="history" />) }
+  if (tab.kind === "bookmarks")
+    return { text: "Bookmarks", icon: tiled(<DesktopIcon name="bookmark" />) }
   if (tab.kind === "task") {
     const card: IssueCard | undefined = Object.hasOwn(copy.held, tab.issueId)
       ? copy.held[tab.issueId]

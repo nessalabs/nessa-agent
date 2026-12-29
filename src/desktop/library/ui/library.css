@@ -35,6 +35,10 @@
   width: 240px;
 }
 
+.library-new {
+  flex: none;
+}
+
 .library-crumb {
   display: inline-flex;
   flex: 0 1 auto;
@@ -656,6 +660,10 @@
 
   .library-crumb {
     max-width: calc(100% - 140px);
+  }
+
+  .library-crumb:has(~ .library-new) {
+    max-width: calc(100% - 180px);
   }
 
   .library-crumb:has(> :nth-child(4)) {

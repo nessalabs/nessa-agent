@@ -20,7 +20,7 @@ Sources:
 
 ## Plan
 
-- [x] `spec-test` Eval story driving the Settings › Connections › Linked devices pairing modal through code creation, Escape/Show, phone claim fingerprint display, and Approve.
+- [x] `spec-test` Eval story driving the Settings › Devices › Phones pairing modal through code creation, Escape/Show, phone claim fingerprint display, and Approve.
 
 ## Verification
 

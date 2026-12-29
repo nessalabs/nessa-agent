@@ -51,10 +51,11 @@ fn bind(mode: ApprovalMode) -> Result<BoundProgram, AgentError> {
 }
 
 #[test]
-fn spec_agent_020_antigravity_model_and_thinking_auto_binds_and_full_is_refused() {
-    let bound = bind(ApprovalMode::Auto).unwrap();
-    assert_eq!(bound.provider.approval_mode(), Some(ApprovalMode::Auto));
-    assert!(bind(ApprovalMode::Full).is_err());
+fn spec_agent_020_antigravity_model_and_thinking_auto_and_full_bind() {
+    for mode in [ApprovalMode::Auto, ApprovalMode::Full] {
+        let bound = bind(mode).unwrap();
+        assert_eq!(bound.provider.approval_mode(), Some(mode));
+    }
 }
 
 #[test]

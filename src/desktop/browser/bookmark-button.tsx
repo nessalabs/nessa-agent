@@ -1,25 +1,19 @@
-import {
-  useEffect,
-  useImperativeHandle,
-  useRef,
-  useState,
-  type ReactNode,
-  type Ref,
-} from "react"
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react"
 import { chordLabel, chordShortcut } from "../model/keyboard"
 import { isMac } from "../adapters/platform"
 import { IconButton, type IconButtonSize } from "../ui/icon-button"
-import { BookmarkCard, BookmarksFullCard } from "./bookmark-card"
-import { bookmarkChord, browserBookmarks, useBookmarks } from "./bookmarks"
-import { bookmarkFor, canBookmark } from "./model/bookmarks"
+import { BookmarkCard } from "./bookmark-card"
+import { bookmarkChord, useBookmarks } from "./bookmarks"
+import { bookmarkFor, canBookmark, isBookmark } from "./model/bookmarks"
 
 export interface BookmarkControls {
   open(): void
 }
 
-type Shown =
-  | { readonly kind: "bookmark"; readonly id: string; readonly fresh: boolean }
-  | { readonly kind: "full" }
+interface Shown {
+  readonly id: string
+  readonly fresh: boolean
+}
 
 export function BookmarkButton({
   url,
@@ -40,16 +34,15 @@ export function BookmarkButton({
   onPrepare?: () => void
   onShown?: (shown: boolean) => void
 }) {
-  const bookmarks = useBookmarks()
-  const saved = bookmarkFor(bookmarks, url)
+  const { items, status, store } = useBookmarks()
+  const saved = bookmarkFor(items, url)
   const [shown, setShown] = useState<Shown | null>(null)
   const button = useRef<HTMLButtonElement>(null)
   const pressedOpen = useRef(false)
-  const editing =
-    shown?.kind === "bookmark"
-      ? bookmarks.find((each) => each.id === shown.id)
-      : undefined
-  const open = active && (shown?.kind === "full" || editing !== undefined)
+  const editing = items
+    .filter(isBookmark)
+    .find((each) => shown !== null && each.id === store.known(shown.id))
+  const open = active && editing !== undefined
   if (shown && !open) setShown(null)
   const listener = useRef(onShown)
   listener.current = onShown
@@ -59,13 +52,9 @@ export function BookmarkButton({
     return () => listener.current?.(false)
   }, [open])
   const show = () => {
-    const result = browserBookmarks.save(url, title)
-    if (result.kind === "notAPage") return
-    setShown(
-      result.kind === "full"
-        ? { kind: "full" }
-        : { kind: "bookmark", id: result.bookmark.id, fresh: result.kind === "added" },
-    )
+    const result = store.save(url, title)
+    if (result.kind === "added" || result.kind === "held")
+      setShown({ id: result.bookmark.id, fresh: result.kind === "added" })
   }
   useImperativeHandle(controlRef, () => ({ open: show }))
   const opener = () => button.current
@@ -77,20 +66,6 @@ export function BookmarkButton({
     )
   }
   const close = () => setShown(null)
-  let card: ReactNode = null
-  if (open && editing && shown?.kind === "bookmark")
-    card = (
-      <BookmarkCard
-        key={editing.id}
-        bookmark={editing}
-        fresh={shown.fresh}
-        anchor={anchor}
-        opener={opener}
-        onClose={close}
-      />
-    )
-  else if (open)
-    card = <BookmarksFullCard anchor={anchor} opener={opener} onClose={close} />
   return (
     <>
       <IconButton
@@ -104,7 +79,7 @@ export function BookmarkButton({
         aria-pressed={saved !== null}
         aria-haspopup="dialog"
         aria-expanded={open}
-        disabled={!canBookmark(url)}
+        disabled={status !== "ready" || !canBookmark(url, store.limits.address)}
         onPointerEnter={onPrepare}
         onPointerDown={() => {
           pressedOpen.current = open
@@ -114,7 +89,16 @@ export function BookmarkButton({
           else show()
         }}
       />
-      {card}
+      {open && shown ? (
+        <BookmarkCard
+          key={shown.id}
+          bookmark={editing}
+          fresh={shown.fresh}
+          anchor={anchor}
+          opener={opener}
+          onClose={close}
+        />
+      ) : null}
     </>
   )
 }

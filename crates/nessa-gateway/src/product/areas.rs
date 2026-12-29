@@ -144,6 +144,7 @@ answered_by_areas! {
     ProjectFilesGetBranch
     ProjectsListBranches
     ChangesGetGuide
+    PullGuidesGet
     ChangesSetGuide
     AttachmentsBeginUpload
     AttachmentsWriteUpload
@@ -205,6 +206,8 @@ answered_by_areas! {
     BrowserPagesList
     GatewayGetHealth
     WindowShow
+    BookmarksList
+    BookmarksChange
     WindowPublish
     WindowAnswer
     WindowArrange

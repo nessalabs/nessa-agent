@@ -1,3 +1,5 @@
+mod pull_guide;
+
 use crate::conversation::application::{AgentToolRequest, ConversationService};
 use crate::mcp_servers::application::{BuiltInFuture, BuiltInServer};
 use nessa_github::application::GithubReadFailure;
@@ -59,6 +61,35 @@ fn read_input(
     Ok((repository, kind))
 }
 
+enum Asked {
+    Read(GithubRepository, GithubReadKind),
+    Changes(pull_guide::ReadChanges),
+    Guide(Box<pull_guide::SetGuide>),
+}
+
+impl Asked {
+    fn read(tool: &str, arguments: Value) -> Result<Self, &'static str> {
+        match tool {
+            pull_guide::READ_CHANGES => {
+                pull_guide::ReadChanges::parse(arguments).map(Self::Changes)
+            }
+            pull_guide::SET_GUIDE => {
+                pull_guide::SetGuide::parse(arguments).map(|guide| Self::Guide(Box::new(guide)))
+            }
+            _ => read_input(tool, arguments).map(|(repository, kind)| Self::Read(repository, kind)),
+        }
+    }
+
+    fn resource(&self) -> Result<String, ()> {
+        match self {
+            Self::Read(repository, kind) => repository.path(*kind),
+            Self::Changes(changes) => changes.pull().path(),
+            Self::Guide(guide) => guide.pull().path(),
+        }
+        .map_err(drop)
+    }
+}
+
 fn failed(code: &str) -> Value {
     let value = json!({"error":code});
     json!({"content":[{"type":"text","text":value.to_string()}],"structuredContent":value,"isError":true})
@@ -101,7 +132,7 @@ impl BuiltInServer for GithubTools {
     }
 
     fn configuration(&self) -> Vec<String> {
-        vec!["github-read/1".into()]
+        vec!["github-read/2".into()]
     }
 
     fn skills(&self) -> Option<&nessa_sdk::mcp_skills::SkillCatalog> {
@@ -115,11 +146,12 @@ impl BuiltInServer for GithubTools {
                     "SKILL.md",
                     "---\n\
 name: nessa-github\n\
-description: Read GitHub repositories, issues, and pull requests using the signed-in Nessa GitHub connection.\n\
+description: Read GitHub repositories, issues, pull requests and their changed code using the signed-in Nessa GitHub connection, and write the guide a pull request is reviewed with.\n\
 ---\n\n\
 # Reading GitHub through Nessa\n\n\
 - Use `read_repository` for repository metadata (`owner`, `repository`).\n\
-- Use `read_issue` and `read_pull_request` with `owner`, `repository`, and `number` to inspect discussions and review context without needing local git credentials.\n",
+- Use `read_issue` and `read_pull_request` with `owner`, `repository`, and `number` to inspect discussions and review context without needing local git credentials.\n\
+- Use `read_pull_changes` for the files a pull request changes, then `set_pull_guide` with the version it answered to write the guide Nessa shows beside the code. The guide stays on this computer; nothing is sent to GitHub. On `revision_moved`, read the changes again.\n",
                 )],
             }])
             .expect("built-in nessa-github skill catalog is valid")
@@ -167,6 +199,7 @@ description: Read GitHub repositories, issues, and pull requests using the signe
                 "annotations":{"readOnlyHint":true,"openWorldHint":true},
             })
         })
+        .chain(pull_guide::definitions())
         .collect()
     }
 
@@ -194,15 +227,14 @@ description: Read GitHub repositories, issues, and pull requests using the signe
                 if call.is_empty() || call.len() > 256 {
                     return failed("invalid_request");
                 }
-                let (repository, kind) = match read_input(&tool, arguments) {
-                    Ok(input) => input,
+                let asked = match Asked::read(&tool, arguments) {
+                    Ok(asked) => asked,
                     Err(code) => return failed(code),
                 };
-                let resource = match repository.path(kind) {
-                    Ok(path) => path,
-                    Err(_) => return failed("invalid_request"),
+                let Ok(resource) = asked.resource() else {
+                    return failed("invalid_request");
                 };
-                if service
+                let admitted = service
                     .admit_agent_tool(
                         source,
                         call.clone(),
@@ -214,14 +246,19 @@ description: Read GitHub repositories, issues, and pull requests using the signe
                         },
                         stop.clone(),
                     )
-                    .await
-                    .is_err()
-                {
+                    .await;
+                let Ok(admitted) = admitted else {
                     return failed("github_source_refused");
-                }
-                match connections.read_repository(&repository, kind, stop).await {
-                    Ok(value) => answer(value),
-                    Err(problem) => failed(error(problem)),
+                };
+                match asked {
+                    Asked::Read(repository, kind) => {
+                        match connections.read_repository(&repository, kind, stop).await {
+                            Ok(value) => answer(value),
+                            Err(problem) => failed(error(problem)),
+                        }
+                    }
+                    Asked::Changes(changes) => changes.read(&connections, stop).await,
+                    Asked::Guide(guide) => guide.set(&service, &admitted, &connections, stop).await,
                 }
             }
             .await;

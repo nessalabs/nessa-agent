@@ -219,7 +219,7 @@ fn an_execution_cannot_decide_how_many_identities_to_keep() {
     assert_eq!(input.name, "read");
 }
 
-/// An MCP call as Opencode 1.18.31's bundle builds it (read from the compiled
+/// An MCP call as Opencode 1.19.6's bundle builds it (read from the compiled
 /// binary, not observed in a turn): the title is `<server>_<tool>` with
 /// anything outside `[A-Za-z0-9_-]` replaced by `_`, kind `other`, no `_meta`,
 /// and the result as text. One `_` between two names that may hold `_`
@@ -261,4 +261,29 @@ fn an_mcp_resource_read_is_reviewed_with_its_server_and_uri() {
         input.arguments_json,
         r#"{"server":"probe","uri":"probe://marker"}"#
     );
+}
+
+/// The two shapes Opencode 1.19.6 asks to leave the workspace with: a file
+/// tool's, and a command's.
+#[test]
+fn leaving_the_workspace_is_reviewed_with_where_it_goes() {
+    let tools = HashMap::new();
+    for arguments in [
+        json!({"filepath": "/srv/notes.md", "parentDir": "/srv"}),
+        json!({"command": "ls /srv", "directories": ["/srv"], "patterns": ["/srv/*"]}),
+    ] {
+        let input = permission_input(
+            &permission(
+                json!({"toolCallId": "call_1", "kind": "other", "title": "read",
+                "rawInput": arguments}),
+            ),
+            &tools,
+        )
+        .unwrap();
+        assert_eq!(input.name, "external_directory");
+        assert_eq!(
+            serde_json::from_str::<Value>(&input.arguments_json).unwrap(),
+            arguments
+        );
+    }
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { loadWorkspace, openSession } from "../../../workspace/adapters/store/commands"
 import {
   fakeSource,
@@ -9,7 +9,7 @@ import {
 } from "../../../workspace/testing"
 import { leadTab } from "../../model/project-tabs"
 import { appSpaceOf, type AppProjects } from "../../model/space"
-import { openAppTab } from "./app-tabs-commands"
+import { listApps, openAppTab } from "./app-tabs-commands"
 import { projectLanding } from "./link-landing"
 import { placesActions, shownTab, tabsOf, type PlacesState } from "./places-slice"
 import {
@@ -224,5 +224,58 @@ describe("[SPACE-006|unit] learning which project is an app's", () => {
     )
     store.dispatch(ask)
     expect(kindsIn(places(), space)).toEqual(["browser"])
+  })
+})
+
+describe("[SPACE-007|unit] an app that is gone takes its project with it", () => {
+  async function listed() {
+    let index = testIndex()
+    const read = vi.fn(async () => index)
+    const store = testStore({ ...fakeSource(index), index: read })
+    await store.dispatch(loadWorkspace())
+    await settle()
+    store.dispatch(listApps(claimed))
+    await settle()
+    return {
+      store,
+      read,
+      removeProject: () => {
+        index = {
+          ...index,
+          channels: index.channels.filter(({ id }) => id !== own),
+          sessions: index.sessions.filter(({ channelId }) => channelId !== own),
+        }
+      },
+      projects: () => store.getState().workspace.channels.map(({ id }) => id),
+    }
+  }
+
+  it("reads the projects again once the app is no longer listed", async () => {
+    const { store, removeProject, projects } = await listed()
+    expect(projects()).toContain(own)
+    removeProject()
+    store.dispatch(listApps([]))
+    await settle()
+    expect(projects()).not.toContain(own)
+    expect(projects()).toContain(other)
+  })
+
+  it("reads them when the app was installed again with a new project", async () => {
+    const { store, removeProject, projects } = await listed()
+    removeProject()
+    store.dispatch(listApps([{ appId: "workflows", project: "new", keepsChats: true }]))
+    await settle()
+    expect(projects()).not.toContain(own)
+  })
+
+  it("does not read them again while every app is still there", async () => {
+    const { store, read } = await listed()
+    const before = read.mock.calls.length
+    store.dispatch(listApps([...claimed]))
+    store.dispatch(
+      listApps([...claimed, { appId: "more", project: other, keepsChats: true }]),
+    )
+    await settle()
+    expect(read).toHaveBeenCalledTimes(before)
   })
 })

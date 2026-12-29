@@ -1088,6 +1088,11 @@ environment and hides the key in what comes back. Cedar decides each use, and ea
 use is recorded before it happens. The rules are
 [named secrets](../design/features/gateway/named-secrets.md).
 
+The `nessa-bookmarks` built-in offers `list_bookmarks` and `change_bookmarks`: the
+steps the desktop's Bookmarks page sends, for an agent that sorts bookmarks. Cedar
+lets an agent use them only in a turn its chat's person started. The rules are
+[bookmarks](../design/features/gateway/bookmarks.md).
+
 ## Agent thread tools
 
 The gateway's `nessa-agents` built-in offers source-bound `create_thread`,

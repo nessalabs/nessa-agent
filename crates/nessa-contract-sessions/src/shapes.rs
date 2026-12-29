@@ -779,6 +779,21 @@ pub struct ChangesGetGuideParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PullGuidesGetParams {
+    pub repository: String,
+    pub number: u64,
+    pub head: String,
+    pub base: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PullGuidesGetResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guide: Option<ChangeGuide>,
+    pub current: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ChangesGetGuideResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub root: Option<String>,

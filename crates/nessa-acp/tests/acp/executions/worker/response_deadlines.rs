@@ -146,6 +146,8 @@ async fn blocked_worker(
         session_key: None,
         admitted_version: None,
         hold_remembered_allows: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        preset_revision: 0,
+        preset_changing: false,
         traces: TraceRecorder::new(LocalTraceStore::new(), ContentCapture::off()),
     };
     (worker, execution, receiver, recovery, clock)

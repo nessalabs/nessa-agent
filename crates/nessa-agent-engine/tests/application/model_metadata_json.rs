@@ -63,9 +63,15 @@ fn shipped_catalog_loads_from_a_file_and_contains_only_the_current_lineup() {
             ("anthropic", "claude-sonnet-5"),
             ("anthropic", "claude-haiku-4-5-20251001"),
             ("opencode", "opencode/minimax-m3"),
-            ("opencode", "opencode/nemotron-3-ultra-free"),
+            ("opencode", "opencode/claude-fable-5-2"),
+            ("opencode", "opencode/claude-opus-5-5"),
+            ("opencode", "opencode/claude-sonnet-5-5"),
+            ("opencode", "opencode/claude-haiku-5-5"),
+            ("opencode", "opencode/gpt-6-astra"),
+            ("opencode", "opencode/gpt-6.1-sol"),
+            ("opencode", "opencode/gpt-6-luna"),
+            ("opencode", "opencode/nemotron-3.5-lightning-free"),
             ("opencode", "opencode/big-pickle"),
-            ("opencode", "opencode/mimo-v2.5-free"),
             ("kiro", "kiro_default"),
             ("kiro", "kiro_planner"),
             ("kiro", "kiro_guide"),
@@ -90,14 +96,14 @@ fn shipped_catalog_loads_from_a_file_and_contains_only_the_current_lineup() {
         (200_000, 32_000)
     );
     let nemotron = catalog
-        .select("opencode", "opencode/nemotron-3-ultra-free")
+        .select("opencode", "opencode/nemotron-3.5-lightning-free")
         .unwrap();
     assert_eq!(
         (
             nemotron.max_context_window_tokens,
             nemotron.max_output_tokens
         ),
-        (1_000_000, 128_000)
+        (262_144, 262_144)
     );
     for model in models {
         let limits = model.image_input.as_ref();
@@ -439,9 +445,15 @@ fn shipped_catalog_records_each_models_published_levels_and_fast_mode() {
         ("claude-sonnet-5", five, false),
         ("claude-haiku-4-5-20251001", unrecorded, false),
         ("opencode/minimax-m3", unrecorded, false),
-        ("opencode/nemotron-3-ultra-free", unrecorded, false),
+        ("opencode/claude-fable-5-2", unrecorded, false),
+        ("opencode/claude-opus-5-5", unrecorded, false),
+        ("opencode/claude-sonnet-5-5", unrecorded, false),
+        ("opencode/claude-haiku-5-5", unrecorded, false),
+        ("opencode/gpt-6-astra", unrecorded, false),
+        ("opencode/gpt-6.1-sol", unrecorded, false),
+        ("opencode/gpt-6-luna", unrecorded, false),
+        ("opencode/nemotron-3.5-lightning-free", unrecorded, false),
         ("opencode/big-pickle", unrecorded, false),
-        ("opencode/mimo-v2.5-free", unrecorded, false),
     ] {
         let model = catalog
             .models()

@@ -217,6 +217,8 @@ describe("GithubIssuesView", () => {
         ? {
             ok: true as const,
             read: {
+              head: "h",
+              base: "main",
               files: [],
               lines: { additions: 0, deletions: 0 },
               complete: true,

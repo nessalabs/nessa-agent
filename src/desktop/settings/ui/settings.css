@@ -213,6 +213,14 @@
   padding: 0 10px;
 }
 
+.settings h1[tabindex="-1"]:focus {
+  outline: none;
+}
+
+[data-settings-spaces] {
+  gap: 32px;
+}
+
 .settings-space > svg {
   height: var(--teams-name-line);
 }
@@ -631,7 +639,8 @@
 :is(.settings, .settings-surface)
   [data-settings-surface="card"]
   > [data-slot="settings-group-card"],
-:is(.settings, .settings-surface) .settings-card {
+:is(.settings, .settings-surface) .settings-card,
+.settings [data-settings-spaces] .teams-card {
   overflow: hidden;
   border: 0;
   border-radius: var(--desktop-radius-md);
@@ -639,11 +648,16 @@
   box-shadow: inset 0 0 0 1px var(--settings-hairline);
 }
 
+.settings [data-settings-spaces] .settings-space {
+  padding-inline: 16px;
+}
+
 html:not(.dark)
   :is(.settings, .settings-surface)
   [data-settings-surface="card"]
   > [data-slot="settings-group-card"],
-html:not(.dark) :is(.settings, .settings-surface) .settings-card {
+html:not(.dark) :is(.settings, .settings-surface) .settings-card,
+html:not(.dark) .settings [data-settings-spaces] .teams-card {
   background: color-mix(in oklab, var(--background) 70%, white);
   box-shadow:
     inset 0 0 0 1px var(--settings-hairline),

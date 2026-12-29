@@ -60,7 +60,7 @@ describe("the settings catalogue", () => {
       settingsCategories
         .filter((category) => category.scope === "agents")
         .map((category) => category.id),
-    ).toEqual(["agents", "integrations", "gateways", "webhooks"])
+    ).toEqual(["agents", "integrations", "webhooks"])
     expect(
       settingsCategories
         .filter((category) => category.scope === "teams")
@@ -216,7 +216,6 @@ describe("the settings catalogue", () => {
       "accounts",
       "agents",
       "integrations",
-      "gateways",
       "webhooks",
       "people",
       "teams",

@@ -2,7 +2,7 @@
 
 ## User intent
 
-A person connects their AWS account from Devices without a terminal, the AWS
+A person connects their AWS account from Settings without a terminal, the AWS
 CLI, or pasted keys. Nessa opens AWS in the browser, the person allows it, and
 the account is there to pick. Someone whose company signs in through IAM
 Identity Center gives the company's address, then picks an account and a role.
@@ -34,7 +34,7 @@ AWS tools on the same computer use it too. What Nessa then does with it is
 
 - [x] `sign-in` The two sign-ins, the profile they leave, and its renewal, in `crates/nessa-aws-setup`.
 - [x] `methods` `awsSignIn.*`, offered only by a gateway that serves its own computer.
-- [x] `desktop` Devices, Add a cloud, AWS: sign in, pick an account, add another.
+- [x] `desktop` Settings › Teams, Nessa on AWS: sign in, pick an account, add another.
 - [ ] `live-run` A sign-in to a real AWS account, by a root or IAM user and through IAM Identity Center.
 
 ## Verification

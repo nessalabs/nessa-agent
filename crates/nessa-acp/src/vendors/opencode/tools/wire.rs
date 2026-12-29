@@ -53,6 +53,18 @@ pub(in crate::vendors::opencode) struct ObservedTool {
 /// Opencode maps everything it has no case for to. See [`permission_input`].
 const UNINFORMATIVE_KIND: &str = "other";
 
+/// What a request to leave the workspace is reviewed as: Opencode's own name
+/// for the permission.
+const OUTSIDE: &str = "external_directory";
+
+/// Whether these are the arguments of Opencode's `external_directory` ask: the
+/// parent folder of the file a file tool names, or the folders a command
+/// touches.
+fn leaves_workspace(arguments: &Value) -> bool {
+    arguments.get("parentDir").is_some_and(Value::is_string)
+        || arguments.get("directories").is_some_and(Value::is_array)
+}
+
 /// The ACP kind on this frame, as a string, once the shared mapper has accepted
 /// it. Safe to keep only in that order: `acp_tool_call` has already refused
 /// anything outside the protocol's ten, so what is read back here is one of
@@ -63,10 +75,9 @@ fn accepted_kind(value: &Value) -> Option<String> {
 
 /// Read a tool call frame, remembering what it was.
 ///
-/// The reading itself is the shared one: Opencode is assumed to report tool
-/// calls in the protocol's own shape, with no extension of its own to
-/// interpret. Assumed, not observed — a tool call only happens during a model
-/// turn, and none could be run here. What is added is the retention, which is
+/// The reading itself is the shared one: Opencode reports tool calls in the
+/// protocol's own shape, with no extension of its own to interpret. What is
+/// added is the retention, which is
 /// what makes a later permission request answerable.
 pub(in crate::vendors::opencode) fn tool_call(
     value: &Value,
@@ -90,43 +101,36 @@ pub(in crate::vendors::opencode) fn tool_call(
 
 /// What a permission request is asking to be allowed.
 ///
-/// Opencode is assumed to ask with the tool call itself, so its arguments are
-/// read from `rawInput`. A request carrying no arguments, or an empty object, is
-/// refused rather than reviewed on a label alone: a decision recorded against
-/// "Edit" with nothing saying what would be edited is not a reviewed decision,
-/// and the audit would carry it as though it were. Opencode 1.18.31 sends `{}`
-/// for a file read and for a listing of every MCP server's resources; its read
-/// of one MCP resource carries `{"server", "uri"}`, which is what the shipped
-/// plan policy asks about.
+/// Opencode asks with the tool call itself, so its arguments are read from
+/// `rawInput`. A request carrying no arguments, or an empty object, is refused
+/// rather than reviewed on a label alone: a decision recorded against "Edit"
+/// with nothing saying what would be edited is not a reviewed decision, and the
+/// audit would carry it as though it were. Opencode 1.19.6 sends the command
+/// for `bash`, the path and the diff for an edit, the address for `webfetch`,
+/// and `{"server", "uri"}` for one MCP resource. It sends `{}` for a file read,
+/// for a listing of every MCP server's resources, and for every MCP tool.
 ///
 /// The name is the request's own kind, or the one the announcement gave. A
 /// request whose kind is `other`, or which names no kind at all, is refused
-/// rather than reviewed under something that is not an identity.
+/// rather than reviewed under something that is not an identity, with one
+/// exception below.
 ///
 /// `other` is what Opencode maps every permission category it has no case for
 /// to: `skill`, `lsp`, `todowrite`, `question`, `websearch`,
-/// `external_directory`, and every MCP tool, which is to say Nessa's own
-/// shell. An approval recorded as `other` says a thing was approved and
-/// nothing about which thing, which is the same record as one recorded under
-/// `tc_01H9` — so it is refused for the reason that one always was.
+/// `external_directory`, and every MCP tool. An approval recorded as `other`
+/// says a thing was approved and nothing about which thing.
 ///
-/// The title cannot stand in, and the reason is worth keeping because it is
-/// not obvious. On a *permission* request the title is not the announcement's:
-/// upstream builds the frame with `state.title = permissionTitle(toolName,
-/// metadata)`, and the ACP title is then that value or, when it is absent, the
-/// permission key. For most of the `other` set `permissionTitle` has no case
-/// and returns nothing, so the title is the key — `nessa_shell`, `skill` —
-/// which would be a real identity. For two of them it has a case and builds
-/// the title out of the model's own arguments: `websearch` from the query,
-/// `external_directory` from the description, command or target path. Nothing
-/// on the frame says which of the two happened. A search for `read` is one
-/// short graphic-ASCII word, so any bound a name can carry admits it, and the
-/// record would read `read` for a web search — a name the model chose the
-/// meaning of, which is worse than one that means nothing.
+/// The title cannot stand in. On a *permission* request upstream builds it from
+/// the permission key for most of the `other` set, which would be a real
+/// identity, and out of the model's own arguments for two of them:
+/// `websearch` from the query, `external_directory` from the command or target
+/// path. Nothing on the frame says which of the two happened, so a name read
+/// from it could be one the model chose the meaning of.
 ///
-/// What would rescue it is the permission's category, which upstream knows and
-/// ACP does not carry. Until something does, `other` has no reviewable
-/// identity and saying so is the honest answer.
+/// `external_directory` is the exception because Opencode itself writes the
+/// folders it is about to leave the workspace for into `rawInput`
+/// ([`leaves_workspace`]), and no other category carries those fields. It comes
+/// before the ask for the tool itself, under the same tool call.
 pub(in crate::vendors::opencode) fn permission_input(
     request: &Value,
     tools: &HashMap<String, ObservedTool>,
@@ -146,7 +150,10 @@ pub(in crate::vendors::opencode) fn permission_input(
     acp_tool_call(tool)?;
     let name = accepted_kind(tool)
         .or_else(|| tools.get(id).and_then(|observed| observed.kind.clone()))
-        .filter(|kind| kind != UNINFORMATIVE_KIND)
+        .and_then(|kind| match kind.as_str() {
+            UNINFORMATIVE_KIND => leaves_workspace(arguments).then(|| OUTSIDE.to_owned()),
+            _ => Some(kind),
+        })
         .ok_or_else(|| protocol("permission request names no reviewable tool"))?;
     Ok(ToolReviewInput {
         name,

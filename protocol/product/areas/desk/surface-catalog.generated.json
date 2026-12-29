@@ -99,6 +99,10 @@
     {
       "method": "browserPages.list",
       "reason": "The person's own browsing, for their own phone. An agent asks for the tabs it was given."
+    },
+    {
+      "method": "bookmarks.follow",
+      "reason": "Follows the person's bookmarks by a stream of events after the answer. One call would drop the stream."
     }
   ],
   "methods": [
@@ -175,6 +179,20 @@
     {
       "name": "window.closePane",
       "params": "WindowClosePaneParams",
+      "grant": "window.change",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "bookmarks.list",
+      "params": "BookmarksListParams",
+      "grant": "window.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "bookmarks.change",
+      "params": "BookmarksChangeParams",
       "grant": "window.change",
       "readOnly": false,
       "destructive": true

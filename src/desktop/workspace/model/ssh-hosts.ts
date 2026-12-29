@@ -71,7 +71,7 @@ export interface SshHostRow {
   readonly resolves?: string
   readonly version?: string
   readonly gatewayId?: string
-  readonly detail: string
+  readonly why?: string
   readonly command?: string
   readonly afterSignIn?: SshHostButton
   readonly buttons: readonly SshHostButton[]
@@ -195,10 +195,6 @@ export interface SshHostRowsInput {
   readonly appVersion?: string
 }
 
-function joined(...parts: (string | undefined)[]): string {
-  return parts.filter((part): part is string => Boolean(part)).join(" · ")
-}
-
 function rowOf(
   host: HostListing,
   gateway: SshRegistration | undefined,
@@ -218,7 +214,6 @@ function rowOf(
       state: "busy",
       said: busyWords[run.action](host.name, input.appVersion),
       gatewayId: gateway?.gatewayId,
-      detail: joined(where, busyWords[run.action](host.name, input.appVersion)),
       buttons: [],
       busy: run.action,
     }
@@ -230,7 +225,6 @@ function rowOf(
       added: false,
       state: "notAdded",
       said: stateWords.notAdded,
-      detail: joined(where),
       ...(run?.kind === "failed" && run.code === "needs_interactive_auth"
         ? { command: sshCommand(host.name), afterSignIn: "add" as const }
         : {}),
@@ -249,12 +243,10 @@ function rowOf(
       ...base,
       state: "refused",
       said: stateWords.refused,
-      detail: joined(
-        where,
+      why:
         status === "refused"
           ? "Another Nessa answers there now. Add it again."
           : "Nessa there was reinstalled and no longer knows this Mac. Add it again.",
-      ),
       buttons: ["addAgain", "remove"],
     }
   }
@@ -264,7 +256,6 @@ function rowOf(
       ...base,
       state: "needsAuth",
       said: stateWords.needsAuth,
-      detail: joined(where, "Needs you to sign in"),
       command: sshCommand(host.name),
       afterSignIn: "retry",
       buttons: ["retry", "remove"],
@@ -275,7 +266,7 @@ function rowOf(
       ...base,
       state: "unreachable",
       said: stateWords.unreachable,
-      detail: joined(where, `Not reachable after ${forward.fails} tries`),
+      why: `Not reachable after ${forward.fails} tries`,
       buttons: ["retry", "remove"],
     }
   }
@@ -288,13 +279,6 @@ function rowOf(
       ...base,
       state: "connected",
       said: stateWords.connected,
-      detail: joined(
-        where,
-        "Connected",
-        updateTo
-          ? `Nessa ${gateway.buildVersion}, ${updateTo} is out`
-          : `Nessa ${gateway.buildVersion}`,
-      ),
       buttons: updateTo ? ["update", "open", "remove"] : ["open", "remove"],
       ...(updateTo ? { updateTo } : {}),
     }
@@ -303,7 +287,6 @@ function rowOf(
     ...base,
     state: "connecting",
     said: stateWords.connecting,
-    detail: joined(where, "Connecting…"),
     buttons: ["remove"],
   }
 }

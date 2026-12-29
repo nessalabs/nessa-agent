@@ -1,20 +1,9 @@
 import assert from "node:assert/strict"
-import {
-  closeSettings,
-  gateway,
-  mock,
-  openSettings,
-  story,
-  waitFor,
-} from "../../src/index.ts"
+import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 
 const ORGANIZATION = "https://acme.example.test"
 const ISSUER = "https://idp.example.test"
-const SIDEBAR_VIEW_TOGGLE = ".sidebar-view-toggle"
-const SIDEBAR_PLACE = ".sidebar-place"
-const ADD_DEVICE = '[data-devices-action="add"]'
-const ADD_ORGANIZATION = '[data-devices-add="organization"]'
 const CARD = '[data-devices-page="add-organization"]'
 const ART = ".organization-card-art svg"
 const FIELD = "[data-organization-address]"
@@ -22,7 +11,6 @@ const CHECK = '[data-organization-action="check"]'
 const SIGN_IN = '[data-organization-action="sign-in"]'
 const BACK = '[data-organization-action="back"]'
 const NOTICE = "[data-organization-message]"
-const DEVICES_BACK = '[data-devices-action="back"]'
 
 export default story(
   {
@@ -150,21 +138,9 @@ export default story(
         AbortSignal.any([abort, AbortSignal.timeout(10_000)]),
         "focus to return to Join a team",
       )
-      await closeSettings(page, abort)
 
-      const toggle = page.locator(SIDEBAR_VIEW_TOGGLE).first()
-      await waitFor(
-        () => toggle.count(),
-        (count) => count === 1,
-        abort,
-        "sidebar toggle",
-      )
-      if ((await toggle.getAttribute("data-view")) !== "places") await toggle.click()
-      await page.locator(SIDEBAR_PLACE, { hasText: "Devices" }).first().click()
-      await page.locator(ADD_DEVICE).click()
-      await page.locator(ADD_ORGANIZATION).click()
+      await page.locator("[data-join-organization]").click()
       await page.locator(CARD).locator(ART).waitFor()
-      assert.equal(await page.locator(BACK).count(), 0)
 
       await type("not an address")
       await page.locator(CHECK).click()
@@ -188,10 +164,8 @@ export default story(
         "Sign in with idp.example.test",
       )
 
-      assert.equal(await page.locator(DEVICES_BACK).count(), 0, "one back at a time")
       await page.locator(BACK).click()
       await waitFor(step, (shown) => shown === "address", abort, "back to the field")
-      assert.equal(await page.locator(DEVICES_BACK).count(), 1)
       assert.equal(
         await page.locator(FIELD).inputValue(),
         `${ORGANIZATION}/invite/abc123`,

@@ -2022,6 +2022,256 @@
         }
       },
       "required": ["items", "complete"]
+    },
+    "BookmarkItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A bookmark, or a folder of them. One without a url is a folder.",
+      "properties": {
+        "itemId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "Names it for as long as it is kept, wherever it is moved."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "What it is called."
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "The page's address. Left out for a folder."
+        },
+        "folderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "x-maxDepth": 8,
+          "description": "The folder it is in. Left out at the top."
+        }
+      },
+      "required": ["itemId", "name"]
+    },
+    "BookmarkErrorCode": {
+      "type": "string",
+      "enum": [
+        "bookmark_not_found",
+        "bookmark_folder_not_found",
+        "bookmark_place_gone",
+        "bookmark_inside_itself",
+        "bookmark_too_deep",
+        "bookmark_id_taken",
+        "bookmarks_full",
+        "bookmark_folders_full"
+      ],
+      "description": "Why bookmarks.change changed nothing. bookmark_not_found: a step names something that is not kept. bookmark_folder_not_found: a step puts something into a folder that is not kept, or into a bookmark. bookmark_place_gone: the item beforeId names is not in that folder. bookmark_inside_itself: a folder can't go into itself. bookmark_too_deep: folders go 8 deep. bookmark_id_taken: an added id is in use. bookmarks_full: 1,000 bookmarks. bookmark_folders_full: 200 folders."
+    },
+    "BookmarksListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "List the caller's bookmarks and folders (bookmarks.list), a page at a time: each folder is followed by all it holds, in the order the person put them in.",
+      "properties": {
+        "after": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The next of the page before. Refused revision_moved when the bookmarks changed since that page: begin again without it."
+        }
+      },
+      "required": []
+    },
+    "BookmarksListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A page of the caller's bookmarks.",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The revision of the whole list. 0 before anything was kept."
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 1200,
+          "items": {
+            "$ref": "#/$defs/BookmarkItem"
+          },
+          "description": "Bookmarks and folders, in order."
+        },
+        "next": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Send it as after for the next page. Left out on the last."
+        }
+      },
+      "required": ["revision", "items"]
+    },
+    "BookmarksFollowParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Follow the caller's bookmarks: what bookmarks.list answers, told whole at once and each time they change. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended.",
+      "properties": {
+        "followId": {
+          "$ref": "#/$defs/FollowId"
+        }
+      },
+      "required": ["followId"]
+    },
+    "BookmarksFollowed": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Part of the caller's bookmarks, as they are now. All parts of one telling have the same revision and come in order.",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The revision of the whole list. 0 before anything was kept."
+        },
+        "items": {
+          "x-whole": "crates/nessa-bookmarks/src/domain/item.rs#MAX_ITEMS",
+          "type": "array",
+          "maxItems": 1200,
+          "items": {
+            "$ref": "#/$defs/BookmarkItem"
+          },
+          "description": "The bookmarks and folders of this part, in order."
+        }
+      },
+      "required": ["revision", "items"]
+    },
+    "BookmarkStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One step of a change. add: keep a new bookmark, or a folder when url is left out. An address is kept once: a second bookmark of it is not made, and the id then means the one that is kept. rename: give it another name. move: put it, with all it holds, in another place. delete: remove it and all it holds.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/BookmarkStepKind",
+          "description": "What the step does."
+        },
+        "itemId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "The bookmark or folder. For add, a new id the caller makes up, which later steps can use."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200,
+          "description": "For add and rename. A bookmark added with an empty name is called after its site."
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "For add: the page's http or https address. Leave it out to make a folder."
+        },
+        "folderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "For add and move: the folder it goes into. Leave it out for the top."
+        },
+        "beforeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "For add and move: the item in that folder it goes in front of. Leave it out to put it last."
+        }
+      },
+      "required": ["kind", "itemId"]
+    },
+    "BookmarksChangeParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Change the caller's bookmarks (bookmarks.change). The steps are made in order, all of them or none. Who asked, and what was there before, is kept with each change.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/BookmarkStep"
+          },
+          "description": "What to change, in order."
+        },
+        "ifRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The revision the steps were made for. Refused revision_moved when the bookmarks have changed since. Leave it out to change them as they are now."
+        }
+      },
+      "required": ["requestId", "steps"]
+    },
+    "BookmarkHeld": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An address that was already kept.",
+      "properties": {
+        "itemId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "The id the step gave."
+        },
+        "keptId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "The bookmark that has the address."
+        }
+      },
+      "required": ["itemId", "keptId"]
+    },
+    "BookmarksChangeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The bookmarks were changed.",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The revision now."
+        },
+        "held": {
+          "x-whole": "crates/nessa-bookmarks/src/domain/item.rs#MAX_STEPS",
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/BookmarkHeld"
+          },
+          "description": "The addresses that were kept already, so no second bookmark was made."
+        }
+      },
+      "required": ["revision", "held"]
+    },
+    "BookmarkStepKind": {
+      "type": "string",
+      "enum": ["add", "rename", "move", "delete"],
+      "description": "What a step of bookmarks.change does."
     }
   }
 }

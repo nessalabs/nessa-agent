@@ -58,6 +58,7 @@ const awsSetup = (state) => ({
     "src/desktop/devices/ui/",
     "src/desktop/devices/model/aws-",
     `${TEAMS}radio-list.tsx`,
+    "src/desktop/settings/ui/spaces-tab.tsx",
   ],
   open: (page) => openAwsSetup(page, state),
 })
@@ -456,28 +457,12 @@ const TOASTS = [
 ]
 
 const SSH_HOSTS = [
-  "src/desktop/devices/ui/ssh-hosts.tsx",
   "src/desktop/devices/ui/devices-view.tsx",
-  "src/desktop/settings/ui/ssh-hosts-group.tsx",
+  "src/desktop/devices/ui/ssh-hosts.tsx",
   "src/desktop/settings/ui/item-row.css",
   "src/desktop/settings/ui/settings-controls.tsx",
   "src/desktop/workspace/ui/terminals/command-terminal.tsx",
 ]
-
-async function advancedDevices(page) {
-  const dark = await page.evaluate(() =>
-    document.documentElement.classList.contains("dark"),
-  )
-  await page.evaluate(() =>
-    localStorage.setItem(
-      "nessa.desktop.app-mode",
-      JSON.stringify({ mode: "advanced", picks: {} }),
-    ),
-  )
-  await page.reload({ waitUntil: "domcontentloaded" })
-  await page.locator('[data-devices-action="add"]').first().waitFor()
-  await page.evaluate((on) => document.documentElement.classList.toggle("dark", on), dark)
-}
 
 const chatImageSources = [
   "src/desktop/workspace/ui/chat-views/chat-image.tsx",
@@ -1065,7 +1050,6 @@ export {
   liveDocumentSources,
   TOASTS,
   SSH_HOSTS,
-  advancedDevices,
   chatImageSources,
   sketchPicture,
   terminalSources,

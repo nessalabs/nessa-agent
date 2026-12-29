@@ -882,16 +882,6 @@ export const screens = [
       ...(name === "security" ? ["src/desktop/settings/ui/saved-key-rows.tsx"] : []),
     ],
   })),
-  ...[1440, 760].map((width) => ({
-    name: `settings-gateways-cloud-boxes-${width}`,
-    page: "/settings-preview.html?view=gateways&boxes=some",
-    ready: "[data-other-machine]",
-    size: { width, height: 900 },
-    sources: [
-      "src/desktop/settings/ui/cloud-box-rows.tsx",
-      "src/desktop/settings/ui/row-actions.tsx",
-    ],
-  })),
   ...[
     ["builders", "?cloud=build-builders&view=builders", ".publish-row"],
     ["draft", "?cloud=build-draft&view=draft", ".building-strip"],
@@ -1057,7 +1047,7 @@ export const screens = [
   teams("access", ["project-access.tsx"]),
   teams("owner", ["owner-choices.tsx", "radio-list.tsx"]),
   ...[
-    "cloud",
+    "offered",
     "listed",
     "not-serving",
     "profiles",

@@ -92,7 +92,7 @@ in-process `pty-runtime` + Ghostty and keep running when clients disconnect.
 ## 5. Cloud Box
 
 A Cloud Box is a VM that runs this gateway for one person, created from
-Desktop's Settings › Gateways. It is made from the same workspace image as any
+the desktop app and managed in Settings › Devices. It is made from the same workspace image as any
 other cloud VM: no image carries the gateway. The gateway that makes the box
 installs its own release in it
 ([cloud-box-install.md](../../state/services/gateway/cloud-box-install.md)):

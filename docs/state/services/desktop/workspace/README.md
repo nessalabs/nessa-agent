@@ -177,7 +177,7 @@ Source review scope: owner entry points and relevant regression declarations wer
 - [Share a terminal between views](share-a-terminal-between-views.md)
 - [Recover provider sign-in](provider-sign-in.md)
 - [Join an answer already being sent](question-answer-flights.md)
-- [Inspect devices and add a computer](devices-dashboard.md)
+- [Inspect machines and add a device](devices-dashboard.md)
 
 The current composition also supplies GitHub, Boat, vault and voice-key settings rows. Backend connection, encrypted credential and workspace placement owners remain under Gateway. Settings search is a catalogue contract; the catalogue alone does not prove every row has a working effect. Separate provider login is an external flow and does not clear an authentication refusal.
 

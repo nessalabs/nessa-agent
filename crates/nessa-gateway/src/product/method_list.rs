@@ -326,6 +326,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "changes.list",
     "changes.readFile",
     "changes.getGuide",
+    "pullGuides.get",
     "changes.setGuide",
     "projectFiles.list",
     "projectFiles.search",
@@ -551,6 +552,9 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "localPages.read",
     "window.publishBrowserPages",
     "browserPages.list",
+    "bookmarks.list",
+    "bookmarks.follow",
+    "bookmarks.change",
 ];
 
 pub fn action_for_method(method: &str) -> Option<&'static str> {
@@ -883,6 +887,7 @@ pub enum ProductMethod {
     ChangesList,
     ChangesReadFile,
     ChangesGetGuide,
+    PullGuidesGet,
     ChangesSetGuide,
     ProjectFilesList,
     ProjectFilesSearch,
@@ -1109,6 +1114,9 @@ pub enum ProductMethod {
     LocalPagesRead,
     WindowPublishBrowserPages,
     BrowserPagesList,
+    BookmarksList,
+    BookmarksFollow,
+    BookmarksChange,
 }
 
 impl ProductMethod {
@@ -1438,6 +1446,7 @@ impl ProductMethod {
         ProductMethod::ChangesList,
         ProductMethod::ChangesReadFile,
         ProductMethod::ChangesGetGuide,
+        ProductMethod::PullGuidesGet,
         ProductMethod::ChangesSetGuide,
         ProductMethod::ProjectFilesList,
         ProductMethod::ProjectFilesSearch,
@@ -1664,6 +1673,9 @@ impl ProductMethod {
         ProductMethod::LocalPagesRead,
         ProductMethod::WindowPublishBrowserPages,
         ProductMethod::BrowserPagesList,
+        ProductMethod::BookmarksList,
+        ProductMethod::BookmarksFollow,
+        ProductMethod::BookmarksChange,
     ];
 
     pub fn parse(method: &str) -> Option<Self> {
@@ -1995,6 +2007,7 @@ impl ProductMethod {
             "changes.list" => Some(ProductMethod::ChangesList),
             "changes.readFile" => Some(ProductMethod::ChangesReadFile),
             "changes.getGuide" => Some(ProductMethod::ChangesGetGuide),
+            "pullGuides.get" => Some(ProductMethod::PullGuidesGet),
             "changes.setGuide" => Some(ProductMethod::ChangesSetGuide),
             "projectFiles.list" => Some(ProductMethod::ProjectFilesList),
             "projectFiles.search" => Some(ProductMethod::ProjectFilesSearch),
@@ -2221,6 +2234,9 @@ impl ProductMethod {
             "localPages.read" => Some(ProductMethod::LocalPagesRead),
             "window.publishBrowserPages" => Some(ProductMethod::WindowPublishBrowserPages),
             "browserPages.list" => Some(ProductMethod::BrowserPagesList),
+            "bookmarks.list" => Some(ProductMethod::BookmarksList),
+            "bookmarks.follow" => Some(ProductMethod::BookmarksFollow),
+            "bookmarks.change" => Some(ProductMethod::BookmarksChange),
             _ => None,
         }
     }
@@ -2552,6 +2568,7 @@ impl ProductMethod {
             ProductMethod::ChangesList => "changes.list",
             ProductMethod::ChangesReadFile => "changes.readFile",
             ProductMethod::ChangesGetGuide => "changes.getGuide",
+            ProductMethod::PullGuidesGet => "pullGuides.get",
             ProductMethod::ChangesSetGuide => "changes.setGuide",
             ProductMethod::ProjectFilesList => "projectFiles.list",
             ProductMethod::ProjectFilesSearch => "projectFiles.search",
@@ -2778,6 +2795,9 @@ impl ProductMethod {
             ProductMethod::LocalPagesRead => "localPages.read",
             ProductMethod::WindowPublishBrowserPages => "window.publishBrowserPages",
             ProductMethod::BrowserPagesList => "browserPages.list",
+            ProductMethod::BookmarksList => "bookmarks.list",
+            ProductMethod::BookmarksFollow => "bookmarks.follow",
+            ProductMethod::BookmarksChange => "bookmarks.change",
         }
     }
 
@@ -3108,6 +3128,7 @@ impl ProductMethod {
             ProductMethod::ChangesList => Some("projects.read"),
             ProductMethod::ChangesReadFile => Some("projects.read"),
             ProductMethod::ChangesGetGuide => Some("projects.read"),
+            ProductMethod::PullGuidesGet => Some("issues.manage"),
             ProductMethod::ChangesSetGuide => Some("projects.change"),
             ProductMethod::ProjectFilesList => Some("projects.read"),
             ProductMethod::ProjectFilesSearch => Some("projects.read"),
@@ -3334,6 +3355,9 @@ impl ProductMethod {
             ProductMethod::LocalPagesRead => Some("terminals.manage"),
             ProductMethod::WindowPublishBrowserPages => Some("window.change"),
             ProductMethod::BrowserPagesList => Some("projects.read"),
+            ProductMethod::BookmarksList => Some("window.read"),
+            ProductMethod::BookmarksFollow => Some("window.read"),
+            ProductMethod::BookmarksChange => Some("window.change"),
         }
     }
 
@@ -4076,6 +4100,7 @@ impl ProductMethod {
                 access: nessa_types::app_rights::AppRightAccess::Read,
                 reach: nessa_types::app_rights::AppRightReach::Own,
             }),
+            ProductMethod::PullGuidesGet => None,
             ProductMethod::ChangesSetGuide => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Projects,
                 access: nessa_types::app_rights::AppRightAccess::Change,
@@ -4568,6 +4593,9 @@ impl ProductMethod {
             ProductMethod::LocalPagesRead => None,
             ProductMethod::WindowPublishBrowserPages => None,
             ProductMethod::BrowserPagesList => None,
+            ProductMethod::BookmarksList => None,
+            ProductMethod::BookmarksFollow => None,
+            ProductMethod::BookmarksChange => None,
         }
     }
 
@@ -4898,6 +4926,7 @@ impl ProductMethod {
             ProductMethod::ChangesList => false,
             ProductMethod::ChangesReadFile => false,
             ProductMethod::ChangesGetGuide => false,
+            ProductMethod::PullGuidesGet => false,
             ProductMethod::ChangesSetGuide => false,
             ProductMethod::ProjectFilesList => false,
             ProductMethod::ProjectFilesSearch => false,
@@ -5124,6 +5153,9 @@ impl ProductMethod {
             ProductMethod::LocalPagesRead => false,
             ProductMethod::WindowPublishBrowserPages => false,
             ProductMethod::BrowserPagesList => false,
+            ProductMethod::BookmarksList => false,
+            ProductMethod::BookmarksFollow => false,
+            ProductMethod::BookmarksChange => false,
         }
     }
 
@@ -5454,6 +5486,7 @@ impl ProductMethod {
             ProductMethod::ChangesList => false,
             ProductMethod::ChangesReadFile => false,
             ProductMethod::ChangesGetGuide => false,
+            ProductMethod::PullGuidesGet => false,
             ProductMethod::ChangesSetGuide => false,
             ProductMethod::ProjectFilesList => false,
             ProductMethod::ProjectFilesSearch => false,
@@ -5680,6 +5713,9 @@ impl ProductMethod {
             ProductMethod::LocalPagesRead => false,
             ProductMethod::WindowPublishBrowserPages => false,
             ProductMethod::BrowserPagesList => false,
+            ProductMethod::BookmarksList => false,
+            ProductMethod::BookmarksFollow => false,
+            ProductMethod::BookmarksChange => false,
         }
     }
 
@@ -6010,6 +6046,7 @@ impl ProductMethod {
             ProductMethod::ChangesList => false,
             ProductMethod::ChangesReadFile => false,
             ProductMethod::ChangesGetGuide => false,
+            ProductMethod::PullGuidesGet => false,
             ProductMethod::ChangesSetGuide => true,
             ProductMethod::ProjectFilesList => false,
             ProductMethod::ProjectFilesSearch => false,
@@ -6236,6 +6273,9 @@ impl ProductMethod {
             ProductMethod::LocalPagesRead => false,
             ProductMethod::WindowPublishBrowserPages => true,
             ProductMethod::BrowserPagesList => false,
+            ProductMethod::BookmarksList => false,
+            ProductMethod::BookmarksFollow => false,
+            ProductMethod::BookmarksChange => true,
         }
     }
 
@@ -6566,6 +6606,7 @@ impl ProductMethod {
             ProductMethod::ChangesList => false,
             ProductMethod::ChangesReadFile => false,
             ProductMethod::ChangesGetGuide => false,
+            ProductMethod::PullGuidesGet => false,
             ProductMethod::ChangesSetGuide => false,
             ProductMethod::ProjectFilesList => false,
             ProductMethod::ProjectFilesSearch => false,
@@ -6792,6 +6833,9 @@ impl ProductMethod {
             ProductMethod::LocalPagesRead => false,
             ProductMethod::WindowPublishBrowserPages => true,
             ProductMethod::BrowserPagesList => false,
+            ProductMethod::BookmarksList => false,
+            ProductMethod::BookmarksFollow => false,
+            ProductMethod::BookmarksChange => true,
         }
     }
 
@@ -7122,6 +7166,7 @@ impl ProductMethod {
             ProductMethod::ChangesList => ProductLane::ChangeReads,
             ProductMethod::ChangesReadFile => ProductLane::ChangeReads,
             ProductMethod::ChangesGetGuide => ProductLane::ChangeReads,
+            ProductMethod::PullGuidesGet => ProductLane::ChangeReads,
             ProductMethod::ChangesSetGuide => ProductLane::ChangeReads,
             ProductMethod::ProjectFilesList => ProductLane::ChangeReads,
             ProductMethod::ProjectFilesSearch => ProductLane::ChangeReads,
@@ -7348,6 +7393,9 @@ impl ProductMethod {
             ProductMethod::LocalPagesRead => ProductLane::Requests,
             ProductMethod::WindowPublishBrowserPages => ProductLane::Requests,
             ProductMethod::BrowserPagesList => ProductLane::Requests,
+            ProductMethod::BookmarksList => ProductLane::Requests,
+            ProductMethod::BookmarksFollow => ProductLane::Requests,
+            ProductMethod::BookmarksChange => ProductLane::Requests,
         }
     }
 
@@ -7617,6 +7665,9 @@ impl ProductMethod {
             }
             ProductMethod::ChangesGetGuide => {
                 within::<nessa_contract_sessions::methods::ChangesGetGuide>()
+            }
+            ProductMethod::PullGuidesGet => {
+                within::<nessa_contract_sessions::methods::PullGuidesGet>()
             }
             ProductMethod::ChangesSetGuide => {
                 within::<nessa_contract_sessions::methods::ChangesSetGuide>()
@@ -8734,6 +8785,9 @@ impl ProductMethod {
             ProductMethod::ChangesGetGuide => {
                 decodes::<nessa_contract_sessions::methods::ChangesGetGuide>(params)
             }
+            ProductMethod::PullGuidesGet => {
+                decodes::<nessa_contract_sessions::methods::PullGuidesGet>(params)
+            }
             ProductMethod::ChangesSetGuide => {
                 decodes::<nessa_contract_sessions::methods::ChangesSetGuide>(params)
             }
@@ -9393,6 +9447,15 @@ impl ProductMethod {
             }
             ProductMethod::BrowserPagesList => {
                 decodes::<nessa_contract_desk::methods::BrowserPagesList>(params)
+            }
+            ProductMethod::BookmarksList => {
+                decodes::<nessa_contract_desk::methods::BookmarksList>(params)
+            }
+            ProductMethod::BookmarksFollow => {
+                decodes::<nessa_contract_desk::methods::BookmarksFollow>(params)
+            }
+            ProductMethod::BookmarksChange => {
+                decodes::<nessa_contract_desk::methods::BookmarksChange>(params)
             }
         }
     }

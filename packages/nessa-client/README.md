@@ -83,7 +83,7 @@ client.close()
   `sessionId`.
 
 - `client.sessions.follow`, `followView`, `followTurnView` and `followList`, `client.agents.follow`,
-  `client.artifacts.follow`, `client.issues.follow`, `client.workflows.followList`,
+  `client.artifacts.follow`, `client.issues.follow`, `client.window.followBookmarks`, `client.workflows.followList`,
   `followRunList` and `followRunView` and, with a plugin's key,
   `client.records.follow` follow what changes. Each is a
   loop: a turn gives `{ start, changes }`. The loop comes back by itself after a lost

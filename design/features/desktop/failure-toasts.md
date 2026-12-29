@@ -60,8 +60,8 @@ Sources:
 
 - [x] `model` State page, TLA+ model and negative controls before the store.
 - [x] `store` Pure reducer and one-timer store in `src/desktop/toasts/`.
-- [x] `move` SSH hosts (Settings › Gateways and Devices), command terminal and Outputs menu raise toasts; `ErrorNote` is gone.
-- [x] `eval` Story `ssh-host-add-failure-toast` through Settings › Gateways.
+- [x] `move` SSH hosts (Settings › Devices), command terminal and Outputs menu raise toasts; `ErrorNote` is gone.
+- [x] `eval` Story `ssh-host-add-failure-toast` through Settings › Devices.
 
 ## Verification
 

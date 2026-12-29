@@ -8,7 +8,6 @@ import { browserPage } from "./pages/browser"
 import { chatPage } from "./pages/chat"
 import { devicesPage } from "./pages/devices"
 import { enterprisePage } from "./pages/enterprise"
-import { gatewaysPage } from "./pages/gateways"
 import { integrationsPage } from "./pages/integrations"
 import { organizationPage } from "./pages/organization"
 import { peoplePage } from "./pages/people"
@@ -54,7 +53,6 @@ export const settingsCategories = [
   aboutPage,
   agentsPage,
   integrationsPage,
-  gatewaysPage,
   webhooksPage,
   peoplePage,
   teamsPage,

@@ -7,6 +7,7 @@ import type { LinkedDevice } from "../../model/linked-device"
 import { noticeText } from "../../settings/model/linked-device-words"
 import type { DevicesGateway } from "../adapters/devices-gateway"
 import { allowPhoneText, type IntroducedPhone } from "../model/introduced-phones"
+import { SettingsFrame } from "../fixture/settings-frame"
 import { DevicesProvider } from "./devices-context"
 import DevicesView from "./devices-view"
 
@@ -56,7 +57,7 @@ function gatewayWith(overrides: Partial<DevicesGateway> = {}) {
   const gateway: DevicesGateway = {
     pollMs: 60_000,
     list: async () => (asked.push("list"), { ok: true, value: {} }),
-    cloud: async () => ({ ok: true, value: "connected" }),
+    load: async () => ({ ok: true, value: undefined }),
     linked: async () => ({ ok: true, value: linked }),
     allow: async (each) => {
       asked.push(`allow ${each.invitationId} ${each.deviceKey}`)
@@ -104,7 +105,9 @@ async function mount(gateway: DevicesGateway, now = NOW): Promise<Root> {
     root.render(
       <ClockProvider now={() => now} elapsed={() => now}>
         <DevicesProvider gateway={gateway}>
-          <DevicesView />
+          <SettingsFrame title="Devices">
+            <DevicesView />
+          </SettingsFrame>
         </DevicesProvider>
       </ClockProvider>,
     ),
@@ -166,6 +169,18 @@ it("[NINTRO-002|test|allow-approves-claimed-key] Allow approves the claimed key,
   expect(
     document.querySelector('[data-devices-linked="phone-credential"]'),
   ).not.toBeNull()
+  await act(async () => root.unmount())
+})
+
+it("keeps the dialog open when its request leaves the waiting list and no other tile is left", async () => {
+  const fake = gatewayWith()
+  const root = await mount(fake.gateway)
+  await act(async () => fake.push([phone]))
+  await click(tile())
+  await act(async () => fake.push([]))
+  expect(tile()).toBeNull()
+  expect(dialog()).not.toBeNull()
+  expect(document.querySelector(".devices-section")?.contains(dialog())).toBe(false)
   await act(async () => root.unmount())
 })
 

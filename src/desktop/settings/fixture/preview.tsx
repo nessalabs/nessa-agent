@@ -11,12 +11,7 @@ import "@fontsource-variable/geist-mono"
 import "../../styles.css"
 import { ClockProvider } from "../../../clock"
 import { ClipboardProvider } from "../../../conversation"
-import {
-  ActiveWorkspaceProvider,
-  workspaceReducer,
-  type CloudBox,
-  type GatewayRegistryPort,
-} from "../../workspace"
+import { ActiveWorkspaceProvider, workspaceReducer } from "../../workspace"
 import { initialWorkspace } from "../../workspace/application/workspace-state"
 import type { SessionSummary } from "../../workspace/model/workspace-index"
 import type { AwayKeysGateway } from "../adapters/away-keys-gateway"
@@ -68,6 +63,11 @@ import {
 import { decisionSettingsGateway } from "../adapters/decision-settings-gateway"
 import { sampleDecisionInsights } from "../../workspace/sample"
 import { changeFeatures } from "../../app-mode"
+import { DevicesProvider } from "../../devices"
+import { sampleDevices } from "../../devices/fixture/sample-devices"
+import { sampleAwsSetup } from "../../devices/fixture/sample-aws-setup"
+import { OrgLinkProvider } from "../../org-link"
+import { sampleOrgLink } from "../../org-link/fixture/sample-org-link"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 import type { UsageGateway } from "../adapters/usage-gateway"
 import { TeamsProvider } from "../ui/teams-context"
@@ -101,10 +101,23 @@ const vaultFixture = Object.assign(
         }),
   },
 )
+const teamsPreviewed = view === "spaces" && params.get("teams") === "several"
+const devicesPreview = teamsPreviewed
+  ? { ...sampleDevices, awsSetup: sampleAwsSetup }
+  : view === "linked-devices"
+    ? sampleDevices
+    : undefined
 const Settings = (props: ComponentProps<typeof SettingsSurface>) => (
   <VaultProvider dialog={VaultDialog} source={vaultFixture}>
     <AccountKeyApprovals sources={cloudPreview}>
-      <SettingsSurface {...props} />
+      <DevicesProvider gateway={devicesPreview}>
+        <OrgLinkProvider orgLink={teamsPreviewed ? sampleOrgLink : undefined}>
+          <SettingsSurface
+            {...props}
+            setting={view === "linked-devices" ? "linked-devices" : undefined}
+          />
+        </OrgLinkProvider>
+      </DevicesProvider>
     </AccountKeyApprovals>
   </VaultProvider>
 )
@@ -578,87 +591,6 @@ const mcpLoadedFixture: McpServersGateway = {
   revoke: pending,
 }
 
-const previewLocalGateway = {
-  gatewayId: "local",
-  label: "This Mac",
-  url: "ws://127.0.0.1:7420",
-  status: "connected" as const,
-  isLocal: true,
-  updatedAtMs: 1_700_000_000_000,
-}
-
-const gatewayRegistryFixture: GatewayRegistryPort = {
-  list: () => [
-    previewLocalGateway,
-    {
-      gatewayId: "gw-devbox",
-      label: "Work Devbox",
-      url: "wss://box.example.com",
-      status: "connected",
-      isLocal: false,
-      updatedAtMs: 1_700_000_000_000,
-    },
-  ],
-  subscribe: () => () => {},
-  add: async () => previewLocalGateway,
-  remove: async () => {},
-  rename: () => {},
-  reconnect: () => {},
-  dispose: () => {},
-}
-
-const boxOf = (
-  name: string,
-  state: CloudBox["state"],
-  more: Partial<CloudBox> = {},
-): CloudBox => ({
-  boxId: `box-${name}`,
-  name,
-  cloud: "boat",
-  machine: `vm-${name}`,
-  state,
-  mayRun: true,
-  extraMachines: [],
-  lostItsLabel: false,
-  onAnotherAccount: false,
-  ...more,
-})
-
-const cloudBoxesFixture: GatewayRegistryPort = {
-  ...gatewayRegistryFixture,
-  list: () => [
-    ...gatewayRegistryFixture.list(),
-    {
-      gatewayId: "gw-studio",
-      label: "Studio",
-      url: "wss://studio.example.com",
-      status: "connected",
-      isLocal: false,
-      cloudBox: { boxId: "box-Studio", cloud: "boat" },
-      updatedAtMs: 1_700_000_000_000,
-    },
-  ],
-  wake: pending,
-  sleepCloudBox: pending,
-  deleteCloudBox: pending,
-  cloudBoxes: {
-    list: async () => ({
-      items: [
-        boxOf("Studio", "running", { extraMachines: ["vm-second"] }),
-        boxOf("Notes", "asking"),
-        boxOf("Archive", "refused", { refusedFor: "lost_its_label", lostItsLabel: true }),
-        boxOf("Travel", "sleeping", { cloud: "agent37", onAnotherAccount: true }),
-        boxOf("Garden", "failed", { machine: undefined, mayRun: false }),
-      ],
-      otherMachines: [{ cloud: "boat", id: "vm-from-an-older-nessa" }],
-      unread: ["agent37"],
-    }),
-    tryAgain: pending,
-    delete: pending,
-    takeOffTheList: pending,
-  },
-}
-
 const terminalOverflowFixture: TerminalResumeGateway = {
   read: async () => ({
     settings: {
@@ -1015,16 +947,7 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                 gateway={pluginsPreview ? nativeHooksFixture : undefined}
                 cookieHelpers={pluginsPreview ? cookieHelpersFixture : undefined}
               >
-                <GatewayRegistryProvider
-                  registry={
-                    environments?.registry ??
-                    (view === "gateways"
-                      ? params.get("boxes") === "some"
-                        ? cloudBoxesFixture
-                        : gatewayRegistryFixture
-                      : undefined)
-                  }
-                >
+                <GatewayRegistryProvider registry={environments?.registry}>
                   <LaunchSourcesProvider
                     gateway={undefined}
                     available={view === "advanced"}
@@ -1182,18 +1105,15 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                                                                 "outside-apps"
                                                                               ? "outside-apps"
                                                                               : view ===
-                                                                                  "gateways"
-                                                                                ? "gateways"
+                                                                                  "privacy"
+                                                                                ? "access"
                                                                                 : view ===
-                                                                                    "privacy"
-                                                                                  ? "access"
+                                                                                    "advanced"
+                                                                                  ? "mode"
                                                                                   : view ===
-                                                                                      "advanced"
-                                                                                    ? "mode"
-                                                                                    : view ===
-                                                                                        "terminal-overflow"
-                                                                                      ? "terminal-resume"
-                                                                                      : "integrations"
+                                                                                      "terminal-overflow"
+                                                                                    ? "terminal-resume"
+                                                                                    : "integrations"
                                                       }
                                                       onClose={() => {}}
                                                     />

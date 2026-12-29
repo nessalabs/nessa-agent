@@ -63,6 +63,13 @@ it can be merged (`github.getPull`), and the files it changes thirty at a time
 (`github.createIssue`) are a person's writes, outside this chart: rules WORKAREA-048
 and 049 in [the work area](../../../../design/features/gateway/work-area.md).
 
+An agent reads the files a pull request changes with `read_pull_changes`, a part at
+a time, and saves a guide to them with `set_pull_guide`. The gateway reads the
+whole pull request again before it keeps a guide, so one written for older commits
+is refused ([the check](change-guide-check.md)), and so is one for a pull request
+with more files than GitHub lists. Each of those GETs follows the
+chart below. The guide stays on this machine: no write goes to GitHub.
+
 This chart follows one brokered read. It starts after parsing the fixed operation
 and repository arguments; invalid input is refused before source admission.
 

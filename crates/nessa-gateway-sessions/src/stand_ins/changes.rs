@@ -9,7 +9,7 @@ use nessa_changes::application::{
     StoreFuture, StoredGuide, Tracked, Untracked, UntrackedPath, WorktreeRead,
 };
 use nessa_changes::domain::{
-    blob_id, ChangeVersion, ObjectFormat, ObjectId, Push, PushCommand, RepoPath,
+    blob_id, ChangeVersion, ObjectFormat, ObjectId, PullName, Push, PushCommand, RepoPath,
 };
 use nessa_conversation::application::{ChangesFailure, ConversationCaller, ConversationChanges};
 use nessa_conversation::changes_wire::SchemaGuideShape;
@@ -344,5 +344,10 @@ impl ChatChanges for KeptChanges {
             Some(_) => Err(LOST),
             None => Ok(set),
         }
+    }
+
+    async fn pull_guide(&self, pull: &PullName) -> Result<Option<StoredGuide>, ChangesRefused> {
+        self.reads()?;
+        self.service.pull_guide(pull).await.map_err(no)
     }
 }

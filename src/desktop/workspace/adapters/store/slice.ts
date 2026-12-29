@@ -61,6 +61,7 @@ import {
   type ContentView,
   type WorkspaceState,
   outputsAt,
+  letGoOfDrafts,
 } from "../../application/workspace-state"
 import * as navigation from "../../application/usecases/navigation"
 import * as overview from "../../application/usecases/overview"
@@ -378,6 +379,12 @@ const workspaceSlice = createSlice({
         about?: ArtifactAsk
       }>,
     ) => panes.createDraft(state, payload),
+    draftOutOfSight: (
+      state,
+      { payload }: Payload<{ draftId: string; channelId: string }>,
+    ) => panes.draftOutOfSight(state, payload),
+    draftLetGo: (state, { payload }: Payload<{ draftId: string }>) =>
+      letGoOfDrafts(state, [payload.draftId]),
 
     showContent: (state, { payload }: Payload<{ content: ContentView }>) =>
       navigation.showContent(state, payload),

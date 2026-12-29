@@ -312,6 +312,12 @@ export function createGatewayRegistry(
     ...(entry.record.cloudBox ? { boxId: entry.record.cloudBox.boxId } : {}),
   })
 
+  function isTeam(record: PersistedRemoteGateway): boolean {
+    if (record.isOrganization === true) return true
+    const credential = credentialOf(record.gatewayId)
+    return credential !== null && hostedTokensOf(credential) !== undefined
+  }
+
   function snapshotOf(entry: ManagedRemoteEntry): GatewaySnapshot {
     const view = gatewayEntryView(entry.machine)
     return {
@@ -323,7 +329,7 @@ export function createGatewayRegistry(
       detail: view.detail,
       ...(entry.record.cloudBox ? { cloudBox: entry.record.cloudBox } : {}),
       ...(entry.record.sshHost ? { sshHost: entry.record.sshHost } : {}),
-      ...(entry.record.isOrganization ? { isOrganization: true } : {}),
+      ...(isTeam(entry.record) ? { isOrganization: true } : {}),
       updatedAtMs: entry.updatedAtMs,
     }
   }
@@ -734,12 +740,7 @@ export function createGatewayRegistry(
     list: listSnapshots,
 
     organizations: () =>
-      listSnapshots().filter((snapshot) => {
-        if (snapshot.isLocal) return false
-        if (snapshot.isOrganization === true) return true
-        const credential = credentialOf(snapshot.gatewayId)
-        return credential !== null && hostedTokensOf(credential) !== undefined
-      }),
+      listSnapshots().filter((snapshot) => snapshot.isOrganization === true),
 
     subscribe(listener) {
       listeners.add(listener)

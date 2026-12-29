@@ -23,6 +23,7 @@ mod auth_command;
 mod away;
 mod away_keys;
 mod aws;
+mod bookmark_tools;
 #[cfg(unix)]
 mod cloud_aws;
 mod companion_views;
@@ -60,6 +61,7 @@ mod keyed_profile;
 mod leader;
 mod lent_tools;
 mod linking_reserve;
+pub mod live_docs_ws;
 mod local_auth;
 mod machine_tools;
 mod model_offer_audit;

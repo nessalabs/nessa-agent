@@ -17,7 +17,7 @@ mode, _, refuse = sys.argv[1].partition("+")
 agent_info = {
     "claude": {"version": "0.76.0"},
     "codex": {"name": "@agentclientprotocol/codex-acp", "version": "1.12.0"},
-    "opencode": {"name": "OpenCode", "version": "1.18.31"},
+    "opencode": {"name": "OpenCode", "version": "1.19.6"},
 }[sys.argv[2] if len(sys.argv) > 2 else "claude"]
 asked = sys.argv[3] if len(sys.argv) > 3 else ""
 root = pathlib.Path.cwd()

@@ -24,7 +24,7 @@ diagramLinks: {}
 ---
 # Pair a gateway with explicit Human sign-in
 
-Devices → Add device → Gateway invites a gateway that reads separately shared
+Settings → Devices → Add device → Gateway invites a gateway that reads separately shared
 conversations. The person chooses whether both gateways belong to them before
 creating the invitation. Phone pairing keeps its existing consent class.
 

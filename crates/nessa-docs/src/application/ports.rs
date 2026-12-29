@@ -1,6 +1,7 @@
 use crate::domain::{
-    Author, Caller, DocId, DocLeaseGrant, LeaseEpoch, LeaseRefusal, NoRoom, PersonId, Request,
-    RequestId, SessionNumber, ThreadId, WorkerId, WriterId,
+    Author, Caller, CheckpointError, CheckpointPolicy, CheckpointRecord, DocId, DocLeaseGrant,
+    LeaseEpoch, LeaseRefusal, NoRoom, PersonId, Request, RequestId, SessionNumber, ThreadId,
+    WorkerId, WriterId,
 };
 use async_trait::async_trait;
 use nessa_docs_core::edits::Splice;
@@ -268,6 +269,34 @@ pub trait DocLeases: Send + Sync {
         epoch: LeaseEpoch,
         now_ms: u64,
     ) -> Result<(), LeaseRefusal>;
+}
+
+#[async_trait]
+pub trait DocCheckpoints: Send + Sync {
+    async fn write_checkpoint(
+        &self,
+        doc: &DocId,
+        record: &CheckpointRecord,
+    ) -> Result<(), CheckpointError>;
+
+    async fn latest_checkpoint(
+        &self,
+        doc: &DocId,
+    ) -> Result<Option<CheckpointRecord>, CheckpointError>;
+
+    async fn list_checkpoints(&self, doc: &DocId) -> Result<Vec<u64>, CheckpointError>;
+
+    async fn prune_old(&self, doc: &DocId, keep_last: usize) -> Result<usize, CheckpointError>;
+}
+
+pub async fn compact_and_prune(
+    checkpoints: &dyn DocCheckpoints,
+    doc: &DocId,
+    record: &CheckpointRecord,
+    policy: CheckpointPolicy,
+) -> Result<usize, CheckpointError> {
+    checkpoints.write_checkpoint(doc, record).await?;
+    checkpoints.prune_old(doc, policy.keep_last()).await
 }
 
 #[derive(Clone)]

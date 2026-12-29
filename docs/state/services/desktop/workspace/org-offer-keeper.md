@@ -57,20 +57,19 @@ This page covers the person's side: linking the Mac, and keeping those offers.
 
 | Fact | Owner | How the window learns it |
 | --- | --- | --- |
-| Whether the Mac is linked, and to which organization | the Mac (`organization.getLink`) | read on each keeper run and when Devices opens |
+| Whether the Mac is linked, and to which organization | the Mac (`organization.getLink`) | read on each keeper run and when Settings › Teams opens |
 | Which of the organization's people and teams hold a live share on the Mac | the Mac (`organization.getLink` `sharedWith`, read with the link) | read on each keeper run |
 | The Mac's key, which offers name | the Mac (`organization.getLink` `gatewayKey`) | read on each keeper run |
 | Which organizations the window is signed in to | the gateway registry (`organizations()`: remote entries whose credential is a hosted sign-in) | asked on each run |
-| The organization's name, keys and relay | the organization's gateway (`organization.listKeys`) | read on each run and when Devices opens, only when the gateway advertises `organization.listKeys` and `organization.attestGateway` in `ConnectionReady.methods` |
+| The organization's name, keys and relay | the organization's gateway (`organization.listKeys`) | read on each run and when Settings › Teams opens, only when the gateway advertises `organization.listKeys` and `organization.attestGateway` in `ConnectionReady.methods` |
 | The person's offers | the organization's gateway (`shareOffers.list {sent: true}`) | read on each keeper run, only when the gateway advertises `shareOffers.list`, `shareOffers.create` and `shareOffers.revoke` in `ConnectionReady.methods` |
 
 The window keeps none of these between runs.
 
 ## Linking
 
-Devices shows an Organization section under the Mac once the window is
-signed in to an organization (Add device › Organization) or the Mac holds a
-link. Not linked, it offers "Link to *name*…", which asks first, showing the
+Settings › Teams shows a This Mac group once the window is signed in to an
+organization (Join a team) or the Mac holds a link. Not linked, it offers "Link to *name*…", which asks first, showing the
 organization's name, the first 16 hex digits of its key and its relay. Link
 asks the Mac for a fresh possession proof for the person the window is on
 the organization's gateway (`organization.proveGateway`), has the organization register

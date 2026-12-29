@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react"
 import type { Cloud as GatewayCloud } from "@nessa/client/internal"
-import type { CloudState } from "../../devices/adapters/devices-gateway"
 import { useAgent37Gateway, useBoatGateway } from "../../settings/ui/settings-wiring"
 import type { Cloud } from "../model/clouds"
 
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
 const registryMatchesGateway: Same<Cloud, GatewayCloud> = true
 void registryMatchesGateway
+
+export type CloudState = "connected" | "disconnected" | "locked"
 
 export type CloudStates = { readonly [id in Cloud]?: CloudState | null }
 

@@ -18,7 +18,6 @@ const reaches = {
   about: "window",
   agents: "one",
   integrations: "one",
-  gateways: "window",
   webhooks: "one",
   people: "window",
   teams: "window",

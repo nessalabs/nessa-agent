@@ -102,6 +102,7 @@ export type AreaShapeName =
   | "ProjectsSetDefaultsResult"
   | "ProjectsSetHomeResult"
   | "ProjectsWriteFolderPackResult"
+  | "PullGuidesGetResult"
   | "QuestionsReadResult"
   | "RecordPageRequest"
   | "RecordWireRecord"
@@ -438,6 +439,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"project":{"$ref":"Project"}},"required":["project"]}',
   ProjectsWriteFolderPackResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"received":{"type":["integer"],"minimum":0,"maximum":67108864},"seeded":{"type":["boolean"]}},"required":["received","seeded"]}',
+  PullGuidesGetResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"guide":{"$ref":"ChangeGuide"},"current":{"type":["boolean"]}},"required":["current"]}',
   QuestionsReadResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"offset":{"type":["integer"],"minimum":0},"totalBytes":{"type":["integer"],"minimum":0,"maximum":268435456},"data":{"type":["string"],"maxLength":43692}},"required":["offset","totalBytes","data"]}',
   RecordPageRequest:
@@ -796,6 +799,7 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "changes.list": ["ChangesListResult"],
   "changes.readFile": ["ChangesReadFileResult"],
   "changes.getGuide": ["ChangesGetGuideResult"],
+  "pullGuides.get": ["PullGuidesGetResult"],
   "changes.setGuide": ["ChangesSetGuideResult"],
   "projectFiles.list": ["ProjectFilesListResult"],
   "projectFiles.search": ["ProjectFilesSearchResult"],

@@ -148,7 +148,7 @@ export function cloudBoxActions(box: CloudBox): readonly CloudBoxAction[] {
 const REFUSAL_WORDS: Readonly<Record<string, string>> = {
   vault_locked: "Your saved sign-ins are locked. Unlock them, then try again.",
   box_provider_not_connected:
-    "No account of this box’s cloud is connected. Connect it in Devices.",
+    "No account of this box’s cloud is connected. Connect one in Settings › Accounts.",
   box_not_found: "Nessa doesn’t have this box any more.",
   box_not_active: "This box isn’t set up. Try again, or delete it.",
   box_active_work:

@@ -7,7 +7,7 @@ import { StatusLabel } from "@nessa-ui/react/status-label"
 import { useReviewMarks } from "../../adapters/review-marks-storage"
 import { ChangeReview, useReviewSidebar } from "../../ui/change-review"
 import { reviewMark } from "../../workspace/model/changes"
-import type { GithubPullItem } from "../model/github-issues-model"
+import { itemKey, type GithubPullItem } from "../model/github-issues-model"
 import {
   changedFile,
   pullFileText,
@@ -17,6 +17,7 @@ import {
 } from "../model/pull-changes"
 import { GithubDescriptionText } from "./github-description"
 import { useGithubFeedGateway } from "./use-github-feed-gateway"
+import { usePullGuide } from "./use-pull-guide"
 
 function oncePerFile() {
   const texts = new WeakMap<PullFile, DiffFileText>()
@@ -35,7 +36,7 @@ interface Reading {
 
 function usePullFiles(pull: GithubPullItem) {
   const gateway = useGithubFeedGateway()
-  const { fullRepo, number } = pull
+  const { fullRepo, number, base } = pull
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<Reading>(() => ({
     read: gateway?.peekPullFiles?.(fullRepo, number) ?? null,
@@ -63,7 +64,7 @@ function usePullFiles(pull: GithubPullItem) {
     return () => {
       left = true
     }
-  }, [gateway, fullRepo, number, attempt])
+  }, [gateway, fullRepo, number, base, attempt])
   const retry = useCallback(() => {
     setState((shown) => ({ ...shown, busy: true, failure: null }))
     setAttempt((count) => count + 1)
@@ -114,9 +115,10 @@ export function GithubPullCode({
   const [wanted, setWanted] = useState<ReadonlySet<string>>(() => new Set())
   const [marks, mark] = useReviewMarks()
   const title = `#${pull.number} ${pull.title}`
-  const root = `${pull.fullRepo.toLowerCase()}#${pull.number}`
+  const root = itemKey(pull.fullRepo, pull.number)
 
   const files = useMemo(() => (read?.files ?? []).map(changedFile), [read])
+  const guide = usePullGuide(pull, read, files, retry)
   const totals = useMemo(
     () => (read ? pullTotals(read) : { files: 0, additions: 0, deletions: 0 }),
     [read],
@@ -160,12 +162,7 @@ export function GithubPullCode({
       repository={{ name: pull.fullRepo, branch: pull.branch, baseRef: pull.base }}
       totals={totals}
       files={files}
-      guide={null}
-      guideStale={false}
-      guideOffer={{
-        message:
-          "Nobody has written a guide for this pull request. Diff shows every file.",
-      }}
+      {...guide}
       intro={{
         title: pull.title,
         body: (

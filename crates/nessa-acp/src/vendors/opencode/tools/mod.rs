@@ -14,7 +14,7 @@
 //! call, its update, a permission request — happens only during a model turn,
 //! and no model turn could be run where this was written: reaching one needs
 //! OpenCode Zen's host, which the build environment's network policy does not
-//! allow. What was recorded off Opencode 1.18.31 is `initialize` and
+//! allow. What was recorded off Opencode 1.19.6 is `initialize` and
 //! `session/new`, neither of which is read here. So these shapes come from the
 //! ACP specification, and the first real turn is what will confirm or correct
 //! them. Two places that would have to change if it corrects them: this module

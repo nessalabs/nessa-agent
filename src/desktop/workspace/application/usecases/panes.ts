@@ -1,3 +1,4 @@
+import type { Draft } from "../../model/session-lifecycle"
 import type { TurnPlace } from "../../../model/chat-address"
 import type { ArtifactAsk } from "../../model/artifacts"
 import { homeGateway } from "../../model/project-join"
@@ -374,6 +375,22 @@ export function draftShown(
   return kept ?? qualifiedDraft(state, home.channelId, draftId)
 }
 
+function withDraft(state: WorkspaceState, draft: Draft): WorkspaceState {
+  return { ...state, drafts: { ...state.drafts, [draft.id]: draft } }
+}
+
+export function draftOutOfSight(
+  state: WorkspaceState,
+  { draftId, channelId }: { draftId: string; channelId: string },
+): WorkspaceState {
+  const home = draftHome(state, { channelId })
+  if (home?.channelId !== channelId) return state
+  const id = qualifiedDraft(state, channelId, draftId)
+  return draftOf(state, id) || sessionOf(state, id)
+    ? state
+    : withDraft(state, { id, ...home })
+}
+
 export function createDraft(
   state: WorkspaceState,
   {
@@ -406,17 +423,11 @@ export function createDraft(
     return side
       ? openBeside(state, { sessionId: kept, target, side, room, replace: false })
       : openSession(state, { sessionId: kept, pane: target })
-  const drafted: WorkspaceState = {
-    ...state,
-    drafts: {
-      ...state.drafts,
-      [qualifiedDraftId]: {
-        id: qualifiedDraftId,
-        ...home,
-        ...(about ? { about } : {}),
-      },
-    },
-  }
+  const drafted = withDraft(state, {
+    id: qualifiedDraftId,
+    ...home,
+    ...(about ? { about } : {}),
+  })
   const placed = side
     ? openBeside(drafted, {
         sessionId: qualifiedDraftId,

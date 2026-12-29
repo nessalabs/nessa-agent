@@ -34,9 +34,9 @@ A person changes one gateway's catalog through `<namespace>/catalog/override.jso
   Required scenarios: starts-offline
 - **CATALOG-003** [model]: An override adds priced models with limits and tightens version rules only; it cannot replace or remove a model, lower a minimum or unblock a version.
   Model rules: gateway-catalog-snapshot#OverrideOnlyTightens, gateway-catalog-snapshot#PublishedModelsPriced
-- **CATALOG-004** [model]: An override never grants Auto or Full; a model it adds is Ask only, at listing and at launch, and is never a configured default.
+- **CATALOG-004** [model]: An override never grants a mode; a model it adds has only what its agent gives every model (Ask and, where the agent has it, Full), never Auto, at listing and at launch, and is never a configured default.
   Model rules: gateway-catalog-snapshot#OverrideNeverGrantsModes
-  Required scenarios: override-model-ask-only
+  Required scenarios: override-model-never-auto
 - **CATALOG-005** [model]: An invalid override is reported in `agents.list` and changes nothing, across a restart too.
   Model rules: gateway-catalog-snapshot#InvalidOverrideChangesNothing
   Required scenarios: invalid-override-keeps-last
@@ -87,6 +87,10 @@ and the handwritten list is used only when asking fails.
 - **CATALOG-038**: When every row of Claude's list was read, `agents.list` marks each compiled Claude model missing from it `unlisted`, except an override's additions. Pickers leave an unlisted model out, unless it is the one in use. It still launches, so a saved chat, project or role that names it keeps it, with its name and levels. When Claude does not answer, or a row cannot be read or its default is on no other row, nothing is marked and the compiled list stands. A new chat opens on the composer default while Claude lists it, else on the model Claude itself opens on; `agents.list` names that model as the default when the configured one is unlisted. The list never decides for a team chat (MACC-008).
   Required scenarios: an-older-claude-model-is-unlisted-and-still-runs, a-claude-row-without-an-id-unlists-nothing, a-claude-that-does-not-answer-leaves-the-compiled-list, the-listing-marks-what-claude-no-longer-lists, the-picker-shows-the-agents-own-list
 
+- **CATALOG-039**: OpenCode offers the Claude and GPT models its Zen key reaches, listed under OpenCode with OpenCode's own IDs, and every OpenCode chat picks its own model. The compiled list names only models the enforced OpenCode version carries, because Nessa starts it with its own model refresh off.
+  Required scenarios: opencode-chat-runs-claude-then-gpt
+  Tier: pr
+
 - **CATALOG-034**: When Codex runs on a custom model provider (a non-OpenAI `model_provider` in its `config.toml`), discovery runs on that account and the picker offers exactly the IDs Codex lists, under the provider's own names, except where CATALOG-035 offers a listed alias under its catalog model. When the configured default is not among them, `agents.list` opens on the model the account's own configuration selects, if Codex lists it. That model keeps its place among the 256 discovered models a provider may add, so the default is always a listed model.
   Required scenarios: a-custom-provider-account-has-a-sign-in-version, a-custom-provider-offers-only-its-own-ids, a-custom-provider-opens-on-its-own-model, the-account-model-is-kept-when-the-list-is-full
 
@@ -125,4 +129,4 @@ Adversarial review. Recheck runtime identity after I/O, exclude registered accou
 - Token limits have one owner, `models.json`; a price row repeats its model's limits and is refused unless they are equal.
 - Data never names something Nessa runs, except detection facts, display-only install and update command text (never executed) and, in Phase 2, a `standard-acp` program basename with bounded arguments behind per-host enablement.
 - Shared (enterprise) replicas each read their own accepted override and can differ for one poll interval.
-- `catalog/runtimes.json` minimums are today's pinned versions until P1-R1b measures them. Kiro and Antigravity do not enforce their max-tested version; OpenCode does, at 1.18.31, the only version whose permission behaviour is recorded. Antigravity's install command text is a placeholder until measured.
+- `catalog/runtimes.json` minimums are today's pinned versions until P1-R1b measures them. Kiro and Antigravity do not enforce their max-tested version; OpenCode does, at 1.19.6, the only version whose permission behaviour and model list are recorded: its launch turns its own model refresh off, so the compiled OpenCode models are exactly checked against that version. Antigravity's install command text is a placeholder until measured.

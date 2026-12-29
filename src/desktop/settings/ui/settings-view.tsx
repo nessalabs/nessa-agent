@@ -1,15 +1,19 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react"
 import type { HostKind } from "../../../host/features"
 import { desktopEventBus } from "../../adapters/desktop-event-bus"
-import type { SettingsTabId } from "../model/settings-catalogue"
+import type { SettingId, SettingsTabId } from "../model/settings-catalogue"
 import { isSettingsKey } from "../model/settings-keys"
 import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
 
-export function openSettings(tab?: SettingsTabId, environment?: string) {
-  desktopEventBus.emit("open-settings", { tab, environment })
+export function openSettings(
+  tab?: SettingsTabId,
+  environment?: string,
+  setting?: SettingId,
+) {
+  desktopEventBus.emit("open-settings", { tab, environment, setting })
 }
 
-export const openCloudBoxes = () => openSettings("gateways")
+export const openCloudBoxes = () => openSettings("devices")
 
 export function openSettingsAbout(about: string): Promise<boolean> {
   return new Promise((onAbout) =>
@@ -20,6 +24,7 @@ export function openSettingsAbout(about: string): Promise<boolean> {
 export interface SettingsOpening {
   readonly tab?: SettingsTabId | undefined
   readonly environment?: string | undefined
+  readonly setting?: SettingId | undefined
   readonly about?: string | undefined
   readonly onAbout?: ((found: boolean) => void) | undefined
 }
@@ -98,6 +103,7 @@ export function SettingsHost({
   opened?: number
   tab?: unknown
   environment?: string | undefined
+  setting?: SettingId | undefined
   about?: string | undefined
   onAbout?: SettingsOpening["onAbout"]
   onClose: () => void

@@ -834,36 +834,6 @@ export const screens = [
     sources: ["src/desktop/settings/ui/rented-machines-rows.tsx"],
   },
   {
-    name: "settings-gateways",
-    page: "/settings-preview.html?view=gateways",
-    ready: "[data-gateway-connect]",
-    size: { width: 1440, height: 900 },
-    sources: ["src/desktop/settings/ui/gateways-tab.tsx"],
-  },
-  {
-    name: "settings-gateways-delete-box",
-    page: "/settings-preview.html?view=gateways&boxes=some",
-    ready: "[data-other-machine]",
-    size: { width: 1440, height: 900 },
-    open: async (page) => {
-      await page.locator('[data-cloud-box="box-Notes"] [data-row-more]').click()
-      await page.locator('[data-row-action="delete"]').click()
-      await page.locator("[data-row-question]").waitFor()
-    },
-    sources: ["src/desktop/settings/ui/question.tsx"],
-  },
-  {
-    name: "settings-gateways-dialog",
-    page: "/settings-preview.html?view=gateways",
-    ready: "[data-gateway-connect]",
-    size: { width: 1440, height: 900 },
-    open: async (page) => {
-      await page.locator("[data-gateway-connect]").click()
-      await page.locator("[data-gateway-dialog]").waitFor()
-    },
-    sources: ["src/desktop/settings/ui/gateways-tab.tsx"],
-  },
-  {
     name: "settings-mcp-dialog",
     page: "/settings-preview.html?view=mcp",
     ready: ".settings-server-add-button",
@@ -1199,9 +1169,10 @@ export const screens = [
   {
     name: "settings-spaces",
     page: "/settings-preview.html?view=spaces&teams=several",
-    ready: "[data-space]",
+    ready: "[data-team-server]",
     size: { width: 1440, height: 900 },
     sources: [
+      "src/desktop/org-link/",
       "src/desktop/settings/ui/spaces-tab.tsx",
       "src/desktop/workspace/ui/workspace-menu.tsx",
       "src/desktop/workspace/ui/workspace-menu.css",

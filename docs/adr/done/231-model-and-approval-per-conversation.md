@@ -249,6 +249,28 @@ fixed profile; new OpenCode mode switching and paid-provider probes are deferred
   announced command. Going back to Ask from Auto and from Full, Luna asked for
   the MCP tool, the shell and the network; from Full it also asked for the
   outside write. In Auto its sandbox blocked that write without asking.
+- **Full on every Claude and Codex model (2026-12-29).** The owner decided that
+  no model may lack Full: it is a setting of the agent, not of the model. Every
+  Claude and Codex model now offers it on every system, tested or not, and an
+  agent that refuses it is reported as a refusal. Auto still waits for a test
+  of the model, because the agent can answer it with another mode. This
+  replaces, for Full on these two agents, the sentences above that keep Full
+  to verified models and to macOS, and the behaviour tests required below. A
+  model the person's override file adds has Full too.
+- **Full where the agent has no such setting (2026-12-29).** Antigravity and
+  Kiro always ask over ACP. In Full, Nessa's ACP worker allows each ask once,
+  as `ApprovalBasis::Mode` by the actor `approval-preset`. The worker owns it
+  because it already answers by remembered rules there, before a person is
+  told; who chose Full is in the record of the mode change. Starting Kiro with
+  `--trust-all-tools` was rejected: it is fixed at launch and leaves no record
+  of what was allowed.
+- **OpenCode acts, in Ask and Full (2026-12-29).** The owner asked for OpenCode
+  to have Full too, and for Claude and GPT models in it. It now runs `build`
+  under a launch policy that asks before an edit, a command, a page fetch and a
+  path outside the workspace; a person answers in Ask and the rule above does
+  in Full. MCP tools and subagents stay denied, because OpenCode 1.19.6 asks
+  about the first with empty arguments and never sends the asks of the second.
+  This replaces "OpenCode is deferred" below and its column in the table above.
 - **Newly enabled presets require behaviour tests**, not
   just a configuration acknowledgement. Exercise reads, edits, shell, network,
   MCP and denied tools where the binding exposes them, using the complete Nessa

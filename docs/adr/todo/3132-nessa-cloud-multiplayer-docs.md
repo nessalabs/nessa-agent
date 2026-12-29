@@ -82,7 +82,7 @@ isolation). Within each cell:
 
 ## Delivery progress
 
-### Completed (Phase 0 & Phase 1 storage/hot-path foundation)
+### Completed (Phase 0, Phase 1 storage/S3/RelPos/WAL, & Phase 2 binary-sync/leasing foundations)
 - **#3137**: ADR 3132, Postgres semaphore scaling (4 -> 16), hot-path SQL indexes, bounded `LiveDocs::versioned` retries, idle `KeyKeeper::turns` pruning, linear `O(n)` chunk reassembly, `tellLost()`/`leaveTimers` fixes, bounded `createArtifactDrafts`, rAF-throttled `MutationObserver` & scroll tracking.
 - **#3151** (closes #3142): Organization-scoped SQL library `walk()` and `facets()` + composite indexes (`artifacts_by_org_seq`, `artifacts_by_org_recent`).
 - **#3157** (closes #3154): Batched SQL comment reply counts & windowed `ROW_NUMBER()` newest-reply previews (4 constant queries vs up to 66).
@@ -91,9 +91,28 @@ isolation). Within each cell:
 - **#3170** (closes #3168): Materialized `owner_quotas` & `chat_quotas` tables replacing `SUM(held)` scans, updated atomically via `QuotaBatch` in strict global lock order (`artifacts` -> `owner_quotas` -> `chat_quotas`).
 - **#3173** (closes #3171): Coalesced `TickState` background tending queue with bounded `TEND_CONCURRENCY = 32` worker pool + skipping future-scheduled idle recovery slots.
 - **#3175** (closes #3174): 2-level hex prefix sharding in `ArtifactFiles` with mutex-guarded ancestor fsync tracking and boundary flat-to-sharded migration.
+- **#3178** (closes #3176): Documented `SIGNAL_LANE = 16` retention under the legacy chunked protocol (`LIVEDOC-014` access-revocation cutoff).
+- **#3186** (closes #3184): Extended `nessa_aws::s3::S3Bucket` (`create_bucket`, `put`, `get_range`), added `crates/nessa-artifacts-s3` (`S3ArtifactBytes`), and added the 4-workload PostgreSQL 16 + Floci S3 load simulation (`crates/nessa-artifacts-s3/tests/floci_and_load.rs`).
+- **#3189** (closes #3187): Yjs `RelativePosition` comment anchors (`CommentAnchor::with_relative_positions()`, `MAX_RELPOS_BYTES = 256`, SQL v5 -> v6 migration, O(1) `outdated()` skipping 4 MiB storage scans).
+- **#3191** (closes #3190): Zero-I/O binary Yjs sync codec (`nessa_docs_core::binary_sync::SyncFrame`) and O(ln N) Jump Consistent Hash `doc_worker_for` + `CellRouter` (`nessa_docs_core::shard_ring`).
+- **#3199** (closes #3194): `NESSA_ARTIFACT_BUCKET` / `REGION` / `PREFIX` / `ENDPOINT` configuration in `nessa-gateway-host` wired into `nessa-server::composition::artifacts::open()` (`S3ArtifactBytes` when configured, local `ArtifactFiles` otherwise).
+- **#3202** (closes #3200): Distributed `DocLeases` port, validated immutable lease value objects, SQL v2 -> v3 `doc_leases` fencing table in `SqlDocLog` with strictly monotonic `epoch` preservation across `release` and `drop_doc`, and Memory/SQLite/PostgreSQL 16 contract + split-brain race tests.
+- **#3205** (closes #3204): Sharded zero-delay WAL group commit in `SqlDocLog::write()` (1 shard SQLite, 4 shards Postgres, max 64 writes/tx, per-doc error isolation) + `LiveDocs::make_ready()` fast path skipping `slot.settling` when nothing is owed.
+- **#3211** (closes #3208): `BinarySyncSession` and `DocHub::connect_binary()` in `nessa-gateway-cloud` bridging `SyncFrame` directly to `LiveDocs` (16 MiB payload limit covering 8 MiB docs + Yrs metadata, cancellation-aware `outbound.reserve()` for immediate `LIVEDOC-007` revocation cutoff, `PresenceLeft`, atomic `close()` fence, and `Drop` cleanup).
+- **#3213** (closes #3212): TypeScript Yjs `RelativePosition` comment anchor codec (`relative-anchors.ts`), wire-compatible binary `SyncFrame` codec (`binary-sync-codec.ts`), and `scripts/generate-live-docs-limits.mjs` deriving frontend protocol limits directly from their Rust owners.
 
-### Remaining (Phase 1 cloud/protocol + Phase 2 multi-tenant cells)
-- Object-storage (`S3/R2/GCS`) `ArtifactBytes` adapter with DB-leased GC.
-- Unified CRDT WAL (200ms batching) + S3 snapshot checkpoints (removing `MAX_VERSIONS = 200` and `owed`/`settle_held`).
-- Yjs `RelativePosition` comment anchors and retiring legacy Markdown draft/3-way merge fallback.
-- Native binary WebSocket Yjs sync (retiring `DocsGetPart` chunking and `SIGNAL_LANE = 16`, which must stay bounded at 16 under the legacy chunked protocol to satisfy `LIVEDOC-014` access-revocation cutoff), stateless WS Edge + consistent-hash `DocWorker` pool with distributed epoch leases, direct Cedar-gated room sharing (retiring cloud-to-cloud `SharedDocs` mirroring), and `organization_id -> Cell` edge routing.
+### Release Load Simulation Results (Single-Node VM, PostgreSQL 16 + Floci 2.6.0 S3)
+Command: `NESSA_FLOCI_ENDPOINT=http://127.0.0.1:4566 NESSA_POSTGRES_URL=postgres://nessa:nessa@127.0.0.1:5432/nessa NESSA_LOAD_SIM=1 cargo test --release -p nessa-artifacts-s3 --test floci_and_load -- --nocapture`
+
+| Workload | Before WAL Group Commit (`#3186`) | After WAL Group Commit (`#3205`) |
+| --- | --- | --- |
+| Artifact writes (PG16 + Floci S3, 50 orgs, 32 workers, 1,000 ops) | 155.3 ops/s (`p50=204.4ms`, `p95=281.0ms`, `p99=308.6ms`) | 164.1 ops/s (`p50=194.2ms`, `p95=269.3ms`, `p99=309.0ms`) |
+| Org-scoped library `walk` + `facets` (PG16, 1,000 rows / 50 orgs, 500 ops) | 263.6 ops/s (`p50=118.3ms`, `p95=147.7ms`, `p99=158.7ms`) | 259.0 ops/s (`p50=120.5ms`, `p95=154.4ms`, `p99=176.3ms`) |
+| Batched comment reads (PG16, 30 threads x 10 replies, 500 ops) | 417.2 ops/s (`p50=76.0ms`, `p95=96.4ms`, `p99=102.4ms`) | 413.7 ops/s (`p50=74.1ms`, `p95=100.3ms`, `p99=111.6ms`) |
+| `LiveDocs::save()` + PG16 WAL + Floci S3 (50 docs x 5 editors = 250 concurrent, 750 ops) | 69.1 ops/s (`p50=403.5ms`, `p95=591.8ms`, `p99=1,039.1ms`) | **80.9 ops/s (+17%)** (`p50=332.8ms (-17.5%)`, `p95=750.5ms`, `p99=1,095.4ms`) |
+
+### Remaining (Cloud deployment cutover)
+- Mount HTTP/WS upgrade route in `nessa-server` delegating to `DocHub::connect_binary()` and switch desktop `live-docs` client transport from chunked JSON RPC to `binary-sync-codec.ts` (then retire `DocsGetPart` chunking, `SIGNAL_LANE = 16`, and legacy `<ArtifactMerge>` fallback).
+- Wire `DocLeases` + `doc_worker_for` + `CellRouter` into the multi-pod Nessa Cloud `DocWorker` / Edge deployment topology and retire cloud-to-cloud `SharedDocs` mirroring in favor of direct Cedar-gated room sharing.
+- Add periodic S3 snapshot checkpoint compaction for long-lived documents (lifting the hard `MAX_VERSIONS = 200` ceiling with rolling retention).
+

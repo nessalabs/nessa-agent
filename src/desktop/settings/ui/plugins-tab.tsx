@@ -1,3 +1,4 @@
+import { focusIsLost } from "./use-page-focus"
 import {
   useContext,
   useEffect,
@@ -422,11 +423,6 @@ export function PluginsTab() {
 
 function focusSearch(list: HTMLElement) {
   list.querySelector<HTMLElement>('input[aria-label="Search plugins"]')?.focus()
-}
-
-function focusIsLost(): boolean {
-  const active = document.activeElement
-  return active === null || active === document.body
 }
 
 function Refusal({ words }: { words: string | undefined }) {

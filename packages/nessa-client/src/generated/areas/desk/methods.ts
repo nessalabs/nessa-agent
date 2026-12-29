@@ -1,6 +1,12 @@
 /* eslint-disable */
 /* Generated from protocol/product/manifest.json. Do not edit. */
 import type {
+  BookmarksChangeParams,
+  BookmarksChangeResult,
+  BookmarksFollowParams,
+  BookmarksFollowed,
+  BookmarksListParams,
+  BookmarksListResult,
   BrowserPagesListParams,
   BrowserPagesListResult,
   FollowsStopParams,
@@ -252,6 +258,31 @@ export interface AreaMethods {
     result: BrowserPagesListResult
     errors: "project_not_found"
   }
+  "bookmarks.list": {
+    params: BookmarksListParams
+    result: BookmarksListResult
+    errors: never
+  }
+  "bookmarks.follow": {
+    params: BookmarksFollowParams
+    result: EmptyResult
+    change: BookmarksFollowed
+    errors: "follow_limit_reached"
+  }
+  "bookmarks.change": {
+    params: Omit<BookmarksChangeParams, "requestId">
+    result: BookmarksChangeResult
+    requestId: true
+    errors:
+      | "bookmark_not_found"
+      | "bookmark_folder_not_found"
+      | "bookmark_place_gone"
+      | "bookmark_inside_itself"
+      | "bookmark_too_deep"
+      | "bookmark_id_taken"
+      | "bookmarks_full"
+      | "bookmark_folders_full"
+  }
 }
 
 export const areaMethodNames = {
@@ -291,6 +322,9 @@ export const areaMethodNames = {
   LocalPagesRead: "localPages.read",
   WindowPublishBrowserPages: "window.publishBrowserPages",
   BrowserPagesList: "browserPages.list",
+  BookmarksList: "bookmarks.list",
+  BookmarksFollow: "bookmarks.follow",
+  BookmarksChange: "bookmarks.change",
 } as const
 export const areaReadyMethods = [
   "connection.get",
@@ -328,6 +362,9 @@ export const areaReadyMethods = [
   "localPages.read",
   "window.publishBrowserPages",
   "browserPages.list",
+  "bookmarks.list",
+  "bookmarks.follow",
+  "bookmarks.change",
 ] as const
 export const areaMethodGrants = {
   "connection.authenticate": null,
@@ -366,4 +403,7 @@ export const areaMethodGrants = {
   "localPages.read": "terminals.manage",
   "window.publishBrowserPages": "window.change",
   "browserPages.list": "projects.read",
+  "bookmarks.list": "window.read",
+  "bookmarks.follow": "window.read",
+  "bookmarks.change": "window.change",
 } as const

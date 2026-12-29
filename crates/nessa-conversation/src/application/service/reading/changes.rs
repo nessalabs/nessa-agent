@@ -9,9 +9,10 @@ use crate::application::{
 use nessa_changes::application::{
     ChangesError, ChangesRead, ChangesService, FileAnswer, FileRequest, StoredGuide,
 };
-use nessa_changes::domain::ChangeVersion;
+use nessa_changes::domain::{ChangeVersion, PullChange, PullName};
 use nessa_conversation_core::ConversationId;
 use serde_json::Value;
+use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -111,6 +112,26 @@ impl ConversationService {
             .await
     }
 
+    pub async fn pull_guide(&self, pull: &PullName) -> Result<Option<StoredGuide>, ChangesFailure> {
+        Ok(self.changes_service()?.pull_guide(pull).await?)
+    }
+
+    pub async fn agent_set_pull_guide<Failed: From<ChangesFailure> + From<ChangesError>>(
+        &self,
+        source: &AgentToolSource,
+        name: &PullName,
+        read: impl Future<Output = Result<PullChange, Failed>> + Send,
+        version: &str,
+        guide: Value,
+    ) -> Result<(), Failed> {
+        let changes = self.changes_service()?;
+        let id = source.conversation();
+        changes
+            .set_pull_guide(name, read, &id.to_string(), version, guide)
+            .await?;
+        Ok(self.kept_while_there(&changes, id).await?)
+    }
+
     async fn changes_of(
         &self,
         id: &ConversationId,
@@ -134,8 +155,19 @@ impl ConversationService {
         guide: Value,
     ) -> Result<(PathBuf, ChangeVersion), ChangesFailure> {
         let (changes, folder) = self.folder_for_changes(id).await?;
+        let stored = changes
+            .set_guide(&folder, &id.to_string(), version, guide)
+            .await?;
+        self.kept_while_there(&changes, id).await?;
+        Ok(stored)
+    }
+
+    async fn kept_while_there(
+        &self,
+        changes: &ChangesService,
+        id: &ConversationId,
+    ) -> Result<(), ChangesFailure> {
         let writer = id.to_string();
-        let stored = changes.set_guide(&folder, &writer, version, guide).await?;
         let live = match load_conversation(self.inner.metadata.as_ref(), id).await {
             Ok(record) => record.is_some_and(|record| record.deletion().is_none()),
             Err(error) => {
@@ -147,7 +179,7 @@ impl ConversationService {
             changes.forget_guides_of(&writer).await?;
             return Err(ChangesFailure::NotFound);
         }
-        Ok(stored)
+        Ok(())
     }
 
     async fn folder_for_changes(

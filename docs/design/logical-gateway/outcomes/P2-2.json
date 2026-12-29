@@ -1222,9 +1222,21 @@
     "note": "Disabled hosted, as the Cloud Boxes that use it are (S18g). It is a `nessa-data` store of the leader already, so team machines can use the same one."
   },
   {
+    "id": "S25",
+    "item": "`bookmarks.sqlite3` `SqlBookmarks` (each person's bookmarks, and who changed what)",
+    "sites": [
+      "crates/nessa-bookmarks-store/src/lib.rs",
+      "crates/nessa-server/src/composition/bookmark_tools.rs"
+    ],
+    "parts": [{ "outcome": "disabled" }],
+    "text": "Disabled hosted",
+    "note": "The bookmarks belong to the browser in the desktop window, which works with the gateway on the person's own computer. A Postgres adapter behind the same `BookmarkStore` port would lift this."
+  },
+  {
     "id": "A44",
     "item": "Live documents: `LiveDocs`, one session for each open document",
     "sites": [
+      "crates/nessa-docs/src/application/cell_worker.rs",
       "crates/nessa-docs/src/application/service.rs",
       "crates/nessa-docs/src/application/session.rs"
     ],

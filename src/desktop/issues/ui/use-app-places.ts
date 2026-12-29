@@ -6,6 +6,7 @@ import { useWorkspaceDispatch } from "../../workspace/adapters/store/hooks"
 import {
   answerAppOpenings,
   isAppInFront,
+  listApps,
   openAppTabOnceReady,
   type AppTabStore,
 } from "../adapters/store/app-tabs-commands"
@@ -24,8 +25,7 @@ export function useAppPlaces(drawn: boolean): AppTabs {
   const { listing } = useContext(InstalledAppsContext)
   const held = useIssuesSelector(selectHeldApps)
   useLayoutEffect(() => {
-    if (listing.kind === "ready")
-      dispatch(placesActions.appsListed({ apps: appProjectsOf(listing.apps) }))
+    if (listing.kind === "ready") dispatch(listApps(appProjectsOf(listing.apps)))
   }, [dispatch, listing])
   useEffect(() => {
     if (listing.kind !== "ready") return

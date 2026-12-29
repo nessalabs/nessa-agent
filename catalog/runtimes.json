@@ -80,8 +80,8 @@
       "bands": [
         {
           "adapter": "direct",
-          "minCliVersion": "1.18.31",
-          "maxTestedCliVersion": "1.18.31",
+          "minCliVersion": "1.19.6",
+          "maxTestedCliVersion": "1.19.6",
           "enforceMaxTested": true,
           "blockedCliVersions": []
         }

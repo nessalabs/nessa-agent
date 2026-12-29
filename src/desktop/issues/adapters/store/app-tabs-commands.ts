@@ -2,6 +2,7 @@ import type { UnknownAction } from "@reduxjs/toolkit"
 import {
   canOpenBeside,
   focusPane,
+  loadWorkspace,
   newTerminal,
   openTerminalBeside,
   openBeside,
@@ -22,11 +23,13 @@ import type {
   TabOutcome,
 } from "../../../installed-apps/model/app-tabs"
 import type { ArrivingTab } from "../../model/project-tabs"
+import { projectsEnded } from "../../model/app-places"
 import {
   appSpaceOf,
   placeOfProject,
   projectOfPlace,
   type AppOpening,
+  type AppProjects,
 } from "../../model/space"
 import { focusedPane, panesOf } from "../../../split-panes/model/pane-layout"
 import { paneItemOf } from "../../../workspace/model/pane-item"
@@ -83,6 +86,14 @@ export function answerAppOpenings(
 }
 
 type Root = Parameters<typeof splitStays>[0]
+
+export function listApps(apps: AppProjects): WorkspaceCommand {
+  return (dispatch, getState) => {
+    const before = (getState() as unknown as Root).issues.places.appProjects
+    dispatch(placesActions.appsListed({ apps }))
+    if (projectsEnded(before, apps)) void dispatch(loadWorkspace())
+  }
+}
 
 function pageInFront(
   { workspace, issues }: Root,
