@@ -27,6 +27,8 @@ fn proof_shareddoc_002_content_goes_in_only_once_read() {
 #[kani::unwind(4)]
 fn proof_shareddoc_002_a_switch_ends_after_two_steps() {
     let mut page = any_page();
+    kani::cover!(next_step(page) == Step::ReadOld);
+    kani::cover!(next_step(page) == Step::Open);
     for _ in 0..2 {
         match next_step(page) {
             Step::ReadOld => page.was_read = true,
