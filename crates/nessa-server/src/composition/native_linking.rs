@@ -164,7 +164,7 @@ impl ConfigLinking {
             (Err(error), _) => Err(*error),
         };
         let started = match saved {
-            Ok(saved) => self.started(saved, initiator).await,
+            Ok(saved) => self.started(saved, change).await,
             Err(error) => Err(error),
         };
         let saved = match started {
@@ -220,18 +220,18 @@ impl ConfigLinking {
         Ok(saved)
     }
 
-    async fn started(
-        &self,
-        mut saved: Saved,
-        initiator: &LinkingInitiator,
-    ) -> Result<Saved, LinkingError> {
+    async fn started(&self, mut saved: Saved, change: &Change) -> Result<Saved, LinkingError> {
+        let still = match change {
+            Change::SignedIn(still) => Some(still.clone()),
+            _ => None,
+        };
         let Some(socket) = saved.socket.take() else {
             return Ok(saved);
         };
-        if self.start(socket).await {
+        if self.start(socket, still).await {
             return Ok(saved);
         }
-        if *initiator == LinkingInitiator::SignIn {
+        if matches!(change, Change::SignedIn(_)) {
             self.unchoose().await;
             return Err(LinkingError::Unavailable);
         }
@@ -254,13 +254,13 @@ impl ConfigLinking {
         }
     }
 
-    async fn start(&self, socket: TcpListener) -> bool {
+    async fn start(&self, socket: TcpListener, still: Option<StillSignedIn>) -> bool {
         let Some(reserve) = self.reserve.clone() else {
             return false;
         };
         let (told, started) = tokio::sync::oneshot::channel();
         self.tasks.spawn_future(async move {
-            let _ = told.send(reserve.start(socket).await);
+            let _ = told.send(reserve.start(socket, still).await);
         });
         started.await.unwrap_or(false)
     }

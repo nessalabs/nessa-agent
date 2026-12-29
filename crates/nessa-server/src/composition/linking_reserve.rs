@@ -2,7 +2,7 @@ use super::native_pairing::{self, PreparedNative, RunningNative};
 use super::runtime_config::NativeConfig;
 use crate::devices::application::Devices;
 use crate::product::ProductRouteState;
-use nessa_device_pairing::application::LinkingSwitch;
+use nessa_device_pairing::application::{LinkingSwitch, StillSignedIn};
 use nessa_protocol::clock::Clock as MonotonicClock;
 use std::{io::ErrorKind, sync::Arc};
 use tokio::{
@@ -58,12 +58,15 @@ impl LinkingReserve {
         matches!(*self.stage.lock().await, Stage::Composing | Stage::Held(_))
     }
 
-    pub(super) async fn start(&self, socket: TcpListener) -> bool {
+    pub(super) async fn start(&self, socket: TcpListener, still: Option<StillSignedIn>) -> bool {
         let mut stage = self.stage.lock().await;
         while matches!(*stage, Stage::Composing) {
             drop(stage);
             self.composed.notified().await;
             stage = self.stage.lock().await;
+        }
+        if still.is_some_and(|still| !still()) {
+            return false;
         }
         let held = match std::mem::replace(&mut *stage, Stage::Closed) {
             Stage::Held(held) => *held,

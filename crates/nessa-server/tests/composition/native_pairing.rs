@@ -1007,4 +1007,28 @@ mod reserve {
         assert!(!off.served.is_on());
         assert!(off.audit.applied().is_empty());
     }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn spec_ndev_077_a_sign_out_after_the_setting_is_written_takes_it_back() {
+        let off = Off::with(None).await;
+        let signed_in = Arc::new(AtomicBool::new(true));
+        let still = signed_in.clone();
+        let signing_out = async {
+            while off.saved().is_none() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            signed_in.store(false, Ordering::SeqCst);
+            off.composed().await;
+        };
+        let (followed, ()) = tokio::join!(
+            off.linking
+                .signed_in(Arc::new(move || still.load(Ordering::SeqCst))),
+            signing_out
+        );
+        assert_eq!(followed, Err(LinkingError::Unavailable));
+        assert_eq!(off.saved(), None);
+        assert!(!off.served.is_on());
+        assert_eq!(off.signed_in().await, Ok(LinkingFollowed::TurnedOn));
+        off.end().await;
+    }
 }
