@@ -65,14 +65,14 @@ spec:
                   key: artifact-prefix
           readinessProbe:
             httpGet:
-              path: /healthz
+              path: /health
               port: http-ws
             initialDelaySeconds: 5
             periodSeconds: 5
             failureThreshold: 3
           livenessProbe:
             httpGet:
-              path: /healthz
+              path: /health
               port: http-ws
             initialDelaySeconds: 15
             periodSeconds: 10

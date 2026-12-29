@@ -1,9 +1,16 @@
 # Nessa Cloud Multi-Cell Live-Docs Deployment (ADR 3132)
 
 This directory contains the Kubernetes Kustomize manifests for running multi-tenant
-`DocWorker` cells and stateless binary WebSocket (`/ws/live-docs`) Edge pods, along with a
+`DocWorker` StatefulSet cells (`doc-worker-0..N`) backed by PostgreSQL 16 (`doc_leases` +
+sharded WAL group commit) and S3 (`S3ArtifactBytes` + `S3DocCheckpoints`), along with a
 100% local Docker Compose stack for running the same PostgreSQL 16 + Floci S3 cell
 topology locally.
+
+Each `DocWorker` pod reads `NESSA_CELL_SHARD_COUNT` and `NESSA_WORKER_POD_NAME` (parsing
+its StatefulSet ordinal) to initialize its `CellWorker` lease coordinator, and exposes
+`/health` for Kubernetes probes plus `/ws/live-docs` and `POST /ws/live-docs/ticket`.
+Edge Ingress/Envoy routes live-doc WebSocket connections by consistent hash of `doc_id`
+directly to `doc-worker-<shard>.doc-worker.<namespace>.svc.cluster.local:8080`.
 
 ## Local Multi-Cell Testing
 

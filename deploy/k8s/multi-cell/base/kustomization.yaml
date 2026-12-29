@@ -5,7 +5,6 @@ resources:
   - namespace.yaml
   - doc-worker-service.yaml
   - doc-worker-statefulset.yaml
-  - edge-deployment.yaml
 configMapGenerator:
   - name: cell-storage-config
     literals:

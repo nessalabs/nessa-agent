@@ -989,6 +989,8 @@ pub(super) async fn product_state(
                     #[cfg(unix)]
                     artifact_blobs: config.artifact_blobs().cloned(),
                     #[cfg(unix)]
+                    cell_worker: config.cell_worker().cloned(),
+                    #[cfg(unix)]
                     disable_shared_docs_mirroring: config.disable_shared_docs_mirroring(),
                     pages,
                 },
@@ -1991,6 +1993,8 @@ struct ConversationSettings {
     #[cfg(unix)]
     artifact_blobs: Option<nessa_gateway_host::env::BlobSettings>,
     #[cfg(unix)]
+    cell_worker: Option<nessa_gateway_host::env::CellWorkerSettings>,
+    #[cfg(unix)]
     disable_shared_docs_mirroring: bool,
     pages: Option<ConversationPagesSettings>,
 }
@@ -2092,6 +2096,7 @@ async fn conversations(
         people,
         doc_person_keys,
         artifact_blobs,
+        cell_worker,
         disable_shared_docs_mirroring,
         pages,
     } = settings;
@@ -2785,9 +2790,9 @@ async fn conversations(
     });
     let note_gate = issue_notes.as_ref().map(|notes| notes.note_gate());
     let artifact_store = super::artifacts::open(leader, directory, artifact_blobs.as_ref())?;
-    let live_docs = artifact_store
-        .as_ref()
-        .and_then(|store| super::live_docs::open(leader, store, access_policy.clone()));
+    let live_docs = artifact_store.as_ref().and_then(|store| {
+        super::live_docs::open(leader, store, access_policy.clone(), cell_worker.as_ref())
+    });
     let incarnation_bytes = *leader.store_incarnation().as_bytes();
     let ownership_path = root.join("ownership.sqlite3");
     let ownership_store = Arc::new(
