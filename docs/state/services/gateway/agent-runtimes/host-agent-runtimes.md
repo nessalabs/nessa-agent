@@ -30,7 +30,7 @@ sources:
   - crates/nessa-gateway-machines/src/agents/application/launch_sources.rs
   - crates/nessa-gateway-machines/src/agents/application/readiness.rs
   - crates/nessa-gateway/src/server/entrypoint/agents.rs
-sourceRevision: "5f9b6d46f9d6eef603e2c8973c83344d7689377a"
+sourceRevision: "e9928ec2de9e31dfb332e4c9a325cd873b42d006"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/HostRuntimeResolution.tla
@@ -53,9 +53,9 @@ model:
     GatewayStops: The gateway stops, however it stops, while a capture runs; the
       capture's shell goes with it.
 modelCheck:
-  sourceRevision: "5f9b6d46f9d6eef603e2c8973c83344d7689377a"
+  sourceRevision: "e9928ec2de9e31dfb332e4c9a325cd873b42d006"
   checker: tlc-1.7.4
-  date: 2026-12-17T05:40:10.561Z
+  date: 2026-12-29T06:09:39.160Z
   config: tla/services/gateway/HostRuntimeResolution.cfg
   modelDigest: 3600051f808dbb1f74f976554f09dff1a3549a782decadd1a30ea489fe15fefe
   states: 1321

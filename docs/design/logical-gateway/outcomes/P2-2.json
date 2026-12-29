@@ -1338,5 +1338,17 @@
     ],
     "text": "Disabled hosted",
     "note": "A chat's own copy is a folder on the computer that runs Nessa, and a hosted gateway makes none. The memory only keeps the same failure from being written down every 30 seconds; a restart writes it once more. See design/features/gateway/chat-base.md."
+  },
+  {
+    "id": "B26",
+    "item": "Reading the `PATH` of the first login-shell capture (`StartupSearchPath`)",
+    "sites": ["crates/nessa-server/src/composition/startup_capture.rs"],
+    "parts": [
+      {
+        "outcome": "replica"
+      }
+    ],
+    "text": "Per replica",
+    "note": "It describes the machine the process runs on, ends with that one answer and writes nothing. A restart asks the shell again."
   }
 ]
