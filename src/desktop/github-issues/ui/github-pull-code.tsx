@@ -118,7 +118,7 @@ export function GithubPullCode({
   const root = itemKey(pull.fullRepo, pull.number)
 
   const files = useMemo(() => (read?.files ?? []).map(changedFile), [read])
-  const guide = usePullGuide(pull, read?.head ?? null, files, retry)
+  const guide = usePullGuide(pull, read, files, retry)
   const totals = useMemo(
     () => (read ? pullTotals(read) : { files: 0, additions: 0, deletions: 0 }),
     [read],

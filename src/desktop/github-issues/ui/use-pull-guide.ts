@@ -19,6 +19,7 @@ import {
   shownPullGuide,
   type GuideStep,
   type HeldGuide,
+  type PullAt,
 } from "../model/pull-guide"
 import { GithubFeedContext } from "./github-issues-context"
 import { useGithubFeedGateway } from "./use-github-feed-gateway"
@@ -31,8 +32,8 @@ interface Held extends HeldGuide {
 }
 
 export function usePullGuide(
-  { fullRepo, number, base }: GithubPullItem,
-  head: string | null,
+  { fullRepo, number }: GithubPullItem,
+  read: PullAt | null,
   files: readonly ChangedFile[],
   readFilesAgain: () => void,
 ): Pick<ChangesViewProps, "guide" | "guideStale" | "guideOffer"> {
@@ -45,7 +46,12 @@ export function usePullGuide(
   const [held, setHeld] = useState<Held | null>(null)
   const [refused, setRefused] = useState(false)
   const [attempt, setAttempt] = useState(0)
-  const at = useMemo(() => (head === null ? null : { head, base }), [head, base])
+  const head = read?.head
+  const base = read?.base
+  const at = useMemo(
+    () => (head === undefined || base === undefined ? null : { head, base }),
+    [head, base],
+  )
   const working = work === "writing" || work === "asking"
   const awaitsGuide = useRef(working)
 

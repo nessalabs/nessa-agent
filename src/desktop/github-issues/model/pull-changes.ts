@@ -18,6 +18,7 @@ export interface PullLines {
 
 export interface PullFiles {
   readonly head: string
+  readonly base: string
   readonly files: readonly PullFile[]
   readonly lines: PullLines
   readonly complete: boolean

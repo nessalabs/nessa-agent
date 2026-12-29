@@ -8,7 +8,7 @@ import type { GuideWork } from "../model/pull-guide"
 import { GithubFeedProvider } from "./github-issues-context"
 import { usePullGuide } from "./use-pull-guide"
 
-const pull = { fullRepo: "mira/site", number: 7, base: "main" } as GithubPullItem
+const pull = { fullRepo: "mira/site", number: 7 } as GithubPullItem
 const saved = {
   overview: { title: "t", summary: "s", points: [], flow: { unchanged: "same" } },
   parts: [],
@@ -38,7 +38,7 @@ async function opened(first: Answer) {
   }
   let shown: ReturnType<typeof usePullGuide> | undefined
   function Guide({ head, base }: { head: string; base: string }) {
-    shown = usePullGuide({ ...pull, base }, head, [], readFilesAgain)
+    shown = usePullGuide(pull, { head, base }, [], readFilesAgain)
     return null
   }
   const root = createRoot(document.createElement("div"))

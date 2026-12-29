@@ -249,10 +249,11 @@ async function readPullOnce(
   const at = { repository, number }
   const told = await issues.getGithubPull(at)
   const { head } = told
-  const { additions, deletions } = told.pull
+  const { additions, deletions, base } = told.pull
   const lines = { additions, deletions }
   let answer = await issues.listGithubPullFiles(at)
   let read: PullRead<PullFile> = { head, files: [], sure: true }
+  const inParts = answer.next !== undefined
   for (;;) {
     const items = await Promise.all(answer.items.map((file) => pullFile(file, head)))
     const part = joinPullPart(read, { ...answer, items })
@@ -260,14 +261,16 @@ async function readPullOnce(
     read = part.read
     if (part.state === "end") break
     if (!wanted()) return { state: "left" }
-    if (read.sure) onPart({ head, files: read.files, lines, complete: false })
+    if (read.sure) onPart({ head, base, files: read.files, lines, complete: false })
     answer = await issues.listGithubPullFiles({ ...at, after: part.after })
   }
-  if (!read.sure && (await issues.getGithubPull(at)).head !== head)
-    return { state: "moved" }
+  if (!read.sure || inParts) {
+    const now = await issues.getGithubPull(at)
+    if (now.head !== head || now.pull.base !== base) return { state: "moved" }
+  }
   const { files } = read
   const complete = holdsEveryLine(files, lines)
-  return { state: "read", read: { head, files, lines, complete } }
+  return { state: "read", read: { head, base, files, lines, complete } }
 }
 
 async function readWholePull(
