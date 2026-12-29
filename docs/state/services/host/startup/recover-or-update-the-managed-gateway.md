@@ -5,7 +5,7 @@ kind: "statechart"
 status: "implemented"
 summary: "The native host starts or reconciles the configured gateway."
 parent: "host-startup"
-sourceRevision: "ccd251031a3a8abbecd992d91a85e7c80455daa7"
+sourceRevision: "2751de6f248826435ae89d1eb4f5c29b4a526607"
 sources:
   - "src-tauri/src/gateway/application/service.rs"
   - "src-tauri/src/gateway/application/ports.rs"
@@ -63,9 +63,9 @@ model:
     RecoverStage: Observe and close the interrupted stage without relaunching it or
       running stage cleanup.
 modelCheck:
-  sourceRevision: "ccd251031a3a8abbecd992d91a85e7c80455daa7"
+  sourceRevision: "2751de6f248826435ae89d1eb4f5c29b4a526607"
   checker: tlc-1.7.4
-  date: 2026-12-28T20:55:31.924Z
+  date: 2026-12-29T00:57:24.445Z
   config: tla/services/host/startup/GatewayDeferredStage.cfg
   modelDigest: 2477e83a772cb606ab31bf11d1949776d56a9c95a037b9517c90c41efa39ea1b
   states: 326
@@ -90,7 +90,7 @@ modelCheck:
 
 The native host starts or reconciles the configured gateway. It reports starting, ready or failed. Ready requires a matching service process and live gateway identity, rather than just an HTTP response.
 
-Panel and setup credential loads check readiness again. The desktop window only reads the ready startup snapshot; it does not reconcile the gateway. While the snapshot is starting, its read is held until it is ready, up to a bounded wait; a failed snapshot, or one still starting when the wait ends, is refused. Recovery observes recorded progress before repeating effects, and old processes must be safely retired. A failure can preserve the existing service for investigation. Browser and unmanaged debug paths have no native service owner. Configuration-change handling exists as a test path, not a live settings subscription.
+Panel and setup credential loads check readiness again. The desktop window only reads the ready startup snapshot; it does not reconcile the gateway. While the snapshot is starting, its read is held until it is ready, up to a bounded wait; a failed snapshot, or one still starting when the wait ends, is refused. Recovery observes recorded progress before repeating effects, and old processes must be safely retired. On macOS `launchctl bootout` can return while launchd is still removing the old service, and a start in that moment is refused with error 5, so the unload step ends only when launchd no longer lists the service, or fails after 40 seconds. A failure can preserve the existing service for investigation. Browser and unmanaged debug paths have no native service owner. Configuration-change handling exists as a test path, not a live settings subscription.
 
 ```mermaid
 stateDiagram-v2

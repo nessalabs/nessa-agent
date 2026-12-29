@@ -120,7 +120,7 @@ silently repaired". The crate documentation says so where it states the rule.
 | Step | Sentence the panel shows | macOS | Linux | Longest wait inside it |
 | --- | --- | --- | --- | --- |
 | `preparing` | Getting ready… | lock, status, staging | staging, unit files | 120 s lock; `launchctl` calls bounded |
-| `replacing` | Finishing the last update… | retirement, unload | retirement, stop | 75 s acknowledgement |
+| `replacing` | Finishing the last update… | retirement, unload | retirement, stop | 75 s acknowledgement, then 40 s for launchd to drop the old service (macOS) |
 | `launching` | Starting… | bootstrap, readiness | start, readiness | 75 s (macOS), 45 s (Linux) |
 
 The waits are each step's own deadline. A `launchctl` call inside one, such as

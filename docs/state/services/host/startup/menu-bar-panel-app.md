@@ -3,7 +3,7 @@ id: "host-startup-menu-bar-panel-app"
 title: "run the menu-bar panel as its own app"
 kind: "statechart"
 status: "implemented"
-sourceRevision: "2cf2c0096fffc7693129f802d7c4e367b496cfec"
+sourceRevision: "2751de6f248826435ae89d1eb4f5c29b4a526607"
 summary: "Nessa is a regular app with a Dock icon; the floating panel is a
   separate menu-bar-only app inside Nessa.app that Nessa starts and keeps
   current."
@@ -61,9 +61,9 @@ model:
     NessaStartsGateway: Nessa starts the gateway again.
     PanelReconnects: The panel finds the gateway stopped.
 modelCheck:
-  sourceRevision: "2cf2c0096fffc7693129f802d7c4e367b496cfec"
+  sourceRevision: "2751de6f248826435ae89d1eb4f5c29b4a526607"
   checker: tlc-1.7.4
-  date: 2026-12-26T18:02:28.376Z
+  date: 2026-12-29T00:57:23.527Z
   config: tla/services/host/startup/MenuBarPanelApp.cfg
   modelDigest: 9cecbf33b6aa3bd6ab92912b90dc29dabfe9f0e8e5866cafb49141e48b647293
   states: 1853
@@ -106,13 +106,14 @@ The two apps talk over one connection. The panel listens on a loopback port
 and writes the port and a random token to `panel-link.json` in Nessa's private
 config folder, and removes that file when it quits if it is still its own.
 Nessa connects and sends a fresh nonce, the size and modified time of the panel
-executable on disk, its own version and a random number for this run of
+executable on disk now and when this Nessa started, its version for the log and
+a random number for this run of
 Nessa. Neither side sends the token itself: the panel answers with a hash of
 the token, its role and Nessa's nonce, plus a nonce of its own, and Nessa
 answers that the same way only after the panel's proof checks out, so a
 process that took a stale port learns nothing and gets nothing. Only then
-does the panel decide what to say. The panel accepts a Nessa of its own version, even after the app was
-replaced on disk under both of them. A development Nessa also names its gateway home, and a panel that uses another one leaves whatever its version; the model does not cover that. For a Nessa of another version it says
+does the panel decide what to say. The panel accepts the Nessa that came with its own build, even after the app was
+replaced on disk under both of them. Two builds can carry the same version number, so the number decides nothing. A development Nessa also names its gateway home, and a panel that uses another one leaves whatever its build; the model does not cover that. For a Nessa of another build it says
 it is leaving and exits when it is not the build on disk, so Nessa can start
 the new one, and otherwise refuses to link: that is an old Nessa still running
 after the app was replaced, which links again once it restarts. When Nessa starts the panel it keeps trying for a few
@@ -237,7 +238,7 @@ states sent on the connection. It checks:
 - `OnePanel`: at most one panel runs.
 - `GatewayByNessa`: only Nessa ever starts the gateway.
 - `PanelAfterOffer`: the panel only runs once Nessa has opened setup or setup is done.
-- `CheckedPanelIsCurrent`: a panel connected to a running Nessa is the version Nessa is, also when the app was replaced under a running Nessa.
+- `CheckedPanelIsCurrent`: a panel connected to a running Nessa is the build Nessa came with, also when the app was replaced under a running Nessa.
 - `AboveNeedsLink`: the panel is only above setup while Nessa is connected.
 - `AboveMatchesSetup`: once the panel has read every state, it is above setup exactly when Nessa's setup is open.
 - `PageShowsNessasGateway`: once the panel has read every state, its page shows Nessa's gateway startup, across a Nessa restart too.
@@ -250,7 +251,7 @@ that holds it and must break it: single instance, a stale panel leaving,
 ordered states, clearing on close, the state on connect, the panel never
 starting the gateway, one launch at a time, the panel waiting for setup, the panel numbering gateway
 startup itself, the grace period after close, waiting for the panel to show,
-and the version check. The model checks the design only: window levels, activation policy,
+and the build check. The model checks the design only: window levels, activation policy,
 LaunchServices and code signing are outside it. So is a panel
 that something else starts while one is starting: Nessa quits and opens again and
 does not know the earlier launch, or the panel is opened at login or from Finder.
