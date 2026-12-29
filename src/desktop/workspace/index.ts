@@ -183,6 +183,7 @@ export {
   selectGatewayRuntimes,
   selectGateways,
 } from "./adapters/store/selectors"
+export { WorkspaceMark, WorkspaceMenu } from "./ui/workspace-menu"
 export {
   PERSONAL_SPACE,
   spaceName,

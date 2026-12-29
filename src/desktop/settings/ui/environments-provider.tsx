@@ -39,11 +39,16 @@ export interface WorkspaceSettingsGateways {
   readonly replyStyle: ReplyStyleGateway
 }
 
+export type EnvironmentGateways = Omit<
+  WorkspaceSettingsGateways,
+  "teams" | "usage" | "enterprise" | "enterpriseAdmin"
+>
+
 export interface SettingsEnvironments {
   readonly chat: EnvironmentChatSettings
   readonly environments: EnvironmentList
   readonly descriptionsOf: AgentDescriptionsOf | undefined
-  gatewaysOf(id: string): WorkspaceSettingsGateways
+  gatewaysOf(id: string): EnvironmentGateways
 }
 
 export interface EnvironmentsWiring {

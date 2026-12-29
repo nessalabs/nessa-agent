@@ -28,10 +28,10 @@ const PAGE_SCOPE: Readonly<Record<string, string>> = {
   Gateways: "agents",
   Webhooks: "agents",
   People: "teams",
-  Teams: "teams",
-  Organization: "teams",
+  Groups: "teams",
+  Details: "teams",
   "Usage and limits": "teams",
-  Enterprise: "teams",
+  Company: "teams",
 }
 
 const TAB_PAGE: Readonly<Record<string, string>> = {
@@ -41,7 +41,7 @@ const TAB_PAGE: Readonly<Record<string, string>> = {
   "Linked devices": "Devices",
   Gateways: "Gateways",
   Webhooks: "Webhooks",
-  "All teams": "Teams",
+  Groups: "Groups",
   "Usage and limits": "Usage and limits",
 }
 

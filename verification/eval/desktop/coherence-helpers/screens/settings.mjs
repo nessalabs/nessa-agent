@@ -1182,12 +1182,12 @@ export const screens = [
     ],
   },
   {
-    name: "settings-people-alone",
-    page: "/settings-preview.html?view=people-alone",
-    ready: "[data-people-alone]",
+    name: "settings-spaces-alone",
+    page: "/settings-preview.html?view=spaces",
+    ready: "[data-space]",
     size: { width: 1440, height: 900 },
     sources: [
-      "src/desktop/settings/ui/people-tab.tsx",
+      "src/desktop/settings/ui/spaces-tab.tsx",
       "src/desktop/settings/ui/settings-layout.tsx",
       "src/desktop/settings/ui/settings-controls.tsx",
       "src/desktop/settings/model/belonging.ts",
@@ -1197,15 +1197,31 @@ export const screens = [
     ],
   },
   {
-    name: "settings-people-alone-environments",
-    page: "/settings-preview.html?view=environments-people-alone",
-    ready: ".settings-environment",
+    name: "settings-spaces",
+    page: "/settings-preview.html?view=spaces&teams=several",
+    ready: "[data-space]",
     size: { width: 1440, height: 900 },
     sources: [
-      "src/desktop/settings/ui/people-tab.tsx",
-      "src/desktop/settings/ui/environment-picker.tsx",
-      "src/desktop/settings/ui/settings.css",
-      "src/desktop/settings/fixture/preview.tsx",
+      "src/desktop/settings/ui/spaces-tab.tsx",
+      "src/desktop/workspace/ui/workspace-menu.tsx",
+      "src/desktop/workspace/ui/workspace-menu.css",
+      "src/desktop/settings/fixture/environments-fixture.ts",
+      "src/desktop/settings/ui/environments-provider.tsx",
+    ],
+  },
+  {
+    name: "settings-team-picker",
+    page: "/settings-preview.html?view=people&teams=several",
+    ready: "[data-people-page]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator("button[data-settings-team]").click()
+      await page.locator("[data-workspace-option]").first().waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/team-picker.tsx",
+      "src/desktop/workspace/ui/workspace-menu.tsx",
+      "src/desktop/workspace/ui/workspace-menu.css",
     ],
   },
   {
@@ -1215,7 +1231,7 @@ export const screens = [
     size: { width: 1440, height: 900 },
     open: async (page) => {
       await page.locator(".settings-nav-item", { hasText: "Usage and limits" }).click()
-      await page.getByText("Deleted team").waitFor()
+      await page.getByText("Deleted group").waitFor()
     },
     sources: [
       "src/desktop/settings/ui/usage-tab.tsx",
@@ -1225,8 +1241,8 @@ export const screens = [
   },
   {
     name: "settings-usage-alone",
-    page: "/settings-preview.html?view=people-alone",
-    ready: "[data-people-alone]",
+    page: "/settings-preview.html?view=spaces",
+    ready: "[data-space]",
     size: { width: 1440, height: 900 },
     open: async (page) => {
       await page.locator(".settings-nav-item", { hasText: "Usage and limits" }).click()
@@ -1275,7 +1291,7 @@ export const screens = [
     ready: "[data-people-page]",
     size: { width: 1440, height: 900 },
     open: async (page) => {
-      await page.locator(".settings-nav-item", { hasText: "Teams" }).click()
+      await page.locator(".settings-nav-item", { hasText: "Groups" }).click()
       await page.locator(".teams-list").waitFor()
     },
     sources: [
@@ -1289,7 +1305,7 @@ export const screens = [
     ready: "[data-people-page]",
     size: { width: 1440, height: 900 },
     open: async (page) => {
-      await page.locator(".settings-nav-item", { hasText: "Organization" }).click()
+      await page.locator(".settings-nav-item", { hasText: "Details" }).click()
       await page.locator("[data-model-keys] [data-model-key]").first().waitFor()
     },
     sources: [
@@ -1304,8 +1320,8 @@ export const screens = [
     ready: "[data-people-page]",
     size: { width: 1440, height: 900 },
     open: async (page) => {
-      await page.locator(".settings-nav-item", { hasText: "Organization" }).click()
-      await page.getByRole("button", { name: "Join an enterprise…" }).waitFor()
+      await page.locator(".settings-nav-item", { hasText: "Details" }).click()
+      await page.getByRole("button", { name: "Join a company…" }).waitFor()
     },
     sources: [
       "src/desktop/settings/ui/organization-tab.tsx",
@@ -1319,7 +1335,7 @@ export const screens = [
     ready: "[data-people-page]",
     size: { width: 1440, height: 900 },
     open: async (page) => {
-      await page.locator(".settings-nav-item", { hasText: "Teams" }).click()
+      await page.locator(".settings-nav-item", { hasText: "Groups" }).click()
       await page.getByRole("button", { name: "Engineering" }).click()
       await page.locator('button[aria-label="Add people"]').click()
       await page.locator(".teams-dialog").waitFor()
@@ -1336,7 +1352,7 @@ export const screens = [
     ready: "[data-people-page]",
     size: { width: 1440, height: 900 },
     open: async (page) => {
-      await page.locator(".settings-nav-item", { hasText: "Teams" }).click()
+      await page.locator(".settings-nav-item", { hasText: "Groups" }).click()
       await page.getByRole("button", { name: "Engineering" }).click()
       await page.locator('button[aria-label="Add people"]').click()
       await page.locator(".teams-dialog").waitFor()

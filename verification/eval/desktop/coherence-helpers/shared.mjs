@@ -970,10 +970,7 @@ async function usageTableFindings(page) {
 async function openTeamsTab(page, tab) {
   await page.keyboard.press(keys.settings)
   await page.locator('.settings-scope[data-scope="teams"]').click()
-  const pageName = tab === "All teams" ? names.teams : tab
-  await page
-    .locator(".settings-nav-item:not(.settings-result)", { hasText: pageName })
-    .click()
+  await page.locator(".settings-nav-item:not(.settings-result)", { hasText: tab }).click()
 }
 
 export {

@@ -2,19 +2,19 @@ import type { SettingsPageShape } from "../settings-shape"
 
 export const enterprisePage = {
   id: "enterprise",
-  label: "Enterprise",
+  label: "Company",
   scope: "teams",
   kind: "workspace",
-  group: "Organization",
+  group: "Team",
   tabs: [
     {
       id: "enterprise",
-      label: "Enterprise",
+      label: "Company",
       keywords: "enterprise organizations organization company companies",
       settings: [
         {
           id: "enterprise",
-          label: "Enterprise",
+          label: "Company",
           keywords: "enterprise organizations company",
         },
       ],

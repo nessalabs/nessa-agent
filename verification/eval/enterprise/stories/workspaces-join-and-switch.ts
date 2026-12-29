@@ -136,7 +136,7 @@ export default story(
             "Settings heading to show People",
           )
           await page
-            .locator(`[data-settings-environment="${orgGatewayId}"]`, {
+            .locator(`[data-settings-team="${orgGatewayId}"]`, {
               hasText: orgWorkspaceLabel,
             })
             .waitFor({ timeout: UI_TIMEOUT_MS })
@@ -199,23 +199,26 @@ export default story(
             "workspace switcher displays Personal",
           )
 
-          await openSettings(page, stepAbort(), "People")
-          await page.locator('[data-settings-environment="local"]').waitFor({
-            timeout: UI_TIMEOUT_MS,
-          })
-          const localPeople = page.locator("[data-people-alone]")
-          await localPeople.waitFor({ timeout: UI_TIMEOUT_MS })
+          await openSettings(page, stepAbort(), "Teams")
+          await page
+            .locator('[data-space="local"][aria-current="true"]')
+            .waitFor({ timeout: UI_TIMEOUT_MS })
+          assert.equal(
+            await page.locator("[data-space]").count(),
+            2,
+            "Teams lists Personal and the joined team",
+          )
           assert.equal(
             await page.getByRole("button", { name: /^Invite/ }).count(),
             0,
-            "People in Personal shows no Invite action",
+            "Teams in Personal shows no Invite action",
           )
           assert.deepEqual(
             await page.locator(".settings-scope").allTextContents(),
             ["General", "Agents"],
-            "Personal has no organization tab",
+            "Personal has no Team tab",
           )
-          for (const name of ["Teams", "Organization", "Enterprise"])
+          for (const name of ["People", "Groups", "Details", "Company"])
             assert.equal(
               await page
                 .locator(".settings-nav-item")
@@ -262,7 +265,7 @@ export default story(
             "Settings heading to show People after switching back",
           )
           await page
-            .locator(`[data-settings-environment="${orgGatewayId}"]`, {
+            .locator(`[data-settings-team="${orgGatewayId}"]`, {
               hasText: orgWorkspaceLabel,
             })
             .waitFor({ timeout: UI_TIMEOUT_MS })

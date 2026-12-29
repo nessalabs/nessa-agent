@@ -85,7 +85,7 @@ export function PersonActions({
         ) : null}
         {remove && membershipId !== undefined ? (
           <MenuItem data-close-immediately onSelect={() => remove(membershipId)}>
-            Remove from team
+            Remove from group
           </MenuItem>
         ) : null}
       </DropdownMenuContent>

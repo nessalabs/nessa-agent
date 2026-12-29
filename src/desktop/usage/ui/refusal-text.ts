@@ -6,8 +6,8 @@ const retry = "That didn’t go through. Try again."
 const texts: Readonly<Record<BudgetErrorCode, string>> = {
   invalid_request: "That amount can’t be used.",
   revision_moved: "Limits changed just now. Try again.",
-  budget_subject_not_found: "That team or person isn’t there any more.",
-  budget_limit_reached: "This organization has as many limits as it can hold.",
+  budget_subject_not_found: "That group or person isn’t there any more.",
+  budget_limit_reached: "This team has as many limits as it can hold.",
   unavailable: retry,
   usage_window_too_long: retry,
 }
@@ -24,7 +24,7 @@ export function forbidden(error: unknown): boolean {
 
 export function usageRefusalText(error: unknown): string {
   return forbidden(error)
-    ? "Only an admin of this organization sees usage."
+    ? "Only an admin of this team sees usage."
     : "Usage couldn’t be read."
 }
 

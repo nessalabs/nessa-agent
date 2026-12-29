@@ -199,15 +199,22 @@
     color 120ms ease;
 }
 
-.settings-scope[data-scope="teams"] {
-  min-width: 0;
-  flex-shrink: 1;
+.settings-team {
+  display: flex;
+  height: var(--desktop-row-height);
+  align-items: center;
+  gap: var(--desktop-row-gap);
+  padding: 0 10px;
+  font-size: var(--desktop-row-text);
+  font-weight: 500;
 }
 
-.settings-scope-label {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.settings-sidebar-top .gateway-switcher-trigger {
+  padding: 0 10px;
+}
+
+.settings-space > svg {
+  height: var(--teams-name-line);
 }
 
 .settings-scope:hover {

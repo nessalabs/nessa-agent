@@ -1,5 +1,4 @@
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react"
-import { useFeature } from "../../app-mode"
 import { useTeamRead } from "../../teams/ui/use-team-read"
 import { LOCAL_GATEWAY_ID, useActiveWorkspace } from "../../workspace"
 import type { TeamsGateway } from "../adapters/teams-gateway"
@@ -20,7 +19,13 @@ export const BelongingContext = createContext<BelongingRead>({
 
 export function useOffersTeams(): boolean {
   const { belonging } = useContext(BelongingContext)
-  return useFeature("teams") && belonging !== "alone"
+  return belonging !== "alone"
+}
+
+export function useInAnyTeam(): boolean {
+  const offersTeams = useOffersTeams()
+  const workspaces = useActiveWorkspace()?.workspaces
+  return offersTeams || (workspaces?.some((each) => !each.isLocal) ?? false)
 }
 
 export function BelongingProvider({

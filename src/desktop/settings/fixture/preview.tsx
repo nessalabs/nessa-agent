@@ -918,7 +918,7 @@ const organizationUsage: UsageGateway = {
   }),
 }
 
-const alonePreview = view === "people-alone" || view === "environments-people-alone"
+const alonePreview = view === "spaces"
 const showPeoplePreview = view === "people" || view === "people-idp" || alonePreview
 const teamsUsage = alonePreview
   ? { usage: aloneUsage }
@@ -934,9 +934,15 @@ if (showPeoplePreview || view === "terminal-overflow") {
   changeFeatures({ kind: "mode", mode: "advanced" })
 }
 
+const several = params.get("teams") === "several"
 const workspacesFixture =
-  view === "people" || (pluginsPreview && params.get("workspaces") === "two")
-    ? environmentsFixture()
+  view === "people" ||
+  view === "spaces" ||
+  (pluginsPreview && params.get("workspaces") === "two")
+    ? environmentsFixture(
+        undefined,
+        several ? "several" : view === "spaces" ? "none" : "one",
+      )
     : undefined
 if (view === "people") workspacesFixture?.workspace.switchWorkspace("org:acme")
 const environments = view?.startsWith("environments")
@@ -1139,55 +1145,55 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                                       browserSurface
                                                       tab={
                                                         environments
-                                                          ? alonePreview
-                                                            ? "people"
-                                                            : view ===
-                                                                "environments-accounts"
-                                                              ? "accounts"
-                                                              : "decisions"
+                                                          ? view ===
+                                                            "environments-accounts"
+                                                            ? "accounts"
+                                                            : "decisions"
                                                           : decisionsPreview
                                                             ? "decisions"
-                                                            : showPeoplePreview
-                                                              ? "people"
-                                                              : pluginsPreview
-                                                                ? "plugins"
-                                                                : view === "agents"
-                                                                  ? "agents"
-                                                                  : view === "browser"
-                                                                    ? "browser"
-                                                                    : view ===
-                                                                        "linked-devices"
-                                                                      ? "devices"
+                                                            : alonePreview
+                                                              ? "spaces"
+                                                              : showPeoplePreview
+                                                                ? "people"
+                                                                : pluginsPreview
+                                                                  ? "plugins"
+                                                                  : view === "agents"
+                                                                    ? "agents"
+                                                                    : view === "browser"
+                                                                      ? "browser"
                                                                       : view ===
-                                                                            "accounts" ||
-                                                                          view ===
-                                                                            "accounts-clouds" ||
-                                                                          view ===
-                                                                            "accounts-open"
-                                                                        ? "accounts"
+                                                                          "linked-devices"
+                                                                        ? "devices"
                                                                         : view ===
-                                                                              "webhooks" ||
+                                                                              "accounts" ||
                                                                             view ===
-                                                                              "webhooks-empty" ||
+                                                                              "accounts-clouds" ||
                                                                             view ===
-                                                                              "webhooks-disconnected"
-                                                                          ? "webhooks"
+                                                                              "accounts-open"
+                                                                          ? "accounts"
                                                                           : view ===
-                                                                              "outside-apps"
-                                                                            ? "outside-apps"
+                                                                                "webhooks" ||
+                                                                              view ===
+                                                                                "webhooks-empty" ||
+                                                                              view ===
+                                                                                "webhooks-disconnected"
+                                                                            ? "webhooks"
                                                                             : view ===
-                                                                                "gateways"
-                                                                              ? "gateways"
+                                                                                "outside-apps"
+                                                                              ? "outside-apps"
                                                                               : view ===
-                                                                                  "privacy"
-                                                                                ? "access"
+                                                                                  "gateways"
+                                                                                ? "gateways"
                                                                                 : view ===
-                                                                                    "advanced"
-                                                                                  ? "mode"
+                                                                                    "privacy"
+                                                                                  ? "access"
                                                                                   : view ===
-                                                                                      "terminal-overflow"
-                                                                                    ? "terminal-resume"
-                                                                                    : "integrations"
+                                                                                      "advanced"
+                                                                                    ? "mode"
+                                                                                    : view ===
+                                                                                        "terminal-overflow"
+                                                                                      ? "terminal-resume"
+                                                                                      : "integrations"
                                                       }
                                                       onClose={() => {}}
                                                     />

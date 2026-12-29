@@ -17,8 +17,8 @@ export function isGone(scope: LimitScope, { tree, people }: KnownNames): boolean
 export function scopeName(scope: LimitScope, { tree, people }: KnownNames): string {
   if (scope.kind === "organization") return tree?.root.name ?? ""
   if (scope.kind === "team") {
-    if (!tree) return "Unnamed team"
-    return tree.byId.get(scope.id)?.name ?? "Deleted team"
+    if (!tree) return "Unnamed group"
+    return tree.byId.get(scope.id)?.name ?? "Deleted group"
   }
   if (!people) return UNNAMED_PERSON
   return people.find((each) => each.principalId === scope.id)?.name ?? "Former member"

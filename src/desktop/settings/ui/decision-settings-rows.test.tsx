@@ -53,7 +53,7 @@ function keeping(
 const settle = () => act(async () => {})
 
 const environments: EnvironmentList = {
-  list: () => [{ id: "local", name: "This Mac", online: true, keepsPeople: true }],
+  list: () => [{ id: "local", name: "This Mac", online: true }],
   subscribe: () => () => {},
 }
 

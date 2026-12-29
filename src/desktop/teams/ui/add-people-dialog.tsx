@@ -75,7 +75,7 @@ export function AddPeopleDialog({
     ? "No match."
     : invite?.status === "unmanaged" && invite.reason === "provider"
       ? "Add people at your identity provider."
-      : "Everyone is already in this team."
+      : "Everyone is already in this group."
 
   const handleVisiblePick = (visiblePicks: readonly string[]) => {
     const visibleIds = new Set(
@@ -176,7 +176,7 @@ export function AddPeopleDialog({
                 disabled={sending}
                 count={false}
                 onValueChange={handleVisiblePick}
-                emptyMessage="Everyone is already in this team."
+                emptyMessage="Everyone is already in this group."
                 options={visible.map((person) => ({
                   value: person.membershipId ?? person.principalId,
                   label: person.you ? `${person.name} (you)` : person.name,

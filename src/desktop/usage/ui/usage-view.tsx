@@ -41,7 +41,7 @@ export interface UsageReadFailure {
 }
 
 const groupings: readonly { readonly id: UsageGrouping; readonly label: string }[] = [
-  { id: "team", label: "Teams" },
+  { id: "team", label: "Groups" },
   { id: "person", label: "People" },
 ]
 
@@ -225,7 +225,7 @@ export function UsageView({
             {read?.unattributedMicros ? (
               <div className="usage-row" role="row" data-usage-row="">
                 <span className="usage-name teams-quiet" role="cell">
-                  No team
+                  No group
                 </span>
                 <span className="usage-number" role="cell">
                   {dollars(read.unattributedMicros)}

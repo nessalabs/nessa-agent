@@ -5,7 +5,7 @@ export const peoplePage = {
   label: "People",
   scope: "teams",
   kind: "workspace",
-  group: "Organization",
+  group: "Team",
   tabs: [
     {
       id: "people",
