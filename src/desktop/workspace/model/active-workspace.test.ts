@@ -199,46 +199,43 @@ describe("reconcileActiveWorkspace & stepActiveWorkspace", () => {
 
     for (const initialOrgs of orgSubsets) {
       for (const storedId of candidateIds) {
-        {
-          const initial = reconcileActiveWorkspace(
-            { activeWorkspaceId: storedId },
-            initialOrgs,
-          )
-          assertInvariant(initial, initialOrgs)
+        const initial = reconcileActiveWorkspace(
+          { activeWorkspaceId: storedId },
+          initialOrgs,
+        )
+        assertInvariant(initial, initialOrgs)
 
-          const events: { event: ActiveWorkspaceEvent; nextOrgs: ReadonlySet<string> }[] =
-            [
-              ...candidateIds.map((gatewayId) => ({
-                event: { type: "switch", gatewayId } as const,
-                nextOrgs: initialOrgs,
-              })),
-              ...["org-a", "org-b", "org-c"].map((gatewayId) => {
-                const nextOrgs = new Set(initialOrgs)
-                nextOrgs.add(gatewayId)
-                return {
-                  event: { type: "join-succeeded", gatewayId } as const,
-                  nextOrgs,
-                }
-              }),
-              ...candidateIds.map((gatewayId) => {
-                const nextOrgs = new Set(initialOrgs)
-                nextOrgs.delete(gatewayId)
-                return {
-                  event: { type: "sign-out", gatewayId } as const,
-                  nextOrgs,
-                }
-              }),
-              ...orgSubsets.map((nextOrgs) => ({
-                event: { type: "gateways-updated" } as const,
-                nextOrgs,
-              })),
-            ]
+        const events: { event: ActiveWorkspaceEvent; nextOrgs: ReadonlySet<string> }[] = [
+          ...candidateIds.map((gatewayId) => ({
+            event: { type: "switch", gatewayId } as const,
+            nextOrgs: initialOrgs,
+          })),
+          ...["org-a", "org-b", "org-c"].map((gatewayId) => {
+            const nextOrgs = new Set(initialOrgs)
+            nextOrgs.add(gatewayId)
+            return {
+              event: { type: "join-succeeded", gatewayId } as const,
+              nextOrgs,
+            }
+          }),
+          ...candidateIds.map((gatewayId) => {
+            const nextOrgs = new Set(initialOrgs)
+            nextOrgs.delete(gatewayId)
+            return {
+              event: { type: "sign-out", gatewayId } as const,
+              nextOrgs,
+            }
+          }),
+          ...orgSubsets.map((nextOrgs) => ({
+            event: { type: "gateways-updated" } as const,
+            nextOrgs,
+          })),
+        ]
 
-          for (const { event, nextOrgs } of events) {
-            const next = stepActiveWorkspace(initial, event, nextOrgs)
-            assertInvariant(next, nextOrgs)
-            expect(reconcileActiveWorkspace(next, nextOrgs)).toEqual(next)
-          }
+        for (const { event, nextOrgs } of events) {
+          const next = stepActiveWorkspace(initial, event, nextOrgs)
+          assertInvariant(next, nextOrgs)
+          expect(reconcileActiveWorkspace(next, nextOrgs)).toEqual(next)
         }
       }
     }

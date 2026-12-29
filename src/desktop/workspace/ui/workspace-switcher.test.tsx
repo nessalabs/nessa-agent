@@ -112,10 +112,8 @@ async function openSwitcherMenu() {
   const trigger = container.querySelector<HTMLButtonElement>("[data-workspace-switcher]")
   if (!trigger) throw new Error("no switcher trigger")
   await act(async () => {
-    trigger.dispatchEvent(
-      new PointerEvent("pointerdown", { bubbles: true, button: 0, ctrlKey: false }),
-    )
-    trigger.click()
+    trigger.focus()
+    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
   })
 }
 
@@ -179,6 +177,67 @@ it("[WORKSP-003|test|switch-workspaces] lists Personal and every team with conne
 
   expect(remove).toHaveBeenCalledWith("org-acme")
   expect(controller.snapshot().activeWorkspaceId).toBe(LOCAL_GATEWAY_ID)
+  controller.dispose()
+})
+
+it("[WORKSP-003|test|goes-with-the-last-team] leaves with the last team and hands focus to the sidebar", async () => {
+  const { registry } = makeRegistry([localGateway, acmeGateway])
+  const controller = createActiveWorkspaceController({
+    registry,
+    store: memoryActiveWorkspaceStore({ activeWorkspaceId: "org-acme" }),
+  })
+  await act(async () =>
+    root.render(
+      <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
+        <DesktopIconFamilyProvider>
+          <ActiveWorkspaceProvider controller={controller}>
+            <WorkspaceSwitcher />
+            <div hidden>
+              <button type="button">Hidden</button>
+            </div>
+            <button type="button">Agents</button>
+          </ActiveWorkspaceProvider>
+        </DesktopIconFamilyProvider>
+      </ClockProvider>,
+    ),
+  )
+  await openSwitcherMenu()
+  await act(async () =>
+    document.body
+      .querySelector<HTMLElement>('[data-workspace-action="sign-out-organization"]')
+      ?.click(),
+  )
+  expect(controller.snapshot().activeWorkspaceId).toBe(LOCAL_GATEWAY_ID)
+  expect(container.querySelector("[data-workspace-switcher]")).toBeNull()
+  await vi.waitFor(() => expect(document.activeElement?.textContent).toBe("Agents"))
+  controller.dispose()
+})
+
+it("[ORGCARD-004|test|switcher-asks-for-the-dialog] asks for the Join a team dialog from the switcher", async () => {
+  const { registry } = makeRegistry([localGateway, acmeGateway])
+  const controller = createActiveWorkspaceController({
+    registry,
+    store: memoryActiveWorkspaceStore(),
+  })
+  const asked = vi.fn()
+  const stop = desktopEventBus.on("join-organization", asked)
+  await act(async () =>
+    root.render(
+      <DesktopIconFamilyProvider>
+        <ActiveWorkspaceProvider controller={controller}>
+          <WorkspaceSwitcher />
+        </ActiveWorkspaceProvider>
+      </DesktopIconFamilyProvider>,
+    ),
+  )
+  await openSwitcherMenu()
+  await act(async () =>
+    document.body
+      .querySelector<HTMLElement>('[data-workspace-action="join-organization"]')
+      ?.click(),
+  )
+  expect(asked).toHaveBeenCalledTimes(1)
+  stop()
   controller.dispose()
 })
 

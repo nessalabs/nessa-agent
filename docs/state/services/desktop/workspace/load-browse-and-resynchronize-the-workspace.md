@@ -137,7 +137,7 @@ choice tests, and the eval story `agentsel-home-composer-runs-on-gateway-default
 
 ## Active workspace selection and switching
 
-The window keeps one active workspace at a time: **This Mac** (`local`) or a
+The window keeps one active workspace at a time: **Personal** (`local`, this device) or a
 joined organization in `DesktopGatewayRegistry`. `ActiveWorkspaceController`
 (`src/desktop/workspace/application/active-workspace.ts`) owns that selection
 and persists it through `activeWorkspaceStore`, while subscribing to the

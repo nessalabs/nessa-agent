@@ -21,7 +21,7 @@ Sources:
 - **ORGCARD-003**: Join is disabled until something is typed. A problem with what was typed (not a link or address, not an organization, unreachable) shows one line under the field and clears as soon as the person types again; a failed or cancelled sign-in shows its line on the sign-in step.
   Required scenarios: notices-belong-to-their-step, a-typed-problem-clears-on-typing
 - **ORGCARD-004**: The window has one Join a team dialog (`JoinOrganizationHost`). The workspace switcher and Settings › People both ask it to open, and it opens in front of whatever asked, Settings included. Closing it leaves Settings open and returns focus to the button that opened it. If the card fails to load or draw, the window says so with a Close button and the rest of the window keeps working.
-  Required scenarios: opens-in-front-of-settings, a-failed-card-can-be-closed
+  Required scenarios: opens-in-front-of-settings, switcher-asks-for-the-dialog, a-failed-card-can-be-closed
 
 ## Scenarios
 

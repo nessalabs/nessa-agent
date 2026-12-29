@@ -130,16 +130,16 @@ states of one environment are in
 Without a pick, workspace-scoped Settings adapters (`teams`, `usage`, `agentRuntimes`,
 `mcpServers`, `nessaCloudWebhooks`, `decisionSettings`, `replyStyle`,
 `nessaCloud`, `github`, `boat`, `agent37`, and `rentedMachines`) route through the single
-`activeWorkspaceClient()` seam in `src/desktop/dependencies.ts`. On
-**This Mac**, that seam resolves to the local gateway; on a joined
+`activeWorkspaceClient()` seam in `src/desktop/dependencies.ts`. In
+**Personal**, that seam resolves to the local gateway; on a joined
 organization, it resolves to `gatewayRegistry.remoteClient(activeWorkspaceId)`.
 For an environment picked in Settings, the same adapters are built over that
 gateway's own client (`settingsEnvironments`). Switching workspaces reloads workspace-scoped Settings pages against the newly
 active gateway. `voiceKey` remains device-scoped alongside `voice` on the local
 gateway (`source.connected()`), and its Voice row in Accounts is shown only when
-**This Mac** is active.
+**Personal** is active.
 
-On **This Mac** (where `organization.getMembershipSource` reports an unmanaged local gateway),
+In **Personal** (where `organization.getMembershipSource` reports an unmanaged local gateway),
 the person is alone: `placeOf` puts People and Usage and limits in General and lists
 none of Teams, Organization and Enterprise, so the third tab is gone. In an organization
 that tab carries the organization's name: `organizationName` reads it from the active

@@ -1,4 +1,5 @@
-import { PersonMark, TeamMark } from "../../teams"
+import { useLayoutEffect, useRef } from "react"
+import { TeamMark } from "../../teams"
 import { DesktopIcon } from "../../ui/icons"
 import {
   DropdownMenu,
@@ -7,6 +8,10 @@ import {
   MenuItem,
   MenuSeparator,
 } from "../../ui/menu"
+import type {
+  ActiveWorkspacePort,
+  ActiveWorkspaceSnapshot,
+} from "../application/active-workspace"
 import { spaceName, workspaceConnectionLabel } from "../model/active-workspace"
 import {
   useActiveWorkspace,
@@ -21,9 +26,9 @@ function WorkspaceMark({ workspace }: { workspace: GatewaySnapshot }) {
   return (
     <span className="gateway-switcher-mark" aria-hidden="true">
       {workspace.isLocal ? (
-        <PersonMark id={workspace.gatewayId} name={spaceName(workspace)} />
+        <DesktopIcon name="device" size={16} />
       ) : (
-        <TeamMark name={spaceName(workspace)} />
+        <TeamMark name={spaceName(workspace)} small />
       )}
       {status === "Connected" ? null : (
         <span className="gateway-switcher-dot" data-status={status} />
@@ -32,15 +37,42 @@ function WorkspaceMark({ workspace }: { workspace: GatewaySnapshot }) {
   )
 }
 
+function focusBeside(sidebar: HTMLElement | null) {
+  const next = [
+    ...(sidebar?.querySelectorAll<HTMLElement>("button, a[href]") ?? []),
+  ].find((each) => !each.closest(".gateway-switcher, [hidden]"))
+  next?.focus()
+}
+
 export function WorkspaceSwitcher() {
   const activeWorkspace = useActiveWorkspace()
   const controller = useActiveWorkspaceController()
-
   if (!activeWorkspace || !controller || activeWorkspace.workspaces.length < 2)
     return null
+  return <SwitcherMenu activeWorkspace={activeWorkspace} controller={controller} />
+}
+
+function SwitcherMenu({
+  activeWorkspace,
+  controller,
+}: {
+  activeWorkspace: ActiveWorkspaceSnapshot
+  controller: ActiveWorkspacePort
+}) {
+  const root = useRef<HTMLDivElement>(null)
+  const sidebar = useRef<HTMLElement>(null)
+
+  useLayoutEffect(() => {
+    const switcher = root.current
+    const beside = switcher?.parentElement ?? null
+    sidebar.current = beside
+    return () => {
+      if (switcher?.contains(document.activeElement)) focusBeside(beside)
+    }
+  }, [])
 
   return (
-    <div className="gateway-switcher">
+    <div ref={root} className="gateway-switcher">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
@@ -64,6 +96,9 @@ export function WorkspaceSwitcher() {
           sideOffset={4}
           className="gateway-switcher-menu"
           data-workspace-switcher-menu=""
+          onCloseAutoFocus={() => {
+            if (!root.current) focusBeside(sidebar.current)
+          }}
         >
           {activeWorkspace.workspaces.map((ws) => {
             const statusLabel = workspaceConnectionLabel(ws.status)

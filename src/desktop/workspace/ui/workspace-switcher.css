@@ -43,14 +43,13 @@
   --teams-mark-fill: color-mix(in oklab, var(--foreground) 11%, transparent);
   position: relative;
   display: inline-flex;
-  width: 20px;
-  height: 20px;
+  width: var(--desktop-row-icon);
+  height: var(--desktop-row-icon);
   flex: none;
+  color: var(--desktop-muted);
 }
 
-.gateway-switcher-mark :is(.teams-mark, .teams-person) {
-  width: 20px;
-  height: 20px;
+.gateway-switcher-mark .teams-mark {
   margin: 0;
 }
 
@@ -66,7 +65,7 @@
   position: absolute;
   right: -1px;
   bottom: -1px;
-  box-shadow: 0 0 0 1.5px var(--background);
+  box-shadow: 0 0 0 1.5px var(--gateway-switcher-surface, var(--background));
 }
 
 .gateway-switcher-dot[data-status="Signing in"] {
@@ -96,6 +95,7 @@
 }
 
 .gateway-switcher-menu {
+  --gateway-switcher-surface: var(--popover);
   min-width: 224px;
 }
 
