@@ -95,7 +95,11 @@ fn entry_and_passphrase_limits_are_enforced_before_storage() {
     let repository = EncryptedFileVault::new(root.path().join("vault"), Arc::new(OsEntropy));
     let key = repository.create(&password(), None, None, &[]).unwrap();
     assert_eq!(
-        repository.write(&key, &EntryName::new("entry").unwrap(), &vec![0; 16385]),
+        repository.write(
+            &key,
+            &EntryName::new("entry").unwrap(),
+            &vec![0; nessa_vault::contract::MAXIMUM_ENTRY_BYTES + 1]
+        ),
         Err(Failure::Capacity)
     );
     for i in 0..32 {

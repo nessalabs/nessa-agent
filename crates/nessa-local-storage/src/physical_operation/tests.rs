@@ -1,6 +1,4 @@
 use super::*;
-#[cfg(target_os = "linux")]
-use std::sync::mpsc;
 use std::{
     sync::atomic::{AtomicUsize, Ordering},
     time::Duration,
@@ -367,7 +365,14 @@ fn submission_fault_payload_is_not_deferred_to_observer() {
                 );
                 let worker = Worker::new();
                 let admission = runtime.block_on(worker.admit()).unwrap();
-                let submitted = catch_unwind(AssertUnwindSafe(|| admission.submit(|| ())));
+                let captured = Arc::new(());
+                let held = Arc::downgrade(&captured);
+                let submitted = catch_unwind(AssertUnwindSafe(|| {
+                    admission.submit(move || {
+                        let _captured = &captured;
+                        unreachable!()
+                    })
+                }));
                 let observer = match submitted {
                     Ok(observer) => observer,
                     Err(payload) => {
@@ -381,19 +386,15 @@ fn submission_fault_payload_is_not_deferred_to_observer() {
                     }
                 };
                 assert_eq!(dropped.load(Ordering::SeqCst), 0);
-                assert_eq!(worker.slot.available_permits(), 0);
+                assert_eq!(held.strong_count(), 0);
+                assert_eq!(worker.slot.available_permits(), 1);
                 if poll_observer {
                     assert!(runtime.block_on(observer).is_err());
                 } else {
                     drop(observer);
                 }
                 assert_eq!(dropped.load(Ordering::SeqCst), 0);
-                runtime.block_on(std::future::poll_fn(|cx| {
-                    let next = worker.admit();
-                    tokio::pin!(next);
-                    assert!(next.poll(cx).is_pending());
-                    std::task::Poll::Ready(())
-                }));
+                drop(runtime.block_on(worker.admit()).unwrap());
             }
         },
     );
@@ -402,17 +403,11 @@ fn submission_fault_payload_is_not_deferred_to_observer() {
 #[cfg(target_os = "linux")]
 #[test]
 #[ignore = "manual initial pthread EAGAIN injection; no shim/compiler CI dependency"]
-fn os_refusal_retains_job_until_origin_kick() {
-    struct Capture {
-        entered: mpsc::Sender<()>,
-        release: mpsc::Receiver<()>,
-        cleaned: Arc<AtomicUsize>,
-    }
+fn os_refusal_destroys_the_job_unrun() {
+    struct Capture(Arc<AtomicUsize>);
     impl Drop for Capture {
         fn drop(&mut self) {
-            self.entered.send(()).unwrap();
-            self.release.recv_timeout(Duration::from_secs(3)).unwrap();
-            self.cleaned.fetch_add(1, Ordering::SeqCst);
+            self.0.fetch_add(1, Ordering::SeqCst);
         }
     }
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -422,54 +417,20 @@ fn os_refusal_retains_job_until_origin_kick() {
     let worker = Worker::new();
     let effect = Arc::new(AtomicUsize::new(0));
     let cleaned = Arc::new(AtomicUsize::new(0));
-    let (entered_tx, entered_rx) = mpsc::channel();
-    let (release_tx, release_rx) = mpsc::channel();
-    let capture = Capture {
-        entered: entered_tx,
-        release: release_rx,
-        cleaned: cleaned.clone(),
-    };
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("physical-effect");
-    let output_path = path.clone();
+    let capture = Capture(cleaned.clone());
     let operation_effect = effect.clone();
     let operation = move || {
         let _capture = &capture;
-        std::fs::write(&output_path, b"landed once").unwrap();
-        assert_eq!(operation_effect.fetch_add(1, Ordering::SeqCst), 0);
+        operation_effect.fetch_add(1, Ordering::SeqCst);
     };
-    let mut observer = Some(runtime.block_on(worker.admit()).unwrap().submit(operation));
-    let refused = std::env::var_os("NESSA_627_INITIAL_THREAD_REFUSAL").is_some();
-    if refused {
-        assert!(runtime.block_on(observer.take().unwrap()).is_err());
-        assert_eq!(effect.load(Ordering::SeqCst), 0);
-        assert_eq!(cleaned.load(Ordering::SeqCst), 0);
-        assert!(!path.exists());
-        runtime.block_on(std::future::poll_fn(|cx| {
-            let next = worker.admit();
-            tokio::pin!(next);
-            assert!(next.poll(cx).is_pending());
-            std::task::Poll::Ready(())
-        }));
-    }
-    let kick = runtime.handle().spawn_blocking(|| ());
-    entered_rx.recv_timeout(Duration::from_secs(3)).unwrap();
-    assert_eq!(effect.load(Ordering::SeqCst), 1);
-    assert_eq!(std::fs::read(&path).unwrap(), b"landed once");
-    assert_eq!(cleaned.load(Ordering::SeqCst), 0);
-    runtime.block_on(std::future::poll_fn(|cx| {
-        let next = worker.admit();
-        tokio::pin!(next);
-        assert!(next.poll(cx).is_pending());
-        std::task::Poll::Ready(())
-    }));
-    release_tx.send(()).unwrap();
-    if let Some(observer) = observer {
-        runtime.block_on(observer).unwrap();
-    }
-    runtime.block_on(kick).unwrap();
-    let successor = runtime.block_on(worker.admit()).unwrap();
+    let observer = runtime.block_on(worker.admit()).unwrap().submit(operation);
     assert_eq!(cleaned.load(Ordering::SeqCst), 1);
-    assert_eq!(effect.load(Ordering::SeqCst), 1);
-    drop(successor);
+    assert_eq!(worker.slot.available_permits(), 1);
+    assert!(runtime.block_on(observer).is_err());
+    runtime
+        .block_on(runtime.handle().spawn_blocking(|| ()))
+        .unwrap();
+    drop(runtime.block_on(worker.admit()).unwrap());
+    assert_eq!(effect.load(Ordering::SeqCst), 0);
+    assert_eq!(cleaned.load(Ordering::SeqCst), 1);
 }

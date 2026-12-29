@@ -242,7 +242,8 @@ impl Fixture {
         Self::open_at(directory, folders, extra)
     }
 
-    fn reopen_with(self, extra: impl FnOnce(&std::path::Path) -> ConversationWiring) -> Self {
+    async fn reopen_with(self, extra: impl FnOnce(&std::path::Path) -> ConversationWiring) -> Self {
+        self.service.shutdown().await.unwrap();
         Self::open_at(self._directory, self.folders, extra)
     }
 

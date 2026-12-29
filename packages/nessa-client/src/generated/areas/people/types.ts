@@ -525,6 +525,7 @@ export interface SharesGetCandidatesResult {
 }
 /** Another organization of the enterprise, and who in it may be shared with. A share names its id as the subject's organizationId. */
 export interface ShareCandidateOrganization {
+  /** The organization, by its id and name. */
   organization: DirectoryOrganization
   /** At most 128, sorted by name. */
   people: ShareCandidatePerson[]
@@ -1411,6 +1412,7 @@ export interface VisitorsListOffersResult {
 }
 /** One organization that shares something with the caller, and what to name when visiting it. */
 export interface VisitorOffer {
+  /** The organization that shares. */
   organization: DirectoryOrganization
   /** Who the organization shares with: the caller, or a team the caller reaches. organizationId is the caller's own organization. */
   subject: ShareSubjectRef

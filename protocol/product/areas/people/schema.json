@@ -1496,7 +1496,8 @@
       "description": "Another organization of the enterprise, and who in it may be shared with. A share names its id as the subject's organizationId.",
       "properties": {
         "organization": {
-          "$ref": "#/$defs/DirectoryOrganization"
+          "$ref": "#/$defs/DirectoryOrganization",
+          "description": "The organization, by its id and name."
         },
         "people": {
           "type": "array",
@@ -3950,7 +3951,8 @@
       "description": "One organization that shares something with the caller, and what to name when visiting it.",
       "properties": {
         "organization": {
-          "$ref": "#/$defs/DirectoryOrganization"
+          "$ref": "#/$defs/DirectoryOrganization",
+          "description": "The organization that shares."
         },
         "subject": {
           "$ref": "#/$defs/ShareSubjectRef",

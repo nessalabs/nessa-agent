@@ -19,10 +19,8 @@ import type {
   AwsSetupGateway,
 } from "../adapters/aws-setup-gateway"
 import {
-  awsMoving,
   awsNamed,
   awsPage,
-  awsStopped,
   changesByPart,
   formToSend,
   hostOf,
@@ -41,6 +39,7 @@ import {
   type AwsServedView,
   type Read,
 } from "../model/aws-setup"
+import { awsMoving, awsStopped } from "../model/aws-standing"
 import { roundDollars, total } from "../model/aws-costs"
 import { awsProgress } from "../model/aws-progress"
 import { readStack, sameSizes, sizesOf, madeFor, type AwsStack } from "../model/aws-stack"

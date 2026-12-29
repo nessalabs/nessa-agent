@@ -1,6 +1,7 @@
 import { productAreas, SHARED } from "./areas.mjs"
 
-export const pairingDirectory = "crates/nessa-auth-pairing/src/domain/pairing/value_objects"
+export const pairingDirectory =
+  "crates/nessa-auth-pairing/src/domain/pairing/value_objects"
 
 export const protocolOutputs = {
   typescript: {

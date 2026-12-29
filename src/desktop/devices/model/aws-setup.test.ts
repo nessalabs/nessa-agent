@@ -1,12 +1,8 @@
 import { readFileSync } from "node:fs"
 import { expect, it } from "vitest"
 import {
-  awsStopped,
   type AwsChange,
-  type AwsSetupView,
-  awsMoving,
   awsNamed,
-  awsTile,
   awsPage,
   changesByPart,
   formToSend,
@@ -23,6 +19,7 @@ import {
   signInDetails,
   signInWords,
 } from "./aws-setup"
+import { awsStopped, type AwsSetupView, awsMoving, awsTile } from "./aws-standing"
 
 const steps = [
   "looking",

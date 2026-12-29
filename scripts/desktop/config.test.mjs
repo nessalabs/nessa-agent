@@ -247,19 +247,27 @@ test("build argument forms select the exact artifact and disk image to verify", 
       "--target=aarch64-apple-darwin",
       "--bundles=dmg,app",
     ]),
-    { stage: "dev", target: "aarch64-apple-darwin", bundles: "dmg,app", release: false },
+    {
+      stage: "dev",
+      target: "aarch64-apple-darwin",
+      bundles: "dmg,app",
+      release: false,
+      unsignedUpdater: false,
+    },
   )
   assert.deepEqual(parseBuildArguments(["-t", "x86_64-apple-darwin", "-b", "app,dmg"]), {
     stage: undefined,
     target: "x86_64-apple-darwin",
     bundles: "app,dmg",
     release: false,
+    unsignedUpdater: false,
   })
   assert.deepEqual(parseBuildArguments(["-tuniversal-apple-darwin", "-b=dmg"]), {
     stage: undefined,
     target: "universal-apple-darwin",
     bundles: "dmg",
     release: false,
+    unsignedUpdater: false,
   })
   assert.equal(parseBuildArguments(["--release"]).release, true)
   assert.equal(parseBuildArguments(["-r"]).release, true)

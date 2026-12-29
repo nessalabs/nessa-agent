@@ -60,6 +60,7 @@ const PROCESS_ADAPTERS = [
   "crates/nessa-app-package/src/infrastructure/server_process.rs",
   "crates/nessa-aws-setup/src/infrastructure/aws_cli.rs",
   "crates/nessa-away/src/infrastructure/worktrees.rs",
+  "crates/nessa-changes-git/src/project_folder.rs",
   "crates/nessa-changes-git/src/reader.rs",
   "crates/nessa-compute/src/infrastructure/programs.rs",
   "crates/nessa-conversation-stores/src/infrastructure/folder_copies.rs",

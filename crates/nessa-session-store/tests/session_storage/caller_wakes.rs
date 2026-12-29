@@ -182,7 +182,7 @@ fn wake_arrived(notified: &mut tokio::sync::oneshot::Receiver<()>) -> bool {
 
 /// `true` when a second `initialize` poll finds the runtime already stored.
 fn runtime_is_open(storage: &RecordStorage) -> bool {
-    let mut init = Box::pin(storage.initialize());
+    let mut init = std::pin::pin!(storage.initialize());
     init.as_mut()
         .poll(&mut Context::from_waker(Waker::noop()))
         .is_ready()
@@ -253,7 +253,7 @@ async fn panicking_initialize_waiter_leaves_the_worker_answering() {
     let (_directory, storage, root) = opened();
     let lock = exclusive(&database(&root));
     let (waker, notified) = panic_waker();
-    let mut init = Box::pin(storage.initialize());
+    let mut init = std::pin::pin!(storage.initialize());
     park(init.as_mut(), &waker);
     drop(lock);
     let observed =
@@ -344,7 +344,7 @@ async fn stored_ready_without_the_caller_waker_is_not_cold_open() {
     let (_directory, storage, root) = opened();
     let seen = Arc::new(CountWake(AtomicUsize::new(0)));
     let lock = exclusive(&database(&root));
-    let mut init = Box::pin(storage.initialize());
+    let mut init = std::pin::pin!(storage.initialize());
     park(init.as_mut(), &Waker::from(Arc::clone(&seen)));
     drop(lock);
     tokio::time::timeout(COLD_OPEN_BOUND, async {
@@ -374,7 +374,7 @@ async fn stored_identity_ready_without_the_caller_waker_is_a_later_statement() {
     let id = SessionId::new("conversation").unwrap();
     let seen = Arc::new(CountWake(AtomicUsize::new(0)));
     let lock = exclusive(&database(&root));
-    let mut identity = Box::pin(storage.record_identity(&id, origin()));
+    let mut identity = std::pin::pin!(storage.record_identity(&id, origin()));
     park(identity.as_mut(), &Waker::from(Arc::clone(&seen)));
     drop(lock);
     tokio::time::timeout(COLD_OPEN_BOUND, async {
@@ -403,7 +403,7 @@ async fn panicking_record_identity_waiter_leaves_the_worker_answering() {
     let id = SessionId::new("conversation").unwrap();
     let lock = exclusive(&database(&root));
     let (waker, notified) = panic_waker();
-    let mut identity = Box::pin(storage.record_identity(&id, origin()));
+    let mut identity = std::pin::pin!(storage.record_identity(&id, origin()));
     park(identity.as_mut(), &waker);
     drop(lock);
     tokio::time::timeout(STATEMENT_BOUND, notified)
@@ -426,7 +426,7 @@ async fn panicking_record_source_waiter_leaves_the_worker_answering() {
     let id = SessionId::new("conversation").unwrap();
     let lock = exclusive(&database(&root));
     let (waker, notified) = panic_waker();
-    let mut source = Box::pin(storage.record_source(&id, origin()));
+    let mut source = std::pin::pin!(storage.record_source(&id, origin()));
     park(source.as_mut(), &waker);
     drop(lock);
     tokio::time::timeout(STATEMENT_BOUND, notified)
@@ -456,7 +456,7 @@ async fn panicking_record_source_expected_waiter_leaves_the_worker_answering() {
     drop(lease);
     let lock = exclusive(&database(&root));
     let (waker, notified) = panic_waker();
-    let mut source = Box::pin(storage.record_source_expected(&id, &identity));
+    let mut source = std::pin::pin!(storage.record_source_expected(&id, &identity));
     park(source.as_mut(), &waker);
     drop(lock);
     tokio::time::timeout(STATEMENT_BOUND, notified)
@@ -509,7 +509,7 @@ async fn panicking_open_existing_waiter_leaves_the_worker_answering() {
     let id = SessionId::new("conversation").unwrap();
     let lock = exclusive(&database(&root));
     let (waker, notified) = panic_waker();
-    let mut open = Box::pin(storage.open_existing(id));
+    let mut open = std::pin::pin!(storage.open_existing(id));
     reach_worker(open.as_mut()).await;
     park(open.as_mut(), &waker);
     drop(lock);
@@ -531,7 +531,7 @@ async fn panicking_committed_read_waiter_is_not_a_shutdown_failure() {
     let id = SessionId::new("conversation").unwrap();
     let lock = exclusive(&database(&root));
     let (waker, notified) = panic_waker();
-    let mut read = Box::pin(storage.read_committed(id));
+    let mut read = std::pin::pin!(storage.read_committed(id));
     park(read.as_mut(), &waker);
     drop(lock);
     tokio::time::timeout(STATEMENT_BOUND, notified)
@@ -554,13 +554,13 @@ async fn panicking_shutdown_waiter_still_wakes_the_other_shutdown() {
     storage.initialize().await.unwrap();
     let id = SessionId::new("conversation").unwrap();
     let lock = exclusive(&database(&root));
-    let mut read = Box::pin(storage.read_committed(id));
+    let mut read = std::pin::pin!(storage.read_committed(id));
     park(read.as_mut(), Waker::noop());
     let (waker, notified) = panic_waker();
-    let mut first = Box::pin(storage.shutdown());
+    let mut first = std::pin::pin!(storage.shutdown());
     park(first.as_mut(), &waker);
     let seen = Arc::new(CountWake(AtomicUsize::new(0)));
-    let mut second = Box::pin(storage.shutdown());
+    let mut second = std::pin::pin!(storage.shutdown());
     park(second.as_mut(), &Waker::from(seen.clone()));
     drop(lock);
     tokio::time::timeout(STATEMENT_BOUND, notified)
