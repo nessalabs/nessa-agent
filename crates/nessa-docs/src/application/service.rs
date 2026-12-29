@@ -437,8 +437,15 @@ impl LiveDocs {
 
     pub async fn make_ready(&self, doc: &DocId) -> Result<(), DocRefusal> {
         let slot = self.slot(doc);
-        opened(&self.ports, doc, &slot, &mut *slot.session.lock().await).await?;
-        self.settle_if_room(doc, &slot).await
+        let has_owed = {
+            let mut session = slot.session.lock().await;
+            let session = opened(&self.ports, doc, &slot, &mut session).await?;
+            session.next_owed().is_some()
+        };
+        if has_owed {
+            self.settle_if_room(doc, &slot).await?;
+        }
+        Ok(())
     }
 
     pub async fn take(&self, doc: &DocId, save: &Save) -> Result<u64, DocRefusal> {
