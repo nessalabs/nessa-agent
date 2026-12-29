@@ -704,17 +704,12 @@ fn load_artifact_blobs(
             "AWS_ENDPOINT_URL cannot be combined with NESSA_ARTIFACT_ENDPOINT",
         ));
     }
-    let prefix = prefix
-        .as_deref()
-        .map(|value| value.trim_matches('/').to_owned())
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| "blobs".to_owned());
     let endpoint =
         explicit_endpoint.or_else(|| aws_endpoint.map(|origin| origin.as_str().to_owned()));
     Ok(Some(BlobSettings {
         region,
         bucket,
-        prefix,
+        prefix: prefix.unwrap_or_default(),
         endpoint,
     }))
 }
@@ -1539,7 +1534,7 @@ mod tests {
             Some(&BlobSettings {
                 region: "us-east-1".to_owned(),
                 bucket: "nessa-cell-01".to_owned(),
-                prefix: "cell-blobs".to_owned(),
+                prefix: "/cell-blobs/".to_owned(),
                 endpoint: Some("http://127.0.0.1:4566".to_owned()),
             })
         );
@@ -1556,7 +1551,7 @@ mod tests {
             Some(&BlobSettings {
                 region: "us-west-2".to_owned(),
                 bucket: "nessa-cell-01".to_owned(),
-                prefix: "blobs".to_owned(),
+                prefix: String::new(),
                 endpoint: Some("http://127.0.0.1:4566".to_owned()),
             })
         );
