@@ -622,6 +622,7 @@ export function createDesktopDependencies(
             gateways.linkedDevicesGateway({
               connected: () => source.connected(),
               after,
+              newId,
             }),
           ),
         )

@@ -166,8 +166,8 @@ owns the chart. The desktop approval is
 - **NDEV-078**: The owner may choose `always` for the account's devices. Then a phone that introduced itself is approved for its proved key as soon as an owner's window or phone is connected, by the existing approval, with that owner's session and Cedar's answer, and never by the gateway itself. That it was the choice is recorded first, with the owner and the phone; a phone whose record or approval fails keeps waiting and asks as before. With `ask`, the default, nothing is approved without a person.
   Required scenarios: with-always-an-account-phone-is-allowed-in-the-owners-name, an-allowance-that-cannot-be-recorded-still-asks
 
-- **NDEV-079**: `pairings.setAccountDevices` saves the choice in `config.json` `native.accountDevices`, records it, and the running gateway follows it at once, also for phones that already wait. The choice is kept when linking is turned off. It is refused while linking was never turned on. `always` holds only once its outcome is recorded; `ask` holds as soon as it is saved. Phones that are linked stay linked.
-  Required scenarios: the-choice-for-the-accounts-devices-is-saved-and-followed-at-once, the-choice-outlives-linking-turned-off, always-is-refused-before-linking-was-ever-on, an-unrecorded-choice-allows-nobody, the-choice-for-the-accounts-devices-looks-at-who-waits-again
+- **NDEV-079**: `pairings.setAccountDevices` saves the choice in `config.json` `native.accountDevices`, records it with the request id the caller gave, and the running gateway follows it at once, also for phones that already wait. The choice is kept when linking is turned off. It is refused while linking was never turned on. `always` holds only once its outcome is recorded; `ask` holds as soon as it is saved. Phones that are linked stay linked.
+  Required scenarios: the-choice-for-the-accounts-devices-is-saved-and-followed-at-once, the-choice-outlives-linking-turned-off, always-is-refused-before-linking-was-ever-on, an-unrecorded-choice-allows-nobody, the-choice-for-the-accounts-devices-looks-at-who-waits-again, the-choices-record-names-its-request, a-choice-carries-its-request-id
 
 ## Plan
 

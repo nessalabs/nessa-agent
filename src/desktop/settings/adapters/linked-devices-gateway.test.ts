@@ -87,6 +87,7 @@ function over(answers: Answers) {
   const gateway = linkedDevicesGateway({
     connected: async () => client,
     after: () => () => {},
+    newId: () => "attempt",
     pollMs: 0,
   })
   return {
@@ -328,5 +329,18 @@ describe("linkedDevicesGateway", () => {
     expect(sent("pairings.get")).toEqual([{ invitationId }])
     expect(sent("pairings.setLinking")).toEqual([{ enabled: true }])
     expect(sent("credentials.revoke")).toMatchObject([{ credentialId: "device-1" }])
+  })
+
+  it("[NDEV-079|test|a-choice-carries-its-request-id] saving the choice names the request", async () => {
+    const { gateway, sent } = over({
+      "pairings.setAccountDevices": ({ allow }) => ({ allow }),
+    })
+    expect(await gateway.setAccountDevices("always")).toEqual({
+      ok: true,
+      value: "always",
+    })
+    expect(sent("pairings.setAccountDevices")).toEqual([
+      { requestId: "attempt", allow: "always" },
+    ])
   })
 })

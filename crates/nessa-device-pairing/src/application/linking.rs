@@ -18,6 +18,7 @@ pub trait NativeLinking: Send + Sync {
     fn set_account_devices(
         &self,
         caller: LinkingCaller,
+        request_id: String,
         devices: AccountDevices,
     ) -> Answer<'_, AccountDevices>;
 }
@@ -148,7 +149,7 @@ pub struct LinkingAuditRecord {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LinkingSubject {
     Linking,
-    AccountDevices,
+    AccountDevices { request_id: String },
     Tunnel { mode: Option<TunnelMode> },
 }
 

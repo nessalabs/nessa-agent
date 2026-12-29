@@ -6477,7 +6477,7 @@ impl ProductMethod {
             ProductMethod::PairingsSetTunnel => false,
             ProductMethod::PairingsGetTunnel => false,
             ProductMethod::PairingsGetAccountDevices => false,
-            ProductMethod::PairingsSetAccountDevices => false,
+            ProductMethod::PairingsSetAccountDevices => true,
             ProductMethod::MachinesGetOverview => false,
             ProductMethod::PeerGatewaysAdd => false,
             ProductMethod::PeerGatewaysList => false,

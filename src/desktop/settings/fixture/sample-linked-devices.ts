@@ -2,7 +2,10 @@ import type { LinkedDevicesGateway } from "../adapters/linked-devices-gateway"
 
 const pending = () => new Promise<never>(() => {})
 
-export const sampleLinkedDevices = (introduced: boolean): LinkedDevicesGateway => ({
+export const sampleLinkedDevices = (
+  introduced: boolean,
+  choiceUnread = false,
+): LinkedDevicesGateway => ({
   pollMs: 0,
   switchWaitMs: 60_000,
   follow(handler) {
@@ -54,7 +57,10 @@ export const sampleLinkedDevices = (introduced: boolean): LinkedDevicesGateway =
     },
   }),
   setTunnel: pending,
-  accountDevices: async () => ({ ok: true, value: "ask" }),
+  accountDevices: async () =>
+    choiceUnread
+      ? { ok: false, failure: { kind: "unavailable" } }
+      : { ok: true, value: "ask" },
   setAccountDevices: async (value) => ({ ok: true, value }),
   create: pending,
   cancel: pending,

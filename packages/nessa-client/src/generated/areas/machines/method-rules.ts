@@ -323,7 +323,7 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
   "pairings.setAccountDevices": {
     changes: true,
     repeat: "once",
-    requestId: false,
+    requestId: true,
     errors: ["pairing_linking_off", "audit_unavailable"],
   },
   "machines.getOverview": {

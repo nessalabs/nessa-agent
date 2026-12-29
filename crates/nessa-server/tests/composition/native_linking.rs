@@ -113,7 +113,9 @@ impl Linking {
         self.linking.set(caller(), enabled).await
     }
     async fn choose(&self, devices: AccountDevices) -> Result<AccountDevices, LinkingError> {
-        self.linking.set_account_devices(caller(), devices).await
+        self.linking
+            .set_account_devices(caller(), "request".into(), devices)
+            .await
     }
     fn records(&self) -> Vec<LinkingAuditPhase> {
         self.audit.records.lock().unwrap().clone()
@@ -187,9 +189,10 @@ async fn spec_ndev_079_the_choice_for_the_accounts_devices_is_saved_and_followed
     }
     assert!(!linking.restart.restarts());
     let subjects = linking.audit.subjects.lock().unwrap().clone();
-    assert!(subjects
-        .iter()
-        .all(|subject| *subject == LinkingSubject::AccountDevices));
+    assert!(subjects.iter().all(|subject| *subject
+        == LinkingSubject::AccountDevices {
+            request_id: "request".into()
+        }));
     assert_eq!(subjects.len(), 4);
 }
 

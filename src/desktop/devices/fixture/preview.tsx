@@ -21,7 +21,10 @@ import { sampleBoxes, sampleStudioBox } from "./sample-servers"
 import { sampleDevices, sampleMachines, sampleNow } from "./sample-devices"
 
 const params = new URLSearchParams(window.location.search)
-const linkedDevices = sampleLinkedDevices(!params.has("quiet"))
+const linkedDevices = sampleLinkedDevices(
+  !params.has("quiet"),
+  params.get("answer") === "unread",
+)
 const inWindow = params.get("view") === "machines"
 
 const sshFailedDetail =

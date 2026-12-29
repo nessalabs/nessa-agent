@@ -101,7 +101,12 @@ function AllowPhone({
       data-allow-phone-state={shown.kind}
       footer={
         shown.kind === "unsaved" ? (
-          <Button type="button" onClick={onClose} data-allow-phone-action="close">
+          <Button
+            type="button"
+            variant="tinted"
+            onClick={onClose}
+            data-allow-phone-action="close"
+          >
             {allowPhoneText.close}
           </Button>
         ) : (
@@ -130,22 +135,24 @@ function AllowPhone({
       }
     >
       <div className="allow-phone">
-        <SettingsGroup surface="flat">
-          <SettingsRow
-            label="Device"
-            control={<span className="allow-phone-value">{phone.deviceName}</span>}
-          />
-          <SettingsRow
-            label="Platform"
-            control={<span className="allow-phone-value">{phone.platform}</span>}
-          />
-          <SettingsRow
-            label="Requested"
-            control={
-              <span className="allow-phone-value">{ago(phone.requestedAtMs, now)}</span>
-            }
-          />
-        </SettingsGroup>
+        {shown.kind === "unsaved" ? null : (
+          <SettingsGroup surface="flat">
+            <SettingsRow
+              label="Device"
+              control={<span className="allow-phone-value">{phone.deviceName}</span>}
+            />
+            <SettingsRow
+              label="Platform"
+              control={<span className="allow-phone-value">{phone.platform}</span>}
+            />
+            <SettingsRow
+              label="Requested"
+              control={
+                <span className="allow-phone-value">{ago(phone.requestedAtMs, now)}</span>
+              }
+            />
+          </SettingsGroup>
+        )}
         {shown.kind === "unsaved" ? null : (
           <div className="allow-phone-fingerprint" data-allow-phone-fingerprint>
             <p>{allowPhoneText.check}</p>

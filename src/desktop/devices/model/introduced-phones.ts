@@ -67,7 +67,7 @@ export const allowPhoneText = {
   decline: "Decline",
   allowedTitle: (deviceName: string) => `“${deviceName}” is allowed`,
   alwaysUnsaved:
-    "Nessa will still ask for the next device, because the choice couldn’t be saved.",
+    "The choice couldn’t be saved, so Nessa will ask again. You can turn it on in Settings › Devices.",
   close: "Close",
   allowing: "Allowing…",
   declining: "Declining…",

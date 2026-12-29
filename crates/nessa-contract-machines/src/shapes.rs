@@ -1517,6 +1517,7 @@ pub struct PairingsGetAccountDevicesResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PairingsSetAccountDevicesParams {
+    pub request_id: String,
     pub allow: PairingAccountDevices,
 }
 #[derive(Deserialize, Serialize)]

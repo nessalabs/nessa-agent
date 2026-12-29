@@ -182,6 +182,7 @@ impl NativeLinking for Linking {
     fn set_account_devices(
         &self,
         caller: LinkingCaller,
+        _request_id: String,
         devices: AccountDevices,
     ) -> Answer<'_, AccountDevices> {
         self.callers.lock().unwrap().push(caller);
@@ -426,11 +427,11 @@ async fn spec_ndev_079_the_choice_for_the_accounts_devices_looks_at_who_waits_ag
     let linking = Arc::new(Linking::default());
     let area = area(Some(pairing.clone()), Some(linking.clone()));
     let ada = owner(person("ada", "acme"));
-    let always = json!({"allow": "always"});
+    let always = json!({"requestId": "r", "allow": "always"});
     let read = ask::<PairingsGetAccountDevices>(&area, &ada, json!({})).await;
     assert_eq!(read.unwrap(), json!({"allow": "ask"}));
     let set = ask::<PairingsSetAccountDevices>(&area, &ada, always.clone()).await;
-    assert_eq!(set.unwrap(), always);
+    assert_eq!(set.unwrap(), json!({"allow": "always"}));
     assert_eq!(pairing.told_again.load(Ordering::SeqCst), 1);
     assert_eq!(linking.callers.lock().unwrap()[0].principal_id, "ada");
     for (failure, said) in [

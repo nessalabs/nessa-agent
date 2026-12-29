@@ -139,9 +139,23 @@ export const sampleDevices: DevicesGateway = {
   allow: () =>
     answer === "failed"
       ? Promise.resolve({ ok: false, failure: { kind: "ineligible" } })
-      : pending(),
+      : answer === "unsaved"
+        ? Promise.resolve({
+            ok: true,
+            value: {
+              enrollment: {
+                invitationId: phone.invitationId,
+                phase: "active",
+                expiresAtMs: phone.expiresAtMs,
+              },
+            },
+          })
+        : pending(),
   decline: pending,
-  alwaysAllow: pending,
+  alwaysAllow: () =>
+    answer === "unsaved"
+      ? Promise.resolve({ ok: false, failure: { kind: "unavailable" } })
+      : pending(),
   onWaiting: (listener) => {
     listener(params.has("quiet") ? [] : [phone])
     return () => {}

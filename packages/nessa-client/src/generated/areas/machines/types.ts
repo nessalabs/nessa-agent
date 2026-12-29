@@ -1230,7 +1230,9 @@ export interface PairingsGetAccountDevicesResult {
 }
 /** Choose whether devices of this computer's Nessa Cloud account are allowed without asking. The gateway saves the choice in its config.json and follows it at once, also for devices that already wait. Devices that are linked stay linked when the choice goes back to ask. */
 export interface PairingsSetAccountDevicesParams {
-  /** The new choice. Sending the same choice again changes nothing, so a retry is safe. */
+  /** Stable action identifier retained for retries of one logical command. The change's audit records name it. */
+  requestId: string
+  /** The new choice. Sending the saved choice again changes nothing. */
   allow: PairingAccountDevices
 }
 /** Result of pairings.setAccountDevices. */

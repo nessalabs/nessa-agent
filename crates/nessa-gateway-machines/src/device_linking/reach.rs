@@ -197,7 +197,7 @@ impl Handle<PairingsSetAccountDevices> for DeviceLinkingArea {
             PairingAccountDevices::Always => AccountDevices::Always,
         };
         let saved = linking
-            .set_account_devices(named(caller), devices)
+            .set_account_devices(named(caller), params.request_id, devices)
             .await
             .map_err(ByLinking)?;
         if let Some(pairing) = &self.pairing {

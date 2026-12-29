@@ -316,7 +316,12 @@ async fn spec_ndev_078_with_always_an_account_phone_is_allowed_in_the_owners_nam
     let first = introduced(&fixture, 0x51).await;
     let waiting = blocking(|| owner.event("pairings.waitingChanged"));
     assert_eq!(waiting["items"].as_array().unwrap().len(), 1);
-    let chosen = blocking(|| owner.ok("pairings.setAccountDevices", json!({"allow": "always"})));
+    let chosen = blocking(|| {
+        owner.ok(
+            "pairings.setAccountDevices",
+            json!({"requestId": "r", "allow": "always"}),
+        )
+    });
     assert_eq!(chosen, json!({"allow": "always"}));
     allowed(&fixture, first).await;
     let second = introduced(&fixture, 0x52).await;
@@ -349,7 +354,12 @@ async fn spec_ndev_078_an_allowance_that_cannot_be_recorded_still_asks() {
     let audit = fixture.directory.path().join("nessa-cloud-audit");
     std::fs::remove_dir_all(&audit).unwrap();
     std::fs::write(&audit, b"in the way").unwrap();
-    blocking(|| owner.ok("pairings.setAccountDevices", json!({"allow": "always"})));
+    blocking(|| {
+        owner.ok(
+            "pairings.setAccountDevices",
+            json!({"requestId": "r", "allow": "always"}),
+        )
+    });
     let waiting = blocking(|| owner.event("pairings.waitingChanged"));
     assert_eq!(waiting["items"].as_array().unwrap().len(), 1);
     let record = fixture.devices.read_pairing(phone).unwrap();

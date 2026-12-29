@@ -504,8 +504,9 @@ export interface AreaMethods {
     errors: never
   }
   "pairings.setAccountDevices": {
-    params: PairingsSetAccountDevicesParams
+    params: Omit<PairingsSetAccountDevicesParams, "requestId">
     result: PairingsSetAccountDevicesResult
+    requestId: true
     errors: "pairing_linking_off" | "audit_unavailable"
   }
   "machines.getOverview": {

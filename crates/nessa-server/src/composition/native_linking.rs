@@ -44,7 +44,10 @@ enum Change {
     Linking(bool),
     SignedIn(StillSignedIn),
     Tunnel(TunnelRequest),
-    AccountDevices(AccountDevices),
+    AccountDevices {
+        request_id: String,
+        devices: AccountDevices,
+    },
 }
 
 impl Change {
@@ -52,7 +55,9 @@ impl Change {
         match self {
             Self::Linking(_) | Self::SignedIn(_) => LinkingSubject::Linking,
             Self::Tunnel(request) => LinkingSubject::Tunnel { mode: request.mode },
-            Self::AccountDevices(_) => LinkingSubject::AccountDevices,
+            Self::AccountDevices { request_id, .. } => LinkingSubject::AccountDevices {
+                request_id: request_id.clone(),
+            },
         }
     }
     fn enabled(&self) -> bool {
@@ -60,7 +65,7 @@ impl Change {
             Self::Linking(enabled) => *enabled,
             Self::SignedIn(_) => true,
             Self::Tunnel(request) => request.enabled,
-            Self::AccountDevices(devices) => *devices == AccountDevices::Always,
+            Self::AccountDevices { devices, .. } => *devices == AccountDevices::Always,
         }
     }
 }
@@ -120,7 +125,7 @@ impl ConfigLinking {
         match change {
             Change::Linking(_) | Change::SignedIn(_) => self.served.is_on(),
             Change::Tunnel(_) => self.running_tunnel.borrow().is_some(),
-            Change::AccountDevices(_) => self.account_devices.get() == AccountDevices::Always,
+            Change::AccountDevices { .. } => self.account_devices.get() == AccountDevices::Always,
         }
     }
 
@@ -173,7 +178,9 @@ impl ConfigLinking {
             (Ok(_), Change::Linking(enabled)) => self.save(*enabled, None).await,
             (Ok(_), Change::SignedIn(still)) => self.save(true, Some(still.clone())).await,
             (Ok(_), Change::Tunnel(request)) => self.save_tunnel(request).await,
-            (Ok(_), Change::AccountDevices(devices)) => self.save_account_devices(*devices).await,
+            (Ok(_), Change::AccountDevices { devices, .. }) => {
+                self.save_account_devices(*devices).await
+            }
             (Err(error), _) => Err(*error),
         };
         let started = match saved {
@@ -193,7 +200,13 @@ impl ConfigLinking {
                 return Err(error);
             }
         };
-        if matches!(change, Change::AccountDevices(AccountDevices::Ask)) {
+        if matches!(
+            change,
+            Change::AccountDevices {
+                devices: AccountDevices::Ask,
+                ..
+            }
+        ) {
             self.account_devices.set(AccountDevices::Ask);
         }
         let Saved {
@@ -222,7 +235,13 @@ impl ConfigLinking {
             self.unchoose().await;
         }
         recorded?;
-        if matches!(change, Change::AccountDevices(AccountDevices::Always)) {
+        if matches!(
+            change,
+            Change::AccountDevices {
+                devices: AccountDevices::Always,
+                ..
+            }
+        ) {
             self.account_devices.set(AccountDevices::Always);
         }
         if saved.applies == LinkingApply::Restarting
@@ -608,13 +627,17 @@ impl NativeLinking for ConfigLinking {
     fn set_account_devices(
         &self,
         caller: LinkingCaller,
+        request_id: String,
         devices: AccountDevices,
     ) -> Answer<'_, AccountDevices> {
         Box::pin(async move {
             let principal = caller.principal_id.clone();
             self.request(
                 &LinkingInitiator::Caller(caller),
-                &Change::AccountDevices(devices),
+                &Change::AccountDevices {
+                    request_id,
+                    devices,
+                },
             )
             .await?;
             tracing::info!(?devices, %principal, "the choice for the account's devices changed");

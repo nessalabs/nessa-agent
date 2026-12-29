@@ -238,6 +238,7 @@ async function readAll(calls: LinkedDevicesClient): Promise<Outcome<ReadValue>> 
 export function linkedDevicesGateway(options: {
   readonly connected: () => Promise<LinkedDevicesClient>
   readonly after: (ms: number, run: () => void) => () => void
+  readonly newId: () => string
   readonly retryMs?: number
   readonly pollMs?: number
   readonly switchWaitMs?: number
@@ -350,7 +351,13 @@ export function linkedDevicesGateway(options: {
       client().then(
         (calls) =>
           outcomeOf(
-            async () => (await calls.machines.setPairingAccountDevices({ allow })).allow,
+            async () =>
+              (
+                await calls.machines.setPairingAccountDevices(
+                  { allow },
+                  { requestId: options.newId() },
+                )
+              ).allow,
           ),
         () => unanswered(),
       ),

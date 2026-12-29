@@ -119,6 +119,7 @@ impl NativeLinking for Linking {
     fn set_account_devices(
         &self,
         _caller: LinkingCaller,
+        _request_id: String,
         devices: AccountDevices,
     ) -> std::pin::Pin<
         Box<dyn std::future::Future<Output = Result<AccountDevices, LinkingError>> + Send + '_>,
