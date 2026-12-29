@@ -1336,7 +1336,9 @@ html:not(.dark) [data-surface] {
   padding: 0 9px;
 }
 
-.desktop-composer :is(.desktop-chip, .desktop-send):active:not(:disabled) {
+:root:not([data-motion="reduced"])
+  .desktop-composer
+  :is(.desktop-chip, .desktop-send):active:not(:disabled) {
   transform: scale(0.96);
 }
 

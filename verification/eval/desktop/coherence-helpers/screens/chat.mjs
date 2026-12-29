@@ -658,8 +658,7 @@ export const screens = [
         )
         await route.fulfill({ response: served, body })
       })
-      await page.reload()
-      await page.locator(css.workspace).waitFor()
+      await reloadedInTheme(page)
       await page.locator(".desktop-composer-access").first().click()
       await page.locator('[role="menu"][data-state="open"]').waitFor()
     },

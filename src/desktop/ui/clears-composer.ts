@@ -12,17 +12,24 @@ export function useClearsComposer(open: boolean, asked: "top" | "bottom") {
     const surface = button.closest(".desktop-home[data-page]")
       ? button
       : (button.closest(".desktop-composer") ?? button)
-    const box = surface.getBoundingClientRect()
-    const own = button.getBoundingClientRect()
-    const above = box.top
-    const below = window.innerHeight - box.bottom
-    const [room, other] = asked === "top" ? [above, below] : [below, above]
-    const turned = room < menuRoom && other > room
-    const side = turned ? (asked === "top" ? "bottom" : "top") : asked
-    setPlaced({
-      side,
-      sideOffset: gap + (side === "top" ? own.top - box.top : box.bottom - own.bottom),
-    })
+    const place = () => {
+      const box = surface.getBoundingClientRect()
+      const own = button.getBoundingClientRect()
+      const above = box.top
+      const below = window.innerHeight - box.bottom
+      const [room, other] = asked === "top" ? [above, below] : [below, above]
+      const turned = room < menuRoom && other > room
+      const side = turned ? (asked === "top" ? "bottom" : "top") : asked
+      const sideOffset =
+        gap + (side === "top" ? own.top - box.top : box.bottom - own.bottom)
+      setPlaced((now) =>
+        now.side === side && now.sideOffset === sideOffset ? now : { side, sideOffset },
+      )
+    }
+    place()
+    const resized = new ResizeObserver(place)
+    resized.observe(surface)
+    return () => resized.disconnect()
   }, [open, asked])
   return { trigger, ...placed }
 }

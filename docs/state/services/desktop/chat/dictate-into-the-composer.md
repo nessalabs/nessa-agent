@@ -45,9 +45,9 @@ work:
 modelCheck:
   sourceRevision: "4506df1c267b71d338779ff1a61d6d6b8f15ea34"
   checker: tlc-1.7.4
-  date: 2026-12-29T19:55:56.677Z
+  date: 2026-12-29T23:18:41.219Z
   config: tla/services/desktop/chat/ComposerDictation.cfg
-  modelDigest: 9027c0752364f042ed20d29d278307d39bbb36d8f116da89a18d3cd0f0fafe2f
+  modelDigest: adb06de7d6277cd786325b2dc38cf795cd47f219a3e219304407058f46c0567c
   states: 1577
   held:
     - OnlyLiveStoppedFinal

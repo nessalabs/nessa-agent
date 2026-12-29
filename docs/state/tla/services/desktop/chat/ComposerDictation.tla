@@ -169,7 +169,12 @@ Edit(text) ==
     /\ s.drafts.A = Drafts.A
     /\ s' = [s EXCEPT !.drafts.A = text, !.version = @ + 1]
 
-ExpectedDraft(key) == [s.drafts EXCEPT ![key] = Words(@, s.mark, s.version)]
+Typed(text) == SelectSeq(text, LAMBDA piece: piece # "speech")
+
+KeepsWhatWasTyped(after) ==
+    \A key \in DOMAIN s.drafts:
+        /\ Typed(after[key]) = Typed(s.drafts[key])
+        /\ (key = Target(s.origin)) <=> (after[key] # s.drafts[key])
 
 Final(id) ==
     /\ s.scope # "Mic"
@@ -185,7 +190,7 @@ Final(id) ==
                        !.drafts = write, !.submission = @, !.heard = FALSE,
                        !.version = IF s.scope = "Draft" THEN @ + 1 ELSE @,
                        !.fault = CASE ~current \/ ~ready \/ s.boundDraft # s.draftId -> "WrongFinal"
-                                    [] write # ExpectedDraft(Target(s.origin)) -> "LostEdit"
+                                    [] ~KeepsWhatWasTyped(write) -> "LostEdit"
                                     [] OTHER -> @]
           ELSE UNCHANGED s
 
