@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { realTimer } from "../../src/time.ts"
 import {
   artifactsNamed,
   openChat,
@@ -8,6 +9,8 @@ import {
   openArtifactWithoutLiveText,
 } from "../artifacts.ts"
 import { editArtifact, publish, writeFile } from "../steps/artifacts.ts"
+
+const EDITOR_TAKES_CARET_MS = 150
 
 export default story(
   {
@@ -58,7 +61,18 @@ export default story(
     )
     await page.locator('[data-published-file="plan.md"]').nth(1).waitFor()
     await body.getByText("Two.").click()
+    await realTimer().sleep(EDITOR_TAKES_CARET_MS, abort)
     await page.keyboard.press("End")
+    await waitFor(
+      () =>
+        page.evaluate(() => {
+          const caret = getSelection()
+          return `${caret?.anchorNode?.textContent}:${caret?.anchorOffset}`
+        }),
+      (caret) => caret === "Two.:4",
+      abort,
+      "the caret to stand behind the second line",
+    )
     await page.keyboard.type(" mine")
     await body.getByText("Two. mine").waitFor()
     await artifact.locator('[data-artifact-action="edit"]').click()

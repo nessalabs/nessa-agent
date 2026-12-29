@@ -1,14 +1,13 @@
 import assert from "node:assert/strict"
 import type { Page, Route } from "playwright"
 import { waitFor, type CheckContext } from "../src/index.ts"
-import { commandKey } from "../src/command-key.ts"
+import { openFromSwitcher } from "./pages/switcher.ts"
 
 const PANE = "[data-pane-key]"
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
 const PANEL = "#workspace-panel"
 const LOADING_PANEL = '[role="tabpanel"][aria-busy="true"]'
 const LOAD_FAILED = '[data-surface-load="failed"]'
-const SWITCHER_FIELD = '[role="dialog"] input'
 const APP_VIEW = "[data-app-view]"
 const APP_WAITING = ".widget-waiting"
 
@@ -223,17 +222,7 @@ export async function appViewColdLoad(
       abort,
       `${engine}: sample workspace to mount`,
     )
-    const openApp = async () => {
-      await page.keyboard.press(`${await commandKey(page)}+k`)
-      await waitFor(
-        () => page.locator(SWITCHER_FIELD).isVisible(),
-        (visible) => visible,
-        abort,
-        `${engine}: quick switcher to open`,
-      )
-      await page.keyboard.type("An MCP App, in its sandbox")
-      await page.keyboard.press("Enter")
-    }
+    const openApp = () => openFromSwitcher(page, "An MCP App, in its sandbox", abort)
     await openApp()
     await waitFor(
       () => visibleCount(page, APP_WAITING),

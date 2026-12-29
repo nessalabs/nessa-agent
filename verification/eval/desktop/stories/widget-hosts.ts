@@ -1,11 +1,11 @@
 import assert from "node:assert/strict"
 import type { Page } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { openFromSwitcher } from "../pages/switcher.ts"
 
 const WORKSPACE = "[data-workspace]"
 const PANE = "[data-pane-key]"
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
-const SWITCHER_FIELD = '[role="dialog"] input'
 const SAMPLE_CARD = "[data-sample-card]"
 const PANEL = "#workspace-panel"
 const PANEL_WIDGET = "[data-panel-widget]"
@@ -44,25 +44,7 @@ async function openSampleWidgetPage(
     abort,
     "sample workspace panes to mount",
   )
-  await page.keyboard.press("ControlOrMeta+k")
-  await waitFor(
-    () => page.locator(SWITCHER_FIELD).isVisible(),
-    (visible) => visible,
-    abort,
-    "quick switcher field to open",
-  )
-  await page.keyboard.type("Widget hosts, every state")
-  await waitFor(
-    () =>
-      page
-        .getByRole("option", { selected: true })
-        .filter({ hasText: "Widget hosts, every state", hasNotText: "new chat" })
-        .count(),
-    (count) => count === 1,
-    abort,
-    "the sample chat to be the switcher's first answer",
-  )
-  await page.keyboard.press("Enter")
+  await openFromSwitcher(page, "Widget hosts, every state", abort)
   await waitFor(
     () => page.locator(SAMPLE_CARD).count(),
     (count) => count > 0,
