@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: doc-worker
+  namespace: nessa-cell
+  labels:
+    app.kubernetes.io/name: doc-worker
+    app.kubernetes.io/part-of: nessa-cloud
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: false
+  selector:
+    app.kubernetes.io/name: doc-worker
+  ports:
+    - name: http-ws
+      port: 8080
+      targetPort: 8080
+      protocol: TCP

@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: nessa-cell-shared-1
+resources:
+  - ../../base
+configMapGenerator:
+  - name: cell-storage-config
+    behavior: merge
+    literals:
+      - artifact-bucket=nessa-cell-shared-1-artifacts
+      - artifact-region=us-east-1
+      - artifact-prefix=shared-1/blobs

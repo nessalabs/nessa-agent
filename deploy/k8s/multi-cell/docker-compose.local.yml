@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: nessa
+      POSTGRES_PASSWORD: nessa
+      POSTGRES_DB: nessa
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nessa -d nessa"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  floci:
+    image: hectorvent/floci:2.6.0
+    ports:
+      - "4566:4566"
+    environment:
+      FLOCI_DEFAULT_REGION: us-east-1
