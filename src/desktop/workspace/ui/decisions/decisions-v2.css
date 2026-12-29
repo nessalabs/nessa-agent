@@ -734,7 +734,8 @@
 .decisions-helper-line-head svg {
   flex: none;
   color: var(--decisions-muted);
-  transition: transform var(--decisions-helper-line-fold, var(--desktop-medium)) var(--decisions-ease);
+  transition: transform var(--decisions-helper-line-fold, var(--desktop-medium))
+    var(--decisions-ease);
 }
 
 .decisions-helper-line[data-open] .decisions-helper-line-head svg {
@@ -744,7 +745,8 @@
 .decisions-helper-line-more {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows var(--decisions-helper-line-fold, 200ms) var(--decisions-ease);
+  transition: grid-template-rows var(--decisions-helper-line-fold, 200ms)
+    var(--decisions-ease);
 }
 
 .decisions-helper-line[data-open] > .decisions-helper-line-more {
