@@ -10,6 +10,8 @@ vi.mock("../adapters/store/hooks", () => ({ useConversationDispatch: () => dispa
 vi.mock("../adapters/store/slice", () => ({ sendDraft: (input: unknown) => input }))
 
 const { ConversationViews } = await import("./conversation-views")
+const { MessageEditsProvider } = await import("./message-edits")
+const { createMessageEdits } = await import("../application/message-edits")
 const { OpenNessa } = await import("./open-nessa")
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -30,8 +32,11 @@ const press = { viewId: view.viewId, version: "2.0", action: "send" }
 
 let host: HTMLDivElement
 let root: Root
+let edits = createMessageEdits()
+const message = "5b0c0d6e-0000-4000-8000-000000000001"
 beforeEach(() => {
   dispatch.mockReset()
+  edits = createMessageEdits(() => message)
   host = document.createElement("div")
   document.body.append(host)
   root = createRoot(host)
@@ -47,11 +52,13 @@ function show(shown: AgentView, sent?: Partial<UserTurn>, gatewayAvailable = tru
     : []
   act(() =>
     root.render(
-      <ConversationViews
-        conversation={{ ...conversation("tab"), turns }}
-        views={[shown]}
-        gatewayAvailable={gatewayAvailable}
-      />,
+      <MessageEditsProvider value={edits}>
+        <ConversationViews
+          conversation={{ ...conversation("tab"), turns }}
+          views={[shown]}
+          gatewayAvailable={gatewayAvailable}
+        />
+      </MessageEditsProvider>,
     ),
   )
 }
@@ -67,6 +74,7 @@ it("sends the button's answer as a message that names the card it was on (CHATVI
   )
   expect(dispatch).toHaveBeenCalledExactlyOnceWith({
     id: "tab",
+    executionId: message,
     content: [{ type: "text", text: "Send it." }],
     press,
     besideDraft: true,
@@ -95,6 +103,88 @@ it("becomes a small card without buttons once answered or ended (CHATVIEW-007)",
   show({ ...view, state: "ended" })
   expect(buttons()).toEqual([])
   expect(host.textContent).toContain("Running late.")
+})
+
+const field = () => host.querySelector("textarea")
+const type = (text: string) =>
+  act(() => {
+    const element = field()
+    if (!element) throw new Error("the card has no field")
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+      element,
+      text,
+    )
+    element.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+const undoable = () =>
+  buttons().some(({ ariaLabel, disabled }) => ariaLabel === "Undo changes" && !disabled)
+const click = (label: string) =>
+  act(async () =>
+    buttons()
+      .find((button) => button.textContent === label)
+      ?.click(),
+  )
+
+it("sends the words that were on the card and shows them once answered (CHATVIEW-017)", async () => {
+  show(view)
+  type("Late, sorry. ")
+  expect(undoable()).toBe(true)
+  await click("Send")
+  expect(dispatch).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ press: { ...press, words: "Late, sorry." } }),
+  )
+  show(view, { turnId: message, receipt: "accepted" })
+  expect(undoable()).toBe(false)
+  show({ ...view, state: "answered", pressed: "send", words: "Late, sorry." })
+  expect(host.textContent).toContain("You chose Send: “Late, sorry.”")
+  show({ ...view, version: "3.0", words: "Late, sorry." })
+  expect(field()?.value).toBe("Late, sorry.")
+  expect(undoable()).toBe(false)
+})
+
+it("keeps typing through a refusal, a new message and leaving the chat (CHATVIEW-018)", async () => {
+  show(view)
+  type("Late, sorry.")
+  await click("Send")
+  const changed = {
+    ...view,
+    version: "3.0",
+    message: { to: "Mia", text: "Ten minutes!" },
+  }
+  act(() => root.render(null))
+  show(changed, { turnId: message, receipt: "failed" })
+  expect(field()?.value).toBe("Late, sorry.")
+  expect(host.textContent).toContain("The message changed")
+  await click("Use the new one")
+  expect(field()?.value).toBe("Ten minutes!")
+  expect(pressable()).toBe(2)
+})
+
+it("lets sent words go once their message turns up after a lost answer (CHATVIEW-018)", async () => {
+  show(view)
+  type("Late, sorry.")
+  await click("Send")
+  show(view, { turnId: message, receipt: "unknown" })
+  expect(field()?.value).toBe("Late, sorry.")
+  show(
+    { ...view, version: "3.0", message: { to: "Mia", text: "Ten minutes!" } },
+    { turnId: message, receipt: "delivered" },
+  )
+  expect(field()?.value).toBe("Ten minutes!")
+  expect(host.textContent).not.toContain("The message changed")
+})
+
+it("does not let an empty message or one on its way be changed or sent (CHATVIEW-018)", () => {
+  show(view)
+  type("  ")
+  expect(pressable()).toBe(1)
+  type("é".repeat(4_001))
+  expect(pressable()).toBe(1)
+  expect(host.textContent).toContain("too long to send")
+  type("é".repeat(4_000))
+  expect(host.textContent).not.toContain("too long to send")
+  show(view, {})
+  expect(field()?.readOnly).toBe(true)
 })
 
 const keyAsk: AgentView = {

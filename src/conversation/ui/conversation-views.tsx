@@ -13,9 +13,11 @@ import { useConversationDispatch } from "../adapters/store/hooks"
 import { sendDraft } from "../adapters/store/slice"
 import { pressTimer } from "../adapters/store/view-timer"
 import { AgentViewCard } from "./agent-view"
+import { useArrival, usePressedTurns } from "./message-edits"
 import { OpenNessa } from "./open-nessa"
 
 const reached: readonly string[] = ["failed", "delivered"]
+const taken: readonly string[] = ["accepted", "queued", "delivered"]
 
 export function ConversationViews({
   conversation,
@@ -27,6 +29,16 @@ export function ConversationViews({
   gatewayAvailable: boolean
 }) {
   const dispatch = useConversationDispatch()
+  const { turnIds, arrived } = usePressedTurns(views)
+  useArrival(
+    turnIds.find((turnId) =>
+      conversation.turns.some(
+        (turn) =>
+          turn.from === "user" && turn.turnId === turnId && taken.includes(turn.receipt),
+      ),
+    ),
+    arrived,
+  )
   const openNessa = useContext(OpenNessa)
   if (!views?.length) return null
   const sent = conversation.turns.flatMap((turn) =>
@@ -34,12 +46,18 @@ export function ConversationViews({
       ? [turn.press]
       : [],
   )
-  const press = (view: AgentView, action: AgentViewAction) =>
+  const press = (
+    view: AgentView,
+    action: AgentViewAction,
+    executionId?: string,
+    words?: string,
+  ) =>
     void dispatch(
       sendDraft({
         id: conversation.id,
+        executionId,
         content: textContent(action.answer),
-        press: pressOn(view, action.id),
+        press: pressOn(view, action.id, words),
         besideDraft: true,
         connected: gatewayAvailable,
       }),
@@ -71,7 +89,7 @@ export function ConversationViews({
             </footer>
           ) : undefined
         }
-        onPress={(action) => press(view, action)}
+        onPress={(action, turnId, words) => press(view, action, turnId, words)}
         onTimer={(press) => dispatch(pressTimer(conversation.id, press))}
       />
     )

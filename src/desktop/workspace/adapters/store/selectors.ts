@@ -320,6 +320,10 @@ export const selectTurnAsked = (state: Root, sessionId: string) =>
 
 const nothingSent: readonly TurnMessage[] = []
 
+export const selectTurnTaken = (state: Root, sessionId: string, turnId: string) =>
+  selectTranscript(state, sessionId)?.messages.some(({ id }) => id === turnId) === true ||
+  selectOutbox(state, sessionId).some(({ id, delivery }) => id === turnId && !delivery)
+
 export const selectOutbox = (state: Root, sessionId: string): readonly TurnMessage[] =>
   entry(state.workspace.outbox, sessionId) ?? nothingSent
 

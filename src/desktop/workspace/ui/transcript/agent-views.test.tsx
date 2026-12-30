@@ -139,3 +139,65 @@ it("[CHATSECRET-007|test|in-a-sandbox] has no field in a chat that works on anot
   expect(host.textContent).toContain("STRIPE_SECRET_KEY")
   expect(host.querySelector("input, button")).toBeNull()
 })
+
+const draft: AgentView = {
+  viewId: "11111111-1111-4111-8111-111111111111",
+  version: "1.0",
+  state: "open",
+  kind: "message",
+  message: { to: "Mia", text: "Running late." },
+  actions: [{ id: "send", label: "Send", answer: "Send it." }],
+  fallback: "A message to Mia is ready.",
+}
+
+it("lets sent words go once the chat holds their message after a lost answer (CHATVIEW-018)", async () => {
+  const source = fakeSource()
+  const store = testStore(source)
+  await store.dispatch(loadWorkspace())
+  store.dispatch(followWorkspace())
+  await settle()
+  await store.dispatch(openSession({ sessionId: "a" }))
+  const send = vi.spyOn(source, "send")
+  source.refuse("send", "unavailable")
+  const show = (view: AgentView) =>
+    act(async () => {
+      root.render(
+        <Provider store={store}>
+          <AgentViews sessionId="a" views={[view]} />
+        </Provider>,
+      )
+      await settle()
+    })
+  const field = () => host.querySelector("textarea")
+  await show(draft)
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+      field(),
+      "Late, sorry.",
+    )
+    field()?.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  await press("Send", 0)
+  expect(send.mock.lastCall?.[0]).toMatchObject({ press: { words: "Late, sorry." } })
+  const rewritten = {
+    ...draft,
+    version: "3.0",
+    message: { to: "Mia", text: "Ten minutes!" },
+  }
+  await show(rewritten)
+  expect(field()?.value).toBe("Late, sorry.")
+  await act(async () => {
+    source.emit({
+      kind: "transcript",
+      transcript: {
+        ...emptyTranscript("a"),
+        revision: 100,
+        messages: [
+          { id: `${send.mock.lastCall?.[0].messageId}`, at: 1, role: "user", parts: [] },
+        ],
+      },
+    })
+    await settle()
+  })
+  expect(field()?.value).toBe("Ten minutes!")
+})

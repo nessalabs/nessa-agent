@@ -69,7 +69,8 @@ pub(in crate::application::service) fn submission_fingerprint(
                 "press",
                 press.view().to_string(),
                 press.version().to_string(),
-                press.action()
+                press.action(),
+                press.words()
             ]));
     }
     if !message.person_words.is_empty() {

@@ -1,9 +1,11 @@
 import { matrix, type Feature } from "@nessalabs/lightbox"
 import { useState } from "react"
 import { useClock } from "../../clock"
+import { createMessageEdits } from "../application/message-edits"
 import type { AgentView } from "../model/agent-view"
 import type { ViewClock } from "../model/view-timer"
 import { AgentViewCard } from "./agent-view"
+import { MessageEditsProvider } from "./message-edits"
 
 export default {
   title: "Conversation/Agent view",
@@ -46,7 +48,20 @@ const states = {
   open: { state: "open" },
   pressing: { state: "open", pressing: "send" },
   "gateway away": { state: "open", disabled: true },
+  edited: { state: "open", typing: "Ten minutes late.\nStart without me!" },
+  emptied: { state: "open", typing: "" },
+  "too long": { state: "open", typing: "Every line counts. ".repeat(220) },
+  "changed while typing": {
+    state: "open",
+    typing: "Ten minutes late, sorry!",
+    over: "Running late!",
+  },
   answered: { state: "answered", pressed: "send" },
+  "answered with a change": {
+    state: "answered",
+    pressed: "send",
+    words: "Ten minutes late. Start without me!",
+  },
   ended: { state: "ended" },
 } as const
 
@@ -61,26 +76,40 @@ export const MessageDraft = matrix(
       pressed?: string
       pressing?: string
       disabled?: boolean
+      words?: string
+      typing?: string
+      over?: string
     } = states[state]
+    const view: AgentView = {
+      viewId: "0123456789abcdef0123456789abcdef",
+      version: "1.0",
+      state: shown.state,
+      pressed: shown.pressed,
+      words: shown.words,
+      kind: "message",
+      message: drafts[draft],
+      actions: draft === "Long buttons" ? longActions : actions,
+      fallback: "A message is ready.",
+    }
+    const [edits] = useState(() => {
+      const made = createMessageEdits()
+      const { typing, over = drafts[draft].text } = shown
+      const message = { ...drafts[draft], text: over }
+      if (typing !== undefined) made.type({ ...view, message }, typing)
+      return made
+    })
     return (
-      <div style={{ padding: 16 }}>
-        <AgentViewCard
-          view={{
-            viewId: "0123456789abcdef0123456789abcdef",
-            version: "1.0",
-            state: shown.state,
-            pressed: shown.pressed,
-            kind: "message",
-            message: drafts[draft],
-            actions: draft === "Long buttons" ? longActions : actions,
-            fallback: "A message is ready.",
-          }}
-          pressing={shown.pressing}
-          disabled={shown.disabled}
-          onPress={() => {}}
-          onTimer={async () => {}}
-        />
-      </div>
+      <MessageEditsProvider value={edits}>
+        <div style={{ padding: 16 }}>
+          <AgentViewCard
+            view={view}
+            pressing={shown.pressing}
+            disabled={shown.disabled}
+            onPress={() => {}}
+            onTimer={async () => {}}
+          />
+        </div>
+      </MessageEditsProvider>
     )
   },
   { widths: [320] },
