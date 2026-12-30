@@ -121,6 +121,7 @@ export {
   isImageFile,
   linkablePath,
   linkedFile,
+  isVideoFile,
   previewableImage,
   validDraftAttachments,
 } from "./model"
