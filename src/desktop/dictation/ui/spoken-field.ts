@@ -8,6 +8,7 @@ import {
   useRef,
   type RefObject,
 } from "react"
+import { inModal, isInLayerOf } from "../../adapters/modal"
 import { composing } from "../../ui/composing"
 import { caretAfterWords, spokenParts } from "../../workspace/model/spoken-words"
 import { allWords } from "../model/dictation"
@@ -49,6 +50,9 @@ const isEditable = (target: EventTarget | null) =>
   target instanceof HTMLInputElement ||
   target instanceof HTMLTextAreaElement ||
   (target instanceof HTMLElement && target.isContentEditable)
+
+const isBeside = (target: EventTarget | null, box: Element) =>
+  isInLayerOf(target, box) && (inModal(box) || !isEditable(target))
 
 const caretIn = (field: Field | null, text: string) =>
   field && field === field.ownerDocument.activeElement
@@ -111,10 +115,9 @@ function useSpeechIn(
     if (!speech || !box) return
     if (composing({ nativeEvent: event, keyCode: event.keyCode })) return
     const isAround = target instanceof Node && target.contains(box)
-    const isOnMicrophone = target instanceof Element && target.matches("[data-speak]")
     const isWaiting = isLive || phase === "asking"
     if (event.key === "Escape" && isWaiting) {
-      if (!isAround && !isOnMicrophone) return
+      if (!isAround && !isBeside(target, box)) return
       speech.cancel()
     } else if (event.key === "Enter" && isLive) {
       const isSend = (event.metaKey || event.ctrlKey) && !isEditable(target)

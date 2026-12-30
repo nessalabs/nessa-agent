@@ -92,5 +92,28 @@ export default story(
       abort,
       "the next Return to add the comment to the message",
     )
+
+    await chip.click()
+    const card = page.locator("[data-quote-card]")
+    const edit = card.getByRole("textbox", { name: "Comment" })
+    await card.locator("[data-speak]").click()
+    await say(page, "Not these")
+    await waitFor(
+      () => edit.inputValue(),
+      (text) => text === "Is that safe? Not these",
+      abort,
+      "the added quote's box to listen",
+    )
+    await card.getByRole("button", { name: "Remove quote" }).focus()
+    await page.keyboard.press("Escape")
+    await waitFor(
+      () => edit.inputValue(),
+      (text) => text === "Is that safe?",
+      abort,
+      "Escape beside the box to cancel the speaking",
+    )
+    assert.equal(await openMicrophones(page), 0)
+    await page.keyboard.press("Escape")
+    await card.waitFor({ state: "hidden" })
   },
 )

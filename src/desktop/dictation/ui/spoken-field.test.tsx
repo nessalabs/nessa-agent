@@ -57,6 +57,9 @@ function Box({
         }}
       />
       <SpeakButton spoken={spoken} />
+      <button type="button" data-beside="">
+        Remove
+      </button>
     </form>
   )
 }
@@ -161,15 +164,16 @@ async function showInDialog(around: Around, closed: () => void) {
   await act(async () => settle(5))
   const panel = document.querySelector('[role="dialog"]')
   const box = panel?.querySelector("textarea")
+  const beside = panel?.querySelector("[data-beside]")
   const speak = panel?.querySelector<HTMLButtonElement>("[data-speak]")
-  if (!panel || !box || !speak) throw new Error("the dialog drew no box")
+  if (!panel || !box || !beside || !speak) throw new Error("the dialog drew no box")
   await act(async () => speak.click())
   await act(async () => settle(5))
   expect(speak.dataset.speak).toBe("listening")
-  return { panel, box, speak }
+  return { panel, box, beside, speak }
 }
 
-it.each(["box", "panel"] as const)(
+it.each(["box", "panel", "beside"] as const)(
   "[DICTATE-005|unit|escape-cancels-first] Escape on the %s cancels the speaking and leaves the window around it open",
   async (place) => {
     const closed = vi.fn()
@@ -180,6 +184,29 @@ it.each(["box", "panel"] as const)(
     expect(closed).not.toHaveBeenCalled()
     await key({ key: "Escape" }, places[place])
     expect(closed).toHaveBeenCalledWith(false)
+  },
+)
+
+it.each([
+  { place: "a button beside the box", tag: "button", role: null, phase: "idle" },
+  { place: "another text field", tag: "input", role: null, phase: "listening" },
+  { place: "an open menu", tag: "button", role: "menu", phase: "listening" },
+])(
+  "[DICTATE-005|unit|escape-cancels-first] Escape on $place leaves the speaking $phase",
+  async ({ tag, role, phase }) => {
+    const left = vi.fn()
+    await show(sampleDictation(), ["a note"])
+    await press()
+    const around = document.createElement("div")
+    if (role) around.setAttribute("role", role)
+    const place = document.createElement(tag)
+    around.append(place)
+    around.addEventListener("keydown", left)
+    host.append(around)
+    await key({ key: "Escape" }, place)
+    expect(microphone().dataset.speak).toBe(phase)
+    expect(left).toHaveBeenCalledTimes(phase === "idle" ? 0 : 1)
+    around.remove()
   },
 )
 
