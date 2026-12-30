@@ -7,7 +7,6 @@ import {
   selectBaseFrom,
   selectBaseIsOpen,
   selectBaseProject,
-  selectChatGatewayStatus,
 } from "../../adapters/store/selectors"
 import type { ProjectBranches } from "../../model/chat-base"
 
@@ -22,9 +21,7 @@ export function useComposerBase(sessionId: string): ComposerBase | undefined {
   const from = useWorkspaceSelector((state) => selectBaseFrom(state, sessionId))
   const isOpen = useWorkspaceSelector((state) => selectBaseIsOpen(state, sessionId))
   const asked = useWorkspaceSelector((state) => selectBaseProject(state, sessionId))
-  const status = useWorkspaceSelector((state) =>
-    selectChatGatewayStatus(state, sessionId),
-  )
+  const listing = useWorkspaceSelector((state) => state.workspace.channels)
   const project = offered || from !== undefined ? asked : undefined
   const [read, setRead] = useState<Read | null>(null)
   const latest = useRef(0)
@@ -46,7 +43,7 @@ export function useComposerBase(sessionId: string): ComposerBase | undefined {
     return () => {
       latest.current += 1
     }
-  }, [ask, status])
+  }, [ask, listing])
 
   const branches = read?.project === project ? read?.branches : undefined
   return useMemo(() => {

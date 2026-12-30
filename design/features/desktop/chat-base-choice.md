@@ -27,7 +27,7 @@ Sources, each quoted where a rule below rests on it:
 
 ## Requirements
 
-- **BASECHOICE-001**: While "Where a chat works" is on, a new chat in a project whose folder is a Git repository with a branch shows its place, which starts as the project's folder. Simple mode, a project without a repository, and a chat that was made show nothing. A worktree chosen before switching to Simple mode stays visible, because the chat will start in it. The branches are read again when the connection to the gateway changes, and branches that could not be read are never shown as the whole list.
+- **BASECHOICE-001**: While "Where a chat works" is on, a new chat in a project whose folder is a Git repository with a branch shows its place, which starts as the project's folder. Simple mode, a project without a repository, and a chat that was made show nothing. A worktree chosen before switching to Simple mode stays visible, because the chat will start in it. The branches are read again each time the projects are listed again, as after the gateway was away, and branches that could not be read are never shown as the whole list.
   Required scenarios: branches-read, one-chip-left-of-access, picks-a-branch, nothing-to-choose, offered-for-a-repository-in-advanced, only-where-offered, no-repository, read-again-after-reconnecting, newest-read-counts
 
 - **BASECHOICE-002**: A chat with its own worktree is made with the chosen branch and works in a new folder. A chat in the project's folder names no place, so it is made as it always was.
@@ -36,11 +36,11 @@ Sources, each quoted where a rule below rests on it:
 - **BASECHOICE-003**: All tries of a first message name the place that is shown. The place can't change while one is on its way, opens again only when the gateway refuses the place itself, and stays after no answer, also when a later try is refused.
   Required scenarios: held-while-asked, refused-opens-again, no-answer-keeps-the-place, closed-while-asked, project-joined
 
-- **BASECHOICE-004**: The place comes back with an unstarted chat after a restart. After a restart with any of its messages on the way, the place can't change, also when an earlier message was refused. A chat moved to another project before it starts goes back to that project's folder.
+- **BASECHOICE-004**: The place comes back with an unstarted chat after a restart. After a restart with any of its messages on the way, the place can't change, also when an earlier message was refused. A chat an older window sent a message for keeps the project's folder. A chat moved to another project before it starts goes back to that project's folder.
   Required scenarios: comes-back, second-message-on-its-way, kept-without-a-place, another-project
 
-- **BASECHOICE-005**: A refused place is named beside the message in a few words, the message stays, and it can be sent again from another place.
-  Required scenarios: refusal-words, refused-branch-in-the-window
+- **BASECHOICE-005**: A refused place is named beside the message in a few words, the message stays, and it can be sent again from another place. When an earlier worktree is in the way of a chat in the project's folder, the words say that instead.
+  Required scenarios: refusal-words, earlier-worktree-in-the-way, refused-branch-in-the-window
 
 ## Plan
 

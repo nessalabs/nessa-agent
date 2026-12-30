@@ -4,14 +4,12 @@ import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { changeFeatures } from "../../../app-mode"
-import { makeDesktopStore, type DesktopStore } from "../../../store"
+import { makeDesktopStore } from "../../../store"
 import type { ComposerBase } from "../../../ui/composer-base-picker"
 import { createQuestionFlights } from "../../application/question-flights"
 import type { ChannelSource } from "../../application/ports"
 import { chooseBase } from "../../adapters/store/base-commands"
-import { loadWorkspace, newSession } from "../../adapters/store/commands"
-import { workspaceActions } from "../../adapters/store/slice"
-import { LOCAL_GATEWAY_ID, type GatewayConnectionState } from "../../model/gateway-id"
+import { followWorkspace, loadWorkspace, newSession } from "../../adapters/store/commands"
 import type { ProjectBranches } from "../../model/chat-base"
 import {
   fakeSource,
@@ -45,8 +43,9 @@ function Reads({ sessionId }: { sessionId: string }) {
 }
 
 async function newChat(branches: NonNullable<ChannelSource["branches"]>) {
+  const source = fakeSource()
   const store = makeDesktopStore({
-    workspace: fakeSource(),
+    workspace: source,
     now: () => 1000,
     newId: () => crypto.randomUUID(),
     measure: () => roomyGrid,
@@ -56,6 +55,7 @@ async function newChat(branches: NonNullable<ChannelSource["branches"]>) {
   })
   listCatalog(store)
   await store.dispatch(loadWorkspace())
+  store.dispatch(followWorkspace())
   store.dispatch(newSession({ channelId: "empty" }))
   const [sessionId] = shown(store).slice(-1)
   await act(async () => {
@@ -66,26 +66,13 @@ async function newChat(branches: NonNullable<ChannelSource["branches"]>) {
     )
     await settle()
   })
-  return { store, sessionId }
+  return { store, source, sessionId }
 }
 
-const connection = (store: DesktopStore, status: GatewayConnectionState) =>
+const listedAgain = (source: ReturnType<typeof fakeSource>) =>
   act(async () => {
-    store.dispatch(
-      workspaceActions.gatewaysUpdated({
-        gateways: [
-          {
-            gatewayId: LOCAL_GATEWAY_ID,
-            label: "Local",
-            url: "",
-            isLocal: true,
-            status,
-            updatedAtMs: 1,
-          },
-        ],
-      }),
-    )
-    await settle()
+    source.emit({ kind: "resync" })
+    await settle(20)
   })
 
 it("[BASECHOICE-001|component|only-where-offered] reads no branches in Simple mode, and keeps showing a worktree chosen before", async () => {
@@ -109,20 +96,20 @@ it("[BASECHOICE-001|component|no-repository] shows no place for a project withou
 it("[BASECHOICE-001|component|read-again-after-reconnecting] offers the place once the branches can be read again", async () => {
   vi.spyOn(console, "warn").mockImplementation(() => {})
   let isUp = false
-  const { store } = await newChat(async () => {
+  const { source } = await newChat(async () => {
     if (!isUp) throw new Error("disconnected")
     return main
   })
   expect(base).toBeUndefined()
   isUp = true
-  await connection(store, "connected")
+  await listedAgain(source)
   expect(base?.branches).toEqual(["main"])
 })
 
 it("[BASECHOICE-001|component|newest-read-counts] drops an answer that a newer read has overtaken", async () => {
   const answers: ((branches: ProjectBranches | null) => void)[] = []
-  const { store } = await newChat(() => new Promise((resolve) => answers.push(resolve)))
-  await connection(store, "reconnecting")
+  const { source } = await newChat(() => new Promise((resolve) => answers.push(resolve)))
+  await listedAgain(source)
   expect(answers).toHaveLength(2)
   await act(async () => {
     answers[1]?.(main)

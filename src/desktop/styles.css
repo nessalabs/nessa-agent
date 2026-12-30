@@ -1279,22 +1279,16 @@ html:not(.dark) [data-surface] {
   flex: 0 1000 auto;
 }
 
-.desktop-composer-base > svg {
-  width: 16px;
-  height: 16px;
-  flex: none;
-}
-
 .desktop-composer-base > span {
-  flex: none;
-}
-
-.desktop-composer-base > .desktop-composer-base-branch {
   overflow: hidden;
   min-width: 0;
   flex: 0 1 auto;
-  color: color-mix(in oklab, var(--foreground) 42%, transparent);
   text-overflow: ellipsis;
+}
+
+.desktop-composer-base > .desktop-composer-base-branch {
+  flex-shrink: 1000;
+  color: color-mix(in oklab, var(--foreground) 42%, transparent);
 }
 
 .desktop-composer-base-menu {
@@ -1307,6 +1301,10 @@ html:not(.dark) [data-surface] {
 
 .desktop-composer-base-menu :has(> .desktop-composer-base-words) > svg {
   margin-top: 2px;
+}
+
+.desktop-composer-base-menu :has(> .desktop-composer-base-words) > :has(svg) {
+  margin-top: 3px;
 }
 
 .desktop-composer-base-words {
@@ -1346,19 +1344,19 @@ html:not(.dark) [data-surface] {
   color: color-mix(in oklab, var(--destructive) 82%, var(--foreground));
 }
 
-@container (max-width: 460px) {
+@container (max-width: 500px) {
   .desktop-composer-base > .desktop-composer-base-branch {
     display: none;
   }
 }
 
-@container (max-width: 380px) {
+@container (max-width: 430px) {
   .desktop-composer-base ~ .desktop-composer-access > span {
     display: none;
   }
 }
 
-@container (max-width: 290px) {
+@container (max-width: 306px) {
   .desktop-composer-base > span {
     display: none;
   }

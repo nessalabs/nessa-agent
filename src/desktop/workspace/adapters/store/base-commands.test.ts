@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest"
 import type { OutgoingMessage } from "../../application/ports"
-import { baseChoiceOf, baseFiled } from "../../application/usecases/chat-base"
+import { baseChoiceOf } from "../../application/usecases/chat-base"
 import type { FailureDiagnostic } from "../../model/failure"
 import { ready, settle, shown, testIndex } from "../../testing"
 import { chooseBase } from "./base-commands"
+import { workspaceActions } from "./slice"
 import { newSession, resendMessage, sendMessage, setComposerText } from "./commands"
 import { selectBaseFrom, selectBaseIsOpen } from "./selectors"
 
@@ -61,18 +62,27 @@ it("[BASECHOICE-003|unit|project-joined] keeps the place and its lock when the c
   const { store } = chat
   const index = testIndex()
   const [root] = index.channels
-  const twin = index.channels.find(({ id }) => id === "empty")
-  if (!root || !twin) throw new Error("no projects")
-  const session = store.getState().workspace.sessions[chat.sessionId]
-  const joined = baseFiled(store.getState().workspace.baseChoices, session, {
-    ...session,
-    channelId: root.id,
-  })
-  expect(joined[chat.sessionId]).toEqual({
-    channelId: root.id,
-    from: "older",
-    state: "unsure",
-  })
+  if (!root) throw new Error("no projects")
+  store.dispatch(
+    workspaceActions.indexLoaded({
+      index: {
+        ...index,
+        channels: index.channels.map((channel) =>
+          channel === root
+            ? {
+                ...channel,
+                places: { home: root.id, on: { local: root.id, box: "empty" } },
+              }
+            : channel,
+        ),
+      },
+      draftId: "unused",
+      read: "joined",
+    }),
+  )
+  expect(store.getState().workspace.sessions[chat.sessionId]?.channelId).toBe(root.id)
+  expect(chat.from()).toBe("older")
+  expect(chat.isOpen()).toBe(false)
 })
 
 const refusal = (code: string): FailureDiagnostic => ({ code, message: code })
@@ -127,6 +137,17 @@ describe("where a new chat works", () => {
       expect(chat.starts().at(-1)).toMatchObject({ base: { branch: "main" } })
     },
   )
+
+  it("[BASECHOICE-005|unit|earlier-worktree-in-the-way] says an earlier worktree is in the way of a chat in the project's folder", async () => {
+    const chat = await newChat()
+    chat.source.refuse("send", "unavailable", refusal("own_copy_not_made"))
+    await chat.send()
+    expect(chat.isOpen()).toBe(true)
+    expect(chat.failed()?.delivery).toMatchObject({
+      state: "failed",
+      diagnostic: { code: "earlier_worktree_in_the_way" },
+    })
+  })
 
   it("[BASECHOICE-003|unit|no-answer-keeps-the-place] keeps the place after no answer, also after a later refusal", async () => {
     const chat = await newChat()

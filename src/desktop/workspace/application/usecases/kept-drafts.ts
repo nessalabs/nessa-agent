@@ -230,7 +230,7 @@ function homeReturned(
   const restored = baseAfterRestart(
     base,
     kept.started?.channelId,
-    kept.unsent.some(({ delivery }) => delivery?.state === "sending"),
+    kept.unsent.some(({ delivery }) => !base || delivery?.state === "sending"),
   )
   const settings: WorkspaceState = {
     ...state,

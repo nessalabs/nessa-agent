@@ -50,11 +50,17 @@ const refusals: Readonly<Record<string, FailureDiagnostic>> = {
   },
 }
 
+const earlierNotCleared: FailureDiagnostic = {
+  code: "earlier_worktree_in_the_way",
+  message: "An earlier worktree of this chat could not be cleared yet. Try again soon.",
+}
+
 export function baseDiagnostic(
   base: ChatBase | undefined,
   diagnostic: FailureDiagnostic | undefined,
 ): FailureDiagnostic | undefined {
   const code = diagnostic?.code
+  if (!base && code === "own_copy_not_made") return earlierNotCleared
   return base && code !== undefined && Object.hasOwn(refusals, code)
     ? refusals[code]
     : diagnostic
