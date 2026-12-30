@@ -60,6 +60,8 @@ pub struct LogPart {
 pub trait Logs: Send + Sync {
     async fn tail(&self, service: &ServiceId, run: u32) -> Result<LogPart, StoreProblem>;
 
+    async fn say(&self, service: &ServiceId, run: u32, line: &str);
+
     async fn keep_within_limit(&self, service: &ServiceId, run: u32);
 
     async fn remove(&self, service: &ServiceId);

@@ -8,8 +8,9 @@ export type ServicesClient = Pick<ClientGroups, "window">
 function whyOf(cause: unknown): ServiceRefusal {
   switch (refusalCode(cause)) {
     case "not_allowed":
-    case "not_supported":
       return "denied"
+    case "not_supported":
+      return "not_offered"
     case "service_port_taken":
       return "port_taken"
     case "service_is_stopping":

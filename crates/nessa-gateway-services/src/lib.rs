@@ -1,5 +1,7 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 
+pub mod agent_tools;
+
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -32,6 +34,8 @@ pub trait MayOpenTerminals: Send + Sync {
         request_id: &str,
         chat: &ConversationId,
     ) -> Result<(), MayNot>;
+
+    async fn works_here(&self, chat: &ConversationId) -> Result<bool, MayNot>;
 }
 
 pub struct ServicesArea {
@@ -141,7 +145,7 @@ macro_rules! not_reached {
 fn not_started(why: NotDone) -> Refused<ServicesStartError> {
     use ServicesStartError as Code;
     Refused::Because(match why {
-        NotDone::CannotKeepHere => Code::ServiceCannotRunHere,
+        NotDone::CannotKeepHere | NotDone::ChatIsElsewhere => Code::ServiceCannotRunHere,
         NotDone::PortTaken => Code::ServicePortTaken,
         NotDone::AnotherCommandRuns => Code::ServiceRunsAlready,
         NotDone::IsStopping => Code::ServiceIsStopping,
@@ -191,6 +195,15 @@ impl Handle<ServicesStart> for ServicesArea {
             )
             .await
             .map_err(not_reached!(ServicesStartError))?;
+        let found = services
+            .find(&id)
+            .ok_or(Refused::Because(ServicesStartError::ServiceNotFound))?;
+        let works_here = self.chats.works_here(&found.chat).await;
+        if !works_here.map_err(|_| Refused::Shared(SharedRefusal::Unavailable))? {
+            let by = person(caller);
+            let why = services.refuse_elsewhere(found.chat, found.name, by).await;
+            return Err(not_started(why));
+        }
         let started = services.start_again(&id, person(caller)).await;
         let (Started::Now(service) | Started::Already(service)) = started.map_err(not_started)?;
         Ok(ServicesStartResult {

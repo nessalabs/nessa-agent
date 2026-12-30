@@ -13,13 +13,14 @@ nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-product-values = { path = "../nessa-product-values" }
 nessa-services = { path = "../nessa-services" }
 async-trait = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 
 [dev-dependencies]
 nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-services-host = { path = "../nessa-services-host" }
-serde_json = "1"
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "net"] }
 

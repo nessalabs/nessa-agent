@@ -36,8 +36,11 @@ export function ServiceLog({
     const answer = await source.log(sessionId, serviceId).catch(() => undefined)
     if (ask !== asks.current) return
     if (answer?.ok) setLog(answer.value)
-    else setLog((last) => last ?? "unread")
-  }, [source, sessionId, serviceId])
+    else
+      setLog((last) =>
+        last !== undefined && last !== "unread" && last.run === run ? last : "unread",
+      )
+  }, [source, sessionId, serviceId, run])
   useEffect(() => {
     void read()
     return () => {
@@ -50,33 +53,41 @@ export function ServiceLog({
     mode: "after-settle",
     onPoll: read,
   })
-  const text = log === undefined || log === "unread" ? "" : log.text.trimEnd()
+  const isRead = log !== undefined && log !== "unread"
+  const text = isRead ? log.text.trimEnd() : ""
+  const isCut = isRead && log.cut
   useLayoutEffect(() => {
     const shown = page.current
     if (shown && atEnd.current) shown.scrollTop = shown.scrollHeight
   }, [text])
   return (
     <div id={id} className="service-log" role="region" aria-label={`${service.name} log`}>
-      <pre
-        ref={page}
-        tabIndex={0}
-        data-empty={text === "" || undefined}
-        onScroll={({ currentTarget: { scrollHeight, scrollTop, clientHeight } }) => {
-          atEnd.current = scrollHeight - scrollTop - clientHeight < nearEndPx
-        }}
-      >
-        {log === undefined
-          ? "Reading the log"
-          : log === "unread"
-            ? "The log can’t be read right now."
-            : text || "Nothing printed yet"}
-      </pre>
+      <div className="service-log-page">
+        <pre
+          ref={page}
+          tabIndex={0}
+          data-empty={text === "" || undefined}
+          onScroll={({ currentTarget: { scrollHeight, scrollTop, clientHeight } }) => {
+            atEnd.current = scrollHeight - scrollTop - clientHeight < nearEndPx
+          }}
+        >
+          {isCut ? (
+            <span className="service-log-cut">Older lines aren’t shown.{"\n"}</span>
+          ) : null}
+          {log === undefined
+            ? "Reading the log"
+            : log === "unread"
+              ? "The log can’t be read right now."
+              : text || "Nothing printed yet"}
+        </pre>
+      </div>
       <div className="service-log-acts">
         {text ? (
           <>
             <Button
               type="button"
               variant="tinted"
+              shape="pill"
               size="28"
               onClick={() => onQuote(text)}
             >

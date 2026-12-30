@@ -1,4 +1,6 @@
 use super::*;
+use nessa_services::domain::{Port, ServiceCommand, ServiceName};
+use serde_json::json;
 
 struct ThisPath;
 
@@ -46,20 +48,22 @@ impl Desk {
         tool: &str,
         arguments: Value,
     ) -> Result<Value, String> {
-        let turn = Turn {
+        let turn = AgentTurn {
             chat: chat(of),
             by: Actor::Agent {
                 turn: "turn-1".into(),
             },
             folder,
         };
-        done(&self.services, turn, asked(tool, arguments)?).await
+        AgentAsk::read(tool, arguments)?
+            .done(&self.services, turn)
+            .await
     }
 
     async fn comes_to(&self, of: u8, state: &str) {
         let mut changes = self.services.changes();
         let reached = async {
-            while self.ask(of, LIST, json!({})).await.unwrap()["services"][0]["state"] != state {
+            while self.ask(of, "list", json!({})).await.unwrap()["services"][0]["state"] != state {
                 changes.changed().await.unwrap();
             }
         };
@@ -72,20 +76,22 @@ impl Desk {
 async fn spec_services_005_agent_in_its_chat() {
     let desk = desk().await;
     let web = json!({"name": "web", "command": "echo up; exec sleep 60"});
-    let started = desk.ask(ADA, START, web.clone()).await.unwrap();
+    let started = desk.ask(ADA, "start", web.clone()).await.unwrap();
     assert_eq!(started["ranAlready"], false);
     desk.comes_to(ADA, "running").await;
-    let again = desk.ask(ADA, START, web).await.unwrap();
+    let again = desk.ask(ADA, "start", web).await.unwrap();
     assert_eq!(
         (&again["ranAlready"], &again["run"]),
         (&json!(true), &json!(1))
     );
-    let stopped = desk.ask(ADA, STOP, json!({"name": "web"})).await.unwrap();
+    let stopped = desk.ask(ADA, "stop", json!({"name": "web"})).await.unwrap();
     assert_eq!(stopped["state"], "stopped");
-    let log = desk.ask(ADA, READ_LOG, json!({"name": "web"})).await;
+    let log = desk.ask(ADA, "read_log", json!({"name": "web"})).await;
     assert_eq!(log.unwrap()["log"], "up\n");
-    desk.ask(ADA, REMOVE, json!({"name": "web"})).await.unwrap();
-    let list = desk.ask(ADA, LIST, json!({})).await.unwrap();
+    desk.ask(ADA, "remove", json!({"name": "web"}))
+        .await
+        .unwrap();
+    let list = desk.ask(ADA, "list", json!({})).await.unwrap();
     assert_eq!(list, json!({"services": []}));
 }
 
@@ -93,13 +99,17 @@ async fn spec_services_005_agent_in_its_chat() {
 async fn spec_services_005_another_chats_service_refused() {
     let desk = desk().await;
     let web = json!({"name": "web", "command": "exec sleep 60"});
-    desk.ask(ADA, START, web).await.unwrap();
+    desk.ask(ADA, "start", web).await.unwrap();
     desk.comes_to(ADA, "running").await;
     let nothing = json!({"services": []});
-    assert_eq!(desk.ask(BEN, LIST, json!({})).await.unwrap(), nothing);
-    for tool in [READ_LOG, STOP, REMOVE] {
+    assert_eq!(desk.ask(BEN, "list", json!({})).await.unwrap(), nothing);
+    for tool in ["read_log", "stop", "remove"] {
         let refused = desk.ask(BEN, tool, json!({"name": "web"})).await;
-        assert_eq!(refused, Err(not_done(&NotDone::NoSuchService)), "{tool}");
+        assert_eq!(
+            refused,
+            Err("This chat has no service with that name.".to_owned()),
+            "{tool}"
+        );
     }
     desk.comes_to(ADA, "running").await;
     BesideChats(desk.services.clone())
@@ -112,32 +122,10 @@ async fn spec_services_005_another_chats_service_refused() {
 async fn spec_services_001_cloud_chat_refused() {
     let desk = desk().await;
     let web = json!({"name": "web", "command": "exec sleep 60"});
-    let refused = desk.ask_in(None, ADA, START, web).await;
-    assert_eq!(refused, Err(ELSEWHERE.to_owned()));
+    let refused = desk.ask_in(None, ADA, "start", web).await;
+    let why = "This chat has no folder on this computer, so no service can run for it here.";
+    assert_eq!(refused, Err(why.to_owned()));
     assert!(desk.services.of_chat(&chat(ADA)).is_empty());
-}
-
-#[test]
-fn what_an_agent_asks_is_read_whole_or_refused() {
-    let start = |more: Value| {
-        let mut input = json!({"name": "web", "command": "pnpm dev"});
-        let more = more.as_object().unwrap().clone();
-        input.as_object_mut().unwrap().extend(more);
-        asked(START, input)
-    };
-    assert!(start(json!({"port": 5173})).is_ok());
-    for bad in [
-        json!({"port": 0}),
-        json!({"port": 65536}),
-        json!({"name": ""}),
-        json!({"name": "a".repeat(41)}),
-        json!({"command": " "}),
-        json!({"folder": "/"}),
-    ] {
-        assert_eq!(start(bad.clone()), Err(UNREADABLE), "{bad}");
-    }
-    assert_eq!(asked("restart", json!({"name": "web"})), Err(UNREADABLE));
-    assert_eq!(asked(LIST, json!({"chat": "x"})), Err(UNREADABLE));
 }
 
 fn service(name: &str, state: State) -> Service {
@@ -174,11 +162,4 @@ fn spec_services_010_there_after_a_restart() {
     assert_eq!(at(State::Running), at(State::Running));
     assert_ne!(at(State::Running), at(State::Answering));
     assert_ne!(at(stopped), at(State::Stopped { left_over: true }));
-}
-
-#[test]
-fn an_agent_is_told_the_address_only_while_it_answers() {
-    let answering = told(&service("web", State::Answering));
-    assert_eq!(answering["address"], "http://localhost:5173");
-    assert_eq!(told(&service("web", State::Running)).get("address"), None);
 }

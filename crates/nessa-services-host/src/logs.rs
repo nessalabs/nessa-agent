@@ -118,6 +118,26 @@ impl Logs for LogFiles {
             .map_err(|error| StoreProblem(error.to_string()))
     }
 
+    async fn say(&self, service: &ServiceId, run: u32, line: &str) {
+        let (logs, id, line) = (self.clone(), service.clone(), format!("{line}\n"));
+        let done = nessa_telemetry::blocking(move || {
+            logs.make_room(&id, run)?;
+            let mut file = OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(logs.file(&id, run))?;
+            file.write_all(line.as_bytes())
+        })
+        .await;
+        if !matches!(done, Ok(Ok(()))) {
+            tracing::warn!(
+                service = service.as_str(),
+                ?done,
+                "a service's log could not be written"
+            );
+        }
+    }
+
     async fn keep_within_limit(&self, service: &ServiceId, run: u32) {
         let (logs, path) = (self.clone(), self.file(service, run));
         let done = nessa_telemetry::blocking(move || logs.alone(|| cut(&path, logs.limit))).await;

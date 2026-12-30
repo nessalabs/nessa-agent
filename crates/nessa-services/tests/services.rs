@@ -31,11 +31,13 @@ struct World {
     will_not_end: Mutex<HashSet<ServiceId>>,
     leaves_over: Mutex<bool>,
     busy: Mutex<u32>,
+    unreachable: Mutex<bool>,
     answering: Mutex<HashSet<u16>>,
     rows: Mutex<HashMap<ServiceId, Service>>,
     entries: Mutex<Vec<Entry>>,
     store_fails: Mutex<bool>,
     removed_logs: Mutex<Vec<ServiceId>>,
+    said: Mutex<Vec<String>>,
 }
 
 struct OneProgram {
@@ -126,6 +128,9 @@ impl Keeper for Host {
     }
 
     async fn take_back(&self, id: &ServiceId) -> Result<Option<Box<dyn Kept>>, KeptFailure> {
+        if *self.0.unreachable.lock().unwrap() {
+            return Err(KeptFailure::Failed("its record cannot be read".into()));
+        }
         let mut busy = self.0.busy.lock().unwrap();
         if *busy > 0 {
             *busy -= 1;
@@ -180,6 +185,10 @@ impl Logs for Host {
             text: format!("run {run}"),
             ..LogPart::default()
         })
+    }
+
+    async fn say(&self, _: &ServiceId, _: u32, line: &str) {
+        self.0.said.lock().unwrap().push(line.to_owned());
     }
 
     async fn keep_within_limit(&self, _: &ServiceId, _: u32) {}
@@ -394,6 +403,8 @@ async fn spec_services_002_cannot_start() {
     let services = gateway(&world).await;
     let web = started(&services, web()).await;
     comes_to(&services, &web.id, State::Failed).await;
+    let said = world.said.lock().unwrap().clone();
+    assert_eq!(said, ["It could not start: no such program"]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -600,4 +611,52 @@ async fn spec_services_007_others_go_on() {
     comes_to(&services, &api.id, State::Running).await;
     assert_eq!(services.log(&api.id).await.unwrap().text, "run 1");
     services.stop(&api.id, person()).await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_003_a_stop_nobody_can_carry_out_is_answered() {
+    let world = Arc::new(World::default());
+    let before = gateway(&world).await;
+    let web = started(&before, web()).await;
+    comes_to(&before, &web.id, State::Running).await;
+    *world.unreachable.lock().unwrap() = true;
+    let after = gateway(&world).await;
+    let answer = after.stop(&web.id, person()).await;
+    assert_eq!(answer, Err(NotDone::StillRuns));
+    assert_eq!(
+        after.chat_goes(&chat("chat-1")).await,
+        Err(NotDone::StillRuns)
+    );
+    *world.unreachable.lock().unwrap() = false;
+    comes_to(&after, &web.id, State::Stopped { left_over: false }).await;
+    assert_eq!(world.running(), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_012_nothing_starts_while_its_chat_moves() {
+    let world = Arc::new(World::default());
+    let services = gateway(&world).await;
+    let of = chat("chat-1");
+    let web = started(&services, web()).await;
+    assert!(services.stays_still(&of).await.is_none());
+    services.stop(&web.id, person()).await.unwrap();
+    let still = services.stays_still(&of).await.expect("nothing runs");
+    let again = services.start_again(&web.id, person()).await;
+    assert_eq!(again, Err(NotDone::ChatIsGoing));
+    drop(still);
+    let again = services.start_again(&web.id, person()).await;
+    assert!(matches!(again, Ok(Started::Now(_))), "{again:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_006_a_refused_removal_is_on_record() {
+    let world = Arc::new(World::default());
+    let services = gateway(&world).await;
+    let web = started(&services, web()).await;
+    let answer = services.remove(&web.id, person()).await;
+    assert_eq!(answer, Err(NotDone::StillRuns));
+    let entries = world.entries.lock().unwrap();
+    let last = entries.last().unwrap();
+    assert_eq!(last.what, What::Refused { why: "still-runs" });
+    assert_eq!((last.run, &last.by), (Some(1), &person()));
 }

@@ -3,10 +3,12 @@ use std::{
     future::Future,
     path::PathBuf,
     sync::{Arc, Mutex, PoisonError},
+    time::Duration,
 };
 
 use nessa_conversation_core::ConversationId;
 use nessa_services_core::{last_lines, may_start, plain, Asked, Event, Run, StartAnswer};
+use nessa_timer::clock;
 use tokio::sync::watch;
 
 use super::keeping::{self, Slot};
@@ -16,6 +18,7 @@ use crate::domain::{Actor, Entry, Port, Service, ServiceCommand, ServiceId, Serv
 pub const MOST_RUNNING: usize = 8;
 pub const MOST_KEPT: usize = 32;
 pub const LONGEST_LOG: usize = 28 * 1024;
+pub const LONGEST_STOP: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RunLog {
@@ -42,6 +45,7 @@ pub enum Started {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NotDone {
     CannotKeepHere,
+    ChatIsElsewhere,
     PortTaken,
     AnotherCommandRuns,
     IsStopping,
@@ -57,6 +61,7 @@ impl NotDone {
     fn word(&self) -> &'static str {
         match self {
             Self::CannotKeepHere => "cannot-keep-here",
+            Self::ChatIsElsewhere => "chat-is-elsewhere",
             Self::PortTaken => "port-taken",
             Self::AnotherCommandRuns => "another-command-runs",
             Self::IsStopping => "is-stopping",
@@ -78,7 +83,25 @@ pub(super) struct Parts {
     pub(super) changes: watch::Sender<u64>,
     slots: Mutex<HashMap<ServiceId, Arc<Slot>>>,
     going: Mutex<HashSet<ConversationId>>,
+    leaving: Mutex<HashMap<ConversationId, usize>>,
     starts: tokio::sync::Mutex<()>,
+}
+
+pub struct StaysStill {
+    parts: Arc<Parts>,
+    chat: ConversationId,
+}
+
+impl Drop for StaysStill {
+    fn drop(&mut self) {
+        let mut leaving = self.parts.leaving();
+        if let Some(count) = leaving.get_mut(&self.chat) {
+            *count -= 1;
+            if *count == 0 {
+                leaving.remove(&self.chat);
+            }
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -102,6 +125,7 @@ impl Services {
             changes: watch::Sender::new(0),
             slots: Mutex::default(),
             going: Mutex::default(),
+            leaving: Mutex::default(),
             starts: tokio::sync::Mutex::new(()),
         });
         for service in saved {
@@ -139,7 +163,7 @@ impl Services {
             let (chat, name) = (asked.chat.clone(), asked.name.clone());
             let answer = parts.start(asked, by.clone()).await;
             if let Err(why) = &answer {
-                parts.refused(chat, name, by, why).await;
+                parts.refused(chat, name, by, None, why).await;
             }
             answer
         })
@@ -158,6 +182,17 @@ impl Services {
         self.start(asked, by).await
     }
 
+    pub async fn refuse_elsewhere(
+        &self,
+        chat: ConversationId,
+        name: ServiceName,
+        by: Actor,
+    ) -> NotDone {
+        let why = NotDone::ChatIsElsewhere;
+        self.parts.refused(chat, name, by, None, &why).await;
+        why
+    }
+
     pub async fn stop(&self, id: &ServiceId, by: Actor) -> Result<Service, NotDone> {
         let slot = self.parts.slot(id).ok_or(NotDone::NoSuchService)?;
         let parts = self.parts.clone();
@@ -169,7 +204,14 @@ impl Services {
         let parts = self.parts.clone();
         finish(async move {
             let _alone = parts.starts.lock().await;
-            parts.remove(&slot, by).await
+            let answer = parts.remove(&slot, by.clone()).await;
+            if let Err(why) = &answer {
+                let Service {
+                    chat, name, run, ..
+                } = slot.now();
+                parts.refused(chat, name, by, Some(run.number()), why).await;
+            }
+            answer
         })
         .await
     }
@@ -198,6 +240,21 @@ impl Services {
             services.sort_by(|a, b| a.name.as_str().cmp(b.name.as_str()));
         }
         chats
+    }
+
+    pub async fn stays_still(&self, chat: &ConversationId) -> Option<StaysStill> {
+        let still = {
+            let mut leaving = self.parts.leaving();
+            *leaving.entry(chat.clone()).or_default() += 1;
+            StaysStill {
+                parts: self.parts.clone(),
+                chat: chat.clone(),
+            }
+        };
+        drop(self.parts.starts.lock().await);
+        let slots = self.parts.of_chat(chat);
+        let is_over = |slot: &Arc<Slot>| slot.now().run.state().is_over();
+        slots.iter().all(is_over).then_some(still)
     }
 
     pub async fn chat_goes(&self, chat: &ConversationId) -> Result<(), NotDone> {
@@ -248,6 +305,10 @@ impl Parts {
         self.going.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn leaving(&self) -> std::sync::MutexGuard<'_, HashMap<ConversationId, usize>> {
+        self.leaving.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn slot(&self, id: &ServiceId) -> Option<Arc<Slot>> {
         self.slots().get(id).cloned()
     }
@@ -270,16 +331,23 @@ impl Parts {
             .send_modify(|count| *count = count.wrapping_add(1));
     }
 
-    async fn refused(&self, chat: ConversationId, name: ServiceName, by: Actor, why: &NotDone) {
+    async fn refused(
+        &self,
+        chat: ConversationId,
+        name: ServiceName,
+        by: Actor,
+        run: Option<u32>,
+        why: &NotDone,
+    ) {
         let entry = Entry {
             by,
             chat,
             name,
-            run: None,
+            run,
             what: What::Refused { why: why.word() },
         };
         if let Err(problem) = self.store.note(entry).await {
-            tracing::warn!(problem = %problem.0, "a refused start could not be written down");
+            tracing::warn!(problem = %problem.0, "a refusal could not be written down");
         }
     }
 
@@ -302,7 +370,8 @@ impl Parts {
             now: now.as_ref().map(|now| now.run.state()),
             same_command: same,
             others_running: running,
-            chat_is_going: self.going().contains(&asked.chat),
+            chat_is_going: self.going().contains(&asked.chat)
+                || self.leaving().contains_key(&asked.chat),
         };
         match may_start(question, MOST_RUNNING) {
             StartAnswer::Start => {}
@@ -363,6 +432,18 @@ impl Parts {
         slot.apply(self, number, Event::StopAsked, Some(entry))
             .await
             .map_err(|_| NotDone::NotRecorded)?;
+        let ended = self.ended(&mut seen, asked, number);
+        clock::timeout(LONGEST_STOP, ended)
+            .await
+            .unwrap_or(Err(NotDone::StillRuns))
+    }
+
+    async fn ended(
+        &self,
+        seen: &mut watch::Receiver<Service>,
+        asked: Service,
+        number: u32,
+    ) -> Result<Service, NotDone> {
         loop {
             let now = seen.borrow_and_update().clone();
             if now.run.number() != number {

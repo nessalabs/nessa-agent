@@ -63,7 +63,7 @@ it("holds one act for a service, and its refusal until the next act", () => {
     listed,
   )
   expect(refused.acts).toEqual({})
-  expect(refused.refused).toEqual({ shop: "still_runs" })
+  expect(refused.refused).toEqual({ shop: { why: "still_runs", of: one(1) } })
   const again = after([{ kind: "acted", serviceId: "shop", act: "stop" }], refused)
   expect(again.refused).toEqual({})
 })
@@ -75,4 +75,19 @@ it("forgets the refusal of a service that is gone", () => {
     { kind: "listed", ask: 1, services: [] },
   ])
   expect(shown.refused).toEqual({})
+})
+
+it("drops a refusal once the service has moved on", () => {
+  const refused = after([
+    { kind: "asked", ask: 1 },
+    { kind: "listed", ask: 1, services: [one(1)] },
+    { kind: "acted", serviceId: "shop", act: "stop" },
+    { kind: "answered", serviceId: "shop", why: "still_runs" },
+    { kind: "asked", ask: 2 },
+  ])
+  const listed = (service: Service) =>
+    after([{ kind: "listed", ask: 2, services: [service] }], refused).refused
+  expect(Object.keys(listed(one(1)))).toEqual(["shop"])
+  expect(listed({ ...one(1), state: "stopped" })).toEqual({})
+  expect(listed(one(2))).toEqual({})
 })

@@ -11,6 +11,7 @@ use crate::domain::{Actor, Entry, Service, What};
 const LOOK_AT_PORT: Duration = Duration::from_secs(1);
 const LOOK_AT_LOG: Duration = Duration::from_secs(5);
 const TRY_AGAIN: Duration = Duration::from_secs(1);
+const TRY_AGAIN_AT_MOST: Duration = Duration::from_secs(30);
 
 pub(super) struct Slot {
     service: watch::Sender<Service>,
@@ -112,28 +113,48 @@ pub(super) fn start(parts: Arc<Parts>, slot: Arc<Slot>) {
                     ?why,
                     "a service could not be started"
                 );
+                parts
+                    .logs
+                    .say(&service.id, number, &could_not_start(&why))
+                    .await;
                 slot.told(&parts, number, Event::CouldNotStart).await;
             }
         }
     });
 }
 
+fn could_not_start(why: &KeptFailure) -> String {
+    match why {
+        KeptFailure::Unsupported => "It could not start on this computer.".to_owned(),
+        KeptFailure::Busy => {
+            "It could not start: another Nessa still holds it. Try again.".to_owned()
+        }
+        KeptFailure::Failed(why) => format!("It could not start: {why}"),
+    }
+}
+
 pub(super) fn take_back(parts: Arc<Parts>, slot: Arc<Slot>) {
     tokio::spawn(async move {
         let service = slot.now();
+        let mut wait = TRY_AGAIN;
+        let mut told = false;
         let kept = loop {
             match parts.keeper.take_back(&service.id).await {
                 Ok(kept) => break kept,
                 Err(KeptFailure::Busy) => {}
                 Err(why) => {
-                    tracing::warn!(
-                        service = service.id.as_str(),
-                        ?why,
-                        "a service could not be looked for"
-                    );
+                    if !told {
+                        tracing::warn!(
+                            service = service.id.as_str(),
+                            ?why,
+                            "a service could not be looked for, and is looked for again"
+                        );
+                    }
+                    told = true;
+                    wait = (wait * 2).min(TRY_AGAIN_AT_MOST);
                 }
             }
-            clock::sleep(TRY_AGAIN).await;
+            clock::sleep(wait).await;
         };
         slot.came_back(&parts, kept.is_some()).await;
         if let Some(kept) = kept {

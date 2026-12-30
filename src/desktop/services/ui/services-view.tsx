@@ -34,8 +34,10 @@ export function ServicesView({
           title="Can’t show the services"
           description={
             unread === "denied"
-              ? "You can’t open terminals in this project."
-              : "Nessa didn’t get an answer."
+              ? "You need permission to use terminals in this project."
+              : unread === "not_offered"
+                ? "Services are off on this computer. Restarting Nessa may bring them back."
+                : "Nessa didn’t get an answer."
           }
           action={
             unread === "denied" ? undefined : (
@@ -106,7 +108,7 @@ export function ServicesView({
               }
               refused={
                 Object.hasOwn(refused, service.serviceId)
-                  ? refused[service.serviceId]
+                  ? refused[service.serviceId]?.why
                   : undefined
               }
               isOpen={open === service.serviceId}

@@ -33,6 +33,10 @@ impl MayOpenTerminals for HerChats {
             false => Err(MayNot::NoSuchChat),
         }
     }
+
+    async fn works_here(&self, chat: &ConversationId) -> Result<bool, MayNot> {
+        Ok(chat.to_string() != ANOTHER_OF_HERS)
+    }
 }
 
 struct ThisPath;
@@ -207,4 +211,16 @@ fn spec_services_005_plugin_refused() {
         assert_eq!(method["right"], Value::Null, "{name}");
         assert_eq!(method["permission"], "terminals.manage", "{name}");
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_services_012_none_starts_again_for_a_chat_that_left() {
+    let desk = desk().await;
+    let web = desk.runs(ANOTHER_OF_HERS, "exec sleep 60").await;
+    let ask = || one(ANOTHER_OF_HERS, &web);
+    let stopped = desk.ask::<ServicesStop>("ada", ask()).await;
+    assert_eq!(stopped.unwrap()["service"]["state"], "stopped");
+    let again = desk.ask::<ServicesStart>("ada", ask()).await;
+    assert_eq!(refusal(again).1, "service_cannot_run_here");
+    desk.ask::<ServicesRemove>("ada", ask()).await.unwrap();
 }

@@ -6004,6 +6004,7 @@ dependencies = [
  "nessa-product-values",
  "nessa-services",
  "nessa-services-host",
+ "serde",
  "serde_json",
  "tempfile",
  "tokio",

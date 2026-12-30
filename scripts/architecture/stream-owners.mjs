@@ -41,6 +41,23 @@ export const streamOwners = [
     ],
   },
   {
+    stream: "a chat's services, their logs, and starting, stopping and removing one",
+    owners: {
+      "src/desktop/": "src/desktop/services/adapters/gateway/services.ts",
+      "src/": null,
+    },
+    fakes: [],
+    patterns: [
+      ...callsOf([
+        "services.list",
+        "services.start",
+        "services.stop",
+        "services.remove",
+        "services.getLog",
+      ]),
+    ],
+  },
+  {
     stream:
       "a session's artifact reads and writes, their versions and comments, and the Library's listing",
     owners: {

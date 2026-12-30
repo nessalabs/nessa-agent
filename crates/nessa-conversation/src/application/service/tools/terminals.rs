@@ -99,6 +99,10 @@ impl ConversationService {
         self.admit_terminal(caller, AccessResource::of(&record))
     }
 
+    pub async fn runs_programs_here(&self, id: &ConversationId) -> Result<bool, ConversationError> {
+        Ok(!self.inner.environment.elsewhere(id).await?)
+    }
+
     pub async fn terminal_place(
         &self,
         caller: &ConversationCaller,

@@ -1,3 +1,4 @@
+import { Button } from "@nessa-ui/react/button"
 import { IconButton } from "../../ui/icon-button"
 import type { ServicesSource } from "../application/ports"
 import {
@@ -66,15 +67,22 @@ export function ServiceRow({
           </span>
         </button>
         {page !== undefined ? (
-          <a
+          <Button
+            asChild
+            variant="tinted"
+            shape="pill"
+            size="28"
             className="service-port"
-            href={page}
-            target="_blank"
-            rel="noreferrer"
-            aria-label={`Open ${name} at localhost:${port}`}
           >
-            {port}
-          </a>
+            <a
+              href={page}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={`Open ${name} at localhost:${port}`}
+            >
+              {port}
+            </a>
+          </Button>
         ) : null}
         <IconButton
           icon={isOver(service) ? "resume" : "stop"}

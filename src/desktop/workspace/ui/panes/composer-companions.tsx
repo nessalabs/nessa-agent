@@ -37,8 +37,10 @@ export function ComposerCompanions({ sessionId }: { sessionId: string }) {
   const all = useWorkspaceSelector(
     (state) => selectTranscript(state, sessionId)?.companions,
   )
-  const [first, ...others] = (all ?? []).filter((each) => services || !isServices(each))
-  if (!first || sharedHere(sessionId) === undefined) return null
+  const [first, ...others] = (all ?? []).filter((each) =>
+    isServices(each) ? services : sharedHere(sessionId) !== undefined,
+  )
+  if (!first) return null
   const open = ({ appId, view }: Companion) =>
     dispatch(openView({ kind: "companion", sessionId, companion: { appId, view } }))
   if (others.length === 0) {

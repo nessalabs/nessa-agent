@@ -477,7 +477,11 @@ impl ConversationService {
             )));
         }
         if let Some(services) = &self.inner.chat_services {
-            if let Err(error) = services.chat_goes(&id).await {
+            let ended = tokio::select! {
+                ended = services.chat_goes(&id) => ended,
+                () = self.retired() => Err(ConversationError::Unavailable),
+            };
+            if let Err(error) = ended {
                 return Err(ConversationError::DeletionIncomplete(Box::new(
                     DeletionFailures {
                         services: Some(error),

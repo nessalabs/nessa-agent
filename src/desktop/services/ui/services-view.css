@@ -54,6 +54,7 @@
 }
 
 .services-all {
+  font-size: var(--desktop-text-body);
   margin-inline-end: -2px;
 }
 
@@ -100,8 +101,7 @@
 }
 
 .service-open:focus-visible,
-.service-port:focus-visible,
-.service-log > pre:focus-visible,
+.service-log pre:focus-visible,
 .services-stale > button:focus-visible {
   outline: var(--desktop-focus-outline);
   outline-offset: 1px;
@@ -163,40 +163,27 @@
 }
 
 .service-port {
-  display: inline-flex;
-  height: 28px;
-  box-sizing: border-box;
   flex: none;
-  align-items: center;
-  padding: 0 10px;
-  border-radius: var(--desktop-radius-pill);
-  background: var(--desktop-hover);
-  color: var(--foreground);
-  font-size: 12.5px;
   font-variant-numeric: tabular-nums;
-  font-weight: 500;
-  text-decoration: none;
-  transition:
-    background-color var(--desktop-fast) ease,
-    transform var(--desktop-medium) var(--desktop-out);
-}
-
-.service-port:active {
-  transform: scale(0.97);
 }
 
 .service-log {
   padding-block-end: 12px;
 }
 
-.service-log > pre {
-  max-height: 180px;
+.service-log-page {
+  padding-block: 10px;
+  border-radius: 10px;
+  background: var(--desktop-pane-fill);
+}
+
+.service-log pre {
+  max-height: 171px;
   box-sizing: border-box;
   margin: 0;
   overflow: auto;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--desktop-pane-fill);
+  padding: 0 12px;
+  border-radius: var(--desktop-radius-xs);
   color: var(--desktop-muted);
   font: 400 12px / 19px var(--font-mono);
   overflow-wrap: anywhere;
@@ -204,7 +191,11 @@
   white-space: pre-wrap;
 }
 
-.service-log > pre[data-empty] {
+.service-log pre[data-empty] {
+  color: var(--desktop-faint);
+}
+
+.service-log-cut {
   color: var(--desktop-faint);
 }
 
@@ -219,17 +210,5 @@
 }
 
 .service-log-remove {
-  margin-inline-start: auto;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .service-port:hover {
-    background: var(--desktop-hover-strong);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .service-port:active {
-    transform: none;
-  }
+  margin-inline: auto 1px;
 }

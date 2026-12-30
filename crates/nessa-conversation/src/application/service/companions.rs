@@ -40,7 +40,7 @@ pub(in crate::application::service) fn with_companions(
 impl ConversationService {
     pub async fn is_gone(&self, id: &ConversationId) -> Result<bool, ConversationError> {
         let record = load_conversation(self.inner.metadata.as_ref(), id).await?;
-        Ok(record.is_none())
+        Ok(record.is_none_or(|record| record.deletion().is_some()))
     }
 
     pub fn beside_chat_changed(&self, id: &ConversationId) {

@@ -1,11 +1,16 @@
 import type { Service, ServiceAct, ServiceRefusal } from "./service"
 
+export interface Refused {
+  readonly why: ServiceRefusal
+  readonly of: Service | undefined
+}
+
 export interface ServiceList {
   readonly asked: number
   readonly services: readonly Service[] | undefined
   readonly unread: ServiceRefusal | undefined
   readonly acts: Readonly<Record<string, ServiceAct>>
-  readonly refused: Readonly<Record<string, ServiceRefusal>>
+  readonly refused: Readonly<Record<string, Refused>>
 }
 
 export type ServiceListEvent =
@@ -38,12 +43,19 @@ function without<Value>(
   return Object.fromEntries(Object.entries(all).filter(([each]) => each !== key))
 }
 
-function onlyOf<Value>(
-  all: Readonly<Record<string, Value>>,
+const named = (services: readonly Service[] | undefined, id: string) =>
+  services?.find(({ serviceId }) => serviceId === id)
+
+function stillHolds(
+  refused: Readonly<Record<string, Refused>>,
   services: readonly Service[],
-): Readonly<Record<string, Value>> {
-  const listed = new Set(services.map(({ serviceId }) => serviceId))
-  return Object.fromEntries(Object.entries(all).filter(([key]) => listed.has(key)))
+): Readonly<Record<string, Refused>> {
+  return Object.fromEntries(
+    Object.entries(refused).filter(([id, { of }]) => {
+      const now = named(services, id)
+      return now !== undefined && now.run === of?.run && now.state === of.state
+    }),
+  )
 }
 
 export function serviceList(list: ServiceList, event: ServiceListEvent): ServiceList {
@@ -56,7 +68,7 @@ export function serviceList(list: ServiceList, event: ServiceListEvent): Service
             ...list,
             services: event.services,
             unread: undefined,
-            refused: onlyOf(list.refused, event.services),
+            refused: stillHolds(list.refused, event.services),
           }
         : list
     case "unread":
@@ -76,7 +88,13 @@ export function serviceList(list: ServiceList, event: ServiceListEvent): Service
         refused:
           event.why === undefined
             ? list.refused
-            : { ...list.refused, [event.serviceId]: event.why },
+            : {
+                ...list.refused,
+                [event.serviceId]: {
+                  why: event.why,
+                  of: named(list.services, event.serviceId),
+                },
+              },
       }
   }
 }

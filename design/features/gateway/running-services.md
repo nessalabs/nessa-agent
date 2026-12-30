@@ -80,6 +80,27 @@ shows all of them. Issue: [#3292](https://github.com/nessalabs/nessa-agent/issue
 - **Only on this computer.** A chat whose folder is elsewhere is refused, and so is
   Windows for now.
 
+- **A chat with a running service doesn't move.** Its folder and its servers are here, so
+  the move is refused until they are stopped, as it is while the chat is at work. What is
+  over stays listed here and is not started again while the chat is away.
+- **A stop is answered within 30 seconds.** When nothing can be learned of the program by
+  then, the answer is that it still runs. The wish stays, and is carried out when Shepherd
+  can be asked again.
+
+## Where a chat can be
+
+| The chat is | List and log | Stop and remove | Start |
+|---|---|---|---|
+| here | yes | yes | yes |
+| on its way to another machine | yes | yes | refused |
+| on another machine, or in a sandbox | what was left here, all over | remove | refused |
+| of another gateway of this window | as that gateway answers | as that gateway answers | as that gateway answers |
+| being deleted | yes, until they are gone | yes | refused |
+| deleted | none. The next gateway ends any it still finds | none | refused |
+
+A chat of another gateway opens a service's page through the preview of that gateway, as
+any other local page of that chat does.
+
 ## What reaches it
 
 | Who | How |
@@ -132,6 +153,9 @@ list when a person or its agent removes it, or with its chat. The model is on th
 | It ended while no gateway ran | The next one says ended, and that something may be left over |
 | Two gateways overlap in an update | The next one waits for the name and tries again. It never says ended meanwhile |
 | An older run reports late | Dropped |
+| The chat is moved while one runs | The move is refused, and says why |
+| One is started while the chat is moving | Refused |
+| Shepherd can't be asked while a stop waits | After 30 seconds: it still runs. The stop is carried out later |
 | The start can't be written down | Refused, and nothing starts |
 
 ## Requirements
@@ -141,7 +165,7 @@ list when a person or its agent removes it, or with its chat. The model is on th
 - **SERVICES-002**: A start is refused when its port answers already. After it, the service says whether its port answers. One that ends or can't start says so with the end of its log, and is not started again by itself.
   Required scenarios: port-already-taken, port-answers, no-port-named, slow-to-answer, ends-by-itself, cannot-start
 - **SERVICES-003**: A stop answers stopped only when the program is gone, and says when something it started may be left. One that did not end in time says that it still runs, and can be asked again.
-  Required scenarios: stopped, left-over-after-stop, still-running, stopped-twice, stop-while-starting, killed-while-stopping
+  Required scenarios: a-stop-nobody-can-carry-out-is-answered, stopped, left-over-after-stop, still-running, stopped-twice, stop-while-starting, killed-while-stopping
 - **SERVICES-004**: A deleted chat's services are ended before its folder can go, and none starts in a chat that is being deleted. One that still runs holds the deletion back. Something left over does not.
   Required scenarios: chat-deleted, start-while-deleting, still-running-holds-it, left-over-does-not
 - **SERVICES-005**: An agent reaches the services of its own chat, a person those of chats in projects whose terminals they may open. A plugin and a visitor reach none.
@@ -157,6 +181,9 @@ list when a person or its agent removes it, or with its chat. The model is on th
   Required scenarios: each-state, opens-its-page, shows-its-log, stops, there-after-a-restart, not-in-simple
 - **SERVICES-011** [eval]: An agent starts a server in a chat. The person sees it beside the chat, opens it, stops it, and the port is free.
   Required scenarios: seen-opened-stopped
+
+- **SERVICES-012**: A chat leaves this machine only when none of its services runs, and none starts for it while it leaves or is away.
+  Required scenarios: a-chat-stays-while-its-server-runs, nothing-starts-while-its-chat-moves, none-starts-again-for-a-chat-that-left
 
 ## Who owns what
 
@@ -175,7 +202,7 @@ list when a person or its agent removes it, or with its chat. The model is on th
 - [x] `rules` The states in `nessa-services-core`, the state page and its model with controls that break it.
 - [x] `keep` Running, adopting, stopping and the log, over Shepherd.
 - [x] `calls` The gateway's calls and the agent's tools beside `nessa-background`, the rights and the record.
-- [ ] `window` The list beside a chat, from Nessa's components, held against the mock.
+- [x] `window` The list beside a chat, from Nessa's components, held against the mock.
 - [ ] `story` The evaluation story.
 
 Later steps, each with a page of its own:

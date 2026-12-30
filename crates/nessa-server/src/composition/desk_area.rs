@@ -232,6 +232,12 @@ impl MayOpenTerminals for ChatFolders {
             Err(_) => Err(MayNot::Unavailable),
         }
     }
+
+    async fn works_here(&self, chat: &ConversationId) -> Result<bool, MayNot> {
+        let chats = self.0.as_ref().ok_or(MayNot::Unavailable)?;
+        let here = chats.runs_programs_here(chat).await;
+        here.map_err(|_| MayNot::Unavailable)
+    }
 }
 
 #[cfg(test)]

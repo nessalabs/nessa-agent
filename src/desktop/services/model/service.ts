@@ -28,6 +28,7 @@ export type ServiceAct = "start" | "stop" | "remove"
 
 export type ServiceRefusal =
   | "denied"
+  | "not_offered"
   | "port_taken"
   | "stopping"
   | "still_runs"
@@ -95,6 +96,8 @@ export function refusalWords(why: ServiceRefusal, port: number | undefined): str
   switch (why) {
     case "denied":
       return "You can’t change this."
+    case "not_offered":
+      return "Services are off on this computer."
     case "port_taken":
       return port === undefined
         ? "Its port is already in use."

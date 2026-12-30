@@ -6,5 +6,6 @@ pub use ports::{
     Ending, Keeper, Kept, KeptFailure, LogPart, Logs, Ports, ServiceStore, StoreProblem,
 };
 pub use services::{
-    NotDone, RunLog, Services, StartRequest, Started, LONGEST_LOG, MOST_KEPT, MOST_RUNNING,
+    NotDone, RunLog, Services, StartRequest, Started, StaysStill, LONGEST_LOG, LONGEST_STOP,
+    MOST_KEPT, MOST_RUNNING,
 };
