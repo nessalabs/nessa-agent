@@ -1,14 +1,10 @@
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
 import type { Page } from "playwright"
 import { sendText } from "../../src/client-steps.ts"
-import { gatewayHost } from "../../src/desktop-host.mjs"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openChat } from "../../turns/pages/chat.ts"
 import { STEP_MS, seedConversation } from "../../turns/turns.ts"
-
-const PANEL_MESSAGES = '[data-slot="chat-tabs-messages"]'
-const PANEL_LIST_ROW = "[data-slot=conversation-history-item]"
+import { openPanel } from "../panel.ts"
 
 const timer = (label: string, seconds: number) => ({
   do: "tool" as const,
@@ -35,8 +31,6 @@ export default story(
     world: { gateway: gateway.local(), agents: { kiro: mock.kiro() } },
   },
   async ({ world, people, abort }) => {
-    const served = world.gateway
-    assert.ok(served, "local gateway is running")
     const client = await people.owner.app()
     const kiro = world.agent("kiro")
     const { conversationId } = await seedConversation(
@@ -50,9 +44,8 @@ export default story(
     await client.sessions.rename({ sessionId: conversationId, title })
     const hostWindow = await people.owner.window("chromium", { host: "desktop" })
     const window = hostWindow.page
-    const panel = await window.context().newPage()
-    const errors: string[] = []
-    panel.on("pageerror", (error) => errors.push(error.message))
+    await openChat(window, conversationId)
+    const { panel, errors } = await openPanel(window, world.gateway, title)
 
     const stands = (page: Page, state: string, count = 1) =>
       waitFor(
@@ -74,21 +67,6 @@ export default story(
     }
 
     try {
-      await openChat(window, conversationId)
-      await panel.setViewportSize({ width: 420, height: 760 })
-      await panel.addInitScript(gatewayHost, {
-        endpoint: served.url.replace(/^http/, "ws"),
-        credential: readFileSync(served.appTokenFile, "utf8").trim(),
-        panel: true,
-      })
-      await panel.goto(`${new URL(window.url()).origin}/index.html`, {
-        waitUntil: "domcontentloaded",
-        timeout: 60_000,
-      })
-      await panel.locator(PANEL_MESSAGES).click({ timeout: STEP_MS })
-      const row = panel.locator(PANEL_LIST_ROW).filter({ hasText: title })
-      await row.first().click({ timeout: STEP_MS })
-
       await kiro.queueTurn({
         steps: [
           timer("Tea", 1_200),

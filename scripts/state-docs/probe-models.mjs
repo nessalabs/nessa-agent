@@ -182,6 +182,7 @@ import { probes as decisionSettlement } from "./probes/decision-settlement.mjs"
 import { probes as agentView } from "./probes/agent-view.mjs"
 import { probes as typeWhereAsked } from "./probes/type-where-asked.mjs"
 import { probes as viewTimer } from "./probes/view-timer.mjs"
+import { probes as messageEdit } from "./probes/message-edit.mjs"
 import { probes as decisionExplain } from "./probes/decision-explain.mjs"
 import { probes as decisionTenets } from "./probes/decision-tenets.mjs"
 import { probes as usageReconcile } from "./probes/usage-reconcile.mjs"
@@ -405,6 +406,7 @@ const probes = [
   ...agentView,
   ...typeWhereAsked,
   ...viewTimer,
+  ...messageEdit,
   ...decisionExplain,
   ...decisionTenets,
   ...usageReconcile,

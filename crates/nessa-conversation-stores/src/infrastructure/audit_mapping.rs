@@ -84,6 +84,7 @@ pub(super) fn record_value(record: &ExecutionAuditRecord) -> Value {
                     "viewId":press.view().to_string(),
                     "version":press.version().to_string(),
                     "action":press.action(),
+                    "wordsChanged":press.words().is_some(),
                 })),
                 "before":admission_stage(record.before()),
                 "after":admission_stage(record.after()),

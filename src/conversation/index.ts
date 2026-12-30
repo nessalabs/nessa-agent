@@ -25,6 +25,7 @@ export { agentFileRenderers } from "./ui/agent-file-renderers"
 export { UsageLimitCard } from "./ui/usage-limit-card"
 export { AgentViewCard, stackWhenCrowded } from "./ui/agent-view"
 export { KeyAskCard } from "./ui/key-ask"
+export { useArrival, usePressedTurns } from "./ui/message-edits"
 export { OpenNessa } from "./ui/open-nessa"
 export {
   isViewCall,

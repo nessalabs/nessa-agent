@@ -11,6 +11,7 @@ export type AgentView = {
   version: string
   state: "open" | "answered" | "ended"
   pressed?: string
+  words?: string
   kind: "message" | "timer" | "key"
   message?: MessageDraft
   timer?: TimerFacts
@@ -32,12 +33,18 @@ const sameClock = (a: ViewClock | undefined, b: ViewClock | undefined): boolean 
   a?.revision === b?.revision &&
   (a?.openUntilMs === undefined) === (b?.openUntilMs === undefined)
 
-export type ViewPress = { viewId: string; version: string; action: string }
+export type ViewPress = {
+  viewId: string
+  version: string
+  action: string
+  words?: string
+}
 
-export const pressOn = (view: AgentView, action: string): ViewPress => ({
+export const pressOn = (view: AgentView, action: string, words?: string): ViewPress => ({
   viewId: view.viewId,
   version: view.version,
   action,
+  ...(words === undefined ? {} : { words }),
 })
 
 export const KEY_READY = "ready"
@@ -74,6 +81,7 @@ export function sameAgentViews(
       view.version === other.version &&
       view.state === other.state &&
       view.pressed === other.pressed &&
+      view.words === other.words &&
       sameClock(view.clock, other.clock)
     )
   })
