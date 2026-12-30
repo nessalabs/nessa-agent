@@ -37,7 +37,7 @@ beforeEach(() => {
       <button data-chat-card="a" data-chat-card-place="side"></button>
       <button data-chat-card="b" data-chat-card-place="side"></button>
     </div>
-    <div id="away"></div>
+    <div id="away" tabindex="-1"></div>
     <div data-chat-card-surface><button></button></div>`
   for (const chat of ["a", "b"] as const)
     at(row(chat), new DOMRect(8, rowTop[chat], 240, 32))
@@ -54,6 +54,59 @@ afterEach(() => {
 })
 
 const away = () => document.querySelector("#away")!
+
+const press = (key: string, more = {}) =>
+  (document.activeElement ?? document.body).dispatchEvent(
+    new KeyboardEvent("keydown", { bubbles: true, key, ...more }),
+  )
+
+describe("which chat has the focus", () => {
+  it("[CHATCARD-001|unit|keyed] a key that moves to a chat shows its card", () => {
+    for (const key of ["Tab", "ArrowDown", "Home", "j"]) {
+      press(key)
+      row("a").focus()
+      pass(chatCardTimes.restMs)
+      expect(chatShown(), key).toBe("a")
+      press(key)
+      document.querySelector<HTMLElement>("#away")!.focus()
+      expect(chatShown(), key).toBeNull()
+      pass(1_000)
+    }
+  })
+
+  it("[CHATCARD-001|unit|returned] focus that a closing dialog gives back shows no card", () => {
+    for (const key of ["Escape", "Enter", " "]) {
+      press("Tab")
+      press(key)
+      row("a").focus()
+      pass(1_000)
+      expect(chatShown(), key).toBeNull()
+      row("a").blur()
+    }
+  })
+
+  it("[CHATCARD-001|unit|returned] nor does focus after a shortcut, which can close Settings", () => {
+    for (const held of ["metaKey", "ctrlKey", "altKey"]) {
+      press("Tab")
+      press(",", { [held]: true })
+      row("a").focus()
+      pass(1_000)
+      expect(chatShown(), held).toBeNull()
+      row("a").blur()
+    }
+  })
+
+  it("[CHATCARD-001|unit|returned] also when the dialog keeps its Escape to itself", () => {
+    const keep = (event: Event) => event.stopPropagation()
+    press("Tab")
+    window.addEventListener("keydown", keep, true)
+    press("Escape")
+    window.removeEventListener("keydown", keep, true)
+    row("a").focus()
+    pass(1_000)
+    expect(chatShown()).toBeNull()
+  })
+})
 
 describe("which chat the pointer rests on", () => {
   it("[CHATCARD-001|unit|down] moving straight down swaps the card at once", () => {
