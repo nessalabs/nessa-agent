@@ -54,7 +54,8 @@ A commit that was replaced, by an amend for example, or that was left behind by 
 back to a branch, doesn't count. Git keeps it for a while but shows it nowhere.
 
 `Kept` is final for Nessa. A person can go on working in the folder, so it doesn't go
-when they commit. The record goes only once the folder has.
+when they commit. The record goes only once the folder has. A folder Nessa can't look at,
+such as one without permission, counts as still there.
 
 The branch stays when the chat was deleted. When Nessa doesn't know the chat, the
 branch goes too, but only if another branch or tag has every commit on it.

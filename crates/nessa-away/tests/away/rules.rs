@@ -1156,6 +1156,9 @@ async fn spec_away_012_commits_on_no_branch_keep_their_folder() {
     world.records().save(&record).unwrap();
     world.aways.look().await;
     assert!(home.exists());
+    let last = world.notes.0.lock().unwrap().last().unwrap().clone();
+    assert_eq!(last.action, "forgotten");
+    assert!(last.cause.contains(home.to_str().unwrap()));
 
     git(&home, &["checkout", "-qB", "kept"]);
     world.records().save(&record).unwrap();

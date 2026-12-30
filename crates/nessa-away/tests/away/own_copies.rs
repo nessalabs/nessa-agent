@@ -484,6 +484,45 @@ async fn spec_chatbase_008_a_kept_copy_whose_folder_was_removed() {
     assert_eq!(copies.actions(), noted(&steps));
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_chatbase_008_a_kept_copy_that_can_not_be_looked_at() {
+    let copies = Copies::new();
+    copies.own.start(copies.ask("main", true)).await.unwrap();
+    let folder = copies.own.folder(CHAT).unwrap().unwrap();
+    std::fs::write(folder.join("app/a.txt"), "work\n").unwrap();
+    let (folders, aside) = (copies.root.join("folders"), copies.root.join("aside"));
+    let hide = || {
+        std::fs::rename(&folders, &aside).unwrap();
+        std::os::unix::fs::symlink(&folders, &folders).unwrap();
+    };
+    let show = || {
+        std::fs::remove_file(&folders).unwrap();
+        std::fs::rename(&aside, &folders).unwrap();
+    };
+    *copies.chat.0.lock().unwrap() = ThreadStands::Deleted;
+    hide();
+    copies.own.look().await;
+    assert!(copies.records().read(CHAT).unwrap().is_some());
+    show();
+    copies.own.look().await;
+    hide();
+    copies.own.look().await;
+    assert!(copies.records().read_kept(CHAT).unwrap().is_some());
+    show();
+    copies.own.look().await;
+    assert!(copies.records().read_kept(CHAT).unwrap().is_some());
+    assert!(folder.join("app/a.txt").exists());
+    let steps = [
+        ("copy_made", "owner"),
+        ("copy_forgotten", "nessa"),
+        ("copy_kept", "nessa"),
+    ];
+    assert_eq!(copies.actions(), noted(&steps));
+    let failures = copies.notes.0.lock().unwrap();
+    assert!(failures[1].failure.is_some());
+}
+
 #[tokio::test]
 async fn spec_chatbase_008_work_in_a_copy_whose_chat_is_not_known() {
     for (committed, by_a_new_ask) in [(false, false), (false, true), (true, false)] {
@@ -544,6 +583,15 @@ async fn spec_chatbase_009_a_folder_with_another_repository_stays() {
     let empty = made("empty").await;
     assert_eq!(
         trees.remove_when_saved(project, &empty).await,
+        Ok(Cleared::Gone)
+    );
+
+    let sparse = made("sparse").await;
+    let only = ["sparse-checkout", "set", "--no-cone", "/.gitmodules"];
+    git(&sparse, &only);
+    assert!(!sparse.join("library").exists());
+    assert_eq!(
+        trees.remove_when_saved(project, &sparse).await,
         Ok(Cleared::Gone)
     );
 
@@ -680,6 +728,10 @@ async fn spec_chatbase_009_work_written_while_nessa_looks() {
     std::fs::write(&program, script).unwrap();
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
     let trees = GitWorktrees::running(program);
+    let head = git(project, &["rev-parse", "HEAD"]);
+    let link = format!("160000,{head},library");
+    git(project, &["update-index", "--add", "--cacheinfo", &link]);
+    git(project, &["commit", "-qm", "Name another repository"]);
     let folder = copies.root.join("written");
     trees
         .make_from(project, &folder, "nessa/written", "main")

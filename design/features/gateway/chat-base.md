@@ -26,9 +26,9 @@ phone.
   Required scenarios: a-chat-works-in-its-own-copy, a-chats-threads-work-where-it-works, a-copy-left-from-a-chat-that-was-not-made
 - **CHATBASE-007**: `sessions.getReceipt` takes the base as it takes the model, and does not match a chat that was asked for with another one.
   Required scenarios: the-receipt-names-the-base
-- **CHATBASE-008**: A copy that no chat has any more, and that holds work, stays on disk and stays in the list of kept copies, with the reason written down. Nessa never removes a kept copy, also not once its work has a commit, and never uses it for another chat. It leaves the list once its folder is gone. This also holds when Nessa does not know the chat, and then the branch goes only if another branch or tag has each of its commits.
+- **CHATBASE-008**: A copy that no chat has any more, and that holds work, stays on disk and stays in the list of kept copies, with the reason written down. Nessa never removes a kept copy, also not once its work has a commit, and never uses it for another chat. It leaves the list once its folder is gone, and stays there while Nessa can not look at the folder. This also holds when Nessa does not know the chat, and then the branch goes only if another branch or tag has each of its commits.
   Model rules: gateway-own-copies#NothingLost, gateway-own-copies#NeverForgotten, gateway-own-copies#KeptStays, gateway-own-copies#UnusedCopyGoes
-  Required scenarios: a-kept-copy-stays-known, a-kept-copy-whose-folder-was-removed, work-in-a-copy-whose-chat-is-not-known, nessa-stopped-while-it-kept-a-copy, a-deleted-chats-work-is-still-there
+  Required scenarios: a-kept-copy-stays-known, a-kept-copy-whose-folder-was-removed, a-kept-copy-that-can-not-be-looked-at, work-in-a-copy-whose-chat-is-not-known, nessa-stopped-while-it-kept-a-copy, a-deleted-chats-work-is-still-there
 - **CHATBASE-009**: A copy holds work when a change in it has no commit, also one Git was told not to look at; when it is on a commit no branch or tag has; when another repository is inside it, also in a folder Git ignores; when Git has not finished something in it, such as a rebase; or when not all of it can be read or removed. Commits that were replaced or left behind do not count.
   Required scenarios: a-folder-with-another-repository-stays, work-that-status-does-not-show, work-written-while-nessa-looks
 

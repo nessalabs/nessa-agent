@@ -146,7 +146,11 @@ impl Aways {
             .await?;
         let cause = match removed {
             Cleared::Gone => "the thread was deleted".to_owned(),
-            Cleared::Stays(work) => format!("the thread was deleted; {}", work.why()),
+            Cleared::Stays(work) => format!(
+                "the thread was deleted; {}; it is at {}",
+                work.why(),
+                record.folder.display()
+            ),
         };
         self.records.remove(&record.thread)?;
         self.note(Some(record), record, "forgotten", &cause, None, NESSA)

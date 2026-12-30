@@ -167,7 +167,7 @@ pub trait Worktrees: Send + Sync {
         branch: &str,
         from: &str,
     ) -> Result<(), AwayError>;
-    async fn is_there(&self, folder: &Path) -> bool;
+    async fn is_there(&self, folder: &Path) -> Result<bool, AwayError>;
     async fn undo(&self, project: &Path, folder: &Path, branch: &str) -> Result<(), AwayError>;
     async fn remove_when_saved(&self, project: &Path, folder: &Path) -> Result<Cleared, AwayError>;
     async fn home(&self, project: &Path, folder: &Path) -> PathBuf;

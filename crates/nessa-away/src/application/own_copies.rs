@@ -125,11 +125,11 @@ impl OwnCopies {
         };
         if let Some(mut kept) = self.records.read(&copy.chat)? {
             let is_the_same = kept.project == copy.project && kept.from == copy.from;
-            if kept.is_made && is_the_same && self.worktrees.is_there(&kept.folder).await {
+            if kept.is_made && is_the_same && self.worktrees.is_there(&kept.folder).await? {
                 if !self
                     .worktrees
                     .is_there(&kept.folder.join(&copy.within))
-                    .await
+                    .await?
                 {
                     return Err(NotStarted::BranchNotFound);
                 }
@@ -214,10 +214,10 @@ impl OwnCopies {
             .await;
         let left = match gone {
             Ok(()) => Left::ended("none"),
-            Err(error) if self.worktrees.is_there(&copy.folder).await => {
-                Left::failed(standing(copy), error)
+            Err(error) if self.worktrees.is_there(&copy.folder).await == Ok(false) => {
+                Left::failed(branch_only(copy), error)
             }
-            Err(error) => Left::failed(branch_only(copy), error),
+            Err(error) => Left::failed(standing(copy), error),
         };
         self.let_go(copy, "copy_taken_back", cause, left, who, |records| {
             records.remove(&copy.chat)
@@ -275,7 +275,7 @@ impl OwnCopies {
     }
 
     async fn end_if_gone(&self, kept: &OwnCopy) -> Result<(), AwayError> {
-        if self.worktrees.is_there(&kept.folder).await {
+        if self.worktrees.is_there(&kept.folder).await? {
             return Ok(());
         }
         let cause = "its folder was removed";

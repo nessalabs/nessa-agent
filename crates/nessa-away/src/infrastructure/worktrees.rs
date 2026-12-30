@@ -39,8 +39,22 @@ const AT_REST: [&str; 16] = [
 #[derive(Default)]
 struct Listed {
     hides_changes: bool,
-    has_submodules: bool,
     fills_a_submodule: bool,
+}
+
+fn unless_absent<T>(looked: std::io::Result<T>) -> Result<Option<T>, AwayError> {
+    match looked {
+        Ok(found) => Ok(Some(found)),
+        Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+            Ok(None)
+        }
+        Err(error) => Err(git_failed(error)),
+    }
+}
+
+fn is_folder(place: &Path) -> Result<bool, AwayError> {
+    let found = unless_absent(place.metadata())?;
+    Ok(found.is_some_and(|there| there.is_dir()))
 }
 
 fn has_repository_inside(folder: &Path) -> std::io::Result<bool> {
@@ -175,13 +189,13 @@ impl GitWorktrees {
             };
             let is_unwatched = facts.starts_with(|tag: char| tag == 'S' || tag.is_lowercase());
             let is_readable = !path.contains(char::REPLACEMENT_CHARACTER);
-            let is_there = || !is_readable || folder.join(path).symlink_metadata().is_ok();
-            found.hides_changes |= is_unwatched && is_there();
+            let place = folder.join(path);
+            found.hides_changes |= is_unwatched
+                && (!is_readable || unless_absent(place.symlink_metadata())?.is_some());
             if facts[1..].starts_with(" 160000 ") {
-                let is_empty = std::fs::read_dir(folder.join(path))
-                    .is_ok_and(|mut entries| entries.next().is_none());
-                found.has_submodules = true;
-                found.fills_a_submodule |= !is_empty;
+                found.fills_a_submodule |= !is_readable
+                    || unless_absent(std::fs::read_dir(place))?
+                        .is_some_and(|mut entries| entries.next().is_some());
             }
         }
         Ok(found)
@@ -403,8 +417,8 @@ impl Worktrees for GitWorktrees {
         Ok(())
     }
 
-    async fn is_there(&self, folder: &Path) -> bool {
-        folder.is_dir()
+    async fn is_there(&self, folder: &Path) -> Result<bool, AwayError> {
+        is_folder(folder)
     }
 
     async fn home(&self, project: &Path, folder: &Path) -> PathBuf {
@@ -426,10 +440,10 @@ impl Worktrees for GitWorktrees {
         if let Err(error) = self.run(&home, None, worktree("remove", &gone)).await {
             tracing::warn!(%error, "git doesn't know the folder of a half made place");
         }
-        if folder.exists() {
+        if unless_absent(folder.symlink_metadata())?.is_some() {
             std::fs::remove_dir_all(folder).map_err(git_failed)?;
         }
-        if !home.is_dir() || !self.has_branch(&home, branch).await? {
+        if !is_folder(&home)? || !self.has_branch(&home, branch).await? {
             return Ok(());
         }
         let gone = words(["branch", "--quiet", "-D", branch]);
@@ -437,7 +451,7 @@ impl Worktrees for GitWorktrees {
     }
 
     async fn remove_when_saved(&self, project: &Path, folder: &Path) -> Result<Cleared, AwayError> {
-        if !folder.is_dir() {
+        if !is_folder(folder)? {
             return Ok(Cleared::Gone);
         }
         if folder.join(".git").symlink_metadata().is_err() {
@@ -484,13 +498,7 @@ impl Worktrees for GitWorktrees {
             return Ok(Cleared::Stays(HeldWork::NoBranch));
         }
         let home = self.home(project, folder).await;
-        let mut gone = listed
-            .has_submodules
-            .then_some(OsStr::new("--force"))
-            .into_iter()
-            .collect::<Vec<_>>();
-        gone.push(folder.as_os_str());
-        self.run(&home, None, worktree("remove", &gone))
+        self.run(&home, None, worktree("remove", &[folder.as_os_str()]))
             .await
             .map(|_| Cleared::Gone)
     }
@@ -502,7 +510,7 @@ impl Worktrees for GitWorktrees {
         branch: &str,
     ) -> Result<DroppedBranch, AwayError> {
         let _alone = self.dropping.lock().await;
-        if !home.is_dir() {
+        if !is_folder(home)? {
             return Ok(DroppedBranch::NoRepository);
         }
         if !self.has_branch(home, branch).await? {
@@ -514,7 +522,8 @@ impl Worktrees for GitWorktrees {
         let is_out = |listed: String| listed.lines().any(|line| line == is_out);
         if is_out(self.run(home, None, listed.clone()).await?) {
             let left = worktree("remove", &[folder.as_os_str()]);
-            if folder.exists() || self.run(home, None, left).await.is_err() {
+            let is_left = unless_absent(folder.symlink_metadata())?.is_some();
+            if is_left || self.run(home, None, left).await.is_err() {
                 return Ok(DroppedBranch::Stays);
             }
             if is_out(self.run(home, None, listed).await?) {
