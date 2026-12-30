@@ -61,7 +61,8 @@ stateDiagram-v2
 | Parting from A | A's row is taken away | no card |
 | Shown for A | the pointer crosses B on a line that ends in A's card | A's card stays; B's shows once the pointer turns away from it or rests 80 ms |
 | Shown for A | A is pressed | no card until the pointer has left A and come back |
-| Shown or waiting | the page scrolls, or Escape is pressed | no card, and the next one waits its full 300 ms |
+| Shown or waiting | the page scrolls | no card; once the pointer moves again, the chat now under it waits its full 300 ms |
+| Shown or waiting for A | Escape is pressed | no card until the pointer has left A and come back |
 
 ### What the card says
 

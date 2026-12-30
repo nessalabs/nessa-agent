@@ -1,6 +1,6 @@
 .chat-card {
-  --chat-card-good: light-dark(#1a8a45, #3fbf6b);
-  --chat-card-bad: light-dark(#cf3434, #f0706c);
+  --chat-card-good: var(--nessa-diff-addition);
+  --chat-card-bad: var(--nessa-diff-deletion);
   --chat-card-merged: light-dark(#7a4fd0, #a98bf0);
 
   position: fixed;

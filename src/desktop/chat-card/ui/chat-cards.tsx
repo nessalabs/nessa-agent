@@ -99,7 +99,9 @@ function PointedChatCard({ shown, onDone }: { shown: PointedChat; onDone: () => 
     const { anchor } = shown
     const described = anchor.getAttribute("aria-describedby")
     anchor.setAttribute("aria-describedby", cardId)
+    anchor.setAttribute("data-chat-carded", "")
     return () => {
+      anchor.removeAttribute("data-chat-carded")
       if (described === null) anchor.removeAttribute("aria-describedby")
       else anchor.setAttribute("aria-describedby", described)
     }

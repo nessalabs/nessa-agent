@@ -8,7 +8,7 @@ import {
   type HoverCardEvent,
 } from "../../model/hover-card"
 import type { ChatCardPlace } from "../model/chat-card-mark"
-import { betweenThem, followWay, type Way } from "../model/chat-card-place"
+import { betweenThem, followWay, type Point, type Way } from "../model/chat-card-place"
 
 export interface PointedChat {
   readonly key: string
@@ -41,6 +41,7 @@ export function watchChatCards(show: (shown: PointedChat | null) => void): {
   let pointed: Pointed | null = null
   let pressed: HTMLElement | null = null
   let way: Way | null = null
+  let last: Point | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
   let still: ReturnType<typeof setTimeout> | undefined
 
@@ -142,6 +143,9 @@ export function watchChatCards(show: (shown: PointedChat | null) => void): {
     step({ kind: between ? "stay" : "part" })
   }
 
+  const movedFrom = ({ clientX, clientY }: PointerEvent) =>
+    last === null || last.x !== clientX || last.y !== clientY
+
   const listen = <K extends keyof DocumentEventMap>(
     kind: K,
     heard: (event: DocumentEventMap[K]) => void,
@@ -156,7 +160,10 @@ export function watchChatCards(show: (shown: PointedChat | null) => void): {
   listen("pointermove", (event) => {
     if (card.kind === "wait" && pointed !== null && pointed.pointer !== null)
       pointed = { ...pointed, pointer: event.clientX }
-    else if (card.kind === "shown" || card.kind === "parting") follow(event)
+    else if (card.kind === "idle") {
+      if (movedFrom(event)) follow(event)
+    } else follow(event)
+    last = { x: event.clientX, y: event.clientY }
   })
   listen("pointerout", (event) => {
     if (event.relatedTarget === null) step({ kind: "part" })
@@ -178,8 +185,11 @@ export function watchChatCards(show: (shown: PointedChat | null) => void): {
     else step({ kind: "leave" })
   })
   listen("keydown", ({ key, target }) => {
-    if (key === "Escape") step({ kind: "shut" })
-    else if ((key === "Enter" || key === " ") && !inCard(target)) step({ kind: "select" })
+    if (key === "Escape") {
+      if (card.kind !== "idle") pressed = pointed?.anchor ?? null
+      step({ kind: "shut" })
+    } else if ((key === "Enter" || key === " ") && !inCard(target))
+      step({ kind: "select" })
   })
   listen("scroll", ({ target }) => {
     if (target instanceof Node && pointed !== null && target.contains(pointed.anchor))

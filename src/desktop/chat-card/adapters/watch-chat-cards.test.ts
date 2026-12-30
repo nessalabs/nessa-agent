@@ -112,6 +112,32 @@ describe("which chat the pointer rests on", () => {
     },
   )
 
+  it("[CHATCARD-001|unit|scrolled] after a scroll the row under the pointer shows its card once the pointer moves", () => {
+    showA()
+    point("pointerover", row("b"), 60, 114)
+    closing["a scroll"]()
+    point("pointermove", row("b"), 60, 114)
+    pass(1_000)
+    expect(shown).toBeNull()
+    point("pointermove", row("b"), 64, 116)
+    pass(chatCardTimes.restMs - 1)
+    expect(shown).toBeNull()
+    pass(1)
+    expect(chatShown()).toBe("b")
+  })
+
+  it("[CHATCARD-001|unit|dismissed] after Escape the same chat shows none until the pointer left it", () => {
+    showA()
+    closing.Escape()
+    point("pointermove", row("a"), 70, 116)
+    pass(1_000)
+    expect(shown).toBeNull()
+    move(away(), 900, 600)
+    move(row("a"), 60, 114)
+    pass(chatCardTimes.restMs)
+    expect(chatShown()).toBe("a")
+  })
+
   it("[CHATCARD-001|unit|gone] a chat that goes away takes its card along", async () => {
     showA()
     row("a").remove()
