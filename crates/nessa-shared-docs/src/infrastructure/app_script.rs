@@ -213,9 +213,7 @@ unsafe impl Allocator for EndsOverLimit {
         if memory.is_null() {
             return;
         }
-        self.used = self
-            .used
-            .saturating_sub(RustAllocator::usable_size(memory));
+        self.used = self.used.saturating_sub(RustAllocator::usable_size(memory));
         RustAllocator.dealloc(memory);
     }
 

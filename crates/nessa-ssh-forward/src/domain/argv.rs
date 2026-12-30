@@ -140,9 +140,8 @@ mod tests {
         let command = text(&command_args(control, &alias, &["sh", "-s"]));
         assert!(command.contains(&"ControlMaster=no".to_owned()));
         assert_eq!(&command[command.len() - 2..], ["sh", "-s"]);
-        let forward = text(
-            &forward_args(control, &alias, Path::new("/s/l1"), "/run/g.sock").unwrap(),
-        );
+        let forward =
+            text(&forward_args(control, &alias, Path::new("/s/l1"), "/run/g.sock").unwrap());
         assert!(forward.contains(&"-L/s/l1:/run/g.sock".to_owned()));
         assert!(forward.windows(2).any(|w| w == ["-O", "forward"]));
         let exit = text(&control_args(control, &alias, Control::Exit));

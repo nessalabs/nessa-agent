@@ -527,9 +527,7 @@ mod tests {
         let at = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
         let turn = SpanRef::new("conversation-restart", "turn-42");
         let expected = context(&turn);
-        sink.emit(
-            &Event::span_end("turn", turn, at).attr("turn.outcome", "resumed_after_restart"),
-        );
+        sink.emit(&Event::span_end("turn", turn, at).attr("turn.outcome", "resumed_after_restart"));
         sink.flush();
         let (path, body) = received.join().unwrap();
         assert!(path.starts_with("POST /v1/traces "), "{path}");

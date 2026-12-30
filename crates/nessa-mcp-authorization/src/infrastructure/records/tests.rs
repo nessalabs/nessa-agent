@@ -159,7 +159,10 @@ fn aead_seal_rejects_short_inputs_bad_keys_and_tag_flips() {
     let plain = b"oauth-access-token";
     let sealed = super::seal(&key, plain).expect("seal succeeds");
     assert_eq!(sealed.len(), 12 + plain.len() + 16);
-    assert_eq!(super::unseal(&key, &sealed).as_deref(), Some(plain.as_slice()));
+    assert_eq!(
+        super::unseal(&key, &sealed).as_deref(),
+        Some(plain.as_slice())
+    );
 
     let mut flipped_tag = sealed.clone();
     *flipped_tag.last_mut().unwrap() ^= 0x01;
@@ -167,7 +170,10 @@ fn aead_seal_rejects_short_inputs_bad_keys_and_tag_flips() {
 
     assert_eq!(super::unseal(&key, &sealed[..27]), None);
 
-    assert_eq!(super::seal(&[0_u8; 16], plain), Err(RecordFailure::Unavailable));
+    assert_eq!(
+        super::seal(&[0_u8; 16], plain),
+        Err(RecordFailure::Unavailable)
+    );
     assert_eq!(super::unseal(&[0_u8; 16], &sealed), None);
 }
 #[test]

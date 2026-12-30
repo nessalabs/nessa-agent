@@ -312,6 +312,9 @@ mod tests {
     #[test]
     fn fit_within_returns_unavailable_when_minimal_turn_exceeds_budget() {
         let mut turn = sample_turn(2, 2);
-        assert!(matches!(fit_within(&mut turn, 10), Err(PageError::Unavailable)));
+        assert!(matches!(
+            fit_within(&mut turn, 10),
+            Err(PageError::Unavailable)
+        ));
     }
 }

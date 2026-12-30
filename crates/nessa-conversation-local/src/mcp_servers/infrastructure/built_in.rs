@@ -298,7 +298,10 @@ mod poison_tests {
         }));
         assert!(calls.stops.is_poisoned());
 
-        let stopped = calls.start("1".to_owned()).ok().expect("start after poison");
+        let stopped = calls
+            .start("1".to_owned())
+            .ok()
+            .expect("start after poison");
         assert!(!*stopped.borrow());
         calls.stop("1");
         assert!(*stopped.borrow());

@@ -600,7 +600,12 @@ fn also_exclude_refuses_oversized_existing_or_arriving_exclude_file() {
     let exceeded = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let mut incoming = io::Cursor::new(b"*.secret\n");
     assert_eq!(
-        also_exclude(&parent, std::ffi::OsStr::new("exclude"), &mut incoming, &exceeded),
+        also_exclude(
+            &parent,
+            std::ffi::OsStr::new("exclude"),
+            &mut incoming,
+            &exceeded
+        ),
         Err(CopyRefusal::TooLarge)
     );
 
@@ -608,7 +613,12 @@ fn also_exclude_refuses_oversized_existing_or_arriving_exclude_file() {
     let big_incoming = vec![b'b'; (MAX_EXCLUDE_BYTES + 1) as usize];
     let mut incoming = io::Cursor::new(big_incoming);
     assert_eq!(
-        also_exclude(&parent, std::ffi::OsStr::new("exclude"), &mut incoming, &exceeded),
+        also_exclude(
+            &parent,
+            std::ffi::OsStr::new("exclude"),
+            &mut incoming,
+            &exceeded
+        ),
         Err(CopyRefusal::TooLarge)
     );
 }

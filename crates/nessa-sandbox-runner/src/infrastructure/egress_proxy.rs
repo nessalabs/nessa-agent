@@ -323,7 +323,12 @@ mod tests {
             let parsed: IpAddr = ip.parse().unwrap();
             assert!(!reachable(parsed), "expected {ip} to be blocked");
         }
-        for allowed in ["1.1.1.1", "8.8.8.8", "93.184.216.34", "2606:2800:220:1:248:1893:25c8:1946"] {
+        for allowed in [
+            "1.1.1.1",
+            "8.8.8.8",
+            "93.184.216.34",
+            "2606:2800:220:1:248:1893:25c8:1946",
+        ] {
             let parsed: IpAddr = allowed.parse().unwrap();
             assert!(reachable(parsed), "expected {allowed} to be reachable");
         }

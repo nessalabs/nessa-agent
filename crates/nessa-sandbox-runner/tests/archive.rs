@@ -313,11 +313,7 @@ fn unpack_rejects_escaping_symlinks_hardlinks_fifos_and_symlink_dir_chmod() {
         h2.set_size(0);
         h2.set_mode(0o777);
         builder
-            .append_link(
-                &mut h2,
-                "workspace/s2",
-                "a/b/c/s1/../../../../etc/passwd",
-            )
+            .append_link(&mut h2, "workspace/s2", "a/b/c/s1/../../../../etc/passwd")
             .unwrap();
     });
     assert!(matches!(

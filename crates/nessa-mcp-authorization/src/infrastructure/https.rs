@@ -400,13 +400,25 @@ mod tests {
         assert!(allowed("http://[::1]:9/mcp", NetworkScope::LocalDesktop));
         assert!(allowed("http://localhost/mcp", NetworkScope::LocalDesktop));
         assert!(allowed("http://127.0.0.1/mcp", NetworkScope::LocalDesktop));
-        assert!(allowed("https://mcp.example/mcp", NetworkScope::LocalDesktop));
+        assert!(allowed(
+            "https://mcp.example/mcp",
+            NetworkScope::LocalDesktop
+        ));
         assert!(!allowed("http://192.0.2.1/mcp", NetworkScope::LocalDesktop));
-        assert!(!allowed("http://[2001:db8::1]/mcp", NetworkScope::LocalDesktop));
+        assert!(!allowed(
+            "http://[2001:db8::1]/mcp",
+            NetworkScope::LocalDesktop
+        ));
 
         assert!(!allowed("http://[::1]/mcp", NetworkScope::HostedPublicOnly));
-        assert!(!allowed("http://localhost/mcp", NetworkScope::HostedPublicOnly));
-        assert!(!allowed("http://127.0.0.1/mcp", NetworkScope::HostedPublicOnly));
+        assert!(!allowed(
+            "http://localhost/mcp",
+            NetworkScope::HostedPublicOnly
+        ));
+        assert!(!allowed(
+            "http://127.0.0.1/mcp",
+            NetworkScope::HostedPublicOnly
+        ));
         assert!(allowed(
             "https://mcp.example/mcp",
             NetworkScope::HostedPublicOnly
@@ -455,7 +467,9 @@ mod tests {
             Err(OAuthCallFailure::NotSent)
         );
         assert_eq!(
-            hosted.get("https://169.254.169.254/latest/meta-data/").await,
+            hosted
+                .get("https://169.254.169.254/latest/meta-data/")
+                .await,
             Err(OAuthCallFailure::NotSent)
         );
         assert_eq!(
@@ -467,9 +481,10 @@ mod tests {
             Err(OAuthCallFailure::NotSent)
         );
 
-        let imds_resolver = HttpsOAuth::hosted_with_resolver(Arc::new(StaticResolver(vec![
-            "169.254.169.254".parse().unwrap(),
-        ])));
+        let imds_resolver =
+            HttpsOAuth::hosted_with_resolver(Arc::new(StaticResolver(vec!["169.254.169.254"
+                .parse()
+                .unwrap()])));
         assert_eq!(
             imds_resolver.get("https://evil.example/mcp").await,
             Err(OAuthCallFailure::NotSent)

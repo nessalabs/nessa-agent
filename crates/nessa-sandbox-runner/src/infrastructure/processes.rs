@@ -807,12 +807,8 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let paths = RunnerPaths::under(root.path());
         fs::create_dir_all(paths.workspace()).unwrap();
-        let processes = LocalProcesses::new(
-            paths,
-            test_places(),
-            Isolation::Shared,
-            Default::default(),
-        );
+        let processes =
+            LocalProcesses::new(paths, test_places(), Isolation::Shared, Default::default());
         let (tx, mut rx) = unbounded_channel();
         processes.start_task(
             "run-clean".to_owned(),

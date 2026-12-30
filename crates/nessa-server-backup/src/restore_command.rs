@@ -304,8 +304,11 @@ fn stage(
         let Some(text) = source.to_str() else {
             return refused(output, RestoreFault::Paths);
         };
-        if write_private_atomic(&destination.join("source.txt"), format!("{text}\n").as_bytes())
-            .is_err()
+        if write_private_atomic(
+            &destination.join("source.txt"),
+            format!("{text}\n").as_bytes(),
+        )
+        .is_err()
         {
             return refused(output, RestoreFault::Unreadable);
         }

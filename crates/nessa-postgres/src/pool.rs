@@ -400,8 +400,7 @@ impl Pool {
         config.connect_timeout(options.connect_timeout);
         let tls = match options.tls {
             TlsMode::Require => {
-                if config.get_ssl_mode() == SslMode::Disable
-                    || url_ssl == Some(UrlSslMode::Disable)
+                if config.get_ssl_mode() == SslMode::Disable || url_ssl == Some(UrlSslMode::Disable)
                 {
                     return Err(PostgresError::Invalid(
                         "plaintext sslmode=disable requires explicit TlsMode::Disable".into(),
@@ -773,7 +772,11 @@ mod tests {
             .acquire_owned()
             .await
             .unwrap();
-        let err = pool.get().await.err().expect("exhausted pool must time out");
+        let err = pool
+            .get()
+            .await
+            .err()
+            .expect("exhausted pool must time out");
         assert!(matches!(err, PostgresError::Unavailable(_)));
     }
 

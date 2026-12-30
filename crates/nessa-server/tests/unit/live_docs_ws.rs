@@ -296,12 +296,7 @@ async fn ticket_endpoint_enforces_cedar_grants_principal_kind_and_cors() {
     );
     stub.insert(
         "agent-with-docs",
-        make_snapshot(
-            "cred-agent",
-            "alice",
-            PrincipalKind::Agent,
-            vec![docs_read],
-        ),
+        make_snapshot("cred-agent", "alice", PrincipalKind::Agent, vec![docs_read]),
     );
 
     let app = router(

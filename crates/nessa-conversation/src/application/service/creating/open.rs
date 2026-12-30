@@ -489,7 +489,10 @@ impl ConversationService {
                         result
                     })
                     .await;
-                let switch = carried.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+                let switch = carried
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .take();
                 if let Some(switch) = switch {
                     let persisted = match result {
                         Ok(live) => {

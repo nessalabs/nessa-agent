@@ -2076,7 +2076,16 @@ const SECRET_KEY_SUBSTRINGS: &[&str] = &[
     "token",
 ];
 
-const SECRET_VALUE_PREFIXES: &[&str] = &["ghp_", "gho_", "ghs_", "github_pat_", "sk-", "xoxb-", "xoxp-", "AKIA"];
+const SECRET_VALUE_PREFIXES: &[&str] = &[
+    "ghp_",
+    "gho_",
+    "ghs_",
+    "github_pat_",
+    "sk-",
+    "xoxb-",
+    "xoxp-",
+    "AKIA",
+];
 
 const PEM_BEGIN: &[u8] = b"-----BEGIN";
 const PRIVATE_KEY_LABEL: &[u8] = b"PRIVATE KEY";
@@ -2467,6 +2476,8 @@ mod secret_detection_tests {
     fn unicode_values_do_not_panic_in_secret_detection() {
         assert!(!content_is_secret("{\"msg\":\"hello 😊\"}".as_bytes()));
         assert!(!content_is_secret("{\"msg\":\"🎉🎉🎉\"}".as_bytes()));
-        assert!(content_is_secret("{\"auth\":\"Bearer 🎉token\"}".as_bytes()));
+        assert!(content_is_secret(
+            "{\"auth\":\"Bearer 🎉token\"}".as_bytes()
+        ));
     }
 }

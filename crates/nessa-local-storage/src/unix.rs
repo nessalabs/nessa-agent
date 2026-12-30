@@ -624,8 +624,7 @@ pub fn clear_stale_temporaries(directory: &Path) -> io::Result<()> {
         };
         if fd < 0 {
             let error = io::Error::last_os_error();
-            if error.kind() == io::ErrorKind::NotFound
-                || error.raw_os_error() == Some(libc::ELOOP)
+            if error.kind() == io::ErrorKind::NotFound || error.raw_os_error() == Some(libc::ELOOP)
             {
                 continue;
             }

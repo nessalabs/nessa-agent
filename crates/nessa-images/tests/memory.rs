@@ -191,10 +191,7 @@ fn large_multiframe_gif_is_detected_without_decoding_multiple_rgba_frames() {
     bytes.push(0x3B);
 
     let err = normalize(&bytes, &limits(10_000)).unwrap_err();
-    assert!(matches!(
-        err,
-        Error::TooLargeToDecode | Error::Undecodable
-    ));
+    assert!(matches!(err, Error::TooLargeToDecode | Error::Undecodable));
 }
 
 struct Oversized(u32, u32);

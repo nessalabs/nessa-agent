@@ -174,7 +174,10 @@ mod tests {
                         action,
                     )
                     .unwrap();
-                assert!(decision.allowed, "{kind:?} should be allowed for {action:?}");
+                assert!(
+                    decision.allowed,
+                    "{kind:?} should be allowed for {action:?}"
+                );
                 assert_eq!(
                     decision.policies,
                     vec!["issue-trackers.person-actions".to_owned()]
@@ -194,7 +197,10 @@ mod tests {
                         action,
                     )
                     .unwrap();
-                assert!(!decision.allowed, "{kind:?} should be denied for {action:?}");
+                assert!(
+                    !decision.allowed,
+                    "{kind:?} should be denied for {action:?}"
+                );
                 assert!(decision.policies.is_empty());
             }
         }

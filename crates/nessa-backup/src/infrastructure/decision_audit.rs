@@ -52,15 +52,15 @@ impl InventoryDecisionAudit for FileInventoryDecisions {
             .lock()
             .map_err(|_| DecisionAuditError::NotStored)?;
         let _file = exclusive(&self.directory).map_err(|_| DecisionAuditError::NotStored)?;
-        let mut file = open(&self.path, OpenMode::OpenOrCreate)
-            .map_err(|_| DecisionAuditError::NotStored)?;
+        let mut file =
+            open(&self.path, OpenMode::OpenOrCreate).map_err(|_| DecisionAuditError::NotStored)?;
         let current_len = file
             .metadata()
             .map_err(|_| DecisionAuditError::NotStored)?
             .len();
         if current_len != state.known_len {
-            let next = next_sequence_from_file(&mut file)
-                .map_err(|_| DecisionAuditError::NotStored)?;
+            let next =
+                next_sequence_from_file(&mut file).map_err(|_| DecisionAuditError::NotStored)?;
             state.next_sequence = next;
             state.known_len = current_len;
         }

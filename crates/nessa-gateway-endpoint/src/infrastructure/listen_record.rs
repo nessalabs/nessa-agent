@@ -86,12 +86,12 @@ fn write_record(path: &Path, written: &Written) -> io::Result<()> {
 }
 
 fn read_written(path: &Path) -> io::Result<Option<Written>> {
-    let mut file = match nessa_local_storage::open(path, nessa_local_storage::OpenMode::ReadNonblocking)
-    {
-        Ok(file) => file,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error),
-    };
+    let mut file =
+        match nessa_local_storage::open(path, nessa_local_storage::OpenMode::ReadNonblocking) {
+            Ok(file) => file,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error),
+        };
     let mut bytes = Vec::new();
     Read::by_ref(&mut file)
         .take(MAX_LISTEN_RECORD_BYTES + 1)

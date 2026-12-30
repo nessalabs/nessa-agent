@@ -971,12 +971,10 @@ async fn release_only_records_failure_when_target_hold_is_corrupt_but_skips_othe
         .await
         .unwrap();
     assert_eq!(target_report.failures, 1);
-    assert!(
-        !target_report
-            .retired
-            .iter()
-            .any(|retired| retired.hold().stored() == target.stored())
-    );
+    assert!(!target_report
+        .retired
+        .iter()
+        .any(|retired| retired.hold().stored() == target.stored()));
 }
 
 #[path = "artifacts.rs"]

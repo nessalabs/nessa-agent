@@ -239,7 +239,10 @@ fn unpack_with_limits(
             extracted_symlinks.push(path.clone());
         }
         #[cfg(unix)]
-        if matches!(entry_type, tar::EntryType::Regular | tar::EntryType::Directory) {
+        if matches!(
+            entry_type,
+            tar::EntryType::Regular | tar::EntryType::Directory
+        ) {
             if let Some(mode) = header_mode {
                 use std::os::unix::fs::PermissionsExt;
                 let dest = into.join(&path);
@@ -322,7 +325,9 @@ mod tests {
             h1.set_entry_type(tar::EntryType::Symlink);
             h1.set_size(0);
             h1.set_mode(0o777);
-            builder.append_link(&mut h1, "a/b/c/s1", "../../..").unwrap();
+            builder
+                .append_link(&mut h1, "a/b/c/s1", "../../..")
+                .unwrap();
 
             let mut h2 = tar::Header::new_gnu();
             h2.set_entry_type(tar::EntryType::Symlink);

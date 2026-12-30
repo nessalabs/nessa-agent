@@ -212,8 +212,12 @@ fn parse_host_release(
             version.unwrap_or_default()
         ));
     }
-    let parsed_version = parse_version(&manifest.version)
-        .ok_or_else(|| format!("the host manifest names an invalid version {}", manifest.version))?;
+    let parsed_version = parse_version(&manifest.version).ok_or_else(|| {
+        format!(
+            "the host manifest names an invalid version {}",
+            manifest.version
+        )
+    })?;
     if let Some(floor) = minimum_version {
         let parsed_floor = parse_version(floor)
             .ok_or_else(|| format!("minimum version floor {floor} is invalid"))?;

@@ -75,9 +75,9 @@ async fn a_fifo_at_the_lock_path_is_refused_without_blocking() {
 #[tokio::test]
 async fn listen_until_drains_active_connections_on_shutdown() {
     use crate::mcp_servers::infrastructure::{ConversationGrants, OsTokens, Relay};
+    use nessa_agent_ports::clock::RuntimeClock;
     use nessa_mcp_client::McpServers;
     use nessa_mcp_servers::domain::ConfigurationKey;
-    use nessa_agent_ports::clock::RuntimeClock;
     use std::sync::Arc;
     use tokio::io::AsyncReadExt;
 

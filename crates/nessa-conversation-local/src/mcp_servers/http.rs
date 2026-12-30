@@ -63,7 +63,11 @@ impl ReqwestExchange {
     }
 
     pub fn with_scope(scope: NetworkScope) -> Option<Self> {
-        Self::bounded_with_scope(RESPONSE_HEADERS_TIMEOUT, scope, Arc::new(SystemHostResolver))
+        Self::bounded_with_scope(
+            RESPONSE_HEADERS_TIMEOUT,
+            scope,
+            Arc::new(SystemHostResolver),
+        )
     }
 
     #[cfg(test)]
@@ -81,15 +85,12 @@ impl ReqwestExchange {
         resolver: Arc<dyn HostResolver>,
     ) -> Option<Self> {
         install_tls_backend();
-        base_client_builder(scope)
-            .build()
-            .ok()
-            .map(|client| Self {
-                client,
-                header_timeout,
-                scope,
-                resolver,
-            })
+        base_client_builder(scope).build().ok().map(|client| Self {
+            client,
+            header_timeout,
+            scope,
+            resolver,
+        })
     }
 
     async fn client_for(&self, raw_url: &str) -> Result<reqwest::Client, HttpFailure> {
@@ -431,7 +432,10 @@ mod tests {
     #[tokio::test]
     async fn hosted_scope_rejects_domains_resolving_to_non_public_ips() {
         let cases = [
-            vec![SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), 443)],
+            vec![SocketAddr::new(
+                IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)),
+                443,
+            )],
             vec![SocketAddr::new(
                 IpAddr::V4(Ipv4Addr::new(169, 254, 169, 254)),
                 443,
@@ -472,7 +476,9 @@ mod tests {
             "2606:2800:220:1:248:1893:25c8:1946".parse().unwrap()
         )));
         assert!(!public_address(IpAddr::V4(Ipv4Addr::LOCALHOST)));
-        assert!(!public_address(IpAddr::V4(Ipv4Addr::new(169, 254, 169, 254))));
+        assert!(!public_address(IpAddr::V4(Ipv4Addr::new(
+            169, 254, 169, 254
+        ))));
         assert!(!public_address(IpAddr::V4(Ipv4Addr::new(100, 64, 0, 1))));
         assert!(!public_address(IpAddr::V6(Ipv6Addr::LOCALHOST)));
         assert!(!public_address(IpAddr::V6("fe80::1".parse().unwrap())));

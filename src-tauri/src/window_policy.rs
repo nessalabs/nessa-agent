@@ -35,10 +35,7 @@ pub(crate) fn allow_window_label(label: &str, allowed: &[&str]) -> Result<(), St
     }
 }
 
-pub(crate) fn require_window_label(
-    window: &WebviewWindow,
-    allowed: &[&str],
-) -> Result<(), String> {
+pub(crate) fn require_window_label(window: &WebviewWindow, allowed: &[&str]) -> Result<(), String> {
     allow_window_label(window.label(), allowed)
 }
 

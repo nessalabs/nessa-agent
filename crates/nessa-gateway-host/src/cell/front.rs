@@ -135,8 +135,7 @@ fn parse_request_head(bytes: &[u8]) -> Result<ParsedHead, HeadError> {
             if header_has_token(trimmed, "upgrade") {
                 has_upgrade_connection = true;
             }
-        } else if name.eq_ignore_ascii_case("upgrade")
-            && trimmed.eq_ignore_ascii_case("websocket")
+        } else if name.eq_ignore_ascii_case("upgrade") && trimmed.eq_ignore_ascii_case("websocket")
         {
             has_websocket_upgrade = true;
         }
@@ -151,8 +150,7 @@ fn parse_request_head(bytes: &[u8]) -> Result<ParsedHead, HeadError> {
     } else {
         BodyFraming::None
     };
-    let websocket_upgrade =
-        method == "GET" && has_upgrade_connection && has_websocket_upgrade;
+    let websocket_upgrade = method == "GET" && has_upgrade_connection && has_websocket_upgrade;
     if websocket_upgrade && !matches!(body, BodyFraming::None | BodyFraming::ContentLength(0)) {
         return Err(HeadError::Malformed);
     }
@@ -217,10 +215,8 @@ fn parse_response_status(head_bytes: &[u8]) -> Option<(u16, bool)> {
             }
         }
     }
-    let verified_ws_101 = status_line.starts_with("HTTP/1.1 ")
-        && code == 101
-        && has_upgrade_conn
-        && has_ws_upgrade;
+    let verified_ws_101 =
+        status_line.starts_with("HTTP/1.1 ") && code == 101 && has_upgrade_conn && has_ws_upgrade;
     Some((code, verified_ws_101))
 }
 
@@ -271,7 +267,11 @@ impl<'a> BufferedReader<'a> {
         }
     }
 
-    async fn copy_exact(&mut self, mut remaining: u64, dst: &mut UnixStream) -> std::io::Result<()> {
+    async fn copy_exact(
+        &mut self,
+        mut remaining: u64,
+        dst: &mut UnixStream,
+    ) -> std::io::Result<()> {
         let mut buf = [0u8; 8192];
         while remaining > 0 {
             let want = usize::try_from(remaining)
@@ -558,7 +558,9 @@ impl Front {
         }
 
         let Some(closed_request_head) = rewrite_head_connection_close(request_head) else {
-            let _ = stream.write_all(answer(Answer::BadRequest).as_bytes()).await;
+            let _ = stream
+                .write_all(answer(Answer::BadRequest).as_bytes())
+                .await;
             return;
         };
         let sent_request = tokio::select! {
@@ -770,7 +772,8 @@ mod tests {
             let mut buf = Vec::new();
             stream.read_to_end(&mut buf).await.unwrap();
             seen_by_acme.lock().unwrap().extend_from_slice(&buf);
-            let reply = "HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: keep-alive\r\n\r\nacme";
+            let reply =
+                "HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: keep-alive\r\n\r\nacme";
             stream.write_all(reply.as_bytes()).await.unwrap();
         });
         let front = front_of(&store, socket).await;
@@ -852,7 +855,8 @@ mod tests {
                 let n = stream.read(&mut chunk).await.unwrap();
                 head_buf.extend_from_slice(&chunk[..n]);
             }
-            let reply = "HTTP/1.1 403 Forbidden\r\nContent-Length: 2\r\nConnection: keep-alive\r\n\r\nno";
+            let reply =
+                "HTTP/1.1 403 Forbidden\r\nContent-Length: 2\r\nConnection: keep-alive\r\n\r\nno";
             stream.write_all(reply.as_bytes()).await.unwrap();
             let mut tail = Vec::new();
             let _ = stream.read_to_end(&mut tail).await;

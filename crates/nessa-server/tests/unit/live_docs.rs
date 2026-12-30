@@ -7,9 +7,7 @@ use nessa_artifacts::application::{
 use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
 use nessa_conversation_stores::infrastructure::CedarConversationAccessPolicy;
 use nessa_docs::application::{DocMerge, LiveEvent, Piece};
-use nessa_docs::domain::{
-    Author, AuthorKind, Caller, ConnectionEnd, DocId, DocRefusal, PersonId,
-};
+use nessa_docs::domain::{Author, AuthorKind, Caller, ConnectionEnd, DocId, DocRefusal, PersonId};
 use nessa_docs_core::edits::Splice;
 use nessa_sdk::permissions::ActionContext;
 use nessa_sdk::sessions::{ArtifactId, ArtifactName, ArtifactSource};

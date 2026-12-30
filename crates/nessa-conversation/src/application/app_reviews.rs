@@ -241,7 +241,10 @@ impl AppReviews {
 
     pub fn begin(&self) -> u64 {
         let (epoch, dropped) = {
-            let mut state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut state = self
+                .state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             state.epoch += 1;
             state.ended = state.deleted;
             state.bytes = 0;
@@ -259,7 +262,10 @@ impl AppReviews {
 
     pub fn delete(&self, by: &McpAppInitiator, release: impl FnOnce()) {
         let (ended, dropped) = {
-            let mut state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut state = self
+                .state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             state.deleted = true;
             if !state.ended {
                 release();
@@ -282,7 +288,10 @@ impl AppReviews {
     }
 
     pub fn room(&self, epoch: u64, app: &McpAppRef, holds: bool) -> Result<(), ContextRefusal> {
-        let state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         state.live(epoch, app).map_err(ContextRefusal::Gone)?;
         let others = state
             .contexts
@@ -302,7 +311,10 @@ impl AppReviews {
         context: Option<AppModelContext>,
         update: &McpAppAuditRecord,
     ) -> Result<(), NotHeld> {
-        let mut state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if state.live(epoch, app).is_err() {
             return match context {
                 Some(_) => Err(NotHeld),
@@ -322,7 +334,10 @@ impl AppReviews {
 
     #[must_use]
     pub fn start_message(self: &Arc<Self>, execution: &str) -> Option<MessageInFlight> {
-        let mut state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         state
             .messages
             .insert(execution.to_owned())
@@ -345,7 +360,13 @@ impl AppReviews {
 
     #[must_use]
     pub fn take_held(&self) -> Taken {
-        let taken = std::mem::take(&mut self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contexts);
+        let taken = std::mem::take(
+            &mut self
+                .state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .contexts,
+        );
         let (contexts, updates) = taken
             .into_iter()
             .map(|held| (held.context, held.update))
@@ -359,7 +380,10 @@ impl AppReviews {
     }
 
     pub fn admit(&self, epoch: u64, app: &McpAppRef) -> Result<(), ReviewRefusal> {
-        self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner).live(epoch, app)
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .live(epoch, app)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -448,7 +472,10 @@ impl AppReviews {
         if bytes > MAX_APP_REVIEW_BYTES {
             return Err(ReviewRefusal::TooLarge);
         }
-        let mut state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         state.live(epoch, app)?;
         if state.pending.len() >= MAX_OPEN_APP_REVIEWS || state.bytes + bytes > MAX_APP_REVIEW_BYTES
         {
@@ -481,7 +508,10 @@ impl AppReviews {
         app: &McpAppRef,
         issue: impl FnOnce() -> T,
     ) -> Result<T, ReviewRefusal> {
-        let state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         state.live(epoch, app)?;
         Ok(issue())
     }
@@ -514,7 +544,10 @@ impl AppReviews {
     }
 
     pub fn awaited(&self) -> Vec<AwaitedReview> {
-        let state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let reviews = state.pending.values().map(|pending| &pending.review);
         reviews
             .map(|review| AwaitedReview {
@@ -542,7 +575,10 @@ impl AppReviews {
         option: &str,
         by: ReviewAnswerer,
     ) -> ReviewAnswer {
-        let mut state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let Some(key) = state.key(permission) else {
             return ReviewAnswer::NotAnAppReview;
         };
@@ -587,7 +623,10 @@ impl AppReviews {
 
     fn end_one(&self, permission: &str, end: ReviewEnd) {
         let open = {
-            let mut state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut state = self
+                .state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             state.key(permission).and_then(|key| state.remove(key))
         };
         if let Some(open) = open {
@@ -598,7 +637,10 @@ impl AppReviews {
 
     pub fn release_app(&self, app: &McpAppRef, by: &McpAppInitiator, release: impl FnOnce()) {
         let (ended, dropped): (Vec<Pending>, _) = {
-            let mut state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut state = self
+                .state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             if !state.released.contains(app) {
                 if state.released.len() == MAX_RELEASED_MOUNTS {
                     state.released.pop_front();
@@ -637,7 +679,10 @@ impl AppReviews {
 
     pub fn end(&self, epoch: u64, by: &McpAppInitiator, release: impl FnOnce()) {
         let (ended, dropped) = {
-            let mut state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut state = self
+                .state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             if state.ended || epoch != state.epoch {
                 return;
             }

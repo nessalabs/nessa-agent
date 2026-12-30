@@ -338,8 +338,16 @@ pub fn unpack_archive_with_limits(
         let entry_type = entry.header().entry_type();
         let safe_mode = entry.header().mode().map_err(map_unpack_io)? & 0o0777;
         let ownership = if preserve_ownership {
-            let uid = entry.header().uid().ok().and_then(|v| libc::uid_t::try_from(v).ok());
-            let gid = entry.header().gid().ok().and_then(|v| libc::gid_t::try_from(v).ok());
+            let uid = entry
+                .header()
+                .uid()
+                .ok()
+                .and_then(|v| libc::uid_t::try_from(v).ok());
+            let gid = entry
+                .header()
+                .gid()
+                .ok()
+                .and_then(|v| libc::gid_t::try_from(v).ok());
             uid.zip(gid)
         } else {
             None
@@ -360,7 +368,8 @@ pub fn unpack_archive_with_limits(
                 let target_fd = if parts.is_empty() {
                     base_fd
                 } else {
-                    let parent = open_or_create_parents(base_fd, &parts[..parts.len() - 1], &named)?;
+                    let parent =
+                        open_or_create_parents(base_fd, &parts[..parts.len() - 1], &named)?;
                     let leaf = c_component(parts[parts.len() - 1], &named)?;
                     mkdir_and_open_dir(parent.as_raw_fd(), &leaf, safe_mode, &named)?
                 };
@@ -401,8 +410,9 @@ pub fn unpack_archive_with_limits(
                     .map_err(|_| RestoreError::UnsafePath(named.display().to_string()))?;
                 unlink_if_exists(parent.as_raw_fd(), &leaf)?;
                 // SAFETY: parent is an open directory fd and target_cstr/leaf are valid NUL-terminated strings.
-                if unsafe { libc::symlinkat(target_cstr.as_ptr(), parent.as_raw_fd(), leaf.as_ptr()) }
-                    != 0
+                if unsafe {
+                    libc::symlinkat(target_cstr.as_ptr(), parent.as_raw_fd(), leaf.as_ptr())
+                } != 0
                 {
                     return Err(RestoreError::Io(io::Error::last_os_error()));
                 }

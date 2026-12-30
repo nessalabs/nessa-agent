@@ -356,7 +356,11 @@ mod host {
             .header(header::CACHE_CONTROL, "no-store")
             .header("content-security-policy", policy)
             .header("x-content-type-options", "nosniff")
-            .body(serde_json::json!({ "refused": "busy" }).to_string().into_bytes())
+            .body(
+                serde_json::json!({ "refused": "busy" })
+                    .to_string()
+                    .into_bytes(),
+            )
             .unwrap_or_else(|_| {
                 let mut fallback = Response::new(Vec::new());
                 *fallback.status_mut() = StatusCode::SERVICE_UNAVAILABLE;

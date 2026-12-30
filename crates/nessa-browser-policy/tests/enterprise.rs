@@ -250,7 +250,10 @@ fn spec_brent_002_mtls_custom_ca() {
         auth: &enterprise,
         pkcs12_presented: false,
     };
-    let denied = decide_tls(&client("vpn.example", 443, false, &[], &[]), &denied_context);
+    let denied = decide_tls(
+        &client("vpn.example", 443, false, &[], &[]),
+        &denied_context,
+    );
     assert_eq!(denied.action(), TlsAction::Cancel);
     assert_eq!(denied.cause(), TlsCause::HostNotAllowed);
     assert_eq!(

@@ -170,13 +170,9 @@ struct SignedManifest {
 impl SignedManifest {
     fn bundle(&self, key: &str, target: &str) -> Result<HostRelease, String> {
         match (&self.version, &self.minimum_version) {
-            (None, Some(floor)) => checked_host_release_at_least(
-                floor,
-                key,
-                &self.manifest,
-                &self.signature,
-                target,
-            ),
+            (None, Some(floor)) => {
+                checked_host_release_at_least(floor, key, &self.manifest, &self.signature, target)
+            }
             _ => checked_host_release(
                 self.version.as_deref(),
                 key,

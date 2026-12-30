@@ -5246,11 +5246,10 @@ fn profile_sources_includes_schema_and_every_policy_and_each_changes_receiver_pr
         assert_eq!(sources[index + 1], *policy, "missing POLICIES[{index}]");
     }
 
-    let baseline =
-        crate::infrastructure::CedarOwnerPhonePolicyEvaluator::receiver_profile_digest(
-            "auth-digest",
-            &sources,
-        );
+    let baseline = crate::infrastructure::CedarOwnerPhonePolicyEvaluator::receiver_profile_digest(
+        "auth-digest",
+        &sources,
+    );
     for changed in 0..sources.len() {
         let mut owned: Vec<String> = sources.iter().map(|s| (*s).to_owned()).collect();
         owned[changed].push_str("\n// mutated");

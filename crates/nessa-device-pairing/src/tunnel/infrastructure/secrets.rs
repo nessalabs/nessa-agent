@@ -394,7 +394,10 @@ impl FileDeviceSecrets {
             MAX_PENDING_SECRET_BYTES,
         )
         .map_err(|_| SecretError::Storage)?;
-        let secret: [u8; 32] = (*bytes).clone().try_into().map_err(|_| SecretError::Storage)?;
+        let secret: [u8; 32] = (*bytes)
+            .clone()
+            .try_into()
+            .map_err(|_| SecretError::Storage)?;
         let secret = Zeroizing::new(secret);
         if fingerprint(secret.as_ref()) != open.fingerprint {
             return Err(SecretError::Storage);

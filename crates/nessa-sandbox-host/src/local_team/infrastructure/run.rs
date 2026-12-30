@@ -876,10 +876,7 @@ mod tests {
         });
         let run = hosts.open(CHAT, "claude").await.unwrap().unwrap();
         run.turn_starting("execution-1");
-        assert!(matches!(
-            ask(&sockets).await,
-            HelperAnswer::Token { .. }
-        ));
+        assert!(matches!(ask(&sockets).await, HelperAnswer::Token { .. }));
 
         run.turn_starting("execution-2");
         revocations.called.notified().await;
@@ -946,7 +943,9 @@ mod tests {
             stop_rx,
         ));
         let mut client = UnixStream::connect(&wrong_uid_path).await.unwrap();
-        let _ = client.write_all(b"{\"v\":1,\"provider\":\"anthropic\"}\n").await;
+        let _ = client
+            .write_all(b"{\"v\":1,\"provider\":\"anthropic\"}\n")
+            .await;
         let mut reply = String::new();
         let _ = client.read_to_string(&mut reply).await;
         assert!(reply.is_empty());

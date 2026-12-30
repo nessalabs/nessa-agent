@@ -236,9 +236,7 @@ impl OwnerAuditInitiator {
             Self::Person(person) => Ok(person.clone()),
             Self::Group(group) => PrincipalId::new(format!("group:{}", group.as_str()))
                 .map_err(|_| ConversationError::InvalidInput),
-            Self::System => {
-                PrincipalId::new("system").map_err(|_| ConversationError::InvalidInput)
-            }
+            Self::System => PrincipalId::new("system").map_err(|_| ConversationError::InvalidInput),
         }
     }
 
@@ -2427,10 +2425,9 @@ mod owner_audit_tests {
             ConversationApprovalMode::parse("ask").unwrap(),
         )
         .unwrap();
-        let group_owned = personal.clone().transferred_to(Owner::new(
-            org,
-            OwnerRef::Group(group.clone()),
-        ));
+        let group_owned = personal
+            .clone()
+            .transferred_to(Owner::new(org, OwnerRef::Group(group.clone())));
 
         assert_eq!(
             OwnerAuditInitiator::of(&personal),
@@ -2440,7 +2437,10 @@ mod owner_audit_tests {
             OwnerAuditInitiator::of(&group_owned),
             OwnerAuditInitiator::Group(group.clone())
         );
-        assert_eq!(OwnerAuditInitiator::of(&group_owned).initiation_label(), "group");
+        assert_eq!(
+            OwnerAuditInitiator::of(&group_owned).initiation_label(),
+            "group"
+        );
         assert_eq!(OwnerAuditInitiator::System.initiation_label(), "system");
 
         let group_caller = ConversationCaller::owner_of(&group_owned, "gateway", "resume_owed")

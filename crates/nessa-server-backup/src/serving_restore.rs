@@ -342,10 +342,12 @@ fn write_private_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let parent = path
         .parent()
         .ok_or_else(|| "missing parent directory".to_owned())?;
-    let mut temp = nessa_local_storage::PrivateTempFile::new_in(parent)
-        .map_err(|error| error.to_string())?;
+    let mut temp =
+        nessa_local_storage::PrivateTempFile::new_in(parent).map_err(|error| error.to_string())?;
     std::io::Write::write_all(temp.as_file_mut(), bytes).map_err(|error| error.to_string())?;
-    temp.as_file().sync_all().map_err(|error| error.to_string())?;
+    temp.as_file()
+        .sync_all()
+        .map_err(|error| error.to_string())?;
     temp.persist(path).map_err(|error| error.to_string())?;
     nessa_local_storage::sync_directory(parent).map_err(|error| error.to_string())
 }
@@ -385,13 +387,17 @@ fn publish_prepared(
     let parent = destination
         .parent()
         .ok_or_else(|| "missing destination parent directory".to_owned())?;
-    let mut temp = nessa_local_storage::PrivateTempFile::new_in(parent)
-        .map_err(|error| error.to_string())?;
+    let mut temp =
+        nessa_local_storage::PrivateTempFile::new_in(parent).map_err(|error| error.to_string())?;
     let mut input = fs::File::open(source).map_err(|error| error.to_string())?;
     io::copy(&mut input, temp.as_file_mut()).map_err(|error| error.to_string())?;
-    temp.as_file().sync_all().map_err(|error| error.to_string())?;
+    temp.as_file()
+        .sync_all()
+        .map_err(|error| error.to_string())?;
     prepare(temp.path())?;
-    temp.as_file().sync_all().map_err(|error| error.to_string())?;
+    temp.as_file()
+        .sync_all()
+        .map_err(|error| error.to_string())?;
     temp.persist(destination)
         .map_err(|error| error.to_string())?;
     nessa_local_storage::sync_directory(parent).map_err(|error| error.to_string())
@@ -626,10 +632,12 @@ fn install_metadata(path: &Path, live: &Path) -> Result<(), String> {
     let parent = path
         .parent()
         .ok_or_else(|| "missing metadata parent directory".to_owned())?;
-    let temp = nessa_local_storage::PrivateTempFile::new_in(parent)
-        .map_err(|error| error.to_string())?;
+    let temp =
+        nessa_local_storage::PrivateTempFile::new_in(parent).map_err(|error| error.to_string())?;
     write_metadata(temp.path(), live)?;
-    temp.as_file().sync_all().map_err(|error| error.to_string())?;
+    temp.as_file()
+        .sync_all()
+        .map_err(|error| error.to_string())?;
     temp.persist(path).map_err(|error| error.to_string())?;
     nessa_local_storage::sync_directory(parent).map_err(|error| error.to_string())
 }

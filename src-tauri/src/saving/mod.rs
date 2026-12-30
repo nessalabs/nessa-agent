@@ -158,11 +158,8 @@ pub async fn save_file_begin(
     name: String,
     deps: State<'_, SavingDeps>,
 ) -> Result<Begun, FileNotSaved> {
-    crate::window_policy::require_window_label(
-        &window,
-        crate::window_policy::CONVERSATION_WINDOWS,
-    )
-    .map_err(|error| FileNotSaved::new(NotSavedReason::NoDialog, error))?;
+    crate::window_policy::require_window_label(&window, crate::window_policy::CONVERSATION_WINDOWS)
+        .map_err(|error| FileNotSaved::new(NotSavedReason::NoDialog, error))?;
     let token = new_token()?;
     let sessions = deps.save_sessions.clone();
     let outcome = begun(
@@ -185,11 +182,8 @@ pub async fn save_file_part(
     request: Request<'_>,
     deps: State<'_, SavingDeps>,
 ) -> Result<(), FileNotSaved> {
-    crate::window_policy::require_window_label(
-        &window,
-        crate::window_policy::CONVERSATION_WINDOWS,
-    )
-    .map_err(|error| FileNotSaved::new(NotSavedReason::NotOpen, error))?;
+    crate::window_policy::require_window_label(&window, crate::window_policy::CONVERSATION_WINDOWS)
+        .map_err(|error| FileNotSaved::new(NotSavedReason::NotOpen, error))?;
     let outcome = async {
         let token = request
             .headers()
@@ -211,11 +205,8 @@ pub async fn save_file_finish(
     token: String,
     deps: State<'_, SavingDeps>,
 ) -> Result<(), FileNotSaved> {
-    crate::window_policy::require_window_label(
-        &window,
-        crate::window_policy::CONVERSATION_WINDOWS,
-    )
-    .map_err(|error| FileNotSaved::new(NotSavedReason::NotOpen, error))?;
+    crate::window_policy::require_window_label(&window, crate::window_policy::CONVERSATION_WINDOWS)
+        .map_err(|error| FileNotSaved::new(NotSavedReason::NotOpen, error))?;
     let sessions = deps.save_sessions.clone();
     logged(on_disk(move || sessions.finish(&token)).await)
 }
@@ -226,11 +217,8 @@ pub async fn save_file_abort(
     token: String,
     deps: State<'_, SavingDeps>,
 ) -> Result<(), FileNotSaved> {
-    crate::window_policy::require_window_label(
-        &window,
-        crate::window_policy::CONVERSATION_WINDOWS,
-    )
-    .map_err(|error| FileNotSaved::new(NotSavedReason::NotOpen, error))?;
+    crate::window_policy::require_window_label(&window, crate::window_policy::CONVERSATION_WINDOWS)
+        .map_err(|error| FileNotSaved::new(NotSavedReason::NotOpen, error))?;
     let sessions = deps.save_sessions.clone();
     on_disk(move || {
         sessions.abort(&token);

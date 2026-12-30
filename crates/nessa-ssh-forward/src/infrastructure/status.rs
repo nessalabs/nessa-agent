@@ -33,11 +33,9 @@ pub fn read_status(stdout: &[u8], nonce: &str) -> Option<GatewayStatus> {
         ));
     }
     Some(match body["listening"]["socket"].as_str() {
-        Some(socket) if crate::domain::valid_remote_socket_path(socket) => {
-            GatewayStatus::Serving {
-                socket: socket.to_owned(),
-            }
-        }
+        Some(socket) if crate::domain::valid_remote_socket_path(socket) => GatewayStatus::Serving {
+            socket: socket.to_owned(),
+        },
         _ => GatewayStatus::NotServing("the host's gateway published no unix socket".into()),
     })
 }

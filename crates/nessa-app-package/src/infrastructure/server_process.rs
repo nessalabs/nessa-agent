@@ -119,7 +119,9 @@ mod tests {
             "{output}"
         );
         assert!(
-            output.lines().any(|line| line == "EXPLICIT_APP_VAR=allowed"),
+            output
+                .lines()
+                .any(|line| line == "EXPLICIT_APP_VAR=allowed"),
             "{output}"
         );
         for line in output.lines() {
@@ -129,7 +131,14 @@ mod tests {
             assert!(
                 matches!(
                     key,
-                    "PATH" | "LANG" | "HOME" | "TMPDIR" | "EXPLICIT_APP_VAR" | "PWD" | "SHLVL" | "_"
+                    "PATH"
+                        | "LANG"
+                        | "HOME"
+                        | "TMPDIR"
+                        | "EXPLICIT_APP_VAR"
+                        | "PWD"
+                        | "SHLVL"
+                        | "_"
                 ),
                 "unexpected inherited env var: {line}"
             );

@@ -179,9 +179,12 @@ impl Stream for Metered {
                         } else {
                             let wire = std::sync::Arc::clone(&this.wire);
                             for event in fresh.into_iter().filter(|event| wire.keeps(event)) {
-                                let event_bytes = event.event.len().saturating_add(event.data.len());
+                                let event_bytes =
+                                    event.event.len().saturating_add(event.data.len());
                                 let next_bytes = this.kept_event_bytes.saturating_add(event_bytes);
-                                if this.events.len() >= MAX_KEPT_EVENTS || next_bytes > MAX_WHOLE_BODY {
+                                if this.events.len() >= MAX_KEPT_EVENTS
+                                    || next_bytes > MAX_WHOLE_BODY
+                                {
                                     this.oversized = true;
                                     this.events = Vec::new();
                                     this.kept_event_bytes = 0;
@@ -192,7 +195,9 @@ impl Stream for Metered {
                             }
                         }
                     }
-                } else if !this.oversized && this.whole.len().saturating_add(chunk.len()) <= MAX_WHOLE_BODY {
+                } else if !this.oversized
+                    && this.whole.len().saturating_add(chunk.len()) <= MAX_WHOLE_BODY
+                {
                     this.whole.extend_from_slice(&chunk);
                 } else {
                     this.oversized = true;

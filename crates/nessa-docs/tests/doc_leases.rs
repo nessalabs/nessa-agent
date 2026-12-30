@@ -238,7 +238,8 @@ async fn sql_doc_log_lease_guard_enforces_active_lease() {
     let clock = Arc::new(ManualClock::default());
     clock.advance(1_000);
     let worker = WorkerId::new("pod-a").unwrap();
-    let log = SqlDocLog::new(store, Arc::new(OsDraws)).with_lease_guard(worker.clone(), clock.clone());
+    let log =
+        SqlDocLog::new(store, Arc::new(OsDraws)).with_lease_guard(worker.clone(), clock.clone());
 
     let doc = DocId::new("guarded-doc");
     let claimed = DocLog::claim(&log, &doc).await.unwrap();

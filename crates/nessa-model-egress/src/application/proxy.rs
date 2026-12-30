@@ -907,10 +907,7 @@ mod tests {
             },
             request_id: RequestId::from_bytes([2; 16]),
         };
-        settle.refused(
-            LedgerOutcome::ProviderRefused,
-            CostMicros::new(10).unwrap(),
-        );
+        settle.refused(LedgerOutcome::ProviderRefused, CostMicros::new(10).unwrap());
         tokio::time::sleep(Duration::from_millis(30)).await;
         work.cancel();
         assert!(work.drained(Duration::from_millis(500)).await);

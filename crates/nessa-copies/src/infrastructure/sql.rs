@@ -912,8 +912,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let private = dir.path().join("copies");
         nessa_local_storage::create_directory(&private).unwrap();
-        let store = SqlStore::sqlite(&private.join("copies.db"), SCHEMA, Epoch::new(1).unwrap())
-            .unwrap();
+        let store =
+            SqlStore::sqlite(&private.join("copies.db"), SCHEMA, Epoch::new(1).unwrap()).unwrap();
         let copies = SqlCopies::new(store.clone());
 
         store

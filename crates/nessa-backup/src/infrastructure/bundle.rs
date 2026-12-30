@@ -4,7 +4,9 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use nessa_local_storage::{create_directory, open, publish_new, sync_directory, sync_tree, OpenMode};
+use nessa_local_storage::{
+    create_directory, open, publish_new, sync_directory, sync_tree, OpenMode,
+};
 
 use async_trait::async_trait;
 
@@ -33,7 +35,11 @@ impl fmt::Display for BundlePublishError {
             Self::InvalidRoot(path) => write!(f, "invalid bundle root path: {}", path.display()),
             Self::InvalidIdentity(identity) => write!(f, "invalid record identity: {identity}"),
             Self::AlreadyExists { path, source } => {
-                write!(f, "bundle destination {} already exists: {source}", path.display())
+                write!(
+                    f,
+                    "bundle destination {} already exists: {source}",
+                    path.display()
+                )
             }
             Self::Io {
                 operation,
@@ -141,11 +147,12 @@ fn write_synced(path: &Path, bytes: &[u8]) -> Result<(), BundlePublishError> {
         path: path.to_path_buf(),
         source,
     })?;
-    file.write_all(bytes).map_err(|source| BundlePublishError::Io {
-        operation: "write_all",
-        path: path.to_path_buf(),
-        source,
-    })?;
+    file.write_all(bytes)
+        .map_err(|source| BundlePublishError::Io {
+            operation: "write_all",
+            path: path.to_path_buf(),
+            source,
+        })?;
     file.sync_all().map_err(|source| BundlePublishError::Io {
         operation: "sync_all",
         path: path.to_path_buf(),

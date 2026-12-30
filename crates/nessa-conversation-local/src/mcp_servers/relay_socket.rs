@@ -70,11 +70,7 @@ pub async fn listen(stand_ins: Arc<Relay>, relay: BoundRelay) {
     .await;
 }
 
-pub async fn listen_until(
-    stand_ins: Arc<Relay>,
-    relay: BoundRelay,
-    stop: oneshot::Receiver<()>,
-) {
+pub async fn listen_until(stand_ins: Arc<Relay>, relay: BoundRelay, stop: oneshot::Receiver<()>) {
     listen_bounded(stand_ins, relay, MAX_RELAY_CONNECTIONS, async move {
         let _ = stop.await;
     })

@@ -1185,7 +1185,9 @@ impl ConversationService {
                 if Reach::of_asked(error) == Reach::NotTaken {
                     took.handed_back();
                     if again {
-                        *carried.lock().unwrap_or_else(std::sync::PoisonError::into_inner) =
+                        *carried
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner) =
                             Some((Arc::downgrade(&live), took));
                     }
                 }

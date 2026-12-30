@@ -349,9 +349,7 @@ impl SqlDocLog {
                 store.write(|tx| {
                     let mut results = Vec::with_capacity(items.len());
                     for (doc, session, entry) in items {
-                        if let Err(Failure(error)) =
-                            hold(tx, &doc, session, lease_check.as_ref())
-                        {
+                        if let Err(Failure(error)) = hold(tx, &doc, session, lease_check.as_ref()) {
                             match error {
                                 DocLogError::Superseded | DocLogError::Gone => {
                                     results.push(Err(error));

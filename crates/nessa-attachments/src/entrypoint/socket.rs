@@ -282,7 +282,10 @@ mod tests {
         let outcome = uploads
             .write(&fixture.service, &ticket.expose(), 0, body, true)
             .await;
-        assert!(matches!(outcome, Ok(PieceOutcome::Stored(_))), "{outcome:?}");
+        assert!(
+            matches!(outcome, Ok(PieceOutcome::Stored(_))),
+            "{outcome:?}"
+        );
         assert_eq!(uploads.in_progress(), 0);
     }
 
@@ -328,7 +331,13 @@ mod tests {
         for index in 0..MAX_SOCKET_UPLOADS_PER_SESSION {
             let (ticket, body) = mint("owner", index).await;
             let outcome = uploads
-                .write(&fixture.service, &ticket.expose(), 0, body[..1].to_vec(), false)
+                .write(
+                    &fixture.service,
+                    &ticket.expose(),
+                    0,
+                    body[..1].to_vec(),
+                    false,
+                )
                 .await;
             assert!(
                 matches!(outcome, Ok(PieceOutcome::Taken { received: 1 })),
@@ -373,7 +382,13 @@ mod tests {
             panic!("expected UploadRequired");
         };
         let other_outcome = uploads
-            .write(&fixture.service, &other_ticket.expose(), 0, other_body, true)
+            .write(
+                &fixture.service,
+                &other_ticket.expose(),
+                0,
+                other_body,
+                true,
+            )
             .await;
         assert!(
             matches!(other_outcome, Ok(PieceOutcome::Stored(_))),

@@ -300,7 +300,10 @@ mod tests {
         )
         .unwrap();
         let transition = credential
-            .issued(IssuanceCause::Bootstrap, Initiator::Principal(principal.clone()))
+            .issued(
+                IssuanceCause::Bootstrap,
+                Initiator::Principal(principal.clone()),
+            )
             .unwrap();
         let origin = CredentialOrigin::restore(
             CredentialTransitionDto::record(&transition, 1, 1, None),

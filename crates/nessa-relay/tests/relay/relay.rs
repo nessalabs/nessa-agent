@@ -737,7 +737,9 @@ async fn another_gateway_cannot_answer_or_cancel_a_lookup() {
         .get(&key)
         .expect("owner registered")
         .id;
-    fixture.relay.answer_lookup(key, current_id + 99, token, false);
+    fixture
+        .relay
+        .answer_lookup(key, current_id + 99, token, false);
 
     send(&mut owner_serve, RelayFrame::Allow { token }).await;
     assert!(matches!(

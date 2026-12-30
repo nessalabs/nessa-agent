@@ -20,8 +20,9 @@ impl DurableSandboxAudit {
     pub(super) fn open(path: PathBuf) -> Result<Self, SandboxAuditError> {
         if let Some(parent) = path.parent() {
             if !parent.as_os_str().is_empty() {
-                nessa_local_storage::create_directory(parent)
-                    .map_err(|error| SandboxAuditError(format!("create audit directory: {error}")))?;
+                nessa_local_storage::create_directory(parent).map_err(|error| {
+                    SandboxAuditError(format!("create audit directory: {error}"))
+                })?;
             }
         }
         let sink = Self {
@@ -53,7 +54,10 @@ impl DurableSandboxAudit {
         let mut line = serde_json::to_vec(entry)
             .map_err(|error| SandboxAuditError(format!("serialize audit entry: {error}")))?;
         line.push(b'\n');
-        let _guard = self.write_lock.lock().unwrap_or_else(PoisonError::into_inner);
+        let _guard = self
+            .write_lock
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let mut file = self.open_file()?;
         file.write_all(&line)
             .and_then(|()| file.sync_data())
@@ -64,7 +68,9 @@ impl DurableSandboxAudit {
 fn recorded_at_ms() -> u64 {
     nessa_timer::clock::wall_now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |elapsed| u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX))
+        .map_or(0, |elapsed| {
+            u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
+        })
 }
 
 impl SandboxAudit for DurableSandboxAudit {

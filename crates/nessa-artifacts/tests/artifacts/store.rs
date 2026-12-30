@@ -2152,16 +2152,28 @@ async fn transient_unavailable_keeps_blob_pinned_until_restart() {
     for world in worlds() {
         world.records_faults.next(RecordsFault::Offline);
         let write = asked(publish(1, "transient.txt"), "req-transient");
-        let err = world.store.write(b"hello".to_vec(), write).await.unwrap_err();
+        let err = world
+            .store
+            .write(b"hello".to_vec(), write)
+            .await
+            .unwrap_err();
         assert!(
-            matches!(err, ArtifactStoreError::Records(RecordsError::Unavailable(_))),
+            matches!(
+                err,
+                ArtifactStoreError::Records(RecordsError::Unavailable(_))
+            ),
             "{}: {err:?}",
             world.kind
         );
         assert_eq!(world.files().await, 1, "{}", world.kind);
         assert_eq!(world.store.sweep().await.unwrap(), 0, "{}", world.kind);
         assert_eq!(world.files().await, 1, "{}", world.kind);
-        assert_eq!(world.restarted().sweep().await.unwrap(), 0, "{}", world.kind);
+        assert_eq!(
+            world.restarted().sweep().await.unwrap(),
+            0,
+            "{}",
+            world.kind
+        );
         assert_eq!(world.files().await, 0, "{}", world.kind);
     }
 }
@@ -2198,7 +2210,9 @@ async fn sweep_skips_list_when_backend_disables_local_pin_sweep() {
         }
         async fn list(&self) -> Result<Vec<BlobName>, BytesError> {
             self.list_called.store(true, Ordering::SeqCst);
-            Err(BytesError::Unavailable("list must not be called on shared backend".into()))
+            Err(BytesError::Unavailable(
+                "list must not be called on shared backend".into(),
+            ))
         }
         fn supports_local_pin_sweep(&self) -> bool {
             false

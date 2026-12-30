@@ -650,9 +650,7 @@ fn is_secret<R: Read>(
     entry: &mut tar::Entry<'_, R>,
     exceeded: &std::sync::atomic::AtomicBool,
 ) -> Result<bool, CopyRefusal> {
-    let marks = entry
-        .pax_extensions()
-        .map_err(|_| unpack_error(exceeded))?;
+    let marks = entry.pax_extensions().map_err(|_| unpack_error(exceeded))?;
     Ok(marks
         .into_iter()
         .flatten()
@@ -851,7 +849,11 @@ impl AnchoredDir {
                 libc::openat(
                     self.0.as_raw_fd(),
                     name.as_ptr(),
-                    libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+                    libc::O_WRONLY
+                        | libc::O_CREAT
+                        | libc::O_EXCL
+                        | libc::O_NOFOLLOW
+                        | libc::O_CLOEXEC,
                     mode as libc::c_uint,
                 )
             };

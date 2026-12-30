@@ -22,9 +22,7 @@ use nessa_auth::{
     domain::{Action, AudienceId, Grant, IssuanceCause, PrincipalKind, Resource},
 };
 use nessa_browser_sessions::{
-    application::{
-        invalidation_reason, BrowserSessionVerifier, ReadBrowserSession, SessionStore,
-    },
+    application::{invalidation_reason, BrowserSessionVerifier, ReadBrowserSession, SessionStore},
     served_origin::{BearerOrigin, ServedOrigin},
 };
 use nessa_docs_core::binary_sync::{MAX_DOC_ID_BYTES, MAX_FRAME_PAYLOAD};
@@ -146,9 +144,7 @@ struct LiveDocsWsState {
     said_within: Duration,
 }
 
-fn spawn_revision_watcher(
-    source: &dyn AuthRevisionSource,
-) -> Option<watch::Receiver<u64>> {
+fn spawn_revision_watcher(source: &dyn AuthRevisionSource) -> Option<watch::Receiver<u64>> {
     let std_rx = source.subscribe().ok()?;
     let (tx, rx) = watch::channel(0u64);
     drop(nessa_telemetry::blocking(move || loop {
@@ -196,10 +192,7 @@ pub fn router(
         .with_state(state)
 }
 
-async fn preflight_ticket(
-    headers: HeaderMap,
-    State(state): State<LiveDocsWsState>,
-) -> Response {
+async fn preflight_ticket(headers: HeaderMap, State(state): State<LiveDocsWsState>) -> Response {
     origin::preflight(
         &state.served,
         &headers,
@@ -240,7 +233,14 @@ async fn authenticate_ticket_caller(
     headers: &HeaderMap,
     state: &LiveDocsWsState,
     auth: &BinaryWsAuth,
-) -> Result<(AuthenticatedSession, nessa_auth::application::ports::AccessSnapshot, Option<(String, String)>), StatusCode> {
+) -> Result<
+    (
+        AuthenticatedSession,
+        nessa_auth::application::ports::AccessSnapshot,
+        Option<(String, String)>,
+    ),
+    StatusCode,
+> {
     if let Some(raw_auth) = headers.get(header::AUTHORIZATION) {
         let Some(token) = raw_auth
             .to_str()
@@ -470,7 +470,8 @@ async fn still_authorized(
         .await
         {
             Ok((current, snapshot))
-                if current.context().credential_id() == active.session.context().credential_id() =>
+                if current.context().credential_id()
+                    == active.session.context().credential_id() =>
             {
                 snapshot
             }
