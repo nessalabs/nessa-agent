@@ -28,7 +28,7 @@ Sources, each quoted where a rule below rests on it:
 ## Requirements
 
 - **BASECHOICE-001**: While "Where a chat works" is on, a new chat in a project whose folder is a Git repository with a branch shows its place, which starts as the project's folder. Simple mode, a project without a repository, and a chat that was made show nothing. A worktree chosen before switching to Simple mode stays visible, because the chat will start in it. The branches are read again each time the projects are listed again, as after the gateway was away, and branches that could not be read are never shown as the whole list.
-  Required scenarios: branches-read, one-chip-left-of-access, picks-a-branch, nothing-to-choose, offered-for-a-repository-in-advanced, only-where-offered, no-repository, read-again-after-reconnecting, newest-read-counts
+  Required scenarios: branches-read, one-chip-left-of-access, picks-a-branch, nothing-to-choose, offered-for-a-repository-in-advanced, only-where-offered, no-repository, read-again-after-reconnecting, newest-read-counts, a-later-read-fails
 
 - **BASECHOICE-002**: A chat with its own worktree is made with the chosen branch and works in a new folder. A chat in the project's folder names no place, so it is made as it always was.
   Required scenarios: own-worktree-is-sent, project-folder-sends-nothing, gateway-gets-the-place, own-worktree-in-the-window

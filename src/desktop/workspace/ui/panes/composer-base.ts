@@ -15,6 +15,11 @@ interface Read {
   readonly branches: ProjectBranches | null
 }
 
+const noLongerWhole = (read: Read | null): Read | null =>
+  read?.branches
+    ? { ...read, branches: { items: read.branches.items, whole: false } }
+    : read
+
 export function useComposerBase(sessionId: string): ComposerBase | undefined {
   const dispatch = useWorkspaceDispatch()
   const offered = useFeature("own-worktree")
@@ -36,6 +41,7 @@ export function useComposerBase(sessionId: string): ComposerBase | undefined {
       })
       .catch((error: unknown) => {
         console.warn("Could not read a project's branches", error)
+        if (ticket === latest.current) setRead(noLongerWhole)
       })
   }, [dispatch, project])
   useEffect(() => {

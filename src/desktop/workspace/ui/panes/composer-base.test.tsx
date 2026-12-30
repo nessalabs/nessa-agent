@@ -119,3 +119,20 @@ it("[BASECHOICE-001|component|newest-read-counts] drops an answer that a newer r
   })
   expect(base?.branches).toEqual(["main"])
 })
+
+it("[BASECHOICE-001|component|a-later-read-fails] stops calling the branches whole, or one of them current, once a later read fails", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {})
+  let isUp = true
+  const { source } = await newChat(async () => {
+    if (!isUp) throw new Error("disconnected")
+    return main
+  })
+  expect(base).toMatchObject({ whole: true, current: "main" })
+  isUp = false
+  await listedAgain(source)
+  expect(base).toMatchObject({ whole: false, branches: ["main"] })
+  expect(base?.current).toBeUndefined()
+  isUp = true
+  await listedAgain(source)
+  expect(base).toMatchObject({ whole: true, current: "main" })
+})
