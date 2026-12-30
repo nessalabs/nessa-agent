@@ -10,17 +10,19 @@ use nessa_contract_machines::limits::{
 };
 use nessa_contract_machines::methods::{
     SimulatorsCancelInstall, SimulatorsCancelInstallError, SimulatorsDrag, SimulatorsDragError,
-    SimulatorsGetPicture, SimulatorsGetPictureError, SimulatorsGetScreen, SimulatorsGetScreenError,
-    SimulatorsInstall, SimulatorsInstallError, SimulatorsList, SimulatorsListError,
-    SimulatorsPress, SimulatorsPressError, SimulatorsRepair, SimulatorsRepairError,
-    SimulatorsStart, SimulatorsStartError, SimulatorsStop, SimulatorsStopError, SimulatorsTap,
-    SimulatorsTapError, SimulatorsTouch, SimulatorsTouchError, SimulatorsType, SimulatorsTypeError,
-    SimulatorsWatch, SimulatorsWatchError,
+    SimulatorsFold, SimulatorsFoldError, SimulatorsGetPicture, SimulatorsGetPictureError,
+    SimulatorsGetScreen, SimulatorsGetScreenError, SimulatorsInstall, SimulatorsInstallError,
+    SimulatorsList, SimulatorsListError, SimulatorsPress, SimulatorsPressError, SimulatorsRepair,
+    SimulatorsRepairError, SimulatorsStart, SimulatorsStartError, SimulatorsStop,
+    SimulatorsStopError, SimulatorsTap, SimulatorsTapError, SimulatorsTouch, SimulatorsTouchError,
+    SimulatorsTurn, SimulatorsTurnError, SimulatorsType, SimulatorsTypeError, SimulatorsWatch,
+    SimulatorsWatchError,
 };
 use nessa_contract_machines::shapes::{
-    LiveFeed, SimulatorButton, SimulatorDragParams, SimulatorParams, SimulatorPicture,
-    SimulatorPowerParams, SimulatorPressParams, SimulatorScreen, SimulatorSpot, SimulatorTapParams,
-    SimulatorTouchParams, SimulatorTypeParams, Simulators as Listed, SimulatorsCancelInstallParams,
+    LiveFeed, SimulatorButton, SimulatorDragParams, SimulatorFoldParams, SimulatorOrientation,
+    SimulatorParams, SimulatorPicture, SimulatorPowerParams, SimulatorPressParams, SimulatorScreen,
+    SimulatorSpot, SimulatorTapParams, SimulatorTouchParams, SimulatorTurnParams,
+    SimulatorTypeParams, Simulators as Listed, SimulatorsCancelInstallParams,
     SimulatorsInstallParams, SimulatorsPart,
 };
 use nessa_gateway_frame::{Caller, Feeds, Handle, LiveSource, Refused, Routes, TooManyFeeds};
@@ -28,7 +30,7 @@ use nessa_product_values::{shapes::EmptyResult, NoParams, SharedRefusal, MAX_REQ
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 use nessa_simulators::{
     application::{Request, Simulators, Watched},
-    domain::{Ask, Button, Part, SimulatorId, Spot},
+    domain::{Ask, Button, Orientation, Part, SimulatorId, Spot, FLAT},
 };
 
 mod audit;
@@ -60,6 +62,8 @@ impl SimulatorsArea {
             .on::<SimulatorsTap, _>(&area)
             .on::<SimulatorsDrag, _>(&area)
             .on::<SimulatorsTouch, _>(&area)
+            .on::<SimulatorsFold, _>(&area)
+            .on::<SimulatorsTurn, _>(&area)
             .on::<SimulatorsType, _>(&area)
             .on::<SimulatorsPress, _>(&area)
             .on::<SimulatorsRepair, _>(&area)
@@ -265,6 +269,40 @@ impl Handle<SimulatorsTouch> for SimulatorsArea {
             .await
             .map_err(Failed)?;
         Ok(EmptyResult {})
+    }
+}
+
+#[async_trait]
+impl Handle<SimulatorsFold> for SimulatorsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: SimulatorFoldParams,
+    ) -> Result<EmptyResult, Refused<SimulatorsFoldError>> {
+        let degrees = u8::try_from(params.degrees).ok();
+        let degrees = degrees.filter(|degrees| *degrees <= FLAT).ok_or(Odd)?;
+        let request = request(caller, params.request_id)?;
+        self.input(request, &params.simulator_id, Ask::Fold { degrees })
+            .await
+    }
+}
+
+#[async_trait]
+impl Handle<SimulatorsTurn> for SimulatorsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: SimulatorTurnParams,
+    ) -> Result<EmptyResult, Refused<SimulatorsTurnError>> {
+        let orientation = match params.orientation {
+            SimulatorOrientation::Portrait => Orientation::Portrait,
+            SimulatorOrientation::PortraitUpsideDown => Orientation::PortraitUpsideDown,
+            SimulatorOrientation::LandscapeLeft => Orientation::LandscapeLeft,
+            SimulatorOrientation::LandscapeRight => Orientation::LandscapeRight,
+        };
+        let request = request(caller, params.request_id)?;
+        self.input(request, &params.simulator_id, Ask::Turn(orientation))
+            .await
     }
 }
 

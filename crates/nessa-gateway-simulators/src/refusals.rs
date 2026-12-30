@@ -1,8 +1,9 @@
 use nessa_contract_machines::methods::{
-    SimulatorsCancelInstallError, SimulatorsDragError, SimulatorsGetPictureError,
-    SimulatorsGetScreenError, SimulatorsInstallError, SimulatorsListError, SimulatorsPressError,
-    SimulatorsRepairError, SimulatorsStartError, SimulatorsStopError, SimulatorsTapError,
-    SimulatorsTouchError, SimulatorsTypeError, SimulatorsWatchError,
+    SimulatorsCancelInstallError, SimulatorsDragError, SimulatorsFoldError,
+    SimulatorsGetPictureError, SimulatorsGetScreenError, SimulatorsInstallError,
+    SimulatorsListError, SimulatorsPressError, SimulatorsRepairError, SimulatorsStartError,
+    SimulatorsStopError, SimulatorsTapError, SimulatorsTouchError, SimulatorsTurnError,
+    SimulatorsTypeError, SimulatorsWatchError,
 };
 use nessa_contract_machines::shapes::{SimulatorFailedDetails, SimulatorsNotReadyDetails};
 use nessa_gateway_frame::Refused;
@@ -73,6 +74,8 @@ refuses! {
     SimulatorsDragError { Off => SimulatorOff } cut SimulatorStopped off SimulatorTouchOff never { Why::ElementGone };
     SimulatorsTypeError { Off => SimulatorOff } cut SimulatorStopped off SimulatorTouchOff never { Why::ElementGone };
     SimulatorsTouchError { Off => SimulatorOff } cut SimulatorStopped off SimulatorTouchOff never { Why::ElementGone };
+    SimulatorsFoldError { Off => SimulatorOff } cut SimulatorStopped never { Why::ElementGone | Why::TouchOff { .. } };
+    SimulatorsTurnError { Off => SimulatorOff } cut SimulatorStopped never { Why::ElementGone | Why::TouchOff { .. } };
     SimulatorsRepairError { Off => SimulatorOff } cut SimulatorStopped never { Why::ElementGone | Why::TouchOff { .. } };
     SimulatorsPressError { Off => SimulatorOff } cut SimulatorStopped off SimulatorTouchOff never { Why::ElementGone };
 }

@@ -3640,6 +3640,16 @@ pub struct Simulator {
     pub name: String,
     pub system: String,
     pub power: SimulatorPower,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<SimulatorModel>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SimulatorModel {
+    pub name: String,
+    pub width: u64,
+    pub height: u64,
+    pub folds: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3731,6 +3741,41 @@ pub struct SimulatorTouchParams {
     pub step: u64,
     pub spot: SimulatorSpot,
     pub lifted: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SimulatorFoldParams {
+    pub request_id: String,
+    pub simulator_id: String,
+    pub degrees: u64,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum SimulatorOrientation {
+    #[serde(rename = "portrait")]
+    Portrait,
+    #[serde(rename = "portrait_upside_down")]
+    PortraitUpsideDown,
+    #[serde(rename = "landscape_left")]
+    LandscapeLeft,
+    #[serde(rename = "landscape_right")]
+    LandscapeRight,
+}
+impl SimulatorOrientation {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Portrait => "portrait",
+            Self::PortraitUpsideDown => "portrait_upside_down",
+            Self::LandscapeLeft => "landscape_left",
+            Self::LandscapeRight => "landscape_right",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SimulatorTurnParams {
+    pub request_id: String,
+    pub simulator_id: String,
+    pub orientation: SimulatorOrientation,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

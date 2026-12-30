@@ -988,6 +988,20 @@
       "destructive": true
     },
     {
+      "name": "simulators.fold",
+      "params": "SimulatorFoldParams",
+      "grant": "simulators.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "simulators.turn",
+      "params": "SimulatorTurnParams",
+      "grant": "simulators.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "simulators.type",
       "params": "SimulatorTypeParams",
       "grant": "simulators.manage",

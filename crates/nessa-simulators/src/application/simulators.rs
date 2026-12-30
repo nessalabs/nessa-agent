@@ -540,6 +540,7 @@ mod tests {
                     } else {
                         Power::Starting
                     },
+                    model: None,
                 }],
                 ..Mac::default()
             })

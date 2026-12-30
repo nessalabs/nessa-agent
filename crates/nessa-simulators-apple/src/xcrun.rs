@@ -2,7 +2,7 @@
 
 use std::{
     cmp::Reverse,
-    collections::BTreeMap,
+    collections::{BTreeMap, HashSet},
     io,
     path::{Path, PathBuf},
     process::Stdio,
@@ -16,6 +16,7 @@ use serde::Deserialize;
 use tokio::{
     io::{AsyncRead, AsyncReadExt},
     process::{Child, Command},
+    task::spawn_blocking,
 };
 
 use nessa_simulators::{
@@ -23,7 +24,7 @@ use nessa_simulators::{
     domain::{Mac, Missing, Power, Simulator, SimulatorId, System},
 };
 
-use crate::{installer::why, start_screen::is_start_screen, Xcode};
+use crate::{installer::why, models, start_screen::is_start_screen, Xcode};
 
 const READ_TIME: Duration = Duration::from_secs(30);
 pub const POWER_TIME: Duration = Duration::from_secs(180);
@@ -53,6 +54,7 @@ pub struct Xcrun {
     pub power_time: Duration,
     pub start_screen_time: Duration,
     pub settle_time: Duration,
+    pub models: models::Models,
 }
 
 #[derive(Deserialize)]
@@ -84,6 +86,8 @@ struct Model {
     product_family: String,
     #[serde(default)]
     min_runtime_version: u64,
+    #[serde(default)]
+    bundle_path: PathBuf,
 }
 
 #[derive(Deserialize)]
@@ -93,12 +97,14 @@ struct Models {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Device {
     udid: String,
     name: String,
     state: String,
-    #[serde(rename = "isAvailable", default)]
+    #[serde(default)]
     is_available: bool,
+    device_type_identifier: Option<String>,
 }
 
 struct Ended {
@@ -120,7 +126,7 @@ impl Ended {
 }
 
 impl Device {
-    fn simulator(self, system: &System) -> Option<Simulator> {
+    fn simulator(self, system: &System, models: &models::Models) -> Option<Simulator> {
         let power = match self.state.as_str() {
             "Booted" => Power::On,
             "Booting" => Power::Starting,
@@ -133,6 +139,9 @@ impl Device {
             name: self.name,
             system: system.clone(),
             power,
+            model: self
+                .device_type_identifier
+                .and_then(|model| models.told(&model).flatten()),
         })
     }
 }
@@ -237,6 +246,7 @@ impl Xcrun {
             _ => return Err(SimulatorError::failed(ended.words)),
         }
         let read: Devices = read(ended)?;
+        self.learn_models(&read).await;
         let simulators: Vec<Simulator> = read
             .devices
             .into_iter()
@@ -245,7 +255,7 @@ impl Xcrun {
                 Some(
                     devices
                         .into_iter()
-                        .filter_map(move |device| device.simulator(&system)),
+                        .filter_map(move |device| device.simulator(&system, &self.models)),
                 )
             })
             .flatten()
@@ -257,6 +267,38 @@ impl Xcrun {
             simulators,
             ..Mac::default()
         })
+    }
+
+    async fn learn_models(&self, read: &Devices) {
+        let phones = read.devices.values().flatten();
+        let unknown: HashSet<&String> = phones
+            .filter_map(|device| device.device_type_identifier.as_ref())
+            .filter(|model| self.models.told(model).is_none())
+            .collect();
+        if unknown.is_empty() {
+            return;
+        }
+        let listed = self.simctl(&["list", "devicetypes", "-j"], READ_TIME).await;
+        let Ok(Models { models }) = listed.and_then(self::read) else {
+            return;
+        };
+        let missing: Vec<_> = unknown
+            .iter()
+            .map(|model| ((*model).clone(), None))
+            .collect();
+        let wanted: Vec<Model> = models
+            .into_iter()
+            .filter(|each| unknown.contains(&each.identifier))
+            .collect();
+        let read = spawn_blocking(move || {
+            let found = wanted.into_iter().map(|each| {
+                let model = models::model_in(&each.bundle_path, each.name);
+                (each.identifier, model)
+            });
+            found.collect::<Vec<_>>()
+        });
+        self.models.learn(missing);
+        self.models.learn(read.await.unwrap_or_default());
     }
 
     async fn shot(

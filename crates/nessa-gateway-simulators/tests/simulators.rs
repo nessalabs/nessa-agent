@@ -6,9 +6,10 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_contract_machines::methods::{
-    SimulatorsCancelInstall, SimulatorsDrag, SimulatorsGetPicture, SimulatorsGetScreen,
-    SimulatorsInstall, SimulatorsList, SimulatorsPress, SimulatorsRepair, SimulatorsStart,
-    SimulatorsStop, SimulatorsTap, SimulatorsTouch, SimulatorsType, SimulatorsWatch,
+    SimulatorsCancelInstall, SimulatorsDrag, SimulatorsFold, SimulatorsGetPicture,
+    SimulatorsGetScreen, SimulatorsInstall, SimulatorsList, SimulatorsPress, SimulatorsRepair,
+    SimulatorsStart, SimulatorsStop, SimulatorsTap, SimulatorsTouch, SimulatorsTurn,
+    SimulatorsType, SimulatorsWatch,
 };
 use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
 use nessa_gateway_frame::{Caller, Feeds, LiveReader};
@@ -18,7 +19,8 @@ use nessa_simulators::application::{
     SimulatorError, Simulators,
 };
 use nessa_simulators::domain::{
-    Ask, Button, Element, Mac, Missing, Part, Power, Simulator, SimulatorId, Spot, System, Told,
+    Ask, Button, Element, Mac, Missing, Model, Orientation, Part, Power, Simulator, SimulatorId,
+    Spot, System, Told,
 };
 use serde_json::{json, Value};
 
@@ -60,6 +62,12 @@ impl Apple for Pretend {
             name: "iPhone 17".repeat(40),
             system: System::ios("26-2").unwrap(),
             power: phone.power,
+            model: Some(Model {
+                name: "iPhone Duo".to_owned(),
+                width: 1_398,
+                height: 2_034,
+                folds: true,
+            }),
         };
         Ok(match phone.missing {
             Some(missing) => Mac {
@@ -279,7 +287,7 @@ async fn spec_sim_001_a_list_says_what_there_is_or_the_first_thing_missing() {
     let mut listed = listed.unwrap();
     let name = listed["items"][0]["name"].take();
     assert_eq!(name.as_str().unwrap().len(), 256);
-    let phone = json!({ "simulatorId": PHONE, "name": null, "system": "iOS 26.2", "power": "on" });
+    let phone = json!({ "simulatorId": PHONE, "name": null, "system": "iOS 26.2", "power": "on", "model": { "name": "iPhone Duo", "width": 1398, "height": 2034, "folds": true } });
     assert_eq!(listed, json!({ "items": [phone], "complete": true }));
     world.change(|phone| phone.missing = Some(Missing::Xcode));
     let listed = ask::<SimulatorsList>(&world.area, &me(), json!({})).await;
@@ -428,6 +436,36 @@ async fn spec_sim_018_a_moving_finger_is_told_step_by_step() {
     let outside = step(2, 10_001, false).await;
     assert_eq!(outside, Err((Happened::Nothing, "invalid_request", None)));
     assert_eq!(world.records(), Vec::<Value>::new());
+}
+
+#[tokio::test]
+async fn spec_sim_020_a_phone_is_folded_to_an_angle_and_turned() {
+    let world = world();
+    for degrees in [0, 180] {
+        let fold = with(json!({ "degrees": degrees }));
+        ask::<SimulatorsFold>(&world.area, &me(), fold)
+            .await
+            .unwrap();
+    }
+    for degrees in [181, 256] {
+        let refused =
+            ask::<SimulatorsFold>(&world.area, &me(), with(json!({ "degrees": degrees }))).await;
+        assert_eq!(refused, Err((Happened::Nothing, "invalid_request", None)));
+    }
+    for orientation in [
+        Orientation::Portrait,
+        Orientation::PortraitUpsideDown,
+        Orientation::LandscapeLeft,
+        Orientation::LandscapeRight,
+    ] {
+        let turn = with(json!({ "orientation": orientation.as_str() }));
+        ask::<SimulatorsTurn>(&world.area, &me(), turn)
+            .await
+            .unwrap();
+        assert_eq!(world.asked().last(), Some(&Ask::Turn(orientation)));
+    }
+    let folds = [Ask::Fold { degrees: 0 }, Ask::Fold { degrees: 180 }];
+    assert_eq!(world.asked()[..2], folds);
 }
 
 #[tokio::test]

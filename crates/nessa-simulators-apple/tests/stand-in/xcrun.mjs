@@ -32,17 +32,19 @@ const models = [
   ["iPhone-Air", "iPhone Air", "iPhone", 26],
   ["iPad-Pro", "iPad Pro", "iPad", 26],
   ["iPhone-19", "iPhone 19", "iPhone", 27],
+  ["iPhone-Duo", "iPhone Duo", "iPhone", 27],
 ].map(([identifier, name, productFamily, minRuntimeVersion]) => ({
   identifier,
   name,
   productFamily,
   minRuntimeVersion: minRuntimeVersion * 65536,
+  bundlePath: join(import.meta.dirname, "DeviceTypes", `${name}.simdevicetype`),
 }))
 const runtime = (version) => ({
   identifier: `com.apple.CoreSimulator.SimRuntime.iOS-${version}`,
   isAvailable: true,
   supportedDeviceTypes: models
-    .filter((model) => model.name !== "iPhone 19")
+    .filter(({ name }) => name !== "iPhone 19" && name !== "iPhone Duo")
     .map(({ minRuntimeVersion: _, ...model }) => model),
 })
 if (world.noXcode) refuse('xcrun: error: unable to find utility "simctl"', 72)

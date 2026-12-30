@@ -1,6 +1,6 @@
 use nessa_contract_machines::shapes::{
-    Simulator as WireSimulator, SimulatorElement, SimulatorPower, SimulatorScreen, SimulatorSpot,
-    Simulators, SimulatorsInstall, SimulatorsMissing, SimulatorsPart,
+    Simulator as WireSimulator, SimulatorElement, SimulatorModel, SimulatorPower, SimulatorScreen,
+    SimulatorSpot, Simulators, SimulatorsInstall, SimulatorsMissing, SimulatorsPart,
 };
 use nessa_gateway_frame::fit;
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
@@ -79,6 +79,12 @@ fn simulator(simulator: Simulator) -> WireSimulator {
             Power::On => SimulatorPower::On,
             Power::Stopping => SimulatorPower::Stopping,
         },
+        model: simulator.model.map(|model| SimulatorModel {
+            name: cut(model.name, LONGEST_NAME),
+            width: model.width.into(),
+            height: model.height.into(),
+            folds: model.folds,
+        }),
     }
 }
 

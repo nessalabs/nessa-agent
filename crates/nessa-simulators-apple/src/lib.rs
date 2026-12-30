@@ -1,6 +1,7 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 mod installer;
 mod mac;
+mod models;
 mod node_helper;
 mod picture;
 mod serve_sim;
@@ -10,6 +11,7 @@ mod xcrun;
 
 pub use installer::AppleInstaller;
 pub use mac::OnThisMac;
+pub use models::Models;
 pub use node_helper::NodeHelpers;
 pub use serve_sim::{MakeArchives, ServeSim, SERVE_SIM_VERSION};
 pub use xcode::Xcode;

@@ -8,27 +8,59 @@ import {
   writeFileSync,
 } from "node:fs"
 import { request } from "node:http"
+import { connect } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import process from "node:process"
 import type { Readable } from "node:stream"
 import { createInterface } from "node:readline"
 
-import { afterEach, expect, it } from "vitest"
+import { afterEach, expect, it, vi } from "vitest"
 
 import { NotDone } from "./asked"
 import { Finger, quietMs } from "./finger"
 import { Simulator, spotsAfter } from "./simulator"
-import { edgeOf, turnIsKnown, uprightSpot } from "./turned"
+import { Packets } from "./picture"
+import { edgeOf, poseOf, turnIsKnown, uprightSpot } from "./turned"
 
 const device = "4F2E1B6A-0000-4000-8000-000000000001"
 const library = "crates/nessa-simulators-apple/tests/stand-in/serve-sim"
 const shipped = "crates/nessa-simulators-apple/src/helper.mjs"
 const ended: (() => void)[] = []
 
+const notAsked = () => Promise.reject(new Error("not asked"))
+const unused = { poses: { now: undefined }, input: { fold: notAsked, tell: notAsked } }
+
 afterEach(() => {
   for (const end of ended.splice(0)) end()
 })
+
+function watched({ socket: path, request: asked }: { socket: string; request: string }) {
+  const socket = connect(path)
+  ended.push(() => socket.destroy())
+  socket.write(asked)
+  const packets: { kind: number; told: Buffer }[] = []
+  let left = Buffer.alloc(0)
+  let isBegun = false
+  socket.on("data", (bytes: Buffer) => {
+    left = Buffer.concat([left, bytes])
+    const head = left.indexOf("\r\n\r\n")
+    if (!isBegun && head >= 0) {
+      isBegun = true
+      left = left.subarray(head + 4)
+    }
+    while (isBegun && left.length >= 4 && left.length >= 4 + left.readUInt32BE()) {
+      const end = 4 + left.readUInt32BE()
+      packets.push({ kind: left[4]!, told: left.subarray(5, end) })
+      left = left.subarray(end)
+    }
+  })
+  const poses = () =>
+    packets
+      .filter(({ kind }) => kind === 5)
+      .map(({ told }) => JSON.parse(told.toString()) as object)
+  return { packets, poses }
+}
 
 async function helper(screen: object = {}) {
   const folder = mkdtempSync(join(tmpdir(), "phones-"))
@@ -48,7 +80,8 @@ async function helper(screen: object = {}) {
   ]()
   const heard = async () =>
     JSON.parse(String((await lines.next()).value)) as Record<string, unknown>
-  expect(await heard()).toEqual({
+  const ready = await heard()
+  expect(ready).toEqual({
     ready: true,
     picture: { socket: expect.stringContaining(folder), request: expect.any(String) },
   })
@@ -57,6 +90,7 @@ async function helper(screen: object = {}) {
     child,
     folder,
     showing,
+    watch: () => watched(ready.picture as { socket: string; request: string }),
     ask: async (asked: object) => {
       child.stdin?.write(`${JSON.stringify({ id: ++id, ...asked })}\n`)
       const { id: answered, ...told } = await heard()
@@ -179,6 +213,83 @@ it("[SIM-007|test|turned-phone] touches the same spot whichever way the phone is
     })
 })
 
+it("[SIM-020|test|folds] folds a phone to any angle, and refuses one that can't be folded", async () => {
+  const { ask, done, showing } = await helper()
+  expect(await ask({ ask: "fold", degrees: 90 })).toMatchObject({ why: "refused" })
+  showing({ folds: true })
+  const angles = [0, 51.5, 180]
+  for (const degrees of angles)
+    expect(await ask({ ask: "fold", degrees })).toEqual({ ok: {} })
+  expect(done()).toEqual(angles.map((folded) => ({ folded })))
+})
+
+it("[SIM-020|test|turns] turns the phone and answers once it is turned", async () => {
+  const { ask, done, showing, watch } = await helper()
+  expect(await ask({ ask: "turn", to: "landscape_left" })).toEqual({ ok: {} })
+  await ask({ ask: "tapSpot", at: { x: 0.25, y: 0.5 } })
+  expect(done()).toEqual([
+    { turned: "landscape_left" },
+    { input: 3, type: "begin", x: 0.5, y: 0.75 },
+    { input: 3, type: "end", x: 0.5, y: 0.75 },
+  ])
+  const { poses } = watch()
+  await vi.waitFor(() =>
+    expect(poses()).toEqual([{ turn: 90, orientation: "landscape_left" }]),
+  )
+  showing({ stuck: true })
+  expect(await ask({ ask: "turn", to: "portrait" })).toMatchObject({ why: "refused" })
+}, 10_000)
+
+it("[SIM-020|test|picture-says-how] says between the pieces of the picture how the phone is held and folded", async () => {
+  const { ask, watch } = await helper({ folds: true })
+  const { packets, poses } = watch()
+  const closed = { turn: 0, orientation: "portrait", hinge: 0, inner: false }
+  await vi.waitFor(() => expect(poses()).toEqual([closed]))
+  await ask({ ask: "fold", degrees: 130 })
+  await ask({ ask: "turn", to: "landscape_right" })
+  await vi.waitFor(() =>
+    expect(poses()).toEqual([
+      closed,
+      { turn: 90, orientation: "portrait", hinge: 130, inner: true },
+      { turn: 0, orientation: "landscape_right", hinge: 130, inner: true },
+    ]),
+  )
+  await vi.waitFor(() => expect(packets.length).toBeGreaterThan(7))
+  const rest = packets.filter(({ kind }) => kind !== 5)
+  expect(rest.slice(0, 5).map(({ kind }) => kind)).toEqual([4, 1, 2, 3, 3])
+  expect(rest[2]!.told).toHaveLength(3_000_000)
+})
+
+it("[SIM-020|test|picture-says-how] finds where a piece of the picture ends however it is cut", () => {
+  const piece = (length: number) => {
+    const bytes = Buffer.alloc(4 + length)
+    bytes.writeUInt32BE(length)
+    return bytes
+  }
+  const whole = Buffer.concat([piece(3), piece(0), piece(9)])
+  for (const cut of [1, 2, 3, 5, 7, 30]) {
+    const packets = new Packets()
+    const between: number[] = []
+    for (let at = 0; at < whole.length;) {
+      at += packets.next(whole.subarray(at, Math.min(at + cut, whole.length)))
+      if (packets.isBetween) between.push(at)
+    }
+    expect(between, `${cut}`).toEqual([7, 11, 24])
+  }
+})
+
+it("[SIM-020|test|unfolded] shows and touches the inner screen the way the phone is held", () => {
+  const open = { width: 2_007, height: 2_853, hingeDegrees: 180 }
+  expect(uprightSpot(open, { x: 0.25, y: 0.1 })).toEqual({ x: 0.1, y: 0.75 })
+  expect(poseOf({ ...open, duoViewOrientation: "landscape_left" })).toEqual({
+    turn: 180,
+    orientation: "landscape_left",
+    hinge: 180,
+    inner: true,
+  })
+  expect(poseOf({ width: 0, height: 0 })).toBeUndefined()
+})
+
 it("[SIM-007|test|turned-elsewhere] taps no item by name when how the phone is turned is not known, and still touches a place", async () => {
   const { ask, done, showing } = await helper()
   const { ok } = (await ask({ ask: "describe" })) as {
@@ -228,7 +339,9 @@ it("[SIM-007|test|slow-phone] a drag on a slow phone skips steps, on a quick one
       }),
     post: () => Promise.reject(new Error("not asked")),
     pasteboard: () => Promise.reject(new Error("not asked")),
+    ...unused,
     input: {
+      ...unused.input,
       send: (_, message) => {
         time += took
         sent.push(message)
@@ -642,7 +755,8 @@ it("[SIM-007|test|by-keys-broken] says a text may be half typed when a later let
       get: next,
       post: next,
       pasteboard: next,
-      input: { send: async () => void (await next()) },
+      ...unused,
+      input: { ...unused.input, send: async () => void (await next()) },
       wait: () => Promise.resolve(),
       now: () => 0,
       run: "r",

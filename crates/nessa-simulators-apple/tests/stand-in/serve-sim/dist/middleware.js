@@ -72,15 +72,34 @@ export function simMiddleware({ basePath, device, authToken }) {
   const helper = `${basePath}/helper/${device}`
   const knows = ({ headers }) => headers.authorization === `Bearer ${authToken}`
   const seen = new Set()
+  const now = {}
+  const lines = new Set()
+  const config = () => {
+    const { width, height, orientation, folds } = { ...world(), ...now }
+    if (!folds) return { width, height, orientation }
+    const hinge = now.hinge ?? 0
+    const inner = hinge >= 90
+    return {
+      width: inner ? 2007 : 1398,
+      height: inner ? 2853 : 2034,
+      orientation,
+      hingeDegrees: hinge,
+      duoViewOrientation: orientation,
+    }
+  }
+  const told = (kind, message) =>
+    Buffer.concat([Buffer.from([kind]), Buffer.from(JSON.stringify(message))])
+  const tellAll = () => {
+    for (const line of lines) line.send(told(0x82, config()))
+  }
   const middleware = async (asked, answer, next) => {
     const say = (status, body) => {
       answer.writeHead(status, { "content-type": "application/json" })
       answer.end(JSON.stringify(body))
     }
     if (!knows(asked)) return say(401, { error: "unauthorized" })
-    const { width, height, orientation, screen, nodes, dies, hangs, noPicture, blind } =
-      world()
-    if (asked.url === `${helper}/config`) return say(200, { width, height, orientation })
+    const { screen, nodes, dies, hangs, noPicture, blind } = world()
+    if (asked.url === `${helper}/config`) return say(200, config())
     if (asked.url === `${helper}/ax/snapshot`) {
       if (hangs) return
       if (dies) process.exit(1)
@@ -124,18 +143,33 @@ export function simMiddleware({ basePath, device, authToken }) {
     if (!knows(asked) || asked.url !== `${helper}/ws`)
       return socket.end("HTTP/1.1 401 Unauthorized\r\n\r\n")
     inputs.handleUpgrade(asked, socket, head, (line) => {
+      lines.add(line)
+      line.on("close", () => lines.delete(line))
+      line.send(told(0x82, config()))
       line.on("message", (data) => {
         const { ack, ...message } = JSON.parse(data.subarray(1).toString())
         const { refuses, shadowed, dies } = world()
         writeSync(1, "[input] sent\n")
         if (dies) process.exit(1)
+        if (data[0] === 0x0e) {
+          const ok = Boolean(world().folds)
+          if (ok) {
+            now.hinge = message.hinge
+            note({ folded: message.hinge })
+            tellAll()
+          }
+          return line.send(told(0x0e, { ok }))
+        }
+        if (data[0] === 0x07) {
+          note({ turned: message.orientation })
+          if (world().stuck) return
+          now.orientation = message.orientation
+          return tellAll()
+        }
         const ok = !shadowed && (refuses === undefined || message.type !== refuses)
         if (ok) note({ input: data[0], ...message })
         line.send(
-          Buffer.concat([
-            Buffer.from([0x84]),
-            Buffer.from(JSON.stringify(ok || !shadowed ? { ack, ok } : { ack, ok, error: "disconnected" })),
-          ]),
+          told(0x84, ok || !shadowed ? { ack, ok } : { ack, ok, error: "disconnected" }),
         )
       })
     })

@@ -184,6 +184,7 @@ export type AreaShapeName =
   | "SessionWork"
   | "Simulator"
   | "SimulatorElement"
+  | "SimulatorModel"
   | "SimulatorPicture"
   | "SimulatorPower"
   | "SimulatorScreen"
@@ -537,9 +538,11 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"place":{"anyOf":[{"$ref":"SessionPlace"},{"type":["null"]}]},"stays":{"type":["string","null"],"minLength":1,"maxLength":2000}},"required":["place","stays"]}',
   SessionWork: '{"type":["string"],"enum":["here","going","there","returning"]}',
   Simulator:
-    '{"type":["object"],"additionalProperties":false,"properties":{"simulatorId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"},"name":{"type":["string"],"maxLength":1024},"system":{"type":["string"],"maxLength":64},"power":{"$ref":"SimulatorPower"}},"required":["simulatorId","name","system","power"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"simulatorId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"},"name":{"type":["string"],"maxLength":1024},"system":{"type":["string"],"maxLength":64},"power":{"$ref":"SimulatorPower"},"model":{"$ref":"SimulatorModel"}},"required":["simulatorId","name","system","power"]}',
   SimulatorElement:
     '{"type":["object"],"additionalProperties":false,"properties":{"elementId":{"type":["string"],"minLength":1,"maxLength":64},"role":{"type":["string"],"maxLength":256},"label":{"type":["string"],"maxLength":2048},"value":{"type":["string"],"maxLength":2048},"enabled":{"type":["boolean"]},"x":{"type":["integer"],"minimum":0,"maximum":10000},"y":{"type":["integer"],"minimum":0,"maximum":10000},"width":{"type":["integer"],"minimum":0,"maximum":10000},"height":{"type":["integer"],"minimum":0,"maximum":10000}},"required":["elementId","role","enabled","x","y","width","height"]}',
+  SimulatorModel:
+    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"maxLength":1024},"width":{"type":["integer"],"minimum":1,"maximum":20000},"height":{"type":["integer"],"minimum":1,"maximum":20000},"folds":{"type":["boolean"]}},"required":["name","width","height","folds"]}',
   SimulatorPicture:
     '{"type":["object"],"additionalProperties":false,"properties":{"mediaType":{"type":["string"],"enum":["image/jpeg"]},"data":{"type":["string"],"minLength":1,"maxLength":65536}},"required":["mediaType","data"]}',
   SimulatorPower: '{"type":["string"],"enum":["off","starting","on","stopping"]}',
@@ -725,6 +728,8 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "simulators.tap": ["SimulatorSpot"],
   "simulators.drag": ["EmptyResult"],
   "simulators.touch": ["EmptyResult"],
+  "simulators.fold": ["EmptyResult"],
+  "simulators.turn": ["EmptyResult"],
   "simulators.type": ["EmptyResult"],
   "simulators.press": ["EmptyResult"],
   "simulators.repair": ["EmptyResult"],

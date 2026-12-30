@@ -1064,6 +1064,18 @@
       "permission": "simulators.manage",
       "right": "simulators.change.everywhere"
     },
+    "simulators.fold": {
+      "area": "machines",
+      "client": "simulators.fold",
+      "permission": "simulators.manage",
+      "right": "simulators.change.everywhere"
+    },
+    "simulators.turn": {
+      "area": "machines",
+      "client": "simulators.turn",
+      "permission": "simulators.manage",
+      "right": "simulators.change.everywhere"
+    },
     "simulators.type": {
       "area": "machines",
       "client": "simulators.type",

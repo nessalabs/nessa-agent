@@ -244,6 +244,8 @@ impl TimeLimit {
             | "simulators.tap"
             | "simulators.drag"
             | "simulators.touch"
+            | "simulators.fold"
+            | "simulators.turn"
             | "simulators.type"
             | "simulators.press"
             | "simulators.repair" => Self::Always(Duration::from_millis(400000)),

@@ -330,6 +330,7 @@ answered_by_areas! {
     SimulatorsList SimulatorsGetScreen SimulatorsGetPicture SimulatorsWatch
     SimulatorsStart SimulatorsStop SimulatorsRepair
     SimulatorsTap SimulatorsDrag SimulatorsTouch SimulatorsType SimulatorsPress
+    SimulatorsFold SimulatorsTurn
     SimulatorsInstall SimulatorsCancelInstall
     RecordsList
     RecordsGet
