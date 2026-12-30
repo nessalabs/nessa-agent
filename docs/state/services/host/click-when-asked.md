@@ -67,7 +67,7 @@ stateDiagram-v2
     Shown --> Refused: the card doesn't show in five seconds, or 45 seconds passed
     Armed --> Refused: another app, the turn is over, or 45 seconds passed / give the keys back
     Agreed --> Stopped: a No came, the card went, or something else was pressed, before the click was made / give the keys back
-    Agreed --> Refused: it moved, changed or went, another app, held keys, a press since a plain click was asked for, the turn is over, or 50 seconds passed since the agent asked / give the keys back
+    Agreed --> Refused: it moved, changed or went, a password is being typed, another app, held keys, a press since a plain click was asked for, the turn is over, or 50 seconds passed since the agent asked / give the keys back
     Agreed --> Clicked: all is as it was shown / click once, give the keys back
     Agreed --> Unsure: the app didn't say whether it took the click / give the keys back
     Refused --> [*]
@@ -97,7 +97,7 @@ click is stopped. A press on the card itself doesn't count.
 
 A yes, or the end of the countdown, doesn't end this. The host looks at the thing once
 more, and only then asks everything again: whether the person said no, closed the card,
-pressed something or holds a key, whether their app and the turn are still there, and
+pressed something or holds a key, whether a password is being typed, whether their app and the turn are still there, and
 whether it is still in time. What the person did wins over what changed in the app.
 
 ## One answer

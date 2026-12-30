@@ -130,6 +130,16 @@ fn around(element: &Element) -> Result<(bool, String), Cannot> {
     Ok((true, String::new()))
 }
 
+fn may_look() -> Result<(), Cannot> {
+    if !may_use_accessibility() {
+        Err(Cannot::NotAllowed)
+    } else if is_secret_typed() {
+        Err(Cannot::Private)
+    } else {
+        Ok(())
+    }
+}
+
 impl Thing for AppThing {
     fn now(&self) -> Result<Seen, Cannot> {
         autoreleasepool(|_| {
@@ -137,14 +147,15 @@ impl Thing for AppThing {
             let subrole = says(&self.element, "AXSubrole")?;
             let (is_in_dialog, window) = around(&self.element)?;
             let is_window_button = WINDOW_BUTTONS.contains(&subrole.as_str());
-            Ok(Seen {
+            let seen = Seen {
                 name: name_of(&self.element)?,
                 role,
                 is_guarded: is_in_dialog || is_window_button || self.is_settings,
                 is_on: self.element.is_true("AXEnabled")? != Some(false),
                 window,
                 frame: self.element.frame()?.ok_or(Cannot::NothingThere)?,
-            })
+            };
+            may_look().map(|()| seen)
         })
     }
 
@@ -159,9 +170,7 @@ impl Thing for AppThing {
 
 pub(super) fn thing_at(process: i32, spot: Point) -> Result<Arc<dyn Thing>, Cannot> {
     autoreleasepool(|_| {
-        if !may_use_accessibility() {
-            return Err(Cannot::NotAllowed);
-        }
+        may_look()?;
         let app = NSRunningApplication::runningApplicationWithProcessIdentifier(process)
             .ok_or(Cannot::OtherApp)?;
         let bundle = app.bundleIdentifier().map(|name| name.to_string());
@@ -169,7 +178,7 @@ pub(super) fn thing_at(process: i32, spot: Point) -> Result<Arc<dyn Thing>, Cann
         if u32::try_from(process) == Ok(std::process::id()) || bundle.starts_with(NESSA) {
             return Err(Cannot::OtherApp);
         }
-        if ASKS_FOR_MACOS.contains(&bundle.as_str()) || is_secret_typed() {
+        if ASKS_FOR_MACOS.contains(&bundle.as_str()) {
             return Err(Cannot::Private);
         }
         let mut at = Element::at(process, spot.x, spot.y)?;
