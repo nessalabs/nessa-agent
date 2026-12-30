@@ -163,8 +163,8 @@ list when a person or its agent removes it, or with its chat. The model is on th
 
 ## Plan
 
-- [ ] `rules` The states in `nessa-services-core`, the state page and its model with controls that break it.
-- [ ] `keep` Running, adopting, stopping and the log, over Shepherd.
+- [x] `rules` The states in `nessa-services-core`, the state page and its model with controls that break it.
+- [x] `keep` Running, adopting, stopping and the log, over Shepherd.
 - [ ] `calls` The gateway's calls and the agent's tools beside `nessa-background`, the rights and the record.
 - [ ] `window` The list beside a chat, from Nessa's components, held against the mock.
 - [ ] `story` The evaluation story.

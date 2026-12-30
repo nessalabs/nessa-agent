@@ -1,0 +1,603 @@
+use std::{
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+
+use async_trait::async_trait;
+use nessa_conversation_core::ConversationId;
+use nessa_services::{
+    application::{
+        Ending, Keeper, Kept, KeptFailure, LogPart, Logs, NotDone, Ports, ServiceStore, Services,
+        StartRequest, Started, StoreProblem, MOST_RUNNING,
+    },
+    domain::{Actor, Entry, Port, Service, ServiceCommand, ServiceId, ServiceName, State, What},
+};
+use tokio::sync::watch;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Program {
+    Runs,
+    Gone { left_over: bool },
+}
+
+#[derive(Default)]
+struct World {
+    programs: Mutex<HashMap<ServiceId, watch::Sender<Program>>>,
+    launches: Mutex<u32>,
+    cannot_start: Mutex<bool>,
+    slow_start: Mutex<Option<Duration>>,
+    will_not_end: Mutex<HashSet<ServiceId>>,
+    leaves_over: Mutex<bool>,
+    busy: Mutex<u32>,
+    answering: Mutex<HashSet<u16>>,
+    rows: Mutex<HashMap<ServiceId, Service>>,
+    entries: Mutex<Vec<Entry>>,
+    store_fails: Mutex<bool>,
+    removed_logs: Mutex<Vec<ServiceId>>,
+}
+
+struct OneProgram {
+    world: Arc<World>,
+    id: ServiceId,
+    state: watch::Receiver<Program>,
+}
+
+#[async_trait]
+impl Kept for OneProgram {
+    async fn exited(&mut self) -> bool {
+        let gone = self
+            .state
+            .wait_for(|now| *now != Program::Runs)
+            .await
+            .expect("the world outlives its programs");
+        matches!(*gone, Program::Gone { left_over: true })
+    }
+
+    async fn end(&mut self) -> Ending {
+        if self.world.will_not_end.lock().unwrap().contains(&self.id) {
+            return Ending::StillRuns;
+        }
+        let left_over = *self.world.leaves_over.lock().unwrap();
+        self.world.exit(&self.id, left_over);
+        Ending::Gone { left_over }
+    }
+}
+
+impl World {
+    fn exit(&self, id: &ServiceId, left_over: bool) {
+        if let Some(program) = self.programs.lock().unwrap().get(id) {
+            program.send_replace(Program::Gone { left_over });
+        }
+    }
+
+    fn running(&self) -> usize {
+        let programs = self.programs.lock().unwrap();
+        programs
+            .values()
+            .filter(|program| *program.borrow() == Program::Runs)
+            .count()
+    }
+
+    fn attach(self: &Arc<Self>, id: &ServiceId) -> Option<Box<dyn Kept>> {
+        let programs = self.programs.lock().unwrap();
+        let program = programs.get(id)?;
+        let state = program.subscribe();
+        let runs = *state.borrow() == Program::Runs;
+        runs.then(|| {
+            Box::new(OneProgram {
+                world: self.clone(),
+                id: id.clone(),
+                state,
+            }) as Box<dyn Kept>
+        })
+    }
+
+    fn whats(&self) -> Vec<What> {
+        let entries = self.entries.lock().unwrap();
+        entries.iter().map(|entry| entry.what.clone()).collect()
+    }
+}
+
+struct Host(Arc<World>);
+
+#[async_trait]
+impl Keeper for Host {
+    fn can_keep(&self) -> bool {
+        true
+    }
+
+    async fn start(&self, service: &Service) -> Result<Box<dyn Kept>, KeptFailure> {
+        let slow = *self.0.slow_start.lock().unwrap();
+        if let Some(slow) = slow {
+            tokio::time::sleep(slow).await;
+        }
+        if *self.0.cannot_start.lock().unwrap() {
+            return Err(KeptFailure::Failed("no such program".into()));
+        }
+        *self.0.launches.lock().unwrap() += 1;
+        self.0
+            .programs
+            .lock()
+            .unwrap()
+            .insert(service.id.clone(), watch::Sender::new(Program::Runs));
+        Ok(self.0.attach(&service.id).expect("it was just started"))
+    }
+
+    async fn take_back(&self, id: &ServiceId) -> Result<Option<Box<dyn Kept>>, KeptFailure> {
+        let mut busy = self.0.busy.lock().unwrap();
+        if *busy > 0 {
+            *busy -= 1;
+            return Err(KeptFailure::Busy);
+        }
+        Ok(self.0.attach(id))
+    }
+}
+
+#[async_trait]
+impl ServiceStore for Host {
+    async fn all(&self) -> Result<Vec<Service>, StoreProblem> {
+        Ok(self.0.rows.lock().unwrap().values().cloned().collect())
+    }
+
+    async fn put(&self, service: &Service, entry: Option<Entry>) -> Result<(), StoreProblem> {
+        if *self.0.store_fails.lock().unwrap() {
+            return Err(StoreProblem("the disk is full".into()));
+        }
+        self.0
+            .rows
+            .lock()
+            .unwrap()
+            .insert(service.id.clone(), service.clone());
+        self.0.entries.lock().unwrap().extend(entry);
+        Ok(())
+    }
+
+    async fn remove(&self, id: &ServiceId, entry: Entry) -> Result<(), StoreProblem> {
+        self.0.rows.lock().unwrap().remove(id);
+        self.0.entries.lock().unwrap().push(entry);
+        Ok(())
+    }
+
+    async fn note(&self, entry: Entry) -> Result<(), StoreProblem> {
+        self.0.entries.lock().unwrap().push(entry);
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl Ports for Host {
+    async fn answers(&self, port: Port) -> bool {
+        self.0.answering.lock().unwrap().contains(&port.number())
+    }
+}
+
+#[async_trait]
+impl Logs for Host {
+    async fn tail(&self, _: &ServiceId, run: u32) -> Result<LogPart, StoreProblem> {
+        Ok(LogPart {
+            text: format!("run {run}"),
+            ..LogPart::default()
+        })
+    }
+
+    async fn keep_within_limit(&self, _: &ServiceId, _: u32) {}
+
+    async fn remove(&self, id: &ServiceId) {
+        self.0.removed_logs.lock().unwrap().push(id.clone());
+    }
+}
+
+async fn gateway(world: &Arc<World>) -> Services {
+    let host = Arc::new(Host(world.clone()));
+    Services::open(host.clone(), host.clone(), host.clone(), host)
+        .await
+        .expect("the saved services are read")
+}
+
+fn chat(name: &str) -> ConversationId {
+    let number = name.trim_start_matches("chat-");
+    ConversationId::new(&format!("00000000-0000-4000-8000-00000000000{number}"))
+        .expect("a chat's name")
+}
+
+fn asked(of: &str, name: &str, command: &str, port: Option<u16>) -> StartRequest {
+    StartRequest {
+        chat: chat(of),
+        name: ServiceName::new(name).unwrap(),
+        command: ServiceCommand::new(command).unwrap(),
+        folder: PathBuf::from("/project"),
+        port: port.map(|port| Port::new(port).unwrap()),
+    }
+}
+
+fn web() -> StartRequest {
+    asked("chat-1", "web", "pnpm dev", Some(5173))
+}
+
+fn agent() -> Actor {
+    Actor::Agent {
+        turn: "turn-1".into(),
+    }
+}
+
+fn person() -> Actor {
+    Actor::Person {
+        principal: "ada".into(),
+        credential: "desktop".into(),
+    }
+}
+
+async fn started(services: &Services, asked: StartRequest) -> Service {
+    match services.start(asked, agent()).await {
+        Ok(Started::Now(service)) => service,
+        other => panic!("expected a start, got {other:?}"),
+    }
+}
+
+async fn comes_to(services: &Services, id: &ServiceId, state: State) {
+    let mut changes = services.changes();
+    let reached = async {
+        while services.find(id).map(|now| now.run.state()) != Some(state) {
+            changes.changed().await.unwrap();
+        }
+    };
+    let waited = tokio::time::timeout(Duration::from_secs(60), reached).await;
+    assert!(waited.is_ok(), "{state:?}, not {:?}", services.find(id));
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_001_never_two_with_one_name() {
+    let world = Arc::new(World::default());
+    let services = gateway(&world).await;
+    let (one, two) = tokio::join!(
+        services.start(web(), agent()),
+        services.start(web(), agent())
+    );
+    let first = started_id(&one.unwrap());
+    assert_eq!(started_id(&two.unwrap()), first);
+    comes_to(&services, &first, State::Running).await;
+    assert_eq!((world.running(), *world.launches.lock().unwrap()), (1, 1));
+}
+
+fn started_id(started: &Started) -> ServiceId {
+    match started {
+        Started::Now(service) | Started::Already(service) => service.id.clone(),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_001_another_command_refused() {
+    let world = Arc::new(World::default());
+    let services = gateway(&world).await;
+    let web = started(&services, web()).await;
+    let other = asked("chat-1", "web", "pnpm start", Some(5173));
+    let refused = services.start(other, agent()).await;
+    assert_eq!(refused, Err(NotDone::AnotherCommandRuns));
+    assert_eq!(services.find(&web.id).unwrap().command.text(), "pnpm dev");
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_001_a_ninth_refused() {
+    let world = Arc::new(World::default());
+    let services = gateway(&world).await;
+    for number in 0..MOST_RUNNING {
+        started(
+            &services,
+            asked("chat-1", &format!("s{number}"), "run", None),
+        )
+        .await;
+    }
+    let ninth = asked("chat-1", "ninth", "run", None);
+    assert_eq!(services.start(ninth, agent()).await, Err(NotDone::TooMany));
+    started(&services, asked("chat-2", "ninth", "run", None)).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_001_taken_back_after_a_restart() {
+    let world = Arc::new(World::default());
+    let before = gateway(&world).await;
+    let web = started(&before, web()).await;
+    comes_to(&before, &web.id, State::Running).await;
+    *world.busy.lock().unwrap() = 3;
+    let after = gateway(&world).await;
+    assert!(!after.find(&web.id).unwrap().run.state().is_over());
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    let back = after.find(&web.id).unwrap();
+    assert_eq!((back.run.state(), back.run.number()), (State::Running, 1));
+    assert_eq!(*world.launches.lock().unwrap(), 1);
+    after.stop(&web.id, person()).await.unwrap();
+    assert_eq!(world.running(), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_001_ended_while_away() {
+    let world = Arc::new(World::default());
+    let before = gateway(&world).await;
+    let web = started(&before, web()).await;
+    comes_to(&before, &web.id, State::Running).await;
+    let row = world.rows.lock().unwrap()[&web.id].clone();
+    world.exit(&web.id, false);
+    comes_to(&before, &web.id, State::Ended { left_over: false }).await;
+    world.rows.lock().unwrap().insert(web.id.clone(), row);
+    let after = gateway(&world).await;
+    comes_to(&after, &web.id, State::Ended { left_over: true }).await;
+    assert_eq!(*world.launches.lock().unwrap(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_002_port_already_taken() {
+    let world = Arc::new(World::default());
+    world.answering.lock().unwrap().insert(5173);
+    let services = gateway(&world).await;
+    let refused = services.start(web(), agent()).await;
+    assert_eq!(refused, Err(NotDone::PortTaken));
+    assert!(services.of_chat(&chat("chat-1")).is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_002_port_answers() {
+    let world = Arc::new(World::default());
+    let services = gateway(&world).await;
+    let web = started(&services, web()).await;
+    comes_to(&services, &web.id, State::Running).await;
+    world.answering.lock().unwrap().insert(5173);
+    comes_to(&services, &web.id, State::Answering).await;
+    world.answering.lock().unwrap().clear();
+    comes_to(&services, &web.id, State::Running).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_002_slow_to_answer() {
+    let world = Arc::new(World::default());
+    let services = gateway(&world).await;
+    let web = started(&services, web()).await;
+    tokio::time::sleep(Duration::from_secs(600)).await;
+    let now = services.find(&web.id).unwrap().run.state();
+    assert_eq!((now, world.running()), (State::Running, 1));
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_002_no_port_named() {
+    let world = Arc::new(World::default());
+    world.answering.lock().unwrap().insert(5173);
+    let services = gateway(&world).await;
+    let worker = started(&services, asked("chat-1", "worker", "run", None)).await;
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    let now = services.find(&worker.id).unwrap().run.state();
+    assert_eq!(now, State::Running);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_002_ends_by_itself() {
+    let world = Arc::new(World::default());
+    let services = gateway(&world).await;
+    let web = started(&services, web()).await;
+    comes_to(&services, &web.id, State::Running).await;
+    world.exit(&web.id, false);
+    comes_to(&services, &web.id, State::Ended { left_over: false }).await;
+    tokio::time::sleep(Duration::from_secs(600)).await;
+    assert_eq!(*world.launches.lock().unwrap(), 1);
+    let again = services.start_again(&web.id, person()).await.unwrap();
+    let Started::Now(again) = again else {
+        panic!("it was over")
+    };
+    assert_eq!((again.id, again.run.number()), (web.id.clone(), 2));
+    assert_eq!(services.log(&web.id).await.unwrap().text, "run 2");
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_002_cannot_start() {
+    let world = Arc::new(World::default());
+    *world.cannot_start.lock().unwrap() = true;
+    let services = gateway(&world).await;
+    let web = started(&services, web()).await;
+    comes_to(&services, &web.id, State::Failed).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_003_stopped_twice() {
+    let world = Arc::new(World::default());
+    let services = gateway(&world).await;
+    let web = started(&services, web()).await;
+    comes_to(&services, &web.id, State::Running).await;
+    let (one, two) = tokio::join!(
+        services.stop(&web.id, person()),
+        services.stop(&web.id, agent())
+    );
+    let stopped = State::Stopped { left_over: false };
+    assert_eq!(one.unwrap().run.state(), stopped);
+    assert_eq!(two.unwrap().run.state(), stopped);
+    let stops = world.whats();
+    let stops = stops.iter().filter(|what| **what == What::StopAsked);
+    assert_eq!(stops.count(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_003_left_over_after_stop() {
+    let world = Arc::new(World::default());
+    *world.leaves_over.lock().unwrap() = true;
+    let services = gateway(&world).await;
+    let web = started(&services, web()).await;
+    comes_to(&services, &web.id, State::Running).await;
+    let stopped = services.stop(&web.id, person()).await.unwrap();
+    assert_eq!(stopped.run.state(), State::Stopped { left_over: true });
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_003_still_running() {
+    let world = Arc::new(World::default());
+    let services = gateway(&world).await;
+    let web = started(&services, web()).await;
+    comes_to(&services, &web.id, State::Running).await;
+    world.will_not_end.lock().unwrap().insert(web.id.clone());
+    let refused = services.stop(&web.id, person()).await;
+    assert_eq!(refused, Err(NotDone::StillRuns));
+    let again = services.start(crate::web(), agent()).await;
+    assert_eq!(again, Err(NotDone::IsStopping));
+    world.will_not_end.lock().unwrap().clear();
+    let stopped = services.stop(&web.id, person()).await.unwrap();
+    assert_eq!(stopped.run.state(), State::Stopped { left_over: false });
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_003_stop_while_starting() {
+    let world = Arc::new(World::default());
+    *world.slow_start.lock().unwrap() = Some(Duration::from_secs(3));
+    let services = gateway(&world).await;
+    let web = started(&services, web()).await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let stopped = services.stop(&web.id, person()).await.unwrap();
+    assert_eq!(stopped.run.state(), State::Stopped { left_over: false });
+    assert_eq!(world.running(), 0);
+    let came = world.whats();
+    assert!(!came.iter().any(|what| matches!(
+        what,
+        What::Came {
+            to: State::Running,
+            ..
+        }
+    )));
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_003_killed_while_stopping() {
+    let world = Arc::new(World::default());
+    let before = gateway(&world).await;
+    let web = started(&before, web()).await;
+    comes_to(&before, &web.id, State::Running).await;
+    world.will_not_end.lock().unwrap().insert(web.id.clone());
+    let _ = before.stop(&web.id, person()).await;
+    world.will_not_end.lock().unwrap().clear();
+    let after = gateway(&world).await;
+    comes_to(&after, &web.id, State::Stopped { left_over: false }).await;
+    assert_eq!(world.running(), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_004_chat_deleted() {
+    let world = Arc::new(World::default());
+    let services = gateway(&world).await;
+    let web = started(&services, web()).await;
+    started(&services, asked("chat-1", "api", "run", None)).await;
+    let other = started(&services, asked("chat-2", "web", "run", None)).await;
+    services.chat_goes(&chat("chat-1")).await.unwrap();
+    assert!(services.of_chat(&chat("chat-1")).is_empty());
+    assert_eq!(world.removed_logs.lock().unwrap().len(), 2);
+    assert!(world.removed_logs.lock().unwrap().contains(&web.id));
+    comes_to(&services, &other.id, State::Running).await;
+    assert_eq!(world.running(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_004_start_while_deleting() {
+    let world = Arc::new(World::default());
+    *world.slow_start.lock().unwrap() = Some(Duration::from_secs(3));
+    let services = gateway(&world).await;
+    let asked_for = services.start(web(), agent());
+    let the_chat = chat("chat-1");
+    let (_, gone) = tokio::join!(asked_for, services.chat_goes(&the_chat));
+    gone.unwrap();
+    let refused = services.start(web(), agent()).await;
+    assert_eq!(refused, Err(NotDone::ChatIsGoing));
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    assert_eq!(world.running(), 0);
+    assert!(services.of_chat(&chat("chat-1")).is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_004_still_running_holds_it() {
+    let world = Arc::new(World::default());
+    let services = gateway(&world).await;
+    let web = started(&services, web()).await;
+    comes_to(&services, &web.id, State::Running).await;
+    world.will_not_end.lock().unwrap().insert(web.id.clone());
+    let held = services.chat_goes(&chat("chat-1")).await;
+    assert_eq!(held, Err(NotDone::StillRuns));
+    assert!(services.find(&web.id).is_some());
+    world.will_not_end.lock().unwrap().clear();
+    services.chat_goes(&chat("chat-1")).await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_004_left_over_does_not() {
+    let world = Arc::new(World::default());
+    *world.leaves_over.lock().unwrap() = true;
+    let services = gateway(&world).await;
+    let web = started(&services, web()).await;
+    comes_to(&services, &web.id, State::Running).await;
+    services.chat_goes(&chat("chat-1")).await.unwrap();
+    let left = What::Came {
+        from: State::Stopping,
+        to: State::Stopped { left_over: true },
+    };
+    assert!(world.whats().contains(&left));
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_006_on_record() {
+    let world = Arc::new(World::default());
+    let services = gateway(&world).await;
+    let web = started(&services, web()).await;
+    comes_to(&services, &web.id, State::Running).await;
+    services.stop(&web.id, person()).await.unwrap();
+    let entries = world.entries.lock().unwrap();
+    let told: Vec<_> = entries
+        .iter()
+        .map(|entry| (entry.by.clone(), entry.run, entry.what.clone()))
+        .collect();
+    let came = |from, to| What::Came { from, to };
+    let stopped = State::Stopped { left_over: false };
+    assert_eq!(
+        told,
+        [
+            (agent(), Some(1), What::StartAsked),
+            (
+                Actor::Itself,
+                Some(1),
+                came(State::Starting, State::Running)
+            ),
+            (person(), Some(1), What::StopAsked),
+            (Actor::Itself, Some(1), came(State::Stopping, stopped)),
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_006_no_record_no_start() {
+    let world = Arc::new(World::default());
+    let services = gateway(&world).await;
+    let worker = started(&services, asked("chat-1", "worker", "run", None)).await;
+    comes_to(&services, &worker.id, State::Running).await;
+    *world.store_fails.lock().unwrap() = true;
+    let refused = services.start(web(), agent()).await;
+    assert_eq!(refused, Err(NotDone::NotRecorded));
+    let refused = services.stop(&worker.id, person()).await;
+    assert_eq!(refused, Err(NotDone::NotRecorded));
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    assert_eq!((world.running(), *world.launches.lock().unwrap()), (1, 1));
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_006_refusal_on_record() {
+    let world = Arc::new(World::default());
+    world.answering.lock().unwrap().insert(5173);
+    let services = gateway(&world).await;
+    let _ = services.start(web(), agent()).await;
+    assert_eq!(world.whats(), [What::Refused { why: "port-taken" }]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_services_007_others_go_on() {
+    let world = Arc::new(World::default());
+    let services = gateway(&world).await;
+    let stuck = started(&services, web()).await;
+    comes_to(&services, &stuck.id, State::Running).await;
+    world.will_not_end.lock().unwrap().insert(stuck.id.clone());
+    let _ = services.stop(&stuck.id, person()).await;
+    let api = started(&services, asked("chat-1", "api", "run", None)).await;
+    comes_to(&services, &api.id, State::Running).await;
+    assert_eq!(services.log(&api.id).await.unwrap().text, "run 1");
+    services.stop(&api.id, person()).await.unwrap();
+}

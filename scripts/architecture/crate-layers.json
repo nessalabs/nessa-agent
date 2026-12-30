@@ -518,9 +518,26 @@
       "layer": "use cases",
       "only": ["nessa-bookmarks-core"]
     },
+    "nessa-services": {
+      "layer": "use cases",
+      "only": ["nessa-conversation-core", "nessa-services-core", "nessa-timer"]
+    },
     "nessa-bookmarks-store": {
       "layer": "adapters",
       "only": ["nessa-bookmarks", "nessa-data", "nessa-telemetry", "nessa-timer"]
+    },
+    "nessa-services-host": {
+      "layer": "adapters",
+      "only": [
+        "nessa-agent-ports",
+        "nessa-conversation-core",
+        "nessa-data",
+        "nessa-local-storage",
+        "nessa-services",
+        "nessa-services-core",
+        "nessa-telemetry",
+        "nessa-timer"
+      ]
     },
     "nessa-browser-sessions": {
       "layer": "use cases",

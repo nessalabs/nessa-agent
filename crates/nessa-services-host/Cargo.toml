@@ -1,0 +1,32 @@
+[package]
+name = "nessa-services-host"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "Keeps services running through Shepherd, their rows and record in one SQLite file, their logs within a limit, and asks whether a port answers"
+
+[package.metadata.nessa]
+adapter = true
+
+[dependencies]
+nessa-agent-ports = { path = "../nessa-agent-ports" }
+nessa-conversation-core = { path = "../nessa-conversation-core" }
+nessa-data = { path = "../nessa-data" }
+nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-services = { path = "../nessa-services" }
+nessa-services-core = { path = "../nessa-services-core" }
+nessa-telemetry = { path = "../nessa-telemetry" }
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+async-trait = "0.1"
+serde_json = "1"
+shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf5f91b8cac2e925872d044514864" }
+tokio = { version = "1", features = ["macros", "net", "rt", "sync"] }
+tracing = "0.1"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

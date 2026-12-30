@@ -661,6 +661,12 @@ first heading. `crates/nessa-artifacts-core/` decides what a write, a link and a
 chat's deletion do, and whether a heading or the name is the title, with no I/O
 and Kani proofs. The rules are in the [artifact store feature](../../design/features/gateway/artifact-store.md).
 
+A chat's services ([services](../../design/features/gateway/running-services.md)) are
+servers its agent starts. `crates/nessa-services-core/` decides each step, with no I/O and
+Kani proofs. `crates/nessa-services/` runs one task for each service and owns the ports
+`Keeper`, `ServiceStore`, `Ports` and `Logs`. `crates/nessa-services-host/` keeps the
+programs through Shepherd, the rows and the record in `services.sqlite3`, and the logs.
+
 A person's bookmarks ([bookmarks](../../design/features/gateway/bookmarks.md)) are
 one tree of folders and pages. `crates/nessa-bookmarks-core/` decides where a step
 may land, with no I/O and Kani proofs. `crates/nessa-bookmarks/` says what a name

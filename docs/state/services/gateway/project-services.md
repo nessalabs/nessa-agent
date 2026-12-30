@@ -8,6 +8,10 @@ summary: A server an agent starts is kept by Shepherd, outlives the gateway and
 parent: gateway
 sources:
   - design/features/gateway/running-services.md
+  - crates/nessa-services-core/src/run.rs
+  - crates/nessa-services/src/application/services.rs
+  - crates/nessa-services/src/application/keeping.rs
+  - crates/nessa-services-host/src/keeper.rs
 diagramLinks: {}
 diagramDetails:
   - diagram: 0
