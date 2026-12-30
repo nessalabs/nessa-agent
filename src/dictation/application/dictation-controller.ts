@@ -204,7 +204,7 @@ export class DictationController {
   }
 
   private tell(problem: DictationProblem, kept: boolean): void {
-    this.dependencies.tell(dictationNotice(problem, kept))
+    this.dependencies.tell(dictationNotice(problem, kept), problem)
   }
 
   private modelTold(told: ToldModel): void {

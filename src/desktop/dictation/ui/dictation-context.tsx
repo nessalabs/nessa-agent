@@ -19,7 +19,7 @@ import { undoneAt, wordsAt } from "../../workspace/application/usecases/composer
 import type {
   DictationController,
   DictationSnapshot,
-} from "../application/dictation-controller"
+} from "../../../dictation/application/dictation-controller"
 import type { SpokenBoxes } from "../application/spoken-boxes"
 import { SpokenKeys } from "./spoken-keys"
 
