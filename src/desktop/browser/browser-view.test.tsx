@@ -728,6 +728,23 @@ it("drops the private page instead of opening it in the normal view", async () =
   expect(addressOf(host)).toBe("")
 })
 
+it("opens the same address privately when Private is turned on before the page opened", async () => {
+  const url = "https://example.com/slow"
+  invoke.mockImplementation(async (_, action) => {
+    if (action.kind === "show" && action.private !== true) await new Promise(() => {})
+    return null
+  })
+  await act(async () => show(<BrowserView initialUrl={url} />))
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>(".workspace-browser-private")?.click(),
+  )
+  expect(invoke).toHaveBeenCalledWith(
+    expect.any(String),
+    expect.objectContaining({ kind: "show", url, private: true }),
+  )
+  expect(addressOf(host)).toBe(url)
+})
+
 describe("a private page never gives its address to a tab that is not private", () => {
   const url = "https://example.com/secret"
   const page = (read: string) => ({

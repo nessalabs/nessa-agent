@@ -212,6 +212,10 @@ function OwnedBrowser({
   useLayoutEffect(() => {
     listener.current = onLocationChange
   }, [onLocationChange])
+  const turnPrivate = (shown: string) => {
+    const at = shown || address.current
+    onPrivate(privateTab ? "" : (forwards.current?.cloudAddress(at) ?? at))
+  }
   const [parked, setParked] = useState(!active)
   const shown = useRef(active)
   const tell = useCallback((location: BrowserLocation) => {
@@ -306,7 +310,7 @@ function OwnedBrowser({
             onOpenPreview={onOpenPreview}
             onPagePress={onPagePress}
             onPageKey={onPageKey}
-            onPrivate={onPrivate}
+            onPrivate={turnPrivate}
             onOpenHistory={onOpenHistory}
             onOpenBookmarks={onOpenBookmarks}
             {...(onAsk ? { onAsk } : {})}

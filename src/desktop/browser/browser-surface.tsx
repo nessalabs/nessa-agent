@@ -868,7 +868,7 @@ export function BrowserSurface({
       onOpenTab("", true)
       return
     }
-    onPrivate(priv ? "" : current.current)
+    onPrivate(current.current)
   }
   function openDownloads() {
     const key = owner.current
