@@ -5,6 +5,7 @@
 .link-preview {
   --link-flight-out: 260ms;
   --link-flight-back: 220ms;
+  --link-flight-wait: 300ms;
 }
 
 .link-preview[data-from-link] [data-slot="dialog-surface"],
