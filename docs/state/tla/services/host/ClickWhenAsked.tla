@@ -81,9 +81,8 @@ Arm ==
 
 Agree(by) ==
   /\ phase' = "agreed"
-  /\ keys' = FALSE
   /\ yes' = [yes EXCEPT ![now] = by]
-  /\ UNCHANGED <<said, risky, now, world, shut, presses, wrong, answer>>
+  /\ UNCHANGED <<said, risky, now, world, shut, keys, presses, wrong, answer>>
 
 PersonSaysYes ==
   /\ phase = "armed"
@@ -207,7 +206,10 @@ NotWhileThePersonIsBusy == "busy" \notin wrong
 
 NotOnceItIsOver == "over" \notin wrong
 
-KeysGoBack == phase # "armed" => ~keys
+KeysGoBack == phase \notin {"armed", "agreed"} => ~keys
+
+EscapeWorksUntilTheClick ==
+  phase = "agreed" /\ yes[now] # "free" => keys
 
 AnswerIsTrue ==
   \A c \in Clicks :

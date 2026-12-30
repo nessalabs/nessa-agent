@@ -81,9 +81,23 @@ const breaks = [
     expectedRules: ["KeysGoBack"],
     mutate: (spec) =>
       spec.replace(
-        "phase' = \"agreed\"\n  /\\ keys' = FALSE",
-        "phase' = \"agreed\"\n  /\\ keys' = keys",
+        "phase' = \"idle\"\n  /\\ keys' = FALSE",
+        "phase' = \"idle\"\n  /\\ keys' = (keys /\\ now = Last)",
       ),
+  },
+  {
+    name: "Give Escape back at the yes, before the click is made",
+    expectedRules: ["EscapeWorksUntilTheClick"],
+    mutate: (spec) =>
+      spec
+        .replace(
+          "phase' = \"agreed\"\n  /\\ yes'",
+          "phase' = \"agreed\"\n  /\\ keys' = FALSE\n  /\\ yes'",
+        )
+        .replace(
+          "<<said, risky, now, world, shut, keys, presses, wrong, answer>>\n\nPersonSaysYes",
+          "<<said, risky, now, world, shut, presses, wrong, answer>>\n\nPersonSaysYes",
+        ),
   },
   {
     name: "Say it was refused when the app did not answer the click",

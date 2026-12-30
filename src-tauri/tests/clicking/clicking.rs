@@ -530,6 +530,30 @@ fn spec_onscreen_028_a_press_during_the_last_look_stops_the_click() {
 }
 
 #[test]
+fn spec_onscreen_028_escape_stops_an_agreed_click_with_the_mouse_on_the_card() {
+    let bench = Bench::new("Send");
+    let mut ending = bench.armed("Send", Kind::Changes);
+    bench.fake.with(|world| {
+        let shown = world.on_show.unwrap();
+        world.on_show = Some(OnShow {
+            is_attended: true,
+            ..shown
+        });
+    });
+    bench.clicks.says(None, Said::Yes);
+    assert!(bench.clicks.tick());
+    assert_eq!(bench.fake.with(|world| world.keys.clone()), ["taken"]);
+    bench.fake.with(|world| world.presses += 1);
+    bench.clicks.says(None, Said::No);
+    bench.clicks.press();
+    assert_eq!(ending.try_recv(), Ok(End::Refused(Cannot::Stopped)));
+    assert_eq!(bench.pressed(), 0);
+    bench.run(TICK);
+    let keys = bench.fake.with(|world| world.keys.clone());
+    assert_eq!(keys, ["taken", "given back"]);
+}
+
+#[test]
 fn spec_onscreen_029_nothing_is_clicked_once_the_gateway_may_have_given_up() {
     let bench = Bench::new("Next");
     bench.fake.with(|world| world.slow = LATEST_MS / 2 + 1);

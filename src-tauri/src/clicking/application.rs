@@ -128,6 +128,7 @@ enum Phase {
         strange: Option<u64>,
     },
     Agreed(By),
+    Looking,
     Pressing,
 }
 
@@ -206,12 +207,23 @@ impl Pending {
         }
     }
 
+    fn wants_keys(&self) -> bool {
+        let can_stop = matches!(
+            self.phase,
+            Phase::Armed { .. } | Phase::Agreed(_) | Phase::Looking
+        );
+        self.needs_card() && can_stop
+    }
+
     fn needs_card(&self) -> bool {
         self.kind != Kind::Asked
     }
 
     fn is_agreed(&self) -> bool {
-        matches!(self.phase, Phase::Agreed(_) | Phase::Pressing)
+        matches!(
+            self.phase,
+            Phase::Agreed(_) | Phase::Looking | Phase::Pressing
+        )
     }
 
     fn step(
@@ -271,7 +283,7 @@ impl Pending {
                     }
                 }
             }
-            Phase::Agreed(_) | Phase::Pressing => {}
+            Phase::Agreed(_) | Phase::Looking | Phase::Pressing => {}
         }
         None
     }
@@ -431,10 +443,12 @@ impl Clicks {
                     self.end(desk, End::Refused(cannot));
                 }
             }
-            let phase = desk.pending.as_ref().map(|pending| &pending.phase);
+            let pending = desk.pending.as_ref();
+            let is_agreed =
+                |pending: &Pending| matches!(pending.phase, Phase::Agreed(By::Time | By::Person));
             (
-                matches!(phase, Some(Phase::Agreed(By::Time | By::Person))),
-                matches!(phase, Some(Phase::Armed { .. })),
+                pending.is_some_and(is_agreed),
+                pending.is_some_and(Pending::wants_keys),
             )
         };
         if let Some((click, count)) = told {
@@ -462,15 +476,16 @@ impl Clicks {
             let Phase::Agreed(by) = pending.phase else {
                 return;
             };
-            pending.phase = Phase::Pressing;
+            pending.phase = Phase::Looking;
             (pending.thing.clone(), pending.seen.clone(), by)
         };
         let ready = || {
             let seen = thing.now();
             let on_show = self.shows.on_show();
-            let desk = held(&self.desk);
-            let pending = desk.pending.as_ref().ok_or(Cannot::Over)?;
-            if said_no(&desk) {
+            let mut desk = held(&self.desk);
+            let has_said_no = said_no(&desk);
+            let pending = desk.pending.as_mut().ok_or(Cannot::Over)?;
+            if has_said_no {
                 return Err(Cannot::Stopped);
             }
             let now = self.things.now_ms();
@@ -484,6 +499,7 @@ impl Clicks {
             } else if !seen?.is_as(&before) {
                 Err(Cannot::Moved)
             } else {
+                pending.phase = Phase::Pressing;
                 Ok(())
             }
         };

@@ -25,11 +25,11 @@ model:
   spec: tla/services/host/ClickWhenAsked.tla
   config: tla/services/host/ClickWhenAsked.cfg
 modelCheck:
-  sourceRevision: "4a4956839848901e93b22f8c9a3d61b30539bdac"
+  sourceRevision: "73f04895dc9aea401461fe44d7486af910f1851a"
   checker: tlc-1.7.4
-  date: 2026-12-30T20:30:07.592Z
+  date: 2026-12-30T21:41:28.006Z
   config: tla/services/host/ClickWhenAsked.cfg
-  modelDigest: bc4660da6ab333eeed86cd925131321b0e988e7e4defa9527b93faac340542c0
+  modelDigest: 78c0d0f16e77097ebbac47de24a9ad36fee3262f4b7179a2f8c9cdcbdc35ae4e
   states: 1616
   held:
     - TypeOK
@@ -42,6 +42,7 @@ modelCheck:
     - NotWhileThePersonIsBusy
     - NotOnceItIsOver
     - KeysGoBack
+    - EscapeWorksUntilTheClick
     - AnswerIsTrue
     - EveryClickEnds
   broke: []
@@ -59,16 +60,16 @@ stateDiagram-v2
     Asked --> Agreed: it is what was asked and changes nothing
     Asked --> Shown: it is unsure or changes something / the card asks
     Shown --> Armed: the card has shown for one quiet second / take Tab and Escape
-    Armed --> Agreed: Tab, or Click on the card / give the keys back
-    Armed --> Agreed: six seconds passed, and it is only unsure / give the keys back
+    Armed --> Agreed: Tab, or Click on the card
+    Armed --> Agreed: six seconds passed, and it is only unsure
     Shown --> Stopped: Don't, or the card goes
     Armed --> Stopped: Escape, Don't, another key or click, or the card goes / give the keys back
     Shown --> Refused: the card doesn't show in five seconds, or 45 seconds passed
     Armed --> Refused: another app, the turn is over, or 45 seconds passed / give the keys back
-    Agreed --> Stopped: a No came, the card went, or something else was pressed, before the click was made
-    Agreed --> Refused: it moved, changed or went, another app, held keys, the turn is over, or 50 seconds passed since the agent asked
-    Agreed --> Clicked: all is as it was shown / click once
-    Agreed --> Unsure: the app didn't say whether it took the click
+    Agreed --> Stopped: a No came, the card went, or something else was pressed, before the click was made / give the keys back
+    Agreed --> Refused: it moved, changed or went, another app, held keys, the turn is over, or 50 seconds passed since the agent asked / give the keys back
+    Agreed --> Clicked: all is as it was shown / click once, give the keys back
+    Agreed --> Unsure: the app didn't say whether it took the click / give the keys back
     Refused --> [*]
     Stopped --> [*]
     Clicked --> [*]
@@ -87,7 +88,7 @@ changes nothing.
 
 Tab and Escape belong to the app the person is in. The host takes both or neither,
 and only after the card has shown for a second in which nothing was pressed or
-held. The second begins when the card shows, not when the click is asked for. It gives them back before it clicks and whenever the wait ends. If it can't have
+held. The second begins when the card shows, not when the click is asked for. It keeps them until the click is made or called off, so Escape works to the last moment, and gives them back then. If it can't have
 them, the card names no keys and nothing counts down.
 
 macOS counts presses without saying which. The host sees the count go up, and if it
@@ -151,7 +152,8 @@ question in between, the answer's turn keeps all of this.
 | `OnlyWhatWasShown` | Nothing is clicked that moved or changed since. |
 | `NotWhileThePersonIsBusy` | Nothing is clicked while they hold keys or are in another app. |
 | `NotOnceItIsOver` | Nothing is clicked once the host heard that the turn is over. |
-| `KeysGoBack` | Tab and Escape are taken only while the card waits for them. |
+| `KeysGoBack` | Tab and Escape are taken only from when the card waits for them until the click is made or called off. |
+| `EscapeWorksUntilTheClick` | After a yes or the countdown, Escape is still Nessa's until the click is made. |
 | `AnswerIsTrue` | Clicked means it was, refused and stopped mean it was not. |
 | `EveryClickEnds` | Every request gets an answer. |
 

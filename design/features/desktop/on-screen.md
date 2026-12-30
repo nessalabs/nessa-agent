@@ -322,8 +322,8 @@ gives its reason.
 - No click is made later than 50 seconds after the agent asked, also when the app was
   slow to say what is there. The gateway gives up after 55.
 - The name on the card is the one the host read, not the agent's.
-- Tab and Escape are Nessa's only while the card waits, and only after it has
-  shown for a second in which nothing was pressed. So a Tab meant for the app is
+- Tab and Escape are Nessa's from when the card has shown for a second in which
+  nothing was pressed until the click is made or called off. So a Tab meant for the app is
   not taken for a yes. In that second Click is dim, and its words don't move when
   the keys come. If Nessa can't have both keys, the card says nothing about
   them and nothing counts down, since there is no quick way to stop it.
@@ -501,7 +501,7 @@ so that the owner can see later why something was clicked.
 - **ONSCREEN-028** [model]: One ask gets one click at most. One that changes things needs the person's yes, an unsure one is seen for six seconds first, and none is made after a stop, on something else than was shown, while the person is busy, or once the turn is over.
   Model rules: host-click-when-asked#OneClickAnAsk, host-click-when-asked#ChangesNeedAYes, host-click-when-asked#UnsureIsSeenFirst, host-click-when-asked#NeverLooserThanBefore, host-click-when-asked#NothingAfterAStop, host-click-when-asked#OnlyWhatWasShown, host-click-when-asked#NotWhileThePersonIsBusy, host-click-when-asked#NotOnceItIsOver
 - **ONSCREEN-029** [model]: Every click gets one true answer, and Tab and Escape go back to the app however it ends.
-  Model rules: host-click-when-asked#AnswerIsTrue, host-click-when-asked#KeysGoBack, host-click-when-asked#EveryClickEnds
+  Model rules: host-click-when-asked#AnswerIsTrue, host-click-when-asked#KeysGoBack, host-click-when-asked#EscapeWorksUntilTheClick, host-click-when-asked#EveryClickEnds
 - **ONSCREEN-030** [test]: A click without a reason is refused. Its use record keeps the reason, what was found and who decided, and the agent hears the same.
 - **ONSCREEN-031** [test]: A plain click shows no card. Any other shows the thing's real name, the agent's reason, and a yes and a no, until it is decided.
   Required scenarios: before-a-click
