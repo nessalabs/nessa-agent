@@ -45,6 +45,8 @@ export const RequestRow = memo(function RequestRow({
   current,
   selected,
   expanded,
+  first,
+  last,
   settling,
   onFocus,
   onChoose,
@@ -57,6 +59,8 @@ export const RequestRow = memo(function RequestRow({
   current: boolean
   selected: boolean
   expanded: boolean
+  first?: boolean
+  last?: boolean
   settling: Settling | undefined
   onFocus: (sessionId: string) => void
   onChoose: (sessionId: string) => void
@@ -156,7 +160,12 @@ export const RequestRow = memo(function RequestRow({
     event.target instanceof Element && event.target.closest("button") !== null
 
   return (
-    <li className="agents-row-item">
+    <div
+      role="listitem"
+      className="agents-row-item"
+      data-first={first || undefined}
+      data-last={last || undefined}
+    >
       <div
         className="agents-request"
         style={
@@ -335,6 +344,6 @@ export const RequestRow = memo(function RequestRow({
           />
         </div>
       ) : null}
-    </li>
+    </div>
   )
 })

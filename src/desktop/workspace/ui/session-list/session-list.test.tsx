@@ -680,3 +680,57 @@ it("focus goes to the coordinator's row when the last session beside it leaves",
   expect(host.querySelector("[data-session-row]")).toBeNull()
   expect(document.activeElement).toBe(host.querySelector("[data-coordinator-start=main]"))
 })
+
+it("[UIVIRT-001|unit|session-list-virtualizes-large-channel] virtualizes a large channel in bounded DOM nodes while preserving counts and search", async () => {
+  const base = testIndex()
+  const extra = Array.from({ length: 200 }, (_, at) =>
+    summary(`bulk-${at}`, "desktop", 2000 - at, "idle", {
+      title: `Bulk chat ${at}`,
+    }),
+  )
+  const source = fakeSource({
+    ...base,
+    sessions: [...base.sessions, ...extra],
+  })
+  const store = await shown(source)
+  const mountedRows = host.querySelectorAll("[data-session-row]")
+  expect(mountedRows.length).toBeGreaterThan(0)
+  expect(mountedRows.length).toBeLessThan(60)
+
+  const groups = [...host.querySelectorAll("[data-list-group]")].map((group) =>
+    group.getAttribute("aria-label"),
+  )
+  expect(groups.some((label) => /\b20\d$/.test(label ?? ""))).toBe(true)
+
+  const initialRow = host.querySelector<HTMLElement>("[data-session-row]")
+  expect(initialRow).not.toBeNull()
+  await act(async () => {
+    initialRow?.focus()
+    initialRow?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Home", bubbles: true, cancelable: true }),
+    )
+    await settle()
+  })
+  const firstFocused = document.activeElement?.getAttribute("data-session-row")
+  expect(firstFocused).toBeTruthy()
+  expect(selectFocusedSessionId(store.getState())).toBe(firstFocused)
+
+  await act(async () => {
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true }),
+    )
+    await settle()
+  })
+  const lastFocused = document.activeElement?.getAttribute("data-session-row")
+  expect(lastFocused).toBeTruthy()
+  expect(lastFocused).not.toBe(firstFocused)
+  expect(selectFocusedSessionId(store.getState())).toBe(lastFocused)
+
+  await act(async () => {
+    store.dispatch(searchList({ query: "Bulk chat 199" }))
+    await settle()
+  })
+  const filtered = host.querySelectorAll("[data-session-row]")
+  expect(filtered).toHaveLength(1)
+  expect(filtered[0]?.getAttribute("data-session-row")).toBe("bulk-199")
+})

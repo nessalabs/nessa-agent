@@ -17,6 +17,7 @@ import {
   Share,
   Sparkle,
 } from "lucide-react"
+import "@nessa-ui/react/document-editor.css"
 import { DocumentEditor } from "@nessa-ui/react/lazy/document-editor"
 import { LiveDocumentEditor } from "@nessa-ui/react/lazy/live-document-editor"
 import { DocumentPeople } from "@nessa-ui/react/document-people"

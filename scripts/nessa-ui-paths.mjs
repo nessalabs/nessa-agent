@@ -15,6 +15,11 @@ export const nessaUiPaths = [
     whole: true,
   },
   { specifier: "@nessa-ui/react/app.css", directory: "app.css", whole: true },
+  {
+    specifier: "@nessa-ui/react/document-editor.css",
+    directory: "document-editor.css",
+    whole: true,
+  },
   { specifier: "@nessa-ui/react/styles.css", directory: "styles.css", whole: true },
   { specifier: "@nessa-ui/react/theme.css", directory: "theme.css", whole: true },
   { specifier: "@nessa-ui/react/lib/", directory: "lib/" },

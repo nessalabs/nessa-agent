@@ -21,6 +21,8 @@ export const TerminalOverviewRow = memo(function TerminalOverviewRow({
   current,
   selected,
   expanded,
+  first,
+  last,
   onFocus,
   onChoose,
   onOpen,
@@ -31,6 +33,8 @@ export const TerminalOverviewRow = memo(function TerminalOverviewRow({
   current: boolean
   selected: boolean
   expanded: boolean
+  first?: boolean
+  last?: boolean
   onFocus: (id: string) => void
   onChoose: (id: string) => void
   onOpen: (terminalId: string) => void
@@ -64,7 +68,12 @@ export const TerminalOverviewRow = memo(function TerminalOverviewRow({
   }
 
   return (
-    <li className="agents-row-item">
+    <div
+      role="listitem"
+      className="agents-row-item"
+      data-first={first || undefined}
+      data-last={last || undefined}
+    >
       <ListRow
         as="button"
         className="agents-row agents-terminal-row"
@@ -98,6 +107,6 @@ export const TerminalOverviewRow = memo(function TerminalOverviewRow({
           <TerminalPeek terminalId={terminalId} placement="beneath" onOpen={onOpen} />
         </div>
       ) : null}
-    </li>
+    </div>
   )
 })
