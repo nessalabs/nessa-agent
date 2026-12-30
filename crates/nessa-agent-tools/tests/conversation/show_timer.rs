@@ -169,7 +169,7 @@ async fn spec_chatview_006_a_timer_on_an_earlier_page_stands_as_it_does_now() {
     let page = fixture.service.read_earlier(&chat, &by, &before, None);
     let page = page.await.unwrap();
     let mut views = page.messages.iter().flat_map(|message| &message.views);
-    let clock = views.next().unwrap().clock.clone().unwrap();
+    let clock = views.next().unwrap().clock.unwrap();
     assert_eq!((clock.state, clock.revision), (ClockState::Paused, 2));
     let _ = next.send(());
 }

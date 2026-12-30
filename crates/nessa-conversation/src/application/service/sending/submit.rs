@@ -415,10 +415,8 @@ impl ConversationService {
     ) {
         let service = self.clone();
         let asked = Arc::new(AtomicBool::new(false));
-        let asking = asked.clone();
-        let refused_for = writer.clone();
-        let asked_when_refused = asked.clone();
-        let said_at = self.said_at();
+        let (asking, asked_when_refused) = (asked.clone(), asked.clone());
+        let (refused_for, said_at) = (writer.clone(), self.said_at());
         let submission = async move {
             let _admission = if held {
                 None

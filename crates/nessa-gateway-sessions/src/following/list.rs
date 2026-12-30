@@ -134,14 +134,12 @@ impl ConversationList {
             return Ok(());
         }
         let records = self.record_watches.as_ref().ok_or_else(not_offered)?;
+        let timers = |chats: &Arc<ConversationService>| chats.timer_changes();
         self.watched = Some(Watched {
             catalogues: catalogues(self.catalogue_watches.as_ref(), owners)?,
             records: records.watch_any().map_err(|_| unavailable())?,
             shared: self.door.shared_chat_changes(),
-            timers: self
-                .service
-                .as_ref()
-                .and_then(|chats| chats.timer_changes()),
+            timers: self.service.as_ref().and_then(timers),
             owners: owners.to_vec(),
         });
         self.owes_a_look = true;
@@ -511,11 +509,8 @@ impl Reading<'_> {
         open.dedup();
         let (who, scope) = (self.who.clone(), self.scope());
         let listed = self.service.listed_rows(who, self.archived, &scope, &open);
-        let mut live: Vec<_> = listed
-            .await?
-            .into_iter()
-            .filter_map(|entry| wire_live(entry, &mut rings))
-            .collect();
+        let wired = |entry| wire_live(entry, &mut rings);
+        let mut live: Vec<_> = listed.await?.into_iter().filter_map(wired).collect();
         live.sort_by(|left, right| left.session_id.cmp(&right.session_id));
         Ok(live)
     }
@@ -581,9 +576,8 @@ fn wire_live(
         questions: wire_questions(entry.questions),
         rings: rang.map(|rang| rang.into_iter().map(wire_ring).collect()),
     };
-    let tells =
-        live.running || live.plan.is_some() || live.questions.is_some() || live.rings.is_some();
-    tells.then_some(live)
+    let shows = live.plan.is_some() || live.questions.is_some() || live.rings.is_some();
+    (live.running || shows).then_some(live)
 }
 
 fn wire_ring(rang: TimerRang) -> SessionRing {
