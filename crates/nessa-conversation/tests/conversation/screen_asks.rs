@@ -60,7 +60,7 @@ async fn spec_onscreen_008_a_turn_is_forgotten_when_it_or_its_connection_ends() 
         told.try_recv(),
         Ok(ScreenTold::Ended {
             execution,
-            ask: None
+            end: ScreenEnd::Finished
         })
     );
     assert!(matches!(
@@ -156,7 +156,7 @@ async fn spec_onscreen_008_a_panel_that_stopped_listening_still_hears_that_a_tur
             told.recv().await,
             Some(ScreenTold::Ended {
                 execution,
-                ask: None
+                end: ScreenEnd::Finished
             })
         );
     }
@@ -173,14 +173,19 @@ fn spec_onscreen_012_a_turn_ends_with_the_question_it_asked() {
     asks.asked_person(&turn("gone"), "third");
     assert!(asks.offer(&turn("taken"), screen(1)));
     asks.asked_person(&turn("taken"), "fourth");
-    for (execution, ask) in [("one", Some("second")), ("two", None), ("taken", None)] {
+    let asked = ScreenEnd::Asked("second".into());
+    for (execution, end) in [
+        ("one", asked),
+        ("two", ScreenEnd::Finished),
+        ("taken", ScreenEnd::Taken),
+    ] {
         if execution == "taken" {
             asks.let_go(&turn(execution).conversation);
         }
         asks.over(&turn(execution));
         let ended = ScreenTold::Ended {
             execution: execution.into(),
-            ask: ask.map(Into::into),
+            end,
         };
         assert_eq!(told.try_recv(), Ok(ended));
     }

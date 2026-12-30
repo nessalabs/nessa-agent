@@ -382,6 +382,13 @@ export interface ScreenAction {
   marks?: ScreenMark[]
   /** For show: a drawing on the card. Not with copy or marks. */
   drawing?: ScreenDrawing
+  /** For show: the person answers in their own words. Not with copy, marks or drawing. */
+  reply?: ScreenReply
+}
+/** A place on the card to write an answer. It opens once the turn has finished, and the words are the person's next message. */
+export interface ScreenReply {
+  /** Whether the person has had a try, and may ask to be shown. */
+  tried?: boolean
 }
 /** A spot in the picture of the screen, from its top left corner. */
 export interface ScreenSpot {
@@ -515,12 +522,14 @@ export interface ScreenAsk {
   /** What is asked. */
   action: ScreenAction
 }
-/** A turn that could use the screen is over (window.screenEnded): nothing more is read or typed for it. */
+/** A turn that could use the screen is over, or can no longer use it (window.screenEnded): nothing more is read or typed for it. */
 export interface ScreenEnded {
   /** The turn. */
   turnId: string
   /** The question the turn's agent asked the person, whose answer may use the same field. Absent when it asked none. */
   askId?: string
+  /** The turn may go on, but can no longer use the screen, as when somebody else wrote into it. */
+  isTaken?: boolean
 }
 /** Whether a field takes one line, several, or is a terminal, which takes no line break. */
 export const ScreenLines = {

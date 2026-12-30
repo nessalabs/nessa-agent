@@ -18,6 +18,7 @@ import {
 import { askChat } from "../panel/adapters/ask-chat"
 import { askedPlace, type AskedPlace } from "../panel/adapters/asked-place"
 import { cardAsks } from "../panel/adapters/card-asks"
+import { cardReplies } from "../panel/adapters/card-replies"
 import { screenCard } from "../panel/application/screen-card"
 import type { CardShown } from "../panel/model/card"
 import { sendAsks, type AskSource } from "../panel/application/send-asks"
@@ -61,6 +62,7 @@ function drawn(card: CardShown): Parameters<typeof drawCard>[0] {
         drawing: card.drawing ?? null,
         step: card.step,
         guess: card.guess ?? null,
+        reply: card.reply ?? null,
       },
     }
   const { ask, picked = null, isFailed } = card
@@ -85,6 +87,7 @@ export function startAsks(
 ): void {
   let takesClicks: Promise<boolean> | null = null
   const waiting = cardAsks(store)
+  const replies = cardReplies(store)
   const card = screenCard({
     draw: (shown) => drawCard(shown && drawn(shown)),
     takesClicks: () =>
@@ -95,6 +98,7 @@ export function startAsks(
     letGo: (turn) => place.over(turn),
     carry: (from, to) => place.carry(from, to),
     answer: waiting.answer,
+    reply: replies.send,
     newTurn: () => crypto.randomUUID(),
     timers,
   })
@@ -127,6 +131,7 @@ export function startAsks(
     return chat(ask, picture, handedOver)
   })
   waiting.follow(card.asks)
+  replies.follow(card)
   void onCardTold(card.pressed).catch((error: unknown) =>
     console.warn("Ask: presses on the card are not heard", error),
   )

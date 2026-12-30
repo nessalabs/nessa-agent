@@ -286,6 +286,8 @@ export interface HostCommands {
   card_close: { args: { number: number }; result: void; role: "panel" }
   card_pick: { args: { number: number; label: string }; result: void; role: "panel" }
   card_copy: { args: { number: number }; result: void; role: "panel" }
+  card_keys: { args: { number: number }; result: boolean; role: "panel" }
+  card_reply: { args: { number: number; text: string }; result: void; role: "panel" }
   card_guess: { args: { number: number; at: number }; result: void; role: "panel" }
   card_step: {
     args: { number: number; to: "next" | "back" }
@@ -398,6 +400,11 @@ export interface HostCard {
         readonly drawing: HostDrawing | null
         readonly step: number
         readonly guess: number | null
+        readonly reply: {
+          readonly isTried: boolean
+          readonly phase: "waiting" | "open" | "sending"
+          readonly isFailed: boolean
+        } | null
       }
     | {
         readonly kind: "question"
@@ -424,7 +431,8 @@ export interface HostCardPlace {
 export type HostCardTold =
   | { readonly kind: "closed"; readonly number: number }
   | { readonly kind: "picked"; readonly number: number; readonly label: string }
-  | { readonly kind: "mouse"; readonly number: number; readonly isOver: boolean }
+  | { readonly kind: "replied"; readonly number: number; readonly text: string }
+  | { readonly kind: "attended"; readonly number: number; readonly isAttended: boolean }
   | { readonly kind: "stepped"; readonly number: number; readonly to: "next" | "back" }
   | { readonly kind: "guessed"; readonly number: number; readonly at: number }
   | { readonly kind: "movedOn"; readonly number: number }

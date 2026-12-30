@@ -4,7 +4,15 @@ import { cardPage, type CardPlace, type PageCard } from "./card-page"
 const line = (number: number, copy: string | null = null): PageCard => ({
   number,
   marks: [],
-  face: { kind: "line", text: "Here", copy, drawing: null, step: 0, guess: null },
+  face: {
+    kind: "line",
+    text: "Here",
+    copy,
+    drawing: null,
+    step: 0,
+    guess: null,
+    reply: null,
+  },
 })
 const place = (x: number): CardPlace => ({
   corner: { x, y: 0 },
@@ -25,6 +33,9 @@ function bench(now: PageCard | null = null) {
     copy: vi.fn(async () => {}),
     step: vi.fn(async () => {}),
     guess: vi.fn(async () => {}),
+    takeKeys: vi.fn(async () => true),
+    reply: vi.fn(async () => {}),
+    holdKeys: vi.fn(async (): Promise<string | null> => "control-option"),
   }
   return { host, waiting, page: cardPage(host) }
 }
@@ -87,4 +98,27 @@ it("[ONSCREEN-010|test|copies] says whether the words were copied", async () => 
   page.copy(2)
   await settle()
   expect(page.snapshot().copied).toBe("failed")
+})
+
+it("[ONSCREEN-022|test|keys-to-hold] a card that asks says which keys to hold, and nothing when they are off", async () => {
+  const asks = (number: number): PageCard => {
+    const reply = { isTried: false, phase: "waiting", isFailed: false } as const
+    const card = line(number)
+    return card.face.kind === "line" ? { ...card, face: { ...card.face, reply } } : card
+  }
+  const { page, host } = bench()
+  page.draw(line(1))
+  expect(host.holdKeys).not.toHaveBeenCalled()
+  for (const [at, [keys, signs]] of [
+    ["control-option", "⌃⌥"],
+    ["off", ""],
+    [null, ""],
+  ].entries() as Iterable<[number, [string | null, string]]>) {
+    host.holdKeys.mockResolvedValue(keys)
+    page.draw(asks(at + 2))
+    page.draw(asks(at + 2))
+    await settle()
+    expect(page.snapshot().holdKeys).toBe(signs)
+  }
+  expect(host.holdKeys).toHaveBeenCalledTimes(3)
 })

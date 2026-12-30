@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest"
 import type { ScreenAsk, ScreenField } from "@nessa/client/internal"
+import type { TurnEnd } from "../application/screen-card"
 import type { HeldTurn } from "../model/card"
 import { askedPlace, type ScreenClient, type ScreenHost } from "./asked-place"
 
@@ -57,11 +58,11 @@ const host = () =>
     type: vi.fn(async () => ({ outcome: "typed" as const, field })),
   }) satisfies ScreenHost
 
-const held = { app: "Mail", near: { x: 4, y: 5 } }
+const held = { app: "Mail", near: { x: 4, y: 5 }, chat: "chat" }
 
 const card = () => ({
   said: vi.fn(async () => {}),
-  ended: vi.fn(async (_from: HeldTurn, _askId?: string) => {}),
+  ended: vi.fn(async (_from: HeldTurn, _end?: TurnEnd) => {}),
   lost: vi.fn(),
 })
 
@@ -177,9 +178,12 @@ it("[ONSCREEN-012|test|carries-the-field] moves a turn's field once, and lets it
   gateway.end("turn", "question")
   gateway.end("another", "question")
   const from = { turn: "turn", near: held.near }
-  expect(shown.ended).toHaveBeenCalledExactlyOnceWith(from, "question")
+  expect(shown.ended).toHaveBeenCalledExactlyOnceWith(from, { askId: "question" })
   expect(mac.over).not.toHaveBeenCalled()
-  expect(await place.carry("turn", "answer")).toEqual({ app: "Mail" })
+  expect(await place.carry("turn", "answer")).toEqual({
+    app: "Mail",
+    chat: "chat",
+  })
   expect(await place.carry("turn", "answer")).toBeNull()
   expect(mac.carry).toHaveBeenCalledExactlyOnceWith("turn", "answer")
   await place.over("turn")

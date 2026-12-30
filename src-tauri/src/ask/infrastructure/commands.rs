@@ -5,6 +5,7 @@ use tauri::{AppHandle, Manager, State, WebviewWindow};
 use super::{AskDeps, ASK_WINDOW};
 use crate::ask::domain::{AskKeys, NoPicture};
 use crate::card::infrastructure::wire::PointWire;
+use crate::card::infrastructure::CARD_WINDOW;
 use crate::composition::ShellDeps;
 use crate::desktop_window::only_desktop;
 use crate::panel::{self, MAIN_WINDOW};
@@ -120,7 +121,9 @@ pub(crate) fn ask_keys(
     window: WebviewWindow,
     shell: State<'_, ShellDeps>,
 ) -> Result<Option<&'static str>, String> {
-    only_desktop(&window)?;
+    if window.label() != CARD_WINDOW {
+        only_desktop(&window)?;
+    }
     if !super::CAN_WATCH_KEYS {
         return Ok(None);
     }

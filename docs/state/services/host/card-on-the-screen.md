@@ -13,10 +13,12 @@ sources:
   - src/panel/application/screen-card.ts
   - src/panel/adapters/asked-place.ts
   - src/panel/adapters/card-asks.ts
+  - src/panel/adapters/card-replies.ts
   - src/card/application/card-page.ts
   - src/card/ui/drawing.tsx
   - src/card/ui/guess-line.tsx
   - src/card/ui/ink.ts
+  - src/card/ui/reply.tsx
   - src-tauri/src/card/application.rs
   - src-tauri/src/card/domain.rs
 sourceRevision: "e3ed87d8431c6024a383f2c59967921e646587c7"
@@ -110,6 +112,29 @@ Next and Back name their card, like every other press. What a step shows is read
 from the drawing and the number of the step alone, so Back shows exactly what was
 there before.
 
+## An answer in the person's own words
+
+A line may ask for an answer the person writes on the card. It is not a question
+that waits: once the card has left, nothing remains of it.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Waiting: a line that asks for an answer / ten minutes at most
+    Waiting --> Open: its turn has finished / a minute
+    Waiting --> Plain: its turn asked a question, or lost the screen
+    Open --> Sending: Check or Show me / carry the field on to a new turn
+    Sending --> Open: it was not taken / carry the field back, and say so
+    Sending --> [*]: it was taken, or nobody can tell
+    Open --> [*]: closed, replaced, its time is up, or a newer message was taken in its chat / let the field go
+    Waiting --> [*]: closed, replaced, or a newer message was taken in its chat / the turn's end lets the field go
+```
+
+The card takes the keyboard only here. The host keeps that as one fact beside
+the card: a press in the open field sets it, and it ends with anything that ends
+the card, the sending of the words, a click elsewhere, or ten minutes. While it
+holds, or while the keys to ask are held, the host tells the panel that the card
+is being used, as it does for the mouse, and its time stands still.
+
 ## Who owns what
 
 - **The question and its answer**: the gateway's owner ask.
@@ -119,6 +144,9 @@ there before.
 - **How large the card and the labels of its marks are**: the card's page.
 - **Where a mark is on the screen, and whether its app is in front**: the host.
 - **Which step of a drawing shows, and the guess**: the panel's page, with the card.
+- **Whether a reply is open or on its way**: the panel's page, with the card.
+- **The words being written**: the card's page.
+- **Whether the card has the keyboard**: the host.
 - **The field**: the host, by the turn's id.
 
 ## Events
@@ -134,17 +162,20 @@ there before.
 | Another app comes to the front | marks show | They leave, and the line stays |
 | Next or Back is pressed | a newer card took its place | Nothing |
 | Check my guess is pressed | a guess was made, or a newer card took its place | Nothing |
+| A reply is sent | it is sent already, or its turn still runs | Nothing |
+| The connection drops | a reply shows | The card leaves |
 | An older turn shows a line | a newer ask was said | It shows. It is the newest thing the agent said |
 
 ## Evidence
 
 `src/panel/model/card.test.ts` walks every state that two turns, two questions
-and all these events reach, and checks ONSCREEN-010 to 012, 016, 019 and 021 on every step. It
+and all these events reach, and checks ONSCREEN-010 to 012, 016, 019, 021 and 022 on every step. It
 fails when a press on an older card counts, when a card leaves from under the
 mouse, when an answer can be picked twice, and when a field is kept or let go
 twice. The place of the card and its marks, and that marks leave with their app, are
-checked in the host's own tests (`src-tauri/src/card/tests.rs`).
+checked in the host's own tests (`src-tauri/tests/card/card.rs`).
+The host's tests also walk who has the keyboard, for ONSCREEN-023.
 `src/card/ui/ink.test.ts` checks that a mark is drawn within the room the host
 keeps for it. Two things are checked by hand on a Mac: that marks land where they should on a Retina and an outside
 screen, and that the card
-never takes the keyboard.
+takes the keyboard for a reply alone and gives it back to the field it was in.

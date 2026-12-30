@@ -196,6 +196,54 @@ html:has(.screen-card-page) body {
   min-width: 100px;
 }
 
+.screen-card:has(.screen-card-reply) {
+  width: 340px;
+}
+
+.screen-card-reply {
+  display: grid;
+  gap: 10px;
+  margin: 0 -4px -1px;
+}
+
+.screen-card-reply textarea {
+  height: 70px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--foreground) 7%, transparent);
+  color: inherit;
+  font-family: inherit;
+  resize: none;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+  transition: background-color 140ms ease;
+}
+
+.screen-card-reply textarea:focus {
+  background: color-mix(in oklab, var(--foreground) 12%, transparent);
+}
+
+.screen-card-reply textarea::placeholder {
+  color: var(--muted-foreground);
+}
+
+.screen-card-reply > .screen-card-quiet {
+  padding-left: 4px;
+}
+
+.screen-card-reply-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.screen-card-reply-row p {
+  flex: 1;
+  padding-left: 4px;
+}
+
 .screen-card-choices + .screen-card-quiet {
   margin-top: 5px;
 }

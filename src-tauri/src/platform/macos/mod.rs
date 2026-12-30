@@ -3,7 +3,7 @@ mod install;
 mod live_resize;
 mod overlay;
 mod provider_login;
-mod quiet_panel;
+pub(crate) mod quiet_panel;
 mod trackpad_tap;
 mod traffic_lights;
 mod vibrancy;
@@ -101,6 +101,18 @@ impl Host for Macos {
 
     fn take_clicks_quietly(&self, window: &WebviewWindow) -> Result<(), String> {
         quiet_panel::take_clicks_quietly(window)
+    }
+
+    fn take_keys(&self, window: &WebviewWindow) -> Result<(), String> {
+        quiet_panel::take_keys(window)
+    }
+
+    fn has_keys(&self, window: &WebviewWindow) -> bool {
+        quiet_panel::has_keys(window)
+    }
+
+    fn give_back_keys(&self, window: &WebviewWindow) -> Result<(), String> {
+        quiet_panel::give_back_keys(window)
     }
 
     fn show_quietly(&self, window: &WebviewWindow) -> Result<(), String> {

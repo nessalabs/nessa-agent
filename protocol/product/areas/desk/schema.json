@@ -805,9 +805,25 @@
         "drawing": {
           "$ref": "#/$defs/ScreenDrawing",
           "description": "For show: a drawing on the card. Not with copy or marks."
+        },
+        "reply": {
+          "$ref": "#/$defs/ScreenReply",
+          "description": "For show: the person answers in their own words. Not with copy, marks or drawing."
         }
       },
       "required": ["kind"]
+    },
+    "ScreenReply": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A place on the card to write an answer. It opens once the turn has finished, and the words are the person's next message.",
+      "properties": {
+        "tried": {
+          "type": "boolean",
+          "description": "Whether the person has had a try, and may ask to be shown."
+        }
+      },
+      "required": []
     },
     "ScreenSpot": {
       "type": "object",
@@ -1129,7 +1145,7 @@
     "ScreenEnded": {
       "type": "object",
       "additionalProperties": false,
-      "description": "A turn that could use the screen is over (window.screenEnded): nothing more is read or typed for it.",
+      "description": "A turn that could use the screen is over, or can no longer use it (window.screenEnded): nothing more is read or typed for it.",
       "properties": {
         "turnId": {
           "type": "string",
@@ -1143,6 +1159,10 @@
           "maxLength": 32,
           "pattern": "^[0-9a-f]{32}$",
           "description": "The question the turn's agent asked the person, whose answer may use the same field. Absent when it asked none."
+        },
+        "isTaken": {
+          "type": "boolean",
+          "description": "The turn may go on, but can no longer use the screen, as when somebody else wrote into it."
         }
       },
       "required": ["turnId"]

@@ -19,6 +19,7 @@ type AskWindow = Window & {
   __fakeHostOtherApp: () => void
   __fakeHostCard: {
     copied: string | null
+    hasKeys: boolean
     drawn: ({ at: { x: number; y: number } | null } | null)[]
   }
 }
@@ -48,6 +49,9 @@ export const cardLeaves = (card: Page) =>
   card
     .locator(".screen-card-in:not([data-in])")
     .waitFor({ state: "attached", timeout: STEP_MS })
+
+export const cardHasKeys = (card: Page) =>
+  card.evaluate(() => (window as unknown as AskWindow).__fakeHostCard.hasKeys)
 
 export const copiedFrom = (card: Page) =>
   card.evaluate(() => (window as unknown as AskWindow).__fakeHostCard.copied)

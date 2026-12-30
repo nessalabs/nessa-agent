@@ -218,6 +218,7 @@ fn watch_keys(app: AppHandle, asks: Arc<Asks>, cards: Arc<Cards>) -> io::Result<
             loop {
                 let HeldNow { down, presses } = held(asks.keys());
                 asks.down(down, presses);
+                cards.asking(asks.is_open());
                 tick_on_main(&app, &cards, &is_queued);
                 nessa_timer::clock::os::sleep(TICK);
             }

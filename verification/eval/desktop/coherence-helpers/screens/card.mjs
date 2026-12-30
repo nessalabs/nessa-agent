@@ -106,7 +106,26 @@ const over = (name) => async (page) => {
   await page.getByRole("button", { name }).hover()
 }
 
+const asksBack = (reply = {}, text = "Why does the boat go up?") => ({
+  ...line(text),
+  reply: { isTried: false, phase: "open", isFailed: false, ...reply },
+})
+const HINT = "Not quite. Nothing pulls the boat. What is changing underneath it?"
+const writes = (words) => async (page) => {
+  await page.getByRole("textbox").click()
+  await page.getByRole("textbox").fill(words)
+}
+
 export const screens = [
+  cardScreen("reply", asksBack()),
+  cardScreen("reply-waiting", asksBack({ phase: "waiting" })),
+  cardScreen("reply-written", asksBack(), {
+    after: writes("More water comes in under the boat, so it floats higher"),
+  }),
+  cardScreen("reply-tried", asksBack({ isTried: true }, HINT), {
+    after: writes("The boat is pulled up"),
+  }),
+  cardScreen("reply-failed", asksBack({ isTried: true, isFailed: true }, HINT)),
   ...[0, 1, 2, 3].map((step) =>
     cardScreen(`drawing-${step + 1}`, drawn(step), {
       size: { width: 540, height: 470 },

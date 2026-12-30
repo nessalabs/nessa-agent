@@ -233,9 +233,10 @@ export function gatewayHost({
   const cardWire = new BroadcastChannel("nessa-fake-host-card")
   let cardNow = null
   let isOverCard = false
-  window.__fakeHostCard = { copied: null, drawn: [] }
+  window.__fakeHostCard = { copied: null, drawn: [], hasKeys: false }
   const cardDrawn = (card) => {
     if (card?.number !== cardNow?.number) isOverCard = false
+    if (card?.face.reply?.phase !== "open") window.__fakeHostCard.hasKeys = false
     cardNow = card
     window.__fakeHostCard.drawn.push(card)
     window.__fakeHostEmit("nessa://card", card)
@@ -244,7 +245,7 @@ export function gatewayHost({
     cardDrawn(
       face && {
         number: (cardNow?.number ?? 0) + 1,
-        face: { drawing: null, step: 0, guess: null, ...face },
+        face: { drawing: null, step: 0, guess: null, reply: null, ...face },
         at,
         marks,
       },
@@ -298,7 +299,7 @@ export function gatewayHost({
       if (isOver === isOverCard) return
       isOverCard = isOver
       cardWire.postMessage({
-        told: { kind: "mouse", number: cardNow?.number ?? 0, isOver },
+        told: { kind: "attended", number: cardNow?.number ?? 0, isAttended: isOver },
       })
     })
   }
@@ -336,6 +337,17 @@ export function gatewayHost({
       case "card_pick":
         cardWire.postMessage({
           told: { kind: "picked", number: args.number, label: args.label },
+        })
+        return Promise.resolve(null)
+      case "card_keys": {
+        const { number, face } = cardNow ?? {}
+        const isOpen = args.number === number && face?.reply?.phase === "open"
+        if (isOpen) window.__fakeHostCard.hasKeys = true
+        return Promise.resolve(isOpen)
+      }
+      case "card_reply":
+        cardWire.postMessage({
+          told: { kind: "replied", number: args.number, text: args.text },
         })
         return Promise.resolve(null)
       case "card_guess":

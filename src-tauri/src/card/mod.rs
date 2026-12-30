@@ -3,4 +3,5 @@ pub(crate) mod domain;
 pub(crate) mod infrastructure;
 
 #[cfg(test)]
+#[path = "../../tests/card/card.rs"]
 mod tests;

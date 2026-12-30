@@ -53,6 +53,18 @@ pub trait Host: Send + Sync {
         Err("a card takes no clicks here".into())
     }
 
+    fn take_keys(&self, _window: &WebviewWindow) -> Result<(), String> {
+        Err("nobody types on a card here".into())
+    }
+
+    fn has_keys(&self, _window: &WebviewWindow) -> bool {
+        false
+    }
+
+    fn give_back_keys(&self, _window: &WebviewWindow) -> Result<(), String> {
+        Ok(())
+    }
+
     fn show_quietly(&self, window: &WebviewWindow) -> Result<(), String> {
         window.show().map_err(|error| error.to_string())
     }
