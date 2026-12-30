@@ -9,7 +9,7 @@ summary: Selecting words in a chat shows a Comment pill that puts them,
   shows the passage and edits or removes the comment. Send writes the quotes
   into the message text, and the sent bubble reads them back as chips. The
   menu-bar panel offers the same pill and holds the quotes on its own draft.
-sourceRevision: "355b8c182f5029517dfe41833b9d7518fbb1dbf6"
+sourceRevision: "da4d5e61fdb1b6b5fa04cd86465786c9059bfc36"
 sources:
   - design/features/desktop/chat-quotes.md
   - src/conversation/model/quoted-selections.ts
