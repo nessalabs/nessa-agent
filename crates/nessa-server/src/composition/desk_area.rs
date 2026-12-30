@@ -15,7 +15,7 @@ use nessa_device_pairing::tunnel::application::TunnelView;
 use nessa_gateway::product::ProductRouteState;
 use nessa_gateway_databases::{DatabasesArea, FoldersOfChats, NoFolder};
 use nessa_gateway_desk::previews::{PreviewArea, Previews};
-use nessa_gateway_desk::terminal::{SystemTerminalClock, TerminalHost, TerminalHub};
+use nessa_gateway_desk::terminal::{TerminalHost, TerminalHub};
 use nessa_gateway_desk::{
     AboutThisGateway, AutoContinueArea, BookmarksArea, BrowserPagesArea, ChatWork, GatewayArea,
     LocalPagesArea, NoPlace, NoProject, ReferencesArea, RunningChats, SeesProjects, StartsIn,
@@ -27,6 +27,7 @@ use nessa_local_pages::{LoopbackPages, ThisProcess};
 use nessa_protocol::clock::Clock;
 use nessa_protocol::relay::RelayAddress;
 use nessa_session_view::domain::ConversationId;
+use nessa_timer::SystemWallClock;
 
 use super::auto_continue::ChatsAutoContinue;
 use super::project_tools::ProjectTools;
@@ -57,7 +58,7 @@ pub(super) fn desk(
     bookmarks: Option<Arc<PeoplesBookmarks>>,
     project_tools: ProjectTools,
 ) -> Desk {
-    let hub = hub.unwrap_or_else(|| TerminalHub::new(None, Arc::new(SystemTerminalClock)));
+    let hub = hub.unwrap_or_else(|| TerminalHub::new(None, Arc::new(SystemWallClock)));
     let chats = product.conversation.service.clone();
     let about = ThisGateway {
         clock: product.uptime_clock.clone(),

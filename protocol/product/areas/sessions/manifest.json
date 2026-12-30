@@ -130,6 +130,12 @@
       "lane": "controls",
       "result": "SessionMutationResult"
     },
+    "timers.press": {
+      "params": "TimersPressParams",
+      "grant": "sessions.change",
+      "lane": "controls",
+      "result": "SessionMutationResult"
+    },
     "sessions.close": {
       "params": "SessionsCloseParams",
       "grant": "sessions.change",

@@ -1,7 +1,6 @@
 mod audit;
 mod callback;
 pub mod central_callback;
-mod clock;
 pub mod connector_credentials;
 mod https;
 mod memory;
@@ -12,7 +11,6 @@ mod records;
 
 pub use audit::FileAuthorizationAudit;
 pub use callback::LoopbackCallback;
-pub use clock::{OsEntropy, SystemAuthClock};
 pub use https::HttpsOAuth;
 pub use memory::{MemoryAuthorization, ScriptedCallback};
 pub use records::{FileRecords, SecretStore};

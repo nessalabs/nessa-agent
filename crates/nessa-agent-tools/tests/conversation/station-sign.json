@@ -1,0 +1,27 @@
+{
+  "text": "Take the 2 at 9:14. You’re there at 9:36, before any other train.",
+  "at": { "x": 420, "y": 360 },
+  "trips": {
+    "title": "To Atlantic Av-Barclays Ctr",
+    "rows": [
+      {
+        "line": "2",
+        "color": "#ee352e",
+        "letters": "white",
+        "text": "Times Sq-42 St",
+        "time": "9:14",
+        "note": "9:36"
+      },
+      {
+        "line": "Q",
+        "color": "#fccc0a",
+        "letters": "black",
+        "text": "Times Sq-42 St",
+        "time": "9:17",
+        "note": "9:40"
+      },
+      { "line": "R", "color": "#fccc0a", "letters": "black", "text": "Delays" }
+    ],
+    "source": "mta.info timetable"
+  }
+}

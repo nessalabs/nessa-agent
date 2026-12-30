@@ -24,6 +24,7 @@ export { AgentMessageMarkdown } from "./ui/agent-message-markdown"
 export { agentFileRenderers } from "./ui/agent-file-renderers"
 export { UsageLimitCard } from "./ui/usage-limit-card"
 export { AgentViewCard, stackWhenCrowded } from "./ui/agent-view"
+export { KeyAskCard } from "./ui/key-ask"
 export { OpenNessa } from "./ui/open-nessa"
 export {
   isViewCall,
@@ -35,9 +36,12 @@ export {
   NESSA_AGENT_TOOLS,
   pressOn,
   pressOnItsWay,
+  viewsOnClient,
   type AgentPlan,
   type AgentView,
   type AgentViewAction,
+  type TimerPress,
+  type ViewClock,
   type ViewPress,
 } from "./model"
 export { OwnerAskCard, OwnerAskScreening } from "./ui/owner-ask-card"

@@ -5,7 +5,7 @@ import {
   type AgentView,
 } from "../../../../conversation"
 import { KeyAskView } from "../../../secrets"
-import { sendMessage, sendWaits } from "../../adapters/store/commands"
+import { pressTimer, sendMessage, sendWaits } from "../../adapters/store/commands"
 import {
   useWorkspaceDispatch,
   useWorkspaceSelector,
@@ -76,6 +76,7 @@ export function AgentViews({
             pressing={pressOnItsWay(view, sent)}
             disabled={waits || !maySend}
             onPress={(action) => press(view, action.id)}
+            onTimer={(timer) => dispatch(pressTimer({ sessionId, press: timer }))}
           />
         ),
       )}

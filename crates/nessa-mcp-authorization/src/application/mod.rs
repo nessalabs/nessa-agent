@@ -8,9 +8,9 @@ pub mod team_owner;
 pub use discovery::{challenge_scope, discover, https_url, resource_metadata, s256};
 pub use owner::AuthorizationOwner;
 pub use ports::{
-    AdmissionRefusal, AdmittedToken, AuditFailure, AuthAuditRecord, AuthClock, AuthorizationAudit,
+    AdmissionRefusal, AdmittedToken, AuditFailure, AuthAuditRecord, AuthorizationAudit,
     AuthorizationHandoff, AuthorizationRecords, AuthorizeAnswer, BindingChange, CallbackBind,
-    CallbackQuery, ConsentCallback, Entropy, FenceRefusal, ListedAuthorization, OAuthCallFailure,
-    OAuthHttp, OAuthResponse, PermissiveHandoff, RecordFailure, ResourceLookup, RevokeAnswer,
-    SessionDrain, TokenMaterial,
+    CallbackQuery, ConsentCallback, FenceRefusal, ListedAuthorization, OAuthCallFailure, OAuthHttp,
+    OAuthResponse, PermissiveHandoff, RecordFailure, ResourceLookup, RevokeAnswer, SessionDrain,
+    TokenMaterial,
 };

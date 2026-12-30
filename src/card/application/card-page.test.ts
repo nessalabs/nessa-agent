@@ -9,6 +9,7 @@ const line = (number: number, copy: string | null = null): PageCard => ({
     text: "Here",
     copy,
     drawing: null,
+    trips: null,
     step: 0,
     guess: null,
     reply: null,

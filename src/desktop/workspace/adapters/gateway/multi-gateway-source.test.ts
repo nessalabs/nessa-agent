@@ -95,6 +95,7 @@ function fakeWorkspaceSource(
     rename: vi.fn(async () => {}),
     setCompanion: vi.fn(async () => {}),
     removeCompanion: vi.fn(async () => {}),
+    pressTimer: vi.fn(async () => {}),
     fork: vi.fn(async (id: string) => `${id}-fork`),
     startSideChat: vi.fn(async (id: string) => `${id}-side`),
     delete: vi.fn(async () => {}),

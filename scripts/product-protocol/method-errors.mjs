@@ -163,6 +163,7 @@ export const methodErrorEnums = {
     "reviews.answer",
     "questions.answer",
     "reviews.cancel",
+    "timers.press",
     "reviews.read",
     "questions.read",
     "sessions.setModel",

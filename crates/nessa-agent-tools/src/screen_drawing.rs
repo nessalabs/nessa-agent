@@ -1,4 +1,4 @@
-use nessa_workspace_windows::{drawing as limits, ScreenSpot};
+use nessa_workspace_windows::{limits, ScreenSpot};
 use nessa_workspace_windows::{
     Drawing, DrawingStep, DrawnColor, DrawnGuess, DrawnHeight, DrawnKind, DrawnMove, DrawnPart,
     GuessWay, Mark, MarkKind,
@@ -188,15 +188,15 @@ fn spot(description: &str, width: u32, height: u32) -> Value {
     })
 }
 
-fn word(description: &str, most: usize) -> Value {
+pub(super) fn word(description: &str, most: usize) -> Value {
     json!({"type": "string", "minLength": 1, "maxLength": most, "description": description})
 }
 
-fn list(items: &Value, most: usize, description: &str) -> Value {
+pub(super) fn list(items: &Value, most: usize, description: &str) -> Value {
     json!({"type": "array", "minItems": 1, "maxItems": most, "items": items, "description": description})
 }
 
-fn names<T: Copy>(all: &[T], name: impl Fn(T) -> &'static str) -> Vec<&'static str> {
+pub(super) fn names<T: Copy>(all: &[T], name: impl Fn(T) -> &'static str) -> Vec<&'static str> {
     all.iter().map(|each| name(*each)).collect()
 }
 

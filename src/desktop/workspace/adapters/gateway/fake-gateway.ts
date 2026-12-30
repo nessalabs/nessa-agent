@@ -21,6 +21,7 @@ import {
   type SessionQuestionEntry,
   type SessionReviewEntry,
   type SessionSummary,
+  type HeldSession,
   type SessionView,
   type SessionViewFollowed,
   fromBase64,
@@ -97,6 +98,7 @@ type Method =
   | "archive"
   | "rename"
   | "setCompanion"
+  | "pressTimer"
   | "removeCompanion"
   | "delete"
   | "message"
@@ -131,6 +133,7 @@ export const fakeCallMethods = {
   archive: "sessions.archive",
   rename: "sessions.rename",
   setCompanion: "sessions.setCompanion",
+  pressTimer: "timers.press",
   removeCompanion: "sessions.removeCompanion",
   delete: "sessions.delete",
   message: "sessions.addNote",
@@ -377,7 +380,7 @@ export interface FakeGateway {
   readonly calls: Call[]
   readonly windows: { revision: number; window: WorkspaceWindow | undefined }[]
   readonly windowAnswers: WindowAnswerParams[]
-  readonly rows: Map<string, SessionSummary>
+  readonly rows: Map<string, HeldSession>
   readonly views: Map<string, SessionView>
   readonly earlier: Map<string, readonly SessionView["messages"][number][]>
   readonly active: Map<string, string>
@@ -441,7 +444,7 @@ export function fakeGateway(
   const chatSignals: (AbortSignal | undefined)[] = []
   const windows: FakeGateway["windows"] = []
   const windowAnswers: FakeGateway["windowAnswers"] = []
-  const rows = new Map<string, SessionSummary>()
+  const rows = new Map<string, HeldSession>()
   const views = new Map<string, SessionView>()
   const earlier: FakeGateway["earlier"] = new Map()
   const active = new Map<string, string>()
@@ -1064,6 +1067,11 @@ export function fakeGateway(
             })
           return { requestId: "set", applied: true }
         }) as never,
+      pressTimer: ({ sessionId: conversationId, ...press }) =>
+        asked("pressTimer", [conversationId, press], () => ({
+          requestId: "timer",
+          applied: true,
+        })) as never,
       removeCompanion: ({ sessionId: conversationId, pluginId, view: name }) =>
         asked("removeCompanion", [conversationId, pluginId, name], () => {
           const view = views.get(conversationId)
@@ -1324,8 +1332,9 @@ const stored = ({
   runningSinceMs: _runningSinceMs,
   plan: _plan,
   questions: _questions,
+  rings: _rings,
   ...row
-}: SessionSummary) => row
+}: HeldSession) => row
 
 const doing = ({
   sessionId: conversationId,
@@ -1333,13 +1342,18 @@ const doing = ({
   runningSinceMs,
   plan,
   questions,
-}: SessionSummary) => ({
+  rings,
+}: HeldSession) => ({
   sessionId: conversationId,
   running,
   ...(runningSinceMs === undefined ? {} : { runningSinceMs }),
   ...(plan === undefined ? {} : { plan }),
   ...(questions === undefined ? {} : { questions }),
+  ...(rings === undefined ? {} : { rings }),
 })
 
 const busy = (one: ReturnType<typeof doing>) =>
-  one.running || one.plan !== undefined || one.questions !== undefined
+  one.running ||
+  one.plan !== undefined ||
+  one.questions !== undefined ||
+  one.rings !== undefined

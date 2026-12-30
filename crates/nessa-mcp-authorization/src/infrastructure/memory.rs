@@ -1,13 +1,14 @@
 use std::collections::HashMap;
 
 use async_trait::async_trait;
+use nessa_timer::{Entropy, EntropyError, WallClock};
 use tokio::sync::{Mutex, Notify};
 use uuid::Uuid;
 
 use crate::application::{
-    AuditFailure, AuthAuditRecord, AuthClock, AuthorizationAudit, AuthorizationRecords,
-    CallbackBind, CallbackQuery, ConsentCallback, Entropy, OAuthCallFailure, OAuthHttp,
-    OAuthResponse, RecordFailure, ResourceLookup, SessionDrain, TokenMaterial,
+    AuditFailure, AuthAuditRecord, AuthorizationAudit, AuthorizationRecords, CallbackBind,
+    CallbackQuery, ConsentCallback, OAuthCallFailure, OAuthHttp, OAuthResponse, RecordFailure,
+    ResourceLookup, SessionDrain, TokenMaterial,
 };
 use crate::domain::{Deletion, Publication, ServerAuth};
 
@@ -209,15 +210,16 @@ impl Default for MemoryAuthorization {
     }
 }
 
-impl AuthClock for MemoryAuthorization {
+impl WallClock for MemoryAuthorization {
     fn now_ms(&self) -> u64 {
         self.now.try_lock().map(|now| *now).unwrap_or(1_000)
     }
 }
 
 impl Entropy for MemoryAuthorization {
-    fn bytes(&self, len: usize) -> Result<Vec<u8>, ()> {
-        Ok(vec![7; len])
+    fn fill(&self, bytes: &mut [u8]) -> Result<(), EntropyError> {
+        bytes.fill(7);
+        Ok(())
     }
 }
 

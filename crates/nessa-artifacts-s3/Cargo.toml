@@ -26,6 +26,7 @@ nessa-conversation-core = { path = "../nessa-conversation-core" }
 nessa-data = { path = "../nessa-data", features = ["postgres"] }
 nessa-gateway-cloud = { path = "../nessa-gateway-cloud" }
 nessa-postgres = { path = "../nessa-postgres" }
+nessa-timer = { path = "../nessa-timer" }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
 

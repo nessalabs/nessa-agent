@@ -649,7 +649,7 @@ impl TestRelay {
     fn start() -> Self {
         use crate::relay::{
             application::{Relay, RelayLimits},
-            infrastructure::{serve_tcp, Ed25519Proofs, OsRelayEntropy},
+            infrastructure::{serve_tcp, Ed25519Proofs},
         };
         use crate::timer::{Timer, TokioTimer};
         let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
@@ -662,7 +662,7 @@ impl TestRelay {
                 let timer: Arc<dyn Timer> = Arc::new(TokioTimer::new());
                 let relay = Relay::new(
                     timer.clone(),
-                    Arc::new(OsRelayEntropy),
+                    Arc::new(nessa_timer::OsEntropy),
                     Arc::new(Ed25519Proofs),
                     RelayLimits::default(),
                 );

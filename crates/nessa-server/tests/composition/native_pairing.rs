@@ -399,7 +399,7 @@ fn answered(stream: std::net::TcpStream, pin: [u8; 44]) -> bool {
 async fn a_gateway_with_a_relay_answers_a_reader_that_reaches_only_the_relay() {
     use crate::relay::{
         application::{Relay, RelayLimits},
-        infrastructure::{serve_tcp, Ed25519Proofs, OsRelayEntropy},
+        infrastructure::{serve_tcp, Ed25519Proofs},
     };
     use crate::timer::{Timer, TokioTimer};
     use nessa_protocol::relay::{read_frame, write_frame, RelayFrame};
@@ -409,7 +409,7 @@ async fn a_gateway_with_a_relay_answers_a_reader_that_reaches_only_the_relay() {
     let timer: Arc<dyn Timer> = Arc::new(TokioTimer::new());
     let relay = Relay::new(
         timer.clone(),
-        Arc::new(OsRelayEntropy),
+        Arc::new(nessa_timer::OsEntropy),
         Arc::new(Ed25519Proofs),
         RelayLimits::default(),
     );

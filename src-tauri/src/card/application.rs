@@ -24,6 +24,7 @@ pub enum Face {
         text: String,
         copy: Option<String>,
         drawing: Option<serde_json::Value>,
+        trips: Option<serde_json::Value>,
         step: u32,
         guess: Option<u32>,
         reply: Option<Reply>,

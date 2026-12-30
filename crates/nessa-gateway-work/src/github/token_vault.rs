@@ -299,10 +299,11 @@ mod tests {
     }
     #[tokio::test]
     async fn an_agent_command_that_knows_the_path_cannot_read_the_token() {
+        use nessa_timer::OsEntropy;
         use nessa_vault::{
             application::{Clock, ObservationClock, Vault},
             domain::{EntryName, Failure, Passphrase},
-            infrastructure::{EncryptedFileVault, FileAudit, OsEntropy},
+            infrastructure::{EncryptedFileVault, FileAudit},
         };
         struct Time;
         impl Clock for Time {
@@ -377,10 +378,11 @@ mod tests {
     }
     #[tokio::test]
     async fn an_old_codec_save_or_delete_cannot_touch_a_new_vault_generation() {
+        use nessa_timer::OsEntropy;
         use nessa_vault::{
             application::{Clock, ObservationClock, Vault},
             domain::{EntryName, Failure, Passphrase},
-            infrastructure::{EncryptedFileVault, FileAudit, OsEntropy},
+            infrastructure::{EncryptedFileVault, FileAudit},
         };
         struct Time;
         impl Clock for Time {

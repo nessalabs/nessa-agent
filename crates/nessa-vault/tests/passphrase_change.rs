@@ -1,12 +1,9 @@
 use nessa_local_storage::PrivateTempFile;
+use nessa_timer::{Entropy, EntropyError, OsEntropy};
 use nessa_vault::{
-    application::{
-        Audit, AuditRecord, Caller, Clock, Entropy, ObservationClock, Repository, Vault,
-    },
+    application::{Audit, AuditRecord, Caller, Clock, ObservationClock, Repository, Vault},
     domain::{ChangePublication, EntryName, Failure, Passphrase, Secret, Status, VaultKey},
-    infrastructure::{
-        EncryptedFileVault, FileAudit, FilePublication, NativeFilePublication, OsEntropy,
-    },
+    infrastructure::{EncryptedFileVault, FileAudit, FilePublication, NativeFilePublication},
 };
 use std::{
     io::{Seek, SeekFrom, Write},
@@ -629,8 +626,8 @@ fn real_file_faults_preserve_prepublication_bytes_and_classify_postreplace_uncer
 }
 struct FailedEntropy;
 impl Entropy for FailedEntropy {
-    fn fill(&self, _: &mut [u8]) -> Result<(), Failure> {
-        Err(Failure::Unavailable)
+    fn fill(&self, _: &mut [u8]) -> Result<(), EntropyError> {
+        Err(EntropyError)
     }
 }
 #[test]

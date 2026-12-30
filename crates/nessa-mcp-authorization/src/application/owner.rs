@@ -3,17 +3,17 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use base64::Engine;
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use nessa_timer::{Entropy, WallClock};
 use tokio::sync::{mpsc::Receiver, Mutex, Notify};
 use uuid::Uuid;
 
 use super::discovery::{self, DiscoverFailure, Discovered};
 use super::ports::{
-    AdmissionRefusal, AdmittedToken, AuthAuditRecord, AuthClock, AuthorizationAudit,
-    AuthorizationRecords, AuthorizeAnswer, BindingChange, CallbackQuery, ConsentCallback, Entropy,
-    FenceRefusal, ListedAuthorization, OAuthCallFailure, OAuthHttp, RecordFailure, ResourceLookup,
-    RevokeAnswer, SessionDrain, TokenMaterial,
+    AdmissionRefusal, AdmittedToken, AuthAuditRecord, AuthorizationAudit, AuthorizationRecords,
+    AuthorizeAnswer, BindingChange, CallbackQuery, ConsentCallback, FenceRefusal,
+    ListedAuthorization, OAuthCallFailure, OAuthHttp, RecordFailure, ResourceLookup, RevokeAnswer,
+    SessionDrain, TokenMaterial,
 };
 use crate::domain::{
     AcceptedDiscovery, Admission, Command, Deletion, Effect, Phase, Publication, RefreshActivity,
@@ -100,7 +100,7 @@ pub struct AuthorizationOwner {
     audit: Arc<dyn AuthorizationAudit>,
     http: Arc<dyn OAuthHttp>,
     callback: Arc<dyn ConsentCallback>,
-    clock: Arc<dyn AuthClock>,
+    clock: Arc<dyn WallClock>,
     entropy: Arc<dyn Entropy>,
     sessions: Arc<dyn SessionDrain>,
     resources: Arc<dyn ResourceLookup>,
@@ -114,7 +114,7 @@ impl AuthorizationOwner {
         audit: Arc<dyn AuthorizationAudit>,
         http: Arc<dyn OAuthHttp>,
         callback: Arc<dyn ConsentCallback>,
-        clock: Arc<dyn AuthClock>,
+        clock: Arc<dyn WallClock>,
         entropy: Arc<dyn Entropy>,
         sessions: Arc<dyn SessionDrain>,
         resources: Arc<dyn ResourceLookup>,
@@ -1218,7 +1218,7 @@ impl AuthorizationOwner {
     }
 
     fn random(&self) -> Result<String, ()> {
-        Ok(URL_SAFE_NO_PAD.encode(self.entropy.bytes(32)?))
+        Ok(URL_SAFE_NO_PAD.encode(self.entropy.bytes(32).map_err(|_| ())?))
     }
 }
 

@@ -25,9 +25,6 @@ pub trait Audit: Send + Sync {
 pub trait Clock: Send + Sync {
     fn seconds(&self) -> u64;
 }
-pub trait Entropy: Send + Sync {
-    fn fill(&self, bytes: &mut [u8]) -> Result<(), Failure>;
-}
 pub trait DeviceKeyStore: Send + Sync {
     fn load(&self) -> Result<Option<DeviceKey>, Failure>;
     fn save(&self, key: &DeviceKey) -> Result<(), Failure>;

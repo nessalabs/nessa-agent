@@ -3,10 +3,7 @@ use crate::application::{
     PolicyUnavailable, SharedAction, SharedFacts, ThreadAction, ThreadFacts, WallClock,
 };
 use crate::infrastructure::SystemWallClock;
-use cedar_policy::{
-    Authorizer, Context, Decision, Entities, Entity, EntityUid, PolicySet, Request,
-    RestrictedExpression, Schema, ValidationMode, Validator,
-};
+use cedar_policy::{Context, Entity, EntityUid, RestrictedExpression};
 use nessa_auth_ports::application::{
     group_admin::GroupClosureReader,
     ports::AccessError,
@@ -14,6 +11,7 @@ use nessa_auth_ports::application::{
 };
 use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_auth_ports::domain::{Owner, OwnerRef};
+use nessa_cedar::CedarBundle;
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -22,8 +20,7 @@ use std::sync::Arc;
 pub struct InvalidPolicies;
 
 pub struct CedarIssuePolicyEvaluator {
-    schema: Schema,
-    policies: PolicySet,
+    bundle: CedarBundle,
     groups: Option<Arc<dyn GroupClosureReader>>,
     shares: Option<Arc<dyn ShareRows>>,
     clock: Arc<dyn WallClock>,
@@ -38,23 +35,10 @@ impl CedarIssuePolicyEvaluator {
     }
 
     pub fn from_sources(schema: &str, policies: &str) -> Result<Self, InvalidPolicies> {
-        let (schema, _) = Schema::from_cedarschema_str(schema).map_err(|_| InvalidPolicies)?;
-        let policies: PolicySet = policies.parse().map_err(|_| InvalidPolicies)?;
-        if policies
-            .policies()
-            .any(|policy| policy.annotation("id").is_none_or(str::is_empty))
-        {
-            return Err(InvalidPolicies);
-        }
-        if !Validator::new(schema.clone())
-            .validate(&policies, ValidationMode::Strict)
-            .validation_passed()
-        {
-            return Err(InvalidPolicies);
-        }
+        let bundle =
+            CedarBundle::from_cedar_schema(schema, policies).map_err(|_| InvalidPolicies)?;
         Ok(Self {
-            schema,
-            policies,
+            bundle,
             groups: None,
             shares: None,
             clock: Arc::new(SystemWallClock),
@@ -153,35 +137,32 @@ impl CedarIssuePolicyEvaluator {
         context: serde_json::Value,
         entities: Vec<Entity>,
     ) -> Result<PolicyAnswer, PolicyUnavailable> {
-        let request = Request::new(
-            principal,
-            uid(&format!("NessaIssues::Action::{}", json!(action)))?,
-            named("Issue", "target")?,
-            Context::from_json_value(context, None).map_err(|_| PolicyUnavailable)?,
-            Some(&self.schema),
-        )
-        .map_err(|_| PolicyUnavailable)?;
-        let entities =
-            Entities::from_entities(entities, Some(&self.schema)).map_err(|_| PolicyUnavailable)?;
-        let answer = Authorizer::new().is_authorized(&request, &self.policies, &entities);
-        if answer.diagnostics().errors().next().is_some() {
-            return Err(PolicyUnavailable);
-        }
-        let mut policy_ids: Vec<Box<str>> = answer
-            .diagnostics()
-            .reason()
-            .map(|id| {
-                self.policies
-                    .annotation(id, "id")
-                    .map_or_else(|| id.to_string(), str::to_owned)
-                    .into_boxed_str()
-            })
+        let request = self
+            .bundle
+            .request(
+                principal,
+                uid(&format!("NessaIssues::Action::{}", json!(action)))?,
+                named("Issue", "target")?,
+                Context::from_json_value(context, None).map_err(|_| PolicyUnavailable)?,
+            )
+            .map_err(|_| PolicyUnavailable)?;
+        let entities = self
+            .bundle
+            .entities(entities)
+            .map_err(|_| PolicyUnavailable)?;
+        let outcome = self
+            .bundle
+            .evaluate(&request, &entities)
+            .map_err(|_| PolicyUnavailable)?;
+        let policy_ids: Box<[Box<str>]> = outcome
+            .reasons
+            .into_iter()
+            .map(String::into_boxed_str)
             .collect();
-        policy_ids.sort_unstable();
-        let policy_ids = policy_ids.into_boxed_slice();
-        Ok(match answer.decision() {
-            Decision::Allow => PolicyAnswer::Permit { policy_ids },
-            Decision::Deny => PolicyAnswer::Deny { policy_ids },
+        Ok(if outcome.allowed {
+            PolicyAnswer::Permit { policy_ids }
+        } else {
+            PolicyAnswer::Deny { policy_ids }
         })
     }
 }

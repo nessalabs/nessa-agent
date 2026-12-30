@@ -38,9 +38,9 @@ use nessa_peer_gateways::application::{
     PeerState, PollerCause,
 };
 use nessa_peer_gateways::infrastructure::{
-    open_granted, DurablePeerAudit, EnrollmentEntropy, EnrollmentEntropySource, PeerCommands,
-    PeerEntry, PeerError, PeerPhase, PeerPoller, PeerRecord, PeerSync, PollInputs, PollPolicy,
-    SyncState, TcpPeerConnector, AUDIT_DEADLINE, READS_AT_ONCE,
+    open_granted, DurablePeerAudit, PeerCommands, PeerEntry, PeerError, PeerPhase, PeerPoller,
+    PeerRecord, PeerSync, PollInputs, PollPolicy, SyncState, TcpPeerConnector, AUDIT_DEADLINE,
+    READS_AT_ONCE,
 };
 use nessa_sdk::session_storage::RecordStorage;
 use nessa_sdk::sessions::SessionStorage;
@@ -819,8 +819,10 @@ impl Reader {
     }
 }
 
-fn entropy() -> EnrollmentEntropySource {
-    Arc::new(|| Box::new(OsEntropy) as Box<dyn EnrollmentEntropy>)
+fn entropy() -> nessa_auth_pairing::adapters::pairing::PairingEntropySource {
+    Arc::new(|| {
+        Box::new(OsEntropy) as Box<dyn nessa_auth_pairing::adapters::pairing::PairingEntropy>
+    })
 }
 
 fn synced_since(since: u64) -> impl Fn(&PeerEntry, Option<&PeerSync>) -> bool {
@@ -1117,7 +1119,7 @@ async fn stop(mut a: Peer) {
 async fn a_peer_whose_address_stops_answering_is_read_through_its_relay() {
     use crate::relay::{
         application::{Relay as RelayService, RelayLimits},
-        infrastructure::{serve_tcp, Ed25519Proofs, OsRelayEntropy},
+        infrastructure::{serve_tcp, Ed25519Proofs},
     };
     use crate::timer::{Timer, TokioTimer};
     let socket = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1125,7 +1127,7 @@ async fn a_peer_whose_address_stops_answering_is_read_through_its_relay() {
     let timer: Arc<dyn Timer> = Arc::new(TokioTimer::new());
     let service = RelayService::new(
         timer.clone(),
-        Arc::new(OsRelayEntropy),
+        Arc::new(nessa_timer::OsEntropy),
         Arc::new(Ed25519Proofs),
         RelayLimits::default(),
     );

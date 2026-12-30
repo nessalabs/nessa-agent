@@ -13,10 +13,10 @@ use nessa_github::domain::{
 };
 use nessa_github_access::{GithubConnections, Tasks};
 use nessa_local_storage::create_directory;
-use nessa_timer::manual::ManualTimer;
+use nessa_timer::{manual::ManualTimer, OsEntropy};
 use nessa_vault::application::{Clock, ObservationClock, Vault, VaultSecret};
 use nessa_vault::domain::{EntryName, Failure};
-use nessa_vault::infrastructure::{EncryptedFileVault, FileAudit, OsEntropy};
+use nessa_vault::infrastructure::{EncryptedFileVault, FileAudit};
 
 struct Time;
 

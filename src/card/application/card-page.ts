@@ -1,4 +1,4 @@
-import type { HostDrawing, HostMark } from "../../host"
+import type { HostDrawing, HostMark, HostTrips } from "../../host"
 
 export interface Point {
   readonly x: number
@@ -23,6 +23,7 @@ export type CardFace =
       readonly text: string
       readonly copy: string | null
       readonly drawing: HostDrawing | null
+      readonly trips: HostTrips | null
       readonly step: number
       readonly guess: number | null
       readonly reply: CardReply | null

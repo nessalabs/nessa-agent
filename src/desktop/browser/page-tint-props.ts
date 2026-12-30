@@ -1,8 +1,9 @@
 import type { CSSProperties } from "react"
-import { quietInk, type PageInk, type PageTint } from "./model/page-tint"
+import type { Ink } from "../../contrast"
+import { quietInk, type PageTint } from "./model/page-tint"
 
 export function pageTintProps(tint: PageTint): {
-  "data-page-ink"?: PageInk
+  "data-page-ink"?: Ink
   "data-page-quiet"?: "dimmed" | "full"
   style?: CSSProperties
 } {

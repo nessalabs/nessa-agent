@@ -327,6 +327,42 @@ describe("earlier turns", () => {
     expect(absorbed(after, pressed, pressed).turns.get(1)).toBe(after.turns.get(1))
   })
 
+  it("gives a held turn's timer the clock the view brings (CHATVIEW-015)", () => {
+    const clock = (revision: number, state: "running" | "paused") => ({
+      state,
+      revision,
+      lengthMs: 60_000,
+    })
+    const timer = (viewId: string) => ({
+      viewId,
+      version: "1.0",
+      state: "open" as const,
+      kind: "timer" as const,
+      timer: { label: "Tea", seconds: 60 },
+      clock: clock(1, "running"),
+      fallback: "A timer is running.",
+    })
+    const [one, other] = ["1".repeat(32), "2".repeat(32)]
+    const messages = [turn("j", 9, ["ten"])]
+    const before = view(conversationId, { earlier: true, messages })
+    const read = page(
+      [turn("b", 1, ["two"], { views: [timer(one), timer(other)] })],
+      true,
+    )
+    const held = withPage(noTurns, read, before)!
+    const paused = view(conversationId, {
+      earlier: true,
+      messages,
+      timerClocks: [{ viewId: one, clock: clock(2, "paused") }],
+    })
+    const after = absorbed(held, before, paused)
+    expect(after.turns.get(1)?.message.views?.map((each) => each.clock?.state)).toEqual([
+      "paused",
+      "running",
+    ])
+    expect(absorbed(after, paused, paused).turns.get(1)).toBe(after.turns.get(1))
+  })
+
   it("keeps the turns a view moved on from as the frame before drew them", () => {
     const previous = view(conversationId, {
       earlier: true,

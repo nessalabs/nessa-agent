@@ -1,8 +1,9 @@
 use super::{verify_and_retire, LegacyGithubMigration, Migration};
+use nessa_timer::OsEntropy;
 use nessa_vault::{
     application::{Clock, SecretStore, SecretUnavailable, Vault},
     domain::{EntryName, Failure},
-    infrastructure::{EncryptedFileVault, FileAudit, OsEntropy},
+    infrastructure::{EncryptedFileVault, FileAudit},
 };
 use std::io::Write;
 use std::sync::{

@@ -1338,6 +1338,17 @@
     "note": "A chat's own copy is a folder on the computer that runs Nessa, and a hosted gateway makes none. The memory only keeps the same failure from being written down every 30 seconds; a restart writes it once more. See design/features/gateway/chat-base.md."
   },
   {
+    "id": "A57",
+    "item": "Alarms of the timers shown in chats, and the one loop that rings them",
+    "sites": [
+      "crates/nessa-view-timers/src/application/timers.rs",
+      "crates/nessa-alarms/src/lib.rs"
+    ],
+    "parts": [{ "outcome": "leader" }],
+    "text": "Leader-scoped",
+    "note": "When each timer ends is in the store, and the alarms are only set from it. A new leader reads the running timers and sets them again, and one that ended meanwhile rings then. A ring is taken in the store once."
+  },
+  {
     "id": "B26",
     "item": "Reading the `PATH` of the first login-shell capture (`StartupSearchPath`)",
     "sites": ["crates/nessa-server/src/composition/startup_capture.rs"],

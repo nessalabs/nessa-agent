@@ -8,7 +8,7 @@
 mod code;
 mod context;
 mod entropy;
-pub use entropy::OsEntropy;
+pub use entropy::{BoxedPairingEntropy, OsEntropy, PairingEntropy, PairingEntropySource};
 mod opaque;
 mod owner_phone;
 mod private_state;

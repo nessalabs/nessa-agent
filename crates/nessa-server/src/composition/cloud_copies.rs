@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use nessa_copies::{
     application::CopyPorts,
-    infrastructure::{CloudCopies, SqlCopies, WallClock},
+    infrastructure::{CloudCopies, SqlCopies},
 };
 use nessa_data::SqlStore;
 use nessa_gateway_cloud::nessa_cloud::{
@@ -12,6 +12,7 @@ use nessa_gateway_cloud::nessa_cloud::{
         infrastructure::{CopySignIns, StoredArtifacts},
     },
 };
+use nessa_timer::SystemWallClock;
 
 use super::cloud_account::CloudAccount;
 
@@ -39,7 +40,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Arc<CopyKeeper> {
         service: Arc::new(CloudCopies),
         source: artifacts,
         store: Arc::new(SqlCopies::new(store)),
-        clock: Arc::new(WallClock),
+        clock: Arc::new(SystemWallClock),
         entropy: account.entropy.clone(),
     };
     let devices = account.devices.devices.clone();

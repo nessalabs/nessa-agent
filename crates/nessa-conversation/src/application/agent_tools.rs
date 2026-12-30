@@ -8,6 +8,7 @@ use sha2::{Digest, Sha256};
 pub const MAX_AGENT_TOOL_ADMISSIONS: usize = 8;
 pub const MAX_EVENT_READERS: usize = 4;
 
+#[derive(Clone)]
 pub struct AgentToolSource {
     pub(super) caller: ConversationCaller,
     pub(super) source: ConversationId,

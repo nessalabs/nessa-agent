@@ -4,15 +4,6 @@ use uuid::Uuid;
 pub use super::super::domain::TokenMaterial;
 use super::super::domain::{Deletion, Publication, RemoteObservation, ServerAuth};
 
-pub trait AuthClock: Send + Sync {
-    fn now_ms(&self) -> u64;
-}
-
-pub trait Entropy: Send + Sync {
-    #[allow(clippy::result_unit_err)]
-    fn bytes(&self, len: usize) -> Result<Vec<u8>, ()>;
-}
-
 #[async_trait]
 pub trait AuthorizationRecords: Send + Sync {
     async fn load(&self, server: Uuid) -> Result<Option<ServerAuth>, RecordFailure>;

@@ -1,9 +1,10 @@
 use super::Faults;
+use crate::application::SignIns;
 use crate::application::SignedIn;
-use crate::application::{CopyClock, SignIns};
 use crate::domain::SignInProblem;
 use async_trait::async_trait;
 use nessa_cloud_sealing::{Entropy, SealingProblem};
+use nessa_timer::WallClock;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 
@@ -24,7 +25,7 @@ impl ManualClock {
     }
 }
 
-impl CopyClock for ManualClock {
+impl WallClock for ManualClock {
     fn now_ms(&self) -> u64 {
         self.0.load(Ordering::SeqCst)
     }

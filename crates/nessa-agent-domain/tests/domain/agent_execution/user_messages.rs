@@ -808,3 +808,96 @@ fn person_words_are_bounded_and_passed_on_in_order() {
         })
     );
 }
+
+#[test]
+fn a_view_id_and_version_read_only_the_text_they_write() {
+    let id = "0123456789abcdef0123456789abcdef";
+    let view = ViewId::read(id).unwrap();
+    assert_eq!(view.to_string(), id);
+    assert_eq!(id.len(), ViewId::TEXT_BYTES);
+    assert_eq!(
+        ViewId::from_bytes([0xab; 16]).to_string(),
+        "ab".repeat(16),
+        "the bytes are written in their own order"
+    );
+    for text in ["", "0123", &id.to_uppercase()] {
+        assert_eq!(ViewId::read(text), None, "{text:?}");
+    }
+
+    let version = ViewVersion::new(3, 1).unwrap();
+    assert_eq!((version.revision(), version.opening()), (3, 1));
+    assert_eq!(ViewVersion::read("3.1"), Some(version));
+    assert_eq!(
+        ViewVersion::new(0, 1),
+        Err(ExecutionError::InvalidViewReference)
+    );
+    for text in ["", "3", "x.1", "3.x", "0.1", "03.1", "3.+1", "3.1.1"] {
+        assert_eq!(ViewVersion::read(text), None, "{text:?}");
+    }
+    let last = ViewVersion::new(u32::MAX, u32::MAX).unwrap();
+    assert_eq!(last.to_string().len(), ViewVersion::MAX_TEXT_BYTES);
+}
+
+#[test]
+fn a_message_carries_the_press_that_sent_it() {
+    let view = ViewId::from_bytes([7; 16]);
+    let version = ViewVersion::new(2, 0).unwrap();
+    let press = ViewPress::new(view, version, "send_it-2").unwrap();
+    assert_eq!(press.view(), view);
+    assert_eq!(press.version(), version);
+    assert_eq!(press.action(), "send_it-2");
+    let longest = "a".repeat(ViewPress::MAX_ACTION_BYTES);
+    assert!(ViewPress::is_action(&longest));
+    for action in ["", "Send", "send it", &format!("{longest}a")] {
+        assert_eq!(
+            ViewPress::new(view, version, action),
+            Err(ExecutionError::InvalidViewReference),
+            "{action:?}"
+        );
+    }
+
+    let typed = UserMessage::text_only(PromptText::new("Send it").unwrap());
+    assert_eq!(typed.press(), None);
+    let pressed = typed.clone().pressing(Some(press.clone()));
+    assert_eq!(pressed.press(), Some(&press));
+    assert_ne!(pressed, typed);
+    assert_eq!(pressed.pressing(None), typed);
+}
+
+#[test]
+fn a_message_names_every_string_its_chat_shows() {
+    let words = PersonWords::new(
+        ExecutionId::new("turn-1").unwrap(),
+        PromptText::new("Keep the old names").unwrap(),
+    )
+    .unwrap();
+    let ask = ArtifactAsk::new(
+        "0123456789abcdef0123456789abcdef",
+        1,
+        Some("the second row"),
+        None,
+    )
+    .unwrap();
+    let message = UserMessage::new(
+        Some(PromptText::new("Look at these").unwrap()),
+        vec![],
+        vec![file("/notes/plan.md")],
+        vec![upload("report.pdf", 12).unwrap()],
+    )
+    .unwrap()
+    .passing_on(vec![words])
+    .unwrap()
+    .asking(Some(ask));
+    assert_eq!(
+        message.written_texts().collect::<Vec<_>>(),
+        [
+            "Look at these",
+            "turn-1",
+            "Keep the old names",
+            "the second row",
+            "/notes/plan.md",
+            "report.pdf",
+            "application/pdf",
+        ]
+    );
+}

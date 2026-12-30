@@ -171,6 +171,7 @@ mod vault;
 
 mod desk_area;
 mod vault_session;
+mod view_timers;
 mod windows;
 mod work_area;
 mod workflows;

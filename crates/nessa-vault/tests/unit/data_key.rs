@@ -1,5 +1,6 @@
 use super::*;
 use crate::test_support::StandInDeviceKeys;
+use nessa_timer::OsEntropy;
 
 const SHORT: &str = "7391";
 const LONG: &str = "cobalt orchard seven lanterns";

@@ -5,10 +5,11 @@ use async_trait::async_trait;
 use nessa_account_sign_in::application::SignIns as _;
 use nessa_auth_ports::application::ports::Clock;
 use nessa_cloud_client::{stand_in::Fault, DeviceToken};
+use nessa_timer::OsEntropy;
 use nessa_vault::{
     application::{Caller as VaultCaller, Clock as VaultClock, ObservationClock, Vault},
     domain::Passphrase,
-    infrastructure::{EncryptedFileVault, FileAudit, OsEntropy},
+    infrastructure::{EncryptedFileVault, FileAudit},
 };
 use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};

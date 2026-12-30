@@ -3,6 +3,7 @@ import type {
   ScreenRefusal,
   ShortcutsDocument,
   ScreenDrawing,
+  ScreenTrips,
   ScreenMarkKind,
 } from "@nessa/client/internal"
 import type { ApiKeyAgent } from "../onboarding/application/ports"
@@ -385,6 +386,7 @@ export interface HostMark {
 type Fixed<T> = T extends object ? { readonly [K in keyof T]: Fixed<T[K]> } : T
 
 export type HostDrawing = Fixed<ScreenDrawing>
+export type HostTrips = Fixed<ScreenTrips>
 
 export interface HostCard {
   readonly number: number
@@ -398,6 +400,7 @@ export interface HostCard {
         readonly text: string
         readonly copy: string | null
         readonly drawing: HostDrawing | null
+        readonly trips: HostTrips | null
         readonly step: number
         readonly guess: number | null
         readonly reply: {

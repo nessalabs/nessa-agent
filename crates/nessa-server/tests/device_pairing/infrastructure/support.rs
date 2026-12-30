@@ -32,11 +32,12 @@ use nessa_device_pairing::{
         TcpEnrollmentAccept,
     },
 };
-use nessa_gateway_desk::terminal::{SystemTerminalClock, TerminalHub};
+use nessa_gateway_desk::terminal::TerminalHub;
 use nessa_gateway_desk::{AboutThisGateway, ChatWork, GatewayArea, RunningChats};
 use nessa_gateway_frame::Routes;
 use nessa_server::app::dependencies::RuntimeDependencies;
 use nessa_server::composition::conversation_receivers::ConversationReceivers;
+use nessa_timer::SystemWallClock;
 use std::{
     io::Result as IoResult,
     net::{SocketAddr, TcpListener, TcpStream},
@@ -682,6 +683,6 @@ impl RunningChats for JustThis {
 }
 
 pub fn this_gateway() -> Routes {
-    let terminals = TerminalHub::new(None, Arc::new(SystemTerminalClock));
+    let terminals = TerminalHub::new(None, Arc::new(SystemWallClock));
     GatewayArea::new(Arc::new(JustThis), Arc::new(JustThis), terminals).routes()
 }

@@ -93,7 +93,7 @@ export const TENANT_GLOBALS = {
   "crates/nessa-conversation-stores/src/infrastructure/browser_policy/cedar/evaluator.rs":
     {
       SHIPPED: cache(
-        "LazyLock<Result<Arc<Bundle>, BrowserPolicyUnavailable>>",
+        "LazyLock<Result<Arc<CedarBundle>, BrowserPolicyUnavailable>>",
         "the browser policy bundle, compiled in, shared across deployments",
       ),
     },

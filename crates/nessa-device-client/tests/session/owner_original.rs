@@ -78,7 +78,7 @@ struct EntropyFactory {
     path: PathBuf,
 }
 impl EnrollmentEntropyFactory for EntropyFactory {
-    fn create(&self) -> Box<dyn EnrollmentEntropy> {
+    fn create(&self) -> Box<dyn nessa_auth_pairing::adapters::pairing::PairingEntropy> {
         self.counts.factory.fetch_add(1, Ordering::SeqCst);
         Box::new(ReservedEntropy {
             counts: self.counts.clone(),

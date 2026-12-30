@@ -68,6 +68,8 @@ pub struct ConversationView {
     pub companions: Vec<ConversationCompanion>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub changed_views: Vec<super::agent_view::ConversationAgentView>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub timer_clocks: Vec<super::agent_view::TimerClock>,
     pub artifacts: Vec<ConversationArtifact>,
     pub artifacts_total: u32,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

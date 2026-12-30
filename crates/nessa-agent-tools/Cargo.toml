@@ -50,6 +50,8 @@ nessa-mcp-client = { path = "../nessa-mcp-client" }
 nessa-session-records = { path = "../nessa-session-records", features = ["test-support"] }
 nessa-session-store = { path = "../nessa-session-store", features = ["test-support"] }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
+nessa-view-timers = { path = "../nessa-view-timers", features = ["test-support"] }
+nessa-view-timers-store = { path = "../nessa-view-timers-store" }
 sha2 = "0.10"
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util", "io-util"] }

@@ -9,7 +9,7 @@ mod tests;
 mod wire;
 
 pub use access::ArtifactAccess;
-pub use binary_sync::{BinarySyncError, BinarySyncSession};
+pub use binary_sync::{BinaryOutbound, BinarySyncError, BinarySyncSession};
 pub use desk::{DocDesk, DocHub, DocOwner, DocSignals, Joined};
 pub use person_keys::PersonKeys;
 pub use wire::{DocSignal, PIECE_BYTES};

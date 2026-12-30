@@ -89,7 +89,8 @@ fn commands_with(
         audit,
         connector,
         Arc::new(|| {
-            Box::new(nessa_auth_pairing::adapters::pairing::OsEntropy) as Box<dyn EnrollmentEntropy>
+            Box::new(nessa_auth_pairing::adapters::pairing::OsEntropy)
+                as Box<dyn nessa_auth_pairing::adapters::pairing::PairingEntropy>
         }),
     ))
 }
@@ -806,7 +807,8 @@ fn relay_commands(
         Arc::new(Nothing),
         connector,
         Arc::new(|| {
-            Box::new(nessa_auth_pairing::adapters::pairing::OsEntropy) as Box<dyn EnrollmentEntropy>
+            Box::new(nessa_auth_pairing::adapters::pairing::OsEntropy)
+                as Box<dyn nessa_auth_pairing::adapters::pairing::PairingEntropy>
         }),
     )
 }
@@ -907,7 +909,8 @@ async fn follow_reset_failure_audit(durable: bool) {
         audit.clone(),
         Arc::new(Nothing),
         Arc::new(|| {
-            Box::new(nessa_auth_pairing::adapters::pairing::OsEntropy) as Box<dyn EnrollmentEntropy>
+            Box::new(nessa_auth_pairing::adapters::pairing::OsEntropy)
+                as Box<dyn nessa_auth_pairing::adapters::pairing::PairingEntropy>
         }),
     );
     let owner = PrincipalId::new("owner").unwrap();

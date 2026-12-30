@@ -6,14 +6,14 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use nessa_auth_core::OrganizationId;
 use nessa_telemetry::Run;
+use nessa_timer::{Entropy, WallClock};
 use serde_json::Value;
 use tokio::sync::Mutex as AsyncMutex;
 use url::Url;
 
 use super::discovery::{self, DiscoverFailure, Discovered};
 use super::ports::{
-    AdmissionRefusal, AdmittedToken, AuditFailure, AuthClock, Entropy, OAuthCallFailure, OAuthHttp,
-    RecordFailure,
+    AdmissionRefusal, AdmittedToken, AuditFailure, OAuthCallFailure, OAuthHttp, RecordFailure,
 };
 use super::team_connectors::{ConnectorId, ConnectorKind, TeamConnector};
 use super::team_credentials::{
@@ -155,7 +155,7 @@ pub struct Swept {
 struct Wire {
     credentials: Arc<dyn ConnectorCredentials>,
     http: Arc<dyn OAuthHttp>,
-    clock: Arc<dyn AuthClock>,
+    clock: Arc<dyn WallClock>,
     audit: Arc<dyn TeamCredentialAudit>,
     sweeping: Arc<AsyncMutex<()>>,
     kicked: Arc<std::sync::atomic::AtomicBool>,
@@ -177,7 +177,7 @@ impl TeamConnectorOwner {
     pub fn new(
         credentials: Arc<dyn ConnectorCredentials>,
         http: Arc<dyn OAuthHttp>,
-        clock: Arc<dyn AuthClock>,
+        clock: Arc<dyn WallClock>,
         entropy: Arc<dyn Entropy>,
         audit: Arc<dyn TeamCredentialAudit>,
         site: ConsentSite,
@@ -408,7 +408,7 @@ impl OwnerCore {
     fn new(
         credentials: Arc<dyn ConnectorCredentials>,
         http: Arc<dyn OAuthHttp>,
-        clock: Arc<dyn AuthClock>,
+        clock: Arc<dyn WallClock>,
         entropy: Arc<dyn Entropy>,
         audit: Arc<dyn TeamCredentialAudit>,
         site: ConsentSite,

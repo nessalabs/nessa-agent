@@ -8,6 +8,7 @@ export {
   type ScreenAction,
   type ScreenAsk,
   type ScreenDrawing,
+  type ScreenTrips,
   type ScreenEnded,
   type ScreenField,
   type ScreenMarkKind,

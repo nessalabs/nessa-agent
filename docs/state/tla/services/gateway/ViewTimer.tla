@@ -16,16 +16,16 @@ VARIABLES
   alarm,
   rings,
   press,
-  applied,
+  appliedLate,
   chat,
   gateway
 
 vars == <<now, state, revision, endsAt, remaining, closedAt, stopped, messaged, undoneLate, alarm,
-          rings, press, applied, chat, gateway>>
+          rings, press, appliedLate, chat, gateway>>
 
 None == "none"
 NoPress == [control |-> None, revision |-> 0]
-Controls == {"pause", "resume", "cancel", "undo"}
+Controls == {"pause", "resume", "cancel", "undo", "done", "again"}
 
 Init ==
   /\ now = 0
@@ -40,7 +40,7 @@ Init ==
   /\ alarm = 1
   /\ rings = {}
   /\ press = NoPress
-  /\ applied = [seen |-> 0, current |-> 0]
+  /\ appliedLate = FALSE
   /\ chat = "live"
   /\ gateway = "up"
 
@@ -48,21 +48,23 @@ Tick ==
   /\ now < MaxTime
   /\ now' = now + 1
   /\ stopped' = IF state \in {"paused", "cancelled"} THEN stopped + 1 ELSE stopped
-  /\ UNCHANGED <<state, revision, endsAt, remaining, closedAt, messaged, undoneLate, alarm, rings, press, applied, chat, gateway>>
+  /\ UNCHANGED <<state, revision, endsAt, remaining, closedAt, messaged, undoneLate, alarm, rings, press, appliedLate, chat, gateway>>
 
 PersonPresses(control) ==
+  /\ gateway = "up"
   /\ chat = "live"
   /\ press = NoPress
-  /\ \E seen \in {revision, IF revision = 1 THEN 1 ELSE revision - 1} :
-       press' = [control |-> control, revision |-> seen]
+  /\ press' = [control |-> control, revision |-> revision]
   /\ UNCHANGED <<now, state, revision, endsAt, remaining, closedAt, stopped, messaged, undoneLate, alarm,
-                 rings, applied, chat, gateway>>
+                 rings, appliedLate, chat, gateway>>
 
 Allowed(control) ==
   CASE control = "pause" -> state = "running" /\ now < endsAt
     [] control = "resume" -> state = "paused"
     [] control = "cancel" -> state = "paused" \/ (state = "running" /\ now < endsAt)
     [] control = "undo" -> state = "cancelled" /\ ~messaged /\ now - closedAt <= UndoWindow
+    [] control = "done" -> state = "finished" /\ ~messaged
+    [] control = "again" -> state = "finished"
 
 Applies ==
   /\ press.revision = revision
@@ -75,7 +77,7 @@ Apply ==
   /\ Applies
   /\ revision < MaxRevision
   /\ revision' = revision + 1
-  /\ applied' = [seen |-> press.revision, current |-> revision]
+  /\ appliedLate' = (appliedLate \/ press.revision # revision)
   /\ press' = NoPress
   /\ CASE press.control = "pause" ->
             /\ state' = "paused"
@@ -105,7 +107,18 @@ Apply ==
             /\ undoneLate' = (undoneLate \/ messaged \/ now - closedAt > UndoWindow)
             /\ messaged' = FALSE
             /\ alarm' = revision + 1
-  /\ UNCHANGED <<now, stopped, rings, chat, gateway>>
+       [] press.control = "done" ->
+            /\ messaged' = TRUE
+            /\ UNCHANGED <<state, endsAt, remaining, closedAt, undoneLate, alarm>>
+       [] press.control = "again" ->
+            /\ state' = "running"
+            /\ endsAt' = now + Length
+            /\ messaged' = FALSE
+            /\ alarm' = revision + 1
+            /\ UNCHANGED <<remaining, closedAt, undoneLate>>
+  /\ stopped' = IF press.control = "again" THEN now ELSE stopped
+  /\ rings' = IF press.control = "again" THEN {} ELSE rings
+  /\ UNCHANGED <<now, chat, gateway>>
 
 Refuse ==
   /\ gateway = "up"
@@ -113,7 +126,7 @@ Refuse ==
   /\ ~Applies
   /\ press' = NoPress
   /\ UNCHANGED <<now, state, revision, endsAt, remaining, closedAt, stopped, messaged, undoneLate, alarm,
-                 rings, applied, chat, gateway>>
+                 rings, appliedLate, chat, gateway>>
 
 AlarmFires ==
   /\ gateway = "up"
@@ -125,15 +138,18 @@ AlarmFires ==
   /\ revision' = revision + 1
   /\ endsAt' = 0
   /\ alarm' = 0
+  /\ messaged' = FALSE
   /\ rings' = rings \cup {[revision |-> revision, due |-> endsAt, at |-> now]}
-  /\ UNCHANGED <<now, remaining, closedAt, stopped, messaged, undoneLate, press, applied, chat, gateway>>
+  /\ UNCHANGED <<now, remaining, closedAt, stopped, undoneLate, press, appliedLate, chat, gateway>>
 
 NextMessage ==
   /\ gateway = "up"
-  /\ state = "cancelled"
+  /\ state \in {"cancelled", "finished"}
   /\ ~messaged
   /\ messaged' = TRUE
-  /\ UNCHANGED <<now, state, revision, endsAt, remaining, closedAt, stopped, undoneLate, alarm, rings, press, applied, chat, gateway>>
+  /\ revision < MaxRevision
+  /\ revision' = revision + 1
+  /\ UNCHANGED <<now, state, endsAt, remaining, closedAt, stopped, undoneLate, alarm, rings, press, appliedLate, chat, gateway>>
 
 DeleteChat ==
   /\ gateway = "up"
@@ -147,21 +163,22 @@ DeleteChat ==
   /\ stopped' = 0
   /\ messaged' = FALSE
   /\ press' = NoPress
-  /\ UNCHANGED <<now, revision, undoneLate, rings, applied, gateway>>
+  /\ UNCHANGED <<now, revision, undoneLate, rings, appliedLate, gateway>>
 
 GatewayStops ==
   /\ gateway = "up"
   /\ gateway' = "down"
   /\ alarm' = 0
+  /\ press' = NoPress
   /\ UNCHANGED <<now, state, revision, endsAt, remaining, closedAt, stopped, messaged, undoneLate, rings,
-                 press, applied, chat>>
+                 appliedLate, chat>>
 
 GatewayStarts ==
   /\ gateway = "down"
   /\ gateway' = "up"
   /\ alarm' = IF state = "running" THEN revision ELSE 0
   /\ UNCHANGED <<now, state, revision, endsAt, remaining, closedAt, stopped, messaged, undoneLate, rings,
-                 press, applied, chat>>
+                 press, appliedLate, chat>>
 
 Next ==
   \/ Tick
@@ -191,6 +208,7 @@ TypeOK ==
   /\ stopped \in 0..MaxTime
   /\ messaged \in BOOLEAN
   /\ undoneLate \in BOOLEAN
+  /\ appliedLate \in BOOLEAN
   /\ alarm \in 0..revision
   /\ chat \in {"live", "deleted"}
   /\ gateway \in {"up", "down"}
@@ -210,7 +228,7 @@ AlarmIsForTheRunningTimer ==
 
 DeletedChatHasNoTimer == chat = "deleted" => state = "gone" /\ alarm = 0
 
-AppliedToWhatWasSeen == applied.seen = applied.current
+AppliedToWhatWasSeen == ~appliedLate
 
 UndoOnlyInItsWindow == ~undoneLate
 

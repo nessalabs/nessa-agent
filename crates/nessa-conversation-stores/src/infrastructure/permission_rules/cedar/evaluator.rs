@@ -1,11 +1,8 @@
-use cedar_policy::{
-    Authorizer, Context, Decision, Entities, Entity, EntityId, EntityTypeName, EntityUid, Policy,
-    PolicyId, PolicySet, Request, RestrictedExpression, Schema, ValidationMode, Validator,
-};
+use cedar_policy::{Context, Entity, Policy, PolicyId, PolicySet, RestrictedExpression};
+use nessa_cedar::{entity_uid, CedarBundle, CedarOutcome};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::str::FromStr;
 use std::sync::{Arc, LazyLock};
 
 use crate::application::{
@@ -30,52 +27,19 @@ const OWN_CALL: &str = "Nessa::OwnCall";
 const SESSION: &str = "Nessa::Session";
 const ACTION: &str = "Nessa::Action";
 
-struct Bundle {
-    schema: Schema,
-    policies: PolicySet,
-}
-
-fn load(schema: &str, rules: &str) -> Result<Bundle, PermissionRuleUnavailable> {
-    let schema = Schema::from_json_str(schema).map_err(|_| PermissionRuleUnavailable)?;
-    let parsed = PolicySet::from_str(rules).map_err(|_| PermissionRuleUnavailable)?;
-    let mut policies = PolicySet::new();
-    for policy in parsed.policies() {
-        let id = policy
-            .annotation("id")
-            .ok_or(PermissionRuleUnavailable)?
-            .to_owned();
-        if id.starts_with(PREFIX) {
-            return Err(PermissionRuleUnavailable);
-        }
-        policies
-            .add(policy.new_id(PolicyId::new(&id)))
-            .map_err(|_| PermissionRuleUnavailable)?;
-    }
-    let bundle = Bundle { schema, policies };
-    validate(&bundle.schema, &bundle.policies)?;
-    Ok(bundle)
-}
-
-fn validate(schema: &Schema, policies: &PolicySet) -> Result<(), PermissionRuleUnavailable> {
-    let validation = Validator::new(schema.clone()).validate(policies, ValidationMode::Strict);
-    if validation.validation_passed_without_warnings() {
-        Ok(())
-    } else {
-        Err(PermissionRuleUnavailable)
-    }
-}
-
 type RuleSets =
     Validated<(), Vec<StoredPermissionRule>, Result<Arc<PolicySet>, PermissionRuleUnavailable>>;
 
 struct Loaded {
-    bundle: Bundle,
+    bundle: CedarBundle,
     rule_sets: RuleSets,
 }
 
 fn loaded(schema: &str, rules: &str) -> Result<Arc<Loaded>, PermissionRuleUnavailable> {
+    let bundle = CedarBundle::from_json_schema_files(schema, &[rules], &[PREFIX])
+        .map_err(|_| PermissionRuleUnavailable)?;
     Ok(Arc::new(Loaded {
-        bundle: load(schema, rules)?,
+        bundle,
         rule_sets: Validated::new(),
     }))
 }
@@ -123,22 +87,18 @@ impl PermissionRulePolicyEvaluator for CedarPermissionRuleEvaluator {
             RestrictedExpression::new_bool(present),
         )])
         .map_err(|_| PermissionRuleUnavailable)?;
-        let response = authorized(
+        let outcome = authorized(
             bundle,
-            &bundle.policies,
+            bundle.policies(),
             principal(standing_principal(standing))?,
             "call.own",
             entity(OWN_CALL, "call", attributes)?,
             context,
         )?;
-        let mut rules: Vec<String> = response
-            .diagnostics()
-            .reason()
-            .filter(|_| response.decision() == Decision::Allow)
-            .map(ToString::to_string)
-            .collect();
-        rules.sort();
-        Ok(rules.into_iter().next())
+        Ok(outcome
+            .allowed
+            .then(|| outcome.reasons.into_iter().next())
+            .flatten())
     }
 
     fn may_act_without_review(
@@ -148,15 +108,15 @@ impl PermissionRulePolicyEvaluator for CedarPermissionRuleEvaluator {
     ) -> Result<bool, PermissionRuleUnavailable> {
         let bundle = &self.loaded.bundle;
         let mode = RestrictedExpression::new_string(preset.as_str().to_owned());
-        let response = authorized(
+        let outcome = authorized(
             bundle,
-            &bundle.policies,
+            bundle.policies(),
             principal(who)?,
             "review.skip",
             entity(SESSION, "session", [("approvalMode", mode)])?,
             Context::empty(),
         )?;
-        Ok(response.decision() == Decision::Allow)
+        Ok(outcome.allowed)
     }
 
     fn settle(
@@ -172,19 +132,19 @@ impl PermissionRulePolicyEvaluator for CedarPermissionRuleEvaluator {
         }
         let bundle = &self.loaded.bundle;
         let policies = self.loaded.rule_sets.get(&(), rules, || {
-            let mut policies = bundle.policies.clone();
+            let mut extra = Vec::new();
             for rule in rules {
                 if rule.effect == PermissionEffect::Allow && !grantable(bundle, rule)? {
                     continue;
                 }
-                policies
-                    .add(rule_policy(rule)?)
-                    .map_err(|_| PermissionRuleUnavailable)?;
+                extra.push(rule_policy(rule)?);
             }
-            validate(&bundle.schema, &policies)?;
+            let policies = bundle
+                .with_extra_policies(extra)
+                .map_err(|_| PermissionRuleUnavailable)?;
             Ok(Arc::new(policies))
         })?;
-        let response = authorized(
+        let outcome = authorized(
             bundle,
             &policies,
             principal(principal_kind)?,
@@ -192,28 +152,22 @@ impl PermissionRulePolicyEvaluator for CedarPermissionRuleEvaluator {
             call_entity(call, source)?,
             context(workspace)?,
         )?;
-        let decision = response.decision();
-        let mut rule_ids: Vec<String> = response
-            .diagnostics()
-            .reason()
-            .map(ToString::to_string)
+        let rule_id = outcome
+            .reasons
+            .into_iter()
             .filter_map(|id| id.strip_prefix(PREFIX).map(str::to_owned))
-            .filter(|id| {
+            .find(|id| {
                 rules.iter().any(|rule| {
                     &rule.id == id
                         && matches!(
-                            (decision, rule.effect),
-                            (Decision::Allow, PermissionEffect::Allow)
-                                | (Decision::Deny, PermissionEffect::Deny)
+                            (outcome.allowed, rule.effect),
+                            (true, PermissionEffect::Allow) | (false, PermissionEffect::Deny)
                         )
                 })
-            })
-            .collect();
-        rule_ids.sort();
-        let rule_id = rule_ids.into_iter().next();
-        Ok(match (decision, rule_id) {
-            (Decision::Allow, Some(rule_id)) => RuleSettlement::Allow { rule_id },
-            (Decision::Deny, Some(rule_id)) => RuleSettlement::Deny { rule_id },
+            });
+        Ok(match (outcome.allowed, rule_id) {
+            (true, Some(rule_id)) => RuleSettlement::Allow { rule_id },
+            (false, Some(rule_id)) => RuleSettlement::Deny { rule_id },
             _ => RuleSettlement::Ask,
         })
     }
@@ -239,20 +193,20 @@ impl PermissionRulePolicyEvaluator for CedarPermissionRuleEvaluator {
                 effect: PermissionEffect::Deny,
             },
         };
-        let response = authorized(
+        let outcome = authorized(
             bundle,
-            &bundle.policies,
+            bundle.policies(),
             principal(who)?,
             action,
             rule_entity(&draft)?,
             Context::empty(),
         )?;
-        Ok(response.decision() == Decision::Allow)
+        Ok(outcome.allowed)
     }
 }
 
 fn grantable(
-    bundle: &Bundle,
+    bundle: &CedarBundle,
     rule: &StoredPermissionRule,
 ) -> Result<bool, PermissionRuleUnavailable> {
     let draft = RuleDraft {
@@ -260,41 +214,35 @@ fn grantable(
         reach: &rule.reach,
         effect: rule.effect,
     };
-    let response = authorized(
+    let outcome = authorized(
         bundle,
-        &bundle.policies,
+        bundle.policies(),
         principal(RulePrincipal::Owner)?,
         "rule.grant",
         rule_entity(&draft)?,
         Context::empty(),
     )?;
-    Ok(response.decision() == Decision::Allow)
+    Ok(outcome.allowed)
 }
 
 fn authorized(
-    bundle: &Bundle,
+    bundle: &CedarBundle,
     policies: &PolicySet,
     principal: Entity,
     action: &str,
     resource: Entity,
     context: Context,
-) -> Result<cedar_policy::Response, PermissionRuleUnavailable> {
-    let schema = &bundle.schema;
-    let request = Request::new(
-        principal.uid(),
-        uid(ACTION, action)?,
-        resource.uid(),
-        context,
-        Some(schema),
-    )
-    .map_err(|_| PermissionRuleUnavailable)?;
-    let entities = Entities::from_entities([principal, resource], Some(schema))
+) -> Result<CedarOutcome, PermissionRuleUnavailable> {
+    let action = entity_uid(ACTION, action).map_err(|_| PermissionRuleUnavailable)?;
+    let request = bundle
+        .request(principal.uid(), action, resource.uid(), context)
         .map_err(|_| PermissionRuleUnavailable)?;
-    let response = Authorizer::new().is_authorized(&request, policies, &entities);
-    if response.diagnostics().errors().next().is_some() {
-        return Err(PermissionRuleUnavailable);
-    }
-    Ok(response)
+    let entities = bundle
+        .entities([principal, resource])
+        .map_err(|_| PermissionRuleUnavailable)?;
+    bundle
+        .evaluate_with_policies(policies, &request, &entities)
+        .map_err(|_| PermissionRuleUnavailable)
 }
 
 fn rule_policy(rule: &StoredPermissionRule) -> Result<Policy, PermissionRuleUnavailable> {
@@ -449,7 +397,7 @@ fn entity(
     attributes: impl IntoIterator<Item = (&'static str, RestrictedExpression)>,
 ) -> Result<Entity, PermissionRuleUnavailable> {
     Entity::new(
-        uid(entity_type, id)?,
+        entity_uid(entity_type, id).map_err(|_| PermissionRuleUnavailable)?,
         attributes
             .into_iter()
             .map(|(name, value)| (name.to_owned(), value))
@@ -457,15 +405,6 @@ fn entity(
         HashSet::new(),
     )
     .map_err(|_| PermissionRuleUnavailable)
-}
-
-fn uid(entity_type: &str, id: &str) -> Result<EntityUid, PermissionRuleUnavailable> {
-    let entity_type =
-        EntityTypeName::from_str(entity_type).map_err(|_| PermissionRuleUnavailable)?;
-    Ok(EntityUid::from_type_name_and_id(
-        entity_type,
-        EntityId::new(id),
-    ))
 }
 
 #[cfg(feature = "own-tests")]

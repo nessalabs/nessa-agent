@@ -234,6 +234,9 @@
     "nessa-timer": {
       "layer": "ports"
     },
+    "nessa-cedar": {
+      "layer": "helpers"
+    },
     "nessa-hpke": {
       "layer": "helpers"
     },
@@ -302,6 +305,17 @@
     "nessa-workflows-keel": {
       "layer": "adapters"
     },
+    "nessa-view-timers": {
+      "layer": "use cases",
+      "only": ["nessa-timer"]
+    },
+    "nessa-view-timers-store": {
+      "layer": "adapters"
+    },
+    "nessa-alarms": {
+      "layer": "I/O tools",
+      "only": ["nessa-timer"]
+    },
     "nessa-backup": {
       "layer": "use cases",
       "whole": true
@@ -351,7 +365,8 @@
         "nessa-mcp-authorization",
         "nessa-mcp-servers",
         "nessa-projection",
-        "nessa-protocol"
+        "nessa-protocol",
+        "nessa-view-timers"
       ]
     },
     "nessa-copies": {
@@ -546,7 +561,13 @@
     },
     "nessa-bookmarks-store": {
       "layer": "adapters",
-      "only": ["nessa-bookmarks", "nessa-data", "nessa-telemetry", "nessa-timer"]
+      "only": [
+        "nessa-bookmarks",
+        "nessa-cedar",
+        "nessa-data",
+        "nessa-telemetry",
+        "nessa-timer"
+      ]
     },
     "nessa-databases": {
       "layer": "adapters",
@@ -682,6 +703,10 @@
       "area": "sessions"
     },
     "nessa-gateway-sessions": {
+      "layer": "adapters",
+      "area": "sessions"
+    },
+    "nessa-gateway-timers": {
       "layer": "adapters",
       "area": "sessions"
     },

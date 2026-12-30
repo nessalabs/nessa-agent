@@ -245,7 +245,7 @@ export function gatewayHost({
     cardDrawn(
       face && {
         number: (cardNow?.number ?? 0) + 1,
-        face: { drawing: null, step: 0, guess: null, reply: null, ...face },
+        face: { drawing: null, trips: null, step: 0, guess: null, reply: null, ...face },
         at,
         marks,
       },

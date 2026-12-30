@@ -156,8 +156,7 @@ use nessa_conversation_stores::infrastructure::{
 };
 use nessa_conversation_stores::infrastructure::{
     CedarConversationAccessPolicy, DurableReviewNoticeAudit, LocalConversationStore,
-    LocalReceiverAuthority, MonotonicReviewNoticeClock, NessaCatalogueReadSource,
-    NessaRecordReadSource,
+    LocalReceiverAuthority, NessaCatalogueReadSource, NessaRecordReadSource,
 };
 use nessa_gateway_cloud::nessa_cloud::publish::Approvers;
 use nessa_gateway_cloud::ConnectedCloud;
@@ -1689,7 +1688,7 @@ pub(super) async fn product_state(
             .with_passive_read(receivers, metadata, share_grants, access_policy)
             .with_review_notice_auditor(Arc::new(ReviewNoticeAuditor::new(
                 Arc::new(review_audit),
-                Arc::new(MonotonicReviewNoticeClock::new()),
+                Arc::new(nessa_timer::TokioTimer::new()),
             )))
             .with_change_watches(record_watches, catalogue_watches)
             .with_record_source(reader)
@@ -2853,6 +2852,7 @@ async fn conversations(
                 backoff: crate::conversation::application::FailureBackoff::default(),
             }),
             named_file_nudges: Some(named_file_nudges),
+            view_timers: super::view_timers::open(&root),
             agent_tool_audit: Some(agent_tool_audit),
             window_control_audit: Some(window_control_audit),
             screen_use_audit: Some(screen_use_audit),

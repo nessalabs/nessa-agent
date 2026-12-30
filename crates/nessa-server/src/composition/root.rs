@@ -510,11 +510,7 @@ impl CompositionRoot {
         });
         let shutdown_product = product.clone();
         let (feeds, within) = (product.feeds.clone(), product.settings.handshake_timeout());
-        let binary_ws_auth = super::live_docs_ws::BinaryWsAuth {
-            verifier: product.verifier.clone(),
-            access: product.access.clone(),
-            audience: product.audience.clone(),
-        };
+        let binary_ws_auth = super::live_docs_ws::BinaryWsAuth::from_product(&product);
         let live = live_route(feeds, served.clone(), within);
         let mut router = http::router(product).merge(preview_routes(desk.previews).merge(live));
         if let Some(hub) = documents {
@@ -611,21 +607,8 @@ impl CompositionRoot {
             "compute_sweep",
             Box::pin(async move { compute.run_sweep().await }),
         );
-        if let Some(workflows) = workflows {
-            let due = workflows.clone();
-            scheduler.spawn(
-                "workflow_schedules",
-                Box::pin(async move { due.keep_time().await }),
-            );
-            scheduler.spawn(
-                "workflow_runs",
-                Box::pin(async move {
-                    if let Err(problem) = workflows.go_on_with_all().await {
-                        tracing::error!(?problem, "workflow runs could not be read to go on");
-                    }
-                }),
-            );
-        }
+        super::view_timers::run(scheduler.as_ref(), conversations.as_deref());
+        super::workflows::run(scheduler.as_ref(), workflows);
         if let Some(service) = conversations.clone() {
             scheduler.spawn("resume", Box::pin(async move {
                 if let Err(error) = service.resume_background_tasks().await {

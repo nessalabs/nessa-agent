@@ -57,6 +57,30 @@ test("event filter bounds and conditional metadata publish from their schema own
     assert.match(rust, /MAX_FOLLOWED_EVENT_KINDS: usize = 3;/)
   }))
 
+test("[ONSCREEN-025|unit|limits-of-one-owner] the limits of what a card shows come from the schema", () =>
+  fixture((path) => {
+    const inTrips = (change) => (schema) => change(schema.$defs.TripRow.properties)
+    edit(
+      path,
+      "protocol/product/v1.json",
+      inTrips(({ text }) => (text.maxLength = 33)),
+    )
+    const result = generate(path, "generate-product-protocol")
+    assert.equal(result.status, 0, result.stderr)
+    const rust = readFileSync(
+      join(path, "crates/nessa-workspace-windows/src/limits.rs"),
+      "utf8",
+    )
+    assert.match(rust, /MAX_ROW_CHARS: usize = 33;/)
+    edit(
+      path,
+      "protocol/product/v1.json",
+      inTrips(({ note }) => (note.maxLength = 9)),
+    )
+    const refused = generate(path, "generate-product-protocol")
+    assert.match(refused.stderr, /limits for MAX_TIME_CHARS disagree/)
+  }))
+
 test("[APPRIGHT-001|unit|right-declared-once] a right published for one method reaches both languages", () =>
   fixture((path) => {
     edit(path, "protocol/product/manifest.json", (manifest) => {

@@ -476,3 +476,26 @@ async fn spec_livedoc_021_one_key_for_one_person() {
     let (desk, _signals) = world.connect("ana");
     assert_eq!(desk.person_key(), None);
 }
+
+#[tokio::test]
+async fn empty_presence_clears_cursor_data_to_none() {
+    let world = world("plan");
+    let mut ana = world.window("ana").await;
+    let ben = world.window("ben").await;
+    let _joined_ben = ana.signals.recv().await.unwrap();
+
+    ben.desk
+        .presence(&ben.live_id, vec![1, 2, 3])
+        .await
+        .unwrap();
+    let shown = ana.signals.recv().await.unwrap();
+    assert_eq!(shown.name, "docs.presenceChanged");
+    assert_eq!(shown.payload["here"], Value::Bool(true));
+    assert!(shown.payload["data"].is_string());
+
+    ben.desk.presence(&ben.live_id, Vec::new()).await.unwrap();
+    let cleared = ana.signals.recv().await.unwrap();
+    assert_eq!(cleared.name, "docs.presenceChanged");
+    assert_eq!(cleared.payload["here"], Value::Bool(true));
+    assert!(cleared.payload.get("data").is_none_or(Value::is_null));
+}

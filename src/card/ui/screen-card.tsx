@@ -13,6 +13,7 @@ import { CardDrawing } from "./drawing"
 import { Marks } from "./marks"
 import { Pointer } from "./pointer"
 import { CardReply } from "./reply"
+import { CardTrips } from "./trips"
 import "./screen-card.css"
 
 export function ScreenCard({ page }: { page: CardPage }) {
@@ -149,7 +150,7 @@ function Face({
       </>
     )
   }
-  const { text, copy, drawing, step, guess, reply } = face
+  const { text, copy, drawing, trips, step, guess, reply } = face
   if (drawing)
     return (
       <CardDrawing
@@ -164,6 +165,7 @@ function Face({
   return (
     <>
       <p role="status">{text}</p>
+      {trips ? <CardTrips trips={trips} /> : null}
       {copy === null ? null : (
         <div className="screen-card-copy">
           <p className="screen-card-quiet nessa-text-4">{copy}</p>

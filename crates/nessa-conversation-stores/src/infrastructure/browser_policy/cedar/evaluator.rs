@@ -1,9 +1,6 @@
-use cedar_policy::{
-    Authorizer, Context, Decision, Entities, Entity, EntityId, EntityTypeName, EntityUid, PolicyId,
-    PolicySet, Request, RestrictedExpression, Schema, ValidationMode, Validator,
-};
+use cedar_policy::{Context, Entity, RestrictedExpression};
+use nessa_cedar::{entity_uid, CedarBundle};
 use std::collections::{HashMap, HashSet};
-use std::str::FromStr;
 use std::sync::{Arc, LazyLock};
 
 use crate::application::{
@@ -20,49 +17,18 @@ const SITE: &str = "Nessa::Site";
 const TOOL: &str = "Nessa::BrowserTool";
 const ACTION: &str = "Nessa::Action";
 
-struct Bundle {
-    schema: Schema,
-    policies: PolicySet,
+fn loaded(schema: &str, policies: &str) -> Result<Arc<CedarBundle>, BrowserPolicyUnavailable> {
+    CedarBundle::from_json_schema(schema, policies)
+        .map(Arc::new)
+        .map_err(|_| BrowserPolicyUnavailable)
 }
 
-fn load(schema: &str, policies: &str) -> Result<Bundle, BrowserPolicyUnavailable> {
-    let schema = Schema::from_json_str(schema).map_err(|_| BrowserPolicyUnavailable)?;
-    let parsed = PolicySet::from_str(policies).map_err(|_| BrowserPolicyUnavailable)?;
-    let mut policies = PolicySet::new();
-    for policy in parsed.policies() {
-        let id = policy
-            .annotation("id")
-            .ok_or(BrowserPolicyUnavailable)?
-            .to_owned();
-        policies
-            .add(policy.new_id(PolicyId::new(&id)))
-            .map_err(|_| BrowserPolicyUnavailable)?;
-    }
-    let bundle = Bundle { schema, policies };
-    validate(&bundle)?;
-    Ok(bundle)
-}
-
-fn validate(bundle: &Bundle) -> Result<(), BrowserPolicyUnavailable> {
-    let validation =
-        Validator::new(bundle.schema.clone()).validate(&bundle.policies, ValidationMode::Strict);
-    if validation.validation_passed_without_warnings() {
-        Ok(())
-    } else {
-        Err(BrowserPolicyUnavailable)
-    }
-}
-
-fn loaded(schema: &str, policies: &str) -> Result<Arc<Bundle>, BrowserPolicyUnavailable> {
-    load(schema, policies).map(Arc::new)
-}
-
-static SHIPPED: LazyLock<Result<Arc<Bundle>, BrowserPolicyUnavailable>> =
+static SHIPPED: LazyLock<Result<Arc<CedarBundle>, BrowserPolicyUnavailable>> =
     LazyLock::new(|| loaded(SCHEMA, POLICIES));
 
 #[derive(Clone)]
 pub struct CedarBrowserPolicyEvaluator {
-    bundle: Arc<Bundle>,
+    bundle: Arc<CedarBundle>,
 }
 
 impl CedarBrowserPolicyEvaluator {
@@ -153,36 +119,30 @@ fn use_context(
 }
 
 fn decide(
-    bundle: &Bundle,
+    bundle: &CedarBundle,
     principal: Entity,
     action: &str,
     resource: Entity,
     context: Context,
 ) -> Result<BrowserDecision, BrowserPolicyUnavailable> {
-    let schema = &bundle.schema;
-    let request = Request::new(
-        principal.uid(),
-        uid(ACTION, action)?,
-        resource.uid(),
-        context,
-        Some(schema),
-    )
-    .map_err(|_| BrowserPolicyUnavailable)?;
-    let entities = Entities::from_entities([principal, resource], Some(schema))
+    let action = entity_uid(ACTION, action).map_err(|_| BrowserPolicyUnavailable)?;
+    let request = bundle
+        .request(principal.uid(), action, resource.uid(), context)
         .map_err(|_| BrowserPolicyUnavailable)?;
-    let response = Authorizer::new().is_authorized(&request, &bundle.policies, &entities);
-    if response.diagnostics().errors().next().is_some() {
-        return Err(BrowserPolicyUnavailable);
-    }
-    let mut rules: Vec<String> = response
-        .diagnostics()
-        .reason()
-        .map(ToString::to_string)
-        .collect();
-    rules.sort();
-    Ok(match response.decision() {
-        Decision::Allow => BrowserDecision::Allow { rules },
-        Decision::Deny => BrowserDecision::Refuse { rules },
+    let entities = bundle
+        .entities([principal, resource])
+        .map_err(|_| BrowserPolicyUnavailable)?;
+    let outcome = bundle
+        .evaluate(&request, &entities)
+        .map_err(|_| BrowserPolicyUnavailable)?;
+    Ok(if outcome.allowed {
+        BrowserDecision::Allow {
+            rules: outcome.reasons,
+        }
+    } else {
+        BrowserDecision::Refuse {
+            rules: outcome.reasons,
+        }
     })
 }
 
@@ -200,7 +160,7 @@ fn entity(
     attributes: impl IntoIterator<Item = (&'static str, RestrictedExpression)>,
 ) -> Result<Entity, BrowserPolicyUnavailable> {
     Entity::new(
-        uid(entity_type, id)?,
+        entity_uid(entity_type, id).map_err(|_| BrowserPolicyUnavailable)?,
         attributes
             .into_iter()
             .map(|(name, value)| (name.to_owned(), value))
@@ -208,15 +168,6 @@ fn entity(
         HashSet::new(),
     )
     .map_err(|_| BrowserPolicyUnavailable)
-}
-
-fn uid(entity_type: &str, id: &str) -> Result<EntityUid, BrowserPolicyUnavailable> {
-    let entity_type =
-        EntityTypeName::from_str(entity_type).map_err(|_| BrowserPolicyUnavailable)?;
-    Ok(EntityUid::from_type_name_and_id(
-        entity_type,
-        EntityId::new(id),
-    ))
 }
 
 #[cfg(feature = "own-tests")]

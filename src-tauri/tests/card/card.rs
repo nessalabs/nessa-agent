@@ -179,6 +179,7 @@ fn line(number: u64, copy: Option<&str>) -> Card {
             text: "Here".into(),
             copy: copy.map(Into::into),
             drawing: None,
+            trips: None,
             step: 0,
             guess: None,
             reply: None,
@@ -386,6 +387,17 @@ fn spec_onscreen_013_a_card_page_that_reloads_draws_the_same_card_again() {
         is_attended,
     };
     assert_eq!(fake.told(), [over(true), over(false)]);
+}
+
+#[test]
+fn spec_onscreen_025_the_host_hands_the_board_on_whole() {
+    let board = serde_json::json!({"title": "To Atlantic Av", "rows": [{"line": "2"}]});
+    let face = serde_json::json!({
+        "kind": "line", "text": "Take the 2", "copy": null, "drawing": null,
+        "trips": board, "step": 0, "guess": null, "reply": null,
+    });
+    let kept: Face = serde_json::from_value(face.clone()).unwrap();
+    assert_eq!(serde_json::to_value(kept).unwrap(), face);
 }
 
 #[test]

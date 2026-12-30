@@ -1,6 +1,6 @@
 import { createContext, Suspense, useContext, useEffect } from "react"
 import {
-  AgentViewCard,
+  KeyAskCard,
   KEY_NOT_NOW,
   KEY_READY,
   waitsForKey,
@@ -31,19 +31,18 @@ export function KeyAskView({
 }) {
   const gateway = useContext(SecretsContext)
   const inKeys = useContext(AsksInKeys)
-  const nothing = () => {}
   const waits = isHere && waitsForKey(view)
   useEffect(() => {
     if (waits) gateway?.look(sessionId)
   }, [gateway, sessionId, waits, view.viewId, view.version])
-  if (!gateway || !isHere) return <AgentViewCard view={view} onPress={nothing} />
+  if (!gateway || !isHere) return <KeyAskCard view={view} ask={view.key} />
   if (!waitsForKey(view)) return <Settled view={view} sessionId={sessionId} />
   if (inKeys.has(view.viewId))
-    return <AgentViewCard view={view} settled="Asked for in Keys" onPress={nothing} />
+    return <KeyAskCard view={view} ask={view.key} settled="Asked for in Keys" />
   return (
-    <AgentViewCard
+    <KeyAskCard
       view={view}
-      onPress={nothing}
+      ask={view.key}
       giving={
         <SurfaceBoundary place="inline">
           <Suspense
@@ -76,8 +75,9 @@ function Settled({
   const { saved } = useChatKeys(sessionId)
   const one = saved?.items.find(({ name }) => name === view.key.name)
   return (
-    <AgentViewCard
+    <KeyAskCard
       view={view}
+      ask={view.key}
       settled={
         one?.inSession
           ? "This chat has it"
@@ -85,7 +85,6 @@ function Settled({
             ? "This chat doesn’t have it"
             : undefined
       }
-      onPress={() => {}}
     />
   )
 }

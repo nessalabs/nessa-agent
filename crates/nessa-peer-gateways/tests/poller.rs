@@ -288,7 +288,7 @@ async fn early_status_reply(reply: ProbeReply) {
     else {
         panic!("expected a readable active peer");
     };
-    let entropy: EnrollmentEntropySource =
+    let entropy: PairingEntropySource =
         Arc::new(|| Box::new(nessa_auth_pairing::adapters::pairing::OsEntropy));
     let (_stop, stopped) = watch::channel(false);
     let shared = Shared {
@@ -583,8 +583,9 @@ fn a_failing_entropy_source_draws_the_middle() {
         }
     }
     impl nessa_auth_pairing::adapters::pairing::CryptoRng for Failing {}
-    let failing: EnrollmentEntropySource =
-        Arc::new(|| Box::new(Failing) as Box<dyn super::super::commands::EnrollmentEntropy>);
+    let failing: PairingEntropySource = Arc::new(|| {
+        Box::new(Failing) as Box<dyn nessa_auth_pairing::adapters::pairing::PairingEntropy>
+    });
     assert_eq!(draw(&failing), MIDDLE);
 }
 
@@ -1217,7 +1218,7 @@ fn slot_commands(
         Arc::new(Refuses),
         Arc::new(|| {
             Box::new(nessa_auth_pairing::adapters::pairing::OsEntropy)
-                as Box<dyn crate::infrastructure::EnrollmentEntropy>
+                as Box<dyn nessa_auth_pairing::adapters::pairing::PairingEntropy>
         }),
     ))
 }
@@ -1298,7 +1299,7 @@ async fn local_follow_recovery_audits_deletion_even_when_directory_sync_fails() 
             wall: Arc::new(Ticks(AtomicU64::new(1))),
             entropy: Arc::new(|| {
                 Box::new(nessa_auth_pairing::adapters::pairing::OsEntropy)
-                    as Box<dyn crate::infrastructure::EnrollmentEntropy>
+                    as Box<dyn nessa_auth_pairing::adapters::pairing::PairingEntropy>
             }),
         },
         stopped,
