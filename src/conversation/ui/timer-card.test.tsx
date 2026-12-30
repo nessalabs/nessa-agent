@@ -96,6 +96,15 @@ it("presses once on what was seen, and waits for the timer to change (CHATVIEW-0
   expect(onTimer).toHaveBeenLastCalledWith({ viewId, ifRevision: 2, control: "resume" })
 })
 
+it("can be pressed again after a message put it away before a press arrived (CHATVIEW-006)", async () => {
+  show(clock({ state: "finished", revision: 4, endsAtMs: 1, openUntilMs: 9e6 }))
+  await press("Done")
+  expect(host.querySelectorAll("button:not(:disabled)")).toHaveLength(0)
+  show(clock({ state: "finished", revision: 5, endsAtMs: 1 }))
+  await press("Restart")
+  expect(onTimer).toHaveBeenLastCalledWith({ viewId, ifRevision: 5, control: "restart" })
+})
+
 it("says when a press did not arrive and lets it be tried again (CHATVIEW-015)", async () => {
   vi.spyOn(console, "warn").mockImplementation(() => {})
   onTimer.mockRejectedValueOnce(new Error("offline"))

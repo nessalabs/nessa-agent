@@ -264,12 +264,15 @@ pub fn cause_of(
 
 fn said(timer: &Timer) -> String {
     let revision = timer.revision();
+    let closed = if timer.is_closed() { " closed" } else { "" };
     match timer.standing() {
         Standing::Running { ends_at } => format!("{revision} running ends_at={ends_at}"),
         Standing::Paused { left } => format!("{revision} paused left={left}"),
-        Standing::Cancelled { left, at } => format!("{revision} cancelled left={left} at={at}"),
+        Standing::Cancelled { left, at } => {
+            format!("{revision} cancelled left={left} at={at}{closed}")
+        }
         Standing::Finished { due, rang_at } => {
-            format!("{revision} finished due={due} rang_at={rang_at}")
+            format!("{revision} finished due={due} rang_at={rang_at}{closed}")
         }
     }
 }

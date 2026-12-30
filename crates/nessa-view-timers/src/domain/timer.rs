@@ -216,9 +216,9 @@ impl Timer {
     pub fn chat_went_on(&self, said_at: u64) -> Self {
         match self.standing {
             Standing::Cancelled { at, .. } | Standing::Finished { rang_at: at, .. }
-                if at <= said_at =>
+                if at <= said_at && !self.closed =>
             {
-                self.close()
+                self.moved_to(self.standing).close()
             }
             _ => *self,
         }

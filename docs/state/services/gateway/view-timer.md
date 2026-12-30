@@ -23,10 +23,10 @@ model:
   config: tla/services/gateway/ViewTimer.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-30T10:47:24.345Z
+  date: 2026-12-30T15:51:17.246Z
   config: tla/services/gateway/ViewTimer.cfg
-  modelDigest: fd1a03d13a88f289ccb4963a1e302960eb8731b053212f315335707827bef2c1
-  states: 1122
+  modelDigest: 59ae8ee908e88ea52f6407ae7f3672c8e743a79eb118005f4b01df551fe91b5f
+  states: 1212
   held:
     - TypeOK
     - NeverRingsEarly
@@ -103,6 +103,10 @@ hour or with the next message.
 Undo closes with the next message in the chat or
 after ten minutes, whichever comes first.
 
+A message that puts a timer away is a change like any other: the timer gets a new
+version, and the record says it was closed. A press that was already on its way is
+refused, and its card takes the new version and can be pressed again.
+
 ## Rules the model checks
 
 | Rule | Meaning |
@@ -119,8 +123,8 @@ after ten minutes, whichever comes first.
 | `RunsForItsWholeLength` | A timer runs for its whole length, not counting the time it was stopped. |
 | `RunningTimerEnds` | A running timer does not run for ever. |
 
-The model has one timer, presses one after another on the current or the last version, and
-any number of gateway restarts. It
+The model has one timer, presses one after another, each on the version on screen when it was made, and
+any number of gateway restarts. The timer can ring, or a message can put it away, while a press is on its way. It
 runs a timer again for its whole length, where 5 more min is a length of its own, and a message puts a
 finished timer away just as Done does. It
 leaves out how long a ring stays up, a press sent twice ([a view](agent-view.md) covers that), who may press, how the notice reaches the person, and changes to the

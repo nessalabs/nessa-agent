@@ -208,10 +208,24 @@ fn spec_chatview_006_undo_ends_with_its_window() {
 fn spec_chatview_006_a_message_puts_away_only_what_stood_when_it_was_sent() {
     let cancelled = started().timer.pressed(Control::Cancel, 1, 1_000).unwrap();
     assert_eq!(cancelled.chat_went_on(999), cancelled);
-    assert_eq!(cancelled.chat_went_on(1_000), cancelled.close());
+    let put_away = cancelled.chat_went_on(1_000);
+    assert_eq!(put_away.standing(), cancelled.standing());
+    assert_eq!(put_away.undo_until(), None);
     let (rang, _) = started().timer.came_due(LENGTH + 7).unwrap();
     assert_eq!(rang.chat_went_on(LENGTH + 6), rang);
-    assert_eq!(rang.chat_went_on(LENGTH + 7), rang.close());
+    assert_eq!(rang.chat_went_on(LENGTH + 7).ring_until(), None);
+}
+
+#[test]
+fn spec_chatview_006_putting_a_timer_away_is_a_change_a_late_press_is_told_of() {
+    let (rang, _) = started().timer.came_due(LENGTH).unwrap();
+    let put_away = rang.chat_went_on(LENGTH);
+    assert_eq!(put_away.revision(), rang.revision() + 1);
+    let late = put_away.pressed(Control::Done, rang.revision(), LENGTH);
+    assert_eq!(late.unwrap_err().revision, put_away.revision());
+    assert_eq!(put_away.chat_went_on(LENGTH + 1), put_away);
+    let restarted = put_away.pressed(Control::Restart, put_away.revision(), LENGTH);
+    assert!(restarted.is_ok());
 }
 
 #[test]

@@ -1,5 +1,6 @@
 use std::{path::Path, sync::Arc, time::Duration};
 
+use nessa_data::local::rusqlite::Connection;
 use nessa_view_timers::{
     application::{By, ChangeProblem, NewTimer, TimerId, ViewTimers},
     domain::{Control, Length, Standing},
@@ -200,7 +201,7 @@ async fn spec_chatview_006_the_next_message_closes_undo_and_takes_the_ring_down(
         .unwrap();
     assert_eq!(
         press(Control::Undo, 4, "u2").await,
-        Err(ChangeProblem::Changed { revision: 4 })
+        Err(ChangeProblem::Changed { revision: 5 })
     );
     let second = NewTimer {
         id: TimerId {
@@ -226,6 +227,28 @@ async fn spec_chatview_006_the_next_message_closes_undo_and_takes_the_ring_down(
         .await
         .unwrap();
     assert_eq!(rings(&gateway).await, 0);
+}
+
+#[tokio::test]
+async fn spec_chatview_006_the_record_says_that_a_message_put_the_timer_away() {
+    let folder = tempfile::tempdir().unwrap();
+    let gateway = gateway(folder.path(), 0);
+    start(&gateway).await;
+    let id = tea();
+    let cancelled = gateway.timers.press(&id, Control::Cancel, 1, by("c"));
+    cancelled.await.unwrap();
+    gateway.timers.chat_went_on("chat", 5).await.unwrap();
+    let file = folder.path().join("home/view-timers.sqlite3");
+    let (before, after): (String, String) = Connection::open(file)
+        .unwrap()
+        .query_row(
+            "SELECT before, after FROM changes WHERE cause = 'chat_went_on'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(before, "2 cancelled left=1200000 at=0");
+    assert_eq!(after, "3 cancelled left=1200000 at=0 closed");
 }
 
 #[tokio::test]
