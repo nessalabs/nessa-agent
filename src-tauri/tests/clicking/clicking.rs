@@ -106,6 +106,7 @@ struct World {
     pressed: u32,
     on_show: Option<OnShow>,
     shows_next: Option<Option<OnShow>>,
+    presses_next: u32,
     counts: Vec<Count>,
 }
 
@@ -123,6 +124,7 @@ impl Thing for FakeThing {
     fn now(&self) -> Result<Seen, Cannot> {
         Ok(self.0.with(|world| {
             world.now += world.slow;
+            world.presses += std::mem::take(&mut world.presses_next);
             if let Some(next) = world.shows_next.take() {
                 world.on_show = next;
             }
@@ -216,6 +218,7 @@ impl Bench {
             pressed: 0,
             on_show: None,
             shows_next: None,
+            presses_next: 0,
             counts: Vec::new(),
         })));
         let things = Arc::new(Mac(fake.clone()));
@@ -482,11 +485,48 @@ fn spec_onscreen_028_a_card_that_goes_stops_the_click_until_it_is_made() {
             } else {
                 goes(&bench);
             }
+            bench.fake.with(|world| {
+                world.keys_held = true;
+                world.seen = seen("Buy", Role::Button);
+            });
             bench.clicks.press();
             assert_eq!(ending.try_recv(), Ok(End::Refused(Cannot::Stopped)));
             assert_eq!(bench.pressed(), 0);
         }
     }
+}
+
+#[test]
+fn spec_onscreen_028_a_press_during_the_last_look_stops_the_click() {
+    for (is_attended, end) in [
+        (false, End::Refused(Cannot::Stopped)),
+        (true, End::Clicked(By::Person)),
+    ] {
+        let bench = Bench::new("Send");
+        let mut ending = bench.armed("Send", Kind::Changes);
+        bench.fake.with(|world| world.presses += 1);
+        bench.clicks.says(None, Said::Yes);
+        assert!(bench.clicks.tick());
+        bench.fake.with(|world| {
+            world.presses_next = 1;
+            let shown = world.on_show.unwrap();
+            world.on_show = Some(OnShow {
+                is_attended,
+                ..shown
+            });
+        });
+        bench.clicks.press();
+        assert_eq!(ending.try_recv(), Ok(end));
+        assert_eq!(bench.pressed(), u32::from(is_attended));
+    }
+
+    let bench = Bench::new("Next");
+    let mut ending = bench.armed("Next", Kind::Unsure);
+    bench.fake.with(|world| world.now += COUNT_MS);
+    assert!(bench.clicks.tick());
+    bench.fake.with(|world| world.presses_next = 1);
+    bench.clicks.press();
+    assert_eq!(ending.try_recv(), Ok(End::Refused(Cannot::Stopped)));
 }
 
 #[test]

@@ -65,7 +65,7 @@ stateDiagram-v2
     Armed --> Stopped: Escape, Don't, another key or click, or the card goes / give the keys back
     Shown --> Refused: the card doesn't show in five seconds, or 45 seconds passed
     Armed --> Refused: another app, the turn is over, or 45 seconds passed / give the keys back
-    Agreed --> Stopped: a No came, or the card went, before the click was made
+    Agreed --> Stopped: a No came, the card went, or something else was pressed, before the click was made
     Agreed --> Refused: it moved, changed or went, another app, held keys, the turn is over, or 50 seconds passed since the agent asked
     Agreed --> Clicked: all is as it was shown / click once
     Agreed --> Unsure: the app didn't say whether it took the click
@@ -93,6 +93,11 @@ them, the card names no keys and nothing counts down.
 macOS counts presses without saying which. The host sees the count go up, and if it
 was not Tab or Escape within 120 milliseconds, the person is doing something else, and the
 click is stopped. A press on the card itself doesn't count.
+
+A yes, or the end of the countdown, doesn't end this. The host looks at the thing once
+more, and only then asks everything again: whether the person said no, closed the card,
+pressed something or holds a key, whether their app and the turn are still there, and
+whether it is still in time. What the person did wins over what changed in the app.
 
 ## One answer
 

@@ -195,6 +195,17 @@ impl Pending {
         }
     }
 
+    fn why_disturbed(&self, on_show: Option<OnShow>, presses: u32) -> Option<Cannot> {
+        let is_attended = on_show.is_some_and(|shown| shown.is_attended);
+        if presses == self.quiet.0 || is_attended {
+            None
+        } else if self.needs_card() {
+            Some(Cannot::Stopped)
+        } else {
+            Some(Cannot::KeysHeld)
+        }
+    }
+
     fn needs_card(&self) -> bool {
         self.kind != Kind::Asked
     }
@@ -234,7 +245,10 @@ impl Pending {
                 let passed = now.saturating_sub(*ticked_at);
                 *ticked_at = now;
                 match said {
-                    Some(Said::Yes) => self.phase = Phase::Agreed(By::Person),
+                    Some(Said::Yes) => {
+                        self.quiet.0 = presses;
+                        self.phase = Phase::Agreed(By::Person);
+                    }
                     Some(Said::No) => return Some(Cannot::Stopped),
                     None if is_attended => {
                         (self.quiet.0, *strange) = (presses, None);
@@ -452,12 +466,7 @@ impl Clicks {
             (pending.thing.clone(), pending.seen.clone(), by)
         };
         let ready = || {
-            if !thing.now()?.is_as(&before) {
-                return Err(Cannot::Moved);
-            }
-            if self.things.keys_held() {
-                return Err(Cannot::KeysHeld);
-            }
+            let seen = thing.now();
             let on_show = self.shows.on_show();
             let desk = held(&self.desk);
             let pending = desk.pending.as_ref().ok_or(Cannot::Over)?;
@@ -465,9 +474,18 @@ impl Clicks {
                 return Err(Cannot::Stopped);
             }
             let now = self.things.now_ms();
-            pending
+            let why_not = pending
                 .why_over(on_show, self.turns.as_ref(), now)
-                .map_or(Ok(()), Err)
+                .or_else(|| pending.why_disturbed(on_show, self.things.presses()));
+            if let Some(cannot) = why_not {
+                Err(cannot)
+            } else if self.things.keys_held() {
+                Err(Cannot::KeysHeld)
+            } else if !seen?.is_as(&before) {
+                Err(Cannot::Moved)
+            } else {
+                Ok(())
+            }
         };
         let mut ended = match ready() {
             Err(cannot) => End::Refused(cannot),
