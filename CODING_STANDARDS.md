@@ -142,6 +142,19 @@ moment the author never listed.
   text, failed, narrow, light and dark; each side panel open and closed; and the
   same screen after the next message, after leaving and coming back.
 
+**Pre-Code Design Gate** (required for **full** changes crossing a process
+boundary or persistent store): write three short tables before coding:
+
+- **Scope fence:** explicitly state what is in this PR vs. deferred to
+  follow-ups listed in the issue — never silently fold a deferred follow-up into
+  the same branch.
+- **Single-authority table ([gate 13](#gates)):** every mutable fact names its
+  one owning struct or process; any remote copy is either forbidden or
+  explicitly a derived read-only cache rebuilt on reconnect.
+- **Wait/Failure matrix ([gate 15](#gates)):** every `await` or IPC boundary
+  checked against concurrent mutation, disconnect, and partial persistence
+  failure.
+
 **For UI, work from pictures.** Open the mock or sketch as an image and write
 down its sizes, gaps and shared edges before writing styles. With no mock, use
 the nearest existing screen the same way. Check the four things first versions
@@ -213,7 +226,10 @@ The implementer runs this gate before requesting review:
 - **Break it on purpose.** For a full change, temporarily revert each
   added/changed code rule one at a time (revert probe under [evidence and closure](#evidence-and-closure))
   and confirm a test fails; otherwise add a test or remove the dead rule.
-- Gate 6 checks on the handed-over tree.
+- **Defer `sourceRevision` ceremony:** bump state-doc `sourceRevision`
+  checkpoints once before marking a pull request ready for review — not as
+  separate commits after every micro-fix.
+- Gate 6 checks on the handed-over tree (`just fix && just test ci`).
 - For UI changes: [browser verification](#browser-verification-for-ui) scripts
   and [visual coherence review](#visual-coherence-review).
 
@@ -300,14 +316,18 @@ screen to `coherence-screens.mjs` in the fix.
 - **Design before patch:** New states/orderings go into gate 15's table first.
   If two consecutive rounds find new cases in one component, stop patching and
   revisit the design with its owner.
-- **Bounded rounds:** Each kind of review, the visual coherence review included,
-  has its own cap. It counts rounds that follow findings; confirming a clean
-  review on a new head is not a round. Stop when a full round reports zero findings. Run at most
-  **3 rounds**. If findings remain, a separate agent diagnoses the root
-  structural cause (starting from [authority review](#authority-review)), apply
-  the structural fix, and run at most **2 more rounds**. If still open, push to
-  the branch (never `main`) and hand off in a draft PR + issue comment with
-  open findings, diagnosis, and next step. Design records get one review round.
+- **Bounded rounds:** Each kind of review — local, visual coherence, and
+  **external bot reviews (`@codex`, CodeRabbit, etc.)** — has its own cap. It
+  counts rounds that follow findings; confirming a clean review on a new head is
+  not a round. Stop when a full round reports zero findings. Run at most
+  **3 rounds**. If findings remain — or if external review finds P1/P2
+  (blocker/major) issues in 3 consecutive rounds on the same module — stop
+  requesting further reviews, have a separate agent run a fresh
+  structural/authority diagnosis (starting from
+  [authority review](#authority-review)) before round 4, apply the structural
+  fix, and run at most **2 more rounds**. If still open, push to the branch
+  (never `main`) and hand off in a draft PR + issue comment with open findings,
+  diagnosis, and next step. Design records get one review round.
 
 ### Agreement across fields and layers
 
@@ -478,20 +498,16 @@ evidence.
 
 ## Source comments
 
-Do not add prose comments or commented-out code to implementation, tests, or
-scripts. Make the code clear through names, types, and structure. Put design
-rationale in the owning documentation and verify invariants in tests.
+No prose comments or commented-out code in implementation, tests, or scripts;
+express intent through names, types, structure, docs, and tests. Enforced by
+`node scripts/source-comments.mjs check` and ESLint `nessa/no-prose-comments`.
 
-Keep machine-read directives, required license and generator notices, and
-documentation required by the [SDK API documentation](#sdk-api-documentation)
-rule or a toolchain gate. Do not disable a check to remove a comment it
-requires. Keep required source comments narrowly scoped to that requirement.
-A comment that moves unchanged to another file of its crate, with the code it
-is about, is not a new one, and the check lets it pass.
-This rule applies to new work; remove existing comments in dedicated cleanup
-changes rather than unrelated feature changes. The ESLint rule
-`nessa/no-prose-comments` is enabled for each TypeScript surface once that
-surface is clean. Extend its coverage in the same change that cleans a surface.
+Allowed: machine-read directives, required license/generator notices,
+[SDK API documentation](#sdk-api-documentation) or toolchain-required docs
+(narrowly scoped; never disable a check to drop a required comment), and
+unchanged comments moved within the same crate. Remove pre-existing comments in
+dedicated cleanup PRs and extend `nessa/no-prose-comments` as each TypeScript
+surface becomes clean.
 
 ## Organization across the repository
 
@@ -704,35 +720,24 @@ keychain anywhere near it.
 
 ### What the lints refuse
 
-Two of these seams are checked by lint, so an agent hears about a breach in its
-own `cargo clippy` or `pnpm lint` run rather than in review:
+`cargo clippy` and `pnpm lint` enforce two process-boundary seams directly:
 
-- **The clock.** Rust code reads the time and waits for it only through
-  `nessa_timer::clock` (which of its clocks to use is under
-  [SDK API documentation](#sdk-api-documentation));
-  `clippy.toml`'s `disallowed-methods` lists the calls it replaces —
-  `Instant::now`, `Instant::elapsed`, `SystemTime::now`, `thread::sleep`,
-  tokio's `sleep`, `sleep_until`, `timeout`, `timeout_at`, `interval`,
-  `interval_at`, `Instant::now` and `Instant::elapsed`, and chrono's and
-  time's `now`. TypeScript under `src` and `packages` takes a clock as a parameter or
-  from `useClock()`; the `nessa/one-clock` ESLint rule refuses `Date.now` and
-  `performance.now` (called, or handed on as a clock), `Date()` and
-  `new Date()` outside the clock adapters, composition and tests that
-  `eslint.config.js` lists.
-- **Subprocesses.** `std::process::Command`, `std::process::Child` and tokio's
-  two are `disallowed-types`: a process is started and held only by a process
-  adapter, an infrastructure module implementing a port its caller owns.
+- **The clock.** Rust reads time and sleeps only through `nessa_timer::clock`
+  ([SDK API documentation](#sdk-api-documentation); direct std/tokio/chrono/time
+  calls are banned in `clippy.toml` `disallowed-methods`). TypeScript under
+  `src` and `packages` takes an injected clock or `useClock()` (`nessa/one-clock`
+  in `eslint.config.js` bans `Date.now`, `performance.now`, `Date()`, and
+  `new Date()` outside listed adapters, composition, and tests).
+- **Subprocesses.** `std::process` and `tokio::process` `Command`/`Child` are
+  `disallowed-types` in `clippy.toml`; only process adapters implementing a
+  caller-owned port may spawn processes.
 
-Every crate root denies both lints outside its tests
+Every crate root denies both lints outside tests
 (`#![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]`),
-and `scripts/workspace-lints.test.mjs` checks that each root does and names
-every module allowed to opt out: `nessa_timer::clock`, the process adapters,
-and a burn-down list of older code not yet behind a port. That list only
-shrinks. Code that needs the clock or a process takes the port; it does not
-join the list. The test fails on an opt-out anywhere else, on one written on a
-module that declares child modules (it would cover them too, so an adapter's
-`#[allow]` goes on the items that spawn), and on an `#[allow]` of a whole
-group that holds these lints (`clippy::style`, `clippy::all`, `warnings`).
+enforced by `scripts/workspace-lints.test.mjs`. Opt-outs belong only on the
+specific spawning items in `nessa_timer::clock`, process adapters, or the
+shrinking burn-down list — never on parent modules or lint groups
+(`clippy::style`, `clippy::all`, `warnings`), and new code never joins the list.
 
 ### What composition means in the desktop host
 
@@ -877,35 +882,17 @@ these mechanical checks complement the lifecycle review above, not replace it.
 
 ## Tables are read for what they own
 
-A JavaScript object inherits from `Object.prototype`, so `constructor`,
-`toString`, `valueOf`, `hasOwnProperty` and `__proto__` are found on every plain
-object and every imported JSON table. Neither `key in table` nor `table[key]`
-distinguishes them from an entry somebody actually wrote, and both hand back a
-function where a value was declared — past a `=== undefined` check, past a
-truthiness check, and into a `string` that is not one.
+Plain JS objects and imported JSON tables inherit `Object.prototype`
+(`constructor`, `toString`, `valueOf`, `hasOwnProperty`, `__proto__`), so bare
+`key in table` or `table[key]` returns inherited functions for untrusted keys.
 
-Read a table with `Object.hasOwn(table, key)` before indexing it whenever the key
-did not come from inside this module. It is one line, it sits at the read where
-a reviewer can see it, and unlike `Object.create(null)` it works on an imported
-JSON table, which is not ours to give a different prototype.
-
-Where the key names a closed set, narrow it into that union at the boundary it
-arrives at, and let everything downstream take the union. `parseStage` in
-`src/env/gateway-ports.ts` and `conversationErrorCode` in
-`packages/nessa-client` are the two shapes: the first asks the table what it
-owns, the second checks membership of the enum. A type assertion is not
-narrowing — `value as Stage` is what let an unchecked string through in the
-first place, and a key laundered through a cast looks closed to the compiler
-and to any type-aware lint rule.
-
-`nessa/inherited-lookups` refuses `key in table` for a key that is not written
-out at the call site. It runs on `src`, `packages`, and `verification` from
-`eslint.config.js`, and on `scripts` from
-`scripts/eslint/inherited-lookups.config.mjs` (`pnpm lint` runs both; the app
-config ignores `scripts` globally, so a later block cannot turn the rule on
-there). It is not the whole rule — nothing mechanical catches a plain read
-with a laundered key — so the reviewer still has to ask where the key came
-from.
+Guard every lookup keyed from outside the module with
+`Object.hasOwn(table, key)`, or narrow closed sets at the boundary (e.g.,
+`parseStage` in `src/env/gateway-ports.ts`, `conversationErrorCode` in
+`packages/nessa-client`) — never launder strings through `value as Stage`.
+`nessa/inherited-lookups` (`pnpm lint`, via `eslint.config.js` and
+`scripts/eslint/inherited-lookups.config.mjs`) refuses dynamic `key in table`;
+plain indexing with laundered keys is still held by review.
 
 ## Value objects
 
@@ -918,15 +905,11 @@ values; entities and aggregates own mutable state and identity checks. Keep
 sparse update inputs distinct from accumulated snapshots so omitted fields
 cannot be mistaken for unknown state.
 
-Decoding hex from text never slices a `&str` by byte offsets unless the same
-function has already rejected non-ASCII text: `text.len()` counts bytes, and
-`&text[0..2]` panics when a character spans that range. `str::get` returns
-`None` for the same range. `scripts/architecture/radix-index.mjs`, run by
-`node scripts/check-architecture.mjs`, refuses `from_str_radix(&name[a..b])`
-unless an earlier `if !name.is_ascii()`, `assert!(name.is_ascii())`, or
-`name.bytes().all(…)` ASCII check in that function still applies to `name`,
-or the range comes from `name.get`. It reads only that call shape, so a slice
-bound to a variable first is held by review.
+When decoding hex from `&str`, never slice by byte offsets without an ASCII
+check (`str::get` avoids panicking on multi-byte characters).
+`scripts/architecture/radix-index.mjs` (`pnpm architecture`) refuses
+`from_str_radix(&name[a..b])` without an active ASCII check or `str::get`;
+pre-bound slices are held by review.
 
 ## Rich content
 
@@ -1259,10 +1242,19 @@ three runners if placed in the platform steps).
     configs change.
   - **Kani & TLA+ (`scripts/spec-scope.mjs`).** Selects only the affected
     `nessa-*-core` Kani crates and TLA+ state pages/replays for the diff.
-- **Local diff-scoped checks (`just test`).** `just test` (backed by
-  `scripts/just-test.mjs`, delegating to `ci-plan.mjs`, `ts-plan.mjs`,
-  `spec-scope.mjs`, and `spec-index.mjs`) runs only what your diff affects and
-  prints step timings:
+- **Local preflight & diff-scoped checks (`just fix`, `just test`).** `just fix`
+  (backed by `scripts/just-fix.mjs`) runs mechanical formatting and fast static
+  guards on your diff in one shot so formatting/comment/architecture fixes do
+  not become separate ceremony commits:
+  ```sh
+  just fix           # rustfmt affected crates, prettier changed JS/TS/JSON/CSS, source-comments, architecture
+  just fix --check   # dry-run check mode (no edits)
+  just fix --plan    # print the diff-scoped fix plan without running anything
+  just fix --skip-arch  # skip scripts/check-architecture.mjs
+  ```
+  `just test` (backed by `scripts/just-test.mjs`, delegating to `ci-plan.mjs`,
+  `ts-plan.mjs`, `spec-scope.mjs`, and `spec-index.mjs`) runs only what your
+  diff affects and prints step timings:
   ```sh
   just test plan     # dry-run: list affected Rust crates, TS suites, Kani & TLA+
   just test unit     # fastest inner loop: affected Rust tests + vitest related
@@ -1273,5 +1265,5 @@ three runners if placed in the platform steps).
   just test models   # affected TLA+ checks, probes, and live TLC replays
   just test all      # full pnpm check
   ```
-  (Without `just`, run `node scripts/just-test.mjs <subcommand>`.)
+  (Without `just`, run `node scripts/just-fix.mjs` or `node scripts/just-test.mjs <subcommand>`.)
 
