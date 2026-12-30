@@ -2,12 +2,17 @@
 id: gateway-chat-work
 title: Add a chat's work to its project
 kind: statechart
-status: proposed
+status: implemented
 parent: gateway
 summary: A chat's work goes from its own copy onto the branch it started from, and
   can be taken back, without touching open edits or anyone else's commits.
 sources:
   - design/features/gateway/chat-work.md
+  - crates/nessa-away/src/application/own_copies/work.rs
+  - crates/nessa-away/src/infrastructure/worktrees/work.rs
+  - crates/nessa-away/src/infrastructure/working_copies.rs
+  - crates/nessa-conversation/src/application/service/creating/chat_work.rs
+  - crates/nessa-gateway-sessions/src/chat_work/handlers.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ChatWork.tla
@@ -28,8 +33,12 @@ stateDiagram-v2
     Idle --> Planned: undo, the result without the last add is made
     Planned --> Written: the step is written down
     Written --> Idle: the target moves to the result
-    Written --> Idle: refused, the target moved or an open edit is in the way
+    Written --> Idle: an open edit is in the way, the step is struck out
+    Written --> Saved: somebody else moved the target, at most three tries
 ```
+
+The chat does not add while a turn runs in it or in a thread that shares its copy. One
+chat adds at a time in a repository.
 
 Git makes the combined result without a folder, so nothing a person sees changes until
 the target moves. The target moves in one step, and only from the commit the result was
@@ -59,9 +68,9 @@ the chat's newer work with that.
 
 ## Scenario
 
-One chat with two pieces of work and one target. Other people, or other chats, commit to
-the target twice, at any moment. A person can have an edit open in a file the work also
-changes, or in another one. Nessa can stop between any two steps. The model leaves out
+One chat with two pieces of work, one target and three steps. Somebody else, or another
+chat, commits to the target at any moment. A person can have an edit open in a file the
+work also changes. Nessa can stop after it wrote a step down. The model leaves out
 conflicts between two changes of the same lines: Git finds those before anything is
 written down, and the tests cover them.
 

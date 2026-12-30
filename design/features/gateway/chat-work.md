@@ -19,6 +19,10 @@ Sources: [issue 3312](https://github.com/nessalabs/nessa-agent/issues/3312),
 - A person or a program can write in the project's folder and in the chat's copy at any
   moment. Git compares the files it is about to change right before it changes them.
 - Combining two trees without a folder needs Git 2.40 or later.
+- A person who puts the project's folder on another branch in the instant between the
+  look and the move can have that branch moved instead, and only when the chat's work
+  already builds on it.
+- Nessa reads why Git refused from what it says, in English.
 
 ## Requirements
 
@@ -38,16 +42,20 @@ Sources: [issue 3312](https://github.com/nessalabs/nessa-agent/issues/3312),
 - **CHATWORK-006**: Whether work was added is read from Git each time. After Nessa stopped halfway, the answer is what Git has.
   Required scenarios: stopped-before-it-landed, stopped-after-it-landed, the-target-was-reset
   Model rules: gateway-chat-work#KnowsWhatLanded
-- **CHATWORK-007**: Adding is refused, with nothing changed, while a turn runs in the chat, for a chat without its own copy, for a copy with another repository in it or with something Git has not finished, when the target is gone, and when another folder than the project's is on the target.
-  Required scenarios: while-a-turn-runs, no-copy-of-its-own, a-copy-that-is-not-whole, the-target-is-gone, another-folder-has-the-target
+- **CHATWORK-007**: Adding and undoing are refused, with nothing changed, while a turn runs in the chat or in a thread that shares its copy, for a chat without its own copy on this machine, when the target is gone, when another folder than the project's is on the target, and when Git has not finished something in the project's folder. Adding is also refused for a copy with another repository in it, or with something Git has not finished.
+  Required scenarios: while-a-turn-runs, no-copy-of-its-own, work-that-is-not-on-this-machine, a-copy-that-is-not-whole, the-target-is-gone, another-folder-has-the-target, the-projects-folder-is-in-the-middle-of-a-merge
 - **CHATWORK-008**: Saving, adding and undoing each write one audit event with the target's commit before and after, the cause, who asked, and the failure if there was one.
   Required scenarios: each-step-is-audited
+- **CHATWORK-009**: `sessions.getWork`, `sessions.addWork` and `sessions.undoWork` answer only the chat's owner. What became of the work is an outcome with at most the first 100 files. A refusal says whether it may have happened.
+  Required scenarios: only-the-owner-asks, where-the-work-stands-is-told, each-outcome-is-told, a-refusal-says-whether-it-may-have-happened, a-shut-door-changes-nothing
 
 ## Plan
 
 The chats' service checks who asks and that no turn runs, and asks its `WorkingCopies`
 port. `OwnCopies` in `nessa-away` owns the copy and its record, so it also keeps the
 steps. Git is reached only through `Worktrees`.
+
+`ChatWorkArea` in the gateway turns each answer into the wire's.
 
 Each step costs one merge of the changed files and one walk of the target's history to
 the step's commit.
@@ -57,5 +65,6 @@ the step's commit.
 - `docs/state/tla/services/gateway/ChatWork.tla`
 - `scripts/state-docs/probes/chat-work.mjs`
 - `crates/nessa-away/tests/away/chat_work.rs`
-- `crates/nessa-conversation/tests/conversation/chat_bases.rs`
+- `crates/nessa-conversation/tests/conversation/parent_stop/placement.rs`
+- `crates/nessa-gateway-sessions/tests/chat_work.rs`
 - `verification/eval/turns/stories/chatwork-added-and-taken-back.ts`
