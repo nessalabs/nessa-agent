@@ -127,3 +127,21 @@ fn spec_pushreview_004_a_remote_kept_under_other_names() {
     }
     assert!(!kept(&[]));
 }
+
+#[test]
+fn a_push_that_can_replace_what_is_there_is_told_apart() {
+    for (line, forced) in [
+        ("git push origin work", false),
+        ("git push -u --no-verify origin work", false),
+        ("git push -f origin work", true),
+        ("git push --force", true),
+        ("git push --force-with-lease origin work", true),
+        ("git push --force-if-includes origin work", true),
+        ("git push origin +work", true),
+        ("git push origin +work:main", true),
+    ] {
+        let argv: Vec<String> = line.split(' ').map(str::to_owned).collect();
+        assert!(PushCommand::read(&argv).is_some(), "{line}");
+        assert_eq!(forces_push(&argv), forced, "{line}");
+    }
+}

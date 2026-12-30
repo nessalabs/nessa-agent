@@ -58,7 +58,7 @@ export function askedTool(
   if (nessaShellNames.has(name))
     return { server: "nessa", tool: "shell", input, readable }
   const slashed = /^([A-Za-z0-9_-]+)\/([A-Za-z0-9_-]+)$/.exec(name)
-  if (slashed?.[1] && slashed[2])
+  if (slashed?.[1] && slashed[2] && builtIn(slashed[1]))
     return { server: slashed[1], tool: slashed[2], input, readable }
   return { tool: name, input, readable }
 }

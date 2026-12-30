@@ -55,13 +55,15 @@ function fixture(
   )
   store.dispatch(bindConversation({ id: "c0", serverId: server }))
   const chat = () => store.getState().conversation.conversations[0]!
-  const send = (words: string) => {
+  const send = (words: string, asked = true) => {
     store.dispatch(setDraft({ draft: textContent(words) }))
     return store.dispatch(
       sendDraft({
         id: "c0",
         content: textContent(words),
-        turnDown: [{ target: targets[0]!, optionId: "deny" }, { target: targets[1]! }],
+        turnDown: asked
+          ? [{ target: targets[0]!, optionId: "deny" }, { target: targets[1]! }]
+          : [],
       }),
     )
   }
@@ -128,13 +130,13 @@ it("[PANELASK-006|test|answered-elsewhere] an answer to a question already settl
   expect(chat().error).toBeUndefined()
 })
 
-it("[PANELASK-005|test|words-stop-an-answer-on-its-way] words sent during Allow all stop it before the next question", async () => {
+function held() {
   let open = () => {}
   const gate = new Promise<void>((done) => {
     open = done
   })
-  const { store, calls, chat, send } = fixture({}, { a: gate })
-  const allowing = store.dispatch(
+  const chat = fixture({}, { a: gate })
+  const allowing = chat.store.dispatch(
     controlConversation({
       id: "c0",
       control: {
@@ -143,12 +145,35 @@ it("[PANELASK-005|test|words-stop-an-answer-on-its-way] words sent during Allow 
       },
     }),
   )
+  return { ...chat, open: () => open(), allowing }
+}
+
+it.each([true, false])(
+  "[PANELASK-005|test|words-stop-an-answer-on-its-way] words sent during Allow all stop it before the next question (question settled: %s)",
+  async (asked) => {
+    const { calls, chat, send, open, allowing } = held()
+    await vi.waitFor(() => expect(calls).toEqual(["a"]))
+    const sent = send("stop, do something else", asked)
+    open()
+    await Promise.all([allowing, sent])
+    expect([...calls].sort()).toEqual(asked ? ["a", "a", "b", "words"] : ["a", "words"])
+    expect(calls.at(-1)).toBe("words")
+    expect(chat().controlPending).toBe(false)
+  },
+)
+
+it("[PANELASK-005|test|two-messages-keep-their-order] a second message waits for the first and its answers", async () => {
+  const { calls, chat, send, open, allowing } = held()
   await vi.waitFor(() => expect(calls).toEqual(["a"]))
-  const sent = send("stop, do something else")
-  await Promise.resolve()
-  expect(calls).toEqual(["a"])
+  const first = send("one")
+  const second = send("two")
+  const third = send("three", false)
   open()
-  await Promise.all([allowing, sent])
-  expect(calls).toEqual(["a", "a", "b", "words"])
+  await Promise.all([allowing, first, second, third])
+  expect(calls).toEqual(["a", "a", "b", "words", "a", "b", "words", "words"])
+  const said = chat().turns.flatMap((turn) =>
+    turn.from === "user" ? [contentText(turn.content)] : [],
+  )
+  expect(said).toEqual(["one", "two", "three"])
   expect(chat().controlPending).toBe(false)
 })

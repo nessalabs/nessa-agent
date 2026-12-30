@@ -72,6 +72,7 @@ export const permissionSamples = {
             { id: "9876543210", title: "Test the sign in page" },
           ],
           more: 0,
+          forced: false,
         },
       },
     ),

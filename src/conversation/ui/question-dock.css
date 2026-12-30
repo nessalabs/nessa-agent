@@ -37,6 +37,11 @@
   overscroll-behavior: contain;
 }
 
+.question-dock-head,
+.question-dock-detail {
+  flex: none;
+}
+
 .question-dock-head {
   display: flex;
   gap: 10px;

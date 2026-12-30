@@ -13,6 +13,7 @@ export interface PushAsk {
   readonly branch: string
   readonly commits: readonly { readonly id: string; readonly title: string }[]
   readonly more: number
+  readonly forced: boolean
 }
 
 export interface PermissionOrigin {

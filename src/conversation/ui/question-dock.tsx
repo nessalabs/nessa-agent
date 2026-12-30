@@ -16,6 +16,11 @@ const showLast = (choices: HTMLDivElement | null) => {
   if (body) body.scrollTop = body.scrollHeight
 }
 
+const showFirst = (details: HTMLDListElement | null) => {
+  const body = details?.parentElement
+  if (body) body.scrollTop = 0
+}
+
 const pressedOnce = (event: KeyboardEvent) => {
   if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault()
 }
@@ -84,18 +89,18 @@ export function QuestionDock({
       data-risky={risky || undefined}
       onKeyDown={pressedOnce}
     >
+      <div className="question-dock-head">
+        <p id={`${id}-title`} className="question-dock-title" role="status">
+          <Saying said={title} />
+        </p>
+        {corner ? <span className="question-dock-corner">{corner}</span> : null}
+      </div>
+      {detail ? (
+        <p className="question-dock-detail">
+          <Saying said={detail} />
+        </p>
+      ) : null}
       <div className="question-dock-body">
-        <div className="question-dock-head">
-          <p id={`${id}-title`} className="question-dock-title" role="status">
-            <Saying said={title} />
-          </p>
-          {corner ? <span className="question-dock-corner">{corner}</span> : null}
-        </div>
-        {detail ? (
-          <p className="question-dock-detail">
-            <Saying said={detail} />
-          </p>
-        ) : null}
         {command === undefined ? null : (
           <pre className="question-dock-command" tabIndex={0} aria-label="Command">
             {shownCommand(command)}
@@ -104,6 +109,7 @@ export function QuestionDock({
         {children}
         {open && facts.length > 0 ? (
           <dl
+            ref={showFirst}
             id={`${id}-facts`}
             className="question-dock-facts"
             aria-label="Details"

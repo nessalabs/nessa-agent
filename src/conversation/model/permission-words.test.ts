@@ -105,6 +105,7 @@ const cases: readonly (readonly [string, PermissionAsk, ReturnType<typeof said>]
             { id: "9876543210", title: "Test it" },
           ],
           more: 0,
+          forced: false,
         },
       },
     ),
@@ -119,7 +120,7 @@ const cases: readonly (readonly [string, PermissionAsk, ReturnType<typeof said>]
     ask(
       "Bash",
       { command: "git push --force origin main", dangerouslyDisableSandbox: true },
-      { push: { remote: "origin", branch: "main", commits: [], more: 0 } },
+      { push: { remote: "origin", branch: "main", commits: [], more: 0, forced: true } },
     ),
     {
       title: "Force push to main?",
@@ -131,6 +132,28 @@ const cases: readonly (readonly [string, PermissionAsk, ReturnType<typeof said>]
     "a command given as separate words",
     ask("execute", { command: ["rm", "-rf", "my notes"] }),
     { title: "Run this command?", command: "rm -rf 'my notes'" },
+  ],
+  [
+    "a push given as argv",
+    ask(
+      "shell",
+      { argv: ["git", "push", "origin", "main"] },
+      { push: { remote: "origin", branch: "main", commits: [], more: 0, forced: false } },
+    ),
+    { title: "Push to main?", detail: "On origin", command: "git push origin main" },
+  ],
+  [
+    "a file change Codex describes by place",
+    ask("edit", {
+      toolCall: { locations: [{ path: "/w/config.txt" }] },
+      metadata: null,
+    }),
+    { title: "Change config.txt?", detail: "In w" },
+  ],
+  [
+    "a title that looks like a folder",
+    ask("src/main", { path: "/w/src/main" }),
+    { title: "Let Claude use “src/main”?" },
   ],
   [
     "a command that also names a tool",
@@ -281,6 +304,7 @@ const renamed: Readonly<Record<string, string>> = {
   old_string: "Before",
   new_string: "After",
   command: "",
+  argv: "",
   script: "",
   description: "Claude says",
   reason: "Claude says",
@@ -292,7 +316,10 @@ describe("[PANELASK-003|test|nothing-is-left-out] every argument and the tool's 
     const facts = words.facts.map(({ name, value }) => `${name} ${value}`)
     const shown = loose([words.command ?? "", ...facts].join(" "))
     for (const leaf of leaves(JSON.parse(asked.argumentsJson)))
-      expect(shown).toContain(loose(renamed[leaf] ?? leaf))
+      expect(
+        [renamed[leaf] ?? leaf, leaf].some((name) => shown.includes(loose(name))),
+        leaf,
+      ).toBe(true)
     expect(words.facts.at(-1)?.name).toBe("Tool")
     expect(shown).toContain(
       loose(
@@ -314,7 +341,7 @@ it.each(["Bash", "mcp__nessa__shell", "mcp__linear__delete"])(
 )
 
 it("[PANELASK-002|test|allowed-one-by-one] a push, a page and a secret are never allowed together with others", () => {
-  const push = { remote: "origin", branch: "x", commits: [], more: 0 }
+  const push = { remote: "origin", branch: "x", commits: [], more: 0, forced: false }
   expect(allowedTogether(ask("Bash", { command: "ls" }))).toBe(true)
   expect(allowedTogether(ask("Bash", { command: "git push" }, { push }))).toBe(false)
   expect(
@@ -332,10 +359,7 @@ describe("[PANELASK-004|test|lasting-choices] the lasting choices of", () => {
     [
       "a connected app",
       ask("mcp__linear__create_issue", {}),
-      [
-        "Always allow “Create issue” from Linear in this project",
-        "Never allow “Create issue” from Linear in this project",
-      ],
+      ["Always allow “Create issue” in Linear", "Never allow “Create issue” in Linear"],
     ],
     [
       "a browser page",
@@ -347,7 +371,7 @@ describe("[PANELASK-004|test|lasting-choices] the lasting choices of", () => {
       ask(
         "mcp__github__push",
         {},
-        { push: { remote: "origin", branch: "x", commits: [], more: 0 } },
+        { push: { remote: "origin", branch: "x", commits: [], more: 0, forced: false } },
       ),
       [],
     ],

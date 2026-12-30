@@ -53,12 +53,6 @@ export function commandWords(value: unknown): string | undefined {
     : undefined
 }
 
-const forces = /^(-f|--force|--force-with-lease(=.*)?|--force-if-includes|\+.+)$/
-
-export function forcesPush(command: string): boolean {
-  return read(command).words.some((word) => forces.test(word.text))
-}
-
 function toolCall(
   command: string,
 ): { tool: string; input: Record<string, unknown> } | undefined {

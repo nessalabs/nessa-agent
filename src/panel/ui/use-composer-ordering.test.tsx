@@ -38,7 +38,7 @@ function Surface({
     () => waiting,
   )
   return (
-    <form onSubmit={composer.submit}>
+    <form onSubmit={composer.submit} onKeyDownCapture={composer.ignoreHeldReturn}>
       <button type="submit">Send</button>
       <output>{String(composer.expanded)}</output>
     </form>
@@ -120,4 +120,21 @@ it("[PANELASK-005|test|composer-passes-the-questions] sends the waiting question
   await render("A", "something else", submit)
   await send()
   expect(submit.mock.calls[0]?.[1]).toBe(waiting)
+})
+
+it("[PANELASK-002|test|a-held-key] a held Return key in the message box sends nothing more", async () => {
+  await render("A", "words", vi.fn())
+  const taken = (held: Partial<KeyboardEventInit>) => {
+    const event = new KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+      ...held,
+    })
+    container.querySelector("button")?.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+  expect(taken({ repeat: true })).toBe(true)
+  expect(taken({ repeat: true, shiftKey: true })).toBe(false)
+  expect(taken({ repeat: false })).toBe(false)
 })

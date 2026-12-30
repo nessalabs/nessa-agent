@@ -244,9 +244,9 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
     let admissionAttempted = false
     let turn: ControlTurn | undefined
     try {
-      if (turnDown.length > 0) {
-        await extra.controlTurns.stopAndWait(id)
-        turn = extra.controlTurns.take(id)
+      extra.controlTurns.stop(id)
+      if (turnDown.length > 0 || extra.controlTurns.sending(id)) {
+        turn = await extra.controlTurns.takeNext(id)
         dispatch(controlStarted(id))
       }
       const created = await extra.conversation.create(serverId, conv.selection)
@@ -284,10 +284,7 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
       if (turnDown.length > 0) await dispatch(refollowConversation(id))
       throw error
     } finally {
-      if (turn) {
-        turn.end()
-        dispatch(controlFinished(id))
-      }
+      if (turn?.end()) dispatch(controlFinished(id))
     }
   },
 )
@@ -655,8 +652,9 @@ export const controlConversation = createAsyncThunk<
     )
       return
     const requestedOrder = control.kind === "reorder" ? control.executionIds : []
-    if (retryOperation) retryOperation.inflight = true
     const turn = extra.controlTurns.take(id)
+    if (!turn) return
+    if (retryOperation) retryOperation.inflight = true
     try {
       dispatch(controlStarted(id))
       if (control.kind === "close")
@@ -737,8 +735,7 @@ export const controlConversation = createAsyncThunk<
         retryOperation.inflight = false
         extra.preparedOperations.prune(getState().conversation.conversations)
       }
-      turn.end()
-      dispatch(controlFinished(id))
+      if (turn.end()) dispatch(controlFinished(id))
     }
   },
 )

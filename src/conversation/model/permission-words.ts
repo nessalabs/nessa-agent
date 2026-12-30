@@ -1,6 +1,6 @@
 import { actPhrase, stepRow, type BrowserAsk, type BrowserSaid } from "./browser-ask"
 import { askedTool, builtIn, type AskedInput as Input } from "./asked-tool"
-import { commandWords, forcesPush } from "./command-gist"
+import { commandWords } from "./command-gist"
 import type { PermissionAsk } from "./permission-ask"
 import { publishAskWords } from "./publish-ask"
 import { named, type Said } from "./said"
@@ -53,7 +53,7 @@ export const serverName = (server: string) => {
 
 const quoted = (words: string): Said => ["“", named(words.trim()), "”"]
 
-const commandKeys = ["command", "cmd", "script"] as const
+const commandKeys = ["command", "cmd", "argv", "script"] as const
 
 const MOST_SHOWN = 160
 
@@ -172,19 +172,15 @@ function browserWords(asked: NonNullable<PermissionAsk["browser"]>): Sentence {
   }
 }
 
-function pushWords(
-  push: NonNullable<PermissionAsk["push"]>,
-  command: string | undefined,
-): Sentence {
+function pushWords(push: NonNullable<PermissionAsk["push"]>): Sentence {
   const count = push.commits.length + push.more
   const what = count === 0 ? "" : ` ${counted(count, "commit")}`
-  const forced = command !== undefined && forcesPush(command)
   return {
-    title: [`${forced ? "Force push" : "Push"}${what} to `, named(push.branch), "?"],
+    title: [`${push.forced ? "Force push" : "Push"}${what} to `, named(push.branch), "?"],
     detail: [
       "On ",
       named(push.remote),
-      ...(forced ? [", and it can replace what is there"] : []),
+      ...(push.forced ? [", and it can replace what is there"] : []),
     ],
     facts: [
       ...push.commits.map((commit) => ({
@@ -199,7 +195,13 @@ function pushWords(
 }
 
 function changedFiles(input: Input): readonly string[] {
-  return isObject(input.changes) ? Object.keys(input.changes) : []
+  if (isObject(input.changes)) return Object.keys(input.changes)
+  const places = isObject(input.toolCall) ? input.toolCall.locations : undefined
+  return Array.isArray(places)
+    ? places.flatMap((place: unknown) =>
+        isObject(place) && typeof place.path === "string" ? [place.path] : [],
+      )
+    : []
 }
 
 function changeDetail(input: Input, folder: string | undefined): Said | undefined {
@@ -386,7 +388,7 @@ function sentenceFor(
   }
   if (ask.browser) return browserWords(ask.browser)
   if (ask.origin.kind === "mcpApp") return appWords(ask, agent, input)
-  if (ask.push) return pushWords(ask.push, command)
+  if (ask.push) return pushWords(ask.push)
   const own = builtIn(server) ? nessaTool(tool, input, command) : undefined
   if (own) return own
   if (command !== undefined && (server === undefined || builtIn(server)))

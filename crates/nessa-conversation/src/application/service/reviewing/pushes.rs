@@ -3,7 +3,7 @@ use super::super::{
 };
 use crate::application::drive_tools::{command_argv, literal_argv};
 use crate::application::AccessAction;
-use nessa_changes::domain::{Push, PushCommand};
+use nessa_changes::domain::{forces_push, Push, PushCommand};
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::view::{
     ConversationPermission, ConversationPermissionAsk, ConversationPermissionOrigin,
@@ -30,6 +30,7 @@ pub(in crate::application::service) struct PushReads {
 
 pub(super) struct AskedPush {
     command: PushCommand,
+    forced: bool,
     folder: Option<PathBuf>,
 }
 
@@ -57,6 +58,7 @@ impl ConversationService {
         let Some(live) = self.live_now(id, caller).await? else {
             return Ok(None);
         };
+        let forced = asked.forced;
         let read = async {
             let may = self.may_read_push(id, caller, &live.push_reads.admitting);
             match may.await {
@@ -69,7 +71,7 @@ impl ConversationService {
             tracing::warn!("a waiting push was not read in time");
             None
         });
-        Ok(push.map(push_view))
+        Ok(push.map(|push| push_view(push, forced)))
     }
 
     async fn may_read_push(
@@ -113,12 +115,14 @@ pub(super) fn asked_push(review: &ConversationPermission) -> Option<AskedPush> {
     }
     let arguments: serde_json::Value = serde_json::from_str(&review.arguments_json).ok()?;
     let argv = command_argv(&review.tool_name, &arguments)?;
-    let command = match argv.as_slice() {
+    let argv = match argv.as_slice() {
         [shell, flag, line] if is_shell(shell) && matches!(flag.as_str(), "-c" | "-lc") => {
-            PushCommand::read(&literal_argv(line)?)
+            literal_argv(line)?
         }
-        argv => PushCommand::read(argv),
-    }?;
+        _ => argv,
+    };
+    let command = PushCommand::read(&argv)?;
+    let forced = forces_push(&argv);
     let named = FOLDER_ARGUMENTS
         .iter()
         .find_map(|name| arguments.get(name).filter(|folder| !folder.is_null()));
@@ -126,7 +130,11 @@ pub(super) fn asked_push(review: &ConversationPermission) -> Option<AskedPush> {
         Some(folder) => Some(folder.as_str()?.into()),
         None => None,
     };
-    Some(AskedPush { command, folder })
+    Some(AskedPush {
+        command,
+        forced,
+        folder,
+    })
 }
 
 fn is_shell(program: &str) -> bool {
@@ -134,7 +142,7 @@ fn is_shell(program: &str) -> bool {
     SHELLS.contains(&name)
 }
 
-fn push_view(push: Push) -> ConversationPush {
+fn push_view(push: Push, forced: bool) -> ConversationPush {
     ConversationPush {
         remote: push.remote,
         branch: push.branch,
@@ -147,5 +155,6 @@ fn push_view(push: Push) -> ConversationPush {
             })
             .collect(),
         more: push.more,
+        forced,
     }
 }

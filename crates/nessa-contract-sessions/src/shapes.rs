@@ -1030,6 +1030,7 @@ pub struct SessionPush {
     pub branch: String,
     pub commits: Vec<SessionPushedCommit>,
     pub more: u64,
+    pub forced: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

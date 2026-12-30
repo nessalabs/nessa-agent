@@ -205,6 +205,7 @@ export function App({
     openPaste,
     focusComposer,
     submit,
+    ignoreHeldReturn,
     changeContent,
     pressChip,
     pasteAttachment,
@@ -667,6 +668,7 @@ export function App({
               onExpandedChange={changeExpanded}
               generating={false}
               onSubmit={submit}
+              onKeyDownCapture={ignoreHeldReturn}
             >
               <PermissionQuestion
                 asks={permissions}

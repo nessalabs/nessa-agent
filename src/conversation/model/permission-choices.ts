@@ -58,8 +58,7 @@ export function lastingLabel(ask: PermissionAsk, choice: PermissionChoice): Said
   return [
     choice.effect === "allow" ? "Always allow “" : "Never allow “",
     named(plainName(tool)),
-    "” from ",
+    "” in ",
     named(serverName(server)),
-    " in this project",
   ]
 }

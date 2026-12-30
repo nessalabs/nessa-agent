@@ -2631,9 +2631,13 @@
           "type": "integer",
           "minimum": 0,
           "description": "How many further commits are left out."
+        },
+        "forced": {
+          "type": "boolean",
+          "description": "Whether the command may replace commits the branch already has on the remote."
         }
       },
-      "required": ["remote", "branch", "commits", "more"]
+      "required": ["remote", "branch", "commits", "more", "forced"]
     },
     "SessionPushedCommit": {
       "type": "object",

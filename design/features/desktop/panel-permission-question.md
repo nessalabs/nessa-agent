@@ -20,6 +20,10 @@ owns the chart and the model.
   and files.
 - A press that lands within half a second of a question appearing was meant for
   what was there before.
+- The agent program names its own tools and says which connected app a tool belongs
+  to. The panel trusts that name for its sentence, as the gateway does for its rules.
+- Whether a push can replace what is there is read by the gateway, from the same
+  words it reads the push from.
 - The desktop window keeps its own cards. Both read the same sentences for a
   command, a page and a publish.
 
@@ -27,14 +31,14 @@ owns the chart and the model.
 
 - **PANELASK-001**: The panel shows one waiting question at a time, on top of the message box, and says how many wait. A newer question never takes the place of the one being read.
   Required scenarios: every-order-of-questions, front-keeps-its-place, a-new-question-waits-its-turn
-- **PANELASK-002**: A press answers only a question that was drawn for half a second in a window the person could see. "Allow all" answers exactly the questions its open list names, and stops at the first that is refused. A push, a publish and a command that uses a secret are never in that list.
+- **PANELASK-002**: A press answers only a question that was drawn for half a second in a window the person could see. "Allow all" answers exactly the questions its open list names, and stops at the first that is refused. A push Nessa recognised, a publish and a command that uses a secret are never in that list.
   Required scenarios: next-question-waits-again, late-questions-are-not-covered, press-too-soon, next-one-needs-its-own-press, hidden-does-not-count, allow-all-names-what-it-covers, allow-all-stops-at-a-failure, allowed-one-by-one, a-held-key
-- **PANELASK-003**: Every kind of permission has a plain sentence. A command is always in view, a push that can replace what is there says so, and every argument the agent sent, with the tool's own name, can be read under Details.
+- **PANELASK-003**: Every kind of permission has a plain sentence. A command is always in view, a push the gateway reads as one that can replace what is there says so, and every argument the agent sent, with the tool's own name, can be read under Details.
   Required scenarios: every-kind-in-plain-words, nothing-is-left-out, unreadable-arguments
 - **PANELASK-004**: Allow and Not now are for this once. A lasting choice is offered only where its label says what it covers: a page, an installed app or a connected app's tool. For anything else one is offered only when the agent gives no other way to allow, in the agent's own words.
   Required scenarios: lasting-choices, only-a-lasting-allow, the-agents-own-lasting-choice
-- **PANELASK-005**: Words sent while questions wait turn down every one that has loaded first, and reach the agent after. They stop an "Allow all" on its way before its next question. A question still loading was never read, so it asks afterwards. A question that was already settled does not hold them back. If one cannot be turned down, the words go back to the message box, or stay as a message to send again when something new was typed there.
-  Required scenarios: words-turn-down, words-after-the-answers, already-answered, words-come-back, words-stop-an-answer-on-its-way, composer-passes-the-questions
+- **PANELASK-005**: Words sent while questions wait turn down every one that has loaded first, and reach the agent after. They stop an "Allow all" on its way before its next question, whatever was waiting when they were sent, and a second message waits for the first. A question still loading was never read, so it asks afterwards. A question that was already settled does not hold them back. If one cannot be turned down, the words go back to the message box, or stay as a message to send again when something new was typed there.
+  Required scenarios: words-turn-down, words-after-the-answers, already-answered, words-come-back, words-stop-an-answer-on-its-way, two-messages-keep-their-order, composer-passes-the-questions
 - **PANELASK-006**: The question says when it is loading, when it could not load (with Try again), and when its last minute has begun. Its buttons rest while the gateway is away or an answer is on its way, and an answer to a question settled elsewhere raises no error.
   Required scenarios: loading-and-failed, last-minute, no-answer-offline, focus-goes-back, answered-elsewhere, settled-elsewhere
 - **PANELASK-007**: A request for more access asks in the same place, in Nessa's own words, with the agent's words under Details. Full access is the only red Allow, and its warning stays in view for as long as Allow can be pressed.
@@ -76,6 +80,11 @@ folder or a site.
   every key and value of every kind.
 - Words sent while "Allow all" was still answering could lose to it. Answers now hold
   one turn per chat; words stop the turn and wait for it.
+- Two messages sent behind one held answer took the turn at the same time, and a
+  message sent with nothing waiting did not stop an "Allow all". Turns are now a
+  line per chat, and every message stops the answer that holds it.
+- The panel read "force" from the command's text, a second reader of a push. The
+  gateway already read the same words, so it says so in `push.forced`.
 - The panel wrote "in this project" on a choice the agent keeps for a session. Only
   Nessa's own project rules are reworded.
 

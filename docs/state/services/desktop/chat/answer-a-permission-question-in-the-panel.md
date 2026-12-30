@@ -59,7 +59,7 @@ arrow beside Allow. Typing something else is also an answer.
 | Which server and tool ask | `askedTool` in `asked-tool.ts` | the sentence, the choices and the Details |
 | What the question says | `askWords` in `permission-words.ts` | one sentence, a detail, a command, and every argument and the tool's name under Details |
 | Which choices are offered | `askChoices` in `permission-choices.ts` | Allow, Not now, and lasting choices only where their label says what they cover |
-| That an answer is on its way | one turn per chat in `control-turns.ts`, shown as `controlPending` | the buttons wait; typed words stop the turn and wait for its end |
+| That an answer is on its way | one line of turns per chat in `control-turns.ts`, shown as `controlPending` | the buttons wait; typed words stop the turn and wait for its end |
 | The typed words | the draft, then the turn `sendDraft` makes | a refused send puts them back in the draft |
 
 ```mermaid
@@ -98,6 +98,7 @@ that is still loading is one the panel has not listed yet: words do not turn it 
 it asks afterwards. A refusal, an expiry and
 another window's answer all count as closed. The half second itself and the
 hidden window are tested in `permission-question.test.tsx`; every order of three
-questions is explored on the real reducer in `panel-asks.test.ts`. Probes:
+questions is explored on the real reducer in `panel-asks.test.ts`. Two or three messages
+behind one held answer are tested on the real store in `turn-down.test.ts`. Probes:
 `scripts/state-docs/probes/panel-permission-question.mjs`, six controls that
 each break their rule, and two witnesses.
