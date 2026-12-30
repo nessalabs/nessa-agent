@@ -90,19 +90,22 @@ fn proof_services_009_a_returning_gateway_keeps_the_wish_to_stop() {
 }
 
 #[kani::proof]
-fn proof_services_009_what_is_saved_wins_except_over_a_wish_to_stop() {
+fn proof_services_009_what_another_gateway_saved_is_never_undone() {
     let known = Run::saved(kani::any(), any_state());
     let saved = Run::saved(kani::any(), any_state());
-    let joined = known.joined(saved);
-    assert!(joined.number() == saved.number());
-    assert!(joined.state().is_over() == saved.state().is_over());
-    if saved.state().is_over() || !known.state().stop_wanted() {
-        assert!(joined == saved);
-        kani::cover!(saved.state().is_over());
-        kani::cover!(saved.state().stop_wanted());
+    let next = known.overtaken_by(saved);
+    assert!(next.number() == saved.number());
+    if saved.number() != known.number() || saved.state().is_over() {
+        assert!(next == saved);
+        kani::cover!(saved.number() != known.number());
+        kani::cover!(saved.number() == known.number());
     } else {
-        assert!(joined.state().stop_wanted());
-        kani::cover!(!saved.state().stop_wanted());
+        assert!(next.state().is_over() == known.state().is_over());
+        assert!(
+            !saved.state().stop_wanted() || next.state().stop_wanted() || next.state().is_over()
+        );
+        kani::cover!(next == known && next != saved);
+        kani::cover!(next == saved && next != known);
     }
 }
 

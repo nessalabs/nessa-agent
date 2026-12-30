@@ -155,7 +155,8 @@ list when a person or its agent removes it, or with its chat. The model is on th
 | The gateway was killed while it was stopping one | The next one ends it |
 | It ended while no gateway ran | The next one says ended, and that something may be left over |
 | Two gateways overlap in an update | The next one waits for the name and tries again. It never says ended meanwhile |
-| One is stopped, ended or removed while the next gateway waits | The next one reads what is saved once it has the program, and goes by that. A stop is carried out |
+| One is stopped, ended, started again or removed by the old gateway while the next one waits | Each saves only over what it last saw. The next one goes by what is saved, both when it is asked something and once it has the program |
+| The old gateway writes an end late, after the next one started the service again | The late write is dropped |
 | What was saved can't be read then | It is read again until it can be, and nothing is decided meanwhile |
 | An older run reports late | Dropped |
 | The chat is moved while one runs | The move is refused, and says why |
@@ -172,17 +173,17 @@ list when a person or its agent removes it, or with its chat. The model is on th
 - **SERVICES-002**: A start is refused when its port answers already. After it, the service says whether its port answers. One that ends or can't start says so with the end of its log, and is not started again by itself.
   Required scenarios: port-already-taken, port-answers, no-port-named, slow-to-answer, ends-by-itself, cannot-start
 - **SERVICES-003**: A stop answers stopped only when the program is gone, and says when something it started may be left. One that did not end in time says that it still runs, and can be asked again. A stop asked of either gateway in an update is carried out.
-  Required scenarios: a-stop-saved-while-the-next-gateway-waited, a-stop-asked-of-the-gateway-that-waits, ended-or-removed-while-the-next-gateway-waited, a-stop-nobody-can-carry-out-is-answered, stopped, left-over-after-stop, still-running, stopped-twice, stop-while-starting, killed-while-stopping
+  Required scenarios: a-stop-saved-while-the-next-gateway-waited, a-stop-asked-of-the-gateway-that-waits, a-stop-of-a-run-the-old-gateway-started-meanwhile, a-stop-of-what-the-old-gateway-removed-meanwhile, ended-or-removed-while-the-next-gateway-waited, a-stop-nobody-can-carry-out-is-answered, stopped, left-over-after-stop, still-running, stopped-twice, stop-while-starting, killed-while-stopping
 - **SERVICES-004**: A deleted chat's services are ended before its folder can go, and none starts in a chat that is being deleted. One that still runs holds the deletion back. Something left over does not.
   Required scenarios: chat-deleted, start-while-deleting, still-running-holds-it, left-over-does-not
 - **SERVICES-005**: An agent reaches the services of its own chat, a person those of chats in projects whose terminals they may open. A plugin and a visitor reach none.
   Required scenarios: agent-in-its-chat, another-chats-service-refused, person-in-a-project, visitor-refused, plugin-refused
-- **SERVICES-006**: A start and a stop are written down before they are done, and as they ended: who, which service, which run. Without the first record nothing is done. A stop is not answered as stopped before its end is written down, and an end that can't be written is kept and written later, once and in order. A refusal is written down too.
-  Required scenarios: on-record, no-record-no-start, refusal-on-record, an-end-that-cannot-be-written-yet, an-unwritten-end-comes-before-the-next-start, a-row-that-cannot-be-read-is-read-again
+- **SERVICES-006**: A start and a stop are written down before they are done, and as they ended: who, which service, which run. Without the first record nothing is done. A stop is not answered as stopped before its end is written down, and an end that can't be written is kept and written later, once, in order and with the time it happened. A gateway never saves over what it has not seen. A refusal is written down too.
+  Required scenarios: on-record, no-record-no-start, refusal-on-record, an-end-that-cannot-be-written-yet, an-unwritten-end-comes-before-the-next-start, a-row-that-cannot-be-read-is-read-again, a-late-retry-never-undoes-what-came-after, a-row-saved-by-another-is-not-overwritten, an-entry-says-when-it-happened
 - **SERVICES-007**: Each run has its own log, read in parts and cut when it is past its limit, with a line that marks the cut. It is looked at once more when the run ends. While one service writes without end or can't be ended, another can be started, read and stopped.
   Required scenarios: log-cut-and-marked, cut-once-more-at-the-end, a-log-for-each-run, others-go-on
-- **SERVICES-008** [model]: However start, stop, deletion, an exit and a restart of the gateway fall together, one name never has two programs, nothing runs that is shown as over, a wish to stop is never lost, none is answered as stopped before that is saved, and nothing runs for a chat that is gone.
-  Model rules: gateway-project-services#OneProgram, gateway-project-services#OverIsOver, gateway-project-services#StopIsKept, gateway-project-services#StoppedIsWritten, gateway-project-services#NoneAfterTheChat
+- **SERVICES-008** [model]: However start, stop, deletion, an exit and a restart of the gateway fall together, one name never has two programs, nothing runs that is shown as over, a wish to stop is never lost, none is answered as stopped before that is saved, an end that is saved is never undone, and nothing runs for a chat that is gone.
+  Model rules: gateway-project-services#OneProgram, gateway-project-services#OverIsOver, gateway-project-services#StopIsKept, gateway-project-services#StoppedIsWritten, gateway-project-services#EndedStaysEnded, gateway-project-services#NoneAfterTheChat
 - **SERVICES-009** [provable]: The step from one state to the next follows the chart, and a report of an older run changes nothing.
 - **SERVICES-010**: Beside a chat, the list shows each service with its state and port, opens its page in Nessa's browser, shows its log, stops it and starts it again. It has a state for one, many, one that failed and a list that can't be read, which it reads again by itself until it gets an answer. Nessa puts it there while the chat has services, also after a restart, and not in Simple mode.
   Required scenarios: each-state, opens-its-page, shows-its-log, stops, reads-again, there-after-a-restart, not-in-simple

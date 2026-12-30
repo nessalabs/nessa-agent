@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{path::PathBuf, time::SystemTime};
 
 use nessa_conversation_core::ConversationId;
 use nessa_services_core::{Run, State};
@@ -42,6 +42,7 @@ pub enum What {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
+    pub at: SystemTime,
     pub by: Actor,
     pub chat: ConversationId,
     pub name: ServiceName,

@@ -2,7 +2,7 @@ use std::{
     fmt::Display,
     path::Path,
     sync::{Arc, Mutex, PoisonError},
-    time::UNIX_EPOCH,
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use async_trait::async_trait;
@@ -13,12 +13,11 @@ use nessa_data::local::{
     OpenError, Schema,
 };
 use nessa_services::{
-    application::{ServiceStore, StoreProblem},
+    application::{Saved, ServiceStore, StoreProblem},
     domain::{
         Actor, Entry, Port, Run, Service, ServiceCommand, ServiceId, ServiceName, State, What,
     },
 };
-use nessa_timer::clock;
 use serde_json::{json, Value};
 
 const SCHEMA: &str = include_str!("schema.sql");
@@ -36,8 +35,8 @@ fn damaged() -> StoreProblem {
     StoreProblem("a kept service can't be read".into())
 }
 
-fn now_ms() -> i64 {
-    let since = clock::wall_now().duration_since(UNIX_EPOCH);
+fn at_ms(at: SystemTime) -> i64 {
+    let since = at.duration_since(UNIX_EPOCH);
     since.map_or(0, |since| {
         i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
     })
@@ -112,7 +111,7 @@ fn write_down(transaction: &Transaction<'_>, entry: &Entry) -> Result<(), StoreP
                 entry.run,
                 by(&entry.by).to_string(),
                 what(&entry.what).to_string(),
-                now_ms(),
+                at_ms(entry.at),
             ],
         )
         .map_err(unavailable)?;
@@ -215,16 +214,38 @@ impl SqlServices {
         .map_err(unavailable)?
     }
 
-    async fn write(
+    async fn write<T: Send + 'static>(
         &self,
-        work: impl FnOnce(&Transaction<'_>) -> Result<(), StoreProblem> + Send + 'static,
-    ) -> Result<(), StoreProblem> {
+        work: impl FnOnce(&Transaction<'_>) -> Result<T, StoreProblem> + Send + 'static,
+    ) -> Result<T, StoreProblem> {
         self.with(move |connection| {
             let transaction = connection
                 .transaction_with_behavior(TransactionBehavior::Immediate)
                 .map_err(unavailable)?;
-            work(&transaction)?;
-            transaction.commit().map_err(unavailable)
+            let done = work(&transaction)?;
+            transaction.commit().map_err(unavailable)?;
+            Ok(done)
+        })
+        .await
+    }
+
+    async fn write_if_seen(
+        &self,
+        seen: Option<Run>,
+        service: ServiceId,
+        entries: Vec<Entry>,
+        work: impl FnOnce(&Transaction<'_>) -> Result<(), StoreProblem> + Send + 'static,
+    ) -> Result<Saved, StoreProblem> {
+        self.write(move |transaction| {
+            let row = read(transaction, Some(&service))?.into_iter().next();
+            if row.as_ref().map(|row| row.run) != seen {
+                return Ok(Saved::Overtaken(row));
+            }
+            work(transaction)?;
+            for entry in &entries {
+                write_down(transaction, entry)?;
+            }
+            Ok(Saved::Now)
         })
         .await
     }
@@ -243,29 +264,30 @@ impl ServiceStore for SqlServices {
             .map(|found| found.into_iter().next())
     }
 
-    async fn put(&self, service: &Service, entries: Vec<Entry>) -> Result<(), StoreProblem> {
-        let service = service.clone();
-        self.write(move |transaction| {
-            put(transaction, &service)?;
-            entries
-                .iter()
-                .try_for_each(|entry| write_down(transaction, entry))
+    async fn put(
+        &self,
+        seen: Option<Run>,
+        service: &Service,
+        entries: Vec<Entry>,
+    ) -> Result<Saved, StoreProblem> {
+        let kept = service.clone();
+        self.write_if_seen(seen, service.id.clone(), entries, move |transaction| {
+            put(transaction, &kept)
         })
         .await
     }
 
-    async fn remove(&self, service: &ServiceId, entries: Vec<Entry>) -> Result<(), StoreProblem> {
-        let service = service.clone();
-        self.write(move |transaction| {
-            transaction
-                .execute(
-                    "DELETE FROM services WHERE id = ?1",
-                    params![service.as_str()],
-                )
-                .map_err(unavailable)?;
-            entries
-                .iter()
-                .try_for_each(|entry| write_down(transaction, entry))
+    async fn remove(
+        &self,
+        seen: Run,
+        service: &ServiceId,
+        entries: Vec<Entry>,
+    ) -> Result<Saved, StoreProblem> {
+        let id = service.clone();
+        self.write_if_seen(Some(seen), service.clone(), entries, move |transaction| {
+            let gone =
+                transaction.execute("DELETE FROM services WHERE id = ?1", params![id.as_str()]);
+            gone.map(drop).map_err(unavailable)
         })
         .await
     }

@@ -27,9 +27,27 @@ export const probes = [
     mutate: (spec) =>
       replaceExactlyOnce(
         spec,
-        "known' = Merged /\\ saved' \\in {saved, Merged}",
-        "saved' = known /\\ UNCHANGED known",
+        "THEN held' = run /\\ known' = saved /\\ UNCHANGED <<saved, ended>>",
+        "THEN held' = run /\\ saved' = known /\\ UNCHANGED <<known, ended>>",
       ),
+  },
+  {
+    document,
+    name: "A stop is saved over what the old gateway saved meanwhile",
+    expectedRules: ["EndedStaysEnded"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        "/\\ IF IsOver(saved)\n              THEN known' = saved",
+        "/\\ IF FALSE\n              THEN known' = saved",
+      ),
+  },
+  {
+    document,
+    name: "The old gateway writes an end late over the next run",
+    expectedRules: ["OverIsOver"],
+    mutate: (spec) =>
+      replaceExactlyOnce(spec, "IF owes = run /\\ ~IsOver(saved) THEN", "IF TRUE THEN"),
   },
   {
     document,

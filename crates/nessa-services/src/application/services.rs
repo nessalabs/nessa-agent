@@ -7,11 +7,12 @@ use std::{
 };
 
 use nessa_conversation_core::ConversationId;
-use nessa_services_core::{last_lines, may_start, plain, Asked, Event, Run, StartAnswer};
+use nessa_services_core::{last_lines, may_start, plain, Asked, Run, StartAnswer};
 use nessa_timer::clock;
 use tokio::sync::watch;
 
-use super::keeping::{self, Slot};
+use super::keeping;
+use super::slot::{entry, Slot};
 use super::{Keeper, LogPart, Logs, Places, Ports, ServiceStore, StoreProblem};
 use crate::domain::{Actor, Entry, Port, Service, ServiceCommand, ServiceId, ServiceName, What};
 
@@ -171,7 +172,7 @@ impl Services {
             let (chat, name) = (asked.chat.clone(), asked.name.clone());
             let answer = parts.start(asked, by.clone()).await;
             if let Err(why) = &answer {
-                parts.refused(chat, name, by, None, why).await;
+                parts.refused(chat, name, by, why).await;
             }
             answer
         })
@@ -197,7 +198,7 @@ impl Services {
         by: Actor,
     ) -> NotDone {
         let why = NotDone::ChatIsElsewhere;
-        self.parts.refused(chat, name, by, None, &why).await;
+        self.parts.refused(chat, name, by, &why).await;
         why
     }
 
@@ -301,13 +302,6 @@ async fn finish<T: Send + 'static>(
         .unwrap_or(Err(NotDone::Unavailable))
 }
 
-async fn written(parts: &Parts, slot: &Slot, ended: Service) -> Result<Service, NotDone> {
-    match slot.settle(parts).await {
-        Ok(()) => Ok(ended),
-        Err(_) => Err(NotDone::EndNotRecorded),
-    }
-}
-
 impl Parts {
     fn slots(&self) -> std::sync::MutexGuard<'_, HashMap<ServiceId, Arc<Slot>>> {
         self.slots.lock().unwrap_or_else(PoisonError::into_inner)
@@ -333,7 +327,7 @@ impl Parts {
 
     fn keep(&self, service: Service) -> Arc<Slot> {
         let id = service.id.clone();
-        let slot = Arc::new(Slot::new(service));
+        let slot = Arc::new(Slot::saved(service));
         self.slots().insert(id, slot.clone());
         slot
     }
@@ -343,32 +337,32 @@ impl Parts {
             .send_modify(|count| *count = count.wrapping_add(1));
     }
 
-    async fn refused(
-        &self,
-        chat: ConversationId,
-        name: ServiceName,
-        by: Actor,
-        run: Option<u32>,
-        why: &NotDone,
-    ) {
-        let entry = Entry {
+    async fn refused(&self, chat: ConversationId, name: ServiceName, by: Actor, why: &NotDone) {
+        let slots = self.of_chat(&chat);
+        let what = What::Refused { why: why.word() };
+        if let Some(slot) = slots.iter().find(|slot| slot.now().name == name) {
+            let refused = Entry {
+                run: None,
+                ..entry(&slot.now(), by, what)
+            };
+            return slot.refused(self, refused).await;
+        }
+        let refused = Entry {
+            at: clock::wall_now(),
             by,
             chat,
             name,
-            run,
-            what: What::Refused { why: why.word() },
+            run: None,
+            what,
         };
-        if let Err(problem) = self.store.note(entry).await {
+        if let Err(problem) = self.store.note(refused).await {
             tracing::warn!(problem = %problem.0, "a refusal could not be written down");
         }
     }
 
     async fn refused_of(&self, slot: &Slot, by: Actor, why: &NotDone) {
-        let Service {
-            chat, name, run, ..
-        } = slot.now();
-        let run = Some(run.number());
-        self.refused(chat, name, by, run, why).await;
+        let what = What::Refused { why: why.word() };
+        slot.refused(self, entry(&slot.now(), by, what)).await;
     }
 
     async fn stop_all(self: &Arc<Self>, chat: &ConversationId, by: Actor) -> Result<(), NotDone> {
@@ -455,14 +449,12 @@ impl Parts {
             port: asked.port,
             run,
         };
-        let entry = keeping::entry(&service, by, What::StartAsked);
+        let entry = entry(&service, by, What::StartAsked);
         let slot = match before {
             Some(slot) => slot.clone(),
             None => Arc::new(Slot::new(service.clone())),
         };
-        slot.begin(self, service.clone(), entry)
-            .await
-            .map_err(|_| NotDone::NotRecorded)?;
+        slot.begin(self, service.clone(), entry).await?;
         if before.is_none() {
             self.slots().insert(service.id.clone(), slot.clone());
             self.changed();
@@ -471,35 +463,31 @@ impl Parts {
         Ok(Started::Now(service))
     }
 
-    async fn stop(&self, slot: &Slot, by: Actor) -> Result<Service, NotDone> {
-        let mut seen = slot.watch();
-        let asked = slot.now();
-        let number = asked.run.number();
-        if asked.run.state().is_over() {
-            return written(self, slot, asked).await;
+    async fn stop(self: &Arc<Self>, slot: &Arc<Slot>, by: Actor) -> Result<Service, NotDone> {
+        let (parts, slot) = (self.clone(), slot.clone());
+        let stopped = tokio::spawn(async move {
+            let mut seen = slot.watch();
+            let asked = slot.ask_stop(&parts, by).await?;
+            let ended = parts.ended(&mut seen, asked).await?;
+            match slot.settle(&parts).await {
+                Ok(()) => Ok(ended),
+                Err(_) => Err(NotDone::EndNotRecorded),
+            }
+        });
+        match clock::timeout(LONGEST_STOP, stopped).await {
+            Ok(answer) => answer.unwrap_or(Err(NotDone::Unavailable)),
+            Err(_) => Err(NotDone::StillRuns),
         }
-        let entry = keeping::entry(&asked, by, What::StopAsked);
-        slot.apply(self, number, Event::StopAsked, Some(entry))
-            .await
-            .map_err(|_| NotDone::NotRecorded)?;
-        let ended = async {
-            let ended = self.ended(&mut seen, asked, number).await?;
-            written(self, slot, ended).await
-        };
-        clock::timeout(LONGEST_STOP, ended)
-            .await
-            .unwrap_or(Err(NotDone::StillRuns))
     }
 
     async fn ended(
         &self,
         seen: &mut watch::Receiver<Service>,
         asked: Service,
-        number: u32,
     ) -> Result<Service, NotDone> {
         loop {
             let now = seen.borrow_and_update().clone();
-            if now.run.number() != number {
+            if now.run.number() != asked.run.number() {
                 return Ok(asked);
             }
             match now.run.state() {
@@ -518,13 +506,7 @@ impl Parts {
         if self.slot(&service.id).is_none() {
             return Err(NotDone::NoSuchService);
         }
-        if !service.run.state().is_over() {
-            return Err(NotDone::StillRuns);
-        }
-        let entry = keeping::entry(&service, by, What::Removed);
-        slot.remove(self, entry)
-            .await
-            .map_err(|_| NotDone::NotRecorded)?;
+        slot.remove(self, by).await?;
         self.logs.remove(&service.id).await;
         self.forget(&service.id);
         Ok(())

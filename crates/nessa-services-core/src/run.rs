@@ -95,14 +95,14 @@ impl Run {
         Some(Self { state, ..self })
     }
 
-    pub fn joined(self, saved: Self) -> Self {
-        if self.state.stop_wanted() && !saved.state.is_over() {
-            return Self {
-                state: self.state,
-                ..saved
-            };
+    pub fn overtaken_by(self, saved: Self) -> Self {
+        let is_same = self.number == saved.number && !saved.state.is_over();
+        let keeps = self.state.is_over() || !saved.state.stop_wanted();
+        if is_same && keeps {
+            self
+        } else {
+            saved
         }
-        saved
     }
 
     pub fn taken_back(self, still_runs: bool) -> Self {

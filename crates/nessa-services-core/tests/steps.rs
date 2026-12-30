@@ -87,12 +87,14 @@ fn a_returning_gateway_never_starts_and_never_forgets() {
 }
 
 #[test]
-fn a_returning_gateway_goes_by_what_is_saved_and_by_what_it_was_asked() {
+fn what_another_gateway_saved_is_never_undone() {
     for known in STATES {
         for saved in STATES {
-            let joined = Run::saved(1, known).joined(Run::saved(2, saved));
-            let asked = known.stop_wanted() && !saved.is_over();
-            assert_eq!(joined, Run::saved(2, if asked { known } else { saved }));
+            let newer = Run::saved(1, known).overtaken_by(Run::saved(2, saved));
+            assert_eq!(newer, Run::saved(2, saved));
+            let same = Run::saved(1, known).overtaken_by(Run::saved(1, saved));
+            let keeps = !saved.is_over() && (known.is_over() || !saved.stop_wanted());
+            assert_eq!(same.state(), if keeps { known } else { saved });
         }
     }
 }
