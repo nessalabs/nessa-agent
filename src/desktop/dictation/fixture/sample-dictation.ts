@@ -1,8 +1,8 @@
-import { DictationController } from "../application/dictation-controller"
-import type { DictationDrafts, Hearing } from "../application/ports"
+import { DictationController } from "../../../dictation/application/dictation-controller"
+import type { DictationDrafts, Hearing } from "../../../dictation/application/ports"
 import { draftsAndBoxes, SpokenBoxes } from "../application/spoken-boxes"
-import type { SpeechModelState } from "../model/dictation"
-import { SHORTEST_PART } from "../model/sound"
+import type { SpeechModelState } from "../../../dictation/model/dictation"
+import { SHORTEST_PART } from "../../../dictation/model/sound"
 import type { WindowDictation } from "../ui/dictation-context"
 
 const noDrafts: DictationDrafts = {

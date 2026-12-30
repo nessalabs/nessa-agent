@@ -41,6 +41,13 @@ it.each([
     [],
     true,
   ],
+  [
+    "leaves a question the person may not have seen",
+    waiting(true, true),
+    { leavesAsks: true },
+    [],
+    false,
+  ],
   ["sends as asked when nothing waits", waiting(true, true, []), {}, [], false],
   [
     "leaves a waiting question alone and waits its turn when a card's button is pressed",

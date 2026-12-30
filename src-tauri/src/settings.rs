@@ -9,6 +9,8 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
+use crate::ask::domain::AskKeys;
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
@@ -49,6 +51,8 @@ pub struct Panel {
     pub width: f64,
     pub height: Option<f64>,
     pub min_width: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ask_keys: Option<String>,
 }
 
 impl Default for Panel {
@@ -57,7 +61,17 @@ impl Default for Panel {
             width: 420.0,
             height: None,
             min_width: 420.0,
+            ask_keys: None,
         }
+    }
+}
+
+impl Panel {
+    pub fn asks_with(&self) -> AskKeys {
+        self.ask_keys
+            .as_deref()
+            .and_then(AskKeys::named)
+            .unwrap_or_default()
     }
 }
 
@@ -65,6 +79,8 @@ pub trait SettingsStore: Send + Sync {
     fn load(&self) -> Settings;
 
     fn load_service(&self) -> io::Result<Service>;
+
+    fn load_panel(&self) -> io::Result<Panel>;
 
     fn update(&self, change: &mut dyn FnMut(&mut Settings)) -> io::Result<Settings>;
 }
@@ -88,6 +104,19 @@ impl SettingsFile {
     }
 }
 
+impl SettingsFile {
+    fn readable(&self) -> io::Result<Settings> {
+        let path = self.path.as_ref().ok_or_else(|| {
+            io::Error::new(io::ErrorKind::NotFound, "settings directory unavailable")
+        })?;
+        match read_from(path, &*self.storage) {
+            Found::Settings(settings) => Ok(settings),
+            Found::Absent => Ok(Settings::default()),
+            Found::Unusable(error) => Err(error),
+        }
+    }
+}
+
 impl SettingsStore for SettingsFile {
     fn load(&self) -> Settings {
         match &self.path {
@@ -97,14 +126,11 @@ impl SettingsStore for SettingsFile {
     }
 
     fn load_service(&self) -> io::Result<Service> {
-        let path = self.path.as_ref().ok_or_else(|| {
-            io::Error::new(io::ErrorKind::NotFound, "settings directory unavailable")
-        })?;
-        match read_from(path, &*self.storage) {
-            Found::Settings(settings) => Ok(settings.service),
-            Found::Absent => Ok(Service::default()),
-            Found::Unusable(error) => Err(error),
-        }
+        self.readable().map(|settings| settings.service)
+    }
+
+    fn load_panel(&self) -> io::Result<Panel> {
+        self.readable().map(|settings| settings.panel)
     }
 
     fn update(&self, change: &mut dyn FnMut(&mut Settings)) -> io::Result<Settings> {
@@ -243,6 +269,42 @@ mod tests {
     fn an_agent_name_this_build_does_not_know_is_kept_as_written() {
         let settings = parse(r#"{ "onboarding": { "agent": "gemini" } }"#).unwrap();
         assert_eq!(settings.onboarding.agent.as_deref(), Some("gemini"));
+    }
+
+    #[test]
+    fn spec_holdask_006_settings_that_cannot_be_read_do_not_choose_keys() {
+        let store = FakeStorage::default();
+        store
+            .files
+            .lock()
+            .unwrap()
+            .insert(PathBuf::from("settings.json"), "{ broken".into());
+        let file = SettingsFile {
+            path: Some(PathBuf::from("settings.json")),
+            storage: Arc::new(store),
+        };
+        assert!(file.load_panel().is_err());
+    }
+
+    #[test]
+    fn spec_holdask_006_the_chosen_ask_keys_survive_a_reload() {
+        let path = PathBuf::from("settings.json");
+        let store = FakeStorage::default();
+        assert_eq!(
+            load_from(&path, &store).panel.asks_with(),
+            AskKeys::ControlOption
+        );
+        update_in(&path, &store, |settings| {
+            settings.panel.ask_keys = Some(AskKeys::OptionCommand.name().into());
+        })
+        .unwrap();
+        assert_eq!(
+            load_from(&path, &store).panel.asks_with(),
+            AskKeys::OptionCommand
+        );
+        let unknown = parse(r#"{ "panel": { "askKeys": "fn-space" } }"#).unwrap();
+        assert_eq!(unknown.panel.asks_with(), AskKeys::ControlOption);
+        assert_eq!(unknown.panel.ask_keys.as_deref(), Some("fn-space"));
     }
 
     #[test]
@@ -447,6 +509,7 @@ mod tests {
                     width: 640.0,
                     height: Some(800.0),
                     min_width: 500.0,
+                    ask_keys: None,
                 },
                 service: Service::default(),
                 stop_agents_on_quit: true,

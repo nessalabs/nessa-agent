@@ -20,11 +20,16 @@ export function sendEffect(
     readonly answersAsk?: string | undefined
     readonly steering?: boolean | undefined
     readonly press?: unknown
+    readonly leavesAsks?: boolean | undefined
   },
 ): SendEffect {
   if (send.press !== undefined) return { turnDown: [], steering: false }
   const steering = send.steering === true
-  if (send.answersAsk !== undefined || waiting?.capabilities.permissions !== true)
+  if (
+    send.leavesAsks ||
+    send.answersAsk !== undefined ||
+    waiting?.capabilities.permissions !== true
+  )
     return { turnDown: [], steering }
   const turnDown = waiting.permissions.map((ask) => {
     const deny = askChoices(ask).deny

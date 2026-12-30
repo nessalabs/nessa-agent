@@ -7,7 +7,7 @@ import {
   openSpeech,
   readSpeechModel,
   stopSpeech,
-} from "../../../host"
+} from "../../host"
 import type {
   HeardWords,
   NotFetched,

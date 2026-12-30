@@ -144,6 +144,7 @@ export {
 export { ConversationTabMenu, ConversationDetails } from "./ui/conversation-details"
 export type { ApprovalMode, ApprovalModeChoice, ConversationSelection } from "./model"
 export { restoreConversations } from "./adapters/store/slice"
+export { sendAsk, type AskPicture } from "./adapters/store/ask"
 export {
   conversationTabSnapshot,
   parseConversationTabSnapshot,

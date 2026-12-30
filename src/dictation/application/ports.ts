@@ -1,5 +1,10 @@
 import type { MicrophoneRefusal } from "../../capture"
-import type { DictationNotice, HeardWords, ToldModel } from "../model/dictation"
+import type {
+  DictationNotice,
+  DictationProblem,
+  HeardWords,
+  ToldModel,
+} from "../model/dictation"
 
 export interface SpeechEngine {
   readModel(): Promise<ToldModel>
@@ -64,5 +69,5 @@ export interface DictationDependencies extends Hearing {
   readonly drafts: DictationDrafts
   readonly timers: DictationTimers
   readonly newToken: () => string
-  readonly tell: (notice: DictationNotice) => void
+  readonly tell: (notice: DictationNotice, problem: DictationProblem) => void
 }

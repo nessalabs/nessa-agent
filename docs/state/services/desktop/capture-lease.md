@@ -6,16 +6,16 @@ status: implemented
 summary: A capture request is refused while the desktop owns or is releasing
   another request's microphone.
 parent: desktop
-sourceRevision: "9d85e5d72f2dd381a7dfa4755f6d30fba26e5db4"
+sourceRevision: "bcb4c8321dd3733c3878f45f91eb4d0fcbdbde94"
 sources:
   - src/desktop/main.tsx
-  - src/desktop/capture/application/capture-lease.ts
-  - src/desktop/capture/application/capture-lease.test.ts
+  - src/capture/application/capture-lease.ts
+  - src/capture/application/capture-lease.test.ts
   - src/desktop/voice/application/voice-controller.ts
   - src/desktop/voice/application/ports.ts
-  - src/desktop/capture/adapters/microphone.ts
-  - src/desktop/dictation/adapters/microphone.ts
-  - src/desktop/dictation/adapters/microphone.test.ts
+  - src/capture/adapters/microphone.ts
+  - src/dictation/adapters/microphone.ts
+  - src/dictation/adapters/microphone.test.ts
   - src/desktop/voice/adapters/webrtc-transport.ts
   - src/desktop/voice/adapters/webrtc-transport.test.ts
   - src/desktop/voice/adapters/scripted-transport.ts
@@ -72,11 +72,11 @@ modelCheck:
 ---
 # Share the desktop microphone between Talk and Dictate
 
-Real Talk and Dictate use this lease in the desktop window. A competing request gets **Busy** and must be started explicitly again. This page owns the shared lease, not the [Talk permission handoff](workspace/talk-permission-handoff.md), the [call lifecycle](workspace/voice-call.md), or the [dictation result and draft](chat/dictate-into-the-composer.md).
+Real Talk and Dictate use this lease in the desktop window. A competing request gets **Busy** and must be started explicitly again. Nessa Panel has a lease of its own for [holding two keys to ask](../../../../design/features/desktop/hold-to-ask.md): the two apps do not refuse each other the microphone. This page owns the shared lease, not the [Talk permission handoff](workspace/talk-permission-handoff.md), the [call lifecycle](workspace/voice-call.md), or the [dictation result and draft](chat/dictate-into-the-composer.md).
 
 ## Decide before asking for the microphone
 
-The [desktop entry point](../../../../src/desktop/main.tsx) creates one synchronous capture arbiter and injects it into real Talk and [dictation](../../../../src/desktop/dictation/adapters/microphone.ts). Both ask for the microphone through one [adapter](../../../../src/desktop/capture/adapters/microphone.ts), which reserves, asks, and releases. It does not store a second busy flag in a pane or controller. The arbiter orders admission, adoption and release in local calls that do not await or invoke adapter work. **Busy** is a typed result, not an error string or a queued action. It does not pause, cancel or preempt the current owner. A competing adapter can start only by making a new explicit request once the slot is free.
+The [desktop entry point](../../../../src/desktop/main.tsx) creates one synchronous capture arbiter and injects it into real Talk and [dictation](../../../../src/dictation/adapters/microphone.ts). Both ask for the microphone through one [adapter](../../../../src/capture/adapters/microphone.ts), which reserves, asks, and releases. It does not store a second busy flag in a pane or controller. The arbiter orders admission, adoption and release in local calls that do not await or invoke adapter work. **Busy** is a typed result, not an error string or a queued action. It does not pause, cancel or preempt the current owner. A competing adapter can start only by making a new explicit request once the slot is free.
 
 Preserve gateway-first Talk: the [controller](../../../../src/desktop/voice/application/voice-controller.ts) obtains the existing gateway grant and selects the transport. For Start or Resume, the [real transport](../../../../src/desktop/voice/adapters/webrtc-transport.ts) first checks abort, then reserves before browser permission or any peer setup. The accepted path installs its cleanup before preparing browser effects, so a throw before grant invalidates the exact reservation. Busy returns through the normal transport refusal path with a distinct reason and no permission prompt or peer. On Resume, that path fails the paused call rather than retaining it; to try again the person starts Talk explicitly. Busy does not prevent the preceding gateway request or a minted provider grant. The [scripted transport](../../../../src/desktop/voice/adapters/scripted-transport.ts) uses no microphone and does not consult the arbiter.
 
@@ -180,7 +180,7 @@ scripted Talk stress passed 5/5 per engine against disposable gateways; it
 does not exercise WebRTC.
 
 ```sh
-pnpm exec vitest run src/desktop/capture src/desktop/voice
+pnpm exec vitest run src/capture src/desktop/voice
 node verification/eval/src/run.ts --only TALK-001
 ```
 

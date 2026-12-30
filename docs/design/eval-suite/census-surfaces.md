@@ -189,7 +189,7 @@ Totals: 20 files, 177 policies, 177 with `@id` (every policy carries one; counte
 | Devices | src/desktop/devices/ | devices | `gatewayPairing`, `cloudbox`, vds/linked-devices.mjs | no |
 | Installed apps | src/desktop/installed-apps/ | apps | `apps`, `appDesktop`, `dynamicApps` | no |
 | App mode (Simple/Advanced) | src/desktop/app-mode/ | window | `appMode` | no |
-| Capture | src/desktop/capture/ | window | none found | no |
+| Capture | src/capture/ | window | none found | no |
 | Settings › Appearance (light or dark, header, motion) | src/desktop/settings/model/settings-catalogue.ts:6-11 | window | `seeThrough` (motion), vds/settings-page.mjs | no |
 | Settings › Workspace (layout, sessions, keyboard) | settings-catalogue.ts:15-23 | window | `sidebarView`, vds/columns.mjs | no |
 | Settings › Chat settings › Decisions | settings-catalogue.ts:29-34 | turns | partial: `groupAsk` pauses auto-pick over the wire (groupAsk.mjs:76); the settings rows: none | no |
@@ -210,5 +210,5 @@ Totals: 20 files, 177 policies, 177 with `@id` (every policy carries one; counte
 
 - 14 stub steps: `attachmentGcVsHold` (window), `costLimitHard` (enterprise), `costLimitLateUsage` (enterprise), `costLimitLowered` (enterprise), `egressFailover` (enterprise), `egressLedger` (enterprise), `egressTokenRefused` (enterprise), `nativeRouting` (enterprise), `orgRouting` (enterprise), `ownerTransferVsCreate` (sharing), `replicaDrain` (enterprise), `routerStalePlacement` (enterprise), `twoOrgAgents` (enterprise), `twoOrgTelemetry` (enterprise).
 - Backup/restore: only the `restore` step (prepared restore at start); no backup-create or restore-refusal story; nessa-backup Cedar (17 policies) has no direct e2e decision check.
-- No e2e found: revoking a remembered permission rule, the Decisions settings rows, src/desktop/capture, browser sign-out.
+- No e2e found: revoking a remembered permission rule, the Decisions settings rows, src/capture, browser sign-out.
 - 146 of 282 protocol methods have no direct harness call (may still be reached via the window UI).
