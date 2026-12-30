@@ -46,6 +46,8 @@ use std::{
 };
 use tokio::sync::{oneshot, Mutex as AsyncMutex, Notify};
 
+use crate::application::ConversationWiring;
+
 mod chat_bases;
 
 fn caller(request: &str) -> ConversationCaller {
@@ -94,6 +96,18 @@ fn fixture_in(
     Arc<RecordStorage>,
     Arc<LocalConversationStore>,
 ) {
+    fixture_wired(root, agents, environment, ConversationWiring::default())
+}
+fn fixture_wired(
+    root: &Path,
+    agents: ConversationAgents,
+    environment: Environments,
+    wiring: ConversationWiring,
+) -> (
+    ConversationService,
+    Arc<RecordStorage>,
+    Arc<LocalConversationStore>,
+) {
     nessa_local_storage::create_directory(root).unwrap();
     let storage = Arc::new(RecordStorage::new(root.join("records")).unwrap());
     let metadata = Arc::new(
@@ -101,7 +115,7 @@ fn fixture_in(
             .unwrap()
             .with_access_policy(crate::conversation_test_support::access_policy()),
     );
-    let service = ConversationService::new(
+    let service = ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
@@ -124,6 +138,7 @@ fn fixture_in(
         },
         ConversationLimits::default(),
         None,
+        wiring,
     )
     .unwrap();
     (service, storage, metadata)

@@ -6,6 +6,7 @@ use serde_json::Value;
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
+    time::Duration,
 };
 use workspace_sdk::moving::IFolder;
 
@@ -205,8 +206,16 @@ pub trait CarriesWork: Send + Sync {
     ) -> Result<Moved, AwayError>;
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Holds {
+    pub files: usize,
+    pub bytes: u64,
+    pub has_submodules: bool,
+}
+
 #[async_trait]
 pub trait Worktrees: CarriesWork {
+    async fn holds(&self, project: &Path, branch: &str) -> Result<Holds, AwayError>;
     async fn is_free(&self, project: &Path, folder: &Path, branch: &str)
         -> Result<bool, AwayError>;
     async fn project(&self, folder: &Path) -> Result<Project, AwayError>;
@@ -225,6 +234,7 @@ pub trait Worktrees: CarriesWork {
         folder: &Path,
         branch: &str,
         from: &str,
+        longest: Option<Duration>,
     ) -> Result<(), AwayError>;
     async fn is_there(&self, folder: &Path) -> Result<bool, AwayError>;
     async fn undo(&self, project: &Path, folder: &Path, branch: &str) -> Result<(), AwayError>;

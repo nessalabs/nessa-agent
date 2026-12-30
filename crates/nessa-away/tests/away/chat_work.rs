@@ -83,7 +83,7 @@ impl Project {
         let ask = AskForStart {
             chat: chat.into(),
             folder: Some(self.world.project.clone()),
-            base: Some(StartsFrom {
+            base: Some(StartsFrom::Branch {
                 branch: from.into(),
                 own_copy: true,
             }),
@@ -361,18 +361,6 @@ async fn spec_chatwork_005_two_chats_add_at_once() {
     project.undoes(ONE).await;
     assert_eq!(project.reads("one.txt"), None);
     assert_eq!(project.reads("two.txt").as_deref(), Some("two\n"));
-}
-
-#[cfg(unix)]
-fn git_that(dir: &Path, when: &str, does: &str) -> GitWorktrees {
-    use std::os::unix::fs::PermissionsExt;
-    let program = dir.join("git-that");
-    let script = format!(
-        "#!/bin/sh\nfor word in \"$@\"; do\n  if [ \"$word\" = {when} ]; then\n    {does}\n    break\n  fi\ndone\nexec git \"$@\"\n"
-    );
-    std::fs::write(&program, script).unwrap();
-    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
-    GitWorktrees::running(program)
 }
 
 #[cfg(unix)]

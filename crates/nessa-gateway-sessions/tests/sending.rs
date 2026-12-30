@@ -489,6 +489,9 @@ async fn spec_sessarea_087_a_malformed_request_reaches_nothing() {
     }
     let nowhere = with(CHAT, json!({ "projectId": "no project" }));
     assert_eq!(ask::<SessionsCreate>(area, &me(), nowhere).await, invalid());
+    let from_nothing = with(CHAT, json!({ "base": { "ownCopy": false } }));
+    let from_nothing = ask::<SessionsCreate>(area, &me(), from_nothing).await;
+    assert_eq!(from_nothing, invalid());
     let source = with(COPY, json!({ "sourceSessionId": "no id" }));
     assert_eq!(ask::<SessionsFork>(area, &me(), source).await, invalid());
     let untitled = json!({ "sourceSessionId": CHAT, "title": " " });
