@@ -7,8 +7,13 @@ import "./question-dock.css"
 
 export interface DockChoice {
   readonly key: string
-  readonly label: string
+  readonly label: Said
   readonly choose: () => void
+}
+
+const showLast = (choices: HTMLDivElement | null) => {
+  const body = choices?.parentElement
+  if (body) body.scrollTop = body.scrollHeight
 }
 
 const pressedOnce = (event: KeyboardEvent) => {
@@ -114,6 +119,7 @@ export function QuestionDock({
         ) : null}
         {choicesOpen && choices.length > 0 ? (
           <div
+            ref={showLast}
             id={`${id}-choices`}
             role="group"
             aria-label="More choices"
@@ -125,9 +131,12 @@ export function QuestionDock({
                 key={choice.key}
                 type="button"
                 aria-disabled={!ready}
-                onClick={press(choice.choose)}
+                onClick={press(() => {
+                  choice.choose()
+                  onEnd?.()
+                })}
               >
-                {choice.label}
+                <Saying said={choice.label} />
               </button>
             ))}
           </div>

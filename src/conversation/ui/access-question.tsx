@@ -31,12 +31,10 @@ export function AccessQuestion({
   onEnd: () => void
 }) {
   const [open, setOpen] = useState(false)
-  const [settled, setSettled] = useState(false)
-  useSettling(
-    drawn ? ask.askId : undefined,
-    () => setSettled(true),
-    () => setSettled(false),
-  )
+  const [settledAs, setSettledAs] = useState<string>()
+  const showing = `${ask.askId}${held === null ? "" : " held"}`
+  const settled = settledAs === showing
+  useSettling(drawn ? showing : undefined, setSettledAs, () => setSettledAs(undefined))
   if (!drawn || state === "approved") return null
   const { mode, grants } = ask.access
   const words = asked(mode, agent)
@@ -45,7 +43,7 @@ export function AccessQuestion({
     <div data-access-request={mode}>
       <QuestionDock
         title={words.title}
-        detail={said === null ? words.detail : [said]}
+        detail={words.detail}
         facts={[
           { name: `${agent} says`, value: `${ask.question}\n${ask.reason}` },
           ...(grants.length > 0
@@ -64,7 +62,13 @@ export function AccessQuestion({
         onAllow={onApprove}
         onDeny={onDecline}
         onEnd={onEnd}
-      />
+      >
+        {said === null ? null : (
+          <p className="question-dock-detail" role="status">
+            {said}
+          </p>
+        )}
+      </QuestionDock>
     </div>
   )
 }

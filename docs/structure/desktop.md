@@ -57,7 +57,7 @@ writing the full defaults on first launch is buying.
   A permission question is `src/conversation/ui/permission-question.tsx`, drawn on
   top of the panel's message box ([rules](../../design/features/desktop/panel-permission-question.md)).
   Its sentences, choices and order are pure files in `src/conversation/model/`
-  (`permission-words.ts`, `permission-choices.ts`, `panel-asks.ts`), beside the ones
+  (`asked-tool.ts`, `permission-words.ts`, `permission-choices.ts`, `panel-asks.ts`), beside the ones
   the desktop's review card reads too (`command-gist.ts`, `browser-ask.ts`,
   `publish-ask.ts`, `tool-input.ts`).
   Clock-driven labels share the provider-scoped publication in

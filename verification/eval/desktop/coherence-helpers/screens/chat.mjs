@@ -767,6 +767,7 @@ export const screens = [
     ["command", null],
     ["push", "Details"],
     ["several", "More choices"],
+    ["app", "More choices"],
     ["full", null],
   ].map(([kind, open]) => ({
     name: `panel-question-${kind}`,
@@ -783,6 +784,7 @@ export const screens = [
       "src/panel/fixture/permission-preview.tsx",
       "src/panel/fixture/permission-samples.ts",
       "src/panel/ui/access-ask.tsx",
+      "src/panel/ui/composer-model-picker.tsx",
       "src/conversation/ui/question-dock.tsx",
       "src/conversation/ui/question-dock.css",
       "src/conversation/ui/permission-question.tsx",

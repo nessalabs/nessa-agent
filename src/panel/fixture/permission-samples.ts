@@ -3,8 +3,18 @@ import type { PermissionAsk, PermissionChoice } from "../../conversation"
 const options: readonly PermissionChoice[] = [
   { id: "allow", label: "Allow once", effect: "allow", remembers: false },
   { id: "deny", label: "Deny", effect: "deny", remembers: false },
-  { id: "always", label: "Always allow this site", effect: "allow", remembers: true },
-  { id: "never", label: "Never allow this site", effect: "deny", remembers: true },
+  {
+    id: "nessa.remember.allow",
+    label: "Always allow in this project",
+    effect: "allow",
+    remembers: true,
+  },
+  {
+    id: "nessa.remember.deny",
+    label: "Always deny in this project",
+    effect: "deny",
+    remembers: true,
+  },
 ]
 
 const sample = (

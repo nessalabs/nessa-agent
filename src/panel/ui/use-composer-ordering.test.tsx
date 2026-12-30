@@ -16,6 +16,7 @@ let root: Root
 let container: HTMLDivElement
 let composer!: ReturnType<typeof useComposer>
 const sent = vi.fn()
+const waiting: ReturnType<Parameters<typeof useComposer>[3]> = []
 function Surface({
   id,
   text,
@@ -34,7 +35,7 @@ function Surface({
     chat,
     () => false,
     sent,
-    () => [],
+    () => waiting,
   )
   return (
     <form onSubmit={composer.submit}>
@@ -112,4 +113,11 @@ it("keeps a refused send's editor open when its draft is cleared later", async (
   await render("A", "", submit)
   expect(composer.expanded).toBe(true)
   expect(sent).not.toHaveBeenCalled()
+})
+
+it("[PANELASK-005|test|composer-passes-the-questions] sends the waiting questions along with the words", async () => {
+  const submit = vi.fn((..._given: unknown[]) => Promise.resolve(true))
+  await render("A", "something else", submit)
+  await send()
+  expect(submit.mock.calls[0]?.[1]).toBe(waiting)
 })

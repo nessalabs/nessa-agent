@@ -73,6 +73,7 @@ export function AccessRequestHost<Ask extends AccessAsk>({
   revision,
   raise,
   answer,
+  approve = "Approve",
   draw = (drawing) => <AccessRequestCard {...drawing} />,
 }: {
   chat: string
@@ -83,6 +84,7 @@ export function AccessRequestHost<Ask extends AccessAsk>({
   revision: string | number | undefined
   raise: (mode: "auto" | "full") => Promise<RaiseOutcome>
   answer: (text: string) => Promise<boolean>
+  approve?: string
   draw?: (drawing: AccessRequestDrawing) => ReactNode
 }) {
   const approvals = useChatApprovals()
@@ -131,7 +133,7 @@ export function AccessRequestHost<Ask extends AccessAsk>({
             : null
   const failure =
     approval?.state === "ended"
-      ? endingCopy[approval.ending]
+      ? endingCopy[approval.ending](approve)
       : decline?.askId === shown.askId && decline.failed
         ? "Not now was not sent. Press it again, or write your answer."
         : null
@@ -160,10 +162,13 @@ export function AccessRequestHost<Ask extends AccessAsk>({
   })
 }
 
-const endingCopy: Record<ApprovalEnding, string> = {
-  changing: "Another change to this chat is on its way. Press Approve once it settles.",
-  refused: "Access didn’t change. Press Approve again, or write your answer.",
-  "changed-elsewhere":
-    "Access didn’t change to this. Press Approve again, or write your answer.",
-  "not-sent": "Access changed, but your answer was not sent. Write it to the agent.",
+const endingCopy: Record<ApprovalEnding, (approve: string) => string> = {
+  changing: (approve) =>
+    `Another change to this chat is on its way. Press ${approve} once it settles.`,
+  refused: (approve) =>
+    `Access didn’t change. Press ${approve} again, or write your answer.`,
+  "changed-elsewhere": (approve) =>
+    `Access didn’t change to this. Press ${approve} again, or write your answer.`,
+  "not-sent": () =>
+    "Access changed, but your answer was not sent. Write it to the agent.",
 }

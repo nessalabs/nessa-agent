@@ -9,6 +9,7 @@ CoversAreFrozen == TRUE
 AnswersBeforeWords == TRUE
 WordsComeBack == TRUE
 FrontKeepsPlace == TRUE
+WordsStopAnswers == TRUE
 Witness == TRUE
 
 Idle == [verb |-> "none", left |-> {}]
@@ -18,7 +19,7 @@ Init ==
   /\ phase = [r \in Reviews |-> "unasked"]
   /\ listed = {} /\ front = NoReview /\ settled = FALSE /\ covers = {}
   /\ shown = {}
-  /\ job = Idle /\ words = "draft" /\ early = FALSE
+  /\ job = Idle /\ words = "draft" /\ early = "no"
 
 Ask(r) ==
   /\ phase[r] = "unasked"
@@ -73,9 +74,10 @@ AllowAll ==
   /\ UNCHANGED <<phase, listed, front, settled, covers, shown, words, early>>
 
 Send ==
-  /\ words = "draft" /\ job = Idle
+  /\ words = "draft" /\ job.verb # "deny"
   /\ words' = "held"
-  /\ job' = [verb |-> "deny", left |-> IF settled THEN listed ELSE {}]
+  /\ job' = IF job.verb = "allow" /\ ~WordsStopAnswers THEN job
+            ELSE [verb |-> "deny", left |-> IF settled THEN listed ELSE {}]
   /\ UNCHANGED <<phase, listed, front, settled, covers, shown, early>>
 
 Answered(r) ==
@@ -83,7 +85,8 @@ Answered(r) ==
   /\ phase' = [phase EXCEPT ![r] =
        IF @ # "waiting" THEN @ ELSE IF job.verb = "allow" THEN "allowed" ELSE "closed"]
   /\ job' = IF job.left = {r} THEN Idle ELSE [job EXCEPT !.left = @ \ {r}]
-  /\ UNCHANGED <<listed, front, settled, covers, shown, words, early>>
+  /\ early' = IF job.verb = "allow" /\ words = "held" THEN "allowed" ELSE early
+  /\ UNCHANGED <<listed, front, settled, covers, shown, words>>
 
 Failed ==
   /\ job.left # {}
@@ -94,7 +97,7 @@ Failed ==
 Deliver ==
   /\ words = "held" /\ (job.left = {} \/ ~AnswersBeforeWords)
   /\ words' = "sent" /\ job' = Idle
-  /\ early' = \E r \in job.left : phase[r] = "waiting"
+  /\ early' = IF \E r \in job.left : phase[r] = "waiting" THEN "sent" ELSE early
   /\ UNCHANGED <<phase, listed, front, settled, covers, shown>>
 
 DeliverRefused ==
@@ -120,6 +123,7 @@ TypeOK ==
 FrontWaits == IF listed = {} THEN front = NoReview ELSE front \in listed
 SettledWasShown == settled => front \in shown
 AllowedWasShown == \A r \in Reviews : phase[r] = "allowed" => r \in shown
-WordsAfterAnswers == ~early
+WordsAfterAnswers == early # "sent"
+NothingAllowedAfterWords == early # "allowed"
 WordsKept == words # "lost"
 ================================================================

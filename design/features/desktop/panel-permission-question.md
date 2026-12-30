@@ -5,7 +5,7 @@
 The menu-bar panel exists to make agents easy to use. When an agent needs a yes,
 the panel asks one short question in plain words, joined to the message box, with
 **Not now** and **Allow**. A person can also type what they want instead. Nobody
-has to read a tool's name or its JSON, but both stay one press away.
+has to read a tool's name or its arguments, but both stay one press away.
 
 Tracking issue: `#3269`. The
 [state page](../../../docs/state/services/desktop/chat/answer-a-permission-question-in-the-panel.md)
@@ -27,22 +27,22 @@ owns the chart and the model.
 
 - **PANELASK-001**: The panel shows one waiting question at a time, on top of the message box, and says how many wait. A newer question never takes the place of the one being read.
   Required scenarios: every-order-of-questions, front-keeps-its-place, a-new-question-waits-its-turn
-- **PANELASK-002**: A press answers only a question that was drawn for half a second in a window the person could see. "Allow all" answers exactly the questions its open list names, and stops at the first that is refused.
-  Required scenarios: next-question-waits-again, late-questions-are-not-covered, press-too-soon, next-one-needs-its-own-press, hidden-does-not-count, allow-all-names-what-it-covers, allow-all-stops-at-a-failure
-- **PANELASK-003**: Every kind of permission has a plain sentence. A command is always in view, and every argument the agent sent can be read under Details.
+- **PANELASK-002**: A press answers only a question that was drawn for half a second in a window the person could see. "Allow all" answers exactly the questions its open list names, and stops at the first that is refused. A push, a publish and a command that uses a secret are never in that list.
+  Required scenarios: next-question-waits-again, late-questions-are-not-covered, press-too-soon, next-one-needs-its-own-press, hidden-does-not-count, allow-all-names-what-it-covers, allow-all-stops-at-a-failure, allowed-one-by-one, a-held-key
+- **PANELASK-003**: Every kind of permission has a plain sentence. A command is always in view, a push that can replace what is there says so, and every argument the agent sent, with the tool's own name, can be read under Details.
   Required scenarios: every-kind-in-plain-words, nothing-is-left-out, unreadable-arguments
-- **PANELASK-004**: Allow and Not now are for this once. A lasting choice is offered only where its label says what it covers, and never for a push, a publish, a secret, a command or a file.
-  Required scenarios: lasting-choices, only-a-lasting-allow
-- **PANELASK-005**: Words sent while questions wait turn every one of them down first, and reach the agent after. A question that was already settled does not hold them back. If one cannot be turned down, the words go back to the message box.
-  Required scenarios: words-turn-down, words-after-the-answers, already-answered, words-come-back
+- **PANELASK-004**: Allow and Not now are for this once. A lasting choice is offered only where its label says what it covers: a page, an installed app or a connected app's tool. For anything else one is offered only when the agent gives no other way to allow, in the agent's own words.
+  Required scenarios: lasting-choices, only-a-lasting-allow, the-agents-own-lasting-choice
+- **PANELASK-005**: Words sent while questions wait turn down every one that has loaded first, and reach the agent after. They stop an "Allow all" on its way before its next question. A question still loading was never read, so it asks afterwards. A question that was already settled does not hold them back. If one cannot be turned down, the words go back to the message box, or stay as a message to send again when something new was typed there.
+  Required scenarios: words-turn-down, words-after-the-answers, already-answered, words-come-back, words-stop-an-answer-on-its-way, composer-passes-the-questions
 - **PANELASK-006**: The question says when it is loading, when it could not load (with Try again), and when its last minute has begun. Its buttons rest while the gateway is away or an answer is on its way, and an answer to a question settled elsewhere raises no error.
   Required scenarios: loading-and-failed, last-minute, no-answer-offline, focus-goes-back, answered-elsewhere, settled-elsewhere
-- **PANELASK-007**: A request for more access asks in the same place, in Nessa's own words, with the agent's words under Details. Full access is the only red Allow.
-  Required scenarios: access-in-the-same-place, access-refused, own-words-for-access
+- **PANELASK-007**: A request for more access asks in the same place, in Nessa's own words, with the agent's words under Details. Full access is the only red Allow, and its warning stays in view for as long as Allow can be pressed.
+  Required scenarios: access-in-the-same-place, access-refused, own-words-for-access, warned-before-allow
 - **PANELASK-008**: From the real panel against a real gateway, a person allows one question and answers the next by typing. The agent gets the words after that question was turned down, and a question answered in another window leaves without an error.
   Required scenarios: panel-asks-one-at-a-time-and-takes-words, panel-asks-one-at-a-time-and-takes-words-webkit
-- **PANELASK-009** [model]: In every interleaving of asking, expiring, pressing, listing and sending, nothing is allowed that was not shown, words follow the answers they imply, and words are never lost.
-  Model rules: desktop-chat-answer-a-permission-question-in-the-panel#AllowedWasShown, desktop-chat-answer-a-permission-question-in-the-panel#WordsAfterAnswers, desktop-chat-answer-a-permission-question-in-the-panel#WordsKept
+- **PANELASK-009** [model]: In every interleaving of asking, expiring, pressing, listing and sending, nothing is allowed that was not shown or after the person sent other words, words follow the answers they imply, and words are never lost.
+  Model rules: desktop-chat-answer-a-permission-question-in-the-panel#AllowedWasShown, desktop-chat-answer-a-permission-question-in-the-panel#NothingAllowedAfterWords, desktop-chat-answer-a-permission-question-in-the-panel#WordsAfterAnswers, desktop-chat-answer-a-permission-question-in-the-panel#WordsKept
 
 ## Plan
 
@@ -68,6 +68,16 @@ folder or a site.
   blocked behind them. They are turned down first, in the same command.
 - A question answered in another window came back as an error. It is typed as
   settled and says nothing.
+
+- The sentence came from the tool's name and from arguments, so arguments could pass
+  for another tool and drop the command from view, and a force push read like any
+  push. `askedTool` now decides the tool once, and `askWords` adds every argument
+  and the tool's own name itself, whichever sentence was picked. The test walks
+  every key and value of every kind.
+- Words sent while "Allow all" was still answering could lose to it. Answers now hold
+  one turn per chat; words stop the turn and wait for it.
+- The panel wrote "in this project" on a choice the agent keeps for a session. Only
+  Nessa's own project rules are reworded.
 
 ## Verification
 

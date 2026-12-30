@@ -32,6 +32,12 @@ export const probes = [
   },
   {
     document,
+    name: "Allow all keeps answering after the person sent other words",
+    expectedRules: ["NothingAllowedAfterWords"],
+    mutate: fewer("WordsStopAnswers"),
+  },
+  {
+    document,
     name: "Words are dropped when a question could not be turned down",
     expectedRules: ["WordsKept"],
     mutate: fewer("WordsComeBack"),

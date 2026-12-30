@@ -6,6 +6,7 @@ import {
   AttachmentResource,
   conversationReducer,
 } from "./conversation/adapters/store/slice"
+import { createControlTurns } from "./conversation/adapters/store/control-turns"
 import { sessionReducer } from "./session/adapters/store/slice"
 
 import {
@@ -33,6 +34,7 @@ export function makeStore(dependencies: StoreDependencies = createDependencies()
             conversation: dependencies.conversation,
             canChoosePaths: dependencies.canChoosePaths,
             preparedOperations,
+            controlTurns: createControlTurns(),
           },
         },
       }),

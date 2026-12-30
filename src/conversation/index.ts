@@ -159,14 +159,16 @@ export {
   type BrowserAsk,
   type BrowserCardTab,
   type BrowserElement,
-  type BrowserSaid,
-  type BrowserStep,
-  type BrowserStepKind,
   type BrowserTool,
 } from "./model/browser-ask"
 export { namedElements } from "./model/browser-ask"
 export { commandGist, type CommandGist } from "./model/command-gist"
-export { publishAskWords, type PublishAsk } from "./model/publish-ask"
+export {
+  publishAskWords,
+  type PublishAsk,
+  type PublishAskAccess,
+  type PublishAskKind,
+} from "./model/publish-ask"
 export {
   named,
   naming,

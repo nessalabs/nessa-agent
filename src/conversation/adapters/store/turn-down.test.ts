@@ -23,10 +23,14 @@ const targets = permissionTargets({
   })),
 })
 
-function fixture(outcomes: Readonly<Record<string, ControlOutcome>> = {}) {
+function fixture(
+  outcomes: Readonly<Record<string, ControlOutcome>> = {},
+  gates: Readonly<Record<string, Promise<void>>> = {},
+) {
   const calls: string[] = []
   const settle = async (id: string) => {
     calls.push(id)
+    await gates[id]
     const outcome = outcomes[id]
     if (outcome) throw new ControlFailedError(undefined, outcome, new Error("not taken"))
   }
@@ -65,9 +69,14 @@ function fixture(outcomes: Readonly<Record<string, ControlOutcome>> = {}) {
 }
 
 it("[PANELASK-005|test|words-after-the-answers] sends the words once every question is turned down", async () => {
-  const { calls, chat, send } = fixture()
+  let open = () => {}
+  const gate = new Promise<void>((done) => {
+    open = done
+  })
+  const { calls, chat, send } = fixture({}, { a: gate })
   const sent = send("look it up yourself")
-  expect(chat().controlPending).toBe(true)
+  await vi.waitFor(() => expect(chat().controlPending).toBe(true))
+  open()
   await sent
   expect(calls).toEqual(["a", "b", "words"])
   expect(chat().controlPending).toBe(false)
@@ -117,4 +126,29 @@ it("[PANELASK-006|test|answered-elsewhere] an answer to a question already settl
   )
   expect(calls).toEqual(["a", "b"])
   expect(chat().error).toBeUndefined()
+})
+
+it("[PANELASK-005|test|words-stop-an-answer-on-its-way] words sent during Allow all stop it before the next question", async () => {
+  let open = () => {}
+  const gate = new Promise<void>((done) => {
+    open = done
+  })
+  const { store, calls, chat, send } = fixture({}, { a: gate })
+  const allowing = store.dispatch(
+    controlConversation({
+      id: "c0",
+      control: {
+        kind: "answer",
+        answers: targets.map((target) => ({ target, optionId: "allow" })),
+      },
+    }),
+  )
+  await vi.waitFor(() => expect(calls).toEqual(["a"]))
+  const sent = send("stop, do something else")
+  await Promise.resolve()
+  expect(calls).toEqual(["a"])
+  open()
+  await Promise.all([allowing, sent])
+  expect(calls).toEqual(["a", "a", "b", "words"])
+  expect(chat().controlPending).toBe(false)
 })

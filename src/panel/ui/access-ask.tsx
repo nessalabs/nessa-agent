@@ -34,6 +34,7 @@ export function PanelAccessAsk({
       working={working}
       revision={revision}
       raise={raiseAccess}
+      approve="Allow"
       answer={(text) => submit(text).catch(() => false)}
       draw={(drawing) => (
         <AccessQuestion

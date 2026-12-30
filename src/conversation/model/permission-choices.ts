@@ -1,6 +1,7 @@
-import { plainName, nessaServer, toolNamed } from "./permission-words"
+import { askedTool, builtIn } from "./asked-tool"
 import type { PermissionAsk, PermissionChoice } from "./permission-ask"
-import { jsonObject } from "./tool-input"
+import { plainName, serverName } from "./permission-words"
+import { named, type Said } from "./said"
 
 export interface AskChoices {
   readonly allow?: PermissionChoice
@@ -9,11 +10,16 @@ export interface AskChoices {
   readonly never?: PermissionChoice
 }
 
+const nessaLasting: ReadonlySet<string> = new Set([
+  "nessa.remember.allow",
+  "nessa.remember.deny",
+])
+
 function sayWhatTheyCover(ask: PermissionAsk): boolean {
   if (ask.push || ask.publish) return false
   if (ask.browser || ask.origin.kind === "mcpApp") return true
-  const { server } = toolNamed(ask.toolName, jsonObject(ask.argumentsJson) ?? {})
-  return server !== undefined && !nessaServer(server)
+  const { server } = askedTool(ask)
+  return server !== undefined && !builtIn(server)
 }
 
 export function askChoices(ask: PermissionAsk): AskChoices {
@@ -34,9 +40,26 @@ export function askChoices(ask: PermissionAsk): AskChoices {
   }
 }
 
-export function lastingLabel(ask: PermissionAsk, choice: PermissionChoice): string {
-  if (ask.browser || ask.origin.kind === "mcpApp") return choice.label
-  const { tool } = toolNamed(ask.toolName, jsonObject(ask.argumentsJson) ?? {})
-  const verb = choice.effect === "allow" ? "Always allow" : "Never allow"
-  return `${verb} “${plainName(tool)}” in this project`
+export function allowedTogether(ask: PermissionAsk): boolean {
+  if (ask.push || ask.publish || askChoices(ask).allow === undefined) return false
+  const { server, tool } = askedTool(ask)
+  return !(builtIn(server) && tool === "run_with_secrets")
+}
+
+export function lastingLabel(ask: PermissionAsk, choice: PermissionChoice): Said {
+  const { server, tool } = askedTool(ask)
+  if (
+    ask.browser ||
+    ask.origin.kind === "mcpApp" ||
+    server === undefined ||
+    !nessaLasting.has(choice.id)
+  )
+    return [named(choice.label)]
+  return [
+    choice.effect === "allow" ? "Always allow “" : "Never allow “",
+    named(plainName(tool)),
+    "” from ",
+    named(serverName(server)),
+    " in this project",
+  ]
 }

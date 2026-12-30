@@ -37,6 +37,28 @@ function scriptOf(value: unknown): string | undefined {
   return script
 }
 
+const plainWord = /^[A-Za-z0-9_@%+=:,./-]+$/
+
+export function commandWords(value: unknown): string | undefined {
+  const script = scriptOf(value)
+  if (script !== undefined) return script.trim() === "" ? undefined : script
+  if (!Array.isArray(value) || value.length === 0) return undefined
+  const words = value as unknown[]
+  return words.every((word) => typeof word === "string")
+    ? words
+        .map((word) =>
+          plainWord.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`,
+        )
+        .join(" ")
+    : undefined
+}
+
+const forces = /^(-f|--force|--force-with-lease(=.*)?|--force-if-includes|\+.+)$/
+
+export function forcesPush(command: string): boolean {
+  return read(command).words.some((word) => forces.test(word.text))
+}
+
 function toolCall(
   command: string,
 ): { tool: string; input: Record<string, unknown> } | undefined {

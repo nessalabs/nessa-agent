@@ -163,7 +163,9 @@ it("[PANELASK-007|test|access-refused] sends no Approve when the access did not 
   await settle()
   await act(async () => button("Allow").click())
   expect(steps).toEqual(["raise refused"])
-  expect(container.textContent).toContain("Access didn’t change.")
+  expect(container.textContent).toContain("Access didn’t change. Press Allow again")
+  expect(container.textContent).toContain("It can delete files and go online")
+  await settle()
   await act(async () => button("Not now").click())
   expect(steps).toEqual(["raise refused", "sent Not now"])
 })
@@ -189,4 +191,37 @@ it("[PANELASK-007|test|own-words-for-access] asks in Nessa's words and keeps the
   await act(async () => button("Details").click())
   for (const words of [access.question, access.reason, ...access.access.grants])
     expect(container.textContent).toContain(words)
+})
+
+it("[PANELASK-007|test|warned-before-allow] keeps the warning up, marks full access, and takes no press before it was shown for half a second", async () => {
+  const steps: string[] = []
+  const render = (working: boolean) =>
+    act(async () => {
+      root.render(
+        <PanelAccessAsk
+          agent="Claude"
+          drawn
+          onEnd={() => {}}
+          chat="c0"
+          ask={access}
+          submit={() => Promise.resolve(true)}
+          raiseAccess={(mode) => {
+            steps.push(mode)
+            return Promise.resolve("taken")
+          }}
+          access="ask"
+          working={working}
+        />,
+      )
+    })
+  await render(true)
+  await settle()
+  expect(container.querySelector("[data-risky]")).not.toBeNull()
+  expect(container.textContent).toContain("It can delete files and go online")
+  await render(false)
+  await act(async () => button("Allow").click())
+  expect(steps).toEqual([])
+  await settle()
+  await act(async () => button("Allow").click())
+  expect(steps).toEqual(["full"])
 })

@@ -71,6 +71,7 @@ import {
   restoreConversationTabs,
   type SavedConversationTabs,
 } from "../../application/saved-tabs"
+import type { ControlTurn, ControlTurns } from "./control-turns"
 import { localConversationGateway as gateway } from "../gateway/local"
 import { forgetDeleted } from "../../application/usecases"
 import { conversationDeleted } from "./history"
@@ -84,6 +85,7 @@ type ThunkConfig = {
   extra: {
     conversation: ConversationEffects
     preparedOperations: PreparedOperationTable
+    controlTurns: ControlTurns
     canChoosePaths: boolean
   }
 }
@@ -205,7 +207,6 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
     const turnDown = reviewsOf(input.turnDown ?? [], serverId)
       ? (input.turnDown ?? []).map((answer) => ({ ...answer }))
       : []
-    const holdsControls = turnDown.length > 0 && !conv.controlPending
     const executionId = crypto.randomUUID()
     const actionId = crypto.randomUUID()
     let prepared: PreparedSubmission
@@ -239,9 +240,14 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
         besideDraft: input.besideDraft,
       }),
     )
-    if (holdsControls) dispatch(controlStarted(id))
     let admissionAttempted = false
+    let turn: ControlTurn | undefined
     try {
+      if (turnDown.length > 0) {
+        await extra.controlTurns.stopAndWait(id)
+        turn = extra.controlTurns.take(id)
+        dispatch(controlStarted(id))
+      }
       const created = await extra.conversation.create(serverId, conv.selection)
       if (created.sessionId !== serverId)
         throw new Error("Gateway returned a different conversation identity.")
@@ -277,7 +283,10 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
       if (turnDown.length > 0) await dispatch(refollowConversation(id))
       throw error
     } finally {
-      if (holdsControls) dispatch(controlFinished(id))
+      if (turn) {
+        turn.end()
+        dispatch(controlFinished(id))
+      }
     }
   },
 )
@@ -646,6 +655,7 @@ export const controlConversation = createAsyncThunk<
       return
     const requestedOrder = control.kind === "reorder" ? control.executionIds : []
     if (retryOperation) retryOperation.inflight = true
+    const turn = extra.controlTurns.take(id)
     try {
       dispatch(controlStarted(id))
       if (control.kind === "close")
@@ -686,8 +696,10 @@ export const controlConversation = createAsyncThunk<
           await extra.conversation.remove(control.target)
           break
         case "answer":
-          for (const answer of control.answers)
+          for (const answer of control.answers) {
+            if (turn.stopped()) break
             await givePermissionAnswer(extra.conversation, answer)
+          }
           break
         case "answerQuestion":
           await extra.conversation.answerQuestion(control.target, control.choices)
@@ -724,6 +736,7 @@ export const controlConversation = createAsyncThunk<
         retryOperation.inflight = false
         extra.preparedOperations.prune(getState().conversation.conversations)
       }
+      turn.end()
       dispatch(controlFinished(id))
     }
   },

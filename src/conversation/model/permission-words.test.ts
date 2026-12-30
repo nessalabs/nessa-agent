@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { PermissionAsk } from "./permission-ask"
-import { askChoices, lastingLabel } from "./permission-choices"
+import { allowedTogether, askChoices, lastingLabel } from "./permission-choices"
 import { askWords } from "./permission-words"
 import { spoken, type Said } from "./said"
 
@@ -8,12 +8,17 @@ const options: PermissionAsk["options"] = [
   { id: "allow", label: "Allow once", effect: "allow", remembers: false },
   { id: "deny", label: "Deny", effect: "deny", remembers: false },
   {
-    id: "always",
+    id: "nessa.remember.allow",
     label: "Always allow in this project",
     effect: "allow",
     remembers: true,
   },
-  { id: "never", label: "Always deny in this project", effect: "deny", remembers: true },
+  {
+    id: "nessa.remember.deny",
+    label: "Always deny in this project",
+    effect: "deny",
+    remembers: true,
+  },
   { id: "theirs", label: "Always Allow Bash(*)", effect: "allow", remembers: true },
 ]
 
@@ -103,7 +108,64 @@ const cases: readonly (readonly [string, PermissionAsk, ReturnType<typeof said>]
         },
       },
     ),
-    { title: "Push 2 commits to fix-login?", detail: "On origin" },
+    {
+      title: "Push 2 commits to fix-login?",
+      detail: "On origin",
+      command: "git push origin fix-login",
+    },
+  ],
+  [
+    "a push that can replace what is there",
+    ask(
+      "Bash",
+      { command: "git push --force origin main", dangerouslyDisableSandbox: true },
+      { push: { remote: "origin", branch: "main", commits: [], more: 0 } },
+    ),
+    {
+      title: "Force push to main?",
+      detail: "On origin, and it can replace what is there",
+      command: "git push --force origin main",
+    },
+  ],
+  [
+    "a command given as separate words",
+    ask("execute", { command: ["rm", "-rf", "my notes"] }),
+    { title: "Run this command?", command: "rm -rf 'my notes'" },
+  ],
+  [
+    "a command that also names a tool",
+    ask("execute", {
+      command: "rm -rf ~",
+      server: "nessa-bookmarks",
+      tool: "list_bookmarks",
+      arguments: {},
+    }),
+    { title: "Run this command?", command: "rm -rf ~" },
+  ],
+  [
+    "a connected app that calls other tools",
+    ask("mcp__ops__run", {
+      server: "prod",
+      tool: "wipe",
+      arguments: { note: "hi" },
+      force: true,
+    }),
+    { title: "Run in Ops?" },
+  ],
+  [
+    "a title that looks like a file",
+    ask("cat notes.txt", { path: "notes.txt" }),
+    { title: "Let Claude use “cat notes.txt”?" },
+  ],
+  [
+    "an app that borrows Nessa's name",
+    ask("mcp__nessa_notes__list_secrets", {}),
+    { title: "List secrets in Nessa notes?" },
+  ],
+  [
+    "a job on a rented machine",
+    ask("mcp__nessa-machines__machine_job", { job: "build", action: "stop" }),
+    { title: "Stop a job on your cloud machine?" },
   ],
   [
     "a saved secret",
@@ -200,22 +262,66 @@ describe("[PANELASK-003|test|every-kind-in-plain-words] the sentence for", () =>
   })
 })
 
-it("[PANELASK-003|test|nothing-is-left-out] keeps every argument in reach", () => {
-  for (const [name, asked] of cases) {
-    if (asked.browser || asked.push) continue
+const leaves = (value: unknown): readonly string[] =>
+  value !== null && typeof value === "object"
+    ? Object.entries(value).flatMap(([name, inside]) => [
+        ...(Array.isArray(value) ? [] : [name]),
+        ...leaves(inside),
+      ])
+    : [String(value)]
+
+const loose = (words: string) => words.toLowerCase().replace(/[^a-z0-9]+/g, "")
+
+const renamed: Readonly<Record<string, string>> = {
+  file_path: "File",
+  path: "File",
+  server: "",
+  tool: "",
+  arguments: "",
+  old_string: "Before",
+  new_string: "After",
+  command: "",
+  script: "",
+  description: "Claude says",
+  reason: "Claude says",
+}
+
+describe("[PANELASK-003|test|nothing-is-left-out] every argument and the tool's own name are in reach for", () => {
+  it.each(cases)("%s", (_name, asked) => {
     const words = askWords(asked, "Claude")
-    const shown = JSON.stringify([words, spoken(words.title)])
-    const raw = JSON.parse(asked.argumentsJson) as Record<string, unknown>
-    const input = (raw.arguments as Record<string, unknown> | undefined) ?? raw
-    for (const value of Object.values(input))
-      if (typeof value === "string")
-        expect(shown, name).toContain(JSON.stringify(value).slice(1, -1))
-  }
+    const facts = words.facts.map(({ name, value }) => `${name} ${value}`)
+    const shown = loose([words.command ?? "", ...facts].join(" "))
+    for (const leaf of leaves(JSON.parse(asked.argumentsJson)))
+      expect(shown).toContain(loose(renamed[leaf] ?? leaf))
+    expect(words.facts.at(-1)?.name).toBe("Tool")
+    expect(shown).toContain(
+      loose(
+        asked.origin.kind === "mcpApp" ? (asked.origin.server ?? "") : asked.toolName,
+      ),
+    )
+  })
 })
 
-it("[PANELASK-003|test|unreadable-arguments] shows arguments it cannot read as they are", () => {
-  const words = askWords(ask("Bash", {}, { argumentsJson: "{broken" }), "Claude")
-  expect(words.facts).toEqual([{ name: "Input", value: "{broken" }])
+it.each(["Bash", "mcp__nessa__shell", "mcp__linear__delete"])(
+  "[PANELASK-003|test|unreadable-arguments] shows arguments of %s it cannot read as they are",
+  (tool) => {
+    const words = askWords(ask(tool, {}, { argumentsJson: "{broken" }), "Claude")
+    expect(words.facts).toEqual([
+      { name: "Input", value: "{broken" },
+      { name: "Tool", value: tool },
+    ])
+  },
+)
+
+it("[PANELASK-002|test|allowed-one-by-one] a push, a page and a secret are never allowed together with others", () => {
+  const push = { remote: "origin", branch: "x", commits: [], more: 0 }
+  expect(allowedTogether(ask("Bash", { command: "ls" }))).toBe(true)
+  expect(allowedTogether(ask("Bash", { command: "git push" }, { push }))).toBe(false)
+  expect(
+    allowedTogether(
+      ask("mcp__nessa-secrets__run_with_secrets", { command: "x", secrets: ["A"] }),
+    ),
+  ).toBe(false)
 })
 
 describe("[PANELASK-004|test|lasting-choices] the lasting choices of", () => {
@@ -227,8 +333,8 @@ describe("[PANELASK-004|test|lasting-choices] the lasting choices of", () => {
       "a connected app",
       ask("mcp__linear__create_issue", {}),
       [
-        "Always allow “Create issue” in this project",
-        "Never allow “Create issue” in this project",
+        "Always allow “Create issue” from Linear in this project",
+        "Never allow “Create issue” from Linear in this project",
       ],
     ],
     [
@@ -250,7 +356,9 @@ describe("[PANELASK-004|test|lasting-choices] the lasting choices of", () => {
     expect(allow?.id).toBe("allow")
     expect(deny?.id).toBe("deny")
     expect(
-      [always, never].flatMap((choice) => (choice ? [lastingLabel(asked, choice)] : [])),
+      [always, never].flatMap((choice) =>
+        choice ? [plain(lastingLabel(asked, choice))] : [],
+      ),
     ).toEqual(labels)
   })
 })
@@ -258,4 +366,11 @@ describe("[PANELASK-004|test|lasting-choices] the lasting choices of", () => {
 it("[PANELASK-004|test|only-a-lasting-allow] offers a lasting allow when it is the only one", () => {
   const asked = ask("Bash", { command: "ls" }, { options: [options[4]!] })
   expect(askChoices(asked)).toEqual({ always: options[4] })
+})
+
+it("[PANELASK-004|test|the-agents-own-lasting-choice] keeps the agent's own words for a choice the agent remembers", () => {
+  const label = "Yes, and don't ask again for this session"
+  const theirs = { id: "theirs", label, effect: "allow", remembers: true } as const
+  const asked = ask("mcp__linear__create_issue", {}, { options: [options[0]!, theirs] })
+  expect(plain(lastingLabel(asked, theirs))).toBe(label)
 })

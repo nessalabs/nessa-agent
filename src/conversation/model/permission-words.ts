@@ -1,9 +1,10 @@
 import { actPhrase, stepRow, type BrowserAsk, type BrowserSaid } from "./browser-ask"
-import { commandGist } from "./command-gist"
+import { askedTool, builtIn, type AskedInput as Input } from "./asked-tool"
+import { commandWords, forcesPush } from "./command-gist"
 import type { PermissionAsk } from "./permission-ask"
 import { publishAskWords } from "./publish-ask"
 import { named, type Said } from "./said"
-import { askedReason, jsonObject, lineDelta, mcpInput } from "./tool-input"
+import { lineDelta } from "./tool-input"
 
 export interface AskFact {
   readonly name: string
@@ -17,39 +18,12 @@ export interface AskWords {
   readonly facts: readonly AskFact[]
 }
 
-type Input = Readonly<Record<string, unknown>>
-
-export interface ToolName {
-  readonly server?: string
-  readonly tool: string
+type Sentence = Omit<AskWords, "facts" | "command"> & {
+  readonly facts?: readonly AskFact[]
 }
 
-const NESSA = "nessa"
-
-export function toolNamed(name: string, input: Input): ToolName {
-  if (name.startsWith("mcp__")) {
-    const [server, ...rest] = name.slice("mcp__".length).split("__")
-    if (server && rest.length > 0) return { server, tool: rest.join("__") }
-  }
-  if (
-    typeof input.server === "string" &&
-    typeof input.tool === "string" &&
-    jsonObjectLike(input.arguments)
-  )
-    return { server: input.server, tool: input.tool }
-  const parts = /^([^./]+)[./]([^./]+)$/.exec(name)
-  if (parts?.[1] && parts[2]) return { server: parts[1], tool: parts[2] }
-  return { tool: name }
-}
-
-function jsonObjectLike(value: unknown): boolean {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-}
-
-export function nessaServer(server: string): boolean {
-  const name = server.replaceAll("_", "-")
-  return name === NESSA || name.startsWith(`${NESSA}-`)
-}
+const isObject = (value: unknown): value is Input =>
+  value !== null && typeof value === "object" && !Array.isArray(value)
 
 const text = (input: Input, ...keys: readonly string[]): string | undefined => {
   for (const key of keys) {
@@ -72,12 +46,14 @@ export function plainName(name: string): string {
   return words === "" ? name : sentence(words)
 }
 
-const serverName = (server: string) => {
+export const serverName = (server: string) => {
   const words = server.replace(/[_-]+/g, " ").trim()
   return words === "" ? server : sentence(words)
 }
 
 const quoted = (words: string): Said => ["“", named(words.trim()), "”"]
+
+const commandKeys = ["command", "cmd", "script"] as const
 
 const MOST_SHOWN = 160
 
@@ -87,13 +63,27 @@ const short = (words: string) => {
 }
 
 const shown = (value: unknown): string =>
-  typeof value === "string" ? value : (JSON.stringify(value) ?? "")
+  typeof value === "string"
+    ? value
+    : Array.isArray(value) &&
+        value.length > 0 &&
+        value.every((each) => typeof each === "string")
+      ? value.join("\n")
+      : (JSON.stringify(value) ?? "")
 
-function factsOf(input: Input, without: readonly string[] = []): readonly AskFact[] {
-  return Object.entries(input)
-    .filter(([name]) => !without.includes(name))
-    .map(([name, value]) => ({ name: plainName(name), value: shown(value) }))
+const argumentNames: Readonly<Record<string, string>> = {
+  file_path: "File",
+  filePath: "File",
+  notebook_path: "File",
+  path: "File",
+  old_string: "Before",
+  oldString: "Before",
+  new_string: "After",
+  newString: "After",
 }
+
+const argumentName = (name: string) =>
+  Object.hasOwn(argumentNames, name) ? (argumentNames[name] ?? name) : plainName(name)
 
 const fileOf = (path: string) => {
   const parts = path.split(/[\\/]/).filter((part) => part !== "")
@@ -117,15 +107,6 @@ const changers: ReadonlySet<string> = new Set([
 ])
 const fetchers: ReadonlySet<string> = new Set(["webfetch", "fetch", "web_fetch"])
 const searchers: ReadonlySet<string> = new Set(["websearch", "web_search"])
-const runners: ReadonlySet<string> = new Set([
-  "bash",
-  "shell",
-  "execute",
-  "exec_command",
-  "local_shell",
-  "run",
-])
-
 const browserLine = (said: BrowserSaid) =>
   said.map((part) => (typeof part === "string" ? part : part.name)).join("")
 
@@ -134,7 +115,7 @@ const beginSaid = (said: Said): Said => {
   return typeof first === "string" ? [sentence(first), ...rest] : said
 }
 
-function browserWords(asked: NonNullable<PermissionAsk["browser"]>): AskWords {
+function browserWords(asked: NonNullable<PermissionAsk["browser"]>): Sentence {
   const ask: BrowserAsk = {
     ...asked,
     sites: asked.sites ?? [],
@@ -191,12 +172,20 @@ function browserWords(asked: NonNullable<PermissionAsk["browser"]>): AskWords {
   }
 }
 
-function pushWords(push: NonNullable<PermissionAsk["push"]>, command: string): AskWords {
+function pushWords(
+  push: NonNullable<PermissionAsk["push"]>,
+  command: string | undefined,
+): Sentence {
   const count = push.commits.length + push.more
   const what = count === 0 ? "" : ` ${counted(count, "commit")}`
+  const forced = command !== undefined && forcesPush(command)
   return {
-    title: [`Push${what} to `, named(push.branch), "?"],
-    detail: ["On ", named(push.remote)],
+    title: [`${forced ? "Force push" : "Push"}${what} to `, named(push.branch), "?"],
+    detail: [
+      "On ",
+      named(push.remote),
+      ...(forced ? [", and it can replace what is there"] : []),
+    ],
     facts: [
       ...push.commits.map((commit) => ({
         name: commit.id.slice(0, 7),
@@ -205,13 +194,12 @@ function pushWords(push: NonNullable<PermissionAsk["push"]>, command: string): A
       ...(push.more > 0
         ? [{ name: "Also", value: counted(push.more, "more commit") }]
         : []),
-      { name: "Command", value: command },
     ],
   }
 }
 
 function changedFiles(input: Input): readonly string[] {
-  return jsonObjectLike(input.changes) ? Object.keys(input.changes as object) : []
+  return isObject(input.changes) ? Object.keys(input.changes) : []
 }
 
 function changeDetail(input: Input, folder: string | undefined): Said | undefined {
@@ -231,16 +219,7 @@ function changeDetail(input: Input, folder: string | undefined): Said | undefine
   return ["In ", named(folder), ...(said === "" ? [] : [`, ${said}`])]
 }
 
-const reasonFact = (reason: string | undefined, agent: string): readonly AskFact[] =>
-  reason === undefined ? [] : [{ name: `${agent} says`, value: reason }]
-
-function ownTool(name: string, tool: string, input: Input): AskWords | undefined {
-  if (runners.has(tool)) {
-    const gist = commandGist(`${name} ${JSON.stringify(input)}`)
-    return gist.script === undefined
-      ? undefined
-      : { title: ["Run this command?"], command: gist.script, facts: [] }
-  }
+function ownTool(tool: string, input: Input): Sentence | undefined {
   if (readers.has(tool)) {
     const path = text(input, "file_path", "filePath", "path", "notebook_path")
     if (path === undefined) return undefined
@@ -248,7 +227,6 @@ function ownTool(name: string, tool: string, input: Input): AskWords | undefined
     return {
       title: ["Read ", named(file), "?"],
       ...(folder ? { detail: ["In ", named(folder)] } : {}),
-      facts: factsOf(input),
     }
   }
   if (changers.has(tool)) {
@@ -259,14 +237,12 @@ function ownTool(name: string, tool: string, input: Input): AskWords | undefined
     if (files.length > 1)
       return {
         title: [`Change ${counted(files.length, "file")}?`],
-        facts: factsOf(input),
       }
     const { file, folder } = fileOf(only)
     const detail = changeDetail(input, folder)
     return {
       title: ["Change ", named(file), "?"],
       ...(detail ? { detail } : {}),
-      facts: factsOf(input),
     }
   }
   if (fetchers.has(tool)) {
@@ -275,7 +251,6 @@ function ownTool(name: string, tool: string, input: Input): AskWords | undefined
     const address = new URL(url)
     return {
       title: ["Open ", named(address.host || url), "?"],
-      facts: factsOf(input),
     }
   }
   if (searchers.has(tool)) {
@@ -285,29 +260,26 @@ function ownTool(name: string, tool: string, input: Input): AskWords | undefined
       : {
           title: ["Search the web?"],
           detail: quoted(short(query)),
-          facts: factsOf(input),
         }
   }
   return undefined
 }
 
-function scheduleWords(input: Input): AskWords {
+function scheduleWords(input: Input): Sentence {
   const said = text(input, "text")
-  const facts = factsOf(input)
   const detail = said === undefined ? {} : { detail: quoted(short(said)) }
   const elsewhere = text(input, "conversationId") !== undefined
   const whom = elsewhere ? "another chat" : "you"
   if (text(input, "scheduleId") !== undefined)
-    return { title: ["Change a scheduled message?"], ...detail, facts }
+    return { title: ["Change a scheduled message?"], ...detail }
   if (text(input, "cron") !== undefined)
-    return { title: [`Keep messaging ${whom} on a schedule?`], ...detail, facts }
+    return { title: [`Keep messaging ${whom} on a schedule?`], ...detail }
   if (typeof input.inMinutes === "number")
     return {
       title: [`Message ${whom} in ${counted(input.inMinutes, "minute")}?`],
       ...detail,
-      facts,
     }
-  return { title: [`Message ${whom} later?`], ...detail, facts }
+  return { title: [`Message ${whom} later?`], ...detail }
 }
 
 const nessaTitles: Readonly<Record<string, string>> = {
@@ -338,76 +310,68 @@ const nessaTitles: Readonly<Record<string, string>> = {
   publish_file: "Add a file to this chat?",
 }
 
-function nessaTool(tool: string, input: Input): AskWords {
-  switch (tool) {
-    case "shell": {
-      const command = text(input, "command")
-      if (command === undefined) break
-      return {
-        title: ["Run this command?"],
-        command,
-        facts: factsOf(input, ["command", "reason"]),
-      }
-    }
-    case "run_with_secrets": {
-      const command = text(input, "command")
-      const secrets = Array.isArray(input.secrets)
-        ? input.secrets.filter((name): name is string => typeof name === "string")
-        : []
-      if (command === undefined || secrets.length === 0) break
-      return {
-        title: [
-          "Let this command use ",
-          ...(secrets.length === 1
-            ? [named(secrets[0] ?? "")]
-            : [counted(secrets.length, "secret")]),
-          "?",
-        ],
-        ...(secrets.length === 1 ? {} : { detail: [named(secrets.join(", "))] }),
-        command,
-        facts: factsOf(input, ["command", "secrets"]),
-      }
-    }
-    case "run_on_machine":
-    case "machine_job": {
-      const command = text(input, "script")
-      if (command === undefined) break
-      return {
-        title: ["Run this on your cloud machine?"],
-        command,
-        facts: factsOf(input, ["script"]),
-      }
-    }
-    case "schedule_message":
-      return scheduleWords(input)
+function nessaTool(
+  tool: string,
+  input: Input,
+  command: string | undefined,
+): Sentence | undefined {
+  if (tool === "schedule_message") return scheduleWords(input)
+  if (command !== undefined) {
+    if (tool === "run_on_machine" || tool === "machine_job")
+      return { title: ["Run this on your cloud machine?"] }
+    const secrets = secretsIn(input)
+    const [only] = secrets
+    if (tool === "run_with_secrets" && only !== undefined)
+      return secrets.length === 1
+        ? { title: ["Let this command use ", named(only), "?"] }
+        : {
+            title: [`Let this command use ${counted(secrets.length, "secret")}?`],
+            detail: [named(secrets.join(", "))],
+          }
   }
+  if (tool === "machine_job")
+    return {
+      title: [
+        text(input, "action") === "stop"
+          ? "Stop a job on your cloud machine?"
+          : "Check a job on your cloud machine?",
+      ],
+    }
   const title = Object.hasOwn(nessaTitles, tool) ? nessaTitles[tool] : undefined
+  if (title === undefined) return undefined
   const said = text(input, "message", "text", "title", "name", "path")
   return {
-    title: title === undefined ? [named(plainName(tool)), "?"] : [title],
+    title: [title],
     ...(said === undefined ? {} : { detail: quoted(short(said)) }),
-    facts: factsOf(input),
   }
 }
 
-function appWords(ask: PermissionAsk, agent: string, input: Input): AskWords {
+const secretsIn = (input: Input): readonly string[] =>
+  Array.isArray(input.secrets)
+    ? input.secrets.filter((name): name is string => typeof name === "string")
+    : []
+
+function appWords(ask: PermissionAsk, agent: string, input: Input): Sentence {
   const app = named(ask.origin.server || "this app")
   if (ask.ask === "message") {
     const said = text(input, "text", "message", "content")
     return {
       title: ["Let ", app, " message ", named(agent), "?"],
       ...(said === undefined ? {} : { detail: quoted(short(said)) }),
-      facts: factsOf(input),
     }
   }
   const tool = ask.origin.tool || ask.toolName
   return {
     title: ["Let ", app, " use “", named(plainName(tool)), "”?"],
-    facts: factsOf(input),
   }
 }
 
-export function askWords(ask: PermissionAsk, agent: string): AskWords {
+function sentenceFor(
+  ask: PermissionAsk,
+  agent: string,
+  { server, tool, input }: ReturnType<typeof askedTool>,
+  command: string | undefined,
+): Sentence {
   if (ask.publish) {
     const { act, who } = publishAskWords(ask.publish)
     return {
@@ -421,46 +385,60 @@ export function askWords(ask: PermissionAsk, agent: string): AskWords {
     }
   }
   if (ask.browser) return browserWords(ask.browser)
-  const raw: Input = jsonObject(ask.argumentsJson) ?? {}
-  if (ask.origin.kind === "mcpApp") return appWords(ask, agent, raw)
-  const { server, tool } = toolNamed(ask.toolName, raw)
-  const input: Input = mcpInput({ ...raw }) ?? raw
-  const reason =
-    askedReason(ask.toolName, ask.argumentsJson) ?? text(input, "reason", "description")
-  if (ask.push) return pushWords(ask.push, text(input, "command") ?? ask.argumentsJson)
-  if (server !== undefined && nessaServer(server)) {
-    const words = nessaTool(tool, input)
-    return tool === "shell"
-      ? { ...words, facts: [...reasonFact(reason, agent), ...words.facts] }
-      : words
-  }
+  if (ask.origin.kind === "mcpApp") return appWords(ask, agent, input)
+  if (ask.push) return pushWords(ask.push, command)
+  const own = builtIn(server) ? nessaTool(tool, input, command) : undefined
+  if (own) return own
+  if (command !== undefined && (server === undefined || builtIn(server)))
+    return { title: ["Run this command?"] }
   if (server !== undefined) {
     const said = text(input, "title", "name", "query", "text", "message")
     return {
       title: [named(plainName(tool)), " in ", named(serverName(server)), "?"],
       ...(said === undefined ? {} : { detail: quoted(short(said)) }),
-      facts: factsOf(input),
     }
   }
-  const own = ownTool(ask.toolName, tool.toLowerCase(), input)
-  if (own)
-    return own.command === undefined
-      ? own
-      : {
-          ...own,
-          facts: [
-            ...reasonFact(reason, agent),
-            ...factsOf(input, ["command", "reason", "description"]),
-          ],
-        }
+  return (
+    ownTool(tool.toLowerCase(), input) ?? {
+      title: ["Let ", named(agent), " use “", named(ask.toolName), "”?"],
+      ...(ask.title.trim() === "" || ask.title === ask.toolName
+        ? {}
+        : { detail: [named(short(ask.title))] }),
+    }
+  )
+}
+
+const toolFact = (ask: PermissionAsk, server: string | undefined, tool: string) =>
+  ask.origin.kind === "mcpApp"
+    ? [ask.origin.server, ask.origin.tool || ask.toolName]
+        .filter((part) => part)
+        .join(" / ")
+    : server === undefined || ask.toolName.includes(tool)
+      ? ask.toolName
+      : `${ask.toolName}: ${server} / ${tool}`
+
+export function askWords(ask: PermissionAsk, agent: string): AskWords {
+  const asked = askedTool(ask)
+  const { input, readable } = asked
+  const key = commandKeys.find((name) => commandWords(input[name]) !== undefined)
+  const command = key === undefined ? undefined : commandWords(input[key])
+  const { facts = [], ...sentence } = sentenceFor(ask, agent, asked, command)
+  const why = ["reason", "description"].find((name) => text(input, name) !== undefined)
   return {
-    title: ["Let ", named(agent), " use “", named(ask.toolName), "”?"],
-    ...(ask.title.trim() === "" || ask.title === ask.toolName
-      ? {}
-      : { detail: [named(short(ask.title))] }),
-    facts:
-      Object.keys(input).length > 0
-        ? factsOf(input)
-        : [{ name: "Input", value: ask.argumentsJson }],
+    ...sentence,
+    ...(command === undefined ? {} : { command }),
+    facts: [
+      ...(why ? [{ name: `${agent} says`, value: text(input, why) ?? "" }] : []),
+      ...facts,
+      ...(readable
+        ? Object.entries(input)
+            .filter(
+              ([name, value]) =>
+                name !== why && (name !== key || typeof value !== "string"),
+            )
+            .map(([name, value]) => ({ name: argumentName(name), value: shown(value) }))
+        : [{ name: "Input", value: ask.argumentsJson }]),
+      { name: "Tool", value: toolFact(ask, asked.server, asked.tool) },
+    ],
   }
 }

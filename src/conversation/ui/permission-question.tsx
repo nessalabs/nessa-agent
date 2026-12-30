@@ -1,7 +1,7 @@
 import { deadlinePendingLine } from "@nessa/client/internal"
 import { useNow } from "../../clock"
 import type { PermissionAsk } from "../model/permission-ask"
-import { askChoices, lastingLabel } from "../model/permission-choices"
+import { allowedTogether, askChoices, lastingLabel } from "../model/permission-choices"
 import { askWords } from "../model/permission-words"
 import { askKey } from "../model/panel-asks"
 import { shownCommand } from "../model/said"
@@ -41,7 +41,10 @@ export function PermissionQuestion({
               type="button"
               className="question-dock-deny"
               disabled={!gatewayAvailable}
-              onClick={asks.tryAgain}
+              onClick={() => {
+                asks.tryAgain()
+                onEnd?.()
+              }}
             >
               Try again
             </button>
@@ -69,13 +72,15 @@ export function PermissionQuestion({
         ]
       : []
   const covered = asks.covered
-  const several = asks.asks.filter((ask) => askChoices(ask).allow).length > 1
+  const several = allowedTogether(front) && asks.asks.filter(allowedTogether).length > 1
   const choices: readonly DockChoice[] = [
     ...(several && (desk.covers === undefined || covered.length > 1)
       ? [
           {
             key: "all",
-            label: `Allow all ${covered.length}`,
+            label: [
+              `Allow ${covered.length === asks.total ? "all" : "these"} ${covered.length}`,
+            ],
             choose: asks.allowCovered,
           },
         ]
@@ -83,13 +88,12 @@ export function PermissionQuestion({
     ...lasting(always),
     ...lasting(never),
   ]
-  const corner = lastMinute(front.deadline, now)
-    ? front.deadline?.effect === "allow"
-      ? "Allows in 1 min"
-      : "1 min left"
-    : asks.total > 1
-      ? `1 of ${asks.total}`
-      : undefined
+  const corner = [
+    ...(asks.total > 1 ? [`1 of ${asks.total}`] : []),
+    ...(lastMinute(front.deadline, now)
+      ? [front.deadline?.effect === "allow" ? "Allows in 1 min" : "1 min left"]
+      : []),
+  ].join(", ")
   return (
     <QuestionDock
       title={words.title}
@@ -110,6 +114,11 @@ export function PermissionQuestion({
               return (
                 <li key={askKey(ask)}>
                   <Saying said={each.title} />
+                  {each.detail ? (
+                    <span>
+                      <Saying said={each.detail} />
+                    </span>
+                  ) : null}
                   {each.command === undefined ? null : (
                     <code>{shownCommand(each.command)}</code>
                   )}

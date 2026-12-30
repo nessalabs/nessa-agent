@@ -1,7 +1,7 @@
 import { permissionTargets } from "@nessa/client/internal"
 import { useMemo, useReducer } from "react"
 import type { Conversation } from "../model"
-import { askChoices } from "../model/permission-choices"
+import { allowedTogether, askChoices } from "../model/permission-choices"
 import type { PermissionAsk, PermissionChoice } from "../model/permission-ask"
 import {
   answerable,
@@ -120,7 +120,7 @@ export function usePermissionAsks(
     asks,
     front: asks.find((ask) => askKey(ask) === desk.front),
     covered: asks.filter(
-      (ask) => desk.covers?.includes(askKey(ask)) && askChoices(ask).allow,
+      (ask) => desk.covers?.includes(askKey(ask)) && allowedTogether(ask),
     ),
     total: asks.length + waiting.length,
     loading: asks.length === 0 && waiting.length > 0,
@@ -134,7 +134,7 @@ export function usePermissionAsks(
     allowCovered: () => {
       if (!ready) return
       const allowed = asks
-        .filter((ask) => coveredKeys.includes(askKey(ask)) && askChoices(ask).allow)
+        .filter((ask) => coveredKeys.includes(askKey(ask)) && allowedTogether(ask))
         .map(askKey)
       settle(answers(allowed, (ask) => askChoices(ask).allow))
     },

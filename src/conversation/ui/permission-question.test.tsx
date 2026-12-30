@@ -229,7 +229,8 @@ it("[PANELASK-002|test|allow-all-names-what-it-covers] Allow all answers the que
   expect(host.querySelector("ul")?.textContent).toContain("echo b")
   await show(chat([command("a"), command("b"), command("c")]))
   expect(host.querySelector("ul")?.textContent).not.toContain("echo c")
-  await press("Allow all 2")
+  await press("Allow these 2")
+  expect(ended).toHaveBeenCalledOnce()
   expect(given()).toEqual([
     ["a", "allow-a"],
     ["b", "allow-b"],
@@ -296,4 +297,20 @@ it("[PANELASK-006|test|focus-goes-back] gives focus back to the message box when
   expect(ended).not.toHaveBeenCalled()
   await show(chat([]))
   expect(ended).toHaveBeenCalledOnce()
+})
+
+it("[PANELASK-002|test|a-held-key] a held Return key does not press again", async () => {
+  await show(chat([command("a")]))
+  const key = (repeat: boolean) => {
+    const event = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat,
+      bubbles: true,
+      cancelable: true,
+    })
+    button("Allow")?.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+  expect(key(true)).toBe(true)
+  expect(key(false)).toBe(false)
 })

@@ -36,12 +36,14 @@ export function deskAfter(desk: AskDesk, event: AskEvent): AskDesk {
       return desk.front === event.key && !desk.settled ? { ...desk, settled: true } : desk
     case "hidden":
       return desk.settled ? { ...desk, settled: false } : desk
-    case "details":
-      return { ...desk, details: !desk.details }
+    case "details": {
+      const { covers: _closed, ...kept } = desk
+      return { ...kept, details: !desk.details }
+    }
     case "choices": {
       const { covers, ...closed } = desk
       return covers === undefined && desk.front !== undefined
-        ? { ...closed, covers: event.listed }
+        ? { ...closed, details: false, covers: event.listed }
         : closed
     }
   }
