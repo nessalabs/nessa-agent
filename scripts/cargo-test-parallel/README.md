@@ -6,6 +6,10 @@ tests cover discovery and injected failures. `e2e.test.mjs` uses a disposable,
 dependency-free workspace to exercise real Cargo/libtest/doctest processes and
 the required-check aggregate; `gateway-contract` runs it with stable Rust.
 
+A failed executable fails the run, and the remaining executables and the
+doctests still run, so one run names every failure. The error lists each
+executable that failed.
+
 `--run-packages "-p a -p b"` narrows which executables run, never what is
 built: the build and the doctests keep the full package arguments, so Cargo
 unifies features exactly as a full run does. The Linux leg passes the crates
@@ -96,9 +100,9 @@ handoff failure, and a later pass in that mode does not explain an earlier failu
 | Split discovery is missing or ambiguous | Fail before running tests |
 | Registry is malformed, duplicated, incomplete, or lacks any of the four seeded cases | Fail before running tests |
 | Any actual libtest filter disagrees with its assigned cases | Fail before running tests or doctests |
-| Executable fails | Await active workers; fail without starting doctests |
+| Executable fails | Run the remaining executables, and the doctests in `all` and `remaining`; then fail, naming each |
 | All selected executables pass in either server partition | Succeed; doctests belong to `remaining` |
-| All selected executables pass in `all` or `remaining` | Run all selected packages' doctests; propagate their status |
+| All selected executables have run in `all` or `remaining` | Run all selected packages' doctests; propagate their status |
 | Any Windows test job fails or unexpectedly skips | `Every check passed` fails on the nightly run; a merge waits only for `windows-compile` |
 | The run is not the nightly one (`windows=false`), or the change is documentation only | The Windows test jobs may skip |
 
