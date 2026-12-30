@@ -1,0 +1,230 @@
+import { expect, it } from "vitest"
+import {
+  checkReachable,
+  type CheckReachableResult,
+  type Invariant,
+} from "../../model/check-reachable"
+import type { Database, Query, Rows, Table } from "./database"
+import {
+  databasePage,
+  newPage,
+  type Did,
+  type Page,
+  type Question,
+  type Told,
+} from "./page"
+
+const shop: Database = {
+  source: ".env#DATABASE_URL",
+  kind: "postgres",
+  name: "shop",
+  host: "localhost",
+  port: 5432,
+  isHere: true,
+}
+const moved: Database = { ...shop, port: 5433 }
+const file: Database = {
+  source: "dev.db",
+  kind: "sqlite",
+  name: "dev.db",
+  isHere: true,
+}
+const away: Database = {
+  ...shop,
+  source: ".env#LIVE",
+  host: "db.example.com",
+  isHere: false,
+}
+
+const orders: Table = { name: "orders", columns: [] }
+const items: Table = { name: "items", columns: [] }
+const whole = (table: string): Query => ({ by: "table", table, filters: [] })
+const paid: Query = {
+  by: "table",
+  table: "orders",
+  filters: [{ column: "status", test: "is", value: "paid" }],
+}
+const typed: Query = { by: "sql", sql: "select 1" }
+
+const mark = (database: Database, query: Query, at: number) =>
+  JSON.stringify([database.source, database.port, query, at])
+const rowsFor = (question: Question, hasMore: boolean): Rows => ({
+  columns: ["id"],
+  rows:
+    question.about === "rows"
+      ? [[{ text: mark(question.database, question.query, question.from) }]]
+      : [],
+  hasMore,
+  sql: "",
+})
+
+interface World {
+  readonly page: Page
+  readonly late: readonly Question[]
+  readonly lost: boolean
+}
+type Step = { readonly do: Did } | { readonly to: Question; readonly told: Told }
+type Rule = typeof databasePage
+
+const dids: readonly Did[] = [
+  { did: "look" },
+  { did: "turn_ended" },
+  { did: "again" },
+  { did: "more" },
+  { did: "type", sql: "select 1" },
+  ...[shop, file, away].map((database): Did => ({ did: "pick_database", database })),
+  ...[whole("items"), paid, typed].map((query): Did => ({
+    did: "ask",
+    query,
+  })),
+]
+const refusals = (["another_now", "gone", "no_table", "query"] as const).map(
+  (why): Told => ({ told: "refused", why }),
+)
+
+const answers = (question: Question): readonly Told[] => {
+  if (question.about === "find")
+    return [
+      ...[[shop, file, away], [moved, file], [away], []].map((databases): Told => ({
+        told: "found",
+        databases,
+      })),
+      { told: "refused", why: "unanswered" },
+    ]
+  if (question.about === "tables")
+    return [
+      { told: "tables", tables: [orders, items] },
+      { told: "tables", tables: [] },
+      ...refusals,
+    ]
+  return [
+    { told: "rows", rows: rowsFor(question, question.from < 1) },
+    { told: "rows", rows: rowsFor(question, false) },
+    ...refusals,
+  ]
+}
+
+const never = (): never => {
+  throw new Error("nothing is asked")
+}
+const steps = ({ page, late }: World): readonly Step[] => [
+  ...dids.map((did): Step => ({ do: did })),
+  ...(page.waiting ? answers(page.waiting) : []).map((told): Step => ({
+    to: page.waiting ?? never(),
+    told,
+  })),
+  ...late.flatMap((to) =>
+    answers(to)
+      .filter(({ told }, at, all) => all.findIndex((one) => one.told === told) === at)
+      .map((told): Step => ({ to, told })),
+  ),
+]
+
+const played =
+  (rule: Rule) =>
+  ({ page, late }: World, step: Step): World => {
+    const next =
+      "do" in step ? rule(page, step.do) : rule(page, { ...step.told, ask: step.to.ask })
+    const waited = page.waiting
+    const isLate =
+      waited && waited.ask !== next.waiting?.ask && !("to" in step && step.to === waited)
+    return {
+      page: next,
+      late: [
+        ...late.filter((one) => !("to" in step && step.to === one)),
+        ...(isLate ? [waited] : []),
+      ].slice(-1),
+      lost: "to" in step && page.typed !== next.typed,
+    }
+  }
+
+const keyOf = ({ page, late, lost }: World) =>
+  JSON.stringify([
+    {
+      ...page,
+      asks: 0,
+      databases: page.databases !== undefined,
+      failed: page.failed !== undefined,
+      waiting: page.waiting && { ...page.waiting, ask: 0 },
+    },
+    late.map((one) => ({ ...one, ask: 0 })),
+    lost,
+  ])
+
+const invariants: readonly Invariant<World, Step>[] = [
+  {
+    name: "rows-are-what-the-page-says",
+    check: ({ page: { shown, says, open } }) =>
+      shown === undefined ||
+      (says !== undefined &&
+        open !== undefined &&
+        shown.rows.every((row, at) => row[0]?.text === mark(open, says, at))),
+  },
+  { name: "typed-is-not-lost-to-an-answer", check: ({ lost }) => !lost },
+  {
+    name: "only-this-computer-is-opened",
+    check: ({ page: { open, waiting } }) =>
+      open?.host !== away.host &&
+      (waiting === undefined ||
+        waiting.about === "find" ||
+        waiting.database.host !== away.host),
+  },
+  {
+    name: "can-go-on",
+    check: ({ page }) =>
+      page.waiting !== undefined ||
+      databasePage(page, { did: "again" }).waiting !== undefined,
+  },
+]
+
+const explore = (rule: Rule): CheckReachableResult<World, Step> =>
+  checkReachable<World, Step>({
+    initial: { page: newPage, late: [], lost: false },
+    actions: steps,
+    step: played(rule),
+    key: keyOf,
+    invariants,
+    maxStates: 200_000,
+  })
+
+it("[DATABASE-008|test|every-order] shows the rows the page says, in every order of picks and answers", () => {
+  const all = explore(databasePage)
+  expect(all.violation).toBeUndefined()
+  expect(all.truncated).toBe(false)
+  expect(all.visited).toBeGreaterThan(500)
+}, 60_000)
+
+it("[DATABASE-008|test|controls-that-break-it] is caught when a part of it is taken away", () => {
+  const broken: Readonly<Record<string, Rule>> = {
+    "rows-are-what-the-page-says": (page, event) =>
+      databasePage(
+        page,
+        "told" in event && page.waiting ? { ...event, ask: page.waiting.ask } : event,
+      ),
+    "typed-is-not-lost-to-an-answer": (page, event) => {
+      const { typed: _typed, ...next } = databasePage(page, event)
+      return "told" in event ? next : databasePage(page, event)
+    },
+    "only-this-computer-is-opened": (page, event) =>
+      databasePage(
+        page,
+        "did" in event && event.did === "pick_database"
+          ? { ...event, database: { ...event.database, isHere: true } }
+          : event,
+      ),
+  }
+  for (const [name, rule] of Object.entries(broken))
+    expect(explore(rule).violation?.invariant, name).toBe(name)
+}, 60_000)
+
+it("[DATABASE-008|test|every-order] stops by itself, whatever is answered", () => {
+  const longest = (page: Page, seen = 0): number =>
+    page.waiting === undefined || seen > 12
+      ? seen
+      : Math.max(
+          ...answers(page.waiting).map((told) =>
+            longest(databasePage(page, { ...told, ask: page.asks }), seen + 1),
+          ),
+        )
+  expect(longest(newPage)).toBeLessThanOrEqual(6)
+})
