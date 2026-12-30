@@ -53,6 +53,14 @@ export const workspacePage = {
           label: "Shortcuts",
           keywords: "keys hotkeys",
         },
+        {
+          id: "hold-to-ask",
+          label: "Hold to ask",
+          detail:
+            "Hold, speak and let go. Nessa gets your words and a picture of your screen.",
+          keywords: "voice speak screenshot option control floating panel",
+          localOnly: true,
+        },
       ],
     },
   ],

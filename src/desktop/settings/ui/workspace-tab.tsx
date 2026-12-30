@@ -27,6 +27,7 @@ import {
 } from "../../workspace"
 import { setting } from "../model/settings-catalogue"
 import { DesktopIcon } from "../../ui/icons"
+import { AskKeysRow } from "./ask-keys-row"
 import { Choice, Group, ItemRow, Row, SettingsKeys, Toggle } from "./settings-controls"
 import { Section } from "./settings-section"
 
@@ -131,6 +132,7 @@ function ShortcutsPreview() {
           control={<SettingsKeys>{item.chord}</SettingsKeys>}
         />
       ))}
+      <AskKeysRow />
       {all.length > 3 ? (
         <button
           type="button"

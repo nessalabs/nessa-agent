@@ -41,6 +41,13 @@ it.each([
     [],
     true,
   ],
+  [
+    "leaves a question the person may not have seen",
+    waiting(true, true),
+    { leavesAsks: true },
+    [],
+    false,
+  ],
   ["sends as asked when nothing waits", waiting(true, true, []), {}, [], false],
   ["sends as asked before the chat exists", undefined, { steering: true }, [], true],
 ])(
