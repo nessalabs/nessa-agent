@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use super::application::{
     Copied, Field, Fields, Front, Mac, Now, Reading, Request, Typed, LATE_MS, SHOW_MS,
 };
-use super::domain::{around, shown, words, Cannot, Lines, Look, Shown};
+use super::domain::{around, shown, words, Cannot, Lines, Look, Shown, MOST_NAME, MOST_READ};
 
 const TICK_MS: u64 = 40;
 const APP: i32 = 7;
@@ -72,6 +72,7 @@ struct World {
     newest_copy: String,
     stuck_since: Option<u32>,
     clicked_while_found: bool,
+    sits_on_paste: bool,
 }
 
 impl World {
@@ -95,6 +96,7 @@ impl World {
             allowed: true,
             reshapes: None,
             clicked_while_found: false,
+            sits_on_paste: false,
             presses: 0,
             ms: 0,
             calls: 0,
@@ -143,7 +145,8 @@ impl World {
     }
 
     fn run_app(&mut self) {
-        if self.ms < self.hangs_until {
+        let is_paste = matches!(self.queue.front(), Some(Input::Paste));
+        if self.ms < self.hangs_until || (self.sits_on_paste && is_paste) {
             return;
         }
         if let Some(input) = self.queue.pop_front() {
@@ -308,6 +311,9 @@ impl Mac for Handle {
         world.pastes += 1;
         world.presses += 1;
         world.queue.push_back(Input::Paste);
+        if world.sits_on_paste {
+            world.put("x");
+        }
         if world.hangs_on_paste {
             world.hangs_until = world.ms + SHOW_MS + 3_000;
         }
@@ -638,6 +644,13 @@ fn the_words_are_found_by_their_letters() {
     assert_eq!(says("one two", "Hi Mia, xone two"), Shown::WordsAndMore);
     assert_eq!(says("!!", "Hi Mia, !!"), Shown::Words);
     assert_eq!(says("!!", "Hi Mia, x"), Shown::NotYet);
+    let its = Look {
+        text: "its ok".into(),
+        selected: 0..3,
+        lines: Lines::Several,
+    };
+    assert_eq!(shown(&its, &(0..3), "it's", "it\u{2019}s ok"), Shown::Words);
+    assert_eq!(shown(&its, &(0..3), "it's", "its okx"), Shown::NotYet);
 }
 
 #[test]
@@ -687,8 +700,37 @@ fn spec_onscreen_009_the_host_and_the_gateway_know_the_same_refusals() {
     let schema = include_str!("../../../protocol/product/areas/desk/schema.json");
     let schema: serde_json::Value = serde_json::from_str(schema).unwrap();
     let codes: Vec<_> = all.iter().map(|cannot| cannot.code()).collect();
-    assert_eq!(
-        schema["$defs"]["ScreenRefusal"]["enum"],
-        serde_json::json!(codes)
-    );
+    let defs = &schema["$defs"];
+    assert_eq!(defs["ScreenRefusal"]["enum"], serde_json::json!(codes));
+    let field = &defs["ScreenField"]["properties"];
+    assert_eq!(field["app"]["maxLength"], MOST_NAME);
+    for part in ["before", "selected", "after"] {
+        assert_eq!(field[part]["maxLength"], MOST_READ);
+    }
+    let sent = include_str!("../../../protocol/product/areas/sessions/schema.json");
+    let sent: serde_json::Value = serde_json::from_str(sent).unwrap();
+    let app = &sent["$defs"]["SessionScreen"]["properties"]["app"];
+    assert_eq!(app["maxLength"], MOST_NAME);
+}
+
+#[test]
+fn a_page_that_loads_again_ends_every_turn() {
+    let at = desk(World::new("", 0..0));
+    let reading = at.read();
+    at.fields.all_over();
+    assert_eq!(at.fields.read("turn"), Err(Cannot::Over));
+    assert_eq!(at.types(&reading, "hi", None), Typed::Refused(Cannot::Over));
+}
+
+#[test]
+fn spec_onscreen_002_a_letter_from_before_the_paste_and_a_press_elsewhere_do_not_free_an_app() {
+    let at = desk(World::new("see you ", 8..8));
+    let reading = at.read();
+    at.mac.world().sits_on_paste = true;
+    assert_eq!(at.types(&reading, WORDS, None), Typed::Unsure);
+    at.mac.world().presses += 1;
+    let fresh = at.read();
+    assert_eq!(fresh.look.text, "see you x");
+    let again = at.types(&fresh, WORDS, None);
+    assert_eq!(again, Typed::Refused(Cannot::AppStuck));
 }

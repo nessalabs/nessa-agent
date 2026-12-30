@@ -94,7 +94,11 @@ ten seconds have passed.
 An app that never showed them may still paste later. The host remembers that
 app as stuck and types nothing in it. A new ask doesn't change that. The mark
 goes when the app is quit, when the words show up, or when the field shows what
-the person typed or clicked after the paste, since that waited behind it.
+the person typed or clicked after the paste, since that waited behind it. The
+host takes that from two signs together: the text is no longer what it was when
+the wait ended, and a key or button was pressed since. macOS counts presses for
+the whole Mac, so a press in another app while the stuck app shows an older
+letter late would free it too soon. That is left open.
 
 Apps reshape what they are given: a link gets a title, a dash becomes a bullet.
 The words count as shown when the text before and after the spot is the same

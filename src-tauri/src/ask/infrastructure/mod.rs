@@ -1,6 +1,6 @@
 pub(crate) mod commands;
 #[cfg(target_os = "macos")]
-mod macos;
+pub(crate) mod macos;
 
 use std::io;
 use std::sync::Arc;

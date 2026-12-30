@@ -1,5 +1,8 @@
 use std::ops::Range;
 
+pub const MOST_READ: usize = 8 * 1024;
+#[cfg(any(target_os = "macos", test))]
+pub const MOST_NAME: usize = 200;
 const FEW_LETTERS: usize = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -110,6 +113,11 @@ pub fn spot(look: &Look, words: &str, replace: Option<&str>) -> Result<Range<usi
     Ok(first..first + wanted.len())
 }
 
+fn between<'a>(before: &Look, spot: &Range<usize>, now: &'a str) -> Option<&'a str> {
+    now.strip_prefix(&before.text[..spot.start])?
+        .strip_suffix(&before.text[spot.end..])
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shown {
     Words,
@@ -152,6 +160,11 @@ pub fn shown(before: &Look, spot: &Range<usize>, words: &str, now: &str) -> Show
     }
     if times(&is, &letters) > times(&bare(&before.text), &letters) {
         return Shown::WordsAndMore;
+    }
+    if between(before, spot, now)
+        .is_some_and(|put| put != &before.text[spot.clone()] && bare(put) == letters)
+    {
+        return Shown::Words;
     }
     let added = is.chars().count().saturating_sub(left.chars().count());
     if added >= FEW_LETTERS && added * 2 >= letters.chars().count() {

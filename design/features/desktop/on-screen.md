@@ -109,8 +109,8 @@ grid of 1000 by 1000, and the card draws them behind and around its text.
 
 ## Contract
 
-- A message may carry `screen: {app, field}`: the app's name, and whether there
-  is a field Nessa can read. It is about this moment and is not saved.
+- A message may carry `screen: {app}`: the name of the app it was asked from.
+  It is about this moment and is not saved.
 - `window.screenAsked {commandId, executionId, action}` goes to that connection
   only. The action is `read`, or `type {text, reading, replace?}`.
 - `window.answerScreen {commandId, answer}` answers it with the field, or with
@@ -142,7 +142,7 @@ the telemetry hold the app's name, the length and the outcome, never the text.
 | An answer is lost | the words may be typed | The agent hears that it isn't sure, and must read before it types again |
 | The connection drops, or the panel's page reloads | the turn goes on | The turn has no field from then on |
 | Nessa Panel quits | a turn runs | The turn goes on without the screen |
-| Somebody other than the owner, or another agent, writes into the running turn | the turn goes on | The turn has no field from then on |
+| Somebody other than the owner, or another agent, writes into the running turn | the turn goes on | No turn of that chat has a field from then on, one still waiting included, since the words may join that one instead |
 | An ask can't be sent | | Its field is let go. Sent later by hand, it is an ordinary message |
 | The person is asked to allow Accessibility | a turn runs | The agent says to hold the keys again afterwards |
 | The app doesn't answer | the field is read | Nessa stops waiting after one second and says it can't read there |

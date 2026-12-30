@@ -21,13 +21,15 @@ use objc2_foundation::{ns_string, NSArray, NSData, NSObjectProtocol, NSString};
 use tauri::AppHandle;
 
 use super::text::{from_units, to_units};
+use crate::ask::domain::Modifiers;
+use crate::ask::infrastructure::macos::{down, presses};
 use crate::host_log;
+use crate::permission_grant::infrastructure::may_use_accessibility;
 use crate::typing::application::{Copied, Field, Front, Mac, Now, LATE_MS};
-use crate::typing::domain::{Cannot, Lines, Look};
+use crate::typing::domain::{Cannot, Lines, Look, MOST_NAME};
 
 static READING: AtomicBool = AtomicBool::new(false);
 
-const MOST_NAME: usize = 200;
 const ANSWER_SECONDS: f32 = 1.0;
 const MOST_LETTERS: i64 = 200_000;
 const MOST_COPIED: usize = 64 * 1024 * 1024;
@@ -55,7 +57,6 @@ const NOT_FOR_HISTORY: [&str; 3] = [
 
 #[link(name = "ApplicationServices", kind = "framework")]
 extern "C" {
-    fn AXIsProcessTrusted() -> u8;
     fn AXUIElementCreateApplication(process: i32) -> *mut CFType;
     fn AXUIElementSetMessagingTimeout(element: &CFType, seconds: f32) -> i32;
     fn AXUIElementCopyAttributeValue(
@@ -166,14 +167,6 @@ fn front_app() -> Option<Retained<NSRunningApplication>> {
     NSWorkspace::sharedWorkspace().frontmostApplication()
 }
 
-fn modifiers() -> CGEventFlags {
-    CGEventSource::flags_state(CGEventSourceStateID::CombinedSessionState)
-        & (CGEventFlags::MaskControl
-            | CGEventFlags::MaskAlternate
-            | CGEventFlags::MaskShift
-            | CGEventFlags::MaskCommand)
-}
-
 struct AppField {
     element: Element,
     process: i32,
@@ -197,7 +190,7 @@ fn lines_of(element: &Element, bundle: &str, role: &str) -> Result<Lines, Cannot
 }
 
 fn field_in(app: &NSRunningApplication) -> Result<Arc<dyn Field>, Cannot> {
-    if unsafe { AXIsProcessTrusted() } == 0 {
+    if !may_use_accessibility() {
         return Err(Cannot::NotAllowed);
     }
     let process = app.processIdentifier();
@@ -263,7 +256,7 @@ impl Field for AppField {
                 has_keyboard: self.has_keyboard()?,
                 copies: copies(),
                 reads_secret: unsafe { IsSecureEventInputEnabled() } != 0,
-                keys_held: !modifiers().is_empty(),
+                keys_held: down() != Modifiers::default(),
             })
         })
     }
@@ -386,16 +379,15 @@ impl Mac for ThisMac {
     }
 
     fn presses(&self) -> u32 {
-        [
-            CGEventType::KeyDown,
-            CGEventType::LeftMouseDown,
-            CGEventType::RightMouseDown,
-        ]
-        .into_iter()
-        .map(|kind| {
-            CGEventSource::counter_for_event_type(CGEventSourceStateID::CombinedSessionState, kind)
-        })
-        .fold(0, u32::wrapping_add)
+        [CGEventType::LeftMouseDown, CGEventType::RightMouseDown]
+            .into_iter()
+            .map(|kind| {
+                CGEventSource::counter_for_event_type(
+                    CGEventSourceStateID::CombinedSessionState,
+                    kind,
+                )
+            })
+            .fold(presses(), u32::wrapping_add)
     }
 
     fn copies(&self) -> u64 {

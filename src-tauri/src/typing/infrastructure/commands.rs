@@ -6,9 +6,7 @@ use tauri::{State, WebviewWindow};
 use crate::ask::infrastructure::AskDeps;
 use crate::panel::MAIN_WINDOW;
 use crate::typing::application::{Fields, Reading, Request, Typed};
-use crate::typing::domain::{around, Cannot, Lines};
-
-const MOST_READ: usize = 8 * 1024;
+use crate::typing::domain::{around, Cannot, Lines, MOST_READ};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

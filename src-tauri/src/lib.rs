@@ -291,6 +291,14 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
                         speech.hearing.page_reloading();
                     }
                 }
+                if webview.label() == panel::MAIN_WINDOW {
+                    if let Some(ask) = webview
+                        .app_handle()
+                        .try_state::<ask::infrastructure::AskDeps>()
+                    {
+                        ask.fields.all_over();
+                    }
+                }
                 if webview.label() == ask::infrastructure::ASK_WINDOW {
                     let app = webview.app_handle();
                     if let Some(ask) = app.try_state::<ask::infrastructure::AskDeps>() {

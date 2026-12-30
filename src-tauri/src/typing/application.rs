@@ -88,6 +88,7 @@ struct Stuck {
     before: Look,
     spot: std::ops::Range<usize>,
     words: String,
+    last: String,
     presses: u32,
 }
 
@@ -204,6 +205,10 @@ impl Fields {
         keep(&mut desk.turns, turn);
     }
 
+    pub fn all_over(&self) {
+        held(&self.desk).turns.clear();
+    }
+
     pub fn over(&self, turn: &str) {
         held(&self.desk).turns.retain(|each| each.id != turn);
     }
@@ -316,20 +321,21 @@ impl Fields {
             return Ok(self.gave_up(turn, field.as_ref(), &before, &spot, cannot));
         }
         self.forget_reading(turn);
-        let (last, presses) = self.wait_for_words(field.as_ref(), &before, &spot, &words);
+        let (shows, last, presses) = self.wait_for_words(field.as_ref(), &before, &spot, &words);
         self.give_back();
-        Ok(match last {
-            (Shown::Words, Some(look)) => match self.reading(turn, &front, look) {
+        Ok(match shows {
+            Shown::Words => match self.reading(turn, &front, last) {
                 Some(reading) => Typed::Done(reading),
                 None => Typed::Unsure,
             },
-            (Shown::NotYet, _) => {
+            Shown::NotYet => {
                 held(&self.desk).stuck.push(Stuck {
                     process: front.process,
                     field,
                     before,
                     spot,
                     words,
+                    last: last.text,
                     presses,
                 });
                 Typed::Unsure
@@ -391,21 +397,22 @@ impl Fields {
         before: &Look,
         spot: &std::ops::Range<usize>,
         words: &str,
-    ) -> ((Shown, Option<Look>), u32) {
+    ) -> (Shown, Look, u32) {
         self.mac.tick();
         let presses = self.mac.presses();
-        let mut last = Shown::NotYet;
+        let (mut shows, mut last) = (Shown::NotYet, before.clone());
         let until = self.mac.now_ms() + SHOW_MS;
         while self.mac.now_ms() < until {
             if let Ok(now) = field.now() {
-                last = shown(before, spot, words, &now.look.text);
-                if matches!(last, Shown::Words | Shown::WordsAndMore) {
-                    return ((last, Some(now.look)), presses);
+                last = now.look;
+                shows = shown(before, spot, words, &last.text);
+                if matches!(shows, Shown::Words | Shown::WordsAndMore) {
+                    break;
                 }
             }
             self.mac.tick();
         }
-        ((last, None), presses)
+        (shows, last, presses)
     }
 
     fn is_stuck(&self, process: i32) -> bool {
@@ -427,7 +434,7 @@ impl Fields {
             return true;
         };
         let text = &now.look.text;
-        let wrote = *text != stuck.before.text && self.mac.presses() != stuck.presses;
+        let wrote = *text != stuck.last && self.mac.presses() != stuck.presses;
         let shows = shown(&stuck.before, &stuck.spot, &stuck.words, text) != Shown::NotYet;
         !(wrote || shows)
     }
