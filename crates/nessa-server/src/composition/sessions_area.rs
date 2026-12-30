@@ -2,8 +2,8 @@ use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_contract_sessions::{methods::names, shapes::*};
 use nessa_conversation::application::{
-    ConversationError, ConversationService, GrantedConversationRead, PermissionRuleCatalog,
-    ReadOpening,
+    ConversationCaller, ConversationError, ConversationService, GrantedConversationRead,
+    PermissionRuleCatalog, ReadOpening,
 };
 use nessa_gateway::product::{
     admission_code, admit_grant, admit_now, ChatAccess, NotRead, ProductRouteState,
@@ -11,6 +11,7 @@ use nessa_gateway::product::{
 use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_project_files::{ProjectFilesArea, ServiceProjectFiles};
 use nessa_gateway_sessions::{voice::application::VoiceCalls, *};
+use nessa_gateway_timers::{ServiceTimers, TimerDoor, TimersArea};
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
 use nessa_sdk::executions::AdmissionNotice;
 use nessa_session_view::{domain::ConversationId, view::ConversationEarlier};
@@ -53,6 +54,10 @@ pub(super) fn sessions(
             conversation.service.as_deref().cloned(),
         )),
     };
+    let timers = TimersArea {
+        door: door.clone(),
+        timers: Arc::new(ServiceTimers(conversation.service.as_deref().cloned())),
+    };
     let follows = SessionFollows {
         door,
         service: conversation.service.clone(),
@@ -63,7 +68,8 @@ pub(super) fn sessions(
         focus: product.follow_focus.clone(),
         event_readers: product.event_readers.clone(),
     };
-    (routes.join(project_files.routes()), follows)
+    let routes = routes.join(project_files.routes()).join(timers.routes());
+    (routes, follows)
 }
 
 struct Door(ChatAccess, Option<Arc<WebhookRuntime>>);
@@ -85,6 +91,19 @@ impl ChatDoor for Door {
 
     async fn may_read(&self, caller: &Caller, chat: &ConversationId) -> Result<(), Shut> {
         self.0.reads(caller, chat).await.map_err(Shut::told)
+    }
+}
+
+#[async_trait]
+impl TimerDoor for Door {
+    async fn open(
+        &self,
+        method: &'static str,
+        caller: &Caller,
+        chat: &ConversationId,
+        request_id: String,
+    ) -> Result<ConversationCaller, &'static str> {
+        self.0.open(method, caller, chat, request_id).await
     }
 }
 

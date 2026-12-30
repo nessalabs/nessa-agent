@@ -6,6 +6,9 @@ rust-version = "1.89"
 publish = false
 description = "Timers an agent shows in a chat: they run, stop and go on, and ring once, also after the gateway was off"
 
+[features]
+test-support = []
+
 [dependencies]
 async-trait = "0.1"
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }

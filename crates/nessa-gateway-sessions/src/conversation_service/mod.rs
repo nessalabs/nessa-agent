@@ -10,7 +10,6 @@ mod reply_styles;
 mod running;
 mod sending;
 mod step_agents;
-mod timers;
 mod upkeep;
 mod voice;
 
@@ -31,7 +30,6 @@ pub use reply_styles::ServiceReplyStyles;
 pub use running::ServiceRunning;
 pub use sending::ServiceSending;
 pub use step_agents::ServiceStepAgents;
-pub use timers::ServiceTimers;
 pub use upkeep::ServiceUpkeep;
 pub use voice::ServiceDecisions;
 

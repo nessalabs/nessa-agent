@@ -774,8 +774,7 @@ export function transcriptFrom(
     }
     const views = viewsOnClient(
       chain.flatMap((attempt) => attempt.views ?? []),
-      view.serverNowMs,
-      receivedAtMs,
+      (at) => clientDueAtMs(at, view.serverNowMs, receivedAtMs),
     )
     let parts: Part[] = []
     const runs: AnswerPiece[] = [{ id: replyId(first.turnId), joined: [], parts }]

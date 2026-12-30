@@ -1,68 +1,13 @@
-use std::{
-    collections::BTreeMap,
-    path::Path,
-    sync::{Arc, Mutex},
-    time::Duration,
-};
+use std::{path::Path, sync::Arc, time::Duration};
 
-use async_trait::async_trait;
 use nessa_view_timers::{
-    application::{Alarms, By, ChangeProblem, NewTimer, TimerId, ViewTimers},
+    application::{By, ChangeProblem, NewTimer, TimerId, ViewTimers},
     domain::{Control, Length, Standing},
+    test_support::HandClock,
 };
 use nessa_view_timers_store::SqlViewTimers;
-use tokio::sync::Notify;
 
 const MINUTE: u64 = 60_000;
-
-#[derive(Default)]
-struct HandClock {
-    now: Mutex<u64>,
-    set: Mutex<BTreeMap<(u64, String, String), ()>>,
-    moved: Notify,
-}
-
-impl HandClock {
-    fn at(&self, now: u64) {
-        *self.now.lock().unwrap() = now;
-        self.moved.notify_one();
-    }
-
-    fn armed(&self) -> Vec<u64> {
-        let set = self.set.lock().unwrap();
-        set.keys().map(|(at, _, _)| *at).collect()
-    }
-}
-
-#[async_trait]
-impl Alarms for HandClock {
-    fn now(&self) -> u64 {
-        *self.now.lock().unwrap()
-    }
-
-    fn set(&self, id: &TimerId, at: Option<u64>) {
-        let mut set = self.set.lock().unwrap();
-        set.retain(|(_, chat, view), ()| (chat, view) != (&id.chat, &id.view));
-        if let Some(at) = at {
-            set.insert((at, id.chat.clone(), id.view.clone()), ());
-        }
-        self.moved.notify_one();
-    }
-
-    async fn due(&self) -> TimerId {
-        loop {
-            let next = self.set.lock().unwrap().keys().next().cloned();
-            if let Some((at, chat, view)) = next.filter(|(at, _, _)| *at <= self.now()) {
-                self.set
-                    .lock()
-                    .unwrap()
-                    .remove(&(at, chat.clone(), view.clone()));
-                return TimerId { chat, view };
-            }
-            self.moved.notified().await;
-        }
-    }
-}
 
 struct Gateway {
     clock: Arc<HandClock>,

@@ -19,13 +19,10 @@ export type AgentView = {
 
 export const viewsOnClient = (
   views: readonly AgentView[],
-  serverNowMs: number,
-  receivedAtMs: number,
+  here: (serverMs: number) => number,
 ): AgentView[] =>
   views.map((view) =>
-    view.clock === undefined
-      ? view
-      : { ...view, clock: clockOnClient(view.clock, serverNowMs, receivedAtMs) },
+    view.clock === undefined ? view : { ...view, clock: clockOnClient(view.clock, here) },
   )
 
 const sameClock = (a: ViewClock | undefined, b: ViewClock | undefined): boolean =>

@@ -26,7 +26,6 @@ mod sending;
 pub mod stand_ins;
 mod standings;
 mod step_agents;
-mod timers;
 mod upkeep;
 pub mod voice;
 mod webhook_places;
@@ -42,7 +41,7 @@ pub use companions::{
 pub use conversation_service::{
     CatalogRules, ServiceAnswers, ServiceChanges, ServiceCompanions, ServiceDecisions,
     ServiceHistory, ServiceProjectRules, ServiceProjects, ServiceReplyStyles, ServiceRunning,
-    ServiceSending, ServiceStepAgents, ServiceTimers, ServiceUpkeep, SourcesOfIssues,
+    ServiceSending, ServiceStepAgents, ServiceUpkeep, SourcesOfIssues,
 };
 pub use decisions::{
     ChatDecisions, DecisionHelper, DecisionHistory, DecisionsArea, Explanation, LogPage,
@@ -69,7 +68,6 @@ pub use sending::{
 };
 pub use standings::Standings;
 pub use step_agents::{StepAgentArea, StepAgentChoices, StepsFailed};
-pub use timers::{ChatTimers, TimerNotPressed, TimersArea};
 pub use upkeep::{ChatUpkeep, UpkeepArea};
 pub use voice::{CallDoor, DecisionsUnread, VoiceArea, WaitingDecisions};
 pub use webhook_places::{Followed, NotPlaced, WebhookPlaces, WebhookPlacesArea};

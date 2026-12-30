@@ -62,6 +62,7 @@ export function conversationView(
   questionDetails: readonly QuestionDetail[] = [],
 ): ConversationView {
   const features = value.capabilities.agentFeatures
+  const here = (at: number) => clientDueAtMs(at, serverNowMs, receivedAtMs)
   const read = new Map(details.map((detail) => [detail.entry.reviewId, detail]))
   const loaded = listed.flatMap((entry) => {
     const detail = read.get(entry.reviewId)
@@ -75,7 +76,7 @@ export function conversationView(
     messages: value.messages.map((message) => {
       const { usageLimit: limit, views } = message
       const shown = views
-        ? { ...message, views: viewsOnClient(views, serverNowMs, receivedAtMs) }
+        ? { ...message, views: viewsOnClient(views, here) }
         : message
       if (limit?.resetsAtMs === undefined) return shown
       return {

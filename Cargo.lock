@@ -4321,6 +4321,8 @@ dependencies = [
  "nessa-session-view",
  "nessa-timer",
  "nessa-types",
+ "nessa-view-timers",
+ "nessa-view-timers-store",
  "nessa-workspace-windows",
  "serde",
  "serde_json",
@@ -5602,6 +5604,7 @@ dependencies = [
  "nessa-gateway-people",
  "nessa-gateway-project-files",
  "nessa-gateway-sessions",
+ "nessa-gateway-timers",
  "nessa-gateway-work",
  "nessa-github",
  "nessa-github-access",
@@ -6072,7 +6075,6 @@ dependencies = [
  "nessa-timer",
  "nessa-types",
  "nessa-vault",
- "nessa-view-timers",
  "nessa-workspace-windows",
  "reqwest 0.13.4",
  "serde",
@@ -6106,6 +6108,21 @@ dependencies = [
  "tempfile",
  "tokio",
  "uuid",
+]
+
+[[package]]
+name = "nessa-gateway-timers"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-contract-sessions",
+ "nessa-conversation",
+ "nessa-gateway-frame",
+ "nessa-product-values",
+ "nessa-session-view",
+ "nessa-view-timers",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -7020,6 +7037,7 @@ dependencies = [
  "nessa-gateway-services",
  "nessa-gateway-sessions",
  "nessa-gateway-simulators",
+ "nessa-gateway-timers",
  "nessa-gateway-work",
  "nessa-github",
  "nessa-github-access",

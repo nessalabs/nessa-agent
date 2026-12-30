@@ -23,6 +23,7 @@ use nessa_gateway_sessions::{
     FollowListScope, Followed, FollowedView, LiveRoute, NotPlaced, Opened, PairedGrantEntry,
     ReplyTimes, SessionFollows, SessionsArea, SharedCatalogueRows, Shut, Unread, WebhookPlaces,
 };
+use nessa_gateway_timers::{ServiceTimers, TimerDoor, TimersArea};
 use nessa_gateway_work::mcp_apps::{AppCalls, McpAppsArea, ServiceAppCalls};
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
 use nessa_product_values::shapes::SessionErrorCode;
@@ -225,6 +226,19 @@ impl FollowDoor for Door {
     }
 }
 
+#[async_trait]
+impl TimerDoor for Door {
+    async fn open(
+        &self,
+        method: &'static str,
+        caller: &Caller,
+        chat: &ConversationId,
+        request_id: String,
+    ) -> Result<nessa_conversation::application::ConversationCaller, &'static str> {
+        self.0.open(method, caller, chat, request_id).await
+    }
+}
+
 pub(crate) fn session_follows(state: &ProductRouteState) -> SessionFollows {
     let door = Arc::new(Door(ChatAccess::over(state.clone())));
     SessionFollows {
@@ -277,10 +291,17 @@ pub(crate) fn with_sessions_area(state: &ProductRouteState) -> ProductRouteState
                 state.conversation.service.as_deref().cloned(),
             )),
         };
+        let timers = TimersArea {
+            door: Arc::new(Door(ChatAccess::over(state.clone()))),
+            timers: Arc::new(ServiceTimers(
+                state.conversation.service.as_deref().cloned(),
+            )),
+        };
         let routes = area(&state, None)
             .routes()
             .join(app_calls.routes())
-            .join(project_files.routes());
+            .join(project_files.routes())
+            .join(timers.routes());
         state.with_areas(routes)
     } else {
         state

@@ -18,6 +18,7 @@ async-trait = "0.1"
 
 [dev-dependencies]
 nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-view-timers = { path = "../nessa-view-timers", features = ["test-support"] }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
 

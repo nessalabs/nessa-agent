@@ -1,5 +1,3 @@
-import { clientDueAtMs } from "@nessa/client/internal"
-
 export type TimerControl =
   "pause" | "resume" | "cancel" | "undo" | "more" | "done" | "restart"
 
@@ -22,10 +20,8 @@ export type TimerPress = {
 
 export function clockOnClient(
   clock: ViewClock,
-  serverNowMs: number,
-  receivedAtMs: number,
+  here: (serverMs: number) => number,
 ): ViewClock {
-  const here = (at: number) => clientDueAtMs(at, serverNowMs, receivedAtMs)
   return {
     ...clock,
     ...(clock.endsAtMs === undefined ? {} : { endsAtMs: here(clock.endsAtMs) }),

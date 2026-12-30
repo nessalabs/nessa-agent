@@ -32,7 +32,6 @@ use nessa_session_view::view::{
     ConversationReorderOutcome, ConversationSandboxView, OwnerAsk, SubmissionReceipt,
 };
 use nessa_types::agents::AgentId;
-use nessa_view_timers::domain::Control;
 use serde_json::Value;
 
 use crate::answering::{Asked, Questions, Range, Reviews, Shown};
@@ -50,7 +49,6 @@ use crate::reply_styles::{ReplyStyleChoices, StylesFailed};
 use crate::running::{HowItRuns, WaitingTurns};
 use crate::sending::{Fork, LeftNote, NewChats, Notes, Progress, SentTurn, Turns};
 use crate::step_agents::{StepAgentChoices, StepsFailed};
-use crate::timers::{ChatTimers, TimerNotPressed};
 use crate::upkeep::ChatUpkeep;
 use crate::voice::application::AutoPickPause;
 use crate::voice::{DecisionsUnread, WaitingDecisions};
@@ -92,13 +90,6 @@ impl ChatCompanions for NoConversations {
         _: Option<String>,
     ) -> Result<bool, CompanionFailed> {
         Err(CompanionFailed::Chat(NOT_CONFIGURED))
-    }
-}
-
-#[async_trait]
-impl ChatTimers for NoConversations {
-    async fn press(&self, _: Opened, _: String, _: Control, _: u32) -> Result<(), TimerNotPressed> {
-        Err(TimerNotPressed::Chat(NOT_CONFIGURED))
     }
 }
 

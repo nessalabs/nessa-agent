@@ -12,7 +12,8 @@ use nessa_view_timers::application::{
 };
 use nessa_view_timers::domain::{Control, Length, Standing, Timer};
 use sha2::{Digest, Sha256};
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
+use tokio::sync::watch;
 
 #[derive(Debug)]
 pub enum TimerPressError {
@@ -65,9 +66,46 @@ fn unsaved(StoreProblem(why): StoreProblem) -> ViewWriteError {
     ViewWriteError::NotSaved
 }
 
+const MOST_RINGS_OF_A_CHAT: usize = 16;
+
+pub struct TimerRang {
+    pub view: String,
+    pub label: String,
+    pub due_ms: u64,
+}
+
 impl ConversationService {
     pub fn view_timers(&self) -> Option<&Arc<ViewTimers>> {
         self.inner.sending.view_timers.as_ref()
+    }
+
+    pub fn timer_changes(&self) -> Option<watch::Receiver<u64>> {
+        Some(self.view_timers()?.changes())
+    }
+
+    pub async fn timers_that_rang(&self) -> HashMap<String, Vec<TimerRang>> {
+        let mut rang: HashMap<String, Vec<TimerRang>> = HashMap::new();
+        let Some(timers) = self.view_timers() else {
+            return rang;
+        };
+        let up = timers.rings_up().await.unwrap_or_else(|problem| {
+            tracing::warn!(?problem, "timers that rang could not be read");
+            Vec::new()
+        });
+        for kept in up {
+            let Standing::Finished { due, .. } = kept.timer.standing() else {
+                continue;
+            };
+            let of_chat = rang.entry(kept.id.chat).or_default();
+            if of_chat.len() < MOST_RINGS_OF_A_CHAT {
+                of_chat.push(TimerRang {
+                    view: kept.id.view,
+                    label: kept.label,
+                    due_ms: due,
+                });
+            }
+        }
+        rang
     }
 
     pub(in crate::application::service) fn hear_view_timers(&self) {

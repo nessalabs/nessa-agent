@@ -1,5 +1,4 @@
 use async_trait::async_trait;
-use nessa_alarms::now_ms;
 use nessa_data::local::rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde_json::{json, Value};
 use tokio::sync::watch;
@@ -234,7 +233,7 @@ fn delete_workflow(
         run: None,
         detail: json!({ "before": before, "runs": runs }),
     };
-    tell(transaction, now_ms(), told)
+    tell(transaction, nessa_alarms::now_ms(), told)
 }
 
 fn switched_off(
@@ -251,7 +250,7 @@ fn switched_off(
         run: None,
         detail: json!({ "why": off_name(off) }),
     };
-    tell(transaction, now_ms(), told)
+    tell(transaction, nessa_alarms::now_ms(), told)
 }
 
 fn after_a_run(transaction: &Transaction<'_>, run: &KeptRun, end: End) -> Result<(), StoreProblem> {
@@ -283,7 +282,7 @@ fn insert_run(
     new: &NewRun,
     due: Option<u64>,
 ) -> Result<(), StoreProblem> {
-    let (at, life) = (now_ms(), Life::begun());
+    let (at, life) = (nessa_alarms::now_ms(), Life::begun());
     let begun = transaction.execute(
         "INSERT INTO runs (id, organization, person, workflow, revision, body, input, standing,
                            tries, begun_by, begun_at_ms, due_ms)
@@ -332,7 +331,7 @@ fn change_life(
     if next.is_looked_after() && !run.life.is_looked_after() {
         room_for_one_more(transaction, &run.owner)?;
     }
-    let at = now_ms();
+    let at = nessa_alarms::now_ms();
     let ended = (!next.is_looked_after()).then_some(at);
     let ended = ended.map(signed).transpose()?;
     let changed = transaction.execute(
@@ -401,7 +400,7 @@ impl WorkflowStore for SqlWorkflows {
                 let same_time = kept.workflow.starts() == workflow.starts();
                 kept.schedule.saved(same_time, next)
             });
-            let at = now_ms();
+            let at = nessa_alarms::now_ms();
             let saved = transaction.execute(
                 "INSERT INTO workflows (organization, person, id, revision, name, body,
                                         changed_at_ms, maker, keep, failed)
@@ -534,7 +533,7 @@ impl WorkflowStore for SqlWorkflows {
                 run: None,
                 detail: json!({ "before": now, "after": now + 1 }),
             };
-            tell(transaction, now_ms(), told)
+            tell(transaction, nessa_alarms::now_ms(), told)
         };
         self.0.write(write).await
     }
@@ -599,7 +598,7 @@ impl WorkflowStore for SqlWorkflows {
                         run: None,
                         detail: json!({ "due": due }),
                     };
-                    tell(transaction, now_ms(), told)?;
+                    tell(transaction, nessa_alarms::now_ms(), told)?;
                     Ok((came, None))
                 }
                 Came::Start { due } => {
@@ -733,7 +732,7 @@ impl WorkflowStore for SqlWorkflows {
                 run: Some(&id),
                 detail: json!({ "step": given.step.as_str(), "yes": given.yes }),
             };
-            tell(transaction, now_ms(), told)
+            tell(transaction, nessa_alarms::now_ms(), told)
         };
         self.0.write(write).await
     }
