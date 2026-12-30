@@ -139,9 +139,7 @@ export function QuickSwitcher({
         }
       case "app":
         return {
-          leading: (
-            <DesktopIcon name={appGlyphOf(row.entry.appId) ?? "installApp"} />
-          ),
+          leading: <DesktopIcon name={appGlyphOf(row.entry.appId) ?? "installApp"} />,
           title: <Highlight text={row.entry.title} hits={row.hits} />,
           meta: row.entry.title === row.entry.appName ? "App" : row.entry.appName,
         }
