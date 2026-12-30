@@ -127,7 +127,8 @@ its own. A card with either stays for twenty seconds, whatever its text.
 
 - At most five: a circle, a box, an underline, an arrow or a bracket. Each goes
   `from` one corner `to` another in the picture, 0 to 1000 each way, like the
-  spot. An arrow points at `to`. An underline runs along the bottom. A bracket
+  spot. An arrow points at `to`, and its
+  two ends differ. An underline runs along the bottom. A bracket
   stands on the right side and opens to the left. A circle, a box and a bracket
   need a height, and all but an arrow and a bracket need a width.
 - A mark may have a label of up to 24 characters. It goes under an underline and
@@ -140,8 +141,10 @@ its own. A card with either stays for twenty seconds, whatever its text.
   takes the first that covers neither the spot nor a mark. If there is none, as
   with a box around the whole window, it takes the one that covers the least of
   the marks. The spot is never covered.
-- Marks leave before their card when another app comes to the front, since they
-  would then be drawn over something else. The line stays. If the screen the ask
+- Marks show only while the app the ask was made from is in front. If another app
+  is in front when they arrive, only the line shows. If one comes later, the host
+  tells the panel's page, whose model drops the marks, and they don't come back
+  for that card. If the screen the ask
   was made on is gone, they are left out, like the pointer.
 - The mock had marks leave when the page moves. No app says that it scrolled, so
   a mark may be off after scrolling. The person closes the card or speaks again.
@@ -156,14 +159,15 @@ its own. A card with either stays for twenty seconds, whatever its text.
 - It has one to eight steps. A step is one line of text of up to 140 characters
   and says where everything is: which parts are hidden, how far parts stand from
   where they were given, and which boxes have another height, measured from their
-  bottom, so that water can rise. One move may name several parts. A part a step
+  bottom, so that water can rise. One move may name several parts,
+  but a step moves a part at most once and gives it at most one height. A part a step
   does not name is visible and where it was given. So going back is exact. The
   tool's description says this and shows two steps.
 - A part must begin inside the grid. What a step moves past the edge is cut off
   there, so a gate can slide out at the top. For a word only its start is
   checked.
-- The first step's line is the card's `text`, and the later steps bring their
-  own. A drawing takes no words to copy.
+- The first step's line is the card's `text`, then up to 140 characters too, and
+  the later steps bring their own. A drawing takes no words to copy.
 - The card of a drawing has one width, 420, and keeps room for its longest line,
   so Back and Next never move under the mouse.
 - Next shows the next step. On the last it reads "See it again" and shows the
@@ -237,7 +241,7 @@ the telemetry hold the app's name, the length and the outcome, never the text.
 | The person closes the card | a newer one has just taken its place | The newer one stays |
 | Next or Back is pressed | the card holds a drawing | The step shows. The time stays stopped while the mouse is on the card, and is twenty seconds from when it leaves |
 | Next or Back is pressed | a newer card has just taken its place | Nothing happens to the newer one |
-| Another app comes to the front | marks show | The marks leave, and the line stays |
+| Another app comes to the front | marks show, or are on their way | Only the line shows, and the marks don't come back, also not after the card's page reloads |
 | The card's page reloads | a drawing shows a later step | The same step shows again |
 | Another line is shown | the card holds marks or a drawing | They leave with the card they came with |
 | The mouse is on the card | its time is up | It stays, and its time starts again when the mouse leaves |
@@ -280,7 +284,7 @@ the telemetry hold the app's name, the length and the outcome, never the text.
 - **ONSCREEN-014** [test]: Nessa types with one paste, and besides selecting the text to replace it changes the field in no other way, so one Command+Z takes all of it back.
 - **ONSCREEN-015**: The agent's answer shows beside the spot it is about, and a choice made there is carried out in the field the person was in.
   Required scenarios: line-beside-the-spot, pick-then-type
-- **ONSCREEN-016** [test]: Marks and drawings leave with their card or before it, however it leaves, and marks leave once another app is in front. A new card never keeps the marks of the one before.
+- **ONSCREEN-016** [test]: Marks and drawings leave with their card or before it, however it leaves, and marks show only while the app the ask was made from is in front. A new card never keeps the marks of the one before.
 - **ONSCREEN-017** [test]: A mark is drawn where its corners are in the picture, on the screen the ask was made on and nowhere else, and the mouse goes through it. Of the places the host tries, the card takes one that covers no mark if there is one, and otherwise one that covers the least. It never covers the spot.
 - **ONSCREEN-018** [test]: A drawing is taken whole or refused whole, and the refusal names the step and the part. The canal lock of the mock is taken.
 - **ONSCREEN-019** [test]: What a step shows depends only on the drawing and the number of the step. A press counts only for the card it was made on, and never starts the time under the mouse.
