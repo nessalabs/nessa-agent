@@ -72,6 +72,7 @@ import {
   type SavedConversationTabs,
 } from "../../application/saved-tabs"
 import type { ControlTurn, ControlTurns } from "./control-turns"
+export { createControlTurns } from "./control-turns"
 import { localConversationGateway as gateway } from "../gateway/local"
 import { forgetDeleted } from "../../application/usecases"
 import { conversationDeleted } from "./history"
