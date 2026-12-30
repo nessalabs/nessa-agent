@@ -479,6 +479,7 @@ export function unsentDiscarded(
         ? fallback
         : undefined
   const access = entry(discarded.accessChoices, sessionId)
+  const base = entry(discarded.baseChoices, sessionId)
   const unlisted = forgetSession(discarded, sessionId)
   if (!home) {
     const panes = unlisted.panes
@@ -505,6 +506,9 @@ export function unsentDiscarded(
           access?.state === "chosen"
             ? { ...unlisted.accessChoices, [sessionId]: access }
             : unlisted.accessChoices,
+        baseChoices: base
+          ? { ...unlisted.baseChoices, [sessionId]: base }
+          : unlisted.baseChoices,
       }
     : unlisted
 }

@@ -1,0 +1,110 @@
+import { DesktopIcon } from "./icons"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
+} from "./menu"
+import { tooltip } from "./tooltip"
+
+export interface ComposerBase {
+  readonly from: string | undefined
+  readonly current: string | undefined
+  readonly branches: readonly string[]
+  readonly open: boolean
+  readonly onChange: (from: string | undefined) => void
+  readonly onAsk: () => void
+}
+
+const projectFolder = "folder"
+const ownWorktree = "own"
+
+export function ComposerBasePicker({
+  base,
+  side,
+}: {
+  base: ComposerBase
+  side: "top" | "bottom"
+}) {
+  const { from, current, branches, open, onChange, onAsk } = base
+  const own = from !== undefined
+  const place = own ? "Own worktree" : "Project folder"
+  const branch = own ? `from ${from}` : current && `on ${current}`
+  const startsFrom = from ?? current ?? branches[0]
+  return (
+    <DropdownMenu onOpenChange={(next) => next && onAsk()}>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          className="desktop-chip desktop-composer-base"
+          data-own-worktree={own ? "" : undefined}
+          aria-label={`Works in: ${[place, branch].filter(Boolean).join(", ")}`}
+          disabled={!open}
+          {...tooltip(
+            open ? "Where this chat works" : "Fixed once the first message is sent",
+            { side: "above" },
+          )}
+        >
+          <DesktopIcon name={own ? "branch" : "folder"} />
+          <span>{place}</span>
+          {branch ? <span className="desktop-composer-base-branch">{branch}</span> : null}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        side={side}
+        align="start"
+        sideOffset={6}
+        className="desktop-composer-base-menu"
+      >
+        <MenuRadioGroup
+          value={own ? ownWorktree : projectFolder}
+          onValueChange={(next) =>
+            onChange(next === ownWorktree ? startsFrom : undefined)
+          }
+        >
+          <MenuRadioItem value={projectFolder}>
+            <DesktopIcon name="folder" />
+            <PlaceWords name="Project folder" detail="Changes your files directly" />
+          </MenuRadioItem>
+          <MenuRadioItem value={ownWorktree} disabled={startsFrom === undefined}>
+            <DesktopIcon name="branch" />
+            <PlaceWords name="Own worktree" detail="Keeps your files as they are" />
+          </MenuRadioItem>
+        </MenuRadioGroup>
+        {own ? (
+          <>
+            <MenuSeparator />
+            <MenuSub>
+              <MenuSubTrigger>
+                <span className="desktop-composer-base-from">{`Branch from ${from}`}</span>
+              </MenuSubTrigger>
+              <MenuSubContent className="desktop-composer-base-branches">
+                <MenuRadioGroup value={from} onValueChange={onChange}>
+                  {branches.map((each) => (
+                    <MenuRadioItem key={each} value={each}>
+                      <span className="desktop-composer-base-from">{each}</span>
+                    </MenuRadioItem>
+                  ))}
+                </MenuRadioGroup>
+              </MenuSubContent>
+            </MenuSub>
+          </>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+function PlaceWords({ name, detail }: { name: string; detail: string }) {
+  return (
+    <span className="desktop-composer-base-words">
+      <span>{name}</span>
+      <small>{detail}</small>
+    </span>
+  )
+}

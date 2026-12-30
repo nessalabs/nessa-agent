@@ -1,0 +1,46 @@
+function replaceExactlyOnce(spec, before, after) {
+  const first = spec.indexOf(before)
+  if (first < 0 || spec.indexOf(before, first + before.length) >= 0)
+    throw new Error("The expected unique chat-base-choice action was not found")
+  return spec.slice(0, first) + after + spec.slice(first + before.length)
+}
+
+const control = (name, expectedRules, before, after) => ({
+  document: "desktop-workspace-chat-base-choice",
+  name,
+  expectedRules,
+  mutate: (spec) => replaceExactlyOnce(spec, before, after),
+})
+
+export const probes = [
+  control(
+    "Choose again while a message is on its way",
+    ["ChatIsWhereShown", "OnePlaceAsked"],
+    `/\\ ~known /\\ lock = "open" /\\ waits = {}`,
+    `/\\ ~known`,
+  ),
+  control(
+    "Treat no answer as a refusal",
+    ["ChatIsWhereShown", "OnePlaceAsked"],
+    `    /\\ waits' = waits \\ {id}\n    /\\ lock' = "unsure"`,
+    `    /\\ waits' = waits \\ {id}\n    /\\ lock' = "open"`,
+  ),
+  control(
+    "Let a refusal answer for an earlier message",
+    ["ChatIsWhereShown", "OnePlaceAsked"],
+    `IF lock = "asked" THEN "open" ELSE lock`,
+    `"open"`,
+  ),
+  control(
+    "Forget the choice was sent when the app restarts",
+    ["ChatIsWhereShown", "OnePlaceAsked"],
+    `    /\\ waits' = {} /\\ lock' = "unsure"`,
+    `    /\\ waits' = {} /\\ lock' = "open"`,
+  ),
+  control(
+    "Stay locked after a refusal",
+    ["LockHasReason"],
+    `IF lock = "asked" THEN "open" ELSE lock`,
+    `lock`,
+  ),
+]

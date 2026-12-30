@@ -1547,6 +1547,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       } = message
       const start = message.start !== undefined
       const access = message.start?.access
+      const base = message.start?.base
       const channelId = message.start && gatewayChannelId(message.start.channelId)
       const waitsOnWorkspace = start ? Boolean(channelId) : mayWaitOnWorkspace(sessionId)
       const budgetMs = waitsOnWorkspace ? timing.workspaceCallMs : timing.callMs
@@ -1637,6 +1638,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
               model: model.modelId,
               ...(access ? { approvalMode: access } : {}),
               ...(channelId ? { projectId: channelId } : {}),
+              ...(base ? { base } : {}),
             })
           })
           notCreated.delete(sessionId)

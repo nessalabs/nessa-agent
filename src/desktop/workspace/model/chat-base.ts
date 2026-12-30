@@ -1,0 +1,60 @@
+import type { FailureDiagnostic } from "./failure"
+
+export interface ProjectBranches {
+  readonly items: readonly string[]
+  readonly current?: string
+}
+
+export interface ChatBase {
+  readonly branch: string
+  readonly ownCopy: true
+}
+
+export interface BaseChoice {
+  readonly channelId: string
+  readonly from?: string
+  readonly state: "open" | "asked" | "unsure"
+}
+
+const noWorktreesHere = "environment_not_configured"
+
+const baseRefusals = [
+  "not_a_repository",
+  "branch_not_found",
+  "folder_on_other_branch",
+  noWorktreesHere,
+]
+
+export const refusesBase = (code: string | undefined): boolean =>
+  code !== undefined && baseRefusals.includes(code)
+
+const refusals: Readonly<Record<string, FailureDiagnostic>> = {
+  not_a_repository: {
+    code: "not_a_repository",
+    message: "This project’s folder is not a Git repository. Choose Project folder.",
+  },
+  branch_not_found: {
+    code: "branch_not_found",
+    message: "That branch is no longer there. Choose another one.",
+  },
+  [noWorktreesHere]: {
+    code: "own_worktree_not_offered",
+    message: "This computer can’t give a chat its own worktree. Choose Project folder.",
+  },
+}
+
+export function baseDiagnostic(
+  base: ChatBase | undefined,
+  diagnostic: FailureDiagnostic | undefined,
+): FailureDiagnostic | undefined {
+  const code = diagnostic?.code
+  return base && code !== undefined && Object.hasOwn(refusals, code)
+    ? refusals[code]
+    : diagnostic
+}
+
+export const baseOf = (choice: BaseChoice | undefined): ChatBase | undefined =>
+  choice?.from === undefined ? undefined : { branch: choice.from, ownCopy: true }
+
+export const baseAfterRestart = (choice: BaseChoice): BaseChoice =>
+  choice.state === "asked" ? { ...choice, state: "unsure" } : choice
