@@ -5217,6 +5217,7 @@ impl ProductMethod {
                 | Self::CopiesSetArtifact
                 | Self::CloudDevicesSignOut
                 | Self::GatewaySetAutoContinue
+                | Self::WindowAnswerScreen
                 | Self::TerminalsOpen
                 | Self::LocalPagesRequest
                 | Self::WindowPublishBrowserPages
