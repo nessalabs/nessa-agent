@@ -27,6 +27,7 @@ export function beginSend(
     mode: "queued" | "steering"
     retryTurnId?: string
     besideDraft?: boolean
+    answersAsk?: string
   },
 ): LocalTabs {
   const conv = findConversation(tabs, input.conversationId)
@@ -55,6 +56,7 @@ export function beginSend(
     receipt: "sending",
     turnId: input.executionId,
     actionId: input.actionId,
+    ...(input.answersAsk === undefined ? {} : { answersAsk: input.answersAsk }),
     observedInput: conv.remote?.latestInputId ?? null,
     mode: input.mode,
   }
@@ -325,12 +327,14 @@ export function failSend(
   const reupload = outcome.kind === "refused" && outcome.reupload
   const conv = findConversation(tabs, conversationId)
   if (!conv) return tabs
+  const unwanted = failure === "question-changed"
   const failedTurn = conv.turns.find(
     (turn) =>
-      turn.from === "user" && turn.turnId === executionId && turn.receipt === "sending",
+      turn.from === "user" &&
+      turn.turnId === executionId &&
+      (turn.receipt === "sending" || (unwanted && turn.receipt === "unknown")),
   )
   if (!failedTurn) return tabs
-  const unwanted = failure === "question-changed"
   const recoveredDraft =
     !uncertain && !unwanted && conv.draft.length === 0 && failedTurn?.from === "user"
       ? reupload

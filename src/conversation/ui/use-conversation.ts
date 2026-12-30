@@ -5,6 +5,7 @@ import {
   type AttachmentResource,
   type MessageContent,
 } from "../model"
+import type { AnswerOutcome } from "../model/access-approval"
 import type { UploadChange, UploadedFile } from "../application/ports"
 import { activeConversation } from "../application/queries/active-conversation"
 import {
@@ -110,18 +111,30 @@ export function useConversation() {
       if (!sendDraft.rejected.match(finished)) return true
       return finished.payload === undefined
     },
-    answer: async (content: MessageContent, answersAsk?: string): Promise<boolean> => {
+    sayBesideDraft: (content: MessageContent) =>
+      void dispatch(
+        sendDraft({
+          content,
+          besideDraft: true,
+          id: active.id,
+          connected: gatewayAvailable,
+          steering: deliveryMode === "steer" && active.phase !== "idle",
+        }),
+      ),
+    answer: async (askId: string, content: MessageContent): Promise<AnswerOutcome> => {
       const finished = await dispatch(
         sendDraft({
           content,
           besideDraft: true,
-          answersAsk,
+          answersAsk: askId,
           id: active.id,
           connected: gatewayAvailable,
           steering: deliveryMode === "steer" && active.phase !== "idle",
         }),
       )
-      return !sendDraft.rejected.match(finished)
+      if (!sendDraft.rejected.match(finished)) return "sent"
+      const refused = finished.payload as { kind?: string } | undefined
+      return refused?.kind === "question-changed" ? "gone" : "failed"
     },
     forgetListNotices: () => dispatch(commandErrorCleared()),
     openRow: (target: RosterTarget) => {

@@ -328,10 +328,10 @@ export function App({
     [],
   )
 
-  const answerRef = React.useRef(chat.answer)
-  answerRef.current = chat.answer
+  const sayRef = React.useRef(chat.sayBesideDraft)
+  sayRef.current = chat.sayBesideDraft
   const handleSendAgain = React.useCallback(
-    (words: string) => void answerRef.current(textContent(words)),
+    (words: string) => sayRef.current(textContent(words)),
     [],
   )
 
@@ -636,7 +636,7 @@ export function App({
                         ? asks.get(chat.active.serverConversationId)?.ask
                         : undefined
                     }
-                    submit={(askId, text) => chat.answer(textContent(text), askId)}
+                    submit={(askId, text) => chat.answer(askId, textContent(text))}
                     raiseAccess={chat.raiseAccess}
                     access={
                       chat.active.remote && !chat.active.remote.approvalModeChange

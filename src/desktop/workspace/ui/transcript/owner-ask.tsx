@@ -1,5 +1,5 @@
 import { Button } from "@nessa-ui/react/button"
-import { AccessRequestHost } from "../../../../conversation"
+import { AccessRequestHost, type AnswerOutcome } from "../../../../conversation"
 import { chooseAccess, sendMessage } from "../../adapters/store/commands"
 import { modelChanging } from "../../adapters/store/model-commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
@@ -36,7 +36,9 @@ export function OwnerAsk({ sessionId }: { sessionId: string }) {
   const answer = (askId: string, text: string) =>
     dispatch(
       sendMessage({ sessionId, text, expectedAskId: askId, initiator: "person" }),
-    ).then((outcome) => outcome === "sent")
+    ).then((outcome): AnswerOutcome =>
+      outcome === "sent" ? "sent" : outcome === "stale" ? "gone" : "failed",
+    )
   return (
     <>
       <AccessRequestHost

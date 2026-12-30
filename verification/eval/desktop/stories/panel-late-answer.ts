@@ -137,6 +137,9 @@ export default story(
         abort,
         "the late press to reach the gateway",
       )
+      await card(first)
+        .getByText("This question is no longer waiting.")
+        .waitFor({ timeout: STEP_MS })
       await panel
         .getByText("That question is no longer waiting")
         .first()
@@ -165,6 +168,16 @@ export default story(
       )
       assert.match(replyText(answered.turn), /Kept them\./)
       assert.equal(presses[1]?.ifAskId, second)
+      const outcome = await waitFor(
+        async () =>
+          (await client.sessions.listDecisions({ sessionId: conversationId })).items.find(
+            (each) => each.ask.askId === second,
+          )?.outcome,
+        (found) => found?.state === "decided",
+        abort,
+        "the second question to be settled",
+      )
+      assert.equal(outcome?.settledBy, "pill")
       assert.deepEqual(errors, [])
     } finally {
       await panel.close()

@@ -151,6 +151,7 @@ export type UserTurn = {
   steeringTarget?: string
   steeringOffset?: number
   actionId?: string
+  answersAsk?: string
   observedInput?: string | null
   mode?: "queued" | "steering"
   notSent?: { readonly words?: string }

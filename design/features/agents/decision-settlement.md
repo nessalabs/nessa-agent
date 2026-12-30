@@ -67,7 +67,7 @@ Sources:
   Required scenarios: chat-delete-keeps-rows, project-delete-drops-rows
 - **DSET-010**: `decisions.explain(askId, reason)` attaches or replaces the person's reason up to 10 minutes (`EXPLAIN_WINDOW_MS = 600_000`) after confirmation, admitted only for the principal who settled that ask through Cedar action `decisions.explain`, and refused on unsettled or taken-back asks.
   Required scenarios: explain-by-settler-within-window, explain-replaces-earlier, explain-refused-other-person, explain-refused-after-window, explain-refused-taken-back
-- **DSET-011**: A press on an ask's card, in the menu-bar panel or on an access request in either window, names the ask it answers (`ifAskId`) and settles it as `pill`. When that ask no longer waits, nothing is sent: a newer ask still waits, no message appears in the chat, the draft is unchanged, and the panel says the question is gone.
+- **DSET-011**: A press on an ask's card, in the menu-bar panel or on an access request in either window, names the ask it answers (`ifAskId`) and settles it as `pill`. So does the same press sent again. When that ask no longer waits, the agent gets nothing and a newer ask still waits. The panel leaves no message in the chat, keeps the draft and says the question is gone; the desktop window keeps the answer as not sent, saying the same.
   Required scenarios: late-panel-press-answers-nothing
 
 ## Checks

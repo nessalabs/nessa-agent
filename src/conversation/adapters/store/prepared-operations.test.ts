@@ -23,6 +23,7 @@ import {
   controlConversation,
   followConversation,
   openConversation,
+  retryFailedTurn,
   sendDraft,
   setActive,
   setDraft,
@@ -336,6 +337,57 @@ it.each([
     expect(after.errorTurn).toBeUndefined()
   },
 )
+
+it("sends a refused answer again as the answer to its own question", async () => {
+  const submit = vi.fn(() =>
+    Promise.reject(new SubmissionRefusedError("agent-sign-in-required")),
+  )
+  const { store } = fixture({ submit })
+  const askId = "a".repeat(32)
+  await store.dispatch(
+    sendDraft({ content: textContent("Ship"), besideDraft: true, answersAsk: askId }),
+  )
+  const [failed] = store.getState().conversation.conversations[0]!.turns
+  submit.mockRejectedValueOnce(new SubmissionRefusedError("question-changed"))
+  await store.dispatch(retryFailedTurn({ id: "c0", turnId: failed!.id }))
+  expect(submit.mock.calls).toEqual([
+    [expect.objectContaining({ ifAskId: askId })],
+    [expect.objectContaining({ ifAskId: askId })],
+  ])
+  const after = store.getState().conversation.conversations[0]!
+  expect(after.turns).toEqual([])
+  expect(after.draft).toEqual([])
+})
+
+it("takes an unconfirmed answer away when its retry finds the question gone", async () => {
+  const submit = vi
+    .fn<ConversationEffects["submit"]>()
+    .mockRejectedValueOnce(new Error("lost"))
+    .mockRejectedValue(new SubmissionRefusedError("question-changed"))
+  const watched = watchPreparedOperations()
+  const { store } = fixture({ submit })
+  await store.dispatch(
+    sendDraft({
+      content: textContent("Ship"),
+      besideDraft: true,
+      answersAsk: "a".repeat(32),
+    }),
+  )
+  const target = submit.mock.calls[0]![0].target
+  expect(store.getState().conversation.conversations[0]!.turns[0]).toMatchObject({
+    receipt: "unknown",
+  })
+  await store.dispatch(
+    controlConversation({ id: "c0", control: { kind: "retry", target } }),
+  )
+  const after = store.getState().conversation.conversations[0]!
+  expect(after.turns).toEqual([])
+  expect(after.error).toBe(
+    "That question is no longer waiting, so your answer was not sent.",
+  )
+  expect(watched.table().get("c0", target.turnId)).toBeUndefined()
+  watched.restore()
+})
 
 it("settles retry ownership when creation fails after acceptance and tab closure (PS29)", async () => {
   const watched = watchPreparedOperations()
