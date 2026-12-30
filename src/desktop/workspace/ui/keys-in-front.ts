@@ -1,3 +1,4 @@
+import { isMac } from "../../adapters/platform"
 import { underCover } from "../../ui/cover"
 import { selectWorkspaceKeysSuspended } from "../adapters/store/selectors"
 
@@ -12,3 +13,6 @@ export function keysReach(
     !selectWorkspaceKeysSuspended(state)
   )
 }
+
+export const terminalTakesControl = () =>
+  !isMac && document.activeElement?.closest('[data-slot="terminal"]') != null

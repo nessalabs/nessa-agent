@@ -32,9 +32,13 @@ function forget(notify: () => void) {
   deferredFrame = 0
 }
 
-function fieldOf(workspace: WorkspaceState, field: string): unknown {
-  return Object.hasOwn(workspace, field)
-    ? workspace[field as keyof WorkspaceState]
+const otherSlice = "slice:"
+
+function fieldOf(state: DesktopState, field: string): unknown {
+  if (field.startsWith(otherSlice))
+    return state[field.slice(otherSlice.length) as keyof DesktopState]
+  return Object.hasOwn(state.workspace, field)
+    ? state.workspace[field as keyof WorkspaceState]
     : undefined
 }
 
@@ -48,6 +52,7 @@ function track(state: DesktopState, read: Set<string>): DesktopState {
   return new Proxy(state, {
     get(target, prop, receiver) {
       if (prop === "workspace") return workspace
+      if (typeof prop === "string") read.add(`${otherSlice}${prop}`)
       return Reflect.get(target, prop, receiver)
     },
   })
@@ -92,7 +97,7 @@ export function useWorkspaceSelector<Selected>(
     const read = new Set<string>()
     const value = selectRef.current(track(state, read))
     const seen = new Map<string, unknown>()
-    for (const field of read) seen.set(field, fieldOf(state.workspace, field))
+    for (const field of read) seen.set(field, fieldOf(state, field))
     readRef.current = read
     seenRef.current = seen
     columnsRef.current = selectColumnCount(state)
@@ -114,9 +119,10 @@ function layoutChange(
   if (columnsThen === null || read.size === 0) return false
   if (selectColumnCount(store.getState()) === columnsThen) return false
   let layout = false
-  const workspace = store.getState().workspace
+  const state = store.getState()
   for (const field of read) {
-    if (Object.is(fieldOf(workspace, field), seen.get(field))) continue
+    if (field.startsWith(otherSlice)) continue
+    if (Object.is(fieldOf(state, field), seen.get(field))) continue
     if (!layoutFields.has(field)) return false
     layout = true
   }
@@ -130,8 +136,7 @@ function changed(
 ): boolean {
   if (read.size === 0) return true
   for (const field of read) {
-    if (!Object.is(fieldOf(store.getState().workspace, field), seen.get(field)))
-      return true
+    if (!Object.is(fieldOf(store.getState(), field), seen.get(field))) return true
   }
   return false
 }

@@ -210,6 +210,9 @@ export function binaryWsDocsConnection({
       if (state.status !== "connected") return
       ws.sendAwareness(liveId, at ?? new Uint8Array(0))
     },
+    saveVersion: async () => {
+      throw new Error("binary live-docs socket saves no versions")
+    },
     leave: async (liveId) => {
       activeDocs.delete(liveId)
       snapshots.delete(liveId)

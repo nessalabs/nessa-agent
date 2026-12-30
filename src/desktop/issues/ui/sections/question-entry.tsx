@@ -88,6 +88,7 @@ export function useOwnWordsAnswer() {
   const sending = entryOf(answers.viewer.flights, waiting.sessionId) !== undefined
   const failure = entryOf(answers.viewer.failures, askId)
   return {
+    askId,
     agent: waiting.agent,
     text: draft.own,
     sending,

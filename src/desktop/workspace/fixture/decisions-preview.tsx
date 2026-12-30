@@ -30,6 +30,8 @@ import { workspaceActions } from "../adapters/store/slice"
 import type { OwnerAsk as Ask } from "../model/workspace-index"
 import { DecisionsProvider } from "../ui/chrome/decisions-source"
 import { DecisionAnswersProvider } from "../ui/decisions/decision-answers"
+import { DictationProvider } from "../../dictation"
+import { sampleDictation } from "../../dictation/fixture/sample-dictation"
 import { DecisionPortsProvider } from "../ui/decisions/decision-ports"
 import { DecisionsHost } from "../ui/decisions/decisions-opening"
 import { MachineFoldersContext } from "../../folder-picker/ui/machine-folders-context"
@@ -327,8 +329,10 @@ async function play() {
       return
     case "rethink":
       await click("[data-decisions-rethink]")
-      await click("[data-decisions-mic]")
-      await click("[data-decisions-mic]")
+      await found("[data-speak=idle]")
+      await click("[data-speak]")
+      await found("[data-speak=listening]")
+      await click("[data-speak]")
       return
     case "why":
     case "offer":
@@ -393,6 +397,10 @@ function Frame({ children }: { children: (decisions: DecisionSource) => ReactNod
 
 const folders = state === "folder-typed" ? undefined : sampleMachineFolders()
 
+const dictation = sampleDictation({
+  says: "The agent has the wrong release date; it is Monday, not Friday.",
+})
+
 function Preview() {
   const held = state.startsWith("held") || state === "folder-sending" ? 600_000 : 300
   return (
@@ -402,18 +410,20 @@ function Preview() {
           <MachineFoldersContext.Provider value={folders}>
             <DecisionsProvider source={decisions}>
               <DecisionPortsProvider insights={insights} call={call}>
-                <DecisionAnswersProvider holdMs={held}>
-                  <div data-surface="window" style={{ minHeight: "100svh" }}>
-                    <DecisionsHost
-                      host="macos"
-                      surface="window"
-                      open
-                      on={{ sessionId: firstId() }}
-                      onClose={() => {}}
-                      title="Decisions"
-                    />
-                  </div>
-                </DecisionAnswersProvider>
+                <DictationProvider dictation={dictation}>
+                  <DecisionAnswersProvider holdMs={held}>
+                    <div data-surface="window" style={{ minHeight: "100svh" }}>
+                      <DecisionsHost
+                        host="macos"
+                        surface="window"
+                        open
+                        on={{ sessionId: firstId() }}
+                        onClose={() => {}}
+                        title="Decisions"
+                      />
+                    </div>
+                  </DecisionAnswersProvider>
+                </DictationProvider>
               </DecisionPortsProvider>
             </DecisionsProvider>
           </MachineFoldersContext.Provider>

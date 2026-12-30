@@ -11,7 +11,7 @@ import { publish, writeFile } from "../steps/artifacts.ts"
 export default story(
   {
     rule: "LIBRARY-029",
-    scenario: "library-titles-from-headings",
+    scenario: "library-titles-from-first-lines",
     needs: [
       "world.local",
       "world.window.chromium",
@@ -30,9 +30,9 @@ export default story(
       chat,
       "publish both",
       [
-        writeFile("outputs/doc_7.md", "Draft.\n\n# Q3 *launch* plan\n\nShip it.\n"),
+        writeFile("outputs/doc_7.md", "\n# Q3 *launch* plan\n\nShip it.\n"),
         publish("outputs/doc_7.md"),
-        writeFile("outputs/to-do.md", "Only words.\n"),
+        writeFile("outputs/to-do.md", "Buy *milk*.\n\n# Later\n"),
         publish("outputs/to-do.md"),
       ],
       "published",
@@ -51,7 +51,7 @@ export default story(
         `${name} to be called ${title}`,
       )
     await titled("doc_7.md", "Q3 launch plan")
-    await titled("to-do.md", "To do")
+    await titled("to-do.md", "Buy milk.")
 
     for (const words of ["LAUNCH", "doc_7"]) {
       await searchLibrary(page, words)
@@ -104,7 +104,7 @@ export default story(
       async () => (await libraryRows(owner)).rows.find((row) => row.name === "Lisbon.md"),
       (row) => row?.version === 3,
       abort,
-      "the later heading to be kept",
+      "the later text to be kept",
     )
     await openCard(page, "Lisbon.md")
     await page

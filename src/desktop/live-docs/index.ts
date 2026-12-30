@@ -5,6 +5,7 @@ export type {
   LiveDocKey,
   LiveDocs,
   Lost,
+  SavedVersion,
 } from "./application/ports"
 export { isLive, offersEditing, type LiveShown } from "./model/shown"
 export { loadedLiveDocs } from "./adapters/loaded-live-docs"

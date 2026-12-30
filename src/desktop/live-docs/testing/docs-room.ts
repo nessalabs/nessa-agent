@@ -34,6 +34,7 @@ export class DocsRoom {
   desks: Desk[] = []
   gone: DocErrorCode | "busy" | undefined
   canWrite = true
+  readonly versions: string[] = []
   private writers = 0
   private faults: { method: string; fault: Fault; code: string }[] = []
 
@@ -121,6 +122,12 @@ export class DocsRoom {
             const caret = at === null ? {} : { at }
             this.tell(other, (to) => to.presence({ ...here(other, desk), ...caret }))
           }
+        }),
+      saveVersion: (liveId) =>
+        this.call("saveVersion", async () => {
+          find(liveId)
+          if (!this.canWrite) throw refused(DocErrorCode.ReadOnly)
+          return this.versions.push(this.log.join())
         }),
       leave: (liveId) =>
         this.call("leave", async () => {

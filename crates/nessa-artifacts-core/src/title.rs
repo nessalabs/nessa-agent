@@ -2,18 +2,18 @@
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct TitleFacts {
     pub renamed: bool,
-    pub heading: bool,
+    pub first_line: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TitleFrom {
-    Heading,
+    FirstLine,
     Name,
 }
 
 pub fn decide_title(facts: TitleFacts) -> TitleFrom {
-    if facts.heading && !facts.renamed {
-        TitleFrom::Heading
+    if facts.first_line && !facts.renamed {
+        TitleFrom::FirstLine
     } else {
         TitleFrom::Name
     }

@@ -2,9 +2,10 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_agent_ports::agent_execution::sessions::{ArtifactId, ArtifactName};
-use nessa_artifacts::application::ArtifactStore;
 use nessa_artifacts::application::Written;
+use nessa_artifacts::application::{Arrange, ArrangeAsk, ArtifactStore};
 use nessa_artifacts::domain::{CommentId, Place};
 use nessa_artifacts::infrastructure::{MemoryBytes, MemoryRecords};
 use nessa_auth_ports::application::people_admin::{
@@ -336,7 +337,7 @@ async fn spec_workarea_024_an_artifact_is_read_and_talked_about_without_a_chat()
         Arc::new(MemoryRecords::default()),
         Arc::new(MemoryBytes::default()),
     );
-    let (chat_parts, built_artifacts) = artifact_store_wiring(store);
+    let (chat_parts, built_artifacts) = artifact_store_wiring(store.clone());
     let (service, ..) = fixture_with_wiring(
         ConversationLimits::default(),
         nessa_conversation::application::ConversationWiring {
@@ -379,6 +380,7 @@ async fn spec_workarea_024_an_artifact_is_read_and_talked_about_without_a_chat()
     let versions = asked("artifacts.listVersions", json!({})).await.unwrap();
     assert_eq!(versions["items"].as_array().unwrap().len(), 1);
     assert_eq!(versions["more"], false);
+    assert_eq!(versions["named"], false);
     let later = asked("artifacts.listVersions", json!({"after": 1}));
     assert_eq!(later.await.unwrap()["items"], json!([]));
     let newest = asked("artifacts.get", json!({})).await.unwrap();
@@ -425,6 +427,19 @@ async fn spec_workarea_024_an_artifact_is_read_and_talked_about_without_a_chat()
         .await,
         Err(("comment_target_gone", "no"))
     );
+    let rename = ArrangeAsk {
+        arrange: Arrange::RenameArtifact {
+            id: made.id,
+            expected: made.name,
+            name: ArtifactName::new("Roadmap.md").unwrap(),
+            same_kind: true,
+        },
+        by: ActionContext::new("ann", "desktop", "rename").unwrap(),
+        at_ms: 2_000,
+    };
+    assert!(store.arrange(rename).await.unwrap().applied);
+    let renamed = asked("artifacts.listVersions", json!({"after": 1}));
+    assert_eq!(renamed.await.unwrap()["named"], true);
 }
 
 #[tokio::test]

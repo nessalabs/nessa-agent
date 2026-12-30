@@ -142,6 +142,10 @@ export class DictationController {
     }
   }
 
+  leave(sessionId: string): void {
+    if (this.attempt?.sessionId === sessionId) this.cancel()
+  }
+
   private leftScreen(sessionId: string): void {
     const { attempt } = this
     const isWaiting = this.phase === "getting" || this.phase === "asking"

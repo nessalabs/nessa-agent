@@ -13,7 +13,7 @@ export const quoteSelectionPillSurface = lazySurface(
   () => import("./quote-selection-pill"),
 )
 
-const PILL = { roomAbove: 56, halfWidth: 120 }
+const PILL = { roomAbove: 56, halfWidth: 150 }
 const QUOTING = "workspace-quote-selection"
 
 interface Place {

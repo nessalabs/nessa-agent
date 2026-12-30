@@ -123,8 +123,10 @@ import {
   DictationController,
   dictationMicrophone,
   dictationOnPill,
+  draftsAndBoxes,
   DictationProvider,
   hostSpeech,
+  SpokenBoxes,
   storeDrafts,
 } from "./dictation"
 import {
@@ -419,11 +421,14 @@ function startWindow(
       body: "Quit Nessa to be sure it is off.",
     }),
   )
-  const dictation = hearsSpeech()
+  const boxes = new SpokenBoxes()
+  const hearing = hearsSpeech()
+    ? { speech: hostSpeech, microphone: dictationMicrophone(capture) }
+    : dependencies.sampleHearing
+  const dictation = hearing
     ? new DictationController({
-        speech: hostSpeech,
-        microphone: dictationMicrophone(capture),
-        drafts: storeDrafts(store),
+        ...hearing,
+        drafts: draftsAndBoxes(storeDrafts(store), boxes),
         timers: { ...timers, now: dependencies.now },
         newToken: dependencies.newId,
         tell: (notice) => dependencies.toasts.raise({ key: "dictation", ...notice }),
@@ -454,9 +459,20 @@ function startWindow(
   }
   const onPill = {
     title: (sessionId: string) =>
-      sessionOf(store.getState().workspace, sessionId)?.title ?? null,
+      boxes.find(sessionId)?.name ??
+      sessionOf(store.getState().workspace, sessionId)?.title ??
+      null,
     onTitles: (listener: () => void) => store.subscribe(listener),
-    showChat: (sessionId: string) => void store.dispatch(openSession({ sessionId })),
+    showChat: (sessionId: string) => {
+      const box = boxes.find(sessionId)
+      if (box) box.show()
+      else void store.dispatch(openSession({ sessionId }))
+    },
+  }
+  const windowDictation = dictation && {
+    controller: dictation,
+    boxes,
+    titleOf: onPill.title,
   }
   followWithPill(
     {
@@ -694,8 +710,8 @@ function startWindow(
                                                                                         }
                                                                                       >
                                                                                         <DictationProvider
-                                                                                          controller={
-                                                                                            dictation
+                                                                                          dictation={
+                                                                                            windowDictation
                                                                                           }
                                                                                         >
                                                                                           <VoiceProvider

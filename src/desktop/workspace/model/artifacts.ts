@@ -128,6 +128,9 @@ export type ArtifactRefusal =
   | "blank-text"
   | "text-too-long"
   | "text-not-allowed"
+  | "quote-changed"
+  | "quote-not-found"
+  | "not-saved-yet"
   | "unavailable"
 
 export interface ArtifactAnchorLimits {

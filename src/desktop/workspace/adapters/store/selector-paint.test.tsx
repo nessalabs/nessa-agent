@@ -5,6 +5,7 @@ import { Provider, shallowEqual } from "react-redux"
 import { beforeEach, expect, it } from "vitest"
 import { panesOf } from "../../../split-panes/model/pane-layout"
 import { focusPane, loadWorkspace, openBeside, setComposerText } from "./commands"
+import { issuesActions } from "../../../issues/adapters/store/issues-store"
 import { useWorkspaceSelector } from "./hooks"
 import { selectColumnCount, selectComposerDraft, selectFocusedPaneKey } from "./selectors"
 import { controlledAnimationFrames, testStore } from "../../testing"
@@ -83,6 +84,33 @@ it("paints a changed field in the turn, and does not call a selector whose field
   })
   expect(columns()?.getAttribute("data-focused")).toBe(String(other?.key))
 
+  await unmount()
+  frames.restore()
+})
+
+it("hears a change outside the workspace, also in a selector that reads both", async () => {
+  const { store, frames, unmount } = await shown()
+  const host = document.createElement("div")
+  const root = createRoot(host)
+  function Both() {
+    const both = useWorkspaceSelector(
+      (state) => `${state.workspace.status} ${state.issues.places.shown.kind}`,
+    )
+    return <p>{both}</p>
+  }
+  await act(async () =>
+    root.render(
+      <Provider store={store}>
+        <Both />
+      </Provider>,
+    ),
+  )
+  expect(host.textContent).toBe("ready all")
+  await act(async () => {
+    store.dispatch(issuesActions.projectsListShown())
+  })
+  expect(host.textContent).toBe("ready projects")
+  await act(async () => root.unmount())
   await unmount()
   frames.restore()
 })

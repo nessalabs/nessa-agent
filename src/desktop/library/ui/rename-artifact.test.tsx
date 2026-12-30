@@ -58,7 +58,7 @@ it("[LIBRARY-029|test|renaming-starts-from-the-title] starts from the heading, a
   expect(dialog.renamed).toHaveBeenCalledWith("Lisbon.md")
 })
 
-it("[LIBRARY-029|test|its-own-name-over-a-heading] can give the file's own name over its heading, and only then", async () => {
+it("[LIBRARY-029|test|its-own-name-over-a-first-line] can give the file's own name over its first line, and only then", async () => {
   const titled = await shown({ name: "doc.md", title: "The plan" })
   await titled.type("doc")
   await titled.submit()

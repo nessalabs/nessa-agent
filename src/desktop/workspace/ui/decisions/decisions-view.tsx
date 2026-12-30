@@ -1014,6 +1014,7 @@ function DecisionPage({
             folded={folded}
             onUnfold={() => setFolded(false)}
             mode={mode}
+            isSending={answering}
             go={go}
             goDisabled={!goes}
             picked={picked}

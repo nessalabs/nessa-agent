@@ -6,7 +6,7 @@ use crate::application::{
     FacetsBound, LibraryFacet, LibraryOrder, LibraryPlace, LibraryWalk, ListedArtifact, Marked,
     OpenedMark, RecordsError,
 };
-use crate::domain::{heading_shows, shown_title, FoldedName, Refusal};
+use crate::domain::{first_line_shows, shown_title, FoldedName, Refusal};
 use nessa_auth_ports::domain::OrganizationId;
 use nessa_conversation_core::ConversationId;
 use nessa_data::{params, Row, Tx};
@@ -31,7 +31,7 @@ fn listed(row: &Row) -> Result<ListedArtifact, RecordsError> {
         id: head.id,
         owner: head.owner,
         name: head.name,
-        title: shown_title(head.renamed, rows::heading(row, 26)?.as_ref()).cloned(),
+        title: shown_title(head.renamed, rows::first_line(row, 26)?.as_ref()).cloned(),
         made_in: head.made_in,
         chats: Vec::new(),
         change: head.change,
@@ -211,7 +211,7 @@ pub(super) fn facets(
         return Ok(None);
     }
     let [named_shows, renamed_shows] =
-        [false, true].map(|renamed| i32::from(heading_shows(renamed)));
+        [false, true].map(|renamed| i32::from(first_line_shows(renamed)));
     let (named, holds) = match name_holds {
         None => ("? = '' AND ? = ''".to_owned(), ""),
         Some(holds) => (
