@@ -83,6 +83,11 @@
       "area": "people",
       "only": ["nessa-product-values", "nessa-types"]
     },
+    "nessa-contract-databases": {
+      "layer": "domain",
+      "area": "databases",
+      "only": ["nessa-product-values", "nessa-types"]
+    },
     "nessa-contract-services": {
       "layer": "domain",
       "area": "services",
@@ -158,6 +163,14 @@
     "nessa-services-core": {
       "layer": "domain",
       "only": []
+    },
+    "nessa-databases-core": {
+      "layer": "domain",
+      "only": []
+    },
+    "nessa-databases-talk": {
+      "layer": "domain",
+      "only": ["nessa-databases-core"]
     },
     "nessa-session-view": {
       "layer": "domain",
@@ -556,6 +569,10 @@
         "nessa-timer"
       ]
     },
+    "nessa-databases": {
+      "layer": "adapters",
+      "only": ["nessa-databases-core", "nessa-databases-talk", "nessa-timer"]
+    },
     "nessa-services-host": {
       "layer": "adapters",
       "only": [
@@ -626,6 +643,7 @@
         "nessa-contract-desk",
         "nessa-contract-machines",
         "nessa-contract-people",
+        "nessa-contract-databases",
         "nessa-contract-services",
         "nessa-contract-sessions",
         "nessa-contract-work",
@@ -663,6 +681,10 @@
     "nessa-gateway-simulators": {
       "layer": "adapters",
       "area": "machines"
+    },
+    "nessa-gateway-databases": {
+      "layer": "adapters",
+      "area": "databases"
     },
     "nessa-gateway-services": {
       "layer": "adapters",

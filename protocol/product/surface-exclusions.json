@@ -107,5 +107,8 @@
   "services.start": "The person's own window. An agent has tools for the services of its own session, and an agent with a command line could otherwise reach another session's.",
   "services.stop": "The person's own window. An agent has tools for the services of its own session, and an agent with a command line could otherwise reach another session's.",
   "services.remove": "The person's own window. An agent has tools for the services of its own session, and an agent with a command line could otherwise reach another session's.",
-  "services.getLog": "The person's own window. An agent has tools for the services of its own session, and an agent with a command line could otherwise reach another session's."
+  "services.getLog": "The person's own window. An agent has tools for the services of its own session, and an agent with a command line could otherwise reach another session's.",
+  "databases.list": "The person's own window. An agent has tools for the databases of its own session, and an agent with a command line could otherwise reach another session's.",
+  "databases.listTables": "The person's own window. An agent has tools for the databases of its own session, and an agent with a command line could otherwise reach another session's.",
+  "databases.listRows": "The person's own window. An agent has tools for the databases of its own session, and an agent with a command line could otherwise reach another session's."
 }

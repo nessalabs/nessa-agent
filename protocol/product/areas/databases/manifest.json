@@ -1,0 +1,23 @@
+{
+  "methods": {
+    "databases.list": {
+      "params": "DatabasesListParams",
+      "grant": "terminals.manage",
+      "lane": "requests",
+      "result": "DatabasesListResult"
+    },
+    "databases.listTables": {
+      "params": "DatabasesListTablesParams",
+      "grant": "terminals.manage",
+      "lane": "requests",
+      "result": "DatabasesListTablesResult"
+    },
+    "databases.listRows": {
+      "params": "DatabasesListRowsParams",
+      "grant": "terminals.manage",
+      "lane": "requests",
+      "result": "DatabasesListRowsResult"
+    }
+  },
+  "events": {}
+}

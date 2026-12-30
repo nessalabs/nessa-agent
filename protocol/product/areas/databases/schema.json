@@ -1,0 +1,404 @@
+{
+  "$defs": {
+    "DatabaseErrorCode": {
+      "type": "string",
+      "enum": [
+        "session_not_found",
+        "session_works_elsewhere",
+        "database_gone",
+        "database_is_another",
+        "database_elsewhere",
+        "database_table_not_found",
+        "database_query_refused",
+        "database_too_slow",
+        "database_unreachable",
+        "database_sign_in_refused",
+        "database_not_answered",
+        "database_question_replaced",
+        "databases_busy"
+      ],
+      "description": "Why nothing was read from a database. session_not_found: the caller has no such session. session_works_elsewhere: it has no folder on this computer. database_gone: it is not there any more. database_is_another: the project names another one there now. database_elsewhere: it is on another computer. database_table_not_found: it has no such table. database_query_refused: it refused the query, and message says why. database_too_slow: it took too long. database_unreachable: nothing answers there. database_sign_in_refused: it refused the project's sign-in. database_not_answered: the reader ended without an answer. database_question_replaced: the same view asked something newer. databases_busy: too many are read at once."
+    },
+    "DatabaseQueryRefusedDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Why a database refused a query.",
+      "properties": {
+        "message": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "The database's own words, cut to 500 letters. They can name tables, columns and values."
+        }
+      },
+      "required": ["message"]
+    },
+    "DatabaseEngine": {
+      "type": "string",
+      "enum": ["postgres", "sqlite"],
+      "description": "What kind of database it is."
+    },
+    "Database": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A database that a project names in its files, or has as a file. Never its address, user or password.",
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4400,
+          "description": "Where it was found, from the session's folder: a .env file and the name in it, as .env#DATABASE_URL, or a SQLite file."
+        },
+        "engine": {
+          "$ref": "#/$defs/DatabaseEngine",
+          "description": "Its kind."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "What it is called."
+        },
+        "host": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "The host its address names. Left out for a file."
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "The port its address names. Left out for a file."
+        },
+        "isHere": {
+          "type": "boolean",
+          "description": "Whether it is on this computer. Only then can it be read."
+        }
+      },
+      "required": ["source", "engine", "name", "isHere"]
+    },
+    "DatabaseTable": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A table or a view.",
+      "properties": {
+        "schema": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "The schema it is in. Left out for SQLite."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "description": "Its name."
+        }
+      },
+      "required": ["name"]
+    },
+    "DatabaseColumnTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The column of another table that a column refers to.",
+      "properties": {
+        "schema": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "The schema of that table. Left out for SQLite."
+        },
+        "table": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "That table."
+        },
+        "column": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "That table's column."
+        }
+      },
+      "required": ["table", "column"]
+    },
+    "DatabaseColumn": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A column of an answer.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "Its name."
+        },
+        "kind": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "The kind the database gives it, such as integer."
+        },
+        "isKey": {
+          "type": "boolean",
+          "description": "Whether it is part of the table's primary key. Always false for typed SQL."
+        },
+        "pointsTo": {
+          "$ref": "#/$defs/DatabaseColumnTarget",
+          "description": "What it refers to, when it is a foreign key by itself."
+        }
+      },
+      "required": ["name", "isKey"]
+    },
+    "DatabaseCell": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One value, as text.",
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "The value as the database writes it. Left out for null."
+        },
+        "isCut": {
+          "type": "boolean",
+          "description": "There is more of it than shown. Left out when it is whole."
+        }
+      },
+      "required": []
+    },
+    "DatabaseTest": {
+      "type": "string",
+      "enum": ["is", "is_not", "contains", "more", "less", "null", "not_null"],
+      "description": "How a filter compares. is, is_not and contains go by the text of a value; more and less go by the column's kind; null and not_null take no value."
+    },
+    "DatabaseFilter": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Keep the rows whose column passes a test.",
+      "properties": {
+        "column": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "description": "The column."
+        },
+        "test": {
+          "$ref": "#/$defs/DatabaseTest",
+          "description": "How it compares."
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "What it compares with. Left out for null and not_null."
+        }
+      },
+      "required": ["column", "test"]
+    },
+    "DatabaseOrder": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Order the rows by a column.",
+      "properties": {
+        "column": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "description": "The column."
+        },
+        "isDown": {
+          "type": "boolean",
+          "description": "Largest first."
+        }
+      },
+      "required": ["column", "isDown"]
+    },
+    "DatabasesListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Find the databases of a session's project (databases.list): the ones that .env files in its folder name, and SQLite files. Admitted as opening a terminal in its project is.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The session whose folder has the database."
+        }
+      },
+      "required": ["sessionId"]
+    },
+    "DatabasesListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The databases that were found (databases.list).",
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/Database"
+          },
+          "description": "In a steady order, each once.",
+          "x-whole": "crates/nessa-databases-talk/src/lib.rs#MOST_DATABASES"
+        },
+        "hasMore": {
+          "type": "boolean",
+          "description": "There are more than an answer holds."
+        }
+      },
+      "required": ["items", "hasMore"]
+    },
+    "DatabasesListTablesParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "List the tables of a database (databases.listTables). Admitted as opening a terminal in the session's project is.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The session whose folder has the database."
+        },
+        "viewId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Names the view that asks, a UUID it picks."
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Counts the questions of this view. The one with the highest number is the newest: it ends the others, and a lower one that comes while it is being answered is refused."
+        },
+        "database": {
+          "$ref": "#/$defs/Database",
+          "description": "The database, as databases.list gave it."
+        }
+      },
+      "required": ["sessionId", "viewId", "number", "database"]
+    },
+    "DatabasesListTablesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The tables and views the project's sign-in may read (databases.listTables).",
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": {
+            "$ref": "#/$defs/DatabaseTable"
+          },
+          "description": "By schema and name, the usual schema first.",
+          "x-whole": "crates/nessa-databases-talk/src/lib.rs#MOST_TABLES"
+        },
+        "hasMore": {
+          "type": "boolean",
+          "description": "There are more than an answer holds."
+        }
+      },
+      "required": ["items", "hasMore"]
+    },
+    "DatabasesListRowsParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read rows of a table, or of a query that only reads (databases.listRows). Names either a table or sql. Admitted as opening a terminal in the session's project is.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The session whose folder has the database."
+        },
+        "viewId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Names the view that asks, a UUID it picks."
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Counts the questions of this view. The one with the highest number is the newest: it ends the others, and a lower one that comes while it is being answered is refused."
+        },
+        "database": {
+          "$ref": "#/$defs/Database",
+          "description": "The database, as databases.list gave it."
+        },
+        "table": {
+          "$ref": "#/$defs/DatabaseTable",
+          "description": "The table to read. Left out when sql is there."
+        },
+        "filters": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/$defs/DatabaseFilter"
+          },
+          "description": "All of them must hold. Only with a table."
+        },
+        "order": {
+          "$ref": "#/$defs/DatabaseOrder",
+          "description": "Only with a table. Its primary key is always added, so that parts fit together."
+        },
+        "sql": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
+          "description": "One query that only reads."
+        },
+        "from": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How many rows to pass over: 0, or how many the parts before had. Only with a table."
+        }
+      },
+      "required": ["sessionId", "viewId", "number", "database", "from"]
+    },
+    "DatabasesListRowsResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One part of the rows (databases.listRows): at most 200 rows and 48 KiB.",
+      "properties": {
+        "columns": {
+          "type": "array",
+          "maxItems": 250,
+          "items": {
+            "$ref": "#/$defs/DatabaseColumn"
+          },
+          "description": "The columns, in order.",
+          "x-whole": "crates/nessa-databases-talk/src/lib.rs#MOST_COLUMNS"
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "array",
+            "maxItems": 250,
+            "items": {
+              "$ref": "#/$defs/DatabaseCell"
+            }
+          },
+          "description": "The rows, each with one value for each column.",
+          "x-whole": "crates/nessa-databases-core/src/query.rs#ROWS_IN_A_PART"
+        },
+        "hasMore": {
+          "type": "boolean",
+          "description": "There are more rows.",
+          "x-continues": "items"
+        },
+        "canGoOn": {
+          "type": "boolean",
+          "description": "The next part can be asked for. False for a table without a primary key, and for sql."
+        },
+        "sql": {
+          "type": "string",
+          "maxLength": 16384,
+          "description": "The query that was read, without what Nessa puts around it."
+        }
+      },
+      "required": ["columns", "items", "hasMore", "canGoOn", "sql"]
+    }
+  }
+}

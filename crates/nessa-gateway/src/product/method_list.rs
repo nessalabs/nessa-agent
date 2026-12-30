@@ -564,6 +564,9 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "services.stop",
     "services.remove",
     "services.getLog",
+    "databases.list",
+    "databases.listTables",
+    "databases.listRows",
 ];
 
 pub fn action_for_method(method: &str) -> Option<&'static str> {
@@ -2709,6 +2712,9 @@ const META: &[MethodMeta] = &[
     meta::<nessa_contract_services::methods::ServicesStop>(None, false, false, true),
     meta::<nessa_contract_services::methods::ServicesRemove>(None, false, false, true),
     meta::<nessa_contract_services::methods::ServicesGetLog>(None, false, false, false),
+    meta::<nessa_contract_databases::methods::DatabasesList>(None, false, false, false),
+    meta::<nessa_contract_databases::methods::DatabasesListTables>(None, false, false, false),
+    meta::<nessa_contract_databases::methods::DatabasesListRows>(None, false, false, false),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -3276,6 +3282,9 @@ pub enum ProductMethod {
     ServicesStop,
     ServicesRemove,
     ServicesGetLog,
+    DatabasesList,
+    DatabasesListTables,
+    DatabasesListRows,
 }
 
 const _: () = assert!(META.len() == ProductMethod::ALL.len());
@@ -3845,6 +3854,9 @@ impl ProductMethod {
         ProductMethod::ServicesStop,
         ProductMethod::ServicesRemove,
         ProductMethod::ServicesGetLog,
+        ProductMethod::DatabasesList,
+        ProductMethod::DatabasesListTables,
+        ProductMethod::DatabasesListRows,
     ];
 
     pub fn parse(method: &str) -> Option<Self> {
@@ -4414,6 +4426,9 @@ impl ProductMethod {
             "services.stop" => Some(ProductMethod::ServicesStop),
             "services.remove" => Some(ProductMethod::ServicesRemove),
             "services.getLog" => Some(ProductMethod::ServicesGetLog),
+            "databases.list" => Some(ProductMethod::DatabasesList),
+            "databases.listTables" => Some(ProductMethod::DatabasesListTables),
+            "databases.listRows" => Some(ProductMethod::DatabasesListRows),
             _ => None,
         }
     }

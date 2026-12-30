@@ -75,6 +75,7 @@ mod pages;
 mod peer_discovery;
 #[cfg(unix)]
 mod phone_alerts;
+mod project_tools;
 mod record_tools;
 mod relay_command;
 mod remote_gateways;
@@ -135,7 +136,6 @@ mod mcp_servers;
 #[cfg(unix)]
 mod mcp_transport_authorization;
 #[cfg(unix)]
-mod services;
 #[cfg(unix)]
 mod startup_capture;
 #[cfg(unix)]
