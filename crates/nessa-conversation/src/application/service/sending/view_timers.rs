@@ -3,7 +3,7 @@ use super::views::ViewWriteError;
 use crate::application::{AgentToolSource, ConversationError};
 use crate::domain::ConversationDeletion;
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
-use nessa_agent_domain::agent_execution::prompts::{MessageSender, ViewId};
+use nessa_agent_domain::agent_execution::prompts::{MessageSender, UserMessage, ViewId};
 use nessa_agent_domain::common::value_objects::Sha256Digest;
 use nessa_contract_sessions::shapes::SessionRing;
 use nessa_conversation_core::ConversationId;
@@ -292,15 +292,19 @@ impl ConversationService {
     }
 }
 
-pub(super) fn said_by(sender: &MessageSender, person: Option<&str>, request: &str) -> By {
-    let who = match (sender, person) {
+pub(super) fn said_by(
+    message: &UserMessage,
+    person: Option<&str>,
+    caller: &ConversationCaller,
+) -> By {
+    let who = match (message.sender(), person) {
         (MessageSender::Agent(source), _) => agent(source.execution()),
         (MessageSender::Plugin(plugin), _) => format!("plugin {}", plugin.as_str()),
         (_, person) => person.unwrap_or("nessa").to_owned(),
     };
     By {
         who,
-        request: request.to_owned(),
+        request: caller.action_id.clone(),
     }
 }
 
