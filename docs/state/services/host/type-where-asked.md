@@ -17,10 +17,10 @@ model:
   config: tla/services/host/TypeWhereAsked.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-30T10:20:41.954Z
+  date: 2026-12-30T10:27:32.842Z
   config: tla/services/host/TypeWhereAsked.cfg
-  modelDigest: bd7baedb9c47d9fdd4d70c86be3396f41c7cd1ad1ba7888e17b396e05202eb67
-  states: 1484
+  modelDigest: aa7583d3109be97e981a2098926cf5cb5a607817cbc66f165edfe185c1e610e6
+  states: 854
   held:
     - TypeOK
     - OnlyTheAskedField
@@ -30,6 +30,7 @@ modelCheck:
     - OnlyFromWhatTheAgentSaw
     - NothingBehindAStuckPaste
     - OnlyNessasWords
+    - OnlyOverTheWantedText
     - TypedOnce
     - RefusedTypedNothing
     - TypedIsTrue
@@ -50,12 +51,14 @@ were held.
 stateDiagram-v2
     [*] --> Asked: the agent asks to type, naming the reading it saw
     Asked --> Refused: another reading, another field, changed text or selection, held keys, or the turn is over
-    Asked --> Ready: all is as in that reading / keep the clipboard, put the words on it
-    Ready --> Refused: something changed / put the clipboard back
-    Ready --> Pressed: nothing changed / press paste once
+    Asked --> Refused: the app sits on an earlier paste
+    Asked --> Selected: all is as in that reading / keep the clipboard, put the words on it, select the text to replace
+    Selected --> Refused: the app selected something else, or another field, held keys, or the turn is over / put the selection and the clipboard back
+    Selected --> Unsure: the person wrote in the field / put the clipboard back
+    Selected --> Pressed: exactly the wanted text is selected / press paste once
     Pressed --> Typed: the field shows the words / put the clipboard back
-    Pressed --> Unsure: the field shows something else / put the clipboard back
-    Pressed --> Unsure: the field shows nothing in ten seconds / put the clipboard back, let the field go
+    Pressed --> Unsure: the field shows the words and something else / put the clipboard back
+    Pressed --> Unsure: the words don't show in ten seconds / put the clipboard back, remember the app as stuck
     Asked --> Unsure: no answer reached the gateway in time
     Refused --> [*]
     Typed --> [*]
@@ -70,9 +73,26 @@ number that works and has to read again. It then sees what the lost request
 did. This is what stops words from being typed twice, without a message that takes a
 request back.
 
-One case is left: an app that still shows its old text because the paste is
-stuck in it. After ten seconds the host lets the field go, and types nothing
-more in that turn.
+## One paste at a time, for the whole Mac
+
+There is one clipboard, so there is one place to type for all asks and all
+fields. It is taken before the clipboard is borrowed and is free again once the
+clipboard is back, also when the turn has ended meanwhile.
+
+Only the words themselves end the wait. A field that shows something else may
+have taken a letter that the person typed just before, with the paste still
+behind it. So Nessa's words stay on the clipboard until the field shows them or
+ten seconds have passed.
+
+An app that never showed them may still paste later. The host remembers that
+app, and types nothing in it until the words show up or the app is quit. A new
+ask doesn't change that.
+
+## Replacing text
+
+To replace text the host first selects it, reads the selection back, and
+presses paste right after. An app that selects something else gets no paste,
+and the selection from before comes back.
 
 ## Who owns what
 
@@ -93,13 +113,16 @@ more in that turn.
 | The agent asks to type | the text or the selection changed since, or it names an older reading, or none | Refused |
 | The agent asks to type | another field or app has the keyboard, or any modifier key is held | Refused |
 | The agent asks to type | another request is still typing | It waits for that one |
-| The person writes, selects or moves away | before the paste is pressed | Refused, nothing is typed |
-| The person writes | after it is pressed | The words stay, and the answer is unsure |
-| The app shows nothing for ten seconds | it was pressed | Unsure, the clipboard goes back, and the field is let go for this turn |
+| The person writes, selects or moves away | before anything is selected | Refused, nothing is typed |
+| The app does not select the text to replace | before the paste is pressed | Refused, the earlier selection comes back |
+| The person writes | the text to replace is selected | Unsure, since they may have written over it |
+| The person writes | after it is pressed | The host waits for the words, and the answer is unsure |
+| The app shows nothing for ten seconds | it was pressed | Unsure, the clipboard goes back, and nothing more is typed in that app until it shows the words or is quit |
 | The person copies something | while Nessa has the clipboard | What they copied stays |
 | The host hears that the turn is over | before the paste is pressed | Refused |
 | The panel quits or loses its connection | a request is on its way | The gateway answers unsure |
-| macOS would ask before Nessa may read the clipboard, or it can't be kept whole | the agent asks to type | Refused before anything is touched |
+| macOS would ask before Nessa may read the clipboard | the agent asks to type | The host reads it once, so that macOS asks and lists Nessa Panel in its settings. Refused, with what to allow |
+| macOS never lets Nessa read the clipboard, or it can't be kept whole | the agent asks to type | Refused before anything is touched |
 
 ## Rules the model checks
 
@@ -113,8 +136,9 @@ more in that turn.
 | `OnlyFromWhatTheAgentSaw` | It is never pressed for a request made from an older reading. |
 | `NothingBehindAStuckPaste` | It is never pressed while an app may still sit on an earlier paste. |
 | `OnlyNessasWords` | The app never takes the person's own clipboard. |
+| `OnlyOverTheWantedText` | It is never pressed when the app selected something else than the text to replace. |
 | `TypedOnce` | One request types at most once. |
-| `RefusedTypedNothing` | A refused request typed nothing. |
+| `RefusedTypedNothing` | A refused request typed nothing, and nothing the person had was lost. |
 | `TypedIsTrue` | A request answered as typed did type. |
 | `ClipboardComesBack` | Nessa's words never stay on the clipboard. |
 | `WhatWasCopiedIsKept` | Something the person copied meanwhile is never replaced by the older clipboard. |
@@ -123,16 +147,21 @@ more in that turn.
 
 ## What the model assumes
 
-- Looking at the field and pressing paste are one step. In the app they are two
-  calls right after each other. What the person does in that app afterwards
+- Reading the selection back and pressing paste are one step. In the app they
+  are two calls right after each other. A letter that the person typed just
+  before may still land first, and the model has that. A click that moves the
+  keyboard in that same moment is not in it. What the person does in that app afterwards
   waits behind the paste in the same queue.
 - The app takes the words before the host stops waiting, which is ten seconds.
-  An app that hangs for longer would paste what the person had before. A
+  An app that hangs for longer would paste what the person had before, into the
+  field they chose. Leaving Nessa's words there instead would lose what they
+  copied. A
   clipboard manager reading the words is not taken as the app having them.
 - The person copies nothing in another app in the moment between the paste and
   the app taking it.
 - Only one thing is off at a time. Each of them is enough to refuse.
-- Two requests, one after the other, in one field. Finding the field is checked
+- Two requests, one after the other, in one app, with a new ask between them or
+  not. Finding the field is checked
   by tests and by hand on a Mac.
 
 The negative controls are in

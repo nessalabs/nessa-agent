@@ -6,12 +6,12 @@ const safetyOnly = (spec) =>
     "EveryCommandIsAnswered == []TypeOK\n\n",
   )
 
-const press = '  /\\ step = "ready"\n  /\\ MayType(typing)\n  /\\ clip = "nessa"\n'
+const press = '  /\\ step = "selected"\n  /\\ MayType(typing)\n  /\\ clip = "nessa"\n'
 
 const pressWhen = (field) => (spec) =>
   spec.replace(
     press,
-    `  /\\ step = "ready"\n  /\\ field \\in {"asRead", "${field}"}\n  /\\ clip = "nessa"\n`,
+    `  /\\ step = "selected"\n  /\\ field \\in {"asRead", "${field}"}\n  /\\ clip = "nessa"\n`,
   )
 
 const breaks = [
@@ -43,7 +43,8 @@ const breaks = [
   {
     name: "Type again while an app still sits on the last paste",
     expectedRules: ["NothingBehindAStuckPaste"],
-    mutate: (spec) => spec.replace(`  /\\ field' = "over"\n`, `  /\\ field' = field\n`),
+    mutate: (spec) =>
+      spec.replace('  /\\ ~stuck\n  /\\ field = "asRead"\n', '  /\\ field = "asRead"\n'),
   },
   {
     name: "Put the clipboard back before the app took the words",
@@ -60,7 +61,7 @@ const breaks = [
     mutate: (spec) =>
       spec.replace(
         press,
-        press.replace('step = "ready"', 'step \\in {"ready", "pressed"}'),
+        press.replace('step = "selected"', 'step \\in {"selected", "pressed"}'),
       ),
   },
   {
@@ -68,23 +69,22 @@ const breaks = [
     expectedRules: ["RefusedTypedNothing"],
     mutate: (spec) =>
       spec.replace(
-        'IF field = "edited" THEN "unsure"',
-        'IF field = "edited" THEN "refused"',
+        'IF field = "edited" THEN "unsure" ELSE "typed"',
+        'IF field = "edited" THEN "refused" ELSE "typed"',
       ),
   },
   {
     name: "Say it was typed when the paste was given up",
     expectedRules: ["TypedIsTrue"],
-    mutate: (spec) =>
-      spec.replace('Answered(typing, "refused")', 'Answered(typing, "typed")'),
+    mutate: (spec) => spec.replace('"unsure" ELSE "refused"', '"unsure" ELSE "typed"'),
   },
   {
     name: "Leave the words on the clipboard when the paste is given up",
     expectedRules: ["ClipboardComesBack"],
     mutate: (spec) =>
       spec.replace(
-        `Answered(typing, "refused")\n  /\\ clip' = PutBack`,
-        `Answered(typing, "refused")\n  /\\ clip' = clip`,
+        `ELSE "refused")\n  /\\ clip' = Settled(PutBack)`,
+        `ELSE "refused")\n  /\\ clip' = Settled(clip)`,
       ),
   },
   {
@@ -94,10 +94,56 @@ const breaks = [
       spec.replace('PutBack == IF clip = "nessa" THEN back ELSE clip', "PutBack == back"),
   },
   {
+    name: "Remember a stuck app only until the next ask",
+    expectedRules: ["NothingBehindAStuckPaste"],
+    mutate: (spec) =>
+      spec
+        .replace('  /\\ ~stuck\n  /\\ field = "asRead"\n', '  /\\ field = "asRead"\n')
+        .replace(`  /\\ stuck' = TRUE\n`, `  /\\ stuck' = TRUE\n  /\\ field' = "over"\n`)
+        .replace("UNCHANGED <<field, basis, pastes>>", "UNCHANGED <<basis, pastes>>"),
+  },
+  {
+    name: "Put the clipboard back as soon as the field shows something else",
+    expectedRules: ["OnlyNessasWords"],
+    mutate: (spec) =>
+      spec
+        .replace(
+          "PersonCopies ==",
+          `BackEarly ==\n  /\\ step = "pressed"\n  /\\ field = "edited"\n  /\\ clip' = Settled(PutBack)\n  /\\ UNCHANGED <<field, knows, basis, typing, step, pastes, wrong, answer, back, stuck>>\n\nPersonCopies ==`,
+        )
+        .replace("  \\/ PersonCopies\n", "  \\/ PersonCopies\n  \\/ BackEarly\n"),
+  },
+  {
+    name: "Borrow the clipboard while another paste is still out",
+    expectedRules: ["ClipboardComesBack"],
+    mutate: (spec) =>
+      spec.replace(
+        "Waits(c) ==\n  /\\ typing = Nobody\n",
+        'Waits(c) ==\n  /\\ step \\in {"idle", "pressed"}\n',
+      ),
+  },
+  {
+    name: "Paste although the app did not select the text to replace",
+    expectedRules: ["OnlyOverTheWantedText"],
+    mutate: (spec) =>
+      spec.replace(
+        press,
+        press.replace('step = "selected"', 'step \\in {"selected", "missed"}'),
+      ),
+  },
+  {
+    name: "Say nothing was typed when the person wrote over the selected text",
+    expectedRules: ["RefusedTypedNothing"],
+    mutate: (spec) => spec.replace('"unsure" ELSE "refused"', '"refused" ELSE "refused"'),
+  },
+  {
     name: "Wait for the field to settle before giving up",
     expectedRules: ["TypingCanFinish"],
     mutate: (spec) =>
-      spec.replace('  /\\ ~(MayType(typing) /\\ clip = "nessa")\n', "  /\\ FALSE\n"),
+      spec.replace(
+        '  /\\ step = "missed" \\/ ~(MayType(typing) /\\ clip = "nessa")\n',
+        "  /\\ FALSE\n",
+      ),
   },
 ]
 
