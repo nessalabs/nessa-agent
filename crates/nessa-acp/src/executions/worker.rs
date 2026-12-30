@@ -4,8 +4,9 @@ use nessa_agent_ports::agent_execution::mcp_servers::{attach_arguments, attach_f
 use super::super::{
     fields,
     permissions::{
+        named_files::files_named,
         wire as permission_wire,
-        workspace::{bounded_review, files_named, ReviewSubject},
+        workspace::{bounded_review, ReviewSubject},
     },
     profile::AcpProfile,
     questions::wire as question_wire,

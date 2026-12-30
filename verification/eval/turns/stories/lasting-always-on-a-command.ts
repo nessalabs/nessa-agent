@@ -13,8 +13,9 @@ const ALWAYS = "Always allow this command"
 
 const asksToRun = (command: string) => ({
   do: "permission",
-  title: "shell",
-  call: { server: "nessa", tool: "shell", arguments: { command, reason: "Why" } },
+  title: command,
+  kind: "execute",
+  rawInput: { command },
   allow: [{ do: "text", chunks: [`Ran ${command}. `] }],
   deny: [{ do: "text", chunks: [`Skipped ${command}. `] }],
 })
@@ -24,15 +25,15 @@ export default story(
     rule: "LASTING-001",
     scenario: "always-on-a-command-in-a-chat",
     needs: ["world.local", "agent.mock", "world.window.chromium"],
-    world: { gateway: gateway.local(), agents: { claude: mock.claude() } },
+    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
-    const claude = world.agent("claude")
+    const codex = world.agent("codex")
     const { conversationId } = await seedConversation(
       client,
-      (turn) => claude.queueTurn(turn),
-      "claude",
+      (turn) => codex.queueTurn(turn),
+      "codex",
       "seed lasting permission conversation",
       abort,
       "ask",
@@ -66,7 +67,7 @@ export default story(
       )
     }
 
-    await claude.queueTurn({
+    await codex.queueTurn({
       steps: [
         asksToRun("npm test"),
         asksToRun("npm test"),
