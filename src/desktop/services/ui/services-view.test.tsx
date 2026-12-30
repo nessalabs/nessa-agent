@@ -147,3 +147,27 @@ it("says when older lines are left out, and never shows an old run's log for a n
   await show(source, "2")
   expect(place.querySelector("pre")?.textContent).toBe("The log can’t be read right now.")
 })
+
+it("[SERVICES-010|test|reads-again] reads the list again by itself after no answer", async () => {
+  vi.useFakeTimers()
+  try {
+    const source = sampleServices()
+    let isAway = true
+    const list = vi.fn((sessionId: string) =>
+      isAway
+        ? Promise.resolve({ ok: false, why: "unanswered" } as const)
+        : source.list(sessionId),
+    )
+    await show({ ...source, list })
+    expect(place.textContent).toContain("Can’t show the services")
+    await act(async () => vi.advanceTimersByTimeAsync(3_000))
+    expect(list).toHaveBeenCalledTimes(2)
+    isAway = false
+    await act(async () => vi.advanceTimersByTimeAsync(3_000))
+    expect(row("Shop")).not.toBeNull()
+    await act(async () => vi.advanceTimersByTimeAsync(30_000))
+    expect(list).toHaveBeenCalledTimes(3)
+  } finally {
+    vi.useRealTimers()
+  }
+})

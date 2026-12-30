@@ -65,7 +65,17 @@ export default story(
     await page.locator(`[data-live-page="http://localhost:${port}/"]`).waitFor()
     await page.keyboard.press("Escape")
 
-    await shop.getByRole("button", { name: "Stop Shop" }).click()
+    await big.getByText("This may be out of date").waitFor({ state: "detached" })
+    const stop = shop.getByRole("button", { name: "Stop Shop" })
+    await waitFor(
+      async () => {
+        if (await stop.isEnabled({ timeout: 500 }).catch(() => false)) await stop.click()
+        return await shop.getAttribute("data-state")
+      },
+      (state) => state === "stopped",
+      abort,
+      "Stop to be answered once the window is back",
+    )
     await shop.getByText("Stopped", { exact: true }).waitFor()
     await waitFor(
       () => answers(port),

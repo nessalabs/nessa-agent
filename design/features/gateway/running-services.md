@@ -181,8 +181,8 @@ list when a person or its agent removes it, or with its chat. The model is on th
 - **SERVICES-008** [model]: However start, stop, deletion, an exit and a restart of the gateway fall together, one name never has two programs, nothing runs that is shown as over, a wish to stop is never lost, and nothing runs for a chat that is gone.
   Model rules: gateway-project-services#OneProgram, gateway-project-services#OverIsOver, gateway-project-services#StopIsKept, gateway-project-services#NoneAfterTheChat
 - **SERVICES-009** [provable]: The step from one state to the next follows the chart, and a report of an older run changes nothing.
-- **SERVICES-010**: Beside a chat, the list shows each service with its state and port, opens its page in Nessa's browser, shows its log, stops it and starts it again. It has a state for one, many, one that failed and a list that can't be read. Nessa puts it there while the chat has services, also after a restart, and not in Simple mode.
-  Required scenarios: each-state, opens-its-page, shows-its-log, stops, there-after-a-restart, not-in-simple
+- **SERVICES-010**: Beside a chat, the list shows each service with its state and port, opens its page in Nessa's browser, shows its log, stops it and starts it again. It has a state for one, many, one that failed and a list that can't be read, which it reads again by itself until it gets an answer. Nessa puts it there while the chat has services, also after a restart, and not in Simple mode.
+  Required scenarios: each-state, opens-its-page, shows-its-log, stops, reads-again, there-after-a-restart, not-in-simple
 - **SERVICES-011** [eval]: An agent starts a server in a chat. The person sees it beside the chat, opens it, stops it, and the port is free.
   Required scenarios: seen-opened-stopped
 

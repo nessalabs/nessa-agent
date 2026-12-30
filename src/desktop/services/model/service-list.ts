@@ -7,6 +7,7 @@ export interface Refused {
 
 export interface ServiceList {
   readonly asked: number
+  readonly isAsking: boolean
   readonly services: readonly Service[] | undefined
   readonly unread: ServiceRefusal | undefined
   readonly acts: Readonly<Record<string, ServiceAct>>
@@ -30,6 +31,7 @@ export type ServiceListEvent =
 
 export const newServiceList: ServiceList = {
   asked: 0,
+  isAsking: false,
   services: undefined,
   unread: undefined,
   acts: {},
@@ -58,21 +60,27 @@ function stillHolds(
   )
 }
 
+export const looksAgain = ({ isAsking, unread }: ServiceList) =>
+  !isAsking && unread === "unanswered"
+
 export function serviceList(list: ServiceList, event: ServiceListEvent): ServiceList {
   switch (event.kind) {
     case "asked":
-      return event.ask > list.asked ? { ...list, asked: event.ask } : list
+      return event.ask > list.asked ? { ...list, asked: event.ask, isAsking: true } : list
     case "listed":
       return event.ask === list.asked
         ? {
             ...list,
+            isAsking: false,
             services: event.services,
             unread: undefined,
             refused: stillHolds(list.refused, event.services),
           }
         : list
     case "unread":
-      return event.ask === list.asked ? { ...list, unread: event.why } : list
+      return event.ask === list.asked
+        ? { ...list, isAsking: false, unread: event.why }
+        : list
     case "acted":
       return Object.hasOwn(list.acts, event.serviceId)
         ? list

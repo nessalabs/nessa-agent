@@ -1,6 +1,7 @@
 import { expect, it } from "vitest"
 import type { Service } from "./service"
 import {
+  looksAgain,
   newServiceList,
   serviceList,
   type ServiceList,
@@ -90,4 +91,14 @@ it("drops a refusal once the service has moved on", () => {
   expect(Object.keys(listed(one(1)))).toEqual(["shop"])
   expect(listed({ ...one(1), state: "stopped" })).toEqual({})
   expect(listed(one(2))).toEqual({})
+})
+
+it("looks again only once it got no answer", () => {
+  const asked = after([{ kind: "asked", ask: 1 }])
+  expect(looksAgain(asked)).toBe(false)
+  const unread = (why: "unanswered" | "denied") =>
+    after([{ kind: "unread", ask: 1, why }], asked)
+  expect(looksAgain(unread("unanswered"))).toBe(true)
+  expect(looksAgain(unread("denied"))).toBe(false)
+  expect(looksAgain(after([{ kind: "asked", ask: 2 }], unread("unanswered")))).toBe(false)
 })

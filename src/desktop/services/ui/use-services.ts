@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useReducer, useRef } from "react"
 import type { ServicesSource } from "../application/ports"
 import type { ServiceAct } from "../model/service"
-import { newServiceList, serviceList } from "../model/service-list"
+import { looksAgain, newServiceList, serviceList } from "../model/service-list"
+
+const LOOK_AGAIN_MS = 3_000
 
 const unanswered = () => ({ ok: false, why: "unanswered" }) as const
 
@@ -27,6 +29,12 @@ export function useServices({
     )
   }, [source, sessionId])
   useEffect(() => void read(), [read, at])
+  const again = looksAgain(list) ? list.asked : undefined
+  useEffect(() => {
+    if (again === undefined) return
+    const timer = setTimeout(() => void read(), LOOK_AGAIN_MS)
+    return () => clearTimeout(timer)
+  }, [again, read])
   const act = useCallback(
     async (serviceId: string, what: ServiceAct) => {
       dispatch({ kind: "acted", serviceId, act: what })
