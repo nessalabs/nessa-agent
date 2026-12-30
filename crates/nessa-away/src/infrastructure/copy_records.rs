@@ -1,6 +1,6 @@
 use super::saved_files::SavedFiles;
 use crate::{
-    application::CopyRecords,
+    application::{CopyRecords, SharingChoice},
     domain::{AwayError, OwnCopy, StepKind, StepState, WorkStep},
 };
 use serde::{Deserialize, Serialize};
@@ -187,5 +187,36 @@ impl CopyRecords for FileCopyRecords {
 
     fn remove_kept(&self, chat: &str) -> Result<(), AwayError> {
         self.kept.remove(chat)
+    }
+}
+
+const DISK_SHARING: &str = "disk-sharing";
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StoredSharing {
+    is_on: bool,
+}
+
+pub struct FileSharingChoice {
+    settings: SavedFiles,
+}
+
+impl FileSharingChoice {
+    pub fn new(root: PathBuf) -> Self {
+        Self {
+            settings: SavedFiles::new(root),
+        }
+    }
+}
+
+impl SharingChoice for FileSharingChoice {
+    fn read(&self) -> Result<Option<bool>, AwayError> {
+        let kept: Option<StoredSharing> = self.settings.read(DISK_SHARING)?;
+        Ok(kept.map(|kept| kept.is_on))
+    }
+
+    fn save(&self, is_on: bool) -> Result<(), AwayError> {
+        self.settings.save(DISK_SHARING, &StoredSharing { is_on })
     }
 }

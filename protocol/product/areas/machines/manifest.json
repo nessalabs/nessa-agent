@@ -533,6 +533,20 @@
       "lane": "requests",
       "result": "CloudChoice"
     },
+    "worktrees.getSettings": {
+      "params": null,
+      "grant": "machines.manage",
+      "right": "machines.read.everywhere",
+      "lane": "requests",
+      "result": "WorktreeSettings"
+    },
+    "worktrees.setSettings": {
+      "params": "WorktreeSettings",
+      "grant": "machines.manage",
+      "right": "machines.change.everywhere",
+      "lane": "requests",
+      "result": "WorktreeSettings"
+    },
     "machineFolders.listPlaces": {
       "params": null,
       "grant": "machines.manage",

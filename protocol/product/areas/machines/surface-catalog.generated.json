@@ -575,6 +575,20 @@
       "destructive": false
     },
     {
+      "name": "worktrees.getSettings",
+      "params": null,
+      "grant": "machines.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "worktrees.setSettings",
+      "params": "WorktreeSettings",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "machineFolders.listPlaces",
       "params": null,
       "grant": "machines.manage",

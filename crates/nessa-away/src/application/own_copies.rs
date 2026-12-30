@@ -8,8 +8,8 @@ use super::{
     aways::{now_ms, NESSA},
     in_time,
     locks::Locks,
-    AwayAudit, Cleared, CopyRecords, DroppedBranch, HeldWork, Project, ThreadStands, Threads,
-    Worktrees,
+    AwayAudit, Cleared, CopyRecords, DiskSharing, DroppedBranch, Filling, HeldWork, Project,
+    ThreadStands, Threads, Worktrees,
 };
 use crate::domain::{own_branch_of, AwayError, AwayEvent, OwnCopy};
 use nessa_timer::clock;
@@ -60,6 +60,7 @@ pub struct OwnCopies {
     worktrees: Arc<dyn Worktrees>,
     records: Arc<dyn CopyRecords>,
     audit: Arc<dyn AwayAudit>,
+    sharing: Arc<DiskSharing>,
     chats: OnceLock<Arc<dyn Threads>>,
     locks: Locks,
     repositories: Locks,
@@ -73,12 +74,14 @@ impl OwnCopies {
         worktrees: Arc<dyn Worktrees>,
         records: Arc<dyn CopyRecords>,
         audit: Arc<dyn AwayAudit>,
+        sharing: Arc<DiskSharing>,
     ) -> Self {
         Self {
             root,
             worktrees,
             records,
             audit,
+            sharing,
             chats: OnceLock::new(),
             locks: Locks::default(),
             repositories: Locks::default(),
@@ -215,9 +218,13 @@ impl OwnCopies {
             .into());
         }
         self.records.save(&copy)?;
+        let how = Filling {
+            longest,
+            shares: self.sharing.is_on_now(),
+        };
         let made = self
             .worktrees
-            .make_from(&copy.project, &copy.folder, &copy.branch, commit, longest)
+            .make_from(&copy.project, &copy.folder, &copy.branch, commit, how)
             .await;
         copy.is_made = made.is_ok();
         let kept = made.and_then(|()| self.records.save(&copy)).and_then(|()| {

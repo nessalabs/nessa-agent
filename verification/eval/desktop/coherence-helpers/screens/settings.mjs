@@ -54,6 +54,22 @@ export const screens = [
     ],
   },
   {
+    name: "settings-worktrees",
+    page: "/settings-preview.html?view=environments-worktrees",
+    ready: '[data-setting="share-disk-space"] [role="switch"]',
+    size: { width: 1280, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-setting="share-disk-space"]').scrollIntoViewIfNeeded()
+    },
+    sources: [
+      "src/desktop/settings/fixture/environments-fixture.ts",
+      "src/desktop/settings/ui/environment-context.tsx",
+      "src/desktop/settings/ui/environment-notes.tsx",
+      "src/desktop/settings/ui/worktree-settings-rows.tsx",
+      "src/desktop/settings/ui/settings.css",
+    ],
+  },
+  {
     name: "settings-environments-missed",
     page: "/settings-preview.html?view=environments",
     ready: "[data-settings-environment]",

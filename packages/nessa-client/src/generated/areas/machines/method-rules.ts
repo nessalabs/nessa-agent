@@ -601,6 +601,18 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
     errors: ["vault_locked", "box_provider_not_connected"],
     answeredWithin: { ms: 60000 },
   },
+  "worktrees.getSettings": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: [],
+  },
+  "worktrees.setSettings": {
+    changes: true,
+    repeat: "once",
+    requestId: false,
+    errors: [],
+  },
   "machineFolders.listPlaces": {
     changes: false,
     repeat: "safe",

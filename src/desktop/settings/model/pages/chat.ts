@@ -37,5 +37,19 @@ export const chatPage = {
         },
       ],
     },
+    {
+      id: "worktrees",
+      label: "Worktrees",
+      keywords: "git worktree copy folder branch",
+      gate: "worktrees",
+      settings: [
+        {
+          id: "share-disk-space",
+          label: "Share disk space",
+          detail: "New worktrees share files with the project until they change.",
+          keywords: "copy on write clone size storage git worktree",
+        },
+      ],
+    },
   ],
 } as const satisfies SettingsPageShape

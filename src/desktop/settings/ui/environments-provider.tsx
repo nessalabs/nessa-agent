@@ -14,6 +14,7 @@ import type { RentedMachinesGateway } from "../adapters/rented-machines-gateway"
 import type { ReplyStyleGateway } from "../adapters/reply-style-gateway"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 import type { UsageGateway } from "../adapters/usage-gateway"
+import type { WorktreeSettingsGateway } from "../adapters/worktree-settings-gateway"
 import { type EnvironmentList } from "../application/environment-settings"
 import type { EnterpriseAdmin, EnterpriseGateway } from "../enterprise"
 import type { AgentRuntimesHost } from "./agent-runtimes-context"
@@ -37,6 +38,7 @@ export interface WorkspaceSettingsGateways {
   readonly enterpriseAdmin: EnterpriseAdmin
   readonly decisionSettings: DecisionSettingsGateway
   readonly replyStyle: ReplyStyleGateway
+  readonly worktreeSettings: WorktreeSettingsGateway
 }
 
 export type EnvironmentGateways = Omit<

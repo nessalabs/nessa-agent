@@ -213,6 +213,12 @@ pub struct Holds {
     pub has_submodules: bool,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Filling {
+    pub longest: Option<Duration>,
+    pub shares: bool,
+}
+
 #[async_trait]
 pub trait Worktrees: CarriesWork {
     async fn holds(&self, project: &Path, branch: &str) -> Result<Holds, AwayError>;
@@ -234,7 +240,7 @@ pub trait Worktrees: CarriesWork {
         folder: &Path,
         branch: &str,
         from: &str,
-        longest: Option<Duration>,
+        how: Filling,
     ) -> Result<(), AwayError>;
     async fn is_there(&self, folder: &Path) -> Result<bool, AwayError>;
     async fn undo(&self, project: &Path, folder: &Path, branch: &str) -> Result<(), AwayError>;
@@ -270,6 +276,11 @@ pub trait CopyRecords: Send + Sync {
     fn all_kept(&self) -> Result<(Vec<OwnCopy>, Vec<String>), AwayError>;
     fn read_kept(&self, chat: &str) -> Result<Option<OwnCopy>, AwayError>;
     fn remove_kept(&self, chat: &str) -> Result<(), AwayError>;
+}
+
+pub trait SharingChoice: Send + Sync {
+    fn read(&self) -> Result<Option<bool>, AwayError>;
+    fn save(&self, is_on: bool) -> Result<(), AwayError>;
 }
 
 pub trait AwayAudit: Send + Sync {

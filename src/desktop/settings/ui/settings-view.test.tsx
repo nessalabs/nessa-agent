@@ -486,7 +486,7 @@ describe("what Settings offers", () => {
       expect(button, category.id).toBeDefined()
       await act(async () => button?.click())
       for (const tab of category.tabs) {
-        if ("gate" in tab && tab.gate === "setup") continue
+        if ("gate" in tab && ["setup", "worktrees"].includes(tab.gate)) continue
         expect(
           document.querySelector(`[data-section="${tab.id}"]`),
           `${category.id}/${tab.id}`,

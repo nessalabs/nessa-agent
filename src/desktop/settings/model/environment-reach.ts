@@ -34,6 +34,7 @@ export interface Environment {
   readonly id: string
   readonly name: string
   readonly online: boolean
+  readonly isOrganization?: boolean
 }
 
 export type EnvironmentChoice =

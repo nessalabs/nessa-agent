@@ -7,6 +7,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react"
+import type { WorktreeSettings } from "@nessa/client/internal"
 import type { EasyChoiceSettings } from "../adapters/decision-settings-gateway"
 import {
   ActiveWorkspaceProvider,
@@ -155,6 +156,7 @@ export interface EnvironmentField<T> {
 
 export interface EnvironmentValuesHere<V extends Values> {
   readonly target: string | undefined
+  readonly isHere: boolean
   field<K extends keyof V>(key: K): EnvironmentField<V[K]>
   readonly unread: string | undefined
   readonly missed: string | undefined
@@ -183,6 +185,7 @@ function useEnvironmentValues<V extends Values>(
     .map(([id]) => id)
   return {
     target,
+    isHere: target === undefined || records.has(target),
     field(key) {
       const reading = readField(records, target, key, LOCAL_GATEWAY_ID)
       const missed = missedBy(records, target, key)
@@ -224,4 +227,8 @@ export function useDecisionValues():
 
 export function useReplyValues(): EnvironmentValuesHere<NessaReplyStyles> | undefined {
   return useEnvironmentValues(useContext(EnvironmentsContext)?.source?.chat.replies())
+}
+
+export function useWorktreeValues(): EnvironmentValuesHere<WorktreeSettings> | undefined {
+  return useEnvironmentValues(useContext(EnvironmentsContext)?.source?.chat.worktrees())
 }

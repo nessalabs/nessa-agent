@@ -180,6 +180,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "agent37.disconnect",
     "boxes.getProvider",
     "boxes.setProvider",
+    "worktrees.getSettings",
+    "worktrees.setSettings",
     "machineFolders.listPlaces",
     "machineFolders.list",
     "machineFolders.search",
@@ -744,6 +746,8 @@ pub enum ProductMethod {
     Agent37Disconnect,
     BoxesGetProvider,
     BoxesSetProvider,
+    WorktreesGetSettings,
+    WorktreesSetSettings,
     MachineFoldersListPlaces,
     MachineFoldersList,
     MachineFoldersSearch,
@@ -1306,6 +1310,8 @@ impl ProductMethod {
         ProductMethod::Agent37Disconnect,
         ProductMethod::BoxesGetProvider,
         ProductMethod::BoxesSetProvider,
+        ProductMethod::WorktreesGetSettings,
+        ProductMethod::WorktreesSetSettings,
         ProductMethod::MachineFoldersListPlaces,
         ProductMethod::MachineFoldersList,
         ProductMethod::MachineFoldersSearch,
@@ -1870,6 +1876,8 @@ impl ProductMethod {
             "agent37.disconnect" => Some(ProductMethod::Agent37Disconnect),
             "boxes.getProvider" => Some(ProductMethod::BoxesGetProvider),
             "boxes.setProvider" => Some(ProductMethod::BoxesSetProvider),
+            "worktrees.getSettings" => Some(ProductMethod::WorktreesGetSettings),
+            "worktrees.setSettings" => Some(ProductMethod::WorktreesSetSettings),
             "machineFolders.listPlaces" => Some(ProductMethod::MachineFoldersListPlaces),
             "machineFolders.list" => Some(ProductMethod::MachineFoldersList),
             "machineFolders.search" => Some(ProductMethod::MachineFoldersSearch),
@@ -2434,6 +2442,8 @@ impl ProductMethod {
             ProductMethod::Agent37Disconnect => "agent37.disconnect",
             ProductMethod::BoxesGetProvider => "boxes.getProvider",
             ProductMethod::BoxesSetProvider => "boxes.setProvider",
+            ProductMethod::WorktreesGetSettings => "worktrees.getSettings",
+            ProductMethod::WorktreesSetSettings => "worktrees.setSettings",
             ProductMethod::MachineFoldersListPlaces => "machineFolders.listPlaces",
             ProductMethod::MachineFoldersList => "machineFolders.list",
             ProductMethod::MachineFoldersSearch => "machineFolders.search",
@@ -2997,6 +3007,8 @@ impl ProductMethod {
             ProductMethod::Agent37Disconnect => Some("machines.manage"),
             ProductMethod::BoxesGetProvider => Some("machines.manage"),
             ProductMethod::BoxesSetProvider => Some("machines.manage"),
+            ProductMethod::WorktreesGetSettings => Some("machines.manage"),
+            ProductMethod::WorktreesSetSettings => Some("machines.manage"),
             ProductMethod::MachineFoldersListPlaces => Some("machines.manage"),
             ProductMethod::MachineFoldersList => Some("machines.manage"),
             ProductMethod::MachineFoldersSearch => Some("machines.manage"),
@@ -3644,6 +3656,16 @@ impl ProductMethod {
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
             }),
             ProductMethod::BoxesSetProvider => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Machines,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::WorktreesGetSettings => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Machines,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::WorktreesSetSettings => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Machines,
                 access: nessa_types::app_rights::AppRightAccess::Change,
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
@@ -4813,6 +4835,7 @@ impl ProductMethod {
                 | Self::Agent37Connect
                 | Self::Agent37Disconnect
                 | Self::BoxesSetProvider
+                | Self::WorktreesSetSettings
                 | Self::MachineFoldersCreate
                 | Self::AwsSetupBegin
                 | Self::AwsSetupPlan
@@ -5409,6 +5432,8 @@ impl ProductMethod {
             ProductMethod::Agent37Disconnect => ProductLane::Requests,
             ProductMethod::BoxesGetProvider => ProductLane::Requests,
             ProductMethod::BoxesSetProvider => ProductLane::Requests,
+            ProductMethod::WorktreesGetSettings => ProductLane::Requests,
+            ProductMethod::WorktreesSetSettings => ProductLane::Requests,
             ProductMethod::MachineFoldersListPlaces => ProductLane::Requests,
             ProductMethod::MachineFoldersList => ProductLane::Requests,
             ProductMethod::MachineFoldersSearch => ProductLane::Requests,
@@ -6765,6 +6790,12 @@ impl ProductMethod {
             }
             ProductMethod::BoxesSetProvider => {
                 decodes::<nessa_contract_machines::methods::BoxesSetProvider>(params)
+            }
+            ProductMethod::WorktreesGetSettings => {
+                decodes::<nessa_contract_machines::methods::WorktreesGetSettings>(params)
+            }
+            ProductMethod::WorktreesSetSettings => {
+                decodes::<nessa_contract_machines::methods::WorktreesSetSettings>(params)
             }
             ProductMethod::MachineFoldersListPlaces => {
                 decodes::<nessa_contract_machines::methods::MachineFoldersListPlaces>(params)
