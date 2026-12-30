@@ -243,6 +243,7 @@ pub enum SessionsCreateError {
     NotARepository,
     BranchNotFound,
     FolderOnOtherBranch,
+    OwnCopyNotMade,
 }
 impl ErrorCode for SessionsCreateError {
     fn code(&self) -> &'static str {
@@ -288,6 +289,7 @@ impl ErrorCode for SessionsCreateError {
             Self::NotARepository => "not_a_repository",
             Self::BranchNotFound => "branch_not_found",
             Self::FolderOnOtherBranch => "folder_on_other_branch",
+            Self::OwnCopyNotMade => "own_copy_not_made",
         }
     }
     fn details(&self) -> Option<Value> {
@@ -343,6 +345,7 @@ impl ReadBack for SessionsCreateError {
             "not_a_repository" => Some(Self::NotARepository),
             "branch_not_found" => Some(Self::BranchNotFound),
             "folder_on_other_branch" => Some(Self::FolderOnOtherBranch),
+            "own_copy_not_made" => Some(Self::OwnCopyNotMade),
             _ => None,
         }
     }

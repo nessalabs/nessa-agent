@@ -1260,7 +1260,7 @@ html:not(.dark) [data-surface] {
   align-items: center;
   justify-content: flex-end;
   gap: 2px;
-  margin: 4px 8px 0 12px;
+  margin: 4px 8px 0 10px;
 }
 
 .desktop-composer-strip .desktop-chip {
@@ -1273,6 +1273,67 @@ html:not(.dark) [data-surface] {
   flex: none;
 }
 
+.desktop-composer-base {
+  overflow: hidden;
+  min-width: 0;
+  flex: 0 1000 auto;
+}
+
+.desktop-composer-base > span {
+  overflow: hidden;
+  min-width: 0;
+  flex: 0 1 auto;
+  text-overflow: ellipsis;
+}
+
+.desktop-composer-base > .desktop-composer-base-branch {
+  flex-shrink: 1000;
+  color: color-mix(in oklab, var(--foreground) 42%, transparent);
+}
+
+.desktop-composer-base-menu {
+  width: 248px;
+}
+
+.desktop-composer-base-menu .desktop-composer-base-place {
+  align-items: flex-start;
+}
+
+.desktop-composer-base-place > svg {
+  margin-top: 2px;
+}
+
+.desktop-composer-base-place > [data-slot$="item-indicator"] {
+  margin-top: 3px;
+}
+
+.desktop-composer-base-words {
+  display: grid;
+  min-width: 0;
+}
+
+.desktop-composer-base-words small {
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+}
+
+.desktop-composer-base-from {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-composer-base-menu .desktop-composer-base-from {
+  padding-left: 26px;
+}
+
+.desktop-composer-base-branches {
+  max-width: 320px;
+  max-height: min(320px, 60vh);
+  overflow-y: auto;
+}
+
 .desktop-composer-access [data-access-mode-icon] {
   width: 15px;
   height: 15px;
@@ -1281,6 +1342,24 @@ html:not(.dark) [data-surface] {
 
 .desktop-composer-access[data-access-mode="full-access"] {
   color: color-mix(in oklab, var(--destructive) 82%, var(--foreground));
+}
+
+@container (max-width: 500px) {
+  .desktop-composer-base > .desktop-composer-base-branch {
+    display: none;
+  }
+}
+
+@container (max-width: 430px) {
+  .desktop-composer-base ~ .desktop-composer-access > span {
+    display: none;
+  }
+}
+
+@container (max-width: 306px) {
+  .desktop-composer-base > span {
+    display: none;
+  }
 }
 
 @container (max-width: 300px) {

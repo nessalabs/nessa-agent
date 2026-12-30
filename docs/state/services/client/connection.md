@@ -89,7 +89,8 @@ using five-second steps by default. Any message is a sign of life.
 A paired phone using direct with a configured fallback uses 200 ms steps.
 After three quiet steps it asks `connection.get` and waits five more steps
 for an answer. Each 1,600 outstanding bytes buys another step. A delayed
-tick still counts once. New plaintext in a partial frame shows progress.
+tick still counts once. A wait for data ends no later than its step, so a coarse
+system timer, as on Windows, doesn't stretch each step. New plaintext in a partial frame shows progress.
 Polling the same stalled fragment does not reset the timer. A call timeout
 ends only that call.
 

@@ -9,6 +9,7 @@ import {
   type ComposerNote,
   type ComposerVoice,
 } from "./composer"
+import type { ComposerBase } from "./composer-base-picker"
 import type { ComposerDictation } from "./composer-dictation"
 import type { ComposerQuotes } from "./composer-quotes"
 import { HeaderArt } from "./header-art"
@@ -26,6 +27,7 @@ export function Home({
   onTextChange,
   composerClassName,
   access,
+  base,
   images,
   quotes,
   voice,
@@ -43,6 +45,7 @@ export function Home({
   onTextChange: (text: string) => void
   composerClassName?: string
   access?: ComposerAccess
+  base?: ComposerBase
   images?: ComposerImages
   quotes?: ComposerQuotes
   voice?: ComposerVoice
@@ -85,6 +88,7 @@ export function Home({
               text={text}
               onTextChange={onTextChange}
               access={access}
+              base={base}
               images={images}
               quotes={quotes}
               voice={voice}
