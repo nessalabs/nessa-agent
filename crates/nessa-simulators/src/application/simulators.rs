@@ -11,23 +11,31 @@ use std::{
 use nessa_timer::clock;
 use tokio::sync::{watch, Mutex as Turn, OwnedMutexGuard};
 
-use crate::domain::{listed, Ask, Element, Listed, Mac, Power, SimulatorId, Spot, Told};
+use crate::domain::{listed, Ask, Element, Listed, Look, Mac, Power, SimulatorId, Spot, Told};
 
 use super::{
     installs::Installs,
     requests::{Request, Requests},
     Apple, Audit, Change, Helper, HelperFailure, Helpers, Installer, Picture, PowerChange,
-    PowerEnd, SimulatorError,
+    PowerEnd, Repair, SimulatorError,
 };
 
+const MOST_FAILURES: u8 = 3;
 const LONGEST_WAIT: Duration = Duration::from_secs(240);
 
 #[derive(Default)]
 struct Phone {
     stops: watch::Sender<u64>,
     may_still_start: AtomicBool,
+    is_half_repaired: AtomicBool,
     turn: Arc<Turn<()>>,
-    helper: Turn<Option<Box<dyn Helper>>>,
+    helper: Turn<Option<Held>>,
+}
+
+struct Held {
+    helper: Box<dyn Helper>,
+    failures: u8,
+    watched: Arc<()>,
 }
 
 struct Taken {
@@ -38,6 +46,7 @@ struct Taken {
 pub struct Watched {
     stops: watch::Receiver<u64>,
     picture: Box<dyn Picture>,
+    _watched: Arc<()>,
 }
 
 pub struct Simulators {
@@ -136,7 +145,10 @@ impl Simulators {
     ) -> Result<T, SimulatorError> {
         if let Err(SimulatorError::NotFound | SimulatorError::NotReady(_)) = done {
             let mut phones = self.phones.lock().unwrap_or_else(PoisonError::into_inner);
-            if Arc::strong_count(&phone) == 2 && !phone.may_still_start.load(Ordering::Relaxed) {
+            if Arc::strong_count(&phone) == 2
+                && !phone.may_still_start.load(Ordering::Relaxed)
+                && !phone.is_half_repaired.load(Ordering::Relaxed)
+            {
                 phones.remove(id);
             }
         }
@@ -216,6 +228,59 @@ impl Simulators {
         self.requests.once(request, &asked, work).await
     }
 
+    pub async fn repair(
+        self: &Arc<Self>,
+        request: Request,
+        id: SimulatorId,
+    ) -> Result<(), SimulatorError> {
+        let (all, asker) = (self.clone(), request.clone());
+        let asked = format!("repair {id}");
+        let work = async move {
+            let phone = all.phone(&id);
+            let mut taken = phone.turn().await?;
+            let done = async {
+                all.is_on(&id).await?;
+                let is_half_done = phone.is_half_repaired.load(Ordering::Relaxed);
+                if !all.apple.touch_is_off(&id).await? && !is_half_done {
+                    *phone.helper.lock().await = None;
+                    return Ok(());
+                }
+                let mut change = Repair {
+                    simulator: id.clone(),
+                    end: None,
+                    request: asker,
+                };
+                if !all.is_kept(Change::Repair(change.clone())).await {
+                    return Err(SimulatorError::failed(
+                        "the record of who asked could not be written, so nothing was repaired",
+                    ));
+                }
+                phone.is_half_repaired.store(true, Ordering::Relaxed);
+                let work = all.apple.repair_touch(&id);
+                let repaired = unless_stopped(&mut taken.stops, true, work).await;
+                phone
+                    .is_half_repaired
+                    .store(repaired.is_err(), Ordering::Relaxed);
+                *phone.helper.lock().await = None;
+                change.end = Some(match &repaired {
+                    Ok(()) => PowerEnd::Done,
+                    Err(error) => PowerEnd::Failed(error.clone()),
+                });
+                let end_is_kept = all.is_kept(Change::Repair(change)).await;
+                repaired?;
+                if end_is_kept {
+                    return Ok(());
+                }
+                Err(SimulatorError::perhaps(
+                    "it was repaired, and the record of it could not be written",
+                ))
+            }
+            .await;
+            all.told(&id, phone, done)
+        };
+        self.requests.once(request, &asked, work).await
+    }
+
     pub async fn act(
         self: &Arc<Self>,
         request: Request,
@@ -226,6 +291,23 @@ impl Simulators {
         let asked = format!("{input:?} {id}");
         let work = async move { all.ask(&id, &input).await.map(|told| told.at) };
         self.requests.touch_once(request, &asked, work).await
+    }
+
+    pub async fn touch(
+        &self,
+        id: &SimulatorId,
+        touch: String,
+        step: u64,
+        at: Spot,
+        lifted: bool,
+    ) -> Result<(), SimulatorError> {
+        let ask = Ask::Touch {
+            touch,
+            step,
+            at,
+            lifted,
+        };
+        self.ask(id, &ask).await.map(drop)
     }
 
     pub async fn tap(
@@ -257,6 +339,38 @@ impl Simulators {
         self.told(id, phone, done)
     }
 
+    pub async fn look(&self, id: &SimulatorId) -> Result<Look, SimulatorError> {
+        let phone = self.phone(id);
+        let mut taken = phone.turn().await?;
+        let read = async {
+            self.is_on(id).await?;
+            self.apple.read_look(id).await
+        };
+        let done = unless_stopped(&mut taken.stops, false, read).await;
+        self.told(id, phone, done)
+    }
+
+    pub async fn set_look(
+        self: &Arc<Self>,
+        request: Request,
+        id: SimulatorId,
+        look: Look,
+    ) -> Result<(), SimulatorError> {
+        let all = self.clone();
+        let asked = format!("{look:?} {id}");
+        let work = async move {
+            let phone = all.phone(&id);
+            let mut taken = phone.turn().await?;
+            let set = async {
+                all.is_on(&id).await?;
+                all.apple.set_look(&id, look).await
+            };
+            let done = unless_stopped(&mut taken.stops, true, set).await;
+            all.told(&id, phone, done)
+        };
+        self.requests.once(request, &asked, work).await
+    }
+
     async fn ask(&self, id: &SimulatorId, ask: &Ask) -> Result<Told, SimulatorError> {
         let phone = self.phone(id);
         let mut taken = phone.turn().await?;
@@ -271,7 +385,7 @@ impl Simulators {
         ask: &Ask,
     ) -> Result<Told, SimulatorError> {
         let mut held = phone.helper.lock().await;
-        let done = self.helper(id, &mut held).await?.ask(ask).await;
+        let done = self.held(id, &mut held).await?.helper.ask(ask).await;
         self.kept_if_well(id, &mut held, done).await
     }
 
@@ -280,42 +394,63 @@ impl Simulators {
         let mut taken = phone.turn().await?;
         let opened = async {
             let mut held = phone.helper.lock().await;
-            let done = self.helper(id, &mut held).await?.picture().await;
-            self.kept_if_well(id, &mut held, done).await
+            let from = self.held(id, &mut held).await?;
+            let watched = from.watched.clone();
+            let done = from.helper.picture().await;
+            let is_alone = Arc::strong_count(&watched) == 2;
+            if done.is_err() && is_alone {
+                *held = None;
+            }
+            let picture = self.kept_if_well(id, &mut held, done).await?;
+            Ok((picture, watched))
         };
         let done = unless_stopped(&mut taken.stops, false, opened).await;
-        let done = done.map(|picture| Watched {
+        let done = done.map(|(picture, watched)| Watched {
             stops: taken.stops.clone(),
             picture,
+            _watched: watched,
         });
         self.told(id, phone, done)
     }
 
-    async fn helper<'a>(
+    async fn held<'a>(
         &self,
         id: &SimulatorId,
-        held: &'a mut Option<Box<dyn Helper>>,
-    ) -> Result<&'a mut Box<dyn Helper>, SimulatorError> {
+        held: &'a mut Option<Held>,
+    ) -> Result<&'a mut Held, SimulatorError> {
         match held {
-            Some(helper) => Ok(helper),
-            None => Ok(held.insert(self.open(id).await?)),
+            Some(held) => Ok(held),
+            None => Ok(held.insert(Held {
+                helper: self.open(id).await?,
+                failures: 0,
+                watched: Arc::default(),
+            })),
         }
     }
 
     async fn kept_if_well<T>(
         &self,
         id: &SimulatorId,
-        held: &mut Option<Box<dyn Helper>>,
+        held: &mut Option<Held>,
         done: Result<T, HelperFailure>,
     ) -> Result<T, SimulatorError> {
+        let failures = match &done {
+            Ok(_) => Some(0),
+            Err(
+                HelperFailure::Gone | HelperFailure::TouchOff { .. } | HelperFailure::Refused(_),
+            ) => held.as_ref().map(|held| held.failures),
+            Err(HelperFailure::NotDone(_) | HelperFailure::PerhapsDone(_)) => {
+                held.as_ref().map(|held| held.failures + 1)
+            }
+            Err(HelperFailure::Lost { .. }) => None,
+        };
+        match (failures, held.as_mut()) {
+            (Some(failures), Some(kept)) if failures < MOST_FAILURES => kept.failures = failures,
+            _ => *held = None,
+        }
         match done {
             Ok(done) => Ok(done),
-            Err(failure) => {
-                if !matches!(failure, HelperFailure::Gone | HelperFailure::Refused(_)) {
-                    *held = None;
-                }
-                Err(self.why(id, failure).await)
-            }
+            Err(failure) => Err(self.why(id, failure).await),
         }
     }
 
@@ -339,8 +474,15 @@ impl Simulators {
     async fn why(&self, id: &SimulatorId, failure: HelperFailure) -> SimulatorError {
         match failure {
             HelperFailure::Gone => SimulatorError::ElementGone,
-            HelperFailure::PerhapsDone(words) => SimulatorError::perhaps(words),
-            HelperFailure::Refused(words) | HelperFailure::NotDone(words) => {
+            HelperFailure::TouchOff { perhaps_done } => SimulatorError::TouchOff { perhaps_done },
+            HelperFailure::PerhapsDone(words)
+            | HelperFailure::Lost {
+                words,
+                perhaps_done: true,
+            } => SimulatorError::perhaps(words),
+            HelperFailure::Refused(words)
+            | HelperFailure::NotDone(words)
+            | HelperFailure::Lost { words, .. } => {
                 let on = self.apple.read().await.map(|mac| mac.power(id));
                 match on {
                     Ok(Some(Power::On)) | Err(_) => SimulatorError::failed(words),
@@ -430,6 +572,7 @@ mod tests {
                     } else {
                         Power::Starting
                     },
+                    model: None,
                 }],
                 ..Mac::default()
             })
@@ -447,6 +590,22 @@ mod tests {
             self.turned_off.fetch_add(1, Ordering::SeqCst);
             self.may_end.notified().await;
             self.off.store(true, Ordering::SeqCst);
+            Ok(())
+        }
+
+        async fn touch_is_off(&self, _: &SimulatorId) -> Result<bool, SimulatorError> {
+            Ok(true)
+        }
+
+        async fn repair_touch(&self, _: &SimulatorId) -> Result<(), SimulatorError> {
+            Ok(())
+        }
+
+        async fn read_look(&self, _: &SimulatorId) -> Result<Look, SimulatorError> {
+            Ok(Look::default())
+        }
+
+        async fn set_look(&self, _: &SimulatorId, _: Look) -> Result<(), SimulatorError> {
             Ok(())
         }
 

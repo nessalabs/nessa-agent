@@ -100,6 +100,9 @@ answered_by_areas! {
     SessionsSetModel
     SessionsSetAgent
     SessionsStartFresh
+    SessionsGetWork
+    SessionsAddWork
+    SessionsUndoWork
     SessionsResetSandbox
     SessionsReorderTurns
     TurnsRemove
@@ -205,6 +208,7 @@ answered_by_areas! {
     BookmarksChange
     WindowPublish
     WindowAnswer
+    WindowAnswerScreen
     WindowArrange
     WindowClosePane
     WindowGet
@@ -324,18 +328,11 @@ answered_by_areas! {
     ComputeJobsStart
     ComputeJobsGet
     ComputeJobsStop
-    SimulatorsList
-    SimulatorsGetScreen
-    SimulatorsGetPicture
-    SimulatorsWatch
-    SimulatorsStart
-    SimulatorsStop
-    SimulatorsTap
-    SimulatorsDrag
-    SimulatorsType
-    SimulatorsPress
-    SimulatorsInstall
-    SimulatorsCancelInstall
+    SimulatorsList SimulatorsGetScreen SimulatorsGetPicture SimulatorsWatch
+    SimulatorsStart SimulatorsStop SimulatorsRepair
+    SimulatorsTap SimulatorsDrag SimulatorsTouch SimulatorsType SimulatorsPress
+    SimulatorsFold SimulatorsTurn SimulatorsGetLook SimulatorsSetLook
+    SimulatorsInstall SimulatorsCancelInstall
     RecordsList
     RecordsGet
     RecordsSet

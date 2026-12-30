@@ -93,7 +93,10 @@ import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
 import { probes as cloudBoxMachine } from "./probes/cloud-box-machine.mjs"
 import { probes as awayPlace } from "./probes/away-place.mjs"
 import { probes as ownCopies } from "./probes/own-copies.mjs"
+import { probes as placeByItself } from "./probes/place-by-itself.mjs"
+import { probes as chatWork } from "./probes/chat-work.mjs"
 import { probes as chatBaseChoice } from "./probes/chat-base-choice.mjs"
+import { probes as chatWorkCard } from "./probes/chat-work-card.mjs"
 import { probes as chatMove } from "./probes/chat-move.mjs"
 import { probes as linkedFolder } from "./probes/linked-folder.mjs"
 import { probes as awayThread } from "./probes/away-thread.mjs"
@@ -175,6 +178,7 @@ import { probes as hostedRestore } from "./probes/hosted-restore.mjs"
 import { probes as costLimits } from "./probes/cost-limits.mjs"
 import { probes as decisionSettlement } from "./probes/decision-settlement.mjs"
 import { probes as agentView } from "./probes/agent-view.mjs"
+import { probes as typeWhereAsked } from "./probes/type-where-asked.mjs"
 import { probes as viewTimer } from "./probes/view-timer.mjs"
 import { probes as decisionExplain } from "./probes/decision-explain.mjs"
 import { probes as decisionTenets } from "./probes/decision-tenets.mjs"
@@ -309,7 +313,10 @@ const probes = [
   ...cloudBoxMachine,
   ...awayPlace,
   ...ownCopies,
+  ...placeByItself,
+  ...chatWork,
   ...chatBaseChoice,
+  ...chatWorkCard,
   ...chatMove,
   ...linkedFolder,
   ...awayThread,
@@ -392,6 +399,7 @@ const probes = [
   ...costLimits,
   ...decisionSettlement,
   ...agentView,
+  ...typeWhereAsked,
   ...viewTimer,
   ...decisionExplain,
   ...decisionTenets,

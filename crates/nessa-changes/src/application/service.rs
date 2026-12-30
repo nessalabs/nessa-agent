@@ -1,7 +1,7 @@
 use super::listings::Listings;
 use super::ports::{
-    BaseFacts, BlobRead, GuideShape, GuideStore, Opened, RepositoryReader, RepositoryRoot,
-    SourceError, StoredGuide, WorktreeKind, WorktreeRead,
+    BaseFacts, BlobRead, ComparedWith, GuideShape, GuideStore, Opened, RepositoryReader,
+    RepositoryRoot, SourceError, StoredGuide, WorktreeKind, WorktreeRead,
 };
 use crate::domain::{
     blob_id, check_range, is_binary, line_count, ChangeVersion, ChangedFile, ChangedStatus,
@@ -137,7 +137,7 @@ pub struct ChangesService {
     reader: Arc<dyn RepositoryReader>,
     guides: Arc<dyn GuideStore>,
     shape: Arc<dyn GuideShape>,
-    listings: Listings<RepositoryRoot, Listed>,
+    listings: Listings<(RepositoryRoot, Option<ComparedWith>), Listed>,
     kept: Arc<Kept>,
     guide_locks: Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>,
 }
@@ -160,12 +160,16 @@ impl ChangesService {
         }
     }
 
-    pub async fn read(&self, folder: &Path) -> Result<ChangesRead, ChangesError> {
+    pub async fn read(
+        &self,
+        folder: &Path,
+        with: Option<&ComparedWith>,
+    ) -> Result<ChangesRead, ChangesError> {
         match self.reader.open(folder).await? {
             Opened::FolderMissing => Ok(ChangesRead::FolderMissing),
             Opened::NotRepository => Ok(ChangesRead::NotRepository),
             Opened::Repository(repository) => {
-                Ok(ChangesRead::Ready(self.listed(repository).await?))
+                Ok(ChangesRead::Ready(self.listed(repository, with).await?))
             }
         }
     }
@@ -218,18 +222,24 @@ impl ChangesService {
         }
     }
 
-    async fn listed(&self, repository: RepositoryRoot) -> Result<Arc<ReadyChange>, ChangesError> {
+    async fn listed(
+        &self,
+        repository: RepositoryRoot,
+        with: Option<&ComparedWith>,
+    ) -> Result<Arc<ReadyChange>, ChangesError> {
         let reader = self.reader.clone();
         let kept = self.kept.clone();
-        let key = repository.clone();
+        let with = with.cloned();
+        let key = (repository.clone(), with.clone());
         let answer = self
             .listings
             .join(key, move || {
                 let reader = reader.clone();
                 let repository = repository.clone();
+                let with = with.clone();
                 let kept = kept.clone();
                 async move {
-                    let ready = Arc::new(list(reader.as_ref(), &repository).await?);
+                    let ready = Arc::new(list(reader.as_ref(), &repository, with.as_ref()).await?);
                     kept.keep(ready.clone());
                     Ok(ready)
                 }
@@ -340,6 +350,7 @@ impl ChangesService {
     pub async fn set_guide(
         &self,
         folder: &Path,
+        with: Option<&ComparedWith>,
         conversation: &str,
         version: &str,
         guide: Value,
@@ -351,7 +362,7 @@ impl ChangesService {
         };
         let lock = self.guide_lock(&repository.root);
         let _held = lock.lock().await;
-        let ready = self.listed(repository.clone()).await?;
+        let ready = self.listed(repository.clone(), with).await?;
         let ranges = shown
             .check_against(&written_for, &ready.listing)
             .map_err(ChangesError::Guide)?;
@@ -364,7 +375,7 @@ impl ChangesService {
                 None => match self.lines(&repository, &ready.listing, range).await? {
                     Some(lines) => *counted.entry(key).or_insert(lines),
                     None => {
-                        let now = self.listed(repository.clone()).await?;
+                        let now = self.listed(repository.clone(), with).await?;
                         return Err(ChangesError::Guide(GuideRefusal::Stale {
                             current: now.listing.version().clone(),
                         }));
@@ -545,8 +556,9 @@ fn range(side: Held, offset: u64, max_bytes: u64) -> Result<FileAnswer, ChangesE
 async fn list(
     reader: &dyn RepositoryReader,
     repository: &RepositoryRoot,
+    with: Option<&ComparedWith>,
 ) -> Result<ReadyChange, SourceError> {
-    let facts = reader.base(repository).await?;
+    let facts = reader.base(repository, with).await?;
     let tracked = reader
         .tracked(repository, facts.base_commit.as_ref())
         .await?;

@@ -1086,7 +1086,13 @@ const bounds = {
   imageMimeTypes: image.mediaType.enum,
   maxMessageTextBytes: agreeing("message text bytes", [
     schema.$defs.SessionSendParams.properties.text["x-utf8MaxBytes"],
+    schema.$defs.SessionsGetReceiptParams.properties.text["x-utf8MaxBytes"],
+    schema.$defs.SessionPending.properties.text["x-utf8MaxBytes"],
+  ]),
+  maxMessageJsonBytes: schema.$defs.SessionSendParams.properties.text["x-jsonMaxBytes"],
+  maxNoteTextBytes: agreeing("note text bytes", [
     schema.$defs.SessionsAddNoteParams.properties.text["x-utf8MaxBytes"],
+    schema.$defs.SessionNote.properties.text["x-utf8MaxBytes"],
   ]),
   maxMessageImages: arrayBound("attachments", "ImageAttachment", "maxItems"),
   maxMessageImageBytes: arrayBound("attachments", "ImageAttachment", "x-maxTotalBytes"),
@@ -1325,6 +1331,9 @@ rustPieces.limit(
 )
 rustPieces.limit(
   `pub const MAX_MCP_MESSAGE_BYTES: usize = ${bounds.maxMcpMessageBytes};\n`,
+)
+rustPieces.limit(
+  `pub const MAX_MESSAGE_JSON_BYTES: usize = ${bounds.maxMessageJsonBytes};\n`,
 )
 for (const [name, value] of Object.entries(passiveReadTiming)) {
   rustPieces.limit(`pub const PASSIVE_${snake(name).toUpperCase()}: u64 = ${value};\n`)

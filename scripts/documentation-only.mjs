@@ -5,7 +5,11 @@ export function inertPath(path) {
   return path.endsWith(".md") && !READ_BY_RUST.has(path)
 }
 
-export const READ_BY_RUST = new Set(["docs/guides/embed-an-agent.md", "docs/limits.md"])
+export const READ_BY_RUST = new Set([
+  "design/features/gateway/running-services.md",
+  "docs/guides/embed-an-agent.md",
+  "docs/limits.md",
+])
 
 export function documentationOnly(paths) {
   const changed = paths.map((path) => path.trim()).filter((path) => path.length > 0)

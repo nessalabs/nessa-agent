@@ -29,6 +29,27 @@ pub enum Button {
     Return,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Orientation {
+    Portrait,
+    PortraitUpsideDown,
+    LandscapeLeft,
+    LandscapeRight,
+}
+
+impl Orientation {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Portrait => "portrait",
+            Self::PortraitUpsideDown => "portrait_upside_down",
+            Self::LandscapeLeft => "landscape_left",
+            Self::LandscapeRight => "landscape_right",
+        }
+    }
+}
+
+pub const FLAT: u8 = 180;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
     Describe,
@@ -39,11 +60,21 @@ pub enum Ask {
         to: Spot,
         time: Duration,
     },
+    Touch {
+        touch: String,
+        step: u64,
+        at: Spot,
+        lifted: bool,
+    },
     Type {
         text: String,
         by_keys: bool,
     },
     Press(Button),
+    Fold {
+        degrees: u8,
+    },
+    Turn(Orientation),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

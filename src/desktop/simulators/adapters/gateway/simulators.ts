@@ -27,6 +27,8 @@ function whyOf(cause: unknown): SimulatorRefusal {
     case "simulator_stopped":
     case "simulator_off":
       return "stopped"
+    case "simulator_touch_off":
+      return "touchOff"
     case "simulator_failed":
     case "simulator_not_found":
     case "simulators_not_ready":
@@ -39,11 +41,12 @@ function whyOf(cause: unknown): SimulatorRefusal {
 
 function listedOf({ items, missing, install, freeMegabytes }: Simulators): PhonesListed {
   return {
-    phones: items.map(({ simulatorId, name, system, power }) => ({
+    phones: items.map(({ simulatorId, name, system, power, model }) => ({
       phoneId: simulatorId,
       name,
       system,
       power,
+      ...(model === undefined ? {} : { model }),
     })),
     ...(missing === undefined ? {} : { missing }),
     ...(install === undefined ? {} : { install }),
@@ -81,11 +84,9 @@ export function gatewaySimulators(
   const sent = (simulatorId: string, input: PhoneInput) =>
     change((simulators, once) => {
       switch (input.kind) {
-        case "tap":
-          return simulators.tap({ simulatorId, spot: input.at }, once)
-        case "drag": {
-          const { from, to, milliseconds } = input
-          return simulators.drag({ simulatorId, from, to, milliseconds }, once)
+        case "touch": {
+          const { touchId, step, at: spot, isLifted: lifted } = input
+          return simulators.touch({ simulatorId, touchId, step, spot, lifted }, once)
         }
         case "type":
           return simulators.type({ simulatorId, text: input.text, byKeys: true }, once)
@@ -93,17 +94,27 @@ export function gatewaySimulators(
           return simulators.type({ simulatorId, text: input.text }, once)
         case "press":
           return simulators.press({ simulatorId, button: input.button }, once)
+        case "fold":
+          return simulators.fold({ simulatorId, degrees: input.degrees }, once)
+        case "turn":
+          return simulators.turn({ simulatorId, orientation: input.to }, once)
       }
     })
   return {
     limits: simulatorBounds,
+    newTouchId: newId,
     list: () => ask(async (simulators) => listedOf(await simulators.list({}))),
     start: (simulatorId) =>
       change((simulators, once) => simulators.start({ simulatorId }, once)),
     stop: (simulatorId) =>
       change((simulators, once) => simulators.stop({ simulatorId }, once)),
+    repair: (simulatorId) =>
+      change((simulators, once) => simulators.repair({ simulatorId }, once)),
     install: (part) => change((simulators, once) => simulators.install({ part }, once)),
     cancelInstall: () => change((simulators, once) => simulators.cancelInstall({}, once)),
+    look: (simulatorId) => ask((simulators) => simulators.getLook({ simulatorId })),
+    setLook: (simulatorId, look) =>
+      change((simulators, once) => simulators.setLook({ simulatorId, ...look }, once)),
     input: sent,
     watch: (simulatorId, reader) => {
       let isClosed = false

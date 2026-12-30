@@ -171,6 +171,16 @@ export const inventory: Inventory = {
     "App tool",
     "App message",
   ],
+  "Transcript/Work card": [
+    "Not added",
+    "Added",
+    "Added to a long branch",
+    "More since the last add",
+    "Without a count",
+    "Adding",
+    "Files in the way",
+    "Long branch",
+  ],
   "Transcript/Sample transcripts": [
     "Samples",
     "Messages",

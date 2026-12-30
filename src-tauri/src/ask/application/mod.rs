@@ -7,6 +7,7 @@ use futures_util::future::Shared;
 use futures_util::FutureExt;
 
 use super::domain::{AskKeys, Chord, Modifiers, NoPicture, Told};
+use crate::typing::application::FieldFinder;
 
 pub const STUCK_TICKS: u32 = 1_000;
 
@@ -81,14 +82,21 @@ fn drop_stuck(desk: &mut Desk) -> bool {
 pub struct Asks {
     screen: Arc<dyn AskScreen>,
     camera: Arc<dyn ScreenCamera>,
+    finder: Arc<dyn FieldFinder>,
     desk: Mutex<Desk>,
 }
 
 impl Asks {
-    pub fn new(screen: Arc<dyn AskScreen>, camera: Arc<dyn ScreenCamera>, keys: AskKeys) -> Self {
+    pub fn new(
+        screen: Arc<dyn AskScreen>,
+        camera: Arc<dyn ScreenCamera>,
+        finder: Arc<dyn FieldFinder>,
+        keys: AskKeys,
+    ) -> Self {
         Self {
             screen,
             camera,
+            finder,
             desk: Mutex::new(Desk {
                 keys,
                 chord: Chord::default(),
@@ -148,7 +156,10 @@ impl Asks {
         };
         match told {
             Next::Begin => self.begin(),
-            Next::Tell(told) => self.screen.tell_bar(told),
+            Next::Tell(told) => {
+                self.finder.let_go();
+                self.screen.tell_bar(told);
+            }
             Next::Hide => self.hide(),
             Next::Nothing => {}
         }
@@ -175,6 +186,7 @@ impl Asks {
             });
             desk.last
         };
+        self.finder.held(id);
         self.screen.tell_bar(BarTold::Held { id, seen });
         self.screen.show_bar();
         let is_dropped = self.desk().open.as_ref().is_none_or(|open| open.id != id);

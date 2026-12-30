@@ -21,6 +21,10 @@ export type AreaShapeName =
   | "LocalPagesReadResult"
   | "LocalPagesRequestResult"
   | "PreviewOpenResult"
+  | "ScreenAction"
+  | "ScreenActionKind"
+  | "ScreenAsk"
+  | "ScreenEnded"
   | "ServerHealthResult"
   | "TabKind"
   | "TerminalId"
@@ -41,6 +45,7 @@ export type AreaShapeName =
   | "WebhookRefusal"
   | "WebhookStatus"
   | "WindowAnswerResult"
+  | "WindowAnswerScreenResult"
   | "WindowAsk"
   | "WindowOpenTabResult"
   | "WindowPublishResult"
@@ -103,6 +108,13 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"status":{"type":["integer"],"minimum":200,"maximum":999},"headers":{"type":["array"],"maxItems":128,"items":{"$ref":"LocalPageHeader"}},"size":{"type":["integer"],"minimum":0,"maximum":4194304},"truncated":{"type":["boolean"]},"body":{"type":["string"],"maxLength":61440},"answerId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}},"required":["status","headers","size","truncated","body"]}',
   PreviewOpenResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"ticket":{"type":["string"],"minLength":1,"maxLength":64}},"required":["ticket"]}',
+  ScreenAction:
+    '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ScreenActionKind"},"text":{"type":["string"],"minLength":1,"maxLength":20000},"reading":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"replace":{"type":["string"],"minLength":1,"maxLength":20000}},"required":["kind"]}',
+  ScreenActionKind: '{"type":["string"],"enum":["read","type"]}',
+  ScreenAsk:
+    '{"type":["object"],"additionalProperties":false,"properties":{"commandId":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"turnId":{"type":["string"],"minLength":1,"maxLength":200},"action":{"$ref":"ScreenAction"}},"required":["commandId","turnId","action"]}',
+  ScreenEnded:
+    '{"type":["object"],"additionalProperties":false,"properties":{"turnId":{"type":["string"],"minLength":1,"maxLength":200}},"required":["turnId"]}',
   ServerHealthResult:
     '{"type":["object"],"additionalProperties":false,"required":["ok","runtimeStatus","uptimeMs"],"properties":{"ok":{"type":["boolean"]},"runtimeStatus":{"$ref":"GatewayRuntimeStatus"},"uptimeMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"webhook":{"$ref":"WebhookStatus"}}}',
   TabKind:
@@ -141,6 +153,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   WebhookStatus:
     '{"type":["object"],"additionalProperties":false,"required":["pendingOutcome","nativeMutations"],"properties":{"pendingOutcome":{"$ref":"WebhookPendingOutcome"},"nativeMutations":{"$ref":"WebhookNativeMutations"},"lastRefusal":{"$ref":"WebhookRefusal"}}}',
   WindowAnswerResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"settled":{"type":["boolean"]}},"required":["settled"]}',
+  WindowAnswerScreenResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"settled":{"type":["boolean"]}},"required":["settled"]}',
   WindowAsk:
     '{"type":["object"],"additionalProperties":false,"properties":{"windowId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"commandId":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"action":{"$ref":"WorkspaceAction"}},"required":["windowId","commandId","action"]}',
@@ -185,6 +199,8 @@ export const areaEventPayloads: Readonly<Record<string, readonly string[] | null
   "follows.changed": ["FollowsChanged"],
   "follows.ended": ["FollowsEnded"],
   "window.asked": ["WindowAsk"],
+  "window.screenAsked": ["ScreenAsk"],
+  "window.screenEnded": ["ScreenEnded"],
   "terminals.outputAdded": ["TerminalOutput"],
   "window.agentTabsChanged": ["BrowserAgentChanged"],
   "terminals.listChanged": ["TerminalListed"],
@@ -193,6 +209,8 @@ export const areaEventNames = {
   FollowsChanged: "follows.changed",
   FollowsEnded: "follows.ended",
   WindowAsked: "window.asked",
+  WindowScreenAsked: "window.screenAsked",
+  WindowScreenEnded: "window.screenEnded",
   TerminalsOutputAdded: "terminals.outputAdded",
   WindowAgentTabsChanged: "window.agentTabsChanged",
   TerminalsListChanged: "terminals.listChanged",
@@ -212,6 +230,7 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "gateway.setAutoContinue": ["GatewaySetAutoContinueResult"],
   "window.publish": ["WindowPublishResult"],
   "window.answer": ["WindowAnswerResult"],
+  "window.answerScreen": ["WindowAnswerScreenResult"],
   "window.get": ["WorkspaceReadResult"],
   "window.arrange": ["WorkspaceControlResult"],
   "window.closePane": ["WorkspaceControlResult"],

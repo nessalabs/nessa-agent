@@ -6,9 +6,10 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_contract_machines::methods::{
-    SimulatorsCancelInstall, SimulatorsDrag, SimulatorsGetPicture, SimulatorsGetScreen,
-    SimulatorsInstall, SimulatorsList, SimulatorsPress, SimulatorsStart, SimulatorsStop,
-    SimulatorsTap, SimulatorsType, SimulatorsWatch,
+    SimulatorsCancelInstall, SimulatorsDrag, SimulatorsFold, SimulatorsGetLook,
+    SimulatorsGetPicture, SimulatorsGetScreen, SimulatorsInstall, SimulatorsList, SimulatorsPress,
+    SimulatorsRepair, SimulatorsSetLook, SimulatorsStart, SimulatorsStop, SimulatorsTap,
+    SimulatorsTouch, SimulatorsTurn, SimulatorsType, SimulatorsWatch,
 };
 use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
 use nessa_gateway_frame::{Caller, Feeds, LiveReader};
@@ -18,11 +19,16 @@ use nessa_simulators::application::{
     SimulatorError, Simulators,
 };
 use nessa_simulators::domain::{
-    Ask, Button, Element, Mac, Missing, Part, Power, Simulator, SimulatorId, Spot, System, Told,
+    Ask, Button, Element, Look, Mac, Missing, Model, Orientation, Part, Power, Simulator,
+    SimulatorId, Spot, System, Told,
 };
 use serde_json::{json, Value};
 
 const PHONE: &str = "4F2E1B6A-0000-4000-8000-000000000001";
+
+const TOUCH_OFF: HelperFailure = HelperFailure::TouchOff {
+    perhaps_done: false,
+};
 
 struct Fixed;
 
@@ -42,6 +48,7 @@ struct Phone {
     helper: Option<HelperFailure>,
     asked: Vec<Ask>,
     pictures: usize,
+    look: Look,
 }
 
 #[derive(Clone)]
@@ -56,6 +63,12 @@ impl Apple for Pretend {
             name: "iPhone 17".repeat(40),
             system: System::ios("26-2").unwrap(),
             power: phone.power,
+            model: Some(Model {
+                name: "iPhone Duo".to_owned(),
+                width: 1_398,
+                height: 2_034,
+                folds: true,
+            }),
         };
         Ok(match phone.missing {
             Some(missing) => Mac {
@@ -69,6 +82,15 @@ impl Apple for Pretend {
         })
     }
 
+    async fn read_look(&self, _: &SimulatorId) -> Result<Look, SimulatorError> {
+        Ok(self.0.lock().unwrap().look)
+    }
+
+    async fn set_look(&self, _: &SimulatorId, look: Look) -> Result<(), SimulatorError> {
+        self.0.lock().unwrap().look = look;
+        Ok(())
+    }
+
     async fn turn_on(&self, _: &SimulatorId) -> Result<(), SimulatorError> {
         let mut phone = self.0.lock().unwrap();
         phone.fails.clone().map_or(Ok(()), Err)?;
@@ -78,6 +100,15 @@ impl Apple for Pretend {
 
     async fn turn_off(&self, _: &SimulatorId) -> Result<(), SimulatorError> {
         self.0.lock().unwrap().power = Power::Off;
+        Ok(())
+    }
+
+    async fn touch_is_off(&self, _: &SimulatorId) -> Result<bool, SimulatorError> {
+        Ok(self.0.lock().unwrap().helper == Some(TOUCH_OFF))
+    }
+
+    async fn repair_touch(&self, _: &SimulatorId) -> Result<(), SimulatorError> {
+        self.0.lock().unwrap().helper = None;
         Ok(())
     }
 
@@ -184,6 +215,7 @@ fn world() -> World {
         helper: None,
         asked: Vec::new(),
         pictures: 0,
+        look: Look::default(),
     })));
     let audit = DurableSimulatorAudit::new(folder.path().join("audit"), Arc::new(Fixed));
     let phones = Arc::new(phone.clone());
@@ -266,7 +298,7 @@ async fn spec_sim_001_a_list_says_what_there_is_or_the_first_thing_missing() {
     let mut listed = listed.unwrap();
     let name = listed["items"][0]["name"].take();
     assert_eq!(name.as_str().unwrap().len(), 256);
-    let phone = json!({ "simulatorId": PHONE, "name": null, "system": "iOS 26.2", "power": "on" });
+    let phone = json!({ "simulatorId": PHONE, "name": null, "system": "iOS 26.2", "power": "on", "model": { "name": "iPhone Duo", "width": 1398, "height": 2034, "folds": true } });
     assert_eq!(listed, json!({ "items": [phone], "complete": true }));
     world.change(|phone| phone.missing = Some(Missing::Xcode));
     let listed = ask::<SimulatorsList>(&world.area, &me(), json!({})).await;
@@ -394,8 +426,126 @@ async fn spec_sim_007_a_drag_text_and_a_button_reach_the_simulator() {
 }
 
 #[tokio::test]
+async fn spec_sim_018_a_moving_finger_is_told_step_by_step() {
+    let world = world();
+    let step = |step: u64, x: u64, lifted: bool| {
+        let spot = json!({ "x": x, "y": 5000 });
+        let touch = json!({
+            "requestId": step.to_string(), "simulatorId": PHONE, "touchId": "one", "step": step, "spot": spot, "lifted": lifted,
+        });
+        async { ask::<SimulatorsTouch>(&world.area, &me(), touch).await }
+    };
+    step(0, 5000, false).await.unwrap();
+    step(1, 7500, true).await.unwrap();
+    let told = |step, x, lifted| Ask::Touch {
+        touch: "one".to_owned(),
+        step,
+        at: Spot::new(x, 0.5).unwrap(),
+        lifted,
+    };
+    assert_eq!(world.asked(), [told(0, 0.5, false), told(1, 0.75, true)]);
+    let outside = step(2, 10_001, false).await;
+    assert_eq!(outside, Err((Happened::Nothing, "invalid_request", None)));
+    assert_eq!(world.records(), Vec::<Value>::new());
+}
+
+#[tokio::test]
+async fn spec_sim_020_a_phone_is_folded_to_an_angle_and_turned() {
+    let world = world();
+    for degrees in [0, 180] {
+        let fold = with(json!({ "degrees": degrees }));
+        ask::<SimulatorsFold>(&world.area, &me(), fold)
+            .await
+            .unwrap();
+    }
+    for degrees in [181, 256] {
+        let refused =
+            ask::<SimulatorsFold>(&world.area, &me(), with(json!({ "degrees": degrees }))).await;
+        assert_eq!(refused, Err((Happened::Nothing, "invalid_request", None)));
+    }
+    for orientation in [
+        Orientation::Portrait,
+        Orientation::PortraitUpsideDown,
+        Orientation::LandscapeLeft,
+        Orientation::LandscapeRight,
+    ] {
+        let turn = with(json!({ "orientation": orientation.as_str() }));
+        ask::<SimulatorsTurn>(&world.area, &me(), turn)
+            .await
+            .unwrap();
+        assert_eq!(world.asked().last(), Some(&Ask::Turn(orientation)));
+    }
+    let folds = [Ask::Fold { degrees: 0 }, Ask::Fold { degrees: 180 }];
+    assert_eq!(world.asked()[..2], folds);
+}
+
+#[tokio::test]
+async fn spec_sim_022_a_look_is_set_and_told_in_the_same_words() {
+    let world = world();
+    let seen = ask::<SimulatorsGetLook>(&world.area, &me(), phone()).await;
+    assert_eq!(seen, Ok(json!({})));
+    let nothing = ask::<SimulatorsSetLook>(&world.area, &me(), with(json!({}))).await;
+    assert_eq!(nothing, Err((Happened::Nothing, "invalid_request", None)));
+    for appearance in ["light", "dark"] {
+        for size in [
+            "extra_small",
+            "small",
+            "medium",
+            "large",
+            "extra_large",
+            "extra_extra_large",
+            "extra_extra_extra_large",
+            "accessibility_medium",
+            "accessibility_large",
+            "accessibility_extra_large",
+            "accessibility_extra_extra_large",
+            "accessibility_extra_extra_extra_large",
+        ] {
+            let look = json!({ "appearance": appearance, "textSize": size });
+            ask::<SimulatorsSetLook>(&world.area, &me(), with(look.clone()))
+                .await
+                .unwrap();
+            let seen = ask::<SimulatorsGetLook>(&world.area, &me(), phone()).await;
+            assert_eq!(seen, Ok(look));
+        }
+    }
+}
+
+#[tokio::test]
+async fn spec_sim_019_touch_that_is_off_is_said_and_a_repair_is_recorded() {
+    let world = world();
+    world.change(|phone| phone.helper = Some(TOUCH_OFF));
+    let tap = || world.tap(with(json!({ "elementId": "e1" })));
+    let off = Err((Happened::Nothing, "simulator_touch_off", None));
+    assert_eq!(tap().await, off);
+    let repair = power();
+    ask::<SimulatorsRepair>(&world.area, &me(), repair.clone())
+        .await
+        .unwrap();
+    tap().await.unwrap();
+    let mut records = world.records();
+    records.sort_by_key(|record| !record["end"].is_null());
+    let ends: Vec<_> = records.iter().map(|record| &record["end"]).collect();
+    assert_eq!(ends, [&Value::Null, &json!({ "after": "takes_touches" })]);
+    for record in &records {
+        assert_eq!(record["kind"], "simulator_repair");
+        assert_eq!(record["simulatorId"], PHONE);
+        assert_eq!(record["requestId"], repair["requestId"]);
+        assert_eq!(record["cause"], "caller_requested");
+        assert_eq!(record["initiator"]["principalId"], "p1");
+    }
+}
+
+#[tokio::test]
 async fn spec_sim_009_an_input_that_may_have_been_done_says_so() {
     let world = world();
+    let half = HelperFailure::TouchOff { perhaps_done: true };
+    world.change(|phone| phone.helper = Some(half));
+    let failed = world.tap(with(json!({ "elementId": "e1" }))).await;
+    assert_eq!(
+        failed,
+        Err((Happened::Unknown, "simulator_touch_off", None))
+    );
     let words = || "the helper ended".to_owned();
     let details = || Some(json!({ "reason": "the helper ended" }));
     for (failure, happened) in [

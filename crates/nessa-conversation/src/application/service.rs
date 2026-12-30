@@ -3,6 +3,7 @@ mod companions;
 mod creating;
 mod ending;
 mod lent_tools;
+mod limits;
 mod moving;
 mod publishing;
 pub(super) mod reading;
@@ -41,6 +42,7 @@ pub use creating::owned_threads::CREATE_STEP;
 pub use creating::reply_styles::{PinnedStart, ReplyStyleStore};
 pub use creating::step_agents::{StartableAgents, StepAgentStore};
 use futures_util::FutureExt;
+pub use limits::ConversationLimits;
 pub use moving::arriving::Arrival;
 pub use moving::channels::{
     AgentBrief, AgentPlace, ChannelError, ChannelFolders, ChannelListing, ChannelStore,
@@ -169,8 +171,8 @@ pub use tools::agent_tools::{
     AccessRequestOutcome, ThreadStart, ACCESS_ABOVE_CALLER, ASK_OWNER_TOOL, CHANGE_BOOKMARKS_TOOL,
     EDIT_ARTIFACT_TOOL, LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL, LIST_THREADS_TOOL,
     PLACE_REFUSED, POST_MESSAGE_TOOL, PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_BOOKMARKS_TOOL,
-    READ_CHANGES_TOOL, READ_TURN_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL,
-    SET_CHANGE_GUIDE_TOOL, SHOW_VIEW_TOOL, UPDATE_PLAN_TOOL,
+    READ_CHANGES_TOOL, READ_FIELD_TOOL, READ_TURN_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL,
+    REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL, SHOW_VIEW_TOOL, TYPE_TEXT_TOOL, UPDATE_PLAN_TOOL,
 };
 pub use tools::directory_tools::{
     DirectoryToolAnswer, DirectoryToolRequest, FolderGrantError, MAX_DIRECTORY_LIST_ENTRIES,
@@ -178,6 +180,7 @@ pub use tools::directory_tools::{
 };
 pub use tools::linked_folders::FolderUser;
 pub use tools::project_messages::{MOST_TURNS_WITHOUT_PERSON, OWN_WORDS_ONLY, WAITS_FOR_PERSON};
+pub use tools::screen_use::{ScreenUseError, SCREEN_READ_TIMEOUT, SCREEN_TYPE_TIMEOUT};
 pub use tools::terminals::{ConversationFolder, TerminalOrigin, TerminalPlace};
 pub use tools::workspace_windows::{
     PaneConversation, WindowControlError, WindowControlled, WindowReading, WindowTarget,
@@ -292,27 +295,6 @@ pub struct RequestedConversation {
     pub fork: bool,
     pub side_of: Option<ConversationId>,
     pub base: Option<crate::application::Base>,
-}
-
-#[derive(Clone, Copy)]
-pub struct ConversationLimits {
-    pub max_conversations: usize,
-    pub max_input_bytes: usize,
-    pub park_after: Option<Duration>,
-}
-impl ConversationLimits {
-    pub(super) fn past_input_bound(&self, text: &str) -> bool {
-        text.len() > self.max_input_bytes
-    }
-}
-impl Default for ConversationLimits {
-    fn default() -> Self {
-        Self {
-            max_conversations: 32,
-            max_input_bytes: 8192,
-            park_after: None,
-        }
-    }
 }
 
 pub(super) fn blank_text(text: &str) -> bool {
@@ -1366,6 +1348,7 @@ impl ConversationService {
             named_file_nudges,
             agent_tool_audit,
             window_control_audit,
+            screen_use_audit,
             browser_reads,
             browser_acts,
             app_holdings,
@@ -1488,6 +1471,7 @@ impl ConversationService {
                         mcp_apps,
                         agent_tool_audit,
                         window_control_audit,
+                        screen_use_audit,
                         browser_reads,
                         browser_acts,
                         directory_files,
@@ -2309,6 +2293,10 @@ mod retirement_tests;
 #[cfg(test)]
 #[path = "../../tests/conversation/drain.rs"]
 mod drain_tests;
+
+#[cfg(test)]
+#[path = "../../tests/conversation/projects_in_memory.rs"]
+pub(super) mod projects_in_memory;
 
 #[cfg(test)]
 #[path = "../../tests/conversation/faulty_storage.rs"]

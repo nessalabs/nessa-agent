@@ -1202,7 +1202,10 @@ describe("an app in its conversation (#390)", () => {
 
   it("D3, D13: what the client's bounds refuse is invalidParams, in the client's words", async () => {
     const { conversation } = speaking([
-      { kind: "invalid", reason: "Message must contain 1 character to 8192 UTF-8 bytes" },
+      {
+        kind: "invalid",
+        reason: "Message must contain 1 character to 49152 UTF-8 bytes",
+      },
       { kind: "invalid", reason: "Context text must contain at most 8192 UTF-8 bytes" },
     ])
     const app = harness({ ports: { conversation } })
@@ -1217,7 +1220,7 @@ describe("an app in its conversation (#390)", () => {
         id: 2,
         error: {
           code: errorCodes.invalidParams,
-          message: "Message must contain 1 character to 8192 UTF-8 bytes",
+          message: "Message must contain 1 character to 49152 UTF-8 bytes",
         },
       },
       {

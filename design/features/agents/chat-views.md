@@ -59,6 +59,10 @@ Sources:
 - **CHATVIEW-009** [test]: A press the gateway refuses sends nothing: in the panel its message is taken back and the person reads why; in the main window it stays as an unsent message that says why and offers to send it again or dismiss it. What they were typing is left alone in both.
 - **CHATVIEW-010** [test]: The gateway saves a view and the press on it with the chat, and refuses a saved one that breaks its limits instead of drawing it.
 - **CHATVIEW-011** [test]: Only the chat's own agent shows, changes or ends its views, by the `view.show` policy, at most four in one turn. Each view offers only a kind that both windows can draw.
+- **CHATVIEW-012**: The panel shows an agent's plan as one card under the answer that set it: how far it is, the step it is on, and every step on request. Once that work is over it is a small card that says whether every step was done, which one failed or where it stopped. The calls that set the plan are no steps of their own.
+  Required scenarios: plan-shows-in-the-panel
+  Tier: merge
+- **CHATVIEW-013** [test]: The panel asks an agent's question on one card with a row for each answer. The recommended one is marked and says why, and pressing a row answers the question once.
 
 ## Plan
 
@@ -69,7 +73,7 @@ request that builds it.
 - [x] `models` This file, the two state pages and their models.
 - [x] `components` One component set in Nessa UI, for our views and for agents' pages.
 - [x] `record` The view in the journal and on the wire, `show_view`, the press, and the first kind drawn in both windows: a message to approve.
-- [ ] `drawing` The new look for plans and questions.
+- [x] `drawing` The new look for plans and questions in the panel. The main window keeps the plan list and the Decide pill that Saurav picked for it.
 - [ ] `timer` The timer record, its alarm and its notice.
 - [ ] `draft` Editing the message before it is sent.
 - [ ] `own-pages` The agent's own pages in the panel.

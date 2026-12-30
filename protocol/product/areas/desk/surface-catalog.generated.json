@@ -25,6 +25,10 @@
       "reason": "A window's answer to a workspace.command the gateway sent it on that same connection. Only the window that was asked can give it."
     },
     {
+      "method": "window.answerScreen",
+      "reason": "The answer to a window.screenAsked the gateway sent on that same connection. Only the panel that was asked can give it."
+    },
+    {
       "method": "previews.open",
       "reason": "The desktop opens a browser preview for the person."
     },

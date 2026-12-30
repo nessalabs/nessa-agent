@@ -129,6 +129,7 @@ async fn send(
                 files: Vec::new(),
                 artifact: None,
                 press: None,
+                screen: None,
             },
             SubmissionMode::Queue,
         )

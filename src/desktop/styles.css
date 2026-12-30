@@ -508,7 +508,7 @@ html:not(.dark) [data-surface] {
   background: color-mix(in oklab, var(--foreground) 14%, transparent);
 }
 
-.desktop-header-zoom {
+.desktop-slider {
   width: 120px;
   height: 28px;
   margin: 0 2px;
@@ -517,13 +517,13 @@ html:not(.dark) [data-surface] {
   cursor: pointer;
 }
 
-.desktop-header-zoom::-webkit-slider-runnable-track {
+.desktop-slider::-webkit-slider-runnable-track {
   height: 3px;
   border-radius: var(--desktop-radius-pill);
   background: color-mix(in oklab, var(--foreground) 22%, transparent);
 }
 
-.desktop-header-zoom::-webkit-slider-thumb {
+.desktop-slider::-webkit-slider-thumb {
   width: 14px;
   height: 14px;
   margin-top: -5.5px;
@@ -533,13 +533,13 @@ html:not(.dark) [data-surface] {
   box-shadow: 0 1px 4px rgb(0 0 0 / 50%);
 }
 
-.desktop-header-zoom::-moz-range-track {
+.desktop-slider::-moz-range-track {
   height: 3px;
   border-radius: var(--desktop-radius-pill);
   background: color-mix(in oklab, var(--foreground) 22%, transparent);
 }
 
-.desktop-header-zoom::-moz-range-thumb {
+.desktop-slider::-moz-range-thumb {
   width: 14px;
   height: 14px;
   border: 0;
@@ -547,7 +547,7 @@ html:not(.dark) [data-surface] {
   background: var(--foreground);
 }
 
-.desktop-header-zoom:focus-visible {
+.desktop-slider:focus-visible {
   outline: var(--desktop-focus-outline);
   outline-offset: 2px;
   border-radius: var(--desktop-radius-pill);

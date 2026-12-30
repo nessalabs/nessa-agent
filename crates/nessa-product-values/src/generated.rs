@@ -161,6 +161,8 @@ impl TimeLimit {
             | "handovers.end"
             | "projects.packFolder"
             | "projects.writeFolderPack"
+            | "sessions.addWork"
+            | "sessions.undoWork"
             | "mcpServers.authorize"
             | "github.listRepositories"
             | "github.getFeed"
@@ -241,8 +243,14 @@ impl TimeLimit {
             | "simulators.watch"
             | "simulators.tap"
             | "simulators.drag"
+            | "simulators.touch"
+            | "simulators.fold"
+            | "simulators.turn"
+            | "simulators.getLook"
+            | "simulators.setLook"
             | "simulators.type"
-            | "simulators.press" => Self::Always(Duration::from_millis(400000)),
+            | "simulators.press"
+            | "simulators.repair" => Self::Always(Duration::from_millis(400000)),
             "simulators.start" | "simulators.stop" => Self::Always(Duration::from_millis(500000)),
             "simulators.install" => Self::Always(Duration::from_millis(100000)),
             "simulators.cancelInstall" => Self::Always(Duration::from_millis(130000)),

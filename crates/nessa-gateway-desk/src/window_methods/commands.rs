@@ -1,8 +1,10 @@
 use std::sync::Arc;
 
-use nessa_contract_desk::shapes::WindowAsk;
+use nessa_contract_desk::shapes::{
+    ScreenAction as WireAction, ScreenActionKind, ScreenAsk, ScreenEnded, WindowAsk,
+};
 use nessa_gateway_frame::{ConnectionGone, Event, Tell};
-use nessa_workspace_windows::WindowCommand;
+use nessa_workspace_windows::{ScreenAction, ScreenTold, WindowCommand};
 use tokio::sync::mpsc;
 
 use super::actions::action_to_wire;
@@ -12,6 +14,60 @@ pub(super) async fn tell_each(mut commands: mpsc::Receiver<WindowCommand>, tell:
         if let Err(ConnectionGone) = tell.tell(event(command)).await {
             break;
         }
+    }
+}
+
+pub(super) async fn tell_screen(mut told: mpsc::Receiver<ScreenTold>, tell: Arc<dyn Tell>) {
+    while let Some(told) = told.recv().await {
+        if let Err(ConnectionGone) = tell.tell(screen_event(told)).await {
+            break;
+        }
+    }
+}
+
+fn screen_event(told: ScreenTold) -> Event {
+    let (name, payload) = match told {
+        ScreenTold::Asked {
+            id,
+            execution,
+            action,
+        } => (
+            nessa_contract_desk::events::WINDOW_SCREEN_ASKED,
+            serde_json::to_value(ScreenAsk {
+                command_id: id,
+                turn_id: execution,
+                action: screen_action(action),
+            }),
+        ),
+        ScreenTold::Ended { execution } => (
+            nessa_contract_desk::events::WINDOW_SCREEN_ENDED,
+            serde_json::to_value(ScreenEnded { turn_id: execution }),
+        ),
+    };
+    Event {
+        name,
+        payload: payload.expect("a screen event is plain JSON"),
+    }
+}
+
+fn screen_action(action: ScreenAction) -> WireAction {
+    match action {
+        ScreenAction::Read => WireAction {
+            kind: ScreenActionKind::Read,
+            text: None,
+            reading: None,
+            replace: None,
+        },
+        ScreenAction::Type {
+            text,
+            reading,
+            replace,
+        } => WireAction {
+            kind: ScreenActionKind::Type,
+            text: Some(text),
+            reading: Some(reading),
+            replace,
+        },
     }
 }
 

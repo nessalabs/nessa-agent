@@ -1,7 +1,15 @@
+mod by_itself;
+mod work;
+
+pub use by_itself::{LONGEST_BY_ITSELF, MOST_BYTES_BY_ITSELF, MOST_FILES_BY_ITSELF};
+pub use work::{NotDone, WorkDone, WorkStands, WorkStart};
+
 use super::{
     aways::{now_ms, NESSA},
+    in_time,
     locks::Locks,
-    AwayAudit, Cleared, CopyRecords, DroppedBranch, HeldWork, ThreadStands, Threads, Worktrees,
+    AwayAudit, Cleared, CopyRecords, DroppedBranch, HeldWork, Project, ThreadStands, Threads,
+    Worktrees,
 };
 use crate::domain::{own_branch_of, AwayError, AwayEvent, OwnCopy};
 use nessa_timer::clock;
@@ -23,9 +31,9 @@ pub struct AskForStart {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct StartsFrom {
-    pub branch: String,
-    pub own_copy: bool,
+pub enum StartsFrom {
+    Branch { branch: String, own_copy: bool },
+    ByItself,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,7 +62,9 @@ pub struct OwnCopies {
     audit: Arc<dyn AwayAudit>,
     chats: OnceLock<Arc<dyn Threads>>,
     locks: Locks,
+    repositories: Locks,
     told: Mutex<HashMap<String, (String, bool)>>,
+    longest_by_itself: Duration,
 }
 
 impl OwnCopies {
@@ -71,8 +81,15 @@ impl OwnCopies {
             audit,
             chats: OnceLock::new(),
             locks: Locks::default(),
+            repositories: Locks::default(),
             told: Mutex::default(),
+            longest_by_itself: LONGEST_BY_ITSELF,
         }
+    }
+
+    pub fn waiting_at_most(mut self, longest: Duration) -> Self {
+        self.longest_by_itself = longest;
+        self
     }
 
     pub fn bind_chats(&self, chats: Arc<dyn Threads>) {
@@ -95,34 +112,25 @@ impl OwnCopies {
         let Some(base) = ask.base else {
             return Ok(self.has_no_copy(&ask.chat, &ask.who).await?);
         };
+        let StartsFrom::Branch { branch, own_copy } = base else {
+            return self.starts_by_itself(ask.chat, ask.folder, ask.who).await;
+        };
         let folder = ask.folder.as_deref().ok_or(NotStarted::NotARepository)?;
         let project = self.worktrees.project(folder).await?;
         let (root, within) = (&project.root, &project.within);
-        if !self.worktrees.has_branch(root, &base.branch).await?
-            || !self
-                .worktrees
-                .has_folder(root, &base.branch, within)
-                .await?
+        if !self.worktrees.has_branch(root, &branch).await?
+            || !self.worktrees.has_folder(root, &branch, within).await?
         {
             return Err(NotStarted::BranchNotFound);
         }
-        if !base.own_copy {
+        if !own_copy {
             let there = self.worktrees.branch_there(&project.root).await?;
-            if there.as_ref() != Some(&base.branch) {
+            if there.as_ref() != Some(&branch) {
                 return Err(NotStarted::FolderOnOtherBranch);
             }
             return Ok(self.has_no_copy(&ask.chat, &ask.who).await?);
         }
-        let copy = OwnCopy {
-            project: project.root,
-            within: project.within,
-            from: base.branch,
-            branch: own_branch_of(&ask.chat),
-            folder: self.root.join(&ask.chat),
-            made_by: ask.who,
-            is_made: false,
-            chat: ask.chat,
-        };
+        let copy = self.copy_for(ask.chat, project, branch, ask.who);
         if let Some(mut kept) = self.records.read(&copy.chat)? {
             let is_the_same = kept.project == copy.project && kept.from == copy.from;
             if kept.is_made && is_the_same && self.worktrees.is_there(&kept.folder).await? {
@@ -139,7 +147,22 @@ impl OwnCopies {
             self.make_way(&kept, "it is asked for again", &copy.made_by)
                 .await?;
         }
-        self.make(copy).await
+        let tip = format!("refs/heads/{}", copy.from);
+        self.make(copy, &tip, None).await
+    }
+
+    fn copy_for(&self, chat: String, project: Project, from: String, who: String) -> OwnCopy {
+        OwnCopy {
+            project: project.root,
+            within: project.within,
+            from,
+            branch: own_branch_of(&chat),
+            folder: self.root.join(&chat),
+            made_by: who,
+            is_made: false,
+            steps: Vec::new(),
+            chat,
+        }
     }
 
     async fn has_no_copy(&self, chat: &str, who: &str) -> Result<(), AwayError> {
@@ -169,14 +192,20 @@ impl OwnCopies {
         }
     }
 
-    async fn make(&self, mut copy: OwnCopy) -> Result<(), NotStarted> {
+    async fn make(
+        &self,
+        mut copy: OwnCopy,
+        commit: &str,
+        longest: Option<Duration>,
+    ) -> Result<(), NotStarted> {
+        let ends = || longest.map(|longest| clock::now() + longest);
         if let Some(kept) = self.records.read_kept(&copy.chat)? {
             self.end_if_gone(&kept).await?;
         }
-        let is_free = self
+        let looks = self
             .worktrees
-            .is_free(&copy.project, &copy.folder, &copy.branch)
-            .await?;
+            .is_free(&copy.project, &copy.folder, &copy.branch);
+        let is_free = in_time(ends(), looks).await?;
         if !is_free {
             return Err(AwayError::Git(format!(
                 "there is already a folder {} or a branch {}",
@@ -188,7 +217,7 @@ impl OwnCopies {
         self.records.save(&copy)?;
         let made = self
             .worktrees
-            .make_from(&copy.project, &copy.folder, &copy.branch, &copy.from)
+            .make_from(&copy.project, &copy.folder, &copy.branch, commit, longest)
             .await;
         copy.is_made = made.is_ok();
         let kept = made.and_then(|()| self.records.save(&copy)).and_then(|()| {
@@ -198,7 +227,8 @@ impl OwnCopies {
         });
         if let Err(error) = kept {
             let cause = error.to_string();
-            if let Err(stays) = self.take_back(&copy, &cause, &copy.made_by).await {
+            let takes_back = self.take_back(&copy, &cause, &copy.made_by);
+            if let Err(stays) = in_time(ends(), takes_back).await {
                 tracing::warn!(%stays, chat = copy.chat, "a chat's own copy was not cleaned up");
                 return Err(NotStarted::LeftBehind(error));
             }
@@ -346,6 +376,9 @@ impl OwnCopies {
         let Ok(_held) = lock.try_lock() else {
             return Ok(());
         };
+        if let Err(error) = self.settle_later(chat).await {
+            tracing::warn!(%error, chat, "whether a chat's work was carried through is looked at again later");
+        }
         let (Some(copy), Some(chats)) = (self.records.read(chat)?, self.chats.get()) else {
             return Ok(());
         };
@@ -364,6 +397,7 @@ impl OwnCopies {
     }
 
     async fn forget(&self, copy: &OwnCopy) -> Result<(), AwayError> {
+        self.settle_later(&copy.chat).await?;
         let cause = "the chat was deleted";
         let cleared = self
             .worktrees

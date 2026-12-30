@@ -6,6 +6,7 @@ use serde_json::Value;
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
+    time::Duration,
 };
 use workspace_sdk::moving::IFolder;
 
@@ -146,8 +147,75 @@ pub enum DroppedBranch {
     NoRepository,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Merge<'a> {
+    pub base: Option<&'a str>,
+    pub ours: &'a str,
+    pub theirs: &'a str,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Combined {
+    Tree(String),
+    Conflict(Vec<String>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Moved {
+    There,
+    InTheWay(Vec<String>),
+    OutElsewhere,
+    GitAtWork,
+    NoLongerFrom,
+}
+
 #[async_trait]
-pub trait Worktrees: Send + Sync {
+pub trait CarriesWork: Send + Sync {
+    async fn is_not_whole(&self, folder: &Path) -> Result<Option<HeldWork>, AwayError>;
+    async fn has_open_changes(&self, folder: &Path) -> Result<bool, AwayError>;
+    async fn tree_with_open_changes(&self, folder: &Path) -> Result<Option<String>, AwayError>;
+    async fn swap_branch(
+        &self,
+        project: &Path,
+        branch: &str,
+        from: &str,
+        to: &str,
+    ) -> Result<bool, AwayError>;
+    async fn tip(&self, project: &Path, branch: &str) -> Result<Option<String>, AwayError>;
+    async fn has_commit(&self, project: &Path, tip: &str, commit: &str) -> Result<bool, AwayError>;
+    async fn shared(
+        &self,
+        project: &Path,
+        one: &str,
+        other: &str,
+    ) -> Result<Option<String>, AwayError>;
+    async fn combine(&self, project: &Path, merge: Merge<'_>) -> Result<Combined, AwayError>;
+    async fn commit(
+        &self,
+        project: &Path,
+        tree: &str,
+        parents: &[&str],
+        message: &str,
+    ) -> Result<String, AwayError>;
+    async fn move_branch(
+        &self,
+        project: &Path,
+        branch: &str,
+        from: &str,
+        to: &str,
+    ) -> Result<Moved, AwayError>;
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Holds {
+    pub files: usize,
+    pub bytes: u64,
+    pub has_submodules: bool,
+}
+
+#[async_trait]
+pub trait Worktrees: CarriesWork {
+    async fn holds(&self, project: &Path, branch: &str) -> Result<Holds, AwayError>;
     async fn is_free(&self, project: &Path, folder: &Path, branch: &str)
         -> Result<bool, AwayError>;
     async fn project(&self, folder: &Path) -> Result<Project, AwayError>;
@@ -166,6 +234,7 @@ pub trait Worktrees: Send + Sync {
         folder: &Path,
         branch: &str,
         from: &str,
+        longest: Option<Duration>,
     ) -> Result<(), AwayError>;
     async fn is_there(&self, folder: &Path) -> Result<bool, AwayError>;
     async fn undo(&self, project: &Path, folder: &Path, branch: &str) -> Result<(), AwayError>;

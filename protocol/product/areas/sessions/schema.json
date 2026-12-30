@@ -414,7 +414,7 @@
         },
         "text": {
           "type": "string",
-          "maxLength": 8192,
+          "maxLength": 49152,
           "description": "The person's words. Shortened only where the turn says it is clipped."
         }
       },
@@ -860,14 +860,14 @@
           "minLength": 1,
           "maxLength": 1024,
           "x-utf8MaxBytes": 1024,
-          "description": "The ref the base was found from (refs/remotes/origin/HEAD, origin/main, origin/master, main or master, the first that exists), or null when none exists or HEAD is unborn."
+          "description": "The ref the base was found from (for a chat with its own worktree the branch its work goes to, else refs/remotes/origin/HEAD, origin/main, origin/master, main or master, the first that exists), or null when none exists or HEAD is unborn."
         },
         "baseCommit": {
           "type": ["string", "null"],
           "minLength": 40,
           "maxLength": 64,
           "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
-          "description": "The merge base of HEAD and baseRef, or null when the change is compared with the empty tree."
+          "description": "What the change is compared with: the merge base of HEAD and baseRef, or for a chat with its own worktree where its work starts, a commit or a tree. Null when the change is compared with the empty tree."
         },
         "github": {
           "type": ["string", "null"],
@@ -2253,8 +2253,8 @@
         "text": {
           "type": "string",
           "minLength": 0,
-          "maxLength": 8192,
-          "x-utf8MaxBytes": 8192,
+          "maxLength": 49152,
+          "x-utf8MaxBytes": 49152,
           "description": "Waiting user input; empty for a message of images alone."
         },
         "attachments": {
@@ -3476,7 +3476,7 @@
         },
         "base": {
           "$ref": "#/$defs/SessionBase",
-          "description": "The branch the session starts from. Omitted leaves the project's folder as it is. Refused invalid_request for a fork. Ignored when the session already exists."
+          "description": "Where the session works, from a branch or as the gateway decides. Omitted leaves the project's folder as it is. Refused invalid_request for a fork. Ignored when the session already exists."
         }
       },
       "required": ["sessionId", "requestId"]
@@ -3484,21 +3484,21 @@
     "SessionBase": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The branch a new session starts from. With ownCopy the agent works in a copy of the repository made for this session, on a new branch that begins where the named one is now; the copy goes when the session is deleted, unless it holds work no commit has. Files Git ignores are not counted as work and go with it. Without it the agent works in the project's folder, which must be on the branch already.",
+      "description": "Where a new session works. With ownCopy and no branch the gateway decides: the agent works in a copy of its own from the branch the project's folder is on when that folder is a Git repository with nothing uncommitted, no submodules and at most 50,000 files and 1 GiB, and otherwise, or when the copy can't be made within 30 seconds, in the project's folder. A project's coordinator, and a session in no project, always work in the folder. own_copy_not_made then means only that a copy a try left behind can't be cleared yet. With a branch the session starts from it. With ownCopy the agent works in a copy of the repository made for this session, on a new branch that begins where the named one is now; the copy goes when the session is deleted, unless it holds work no commit has. Files Git ignores are not counted as work and go with it. Without it the agent works in the project's folder, which must be on the branch already.",
       "properties": {
         "branch": {
           "type": "string",
           "minLength": 1,
           "maxLength": 512,
           "x-utf8MaxBytes": 512,
-          "description": "A local branch of the project's repository, such as main."
+          "description": "A local branch of the project's repository, such as main. Omitted lets the gateway decide, and is refused invalid_request without ownCopy."
         },
         "ownCopy": {
           "type": "boolean",
           "description": "Whether the session gets its own copy of the repository."
         }
       },
-      "required": ["branch", "ownCopy"]
+      "required": ["ownCopy"]
     },
     "SessionCreateResult": {
       "type": "object",
@@ -5738,6 +5738,20 @@
       "required": ["items", "complete"],
       "description": "One catalogue page of the caller's summaries, and whether the pass is finished. The page size is the catalogue bound, not a larger sessions.list."
     },
+    "SessionScreen": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The place on the person's screen a message was asked from.",
+      "properties": {
+        "app": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "The app that was in front, by its name."
+        }
+      },
+      "required": ["app"]
+    },
     "SessionSendParams": {
       "type": "object",
       "additionalProperties": false,
@@ -5750,6 +5764,10 @@
         "press": {
           "$ref": "#/$defs/SessionViewPress",
           "description": "The button of a view this message presses. The text is that button's answer and the message carries nothing else."
+        },
+        "screen": {
+          "$ref": "#/$defs/SessionScreen",
+          "description": "What the person had in front of them when they held the keys to ask. The gateway asks only the connection that sent this message about that place, only for this turn, and saves none of it."
         },
         "sessionId": {
           "type": "string",
@@ -5775,9 +5793,10 @@
         "text": {
           "type": "string",
           "minLength": 0,
-          "maxLength": 8192,
-          "x-utf8MaxBytes": 8192,
-          "description": "User message, at most 8 KiB UTF-8; gateway enforces the byte bound. May be blank only when attachments are present."
+          "maxLength": 49152,
+          "x-utf8MaxBytes": 49152,
+          "x-jsonMaxBytes": 55296,
+          "description": "User message, at most 48 KiB UTF-8, and at most 55296 bytes once written as JSON strings together with what it carries (file paths, upload names and media types, a quoted passage), so a view can show it whole; gateway enforces both. May be blank only when attachments are present."
         },
         "attachments": {
           "type": "array",
@@ -6007,8 +6026,8 @@
         "text": {
           "type": "string",
           "minLength": 0,
-          "maxLength": 8192,
-          "x-utf8MaxBytes": 8192,
+          "maxLength": 49152,
+          "x-utf8MaxBytes": 49152,
           "description": "Original submit or steer text. Required for those operations, omitted for create and stop."
         },
         "attachments": {
@@ -9343,6 +9362,153 @@
         }
       },
       "required": ["sessionId", "requestId"]
+    },
+    "SessionsGetWorkParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where the work of a session that has a worktree of its own stands. Read from Git each time.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the session within the authenticated organization."
+        }
+      },
+      "required": ["sessionId"]
+    },
+    "SessionsAddWorkParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Bring the work in the session's own worktree onto the branch it started from. Open changes are committed on the session's own branch first. When the project's folder is on that branch, its files move along. Nothing a person has open is overwritten. Refused turn_running while the session, or a thread that shares its worktree, works.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the session within the authenticated organization."
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        }
+      },
+      "required": ["sessionId", "requestId"]
+    },
+    "SessionsUndoWorkParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Take back what sessions.addWork brought last, and nothing else. Commits made since stay, and the session's own branch keeps the work, so it can be added again. Refused turn_running while the session, or a thread that shares its worktree, works.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the session within the authenticated organization."
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        }
+      },
+      "required": ["sessionId", "requestId"]
+    },
+    "SessionWorkStanding": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where the work in a session's own worktree stands.",
+      "properties": {
+        "into": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "description": "The branch the session started from, which its work goes onto."
+        },
+        "canAdd": {
+          "type": "boolean",
+          "description": "There is work that is not on that branch."
+        },
+        "canUndo": {
+          "type": "boolean",
+          "description": "The last thing that happened to that branch from here was that work was added."
+        }
+      },
+      "required": ["into", "canAdd", "canUndo"]
+    },
+    "SessionsGetWorkResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where the session's work stands.",
+      "properties": {
+        "work": {
+          "$ref": "#/$defs/SessionWorkStanding",
+          "description": "Absent when the session has no worktree of its own on this machine."
+        }
+      },
+      "required": []
+    },
+    "SessionWorkOutcome": {
+      "type": "string",
+      "enum": [
+        "done",
+        "nothing_new",
+        "nothing_to_undo",
+        "no_worktree",
+        "other_repository",
+        "worktree_unfinished",
+        "worktree_unreadable",
+        "worktree_on_other_branch",
+        "conflict",
+        "open_edits",
+        "branch_gone",
+        "branch_in_use",
+        "branch_moving",
+        "project_unfinished"
+      ],
+      "description": "What became of the work. Only done changed the branch it goes onto. conflict: other changes to the same lines are on it. open_edits: files with open edits, or files Git does not know, are in the way in the project's folder. other_repository: the worktree holds another repository. worktree_unfinished and project_unfinished: Git has not finished something there, such as a merge. worktree_unreadable: not all of the worktree could be read. worktree_on_other_branch: the worktree is not on the session's own branch. branch_in_use: another folder than the project's is on the branch. branch_moving: others kept working on it, such as another session whose work was being added."
+    },
+    "SessionsWorkResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What became of the work.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The requestId of the command."
+        },
+        "outcome": {
+          "$ref": "#/$defs/SessionWorkOutcome"
+        },
+        "files": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 100,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "description": "The first files that are in the way, for conflict and open_edits. Paths from the top of the repository."
+        },
+        "truncated": {
+          "type": "boolean",
+          "x-continues": "files",
+          "description": "True when more files are in the way."
+        }
+      },
+      "required": ["requestId", "outcome", "files", "truncated"]
     },
     "SessionsSetAgentParams": {
       "type": "object",

@@ -19,6 +19,7 @@ import {
 import { sessionReady } from "../../session/adapters/store/slice"
 import { makeStore } from "../../store"
 import { useAttachmentUploads } from "../ui/use-attachment-uploads"
+import type { Ask } from "../application/send-asks"
 import { askChat } from "./ask-chat"
 
 const DIGEST = `sha256:${"ab".repeat(32)}`
@@ -49,6 +50,7 @@ function bench(change: (effects: ConversationEffects) => Partial<ConversationEff
   root.render(
     React.createElement(Provider, { store, children: React.createElement(Panel) }),
   )
+  const did: string[] = []
   const opened = (
     isPanelOpen: () => boolean = () => false,
     storage: Pick<Storage, "getItem" | "setItem"> = localStorage,
@@ -59,10 +61,18 @@ function bench(change: (effects: ConversationEffects) => Partial<ConversationEff
       storage,
       digest: async () => DIGEST,
       isPanelOpen: async () => isPanelOpen(),
+      place: {
+        begin: async (ask, turn) => void did.push(`begin ${ask} ${turn}`),
+        over: async (turn) => void did.push(`over ${turn}`),
+      },
       timers: { setTimeout, clearTimeout: (timer) => clearTimeout(timer as never) },
     })
-    return (words: string, seen: File | null, handedOver = async () => {}) =>
-      send({ id: 1, words, seen: seen !== null }, seen, handedOver)
+    return (
+      words: string,
+      seen: File | null,
+      handedOver = async () => {},
+      screen: Ask["screen"] = null,
+    ) => send({ id: 1, words, seen: seen !== null, screen }, seen, handedOver)
   }
   const chats = () => store.getState().conversation.conversations
   const active = () =>
@@ -80,7 +90,7 @@ function bench(change: (effects: ConversationEffects) => Partial<ConversationEff
         conversationId: active().id,
       }),
     )
-  return { store, opened, chats, active, said, fill }
+  return { did, store, opened, chats, active, said, fill }
 }
 
 it("HOLDASK-004 sends every ask to one chat, with its picture, also after a restart", async () => {
@@ -340,4 +350,30 @@ it("HOLDASK-003 sends the first ask when the chat is still being read by its tab
   expect(await opened()("one", picture())).toBe(true)
   expect(said()).toEqual(["one"])
   expect(active().draft).toEqual([])
+})
+
+it("[ONSCREEN-008|test|offered-with-the-message] keeps the field for the message's own turn, before it is sent", async () => {
+  const sent: (string | undefined)[] = []
+  const { did, opened } = bench((effects) => ({
+    submit: (prepared) => {
+      sent.push(...did, prepared.turnId, prepared.screen?.app)
+      return effects.submit(prepared)
+    },
+  }))
+  const place = { app: "Mail" }
+  expect(await opened()("fix this", null, async () => {}, place)).toBe(true)
+  const turn = sent[1]
+  expect(sent).toEqual([`begin 1 ${turn}`, turn, "Mail"])
+  expect(did).toEqual([`begin 1 ${turn}`])
+})
+
+it("[ONSCREEN-008|test|not-sent-not-kept] lets the field go when the message was not sent", async () => {
+  const { did, opened } = bench(() => ({
+    submit: async () => {
+      throw new SubmissionRefusedError("invalid-request")
+    },
+  }))
+  await opened()("fix this", null, async () => {}, { app: "Mail" })
+  expect(did).toHaveLength(2)
+  expect(did[1]).toBe(did[0].replace("begin 1", "over"))
 })

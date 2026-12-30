@@ -3610,6 +3610,8 @@ pub enum SimulatorErrorCode {
     SimulatorStopped,
     #[serde(rename = "simulator_element_gone")]
     SimulatorElementGone,
+    #[serde(rename = "simulator_touch_off")]
+    SimulatorTouchOff,
     #[serde(rename = "simulator_failed")]
     SimulatorFailed,
 }
@@ -3621,6 +3623,7 @@ impl SimulatorErrorCode {
             Self::SimulatorOff => "simulator_off",
             Self::SimulatorStopped => "simulator_stopped",
             Self::SimulatorElementGone => "simulator_element_gone",
+            Self::SimulatorTouchOff => "simulator_touch_off",
             Self::SimulatorFailed => "simulator_failed",
         }
     }
@@ -3637,6 +3640,16 @@ pub struct Simulator {
     pub name: String,
     pub system: String,
     pub power: SimulatorPower,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<SimulatorModel>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SimulatorModel {
+    pub name: String,
+    pub width: u64,
+    pub height: u64,
+    pub folds: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3718,6 +3731,129 @@ pub struct SimulatorDragParams {
     pub to: SimulatorSpot,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub milliseconds: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SimulatorTouchParams {
+    pub request_id: String,
+    pub simulator_id: String,
+    pub touch_id: String,
+    pub step: u64,
+    pub spot: SimulatorSpot,
+    pub lifted: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SimulatorFoldParams {
+    pub request_id: String,
+    pub simulator_id: String,
+    pub degrees: u64,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum SimulatorOrientation {
+    #[serde(rename = "portrait")]
+    Portrait,
+    #[serde(rename = "portrait_upside_down")]
+    PortraitUpsideDown,
+    #[serde(rename = "landscape_left")]
+    LandscapeLeft,
+    #[serde(rename = "landscape_right")]
+    LandscapeRight,
+}
+impl SimulatorOrientation {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Portrait => "portrait",
+            Self::PortraitUpsideDown => "portrait_upside_down",
+            Self::LandscapeLeft => "landscape_left",
+            Self::LandscapeRight => "landscape_right",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SimulatorTurnParams {
+    pub request_id: String,
+    pub simulator_id: String,
+    pub orientation: SimulatorOrientation,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum SimulatorAppearance {
+    #[serde(rename = "light")]
+    Light,
+    #[serde(rename = "dark")]
+    Dark,
+}
+impl SimulatorAppearance {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Light => "light",
+            Self::Dark => "dark",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum SimulatorTextSize {
+    #[serde(rename = "extra_small")]
+    ExtraSmall,
+    #[serde(rename = "small")]
+    Small,
+    #[serde(rename = "medium")]
+    Medium,
+    #[serde(rename = "large")]
+    Large,
+    #[serde(rename = "extra_large")]
+    ExtraLarge,
+    #[serde(rename = "extra_extra_large")]
+    ExtraExtraLarge,
+    #[serde(rename = "extra_extra_extra_large")]
+    ExtraExtraExtraLarge,
+    #[serde(rename = "accessibility_medium")]
+    AccessibilityMedium,
+    #[serde(rename = "accessibility_large")]
+    AccessibilityLarge,
+    #[serde(rename = "accessibility_extra_large")]
+    AccessibilityExtraLarge,
+    #[serde(rename = "accessibility_extra_extra_large")]
+    AccessibilityExtraExtraLarge,
+    #[serde(rename = "accessibility_extra_extra_extra_large")]
+    AccessibilityExtraExtraExtraLarge,
+}
+impl SimulatorTextSize {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ExtraSmall => "extra_small",
+            Self::Small => "small",
+            Self::Medium => "medium",
+            Self::Large => "large",
+            Self::ExtraLarge => "extra_large",
+            Self::ExtraExtraLarge => "extra_extra_large",
+            Self::ExtraExtraExtraLarge => "extra_extra_extra_large",
+            Self::AccessibilityMedium => "accessibility_medium",
+            Self::AccessibilityLarge => "accessibility_large",
+            Self::AccessibilityExtraLarge => "accessibility_extra_large",
+            Self::AccessibilityExtraExtraLarge => "accessibility_extra_extra_large",
+            Self::AccessibilityExtraExtraExtraLarge => "accessibility_extra_extra_extra_large",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SimulatorLook {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub appearance: Option<SimulatorAppearance>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_size: Option<SimulatorTextSize>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SimulatorSetLookParams {
+    pub request_id: String,
+    pub simulator_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub appearance: Option<SimulatorAppearance>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_size: Option<SimulatorTextSize>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

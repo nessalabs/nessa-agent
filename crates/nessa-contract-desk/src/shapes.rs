@@ -537,6 +537,182 @@ pub struct WindowAnswerParams {
 pub struct WindowAnswerResult {
     pub settled: bool,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ScreenActionKind {
+    #[serde(rename = "read")]
+    Read,
+    #[serde(rename = "type")]
+    Type,
+}
+impl ScreenActionKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Read => "read",
+            Self::Type => "type",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScreenAction {
+    pub kind: ScreenActionKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reading: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replace: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScreenAsk {
+    pub command_id: u64,
+    pub turn_id: String,
+    pub action: ScreenAction,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScreenEnded {
+    pub turn_id: String,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ScreenLines {
+    #[serde(rename = "one")]
+    One,
+    #[serde(rename = "several")]
+    Several,
+    #[serde(rename = "terminal")]
+    Terminal,
+}
+impl ScreenLines {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::One => "one",
+            Self::Several => "several",
+            Self::Terminal => "terminal",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScreenField {
+    pub app: String,
+    pub reading: u64,
+    pub before: String,
+    pub selected: String,
+    pub after: String,
+    pub is_cut: bool,
+    pub lines: ScreenLines,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ScreenOutcome {
+    #[serde(rename = "read")]
+    Read,
+    #[serde(rename = "typed")]
+    Typed,
+    #[serde(rename = "refused")]
+    Refused,
+    #[serde(rename = "unsure")]
+    Unsure,
+}
+impl ScreenOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Read => "read",
+            Self::Typed => "typed",
+            Self::Refused => "refused",
+            Self::Unsure => "unsure",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ScreenRefusal {
+    #[serde(rename = "not_allowed")]
+    NotAllowed,
+    #[serde(rename = "no_field")]
+    NoField,
+    #[serde(rename = "other_field")]
+    OtherField,
+    #[serde(rename = "changed")]
+    Changed,
+    #[serde(rename = "read_first")]
+    ReadFirst,
+    #[serde(rename = "keys_held")]
+    KeysHeld,
+    #[serde(rename = "private")]
+    Private,
+    #[serde(rename = "line_break")]
+    LineBreak,
+    #[serde(rename = "control_characters")]
+    ControlCharacters,
+    #[serde(rename = "empty")]
+    Empty,
+    #[serde(rename = "already_there")]
+    AlreadyThere,
+    #[serde(rename = "not_found")]
+    NotFound,
+    #[serde(rename = "found_twice")]
+    FoundTwice,
+    #[serde(rename = "not_selected")]
+    NotSelected,
+    #[serde(rename = "app_stuck")]
+    AppStuck,
+    #[serde(rename = "app_silent")]
+    AppSilent,
+    #[serde(rename = "too_long")]
+    TooLong,
+    #[serde(rename = "clipboard_not_allowed")]
+    ClipboardNotAllowed,
+    #[serde(rename = "clipboard_not_kept")]
+    ClipboardNotKept,
+    #[serde(rename = "busy")]
+    Busy,
+    #[serde(rename = "over")]
+    Over,
+}
+impl ScreenRefusal {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NotAllowed => "not_allowed",
+            Self::NoField => "no_field",
+            Self::OtherField => "other_field",
+            Self::Changed => "changed",
+            Self::ReadFirst => "read_first",
+            Self::KeysHeld => "keys_held",
+            Self::Private => "private",
+            Self::LineBreak => "line_break",
+            Self::ControlCharacters => "control_characters",
+            Self::Empty => "empty",
+            Self::AlreadyThere => "already_there",
+            Self::NotFound => "not_found",
+            Self::FoundTwice => "found_twice",
+            Self::NotSelected => "not_selected",
+            Self::AppStuck => "app_stuck",
+            Self::AppSilent => "app_silent",
+            Self::TooLong => "too_long",
+            Self::ClipboardNotAllowed => "clipboard_not_allowed",
+            Self::ClipboardNotKept => "clipboard_not_kept",
+            Self::Busy => "busy",
+            Self::Over => "over",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WindowAnswerScreenParams {
+    pub request_id: String,
+    pub command_id: u64,
+    pub outcome: ScreenOutcome,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<ScreenField>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<ScreenRefusal>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WindowAnswerScreenResult {
+    pub settled: bool,
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorkspaceOpenWindow {

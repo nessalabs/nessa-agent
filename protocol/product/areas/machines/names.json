@@ -1058,6 +1058,36 @@
       "permission": "simulators.manage",
       "right": "simulators.change.everywhere"
     },
+    "simulators.touch": {
+      "area": "machines",
+      "client": "simulators.touch",
+      "permission": "simulators.manage",
+      "right": "simulators.change.everywhere"
+    },
+    "simulators.fold": {
+      "area": "machines",
+      "client": "simulators.fold",
+      "permission": "simulators.manage",
+      "right": "simulators.change.everywhere"
+    },
+    "simulators.turn": {
+      "area": "machines",
+      "client": "simulators.turn",
+      "permission": "simulators.manage",
+      "right": "simulators.change.everywhere"
+    },
+    "simulators.getLook": {
+      "area": "machines",
+      "client": "simulators.getLook",
+      "permission": "simulators.manage",
+      "right": "simulators.read.everywhere"
+    },
+    "simulators.setLook": {
+      "area": "machines",
+      "client": "simulators.setLook",
+      "permission": "simulators.manage",
+      "right": "simulators.change.everywhere"
+    },
     "simulators.type": {
       "area": "machines",
       "client": "simulators.type",
@@ -1067,6 +1097,12 @@
     "simulators.press": {
       "area": "machines",
       "client": "simulators.press",
+      "permission": "simulators.manage",
+      "right": "simulators.change.everywhere"
+    },
+    "simulators.repair": {
+      "area": "machines",
+      "client": "simulators.repair",
       "permission": "simulators.manage",
       "right": "simulators.change.everywhere"
     },

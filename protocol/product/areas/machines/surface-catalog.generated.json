@@ -981,6 +981,41 @@
       "destructive": true
     },
     {
+      "name": "simulators.touch",
+      "params": "SimulatorTouchParams",
+      "grant": "simulators.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "simulators.fold",
+      "params": "SimulatorFoldParams",
+      "grant": "simulators.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "simulators.turn",
+      "params": "SimulatorTurnParams",
+      "grant": "simulators.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "simulators.getLook",
+      "params": "SimulatorParams",
+      "grant": "simulators.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "simulators.setLook",
+      "params": "SimulatorSetLookParams",
+      "grant": "simulators.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "simulators.type",
       "params": "SimulatorTypeParams",
       "grant": "simulators.manage",
@@ -990,6 +1025,13 @@
     {
       "name": "simulators.press",
       "params": "SimulatorPressParams",
+      "grant": "simulators.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "simulators.repair",
+      "params": "SimulatorPowerParams",
       "grant": "simulators.manage",
       "readOnly": false,
       "destructive": true

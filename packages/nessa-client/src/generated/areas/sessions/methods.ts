@@ -91,6 +91,7 @@ import type {
   SessionView,
   SessionViewFollowed,
   SessionsAddNoteParams,
+  SessionsAddWorkParams,
   SessionsArchiveParams,
   SessionsCloseParams,
   SessionsCreateParams,
@@ -116,6 +117,8 @@ import type {
   SessionsGetTranscriptParams,
   SessionsGetWebhookCursorParams,
   SessionsGetWebhookCursorResult,
+  SessionsGetWorkParams,
+  SessionsGetWorkResult,
   SessionsListAllParams,
   SessionsListAllResult,
   SessionsListCatalogParams,
@@ -145,6 +148,8 @@ import type {
   SessionsSetModelResult,
   SessionsSetProfileParams,
   SessionsStartFreshParams,
+  SessionsUndoWorkParams,
+  SessionsWorkResult,
   StepAgents,
   StepAgentsGetParams,
   StepAgentsSetParams,
@@ -1286,6 +1291,43 @@ export interface AreaMethods {
       | "approval_mode_uncertain"
       | "model_change_uncertain"
   }
+  "sessions.getWork": {
+    params: SessionsGetWorkParams
+    result: SessionsGetWorkResult
+    errors:
+      | "session_not_found"
+      | "session_deleted"
+      | "capabilities_refused"
+      | "session_unreadable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+  }
+  "sessions.addWork": {
+    params: Omit<SessionsAddWorkParams, "requestId">
+    result: SessionsWorkResult
+    requestId: true
+    errors:
+      | "session_not_found"
+      | "session_deleted"
+      | "capabilities_refused"
+      | "session_unreadable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "turn_running"
+  }
+  "sessions.undoWork": {
+    params: Omit<SessionsUndoWorkParams, "requestId">
+    result: SessionsWorkResult
+    requestId: true
+    errors:
+      | "session_not_found"
+      | "session_deleted"
+      | "capabilities_refused"
+      | "session_unreadable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "turn_running"
+  }
   "sessions.fork": {
     params: Omit<SessionsForkParams, "requestId">
     result: SessionCreateResult
@@ -1566,6 +1608,9 @@ export const areaMethodNames = {
   SessionsSetModel: "sessions.setModel",
   SessionsSetAgent: "sessions.setAgent",
   SessionsStartFresh: "sessions.startFresh",
+  SessionsGetWork: "sessions.getWork",
+  SessionsAddWork: "sessions.addWork",
+  SessionsUndoWork: "sessions.undoWork",
   SessionsFork: "sessions.fork",
   SessionsGetWebhookCursor: "sessions.getWebhookCursor",
   SessionsResetWebhookCursor: "sessions.resetWebhookCursor",
@@ -1662,6 +1707,9 @@ export const areaReadyMethods = [
   "sessions.setModel",
   "sessions.setAgent",
   "sessions.startFresh",
+  "sessions.getWork",
+  "sessions.addWork",
+  "sessions.undoWork",
   "sessions.fork",
   "sessions.getWebhookCursor",
   "sessions.resetWebhookCursor",
@@ -1758,6 +1806,9 @@ export const areaMethodGrants = {
   "sessions.setModel": "sessions.change",
   "sessions.setAgent": "sessions.change",
   "sessions.startFresh": "sessions.change",
+  "sessions.getWork": "sessions.read",
+  "sessions.addWork": "sessions.change",
+  "sessions.undoWork": "sessions.change",
   "sessions.fork": "sessions.change",
   "sessions.getWebhookCursor": "sessions.manage",
   "sessions.resetWebhookCursor": "sessions.manage",

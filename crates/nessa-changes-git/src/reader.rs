@@ -1,8 +1,8 @@
 #![allow(clippy::disallowed_types)]
 
 use nessa_changes::application::{
-    BaseFacts, BlobRead, ChangesFuture, Opened, RepositoryReader, RepositoryRoot, SourceError,
-    Tracked, TrackedRow, Untracked, UntrackedPath, WorktreeKind, WorktreeRead,
+    BaseFacts, BlobRead, ChangesFuture, ComparedWith, Opened, RepositoryReader, RepositoryRoot,
+    SourceError, Tracked, TrackedRow, Untracked, UntrackedPath, WorktreeKind, WorktreeRead,
 };
 use nessa_changes::domain::{
     keeps_branches_under_their_names, sends_only_what_is_named, BlobHasher, ChangedStatus,
@@ -18,13 +18,6 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 const SHA1_EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 const SHA256_EMPTY_TREE: &str = "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321";
-const BASE_REFS: [&str; 5] = [
-    "refs/remotes/origin/HEAD",
-    "refs/remotes/origin/main",
-    "refs/remotes/origin/master",
-    "refs/heads/main",
-    "refs/heads/master",
-];
 const MIN_GIT: (u32, u32) = (2, 44);
 const SCRUBBED_ENV: [&str; 8] = [
     "GIT_DIR",
@@ -157,7 +150,7 @@ impl Git {
         }
     }
 
-    fn commit(
+    pub(crate) fn commit(
         &self,
         directory: &Path,
         format: Option<ObjectFormat>,
@@ -212,54 +205,6 @@ impl Git {
             .unwrap_or_else(PoisonError::into_inner)
             .insert(root.clone(), drivers);
         Ok(Opened::Repository(RepositoryRoot { root, format }))
-    }
-
-    fn base_now(&self, repository: &RepositoryRoot) -> Result<BaseFacts, SourceError> {
-        let root = repository.root.as_path();
-        let format = Some(repository.format);
-        let name = root
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_else(|| root.to_string_lossy().into_owned());
-        let branch = self.current_branch(root, format)?;
-        let github = self.github_now(root, branch.as_deref());
-        let head = self.commit(root, format, "HEAD")?;
-        let mut base = None;
-        if head.is_some() {
-            for name in BASE_REFS {
-                if self.commit(root, format, name)?.is_some() {
-                    base = Some(name);
-                    break;
-                }
-            }
-        }
-        let Some(base_ref) = base else {
-            return Ok(BaseFacts {
-                name,
-                branch,
-                base_ref: None,
-                base_commit: None,
-                github,
-            });
-        };
-        let merge = self.run(root, format, &["merge-base", "HEAD", base_ref])?;
-        let base_commit = merge
-            .success
-            .then(|| ObjectId::parse(trimmed(&merge.stdout)))
-            .flatten();
-        let shown = self.run(root, format, &["rev-parse", "--abbrev-ref", base_ref])?;
-        let base_ref = shown
-            .success
-            .then(|| trimmed(&shown.stdout).to_owned())
-            .filter(|shown| !shown.is_empty())
-            .unwrap_or_else(|| base_ref.to_owned());
-        Ok(BaseFacts {
-            name,
-            branch,
-            base_ref: base_commit.as_ref().map(|_| base_ref),
-            base_commit,
-            github,
-        })
     }
 
     fn as_the_person_runs_it(
@@ -1003,9 +948,16 @@ impl RepositoryReader for GitRepositoryReader {
         Box::pin(blocking(move || reader.open_now(&folder)))
     }
 
-    fn base<'a>(&'a self, repository: &'a RepositoryRoot) -> ChangesFuture<'a, BaseFacts> {
+    fn base<'a>(
+        &'a self,
+        repository: &'a RepositoryRoot,
+        with: Option<&'a ComparedWith>,
+    ) -> ChangesFuture<'a, BaseFacts> {
         let (reader, repository) = (self.0.clone(), repository.clone());
-        Box::pin(blocking(move || reader.base_now(&repository)))
+        let with = with.cloned();
+        Box::pin(blocking(move || {
+            reader.base_now(&repository, with.as_ref())
+        }))
     }
 
     fn push<'a>(

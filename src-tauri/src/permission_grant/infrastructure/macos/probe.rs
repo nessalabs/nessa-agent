@@ -11,13 +11,17 @@ extern "C" {
     fn CGPreflightScreenCaptureAccess() -> bool;
 }
 
+pub(crate) fn may_use_accessibility() -> bool {
+    unsafe { AXIsProcessTrusted() != 0 }
+}
+
 pub(crate) struct SystemProbe;
 
 impl PermissionProbe for SystemProbe {
     fn status(&self, permission: Permission) -> GrantStatus {
         let granted = match permission.probe() {
             Probe::ScreenCapture => unsafe { CGPreflightScreenCaptureAccess() },
-            Probe::Accessibility => unsafe { AXIsProcessTrusted() != 0 },
+            Probe::Accessibility => may_use_accessibility(),
         };
         if granted {
             GrantStatus::Granted

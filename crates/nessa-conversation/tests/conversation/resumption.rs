@@ -1522,6 +1522,40 @@ mod turn_snapshot_clones {
         assert_eq!(sign_in.reports.lock().unwrap()[1].2, TurnSignIn::Worked);
     }
 
+    #[test]
+    fn spec_turn_021_what_a_message_carries_counts_with_its_text() {
+        use nessa_product_values::limits::{MAX_MCP_MESSAGE_BYTES, MAX_MESSAGE_JSON_BYTES};
+        let quotes = MAX_MESSAGE_JSON_BYTES - 2 - MAX_MCP_MESSAGE_BYTES;
+        let text = "\"".repeat(quotes) + &"x".repeat(MAX_MCP_MESSAGE_BYTES - quotes);
+        let taken = |message| {
+            ConversationService::canonical_user_message(MAX_MCP_MESSAGE_BYTES, "turn", message)
+                .is_ok()
+        };
+        assert!(taken(text_message(&text)));
+        let asking = |text: &str| crate::application::SubmittedMessage {
+            artifact: Some(crate::application::SubmittedArtifact {
+                artifact: "a".repeat(32),
+                version: 1,
+                quote: Some("\\".repeat(2048)),
+                comment: None,
+            }),
+            ..text_message(text)
+        };
+        assert!(!taken(asking(&text)));
+        assert!(taken(asking(&text[quotes..])));
+        let passing_on = |fill: char| crate::application::SubmittedMessage {
+            person_words: (0..4)
+                .map(|at| crate::application::SubmittedPersonWords {
+                    turn: format!("{at}{}", String::from(fill).repeat(255)),
+                    text: "x".repeat(10_000),
+                })
+                .collect(),
+            ..text_message(&"x".repeat(14_000))
+        };
+        assert!(taken(passing_on('a')));
+        assert!(!taken(passing_on('\u{1}')));
+    }
+
     #[tokio::test]
     async fn queued_turn_with_pending_notes_and_leave_note_clones_no_snapshot() {
         let sign_in = Arc::new(RecordingSignIn::default());

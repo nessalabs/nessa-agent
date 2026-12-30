@@ -150,6 +150,28 @@ export const nessaIcons: DesktopIconFamily = {
       <path d="M9 14.5h2" />
     </>,
   ),
+  rotatePhone: drawn(
+    <>
+      <rect x="4" y="6.75" width="8" height="10.5" rx="1.75" />
+      <path d="M10.5 3.25a5.5 5.5 0 0 1 5.75 5.75M14.25 7.5l2 2 2-2" />
+    </>,
+  ),
+  screenshot: drawn(
+    <>
+      <path d="M3.25 7.5c0-.83.67-1.5 1.5-1.5h1.9l1.1-1.75h4.5L13.35 6h1.9c.83 0 1.5.67 1.5 1.5v7c0 .83-.67 1.5-1.5 1.5H4.75c-.83 0-1.5-.67-1.5-1.5z" />
+      <circle cx="10" cy="10.75" r="2.5" />
+    </>,
+  ),
+  foldClosed: drawn(<rect x="5.75" y="3.75" width="8.5" height="12.5" rx="1.75" />),
+  foldBook: drawn(
+    <path d="M10 5.5v11M10 5.5 4.6 3.6c-.42-.15-.85.16-.85.6v9.9c0 .27.17.5.42.6L10 16.5l5.83-1.8c.25-.1.42-.33.42-.6V4.2c0-.44-.43-.75-.85-.6z" />,
+  ),
+  foldOpen: drawn(
+    <>
+      <rect x="2.75" y="4.25" width="14.5" height="11.5" rx="1.75" />
+      <path d="M10 4.25v11.5" />
+    </>,
+  ),
   cloudDevice: drawn(
     <path d="M6 15.5a3.25 3.25 0 0 1-.35-6.48 4.6 4.6 0 0 1 8.85 1.02A2.75 2.75 0 0 1 14.25 15.5z" />,
   ),

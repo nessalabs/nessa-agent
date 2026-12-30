@@ -2,6 +2,7 @@ import { issueExecutionTarget, type ExecutionTarget } from "../domain/execution-
 import { bounds, ProductMethod } from "../generated/product.js"
 import type {
   SessionArtifactReference,
+  SessionScreen,
   SessionViewPress,
   SessionExpectedSelection,
   SessionReceipt,
@@ -12,13 +13,12 @@ import type {
 import {
   imageAttachmentsProblem,
   linkedFilesProblem,
+  messageTextFits,
   uploadedFilesProblem,
 } from "../protocol/attachment-validate.js"
 import { validOwnerAskId } from "../protocol/conversation-validate.js"
 import { fitsProductShape } from "../protocol/product-shape.js"
 import { boundedText, validConversationId } from "./command-arguments.js"
-
-const utf8 = new TextEncoder()
 
 export type ConversationSubmission = Readonly<SessionReceipt> & {
   readonly sessionId: string
@@ -43,6 +43,7 @@ export type SubmissionInput = {
   readonly spoken?: boolean
   readonly artifact?: SessionArtifactReference
   readonly press?: SessionViewPress
+  readonly screen?: SessionScreen
 }
 declare const preparedSubmission: unique symbol
 export type PreparedSubmission = Omit<
@@ -121,12 +122,15 @@ export function prepareSubmission(input: SubmissionInput): PreparedSubmission {
   if (filesProblem) throw new TypeError(`Invalid message files: ${filesProblem}`)
   if (images.length === 0 && files.length === 0 && uploads.length === 0)
     boundedText(text, "Message", bounds.maxMessageTextBytes)
-  else if (
-    typeof text !== "string" ||
-    utf8.encode(text).byteLength > bounds.maxMessageTextBytes
-  )
+  const quote = input.artifact?.quote
+  const carried = [
+    ...(typeof quote === "string" ? [quote] : []),
+    ...files.map(({ path }) => path),
+    ...uploads.flatMap(({ name, mediaType }) => [name, mediaType]),
+  ]
+  if (typeof text !== "string" || !messageTextFits(text, carried))
     throw new TypeError(
-      `Message must contain at most ${bounds.maxMessageTextBytes} UTF-8 bytes`,
+      `Message must contain at most ${bounds.maxMessageTextBytes} UTF-8 bytes, and at most ${bounds.maxMessageJsonBytes} written as JSON`,
     )
   const ifAskId = input.ifAskId
   if (ifAskId !== undefined && !validOwnerAskId(ifAskId))
@@ -149,6 +153,9 @@ export function prepareSubmission(input: SubmissionInput): PreparedSubmission {
     throw new TypeError("Invalid view press")
   if (press && (mode === "steering" || images.length + files.length + uploads.length > 0))
     throw new TypeError("A view press is a queued message with only its answer")
+  const screen = input.screen && Object.freeze({ ...input.screen })
+  if (screen && mode === "steering")
+    throw new TypeError("Only a queued message says where it was asked from")
   const prepared = Object.freeze({
     ...(ifAskId === undefined ? {} : { ifAskId }),
     ...(input.returnsAsk === true ? { returnsAsk: true as const } : {}),
@@ -166,6 +173,7 @@ export function prepareSubmission(input: SubmissionInput): PreparedSubmission {
     ...(input.spoken === true ? { spoken: true } : {}),
     ...(input.artifact ? { artifact: Object.freeze({ ...input.artifact }) } : {}),
     ...(press ? { press } : {}),
+    ...(screen ? { screen } : {}),
     target: issueExecutionTarget(conversationId, executionId),
   }) as PreparedSubmission
   preparedValues.add(prepared)

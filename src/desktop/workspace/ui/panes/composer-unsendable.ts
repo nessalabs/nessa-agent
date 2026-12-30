@@ -30,7 +30,7 @@ export function useUnsendable(
       return { tone: "neutral", text: standing(handover) }
     if (isMoving) return { tone: "neutral", text: movingCopy }
     if (isFileLost(images)) return { tone: "warning", text: fileLostCopy }
-    return messageTooLong(quotedMessageText(quotes, text))
+    return messageTooLong(quotedMessageText(quotes, text), images)
       ? { tone: "warning", text: messageTooLongCopy }
       : undefined
   }, [handover, images, isMoving, quotes, text])

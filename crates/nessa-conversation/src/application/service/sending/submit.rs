@@ -6,6 +6,7 @@ use super::super::{
     ConversationCaller, ConversationService, Halt, LiveConversation, Reach, Reopen, SpanHandOff,
     SubmissionMode, SubmitFailure, Unadmitted, Writer,
 };
+use super::message_room::passed_on;
 use super::mutation::SubmissionPermit;
 use super::project_notices::PersonMessage;
 use super::saved_checks::{ConfirmSavedGrant, ReleaseAnswer};
@@ -15,7 +16,8 @@ use crate::application::mcp_apps::McpAppError;
 use crate::application::metadata_target::load_conversation;
 use crate::application::{
     AnswerAttempt, ConversationError, ConversationFileLinkAuditRecord, ConversationFileLinkCause,
-    ConversationFileLinkState, ConversationTurnOriginAuditRecord, SubmittedMessage,
+    ConversationFileLinkState, ConversationTurnOriginAuditRecord, OfferedScreen, ScreenTurn,
+    SubmittedMessage,
 };
 use futures_util::FutureExt;
 use nessa_agent_domain::agent_execution::executions::{
@@ -23,8 +25,7 @@ use nessa_agent_domain::agent_execution::executions::{
 };
 use nessa_agent_domain::agent_execution::permissions::TurnStanding;
 use nessa_agent_domain::agent_execution::prompts::{
-    ArtifactAsk, ImageReference, LinkedFile, PersonWords, PromptText, UploadedFileReference,
-    UserMessage,
+    ArtifactAsk, ImageReference, LinkedFile, PromptText, UploadedFileReference, UserMessage,
 };
 use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
 use nessa_agent_engine::handles::{
@@ -35,6 +36,7 @@ use nessa_agent_ports::agent_execution::executions::{AdmissionNotice, ExecutionU
 
 use nessa_agent_ports::agent_execution::sessions::SessionSnapshot;
 use nessa_conversation_core::ConversationId;
+use nessa_product_values::message_fits;
 use nessa_projection::{clipped, MAX_TEXT};
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_session_view::nudge;
@@ -89,6 +91,13 @@ fn completed_reply(snapshot: &SessionSnapshot, execution: &str) -> Option<String
         }
     }
     (!reply.is_empty()).then_some(reply)
+}
+
+fn screen_turn(conversation: &ConversationId, execution: &str) -> ScreenTurn {
+    ScreenTurn {
+        conversation: conversation.clone(),
+        execution: execution.to_owned(),
+    }
 }
 
 impl ConversationService {
@@ -192,21 +201,11 @@ impl ConversationService {
                 .transpose()?,
         )
         .pressing(message.press)
-        .passing_on(
-            message
-                .person_words
-                .into_iter()
-                .map(|words| {
-                    PersonWords::new(
-                        ExecutionId::new(words.turn)
-                            .map_err(|_| ConversationError::InvalidInput)?,
-                        PromptText::new(words.text).map_err(|_| ConversationError::InvalidInput)?,
-                    )
-                    .map_err(|_| ConversationError::InvalidInput)
-                })
-                .collect::<Result<Vec<_>, _>>()?,
-        )
+        .passing_on(passed_on(message.person_words).map_err(|_| ConversationError::InvalidInput)?)
         .map_err(|_| ConversationError::InvalidInput)?;
+        if !message_fits(message.written_texts()) {
+            return Err(ConversationError::InvalidInput);
+        }
         Ok((execution, message))
     }
 
@@ -314,6 +313,7 @@ impl ConversationService {
         let deadline = nessa_timer::clock::now() + self.inner.deletion_budgets.stop;
         let carried = Carried::default();
         let hand_off = SpanHandOff::default();
+        let mut is_retry = false;
         let (asked, outcome) = loop {
             if selection.is_none() && !writer.is_app() {
                 if let Ok(execution) = ExecutionId::new(execution_id.as_str()) {
@@ -338,6 +338,7 @@ impl ConversationService {
             {
                 break (asked, outcome);
             }
+            is_retry = true;
             nessa_timer::clock::sleep(std::time::Duration::from_millis(10)).await;
         };
         let asked = asked.load(Ordering::SeqCst);
@@ -347,6 +348,10 @@ impl ConversationService {
             &execution_id,
             self.inner.clock.as_ref(),
         );
+        if (is_retry || matches!(outcome, Ok(Err(Halt::Again(_))))) && !matches!(outcome, Ok(Ok(_)))
+        {
+            self.screen_asks().over(&screen_turn(&id, &execution_id));
+        }
         let failure = match outcome {
             Ok(Ok(receipt)) => return Ok(receipt),
             Ok(Err(Halt::Retired)) => SubmitFailure::Retired,
@@ -454,6 +459,7 @@ impl ConversationService {
             let settle_text = message.text.clone();
             let expected_selection = message.expected_selection.clone();
             let sent_from = message.sent_from.clone();
+            let screen = message.screen.clone();
             let (execution, message) = Self::canonical_user_message(
                 service.inner.limits.max_input_bytes,
                 &execution_id,
@@ -1108,6 +1114,15 @@ impl ConversationService {
                 sent = sent.approval_mode(mode);
             }
             let agent = live.agent.acting_as(actor.into());
+            let offered = screen
+                .filter(|_| !known && writer.is_owner() && matches!(mode, SubmissionMode::Queue))
+                .map(|screen| {
+                    let turn = screen_turn(&id, execution.as_str());
+                    OfferedScreen::new(service.screen_asks(), turn, screen)
+                });
+            if matches!(mode, SubmissionMode::Steer) && !writer.is_owner() {
+                service.screen_asks().let_go(&id);
+            }
             let given = match mode {
                 SubmissionMode::Queue => agent.send(sent).await.map(Steered::Waits),
                 SubmissionMode::Steer => agent.steer(sent).await,
@@ -1141,6 +1156,9 @@ impl ConversationService {
                             Some((Arc::downgrade(&live), took));
                     }
                 }
+            }
+            if let Some(offered) = offered.filter(|_| again || delivery.is_ok()) {
+                offered.sent();
             }
             let (steered, unrecorded) = match delivery {
                 Err(error) if again => return Err(Halt::Again(error)),
@@ -1216,6 +1234,8 @@ impl ConversationService {
         let id = turn.run().to_owned();
         if turn.result().now_or_never().is_some() {
             self.turns_ended(conversation);
+            self.screen_asks()
+                .over(&screen_turn(conversation, id.as_str()));
             let (sign_in, reply) = if new_submission {
                 live.agent
                     .session()
@@ -1253,6 +1273,9 @@ impl ConversationService {
         self.spawn_task(async move {
             let _result = turn.result().await;
             service.turns_ended(&conversation);
+            service
+                .screen_asks()
+                .over(&screen_turn(&conversation, id.as_str()));
             let (sign_in, reply) = live
                 .agent
                 .session()

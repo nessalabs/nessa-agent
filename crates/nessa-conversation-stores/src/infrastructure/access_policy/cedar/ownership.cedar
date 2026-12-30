@@ -965,6 +965,22 @@ when {
     !resource.deleted
 };
 
+@id("agent.use_screen")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"screen.use",
+    resource is NessaConversation::Conversation
+)
+when {
+    resource.ownerKind == "person" &&
+    principal in resource.owner &&
+    principal.organization == resource.organization &&
+    principal.ownerInitiated &&
+    !resource.deleted &&
+    context has screenOffered &&
+    context.screenOffered
+};
+
 @id("app.agent_tools")
 permit (
     principal is NessaConversation::AgentTurn,

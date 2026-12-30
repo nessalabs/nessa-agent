@@ -21,6 +21,7 @@ pub mod names {
     pub const GATEWAY_SET_AUTO_CONTINUE: &str = "gateway.setAutoContinue";
     pub const WINDOW_PUBLISH: &str = "window.publish";
     pub const WINDOW_ANSWER: &str = "window.answer";
+    pub const WINDOW_ANSWER_SCREEN: &str = "window.answerScreen";
     pub const WINDOW_GET: &str = "window.get";
     pub const WINDOW_ARRANGE: &str = "window.arrange";
     pub const WINDOW_CLOSE_PANE: &str = "window.closePane";
@@ -61,6 +62,7 @@ pub mod names {
         GATEWAY_SET_AUTO_CONTINUE,
         WINDOW_PUBLISH,
         WINDOW_ANSWER,
+        WINDOW_ANSWER_SCREEN,
         WINDOW_GET,
         WINDOW_ARRANGE,
         WINDOW_CLOSE_PANE,
@@ -167,6 +169,14 @@ impl ErrorCode for WindowPublishError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WindowAnswerError {}
 impl ErrorCode for WindowAnswerError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowAnswerScreenError {}
+impl ErrorCode for WindowAnswerScreenError {
     fn code(&self) -> &'static str {
         match *self {}
     }
@@ -704,6 +714,17 @@ impl Method for WindowAnswer {
     type Params = shapes::WindowAnswerParams;
     type Answer = shapes::WindowAnswerResult;
     type Error = WindowAnswerError;
+}
+pub struct WindowAnswerScreen;
+impl Method for WindowAnswerScreen {
+    const NAME: &'static str = names::WINDOW_ANSWER_SCREEN;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("window.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::WindowAnswerScreenParams;
+    type Answer = shapes::WindowAnswerScreenResult;
+    type Error = WindowAnswerScreenError;
 }
 pub struct WindowGet;
 impl Method for WindowGet {

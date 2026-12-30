@@ -3,8 +3,9 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { ClockProvider } from "../../../clock"
-import type { PictureReader, SimulatorsSource } from "../application/ports"
+import type { Answered, PictureReader, SimulatorsSource } from "../application/ports"
 import type { AgentUse } from "../model/agent-touch"
+import type { Look } from "../model/look"
 import type { PhoneInput } from "../model/phone-inputs"
 import type { PhonesListed } from "../model/phones"
 import { sampleSimulators } from "../testing"
@@ -66,7 +67,12 @@ function phones(mac: Partial<PhonesListed> = {}) {
   return { source, readers, inputs, asked }
 }
 
-async function show(source: SimulatorsSource, beside?: string, isPut = true) {
+async function show(
+  source: SimulatorsSource,
+  beside?: string,
+  isPut = true,
+  onPhoto?: (photo: File) => string,
+) {
   const onBeside = vi.fn(async () => isPut)
   const onTurnedOff = vi.fn()
   const draw = (at: string | undefined, isChatKnown = true, agentUse?: AgentUse) =>
@@ -74,12 +80,20 @@ async function show(source: SimulatorsSource, beside?: string, isPut = true) {
       root.render(
         <ClockProvider now={() => now} elapsed={() => now}>
           <SimulatorView
-            here={{ source, draw: () => ({ draw: async () => {}, close: () => {} }) }}
+            here={{
+              source,
+              draw: () => ({
+                draw: async () => {},
+                photo: async () => new Blob(["png"], { type: "image/png" }),
+                close: () => {},
+              }),
+            }}
             isChatKnown={isChatKnown}
             beside={at}
             agentUse={agentUse}
             onBeside={onBeside}
             onTurnedOff={onTurnedOff}
+            onPhoto={onPhoto}
           >
             {({ toolbar, page }) => (
               <>
@@ -194,7 +208,7 @@ it("[SIMVIEW-006|test|opened-again,gives-up,closed] opens a broken picture again
   expect(latest().closed).toBe(true)
 })
 
-it("[SIMVIEW-007|test|tap,in-order] sends taps and letters one at a time in the order they were made", async () => {
+it("[SIMVIEW-007|test|follows,in-order] sends touches and letters one at a time in the order they were made", async () => {
   const { source, readers, inputs } = phones(on("17"))
   let finish = () => {}
   await show(
@@ -225,18 +239,29 @@ it("[SIMVIEW-007|test|tap,in-order] sends taps and letters one at a time in the 
     target.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }))
   await act(async () => {
     pointer("pointerdown")
-    now = 90
+    pointer("pointermove")
+    pointer("pointermove")
     pointer("pointerup")
     key("h")
     key("i")
     key("Enter")
   })
-  const tap = { kind: "tap", at: { x: 5_000, y: 2_500 } }
-  expect(inputs).toEqual([tap])
+  const touch = {
+    kind: "touch",
+    touchId: "touch-1",
+    step: 0,
+    at: { x: 5_000, y: 2_500 },
+    isLifted: false,
+  }
+  expect(inputs).toEqual([touch])
+  const mark = host.querySelector<HTMLElement>(".phone-finger")
+  expect([mark?.style.left, mark?.style.top]).toEqual(["50%", "25%"])
+  await act(async () => finish())
   await act(async () => finish())
   await act(async () => finish())
   expect(inputs).toEqual([
-    tap,
+    touch,
+    { ...touch, step: 3, isLifted: true },
     { kind: "type", text: "hi" },
     { kind: "press", button: "return" },
   ])
@@ -527,4 +552,275 @@ it("[SIMVIEW-012|test|not-the-past] shows nothing of what the agent did before t
   await pass(300)
   expect(screen()).toBeDefined()
   expect(arrow()).toBeNull()
+})
+
+it("[SIMVIEW-004|test|already-on] gets the helper by itself for a phone that is already on, and only then opens its picture", async () => {
+  const { source, asked, readers } = phones({ ...on("17"), missing: "helper" })
+  await show(source, "17")
+  expect(host.textContent).toContain("Getting it ready")
+  expect(host.textContent).not.toContain("Starting")
+  expect(readers).toHaveLength(0)
+  for (let steps = 0; steps < 16; steps += 1) await pass(500)
+  expect(asked).toEqual(["install helper"])
+  expect(readers).toHaveLength(1)
+})
+
+it("[SIMVIEW-004|test|already-on] never says that a phone that is already on is starting, however long its helper takes", async () => {
+  const { source } = phones({ ...on("17"), missing: "helper" })
+  await show({ ...source, install: () => new Promise(() => {}) }, "17")
+  await pass(30_000)
+  expect(host.textContent).toContain("Getting it ready")
+  expect(host.textContent).not.toContain("tart")
+})
+
+it("[SIMVIEW-007|test|finger-stays] a finger that rests is told each second until it is lifted", async () => {
+  const { source, readers, inputs } = phones(on("17"))
+  await show(source, "17")
+  await act(async () => readers[0]?.reader.draw(still))
+  const pointer = (type: string) =>
+    act(
+      async () =>
+        void screen().dispatchEvent(
+          new PointerEvent(type, { bubbles: true, isPrimary: true }),
+        ),
+    )
+  await pointer("pointerdown")
+  await pass(2_000)
+  expect(inputs.length).toBeGreaterThanOrEqual(2)
+  await pointer("pointercancel")
+  const told = inputs.length
+  expect(inputs.at(-1)).toMatchObject({ isLifted: true })
+  await pass(5_000)
+  expect(inputs).toHaveLength(told)
+})
+
+it("[SIMVIEW-013|test|repair] says that touch is off, and repairs it after a press", async () => {
+  const { source } = phones(on("17"))
+  const repaired = later<typeof done>()
+  const repair = vi.fn(() => repaired.value)
+  await show(
+    {
+      ...source,
+      input: async (_, input) =>
+        input.kind === "press" && input.button === "home"
+          ? done
+          : { ok: false, why: "touchOff" },
+      repair,
+    },
+    "17",
+  )
+  await press("Lock or wake")
+  expect(host.textContent).toContain("Touch stopped working. Repairing closes open apps")
+  await press("Home")
+  expect(repair).not.toHaveBeenCalled()
+  await press("Repair")
+  expect(repair).toHaveBeenCalledExactlyOnceWith("17")
+  expect(host.textContent).toContain("Repairing touch")
+  await act(async () => repaired.finish(done))
+  expect(host.querySelector(".phone-notice")).toBeNull()
+})
+
+it("[SIMVIEW-013|test|stays] keeps saying so when a finger that touch stopped under is lifted", async () => {
+  const { source, readers, inputs } = phones(on("17"))
+  await show(
+    {
+      ...source,
+      input: async (_, input) => {
+        inputs.push(input)
+        return input.kind === "type" ? { ok: false, why: "touchOff" } : done
+      },
+    },
+    "17",
+  )
+  await act(async () => readers[0]?.reader.draw(still))
+  const pointer = (type: string) =>
+    act(async () => {
+      screen().dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          isPrimary: true,
+          clientX: 5,
+          clientY: 5,
+        }),
+      )
+    })
+  await pointer("pointerdown")
+  await act(async () => {
+    screen().dispatchEvent(new KeyboardEvent("keydown", { key: "h", bubbles: true }))
+  })
+  await pointer("pointerup")
+  expect(inputs.map(({ kind }) => kind)).toEqual(["touch", "type"])
+  expect(the("Repair")).toBeDefined()
+})
+
+const duo = {
+  phones: [
+    {
+      phoneId: "duo",
+      name: "My folding phone",
+      system: "iOS 27.0",
+      power: "on" as const,
+      model: { name: "iPhone Duo", width: 1_398, height: 2_034, folds: true },
+    },
+  ],
+}
+const holds = (hinge: number) =>
+  ({ kind: "held", held: { turn: 0, orientation: "portrait", hinge } }) as const
+const percent = () => host.querySelector(".phone-fold-percent")?.textContent
+
+it("[SIMVIEW-014|test|slides] folds with the slider, and goes back to what the phone says once it has answered", async () => {
+  const { source, readers, inputs } = phones(duo)
+  await show(source, "duo")
+  await act(async () => readers[0]?.reader.draw(holds(0)))
+  expect(percent()).toBe("0%")
+  const slider = host.querySelector<HTMLInputElement>("[type=range]")
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+      slider,
+      "92",
+    )
+    slider?.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  expect(inputs).toEqual([{ kind: "fold", degrees: 92 }])
+  expect(percent()).toBe("51%")
+  await act(async () => readers[0]?.reader.draw(holds(40)))
+  expect(percent()).toBe("51%")
+  await act(async () => readers[0]?.reader.draw(holds(92)))
+  await act(async () => readers[0]?.reader.draw(holds(36)))
+  expect(percent()).toBe("20%")
+})
+
+it("[SIMVIEW-014|test|refused] shows how the phone really is when it never folds", async () => {
+  const { source, readers } = phones(duo)
+  await show({ ...source, input: async () => ({ ok: false, why: "failed" }) }, "duo")
+  await act(async () => readers[0]?.reader.draw(holds(180)))
+  document.documentElement.dataset.motion = "reduced"
+  await press("Closed")
+  delete document.documentElement.dataset.motion
+  expect(percent()).toBe("0%")
+  await pass(4_000)
+  expect(percent()).toBe("100%")
+})
+
+it("[SIMVIEW-014|test|bends] bends to a pose and presses its button in", async () => {
+  const { source, readers, inputs } = phones(duo)
+  await show(source, "duo")
+  await act(async () => readers[0]?.reader.draw(holds(0)))
+  await press("Book")
+  await pass(1_000)
+  expect(inputs.at(-1)).toEqual({ kind: "fold", degrees: 130 })
+  expect(inputs.length).toBeGreaterThan(3)
+  expect(the("Book")?.getAttribute("aria-pressed")).toBe("true")
+})
+
+it("[SIMVIEW-014|test|only-folding] has no fold buttons on a phone that doesn't fold", async () => {
+  await show(phones(on("17")).source, "17")
+  expect(the("Rotate")).toBeDefined()
+  expect(the("Open")).toBeUndefined()
+  expect(host.querySelector("[type=range]")).toBeNull()
+})
+
+it("[SIMVIEW-015|test|turns] turns the phone and draws it as it is held", async () => {
+  const { source, readers, inputs } = phones(on("17"))
+  await show(source, "17")
+  await press("Rotate")
+  expect(inputs).toEqual([{ kind: "turn", to: "landscape_left" }])
+  const held = { turn: 90, orientation: "landscape_left" } as const
+  await act(async () => readers[0]?.reader.draw({ kind: "held", held }))
+  expect(
+    host
+      .querySelector<HTMLElement>(".phone-body")
+      ?.style.getPropertyValue("--phone-roll"),
+  ).toBe("90deg")
+  await press("Rotate")
+  expect(inputs.at(-1)).toEqual({ kind: "turn", to: "portrait_upside_down" })
+})
+
+it("[SIMVIEW-016|test|added,refused] puts a picture of the phone in the message and says what became of it", async () => {
+  const { source, readers } = phones(on("17"))
+  const onPhoto = vi.fn((_: File) => "Added to your message")
+  await show(source, "17", true, onPhoto)
+  const name = "Add a screenshot to the message"
+  expect(the(name)).toHaveProperty("disabled", true)
+  await act(async () => readers[0]?.reader.draw(still))
+  await press(name)
+  await pass(0)
+  expect(onPhoto.mock.lastCall?.[0]).toMatchObject({
+    name: "iPhone 17.png",
+    type: "image/png",
+  })
+  expect(host.querySelector(".phone-trouble")?.textContent).toBe("Added to your message")
+  await pass(5_000)
+  expect(host.querySelector(".phone-trouble")?.textContent).toBe("")
+  onPhoto.mockReturnValueOnce("An image can be 5 MiB at most.")
+  await press(name)
+  await pass(0)
+  expect(host.querySelector(".phone-trouble")?.textContent).toBe(
+    "An image can be 5 MiB at most.",
+  )
+})
+
+it("[SIMVIEW-018|test|reads,marks,refused] marks how the phone looks each time the menu opens, and says a change it didn't take", async () => {
+  const { source } = phones(on("17"))
+  const [first, again] = [later<Answered<Look>>(), later<Answered<Look>>()]
+  let asked = 0
+  const wanted: Look[] = []
+  await show(
+    {
+      ...source,
+      look: () => (asked++ ? again : first).value,
+      setLook: async (_, look) => {
+        wanted.push(look)
+        return { ok: false, why: "failed" }
+      },
+    },
+    "17",
+  )
+  const marked = () =>
+    [...document.querySelectorAll("[role=menuitemradio][aria-checked=true]")].map(
+      (each) => each.textContent,
+    )
+  const open = async () => {
+    const button = the("Light, dark and text size")
+    await act(async () => {
+      button?.focus()
+      button?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+    })
+    await pass(0)
+  }
+  await open()
+  expect(marked()).toEqual([])
+  await act(async () =>
+    first.finish({
+      ok: true,
+      value: { appearance: "dark", textSize: "extra_large" },
+    }),
+  )
+  expect(marked()).toEqual(["Dark", "Standard"])
+  await act(async () =>
+    [...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")][0]?.click(),
+  )
+  await pass(500)
+  expect(wanted).toEqual([{ appearance: "light" }])
+  expect(host.querySelector(".phone-trouble")?.textContent).toBe(
+    "The phone didn’t change its look",
+  )
+  await open()
+  expect(marked()).toEqual([])
+})
+
+it("[SIMVIEW-018|test|refused] keeps what an earlier phone answers off the phone shown now", async () => {
+  const both = [...on("17").phones, ...on("16").phones]
+  const { source } = phones({ phones: both })
+  const asked = later<Answered<Look>>()
+  const { draw } = await show({ ...source, look: () => asked.value }, "17")
+  const button = the("Light, dark and text size")
+  await act(async () => {
+    button?.focus()
+    button?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+  })
+  await draw("16")
+  await act(async () => asked.finish({ ok: false, why: "failed" }))
+  await pass(0)
+  expect(document.querySelector(".phone-trouble")?.textContent).toBe("")
 })

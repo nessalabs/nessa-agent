@@ -3,7 +3,7 @@ id: gateway-project-services
 title: A project's services
 kind: statechart
 status: implemented
-sourceRevision: "b46971f53b23a01563762e0cd88d9761d99bba18"
+sourceRevision: "e7994aed8689032767371885f252f73ed9760798"
 summary: A server an agent starts is kept by Shepherd, outlives the gateway and
   ends with its chat.
 parent: gateway
@@ -93,6 +93,12 @@ then tries again, and a stop it is asked for meanwhile is carried out once it ha
 The program is gone, so the window says so. The end stays in memory and is written as soon
 as it can be, before anything else about that service. Until then a stop does not answer
 that it is stopped, and the service can't be started again or removed.
+
+## A name used again
+
+What is written down names the service itself, not only its chat and name. One made under
+the name of a removed one starts again at its first run, and is another service in the
+record. A refused start names no service when there was none of that name.
 
 ## Late reports
 

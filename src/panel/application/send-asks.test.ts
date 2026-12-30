@@ -21,8 +21,8 @@ function source(asks: Ask[]) {
 
 it("HOLDASK-003 sends each ask once, in order, however often it is told", async () => {
   const asks = [
-    { id: 1, words: "one", seen: true },
-    { id: 2, words: "two", seen: false },
+    { id: 1, words: "one", seen: true, screen: null },
+    { id: 2, words: "two", seen: false, screen: null },
   ]
   const from = source(asks)
   const send = vi.fn(async ({ words }: Ask) => {
@@ -34,15 +34,15 @@ it("HOLDASK-003 sends each ask once, in order, however often it is told", async 
   asked()
   await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2))
   expect(from.did).toEqual(["picture 1", "send one", "taken 1", "send two", "taken 2"])
-  asks.push({ id: 3, words: "three", seen: false })
+  asks.push({ id: 3, words: "three", seen: false, screen: null })
   asked()
   await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(3))
 })
 
 it("HOLDASK-005 brings the panel up when an ask was not sent, and goes on", async () => {
   const from = source([
-    { id: 1, words: "one", seen: false },
-    { id: 2, words: "two", seen: false },
+    { id: 1, words: "one", seen: false, screen: null },
+    { id: 2, words: "two", seen: false, screen: null },
   ])
   const send = vi.fn(async ({ words }: Ask) => {
     if (words === "one") throw new Error("no")

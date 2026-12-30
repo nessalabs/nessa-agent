@@ -11,7 +11,10 @@ Saurav, 2026-12-27: "lets support this as a native thing but still yk we can do
 the work so any plugin can get the same level of access as well".
 
 So Nessa owns the calls, and its own screen uses only calls a plugin can be
-given. This document is the calls. The picture goes over a
+given. Saurav, 2026-12-30: "i see the phone didn't take that a lot", "we see a touch
+sensation nicely with that hand and see where we clicked ... also its superfast". So a
+finger is followed while it moves, and touch that Apple switched off is named and repaired.
+This document is the calls. The picture goes over a
 [live feed](live-feeds.md). What a Mac lacks, and how Nessa
 installs it, is in [getting a Mac ready](simulator-setup.md).
 
@@ -21,7 +24,7 @@ installs it, is in [getting a Mac ready](simulator-setup.md).
 | --- | --- |
 | Simulator | A phone or tablet Apple's Simulator knows, by its id, on or off |
 | Element | One thing on its screen: a name to point at it, its role, words and place |
-| Input | A tap, a drag, text or a button |
+| Input | A tap, a drag, a finger that is followed, text or a button |
 | Helper | Nessa's own small Node program for one simulator that is on. It reads the screen and does the input |
 
 Places on the screen are ten-thousandths of its width and height, whole numbers
@@ -56,6 +59,18 @@ has to know a phone's size.
   came, and none of iOS's own notices came at that moment. So a start looks at the
   picture: a start screen is nearly all one color (98% there), a home screen is not (71%).
 - **An element that is gone is refused, never guessed at.**
+- **A touch at a place reads nothing first.** Reading the whole screen took 0.6 to 1.4
+  seconds on a real Mac, so only a tap by name does it.
+- **A finger is told in numbered steps.** Its first step puts it down, later ones move it,
+  the last lifts it. A step that comes twice or late is left out, so no
+  answer is remembered for it.
+- **A refusal is not a broken helper.** What the phone refuses leaves the helper and its
+  picture. A helper is replaced when it ended, didn't answer, or failed three times in a row.
+- **Touch can be switched off by Apple, and only a person may repair it.** When another
+  program on the Mac drives the same phone, such as Apple's Device Hub, iOS stops
+  taking touches and keys the way serve-sim sends them. serve-sim says so and does nothing.
+  The repair restarts what draws the phone's screen, which closes the open apps, so Nessa
+  never does it by itself.
 - **Text is pasted, or typed by its keys when asked.** A paste takes any letter,
   but it replaces what the simulator's own clipboard held, and iOS can put a space
   before it when there is text already. Keys do neither, so a person's typing goes by
@@ -104,13 +119,13 @@ sequenceDiagram
   Required scenarios: stops-a-start, earlier-refused, later-runs, still-looks-off
 - **SIM-005** [test]: `simulators.getScreen` answers what is on the screen, each element with a name, role, words, place and whether it can be used. An answer too large for one call is cut at the end and says so.
   Required scenarios: elements, cut-when-large
-- **SIM-006** [test]: `simulators.tap` touches an element by name or a place. An element is looked up again right before the touch, and one that is gone or off the screen is refused with `simulator_element_gone` and nothing is touched. A name is good only for the helper that gave it: after another took over, it is gone. While what is on the screen can't be read, nothing is touched by name. The answer says where the finger touched, which is the middle of what is seen of an element, to about a point and as large as it was just before the touch, in the same parts of the screen as a place that is asked for.
+- **SIM-006** [test]: `simulators.tap` touches an element by name or a place. An element is looked up again right before the touch, and one that is gone or off the screen is refused with `simulator_element_gone` and nothing is touched. A tap at a place doesn't read the screen first. A name is good only for the helper that gave it: after another took over, it is gone. While what is on the screen can't be read, nothing is touched by name. The answer says where the finger touched, which is the middle of what is seen of an element, to about a point and as large as it was just before the touch, in the same parts of the screen as a place that is asked for.
   Required scenarios: by-name, by-place, gone-refused, helper-replaced, unread-refused, says-where
-- **SIM-007** [test]: `simulators.drag`, `simulators.type` and `simulators.press` move a finger from one place to another, put text in the field that is in use by pasting it or by pressing its keys, and press the home or side button, or the delete or return key. A drag that begins at the bottom edge is told to iOS as one, so it goes home. A place means the same spot whichever way the phone is turned. When the phone shows a sideways picture and nobody told the helper which way it was turned, nothing is touched and the answer says to turn it upright. A finger that was put down is lifted, also when a step fails.
-  Required scenarios: turned-phone, turned-elsewhere, no-accessibility, any-letter, by-keys, by-keys-broken, keys, finger-lifted, slow-phone, from-the-edge
+- **SIM-007** [test]: `simulators.drag`, `simulators.type` and `simulators.press` move a finger from one place to another, put text in the field that is in use by pasting it or by pressing its keys, and press the home or side button, or the delete or return key. A drag that begins at the bottom edge is told to iOS as one, so it goes home. A place means the same spot whichever way the phone is turned. When the phone shows a sideways picture and nobody told the helper which way it was turned, an element is not touched by name and the answer says to turn it upright. A finger that was put down is lifted, also when a step fails.
+  Required scenarios: does-not-read-first, turned-phone, turned-elsewhere, no-accessibility, any-letter, by-keys, by-keys-broken, keys, finger-lifted, slow-phone, from-the-edge
 - **SIM-008** [test]: Calls on one simulator run one at a time in the order they came. A call on one never waits for another simulator. One that waited 4 minutes, a stop too, is refused as busy and does nothing.
   Required scenarios: in-order, apart, too-long
-- **SIM-009** [test]: A helper ends when Nessa does, also when Nessa is killed. One that ends by itself, or doesn't answer in time, or whose simulator fails it, is let go and the next call starts another. An input it may have done is answered as perhaps done.
+- **SIM-009** [test]: A helper ends when Nessa does, also when Nessa is killed. One that ends by itself, or doesn't answer in time, or fails three calls in a row, is let go and the next call starts another. One that answered that something failed is kept until then. An input it may have done is answered as perhaps done, also when touch was switched off halfway.
   Required scenarios: ends-with-nessa, next-call-starts-another, perhaps-done
 - **SIM-010** [test]: Only a process that has the run's secret is served by the helper, over a socket only this person of the computer can reach. No port is opened.
   Required scenarios: no-secret-refused, no-port
@@ -129,6 +144,17 @@ sequenceDiagram
 - **SIM-016** [eval]: A plugin's own page shows that the picture of a simulator arrives, and that it ends with a stop.
   Required scenarios: page-watches
 
+- **SIM-018** [test]: `simulators.touch` puts a finger down, moves it and lifts it, one numbered step for each call, so the phone follows it as it moves. A step that comes twice, or after a later one, does nothing. One finger is down at a time: another one lifts the first. A finger that begins at the bottom edge and moves is told to iOS as from there. One that isn't heard of for 3 seconds is lifted where it was, and so is one that is down when any other input comes. A step after the lifting does nothing. One that rests at the bottom edge goes down after a quarter of a second, also as from the edge. A lifting that fails is tried once more.
+  Required scenarios: follows, once, one-finger, from-the-edge, lifted, left-down
+- **SIM-019** [test]: When Apple has switched touch off for a simulator, an input is refused with `simulator_touch_off` and the phone takes nothing. A text that was to be pasted may already be on its clipboard. `simulators.repair` switches it on again, waits until the phone's home screen has started anew, and starts a new helper for the next call. It closes the open apps. A repair that failed or was stopped half way is done in full the next time. When touch was not switched off, no app is closed and only the helper is replaced. It is done once for a request id, recorded before and after as a start is, and one that is off is refused.
+  Required scenarios: touch-off, repaired, nothing-to-repair, done-once, recorded, off-refused, repair-fails
+- **SIM-020** [test]: `simulators.fold` opens a phone that folds to an angle from 0 (closed) to 180 (flat), and `simulators.turn` turns a phone to be held one of four ways. A turn is answered once the phone says it is held so. Folding one that has no hinge is refused. The live picture says between its packets how the phone is held and folded: byte 5 and then JSON with `turn` (degrees to turn the picture by to see it upright), `orientation`, and `hinge` when it folds. It comes first and again after each change. Touches are places in the picture as it is seen upright, on whichever screen is lit.
+  Required scenarios: folds, turns, picture-says-how, unfolded
+- **SIM-021** [test]: The list says which model a simulator is, whatever the person named it: the model's name, the size of its screen in pixels when it is held upright, and whether it folds. A phone that folds has the size of its outer screen. When Apple's files don't say, the list goes without it.
+
+- **SIM-022** [test]: `simulators.getLook` says whether a phone that is on is light or dark and how large its text is, in Apple's twelve sizes, read from the phone each time and never remembered. `simulators.setLook` sets one of them or both; a call with neither is refused. When the second fails after the first was set, the answer says that something may have changed. A part the phone doesn't say is left out.
+  Required scenarios: model
+
 ## Cost
 
 A list is one run of `simctl`, O(n) for n simulators, and at most two more of
@@ -140,8 +166,7 @@ process for each simulator that is in use.
 
 ## Not here
 
-- Touches while a finger moves.
-- Turning the phone, photos and recordings.
+- Recordings. `getPicture` shows the outer screen of a phone that folds, also when it is open.
 - Android.
 
 ## Not tried on a Mac
@@ -158,6 +183,9 @@ through a pipe of their own, so nothing serve-sim prints can be taken for one.
 
 A plugin's calls run one at a time, as any plugin's do. So its own stop waits
 for its own start; a person's stop, or another plugin's, does not.
+
+The repair was read in serve-sim's source and has not been run on a Mac by Nessa. Touch can
+be switched off again as long as the other program uses the phone.
 
 The tests use a stand-in for `xcrun` and one for serve-sim. What serve-sim does
 with a real phone was read in its source, not seen.

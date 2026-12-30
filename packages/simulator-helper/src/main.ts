@@ -12,7 +12,9 @@ import { pathToFileURL } from "node:url"
 import { NotDone, type Asked } from "./asked"
 import { now } from "./composition/clock"
 import { Simulator } from "./simulator"
-import { ask, InputLine, rawGet } from "./wire"
+import { Poses, sendPicture } from "./picture"
+import { poseOf } from "./turned"
+import { ask, headersOf, InputLine, rawGet } from "./wire"
 
 interface Middleware {
   (asked: IncomingMessage, answer: ServerResponse, next: () => void): void
@@ -31,6 +33,7 @@ interface ServeSim {
 }
 
 const basePath = "/sim"
+const picturePath = "/picture"
 
 const answers = 3
 
@@ -60,12 +63,24 @@ async function open(library: string, device: string): Promise<Opened> {
     requireTokenOnLoopback: true,
     servesDevice: async (asked) => asked === device,
   })
-  const server = createServer((asked, answer) =>
+  const reach = { socketPath, secret }
+  const helper = `${basePath}/helper/${encodeURIComponent(device)}`
+  const poses = new Poses()
+  const input = new InputLine(reach, `${helper}/ws`, (screen) =>
+    poses.hear(poseOf(screen)),
+  )
+  const isPicture = ({ url, headers }: IncomingMessage) =>
+    url === picturePath && headers.authorization === headersOf(reach).authorization
+  const server = createServer((asked, answer) => {
+    if (isPicture(asked)) {
+      void input.open().catch(() => {})
+      return sendPicture(answer, reach, `${helper}/stream.avcc`, poses)
+    }
     middleware(asked, answer, () => {
       answer.writeHead(404)
       answer.end()
-    }),
-  )
+    })
+  })
   server.on("upgrade", (asked, socket: Socket, head) =>
     middleware.handleUpgrade(asked, socket, head),
   )
@@ -74,21 +89,20 @@ async function open(library: string, device: string): Promise<Opened> {
     server.listen(socketPath, done)
   })
   chmodSync(socketPath, 0o600)
-  const reach = { socketPath, secret }
-  const helper = `${basePath}/helper/${encodeURIComponent(device)}`
   const simulator = new Simulator({
     get: (path) => ask(reach, `${helper}${path}`),
     post: (path, sent) => ask(reach, `${helper}${path}`, sent),
     pasteboard: (sent) =>
       ask(reach, `${basePath}/pasteboard?device=${encodeURIComponent(device)}`, sent),
-    input: new InputLine(reach, `${helper}/ws`),
+    input,
+    poses,
     wait: (ms) => wait(ms),
     now,
     run: randomBytes(4).toString("hex"),
   })
   return {
     simulator,
-    picture: { socket: socketPath, request: rawGet(reach, `${helper}/stream.avcc`) },
+    picture: { socket: socketPath, request: rawGet(reach, picturePath) },
   }
 }
 
@@ -99,6 +113,7 @@ async function answered(simulator: Simulator, asked: Asked): Promise<object> {
     return {
       id: asked.id,
       why: error instanceof NotDone ? error.why : "perhapsDone",
+      ...(error instanceof NotDone && error.isBegun ? { begun: true } : {}),
       words: error instanceof Error ? error.message : String(error),
     }
   }

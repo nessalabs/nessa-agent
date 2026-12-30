@@ -68,11 +68,20 @@ impl fmt::Display for System {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Model {
+    pub name: String,
+    pub width: u32,
+    pub height: u32,
+    pub folds: bool,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Simulator {
     pub id: SimulatorId,
     pub name: String,
     pub system: System,
     pub power: Power,
+    pub model: Option<Model>,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -139,6 +148,7 @@ mod tests {
             name: name.to_owned(),
             system: System::ios(system).unwrap(),
             power,
+            model: None,
         }
     }
 

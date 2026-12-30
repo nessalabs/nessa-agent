@@ -1,7 +1,12 @@
 use super::*;
+use crate::application::service::projects_in_memory::{FoldersMadeIn, ProjectsInMemory};
 use crate::application::{
-    comes_before_the_work, error_code, AgentPlace, AskForBase, Base, BaseRefused,
-    ConversationFolder, EnvironmentFuture, WorkingCopies,
+    comes_before_the_work, error_code, AgentPlace, AskForBase, AskForWork, Base, BaseRefused,
+    ChannelsWiring, ConversationFolder, EnvironmentFuture, WorkOutcome, WorkStanding, WorkStart,
+    WorkingCopies,
+};
+use crate::domain::{
+    Channel, ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
 };
 use nessa_agent_ports::agent_execution::commands::CreationFailure;
 use nessa_product_values::shapes::SessionErrorCode;
@@ -42,7 +47,29 @@ impl WorkingCopies for Copies {
         let asked = self.asked.lock().unwrap();
         let last = asked.iter().rfind(|ask| ask.chat == *chat);
         let base = last.and_then(|ask| ask.base.as_ref());
-        Ok(base.filter(|base| base.own_copy).map(|_| COPY.into()))
+        Ok(base
+            .filter(|base| matches!(base, Base::ByItself | Base::Branch { own_copy: true, .. }))
+            .map(|_| COPY.into()))
+    }
+
+    fn start_of_work(
+        &self,
+        _: ConversationId,
+    ) -> EnvironmentFuture<'_, Result<Option<WorkStart>, ConversationError>> {
+        Box::pin(async { Ok(None) })
+    }
+    fn work(
+        &self,
+        _: ConversationId,
+    ) -> EnvironmentFuture<'_, Result<Option<WorkStanding>, ConversationError>> {
+        Box::pin(async { Ok(None) })
+    }
+
+    fn change_work(
+        &self,
+        _: AskForWork,
+    ) -> EnvironmentFuture<'_, Result<WorkOutcome, ConversationError>> {
+        Box::pin(async { Ok(WorkOutcome::NoWorktree) })
     }
 }
 
@@ -83,10 +110,17 @@ impl ConversationAgentSource for Placing {
 
 fn from(branch: &str, own_copy: bool) -> RequestedConversation {
     RequestedConversation {
-        base: Some(Base {
+        base: Some(Base::Branch {
             branch: branch.into(),
             own_copy,
         }),
+        ..Default::default()
+    }
+}
+
+fn by_itself() -> RequestedConversation {
+    RequestedConversation {
+        base: Some(Base::ByItself),
         ..Default::default()
     }
 }
@@ -109,7 +143,11 @@ impl Gateway {
         let agents = only(Arc::new(Provider::new(
             Arc::new(ProviderFactory::default()),
         )));
-        let (service, storage, metadata) = fixture_in(
+        let channels = ChannelsWiring {
+            store: Arc::<ProjectsInMemory>::default(),
+            folders: Arc::new(FoldersMadeIn(dir.path().join("made"))),
+        };
+        let (service, storage, metadata) = fixture_wired(
             &dir.path().join("data"),
             ConversationAgents::from_source(
                 [AgentId::CLAUDE].into(),
@@ -121,6 +159,10 @@ impl Gateway {
             )
             .unwrap(),
             here.with_working_copies(copies.clone()),
+            ConversationWiring {
+                channels: Some(channels),
+                ..Default::default()
+            },
         );
         Self {
             service,
@@ -279,6 +321,7 @@ async fn spec_chatbase_007_the_receipt_names_the_base() {
     for other in [
         from("main", false),
         from("later", true),
+        by_itself(),
         RequestedConversation::default(),
     ] {
         assert!(matches!(look(other).await, Err(CreationFailure::Conflict)));
@@ -300,4 +343,102 @@ async fn spec_chatbase_001_a_copy_and_a_base_do_not_mix() {
     ));
     assert!(gateway.copies.asked.lock().unwrap().is_empty());
     gateway.end().await;
+}
+
+async fn project(service: &ConversationService) -> Channel {
+    service
+        .create_channel(
+            caller("project"),
+            caller("project").owner(),
+            "project".into(),
+            ChannelRequest {
+                name: ChannelName::new("site").unwrap(),
+                folder: None,
+                defaults: ChannelDefaults {
+                    agent: AgentId::CLAUDE,
+                    model: ConversationModelId::new("test").unwrap(),
+                    mode: ConversationApprovalMode::Ask,
+                },
+                notes: ChannelNotes::new("").unwrap(),
+                resources: ChannelResources::new(vec![]).unwrap(),
+                coordinator_on: false,
+                twin_of: None,
+                made_for: None,
+            },
+        )
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn spec_chatbase_010_the_receipt_names_it() {
+    let gateway = Gateway::new();
+    let chat = id();
+    let project = project(&gateway.service).await;
+    let there = |wanted: RequestedConversation| RequestedConversation {
+        channel: Some(project.id().clone()),
+        ..wanted
+    };
+    gateway
+        .create(&chat, "one", there(by_itself()))
+        .await
+        .unwrap();
+    let asked = gateway.copies.asked.lock().unwrap().clone();
+    assert_eq!(asked[0].base, Some(Base::ByItself));
+    for (wanted, is_it) in [(there(by_itself()), true), (there(from("", true)), false)] {
+        let found = gateway
+            .service
+            .lookup_creation(gateway.storage.clone(), chat.clone(), caller("one"), wanted)
+            .await;
+        assert_eq!(matches!(found, Ok(Some(_))), is_it);
+    }
+    gateway.end().await;
+}
+
+#[tokio::test]
+async fn spec_chatbase_010_a_chat_in_no_project() {
+    let gateway = Gateway::new();
+    let made = gateway.create(&id(), "one", by_itself()).await;
+    assert_eq!(made.unwrap().stage(), CreationStage::Ready);
+    assert_eq!(gateway.copies.asked.lock().unwrap()[0].base, None);
+    gateway.end().await;
+}
+
+#[tokio::test]
+async fn spec_chatbase_010_a_projects_coordinator() {
+    let gateway = Gateway::new();
+    let project = project(&gateway.service).await;
+    let wanted = RequestedConversation {
+        channel: Some(project.id().clone()),
+        ..by_itself()
+    };
+    let made = gateway
+        .create(&project.coordinator_id(), "one", wanted)
+        .await;
+    assert_eq!(made.unwrap().stage(), CreationStage::Ready);
+    assert_eq!(gateway.copies.asked.lock().unwrap()[0].base, None);
+    gateway.end().await;
+}
+
+#[tokio::test]
+async fn spec_chatbase_010_a_gateway_without_copies() {
+    let dir = tempfile::tempdir().unwrap();
+    let (service, storage, metadata) = fixture(
+        &dir.path().join("data"),
+        Arc::new(ProviderFactory::default()),
+    );
+    let create = |request: &'static str, wanted| {
+        service.create_command(storage.clone(), id(), caller(request), wanted)
+    };
+    assert_eq!(
+        create("one", by_itself()).await.unwrap().stage(),
+        CreationStage::Ready
+    );
+    assert!(matches!(
+        create("two", from("main", true)).await,
+        Err(CreationFailure::Target(
+            ConversationError::EnvironmentNotConfigured
+        ))
+    ));
+    retire(service, storage, metadata).await;
 }

@@ -37,6 +37,7 @@ import {
   sampleStepAgents,
   sampleTrips,
   sampleWidgetSession,
+  sampleWork,
   sampleAppProject,
   sampleAppProjectScene,
   sampleWorkspaceIndex,
@@ -67,6 +68,7 @@ import { sampleMachineFolders } from "./folder-picker/adapters/in-memory/sample-
 import { sampleInstalledApps } from "./installed-apps/adapters/sample-installed-apps"
 import type {
   ChangesSource,
+  WorkSource,
   DecisionInsightsSource,
   DecisionSource,
   DecisionsCallSource,
@@ -97,6 +99,7 @@ export interface SampleParts {
   readonly decisionInsights: DecisionInsightsSource
   readonly decisionsCall: DecisionsCallSource
   readonly changes: ChangesSource
+  readonly work: WorkSource
   readonly chatFacts: ChatFactsReads
   readonly artifacts: InMemoryArtifacts
   readonly terminals: TerminalSource
@@ -197,6 +200,7 @@ function sampleParts(
     }),
     decisionsCall: sampleDecisionsCall({ after, elapsed }),
     changes,
+    work: sampleWork(),
     chatFacts: new ChatFactsReads(sampleChatFacts(changes, after), now),
     artifacts,
     ...(docs

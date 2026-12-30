@@ -5,7 +5,7 @@ use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::agent_execution::prompts::{ImageReference, PromptText, UserMessage};
 use nessa_agent_domain::agent_execution::ExecutionError;
 use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
-use nessa_product_values::limits::MAX_MCP_MESSAGE_BYTES;
+use nessa_product_values::{limits::MAX_MCP_MESSAGE_BYTES, message_fits};
 use nessa_session_view::domain::ConversationId;
 use std::fmt;
 
@@ -95,8 +95,8 @@ impl PhoneIntent {
     /// Validate and freeze the send.
     ///
     /// Text may be empty only when `images` is not. The text bound is
-    /// [`MAX_MCP_MESSAGE_BYTES`], the published ceiling `sessions.send`
-    /// is held to. Files are empty, as the phone send contract requires.
+    /// [`MAX_MCP_MESSAGE_BYTES`], and what [`message_fits`] takes once written
+    /// as JSON, the published ceilings `sessions.send` is held to. Files are empty, as the phone send contract requires.
     pub fn new(
         conversation: &str,
         command: PhoneCommandId,
@@ -116,14 +116,18 @@ impl PhoneIntent {
             Some(PromptText::new(text.clone()).map_err(|_| IntentError::Empty)?)
         };
         let references = images.iter().map(|image| image.reference).collect();
-        UserMessage::new(prompt, references, Vec::new(), Vec::new()).map_err(
-            |error| match error {
-                ExecutionError::TooManyValues { .. } | ExecutionError::ValueTooLong { .. } => {
-                    IntentError::Images
+        let message =
+            UserMessage::new(prompt, references, Vec::new(), Vec::new()).map_err(|error| {
+                match error {
+                    ExecutionError::TooManyValues { .. } | ExecutionError::ValueTooLong { .. } => {
+                        IntentError::Images
+                    }
+                    _ => IntentError::Empty,
                 }
-                _ => IntentError::Empty,
-            },
-        )?;
+            })?;
+        if !message_fits(message.written_texts()) {
+            return Err(IntentError::TooLong);
+        }
         let intent = Self {
             conversation,
             command,
