@@ -281,10 +281,11 @@ fn exchange(
                 )))
             }
         }
-        channel
-            .transport
-            .stream_mut()
-            .begin_poll(None, limits.poll_ms, limits.frame_ms);
+        channel.transport.stream_mut().begin_poll(
+            None,
+            silence.wait_ms(now, limits.poll_ms),
+            limits.frame_ms,
+        );
         let polled = channel.poll()?;
         if polled == FramePoll::Idle {
             continue;

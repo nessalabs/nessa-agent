@@ -5,6 +5,7 @@ use nessa_device_client::{
     NativeProductCloseReason, NativeProductSession,
 };
 use nessa_timer::clock::os;
+use socket2::{Domain, Socket, Type};
 use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::io::{ErrorKind, Read, Write};
@@ -89,6 +90,20 @@ impl Tap {
             after.1 - before.1
         );
     }
+}
+
+fn stop_listening(listener: TcpListener) -> Socket {
+    let address = listener.local_addr().unwrap();
+    drop(listener);
+    let held = Socket::new(Domain::IPV4, Type::STREAM, None).unwrap();
+    held.set_reuse_address(cfg!(unix)).unwrap();
+    held.bind(&address.into()).unwrap();
+    held
+}
+
+fn listen_again(held: Socket) -> TcpListener {
+    held.listen(16).unwrap();
+    held.into()
 }
 
 fn await_reconnect(
@@ -199,7 +214,7 @@ fn recover(outage: Outage) {
         }
         first.reads(&product, &expected, "healthy direct after path hint");
     }
-    drop(local);
+    let held = stop_listening(local);
     let lost = os::now();
     if matches!(
         outage,
@@ -229,7 +244,10 @@ fn recover(outage: Outage) {
     }
     let detected = os::now();
     first.worker.join().unwrap();
-    let stalled = matches!(outage, Outage::StalledTls).then(|| TcpListener::bind(direct).unwrap());
+    let (stalled, held) = match outage {
+        Outage::StalledTls => (Some(listen_again(held)), None),
+        _ => (None, Some(held)),
+    };
 
     let (native, product) = dial();
     through_relay.reads(&product, &expected, "relay after direct loss");
@@ -246,7 +264,7 @@ fn recover(outage: Outage) {
         assert_eq!(hello[0], 22);
         listener
     } else {
-        TcpListener::bind(direct).unwrap()
+        listen_again(held.unwrap())
     };
     if matches!(outage, Outage::InvalidRestoration) {
         let mut invalid = Stream::accept(&restored, os::now() + LIMIT).unwrap();

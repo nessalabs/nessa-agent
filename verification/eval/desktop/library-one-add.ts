@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import type { CheckContext } from "../src/index.ts"
+import { waitFor, type CheckContext } from "../src/index.ts"
 import { openLibraryPlace } from "./pages/library-tabs.ts"
 import { sampleIssuesWindow, type Engine } from "./sample-window.ts"
 import { commandKey } from "../src/command-key.ts"
@@ -15,18 +15,30 @@ export async function libraryDrawsOneAdd(engine: Engine, context: CheckContext) 
   assert.equal((await own.innerText()).trim(), "New")
   for (const width of [1440, 760, 480, 400]) {
     await page.setViewportSize({ width, height: 800 })
-    const [head, box, title] = await Promise.all(
-      [home.locator(".library-head"), own, home.locator(".library-title")].map((each) =>
-        each.boundingBox(),
-      ),
-    )
-    assert.ok(head && box && title, `${width} wide: the row is drawn`)
-    const right = head.x + head.width
-    assert.ok(Math.abs(box.x + box.width - right) <= 1, `${width} wide: New ends the row`)
-    assert.ok(box.x >= title.x + title.width, `${width} wide: New is over the title`)
-    assert.ok(
-      Math.abs(box.y + box.height / 2 - title.y - title.height / 2) <= 1,
-      `${width} wide: New stands beside the title`,
+    await waitFor(
+      () =>
+        home.evaluate((element) => {
+          const drawn = (selector: string) =>
+            element.querySelector(selector)?.getBoundingClientRect()
+          const head = drawn(".library-head")
+          const box = drawn("[data-library-add]")
+          const title = drawn(".library-title")
+          if (!head || !box || !title) return undefined
+          return {
+            fromRowEnd: Math.abs(box.right - head.right),
+            fromTitle: box.left - title.right,
+            fromTitleMiddle: Math.abs(
+              box.top + box.height / 2 - title.top - title.height / 2,
+            ),
+          }
+        }),
+      (row) =>
+        row !== undefined &&
+        row.fromRowEnd <= 1 &&
+        row.fromTitle >= 0 &&
+        row.fromTitleMiddle <= 1,
+      context.abort,
+      `New to end the row, clear of the title and level with it, ${width} wide`,
     )
   }
   await page.setViewportSize({ width: 1440, height: 800 })

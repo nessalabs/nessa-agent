@@ -7029,6 +7029,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "shepherd",
+ "socket2",
  "tempfile",
  "time",
  "tokio",
