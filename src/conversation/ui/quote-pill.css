@@ -76,3 +76,8 @@
     transition: none;
   }
 }
+
+[data-slot="message-scroller"]:has(.nessa-quote-pill)
+  [data-slot="message-scroller-button"] {
+  visibility: hidden;
+}

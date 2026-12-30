@@ -10,7 +10,7 @@ export interface SelectionPillSize {
   readonly halfWidth: number
 }
 
-const ARROW_ROOM = 20
+const ARROW_ROOM = 28
 
 export function selectionPlace(
   range: Pick<DOMRect, "top" | "bottom" | "left" | "width">,

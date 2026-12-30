@@ -5,6 +5,8 @@ import { useQuotedWords } from "./use-quoted-words"
 
 export const loadQuotePill = () => import("./quote-pill")
 
+const COMPOSING_HALF_WIDTH = 132
+
 const QuotePill = lazy(loadQuotePill)
 
 export function QuoteSelection({
@@ -14,7 +16,7 @@ export function QuoteSelection({
   surface: RefObject<HTMLElement | null>
   onQuote: (passage: QuotedPassage) => QuotedSelectionRefusal | null
 }) {
-  const words = useQuotedWords(surface, onQuote)
+  const words = useQuotedWords(surface, onQuote, COMPOSING_HALF_WIDTH)
   if (!words) return null
   return (
     <Suspense fallback={null}>

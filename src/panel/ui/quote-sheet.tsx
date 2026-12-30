@@ -46,7 +46,7 @@ export function QuoteSheet({
         <SheetAction>Done</SheetAction>
       </SheetHeader>
       <SheetBody>
-        <blockquote className="nessa-text-3 m-0 border-l-2 border-border pl-3 select-text whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
+        <blockquote className="nessa-text-4 m-0 border-l-2 border-border pl-3 select-text whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
           {passage.quote}
         </blockquote>
         {onComment ? (
@@ -57,10 +57,10 @@ export function QuoteSheet({
             rows={3}
             value={passage.comment}
             onChange={(event) => setIsFull(!onComment(event.target.value))}
-            className="nessa-text-3 w-full shrink-0 resize-none rounded-xl border-0 bg-accent px-3 py-2 text-foreground outline-none placeholder:text-muted-foreground focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-ring"
+            className="nessa-text-4 w-full shrink-0 resize-none rounded-xl border-0 bg-accent px-3 py-2 text-foreground outline-none placeholder:text-muted-foreground focus:bg-[color-mix(in_oklab,var(--foreground)_6%,var(--accent))]"
           />
         ) : passage.comment ? (
-          <p className="nessa-text-3 m-0 select-text whitespace-pre-wrap [overflow-wrap:anywhere]">
+          <p className="nessa-text-4 m-0 select-text whitespace-pre-wrap [overflow-wrap:anywhere]">
             {passage.comment}
           </p>
         ) : null}
@@ -73,7 +73,7 @@ export function QuoteSheet({
           <Button
             variant="ghost"
             size="sm"
-            className="-ml-2.5 self-start"
+            className="-ml-3 self-start"
             onClick={onRemove}
           >
             <Trash2 aria-hidden="true" />

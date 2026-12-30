@@ -3,7 +3,7 @@ import { quotedPassageOf, type QuotedSelectionRefusal } from "../model"
 import { selectionPlace, type SelectionPlace } from "./selection-place"
 
 const ROOM_ABOVE = 56
-const HALF_WIDTH = { resting: 60, composing: 120 }
+const RESTING_HALF_WIDTH = 67
 const QUOTING = "nessa-quoted-words"
 const FIELDS = "input, textarea, select, [contenteditable=''], [contenteditable='true']"
 
@@ -40,6 +40,7 @@ function placeOf(surface: HTMLElement): Place | undefined {
 export function useQuotedWords(
   surface: RefObject<HTMLElement | null>,
   onAdd: (passage: { quote: string; comment: string }) => QuotedSelectionRefusal | null,
+  composingHalfWidth: number,
 ) {
   const [place, setPlace] = useState<Place>()
   const [composing, setComposing] = useState(false)
@@ -108,7 +109,7 @@ export function useQuotedWords(
   }, [marked])
   if (!place) return null
   return {
-    place: place.at(composing ? HALF_WIDTH.composing : HALF_WIDTH.resting),
+    place: place.at(composing ? composingHalfWidth : RESTING_HALF_WIDTH),
     composing,
     onComposingChange: setComposing,
     comment,

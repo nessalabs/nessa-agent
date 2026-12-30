@@ -100,6 +100,18 @@ export default story(
       await panel.keyboard.press("Escape")
       await pill.waitFor({ state: "detached", timeout: STEP_MS })
 
+      await selectWordsIn(reply, "The")
+      await pill.getByRole("button", { name: "Comment", exact: true }).click()
+      await field.waitFor({ timeout: STEP_MS })
+      const inside = async () => {
+        const box = await pill.boundingBox()
+        return !!box && !!panelBox && box.x >= panelBox.x + 8
+      }
+      await waitFor(inside, (kept) => kept, abort, "the open field to keep off the edge")
+      await field.press("Escape")
+      await panel.keyboard.press("Escape")
+      await pill.waitFor({ state: "detached", timeout: STEP_MS })
+
       await quote("Is that safe?")
       await tile.getByRole("button", { name: "Open quote: Is that safe?" }).click()
       const sheet = panel.locator(".nessa-detail-sheet")

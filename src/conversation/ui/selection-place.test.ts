@@ -31,10 +31,10 @@ it("[QUOTE-004|test|pill-stays-in-view] stays in view over words longer than the
 it("[QUOTE-004|test|pill-stays-in-view] keeps inside the sides and points at the words", () => {
   expect(selectionPlace(words(300, 320, 20, 30), box, 0, pill)).toMatchObject({
     left: 60,
-    lean: -35,
+    lean: -32,
   })
   expect(selectionPlace(words(300, 320, 400, 10), box, 0, pill)).toMatchObject({
     left: 340,
-    lean: 40,
+    lean: 32,
   })
 })

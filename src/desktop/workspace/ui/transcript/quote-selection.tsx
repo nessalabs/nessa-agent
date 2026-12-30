@@ -4,6 +4,8 @@ import { lazySurface, SurfaceBoundary } from "../../../lazy/lazy-surface"
 import { addComposerQuote } from "../../adapters/store/commands"
 import { useWorkspaceDispatch } from "../../adapters/store/hooks"
 
+const COMPOSING_WITH_MICROPHONE_HALF_WIDTH = 162
+
 export const quoteSelectionPillSurface = lazySurface("Quote selection", async () => {
   const [{ default: Selection }, { default: Pill }] = await Promise.all([
     import("./quote-selection-pill"),
@@ -24,8 +26,10 @@ export function QuoteSelection({
   surface: RefObject<HTMLElement | null>
 }) {
   const dispatch = useWorkspaceDispatch()
-  const words = useQuotedWords(surface, (passage) =>
-    dispatch(addComposerQuote({ sessionId, ...passage })),
+  const words = useQuotedWords(
+    surface,
+    (passage) => dispatch(addComposerQuote({ sessionId, ...passage })),
+    COMPOSING_WITH_MICROPHONE_HALF_WIDTH,
   )
   if (!words) return null
   return (

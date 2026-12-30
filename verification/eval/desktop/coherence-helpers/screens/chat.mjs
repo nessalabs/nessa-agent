@@ -1179,6 +1179,7 @@ export const screens = [
     page: `/tray-preview.html?quotes=${state}`,
     ready: "[data-quotes]",
     size: { width: 420, height: 760 },
+    open: (page) => page.waitForTimeout(600),
     sources: [
       "src/panel/fixture/quotes-preview.tsx",
       "src/panel/ui/quote-tile.tsx",
