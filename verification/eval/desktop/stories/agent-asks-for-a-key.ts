@@ -7,18 +7,15 @@ import { projectChatInWindow } from "../linked-pages.ts"
 const KEY = `sk_test_${"M4deUp0nly7Key".repeat(3)}`
 const NAME = "STRIPE_SECRET_KEY"
 
-const call = (tool: string, args: object, save: string) => ({
+const call = (tool: string, args: object) => ({
   do: "tool",
   title: tool,
   call: { server: "nessa-secrets", tool, arguments: args },
-  save,
-  keepErrors: true,
 })
-const length = call(
-  "run_with_secrets",
-  { secrets: [NAME], command: `printenv ${NAME} | tr -d '\\n' | wc -c` },
-  "ran",
-)
+const measure = call("run_with_secrets", {
+  secrets: [NAME],
+  command: `printenv ${NAME} | tr -d '\\n' | wc -c`,
+})
 
 export default story(
   {
@@ -37,14 +34,13 @@ export default story(
     const { items } = await owner.sessions.list({})
     assert.equal(items.length, 1, "the one chat")
     const sessionId = items[0]!.sessionId
-    const told = async () =>
-      JSON.stringify((await owner.sessions.get({ sessionId })).messages)
+    const told = async () => JSON.stringify(await owner.sessions.get({ sessionId }))
 
-    const ask = call(
-      "ask_for_secret",
-      { name: NAME, service: "Stripe", why: "to take test payments" },
-      "asked",
-    )
+    const ask = call("ask_for_secret", {
+      name: NAME,
+      service: "Stripe",
+      why: "to take test payments",
+    })
     await runTurn(owner, codex, sessionId, "Take payments.", [ask], "I asked.", abort)
 
     const card = page.locator(".workspace-agent-views [data-view]")
@@ -53,7 +49,11 @@ export default story(
     await beside.waitFor()
 
     await codex.queueTurn({
-      steps: [length, { do: "text", chunks: ["it has ${ran.stdout}"] }, { do: "end" }],
+      steps: [
+        { ...measure, save: "ran" },
+        { do: "text", chunks: ["it has ${ran.stdout}"] },
+        { do: "end" },
+      ],
     })
     await card.getByLabel(`Key for ${NAME}`).fill(KEY)
     await card.getByRole("button", { name: "Use in this chat", exact: true }).click()
@@ -73,16 +73,8 @@ export default story(
     await page.getByRole("menuitem", { name: "Take back", exact: true }).click()
     await big.locator(`[data-chat-key="${NAME}"]:not([data-given])`).waitFor()
 
-    const answer = await runTurn(
-      owner,
-      codex,
-      sessionId,
-      "Once more.",
-      [length, { do: "text", chunks: ["now ${ran.text}. "] }],
-      "Done.",
-      abort,
-    )
-    assert.match(answer, /secret_not_here/)
+    await runTurn(owner, codex, sessionId, "Once more.", [measure], "Done.", abort)
+    assert.match(await told(), /secret_not_here: this chat has no secret/)
 
     await big
       .getByRole("button", { name: `Use ${NAME} in this chat`, exact: true })

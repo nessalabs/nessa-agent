@@ -42,6 +42,7 @@ struct Entry {
     kept: Mutex<Option<Vec<u8>>>,
     problem: Mutex<Option<SecretUnavailable>>,
     refuses_changes: Mutex<bool>,
+    never_set_up: Mutex<bool>,
 }
 
 impl Entry {
@@ -72,6 +73,10 @@ impl SecretStore for Entry {
 
     fn delete(&self) -> Result<(), SecretUnavailable> {
         unreachable!("named keys share one entry, which is only ever rewritten")
+    }
+
+    fn was_ever_set_up(&self) -> bool {
+        !*self.never_set_up.lock().unwrap()
     }
 }
 
@@ -374,6 +379,20 @@ async fn spec_namedsecret_006_a_locked_vault_keeps_its_keys_to_itself() {
     assert_eq!(desk.give("ada", OTHER).await, nothing("vault_locked"));
     assert_eq!(desk.delete("ada").await, nothing("vault_locked"));
     assert_eq!(desk.takes("ada", CHAT).await, Err(SecretError::VaultLocked));
+}
+
+#[tokio::test]
+async fn spec_namedsecret_006_a_vault_nobody_set_up() {
+    let desk = desk();
+    desk.entry.turn(Some(SecretUnavailable::Locked));
+    *desk.entry.never_set_up.lock().unwrap() = true;
+    let none = json!({ "items": [], "vaultLocked": false });
+    assert_eq!(desk.list("ada").await.unwrap(), none);
+    assert_eq!(desk.takes("ada", CHAT).await, Err(SecretError::NotFound));
+    assert_eq!(desk.give("ada", CHAT).await, nothing("secret_not_found"));
+    desk.set(KEY, CHAT, "memory").await.unwrap();
+    assert_eq!(desk.takes("ada", CHAT).await.unwrap(), KEY);
+    assert_eq!(desk.takes("ada", OTHER).await, Err(SecretError::NotAllowed));
 }
 
 #[tokio::test]

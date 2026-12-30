@@ -69,8 +69,8 @@ primitive lives in the window.
   Required scenarios: vault-dismissed
 - **NAMEDSECRET-005**: The message that is sent has `$NAME` where the key was, and a last line that tells the agent how to use it. The key is in no saved message, answer, record or log.
   Required scenarios: only-the-name-is-sent, the-message-that-goes, no-part-of-the-key-is-left
-- **NAMEDSECRET-006**: A key for one chat is kept in the gateway's memory only and can't be used after a day. It leaves memory at the next call about keys, or when the gateway stops. A saved key is kept in the vault and nowhere else. No method answers a key, only its name, whose it is and its last four letters.
-  Required scenarios: held-for-a-day, saved-in-the-vault, no-answer-holds-a-key
+- **NAMEDSECRET-006**: A key for one chat is kept in the gateway's memory only and can't be used after a day. It leaves memory at the next call about keys, or when the gateway stops. A saved key is kept in the vault and nowhere else. No method answers a key, only its name, whose it is and its last four letters. A locked vault may hide a key, and that is said. One that was never set up holds none.
+  Required scenarios: held-for-a-day, saved-in-the-vault, no-answer-holds-a-key, a-vault-nobody-set-up
 - **NAMEDSECRET-007**: One person has one key under one name. The same name with the same key again only gives it to the chat. The same name with another key is refused, and nothing is replaced. One person never sees, uses or deletes another person's key.
   Required scenarios: same-again, name-taken, apart-by-person, the-one-shown-is-the-one-used
 - **NAMEDSECRET-008**: Whether a chat may use a key is Cedar's decision, asked for each command. It may when the key's person is the one whose chat it is and the key was given to that chat. Writing `$NAME` of a saved key in another chat gives it to that chat.

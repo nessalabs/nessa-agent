@@ -3,7 +3,7 @@ use std::sync::Arc;
 use zeroize::Zeroizing;
 
 use super::Vault;
-use crate::domain::{EntryName, Failure};
+use crate::domain::{EntryName, Failure, Status};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SecretUnavailable {
@@ -15,6 +15,9 @@ pub trait SecretStore: Send + Sync {
     fn read(&self) -> Result<Option<Zeroizing<Vec<u8>>>, SecretUnavailable>;
     fn write(&self, bytes: &[u8]) -> Result<(), SecretUnavailable>;
     fn delete(&self) -> Result<(), SecretUnavailable>;
+    fn was_ever_set_up(&self) -> bool {
+        true
+    }
 }
 
 pub struct VaultSecret {
@@ -54,6 +57,9 @@ impl SecretStore for VaultSecret {
     }
     fn delete(&self) -> Result<(), SecretUnavailable> {
         self.vault.delete(&self.name).map_err(secret_failure)
+    }
+    fn was_ever_set_up(&self) -> bool {
+        self.vault.status() != Ok(Status::Unconfigured)
     }
 }
 
