@@ -130,7 +130,7 @@ export function BrowserSurface({
   onOpenPreview,
   onPagePress,
   onPageKey,
-  onPrivateChange,
+  onPrivate,
   onOpenHistory,
   onOpenBookmarks,
   onAsk,
@@ -162,7 +162,7 @@ export function BrowserSurface({
   onOpenPreview?: (url: string, priv: boolean) => void
   onPagePress?: () => void
   onPageKey?: (press: ChordEvent) => boolean
-  onPrivateChange?: (priv: boolean) => void
+  onPrivate: (url: string) => void
   onOpenHistory?: () => void
   onOpenBookmarks?: () => void
   onAsk?: (query: string) => void
@@ -179,9 +179,10 @@ export function BrowserSurface({
   const [zoom, setZoom] = useState(1)
   const zoomRef = useRef(1)
   const zoomedOn = useRef("")
+  const [priv] = useState(privateTab)
   const followZoom = useCallback(
     async (key: string, url: string) => {
-      const keep = privateRef.current && sameOrigin(zoomedOn.current, url)
+      const keep = priv && sameOrigin(zoomedOn.current, url)
       zoomedOn.current = url
       if (keep) return
       const factor = browserRuntime.zoom.of(url)
@@ -190,7 +191,7 @@ export function BrowserSurface({
       zoomRef.current = factor
       await previewPane(key, { kind: "zoom", factor }).catch(() => undefined)
     },
-    [browserRuntime.zoom],
+    [browserRuntime.zoom, priv],
   )
   const [downloads, setDownloads] = useState<DownloadRow[]>([])
   const [permission, setPermission] = useState<PermissionAsk | null>(null)
@@ -226,8 +227,6 @@ export function BrowserSurface({
     const timer = setTimeout(() => setBehind(null), leftPageMs)
     return () => clearTimeout(timer)
   }, [behind])
-  const [priv, setPriv] = useState(privateTab)
-  const privateRef = useRef(privateTab)
   const slot = useRef<HTMLDivElement>(null)
   const address = useRef<AddressControls>(null)
   const bookmark = useRef<BookmarkControls>(null)
@@ -316,10 +315,10 @@ export function BrowserSurface({
     () =>
       browserRuntime.zoom.follow((site) => {
         const key = owner.current
-        if (!key || !native.current || privateRef.current) return
+        if (!key || !native.current || priv) return
         if (sameOrigin(site, current.current)) void followZoom(key, current.current)
       }),
-    [browserRuntime.zoom, followZoom],
+    [browserRuntime.zoom, followZoom, priv],
   )
   const report = useCallback(
     (url: string) => {
@@ -505,7 +504,7 @@ export function BrowserSurface({
     }
     keep(
       listenDownloads((event) => {
-        if (live && event.private === privateRef.current) setDownloads(event.rows)
+        if (live && event.private === priv) setDownloads(event.rows)
       }),
     )
     keep(
@@ -545,7 +544,7 @@ export function BrowserSurface({
       live = false
       for (const stop of stops) stop()
     }
-  }, [onOpenPreview, onOpenTab])
+  }, [onOpenPreview, onOpenTab, priv])
   const unseen = useRef(false)
   const fail = useCallback(
     (key: string, cause: unknown) => {
@@ -601,7 +600,7 @@ export function BrowserSurface({
               url,
               bounds: visible.current ? browserViewport(slot.current) : null,
               ...(tabId ? { tab: tabId } : {}),
-              ...(privateRef.current ? { private: true } : {}),
+              ...(priv ? { private: true } : {}),
             })
         if (owner.current === key && page?.blocked)
           noticeStep({ kind: "said", message: page.blocked })
@@ -638,6 +637,7 @@ export function BrowserSurface({
       fail,
       followZoom,
       onAttach,
+      priv,
       report,
       resolveAddress,
       siteChanged,
@@ -680,8 +680,7 @@ export function BrowserSurface({
         title.current !== named ||
         audible.current !== observed.audible
       ) {
-        if (observed.faviconSettled)
-          browserFavicons.remember(observed.url, icon, privateRef.current)
+        if (observed.faviconSettled) browserFavicons.remember(observed.url, icon, priv)
         favicon.current = icon
         title.current = named
         audible.current = observed.audible
@@ -701,7 +700,7 @@ export function BrowserSurface({
       setDraft(observed.url)
       return moved
     },
-    [coverStep, followZoom, onUse, readAnswers, report, siteChanged, swipeMoved],
+    [coverStep, followZoom, onUse, priv, readAnswers, report, siteChanged, swipeMoved],
   )
   useLayoutEffect(() => {
     visible.current = active
@@ -864,52 +863,12 @@ export function BrowserSurface({
       else fail(key, cause)
     })
   }
-  function leavePage() {
-    setDownloads([])
-    setRemembered([])
-    setPermission(null)
-  }
   function togglePrivate() {
-    if (!privateRef.current && current.current && onOpenTab) {
+    if (!priv && (current.current || opening.current) && onOpenTab) {
       onOpenTab("", true)
       return
     }
-    const leaving = privateRef.current
-    const next = !leaving
-    privateRef.current = next
-    setPriv(next)
-    onPrivateChange?.(next)
-    if (leaving) forget()
-    const key = owner.current
-    const url = current.current
-    if (!key || !native.current) return
-    leavePage()
-    if (leaving) {
-      navigation.current++
-      void (async () => {
-        await previewPane(key, { kind: "close" })
-        if (owner.current !== key) return
-        native.current = false
-        current.current = ""
-        resume.current = ""
-        favicon.current = null
-        title.current = null
-        audible.current = false
-        onUse({ memory: null, audible: false })
-        setDraft("")
-        setPage(null)
-        forget()
-        onLocationChange({ url: "", favicon: null, title: null, audible: false })
-      })()
-      return
-    }
-    if (!url) return
-    void (async () => {
-      await previewPane(key, { kind: "close" })
-      if (owner.current !== key) return
-      native.current = false
-      await visit(url)
-    })()
+    onPrivate(current.current)
   }
   function openDownloads() {
     const key = owner.current
@@ -978,8 +937,7 @@ export function BrowserSurface({
           find={async (query) => {
             const key = owner.current
             if (!key) return []
-            if (!query)
-              return privateRef.current ? [] : ((await listHistory(""))?.rows ?? [])
+            if (!query) return priv ? [] : ((await listHistory(""))?.rows ?? [])
             return (await searchHistory(key, query))?.visits ?? []
           }}
           onGo={(url) => void visit(url)}
@@ -1027,8 +985,7 @@ export function BrowserSurface({
             zoom={zoom}
             onPrepare={prepareCover}
             onZoom={(factor) => {
-              if (!privateRef.current)
-                browserRuntime.zoom.remember(current.current, factor)
+              if (!priv) browserRuntime.zoom.remember(current.current, factor)
               const key = owner.current
               zoomRef.current = factor
               setZoom(factor)

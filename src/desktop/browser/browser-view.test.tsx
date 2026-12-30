@@ -2,10 +2,11 @@ import type { ReactNode } from "react"
 // @vitest-environment jsdom
 import { StrictMode, act } from "react"
 import { createRoot } from "react-dom/client"
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { listenBrowserBlocked, previewPane, type BrowserBlocked } from "../../host/window"
 import { browserFavicons } from "./favicon-cache"
 import { BrowserView, type BrowserControls } from "./browser-view"
+import type { BrowserForwardSource } from "./browser-forwards"
 import { answerOutsideApp } from "./browser-everyday"
 import { BrowserRuntimeProvider, createBrowserRuntime } from "./browser-runtime"
 import { ClockProvider } from "../../clock"
@@ -725,6 +726,150 @@ it("drops the private page instead of opening it in the normal view", async () =
     audible: false,
   })
   expect(addressOf(host)).toBe("")
+})
+
+it("opens the same address privately when Private is turned on before the page opened", async () => {
+  const url = "https://example.com/slow"
+  invoke.mockImplementation(async (_, action) => {
+    if (action.kind === "show" && action.private !== true) await new Promise(() => {})
+    return null
+  })
+  await act(async () => show(<BrowserView initialUrl={url} />))
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>(".workspace-browser-private")?.click(),
+  )
+  expect(invoke).toHaveBeenCalledWith(
+    expect.any(String),
+    expect.objectContaining({ kind: "show", url, private: true }),
+  )
+  expect(addressOf(host)).toBe(url)
+})
+
+describe("a private page never gives its address to a tab that is not private", () => {
+  const url = "https://example.com/secret"
+  const page = (read: string) => ({
+    url: read,
+    favicon: null,
+    faviconSettled: true,
+    title: "Secret",
+    audible: false,
+    snapshot: null,
+    canGoBack: false,
+    canGoForward: false,
+  })
+  const refused = () => Promise.reject(new Error("The page failed"))
+  const slow = () => {
+    let end = () => {}
+    const wait = new Promise<void>((done) => (end = done))
+    return { wait, end: () => act(async () => end()) }
+  }
+
+  function tab() {
+    const held = { url, private: true }
+    const leaks: string[] = []
+    let props: { active?: boolean; forwardSource?: BrowserForwardSource } = {}
+    const draw = () =>
+      act(async () =>
+        show(
+          <BrowserView
+            initialUrl={held.url}
+            privateTab={held.private}
+            onLocationChange={(location) => {
+              held.url = location?.url ?? held.url
+              if (!held.private && held.url) leaks.push(held.url)
+            }}
+            onPrivateChange={(priv) => {
+              held.private = priv
+              if (!priv && held.url) leaks.push(held.url)
+            }}
+            {...props}
+          />,
+        ),
+      )
+    return {
+      held,
+      leaks,
+      draw: (next: typeof props = {}) => {
+        props = { ...props, ...next }
+        return draw()
+      },
+      press: () =>
+        act(async () =>
+          host.querySelector<HTMLButtonElement>(".workspace-browser-private")?.click(),
+        ),
+    }
+  }
+  const shownNormally = () =>
+    invoke.mock.calls.filter(
+      ([, action]) => action.kind === "show" && action.private !== true,
+    )
+  const pass = () => act(async () => vi.advanceTimersByTimeAsync(1_500))
+
+  async function check(
+    native: { show?: () => Promise<unknown>; close?: () => Promise<unknown> },
+    then: (at: ReturnType<typeof tab>) => Promise<void>,
+  ) {
+    invoke.mockClear()
+    invoke.mockImplementation(async (_, action) => {
+      if (action.kind === "show") await native.show?.()
+      if (action.kind === "close") await native.close?.()
+      return action.kind === "read" || action.kind === "glance" ? page(url) : null
+    })
+    const at = tab()
+    await at.draw()
+    await at.press()
+    await at.draw()
+    expect(at.held).toEqual({ url: "", private: false })
+    await then(at)
+    await pass()
+    expect(at.leaks).toEqual([])
+    expect(shownNormally()).toEqual([])
+    expect(at.held).toEqual({ url: "", private: false })
+  }
+
+  it("while it is open, also when closing it is slow or refused", async () => {
+    const closing = slow()
+    await check({ close: () => closing.wait }, async () => {
+      await pass()
+      await closing.end()
+    })
+    await act(async () => show(null))
+    vi.spyOn(console, "warn").mockImplementation(() => undefined)
+    await check({ close: refused }, async () => {})
+  })
+
+  it("while it opens, also when that fails and the tab is left and shown again", async () => {
+    const opening = slow()
+    await check({ show: () => opening.wait }, () => opening.end())
+    await act(async () => show(null))
+    const failing = slow()
+    await check({ show: () => failing.wait.then(refused) }, async (at) => {
+      await at.draw({ active: false })
+      await failing.end()
+      await at.draw({ active: true })
+    })
+  })
+
+  it("while the computer it comes from changes", async () => {
+    const opening = slow()
+    await check({ show: () => opening.wait }, async (at) => {
+      await at.draw({ forwardSource: { acquire: () => new Promise(() => {}) } })
+      await opening.end()
+    })
+  })
+
+  it("and the tab opens the next address as a normal page", async () => {
+    invoke.mockImplementation(async (_, action) =>
+      action.kind === "read" ? page("https://next.test/") : null,
+    )
+    const at = tab()
+    await at.draw()
+    await at.press()
+    await at.draw()
+    await enterAddress("next.test")
+    expect(at.held).toEqual({ url: "https://next.test/", private: false })
+    expect(shownNormally()).toHaveLength(1)
+  })
 })
 
 function addressOf(root: HTMLElement): string | null {
