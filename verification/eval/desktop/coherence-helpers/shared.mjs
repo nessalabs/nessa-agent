@@ -13,6 +13,12 @@ import {
   teamsPreview,
 } from "./selectors.mjs"
 
+const chooseShownTheme = (page) =>
+  page.evaluate(() => {
+    const dark = document.documentElement.classList.contains("dark")
+    localStorage.setItem("nessa.desktop.color-scheme", dark ? "dark" : "light")
+  })
+
 async function openProviderReview(page) {
   const dark = await page.evaluate(() =>
     document.documentElement.classList.contains("dark"),
@@ -190,13 +196,7 @@ const pullRequestCode = (name, width, open) => ({
     "nessa-ui-revision",
   ],
   open: async (page) => {
-    const dark = await page.evaluate(() =>
-      document.documentElement.classList.contains("dark"),
-    )
-    await page.evaluate(
-      (scheme) => localStorage.setItem("nessa.desktop.color-scheme", scheme),
-      dark ? "dark" : "light",
-    )
+    await chooseShownTheme(page)
     await page.reload()
     await page.getByLabel("Show places").first().click()
     await page
@@ -751,6 +751,7 @@ async function requestsBig(page) {
 }
 
 async function requestsAnswer(page) {
+  await chooseShownTheme(page)
   const big = await requestsBig(page)
   await big
     .getByRole("form", { name: "Request" })

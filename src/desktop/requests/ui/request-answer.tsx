@@ -5,7 +5,6 @@ import {
   SegmentedControl,
   SegmentedControlOption,
 } from "@nessa-ui/react/segmented-control"
-import { ColorSchemeCodeBlocks } from "../../ui/color-scheme-code-blocks"
 import { contentOf, kindOf, sizeWords, statusWord, timeWords } from "../model/answer"
 import type { Outcome } from "../model/page"
 import type { Answer } from "../model/request"
@@ -91,9 +90,7 @@ function AnswerBody({ answer }: { answer: Answer }) {
   if (content.is === "text")
     return content.language === "json" && content.text.length <= mostColored ? (
       <div className="requests-body">
-        <ColorSchemeCodeBlocks>
-          <CodeBlock code={content.text} language="json" />
-        </ColorSchemeCodeBlocks>
+        <CodeBlock code={content.text} language="json" />
       </div>
     ) : (
       <pre className="requests-body requests-plain" tabIndex={0}>
