@@ -78,6 +78,7 @@ import {
   settingsHeadingId,
   useOwnHeader,
 } from "./settings-controls"
+import { appGlyphOf } from "../../ui/app-face/app-glyphs"
 import { useActiveWorkspace } from "../../workspace"
 import { serverIcons, useMcpServerList } from "./use-mcp-servers"
 import "./plugins-tab.css"
@@ -97,6 +98,11 @@ const updatedElsewhere = "Update it in the Nessa desktop app."
 
 const iconOf = (kind: PluginPartKind, of: { readonly place?: PluginPart["place"] }) =>
   of.place ? serverIcons[of.place] : kindIcons[kind]
+
+const cardIcon = (card: PluginCard): DesktopIconRole => {
+  const appId = card.settledBy?.kind === "app" ? card.settledBy.appId : card.offer?.appId
+  return (appId && appGlyphOf(appId)) || iconOf(card.kind, card)
+}
 
 const absent = { kind: "absent" } as const
 
@@ -455,7 +461,7 @@ function PluginCardView({
   return (
     <div className="settings-plugin-card" data-plugin={card.id}>
       <PluginTile
-        icon={<DesktopIcon name={iconOf(card.kind, card)} />}
+        icon={<DesktopIcon name={cardIcon(card)} />}
         name={card.name}
         description={changeLine(said) ?? cardLine(card)}
         problem={card.attention}
@@ -502,7 +508,7 @@ function PluginPage({
       />
       <div className="settings-plugin-head">
         <MarkTile size="lg">
-          <DesktopIcon name={iconOf(card.kind, card)} />
+          <DesktopIcon name={cardIcon(card)} />
         </MarkTile>
         <div className="settings-plugin-words">
           <PageHeader

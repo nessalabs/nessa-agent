@@ -10,6 +10,10 @@ broke its look; the Codex logo sat to one side of its tile. Picked on the
 folders with a glow in the project's own colour, reading well in dark and light,
 file icons in full colour, and each agent's logo centred on a coloured tile.
 
+Saurav, 2026-12-30: Student workspace and Experiments showed a coloured letter
+beside the line icons of Tasks, Projects and Library. They should have icons that
+fit the theme.
+
 ## Observations and assumptions
 
 - These are drawings. They keep no state, ask nothing and have no ordering, so
@@ -25,6 +29,11 @@ file icons in full colour, and each agent's logo centred on a coloured tile.
   blurs are slow to draw in every row.
 - Codex has two published drawings. Tiles show its cloud; the model picker and
   Settings keep the one-colour knot that the design system ships.
+- An app package may name an icon file, but neither of these two does, and a
+  picture would not follow the theme. Nessa draws their icons itself, in the same
+  set as Library's, and picks one by the app's id, as it does the app's name. An
+  icon says nothing about who made the app; trust is shown in Settings.
+- Experiments is a test tube because Settings › Advanced is already a flask.
 - The small one-colour icons in menus are a different family and stay as they
   are, the Library's Type menu included (LIBRARY-026).
 
@@ -38,6 +47,8 @@ file icons in full colour, and each agent's logo centred on a coloured tile.
   Required scenarios: folder-glows-in-the-project-hue, a-made-folder-glows-in-its-name
 - **DRAWNICON-004**: In the app's own window, in Chromium and WebKit, a published file shows its kind's icon in the middle of its place in the Library, a project's folder has one hue in the Library and on the Projects page and changes with the theme, and an agent's tab shows a square tile with the logo's ink within 0.25 px of its middle.
   Required scenarios: drawn-icons-in-the-window, drawn-icons-in-the-window-webkit
+- **DRAWNICON-005**: Student workspace and Experiments each have a line icon of their own, the same drawing wherever the app is shown: on its own in the sidebar, a new tab, the chat's companions and Settings › Plugins, and on the neutral tile of Nessa's own pages in tabs and headers. Any other app shows the first letter of its name on a coloured tile, and in Settings › Plugins the general app icon.
+  Required scenarios: named-apps-have-their-own-icon
 
 ## Plan
 
@@ -46,6 +57,7 @@ file icons in full colour, and each agent's logo centred on a coloured tile.
   rounding to whole pixels cannot move one against the other.
 - [x] `src/desktop/ui/file-glyph/`: the file icons, used by the Library and by `ArtifactGlyph`.
 - [x] `src/desktop/ui/folder/`: the glass folder, and the folder of a project.
+- [x] `src/desktop/ui/app-face/app-glyphs.ts`: which apps have an icon of their own.
 - [x] Lightbox: `src/desktop/ui/drawn-icons.states.tsx`.
 
 ## Verification

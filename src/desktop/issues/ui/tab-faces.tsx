@@ -29,6 +29,10 @@ export function useTabLayout(
   })
 }
 
+function appFace(appId: string): FaceKind {
+  return { kind: "app", appId, name: appName(appId) }
+}
+
 function faceOf(
   root: WithIssues & { workspace: WorkspaceState },
   item: string,
@@ -42,7 +46,7 @@ function faceOf(
     const agent = terminalAgentOf(terminal)
     return agent ? { kind: "agent", agent } : { kind: "terminal" }
   }
-  if (parsed?.kind === "app") return { kind: "app", name: appName(parsed.app.appId) }
+  if (parsed?.kind === "app") return appFace(parsed.app.appId)
   if (parsed?.kind === "page") {
     const url = pageTabOf(root.issues.places, parsed.pageId)?.url ?? ""
     return { kind: "site", icon: URL.canParse(url) ? browserFavicons.peek(url) : null }
@@ -62,7 +66,7 @@ function placeFaceOf(
   project: string,
 ): FaceKind {
   const place = spaceOf(placeOfProject(project, issues.places.appProjects))
-  if (place.kind === "app") return { kind: "app", name: appName(place.appId ?? "") }
+  if (place.kind === "app") return appFace(place.appId ?? "")
   return projectFace(
     project,
     workspace.channels.find((each) => each.id === project)?.name ?? project,
@@ -123,9 +127,7 @@ export function ProjectFace({
   )
   const space = spaceOf(project)
   const face =
-    space.kind === "app"
-      ? ({ kind: "app", name: appName(space.appId ?? "") } as const)
-      : projectFace(project, name)
+    space.kind === "app" ? appFace(space.appId ?? "") : projectFace(project, name)
   return <AppFace face={face} size={size} working={working} />
 }
 

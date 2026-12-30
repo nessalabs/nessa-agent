@@ -63,6 +63,8 @@ const desktopRoles = [
   "folder",
   "folderAdd",
   "library",
+  "studentWorkspace",
+  "experiments",
   "thinking",
   "fast",
   "access",

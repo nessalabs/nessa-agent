@@ -69,6 +69,7 @@ export default story(
     )
     await closeSettings(page, abort)
 
+    await page.locator(`.issues-side [data-app-glyph="${EXPERIMENTS}"]`).waitFor()
     await page
       .locator(".issues-side")
       .getByText("Experiments", { exact: true })
