@@ -6,7 +6,7 @@ status: implemented
 summary: Done puts the spoken words into the draft of the chat they were spoken
   in, also when another chat is open; Cancel leaves the draft as it was.
 parent: desktop-chat
-sourceRevision: "43b1185dc4f493306c5c8d8a444149b5c146e8a8"
+sourceRevision: "dada90bacc007a200619a69150b59904ff7c757a"
 sources:
   - src/desktop/dictation/application/dictation-controller.ts
   - src/desktop/dictation/application/dictation-controller.test.ts
@@ -42,7 +42,7 @@ model:
   spec: tla/services/desktop/chat/ComposerDictation.tla
   config: tla/services/desktop/chat/ComposerDictation.cfg
 modelCheck:
-  sourceRevision: "43b1185dc4f493306c5c8d8a444149b5c146e8a8"
+  sourceRevision: "dada90bacc007a200619a69150b59904ff7c757a"
   checker: tlc-1.7.4
   date: 2026-12-30T03:42:14.584Z
   config: tla/services/desktop/chat/ComposerDictation.cfg
