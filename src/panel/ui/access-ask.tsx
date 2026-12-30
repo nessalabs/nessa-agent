@@ -1,4 +1,9 @@
-import { AccessQuestion, AccessRequestHost, type OwnerAskView } from "../../conversation"
+import {
+  AccessQuestion,
+  AccessRequestHost,
+  type AnswerOutcome,
+  type OwnerAskView,
+} from "../../conversation"
 
 export function PanelAccessAsk({
   chat,
@@ -17,7 +22,7 @@ export function PanelAccessAsk({
   ask: OwnerAskView | undefined
   agent: string
   drawn: boolean
-  submit: (text: string) => Promise<boolean>
+  submit: (askId: string, text: string) => Promise<AnswerOutcome>
   raiseAccess: (mode: "auto" | "full") => Promise<"taken" | "changing" | "refused">
   access: "ask" | "auto" | "full" | undefined
   underway?: "ask" | "auto" | "full" | undefined
@@ -35,7 +40,7 @@ export function PanelAccessAsk({
       revision={revision}
       raise={raiseAccess}
       approve="Allow"
-      answer={(text) => submit(text).catch(() => false)}
+      answer={submit}
       draw={(drawing) => (
         <AccessQuestion
           key={drawing.ask.askId}

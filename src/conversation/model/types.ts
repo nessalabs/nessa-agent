@@ -100,6 +100,7 @@ export type CommandFailure =
   | "model-unavailable"
   | "model-not-offered"
   | "selection-changed"
+  | "question-changed"
   | "approval-mode-unavailable"
   | "approval-mode-not-applied"
   | "approval-mode-uncertain"
@@ -151,6 +152,7 @@ export type UserTurn = {
   steeringTarget?: string
   steeringOffset?: number
   actionId?: string
+  answersAsk?: string
   observedInput?: string | null
   mode?: "queued" | "steering"
   notSent?: { readonly words?: string }

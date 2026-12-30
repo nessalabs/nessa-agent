@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react"
 import { useChatApproval, useChatApprovals } from "./access-approvals"
 import {
   atLeast,
+  type AnswerOutcome,
   type ApprovalEvent,
   type AccessMode,
   type ApprovalEnding,
@@ -83,7 +84,7 @@ export function AccessRequestHost<Ask extends AccessAsk>({
   working: boolean
   revision: string | number | undefined
   raise: (mode: "auto" | "full") => Promise<RaiseOutcome>
-  answer: (text: string) => Promise<boolean>
+  answer: (askId: string, text: string) => Promise<AnswerOutcome>
   approve?: string
   draw?: (drawing: AccessRequestDrawing) => ReactNode
 }) {
@@ -105,8 +106,11 @@ export function AccessRequestHost<Ask extends AccessAsk>({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [approvals, chat, approval])
 
-  const declined = useState<{ askId: string; failed: boolean } | null>(null)
-  const [decline, setDecline] = declined
+  const [decline, setDecline] = useState<{
+    askId: string
+    outcome: AnswerOutcome | "sending"
+  } | null>(null)
+  const declineFailed = decline?.outcome === "gone" || decline?.outcome === "failed"
   const shown =
     approval?.ask ?? (ask && isAccessRequest(ask) ? (ask as unknown as Ask) : undefined)
   if (!shown) return null
@@ -114,7 +118,7 @@ export function AccessRequestHost<Ask extends AccessAsk>({
     approval?.state === "approved"
       ? "approved"
       : (approval && approval.state !== "ended") ||
-          (decline?.askId === shown.askId && !decline.failed)
+          (decline?.askId === shown.askId && !declineFailed)
         ? "approving"
         : "asking"
   const held =
@@ -134,8 +138,10 @@ export function AccessRequestHost<Ask extends AccessAsk>({
   const failure =
     approval?.state === "ended"
       ? endingCopy[approval.ending](approve)
-      : decline?.askId === shown.askId && decline.failed
-        ? "Not now was not sent. Press it again, or write your answer."
+      : decline?.askId === shown.askId && declineFailed
+        ? decline.outcome === "gone"
+          ? questionGone
+          : "Not now was not sent. Press it again, or write your answer."
         : null
   return draw({
     ask: shown,
@@ -153,14 +159,16 @@ export function AccessRequestHost<Ask extends AccessAsk>({
     onDecline: () => {
       const label = shown.choices[1]?.label
       if (!label) return
-      setDecline({ askId: shown.askId, failed: false })
-      answer(label).then(
-        (ok) => setDecline({ askId: shown.askId, failed: !ok }),
-        () => setDecline({ askId: shown.askId, failed: true }),
-      )
+      const askId = shown.askId
+      const settled = (outcome: AnswerOutcome) =>
+        setDecline((now) => (now?.askId === askId ? { askId, outcome } : now))
+      setDecline({ askId, outcome: "sending" })
+      answer(askId, label).then(settled, () => settled("failed"))
     },
   })
 }
+
+export const questionGone = "This question is no longer waiting."
 
 const endingCopy: Record<ApprovalEnding, (approve: string) => string> = {
   changing: (approve) =>

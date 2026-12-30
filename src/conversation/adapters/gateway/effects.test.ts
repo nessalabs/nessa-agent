@@ -1337,6 +1337,32 @@ const answeredWith = (error: Error) =>
     }).answer(reviewTarget(), "option"),
   )
 
+it("says a late answer's question is gone, and asks the gateway to check which one it answers", async () => {
+  const sent: unknown[] = []
+  const effects = effectsAnswering({
+    "sessions.send": (params) => {
+      sent.push(params)
+      throw refusing("stale_permission", { applied: "no" })
+    },
+  })
+  const askId = "a".repeat(32)
+  const error = await settling(
+    effects.submit(
+      prepareSubmission({
+        sessionId: "00000000-0000-4000-8000-000000000001",
+        turnId: "late",
+        requestId: "late",
+        mode: "queued",
+        text: "Ship",
+        ifAskId: askId,
+      }),
+    ),
+  )
+  expect(sent).toEqual([expect.objectContaining({ ifAskId: askId })])
+  expect(error).toBeInstanceOf(SubmissionRefusedError)
+  expect(error).toMatchObject({ reason: "question-changed" })
+})
+
 it.each([
   ["audit_unavailable", undefined],
   ["session_not_found", "conversation-not-found"],

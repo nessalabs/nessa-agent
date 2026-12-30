@@ -4,6 +4,7 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it } from "vitest"
 import { PanelOwnerAsk } from "./owner-ask"
+import type { AnswerOutcome } from "../../conversation"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -40,29 +41,56 @@ const choice = (label: string): HTMLElement => {
 }
 
 it("offers every choice again when the gateway did not take the answer", async () => {
-  const sent: string[] = []
-  let settle!: (taken: boolean) => void
+  const sent: [string, string][] = []
+  let settle!: (outcome: AnswerOutcome) => void
   act(() => {
     root.render(
       <PanelOwnerAsk
         ask={ask}
-        submit={(text) => {
-          sent.push(text)
+        submit={(askId, text) => {
+          sent.push([askId, text])
           return new Promise((resolve) => (settle = resolve))
         }}
       />,
     )
   })
   act(() => choice("Wait").click())
-  expect(sent).toEqual(["Wait"])
+  expect(sent).toEqual([[ask.askId, "Wait"]])
   expect(container.querySelector("[aria-busy='true']")).not.toBeNull()
-  await act(async () => settle(false))
+  await act(async () => settle("failed"))
   expect(container.querySelector("[data-owner-ask-failure]")?.textContent).toContain(
     "was not sent",
   )
   expect(container.querySelector("[aria-busy='true']")).toBeNull()
   act(() => choice("Ship").click())
-  expect(sent).toEqual(["Wait", "Ship"])
+  expect(sent).toEqual([
+    [ask.askId, "Wait"],
+    [ask.askId, "Ship"],
+  ])
+})
+
+it("says a gone question is gone, and never marks the question that replaced it", async () => {
+  const settles: ((outcome: AnswerOutcome) => void)[] = []
+  const draw = (shown: typeof ask) =>
+    act(() =>
+      root.render(
+        <PanelOwnerAsk
+          ask={shown}
+          submit={() => new Promise((resolve) => settles.push(resolve))}
+        />,
+      ),
+    )
+  const failure = () => container.querySelector("[data-owner-ask-failure]")?.textContent
+  draw(ask)
+  act(() => choice("Ship").click())
+  await act(async () => settles[0]?.("gone"))
+  expect(failure()).toBe("This question is no longer waiting.")
+  act(() => choice("Ship").click())
+  draw({ ...ask, askId: "b".repeat(32) })
+  act(() => choice("Wait").click())
+  await act(async () => settles[1]?.("gone"))
+  expect(failure()).toBeUndefined()
+  expect(container.querySelector("[aria-busy='true']")).not.toBeNull()
 })
 
 it("[DHLP-002|test|panel-screening] shows a question the helper is reading as Screening with nothing to answer, then the card once it is shown", () => {
@@ -75,7 +103,7 @@ it("[DHLP-002|test|panel-screening] shows a question the helper is reading as Sc
             screeningDeadlineMs: 90,
             ...(shownAtMs === undefined ? {} : { shownAtMs }),
           }}
-          submit={() => Promise.resolve(true)}
+          submit={() => Promise.resolve("sent")}
         />,
       ),
     )

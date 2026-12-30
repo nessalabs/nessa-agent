@@ -3,6 +3,8 @@ import {
   isScreeningAsk,
   OwnerAskCard,
   OwnerAskScreening,
+  questionGone,
+  type AnswerOutcome,
   type OwnerAskView,
 } from "../../conversation"
 
@@ -11,33 +13,38 @@ export function PanelOwnerAsk({
   submit,
 }: {
   ask: OwnerAskView | undefined
-  submit: (text: string) => Promise<boolean>
+  submit: (askId: string, text: string) => Promise<AnswerOutcome>
 }) {
-  const [sending, setSending] = React.useState<{ askId: string; label: string } | null>(
-    null,
-  )
-  const [failure, setFailure] = React.useState<string | null>(null)
-  const askId = ask?.askId
-  React.useEffect(() => {
-    setSending(null)
-    setFailure(null)
-  }, [askId])
+  const [press, setPress] = React.useState<{
+    askId: string
+    label: string
+    outcome: AnswerOutcome | "sending"
+  } | null>(null)
+  const pressed = press && press.askId === ask?.askId ? press : null
   return (
     <>
       {ask && !ask.access && isScreeningAsk(ask) ? <OwnerAskScreening ask={ask} /> : null}
       {ask && !ask.access && !isScreeningAsk(ask) ? (
         <OwnerAskCard
           ask={ask}
-          sending={sending?.askId === ask.askId ? sending.label : null}
-          failure={failure}
+          sending={
+            pressed?.outcome === "sending" || pressed?.outcome === "sent"
+              ? pressed.label
+              : null
+          }
+          failure={
+            pressed?.outcome === "gone"
+              ? questionGone
+              : pressed?.outcome === "failed"
+                ? "This choice was not sent. Pick it again, or write your answer."
+                : null
+          }
           onChoose={(label) => {
-            setSending({ askId: ask.askId, label })
-            setFailure(null)
-            const failed = () => {
-              setSending(null)
-              setFailure("This choice was not sent. Pick it again, or write your answer.")
-            }
-            submit(label).then((taken) => taken || failed(), failed)
+            const { askId } = ask
+            const settled = (outcome: AnswerOutcome) =>
+              setPress((now) => (now?.askId === askId ? { askId, label, outcome } : now))
+            setPress({ askId, label, outcome: "sending" })
+            submit(askId, label).then(settled, () => settled("failed"))
           }}
         />
       ) : null}

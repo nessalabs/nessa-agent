@@ -51,7 +51,7 @@ createRoot(element).render(
           reason: "A refund must not arrive before its charge.",
           ...(ask === "screening" ? { screeningDeadlineMs: 60_000 } : {}),
         }}
-        submit={async () => true}
+        submit={async () => "sent"}
       />
     ) : null}
     <PillComposer generating={false} onSubmit={() => {}}>

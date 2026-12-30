@@ -7,7 +7,7 @@ import {
   createBrowserRuntime,
 } from "../../../browser/browser-runtime"
 import { rememberOrigin } from "../../adapters/dom/link-origin"
-import { coverWaitMs, useLinkFlight } from "./use-link-flight"
+import { useLinkFlight } from "./use-link-flight"
 
 let root: Root
 let link: HTMLElement
@@ -30,6 +30,7 @@ function PopUp() {
         style={{
           ["--link-flight-out" as string]: "1ms",
           ["--link-flight-back" as string]: "1ms",
+          ["--link-flight-wait" as string]: "300ms",
         }}
       >
         <div data-slot="dialog-surface" />
@@ -90,7 +91,7 @@ it("[LINKPOP-008|component|late-picture] closes without flying when the picture 
   await open()
   await land()
   askClose()
-  await act(async () => vi.advanceTimersByTime(coverWaitMs))
+  await act(async () => vi.advanceTimersByTime(300))
   expect(close).toHaveBeenCalledOnce()
   await act(async () => cover(true))
   expect(close).toHaveBeenCalledOnce()

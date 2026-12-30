@@ -352,7 +352,7 @@ const notFollowedNow = (what: string, code?: string) =>
     ? new Error(`The ${what} is not followed now`)
     : new NessaRpcError(code, code)
 
-function submissionFailure(error: unknown, agent?: string): unknown {
+function submissionFailure(error: unknown, agent?: string, answersAsk = false): unknown {
   if (error instanceof TypeError)
     return new SubmissionRefusedError("invalid-request", error)
   if (!endedCall(error)) return error
@@ -363,7 +363,12 @@ function submissionFailure(error: unknown, agent?: string): unknown {
   )
     return new ConversationUnavailableError()
   const cause = said(error, conversationCommandFailed)
-  const named = error.applied === "no" ? wordFor(error) : undefined
+  const named =
+    error.applied !== "no"
+      ? undefined
+      : answersAsk && codeOf(error) === "stale_permission"
+        ? "question-changed"
+        : wordFor(error)
   return named ? new SubmissionRefusedError(named, cause, codeOf(error), agent) : cause
 }
 
@@ -615,7 +620,7 @@ export function gatewayEffects(
       try {
         return await chat().send(input)
       } catch (error) {
-        throw submissionFailure(error)
+        throw submissionFailure(error, undefined, input.ifAskId !== undefined)
       }
     },
     stageAttachment: (conversationId, file, bytes, signal) =>

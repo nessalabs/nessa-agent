@@ -79,9 +79,10 @@ it("[PANELASK-007|test|access-in-the-same-place] raises the access before it ans
           onEnd={() => {}}
           chat="c0"
           ask={shown}
-          submit={(text) => {
+          submit={(askId, text) => {
+            expect(askId).toBe(access.askId)
             steps.push(`sent ${text}`)
-            return Promise.resolve(true)
+            return Promise.resolve("sent")
           }}
           raiseAccess={(raised) => {
             steps.push(`raised ${raised}`)
@@ -119,9 +120,10 @@ it("sends no Approve when the ask left before the access changed", async () => {
           onEnd={() => {}}
           chat="c0"
           ask={shown}
-          submit={(text) => {
+          submit={(askId, text) => {
+            expect(askId).toBe(access.askId)
             steps.push(`sent ${text}`)
-            return Promise.resolve(true)
+            return Promise.resolve("sent")
           }}
           raiseAccess={() => Promise.resolve("taken")}
           access={mode}
@@ -147,9 +149,10 @@ it("[PANELASK-007|test|access-refused] sends no Approve when the access did not 
         onEnd={() => {}}
         chat="c0"
         ask={access}
-        submit={(text) => {
+        submit={(askId, text) => {
+          expect(askId).toBe(access.askId)
           steps.push(`sent ${text}`)
-          return Promise.resolve(true)
+          return Promise.resolve("sent")
         }}
         raiseAccess={() => {
           steps.push("raise refused")
@@ -179,7 +182,7 @@ it("[PANELASK-007|test|own-words-for-access] asks in Nessa's words and keeps the
         onEnd={() => {}}
         chat="c0"
         ask={access}
-        submit={() => Promise.resolve(true)}
+        submit={() => Promise.resolve("sent")}
         raiseAccess={() => Promise.resolve("taken")}
         access="ask"
         working={false}
@@ -204,7 +207,7 @@ it("[PANELASK-007|test|warned-before-allow] keeps the warning up, marks full acc
           onEnd={() => {}}
           chat="c0"
           ask={access}
-          submit={() => Promise.resolve(true)}
+          submit={() => Promise.resolve("sent")}
           raiseAccess={(mode) => {
             steps.push(mode)
             return Promise.resolve("taken")
@@ -224,4 +227,25 @@ it("[PANELASK-007|test|warned-before-allow] keeps the warning up, marks full acc
   await settle()
   await act(async () => button("Allow").click())
   expect(steps).toEqual(["full"])
+})
+
+it("[PANELASK-007|test|access-refused] says a request that is gone is gone", async () => {
+  await act(async () =>
+    root.render(
+      <PanelAccessAsk
+        agent="Claude"
+        drawn
+        onEnd={() => {}}
+        chat="c0"
+        ask={access}
+        submit={() => Promise.resolve("gone")}
+        raiseAccess={() => Promise.resolve("taken")}
+        access="ask"
+        working={false}
+      />,
+    ),
+  )
+  await settle()
+  await act(async () => button("Not now").click())
+  expect(container.textContent).toContain("This question is no longer waiting.")
 })

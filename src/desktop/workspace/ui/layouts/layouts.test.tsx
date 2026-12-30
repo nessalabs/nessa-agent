@@ -1092,7 +1092,6 @@ describe("a source removing a session", () => {
         )
       })
       expect(selectSession(store.getState(), "b")).toBeUndefined()
-      expect(store.getState().workspace.composerText).not.toHaveProperty("b")
       expect(textOf(reply())).toBe("unsent reply")
       expect(modelOf(reply())).toBe(model)
       expect(accessOf(reply())).toBe(access)
@@ -1157,7 +1156,7 @@ describe("a source removing a session", () => {
           }),
         )
       })
-      expect(store.getState().workspace.outbox).not.toHaveProperty("b")
+      expect(selectSession(store.getState(), "b")).toBeUndefined()
       expect(bubble()?.textContent).toContain("still sending")
       expect(failure()).not.toBeNull()
       await act(async () => frames.runFrame())

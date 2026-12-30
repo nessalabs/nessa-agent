@@ -551,8 +551,9 @@ function LocalImages({
           title={image.name}
           className="inline-flex"
           data-kind={image.kind}
+          data-lost={image.lost ? "" : undefined}
         >
-          {image.kind === "image" ? (
+          {image.kind === "image" && !image.lost ? (
             <ChatAttachmentTile
               label={image.name}
               imageSrc={image.url}

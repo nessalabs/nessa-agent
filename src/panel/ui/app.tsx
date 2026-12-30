@@ -338,10 +338,10 @@ export function App({
     [],
   )
 
-  const answerRef = React.useRef(chat.answer)
-  answerRef.current = chat.answer
+  const sayRef = React.useRef(chat.sayBesideDraft)
+  sayRef.current = chat.sayBesideDraft
   const handleSendAgain = React.useCallback(
-    (words: string) => void answerRef.current(textContent(words)),
+    (words: string) => sayRef.current(textContent(words)),
     [],
   )
 
@@ -643,7 +643,7 @@ export function App({
                   <PanelOwnerAsk
                     key={`ask:${chat.active.id}`}
                     ask={ownerAsk}
-                    submit={(text) => chat.answer(textContent(text))}
+                    submit={(askId, text) => chat.answer(askId, textContent(text))}
                   />
                 </>
               }
@@ -682,7 +682,7 @@ export function App({
                 ask={ownerAsk}
                 agent={agent}
                 drawn={drawn && permissions.total === 0}
-                submit={(text) => chat.answer(textContent(text))}
+                submit={(askId, text) => chat.answer(askId, textContent(text))}
                 raiseAccess={chat.raiseAccess}
                 access={
                   chat.active.remote && !chat.active.remote.approvalModeChange
