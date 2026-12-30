@@ -1,7 +1,9 @@
 mod by_itself;
+mod removed;
 mod work;
 
 pub use by_itself::{LONGEST_BY_ITSELF, MOST_BYTES_BY_ITSELF, MOST_FILES_BY_ITSELF};
+pub use removed::{CopyListed, CopyLook, CopyStands, NotBroughtBack, NotCleared};
 pub use work::{NotDone, WorkDone, WorkStands, WorkStart};
 
 use super::{
@@ -215,6 +217,7 @@ impl OwnCopies {
         longest: Option<Duration>,
     ) -> Result<(), NotStarted> {
         let ends = || longest.map(|longest| clock::now() + longest);
+        self.settle_removed(&copy.chat).await?;
         if let Some(kept) = self.records.read_kept(&copy.chat)? {
             self.end_if_gone(&kept).await?;
         }
@@ -392,6 +395,19 @@ impl OwnCopies {
                 tracing::warn!(%error, chat = copy.chat, "a kept copy is looked at again later");
             }
         }
+        let removed = match self.records.all_removed() {
+            Ok((removed, _)) => removed,
+            Err(error) => {
+                tracing::warn!(%error, "the removed copies can't be read");
+                return;
+            }
+        };
+        for removed in removed {
+            let chat = &removed.copy.chat;
+            if let Err(error) = self.look_at_removed(chat).await {
+                tracing::warn!(%error, chat, "a removed copy is looked at again later");
+            }
+        }
     }
 
     async fn look_at_kept(&self, chat: &str) -> Result<(), AwayError> {
@@ -399,6 +415,7 @@ impl OwnCopies {
         let Ok(_held) = lock.try_lock() else {
             return Ok(());
         };
+        self.settle_removed(chat).await?;
         match self.records.read_kept(chat)? {
             Some(kept) => self.end_if_gone(&kept).await,
             None => Ok(()),

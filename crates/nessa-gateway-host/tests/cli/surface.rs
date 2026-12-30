@@ -165,6 +165,19 @@ fn spec_wtsetup_002_no_agent_answers() {
     }
 }
 
+#[test]
+fn spec_wtlist_005_no_agent_removes() {
+    let listed = tools();
+    let names: Vec<_> = listed.iter().map(|tool| &tool["name"]).collect();
+    assert!(names.contains(&&json!("worktrees.list")));
+    for method in ["worktrees.remove", "worktrees.restore"] {
+        assert!(!names.contains(&&json!(method)), "{method}");
+        let mut gateway = recording(Ok(json!({})));
+        invoke(&mut gateway, method, json!({})).unwrap_err();
+        assert!(gateway.calls.is_empty(), "{method}");
+    }
+}
+
 fn mcp_tools_contract() -> Value {
     json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",

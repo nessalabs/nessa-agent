@@ -645,6 +645,26 @@
       "repeat": "once",
       "errors": []
     },
+    "worktrees.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "worktrees.getContents": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "worktrees.remove": {
+      "changes": true,
+      "repeat": "once",
+      "errors": []
+    },
+    "worktrees.restore": {
+      "changes": true,
+      "repeat": "once",
+      "errors": []
+    },
     "machineFolders.listPlaces": {
       "changes": false,
       "repeat": "safe",

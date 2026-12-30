@@ -5,6 +5,14 @@
       "reason": "Which commands Nessa runs by itself in a chat's new worktree is the person's own choice, made in Nessa's own window. An agent could otherwise allow its own. No agent, CLI or MCP call answers or changes it."
     },
     {
+      "method": "worktrees.remove",
+      "reason": "A person removes a kept worktree or brings it back in Nessa's own window, after seeing what is in it. No agent, CLI or MCP call does; an agent can list them with worktrees.list."
+    },
+    {
+      "method": "worktrees.restore",
+      "reason": "A person removes a kept worktree or brings it back in Nessa's own window, after seeing what is in it. No agent, CLI or MCP call does; an agent can list them with worktrees.list."
+    },
+    {
       "method": "secrets.set",
       "reason": "A key is typed or pasted by the person into Nessa's own window, never into an agent, a command line or an MCP call."
     },
@@ -603,6 +611,20 @@
     {
       "name": "worktrees.listSetups",
       "params": null,
+      "grant": "machines.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "worktrees.list",
+      "params": null,
+      "grant": "machines.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "worktrees.getContents",
+      "params": "WorktreesGetContentsParams",
       "grant": "machines.manage",
       "readOnly": true,
       "destructive": false

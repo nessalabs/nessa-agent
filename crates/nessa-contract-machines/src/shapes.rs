@@ -4348,3 +4348,142 @@ pub struct WorktreesListSetupsResult {
     pub items: Vec<WorktreeSetup>,
     pub truncated: bool,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Worktree {
+    pub chat: String,
+    pub project: String,
+    pub branch: String,
+    pub folder: String,
+    pub stands: WorktreeStands,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub removed_at_ms: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorktreesListResult {
+    pub items: Vec<Worktree>,
+    pub truncated: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorktreesGetContentsParams {
+    pub chat: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorktreeContents {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frees_bytes: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held_by: Option<WorktreeHeldBy>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorktreesRemoveParams {
+    pub request_id: String,
+    pub chat: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorktreesRemoveResult {
+    pub outcome: WorktreeRemoval,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorktreesRestoreParams {
+    pub request_id: String,
+    pub chat: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorktreesRestoreResult {
+    pub outcome: WorktreeRestoral,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WorktreeStands {
+    #[serde(rename = "used")]
+    Used,
+    #[serde(rename = "kept")]
+    Kept,
+    #[serde(rename = "removed")]
+    Removed,
+}
+impl WorktreeStands {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Used => "used",
+            Self::Kept => "kept",
+            Self::Removed => "removed",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WorktreeHeldBy {
+    #[serde(rename = "other_repository")]
+    OtherRepository,
+    #[serde(rename = "git_at_work")]
+    GitAtWork,
+    #[serde(rename = "hidden_changes")]
+    HiddenChanges,
+    #[serde(rename = "unreadable")]
+    Unreadable,
+}
+impl WorktreeHeldBy {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::OtherRepository => "other_repository",
+            Self::GitAtWork => "git_at_work",
+            Self::HiddenChanges => "hidden_changes",
+            Self::Unreadable => "unreadable",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WorktreeRemoval {
+    #[serde(rename = "done")]
+    Done,
+    #[serde(rename = "not_kept")]
+    NotKept,
+    #[serde(rename = "changed")]
+    Changed,
+    #[serde(rename = "other_repository")]
+    OtherRepository,
+    #[serde(rename = "git_at_work")]
+    GitAtWork,
+    #[serde(rename = "hidden_changes")]
+    HiddenChanges,
+    #[serde(rename = "unreadable")]
+    Unreadable,
+}
+impl WorktreeRemoval {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Done => "done",
+            Self::NotKept => "not_kept",
+            Self::Changed => "changed",
+            Self::OtherRepository => "other_repository",
+            Self::GitAtWork => "git_at_work",
+            Self::HiddenChanges => "hidden_changes",
+            Self::Unreadable => "unreadable",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WorktreeRestoral {
+    #[serde(rename = "done")]
+    Done,
+    #[serde(rename = "not_removed")]
+    NotRemoved,
+    #[serde(rename = "no_project")]
+    NoProject,
+}
+impl WorktreeRestoral {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Done => "done",
+            Self::NotRemoved => "not_removed",
+            Self::NoProject => "no_project",
+        }
+    }
+}

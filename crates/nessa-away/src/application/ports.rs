@@ -1,5 +1,6 @@
 use crate::domain::{
-    AwayError, AwayEvent, AwayRecord, KnownMachine, LentKey, OwnCopy, Setup, SetupAnswer,
+    AwayError, AwayEvent, AwayRecord, KnownMachine, LentKey, OwnCopy, RemovedCopy, SavedWork,
+    Setup, SetupAnswer,
 };
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
@@ -223,7 +224,30 @@ pub struct Filling {
 }
 
 #[async_trait]
-pub trait Worktrees: CarriesWork {
+pub trait KeepsRemoved: Send + Sync {
+    async fn frees(&self, folder: &Path) -> Result<u64, AwayError>;
+    async fn cannot_be_saved(&self, folder: &Path) -> Result<Option<HeldWork>, AwayError>;
+    async fn save_whole(
+        &self,
+        project: &Path,
+        folder: &Path,
+        name: &str,
+    ) -> Result<SavedWork, AwayError>;
+    async fn is_still(&self, folder: &Path, saved: &SavedWork) -> Result<bool, AwayError>;
+    async fn has_saved(&self, project: &Path, saved: &SavedWork) -> Result<bool, AwayError>;
+    async fn make_saved(
+        &self,
+        project: &Path,
+        folder: &Path,
+        branch: &str,
+        saved: &SavedWork,
+    ) -> Result<(), AwayError>;
+    async fn drop_saved(&self, project: &Path, name: &str) -> Result<(), AwayError>;
+    async fn clear(&self, project: &Path, folder: &Path) -> Result<(), AwayError>;
+}
+
+#[async_trait]
+pub trait Worktrees: CarriesWork + KeepsRemoved {
     async fn holds(&self, project: &Path, branch: &str) -> Result<Holds, AwayError>;
     async fn is_free(&self, project: &Path, folder: &Path, branch: &str)
         -> Result<bool, AwayError>;
@@ -279,6 +303,10 @@ pub trait CopyRecords: Send + Sync {
     fn all_kept(&self) -> Result<(Vec<OwnCopy>, Vec<String>), AwayError>;
     fn read_kept(&self, chat: &str) -> Result<Option<OwnCopy>, AwayError>;
     fn remove_kept(&self, chat: &str) -> Result<(), AwayError>;
+    fn all_removed(&self) -> Result<(Vec<RemovedCopy>, Vec<String>), AwayError>;
+    fn read_removed(&self, chat: &str) -> Result<Option<RemovedCopy>, AwayError>;
+    fn save_removed(&self, removed: &RemovedCopy) -> Result<(), AwayError>;
+    fn remove_removed(&self, chat: &str) -> Result<(), AwayError>;
 }
 
 pub trait SharingChoice: Send + Sync {

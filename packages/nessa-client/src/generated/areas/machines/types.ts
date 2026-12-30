@@ -3305,5 +3305,88 @@ export interface WorktreesListSetupsResult {
   /** True when there are more. */
   truncated: boolean
 }
+/** A folder Nessa made for one chat. */
+export interface Worktree {
+  /** The chat the worktree was made for. */
+  chat: string
+  /** The project's folder on this computer. */
+  project: string
+  /** The branch made for it. */
+  branch: string
+  /** Its own folder on this computer, or where that was. */
+  folder: string
+  stands: WorktreeStands
+  /** Unix epoch timestamp in milliseconds when it was removed. Only for a removed one. */
+  removedAtMs?: number
+}
+/** The worktrees Nessa made on this computer. */
+export interface WorktreesListResult {
+  /** Sorted by project. */
+  items: Worktree[]
+  /** True when there are more. */
+  truncated: boolean
+}
+/** Look into the folder of one worktree. */
+export interface WorktreesGetContentsParams {
+  /** The chat the worktree was made for. */
+  chat: string
+}
+/** What is in the folder of one worktree. */
+export interface WorktreeContents {
+  /** The most disk space that comes free without it. Space it shares with the project may be counted. Absent when the folder is gone. */
+  freesBytes?: number
+  heldBy?: WorktreeHeldBy
+}
+/** Remove a worktree no chat works in. What is in it is saved first, except files Git ignores. */
+export interface WorktreesRemoveParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The chat the worktree was made for. */
+  chat: string
+}
+/** What became of it. */
+export interface WorktreesRemoveResult {
+  outcome: WorktreeRemoval
+}
+/** Bring a removed worktree back, with its open changes. */
+export interface WorktreesRestoreParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The chat the worktree was made for. */
+  chat: string
+}
+/** What became of it. */
+export interface WorktreesRestoreResult {
+  outcome: WorktreeRestoral
+}
+/** Whether a chat works in it, it stays because it has work and no chat, or it was removed and can come back. */
+export const WorktreeStands = { Used: "used", Kept: "kept", Removed: "removed" } as const
+export type WorktreeStands = (typeof WorktreeStands)[keyof typeof WorktreeStands]
+/** Why it can not be saved whole, so it stays: another repository is inside, Git has not finished something in it, Git was told not to look at a change in it, or a part of it can not be read. */
+export const WorktreeHeldBy = {
+  OtherRepository: "other_repository",
+  GitAtWork: "git_at_work",
+  HiddenChanges: "hidden_changes",
+  Unreadable: "unreadable",
+} as const
+export type WorktreeHeldBy = (typeof WorktreeHeldBy)[keyof typeof WorktreeHeldBy]
+/** Done, or why it stays: a chat works in it or it is gone already, something changed in it meanwhile, or it can not be saved whole. */
+export const WorktreeRemoval = {
+  Done: "done",
+  NotKept: "not_kept",
+  Changed: "changed",
+  OtherRepository: "other_repository",
+  GitAtWork: "git_at_work",
+  HiddenChanges: "hidden_changes",
+  Unreadable: "unreadable",
+} as const
+export type WorktreeRemoval = (typeof WorktreeRemoval)[keyof typeof WorktreeRemoval]
+/** Done, or why it did not come back: it is not removed, or its project's folder is gone or lost what was saved. */
+export const WorktreeRestoral = {
+  Done: "done",
+  NotRemoved: "not_removed",
+  NoProject: "no_project",
+} as const
+export type WorktreeRestoral = (typeof WorktreeRestoral)[keyof typeof WorktreeRestoral]
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const simulatorLimits = { dragMs: 5000, textBytes: 16384, keys: 200 } as const

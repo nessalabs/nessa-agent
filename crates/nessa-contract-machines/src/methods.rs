@@ -99,6 +99,10 @@ pub mod names {
     pub const WORKTREES_SET_SETTINGS: &str = "worktrees.setSettings";
     pub const WORKTREES_LIST_SETUPS: &str = "worktrees.listSetups";
     pub const WORKTREES_SET_SETUP: &str = "worktrees.setSetup";
+    pub const WORKTREES_LIST: &str = "worktrees.list";
+    pub const WORKTREES_GET_CONTENTS: &str = "worktrees.getContents";
+    pub const WORKTREES_REMOVE: &str = "worktrees.remove";
+    pub const WORKTREES_RESTORE: &str = "worktrees.restore";
     pub const MACHINE_FOLDERS_LIST_PLACES: &str = "machineFolders.listPlaces";
     pub const MACHINE_FOLDERS_LIST: &str = "machineFolders.list";
     pub const MACHINE_FOLDERS_SEARCH: &str = "machineFolders.search";
@@ -260,6 +264,10 @@ pub mod names {
         WORKTREES_SET_SETTINGS,
         WORKTREES_LIST_SETUPS,
         WORKTREES_SET_SETUP,
+        WORKTREES_LIST,
+        WORKTREES_GET_CONTENTS,
+        WORKTREES_REMOVE,
+        WORKTREES_RESTORE,
         MACHINE_FOLDERS_LIST_PLACES,
         MACHINE_FOLDERS_LIST,
         MACHINE_FOLDERS_SEARCH,
@@ -1657,6 +1665,38 @@ impl ErrorCode for WorktreesListSetupsError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorktreesSetSetupError {}
 impl ErrorCode for WorktreesSetSetupError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorktreesListError {}
+impl ErrorCode for WorktreesListError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorktreesGetContentsError {}
+impl ErrorCode for WorktreesGetContentsError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorktreesRemoveError {}
+impl ErrorCode for WorktreesRemoveError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorktreesRestoreError {}
+impl ErrorCode for WorktreesRestoreError {
     fn code(&self) -> &'static str {
         match *self {}
     }
@@ -4392,6 +4432,50 @@ impl Method for WorktreesSetSetup {
     type Params = shapes::WorktreesSetSetupParams;
     type Answer = shapes::WorktreeSetup;
     type Error = WorktreesSetSetupError;
+}
+pub struct WorktreesList;
+impl Method for WorktreesList {
+    const NAME: &'static str = names::WORKTREES_LIST;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = shapes::WorktreesListResult;
+    type Error = WorktreesListError;
+}
+pub struct WorktreesGetContents;
+impl Method for WorktreesGetContents {
+    const NAME: &'static str = names::WORKTREES_GET_CONTENTS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::WorktreesGetContentsParams;
+    type Answer = shapes::WorktreeContents;
+    type Error = WorktreesGetContentsError;
+}
+pub struct WorktreesRemove;
+impl Method for WorktreesRemove {
+    const NAME: &'static str = names::WORKTREES_REMOVE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::WorktreesRemoveParams;
+    type Answer = shapes::WorktreesRemoveResult;
+    type Error = WorktreesRemoveError;
+}
+pub struct WorktreesRestore;
+impl Method for WorktreesRestore {
+    const NAME: &'static str = names::WORKTREES_RESTORE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::WorktreesRestoreParams;
+    type Answer = shapes::WorktreesRestoreResult;
+    type Error = WorktreesRestoreError;
 }
 pub struct MachineFoldersListPlaces;
 impl Method for MachineFoldersListPlaces {

@@ -55,6 +55,12 @@ export const chatPage = {
           detail: "These run once in each new worktree.",
           keywords: "setup script install commands dependencies pnpm npm uv worktree",
         },
+        {
+          id: "worktree-list",
+          label: "On disk",
+          detail: "Removing one saves its work first, but not files Git ignores.",
+          keywords: "worktree list size space clean up remove restore bring back deleted",
+        },
       ],
     },
   ],

@@ -1,7 +1,7 @@
 use super::saved_files::SavedFiles;
 use crate::{
     application::{CopyRecords, SharingChoice},
-    domain::{AwayError, OwnCopy, StepKind, StepState, WorkStep},
+    domain::{AwayError, OwnCopy, RemovedCopy, SavedWork, StepKind, StepState, WorkStep},
 };
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -141,15 +141,27 @@ fn read(files: &SavedFiles, chat: &str) -> Result<Option<OwnCopy>, AwayError> {
     Ok(files.read(chat)?.map(|stored: Stored| stored.into()))
 }
 
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StoredRemoved {
+    copy: Stored,
+    head: String,
+    commit: String,
+    at_ms: u64,
+    is_clear: bool,
+}
+
 pub struct FileCopyRecords {
     chats: SavedFiles,
     kept: SavedFiles,
+    removed: SavedFiles,
 }
 
 impl FileCopyRecords {
     pub fn new(root: PathBuf) -> Self {
         Self {
             kept: SavedFiles::new(root.join("kept")),
+            removed: SavedFiles::new(root.join("removed")),
             chats: SavedFiles::new(root),
         }
     }
@@ -187,6 +199,44 @@ impl CopyRecords for FileCopyRecords {
 
     fn remove_kept(&self, chat: &str) -> Result<(), AwayError> {
         self.kept.remove(chat)
+    }
+
+    fn all_removed(&self) -> Result<(Vec<RemovedCopy>, Vec<String>), AwayError> {
+        self.removed.all(|chat| self.read_removed(chat))
+    }
+
+    fn read_removed(&self, chat: &str) -> Result<Option<RemovedCopy>, AwayError> {
+        let stored: Option<StoredRemoved> = self.removed.read(chat)?;
+        Ok(stored.map(|stored| RemovedCopy {
+            copy: stored.copy.into(),
+            saved: SavedWork {
+                head: stored.head,
+                commit: stored.commit,
+            },
+            at_ms: stored.at_ms,
+            is_clear: stored.is_clear,
+        }))
+    }
+
+    fn save_removed(&self, removed: &RemovedCopy) -> Result<(), AwayError> {
+        let RemovedCopy {
+            copy,
+            saved,
+            at_ms,
+            is_clear,
+        } = removed.clone();
+        let stored = StoredRemoved {
+            copy: copy.into(),
+            head: saved.head,
+            commit: saved.commit,
+            at_ms,
+            is_clear,
+        };
+        self.removed.save(&removed.copy.chat, &stored)
+    }
+
+    fn remove_removed(&self, chat: &str) -> Result<(), AwayError> {
+        self.removed.remove(chat)
     }
 }
 

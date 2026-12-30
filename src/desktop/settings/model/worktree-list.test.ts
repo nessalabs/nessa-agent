@@ -1,0 +1,65 @@
+import { expect, it } from "vitest"
+import machines from "../../../../protocol/product/areas/machines/schema.json"
+import {
+  grouped,
+  keptWords,
+  MOST_REMOVED_SHOWN,
+  removalWords,
+  removedWords,
+  restoralWords,
+  usedWords,
+  type Removal,
+  type Restoral,
+  type Worktree,
+} from "./worktree-list"
+
+const one = (chat: string, stands: Worktree["stands"], removedAtMs?: number) => ({
+  chat,
+  project: "/code/web",
+  folder: `/own/${chat}`,
+  stands,
+  ...(removedAtMs === undefined ? {} : { removedAtMs }),
+})
+const MB = 1024 ** 2
+
+it("[WTLIST-005|unit|the-newest-removed] shows the ones removed last, and says that there are more", () => {
+  const removed = Array.from({ length: MOST_REMOVED_SHOWN + 1 }, (_, at) =>
+    one(`gone${at}`, "removed", at),
+  )
+  const all = [one("a", "used"), one("b", "kept"), ...removed]
+  const groups = grouped({ all, areMore: false })
+  expect(groups.used.map(({ chat }) => chat)).toEqual(["a"])
+  expect(groups.kept.map(({ chat }) => chat)).toEqual(["b"])
+  expect(groups.removed[0]?.chat).toBe(`gone${MOST_REMOVED_SHOWN}`)
+  expect(groups.removed).toHaveLength(MOST_REMOVED_SHOWN)
+  expect(groups.areMoreRemoved).toBe(true)
+})
+
+it("[WTLIST-005|unit|sizes-as-they-come] says a size only once it is known", () => {
+  const used = [one("a", "used"), one("b", "used")]
+  const first = new Map([["a", { freesBytes: 100 * MB }]])
+  expect(usedWords(used, first)).toBe("2")
+  expect(usedWords(used, new Map([...first, ["b", { freesBytes: 20 * MB }]]))).toBe(
+    "2 · 120 MB",
+  )
+  expect(usedWords(used, new Map([...first, ["b", "unread" as const]]))).toBe(
+    "2 · 100 MB",
+  )
+  expect(keptWords(undefined)).toBe("Has unsaved work")
+  expect(keptWords("unread")).toBe("Has unsaved work")
+  expect(keptWords({ freesBytes: 5 * MB })).toBe("Has unsaved work · 5 MB")
+  expect(keptWords({ freesBytes: 5 * MB, heldBy: "git_at_work" })).toBe(
+    "Git isn’t finished in it · 5 MB",
+  )
+})
+
+it("[WTLIST-005|unit|why-it-stays] has words for every answer that is not done", () => {
+  const { WorktreeRemoval, WorktreeRestoral } = machines.$defs
+  const quiet = ["done", "not_kept", "not_removed"]
+  for (const outcome of WorktreeRemoval.enum as Removal[])
+    expect(removalWords(outcome) === undefined, outcome).toBe(quiet.includes(outcome))
+  for (const outcome of WorktreeRestoral.enum as Restoral[])
+    expect(restoralWords(outcome) === undefined, outcome).toBe(quiet.includes(outcome))
+  expect(removedWords(Date.UTC(2026, 11, 30, 12), "en")).toBe("Removed Dec 30")
+  expect(removedWords(undefined)).toBe("Removed")
+})
