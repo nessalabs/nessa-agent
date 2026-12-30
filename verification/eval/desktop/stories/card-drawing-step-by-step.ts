@@ -8,7 +8,9 @@ const LOCK = new URL(
   "../../../../crates/nessa-agent-tools/tests/conversation/canal-lock.json",
   import.meta.url,
 )
-const lock = JSON.parse(readFileSync(LOCK, "utf8"))
+const LONGEST =
+  "The boat has to reach the higher river, which lies so far above this one that it can’t simply sail on from here to there."
+const lock = { ...JSON.parse(readFileSync(LOCK, "utf8")), text: LONGEST }
 
 const use = (tool: string, args: Record<string, unknown>, save: string) => ({
   do: "tool" as const,
@@ -85,7 +87,7 @@ export default story(
           .getByRole("img", { name: `Step ${number} of 4` })
           .waitFor({ timeout: STEP_MS })
       await step(1)
-      assert.equal(await says(), "The boat has to reach the higher river.")
+      assert.equal(await says(), LONGEST)
       assert.ok(await back.isDisabled(), "there is nothing before the first step")
       const cornerOf = async (button: typeof next) => {
         const box = await button.boundingBox()

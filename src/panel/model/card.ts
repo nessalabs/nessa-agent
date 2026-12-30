@@ -174,10 +174,14 @@ function changed(state: CardState, event: CardEvent, now: number): CardStep {
   })
   switch (event.kind) {
     case "said": {
-      const { at } = event.line
+      const { at, text, drawing } = event.line
+      const [first, ...later] = drawing?.steps ?? []
       return only({
         line: {
           ...event.line,
+          ...(drawing
+            ? { drawing: { ...drawing, steps: [{ ...first, text }, ...later] } }
+            : {}),
           from: event.from,
           step: 0,
           leavesAt: now + staysFor(event.line),

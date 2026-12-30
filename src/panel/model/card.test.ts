@@ -254,6 +254,16 @@ describe("the card on the screen", () => {
     expect(cardNext(failed, picked, 0).effects).toHaveLength(1)
   })
 
+  it("[ONSCREEN-019|test] every step brings all the lines, so the card keeps room for the longest", () => {
+    const said = cardNext(noCard, { kind: "said", from: from("one"), line: drawn }, 0)
+    const next: CardEvent = { kind: "stepped", number: said.state.number, to: "next" }
+    for (const { state } of [said, cardNext(said.state, next, 0)])
+      expect(lineOf(state)?.drawing?.steps.map(({ text }) => text)).toEqual([
+        "First",
+        "Second",
+      ])
+  })
+
   it("[ONSCREEN-019|test] a press on a step starts the twenty seconds again, but not under the mouse", () => {
     const said = cardNext(noCard, { kind: "said", from: from("one"), line: drawn }, 0)
     const { number } = said.state
