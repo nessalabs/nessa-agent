@@ -122,7 +122,8 @@ const CLEAN: State = State::Stopped { left_over: false };
 fn spec_services_001_outlives_the_turn() {
     let root = root();
     let port = free_port();
-    let serve = format!("python3 -u -m http.server {port} --bind 127.0.0.1");
+    let listen = format!("import socket; s = socket.create_server(('127.0.0.1', {port}))");
+    let serve = format!("python3 -c \"{listen}\nwhile True: s.accept()[0].close()\"");
     let mut id = None;
     within(async {
         let services = gateway(root.path()).await;
