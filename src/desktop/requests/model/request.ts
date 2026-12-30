@@ -45,6 +45,7 @@ export interface Answer {
   readonly size: number
   readonly isCut: boolean
   readonly milliseconds: number
+  readonly leftOut: readonly string[]
 }
 
 export const sameText = (a: RequestText, b: RequestText): boolean =>

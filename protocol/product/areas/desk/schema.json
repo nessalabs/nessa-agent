@@ -2384,6 +2384,7 @@
           "description": "The HTTP status."
         },
         "headers": {
+          "x-whole": "crates/nessa-local-pages/src/infrastructure/loopback.rs#MOST_HEADERS",
           "type": "array",
           "maxItems": 128,
           "items": {
@@ -2415,6 +2416,7 @@
           "description": "Names the rest of the body. Present exactly when size is more than the first part."
         },
         "leftOut": {
+          "x-whole": "crates/nessa-local-pages/src/request.rs#MOST_HEADERS",
           "type": "array",
           "maxItems": 64,
           "items": {

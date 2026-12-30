@@ -90,7 +90,7 @@ const ownFirst = (ports: readonly number[]): RequestText => ({
   body: "",
 })
 
-const isTyped = ({ read, text }: Sheet) =>
+export const isTyped = ({ read, text }: Sheet) =>
   text !== undefined && (read === undefined || !sameText(read, text))
 
 const isInFiles = ({ found }: Page, id: string) =>

@@ -93,8 +93,9 @@ Read in the code:
 - **The window decides what is sent from the text it shows**, in one function without I/O. It takes the path from the text and only
   writes letters as codes that can't stand in a path. The limits come from the contract. The gateway checks all of it again.
 - **The file is not to be trusted: anybody can write one.** Beside Send stands what will happen, as method, port and path.
-  An address with a user part, or with a letter that is not seen or turns the text around, is not sent. The page names the
-  headers that Nessa sets or leaves out: `Host`, `Accept-Encoding`, `Content-Length` and those of one connection.
+  An address with a user part, or with a letter that is not seen or turns the text around, is not sent. Nessa
+  sets or leaves out some headers itself, such as `Host`, `Accept-Encoding`, `Content-Length` and those of one connection. The
+  gateway knows which, so it names those of this request with the answer, and the page shows them there.
 - **The open request never changes by itself.** Opening one takes its text as it is then. When the file changes, the page
   says so, and "Use the file’s" takes the new one. So a press sends what was read, also when an
   agent writes at that moment.
@@ -115,9 +116,9 @@ Read in the code:
 - **The button is there when a file has a request, or a kept service of the chat answers on its port.** The second is
   for a project without a file: the page starts with a new request to that port. The services feature tells which ports
   answer. With services switched off, only files count.
-- **"Copy as cURL" copies what Send would send**, with the options that keep curl from changing it. With a control letter in
-  it, other than line breaks and tabs in the body, there is no copy: pasted in a terminal it could run.
-- **Agents are told in the tool that starts a service.** That is the moment there is something to try. No tool is added: files are
+- **"Copy as cURL" copies the request as it reads**, with the options that keep curl from changing it. So it is also there for
+  a request to another computer or with a `{{…}}`. curl adds its own `User-Agent` and `Accept`. With a control letter in it, other than line breaks and tabs in the body, there is no copy: pasted in a terminal it could run.
+- **Agents are told in the description of the tool that starts a service.** That is the moment there is something to try. No tool is added: files are
   enough.
 
 ## Where a chat can be
@@ -183,13 +184,13 @@ What is typed and what is answered are two facts: typing goes on while a request
   Required scenarios: late, crash, flood, nonsense, too-many-at-once, ends-by-itself
 - **APITEST-004**: A person reaches the requests of chats in projects whose terminals they may open. An agent has its own files. A chat elsewhere, a visitor and a plugin reach none.
   Required scenarios: person-in-a-project, visitor-refused, plugin-refused, elsewhere-refused
-- **APITEST-005**: Only an address on this computer over plain HTTP is sent, to the port, path, method and body that the page shows, and with its headers but those it names as Nessa's. An address or header with `{{…}}` in it, a broken address, method or header, a hidden letter, a user part, a body that is in a file, or more than the contract takes is not sent, and the page says what to change.
+- **APITEST-005**: Only an address on this computer over plain HTTP is sent, to the port, path, method and body that the page shows, and with its headers but those that the answer names as Nessa's. An address or header with `{{…}}` in it, a broken address, method or header, a hidden letter, a user part, a body that is in a file, or more than the contract takes is not sent, and the page says what to change.
   Required scenarios: sent-as-shown, spellings-of-this-computer, elsewhere, https, left-to-fill-in, broken-header, disguised-target, body-in-a-file, too-large
 - **APITEST-006**: However picking, typing, sending, answers and new looks fall together, an answer stands with the request it was asked for and knows the text it was sent with, a press sends once and the text that was on the screen, an open request never changes by itself, nothing typed is lost to an answer or a look, and the page can always go on. Explored in full on the page's own state.
   Required scenarios: every-order, controls-that-break-it
 - **APITEST-007**: An answer is shown as it came: JSON laid out without changing a letter outside its spaces, other text as text, anything else by kind and size, with its status, time, size and headers, and what was left out is said. A request with no answer says why, and whether it may have arrived. A large answer leaves no place taken.
   Required scenarios: json-as-it-came, deep-json, not-text, cut, all-of-it-read, stream-of-events, no-body, refusals, may-have-arrived
-- **APITEST-008**: "Copy as cURL" gives a command that sends what Send would, through a real shell and curl, whatever letters are in it, and there is none with a control letter in it.
+- **APITEST-008**: "Copy as cURL" gives a command that sends the method, address, headers and body on the page, through a real shell and curl, whatever letters are in it, and there is none with a control letter in it.
   Required scenarios: same-request, letters-of-the-shell, no-copy-with-control-letters
 - **APITEST-009**: The page has a state for finding, none, a failed look, a request being read, one that can't be shown, one to send, sending, each kind of answer and a changed file. The list, the fields, Send and the parts of the answer work with the keyboard, and each method and kind of status has its color and its word. Its button is there when the chat's folder has a request or a service of the chat answers, also when that began during the chat, and not in Simple mode.
   Required scenarios: each-state, by-keyboard, made-during-the-chat, service-that-answers, not-in-simple, only-own-chats-here
@@ -202,7 +203,7 @@ What is typed and what is answered are two facts: typing goes on while a request
 |---|---|
 | What requests a project has | its own `.http` files. Nobody keeps a copy |
 | What a file's text means | `nessa-apis-core`, without I/O |
-| How much a question and an answer can hold | `nessa-apis-core`. A test holds the contract to it |
+| How much a question and an answer can hold | `nessa-apis-talk`. A test holds the contract to it |
 | Whether a person may look | the chats' `terminal_place`, with Cedar |
 | Whether a request may be sent, and where it goes | `nessa-local-pages` and the project's terminals, as before |
 | How much can be sent, and with which methods | the contract of `localPages.request`, read by the window |
@@ -221,12 +222,12 @@ and curl changes what it is given.
 
 ## Plan
 
-- [ ] `state` The page's state with its full exploration.
-- [ ] `rules` The core: reading a file.
-- [ ] `reader` The reader, and the two shared crates with the databases on them.
-- [ ] `call` The gateway's calls, their rights and limits, and the words that say `localPages.request` is only for a phone.
-- [ ] `page` The page beside the chat, held against the mock.
-- [ ] `story` The evaluation story, and what agents are told.
+- [x] `state` The page's state with its full exploration.
+- [x] `rules` The core: reading a file.
+- [x] `reader` The reader, and the two shared crates with the databases on them.
+- [x] `call` The gateway's calls, their rights and limits, and the words that say `localPages.request` is only for a phone.
+- [x] `page` The page beside the chat, held against the mock.
+- [x] `story` The evaluation story, and what agents are told.
 
 Later steps, each with a page of its own:
 

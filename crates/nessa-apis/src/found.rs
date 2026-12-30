@@ -1,6 +1,7 @@
-use nessa_apis_core::{
-    requests, FileRequest, Found, Listed, Name, Refusal, RequestText, MAX_ANSWER_BYTES,
-    MAX_FILE_CHARS, MAX_METHOD_CHARS, MAX_SHOWN_CHARS, MAX_TEXT_BYTES, MOST_REQUESTS,
+use nessa_apis_core::{requests, FileRequest, Name, RequestText, TooLarge};
+use nessa_apis_talk::{
+    Found, Listed, Refusal, Text, MAX_ANSWER_BYTES, MAX_FILE_CHARS, MAX_METHOD_CHARS,
+    MAX_SHOWN_CHARS, MAX_TEXT_BYTES, MOST_REQUESTS,
 };
 use nessa_folder_reader::{files, text as text_of};
 use std::collections::HashMap;
@@ -26,6 +27,23 @@ fn shown(text: &str) -> String {
     text.chars().take(MAX_SHOWN_CHARS).collect()
 }
 
+fn text_of_one(one: &FileRequest<'_>) -> Result<Text, TooLarge> {
+    let RequestText {
+        method,
+        address,
+        headers,
+        body,
+        body_file,
+    } = one.text()?;
+    Ok(Text {
+        method,
+        address,
+        headers,
+        body,
+        body_file,
+    })
+}
+
 fn with_ids<'a, 'f>(
     file: &str,
     all: &'a [FileRequest<'f>],
@@ -47,7 +65,7 @@ fn with_ids<'a, 'f>(
 }
 
 fn listed(file: &str, id: String, one: &FileRequest<'_>) -> Listed {
-    let text = one.text().ok();
+    let text = text_of_one(one).ok();
     let name = match &one.name {
         Name::Given(name) => Some(shown(name)),
         Name::Written { .. } => None,
@@ -91,7 +109,7 @@ pub(crate) fn list(folder: &Path) -> Found {
     found
 }
 
-pub(crate) fn text(folder: &Path, id: &str) -> Result<(RequestText, String), Refusal> {
+pub(crate) fn text(folder: &Path, id: &str) -> Result<(Text, String), Refusal> {
     for path in files(folder, DEEP, is_wanted).0 {
         let Some(text) = text_of(folder, &path, MOST_FILE_BYTES) else {
             continue;
@@ -100,7 +118,7 @@ pub(crate) fn text(folder: &Path, id: &str) -> Result<(RequestText, String), Ref
         let Some((_, one)) = with_ids(&path, &all).find(|(one, _)| one == id) else {
             continue;
         };
-        let text = one.text().map_err(|_| Refusal::TooLarge)?;
+        let text = text_of_one(one).map_err(|_| Refusal::TooLarge)?;
         let size = serde_json::to_vec(&text).map_or(usize::MAX, |bytes| bytes.len());
         let is_small = text.method.chars().nth(MAX_METHOD_CHARS).is_none()
             && text

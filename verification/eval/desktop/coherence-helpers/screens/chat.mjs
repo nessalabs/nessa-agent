@@ -26,6 +26,7 @@ import {
   servicesScreens,
   keysScreens,
   databaseScreens,
+  requestsScreens,
   simulatorScreens,
   reloadedInTheme,
   advancedMode,
@@ -399,6 +400,7 @@ export const screens = [
   ...servicesScreens,
   ...keysScreens,
   ...databaseScreens,
+  ...requestsScreens,
   ...simulatorScreens,
   {
     name: "chat-image-tile",

@@ -84,7 +84,7 @@
             "$ref": "#/$defs/ApiRequest"
           },
           "description": "The requests.",
-          "x-whole": "crates/nessa-apis-core/src/talk.rs#MOST_REQUESTS"
+          "x-whole": "crates/nessa-apis-talk/src/lib.rs#MOST_REQUESTS"
         },
         "hasMore": {
           "type": "boolean",

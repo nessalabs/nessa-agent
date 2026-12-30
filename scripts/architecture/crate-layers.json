@@ -92,13 +92,14 @@
       "layer": "domain",
       "only": []
     },
+    "nessa-apis-talk": { "layer": "domain", "only": [] },
     "nessa-folder-reader": {
-      "layer": "adapters",
+      "layer": "I/O tools",
       "only": ["nessa-local-storage", "nessa-timer"]
     },
     "nessa-apis": {
       "layer": "adapters",
-      "only": ["nessa-apis-core", "nessa-folder-reader"]
+      "only": ["nessa-apis-core", "nessa-apis-talk", "nessa-folder-reader"]
     },
     "nessa-contract-databases": {
       "layer": "domain",
@@ -706,8 +707,8 @@
       "area": "machines"
     },
     "nessa-gateway-readers": {
-      "layer": "adapters",
-      "area": "shared"
+      "layer": "I/O tools",
+      "only": ["nessa-conversation-core", "nessa-gateway-frame"]
     },
     "nessa-gateway-apis": {
       "layer": "adapters",

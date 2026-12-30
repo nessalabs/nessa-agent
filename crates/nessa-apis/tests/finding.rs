@@ -1,7 +1,5 @@
 use nessa_apis::answer;
-use nessa_apis_core::{
-    Answer, Found, Question, Refusal, RequestText, MAX_ANSWER_BYTES, MOST_REQUESTS,
-};
+use nessa_apis_talk::{Answer, Found, Question, Refusal, Text, MAX_ANSWER_BYTES, MOST_REQUESTS};
 use std::fs;
 use std::path::Path;
 use tempfile::TempDir;
@@ -30,7 +28,7 @@ fn list(folder: &Path) -> Found {
     }
 }
 
-fn get(folder: &Path, id: &str) -> Result<(RequestText, String), Refusal> {
+fn get(folder: &Path, id: &str) -> Result<(Text, String), Refusal> {
     let folder = folder.to_str().unwrap().to_owned();
     match answer(&Question::Get {
         folder,

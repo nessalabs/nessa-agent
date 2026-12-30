@@ -94,7 +94,7 @@ impl Handle<LocalPagesRequest> for LocalPagesArea {
         let page = answered.map_err(not_answered)?;
         let headers = page.told_headers();
         let (status, truncated) = (page.status(), page.truncated());
-        let parts = page.into_parts(&headers);
+        let parts = page.into_parts(&headers, &left_out);
         let answer_id = answers.keep(&parts, place).map(|id| id.to_string());
         Ok(LocalPagesRequestResult {
             status: status.as_u16().into(),

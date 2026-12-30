@@ -1,4 +1,5 @@
 import {
+  ArrowRightLeft,
   Quote,
   Reply,
   RotateCcw,
@@ -177,6 +178,7 @@ export const lucideIcons: DesktopIconFamily = {
   server: lucide(Server),
   key: lucide(KeyRound),
   database: lucide(Database),
+  api: lucide(ArrowRightLeft),
   update: lucide(ArrowUpFromLine),
   openInBrowser: lucide(ExternalLink),
   sessionList: lucide(List),

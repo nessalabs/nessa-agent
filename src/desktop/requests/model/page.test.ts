@@ -52,6 +52,7 @@ const answerTo = (id: string, text: RequestText): Told => ({
     size: 0,
     isCut: false,
     milliseconds: 1,
+    leftOut: [],
   },
 })
 const lost: Told = {

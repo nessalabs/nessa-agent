@@ -1,4 +1,3 @@
-import { localPageBounds } from "@nessa/client/internal"
 import { isLoopback } from "../../browser/browser-forwards"
 import type { Header, RequestText } from "./request"
 
@@ -9,7 +8,7 @@ export interface Address {
 }
 
 export interface Ready {
-  readonly method: string
+  readonly method: SendMethod
   readonly port: number
   readonly path: string
   readonly headers: readonly Header[]
@@ -28,6 +27,25 @@ export type Hindrance =
   | { readonly why: "body_in_a_file"; readonly file: string }
 
 export type Checked<Value> = { readonly ready: Value } | { readonly not: Hindrance }
+
+export const sendable = [
+  "GET",
+  "HEAD",
+  "POST",
+  "PUT",
+  "PATCH",
+  "DELETE",
+  "OPTIONS",
+] as const
+export type SendMethod = (typeof sendable)[number]
+
+export interface SendLimits {
+  readonly pathCharacters: number
+  readonly headers: number
+  readonly headerNameCharacters: number
+  readonly headerValueCharacters: number
+  readonly bodyBytes: number
+}
 
 const HIDDEN = /[\p{Cc}\p{Cf}\p{Co}\p{Cs}\u2028\u2029]/u
 const BRACES = /\{\{([^{}]*)\}\}/
@@ -77,7 +95,7 @@ export function headersOf(written: string): Checked<readonly Header[]> {
 
 const toFillIn = (text: string) => BRACES.exec(text)?.[1]?.trim()
 
-export function toSend(text: RequestText): Checked<Ready> {
+export function toSend(text: RequestText, most: SendLimits): Checked<Ready> {
   const fillIn = toFillIn(text.address) ?? toFillIn(text.headers)
   if (fillIn !== undefined) return not({ why: "to_fill_in", name: fillIn })
   const address = addressOf(text.address)
@@ -87,22 +105,23 @@ export function toSend(text: RequestText): Checked<Ready> {
   if (isSecure) return not({ why: "https" })
   const port = Number(new URL(`http://${authority}`).port || 80)
   if (port === 0) return not({ why: "bad_address" })
-  if (path.length > localPageBounds.pathCharacters) return not({ why: "long_address" })
-  const method = text.method.toUpperCase()
-  if (!localPageBounds.methods.includes(method)) return not({ why: "bad_method", method })
+  if (path.length > most.pathCharacters) return not({ why: "long_address" })
+  const written = text.method.toUpperCase()
+  const method = sendable.find((each) => each === written)
+  if (method === undefined) return not({ why: "bad_method", method: written })
   const headers = headersOf(text.headers)
   if ("not" in headers) return headers
-  if (headers.ready.length > localPageBounds.headers) return not({ why: "many_headers" })
+  if (headers.ready.length > most.headers) return not({ why: "many_headers" })
   const long = headers.ready.find(
     ({ name, value }) =>
-      name.length > localPageBounds.headerNameCharacters ||
-      value.length > localPageBounds.headerValueCharacters,
+      name.length > most.headerNameCharacters ||
+      value.length > most.headerValueCharacters,
   )
   if (long) return not({ why: "bad_header", line: long.name })
   if (text.bodyFile !== undefined && text.body === "")
     return not({ why: "body_in_a_file", file: text.bodyFile })
   const body = new TextEncoder().encode(text.body)
-  if (body.length > localPageBounds.bodyBytes) return not({ why: "large_body" })
+  if (body.length > most.bodyBytes) return not({ why: "large_body" })
   const bracesInBody = toFillIn(text.body)
   return {
     ready: {

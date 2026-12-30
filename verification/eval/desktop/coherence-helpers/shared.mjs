@@ -740,6 +740,53 @@ const databaseScreens = [
   ],
 }))
 
+async function requestsBig(page) {
+  await advancedMode(page)
+  await chatWithCompanions(page)
+  await page.locator('[data-companion="/requests"]').click()
+  const big = page.locator('[data-companion-view="requests"]')
+  await big.getByLabel("Address").waitFor()
+  await page.waitForTimeout(400)
+  return big
+}
+
+async function requestsAnswer(page) {
+  const big = await requestsBig(page)
+  await big
+    .getByRole("form", { name: "Request" })
+    .getByRole("button", { name: "Send" })
+    .click()
+  await big.getByText("200 OK").waitFor()
+  await big.getByText("total_cents").first().waitFor()
+  await page.waitForTimeout(400)
+}
+
+async function requestsChoice(page) {
+  const big = await requestsBig(page)
+  await big.getByRole("button", { name: /^Request:/ }).click()
+  await page.getByRole("menuitemradio", { name: /Place an order/ }).waitFor()
+  await page.waitForTimeout(400)
+}
+
+const requestsScreens = [
+  appChats("requests", "few&beside=api", requestsBig),
+  appChats("requests-answer", "few&beside=api", requestsAnswer),
+  {
+    ...appChats("requests-narrow", "few&beside=api", requestsAnswer),
+    size: { width: 850, height: 760 },
+  },
+  {
+    ...appChats("requests-choice", "few&beside=api", requestsChoice),
+    size: { width: 850, height: 760 },
+  },
+].map((screen) => ({
+  ...screen,
+  sources: [
+    "src/desktop/requests/",
+    "src/desktop/workspace/ui/chat-views/chat-requests.",
+  ],
+}))
+
 const servicesScreens = [
   appChats("services", "few&beside=services", servicesBig),
   appChats("services-log", "few&beside=services", servicesLog),
@@ -1260,6 +1307,7 @@ export {
   servicesScreens,
   keysScreens,
   databaseScreens,
+  requestsScreens,
   simulatorScreens,
   appChatsScreens,
   reloadedInTheme,

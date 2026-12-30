@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use nessa_apis_core::{
+use nessa_apis_talk::{
     MAX_ANSWER_BYTES, MAX_QUESTION_BYTES, MOST_FOR_THE_PROGRAM, PROGRAM_WORD, QUESTION_VARIABLE,
 };
 use nessa_gateway_readers::infrastructure::{Limits, ProgramReader};

@@ -11,6 +11,7 @@ const answer = (body: string | Uint8Array, type?: string, over: Partial<Answer> 
     size: bytes.length,
     isCut: false,
     milliseconds: 1,
+    leftOut: [],
     ...over,
   })
 }

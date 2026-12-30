@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_apis::answer;
-use nessa_apis_core::{
+use nessa_apis_talk::{
     Answer, Question, MAX_FILE_CHARS, MAX_METHOD_CHARS, MAX_SHOWN_CHARS, MAX_TEXT_BYTES,
     MOST_REQUESTS,
 };

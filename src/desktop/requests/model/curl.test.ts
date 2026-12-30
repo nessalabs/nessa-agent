@@ -5,6 +5,7 @@ import { promisify } from "node:util"
 import { expect, it } from "vitest"
 import { curlOf } from "./curl"
 import type { RequestText } from "./request"
+import { localPageBounds } from "@nessa/client/internal"
 import { toSend } from "./to-send"
 
 const run = promisify(execFile)
@@ -37,7 +38,7 @@ const got = async (text: (port: number) => RequestText) => {
   if (command === undefined) throw new Error("no command")
   await run("/bin/sh", ["-c", command.replace(/^curl/, "curl -q -s --noproxy '*'")])
   server.close()
-  const checked = toSend(wanted)
+  const checked = toSend(wanted, localPageBounds)
   if ("not" in checked) throw new Error(checked.not.why)
   return { heard, ready: checked.ready }
 }

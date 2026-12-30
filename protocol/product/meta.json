@@ -172,7 +172,7 @@
       "desk": ["window", "connection"],
       "services": ["services"],
       "databases": ["databases"],
-      "apis": ["apis"]
+      "apis": ["apiRequests"]
     },
     "verbs": {
       "accept": "Agree to what changed.",

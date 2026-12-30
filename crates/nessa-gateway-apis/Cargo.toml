@@ -7,7 +7,7 @@ publish = false
 description = "The gateway's calls for the HTTP requests in a project's files, each question answered by a program of its own"
 
 [dependencies]
-nessa-apis-core = { path = "../nessa-apis-core" }
+nessa-apis-talk = { path = "../nessa-apis-talk" }
 nessa-contract-apis = { path = "../nessa-contract-apis" }
 nessa-conversation-core = { path = "../nessa-conversation-core" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }

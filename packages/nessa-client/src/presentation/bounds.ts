@@ -93,10 +93,6 @@ const localPage = () => productShape("LocalPagesRequestParams")?.properties ?? {
 const localPageHeader = () => productShape("LocalPageHeader")?.properties ?? {}
 
 export const localPageBounds = {
-  get methods(): readonly string[] {
-    const { enum: methods } = productShape("LocalPageMethod") ?? {}
-    return (methods ?? []).filter((method) => typeof method === "string")
-  },
   get pathCharacters() {
     return published(localPage().path?.maxLength, "a page's path")
   },

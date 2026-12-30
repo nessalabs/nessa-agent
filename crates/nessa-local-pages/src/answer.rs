@@ -59,8 +59,9 @@ impl PageAnswer {
             .collect()
     }
 
-    pub fn into_parts(self, headers: &[LocalPageHeader]) -> Parts {
-        let written = serde_json::to_vec(headers).map_or(LISTED_ROOM_BYTES, |text| text.len());
+    pub fn into_parts(self, headers: &[LocalPageHeader], left_out: &[String]) -> Parts {
+        let written =
+            serde_json::to_vec(&(headers, left_out)).map_or(LISTED_ROOM_BYTES, |text| text.len());
         let room = LISTED_ROOM_BYTES.saturating_sub(written + ROOM_FOR_THE_REST_OF_THE_ANSWER);
         Parts {
             first: LONGEST_PART.min(room / 4 * 3).min(self.body.len()),

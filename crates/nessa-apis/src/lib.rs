@@ -2,7 +2,7 @@
 
 mod found;
 
-use nessa_apis_core::{Answer, Question, Refusal, MOST_FOR_THE_PROGRAM, QUESTION_VARIABLE};
+use nessa_apis_talk::{Answer, Question, Refusal, MOST_FOR_THE_PROGRAM, QUESTION_VARIABLE};
 use nessa_folder_reader::answers_once;
 use std::path::Path;
 use std::process::ExitCode;

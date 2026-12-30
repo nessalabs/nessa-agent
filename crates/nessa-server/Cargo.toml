@@ -50,7 +50,7 @@ nessa-away-core = { path = "../nessa-away-core" }
 nessa-gateway-live = { path = "../nessa-gateway-live" }
 nessa-gateway-machines = { path = "../nessa-gateway-machines" }
 nessa-apis = { path = "../nessa-apis" }
-nessa-apis-core = { path = "../nessa-apis-core" }
+nessa-apis-talk = { path = "../nessa-apis-talk" }
 nessa-databases = { path = "../nessa-databases" }
 nessa-databases-talk = { path = "../nessa-databases-talk" }
 nessa-gateway-apis = { path = "../nessa-gateway-apis" }

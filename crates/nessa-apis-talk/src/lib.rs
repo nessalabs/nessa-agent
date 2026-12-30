@@ -1,4 +1,5 @@
-use crate::RequestText;
+#![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
+
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -38,6 +39,17 @@ pub struct Found {
     pub has_more: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Text {
+    pub method: String,
+    pub address: String,
+    pub headers: String,
+    pub body: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body_file: Option<String>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Refusal {
@@ -54,7 +66,7 @@ pub enum Answer {
         found: Found,
     },
     Text {
-        text: RequestText,
+        text: Text,
         mark: String,
     },
     Refused {

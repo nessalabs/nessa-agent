@@ -7,7 +7,7 @@ const HANGS: &str = "NESSA_TEST_HANGS";
 #[test]
 fn spec_apitest_003_ends_by_itself() {
     if std::env::var_os(HANGS).is_some() {
-        answers_once(
+        let _ = answers_once(
             HANGS,
             Duration::from_millis(200),
             |asked: Option<String>| {

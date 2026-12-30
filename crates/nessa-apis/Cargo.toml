@@ -12,6 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 nessa-apis-core = { path = "../nessa-apis-core" }
+nessa-apis-talk = { path = "../nessa-apis-talk" }
 nessa-folder-reader = { path = "../nessa-folder-reader" }
 serde_json = "1"
 

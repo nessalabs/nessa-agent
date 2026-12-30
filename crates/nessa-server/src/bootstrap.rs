@@ -39,7 +39,7 @@ fn run_protected() -> std::process::ExitCode {
     match std::env::args().nth(1).as_deref() {
         Some(MOVING_COMMAND) => return move_app_content(),
         Some(PROGRAM_WORD) => return read_database(),
-        Some(nessa_apis_core::PROGRAM_WORD) => return read_apis(),
+        Some(nessa_apis_talk::PROGRAM_WORD) => return read_apis(),
         Some(SCRIPT_COMMAND) => return run_workflow_script(),
         _ => {}
     }

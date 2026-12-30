@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_apis_core::{Answer, Listed, Question, Refusal};
+use nessa_apis_talk::{Answer, Listed, Question, Refusal};
 use nessa_contract_apis::methods::{
     ApiRequestsGet, ApiRequestsGetError, ApiRequestsList, ApiRequestsListError,
 };

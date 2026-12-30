@@ -1,7 +1,7 @@
-import { localPageBounds } from "@nessa/client/internal"
+import { localPageBounds, LocalPageMethod } from "@nessa/client/internal"
 import { expect, it } from "vitest"
 import type { RequestText } from "./request"
-import { toSend } from "./to-send"
+import { sendable, toSend } from "./to-send"
 
 const text = (over: Partial<RequestText>): RequestText => ({
   method: "GET",
@@ -11,11 +11,11 @@ const text = (over: Partial<RequestText>): RequestText => ({
   ...over,
 })
 const hinders = (over: Partial<RequestText>) => {
-  const checked = toSend(text(over))
+  const checked = toSend(text(over), localPageBounds)
   return "not" in checked ? checked.not : "ready"
 }
 const ready = (over: Partial<RequestText>) => {
-  const checked = toSend(text(over))
+  const checked = toSend(text(over), localPageBounds)
   if ("not" in checked) throw new Error(checked.not.why)
   return checked.ready
 }
@@ -128,4 +128,8 @@ it("[APITEST-005|test|too-large] keeps the limits of the contract", () => {
     why: "many_headers",
   })
   expect(hinders({ address: " " })).toEqual({ why: "no_address" })
+})
+
+it("[APITEST-005|test|sent-as-shown] knows every method that the contract sends", () => {
+  expect(sendable).toEqual(Object.values(LocalPageMethod))
 })

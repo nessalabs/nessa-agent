@@ -1,17 +1,14 @@
 use crate::values::{TooLarge, Values};
-use serde::{Deserialize, Serialize};
 use std::rc::Rc;
 
 const LOWER_METHODS: [&str; 7] = ["get", "head", "post", "put", "patch", "delete", "options"];
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct RequestText {
     pub method: String,
     pub address: String,
     pub headers: String,
     pub body: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body_file: Option<String>,
 }
 
