@@ -119,7 +119,7 @@ and the selection from before comes back.
 - **Which field an ask is about, and its latest reading**: Nessa Panel's host.
 - **Whether the turn runs**: the gateway. It tells the panel when it ends. The room to
   say so is set aside when the turn starts, and a turn with no room gets no field. A
-  request already on its way may still type until the host hears that.
+  request already on its way may still type until the host hears of the end.
 - **What is in the field**: the other app.
 - **Whether the agent may type**: Cedar.
 - **Whether Nessa Panel may type at all**: macOS, by its Accessibility
