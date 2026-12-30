@@ -76,16 +76,20 @@ impl fmt::Display for ViewVersion {
 
 /// The button a person pressed on a view, and the version of the view they
 /// pressed it on. The message it belongs to is the press: its text is what
-/// the button says to the agent.
+/// the button says to the agent. When the view showed other words than its
+/// agent wrote, the press carries those words.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ViewPress {
     view: ViewId,
     version: ViewVersion,
     action: Box<str>,
+    words: Option<Box<str>>,
 }
 impl ViewPress {
     /// Most characters in a button's id.
     pub const MAX_ACTION_BYTES: usize = MAX_VIEW_ACTION_ID_BYTES;
+    /// Most UTF-8 bytes of the words a press carries.
+    pub const MAX_WORDS_BYTES: usize = 16_000;
 
     /// A press of `action` on `version` of `view`.
     ///
@@ -113,6 +117,24 @@ impl ViewPress {
             view,
             version,
             action: action.into(),
+            words: None,
+        })
+    }
+    /// This press, carrying the `words` the view showed in place of its
+    /// agent's, or none when it showed the agent's own.
+    ///
+    /// # Errors
+    ///
+    /// [`ExecutionError::InvalidViewReference`] for words that say nothing or
+    /// pass [`Self::MAX_WORDS_BYTES`].
+    pub fn showing(self, words: Option<&str>) -> Result<Self, ExecutionError> {
+        if words.is_some_and(|words| words.trim().is_empty() || words.len() > Self::MAX_WORDS_BYTES)
+        {
+            return Err(ExecutionError::InvalidViewReference);
+        }
+        Ok(Self {
+            words: words.map(Into::into),
+            ..self
         })
     }
     /// Whether `value` can name a button: 1 to [`Self::MAX_ACTION_BYTES`]
@@ -131,5 +153,9 @@ impl ViewPress {
     /// The button's id.
     pub fn action(&self) -> &str {
         &self.action
+    }
+    /// The words the view showed, when they were not its agent's own.
+    pub fn words(&self) -> Option<&str> {
+        self.words.as_deref()
     }
 }

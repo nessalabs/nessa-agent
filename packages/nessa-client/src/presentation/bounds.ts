@@ -80,6 +80,15 @@ export const pageBounds = {
   },
 }
 
+export const viewBounds = {
+  get messageCharacters() {
+    return published(
+      productShape("SessionViewPress")?.properties?.words?.maxLength,
+      "a message in a card",
+    )
+  },
+}
+
 type PersonInviteFault = "email" | "displayName"
 const inviteFields: readonly PersonInviteFault[] = ["email", "displayName"]
 

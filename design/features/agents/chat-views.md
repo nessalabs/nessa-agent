@@ -13,8 +13,9 @@ Sources:
 - Agreed with Saurav on 2026-12-29 and 2026-12-30: the
   [mock](https://claude.ai/artifact/Cu8FnTsotWertUu35ApHXp) and the
   [plan](https://claude.ai/artifact/Udk77dQyxZnACCEPW5SsoK).
-- State pages: [a view and its presses](../../../docs/state/services/gateway/agent-view.md)
-  and [a timer](../../../docs/state/services/gateway/view-timer.md).
+- State pages: [a view and its presses](../../../docs/state/services/gateway/agent-view.md),
+  [a timer](../../../docs/state/services/gateway/view-timer.md) and
+  [editing a message](../../../docs/state/services/desktop/chat/edit-a-message-in-its-card.md).
 
 ## Observations and assumptions
 
@@ -68,6 +69,13 @@ Sources:
 - **CHATVIEW-016**: When a timer in a chat that is not archived rings, the computer shows one notice that names it, wherever the person is looking, and takes it back once the timer is put away. The card is the same timer in both windows, also after the gateway was away.
   Required scenarios: timer-rings-once
   Tier: merge
+- **CHATVIEW-017** [model]: A person can change a message in its card before pressing a button. The press carries exactly the words the card showed, and the card shows them afterwards in both windows, also when it opens again.
+  Model rules: desktop-chat-edit-a-message-in-its-card#SentIsWhatWasShown
+- **CHATVIEW-018** [model]: What a person typed into a card stays until they send it, take it back or the card ends, and it never comes back once sent. When the agent changes the message meanwhile, the card keeps the typing and says that the message changed.
+  Model rules: desktop-chat-edit-a-message-in-its-card#TypingIsKept, desktop-chat-edit-a-message-in-its-card#SentWordsDoNotReturn
+- **CHATVIEW-019**: The gateway takes changed words only on a press of a message card and within that card's limits, saves them with the press, and gives them to the agent beside the button's answer.
+  Required scenarios: edited-message-reaches-the-agent
+  Tier: merge
 
 ## Plan
 
@@ -80,7 +88,7 @@ request that builds it.
 - [x] `record` The view in the journal and on the wire, `show_view`, the press, and the first kind drawn in both windows: a message to approve.
 - [x] `drawing` The new look for plans and questions in the panel. The main window keeps the plan list and the Decide pill that Saurav picked for it.
 - [x] `timer` The timer record, its alarm and its notice.
-- [ ] `draft` Editing the message before it is sent.
+- [x] `draft` Editing the message before it is sent.
 - [ ] `own-pages` The agent's own pages in the panel.
 - [ ] `keep` Keep, which gives a view its own dot in the panel.
 - [ ] `more-views` PR checks, weather and flight, with shaders.

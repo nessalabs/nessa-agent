@@ -8343,6 +8343,13 @@
           "maxLength": 32,
           "pattern": "^[a-z0-9_-]{1,32}$",
           "description": "The button's id."
+        },
+        "words": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "x-utf8MaxBytes": 16000,
+          "description": "For kind message: the text the card showed, when it was not the agent's. The turn read back leaves it out, since the view carries it."
         }
       },
       "required": ["viewId", "version", "action"]
@@ -8464,6 +8471,13 @@
           "maxLength": 32,
           "pattern": "^[a-z0-9_-]{1,32}$",
           "description": "The button pressed, while answered."
+        },
+        "words": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "x-utf8MaxBytes": 16000,
+          "description": "For kind message: the text to show in place of the agent's, from the last press on this version of the message. Absent when none changed it."
         },
         "kind": {
           "type": "string",

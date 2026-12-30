@@ -2964,6 +2964,8 @@ export interface SessionViewPress {
   version: string
   /** The button's id. */
   action: string
+  /** For kind message: the text the card showed, when it was not the agent's. The turn read back leaves it out, since the view carries it. */
+  words?: string
 }
 /** One button of an agent's view. */
 export interface SessionViewAction {
@@ -3002,6 +3004,8 @@ export interface SessionAgentView {
   state: "open" | "answered" | "ended"
   /** The button pressed, while answered. */
   pressed?: string
+  /** For kind message: the text to show in place of the agent's, from the last press on this version of the message. Absent when none changed it. */
+  words?: string
   /** What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key. */
   kind: "message" | "timer" | "key"
   /** For kind message. */

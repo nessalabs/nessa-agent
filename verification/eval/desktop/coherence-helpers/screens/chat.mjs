@@ -1182,6 +1182,25 @@ export const screens = [
       "src/conversation/model/agent-plan.ts",
     ],
   })),
+  ...["written", "answered", "typed"].map((state) => ({
+    name: `panel-message-${state}`,
+    page: `/tray-preview.html?message=${state === "typed" ? "written" : state}`,
+    ready: "[data-view]",
+    size: { width: 420, height: 520 },
+    ...(state === "typed"
+      ? {
+          open: (page) =>
+            page.locator("[data-view] textarea").fill("Ten minutes late, sorry!"),
+        }
+      : {}),
+    sources: [
+      "src/panel/fixture/message-preview.tsx",
+      "src/panel/fixture/chat-preview.tsx",
+      "src/conversation/ui/agent-view.",
+      "src/conversation/ui/message-edits.ts",
+      "src/conversation/model/message-edit.ts",
+    ],
+  })),
   ...[
     "running",
     "running-long",

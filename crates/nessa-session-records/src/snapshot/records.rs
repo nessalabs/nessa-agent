@@ -166,6 +166,8 @@ pub(super) struct UserPress {
     pub(super) view: String,
     pub(super) version: String,
     pub(super) action: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) words: Option<String>,
 }
 impl From<&ViewPress> for UserPress {
     fn from(value: &ViewPress) -> Self {
@@ -173,6 +175,7 @@ impl From<&ViewPress> for UserPress {
             view: value.view().to_string(),
             version: value.version().to_string(),
             action: value.action().to_owned(),
+            words: value.words().map(str::to_owned),
         }
     }
 }
@@ -183,6 +186,7 @@ impl UserPress {
             ViewVersion::read(&self.version).ok_or_else(|| corrupt("press version"))?,
             &self.action,
         )
+        .and_then(|press| press.showing(self.words.as_deref()))
         .map_err(corrupt)
     }
 }
