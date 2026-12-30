@@ -14,6 +14,8 @@ export function commentPlace(
 ): CommentPlace | undefined {
   const seen = anchorOfSpan(source, span, limits)
   if (!seen) return undefined
+  if (source !== saved && standsTwice(source, seen))
+    return { in: "unsaved", anchor: seen }
   const there = source === saved ? span : spanOfAnchor(saved, seen)
   const anchor = there && anchorOfSpan(saved, there, limits)
   const isOnly = onlySpanOf(source, seen.quote) !== undefined
@@ -28,10 +30,14 @@ export function anchorNow(
   anchor: ArtifactAnchor,
   limits: ArtifactAnchorLimits,
 ): ArtifactAnchor | undefined {
-  const whole = anchor.prefix + anchor.quote + anchor.suffix
-  if (source.indexOf(whole) !== source.lastIndexOf(whole)) return undefined
+  if (standsTwice(source, anchor)) return undefined
   const span = spanOfAnchor(source, anchor)
   return span && anchorOfSpan(source, span, limits)
+}
+
+function standsTwice(source: string, anchor: ArtifactAnchor): boolean {
+  const whole = anchor.prefix + anchor.quote + anchor.suffix
+  return source.indexOf(whole) !== source.lastIndexOf(whole)
 }
 
 export function onlySpanOf(source: string, quote: string): ByteSpan | undefined {

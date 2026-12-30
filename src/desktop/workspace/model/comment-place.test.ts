@@ -55,6 +55,17 @@ describe("where a comment's passage is", () => {
     ).toMatchObject({ in: "saved" })
   })
 
+  it("[LIVEUI-007|test|comment-while-typing] is not the saved copy when all of it was typed again", () => {
+    const once = `${"a".repeat(32)}Buy milk${"z".repeat(32)}`
+    const place = commentPlace(
+      `${once}\n\n${once}`,
+      once,
+      { start: 106, end: 114 },
+      limits,
+    )
+    expect(place?.in).toBe("unsaved")
+  })
+
   it("[LIVEUI-007|test|comment-not-sent] is not guessed between two copies that look the same", () => {
     const anchor = { quote: "Hello", prefix: "", suffix: "" }
     expect(anchorNow("Hello", anchor, limits)).toBeDefined()

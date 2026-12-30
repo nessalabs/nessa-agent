@@ -208,6 +208,18 @@
     "line": "Actual title"
   },
   {
+    "markdown": "```\nAlpha\rBeta\n```\n",
+    "line": "Alpha"
+  },
+  {
+    "markdown": "Some <bravo>text</bravo> here\n",
+    "line": "Some text here"
+  },
+  {
+    "markdown": "One<BR class=\"a\">two\n",
+    "line": "One"
+  },
+  {
     "markdown": "- [ ] Milk\n",
     "line": "Milk"
   },

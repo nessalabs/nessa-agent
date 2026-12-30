@@ -42,7 +42,7 @@ impl FirstLine {
                 }
                 _ if unseen > 0 => false,
                 Event::Text(text) if in_code => {
-                    let mut lines = text.split('\n');
+                    let mut lines = text.split(['\n', '\r']);
                     line.push_str(lines.next().unwrap_or_default());
                     for next in lines {
                         if let Some(found) = Self::new(&line) {
@@ -135,8 +135,11 @@ fn ends_a_line(tag: &TagEnd) -> bool {
 }
 
 fn is_break(tag: &str) -> bool {
-    tag.get(..3)
-        .is_some_and(|start| start.eq_ignore_ascii_case("<br"))
+    let Some((start, rest)) = tag.split_at_checked(3) else {
+        return false;
+    };
+    start.eq_ignore_ascii_case("<br")
+        && rest.starts_with(|next: char| next == '/' || next == '>' || next.is_ascii_whitespace())
 }
 
 fn start_within(text: &str, bytes: usize) -> &str {
