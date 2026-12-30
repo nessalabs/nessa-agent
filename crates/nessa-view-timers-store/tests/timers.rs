@@ -1,6 +1,6 @@
 use std::{path::Path, sync::Arc, time::Duration};
 
-use nessa_data::local::rusqlite::Connection;
+use nessa_data::local::rusqlite::{Connection, Row};
 use nessa_view_timers::{
     application::{By, ChangeProblem, NewTimer, TimerId, ViewTimers},
     domain::{Control, Length, Standing},
@@ -134,7 +134,7 @@ async fn one_timer_that_cant_be_read_stops_no_other() {
     let back = gateway(folder.path(), 25 * MINUTE);
     until_it_rang(&back).await;
     assert_eq!(rings(&back).await, 1);
-    back.timers.erase_chat("chat").await.unwrap();
+    back.timers.erase_chat("chat", by("delete")).await.unwrap();
     assert!(back.timers.of_chat("chat").await.unwrap().is_empty());
 }
 
@@ -196,7 +196,7 @@ async fn spec_chatview_006_the_next_message_closes_undo_and_takes_the_ring_down(
     press(Control::Cancel, 3, "c2").await.unwrap();
     gateway
         .timers
-        .chat_went_on("chat", gateway.timers.now())
+        .chat_went_on("chat", gateway.timers.now(), by("said"))
         .await
         .unwrap();
     assert_eq!(
@@ -223,32 +223,52 @@ async fn spec_chatview_006_the_next_message_closes_undo_and_takes_the_ring_down(
         .expect("the second timer rings");
     gateway
         .timers
-        .chat_went_on("chat", gateway.timers.now())
+        .chat_went_on("chat", gateway.timers.now(), by("said"))
         .await
         .unwrap();
     assert_eq!(rings(&gateway).await, 0);
 }
 
 #[tokio::test]
-async fn spec_chatview_006_the_record_says_that_a_message_put_the_timer_away() {
+async fn spec_chatview_006_the_record_says_who_put_a_timer_away_and_how() {
     let folder = tempfile::tempdir().unwrap();
     let gateway = gateway(folder.path(), 0);
     start(&gateway).await;
     let id = tea();
     let cancelled = gateway.timers.press(&id, Control::Cancel, 1, by("c"));
     cancelled.await.unwrap();
-    gateway.timers.chat_went_on("chat", 5).await.unwrap();
-    let file = folder.path().join("home/view-timers.sqlite3");
-    let (before, after): (String, String) = Connection::open(file)
-        .unwrap()
-        .query_row(
-            "SELECT before, after FROM changes WHERE cause = 'chat_went_on'",
-            [],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
+    gateway
+        .timers
+        .chat_went_on("chat", 5, by("c"))
+        .await
         .unwrap();
-    assert_eq!(before, "2 cancelled left=1200000 at=0");
-    assert_eq!(after, "3 cancelled left=1200000 at=0 closed");
+    gateway.timers.erase_chat("chat", by("c")).await.unwrap();
+    let file = folder.path().join("home/view-timers.sqlite3");
+    let connection = Connection::open(file).unwrap();
+    let mut read = connection
+        .prepare("SELECT cause, who, request, before, after FROM changes ORDER BY number")
+        .unwrap();
+    let texts = |row: &Row<'_>| (0..5).map(|at| row.get(at)).collect();
+    let changes: Vec<Vec<Option<String>>> = read
+        .query_map([], texts)
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    let running = "1 running ends_at=1200000";
+    let cancelled = "2 cancelled left=1200000 at=0";
+    let closed = "3 cancelled left=1200000 at=0 closed";
+    let expected = [
+        ["started", "dana", "start", "", running],
+        ["cancel", "dana", "c", running, cancelled],
+        ["chat_went_on", "dana", "c", cancelled, closed],
+        ["chat_deleted", "dana", "c", closed, ""],
+    ];
+    let expected = expected.map(|change| change.map(|text| Some(text).filter(|it| !it.is_empty())));
+    let changes: Vec<Vec<_>> = changes
+        .iter()
+        .map(|change| change.iter().map(Option::as_deref).collect())
+        .collect();
+    assert_eq!(changes, expected);
 }
 
 #[tokio::test]
@@ -257,7 +277,11 @@ async fn spec_chatview_004_a_deleted_chat_leaves_no_timer_and_no_alarm() {
     let gateway = gateway(folder.path(), 0);
     start(&gateway).await;
     assert_eq!(gateway.clock.armed(), [20 * MINUTE]);
-    gateway.timers.erase_chat("chat").await.unwrap();
+    gateway
+        .timers
+        .erase_chat("chat", by("delete"))
+        .await
+        .unwrap();
     assert!(gateway.clock.armed().is_empty());
     assert!(gateway.timers.of_chat("chat").await.unwrap().is_empty());
 }

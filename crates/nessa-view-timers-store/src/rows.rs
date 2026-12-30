@@ -21,7 +21,14 @@ pub struct Change<'a> {
     pub now: u64,
 }
 
-impl Change<'_> {
+impl<'a> Change<'a> {
+    pub fn by(cause: Cause, by: &'a By, now: u64) -> Self {
+        Self {
+            by: Some(by),
+            ..Self::by_itself(cause, now)
+        }
+    }
+
     pub fn by_itself(cause: Cause, now: u64) -> Self {
         Self {
             cause,
@@ -254,7 +261,8 @@ pub fn cause_of(
     connection
         .query_row(
             "SELECT cause FROM changes
-             WHERE chat = ?1 AND view = ?2 AND who = ?3 AND request = ?4",
+             WHERE chat = ?1 AND view = ?2 AND who = ?3 AND request = ?4
+             ORDER BY number LIMIT 1",
             params![id.chat, id.view, by.who, by.request],
             |row| row.get(0),
         )

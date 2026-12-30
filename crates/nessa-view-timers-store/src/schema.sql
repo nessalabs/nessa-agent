@@ -30,5 +30,5 @@ CREATE TABLE changes (
     before TEXT,
     after TEXT,
     at_ms INTEGER NOT NULL,
-    UNIQUE (chat, view, who, request)
+    UNIQUE (chat, view, who, request, cause)
 ) STRICT;

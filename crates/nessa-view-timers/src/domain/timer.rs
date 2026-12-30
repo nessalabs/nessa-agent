@@ -160,7 +160,7 @@ impl Timer {
         if seen != self.revision {
             return Err(refused);
         }
-        let rang = matches!(self.standing, Standing::Finished { .. }) && !self.closed;
+        let rang = self.ring_until().is_some_and(|until| now <= until);
         let standing = match (control, self.standing) {
             (Control::Pause, Standing::Running { ends_at }) if now < ends_at => Standing::Paused {
                 left: self.left_until(ends_at, now),

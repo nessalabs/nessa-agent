@@ -87,10 +87,9 @@ fn moved(
 fn removed(
     transaction: &Transaction<'_>,
     kept: &Kept,
-    cause: Cause,
-    now: u64,
+    change: &Change<'_>,
 ) -> Result<(), StoreProblem> {
-    rows::note(transaction, kept, None, &Change::by_itself(cause, now))?;
+    rows::note(transaction, kept, None, change)?;
     rows::remove(transaction, &kept.id)
 }
 
@@ -107,10 +106,7 @@ impl TimerStore for SqlViewTimers {
                 label: new.label,
             };
             rows::add(transaction, &kept)?;
-            let change = Change {
-                by: Some(&by),
-                ..Change::by_itself(Cause::Started, now)
-            };
+            let change = Change::by(Cause::Started, &by, now);
             rows::noted(transaction, &kept, None, Some(&kept.timer), &change)?;
             Ok(kept)
         })
@@ -140,10 +136,7 @@ impl TimerStore for SqlViewTimers {
             if timer == kept.timer {
                 return Ok(kept);
             }
-            let change = Change {
-                by: Some(&by),
-                ..Change::by_itself(cause, now)
-            };
+            let change = Change::by(cause, &by, now);
             Ok(moved(transaction, kept, timer, &change)?)
         })
         .await
@@ -164,14 +157,14 @@ impl TimerStore for SqlViewTimers {
         .await
     }
 
-    async fn chat_went_on(&self, chat: &str, said_at: u64) -> Result<bool, StoreProblem> {
+    async fn chat_went_on(&self, chat: &str, said_at: u64, by: By) -> Result<bool, StoreProblem> {
         let chat = chat.to_owned();
         self.write(move |transaction| {
             let mut any = false;
             for kept in rows::of_chat(transaction, &chat)? {
                 let timer = kept.timer.chat_went_on(said_at);
                 if timer != kept.timer {
-                    let change = Change::by_itself(Cause::ChatWentOn, said_at);
+                    let change = Change::by(Cause::ChatWentOn, &by, said_at);
                     moved(transaction, kept, timer, &change)?;
                     any = true;
                 }
@@ -184,18 +177,26 @@ impl TimerStore for SqlViewTimers {
     async fn take_away(&self, id: &TimerId, now: u64) -> Result<(), StoreProblem> {
         let id = id.clone();
         self.write(move |transaction| match rows::one(transaction, &id)? {
-            Some(kept) => removed(transaction, &kept, Cause::ViewRefused, now),
+            Some(kept) => removed(
+                transaction,
+                &kept,
+                &Change::by_itself(Cause::ViewRefused, now),
+            ),
             None => Ok(()),
         })
         .await
     }
 
-    async fn erase_chat(&self, chat: &str, now: u64) -> Result<Vec<TimerId>, StoreProblem> {
+    async fn erase_chat(&self, chat: &str, by: By, now: u64) -> Result<Vec<TimerId>, StoreProblem> {
         let chat = chat.to_owned();
         self.write(move |transaction| {
             let mut ids = Vec::new();
             for kept in rows::of_chat(transaction, &chat)? {
-                removed(transaction, &kept, Cause::ChatDeleted, now)?;
+                removed(
+                    transaction,
+                    &kept,
+                    &Change::by(Cause::ChatDeleted, &by, now),
+                )?;
                 ids.push(kept.id);
             }
             rows::remove_chat(transaction, &chat)?;

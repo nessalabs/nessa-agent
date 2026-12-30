@@ -147,6 +147,14 @@ async fn spec_chatview_006_the_next_message_ends_undo() {
     let closed = |clock: &ViewClock| clock.open_until_ms.is_none();
     let cancelled = until(&fixture, "closes", closed).await;
     assert_eq!(cancelled.state, ClockState::Cancelled);
+    let seen = cancelled.revision;
+    let undo = press(&fixture, "person", "undo", Control::Undo, seen).await;
+    assert!(matches!(undo, Err(TimerPressError::Changed)), "{undo:?}");
+    let named = press(&fixture, "person", "next", Control::Undo, seen).await;
+    assert!(
+        matches!(named, Err(TimerPressError::RequestReused)),
+        "the record names the person and the message: {named:?}"
+    );
     let _ = release.send(());
 }
 

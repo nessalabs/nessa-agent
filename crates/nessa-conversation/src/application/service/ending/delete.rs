@@ -639,7 +639,7 @@ impl ConversationService {
                     failures.schedule = Some(error);
                 }
             }
-            if let Err(error) = self.erase_view_timers(&id).await {
+            if let Err(error) = self.erase_view_timers(&id, &deletion).await {
                 failures.schedule.get_or_insert(error);
             }
             if let Err(error) = self.release_artifacts(&record, &deletion, &actor).await {

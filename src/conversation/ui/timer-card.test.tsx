@@ -105,6 +105,15 @@ it("can be pressed again after a message put it away before a press arrived (CHA
   expect(onTimer).toHaveBeenLastCalledWith({ viewId, ifRevision: 5, control: "restart" })
 })
 
+it("offers Restart after the ring ended under a press that came too late (CHATVIEW-006)", async () => {
+  show(clock({ state: "finished", revision: 4, endsAtMs: 1, openUntilMs: 10_000 }))
+  await press("5 more minutes")
+  await act(async () => vi.advanceTimersByTime(11_000))
+  await press("Restart")
+  await press("Restart")
+  expect(onTimer.mock.calls.map(([asked]) => asked.control)).toEqual(["more", "restart"])
+})
+
 it("says when a press did not arrive and lets it be tried again (CHATVIEW-015)", async () => {
   vi.spyOn(console, "warn").mockImplementation(() => {})
   onTimer.mockRejectedValueOnce(new Error("offline"))

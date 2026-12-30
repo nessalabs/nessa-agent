@@ -11,6 +11,7 @@ use super::mutation::SubmissionPermit;
 use super::project_notices::PersonMessage;
 use super::saved_checks::{ConfirmSavedGrant, ReleaseAnswer};
 use super::turn_origins::{owner_wrote, TurnOrigin};
+use super::view_timers::said_by;
 use super::views::check_press;
 use crate::application::mcp_apps::McpAppError;
 use crate::application::metadata_target::load_conversation;
@@ -1082,6 +1083,11 @@ impl ConversationService {
             let settler_principal =
                 settler_principal_for(message.sender(), &actor, initiation.initiator())
                     .map(str::to_owned);
+            let sayer = said_by(
+                message.sender(),
+                settler_principal.as_deref(),
+                &caller.action_id,
+            );
             let mut turn = HostTurn {
                 facts: host_facts,
                 notes: notes.unwrap_or_default(),
@@ -1167,7 +1173,7 @@ impl ConversationService {
                 || nessa_projection::message_shows(&message)
                 || !live.agent.session().shows_only_posts().await;
             if !known && !writer.is_internal() && shows {
-                service.chat_goes_on(&id, said_at);
+                service.chat_goes_on(&id, said_at, sayer);
                 let said_at = service
                     .summarize_message(
                         &id,

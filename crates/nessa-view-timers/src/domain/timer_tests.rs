@@ -229,6 +229,18 @@ fn spec_chatview_006_putting_a_timer_away_is_a_change_a_late_press_is_told_of() 
 }
 
 #[test]
+fn spec_chatview_006_more_and_done_end_with_the_ring() {
+    let (rang, _) = started().timer.came_due(LENGTH).unwrap();
+    let last = LENGTH + RING_UP_MS;
+    assert_eq!(rang.ring_until(), Some(last));
+    for control in [Control::More, Control::Done] {
+        assert!(rang.pressed(control, 2, last).is_ok());
+        assert!(rang.pressed(control, 2, last + 1).is_err());
+    }
+    assert!(rang.pressed(Control::Restart, 2, last + 1).is_ok());
+}
+
+#[test]
 fn a_clock_set_back_never_gives_more_than_the_whole_length() {
     let timer = Timer::start(Length::new(LENGTH).unwrap(), LAST);
     let paused = timer.pressed(Control::Pause, 1, 0).unwrap();

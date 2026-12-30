@@ -86,6 +86,7 @@ stateDiagram-v2
 | 5 more min, while the ring is up, or Restart | the version the person saw | A new run with its own end, alarm and one ring |
 | A message in the chat | a finished timer | The notice goes and the card turns small |
 | Undo too late | the time since Cancel, and whether a message came since | Refused as changed |
+| Done or 5 more min after the ring | the time since the timer was due | Refused as changed. The card offers Restart |
 | Alarm | that it was set for this version, and that the end has come | Finished, and one ring that says when it was due |
 | Gateway starts | each running timer | Its alarm is set again. One that ended meanwhile rings now, if that was less than an hour ago |
 | Chat deleted | | The timer and its alarm go |
@@ -104,8 +105,10 @@ Undo closes with the next message in the chat or
 after ten minutes, whichever comes first.
 
 A message that puts a timer away is a change like any other: the timer gets a new
-version, and the record says it was closed. A press that was already on its way is
-refused, and its card takes the new version and can be pressed again.
+version, and the record says it was closed, by whom and with which message. A
+deleted chat's timers are recorded with the person who deleted it. A press that
+was already on its way is refused, and its card takes the new version and can be
+pressed again.
 
 ## Rules the model checks
 

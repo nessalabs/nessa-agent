@@ -88,8 +88,8 @@ impl ViewTimers {
         self.alarms.now()
     }
 
-    pub async fn chat_went_on(&self, chat: &str, said_at: u64) -> Result<(), StoreProblem> {
-        if self.store.chat_went_on(chat, said_at).await? {
+    pub async fn chat_went_on(&self, chat: &str, said_at: u64, by: By) -> Result<(), StoreProblem> {
+        if self.store.chat_went_on(chat, said_at, by).await? {
             self.told(chat);
         }
         Ok(())
@@ -102,8 +102,8 @@ impl ViewTimers {
         Ok(())
     }
 
-    pub async fn erase_chat(&self, chat: &str) -> Result<(), StoreProblem> {
-        for id in self.store.erase_chat(chat, self.alarms.now()).await? {
+    pub async fn erase_chat(&self, chat: &str, by: By) -> Result<(), StoreProblem> {
+        for id in self.store.erase_chat(chat, by, self.alarms.now()).await? {
             self.arm(&id).await;
         }
         self.told(chat);

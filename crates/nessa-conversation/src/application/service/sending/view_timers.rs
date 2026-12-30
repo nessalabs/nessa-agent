@@ -1,7 +1,9 @@
 use super::super::{to_its_end, ConversationCaller, ConversationService};
 use super::views::ViewWriteError;
 use crate::application::{AgentToolSource, ConversationError};
-use nessa_agent_domain::agent_execution::prompts::ViewId;
+use crate::domain::ConversationDeletion;
+use nessa_agent_domain::agent_execution::executions::ExecutionId;
+use nessa_agent_domain::agent_execution::prompts::{MessageSender, ViewId};
 use nessa_agent_domain::common::value_objects::Sha256Digest;
 use nessa_contract_sessions::shapes::SessionRing;
 use nessa_conversation_core::ConversationId;
@@ -200,13 +202,13 @@ impl ConversationService {
         Some(self.view_timers()?.now())
     }
 
-    pub(super) fn chat_goes_on(&self, chat: &ConversationId, said_at: Option<u64>) {
+    pub(super) fn chat_goes_on(&self, chat: &ConversationId, said_at: Option<u64>, by: By) {
         let (Some(timers), Some(said_at)) = (self.view_timers().cloned(), said_at) else {
             return;
         };
         let chat = chat.to_string();
         self.spawn_task(async move {
-            if let Err(problem) = timers.chat_went_on(&chat, said_at).await {
+            if let Err(problem) = timers.chat_went_on(&chat, said_at, by).await {
                 tracing::warn!(?problem, "a chat's stopped timers stay open");
             }
         });
@@ -215,12 +217,17 @@ impl ConversationService {
     pub(in crate::application::service) async fn erase_view_timers(
         &self,
         chat: &ConversationId,
+        deletion: &ConversationDeletion,
     ) -> Result<(), ConversationError> {
         let Some(timers) = self.view_timers() else {
             return Ok(());
         };
+        let by = By {
+            who: deletion.initiator().as_str().to_owned(),
+            request: deletion.request().to_owned(),
+        };
         timers
-            .erase_chat(&chat.to_string())
+            .erase_chat(&chat.to_string(), by)
             .await
             .map_err(|problem| {
                 tracing::warn!(?problem, "a deleted chat's timers were not erased");
@@ -285,9 +292,25 @@ impl ConversationService {
     }
 }
 
+pub(super) fn said_by(sender: &MessageSender, person: Option<&str>, request: &str) -> By {
+    let who = match (sender, person) {
+        (MessageSender::Agent(source), _) => agent(source.execution()),
+        (MessageSender::Plugin(plugin), _) => format!("plugin {}", plugin.as_str()),
+        (_, person) => person.unwrap_or("nessa").to_owned(),
+    };
+    By {
+        who,
+        request: request.to_owned(),
+    }
+}
+
+fn agent(execution: &ExecutionId) -> String {
+    format!("agent {}", execution.as_str())
+}
+
 fn by(source: &AgentToolSource, call: &str) -> By {
     By {
-        who: format!("agent {}", source.execution.as_str()),
+        who: agent(&source.execution),
         request: call.to_owned(),
     }
 }

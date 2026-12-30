@@ -30,6 +30,7 @@ const hourMinute = new Intl.DateTimeFormat(undefined, {
 
 type Controls = {
   busy: boolean
+  restarting: boolean
   press: (control: TimerControl) => void
 }
 
@@ -42,7 +43,7 @@ function GoingTimer({
   facts,
   busy,
   press,
-}: { clock: ViewClock; facts: TimerFacts } & Controls) {
+}: { clock: ViewClock; facts: TimerFacts } & Omit<Controls, "restarting">) {
   const paused = clock.state === "paused"
   return (
     <MiniView shape="bar" tone="orange" label={`Timer, ${facts.label}`}>
@@ -80,7 +81,11 @@ function GoingTimer({
   )
 }
 
-function RungTimer({ facts, busy, press }: { facts: TimerFacts } & Controls) {
+function RungTimer({
+  facts,
+  busy,
+  press,
+}: { facts: TimerFacts } & Omit<Controls, "restarting">) {
   return (
     <MiniView shape="bar" label={`Time’s up, ${facts.label}`} className="timer-card-rung">
       <MiniViewTile tone="orange" className="timer-card-bell">
@@ -114,11 +119,12 @@ function StoppedTimer({
   clock,
   facts,
   busy,
+  restarting,
   press,
 }: { clock: ViewClock; facts: TimerFacts } & Controls) {
   const open = isOpen(clock, useNow(1_000))
   if (clock.state === "finished") {
-    if (open) return <RungTimer facts={facts} busy={busy} press={press} />
+    if (open) return <RungTimer {...{ facts, busy, press }} />
     return (
       <MiniViewNote
         leading={
@@ -129,7 +135,11 @@ function StoppedTimer({
         title={facts.label}
         detail={`Ended at ${hourMinute.format(clock.endsAtMs)}`}
         action={
-          <MiniViewAction size="small" disabled={busy} onClick={() => press("restart")}>
+          <MiniViewAction
+            size="small"
+            disabled={restarting}
+            onClick={() => press("restart")}
+          >
             Restart
           </MiniViewAction>
         }
@@ -178,7 +188,7 @@ export function TimerCard({
   const { clock, viewId } = view
   const place = useRef<HTMLDivElement>(null)
   const pressedHere = useRef(false)
-  const [pressed, setPressed] = useState<number>()
+  const [pressed, setPressed] = useState<Omit<TimerPress, "viewId">>()
   const [failed, setFailed] = useState<number>()
   const [said, setSaid] = useState("")
   const revision = clock?.revision
@@ -212,10 +222,12 @@ export function TimerCard({
       />
     )
 
-  const busy = disabled || pressed === revision
+  const waits = pressed?.ifRevision === revision
+  const busy = disabled || waits
+  const restarting = disabled || (waits && pressed.control === "restart")
   const press = (control: TimerControl) => {
     pressedHere.current = true
-    setPressed(revision)
+    setPressed({ ifRevision: revision, control })
     setFailed(undefined)
     onTimer({ viewId, ifRevision: revision, control }).catch((error: unknown) => {
       console.warn("A timer was not changed", error)
@@ -229,7 +241,7 @@ export function TimerCard({
       {clock.state === "running" || clock.state === "paused" ? (
         <GoingTimer {...shown} />
       ) : (
-        <StoppedTimer {...shown} />
+        <StoppedTimer {...shown} restarting={restarting} />
       )}
       {failed === revision ? (
         <p role="alert" className="timer-card-failed nessa-text-3">
