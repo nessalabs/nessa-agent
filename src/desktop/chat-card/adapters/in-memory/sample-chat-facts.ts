@@ -78,24 +78,26 @@ export function sampleChatFacts(
   const wait = () => new Promise<void>((done) => after(120, done))
   const of = (chat: string) => (Object.hasOwn(chats, chat) ? chats[chat] : undefined)
   return {
-    gatewayOf: () => "sample",
-    async code(chat) {
-      await wait()
-      const held = of(chat)?.[0]
-      if (held) return held
-      const seen = await changes.glance(chat)
-      return seen.state === "ready"
-        ? {
-            kind: "repository",
-            ...seen.repository,
-            ...seen.totals,
-            whole: !seen.truncated,
-          }
-        : { kind: "none" }
-    },
-    async pull(chat) {
-      await wait()
-      return of(chat)?.[1] ?? none
-    },
+    placed: (chat) => ({
+      gateway: "sample",
+      async code() {
+        await wait()
+        const held = of(chat)?.[0]
+        if (held) return held
+        const seen = await changes.glance({ gatewayId: "sample", rawId: chat })
+        return seen.state === "ready"
+          ? {
+              kind: "repository",
+              ...seen.repository,
+              ...seen.totals,
+              whole: !seen.truncated,
+            }
+          : { kind: "none" }
+      },
+      async pull() {
+        await wait()
+        return of(chat)?.[1] ?? none
+      },
+    }),
   }
 }

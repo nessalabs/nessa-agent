@@ -45,8 +45,8 @@ const changes: Readonly<Record<string, { listing: ChangeListing; guide: ChangeGu
 
 export function sampleChanges(): ChangesSource {
   return {
-    async glance(sessionId) {
-      return changes[sessionId]?.listing ?? { state: "notRepository" }
+    async glance({ rawId }) {
+      return changes[rawId]?.listing ?? { state: "notRepository" }
     },
     async read(sessionId) {
       return changes[sessionId]?.listing ?? { state: "notRepository" }

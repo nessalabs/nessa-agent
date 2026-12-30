@@ -91,7 +91,7 @@ it("answers moved when a later page is no longer kept", async () => {
 
 it("a glance reads the first page alone and keeps no files", async () => {
   const { source, reads, gateways } = fake()
-  const answer = await source.glance(qualifyEntityId("box", conversationId))
+  const answer = await source.glance({ gatewayId: "box", rawId: conversationId })
   expect(gateways).toEqual(["box"])
   expect(reads()).toEqual([{ sessionId: conversationId }])
   expect(answer).toEqual({

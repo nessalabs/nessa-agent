@@ -211,7 +211,13 @@ describe("what the window read of a chat", () => {
   it("[CHATCARD-008|unit|fresh] reads again only once the last read is old", () => {
     const readWith = (answer: PullAnswer | null) => {
       const asked = stepFacts(emptyBook, { kind: "asked", chat: "a", gateway: "near" })
-      expect(wantsRead(factsOf(asked, "a"), Number.MAX_SAFE_INTEGER)).toBe(false)
+      expect(
+        wantsRead(
+          factsOf(asked, "a"),
+          factsOf(asked, "a").gateway,
+          Number.MAX_SAFE_INTEGER,
+        ),
+      ).toBe(false)
       const coded = stepFacts(asked, {
         kind: "code",
         chat: "a",
@@ -239,9 +245,10 @@ describe("what the window read of a chat", () => {
       [null, freshMs.retry],
     ]
     for (const [answer, fresh] of cases) {
-      expect(wantsRead(readWith(answer), fresh - 1)).toBe(false)
-      expect(wantsRead(readWith(answer), fresh)).toBe(true)
+      expect(wantsRead(readWith(answer), readWith(answer).gateway, fresh - 1)).toBe(false)
+      expect(wantsRead(readWith(answer), readWith(answer).gateway, fresh)).toBe(true)
     }
-    expect(wantsRead(factsOf(emptyBook, "a"), 0)).toBe(true)
+    expect(wantsRead(factsOf(emptyBook, "a"), "", 0)).toBe(true)
+    expect(wantsRead(readWith({ kind: "none" }), "another", 0)).toBe(true)
   })
 })

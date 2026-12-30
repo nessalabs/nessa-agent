@@ -75,6 +75,7 @@ One owner, `stepFacts` in `src/desktop/chat-card/model/chat-facts.ts`. Each read
 | read 2 is out | the answer of read 1 arrives | dropped |
 | read 2 is out | rows of read 1 are shown | they stay until read 2 answers |
 | read 2 answers another branch or repository | the pull request of read 1 is shown | it goes at once; the new branch's comes in |
+| a read is out, or its rows are shown | the chat moves to another gateway | the read finishes on the gateway it began on; the next rest on the chat reads the new one, however fresh the rows are |
 | the changes cannot be read | earlier rows are shown | they stay |
 | GitHub cannot be reached | an earlier pull request is shown | it stays |
 | a gateway's GitHub account changes: Settings connects or signs out, or a read is refused for want of a sign-in | pull requests of chats on that gateway are held | they go, and answers of reads begun before are dropped; chats on other gateways keep theirs |

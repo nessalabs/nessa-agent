@@ -214,7 +214,8 @@ function moving(answer: PullAnswer | null): boolean {
   return checks === "pending" || mergeable === "checking"
 }
 
-export function wantsRead(facts: ChatFacts, now: number): boolean {
+export function wantsRead(facts: ChatFacts, gateway: string, now: number): boolean {
+  if (facts.gateway !== gateway) return true
   if (facts.reading) return false
   if (facts.settledAt === null) return true
   const missing = facts.pull === null && pullPlace(facts.code) !== null

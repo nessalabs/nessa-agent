@@ -11,10 +11,14 @@ import {
   type PullAnswer,
 } from "../model/chat-facts"
 
+export interface PlacedChat {
+  readonly gateway: string
+  code(): Promise<ChatCode>
+  pull(github: string, branch: string): Promise<PullAnswer>
+}
+
 export interface ChatFactsSource {
-  gatewayOf(sessionId: string): string
-  code(sessionId: string): Promise<ChatCode>
-  pull(sessionId: string, github: string, branch: string): Promise<PullAnswer>
+  placed(sessionId: string): PlacedChat
 }
 
 export const restBeforeReadMs = 150
@@ -49,21 +53,23 @@ export class ChatFactsReads {
   }
 
   private want(chat: string) {
-    if (!wantsRead(this.get(chat), this.now())) return
-    this.apply({ kind: "asked", chat, gateway: this.source.gatewayOf(chat) })
+    const placed = this.source.placed(chat)
+    const { gateway } = placed
+    if (!wantsRead(this.get(chat), gateway, this.now())) return
+    this.apply({ kind: "asked", chat, gateway })
     const { read } = this.get(chat)
-    this.read(chat, read).catch((cause: unknown) => {
+    this.read(chat, placed, read).catch((cause: unknown) => {
       console.error("Reading a chat’s card failed", cause)
       this.apply({ kind: "failed", chat, read, at: this.now() })
     })
   }
 
-  private async read(chat: string, read: number) {
-    const code = await this.source.code(chat)
+  private async read(chat: string, placed: PlacedChat, read: number) {
+    const code = await placed.code()
     this.apply({ kind: "code", chat, read, code, at: this.now() })
     const place = pullPlace(code)
     if (place === null) return
-    const answer = await this.source.pull(chat, place.github, place.branch)
+    const answer = await placed.pull(place.github, place.branch)
     this.apply({ kind: "pull", chat, read, answer, at: this.now() })
   }
 
