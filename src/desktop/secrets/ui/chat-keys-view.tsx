@@ -97,7 +97,7 @@ export function ChatKeysView({
     />
   )
   const isEmpty = asked.length + has.length + others.length === 0
-  if (isEmpty && !adding && !saved.vaultLocked)
+  if (isEmpty && !adding && !saved.vaultLocked && unread === undefined)
     return (
       <div className="chat-keys chat-keys-none" role="status">
         <EmptyState

@@ -285,6 +285,21 @@ it("[CHATSECRET-005|test|cannot-read] says that the keys can't be shown, and tri
   expect(row(other.name)).not.toBeNull()
 })
 
+it("[CHATSECRET-005|test|cannot-read] calls an old empty list old, not empty", async () => {
+  const gateway = gatewayOf([])
+  await showPage(gateway)
+  expect(place.textContent).toContain("No keys")
+  vi.spyOn(gateway, "list").mockResolvedValueOnce({ ok: false, why: "unanswered" })
+  await act(async () =>
+    root.render(<SecretsProvider value={gateway}>{null}</SecretsProvider>),
+  )
+  await showPage(gateway)
+  expect(place.textContent).toContain("This may be out of date.")
+  expect(place.textContent).not.toContain("No keys")
+  await press("Try again")
+  expect(place.textContent).toContain("No keys")
+})
+
 it("[CHATSECRET-005|test|vault-locked] says that some may be missing, not that there are none", async () => {
   await showPage(
     gatewayOf([], {

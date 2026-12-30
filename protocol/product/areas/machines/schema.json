@@ -3984,7 +3984,7 @@
     "SecretReplaceParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Put another key under a name that is kept (secrets.replace). It stays where it is kept and with the sessions that have it. When memory and the vault both hold the name, the one in memory is replaced, which is the one listed.",
+      "description": "Put another key under a name that is kept (secrets.replace). It stays where it is kept and with the sessions that have it. When memory and the vault both hold the name, the one that sessionId may use is replaced. Without sessionId, or when that session may use neither, it is the one in memory.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -4012,7 +4012,7 @@
           "minLength": 36,
           "maxLength": 36,
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-          "description": "The session to say inSession for."
+          "description": "The session whose key this is. It picks which one is replaced when two are kept under the name, and inSession in the answer is for it."
         }
       },
       "required": ["requestId", "name", "value"]

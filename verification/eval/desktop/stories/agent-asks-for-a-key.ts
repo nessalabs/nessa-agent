@@ -14,7 +14,7 @@ const call = (tool: string, args: object) => ({
 })
 const measure = call("run_with_secrets", {
   secrets: [NAME],
-  command: `printenv ${NAME} | tr -d '\\n' | wc -c`,
+  command: `printenv ${NAME} | tr -d '\\n' | wc -c | tr -d ' '`,
 })
 
 export default story(

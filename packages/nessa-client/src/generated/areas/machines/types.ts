@@ -1515,7 +1515,7 @@ export interface SecretLendParams {
   /** The session that may use it from now on. */
   sessionId: string
 }
-/** Put another key under a name that is kept (secrets.replace). It stays where it is kept and with the sessions that have it. When memory and the vault both hold the name, the one in memory is replaced, which is the one listed. */
+/** Put another key under a name that is kept (secrets.replace). It stays where it is kept and with the sessions that have it. When memory and the vault both hold the name, the one that sessionId may use is replaced. Without sessionId, or when that session may use neither, it is the one in memory. */
 export interface SecretReplaceParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
@@ -1523,7 +1523,7 @@ export interface SecretReplaceParams {
   name: string
   /** The new key. Never returned, recorded or logged. */
   value: string
-  /** The session to say inSession for. */
+  /** The session whose key this is. It picks which one is replaced when two are kept under the name, and inSession in the answer is for it. */
   sessionId?: string
 }
 /** Take a key back from one session (secrets.revoke). It stays kept. A command that is running with it goes on. */
