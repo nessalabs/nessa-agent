@@ -27,6 +27,9 @@ Tracking issue: `#3361`.
   on screen is followed first.
 - Tabs restored when the panel starts are not known to be working until they are
   opened, so PANELSEND-004 covers chats sent to since then.
+- With more tabs than dots, a folded tab's work is not shown on the edge dot. That
+  is the shared tab strip's
+  ([nessa_ui 252](https://github.com/nessalabs/nessa_ui/issues/252)).
 - Inside a list or a code block Return starts a new line, and Command+Return was
   the key that sent from there. It now sends to a new tab, so a message that
   ends in a list is sent here after leaving the list with an empty line.
