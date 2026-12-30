@@ -100,7 +100,7 @@ impl DocHub {
         (desk, signals)
     }
 
-    pub fn connect_binary(&self, owner: DocOwner) -> (BinarySyncSession, mpsc::Receiver<Vec<u8>>) {
+    pub fn connect_binary(&self, owner: DocOwner) -> (BinarySyncSession, super::BinaryOutbound) {
         BinarySyncSession::connect(self.docs.clone(), owner)
     }
 
