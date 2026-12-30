@@ -591,7 +591,7 @@
     },
     {
       "name": "worktrees.setSettings",
-      "params": "WorktreeSettings",
+      "params": "WorktreeSettingsChange",
       "grant": "machines.manage",
       "readOnly": false,
       "destructive": false

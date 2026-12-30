@@ -3,10 +3,14 @@ import { useVisibilityPoll } from "../../../clock"
 import { reducedMotion } from "../../adapters/motion-preference"
 import { foldingAt, foldMs, isAsTold } from "../model/fold"
 
-const settledMs = 2_000
+const lookMs = 500
+const arrivedLooks = 2
+const silentLooks = 8
 
 export interface Folding {
   readonly degrees: number
+  readonly isSettled: boolean
+  readonly hold: () => void
   readonly drag: (degrees: number) => void
   readonly go: (degrees: number) => void
 }
@@ -18,8 +22,9 @@ export function useFold(
 ): Folding {
   const [asked, setAsked] = useState<number>()
   const [isMoving, setMoving] = useState(false)
+  const [isHeld, setHeld] = useState(false)
   const frame = useRef<number>(undefined)
-  const seen = useRef<number>(undefined)
+  const looks = useRef({ asked: usual, silent: 0, arrived: 0 })
   const degrees = asked ?? told ?? usual
   const latest = useRef({ degrees, onFold })
   latest.current = { degrees, onFold }
@@ -57,18 +62,41 @@ export function useFold(
     },
     [put, rest],
   )
-  const isWaiting = asked !== undefined && !isMoving
   useEffect(() => {
-    if (isWaiting && isAsTold(asked, told)) setAsked(undefined)
-  }, [isWaiting, asked, told])
+    if (!isHeld) return
+    const letGo = () => setHeld(false)
+    const ends = ["pointerup", "pointercancel", "blur"] as const
+    for (const end of ends) window.addEventListener(end, letGo)
+    return () => {
+      for (const end of ends) window.removeEventListener(end, letGo)
+    }
+  }, [isHeld])
+  const hold = useCallback(() => {
+    setHeld(true)
+  }, [])
+  const isWaiting = asked !== undefined && !isMoving
   useVisibilityPoll({
     enabled: isWaiting,
-    intervalMs: settledMs,
+    intervalMs: lookMs,
     refreshOnVisible: false,
     onPoll: () => {
-      if (seen.current === asked) setAsked(undefined)
-      seen.current = asked
+      if (asked === undefined) return
+      const before = looks.current
+      const isSame = before.asked === asked
+      const arrived = isAsTold(asked, told) ? (isSame ? before.arrived : 0) + 1 : 0
+      const silent = (isSame ? before.silent : 0) + 1
+      looks.current = { asked, silent, arrived }
+      if (arrived >= arrivedLooks || silent >= silentLooks) setAsked(undefined)
     },
   })
-  return { degrees, drag, go }
+  useEffect(() => {
+    if (!isWaiting) looks.current = { asked: usual, silent: 0, arrived: 0 }
+  }, [isWaiting, usual])
+  return {
+    degrees,
+    isSettled: asked === undefined && !isHeld,
+    hold,
+    drag,
+    go,
+  }
 }

@@ -74,7 +74,7 @@ pub enum ScreenTold {
     Asked {
         id: u64,
         execution: String,
-        action: ScreenAction,
+        action: Box<ScreenAction>,
     },
     Ended {
         execution: String,
