@@ -96,13 +96,11 @@ fn any_pending() -> Option<ResumePending<Sym>> {
 }
 
 fn any_valid_state() -> RecordState<Sym> {
-    let state = RecordState {
-        row: any_row(),
-        file: any_file(),
-        pending: any_pending(),
-        retention: any_retention(),
+    let Ok(state) = RecordState::try_new(any_row(), any_file(), any_pending(), any_retention())
+    else {
+        kani::assume(false);
+        unreachable!()
     };
-    kani::assume(agrees(&state));
     state
 }
 
@@ -177,7 +175,10 @@ fn proof_termrec_001_lawful_step_preserves_state_agreement() {
         Step::Closing => {
             kani::cover!(true);
             assert!(matches!(event, RecordEvent::RenameRequest { .. }));
-            assert!(matches!(state.pending, Some(ResumePending::Forget { .. })));
+            assert!(matches!(
+                state.pending(),
+                Some(ResumePending::Forget { .. })
+            ));
         }
         Step::Next {
             state: next,
@@ -194,17 +195,19 @@ fn proof_termrec_001_lawful_step_preserves_state_agreement() {
 #[kani::unwind(8)]
 fn proof_termrec_002_person_close_survives_until_discharged() {
     let initiator = any_sym();
-    let state = RecordState {
-        row: any_row(),
-        file: any_file(),
-        pending: Some(ResumePending::Forget {
+    let Ok(state) = RecordState::try_new(
+        any_row(),
+        any_file(),
+        Some(ResumePending::Forget {
             generation: any_gen(),
             cause: ResumeCause::Person,
             initiator,
         }),
-        retention: any_retention(),
+        any_retention(),
+    ) else {
+        kani::assume(false);
+        unreachable!()
     };
-    kani::assume(agrees(&state));
     let event = any_event();
     match step(&state, &event) {
         Step::Closing => {
@@ -219,10 +222,10 @@ fn proof_termrec_002_person_close_survives_until_discharged() {
                 cause: ResumeCause::Person,
                 initiator: kept,
                 ..
-            }) = next.pending
+            }) = next.pending()
             {
                 kani::cover!(true);
-                assert_eq!(kept, initiator);
+                assert_eq!(*kept, initiator);
                 return;
             }
             let lawful_discharge = match &event {
@@ -237,7 +240,7 @@ fn proof_termrec_002_person_close_survives_until_discharged() {
                     outcome: Ack::Refused,
                     initiator: ack_init,
                 } => *ack_init == initiator,
-                RecordEvent::Reconcile => state.row.as_ref().is_none_or(|row| row.ended),
+                RecordEvent::Reconcile => state.row().is_none_or(|row| row.ended),
                 _ => false,
             };
             assert!(lawful_discharge);
@@ -261,17 +264,19 @@ fn proof_termrec_002_person_close_survives_until_discharged() {
 #[kani::proof]
 #[kani::unwind(8)]
 fn proof_termrec_003_nothing_saves_or_writes_while_retention_off() {
-    let state = RecordState {
-        row: any_row(),
-        file: any_file(),
-        pending: any_pending(),
-        retention: Retention {
+    let Ok(state) = RecordState::try_new(
+        any_row(),
+        any_file(),
+        any_pending(),
+        Retention {
             stores_saves: false,
             retained: false,
             frozen: kani::any(),
         },
+    ) else {
+        kani::assume(false);
+        unreachable!()
     };
-    kani::assume(agrees(&state));
     let event = any_event();
     kani::assume(!matches!(event, RecordEvent::ResumeOn));
     match step(&state, &event) {
@@ -282,10 +287,10 @@ fn proof_termrec_003_nothing_saves_or_writes_while_retention_off() {
             state: next,
             effects,
         } => {
-            kani::cover!(state.file.is_none());
-            kani::cover!(state.file.is_some());
-            if state.file.is_none() {
-                assert!(next.file.is_none());
+            kani::cover!(state.file().is_none());
+            kani::cover!(state.file().is_some());
+            if state.file().is_none() {
+                assert!(next.file().is_none());
             }
             assert!(!effects
                 .iter()
@@ -302,8 +307,8 @@ fn proof_termrec_004_rename_during_close_refused_and_stale_title_ignored() {
     let initiator = any_sym();
 
     let req = step(&state, &RecordEvent::RenameRequest { title, initiator });
-    if let Some(row) = &state.row {
-        if row.title != title && matches!(state.pending, Some(ResumePending::Forget { .. })) {
+    if let Some(row) = state.row() {
+        if row.title != title && matches!(state.pending(), Some(ResumePending::Forget { .. })) {
             kani::cover!(true);
             assert!(matches!(req, Step::Closing));
         } else {
@@ -312,7 +317,7 @@ fn proof_termrec_004_rename_during_close_refused_and_stale_title_ignored() {
         }
     }
 
-    if let Some(ResumePending::Title { generation }) = &state.pending {
+    if let Some(ResumePending::Title { generation }) = state.pending() {
         let reconciled = step(&state, &RecordEvent::TitleReconciled { title });
         let Step::Next {
             state: next,
@@ -322,12 +327,11 @@ fn proof_termrec_004_rename_during_close_refused_and_stale_title_ignored() {
             panic!("TitleReconciled must not close");
         };
         let matches_file = state
-            .file
-            .as_ref()
+            .file()
             .is_some_and(|file| file.title == title && file.generation == *generation);
         if matches_file {
             kani::cover!(true);
-            assert!(next.pending.is_none());
+            assert!(next.pending().is_none());
             assert_eq!(effects.len(), 1);
             assert!(matches!(effects[0], Effect::Pending(None)));
         } else {
@@ -349,9 +353,9 @@ fn proof_termrec_005_late_save_after_exit_or_freeze_writes_nothing() {
     else {
         panic!("SaveReport must not close");
     };
-    let eligible = !state.retention.frozen
-        && state.retention.stores_saves
-        && state.row.as_ref().is_some_and(|row| !row.ended);
+    let eligible = !state.retention().frozen
+        && state.retention().stores_saves
+        && state.row().is_some_and(|row| !row.ended);
     if !eligible {
         kani::cover!(true);
         assert_eq!(next, state);
@@ -359,13 +363,12 @@ fn proof_termrec_005_late_save_after_exit_or_freeze_writes_nothing() {
     } else {
         kani::cover!(true);
         let expected_gen = state
-            .file
-            .as_ref()
+            .file()
             .map(|file| file.generation.saturating_add(1))
             .unwrap_or(1);
-        let saved = next.file.expect("eligible save creates file");
+        let saved = next.file().expect("eligible save creates file");
         assert_eq!(saved.generation, expected_gen);
-        assert!(next.row.as_ref().is_some_and(|row| row.saved_memory));
+        assert!(next.row().is_some_and(|row| row.saved_memory));
         assert!(effects.iter().any(|effect| matches!(
             effect,
             Effect::Audit {

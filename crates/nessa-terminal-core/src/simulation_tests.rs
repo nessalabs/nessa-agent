@@ -30,8 +30,8 @@ fn run_seed_batch_matches_per_seed_outcomes_with_non_zero_steps_and_faults() {
             .unwrap_or_else(|failure| panic!("seed {seed} failed: {failure:?}"));
         assert_eq!(outcome.seed, seed);
         assert_eq!(outcome.steps_executed, steps_per_seed);
-        assert_eq!(outcome.disk_file, outcome.final_state.file);
-        assert_eq!(outcome.disk_pending, outcome.final_state.pending);
+        assert_eq!(outcome.disk_file.as_ref(), outcome.final_state.file());
+        assert_eq!(outcome.disk_pending.as_ref(), outcome.final_state.pending());
         total_steps += outcome.steps_executed;
         total_audits += outcome.audit_log.len();
         manual_totals.aborted_commits += outcome.faults.aborted_commits;
@@ -63,31 +63,32 @@ fn same_seed_reproduces_identical_outcome_and_audit_log() {
     let second = run_seed(0xdead_beef_0042, 120, profile).expect("second run");
     assert_eq!(first, second);
     assert_eq!(first.steps_executed, 120);
-    assert_eq!(first.disk_file, first.final_state.file);
-    assert_eq!(first.disk_pending, first.final_state.pending);
+    assert_eq!(first.disk_file.as_ref(), first.final_state.file());
+    assert_eq!(first.disk_pending.as_ref(), first.final_state.pending());
 }
 
 #[test]
 fn aborted_commit_rolls_back_and_reconcile_recovers() {
     let mut rng = SplitMix64::new(7);
     let mut world = SimWorld {
-        state: RecordState {
-            row: Some(RowState {
+        state: RecordState::try_new(
+            Some(RowState {
                 title: "old".to_owned(),
                 ended: false,
                 saved_memory: true,
             }),
-            file: Some(FileState {
+            Some(FileState {
                 generation: 1,
                 title: "old".to_owned(),
             }),
-            pending: None,
-            retention: Retention {
+            None,
+            Retention {
                 stores_saves: true,
                 retained: true,
                 frozen: false,
             },
-        },
+        )
+        .expect("valid state"),
         disk_file: Some(FileState {
             generation: 1,
             title: "old".to_owned(),
@@ -114,7 +115,7 @@ fn aborted_commit_rolls_back_and_reconcile_recovers() {
         .apply_step(&rename, &mut rng, always_abort)
         .expect("faulted step remains lawful");
     assert_eq!(world.faults.aborted_commits, 1);
-    assert_eq!(world.state.file.as_ref().unwrap().title, "old");
+    assert_eq!(world.state.file().unwrap().title, "old");
     assert!(world.audit_log.is_empty());
 
     let clean = FaultProfile {
@@ -126,9 +127,9 @@ fn aborted_commit_rolls_back_and_reconcile_recovers() {
     world
         .apply_step(&rename, &mut rng, clean)
         .expect("retry succeeds");
-    assert_eq!(world.state.file.as_ref().unwrap().title, "new");
+    assert_eq!(world.state.file().unwrap().title, "new");
     assert!(matches!(
-        world.state.pending,
+        world.state.pending(),
         Some(ResumePending::Title { generation: 1 })
     ));
     assert_eq!(world.audit_log.len(), 1);
@@ -146,9 +147,9 @@ fn aborted_commit_rolls_back_and_reconcile_recovers() {
             clean,
         )
         .expect("reconcile settles title");
-    assert!(world.state.pending.is_none());
+    assert!(world.state.pending().is_none());
     assert_eq!(world.disk_pending, None);
-    assert_eq!(world.disk_file, world.state.file);
+    assert_eq!(world.disk_file.as_ref(), world.state.file());
 }
 
 #[test]
@@ -161,23 +162,24 @@ fn concurrent_rename_close_disconnect_and_late_ack_preserve_person_audit() {
         reorder_ack_pct: 0,
     };
     let mut world = SimWorld {
-        state: RecordState {
-            row: Some(RowState {
+        state: RecordState::try_new(
+            Some(RowState {
                 title: "shell".to_owned(),
                 ended: false,
                 saved_memory: true,
             }),
-            file: Some(FileState {
+            Some(FileState {
                 generation: 2,
                 title: "shell".to_owned(),
             }),
-            pending: None,
-            retention: Retention {
+            None,
+            Retention {
                 stores_saves: true,
                 retained: true,
                 frozen: false,
             },
-        },
+        )
+        .expect("valid state"),
         disk_file: Some(FileState {
             generation: 2,
             title: "shell".to_owned(),
@@ -252,8 +254,8 @@ fn concurrent_rename_close_disconnect_and_late_ack_preserve_person_audit() {
         .apply_step(&RecordEvent::Exited, &mut rng, clean)
         .expect("exit discharges person close");
 
-    assert!(world.state.file.is_none());
-    assert!(world.state.pending.is_none());
+    assert!(world.state.file().is_none());
+    assert!(world.state.pending().is_none());
     assert!(world.audit_log.iter().any(|entry| {
         entry.fact == ResumeFact::Forget
             && entry.cause == ResumeCause::Person

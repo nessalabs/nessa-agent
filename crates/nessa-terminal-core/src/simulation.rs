@@ -106,28 +106,19 @@ impl SimWorld {
             frozen: false,
         };
         let (state, disk_file, disk_pending, helper_title) = match rng.next_u64() % 4 {
-            0 => (
-                RecordState {
-                    row: None,
-                    file: None,
-                    pending: None,
-                    retention,
-                },
-                None,
-                None,
-                None,
-            ),
+            0 => (RecordState::empty(retention), None, None, None),
             1 => (
-                RecordState {
-                    row: Some(RowState {
+                RecordState::try_new(
+                    Some(RowState {
                         title: "shell".to_owned(),
                         ended: false,
                         saved_memory: false,
                     }),
-                    file: None,
-                    pending: None,
+                    None,
+                    None,
                     retention,
-                },
+                )
+                .expect("valid initial state"),
                 None,
                 None,
                 Some("shell".to_owned()),
@@ -138,16 +129,17 @@ impl SimWorld {
                     title: "shell".to_owned(),
                 };
                 (
-                    RecordState {
-                        row: Some(RowState {
+                    RecordState::try_new(
+                        Some(RowState {
                             title: "shell".to_owned(),
                             ended: false,
                             saved_memory: true,
                         }),
-                        file: Some(file.clone()),
-                        pending: None,
+                        Some(file.clone()),
+                        None,
                         retention,
-                    },
+                    )
+                    .expect("valid initial state"),
                     Some(file),
                     None,
                     Some("shell".to_owned()),
@@ -164,16 +156,17 @@ impl SimWorld {
                     initiator: "org:ana".to_owned(),
                 };
                 (
-                    RecordState {
-                        row: Some(RowState {
+                    RecordState::try_new(
+                        Some(RowState {
                             title: "shell".to_owned(),
                             ended: false,
                             saved_memory: true,
                         }),
-                        file: Some(file.clone()),
-                        pending: Some(pending.clone()),
+                        Some(file.clone()),
+                        Some(pending.clone()),
                         retention,
-                    },
+                    )
+                    .expect("valid initial state"),
                     Some(file),
                     Some(pending),
                     Some("shell".to_owned()),
@@ -315,7 +308,7 @@ impl SimWorld {
                 if !matches!(event, RecordEvent::RenameRequest { .. }) {
                     return Err(format!("Step::Closing returned on non-rename {event:?}"));
                 }
-                if !matches!(before.pending, Some(ResumePending::Forget { .. })) {
+                if !matches!(before.pending(), Some(ResumePending::Forget { .. })) {
                     return Err(format!(
                         "Step::Closing returned without pending forget: {before:?}"
                     ));
@@ -343,16 +336,18 @@ impl SimWorld {
                 }
                 self.commit_effects(&effects, event);
                 self.state = after;
-                if self.disk_file != self.state.file {
+                if self.disk_file.as_ref() != self.state.file() {
                     return Err(format!(
                         "disk_file diverged from state.file on {event:?}: disk={:?} state={:?}",
-                        self.disk_file, self.state.file
+                        self.disk_file,
+                        self.state.file()
                     ));
                 }
-                if self.disk_pending != self.state.pending {
+                if self.disk_pending.as_ref() != self.state.pending() {
                     return Err(format!(
                         "disk_pending diverged from state.pending on {event:?}: disk={:?} state={:?}",
-                        self.disk_pending, self.state.pending
+                        self.disk_pending,
+                        self.state.pending()
                     ));
                 }
                 Ok(())
@@ -421,7 +416,7 @@ impl SimWorld {
                     }
                 }
                 Effect::RetryClose => {
-                    if let Some(ResumePending::Forget { initiator, .. }) = &self.state.pending {
+                    if let Some(ResumePending::Forget { initiator, .. }) = self.state.pending() {
                         self.in_flight_closes.push(initiator.clone());
                     }
                 }
@@ -459,7 +454,7 @@ fn check_close_survives(
         cause: ResumeCause::Person,
         initiator,
         ..
-    }) = &before.pending
+    }) = before.pending()
     else {
         return Ok(());
     };
@@ -467,7 +462,7 @@ fn check_close_survives(
         cause: ResumeCause::Person,
         initiator: kept,
         ..
-    }) = &after.pending
+    }) = after.pending()
     {
         if kept != initiator {
             return Err(format!(
@@ -488,7 +483,7 @@ fn check_close_survives(
             outcome: Ack::Refused,
             initiator: ack_init,
         } => ack_init == initiator,
-        RecordEvent::Reconcile => before.row.as_ref().is_none_or(|row| row.ended),
+        RecordEvent::Reconcile => before.row().is_none_or(|row| row.ended),
         _ => false,
     };
     if !lawful {
@@ -533,12 +528,12 @@ fn check_title_follows_evidence(
     after: &RecordState,
     effects: &[Effect],
 ) -> Result<(), String> {
-    let prev = before.row.as_ref().map(|row| row.title.as_str());
-    let next = after.row.as_ref().map(|row| row.title.as_str());
-    if prev == next || after.row.is_none() {
+    let prev = before.row().map(|row| row.title.as_str());
+    let next = after.row().map(|row| row.title.as_str());
+    if prev == next || after.row().is_none() {
         return Ok(());
     }
-    if before.file.is_none() {
+    if before.file().is_none() {
         if !matches!(
             event,
             RecordEvent::RenameAccepted { .. }
@@ -574,13 +569,13 @@ fn check_nothing_returns_while_off(
     after: &RecordState,
     effects: &[Effect],
 ) -> Result<(), String> {
-    if before.retention.retained || before.retention.stores_saves {
+    if before.retention().retained || before.retention().stores_saves {
         return Ok(());
     }
     if matches!(event, RecordEvent::ResumeOn) {
         return Ok(());
     }
-    if before.file.is_none() && after.file.is_some() {
+    if before.file().is_none() && after.file().is_some() {
         return Err(format!("file returned while retention off on {event:?}"));
     }
     if effects
@@ -654,7 +649,7 @@ fn check_monotonic_save_generation(
     if !matches!(event, RecordEvent::SaveReport) {
         return Ok(());
     }
-    if let (Some(prev), Some(next)) = (&before.file, &after.file) {
+    if let (Some(prev), Some(next)) = (before.file(), after.file()) {
         if next.generation < prev.generation {
             return Err(format!(
                 "SaveReport regressed generation from {} to {}",
@@ -713,8 +708,8 @@ pub fn run_seed_batch(
                 ),
             });
         }
-        if outcome.disk_file != outcome.final_state.file
-            || outcome.disk_pending != outcome.final_state.pending
+        if outcome.disk_file.as_ref() != outcome.final_state.file()
+            || outcome.disk_pending.as_ref() != outcome.final_state.pending()
         {
             return Err(SimFailure {
                 seed,
@@ -725,8 +720,8 @@ pub fn run_seed_batch(
                     "final disk state diverged from final_state: disk=({:?}, {:?}) state=({:?}, {:?})",
                     outcome.disk_file,
                     outcome.disk_pending,
-                    outcome.final_state.file,
-                    outcome.final_state.pending
+                    outcome.final_state.file(),
+                    outcome.final_state.pending()
                 ),
             });
         }

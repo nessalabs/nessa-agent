@@ -1,14 +1,44 @@
 use super::{ResumeCause, ResumeFact, ResumePending};
 use nessa_terminal_core::record as core;
 
-pub(crate) use core::{Ack, Ask, FileState, Retention, RowState};
+pub(crate) use core::{Ack, Ask, FileState, RecordStateError, Retention, RowState};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct RecordState {
-    pub row: Option<RowState>,
-    pub file: Option<FileState>,
-    pub pending: Option<ResumePending>,
-    pub retention: Retention,
+pub(crate) struct RecordState(core::RecordState);
+
+impl RecordState {
+    pub(crate) fn try_new(
+        row: Option<RowState>,
+        file: Option<FileState>,
+        pending: Option<ResumePending>,
+        retention: Retention,
+    ) -> Result<Self, RecordStateError> {
+        core::RecordState::try_new(row, file, pending.as_ref().map(to_core_pending), retention)
+            .map(Self)
+    }
+
+    pub(crate) fn empty(retention: Retention) -> Self {
+        Self(core::RecordState::empty(retention))
+    }
+}
+
+#[cfg(test)]
+impl RecordState {
+    pub(crate) fn row(&self) -> Option<&RowState> {
+        self.0.row()
+    }
+
+    pub(crate) fn file(&self) -> Option<&FileState> {
+        self.0.file()
+    }
+
+    pub(crate) fn pending(&self) -> Option<ResumePending> {
+        self.0.pending().cloned().map(from_core_pending)
+    }
+
+    pub(crate) fn retention(&self) -> Retention {
+        self.0.retention()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -95,12 +125,11 @@ pub(crate) enum Step {
 }
 
 pub(crate) fn step(state: &RecordState, event: &RecordEvent) -> Step {
-    let core_state = to_core_state(state);
     let core_event = to_core_event(event);
-    match core::step(&core_state, &core_event) {
+    match core::step(&state.0, &core_event) {
         core::Step::Closing => Step::Closing,
         core::Step::Next { state, effects } => Step::Next {
-            state: from_core_state(state),
+            state: RecordState(state),
             effects: effects.into_iter().map(from_core_effect).collect(),
         },
     }
@@ -166,24 +195,6 @@ fn from_core_pending(pending: core::ResumePending) -> ResumePending {
             initiator,
         },
         core::ResumePending::Title { generation } => ResumePending::Title { generation },
-    }
-}
-
-fn to_core_state(state: &RecordState) -> core::RecordState {
-    core::RecordState {
-        row: state.row.clone(),
-        file: state.file.clone(),
-        pending: state.pending.as_ref().map(to_core_pending),
-        retention: state.retention,
-    }
-}
-
-fn from_core_state(state: core::RecordState) -> RecordState {
-    RecordState {
-        row: state.row,
-        file: state.file,
-        pending: state.pending.map(from_core_pending),
-        retention: state.retention,
     }
 }
 
@@ -279,23 +290,40 @@ mod tests {
 
     #[test]
     fn adapter_delegates_record_steps_to_terminal_core() {
-        let state = RecordState {
-            row: Some(RowState {
+        let retention = Retention {
+            stores_saves: true,
+            retained: true,
+            frozen: false,
+        };
+        assert_eq!(
+            RecordState::try_new(
+                None,
+                Some(FileState {
+                    generation: 2,
+                    title: "old".to_owned(),
+                }),
+                Some(ResumePending::Title { generation: 1 }),
+                retention,
+            ),
+            Err(RecordStateError::TitlePendingMismatch)
+        );
+        let state = RecordState::try_new(
+            Some(RowState {
                 title: "old".to_owned(),
                 ended: false,
                 saved_memory: true,
             }),
-            file: Some(FileState {
+            Some(FileState {
                 generation: 1,
                 title: "old".to_owned(),
             }),
-            pending: None,
-            retention: Retention {
-                stores_saves: true,
-                retained: true,
-                frozen: false,
-            },
-        };
+            None,
+            retention,
+        )
+        .expect("valid adapter state");
+        assert_eq!(state.row().map(|row| row.title.as_str()), Some("old"));
+        assert_eq!(state.file().map(|file| file.generation), Some(1));
+        assert_eq!(state.retention(), retention);
         let Step::Next { state, effects } = step(
             &state,
             &RecordEvent::CloseRequest {
@@ -305,7 +333,7 @@ mod tests {
             panic!("close request must advance");
         };
         assert!(matches!(
-            state.pending,
+            state.pending(),
             Some(ResumePending::Forget {
                 generation: 1,
                 cause: ResumeCause::Person,

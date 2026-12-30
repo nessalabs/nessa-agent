@@ -32,30 +32,27 @@ fn person_close(generation: u64) -> ResumePending {
 }
 
 fn running_saved() -> RecordState {
-    RecordState {
-        row: Some(row("old")),
-        file: Some(file(1, "old")),
-        pending: None,
-        retention: retention_on(),
-    }
+    RecordState::try_new(Some(row("old")), Some(file(1, "old")), None, retention_on())
+        .expect("valid saved state")
 }
 
 fn running_live() -> RecordState {
-    RecordState {
-        row: Some(RowState {
+    RecordState::try_new(
+        Some(RowState {
             title: "old".to_owned(),
             ended: false,
             saved_memory: false,
         }),
-        file: None,
-        pending: None,
-        retention: retention_on(),
-    }
+        None,
+        None,
+        retention_on(),
+    )
+    .expect("valid live state")
 }
 
-fn with_pending(mut state: RecordState, pending: ResumePending) -> RecordState {
-    state.pending = Some(pending);
-    state
+fn with_pending(state: RecordState, pending: ResumePending) -> RecordState {
+    let (row, file, _, retention) = state.into_parts();
+    RecordState::try_new(row, file, Some(pending), retention).expect("valid pending state")
 }
 
 struct Golden {
@@ -90,12 +87,7 @@ fn goldens() -> Vec<Golden> {
     vec![
         Golden {
             name: "open sets the live title and no file",
-            state: RecordState {
-                row: None,
-                file: None,
-                pending: None,
-                retention: retention_on(),
-            },
+            state: RecordState::empty(retention_on()),
             event: RecordEvent::Open { title: "sh".into() },
             closing: false,
             title: Some("sh"),
@@ -262,15 +254,16 @@ fn goldens() -> Vec<Golden> {
         },
         Golden {
             name: "a late save after exit cannot recreate the record",
-            state: RecordState {
-                row: Some(RowState {
+            state: RecordState::try_new(
+                Some(RowState {
                     ended: true,
                     ..row("old")
                 }),
-                file: None,
-                pending: None,
-                retention: retention_on(),
-            },
+                None,
+                None,
+                retention_on(),
+            )
+            .expect("valid ended state"),
             event: RecordEvent::SaveReport,
             closing: false,
             title: Some("old"),
@@ -282,12 +275,8 @@ fn goldens() -> Vec<Golden> {
         },
         Golden {
             name: "a save while resume is off writes nothing",
-            state: RecordState {
-                row: Some(row("old")),
-                file: None,
-                pending: None,
-                retention: Retention::off(),
-            },
+            state: RecordState::try_new(Some(row("old")), None, None, Retention::off())
+                .expect("valid off state"),
             event: RecordEvent::SaveReport,
             closing: false,
             title: Some("old"),
@@ -313,13 +302,99 @@ fn goldens() -> Vec<Golden> {
 }
 
 #[test]
+fn try_new_rejects_inconsistent_pending_and_exposes_validated_state() {
+    assert_eq!(
+        RecordState::try_new(
+            Some(row("old")),
+            None,
+            Some(ResumePending::Title { generation: 1 }),
+            retention_on(),
+        ),
+        Err(RecordStateError::TitlePendingMismatch)
+    );
+    assert_eq!(
+        RecordState::try_new(
+            Some(row("old")),
+            Some(file(2, "old")),
+            Some(ResumePending::Title { generation: 1 }),
+            retention_on(),
+        ),
+        Err(RecordStateError::TitlePendingMismatch)
+    );
+    assert_eq!(
+        RecordState::try_new(
+            Some(row("old")),
+            Some(file(2, "old")),
+            Some(ResumePending::Save { generation: 2 }),
+            retention_on(),
+        ),
+        Err(RecordStateError::SavePendingStale)
+    );
+    assert_eq!(
+        RecordState::try_new(
+            Some(row("old")),
+            Some(file(3, "old")),
+            Some(ResumePending::Save { generation: 2 }),
+            retention_on(),
+        ),
+        Err(RecordStateError::SavePendingStale)
+    );
+
+    let empty = RecordState::<String>::empty(Retention::off());
+    assert!(agrees(&empty));
+    assert!(empty.row().is_none());
+    assert!(empty.file().is_none());
+    assert!(empty.pending().is_none());
+    assert_eq!(empty.retention(), Retention::off());
+
+    let valid_title = RecordState::try_new(
+        Some(row("build")),
+        Some(file(3, "build")),
+        Some(ResumePending::Title { generation: 3 }),
+        retention_on(),
+    )
+    .expect("matching title generation");
+    assert!(agrees(&valid_title));
+    assert_eq!(valid_title.row(), Some(&row("build")));
+    assert_eq!(valid_title.file(), Some(&file(3, "build")));
+    assert_eq!(
+        valid_title.pending(),
+        Some(&ResumePending::Title { generation: 3 })
+    );
+    assert_eq!(valid_title.retention(), retention_on());
+    assert_eq!(
+        valid_title.into_parts(),
+        (
+            Some(row("build")),
+            Some(file(3, "build")),
+            Some(ResumePending::Title { generation: 3 }),
+            retention_on(),
+        )
+    );
+
+    let valid_save = RecordState::try_new(
+        Some(row("build")),
+        Some(file(2, "build")),
+        Some(ResumePending::Save { generation: 3 }),
+        retention_on(),
+    )
+    .expect("newer save generation");
+    assert!(agrees(&valid_save));
+    assert_eq!(
+        valid_save.pending(),
+        Some(&ResumePending::Save { generation: 3 })
+    );
+}
+
+#[test]
 fn rename_replies_preserve_a_newer_intent_and_settle_the_matching_current_title() {
-    let state = RecordState {
-        row: Some(row("build")),
-        file: Some(file(3, "build")),
-        pending: Some(ResumePending::Title { generation: 3 }),
-        retention: retention_on(),
-    };
+    let state = RecordState::try_new(
+        Some(row("build")),
+        Some(file(3, "build")),
+        Some(ResumePending::Title { generation: 3 }),
+        retention_on(),
+    )
+    .expect("valid title state");
     for event in [
         RecordEvent::RenameAccepted {
             title: "logs".into(),
@@ -347,9 +422,9 @@ fn rename_replies_preserve_a_newer_intent_and_settle_the_matching_current_title(
         else {
             panic!("expected title settlement");
         };
-        assert_eq!(settled.file, state.file);
-        assert_eq!(settled.row, state.row);
-        assert!(settled.pending.is_none());
+        assert_eq!(settled.file(), state.file());
+        assert_eq!(settled.row(), state.row());
+        assert!(settled.pending().is_none());
         assert_eq!(effects, vec![Effect::Pending(None)]);
     }
     let closing = with_pending(state, person_close(3));
@@ -378,7 +453,7 @@ fn every_golden_row_matches_the_table() {
         };
         if let Some(title) = row.title {
             assert_eq!(
-                state.row.as_ref().map(|row| row.title.as_str()),
+                state.row().map(|row| row.title.as_str()),
                 Some(title),
                 "{}",
                 row.name
@@ -386,16 +461,16 @@ fn every_golden_row_matches_the_table() {
         }
         if let Some(file) = row.file {
             match file {
-                None => assert!(state.file.is_none(), "{}", row.name),
+                None => assert!(state.file().is_none(), "{}", row.name),
                 Some((title, generation)) => {
-                    let held = state.file.as_ref().expect(row.name);
+                    let held = state.file().expect(row.name);
                     assert_eq!(held.title, title, "{}", row.name);
                     assert_eq!(held.generation, generation, "{}", row.name);
                 }
             }
         }
         if let Some(kind) = row.pending_kind {
-            assert_eq!(pending_kind(&state.pending), kind, "{}", row.name);
+            assert_eq!(pending_kind(state.pending()), kind, "{}", row.name);
         }
         assert_eq!(ask_kind(&effects), row.ask, "{}", row.name);
         assert_eq!(
@@ -423,7 +498,7 @@ fn every_golden_row_matches_the_table() {
     }
 }
 
-fn pending_kind(pending: &Option<ResumePending>) -> PendingKind {
+fn pending_kind(pending: Option<&ResumePending>) -> PendingKind {
     match pending {
         None => PendingKind::None,
         Some(ResumePending::Title { .. }) => PendingKind::Title,
@@ -458,7 +533,10 @@ fn every_state_and_event_keeps_the_record_lawful() {
                         matches!(event, RecordEvent::RenameRequest { .. }),
                         "closed on {event:?}"
                     );
-                    assert!(matches!(state.pending, Some(ResumePending::Forget { .. })));
+                    assert!(matches!(
+                        state.pending(),
+                        Some(ResumePending::Forget { .. })
+                    ));
                 }
                 Step::Next {
                     state: next,
@@ -485,7 +563,10 @@ fn random_sequences_hold_the_invariants() {
             let event = events()[(rng_next(&mut rng) as usize) % events().len()].clone();
             match step(&state, &event) {
                 Step::Closing => {
-                    assert!(matches!(state.pending, Some(ResumePending::Forget { .. })));
+                    assert!(matches!(
+                        state.pending(),
+                        Some(ResumePending::Forget { .. })
+                    ));
                 }
                 Step::Next {
                     state: next,
@@ -525,20 +606,20 @@ fn close_survives(
         cause: ResumeCause::Person,
         initiator,
         ..
-    }) = &before.pending
+    }) = before.pending()
     else {
         return;
     };
-    if is_person_close(&after.pending) {
+    if is_person_close(after.pending()) {
         let ResumePending::Forget {
             initiator: next,
             cause: ResumeCause::Person,
             ..
-        } = after.pending.clone().unwrap()
+        } = after.pending().expect("person close")
         else {
             panic!("close changed shape");
         };
-        assert_eq!(&next, initiator);
+        assert_eq!(next, initiator);
         return;
     }
     assert!(
@@ -572,13 +653,13 @@ fn discharges_close(event: &RecordEvent, before: &RecordState) -> bool {
         RecordEvent::CloseAck {
             outcome: Ack::Refused,
             initiator,
-        } => match &before.pending {
+        } => match before.pending() {
             Some(ResumePending::Forget {
                 initiator: held, ..
             }) => held == initiator,
             _ => false,
         },
-        RecordEvent::Reconcile => before.row.as_ref().is_none_or(|row| row.ended),
+        RecordEvent::Reconcile => before.row().is_none_or(|row| row.ended),
         _ => false,
     }
 }
@@ -603,12 +684,12 @@ fn title_follows_evidence(
     after: &RecordState,
     effects: &[Effect],
 ) {
-    let previous = before.row.as_ref().map(|row| row.title.as_str());
-    let shown = after.row.as_ref().map(|row| row.title.as_str());
-    if previous == shown || after.row.is_none() {
+    let previous = before.row().map(|row| row.title.as_str());
+    let shown = after.row().map(|row| row.title.as_str());
+    if previous == shown || after.row().is_none() {
         return;
     }
-    if before.file.is_none() {
+    if before.file().is_none() {
         assert!(
             matches!(
                 event,
@@ -639,14 +720,14 @@ fn nothing_returns_while_off(
     after: &RecordState,
     effects: &[Effect],
 ) {
-    if before.retention.retained || before.retention.stores_saves {
+    if before.retention().retained || before.retention().stores_saves {
         return;
     }
     if matches!(event, RecordEvent::ResumeOn) {
         return;
     }
-    if before.file.is_none() {
-        assert!(after.file.is_none(), "file returned on {event:?}");
+    if before.file().is_none() {
+        assert!(after.file().is_none(), "file returned on {event:?}");
     }
     assert!(
         !effects
@@ -656,7 +737,7 @@ fn nothing_returns_while_off(
     );
 }
 
-fn is_person_close(pending: &Option<ResumePending>) -> bool {
+fn is_person_close(pending: Option<&ResumePending>) -> bool {
     matches!(
         pending,
         Some(ResumePending::Forget {
@@ -717,13 +798,9 @@ fn states() -> Vec<RecordState> {
         for file in &files {
             for pending in &pendings {
                 for retention in retentions {
-                    let state = RecordState {
-                        row: row.clone(),
-                        file: file.clone(),
-                        pending: pending.clone(),
-                        retention,
-                    };
-                    if agrees(&state) {
+                    if let Ok(state) =
+                        RecordState::try_new(row.clone(), file.clone(), pending.clone(), retention)
+                    {
                         states.push(state);
                     }
                 }

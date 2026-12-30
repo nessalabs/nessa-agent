@@ -197,7 +197,6 @@
   "crates/nessa-session-store/src/record.rs": 3687,
   "crates/nessa-session-store/src/record_source.rs": 4057,
   "crates/nessa-session-view/src/view.rs": 2033,
-  "crates/nessa-terminal-core/src/record.rs": 872,
   "crates/nessa-vault/src/application/vault.rs": 894,
   "crates/nessa-workflows-keel/src/infrastructure/sql/workflows.rs": 820
 }
