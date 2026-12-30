@@ -24,7 +24,8 @@ export function addWordsToDraft(
   if (!current) return tabs
   const before = contentText(current.draft).trimEnd()
   const pasted = current.draft.filter((part) => part.type === "pasted-text")
-  const text = [pasted.length > 0 ? "" : before, input.words].filter(Boolean).join("\n\n")
+  const together = [before, input.words].filter(Boolean).join("\n\n")
+  const text = pasted.length > 0 ? together.slice(before.length) : together
   return replaceConversation(tabs, {
     ...current,
     draft: [

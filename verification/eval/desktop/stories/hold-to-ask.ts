@@ -69,7 +69,7 @@ export default story(
       await bar.getByText(words).waitFor({ timeout: STEP_MS })
       assert.equal(await bar.getByRole("img").count(), 0, "the bar shows no picture")
       await hold(bar, "let-go")
-      await bar.locator('.ask-bar[data-shown="false"]').waitFor({
+      await bar.locator(".ask-bar:empty").waitFor({
         state: "attached",
         timeout: STEP_MS,
       })

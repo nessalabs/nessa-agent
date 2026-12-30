@@ -104,7 +104,18 @@ impl Asks {
     }
 
     pub fn use_keys(&self, keys: AskKeys) {
-        self.desk().keys = keys;
+        let dropped = {
+            let mut desk = self.desk();
+            if desk.keys == keys {
+                return;
+            }
+            desk.keys = keys;
+            desk.chord = Chord::Spent;
+            desk.open.take_if(|open| open.let_go_for.is_none())
+        };
+        if let Some(open) = dropped {
+            self.screen.tell_bar(BarTold::Cancelled { id: open.id });
+        }
     }
 
     pub fn keys(&self) -> AskKeys {

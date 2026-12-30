@@ -47,13 +47,16 @@ Sources:
 | Both keys down for 200 ms | nothing is open | A picture is taken before the bar shows, and the bar listens |
 | Both keys down | the last ask still hands over its words | It starts as soon as that is done, if the keys are still held |
 | Another key or modifier | the keys are held | Nothing is sent, and the picture is dropped |
+| Another two keys, or Off, are chosen in Settings | the keys are held | Nothing is sent, and the picture is dropped |
 | Either key let go | it listens | The last words are heard, then words and picture wait for the panel |
 | Either key let go | the microphone has not opened | Nothing is sent, and a microphone that opens late is closed |
 | Either key let go | speech is being made ready | The download goes on, and the bar says when it is ready |
 | The microphone or the engine fails | it listens | The words so far are sent, and the bar says it stopped |
 | The bar never answers | the keys were let go | After 40 seconds the keys work again |
-| A new hold | the bar is leaving | The bar stays for the new hold |
+| A new hold | the bar has just gone | The bar stays for the new hold |
 | Several asks wait | one is being sent | They are sent in the order they were asked |
+| The gateway refuses an ask | its tab was closed meanwhile | The tab opens again with the words and the picture in the message |
+| An ask can't be sent | the message there already holds 20 files | The words are kept, and the chat says the picture was left out |
 | The chat was deleted | an ask is being sent | A new chat takes its place and gets the ask |
 | Its tab is closed | an ask is being sent | It opens again; the chat stays the same |
 | An ask is sent | the panel is open on another chat | That chat stays on screen |

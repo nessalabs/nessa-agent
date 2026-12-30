@@ -8,7 +8,10 @@ import { createDependencies } from "../../composition/dependencies"
 import { SubmissionRefusedError, useConversation } from "../../conversation/testing"
 import { scenarioEffects, type ConversationEffects } from "../../conversation/testing"
 import {
+  attachFiles,
+  closeTab,
   contentText,
+  MAX_DRAFT_ATTACHMENTS,
   openConversation,
   sendDraft,
   setDraft,
@@ -46,11 +49,14 @@ function bench(change: (effects: ConversationEffects) => Partial<ConversationEff
   root.render(
     React.createElement(Provider, { store, children: React.createElement(Panel) }),
   )
-  const opened = (isPanelOpen = false) => {
+  const opened = (
+    isPanelOpen = false,
+    storage: Pick<Storage, "getItem" | "setItem"> = localStorage,
+  ) => {
     const send = askChat({
       store,
       resources: dependencies.attachments,
-      storage: localStorage,
+      storage,
       digest: async () => DIGEST,
       timers: { setTimeout, clearTimeout: (timer) => clearTimeout(timer as never) },
     })
@@ -64,7 +70,16 @@ function bench(change: (effects: ConversationEffects) => Partial<ConversationEff
     active().turns.flatMap((turn) =>
       turn.from === "user" ? [contentText(turn.content)] : [],
     )
-  return { store, opened, chats, active, said }
+  const fill = (count: number) =>
+    store.dispatch(
+      attachFiles({
+        files: Array.from({ length: count }, picture).flatMap((file) =>
+          dependencies.attachments.add([file]),
+        ),
+        conversationId: active().id,
+      }),
+    )
+  return { store, opened, chats, active, said, fill }
 }
 
 it("HOLDASK-004 sends every ask to one chat, with its picture, also after a restart", async () => {
@@ -217,4 +232,73 @@ it("HOLDASK-005 takes back only its own message when another one fails beside it
   await typed
   expect(said()).toEqual(["one", "ask", "typed"])
   expect(active().draft).toEqual([{ type: "text", text: "half a thought" }])
+})
+
+it("HOLDASK-005 keeps a refused ask when its tab was closed, and sends no maybe-sent one twice", async () => {
+  for (const isKnown of [true, false]) {
+    localStorage.clear()
+    const waiting: (() => void)[] = []
+    const { store, opened, active, chats } = bench(() => ({
+      submit: async () => {
+        await new Promise<void>((resolve) => void waiting.push(resolve))
+        throw isKnown
+          ? new SubmissionRefusedError("conversation-capacity")
+          : new Error("the line dropped")
+      },
+    }))
+    const ask = opened()("look", picture())
+    await vi.waitFor(() => expect(active().turns).toHaveLength(1))
+    const { id, serverConversationId } = active()
+    await vi.waitFor(() => expect(waiting).toHaveLength(1))
+    void store.dispatch(closeTab(id))
+    expect(chats().some((chat) => chat.id === id)).toBe(false)
+    waiting[0]!()
+    expect(await ask).toBe(false)
+    expect(active().serverConversationId).toBe(serverConversationId)
+    expect(contentText(active().draft)).toBe(isKnown ? "look" : "")
+    expect(active().draft.filter((part) => part.type === "file")).toHaveLength(
+      isKnown ? 1 : 0,
+    )
+  }
+})
+
+it("HOLDASK-005 says so when the message has no room for the picture", async () => {
+  const { opened, active, fill } = bench(() => ({
+    submit: async () => {
+      throw new SubmissionRefusedError("conversation-capacity")
+    },
+  }))
+  const send = opened()
+  await send("one", null)
+  fill(MAX_DRAFT_ATTACHMENTS)
+  expect(await send("two", picture())).toBe(false)
+  expect(contentText(active().draft)).toBe("one\n\ntwo")
+  expect(active().error).toContain("picture of your screen was left out")
+})
+
+it("HOLDASK-004 goes on in one chat when it can't be remembered", async () => {
+  const { opened, chats, said } = bench(() => ({}))
+  const send = opened(false, {
+    getItem: () => null,
+    setItem: () => {
+      throw new DOMException("full", "QuotaExceededError")
+    },
+  })
+  expect(await send("one", picture())).toBe(true)
+  expect(await send("two", null)).toBe(true)
+  expect(chats()).toHaveLength(1)
+  expect(said()).toEqual(["one", "two"])
+})
+
+it("HOLDASK-005 puts the words after pasted text as a paragraph of their own", async () => {
+  const { store, opened, active } = bench(() => ({
+    submit: async () => {
+      throw new SubmissionRefusedError("conversation-capacity")
+    },
+  }))
+  const send = opened()
+  await send("one", null)
+  store.dispatch(setDraft({ draft: [{ type: "pasted-text", id: "p", text: "first" }] }))
+  await send("second", null)
+  expect(contentText(active().draft)).toBe("first\n\nsecond")
 })

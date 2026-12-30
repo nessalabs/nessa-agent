@@ -76,7 +76,6 @@ export type AskBarShown =
   | { readonly kind: "hearing"; readonly heard: HeardWords; readonly seen: boolean }
   | { readonly kind: "notice"; readonly notice: AskNotice }
 
-export const FADE_MS = 160
 export const NOTICE_MS = 4_000
 
 const SPOKEN = "ask"
@@ -106,6 +105,8 @@ export class AskBar {
   private speaking = false
   private preparing = false
   private isSent = false
+  private hasListened = false
+  private answered: Promise<void> = Promise.resolve()
   private shown: AskBarShown = { kind: "gone" }
   private leaving: unknown = null
   private readonly listeners = new Set<() => void>()
@@ -147,16 +148,19 @@ export class AskBar {
     if (this.held) this.cancelled()
     this.held = { id, seen, isDown: true }
     this.isSent = false
+    this.hasListened = false
     this.show({ kind: "hearing", heard: nothingHeard, seen })
     this.listen()
   }
 
   private listen(): void {
     const { model, phase } = this.dictation.snapshot()
-    if (!this.held?.isDown || phase !== "idle" || model === null) return
+    if (!this.held?.isDown || this.hasListened || phase !== "idle" || model === null)
+      return
     if (model.kind === "ready") {
       this.preparing = false
       this.show({ kind: "hearing", heard: nothingHeard, seen: this.held.seen })
+      this.hasListened = true
       this.dictation.press(SPOKEN, 0)
     } else if (!this.preparing) this.prepare()
   }
@@ -224,7 +228,7 @@ export class AskBar {
   private answer(id: number, words: string): void {
     const hasWords = words.trim() !== ""
     this.isSent = hasWords
-    this.dependencies.host
+    this.answered = this.dependencies.host
       .said(id, words)
       .catch((error: unknown) => {
         console.warn("Ask: the words did not reach Nessa", error)
@@ -246,11 +250,11 @@ export class AskBar {
 
   private leave(): void {
     this.show({ kind: "gone" })
-    this.leaving = this.dependencies.timers.setTimeout(() => {
-      this.dependencies.host
-        .barDone()
-        .catch((error: unknown) => console.warn("Ask: the bar was not hidden", error))
-    }, FADE_MS)
+    void this.answered
+      .then(() =>
+        this.shown.kind === "gone" ? this.dependencies.host.barDone() : undefined,
+      )
+      .catch((error: unknown) => console.warn("Ask: the bar was not hidden", error))
   }
 
   private show(shown: AskBarShown): void {

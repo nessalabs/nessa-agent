@@ -29,7 +29,7 @@ const barScreen = (name, act, seen = true) => ({
     await page.waitForTimeout(300)
     await page.evaluate(act.before ?? (() => {}))
     await page.evaluate((shown) => window.__fakeHostHold("held", shown), seen)
-    await page.locator('.ask-bar[data-shown="true"]').waitFor()
+    await page.locator(".ask-bar > *").waitFor()
     if (act.words)
       await page.evaluate((settled) => {
         window.__fakeHostSpeech.words = { settled, open: "and the end" }

@@ -29,8 +29,8 @@ fn spec_holdask_001_any_order_of_keys_pairs_each_hold_with_one_end() {
             });
         }
     }
-    let mut seen = std::collections::HashSet::from([Chord::Up]);
-    let mut waiting = vec![Chord::Up];
+    let mut seen = std::collections::HashSet::from([Chord::default()]);
+    let mut waiting = vec![Chord::default()];
     while let Some(chord) = waiting.pop() {
         for &keys in &keys {
             for free in [true, false] {
@@ -117,7 +117,11 @@ impl Bench {
         }
     }
     fn picture(&self, id: u64) -> Result<Vec<u8>, NoPicture> {
-        futures_lite::future::block_on(self.asks.picture(id)).map(|bytes| bytes.to_vec())
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(self.asks.picture(id))
+            .map(|bytes| bytes.to_vec())
     }
 }
 
@@ -131,6 +135,10 @@ fn spec_holdask_001_a_short_press_or_another_key_asks_nothing() {
     bench.asks.down(BOTH, 0);
     for _ in 0..HOLD_TICKS * 2 {
         bench.asks.down(BOTH, 1);
+    }
+    bench.asks.down(NONE, 1);
+    for _ in 0..HOLD_TICKS * 2 {
+        bench.asks.down(BOTH, 2);
     }
     assert_eq!(bench.screen.did(), Vec::<String>::new());
 }
@@ -247,9 +255,30 @@ fn spec_holdask_006_a_changed_choice_holds_at_once() {
     bench.asks.use_keys(AskKeys::Off);
     bench.hold();
     assert_eq!(bench.screen.did(), Vec::<String>::new());
+    bench.asks.down(NONE, 0);
     bench.asks.use_keys(AskKeys::ControlOption);
+    bench.asks.down(NONE, 0);
     bench.hold();
     assert_eq!(bench.screen.did(), ["held 1 true", "show"]);
+}
+
+#[test]
+fn spec_holdask_006_a_changed_choice_drops_a_hold_and_keeps_what_was_let_go() {
+    let bench = Bench::new(true);
+    bench.hold();
+    bench.screen.did();
+    bench.asks.use_keys(AskKeys::ControlOption);
+    assert_eq!(bench.screen.did(), Vec::<String>::new());
+    bench.asks.use_keys(AskKeys::Off);
+    bench.hold();
+    assert_eq!(bench.screen.did(), ["cancelled 1"]);
+    assert!(!bench.asks.said(1, "not meant to be sent"));
+    bench.asks.use_keys(AskKeys::ControlOption);
+    bench.asks.down(NONE, 0);
+    bench.hold();
+    bench.asks.down(NONE, 0);
+    bench.asks.use_keys(AskKeys::Off);
+    assert!(bench.asks.said(2, "let go before the change"));
 }
 
 #[derive(Default)]

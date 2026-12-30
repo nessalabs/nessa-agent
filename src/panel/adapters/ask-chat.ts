@@ -19,6 +19,7 @@ export interface AskChatPorts {
 }
 
 export function askChat({ store, resources, storage, digest, timers }: AskChatPorts) {
+  let unsaved: string | null = null
   const isConnected = () => canUseGateway(store.getState().session)
 
   function connected(): Promise<void> {
@@ -36,6 +37,16 @@ export function askChat({ store, resources, storage, digest, timers }: AskChatPo
     })
   }
 
+  function chose(serverId: string): void {
+    try {
+      storage.setItem(KEY, serverId)
+      unsaved = null
+    } catch (error) {
+      unsaved = serverId
+      console.warn("Ask: the chat for asks could not be remembered", error)
+    }
+  }
+
   return async (
     ask: Ask,
     picture: File | null,
@@ -45,7 +56,7 @@ export function askChat({ store, resources, storage, digest, timers }: AskChatPo
     return store
       .dispatch(
         sendAsk({
-          serverId: storage.getItem(KEY),
+          serverId: unsaved ?? storage.getItem(KEY),
           words: ask.words,
           picture: picture && {
             bytes: picture,
@@ -54,7 +65,7 @@ export function askChat({ store, resources, storage, digest, timers }: AskChatPo
           },
           isShown: !ask.isPanelOpen,
           isConnected,
-          chose: (serverId) => storage.setItem(KEY, serverId),
+          chose,
           handedOver,
         }),
       )

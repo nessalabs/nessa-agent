@@ -12,6 +12,7 @@ import {
   refollowConversation,
   sendDraft,
   setActive,
+  showError,
   wordsKept,
   type ThunkConfig,
 } from "./slice"
@@ -41,6 +42,8 @@ export const sendAsk = createAsyncThunk<boolean, SendAskArg, ThunkConfig>(
   async (ask, { dispatch, getState, extra, signal }) => {
     const tabs = () => getState().conversation
     const chat = (id: string) => tabs().conversations.find((item) => item.id === id)
+    const files = (id: string) =>
+      chat(id)?.draft.filter((part) => part.type === "file").length
     const holding = (serverId: string) =>
       tabs().conversations.find((item) => item.serverConversationId === serverId)
     let serverId = ask.serverId ?? crypto.randomUUID()
@@ -79,11 +82,20 @@ export const sendAsk = createAsyncThunk<boolean, SendAskArg, ThunkConfig>(
       activate(id)
       dispatch(wordsKept({ id, words: ask.words }))
       if (ask.picture) {
+        const before = files(id)
         try {
           dispatch(attachFiles({ files: ask.picture.resources(), conversationId: id }))
         } catch (error) {
           console.warn("Ask: the picture could not be kept", error)
         }
+        if (files(id) === before)
+          dispatch(
+            showError({
+              id,
+              message:
+                "This message can’t hold another file, so the picture of your screen was left out.",
+            }),
+          )
       }
       await ask.handedOver()
       return false
@@ -135,6 +147,7 @@ export const sendAsk = createAsyncThunk<boolean, SendAskArg, ThunkConfig>(
 
     const id = open()
     const executionId = crypto.randomUUID()
+    const sent = { isRefused: false }
     await ask.handedOver()
     const finished = await dispatch(
       sendDraft({
@@ -143,19 +156,20 @@ export const sendAsk = createAsyncThunk<boolean, SendAskArg, ThunkConfig>(
         besideDraft: true,
         leavesAsks: true,
         executionId,
+        refused: () => void (sent.isRefused = true),
         connected: ask.isConnected(),
       }),
     )
     if (!sendDraft.rejected.match(finished)) return true
     if (finished.payload !== undefined) return keep()
-    const failed = chat(id)?.turns.find(
+    const turn = chat(id)?.turns.find(
       (turn) => turn.from === "user" && turn.turnId === executionId,
     )
-    if (failed?.from !== "user" || failed.receipt !== "failed" || failed.restored) {
-      activate(id)
+    if (!sent.isRefused || (turn?.from === "user" && turn.restored)) {
+      activate(open())
       return false
     }
-    dispatch(failedTurnDiscarded({ id, turnId: failed.id }))
+    if (turn) dispatch(failedTurnDiscarded({ id, turnId: turn.id }))
     return keep()
   },
 )

@@ -6,7 +6,7 @@ import {
   type DictationProblem,
   type SpeechModelState,
 } from "../../dictation/model/dictation"
-import { AskBar, FADE_MS, NOTICE_MS } from "./ask-bar"
+import { AskBar, NOTICE_MS } from "./ask-bar"
 
 function bench(model: SpeechModelState | null = { kind: "ready" }) {
   vi.useFakeTimers()
@@ -79,7 +79,7 @@ function bench(model: SpeechModelState | null = { kind: "ready" }) {
 }
 
 describe("spec: the bar shown while the keys are held", () => {
-  it("HOLDASK-002 HOLDASK-003 says the words once after letting go, and leaves", () => {
+  it("HOLDASK-002 HOLDASK-003 says the words once after letting go, and leaves", async () => {
     const { bar, host, said, listens, ends, dictation } = bench()
     bar.hold({ phase: "held", id: 1, seen: true })
     expect(dictation.press).toHaveBeenCalledOnce()
@@ -91,7 +91,7 @@ describe("spec: the bar shown while the keys are held", () => {
     expect(said).toEqual([[1, "Is this right?"]])
     expect(bar.snapshot()).toEqual({ kind: "gone" })
     expect(host.barDone).not.toHaveBeenCalled()
-    vi.advanceTimersByTime(FADE_MS)
+    await vi.advanceTimersByTimeAsync(0)
     expect(host.barDone).toHaveBeenCalledOnce()
   })
 
@@ -125,14 +125,14 @@ describe("spec: the bar shown while the keys are held", () => {
     expect(bar.snapshot()).toEqual({ kind: "gone" })
   })
 
-  it("keeps the bar for a new hold that starts while it is leaving", () => {
+  it("keeps the bar for a new hold that starts while it is leaving", async () => {
     const { bar, host, listens, ends } = bench()
     bar.hold({ phase: "held", id: 1, seen: true })
     listens()
     bar.hold({ phase: "let-go", id: 1 })
     ends("one")
     bar.hold({ phase: "held", id: 2, seen: true })
-    vi.advanceTimersByTime(FADE_MS * 2)
+    await vi.advanceTimersByTimeAsync(0)
     expect(bar.snapshot().kind).toBe("hearing")
     expect(host.barDone).not.toHaveBeenCalled()
   })
@@ -211,5 +211,17 @@ describe("spec: the bar shown while the keys are held", () => {
     expect(bar.snapshot()).toMatchObject({
       notice: { title: "Nessa couldn’t send that" },
     })
+    expect(host.barDone).not.toHaveBeenCalled()
+  })
+
+  it("asks for the microphone once in a hold, also when it is refused", () => {
+    const { bar, change, dictation, fails } = bench()
+    bar.hold({ phase: "held", id: 1, seen: true })
+    change({ phase: "idle" })
+    expect(dictation.press).toHaveBeenCalledOnce()
+    fails("microphone-refused")
+    bar.hold({ phase: "let-go", id: 1 })
+    bar.hold({ phase: "held", id: 2, seen: true })
+    expect(dictation.press).toHaveBeenCalledTimes(2)
   })
 })

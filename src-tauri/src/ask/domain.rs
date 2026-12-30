@@ -86,18 +86,18 @@ impl Keys {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Chord {
-    #[default]
-    Up,
-    Pressed {
-        ticks: u8,
-        presses: u32,
-    },
-    Held {
-        presses: u32,
-    },
+    Up { presses: u32 },
+    Pressed { ticks: u8, presses: u32 },
+    Held { presses: u32 },
     Spent,
+}
+
+impl Default for Chord {
+    fn default() -> Self {
+        Self::Up { presses: 0 }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -109,20 +109,23 @@ pub enum Told {
 
 impl Chord {
     pub fn next(self, keys: Keys, free: bool) -> (Self, Option<Told>) {
+        let up = Self::Up {
+            presses: keys.presses,
+        };
         match self {
-            Self::Up if keys.chord() => (
+            Self::Up { presses } if keys.chord() && presses == keys.presses => (
                 Self::Pressed {
                     ticks: 0,
                     presses: keys.presses,
                 },
                 None,
             ),
-            Self::Up if keys.first && keys.second => (Self::Spent, None),
-            Self::Up => (Self::Up, None),
+            Self::Up { .. } if keys.first && keys.second => (Self::Spent, None),
+            Self::Up { .. } => (up, None),
             Self::Pressed { presses, .. } if keys.others || presses != keys.presses => {
                 (Self::Spent, None)
             }
-            Self::Pressed { .. } if !keys.chord() => (Self::Up, None),
+            Self::Pressed { .. } if !keys.chord() => (up, None),
             Self::Pressed { ticks, presses } => {
                 let ticks = ticks.saturating_add(1).min(HOLD_TICKS);
                 if ticks == HOLD_TICKS && free {
@@ -134,10 +137,10 @@ impl Chord {
             Self::Held { presses } if keys.others || presses != keys.presses => {
                 (Self::Spent, Some(Told::Cancelled))
             }
-            Self::Held { .. } if keys.up() => (Self::Up, Some(Told::LetGo)),
+            Self::Held { .. } if keys.up() => (up, Some(Told::LetGo)),
             Self::Held { .. } if !keys.chord() => (Self::Spent, Some(Told::LetGo)),
             Self::Held { presses } => (Self::Held { presses }, None),
-            Self::Spent if keys.up() => (Self::Up, None),
+            Self::Spent if keys.up() => (up, None),
             Self::Spent => (Self::Spent, None),
         }
     }

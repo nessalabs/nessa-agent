@@ -101,6 +101,7 @@ export type SendDraftArg = {
   besideDraft?: boolean
   leavesAsks?: boolean
   executionId?: string
+  refused?: () => void
   answersAsk?: string
   connected?: boolean
 }
@@ -277,14 +278,17 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
       await dispatch(refollowConversation(id))
     } catch (error) {
       operation.inflight = false
-      if (sendOutcome(error, admissionAttempted).kind !== "uncertain")
+      const outcome = sendOutcome(error, admissionAttempted)
+      if (outcome.kind !== "uncertain") {
         operations.delete(id, executionId)
+        input.refused?.()
+      }
       dispatch(
         submissionFailed({
           id,
           executionId,
           message: refusalDetail(error),
-          outcome: sendOutcome(error, admissionAttempted),
+          outcome,
           failure: commandFailure(error),
           diagnostic: {
             message: detail(error),

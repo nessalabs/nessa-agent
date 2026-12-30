@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
+import { useLayoutEffect, useRef, useSyncExternalStore } from "react"
 import { PillComposer, PillComposerRow } from "@nessa-ui/react/pill-composer"
 
 import type { HeardWords } from "../../dictation/model/dictation"
@@ -16,20 +16,18 @@ export function AskBarView({
 }) {
   useColorScheme()
   const shown = useSyncExternalStore(bar.subscribe, bar.snapshot)
-  const [last, setLast] = useState<Drawn | null>(null)
-  if (shown.kind !== "gone" && shown !== last) setLast(shown)
-  const drawn = shown.kind === "gone" ? last : shown
-  if (!drawn) return null
   return (
-    <div className="ask-bar" data-shown={shown.kind !== "gone"}>
-      <PillComposer
-        generating={drawn.kind === "hearing"}
-        onSubmit={(event) => event.preventDefault()}
-      >
-        <PillComposerRow>
-          <Inside shown={drawn} level={bar.level} />
-        </PillComposerRow>
-      </PillComposer>
+    <div className="ask-bar">
+      {shown.kind === "gone" ? null : (
+        <PillComposer
+          generating={shown.kind === "hearing"}
+          onSubmit={(event) => event.preventDefault()}
+        >
+          <PillComposerRow>
+            <Inside shown={shown} level={bar.level} />
+          </PillComposerRow>
+        </PillComposer>
+      )}
     </div>
   )
 }

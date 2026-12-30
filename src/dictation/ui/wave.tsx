@@ -13,7 +13,6 @@ export function Wave({ level, className }: { level: () => number; className: str
     const drawn = canvas.current
     const pen = drawn?.getContext("2d")
     if (!drawn || !pen) return
-    const isStill = document.documentElement.dataset.motion === "reduced"
     let bars: number[] = []
     let last = 0
     let frame = 0
@@ -23,6 +22,7 @@ export function Wave({ level, className }: { level: () => number; className: str
       last = now
       const { clientWidth: width, clientHeight: height } = drawn
       const count = Math.floor(width / BAR_STEP)
+      const isStill = document.documentElement.dataset.motion === "reduced"
       const loudness = isStill ? 0.2 : Math.min(1, latest.current() / LOUD)
       bars = [...bars, loudness].slice(-count)
       const ratio = window.devicePixelRatio || 1

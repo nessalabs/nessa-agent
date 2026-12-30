@@ -80,9 +80,15 @@ fn holds(frame: CGRect, at: CGPoint) -> bool {
         && at.y < frame.origin.y + frame.size.height
 }
 
-fn pointed_at(content: &SCShareableContent) -> Option<Retained<SCDisplay>> {
+fn pointer() -> Option<CGPoint> {
+    CGEvent::new(None).map(|event| CGEvent::location(Some(&event)))
+}
+
+fn display_at(
+    content: &SCShareableContent,
+    pointer: Option<CGPoint>,
+) -> Option<Retained<SCDisplay>> {
     let displays = unsafe { content.displays() };
-    let pointer = CGEvent::new(None).map(|event| CGEvent::location(Some(&event)));
     pointer
         .and_then(|at| {
             displays
@@ -103,8 +109,8 @@ fn jpeg(image: &CGImage) -> Option<Arc<[u8]>> {
     Some(Arc::from(bytes.to_vec()))
 }
 
-fn capture(content: &SCShareableContent, answer: Answer) {
-    let Some(display) = pointed_at(content) else {
+fn capture(content: &SCShareableContent, pointer: Option<CGPoint>, answer: Answer) {
+    let Some(display) = display_at(content, pointer) else {
         let _ = answer.send(Err(not_taken("no display", std::ptr::null_mut())));
         return;
     };
@@ -153,13 +159,14 @@ impl ScreenCamera for ScreenCaptureKit {
     }
 
     fn take(&self) -> Takes {
+        let pointer = pointer();
         let (answer, answered) = oneshot::channel();
         let answer = Cell::new(Some(answer));
         let found = RcBlock::new(
             move |content: *mut SCShareableContent, error: *mut NSError| {
                 let Some(answer) = answer.take() else { return };
                 match NonNull::new(content) {
-                    Some(content) => capture(unsafe { content.as_ref() }, answer),
+                    Some(content) => capture(unsafe { content.as_ref() }, pointer, answer),
                     None => {
                         let _ = answer.send(Err(not_taken("nothing to capture", error)));
                     }
