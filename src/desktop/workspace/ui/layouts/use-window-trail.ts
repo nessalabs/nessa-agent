@@ -33,6 +33,9 @@ export interface TrailControls {
 
 type Place = WindowPlace | PageOpening
 
+const stillDrawn = (state: DesktopState, place: Place) =>
+  "beside" in place && place.beside?.(state) === true
+
 const step: Reducer<WindowTrail<Place>, TrailEvent<Place>> = (trail, event) =>
   nextTrail(trail, event)
 
@@ -65,7 +68,9 @@ export function useWindowTrail(
     send({
       type: "settled",
       place: page ?? placeInFront(state),
-      beside: current !== undefined && standingIn(state)(current) === "here",
+      beside:
+        current !== undefined &&
+        (standingIn(state)(current) === "here" || (!page && stillDrawn(state, current))),
     })
   }, [store, trail, beneath, page, placeInFront, standingIn])
 

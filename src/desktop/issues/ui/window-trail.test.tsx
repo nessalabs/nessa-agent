@@ -6,15 +6,21 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { ClockProvider } from "../../../clock"
 import { DEFAULT_CHANNEL_ID } from "../../workspace/model/gateway-id"
 import {
+  focusPane,
   loadWorkspace,
+  openBeside,
   openSession,
+  openTerminalBeside,
   showContent,
 } from "../../workspace/adapters/store/commands"
+import type { TerminalEntry } from "../../workspace/model/terminal"
+import { panesOf } from "../../split-panes/model/pane-layout"
 import { workspaceActions } from "../../workspace/adapters/store/slice"
 import { selectFocusedSessionId } from "../../workspace/adapters/store/selectors"
 import {
   fakeSource,
   settle,
+  shownIn,
   summary,
   testIndex,
   testStore,
@@ -60,6 +66,19 @@ beforeEach(() => {
 })
 
 afterEach(() => host.remove())
+
+const looseTerminal: TerminalEntry = {
+  id: `t_${"9".repeat(32)}`,
+  title: "shell",
+  kind: "shell",
+  channelId: DEFAULT_CHANNEL_ID,
+  requestId: "req-9",
+  folder: "/tmp/project",
+  shell: "/bin/zsh",
+  runsOn: "here",
+  startedAtMs: 1_000,
+  state: "running",
+}
 
 const timers = { now: () => 1_700_000_000_000, after: () => () => undefined }
 
@@ -447,4 +466,41 @@ describe("back and forward in the Issues layout", () => {
     expect(at()).toBe("all")
     await act(async () => root.unmount())
   })
+
+  it.each([
+    ["chat", openBeside({ sessionId: "loose" })],
+    ["terminal", openTerminalBeside({ terminalId: looseTerminal.id })],
+  ])(
+    "[WINDOWTRAIL-001|test|split-at-home] keeps a split with a %s of no project at a home without a coordinator as one step",
+    async (_, beside) => {
+      const { store, root, run, at } = await render(DEFAULT_CHANNEL_ID)
+      const slow = (step: () => void) =>
+        act(async () => {
+          step()
+          await new Promise((resolve) => setTimeout(resolve, 40))
+        })
+      await run(() => store.dispatch(showProject("desktop")))
+      await run(() =>
+        store.dispatch(
+          workspaceActions.terminalsListed({
+            terminals: { [looseTerminal.id]: looseTerminal },
+          }),
+        ),
+      )
+      await slow(() => store.dispatch(beside))
+      const panes = store.getState().workspace.panes
+      const keys = panes ? panesOf(panes).map(({ key }) => key) : []
+      expect([at(), keys.length]).toEqual(["desktop/lead", 2])
+      for (const pane of [...keys, ...keys])
+        await slow(() => store.dispatch(focusPane({ pane })))
+      await back()
+      expect(at()).toBe("all")
+      await forward()
+      expect([at(), shownIn(store.getState().workspace.panes).length]).toEqual([
+        "desktop/lead",
+        2,
+      ])
+      await act(async () => root.unmount())
+    },
+  )
 })

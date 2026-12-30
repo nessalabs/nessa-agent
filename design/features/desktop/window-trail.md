@@ -44,7 +44,7 @@ Sources, each quoted where a rule below rests on it:
 ## Requirements
 
 - **WINDOWTRAIL-001**: The trail writes down each place once it is in front, whatever brought it there. A new place drops what was ahead, a split is one step, and the newest hundred steps are held.
-  Required scenarios: every-state, new-step-cuts-forward, nothing-in-front, bounded, places-in-order, every-agent, split-is-one-step, chat-outside-projects, widget-over-the-window, home-without-a-coordinator
+  Required scenarios: every-state, new-step-cuts-forward, nothing-in-front, bounded, places-in-order, every-agent, split-is-one-step, chat-outside-projects, widget-over-the-window, split-at-home, home-without-a-coordinator
 
 - **WINDOWTRAIL-002**: Back and forward go to the nearest step that still exists and is not on screen already, and a button with no such step is disabled. A deleted chat, a new chat left empty, a closed web page, a project that went away and a chat of another workspace are passed over, and count again if they return. A chat on screen under another tab is the same step.
   Required scenarios: every-state, returns, gone-is-skipped, deleted-chat, page-ahead-closed, another-workspace, app-taken-out, same-chat-in-its-own-tab, deleted-chat-at-home, same-chat-at-home

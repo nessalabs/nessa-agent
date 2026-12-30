@@ -40,7 +40,7 @@ stateDiagram-v2
     Empty --> Settled: a place is in front / first step
     Settled --> Settled: same place in front / nothing
     Settled --> Settled: another place in front / drop what was ahead, add it
-    Settled --> Settled: another pane of the same split / replace the step
+    Settled --> Settled: another pane, the current step still drawn / replace the step
     Settled --> Going: Back or Forward [a step away from here exists] / mark it, ask the window to show it
     Going --> Going: Back or Forward again / mark that one, keep where the move began
     Going --> Settled: the marked place is in front / keep every step

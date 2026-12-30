@@ -16,6 +16,7 @@ import { selectInActiveWorkspace, selectInFront } from "./selectors"
 
 export interface WindowPlace extends TrailPlace {
   readonly standing: (state: DesktopState) => PlaceStanding
+  readonly beside?: (state: DesktopState) => boolean
   readonly show: (dispatch: DesktopDispatch) => void
 }
 

@@ -14,12 +14,13 @@ import {
   type WindowPlace,
 } from "../../../workspace/adapters/store/window-places"
 import {
-  selectFocusedSessionId,
   selectInActiveWorkspace,
+  selectInFront,
 } from "../../../workspace/adapters/store/selectors"
 import { channelOf } from "../../../workspace/application/workspace-state"
 import {
   paneItemKey,
+  paneItemOf,
   sessionItem,
   terminalItem,
   type PaneItem,
@@ -101,8 +102,21 @@ function conversationInFront(state: DesktopState): PaneItem | null {
 function chatAtHome(state: DesktopState, { project, tab }: ShownTab): PaneItem | null {
   const free =
     homeOf(project) === "lead" && leadOf(state.workspace, project) === undefined
-  const sessionId = tab === null && free ? selectFocusedSessionId(state) : null
-  return sessionId ? sessionItem(sessionId) : null
+  const item = tab === null && free ? paneItemOf(selectInFront(state)) : null
+  return item?.kind === "session" ? item : null
+}
+
+function besideAtHome(
+  state: DesktopState,
+  project: string,
+  conversation: PaneItem | null,
+): boolean {
+  const front = shownTab(state.issues.places)
+  return (
+    front?.project === project &&
+    front.tab === null &&
+    (conversation === null || itemStanding(state, conversation) === "here")
+  )
 }
 
 function conversationOf(tab: ProjectTab | null): PaneItem | null {
@@ -166,6 +180,7 @@ function tabPlace(
         ? "away"
         : "gone"
     },
+    beside: (state) => id === leadTab && besideAtHome(state, project, conversation),
     show: (dispatch) => {
       dispatch(showContent({ content: "panes" }))
       dispatch((_, getState) => {
