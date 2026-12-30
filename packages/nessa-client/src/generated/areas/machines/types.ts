@@ -3266,6 +3266,13 @@ export interface PhoneAlertsRemoveParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
 }
+/** The change to make to how the gateway makes worktrees for chats. */
+export interface WorktreeSettingsChange {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** Whether the worktrees made from now on share the files they have in common with the project's folder, on a disk that can. */
+  shareDiskSpace: boolean
+}
 /** How the gateway makes worktrees for chats. A change holds for the worktrees made after it. */
 export interface WorktreeSettings {
   /** Whether a new worktree shares the files it has in common with the project's folder, on a disk that can. It is on until it is turned off. */

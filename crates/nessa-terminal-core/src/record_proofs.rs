@@ -167,7 +167,7 @@ fn is_termination(event: &RecordEvent<Sym>) -> bool {
 }
 
 #[kani::proof]
-#[kani::unwind(8)]
+#[kani::unwind(16)]
 fn proof_termrec_001_lawful_step_preserves_state_agreement() {
     let state = any_valid_state();
     let event = any_event();
@@ -192,7 +192,7 @@ fn proof_termrec_001_lawful_step_preserves_state_agreement() {
 }
 
 #[kani::proof]
-#[kani::unwind(8)]
+#[kani::unwind(16)]
 fn proof_termrec_002_person_close_survives_until_discharged() {
     let initiator = any_sym();
     let Ok(state) = RecordState::try_new(
@@ -262,7 +262,7 @@ fn proof_termrec_002_person_close_survives_until_discharged() {
 }
 
 #[kani::proof]
-#[kani::unwind(8)]
+#[kani::unwind(16)]
 fn proof_termrec_003_nothing_saves_or_writes_while_retention_off() {
     let Ok(state) = RecordState::try_new(
         any_row(),
@@ -300,7 +300,7 @@ fn proof_termrec_003_nothing_saves_or_writes_while_retention_off() {
 }
 
 #[kani::proof]
-#[kani::unwind(8)]
+#[kani::unwind(16)]
 fn proof_termrec_004_rename_during_close_refused_and_stale_title_ignored() {
     let state = any_valid_state();
     let title = any_sym();
@@ -343,7 +343,7 @@ fn proof_termrec_004_rename_during_close_refused_and_stale_title_ignored() {
 }
 
 #[kani::proof]
-#[kani::unwind(8)]
+#[kani::unwind(16)]
 fn proof_termrec_005_late_save_after_exit_or_freeze_writes_nothing() {
     let state = any_valid_state();
     let Step::Next {

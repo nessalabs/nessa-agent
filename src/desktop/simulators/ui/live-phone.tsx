@@ -24,6 +24,7 @@ import { AgentArrow } from "./agent-arrow"
 import { PhoneBody, Upright } from "./phone-body"
 import { FoldBody } from "./fold-body"
 import type { SimulatorsHere } from "./simulators-context"
+import type { SeenFold } from "./use-seen-fold"
 import type { LivePicture } from "./use-picture"
 
 export function LivePhone({
@@ -34,7 +35,7 @@ export function LivePhone({
   onPasted,
   picture,
   roll,
-  degrees,
+  fold: { degrees, isAtRest },
 }: {
   here: SimulatorsHere
   phone: Phone
@@ -43,7 +44,7 @@ export function LivePhone({
   onPasted: (text: string) => void
   picture: LivePicture
   roll: number
-  degrees: number
+  fold: SeenFold
 }) {
   const { canvas, faces, state, size } = picture
   const leaf = useRef<HTMLDivElement>(null)
@@ -167,6 +168,7 @@ export function LivePhone({
               degrees={degrees}
               roll={roll}
               side={side}
+              isAtRest={isAtRest}
               faces={faces}
               leaf={leaf}
             >

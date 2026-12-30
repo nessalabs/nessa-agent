@@ -3137,7 +3137,17 @@ export interface SessionsGetNoteResult {
 export const PermissionRuleEffect = { Allow: "allow", Deny: "deny" } as const
 export type PermissionRuleEffect =
   (typeof PermissionRuleEffect)[keyof typeof PermissionRuleEffect]
-/** One remembered rule: a tool in one workspace, granted by the owner. */
+/** What a remembered rule covers. command is one command, letter for letter. reading and changes are files in one folder and below. site is one web host. tool is every use of the named tool. */
+export const PermissionRuleReach = {
+  Tool: "tool",
+  Command: "command",
+  Reading: "reading",
+  Changes: "changes",
+  Site: "site",
+} as const
+export type PermissionRuleReach =
+  (typeof PermissionRuleReach)[keyof typeof PermissionRuleReach]
+/** One remembered rule in one workspace, granted by the owner: one command, one folder, one site, or one tool. */
 export interface PermissionRule {
   /** Stable rule id. A replacement keeps it. */
   ruleId: string
@@ -3149,8 +3159,10 @@ export interface PermissionRule {
   source: "claude" | "codex"
   /** Tool name the rule answers. */
   tool: string
-  /** Host this rule is scoped to. Present for a browser rule (reading, opening pages, or acting on one site), and absent for every other rule. */
-  site?: string
+  /** What kind of thing the rule covers. */
+  reach: PermissionRuleReach
+  /** The command, folder or site the rule covers, by reach. Absent when reach is tool. */
+  target?: string
   /** Allow or deny. */
   effect: PermissionRuleEffect
 }

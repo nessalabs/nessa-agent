@@ -4,7 +4,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
-use nessa_agent_domain::agent_execution::permissions::TurnStanding;
+use nessa_agent_domain::agent_execution::permissions::{RuleSubject, TurnStanding};
 use nessa_agent_ports::agent_execution::permissions::{
     IdlePermissionRules, PermissionCaller, PermissionRules, RememberRequest,
 };
@@ -929,8 +929,10 @@ async fn spec_bread_005_remembered_site_only() {
         .remember(RememberRequest {
             workspace: "/work",
             source: "claude",
-            tool: "browser_read",
-            site: Some("wiki.corp.example"),
+            about: RuleSubject::Site {
+                tool: "browser_read",
+                site: "wiki.corp.example",
+            },
             effect: PermissionEffect::Allow,
             granted_by: &nessa_agent_ports::agent_execution::permissions::ActionContext::new(
                 "owner", "surface", "request",
@@ -1378,8 +1380,10 @@ async fn spec_bread_005_always_allow_reading_this_site() {
             PermissionCaller::Owner,
             "/work",
             "claude",
-            "browser_read",
-            Some("wiki.corp.example"),
+            RuleSubject::Site {
+                tool: "browser_read",
+                site: "wiki.corp.example",
+            },
         )
         .expect("one reading rule for the site");
     assert_eq!(settled.effect(), PermissionEffect::Allow);
@@ -1817,8 +1821,10 @@ async fn spec_bread_005_a_peer_answer_reads_nothing_and_stores_no_rule() {
             PermissionCaller::Owner,
             "/work",
             "claude",
-            "browser_read",
-            Some("wiki.corp.example"),
+            RuleSubject::Site {
+                tool: "browser_read",
+                site: "wiki.corp.example"
+            },
         )
         .is_none());
     assert_eq!(

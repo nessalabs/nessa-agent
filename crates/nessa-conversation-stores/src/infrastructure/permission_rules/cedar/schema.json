@@ -27,9 +27,82 @@
               "type": "String",
               "required": true
             },
+            "kind": {
+              "type": "String",
+              "required": true
+            },
+            "plain": {
+              "type": "Boolean",
+              "required": true
+            },
+            "folders": {
+              "type": "Set",
+              "element": {
+                "type": "String"
+              },
+              "required": true
+            },
+            "under": {
+              "type": "Set",
+              "element": {
+                "type": "String"
+              },
+              "required": true
+            },
+            "touched": {
+              "type": "Set",
+              "element": {
+                "type": "String"
+              },
+              "required": true
+            },
+            "command": {
+              "type": "String",
+              "required": false
+            },
             "site": {
               "type": "String",
               "required": false
+            },
+            "host": {
+              "type": "String",
+              "required": false
+            }
+          },
+          "additionalAttributes": false
+        }
+      },
+      "Rule": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "tool": {
+              "type": "String",
+              "required": true
+            },
+            "served": {
+              "type": "Boolean",
+              "required": true
+            },
+            "own": {
+              "type": "Boolean",
+              "required": true
+            },
+            "kind": {
+              "type": "String",
+              "required": true
+            },
+            "reach": {
+              "type": "String",
+              "required": true
+            },
+            "allows": {
+              "type": "Boolean",
+              "required": true
+            },
+            "pushes": {
+              "type": "Boolean",
+              "required": true
             }
           },
           "additionalAttributes": false
@@ -101,19 +174,19 @@
       "rule.grant": {
         "appliesTo": {
           "principalTypes": ["Owner", "Grant"],
-          "resourceTypes": ["Tool"]
+          "resourceTypes": ["Rule"]
         }
       },
       "rule.revoke": {
         "appliesTo": {
           "principalTypes": ["Owner", "Grant"],
-          "resourceTypes": ["Tool"]
+          "resourceTypes": ["Rule"]
         }
       },
       "rule.list": {
         "appliesTo": {
           "principalTypes": ["Owner", "Grant"],
-          "resourceTypes": ["Tool"]
+          "resourceTypes": ["Rule"]
         }
       },
       "call.own": {

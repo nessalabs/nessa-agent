@@ -30,6 +30,8 @@ const rule: PermissionRule = {
   source: "claude",
   tool: "Bash",
   effect: "allow",
+  reach: "command",
+  target: "ls",
 }
 
 it("rests when this window has no gateway", async () => {
@@ -55,7 +57,7 @@ it("lists a rule and revokes it", async () => {
       </PermissionRulesProvider>,
     ),
   )
-  expect(host.textContent).toContain("Always allow Bash")
+  expect(host.textContent).toContain("Always allow “ls”")
   expect(host.textContent).toContain("/work")
   const button = host.querySelector("button")
   await act(async () => button?.click())
@@ -72,7 +74,7 @@ it("says a failed revoke left the rule stored only when the reread still lists i
   await act(async () => host.querySelector("button")?.click())
   expect(host.textContent).toContain("Could not revoke that rule.")
   expect(host.textContent).toContain("It is still remembered.")
-  expect(host.textContent).toContain("Always allow Bash")
+  expect(host.textContent).toContain("Always allow “ls”")
 })
 
 it("does not say a failed revoke left the rule stored when the reread omits it", async () => {
@@ -89,7 +91,7 @@ it("does not say a failed revoke left the rule stored when the reread omits it",
   expect(host.textContent).toContain("Could not revoke that rule.")
   expect(host.textContent).toContain("It is no longer listed.")
   expect(host.textContent).not.toContain("It is still remembered.")
-  expect(host.textContent).not.toContain("Always allow Bash")
+  expect(host.textContent).not.toContain("Always allow “ls”")
 })
 
 it("says the list could not be read again when a failed revoke cannot be reread", async () => {
@@ -105,7 +107,7 @@ it("says the list could not be read again when a failed revoke cannot be reread"
   await act(async () => host.querySelector("button")?.click())
   expect(host.textContent).toContain("Could not revoke that rule.")
   expect(host.textContent).toContain("The list could not be read again.")
-  expect(host.textContent).toContain("Always allow Bash")
+  expect(host.textContent).toContain("Always allow “ls”")
 })
 
 async function show(gateway: PermissionRulesGateway) {
@@ -220,7 +222,7 @@ it.each(["replace", "unmount"])(
     else await act(async () => root.render(null))
     await act(async () => pending.resolve({ ok: true, applied: true }))
     expect(reads).toBe(1)
-    expect(host.textContent).not.toContain("Always allow Bash")
+    expect(host.textContent).not.toContain("Always allow “ls”")
   },
 )
 
@@ -388,11 +390,34 @@ it("drops an apps read that set out before a revoke", async () => {
   ).toEqual(["charts"])
 })
 
-it("names the site and what a browser rule allows there", async () => {
-  const rules = [
-    { ...rule, id: "pr_read", tool: "browser_read", site: "wiki.test" },
-    { ...rule, id: "pr_open", tool: "browser_navigate", site: "wiki.test" },
-    { ...rule, id: "pr_act", tool: "browser_act", site: "expenses.test" },
+it("[LASTING-007|test|settings-says-what-a-rule-covers] names the command, folder or site of each rule", async () => {
+  const site = (ruleId: string, tool: string, target: string) => ({
+    ...rule,
+    ruleId,
+    tool,
+    reach: "site" as const,
+    target,
+  })
+  const long = `echo ${"a".repeat(200)}`
+  const rules: PermissionRule[] = [
+    site("pr_read", "browser_read", "wiki.test"),
+    site("pr_open", "browser_navigate", "wiki.test"),
+    site("pr_act", "browser_act", "expenses.test"),
+    { ...site("pr_fetch", "WebFetch", "docs.test"), effect: "deny" },
+    { ...rule, ruleId: "pr_command", target: "npm\n  test" },
+    { ...rule, ruleId: "pr_hidden", target: "echo \u202e hidden" },
+    { ...rule, ruleId: "pr_long", target: long },
+    { ...rule, ruleId: "pr_folder", tool: "Read", reach: "reading", target: "/notes" },
+    { ...rule, ruleId: "pr_edits", tool: "Edit", reach: "changes", target: "/work" },
+    {
+      ruleId: "pr_tool",
+      revision: "1",
+      workspace: "/work",
+      source: "claude",
+      tool: "mcp__linear__create",
+      effect: "allow",
+      reach: "tool",
+    },
   ]
   const gateway: PermissionRulesGateway = {
     read: async () => ({ ok: true, rules }),
@@ -405,7 +430,18 @@ it("names the site and what a browser rule allows there", async () => {
       </PermissionRulesProvider>,
     ),
   )
-  expect(host.textContent).toContain("Always allow reading wiki.test")
-  expect(host.textContent).toContain("Always allow opening pages on wiki.test")
-  expect(host.textContent).toContain("Always allow clicking and typing on expenses.test")
+  for (const label of [
+    "Always allow reading wiki.test",
+    "Always allow opening pages on wiki.test",
+    "Always allow clicking and typing on expenses.test",
+    "Never allow fetching docs.test",
+    "Always allow “npm test”",
+    "Always allow “echo \\u202e hidden”",
+    "…”",
+    "Always allow reading in /notes",
+    "Always allow changes in /work",
+    "Always allow create in linear",
+  ])
+    expect(host.textContent).toContain(label)
+  expect(host.textContent).not.toContain(long)
 })

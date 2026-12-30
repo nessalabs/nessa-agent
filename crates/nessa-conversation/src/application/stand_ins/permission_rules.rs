@@ -45,7 +45,7 @@ impl StandInPermissionRules {
             workspace: "/work".to_owned(),
             source: source.to_owned(),
             tool: "Bash".to_owned(),
-            site: None,
+            reach: crate::domain::RuleReach::Tool,
             effect: "allow",
         }
     }

@@ -1,17 +1,17 @@
 use super::{accepted_remember, PermissionContext};
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
-use nessa_agent_domain::agent_execution::permissions::{PermissionEffect, PermissionOptionId};
+use nessa_agent_domain::agent_execution::permissions::{
+    PermissionEffect, PermissionOptionId, ReviewedCall,
+};
 use nessa_agent_ports::agent_execution::agents::AgentError;
 
 fn context(once_allow: bool, once_deny: bool) -> PermissionContext {
     PermissionContext {
         execution: ExecutionId::new("turn").unwrap(),
-        tool: "Read".into(),
+        call: ReviewedCall::named("Read", "{}"),
         once_allow: once_allow.then(|| PermissionOptionId::new("allow-once").unwrap()),
         once_deny: once_deny.then(|| PermissionOptionId::new("deny-once").unwrap()),
-        specific: true,
         awaiting_consult: false,
-        mcp: None,
     }
 }
 

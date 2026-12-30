@@ -2,7 +2,11 @@ import assert from "node:assert/strict"
 import { join } from "node:path"
 import test from "node:test"
 import { replayTrace, verifyNegativeControls } from "../replay-models.mjs"
-import { createRustBridge, resolveCargoExampleBinary } from "./rust-bridge.mjs"
+import {
+  createCargoExampleBridge,
+  createRustBridge,
+  resolveCargoExampleBinary,
+} from "./rust-bridge.mjs"
 import {
   createTerminalRecordReplay,
   expectTerminalRecord,
@@ -393,4 +397,336 @@ test("terminal-record replays traces via fake echo driver and catches observatio
   assert.equal(driftOutcome.action, "WriteIntent")
   assert.equal(driftOutcome.expected.audit, "person")
   assert.equal(driftOutcome.actual.audit, "helper")
+})
+
+test("terminal-record live-replays against the real nessa-terminal-core Rust tlc_replay binary", async () => {
+  const s0 = baseState()
+  const s1 = baseState({ step: 1 })
+  const s2 = baseState({ step: 1, noted: "queued" })
+  const s3 = baseState({ step: 2, bound: true, life: "running", noted: "queued" })
+  const s4 = baseState({
+    ...s3,
+    pending: "person",
+    audit: "person",
+    person: true,
+  })
+  const s5 = { ...s4 }
+  const s6 = baseState({
+    ...s5,
+    file: "absent",
+    savedTitle: "absent",
+  })
+  const s7 = baseState({
+    ...s6,
+    life: "absent",
+    pending: "none",
+    stop: "close",
+  })
+  const s8 = baseState({
+    ...s7,
+    noted: "applied",
+    life: "ended",
+  })
+  const closeAndSettledExit = { index: 10, states: [s0, s1, s2, s3, s4, s5, s6, s7, s8] }
+
+  const t0 = baseState()
+  const t1 = baseState({ step: 1 })
+  const t2 = baseState({ step: 2, bound: true, life: "running" })
+  const t3 = baseState({
+    ...t2,
+    title: "owed",
+    audit: "person",
+    savedTitle: "new",
+    shown: "new",
+    accepted: true,
+    pending: "title",
+  })
+  const t4 = { ...t3 }
+  const t5 = baseState({
+    ...t4,
+    title: "same",
+    pending: "none",
+  })
+  const t6 = { ...t5 }
+  const t7 = baseState({
+    ...t6,
+    title: "adopted",
+    pending: "title",
+  })
+  const t8 = baseState({
+    ...t7,
+    title: "same",
+    pending: "none",
+  })
+  const t9 = baseState({
+    ...t8,
+    resume: "off",
+    file: "absent",
+    savedTitle: "absent",
+  })
+  const t10 = baseState({ ...t9, resume: "on" })
+  const t11 = baseState({ ...t10, asked: true })
+  const t12 = baseState({ ...t11, asked: false })
+  const t13 = baseState({ ...t12, asked: true })
+  const t14 = baseState({
+    ...t13,
+    asked: false,
+    shown: "new",
+    accepted: true,
+  })
+  const t15 = baseState({
+    ...t14,
+    file: "kept",
+    savedTitle: "new",
+  })
+  const t16 = baseState({
+    ...t15,
+    file: "absent",
+    savedTitle: "absent",
+  })
+  const renameAndResume = {
+    index: 11,
+    states: [t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16],
+  }
+
+  const u0 = baseState({ step: 2, bound: true, life: "running" })
+  const u1 = baseState({
+    ...u0,
+    title: "owed",
+    audit: "person",
+    savedTitle: "new",
+    shown: "new",
+    accepted: true,
+    pending: "title",
+  })
+  const u2 = baseState({
+    ...u1,
+    file: "absent",
+    savedTitle: "absent",
+    pending: "none",
+    title: "same",
+  })
+  const u3 = baseState({
+    ...u2,
+    file: "kept",
+    savedTitle: "new",
+  })
+  const u4 = baseState({
+    ...u3,
+    pending: "person",
+    person: true,
+  })
+  const u5 = baseState({
+    ...u4,
+    pending: "none",
+    stop: "refused",
+    person: false,
+  })
+  const clearAndRefuse = { index: 12, states: [u0, u1, u2, u3, u4, u5] }
+
+  const v0 = baseState({
+    step: 2,
+    bound: true,
+    life: "running",
+    file: "absent",
+    savedTitle: "absent",
+  })
+  const v1 = baseState({ ...v0, asked: true })
+  const v2 = baseState({ ...v1, asked: false, shown: "new", accepted: true })
+  const unsavedAsk = { index: 13, states: [v0, v1, v2] }
+
+  const w0 = baseState()
+  const w1 = baseState({ ...w0, step: 1 })
+  const w2 = baseState({ ...w1, noted: "queued" })
+  const w3 = baseState({ ...w2, step: 2, bound: true, life: "running" })
+  const w4 = baseState({
+    ...w3,
+    title: "owed",
+    audit: "person",
+    savedTitle: "new",
+    shown: "new",
+    accepted: true,
+    pending: "title",
+  })
+  const w5 = baseState({
+    ...w4,
+    noted: "applied",
+    life: "ended",
+    title: "same",
+    audit: "helper",
+    pending: "none",
+    stop: "exit",
+    file: "absent",
+    savedTitle: "absent",
+  })
+  const renameThenExit = { index: 14, states: [w0, w1, w2, w3, w4, w5] }
+
+  const x5 = baseState({
+    ...w4,
+    pending: "person",
+    audit: "person",
+    person: true,
+  })
+  const x6 = baseState({
+    ...x5,
+    noted: "applied",
+    life: "ended",
+    title: "same",
+    audit: "person",
+    pending: "none",
+    stop: "exit",
+    file: "absent",
+    savedTitle: "absent",
+  })
+  const renameCloseThenExit = { index: 15, states: [w0, w1, w2, w3, w4, x5, x6] }
+
+  const out1 = replayTrace(terminalRecordReplay, closeAndSettledExit)
+  assert.equal(out1.ok, true, JSON.stringify(out1))
+  assert.deepEqual(out1.actions, [
+    "Init",
+    "BeginInventory",
+    "NoteExit",
+    "FinishInventory",
+    "WriteIntent",
+    "CloseUnknown",
+    "ClearResume",
+    "SettleClose",
+    "ApplySettledExit",
+  ])
+
+  const out2 = replayTrace(terminalRecordReplay, renameAndResume)
+  assert.equal(out2.ok, true, JSON.stringify(out2))
+  assert.deepEqual(out2.actions, [
+    "Init",
+    "BeginInventory",
+    "FinishInventory",
+    "WriteTitle",
+    "RenameUnknown",
+    "SettleTitle",
+    "Noop",
+    "Adopt",
+    "SettleAdopted",
+    "ResumeOff",
+    "ResumeOn",
+    "AskLive",
+    "RefuseLive",
+    "AskLive",
+    "RefuseLive",
+    "SaveReport",
+    "ClearResume",
+  ])
+
+  const out3 = replayTrace(terminalRecordReplay, clearAndRefuse)
+  assert.equal(out3.ok, true, JSON.stringify(out3))
+  assert.deepEqual(out3.actions, [
+    "Init",
+    "WriteTitle",
+    "ClearResumeTitle",
+    "SaveReport",
+    "WriteIntent",
+    "RefuseClose",
+  ])
+
+  const out4 = replayTrace(terminalRecordReplay, unsavedAsk)
+  assert.equal(out4.ok, true, JSON.stringify(out4))
+  assert.deepEqual(out4.actions, ["Init", "AskLive", "AcceptLive"])
+
+  const out5 = replayTrace(terminalRecordReplay, renameThenExit)
+  assert.equal(out5.ok, true, JSON.stringify(out5))
+  assert.deepEqual(out5.actions, [
+    "Init",
+    "BeginInventory",
+    "NoteExit",
+    "FinishInventory",
+    "WriteTitle",
+    "ApplyExit",
+  ])
+
+  const out6 = replayTrace(terminalRecordReplay, renameCloseThenExit)
+  assert.equal(out6.ok, true, JSON.stringify(out6))
+  assert.deepEqual(out6.actions, [
+    "Init",
+    "BeginInventory",
+    "NoteExit",
+    "FinishInventory",
+    "WriteTitle",
+    "WriteIntent",
+    "ApplyExit",
+  ])
+
+  const controls = await verifyNegativeControls(
+    terminalRecordReplay,
+    { seed: 167101, traces: [closeAndSettledExit, renameAndResume, unsavedAsk] },
+    [
+      [closeAndSettledExit.index, out1],
+      [renameAndResume.index, out2],
+      [unsavedAsk.index, out4],
+    ],
+  )
+  assert.equal(controls.length, 4)
+  for (const control of controls) {
+    assert.equal(control.caught, true, `expected control ${control.name} to be caught`)
+  }
+})
+
+test("createCargoExampleBridge defers resolveTargetDir until init is called", () => {
+  let resolveCalls = 0
+  const bridge = createCargoExampleBridge({
+    root: "/nonexistent-repo",
+    packageName: "nessa-terminal-core",
+    example: "tlc_replay",
+    autoBuild: false,
+    resolveTargetDir: () => {
+      resolveCalls += 1
+      return "/nonexistent-repo/target"
+    },
+  })
+
+  assert.equal(resolveCalls, 0)
+  assert.throws(() => bridge.init(baseState()), /not found/)
+  assert.equal(resolveCalls, 1)
+  assert.throws(() => bridge.init(baseState()), /not found/)
+  assert.equal(resolveCalls, 1)
+})
+
+test("tlc_replay derives shown from core row title and ShowTitle across AskLive and AcceptLive", () => {
+  const initial = baseState({
+    step: 2,
+    bound: true,
+    life: "running",
+    file: "absent",
+    savedTitle: "absent",
+    shown: "old",
+    asked: false,
+    accepted: false,
+  })
+  const asked = baseState({
+    ...initial,
+    asked: true,
+    shown: "old",
+    accepted: false,
+  })
+  const accepted = baseState({
+    ...initial,
+    asked: false,
+    shown: "new",
+    accepted: true,
+  })
+
+  const impl0 = terminalRecordReplay.init(initial)
+  assert.equal(terminalRecordReplay.observe(impl0).shown, "old")
+
+  const stepAsk = terminalRecordReplay.step(initial, asked, impl0)
+  assert.equal(stepAsk.action, "AskLive")
+  const askObs = terminalRecordReplay.observe(stepAsk.state)
+  assert.equal(askObs.asked, true)
+  assert.equal(askObs.accepted, false)
+  assert.equal(askObs.shown, "old")
+
+  const stepAccept = terminalRecordReplay.step(asked, accepted, stepAsk.state)
+  assert.equal(stepAccept.action, "AcceptLive")
+  const acceptObs = terminalRecordReplay.observe(stepAccept.state)
+  assert.equal(acceptObs.asked, false)
+  assert.equal(acceptObs.accepted, true)
+  assert.equal(acceptObs.shown, "new")
 })

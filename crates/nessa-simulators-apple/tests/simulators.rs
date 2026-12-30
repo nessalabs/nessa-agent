@@ -1085,7 +1085,7 @@ async fn spec_sim_022_one_that_is_off_or_fails_says_so_and_a_part_it_does_not_kn
                 { "udid": ON, "name": "iPhone 17", "state": "Booted", "isAvailable": true },
                 { "udid": OFF, "name": "iPhone 17", "state": "Shutdown", "isAvailable": true },
             ]},
-            "looks": { ON: { "appearance": "unsupported", "content_size": "small" } },
+            "looks": { ON: { "appearance": "unsupported", "content_size": "extra-Small" } },
             "noLook": "large",
         }),
         Some(stand_in("xcrun.mjs")),
@@ -1093,7 +1093,7 @@ async fn spec_sim_022_one_that_is_off_or_fails_says_so_and_a_part_it_does_not_kn
     );
     let seen = world.all.look(&id(ON)).await.unwrap();
     assert_eq!(seen.appearance, None);
-    assert_eq!(seen.text_size, TextSize::parse("small"));
+    assert_eq!(seen.text_size, TextSize::parse("extra-small"));
     let off = world.all.set_look(new(), id(OFF), dark()).await;
     assert_eq!(off, Err(SimulatorError::Off));
     assert_eq!(world.all.look(&id(OFF)).await, Err(SimulatorError::Off));

@@ -17,12 +17,17 @@ import {
   waitOf,
   type PictureState,
 } from "../model/picture-retry"
-import { paintFaces, type FoldFaces } from "../adapters/browser/fold-faces"
+import {
+  facePainter,
+  type FacePainter,
+  type FoldFaces,
+} from "../adapters/browser/fold-faces"
 import type { SimulatorsHere } from "./simulators-context"
 
 export interface LivePicture {
   readonly canvas: RefObject<HTMLCanvasElement | null>
   readonly faces: RefObject<FoldFaces>
+  readonly painter: FacePainter
   readonly state: PictureState
   readonly size: PictureSize | undefined
   readonly held: Held
@@ -48,6 +53,7 @@ export function usePicture({
   const latest = useRef({ onEnded, model })
   latest.current = { onEnded, model }
   const elapsed = useElapsed()
+  const [painter] = useState(() => facePainter(faces.current, elapsed))
   useEffect(() => {
     const from = canvas.current
     if (!from) return
@@ -58,7 +64,7 @@ export function usePicture({
       onSize: setSize,
       onPainted: (painted) => {
         const folding = latest.current.model
-        if (folding?.folds) paintFaces(from, faces.current, sideOf(painted, folding))
+        if (folding?.folds) painter.paint(from, sideOf(painted, folding))
       },
     })
     drawn.current = picture
@@ -85,7 +91,7 @@ export function usePicture({
       open.close()
       picture.close()
     }
-  }, [source, draw, phoneId, state.round, elapsed])
+  }, [source, draw, phoneId, state.round, elapsed, painter])
   useVisibilityPoll({
     enabled: state.is === "waiting",
     intervalMs: waitOf(state),
@@ -93,5 +99,5 @@ export function usePicture({
   })
   const again = useCallback(() => tell({ type: "again" }), [])
   const photo = useCallback(async (turn: number) => drawn.current?.photo(turn), [])
-  return { canvas, faces, state, size, held, again, photo }
+  return { canvas, faces, painter, state, size, held, again, photo }
 }

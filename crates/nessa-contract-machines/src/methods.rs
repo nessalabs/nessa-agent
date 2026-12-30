@@ -4347,7 +4347,7 @@ impl Method for WorktreesSetSettings {
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("machines.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = shapes::WorktreeSettings;
+    type Params = shapes::WorktreeSettingsChange;
     type Answer = shapes::WorktreeSettings;
     type Error = WorktreesSetSettingsError;
 }

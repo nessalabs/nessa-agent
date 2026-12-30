@@ -41,7 +41,8 @@ impl CookieScope {
         max_age_secs: u64,
     ) {
         let (name, scope) = self.jar(secure, nonce);
-        let cookie = format!("{name}={binder}; {scope}; HttpOnly; SameSite=Lax; Max-Age={max_age_secs}");
+        let cookie =
+            format!("{name}={binder}; {scope}; HttpOnly; SameSite=Lax; Max-Age={max_age_secs}");
         if let Ok(value) = HeaderValue::from_str(&cookie) {
             response.headers_mut().insert(header::SET_COOKIE, value);
         }
@@ -496,18 +497,19 @@ mod tests {
         assert_eq!(single_param("a=1&b=2", "a").as_deref(), Some("1"));
         assert_eq!(single_param("a=1&a=2", "a"), None);
 
-        let parsed = parse_confirm_submission("attempt=n1&confirm=c1&action=confirm&extra=ignored")
-            .unwrap();
+        let parsed =
+            parse_confirm_submission("attempt=n1&confirm=c1&action=confirm&extra=ignored").unwrap();
         assert_eq!(parsed.attempt, "n1");
         assert_eq!(parsed.confirm, "c1");
         assert!(parsed.action == ConfirmAction::Confirm);
 
-        let cancelled =
-            parse_confirm_submission("attempt=n1&confirm=c1&action=cancel").unwrap();
+        let cancelled = parse_confirm_submission("attempt=n1&confirm=c1&action=cancel").unwrap();
         assert!(cancelled.action == ConfirmAction::Cancel);
 
         assert!(parse_confirm_submission("attempt=n1&confirm=c1&action=other").is_none());
-        assert!(parse_confirm_submission("attempt=n1&attempt=n2&confirm=c1&action=confirm").is_none());
+        assert!(
+            parse_confirm_submission("attempt=n1&attempt=n2&confirm=c1&action=confirm").is_none()
+        );
         assert!(parse_confirm_submission("attempt=n1&action=confirm").is_none());
     }
 

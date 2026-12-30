@@ -266,7 +266,7 @@ export default story(
       await page
         .locator(APP_APPROVAL_CARD)
         .first()
-        .getByRole("button", { name: "Always allow", exact: true })
+        .getByRole("button", { name: "Always allow this app", exact: true })
         .click()
 
       await waitFor(

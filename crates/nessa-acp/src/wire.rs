@@ -33,6 +33,11 @@ pub(crate) trait ErrorReading: Send + Sync + 'static {
     /// The agent's own name for the tool a permission request or tool-call
     /// update is about, from wherever its frames put it.
     fn declared_tool_name<'a>(&self, params: &'a Value) -> Option<&'a str>;
+    /// The key of a request's `_meta` under which the agent describes the call
+    /// itself, and so names no file beside the call's own.
+    fn own_metadata(&self) -> Option<&'static str> {
+        None
+    }
     /// What this client adds to its `initialize` capabilities, under `_meta`,
     /// so the agent ends a failed turn with a typed failure that
     /// [`Self::turn_failure`] reads instead of writing the error into the

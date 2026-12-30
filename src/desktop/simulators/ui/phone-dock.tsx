@@ -77,6 +77,7 @@ export function PhoneDock({
               max={flat}
               step={1}
               value={Math.round(folding.degrees)}
+              onPointerDown={folding.hold}
               onChange={(event) => folding.drag(Number(event.target.value))}
             />
             <output className="phone-fold-percent">{percent}%</output>

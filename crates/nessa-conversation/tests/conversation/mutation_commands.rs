@@ -14,7 +14,7 @@ use crate::{
     infrastructure::LocalConversationStore,
 };
 use nessa_agent_domain::agent_execution::executions::{ExecutionId, Initiation, InvocationStage};
-use nessa_agent_domain::agent_execution::permissions::TurnStanding;
+use nessa_agent_domain::agent_execution::permissions::{RuleSubject, TurnStanding};
 use nessa_agent_engine::handles::{Applied, EvidenceFault, StopError};
 use nessa_agent_engine::handles::{HostTurn, NewTurn, SendError};
 use nessa_agent_ports::agent_execution::permissions::{
@@ -2158,8 +2158,7 @@ impl PermissionRules for RecordingRules {
         _: nessa_agent_ports::agent_execution::permissions::PermissionCaller,
         _: &str,
         _: &str,
-        _: &str,
-        _: Option<&str>,
+        _: RuleSubject<'_>,
     ) -> Option<SettledRule> {
         None
     }

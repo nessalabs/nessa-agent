@@ -15,29 +15,36 @@ const nessaLasting: ReadonlySet<string> = new Set([
   "nessa.remember.deny",
 ])
 
-function sayWhatTheyCover(ask: PermissionAsk): boolean {
-  if (ask.push || ask.publish) return false
-  if (ask.browser || ask.origin.kind === "mcpApp") return true
-  const { server } = askedTool(ask)
-  return server !== undefined && !builtIn(server)
-}
-
 export function askChoices(ask: PermissionAsk): AskChoices {
   const first = (effect: PermissionChoice["effect"], remembers: boolean) =>
     ask.options.find(
       (option) => option.effect === effect && option.remembers === remembers,
     )
-  const lasting = sayWhatTheyCover(ask)
+  const lasting = (effect: PermissionChoice["effect"]) =>
+    ask.options.find(
+      (option) => option.effect === effect && nessaLasting.has(option.id),
+    ) ?? first(effect, true)
   const allow = first("allow", false)
   const deny = first("deny", false)
-  const always = lasting || !allow ? first("allow", true) : undefined
-  const never = lasting ? first("deny", true) : undefined
+  const always = lasting("allow")
+  const never = lasting("deny")
   return {
     ...(allow ? { allow } : {}),
     ...(deny ? { deny } : {}),
     ...(always ? { always } : {}),
     ...(never ? { never } : {}),
   }
+}
+
+export function offeredChoices<Choice extends PermissionChoice>(
+  options: readonly Choice[],
+): readonly Choice[] {
+  const lasting = options.filter((option) => option.remembers)
+  return [
+    ...options.filter((option) => !option.remembers),
+    ...lasting.filter((option) => nessaLasting.has(option.id)),
+    ...lasting.filter((option) => !nessaLasting.has(option.id)),
+  ]
 }
 
 export function allowedTogether(ask: PermissionAsk): boolean {
@@ -52,6 +59,7 @@ export function lastingLabel(ask: PermissionAsk, choice: PermissionChoice): Said
     ask.browser ||
     ask.origin.kind === "mcpApp" ||
     server === undefined ||
+    builtIn(server) ||
     !nessaLasting.has(choice.id)
   )
     return [named(choice.label)]

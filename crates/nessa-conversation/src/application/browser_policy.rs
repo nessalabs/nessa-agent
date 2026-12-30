@@ -1,4 +1,4 @@
-use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
+use nessa_agent_domain::agent_execution::permissions::{PermissionEffect, RuleSubject};
 use nessa_agent_ports::agent_execution::permissions::{PermissionCaller, PermissionRules};
 
 use crate::domain::{
@@ -210,8 +210,10 @@ fn basis_for(
         caller(request.facts.principal),
         request.facts.workspace,
         request.facts.source,
-        tool.rule_tool(),
-        Some(site.as_str()),
+        RuleSubject::Site {
+            tool: tool.rule_tool(),
+            site: site.as_str(),
+        },
     ) {
         return match settled.effect() {
             PermissionEffect::Deny => Err(BridgeRefusal::DeniedByRule {
@@ -250,8 +252,10 @@ fn remembered_still(
         caller(principal),
         workspace,
         source,
-        grant.tool().rule_tool(),
-        Some(site.as_str()),
+        RuleSubject::Site {
+            tool: grant.tool().rule_tool(),
+            site: site.as_str(),
+        },
     ) {
         Some(settled)
             if settled.effect() == PermissionEffect::Allow

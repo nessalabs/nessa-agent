@@ -159,8 +159,11 @@ def text(value="hello", sid=None):
     update({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": value}}, sid)
 
 def tool(name="Write"):
+    given = {"file_path": str(root / "fixture.txt")}
+    if name != "Read":
+        given["content"] = "fixture"
     return {"toolCallId": "file-1", "title": "Write fixture.txt", "kind": "edit", "status": "pending",
-            "_meta": {"claudeCode": {"toolName": name}}, "rawInput": {"file_path": str(root / "fixture.txt"), "content": "fixture"}}
+            "_meta": {"claudeCode": {"toolName": name}}, "rawInput": given}
 
 if mode == "startup-stall":
     time.sleep(20)
