@@ -51,6 +51,7 @@ export function CommentsRail({
   onClose,
   onUnsent,
   onPost,
+  onNotSent,
   onResolve,
   quotable,
   offered,
@@ -71,6 +72,7 @@ export function CommentsRail({
   onClose: () => void
   onUnsent: (unsent: boolean) => void
   onPost: (post: CommentPost) => Promise<ArtifactRefusal | undefined>
+  onNotSent: (words: string, refusal: ArtifactRefusal) => void
   onResolve: (commentId: string, resolved: boolean) => void
   quotable: boolean
   offered: boolean
@@ -138,6 +140,10 @@ export function CommentsRail({
       ...(context?.unsaved && !replyTo ? { unsaved: true } : {}),
       ...(context?.quote && !replyTo ? { quote: context.quote } : {}),
     })
+    if (refusal && !rail.current) {
+      onNotSent(typed, refusal)
+      return
+    }
     setSending(false)
     if (refusal) {
       setText((now) => (now === "" ? typed : now))

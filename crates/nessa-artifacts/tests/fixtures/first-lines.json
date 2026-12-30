@@ -200,6 +200,10 @@
     "line": "b"
   },
   {
+    "markdown": "- [ ] \n  - sub\n",
+    "line": "sub"
+  },
+  {
     "markdown": "- [ ] Milk\n",
     "line": "Milk"
   },

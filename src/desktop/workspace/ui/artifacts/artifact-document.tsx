@@ -473,7 +473,7 @@ export function ArtifactDocument({
     },
     [drafts, key, reread, saveVersion, source],
   )
-  const sendComment = useCallback(
+  const post = useCallback(
     async (post: CommentPost): Promise<ArtifactRefusal | undefined> => {
       const shown = heldVersion ?? version
       if (!shown) return "unavailable"
@@ -556,15 +556,10 @@ export function ArtifactDocument({
     ],
   )
 
-  const isRailOpen = useRef(false)
-  const post = useCallback(
-    async (post: CommentPost) => {
-      const refusal = await sendComment(post)
-      if (refusal && !(mounted.current && isRailOpen.current))
-        raise(commentNotSent(titleNow.current, refusal, post.text))
-      return refusal
-    },
-    [raise, sendComment],
+  const noteNotSent = useCallback(
+    (words: string, refusal: ArtifactRefusal) =>
+      void raise(commentNotSent(titleNow.current, refusal, words)),
+    [raise],
   )
 
   const resolve = useCallback(
@@ -585,11 +580,10 @@ export function ArtifactDocument({
       const selected = editor.current?.getSelectionSource()
       const now = editor.current?.getMarkdown()
       const loaded = editing ? (draft?.text ?? text) : text
-      const isLoaded = !live && (selected !== undefined || loaded === text)
-      const source = isLoaded ? loaded : now
+      const source = selected && !live ? loaded : (now ?? loaded)
       const span =
         selected ??
-        (live || isLoaded || source === undefined
+        (live || source === undefined || source === text
           ? undefined
           : onlySpanOf(source, wanted.quote ?? ""))
       const place =
@@ -750,7 +744,6 @@ export function ArtifactDocument({
 
   const railShown =
     !shut && choices.comments && (commentsOffered || commentDraft?.ask === true)
-  isRailOpen.current = railShown
   const unsent = useRef(false)
   const noteUnsent = useCallback((now: boolean) => {
     unsent.current = now
@@ -884,6 +877,7 @@ export function ArtifactDocument({
           onClose={closeRail}
           onUnsent={noteUnsent}
           onPost={post}
+          onNotSent={noteNotSent}
           onResolve={resolve}
           quotable={kind === "document"}
           offered={!gone}

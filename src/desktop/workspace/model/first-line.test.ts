@@ -61,4 +61,9 @@ describe("a document's first line", () => {
       firstLineOf(`# ${filler}`)
     },
   )
+
+  it("[ARTSTORE-031|test|a-document-made-to-be-hard-to-read-is-recorded] keeps the line above text nested too deep, and past a long rule", () => {
+    expect(firstLineOf(`# First\n${"> ".repeat(70)}deep\n`)).toBe("First")
+    expect(firstLineOf(`${"- ".repeat(70)}\n\n# After\n`)).toBe("After")
+  })
 })

@@ -664,23 +664,36 @@ it("[LIVEUI-007|test|comment-while-typing] asks about a whole document that has 
   ])
 })
 
-it("[LIVEUI-007|test|comment-not-sent] tells the words of a comment that was not sent once the document is closed", async () => {
-  const { joins, press, gateway, toasts } = await shown()
-  await joins()
-  await press("edit")
-  await act(async () => editors.write(typed))
-  let answer = (_: SavedVersion) => {}
-  gateway.saveVersion = () => new Promise((resolve) => (answer = resolve))
-  await startComment(typed, "Just typed", "Comment")
-  await send("Is this right?")
-  await act(async () => root.render(null))
-  expect(toasts.state().toasts).toEqual([])
-  await act(async () => answer({ refused: "away" }))
-  expect(toasts.state().toasts[0]).toMatchObject({
-    title: "Your comment on One wasn’t sent",
-    details: "Is this right?",
-  })
-})
+it.each([
+  ["the document is closed", async () => act(async () => root.render(null))],
+  [
+    "its comments are closed and opened again",
+    async (press: (tool: string) => Promise<void>) => {
+      await press("comments")
+      await press("comments")
+      expect(composer().value).toBe("")
+    },
+  ],
+])(
+  "[LIVEUI-007|test|comment-not-sent] tells the words of a comment that was not sent once %s",
+  async (_when, leave) => {
+    const { joins, press, gateway, toasts } = await shown()
+    await joins()
+    await press("edit")
+    await act(async () => editors.write(typed))
+    let answer = (_: SavedVersion) => {}
+    gateway.saveVersion = () => new Promise((resolve) => (answer = resolve))
+    await startComment(typed, "Just typed", "Comment")
+    await send("Is this right?")
+    await leave(press)
+    expect(toasts.state().toasts).toEqual([])
+    await act(async () => answer({ refused: "away" }))
+    expect(toasts.state().toasts[0]).toMatchObject({
+      title: "Your comment on One wasn’t sent",
+      details: "Is this right?",
+    })
+  },
+)
 
 it("[LIVEUI-007|test|comment-not-sent] takes back what it said once another passage is selected", async () => {
   const { joins, press } = await shown()

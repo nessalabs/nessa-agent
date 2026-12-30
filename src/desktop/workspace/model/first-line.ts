@@ -12,7 +12,8 @@ const hidden =
 const joiner = /\u200c|\u200d|[\ufe00-\ufe0f]/u
 
 const openings = [1024, 4 * 1024, readBytes]
-const containers = /^(?:[ \t]*(?:>|[-+*](?=[ \t])|\d{1,9}[.)](?=[ \t]))){64}/m
+const tooDeep =
+  /^(?![ \t]*(?:[-*_][ \t]*)+$)(?:[ \t]*(?:>|[-+*](?=[ \t])|\d{1,9}[.)](?=[ \t]))){64}/m
 
 export function firstLineOf(markdown: string): string | undefined {
   const read = openingOf(markdown)
@@ -20,9 +21,11 @@ export function firstLineOf(markdown: string): string | undefined {
   try {
     for (const size of openings) {
       const part = wholeLines(read, size)
-      if (containers.test(part)) return undefined
+      const deep = part.search(tooDeep)
+      if (deep >= 0) return firstLineIn(part.slice(0, deep))?.words
       const found = firstLineIn(part)
-      if (part === read || found?.isSettled) return found?.words
+      const mayLinkBelow = found?.hasBracket && read.includes("]:")
+      if (part === read || (found?.isEnded && !mayLinkBelow)) return found?.words
     }
     return undefined
   } catch (cause) {
@@ -62,7 +65,7 @@ function firstLineIn(markdown: string) {
         at + 1 < blocks.length ||
         (endedByABlankLine.has(block.type) && markdown.endsWith("\n\n")) ||
         (words !== seen && !/[*_~`<]/.test(seen))
-      return { words, isSettled: isEnded && !seen.includes("[") }
+      return { words, isEnded, hasBracket: seen.includes("[") }
     }
   }
   return undefined
@@ -90,7 +93,7 @@ function linesOf(block: RootContent): string[] {
     lines[lines.length - 1] += words
   }
   const visit = (node: Nodes) => {
-    if (unseen.has(node.type) || isEmptyTask(node)) return
+    if (unseen.has(node.type)) return
     if (node.type === "break") lines.push("")
     else if (node.type === "html") {
       if (/^<br/i.test(node.value)) lines.push("")
@@ -99,7 +102,8 @@ function linesOf(block: RootContent): string[] {
     else if (node.type === "code") lines.push(...node.value.split("\n"), "")
     else if ("children" in node) {
       if (!inline.has(node.type)) lines.push("")
-      node.children.forEach(visit)
+      const children = isEmptyTask(node) ? node.children.slice(1) : node.children
+      children.forEach(visit)
       if (node.type === "tableCell") write(" ")
       else if (!inline.has(node.type)) lines.push("")
     }
@@ -110,8 +114,8 @@ function linesOf(block: RootContent): string[] {
 
 function isEmptyTask(node: Nodes): boolean {
   if (node.type !== "listItem") return false
-  const [first, ...rest] = node.children
-  if (rest.length > 0 || first?.type !== "paragraph") return false
+  const [first] = node.children
+  if (first?.type !== "paragraph") return false
   const [words, ...more] = first.children
   return more.length === 0 && words?.type === "text" && /^\[[ xX]\]$/.test(words.value)
 }
