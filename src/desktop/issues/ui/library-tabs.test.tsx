@@ -100,7 +100,7 @@ async function mount() {
   const artifacts = inMemoryArtifacts({
     seeds: [
       seed("plan", "trip-plan.md", "a", "# Our trip"),
-      seed("notes", "notes.md", "b"),
+      seed("notes", "notes.md", "b", "Notes"),
     ],
     now: timers.now,
     digestOf: (id, version) => `${id}-${version}`,
