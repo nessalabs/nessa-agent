@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use serde::Serialize;
 use tokio::sync::oneshot;
 
-use super::domain::{is_named, kind_of, Kind, Seen};
+use super::domain::{fits, is_named, kind_of, shortened, Kind, Seen};
 use crate::card::domain::Point;
 use crate::typing::domain::Cannot;
 
@@ -321,7 +321,7 @@ impl Clicks {
     }
 
     pub fn ask(&self, ask: &Ask) -> (Answer, Option<Found>) {
-        let asked_at = self.things.now_ms();
+        let (asked_at, presses) = (self.things.now_ms(), self.things.presses());
         let refused = |cannot| Answer::Ended(End::Refused(cannot));
         if let Err(cannot) = self.turns.click_kind(&ask.turn, ask.kind) {
             return (refused(cannot), None);
@@ -339,7 +339,7 @@ impl Clicks {
             Err(cannot) => return (refused(cannot), None),
         };
         let mut found = Found {
-            name: seen.name.clone(),
+            name: shortened(&seen.name),
             kind: kind_of(ask.kind, &seen),
         };
         if !is_named(&seen.name, &ask.name) {
@@ -351,6 +351,9 @@ impl Clicks {
         match self.turns.click_kind(&ask.turn, found.kind) {
             Ok(kind) => found.kind = kind,
             Err(cannot) => return (refused(cannot), Some(found)),
+        }
+        if found.kind == Kind::Changes && !fits(&seen.name) {
+            return (refused(Cannot::NotShown), Some(found));
         }
         let (tell, mut ending) = oneshot::channel();
         let is_free = found.kind == Kind::Asked;
@@ -374,7 +377,7 @@ impl Clicks {
                 asked_at,
                 waits_from: now,
                 was_shown: false,
-                quiet: (self.things.presses(), now),
+                quiet: (presses, now),
                 counted: Count::first(found.kind == Kind::Unsure),
                 tell,
             });

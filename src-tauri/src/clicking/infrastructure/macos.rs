@@ -15,8 +15,8 @@ use crate::typing::infrastructure::macos::clicks;
 
 const CLIMB: usize = 6;
 const MOST_PARENTS: usize = 60;
-const MOST_PARTS: usize = 12;
-const DEEP: usize = 3;
+const MOST_PARTS: usize = 60;
+const DEEP: usize = 8;
 const NESSA: &str = "so.nessa";
 const SETTINGS: [&str; 2] = ["com.apple.systempreferences", "com.apple.Passwords"];
 const ASKS_FOR_MACOS: [&str; 4] = [
@@ -69,10 +69,11 @@ fn role_of(element: &Element) -> Result<Option<Role>, Cannot> {
 }
 
 fn words_in(element: &Element, deep: usize, into: &mut Vec<String>) -> Result<(), Cannot> {
-    for part in element.children(MOST_PARTS)? {
-        if into.len() >= MOST_PARTS {
-            return Ok(());
-        }
+    let parts = element.children(MOST_PARTS + 1)?;
+    if !parts.is_empty() && deep == 0 || into.len() + parts.len() > MOST_PARTS {
+        return Err(Cannot::NotShown);
+    }
+    for part in parts {
         let name = match says(&part, "AXRole")?.as_str() {
             "AXStaticText" => says(&part, "AXValue")?,
             "AXImage" => says(&part, "AXDescription")?,
@@ -80,7 +81,7 @@ fn words_in(element: &Element, deep: usize, into: &mut Vec<String>) -> Result<()
         };
         if !name.is_empty() {
             into.push(name);
-        } else if deep > 0 {
+        } else {
             words_in(&part, deep - 1, into)?;
         }
     }

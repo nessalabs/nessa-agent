@@ -1,10 +1,10 @@
 use std::sync::{Arc, Mutex};
 
 use super::application::{
-    Answer, Ask, By, Clicks, Count, End, Ending, Keys, OnShow, Press, Said, Shows, Thing, Things,
-    Turns, COUNT_MS, LATEST_MS, MOST_MS, OWN_KEY_MS, QUIET_MS, SHOWN_MS,
+    Answer, Ask, By, Clicks, Count, End, Ending, Found, Keys, OnShow, Press, Said, Shows, Thing,
+    Things, Turns, COUNT_MS, LATEST_MS, MOST_MS, OWN_KEY_MS, QUIET_MS, SHOWN_MS,
 };
-use super::domain::{is_named, kind_of, plain, Kind, Role, Seen};
+use super::domain::{is_named, kind_of, plain, shortened, Kind, Role, Seen};
 use crate::card::domain::{Point, Rect};
 use crate::typing::domain::Cannot;
 
@@ -84,7 +84,34 @@ fn spec_onscreen_027_a_name_must_be_the_one_on_the_thing() {
         plain("Se\u{200b}nd\u{202e}\n  now\u{7}\u{2066}"),
         "Send now"
     );
-    assert_eq!(plain(&long).chars().count(), 80);
+    let short = shortened(&plain(&long));
+    assert_eq!(short.chars().count(), 80);
+    assert!(short.ends_with('…'));
+    assert!(is_named(&plain(&long), &short));
+    assert!(!is_named(&plain(&long), "a word and"));
+    assert_eq!(shortened("Send"), "Send");
+}
+
+#[test]
+fn spec_onscreen_027_a_long_name_is_judged_by_all_of_its_words() {
+    let start = "a word and ".repeat(8);
+    let risky = format!("{start}delete account");
+    let bench = Bench::new(&risky);
+    let (answer, found) = bench.asks(&shortened(&risky), Kind::Asked);
+    assert_eq!(ended(answer), End::Refused(Cannot::NotShown));
+    let found = found.unwrap();
+    assert_eq!((found.name, found.kind), (shortened(&risky), Kind::Changes));
+    assert_eq!(bench.pressed(), 0);
+
+    let bench = Bench::new(&format!("{start}one"));
+    let other = seen(&format!("{start}two"), Role::Button);
+    bench.fake.with(|world| world.seen_next = Some(other));
+    let moved = ended(bench.ask(&start, Kind::Asked));
+    assert_eq!(moved, End::Refused(Cannot::Moved));
+
+    let bench = Bench::new(&format!("{start}one"));
+    let clicked = ended(bench.ask(&start, Kind::Asked));
+    assert_eq!(clicked, End::Clicked(By::Nessa));
 }
 
 type Act = fn(&Bench);
@@ -102,6 +129,7 @@ struct World {
     kind: Kind,
     is_shut: bool,
     seen: Seen,
+    seen_next: Option<Seen>,
     press: Press,
     pressed: u32,
     on_show: Option<OnShow>,
@@ -128,7 +156,11 @@ impl Thing for FakeThing {
             if let Some(next) = world.shows_next.take() {
                 world.on_show = next;
             }
-            world.seen.clone()
+            let seen = world.seen.clone();
+            if let Some(next) = world.seen_next.take() {
+                world.seen = next;
+            }
+            seen
         }))
     }
     fn press(&self) -> Press {
@@ -214,6 +246,7 @@ impl Bench {
             kind: Kind::Asked,
             is_shut: false,
             seen: seen(name, Role::Button),
+            seen_next: None,
             press: Press::Taken,
             pressed: 0,
             on_show: None,
@@ -227,13 +260,17 @@ impl Bench {
     }
 
     fn ask(&self, name: &str, kind: Kind) -> Answer {
+        self.asks(name, kind).0
+    }
+
+    fn asks(&self, name: &str, kind: Kind) -> (Answer, Option<Found>) {
         let ask = Ask {
             turn: "turn".into(),
             spot: Some(Point::default()),
             name: name.into(),
             kind,
         };
-        self.clicks.ask(&ask).0
+        self.clicks.ask(&ask)
     }
 
     fn waits(&self, name: &str, kind: Kind) -> Ending {
@@ -519,6 +556,12 @@ fn spec_onscreen_028_a_press_during_the_last_look_stops_the_click() {
         assert_eq!(ending.try_recv(), Ok(end));
         assert_eq!(bench.pressed(), u32::from(is_attended));
     }
+
+    let bench = Bench::new("Next");
+    bench.fake.with(|world| world.presses_next = 1);
+    let busy = ended(bench.ask("Next", Kind::Asked));
+    assert_eq!(busy, End::Refused(Cannot::KeysHeld));
+    assert_eq!(bench.pressed(), 0);
 
     let bench = Bench::new("Next");
     let mut ending = bench.armed("Next", Kind::Unsure);

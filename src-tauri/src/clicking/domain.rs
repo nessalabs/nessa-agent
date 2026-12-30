@@ -125,7 +125,19 @@ pub fn plain(name: &str) -> String {
         .filter(|each| !is_hidden(*each))
         .collect();
     let words: Vec<&str> = spaced.split_whitespace().collect();
-    words.join(" ").chars().take(MAX_CLICK_NAME_CHARS).collect()
+    words.join(" ")
+}
+
+pub fn fits(name: &str) -> bool {
+    name.chars().count() <= MAX_CLICK_NAME_CHARS
+}
+
+pub fn shortened(name: &str) -> String {
+    if fits(name) {
+        return name.into();
+    }
+    let kept = name.chars().take(MAX_CLICK_NAME_CHARS - 1);
+    kept.chain(['…']).collect()
 }
 
 fn words(name: &str) -> Vec<String> {
@@ -137,8 +149,9 @@ fn words(name: &str) -> Vec<String> {
 }
 
 pub fn is_named(seen: &str, said: &str) -> bool {
-    let said = words(&plain(said));
-    !said.is_empty() && words(seen) == said
+    let (whole, said) = (words(seen).join(" "), words(&plain(said)).join(" "));
+    let is_most = said.chars().count() >= MAX_CLICK_NAME_CHARS / 2;
+    !said.is_empty() && (whole == said || !fits(seen) && is_most && whole.starts_with(&said))
 }
 
 fn is_change(words_from_here: &[String]) -> bool {

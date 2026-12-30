@@ -321,7 +321,10 @@ gives its reason.
   button, 45 seconds at most, and then nothing is clicked.
 - No click is made later than 50 seconds after the agent asked, also when the app was
   slow to say what is there. The gateway gives up after 55.
-- The name on the card is the one the host read, not the agent's.
+- The name on the card is the one the host read, not the agent's. A name of more than
+  80 characters is cut with "…" there, but it is judged and compared by all of its
+  words. If it changes something, the person couldn't see what they agree to, so
+  nothing is clicked.
 - Tab and Escape are Nessa's from when the card has shown for a second in which
   nothing was pressed until the click is made or called off. So a Tab meant for the app is
   not taken for a yes. In that second Click is dim, and its words don't move when

@@ -56,7 +56,7 @@ one ask.
 ```mermaid
 stateDiagram-v2
     [*] --> Asked: the agent names a spot, the words on it, a reason and a kind
-    Asked --> Refused: nothing there, another name, another app, a click was made or stopped before, or one is waiting
+    Asked --> Refused: nothing there, another name, a risky name too long for the card, another app, a click was made or stopped before, or one is waiting
     Asked --> Agreed: it is what was asked and changes nothing
     Asked --> Shown: it is unsure or changes something / the card asks
     Shown --> Armed: the card has shown for one quiet second / take Tab and Escape
@@ -67,7 +67,7 @@ stateDiagram-v2
     Shown --> Refused: the card doesn't show in five seconds, or 45 seconds passed
     Armed --> Refused: another app, the turn is over, or 45 seconds passed / give the keys back
     Agreed --> Stopped: a No came, the card went, or something else was pressed, before the click was made / give the keys back
-    Agreed --> Refused: it moved, changed or went, another app, held keys, the turn is over, or 50 seconds passed since the agent asked / give the keys back
+    Agreed --> Refused: it moved, changed or went, another app, held keys, a press since a plain click was asked for, the turn is over, or 50 seconds passed since the agent asked / give the keys back
     Agreed --> Clicked: all is as it was shown / click once, give the keys back
     Agreed --> Unsure: the app didn't say whether it took the click / give the keys back
     Refused --> [*]
@@ -79,7 +79,7 @@ stateDiagram-v2
 ## The host decides the kind
 
 The agent says how sure it is, but a page can talk an agent into something. So the
-host reads the thing at the spot itself: its name, whether it is a button, a link or a
+host reads the thing at the spot itself: its whole name, also when only part of it fits on the card, whether it is a button, a link or a
 tab, and whether it is in a dialog. It can only make the kind stricter. What the
 agent said before in the same ask counts too, also for a click that was refused, so asking again under a milder kind
 changes nothing.
