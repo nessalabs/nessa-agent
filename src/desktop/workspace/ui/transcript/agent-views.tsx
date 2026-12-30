@@ -18,6 +18,11 @@ import { useViewer } from "../panes/use-viewer"
 import { useKeysHere } from "../use-keys-here"
 import "./agent-views.css"
 
+const onTheirWay = (outbox: ReturnType<typeof selectOutbox>) =>
+  outbox.flatMap((message) =>
+    message.press && message.delivery?.state !== "failed" ? [message.press] : [],
+  )
+
 export function AgentViews({
   sessionId,
   views,
@@ -31,9 +36,7 @@ export function AgentViews({
   const keysHere = useKeysHere(sessionId)
   const waits = useWorkspaceSelector((state) => sendWaits(state.workspace, sessionId))
   const outbox = useWorkspaceSelector((state) => selectOutbox(state, sessionId))
-  const sent = outbox.flatMap((message) =>
-    message.press && message.delivery?.state !== "failed" ? [message.press] : [],
-  )
+  const sent = onTheirWay(outbox)
   const press = (view: AgentView, actionId: string) => {
     const action = view.actions?.find(({ id }) => id === actionId)
     if (action)
@@ -47,9 +50,12 @@ export function AgentViews({
       )
   }
   const pressIfUnchanged = (view: AgentView, actionId: string) => {
-    const { messages } = selectTranscript(store.getState(), sessionId) ?? {}
+    const state = store.getState()
+    const { messages } = selectTranscript(state, sessionId) ?? {}
     const now = viewsShown(messages ?? []).find(({ viewId }) => viewId === view.viewId)
-    if (now?.state === "open" && now.version === view.version) press(now, actionId)
+    if (now?.state !== "open" || now.version !== view.version) return
+    if (pressOnItsWay(now, onTheirWay(selectOutbox(state, sessionId)))) return
+    press(now, actionId)
   }
   return (
     <div className="workspace-agent-views">

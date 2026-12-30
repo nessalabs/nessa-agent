@@ -30,7 +30,7 @@ export function KeyAskCard({
       <KeyRound />
     </MiniViewTile>
   )
-  if (!waitsForKey(view))
+  if (settled !== undefined || !waitsForKey(view))
     return (
       <MiniViewNote
         data-view={view.viewId}

@@ -4,6 +4,7 @@ import type { KeepIn, SecretRefusal } from "../model/secret-step"
 export type HowToGive =
   | { readonly how: "keep"; readonly value: string; readonly keepIn: KeepIn }
   | { readonly how: "lend" }
+  | { readonly how: "tell" }
 
 export interface GivePorts {
   readonly gateway: Pick<SecretsGateway, "keep" | "lend" | "list">
@@ -34,6 +35,13 @@ export async function giveKey(
   { name, service }: { readonly name: string; readonly service: string | undefined },
   how: HowToGive,
 ): Promise<Ended> {
+  if (how.how === "tell") {
+    const now = await gateway.list(sessionId)
+    if (!now.ok) return now.why
+    const has = now.value.items.some((one) => one.name === name && one.inSession)
+    if (has) tell()
+    return undefined
+  }
   const ended = await whenUnlocked(
     unlock,
     () =>
@@ -43,6 +51,5 @@ export async function giveKey(
     { unlockFirst: how.how === "keep" && how.keepIn === "vault" },
   )
   if (ended === undefined) tell()
-  if (ended === "secret_name_taken") await gateway.list(sessionId)
   return ended
 }

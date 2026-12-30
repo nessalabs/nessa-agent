@@ -1,4 +1,4 @@
-import { Suspense, useContext } from "react"
+import { createContext, Suspense, useContext, useEffect } from "react"
 import {
   AgentViewCard,
   KEY_NOT_NOW,
@@ -11,6 +11,10 @@ import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
 import { SecretsContext, useChatKeys } from "./secrets-context"
 
 const giveKeySurface = lazySurface("Giving a key", () => import("./give-key"))
+
+const none: ReadonlySet<string> = new Set()
+
+export const AsksInKeys = createContext(none)
 
 export function KeyAskView({
   view,
@@ -26,9 +30,16 @@ export function KeyAskView({
   onAnswer: (action: string) => void
 }) {
   const gateway = useContext(SecretsContext)
+  const inKeys = useContext(AsksInKeys)
   const nothing = () => {}
+  const waits = isHere && waitsForKey(view)
+  useEffect(() => {
+    if (waits) void gateway?.list(sessionId)
+  }, [gateway, sessionId, waits, view.viewId, view.version])
   if (!gateway || !isHere) return <AgentViewCard view={view} onPress={nothing} />
   if (!waitsForKey(view)) return <Settled view={view} sessionId={sessionId} />
+  if (inKeys.has(view.viewId))
+    return <AgentViewCard view={view} settled="Asked for in Keys" onPress={nothing} />
   return (
     <AgentViewCard
       view={view}

@@ -66,6 +66,7 @@ export function KeyFields({
       aria-label={label}
       aria-busy={busy || undefined}
       data-key-form={fixed ?? ""}
+      data-escape-cancels={onCancel ? "" : undefined}
       onSubmit={(event) => {
         event.preventDefault()
         if (!busy) submit("vault")

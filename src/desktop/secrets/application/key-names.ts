@@ -54,7 +54,10 @@ export function withKeyNames(gateway: SecretsGateway): NamedSecretsGateway {
     sessionId?: string,
   ) => {
     const told = await answer()
-    if (!told.ok) return told
+    if (!told.ok) {
+      for (const chat of chats.values()) chat.look()
+      return told
+    }
     const mine = ++asked
     learn(told.value, mine)
     for (const [id, chat] of chats)

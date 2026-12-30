@@ -53,7 +53,7 @@ it("[CHATSECRET-003|test|a-refusal-sends-nothing] tells the agent nothing when a
   expect(closed.did).toEqual(["unlock"])
   const taken = desk({ keep: refuses("secret_name_taken") })
   await taken.give({ how: "keep", value, keepIn: "memory" })
-  expect(taken.did).toEqual(["keep", "list"])
+  expect(taken.did).toEqual(["keep"])
 })
 
 it("[CHATSECRET-003|test|a-locked-vault-is-opened] opens the vault once and tries once more", async () => {

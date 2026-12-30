@@ -7,7 +7,7 @@ import { sampleSecretsGateway } from "../adapters/sample-secrets"
 import { keysOfChat } from "../model/chat-keys"
 import type { SavedSecret, SecretsGateway } from "../model/named-secrets"
 import { ChatKeysView } from "./chat-keys-view"
-import { KeyAskView } from "./key-ask-view"
+import { AsksInKeys, KeyAskView } from "./key-ask-view"
 import { SecretsContext, SecretsProvider, useChatKeys } from "./secrets-context"
 
 const unlock = vi.hoisted(() => vi.fn(async () => true))
@@ -165,11 +165,11 @@ it("[CHATSECRET-003|test|saved-in-vault] opens the vault first, and sends nothin
   await showAsk(gateway)
   await fill(`Key for ${NAME}`, KEY)
   unlock.mockResolvedValue(false)
-  await press("Save")
+  await press("Save to vault")
   expect(keep).not.toHaveBeenCalled()
   expect(field(`Key for ${NAME}`)?.value).toBe(KEY)
   unlock.mockResolvedValue(true)
-  await press("Save")
+  await press("Save to vault")
   expect(keep.mock.calls[0]?.[1]).toBe("vault")
   expect(answered).toHaveBeenCalledExactlyOnceWith("ready")
 })
@@ -189,7 +189,7 @@ it("asks for the whole key before it keeps anything", async () => {
   const gateway = gatewayOf([])
   const keep = vi.spyOn(gateway, "keep")
   await showAsk(gateway)
-  await press("Save")
+  await press("Save to vault")
   expect(place.textContent).toContain("Paste the whole key.")
   expect(document.activeElement).toBe(field(`Key for ${NAME}`))
   expect(keep).not.toHaveBeenCalled()
@@ -242,6 +242,9 @@ it("[CHATSECRET-005|test|gives-and-takes-back] gives one to the chat and takes i
 it("[CHATSECRET-005|test|changes-one] puts another value under the name", async () => {
   await showPage(gatewayOf([other]))
   await menu(other.name, "Change key…")
+  await vi.waitFor(() =>
+    expect(document.activeElement).toBe(field(`Key for ${other.name}`)),
+  )
   await fill(`Key for ${other.name}`, `${KEY}zz99`)
   await press("Change")
   expect(row(other.name)?.textContent).toContain("zz99")
@@ -291,4 +294,92 @@ it("[CHATSECRET-005|test|vault-locked] says that some may be missing, not that t
   expect(place.textContent).not.toContain("No keys")
   await press("Unlock")
   expect(unlock).toHaveBeenCalledOnce()
+})
+
+it("[CHATSECRET-003|test|gone-meanwhile] tells nothing about a key that is gone, and takes one instead", async () => {
+  const has: SavedSecret = { ...mine, inSession: true }
+  const gateway = gatewayOf([])
+  const list = vi.spyOn(gateway, "list").mockResolvedValue({
+    ok: true,
+    value: { items: [has], vaultLocked: false },
+  })
+  await showAsk(gateway)
+  list.mockResolvedValue({ ok: true, value: { items: [], vaultLocked: false } })
+  await press("Tell the agent")
+  expect(answered).not.toHaveBeenCalled()
+  expect(field(`Key for ${NAME}`)).not.toBeNull()
+})
+
+it("[CHATSECRET-003|test|deleted-meanwhile] has a field again when the saved one was deleted", async () => {
+  const gateway = gatewayOf([])
+  const list = vi.spyOn(gateway, "list").mockResolvedValue({
+    ok: true,
+    value: { items: [mine], vaultLocked: false },
+  })
+  await showAsk(gateway)
+  list.mockResolvedValue({ ok: true, value: { items: [], vaultLocked: false } })
+  await press("Use this key")
+  expect(answered).not.toHaveBeenCalled()
+  expect(field(`Key for ${NAME}`)).not.toBeNull()
+})
+
+it("[CHATSECRET-003|test|asked-again] reads the keys again when another ask appears", async () => {
+  const gateway = gatewayOf([])
+  const list = vi.spyOn(gateway, "list")
+  await showAsk(gateway)
+  const before = list.mock.calls.length
+  await showAsk(gateway, { ...ask, viewId: "f".repeat(32) } as unknown as typeof ask)
+  expect(list.mock.calls.length).toBeGreaterThan(before)
+})
+
+it("[CHATSECRET-003|test|name-taken] keeps what was typed and offers the one that is saved", async () => {
+  const gateway = gatewayOf([])
+  await showAsk(gateway)
+  await fill(`Key for ${NAME}`, KEY)
+  vi.spyOn(gateway, "list").mockResolvedValue({
+    ok: true,
+    value: { items: [mine], vaultLocked: false },
+  })
+  vi.spyOn(gateway, "keep").mockResolvedValue({ ok: false, why: "secret_name_taken" })
+  vi.spyOn(gateway, "lend").mockResolvedValue({
+    ok: true,
+    value: { items: [{ ...mine, inSession: true }], vaultLocked: false },
+  })
+  await press("Use in this chat")
+  expect(field(`Key for ${NAME}`)?.value).toBe(KEY)
+  await press("Use the one that ends in 4242")
+  expect(answered).toHaveBeenCalledExactlyOnceWith("ready")
+})
+
+it("is one line while the page beside the chat has its field", async () => {
+  await act(async () =>
+    root.render(
+      <SecretsProvider value={gatewayOf([])}>
+        <AsksInKeys value={new Set([ask.viewId])}>
+          <KeyAskView
+            view={ask}
+            sessionId="chat"
+            isHere
+            disabled={false}
+            onAnswer={answered}
+          />
+        </AsksInKeys>
+      </SecretsProvider>,
+    ),
+  )
+  expect(place.textContent).toContain("Asked for in Keys")
+  expect(place.querySelector("input, button")).toBeNull()
+})
+
+it("[CHATSECRET-005|test|answer-lost] shows how it stands after an answer that was lost", async () => {
+  const gateway = gatewayOf([{ ...other, inSession: true }])
+  const revoke = gateway.revoke
+  gateway.revoke = async (name, sessionId) => {
+    await revoke(name, sessionId)
+    return { ok: false, why: "unanswered" }
+  }
+  await showPage(gateway)
+  await menu(other.name, "Take back")
+  expect(row(other.name)?.dataset.given).toBeUndefined()
+  expect(row(other.name)?.querySelector('[role="alert"]')).not.toBeNull()
 })

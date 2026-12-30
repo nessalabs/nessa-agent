@@ -207,7 +207,9 @@ impl Handle<SecretsReplace> for NamedSecretsArea {
         let name = SecretName::new(params.name).ok_or(Odd)?;
         let chat = params.session_id.as_deref().map(chat).transpose()?;
         let asked = asked(&params.request_id, caller)?;
-        self.secrets.replace(&name, value, asked).await?;
+        self.secrets
+            .replace(&name, value, chat.as_deref(), asked)
+            .await?;
         let now = self.listed(caller, chat.as_deref()).await;
         now.map_err(|error| already_changed(error.into()))
     }

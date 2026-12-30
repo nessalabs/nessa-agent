@@ -1483,7 +1483,7 @@ export interface Secret {
 export interface Secrets {
   /** Each key, those in memory first. */
   items: Secret[]
-  /** The vault is locked or not set up, so the keys in it are missing here. */
+  /** The vault is locked, so the keys in it are missing here. False when it was never set up: then it has none. */
   vaultLocked: boolean
 }
 /** Which session to say of each key whether it may use it (secrets.list). */

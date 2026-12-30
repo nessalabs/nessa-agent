@@ -68,7 +68,8 @@ This is the second of the project tools, after
 - **A name that is saved already is given with one press.** Nothing is typed again.
 - **Another value is never put over a kept one by accident.** `secrets.set` goes on
   refusing it (NAMEDSECRET-007). Changing one is a call of its own, `secrets.replace`. It
-  changes the one that is listed, which is the one in memory when there are two.
+  changes the one that is listed. When there are two under one name, that is the one this
+  chat uses, or the one in memory when it uses neither.
 - **Taking back goes to every place that can be read.** With a locked vault, the one in
   memory is taken back. One that only the vault can have is refused as locked.
 - **Whether a chat has a key is Cedar's answer,** the same one a command gets.
@@ -77,6 +78,12 @@ This is the second of the project tools, after
 - **The value is not shown again,** not even to the person. The mock had an eye button.
   NAMEDSECRET-006 says that no method answers a key, and it stays so: the last four letters
   tell two keys apart.
+- **A window goes by the gateway's answer, not by its own copy of the list.** The copy can be
+  old: a day ends, the gateway restarts, another window takes a key back. So the list is read
+  again when an ask appears and after every refusal, and "Tell the agent" asks the gateway
+  first.
+- **While the page is open, the card in the chat only says "Asked for in Keys".** One ask has
+  one field.
 - **"Ask me first" of the mock is not built.** It is a question for each command, which the
   [reviews](../agents/reviews-and-questions.md) own. The page has given and not given.
 - **The page's button is worked out in the window,** from the person's own keys and the
@@ -111,20 +118,20 @@ This is the second of the project tools, after
 stateDiagram-v2
     [*] --> Asked: the agent asks
     Asked --> Keeping: a key is pasted
-    Asked --> Answering: the saved one is given
+    Asked --> Keeping: the saved one is given
     Asked --> Settled: Not now
     Keeping --> Asked: refused, with why
     Keeping --> Given: kept, and given to this chat
     Given --> Answering: by itself, or by the button when the window had closed
+    Given --> Asked: that button was pressed, and the key is gone
     Answering --> Settled: the agent gets its turn
-    Answering --> Asked: the agent had changed the view, and what it asks now is not given
-    Settled --> Asked: the agent changes the view
     Asked --> Ended: the agent ends it
     Settled --> Ended: the agent ends it
+    Settled --> [*]
     Ended --> [*]
 ```
 
-The model is on the [state page](../../../docs/state/services/gateway/chat-secrets.md).
+When the agent asks again, that is another view. The model is on the [state page](../../../docs/state/services/gateway/chat-secrets.md).
 
 | Order | Result |
 |---|---|
@@ -134,6 +141,9 @@ The model is on the [state page](../../../docs/state/services/gateway/chat-secre
 | The answer to the press is lost | It is a message on its way, as any press, and goes once |
 | The window closes after the key was kept | The view says that the chat has it, and one press tells the agent |
 | The vault is locked | Its password is asked for in the vault's own dialog, then it goes on. Closing that dialog keeps the view open |
+| A key is gone while the window still shows it as given | "Tell the agent" asks the gateway, sends nothing, and the card has its field again |
+| "Not now" is pressed on one card while the other keeps the key | The first of the two is sent, the other is not |
+| The name holds another key | What was typed stays, and one press uses the saved one instead |
 | The agent changes or ends the view while the key is being kept | The key stays given. Nothing is sent, and the view shows what the agent made of it |
 | The gateway restarts, a day ends, or the key is taken back between the press and its turn | The agent's command is refused as `secret_not_here`, which tells it to ask |
 | A key is changed or taken back while a command runs with it | That command goes on with what it got. The next one gets the new key, or is refused |
@@ -143,7 +153,7 @@ The model is on the [state page](../../../docs/state/services/gateway/chat-secre
 
 - **CHATSECRET-001** [test]: `ask_for_secret` puts one view in the chat that names a key, whose it is and what for, with the gateway's own two buttons. A name or a service that `secrets.set` would refuse is refused here, and so is a chat that could not use the key. `show_view` can't make such a view. The agent is told to ask with it wherever it was told to have a key pasted.
 - **CHATSECRET-002** [model]: However giving, "Not now", the agent's changes, a lost answer, a closed window and two windows fall together, a window says that a key is ready only after it was kept for that chat, the agent hears it at most once for each time it asked, what was answered asks no more until the agent asks again, and what is asked can always be answered.
-  Model rules: gateway-chat-secrets#ToldOnlyAfterKept, gateway-chat-secrets#AnsweredOnce, gateway-chat-secrets#AskCanBeAnswered, gateway-chat-secrets#GivingEnds
+  Model rules: gateway-chat-secrets#ToldOnlyAfterKept, gateway-chat-secrets#AnsweredOnce, gateway-chat-secrets#RefusedIsShownRight, gateway-chat-secrets#AskCanBeAnswered, gateway-chat-secrets#GivingEnds
 - **CHATSECRET-003** [test]: Giving a key in the view keeps it in the vault, or for a day in this chat only, and then answers the view. A refusal says why on the view, keeps what was typed and sends nothing. The value is held by the open view alone: it is in no draft, store, message, record or log.
 - **CHATSECRET-004** [test]: `secrets.replace` puts a new value under a listed name and leaves its place and its chats, and refuses a name that is not there. `secrets.revoke` takes a key back from one chat in every place that can be read. Both are recorded before they happen and as they ended, never with the key, and are refused when they can't be recorded.
 - **CHATSECRET-005** [test]: The page beside a chat shows what is asked for first, then the keys this chat has, then the person's other saved ones. It gives, changes and takes back one, adds a new one, and has a state for none, many, a locked vault, a refusal and a list that can't be read. Its button is there while the chat has or is asked for a key, as far as the chat's messages are loaded.
@@ -171,6 +181,11 @@ The model is on the [state page](../../../docs/state/services/gateway/chat-secre
 
 ## Adversarial review
 
+- Reviews of the code found that a window's copy of the list could be old, so a card could
+  say that a chat has a key that is gone, with no way to give one. The model had let a window
+  see the truth, so it could not show that. Now each window has a copy that may be old. They
+  also found that a chat could be shown another key than the one it uses when two are kept
+  under one name.
 - An independent review of the first plan found that a press is no proof of a key, that a
   view opens again after its turn and would have asked for ever, and that `show_view` would
   have asked for keys in chats that can't use one. The tool moved to the server for keys,

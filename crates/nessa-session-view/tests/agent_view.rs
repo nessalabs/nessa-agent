@@ -124,3 +124,21 @@ fn actions_are_few_and_told_apart() {
     }
     assert!(checked(draft_with(json!([]))).unwrap().actions.is_empty());
 }
+
+#[test]
+fn spec_chatsecret_001_the_ask_every_window_reads() {
+    let ask = KeyAsk {
+        name: "STRIPE_SECRET_KEY".into(),
+        service: "Stripe".into(),
+        why: "to take test payments".into(),
+    };
+    let view = ConversationAgentView {
+        view_id: "0123456789abcdef0123456789abcdef".into(),
+        version: "1.0".into(),
+        state: ViewState::Open,
+        pressed: None,
+        content: asking_for_key(ask).unwrap(),
+    };
+    let read: serde_json::Value = serde_json::from_str(include_str!("key-ask.json")).unwrap();
+    assert_eq!(serde_json::to_value(view).unwrap(), read);
+}

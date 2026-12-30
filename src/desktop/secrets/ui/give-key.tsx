@@ -52,7 +52,8 @@ export default function GiveKey({
     </MiniViewAction>
   )
   const title = <p className="agent-view-key give-key-name">{name}</p>
-  if (one)
+  const isTyping = doing === "keep" || refused?.why === "secret_name_taken"
+  if (one && !isTyping)
     return (
       <div className="give-key">
         {title}
@@ -75,7 +76,7 @@ export default function GiveKey({
             type="button"
             emphasis="main"
             disabled={busy}
-            onClick={() => (one.inSession ? onReady() : give({ how: "lend" }))}
+            onClick={() => give({ how: one.inSession ? "tell" : "lend" })}
           >
             {one.inSession ? "Tell the agent" : "Use this key"}
           </MiniViewAction>
@@ -94,7 +95,17 @@ export default function GiveKey({
       >
         {(submit) => (
           <>
-            {saved?.vaultLocked ? (
+            {one && refused ? (
+              <p className="give-key-note">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => give({ how: one.inSession ? "tell" : "lend" })}
+                >
+                  Use the one that ends in {one.lastFour}
+                </button>
+              </p>
+            ) : saved?.vaultLocked ? (
               <p className="give-key-note">
                 Saved it before?{" "}
                 <button type="button" disabled={busy} onClick={() => void unlock()}>
@@ -113,7 +124,7 @@ export default function GiveKey({
                 Use in this chat
               </MiniViewAction>
               <MiniViewAction size="small" type="submit" emphasis="main" disabled={busy}>
-                Save
+                Save to vault
               </MiniViewAction>
             </footer>
           </>

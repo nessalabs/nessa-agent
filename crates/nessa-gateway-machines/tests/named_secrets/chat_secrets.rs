@@ -63,6 +63,27 @@ async fn spec_chatsecret_004_a_new_value_goes_to_the_one_that_is_listed() {
 }
 
 #[tokio::test]
+async fn spec_chatsecret_004_a_chat_sees_and_changes_the_one_it_uses() {
+    let desk = desk();
+    desk.set(KEY, CHAT, "vault").await.unwrap();
+    desk.entry.turn(Some(SecretUnavailable::Locked));
+    desk.set(NEXT, OTHER, "memory").await.unwrap();
+    desk.entry.turn(None);
+    let third = "a-third-made-up-key-9999";
+    let now = desk.replace("ada", third, Some(CHAT)).await.unwrap();
+    let change = desk.audited().pop().unwrap();
+    assert_eq!(
+        (change.act, change.chat),
+        (SecretAct::Replace, Some(CHAT.into()))
+    );
+    assert_eq!(now["items"].as_array().unwrap().len(), 1);
+    assert_eq!(now["items"][0]["lastFour"], "9999");
+    assert_eq!(now["items"][0]["keptIn"], "vault");
+    assert_eq!(desk.takes("ada", CHAT).await.unwrap(), third);
+    assert_eq!(desk.takes("ada", OTHER).await.unwrap(), NEXT);
+}
+
+#[tokio::test]
 async fn spec_chatsecret_004_taken_back_from_one_chat_and_kept_for_the_others() {
     for place in ["memory", "vault"] {
         let desk = desk();

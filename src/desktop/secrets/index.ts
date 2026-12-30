@@ -5,6 +5,6 @@ export { SecretsContext, SecretsProvider, useKeyNames } from "./ui/secrets-conte
 export { WithKeys, WithKnownKeys } from "./ui/key-pill"
 export { withNamesOutOfMaths, withoutTheTellingLine } from "./model/named-text"
 export { useChatKeys } from "./ui/secrets-context"
-export { KeyAskView } from "./ui/key-ask-view"
+export { AsksInKeys, KeyAskView } from "./ui/key-ask-view"
 export { keysOfChat, keysStatus } from "./model/chat-keys"
 export { useSecretStep } from "./ui/use-secret-step"

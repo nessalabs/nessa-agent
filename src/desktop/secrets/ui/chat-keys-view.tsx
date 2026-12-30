@@ -8,6 +8,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
   MenuItem,
+  useAfterMenuCloses,
 } from "../../ui/menu"
 import { whenUnlocked } from "../application/give-key"
 import type { ChatKeys, NamedSecretsGateway } from "../application/key-names"
@@ -127,7 +128,8 @@ export function ChatKeysView({
           </p>
         )}
         {adding ? (
-          <section className="chat-keys-new" aria-label="New key">
+          <section className="chat-keys-new" aria-labelledby="chat-keys-new">
+            <h3 id="chat-keys-new">New key</h3>
             <KeyFields
               label="New key"
               busy={doing !== undefined}
@@ -231,6 +233,7 @@ function KeyRow({
   onTakeBack: () => void
 }) {
   const { name, inSession } = secret
+  const after = useAfterMenuCloses()
   return (
     <li className="chat-key" data-chat-key={name} data-given={inSession || undefined}>
       <div className="chat-key-row">
@@ -259,7 +262,7 @@ function KeyRow({
             Use here
           </Button>
         )}
-        <DropdownMenu>
+        <DropdownMenu onOpenChange={after.onOpenChange}>
           <DropdownMenuTrigger asChild>
             <IconButton
               icon="moreHorizontal"
@@ -267,8 +270,10 @@ function KeyRow({
               disabled={busy}
             />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <MenuItem onSelect={() => onChanging(true)}>Change key…</MenuItem>
+          <DropdownMenuContent align="end" onCloseAutoFocus={after.onCloseAutoFocus}>
+            <MenuItem onSelect={after.choose(() => onChanging(true))}>
+              Change key…
+            </MenuItem>
             {inSession ? <MenuItem onSelect={onTakeBack}>Take back</MenuItem> : null}
           </DropdownMenuContent>
         </DropdownMenu>

@@ -22,10 +22,22 @@ export const probes = [
     'Look(w, "answering")',
   ),
   probe(
+    "A window tells the agent by its own copy of the list",
+    ["ToldOnlyAfterKept"],
+    'Look(w, "checking")',
+    'Look(w, "answering")',
+  ),
+  probe(
     "An answered view takes another answer",
     ["AnsweredOnce"],
-    '/\\ step[w] \\in {"answering", "declining"}\n  /\\ IsAsked\n',
-    '/\\ step[w] \\in {"answering", "declining"}\n  /\\ card = "open"\n',
+    '/\\ card\' = "answered"',
+    "/\\ card' = card",
+  ),
+  probe(
+    "A window that was refused goes on showing its old copy",
+    ["RefusedIsShownRight"],
+    "  /\\ ReadList(w)\n  /\\ IF given\n",
+    "  /\\ UNCHANGED believed\n  /\\ IF given\n",
   ),
   probe(
     "A key that was given while the window closed can't be told",

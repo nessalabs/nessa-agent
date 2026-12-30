@@ -146,7 +146,7 @@ fn why(name: &SecretName, error: SecretError) -> Refused {
             "secret_not_here: this chat has no secret named {name}. Ask the person for it with {ASK}, and end your turn."
         ),
         SecretError::VaultLocked => format!(
-            "vault_locked: {name} may be in the person's vault, which is locked. Ask them to unlock it in Settings."
+            "vault_locked: {name} may be in the person's vault, which is locked. Ask for it with {ASK}, where they can unlock the vault or give the key, and end your turn."
         ),
         _ => "unavailable: nothing ran".to_owned(),
     })

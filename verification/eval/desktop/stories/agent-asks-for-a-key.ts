@@ -76,6 +76,13 @@ export default story(
     await runTurn(owner, codex, sessionId, "Once more.", [measure], "Done.", abort)
     assert.match(await told(), /secret_not_here: this chat has no secret/)
 
+    await big.getByRole("button", { name: `More for ${NAME}` }).click()
+    await page.getByRole("menuitem", { name: "Change key…", exact: true }).click()
+    const change = big.getByRole("form", { name: `Change ${NAME}` })
+    await change.locator("input:focus").waitFor()
+    await page.keyboard.press("Escape")
+    await change.waitFor({ state: "detached" })
+
     await big
       .getByRole("button", { name: `Use ${NAME} in this chat`, exact: true })
       .click()

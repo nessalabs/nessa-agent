@@ -3884,7 +3884,7 @@
         },
         "vaultLocked": {
           "type": "boolean",
-          "description": "The vault is locked or not set up, so the keys in it are missing here."
+          "description": "The vault is locked, so the keys in it are missing here. False when it was never set up: then it has none."
         }
       },
       "required": ["items", "vaultLocked"]

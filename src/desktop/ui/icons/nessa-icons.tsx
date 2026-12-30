@@ -162,8 +162,8 @@ export const nessaIcons: DesktopIconFamily = {
   ),
   key: drawn(
     <>
-      <circle cx="7" cy="13" r="3.25" />
-      <path d="M9.35 10.65 16 4M13.25 6.75l2 2M11.25 8.75l1.5 1.5" />
+      <circle cx="12.75" cy="7.25" r="3.5" />
+      <path d="m10.25 9.75-6.5 6.5M5.75 14.25l2 2M8 12l1.5 1.5" />
     </>,
   ),
   update: drawn(<path d="M10 13V4.5M6.75 7.75 10 4.5l3.25 3.25M4.5 15.5h11" />),
