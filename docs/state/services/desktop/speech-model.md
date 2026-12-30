@@ -16,7 +16,7 @@ sources:
   - src-tauri/src/speech/infrastructure/shelf.rs
   - src-tauri/src/speech/infrastructure/commands.rs
   - src-tauri/src/speech/tests.rs
-  - src/desktop/dictation/application/dictation-controller.ts
+  - src/dictation/application/dictation-controller.ts
 diagramLinks: {}
 model:
   spec: tla/services/desktop/SpeechModelFile.tla

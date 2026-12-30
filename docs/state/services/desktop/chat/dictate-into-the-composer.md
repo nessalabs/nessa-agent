@@ -8,17 +8,17 @@ summary: Done puts the spoken words into the draft of the chat they were spoken
 parent: desktop-chat
 sourceRevision: "dada90bacc007a200619a69150b59904ff7c757a"
 sources:
-  - src/desktop/dictation/application/dictation-controller.ts
-  - src/desktop/dictation/application/dictation-controller.test.ts
+  - src/dictation/application/dictation-controller.ts
+  - src/dictation/application/dictation-controller.test.ts
   - src/desktop/dictation/application/dictation-pill.ts
   - src/desktop/dictation/application/spoken-boxes.ts
   - src/desktop/dictation/ui/spoken-field.ts
   - src/desktop/dictation/ui/speak-button.tsx
-  - src/desktop/dictation/adapters/microphone.ts
-  - src/desktop/dictation/adapters/host-speech.ts
+  - src/dictation/adapters/microphone.ts
+  - src/dictation/adapters/host-speech.ts
   - src/desktop/dictation/adapters/store-drafts.ts
   - src/desktop/dictation/ui/dictation-context.tsx
-  - src/desktop/capture/adapters/microphone.ts
+  - src/capture/adapters/microphone.ts
   - src/desktop/ui/composer-dictation.tsx
   - src/desktop/ui/composer.tsx
   - src/desktop/workspace/model/spoken-words.ts
@@ -169,7 +169,7 @@ stateDiagram-v2
 ## Release the microphone independently
 
 The [desktop capture lease](../capture-lease.md) owns admission and exact
-release for Talk and dictation, and one [adapter](../../../../../src/desktop/capture/adapters/microphone.ts) asks for the microphone for both.
+release for Talk and dictation, and one [adapter](../../../../../src/capture/adapters/microphone.ts) asks for the microphone for both.
 The draft owner makes no microphone decision. At Done the
 adapter gives the microphone back at once and hands over the part of the sound
 it still holds, so the last word is not cut off. Final words are asked for
@@ -186,7 +186,7 @@ words are asked for.
 | --- | --- |
 | Which draft is spoken into, where the words go, and what undo brings back | The workspace, in [composer speech](../../../../../src/desktop/workspace/application/usecases/composer-speech.ts) |
 | Which small box is spoken into, and its undo | The [spoken boxes](../../../../../src/desktop/dictation/application/spoken-boxes.ts) of the window; the text stays with the box |
-| The attempt: its phase, the words heard so far, the sound still to be heard | The [dictation controller](../../../../../src/desktop/dictation/application/dictation-controller.ts), one in a window |
+| The attempt: its phase, the words heard so far, the sound still to be heard | The [dictation controller](../../../../../src/dictation/application/dictation-controller.ts), one in a window |
 | The microphone | The [capture lease](../capture-lease.md) |
 | The model file, and the recognizer of one attempt | The desktop host, in [speech](../../../../../src-tauri/src/speech/mod.rs) |
 | What the floating pill shows | One [follower](../../../../../src/desktop/voice/application/call-pill.ts), which draws dictation before a paused call |
@@ -223,7 +223,7 @@ The initial state selects one of four bounded schedules:
 | `DisposeLateGrant`, `OnlyMatchingRelease`, `ReleaseRemainsOwed`, `ExclusiveMic` | One owner of the microphone, released exactly once. |
 | `OnlyLiveRetires`, `NoRevokedFinalization`, `ReleasedBeforeFinalization` | Old events end nothing newer, and final words are asked for only after release. |
 
-The [controller test](../../../../../src/desktop/dictation/application/dictation-controller.test.ts) drives the real controller through random orders of the same events, and the [feature](../../../../../design/features/desktop/composer-dictation.md) names the checks in a window.
+The [controller test](../../../../../src/dictation/application/dictation-controller.test.ts) drives the real controller through random orders of the same events, and the [feature](../../../../../design/features/desktop/composer-dictation.md) names the checks in a window.
 
 The schedules do not explore every combination. The model assumes the microphone and the engine are available, and abstracts preview drawing, spaces and capitals, attachments and timeouts. The [capture lease model](../capture-lease.md#bounded-rule-model) owns the exact release protocol. Deadlock checking is off because a request may never be answered. There is no fairness or liveness claim.
 

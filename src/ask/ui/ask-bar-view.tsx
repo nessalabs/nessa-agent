@@ -41,8 +41,8 @@ function Inside({ shown, level }: { shown: Drawn; level: () => number }) {
             <Heard heard={shown.heard} />
             {shown.seen ? null : (
               <p className="ask-bar-quiet">
-                Without your screen. Allow Nessa Panel in System Settings › Privacy &
-                Security › Screen Recording.
+                Without your screen. To send it too, allow Nessa Panel under Screen
+                Recording in System Settings.
               </p>
             )}
           </div>

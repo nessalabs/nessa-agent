@@ -70,9 +70,24 @@ html:has(.ask-bar) body {
 }
 
 .ask-bar-progress {
+  display: block;
   width: 100%;
   height: 4px;
-  accent-color: var(--foreground);
+  margin: 6px 0 4px;
+  border: 0;
+  border-radius: 2px;
+  overflow: hidden;
+  appearance: none;
+  background: color-mix(in oklab, var(--foreground) 16%, transparent);
+}
+
+.ask-bar-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+.ask-bar-progress::-webkit-progress-value {
+  border-radius: 2px;
+  background: var(--foreground);
 }
 
 @media (prefers-reduced-motion: reduce) {

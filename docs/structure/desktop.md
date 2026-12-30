@@ -66,6 +66,14 @@ writing the full defaults on first launch is buying.
   (`sessions.list`), joined to the open tabs by
   `src/conversation/application/queries/roster.ts`; choosing a row shows that
   conversation's own tab or reopens it as one, so a thread is drawn in one place.
+- Holding two keys to ask lives in Nessa Panel. `src-tauri/src/ask/` owns the held
+  keys (`domain.rs`, pure), one ask at a time and what waits to be sent
+  (`application/`), and the Mac's keys, picture and bar window
+  (`infrastructure/`). `src/ask/` is the bar's page (`ask.html`), which listens
+  with `src/dictation/`, shared with the desktop composer. The panel's page sends
+  what was asked: `src/panel/application/send-asks.ts` one at a time, and
+  `src/panel/adapters/ask-chat.ts` to the one lasting chat
+  ([rules](../../design/features/desktop/hold-to-ask.md)).
 - The composer's vertical budget belongs to the composer, not to any notice.
   Five producers say things above the pill — a link that went nowhere, an
   update, the draft's files, the session, the conversation — and none excludes

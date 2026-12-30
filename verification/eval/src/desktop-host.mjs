@@ -100,6 +100,65 @@ export function gatewayHost({
       pillWire.postMessage({ kind: "picture", picture: pillPicture })
   })
   pillWire.postMessage({ kind: "read" })
+  const ASK_HOLD = "nessa://ask-hold"
+  const ASKED = "nessa://asked"
+  const askWire = new BroadcastChannel("nessa-fake-host-ask")
+  const asksWaiting = []
+  let askHeld = 0
+  let askOpen = null
+  let askKeys = "control-option"
+  window.__fakeHostAsk = { barDone: 0, notSent: 0, keys: askKeys }
+  window.__fakeHostHold = (phase, seen = true) => {
+    if (phase === "held") askOpen = { id: ++askHeld, seen }
+    if (phase === "cancelled") askOpen = null
+    return window.__fakeHostEmit(ASK_HOLD, {
+      phase,
+      id: askHeld,
+      ...(phase === "held" ? { seen } : {}),
+    })
+  }
+  askWire.addEventListener("message", ({ data }) => {
+    if (!panel || location.pathname.endsWith("ask.html")) return
+    asksWaiting.push(data)
+    window.__fakeHostEmit(ASKED, null)
+  })
+  const ask = (command, args) => {
+    const waiting = asksWaiting.find((each) => each.id === args?.id)
+    switch (command) {
+      case "ask_keys":
+        return Promise.resolve(askKeys)
+      case "set_ask_keys":
+        askKeys = args.keys
+        window.__fakeHostAsk.keys = askKeys
+        return Promise.resolve(null)
+      case "ask_said":
+        if (askOpen?.id === args.id && args.words.trim() !== "")
+          askWire.postMessage({ ...askOpen, words: args.words.trim() })
+        if (askOpen?.id === args.id) askOpen = null
+        return Promise.resolve(null)
+      case "ask_bar_done":
+        window.__fakeHostAsk.barDone++
+        return Promise.resolve(null)
+      case "ask_next":
+        return Promise.resolve(asksWaiting[0] ?? null)
+      case "ask_picture": {
+        if (!waiting?.seen) return Promise.reject("failed")
+        const canvas = new OffscreenCanvas(64, 40)
+        canvas.getContext("2d").fillRect(0, 0, 32, 40)
+        return canvas
+          .convertToBlob({ type: "image/jpeg" })
+          .then((picture) => picture.arrayBuffer())
+      }
+      case "ask_taken":
+        asksWaiting.splice(asksWaiting.indexOf(waiting), 1)
+        return Promise.resolve(null)
+      case "ask_not_sent":
+        window.__fakeHostAsk.notSent++
+        return Promise.resolve(null)
+      default:
+        return Promise.reject(new Error(`the fake host does not know ${command}`))
+    }
+  }
   const SPEECH_MODEL = "nessa://speech-model"
   const noWords = { settled: "", open: "" }
   let speechModel = { order: 0, kind: "ready" }
@@ -193,6 +252,8 @@ export function gatewayHost({
       return id
     },
     invoke(command, args, options) {
+      if (command.startsWith("ask_") || command === "set_ask_keys")
+        return ask(command, args)
       if (command.startsWith("speech_")) return speech(command, args, options)
       if (command === "vault_command")
         return typeof window.__NESSA_VAULT_COMMAND === "function"
