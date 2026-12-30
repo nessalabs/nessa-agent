@@ -580,13 +580,13 @@ pub struct ScreenSpot {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ScreenAsk {
     pub command_id: u64,
-    pub execution_id: String,
+    pub turn_id: String,
     pub action: ScreenAction,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ScreenEnded {
-    pub execution_id: String,
+    pub turn_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask_id: Option<String>,
 }

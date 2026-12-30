@@ -29,7 +29,15 @@ import {
   type Permission,
 } from "./permission-grant"
 import { invokeHost, invokeHostBinary, listenHost } from "./ipc"
-import type { HostAsk, HostScreenAnswer, PreviewPaneAction } from "./ipc-contract"
+import type {
+  HostAsk,
+  HostCard,
+  HostCardPlace,
+  HostCardTold,
+  HostPoint,
+  HostScreenAnswer,
+  PreviewPaneAction,
+} from "./ipc-contract"
 import { saveInPage } from "./save-in-page"
 import { hostRefusalFromInvoke } from "./startup-refusals"
 export type { GatewayStartup, HostStartup } from "../startup/application/ports"
@@ -75,6 +83,9 @@ const HOST_EVENTS = {
   speechModel: "nessa://speech-model",
   askHold: "nessa://ask-hold",
   asked: "nessa://asked",
+  card: "nessa://card",
+  cardMouse: "nessa://card-mouse",
+  cardTold: "nessa://card-told",
   permissionGrantView: "nessa://permission-grant-view",
   installedAppsChanged: "nessa://installed-apps-changed",
   browserPopup: "nessa://browser-popup",
@@ -708,6 +719,58 @@ export function askTaken(id: number): Promise<void> {
 
 export function screenBegin(ask: number, turn: string): Promise<void> {
   return invokeHost("screen_begin", { ask, turn })
+}
+
+export function screenCarry(from: string, to: string): Promise<void> {
+  return invokeHost("screen_carry", { from, to })
+}
+
+export function drawCard(card: HostCard | null): Promise<void> {
+  return invokeHost("card_draw", { card })
+}
+
+export function cardTakesClicks(): Promise<boolean> {
+  return invokeHost("card_takes_clicks")
+}
+
+export async function onCardTold(
+  handler: (told: HostCardTold) => void,
+): Promise<() => void> {
+  if (!inTauri) return () => undefined
+  return listenHost(HOST_EVENTS.cardTold, handler)
+}
+
+export function cardNow(): Promise<HostCard | null> {
+  return invokeHost("card_now")
+}
+
+export function onCard(handler: (card: HostCard | null) => void): Promise<() => void> {
+  return listenHost(HOST_EVENTS.card, handler)
+}
+
+export function onCardMouse(
+  handler: (at: HostPoint | null) => void,
+): Promise<() => void> {
+  return listenHost(HOST_EVENTS.cardMouse, handler)
+}
+
+export function cardSized(
+  number: number,
+  size: { width: number; height: number },
+): Promise<HostCardPlace | null> {
+  return invokeHost("card_sized", { number, size })
+}
+
+export function closeCard(number: number): Promise<void> {
+  return invokeHost("card_close", { number })
+}
+
+export function pickOnCard(number: number, label: string): Promise<void> {
+  return invokeHost("card_pick", { number, label })
+}
+
+export function copyFromCard(number: number): Promise<void> {
+  return invokeHost("card_copy", { number })
 }
 
 export function screenOver(turn: string): Promise<void> {

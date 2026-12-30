@@ -113,9 +113,9 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ScreenActionKind"},"text":{"type":["string"],"minLength":1,"maxLength":20000},"reading":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"replace":{"type":["string"],"minLength":1,"maxLength":20000},"at":{"$ref":"ScreenSpot"},"copy":{"type":["string"],"minLength":1,"maxLength":20000}},"required":["kind"]}',
   ScreenActionKind: '{"type":["string"],"enum":["read","type","show"]}',
   ScreenAsk:
-    '{"type":["object"],"additionalProperties":false,"properties":{"commandId":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"executionId":{"type":["string"],"minLength":1,"maxLength":200},"action":{"$ref":"ScreenAction"}},"required":["commandId","executionId","action"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"commandId":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"turnId":{"type":["string"],"minLength":1,"maxLength":200},"action":{"$ref":"ScreenAction"}},"required":["commandId","turnId","action"]}',
   ScreenEnded:
-    '{"type":["object"],"additionalProperties":false,"properties":{"executionId":{"type":["string"],"minLength":1,"maxLength":200},"askId":{"type":["string"],"minLength":1,"maxLength":200}},"required":["executionId"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"turnId":{"type":["string"],"minLength":1,"maxLength":200},"askId":{"type":["string"],"minLength":32,"maxLength":32,"pattern":"^[0-9a-f]{32}$"}},"required":["turnId"]}',
   ScreenSpot:
     '{"type":["object"],"additionalProperties":false,"properties":{"x":{"type":["integer"],"minimum":0,"maximum":1000},"y":{"type":["integer"],"minimum":0,"maximum":1000}},"required":["x","y"]}',
   ServerHealthResult:

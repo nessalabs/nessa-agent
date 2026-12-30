@@ -5,10 +5,14 @@ import type {
   WindowAnswerScreenParams,
 } from "@nessa/client/internal"
 
+import type { ScreenCard } from "../application/screen-card"
+import type { Spot } from "../model/card"
+
 type Answer = Omit<WindowAnswerScreenParams, "commandId">
 
 export interface ScreenHost {
   begin(ask: number, turn: string): Promise<void>
+  carry(from: string, to: string): Promise<void>
   over(turn: string): Promise<void>
   read(turn: string): Promise<Answer>
   type(
@@ -28,10 +32,19 @@ export interface ScreenSession {
   subscribe(listener: () => void): () => void
 }
 
+interface Held {
+  readonly app: string
+  readonly near: Spot
+}
+
 export type AskedPlace = ReturnType<typeof askedPlace>
 
-export function askedPlace(session: ScreenSession, host: ScreenHost) {
-  const turns = new Set<string>()
+export function askedPlace(
+  session: ScreenSession,
+  host: ScreenHost,
+  card: Pick<ScreenCard, "said" | "ended" | "lost">,
+) {
+  const turns = new Map<string, Held>()
   let unfollow = () => {}
 
   async function over(turn: string): Promise<void> {
@@ -42,8 +55,17 @@ export function askedPlace(session: ScreenSession, host: ScreenHost) {
   }
 
   async function answered(turn: string, action: ScreenAction): Promise<Answer> {
-    const { kind, text, reading, replace } = action
-    if (!turns.has(turn)) return { outcome: "refused", code: "over" }
+    const { kind, text, reading, replace, at, copy } = action
+    const held = turns.get(turn)
+    if (!held) return { outcome: "refused", code: "over" }
+    if (kind === "show") {
+      if (text === undefined) return { outcome: "unsure" }
+      const line = { text, ...(at ? { at } : {}), ...(copy ? { copy } : {}) }
+      return card.said({ turn, near: held.near }, line).then(
+        () => ({ outcome: "shown" }),
+        () => ({ outcome: "unsure" }),
+      )
+    }
     if (kind === "read")
       return host.read(turn).catch((error: unknown) => {
         console.warn("Ask: the field could not be read", error)
@@ -60,26 +82,24 @@ export function askedPlace(session: ScreenSession, host: ScreenHost) {
 
   function follow(): void {
     unfollow()
-    for (const turn of [...turns]) void over(turn)
+    for (const turn of [...turns.keys()]) void over(turn)
+    card.lost()
     const client = session.get()
     if (!client) {
       unfollow = () => {}
       return
     }
-    const asked = client.on(
-      "window.screenAsked",
-      ({ commandId, executionId, action }) => {
-        void answered(executionId, action)
-          .then((answer) => client.window.answerScreen({ commandId, ...answer }))
-          .catch((error: unknown) =>
-            console.warn("Ask: the agent was not told about the field", error),
-          )
-      },
-    )
-    const ended = client.on(
-      "window.screenEnded",
-      ({ executionId }) => void over(executionId),
-    )
+    const asked = client.on("window.screenAsked", ({ commandId, turnId, action }) => {
+      void answered(turnId, action)
+        .then((answer) => client.window.answerScreen({ commandId, ...answer }))
+        .catch((error: unknown) =>
+          console.warn("Ask: the agent was not told about the field", error),
+        )
+    })
+    const ended = client.on("window.screenEnded", ({ turnId: turn, askId }) => {
+      const held = turns.get(turn)
+      if (held) void card.ended({ turn, near: held.near }, askId)
+    })
     unfollow = () => {
       asked()
       ended()
@@ -89,11 +109,21 @@ export function askedPlace(session: ScreenSession, host: ScreenHost) {
   follow()
   const unsubscribe = session.subscribe(follow)
   return {
-    async begin(ask: number, turn: string): Promise<void> {
-      turns.add(turn)
+    async begin(ask: number, turn: string, held: Held): Promise<void> {
+      turns.set(turn, held)
       await host.begin(ask, turn).catch((error: unknown) => {
         console.warn("Ask: the field of an ask could not be kept", error)
       })
+    },
+    async carry(from: string, to: string): Promise<{ app: string } | null> {
+      const held = turns.get(from)
+      if (!held) return null
+      turns.delete(from)
+      turns.set(to, held)
+      await host.carry(from, to).catch((error: unknown) => {
+        console.warn("Ask: a turn did not get the field", error)
+      })
+      return { app: held.app }
     },
     over,
     stop() {

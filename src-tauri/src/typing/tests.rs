@@ -747,3 +747,26 @@ fn spec_onscreen_002_a_letter_from_before_the_paste_and_a_press_elsewhere_do_not
     let again = at.types(&fresh, WORDS, None);
     assert_eq!(again, Typed::Refused(Cannot::AppStuck));
 }
+
+#[test]
+fn spec_onscreen_012_an_answer_gets_the_field_of_the_turn_that_asked() {
+    let at = desk(World::new("see you ", 8..8));
+    let reading = at.read();
+    at.fields.carry("somebody else's", "answer");
+    assert_eq!(at.fields.read("answer"), Err(Cannot::Over));
+    at.fields.carry("turn", "answer");
+    assert_eq!(at.fields.read("turn"), Err(Cannot::Over));
+    let request = Request {
+        text: "soon".into(),
+        reading: reading.number,
+        replace: None,
+    };
+    assert_eq!(
+        at.fields.type_in("answer", &request),
+        Typed::Refused(Cannot::ReadFirst)
+    );
+    assert!(at.fields.read("answer").is_ok());
+    at.fields.carry("answer", "answer");
+    at.fields.carry("answer", "turn");
+    assert!(at.fields.read("turn").is_ok());
+}

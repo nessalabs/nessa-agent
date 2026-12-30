@@ -105,8 +105,8 @@ buttons, closing and leaving are done once.
 
 - A line is up to 280 characters. It may point at a spot, and it may carry
   words to copy, for when Nessa can't type.
-- Choices, at most four, of up to twelve characters each are one track. Longer
-  ones are a list with what each means beside it.
+- Choices short enough to stand side by side are one track. Longer ones are a
+  list, with what each means under it.
 - A line stays for four seconds and 60 ms more for each character, at most
   twenty. With words to copy it stays for twenty. A question stays for a
   minute, since its text waits in the panel anyway. The time starts again when
@@ -136,12 +136,12 @@ grid of 1000 by 1000, and the card draws them behind and around its text.
 
 - A message may carry `screen: {app}`: the name of the app it was asked from.
   It is about this moment and is not saved.
-- `window.screenAsked {commandId, executionId, action}` goes to that connection
+- `window.screenAsked {commandId, turnId, action}` goes to that connection
   only. The action is `read`, `type {text, reading, replace?}`, or
   `show {text, at?, copy?}`. `at` is a spot in the picture, 0 to 1000 each way.
 - `window.answerScreen {commandId, answer}` answers it with the field, with
   `shown`, or with why not.
-- `window.screenEnded {executionId}` says that the turn is over.
+- `window.screenEnded {turnId, askId?}` says that the turn is over, and which question it asked.
 - `read_field` gives the text, the selection, whether it has several lines, and
   the reading's number, marked as text from outside. A long text is cut to 8 KiB around the caret and says so.
 - `type_text` puts words at the caret or over the selection. With `replace` it

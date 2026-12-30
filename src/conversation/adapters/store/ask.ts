@@ -189,3 +189,47 @@ export const sendAsk = createAsyncThunk<boolean, SendAskArg, ThunkConfig>(
     return keep()
   },
 )
+
+export interface AnswerAskArg {
+  readonly serverId: string
+  readonly askId: string
+  readonly label: string
+  readonly executionId: string
+  readonly screen: { readonly app: string } | null
+  readonly connected: boolean
+}
+
+export const answerAsk = createAsyncThunk<
+  "sent" | "refused" | "unsure",
+  AnswerAskArg,
+  ThunkConfig
+>("conversation/answerAsk", async (answer, { dispatch, getState }) => {
+  const { serverId, askId, label, executionId, screen, connected } = answer
+  const holding = () =>
+    getState().conversation.conversations.find(
+      (item) => item.serverConversationId === serverId,
+    )
+  if (!holding()) dispatch(openAsked({ serverConversationId: serverId, title: null }))
+  const id = holding()?.id
+  if (id === undefined) return "refused"
+  const sent = { isRefused: false }
+  const finished = await dispatch(
+    sendDraft({
+      id,
+      content: [{ type: "text", text: label }],
+      besideDraft: true,
+      answersAsk: askId,
+      executionId,
+      ...(screen ? { screen } : {}),
+      refused: () => void (sent.isRefused = true),
+      connected,
+    }),
+  )
+  if (!sendDraft.rejected.match(finished)) return "sent"
+  if (finished.payload === undefined && !sent.isRefused) return "unsure"
+  const turn = holding()?.turns.find(
+    (turn) => turn.from === "user" && turn.turnId === executionId,
+  )
+  if (turn) dispatch(failedTurnDiscarded({ id, turnId: turn.id }))
+  return "refused"
+})

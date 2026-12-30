@@ -4973,7 +4973,6 @@ impl ProductMethod {
                 | Self::GatewaySetAutoContinue
                 | Self::WindowPublish
                 | Self::WindowAnswer
-                | Self::WindowAnswerScreen
                 | Self::WindowArrange
                 | Self::WindowClosePane
                 | Self::PreviewsOpen

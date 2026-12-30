@@ -1,0 +1,139 @@
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react"
+import { MiniView, MiniViewAction } from "@nessa-ui/react/mini-view"
+import { Check, X } from "lucide-react"
+
+import type {
+  CardFace,
+  CardPage,
+  CardPageShown,
+  PageCard,
+} from "../application/card-page"
+import { CardChoices } from "./choices"
+import { Pointer } from "./pointer"
+import "./screen-card.css"
+
+export function ScreenCard({ page }: { page: CardPage }) {
+  const shown = useSyncExternalStore(page.subscribe, page.snapshot)
+  useEffect(() => page.start(), [page])
+  const { card } = shown
+  return (
+    <div className="screen-card-page">
+      {card ? <Shown key={card.number} card={card} shown={shown} page={page} /> : null}
+    </div>
+  )
+}
+
+function valueUnder(at: CardPageShown["mouse"]): string | null {
+  const found = at && document.elementFromPoint(at.x, at.y)
+  return found?.closest<HTMLButtonElement>(".screen-card-choices button")?.value ?? null
+}
+
+function Shown({
+  card: { number, face },
+  shown: { place, mouse, isLeaving, copied },
+  page,
+}: {
+  card: PageCard
+  shown: CardPageShown
+  page: CardPage
+}) {
+  const view = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const element = view.current
+    if (!element) return
+    const measure = () =>
+      page.measured(number, {
+        width: element.offsetWidth,
+        height: element.offsetHeight,
+      })
+    measure()
+    const sizes = new ResizeObserver(measure)
+    sizes.observe(element)
+    return () => sizes.disconnect()
+  }, [page, number])
+
+  const { corner = { x: 0, y: 0 }, isLeft = false, isAbove = false } = place ?? {}
+  return (
+    <div data-in={(place !== null && !isLeaving) || undefined} className="screen-card-in">
+      {place ? <Pointer place={place} /> : null}
+      <MiniView
+        ref={view}
+        label="Nessa"
+        className="screen-card nessa-text-5"
+        data-over={mouse !== null || undefined}
+        style={{
+          left: corner.x,
+          top: corner.y,
+          transformOrigin: `${isLeft ? "100%" : "0"} ${isAbove ? "100%" : "0"}`,
+        }}
+      >
+        <Face
+          face={face}
+          under={valueUnder(mouse)}
+          copied={copied}
+          onPick={(label) => page.pick(number, label)}
+          onCopy={() => page.copy(number)}
+        />
+        <button
+          type="button"
+          aria-label="Close"
+          className="screen-card-close"
+          data-left={isLeft || undefined}
+          onClick={() => page.close(number)}
+        >
+          <X aria-hidden="true" />
+        </button>
+      </MiniView>
+    </div>
+  )
+}
+
+function Face({
+  face,
+  under,
+  copied,
+  onPick,
+  onCopy,
+}: {
+  face: CardFace
+  under: string | null
+  copied: CardPageShown["copied"]
+  onPick: (label: string) => void
+  onCopy: () => void
+}) {
+  if (face.kind === "question") {
+    const { question, choices, picked, isFailed } = face
+    return (
+      <>
+        <p role="status">{question}</p>
+        <CardChoices
+          question={question}
+          choices={choices}
+          picked={picked}
+          under={under}
+          onPick={onPick}
+        />
+        {isFailed ? (
+          <p role="status" className="screen-card-quiet nessa-text-4">
+            That didn’t go through. Pick again.
+          </p>
+        ) : null}
+      </>
+    )
+  }
+  const { text, copy } = face
+  return (
+    <>
+      <p role="status">{text}</p>
+      {copy === null ? null : (
+        <div className="screen-card-copy">
+          <p className="screen-card-quiet nessa-text-4">{copy}</p>
+          <MiniViewAction size="small" onClick={onCopy}>
+            {copied === "yes" ? <Check aria-hidden="true" /> : null}
+            {{ no: "Copy", yes: "Copied", failed: "Try again" }[copied]}
+          </MiniViewAction>
+        </div>
+      )}
+    </>
+  )
+}

@@ -11,6 +11,10 @@ use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Webview
 
 use super::application::{AskScreen, Asks, BarTold, ScreenCamera};
 use super::domain::{AskKeys, Modifiers};
+use crate::card::application::Cards;
+#[cfg(not(target_os = "macos"))]
+use crate::card::domain::Point;
+use crate::card::infrastructure::{cards, make_quiet};
 use crate::panel::{frame_on, opening_size, WorkArea, MAIN_WINDOW};
 use crate::settings::SettingsStore;
 use crate::typing::application::Fields;
@@ -26,6 +30,7 @@ const BAR_HEIGHT: f64 = 280.0;
 pub struct AskDeps {
     pub asks: Arc<Asks>,
     pub fields: Arc<Fields>,
+    pub cards: Arc<Cards>,
     settings: Arc<dyn SettingsStore>,
 }
 
@@ -134,7 +139,10 @@ fn camera() -> Arc<dyn ScreenCamera> {
         fn may_take(&self) -> bool {
             false
         }
-        fn take(&self) -> super::application::Takes {
+        fn pointer(&self) -> Option<Point> {
+            None
+        }
+        fn take(&self, _: Option<Point>) -> super::application::Takes {
             Box::pin(async { Err(super::domain::NoPicture::Failed) })
         }
     }
@@ -156,6 +164,7 @@ pub fn asks(app: &AppHandle, settings: Arc<dyn SettingsStore>) -> AskDeps {
     AskDeps {
         settings,
         fields,
+        cards: Arc::new(cards(app)),
         asks: Arc::new(asks),
     }
 }
@@ -185,18 +194,19 @@ fn held(_: AskKeys) -> HeldNow {
     }
 }
 
-fn watch_keys(asks: Arc<Asks>) -> io::Result<()> {
+fn watch_keys(asks: Arc<Asks>, cards: Arc<Cards>) -> io::Result<()> {
     std::thread::Builder::new()
         .name("held-keys".into())
         .spawn(move || loop {
             let HeldNow { down, presses } = held(asks.keys());
             asks.down(down, presses);
+            cards.tick();
             nessa_timer::clock::os::sleep(TICK);
         })
         .map(drop)
 }
 
-pub fn watch(app: &AppHandle, asks: Arc<Asks>) {
+pub fn watch(app: &AppHandle, AskDeps { asks, cards, .. }: AskDeps) {
     if !CAN_WATCH_KEYS {
         return;
     }
@@ -206,8 +216,9 @@ pub fn watch(app: &AppHandle, asks: Arc<Asks>) {
             host_log::warn(format!("the ask bar takes clicks: {error}"));
         }
     }
+    make_quiet(app, &cards);
     keys_may_have_changed(app);
-    if let Err(error) = watch_keys(asks) {
+    if let Err(error) = watch_keys(asks, cards) {
         host_log::warn(format!("holding keys to ask is off: {error}"));
     }
 }

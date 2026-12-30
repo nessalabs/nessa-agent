@@ -10,6 +10,12 @@ parent: host
 sources:
   - design/features/desktop/on-screen.md
   - src/panel/model/card.ts
+  - src/panel/application/screen-card.ts
+  - src/panel/adapters/asked-place.ts
+  - src/panel/adapters/card-asks.ts
+  - src/card/application/card-page.ts
+  - src-tauri/src/card/application.rs
+  - src-tauri/src/card/domain.rs
 diagramLinks: {}
 ---
 # Show a card beside the spot it is about

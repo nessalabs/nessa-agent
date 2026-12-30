@@ -391,14 +391,14 @@ export interface ScreenAsk {
   /** The gateway's id for this request, for the answer to name. */
   commandId: number
   /** The turn. */
-  executionId: string
+  turnId: string
   /** What is asked. */
   action: ScreenAction
 }
 /** A turn that could use the screen is over (window.screenEnded): nothing more is read or typed for it. */
 export interface ScreenEnded {
   /** The turn. */
-  executionId: string
+  turnId: string
   /** The question the turn's agent asked the person, whose answer may use the same field. Absent when it asked none. */
   askId?: string
 }

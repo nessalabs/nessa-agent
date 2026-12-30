@@ -64,6 +64,7 @@ export function askChat({
     handedOver: () => Promise<void>,
   ): Promise<boolean> => {
     await connected()
+    const { screen } = ask
     return store
       .dispatch(
         sendAsk({
@@ -74,9 +75,10 @@ export function askChat({
             digest,
             resources: () => resources.add([picture]),
           },
-          screen: ask.screen && {
-            ...ask.screen,
-            begin: (turn) => place.begin(ask.id, turn),
+          screen: screen && {
+            ...screen,
+            begin: (turn) =>
+              place.begin(ask.id, turn, { app: screen.app, near: ask.near }),
             over: place.over,
           },
           isPanelOpen,

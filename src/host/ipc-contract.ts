@@ -262,6 +262,7 @@ export interface HostCommands {
   ask_picture: { args: { id: number }; result: ArrayBuffer; role: "panel" }
   ask_taken: { args: { id: number }; result: void; role: "panel" }
   screen_begin: { args: { ask: number; turn: string }; result: void; role: "panel" }
+  screen_carry: { args: { from: string; to: string }; result: void; role: "panel" }
   screen_over: { args: { turn: string }; result: void; role: "panel" }
   screen_read: { args: { turn: string }; result: HostScreenAnswer; role: "panel" }
   screen_type: {
@@ -269,6 +270,17 @@ export interface HostCommands {
     result: HostScreenAnswer
     role: "panel"
   }
+  card_draw: { args: { card: HostCard | null }; result: void; role: "panel" }
+  card_takes_clicks: { args: undefined; result: boolean; role: "panel" }
+  card_now: { args: undefined; result: HostCard | null; role: "panel" }
+  card_sized: {
+    args: { number: number; size: { width: number; height: number } }
+    result: HostCardPlace | null
+    role: "panel"
+  }
+  card_close: { args: { number: number }; result: void; role: "panel" }
+  card_pick: { args: { number: number; label: string }; result: void; role: "panel" }
+  card_copy: { args: { number: number }; result: void; role: "panel" }
   ask_panel_open: { args: undefined; result: boolean; role: "panel" }
   ask_not_sent: { args: undefined; result: void; role: "panel" }
   speech_model_read: { args: undefined; result: unknown; role: "both" }
@@ -340,10 +352,43 @@ export type HostScreenAnswer =
   | { readonly outcome: "refused"; readonly code: ScreenRefusal }
   | { readonly outcome: "unsure" }
 
+export interface HostPoint {
+  readonly x: number
+  readonly y: number
+}
+
+export interface HostCard {
+  readonly number: number
+  readonly near: HostPoint
+  readonly at: HostPoint | null
+  readonly face:
+    | { readonly kind: "line"; readonly text: string; readonly copy: string | null }
+    | {
+        readonly kind: "question"
+        readonly question: string
+        readonly choices: readonly { readonly label: string; readonly means: string }[]
+        readonly picked: string | null
+        readonly isFailed: boolean
+      }
+}
+
+export interface HostCardPlace {
+  readonly corner: HostPoint
+  readonly tip: HostPoint | null
+  readonly isLeft: boolean
+  readonly isAbove: boolean
+}
+
+export type HostCardTold =
+  | { readonly kind: "closed"; readonly number: number }
+  | { readonly kind: "picked"; readonly number: number; readonly label: string }
+  | { readonly kind: "mouse"; readonly number: number; readonly isOver: boolean }
+
 export interface HostAsk {
   readonly id: number
   readonly words: string
   readonly seen: boolean
+  readonly near: HostPoint
   readonly screen: { readonly app: string } | null
 }
 
@@ -379,6 +424,9 @@ export interface HostEvents {
   "nessa://speech-model": unknown
   "nessa://ask-hold": unknown
   "nessa://asked": void
+  "nessa://card": HostCard | null
+  "nessa://card-mouse": HostPoint | null
+  "nessa://card-told": HostCardTold
   "nessa://permission-grant-view": unknown
   "nessa://installed-apps-changed": void
   "nessa://browser-popup": unknown

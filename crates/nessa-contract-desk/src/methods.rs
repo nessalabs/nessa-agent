@@ -718,7 +718,7 @@ impl Method for WindowAnswer {
 pub struct WindowAnswerScreen;
 impl Method for WindowAnswerScreen {
     const NAME: &'static str = names::WINDOW_ANSWER_SCREEN;
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("window.change");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;

@@ -27,6 +27,7 @@ without a gateway credential:
 | `output.html` | The output window. Without the desktop host it settles on an empty file. |
 | `call.html` | The call pill. Without a host picture it draws nothing. |
 | `ask.html` | The bar shown while the ask keys are held. Without a held key it draws nothing. |
+| `card.html` | The card over other apps. Without a card it draws nothing. |
 
 The signed-in panel, a real gateway transcript, and a host-backed call or
 output file are not reachable without a credential. The script does not ask
@@ -206,6 +207,7 @@ and at the shipped size named above:
 | `output.html` | 960×720 |
 | `call.html` | 336×48 |
 | `ask.html` | 420×280 |
+| `card.html` | 420×280 |
 
 The script does not submit the token field. `call.html` draws no picture
 without the host, and `output.html` settles on the empty file without one.

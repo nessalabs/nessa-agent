@@ -86,6 +86,18 @@ pub(crate) fn screen_begin(
 }
 
 #[tauri::command]
+pub(crate) fn screen_carry(
+    window: WebviewWindow,
+    deps: State<'_, AskDeps>,
+    from: String,
+    to: String,
+) -> Result<(), String> {
+    only_panel(&window)?;
+    deps.fields.carry(&from, &to);
+    Ok(())
+}
+
+#[tauri::command]
 pub(crate) fn screen_over(
     window: WebviewWindow,
     deps: State<'_, AskDeps>,

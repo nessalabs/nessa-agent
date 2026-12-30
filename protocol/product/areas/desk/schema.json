@@ -827,7 +827,7 @@
           "maximum": 9007199254740991,
           "description": "The gateway's id for this request, for the answer to name."
         },
-        "executionId": {
+        "turnId": {
           "type": "string",
           "minLength": 1,
           "maxLength": 200,
@@ -838,14 +838,14 @@
           "description": "What is asked."
         }
       },
-      "required": ["commandId", "executionId", "action"]
+      "required": ["commandId", "turnId", "action"]
     },
     "ScreenEnded": {
       "type": "object",
       "additionalProperties": false,
       "description": "A turn that could use the screen is over (window.screenEnded): nothing more is read or typed for it.",
       "properties": {
-        "executionId": {
+        "turnId": {
           "type": "string",
           "minLength": 1,
           "maxLength": 200,
@@ -853,12 +853,13 @@
         },
         "askId": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 200,
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$",
           "description": "The question the turn's agent asked the person, whose answer may use the same field. Absent when it asked none."
         }
       },
-      "required": ["executionId"]
+      "required": ["turnId"]
     },
     "ScreenLines": {
       "type": "string",

@@ -208,6 +208,17 @@ impl Fields {
         keep(&mut desk.turns, turn);
     }
 
+    pub fn carry(&self, from: &str, to: &str) {
+        let mut desk = held(&self.desk);
+        if from != to && desk.turns.iter().any(|each| each.id == from) {
+            desk.turns.retain(|each| each.id != to);
+        }
+        if let Some(turn) = desk.turns.iter_mut().find(|each| each.id == from) {
+            turn.id = to.to_owned();
+            turn.latest = None;
+        }
+    }
+
     pub fn all_over(&self) {
         held(&self.desk).turns.clear();
     }

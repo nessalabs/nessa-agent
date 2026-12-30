@@ -11,6 +11,7 @@ mod app_sandbox;
 mod ask;
 mod attachments;
 mod call_pill;
+mod card;
 mod channel_paths;
 mod composition;
 mod desktop_window;
@@ -212,9 +213,17 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             ask::infrastructure::commands::ask_panel_open,
             ask::infrastructure::commands::ask_not_sent,
             typing::infrastructure::commands::screen_begin,
+            typing::infrastructure::commands::screen_carry,
             typing::infrastructure::commands::screen_over,
             typing::infrastructure::commands::screen_read,
             typing::infrastructure::commands::screen_type,
+            card::infrastructure::commands::card_draw,
+            card::infrastructure::commands::card_takes_clicks,
+            card::infrastructure::commands::card_now,
+            card::infrastructure::commands::card_sized,
+            card::infrastructure::commands::card_close,
+            card::infrastructure::commands::card_pick,
+            card::infrastructure::commands::card_copy,
             speech::infrastructure::commands::speech_model_read,
             speech::infrastructure::commands::speech_model_get,
             speech::infrastructure::commands::speech_model_cancel,
@@ -297,6 +306,13 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
                         .try_state::<ask::infrastructure::AskDeps>()
                     {
                         ask.fields.all_over();
+                        ask.cards.hide();
+                    }
+                }
+                if webview.label() == card::infrastructure::CARD_WINDOW {
+                    let app = webview.app_handle();
+                    if let Some(ask) = app.try_state::<ask::infrastructure::AskDeps>() {
+                        ask.cards.page_reloading();
                     }
                 }
                 if webview.label() == ask::infrastructure::ASK_WINDOW {
