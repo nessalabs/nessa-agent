@@ -126,9 +126,13 @@ fn kind_of(name: &str, call: &ReviewedCall, arguments: &Map<String, Value>) -> C
     }
 }
 
+fn reads_as_words(line: &str) -> bool {
+    serde_json::from_str::<Vec<String>>(line).is_ok()
+}
+
 fn words_of(value: &Value) -> Option<String> {
     match value {
-        Value::String(line) => Some(line.clone()),
+        Value::String(line) => (!reads_as_words(line)).then(|| line.clone()),
         Value::Array(parts) if parts.iter().all(Value::is_string) => {
             serde_json::to_string(parts).ok()
         }

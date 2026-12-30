@@ -107,6 +107,34 @@ fn on_files(name: &str, project: &str, files: &[&str]) -> ReviewedCall {
 
 #[cfg(unix)]
 #[test]
+fn spec_lasting_001_a_list_of_words_and_a_typed_line_never_share_a_rule() {
+    for list in [
+        serde_json::json!(["echo", "$(id >&2)"]),
+        serde_json::json!(["bash", "-lc", "ls"]),
+        serde_json::json!(["ls"]),
+        serde_json::json!(["\u{e9}", "a\"b", "c\\d", "\n"]),
+    ] {
+        let given = |command: serde_json::Value| {
+            let arguments = serde_json::json!({ "command": command }).to_string();
+            call_reach(&call("exec_command", &arguments), "/work")
+        };
+        let words = given(list.clone());
+        let target = words.command().unwrap().to_owned();
+        assert_eq!(words.narrowest(), Some(RuleReach::Command(target.clone())));
+        for typed in [target.clone(), format!(" {target}\n"), list.to_string()] {
+            let line = given(typed.clone().into());
+            assert_eq!(line.command(), None, "{typed}");
+            assert_eq!(line.narrowest(), None, "{typed}");
+        }
+    }
+    for line in ["[ -f a ] && ls", "[[ -f a ]]", "[\"ls\"] x", "[1]", "ls"] {
+        let arguments = serde_json::json!({ "command": line }).to_string();
+        let expected = Some(RuleReach::Command(line.to_owned()));
+        assert_eq!(reached("exec_command", &arguments), expected, "{line}");
+    }
+}
+
+#[test]
 fn spec_lasting_002_what_a_file_call_is_about() {
     let edited = |project: &str, real: &str| {
         call_reach(&on_files("Edit", project, &[real]), "/work").narrowest()

@@ -30,7 +30,7 @@ the chart and the model.
 
 ## Requirements
 
-- **LASTING-001**: A rule saved on a command answers only the same command, letter for letter, for the same agent in the same project. A call that names another folder or carries an option Nessa doesn't know is asked about.
+- **LASTING-001**: A rule saved on a command answers only the same command, letter for letter, for the same agent in the same project. A call that names another folder or carries an option Nessa doesn't know is asked about. A command sent as a list of words and a line typed into a shell never share a rule, so a typed line that reads as such a list is always asked about.
   Required scenarios: one-command-only, always-on-a-command-in-a-chat
 - **LASTING-002**: A rule saved on a file covers the project folder when the file is inside it, and otherwise the file's own folder, with what is below. It goes by where the file really is. A hidden file or folder in between, a folder as wide as a home folder, a path that leads to two places depending on how it is read, and a place that can't be read are asked about.
   Required scenarios: one-folder-only, links-are-followed
