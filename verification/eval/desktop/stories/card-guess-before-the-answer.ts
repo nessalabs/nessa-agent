@@ -12,7 +12,7 @@ const LOCK = new URL(
 const lock = JSON.parse(readFileSync(LOCK, "utf8")).drawing
 const [, inside, { text: _, ...risen }] = lock.steps
 const GUESS = {
-  text: "Water runs in from above. Where does it stop?",
+  text: "Water runs in. Where will it stop? Drag the line.",
   drawing: {
     parts: lock.parts,
     steps: [{ moved: inside.moved }, risen],
@@ -113,6 +113,11 @@ export default story(
       assert.equal(await says(), GUESS.text)
       assert.equal(await button("Next").count(), 0, "nothing goes past the question")
       assert.ok(await button("Check my guess").isDisabled(), "the line has not moved")
+      assert.equal(
+        await line.getAttribute("aria-valuenow"),
+        "450",
+        "it starts in the middle",
+      )
       const before = await water()
 
       const box = await line.boundingBox()

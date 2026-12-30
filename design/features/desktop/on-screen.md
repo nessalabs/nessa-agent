@@ -121,7 +121,8 @@ buttons, closing and leaving are done once.
 Both come with a line of text, in the same `show_card`, and leave with it. So
 closing, time and the newest card winning need no second set of rules. A card
 has marks or a drawing, not both: one is about the screen, the other stands on
-its own. A card with either stays for twenty seconds, whatever its text.
+its own. A card with either stays for twenty
+  seconds, whatever its text, or for a minute while it asks for a guess.
 
 **Marks** are drawn over the app the ask was about.
 
@@ -197,15 +198,16 @@ person drags to where they think something ends up.
   of Next on the first step, and Back is not there. Pressing it shows the second
   step. The line stays where it was put, on every later step and when going
   back, but can't be moved any more, and a thin line shows the answer beside it,
-  so the person sees how far off they were, and the words and the picture can't
-  disagree.
+  so the person sees how far off they were, and a drawing that doesn't match
+  its own answer shows.
 - Nothing is sent to the agent. It is judged on the card, from the guess and the
   answer alone.
 - Until the guess is made the card stays for a minute. After that it is a
   drawing like any other.
 - While a press that began on the card is held, the mouse counts as on the card,
   also when it slips off. It ends when the button is let go, or with the card or
-  its page. A press that began in another app doesn't count.
+  its page. A press that began in another
+  app doesn't count, unless the mouse was on the card within 40 ms before it.
 
 ## Who owns what
 
@@ -400,7 +402,7 @@ A review of the guess and the reply said no. For the guess, it changed:
 
 - An agent could measure the answer from the bottom, and a right guess would be
   called wrong. It is now the same number as in the drawing's points.
-- The words and the picture could disagree. A thin line now shows the answer.
+- The words and the picture could disagree unseen. A thin line now shows the answer.
 - With the answer near the middle, pressing Check at once was right.
 - A drag that slipped off the card would have been cut off by the host.
 

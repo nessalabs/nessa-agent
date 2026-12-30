@@ -3,7 +3,7 @@ import type { HostDrawing } from "../../host"
 import { MiniViewAction } from "@nessa-ui/react/mini-view"
 
 import { GuessLine } from "./guess-line"
-import { headOf } from "./ink"
+import { GRID, headOf } from "./ink"
 
 const HEAD = 44
 
@@ -29,7 +29,7 @@ export function CardDrawing({
   return (
     <div className="screen-card-drawing">
       <div className="screen-card-picture">
-        <svg viewBox="0 0 1600 900" aria-hidden="true">
+        <svg viewBox={`0 0 ${GRID.across} ${GRID.height}`} aria-hidden="true">
           {parts.map((part) => {
             const { name, points } = part
             const { x = 0, y = 0 } =

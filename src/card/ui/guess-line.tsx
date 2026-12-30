@@ -1,7 +1,8 @@
 import { useRef, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react"
 import { ChevronsLeftRight, ChevronsUpDown } from "lucide-react"
 
-const LENGTHS = { height: 900, across: 1600 }
+import { GRID } from "./ink"
+
 const KEY_STEP = 20
 const KEYS: Readonly<Record<string, number>> = {
   ArrowUp: -KEY_STEP,
@@ -16,14 +17,14 @@ export function GuessLine({
   answer,
   onDrag,
 }: {
-  way: keyof typeof LENGTHS
+  way: keyof typeof GRID
   at: number | null
   answer: number | null
   onDrag: ((at: number) => void) | null
 }) {
   const track = useRef<HTMLDivElement>(null)
   const grabbed = useRef<number | null>(null)
-  const length = LENGTHS[way]
+  const length = GRID[way]
   const now = at ?? length / 2
   const put = (to: number) => onDrag?.(Math.round(Math.min(length, Math.max(0, to))))
   const under = ({ clientX, clientY }: PointerEvent) => {
@@ -40,6 +41,7 @@ export function GuessLine({
   return (
     <div ref={track} className="screen-card-guess" data-way={way}>
       <i data-on={answer !== null || undefined} style={spot(answer ?? now)} />
+      <b style={spot(now)} />
       <div
         role="slider"
         aria-label="Your guess"

@@ -62,8 +62,9 @@ const GUESS = {
   low: "Higher than that. It rises until it is level with the river it came from.",
   high: "Not that high. It stops level with the river it came from.",
 }
+const ASKED = "Water runs in. Where will it stop? Drag the line."
 const guessing = (more = {}, guess = GUESS) => ({
-  ...line("Water runs in from above. Where does it stop?"),
+  ...line(ASKED),
   drawing: {
     parts: lock.drawing.parts,
     steps: [{ moved: inside.moved }, { ...risen, text: guess.low }],
@@ -117,9 +118,17 @@ export const screens = [
     size: { width: 540, height: 470 },
     after: drags(0, 26),
   }),
-  cardScreen("guess-across", guessing({}, { ...GUESS, way: "across" }), {
+  cardScreen(
+    "guess-across",
+    guessing({ text: "Which gate opens last?" }, { ...GUESS, way: "across" }),
+    {
+      size: { width: 540, height: 470 },
+      after: drags(90, 0),
+    },
+  ),
+  cardScreen("guess-edge", guessing(), {
     size: { width: 540, height: 470 },
-    after: drags(90, 0),
+    after: drags(0, -400),
   }),
   cardScreen("guess-told", guessing({ step: 1, guess: 540, text: GUESS.low }), {
     size: { width: 540, height: 470 },

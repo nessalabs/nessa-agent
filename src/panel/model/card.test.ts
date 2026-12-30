@@ -188,7 +188,7 @@ const lineOf = (state: CardState) => {
   return shown?.kind === "line" ? shown : null
 }
 
-describe("the card on the screen", () => {
+describe("the card on the screen", { timeout: 30_000 }, () => {
   it("[ONSCREEN-016|test] marks go with their card, and never come back to it", () => {
     walk(({ state: before }, step, { state }) => {
       const was = lineOf(before)

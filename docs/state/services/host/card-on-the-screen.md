@@ -133,6 +133,7 @@ there before.
 | A second question comes | the first still waits | The newer one shows, and the first one's field is let go |
 | Another app comes to the front | marks show | They leave, and the line stays |
 | Next or Back is pressed | a newer card took its place | Nothing |
+| Check my guess is pressed | a guess was made, or a newer card took its place | Nothing |
 | An older turn shows a line | a newer ask was said | It shows. It is the newest thing the agent said |
 
 ## Evidence

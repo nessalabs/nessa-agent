@@ -235,7 +235,7 @@ pub(super) fn drawing_schema() -> Value {
     let step = json!({
         "type": "object",
         "properties": {
-            "text": word("The one line of this step. Leave it out in the first step, whose line is the card's text.", limits::MAX_STEP_CHARS),
+            "text": word("The one line of this step. Leave it out in the first step, whose line is the card's text. With a guess leave it out in the second too, whose line is right, low or high.", limits::MAX_STEP_CHARS),
             "hidden": list(&name, limits::MAX_PARTS, "The parts that do not show in this step."),
             "moved": list(&json!({
                 "type": "object",
@@ -258,7 +258,7 @@ pub(super) fn drawing_schema() -> Value {
     });
     let guess = json!({
         "type": "object",
-        "description": format!("Let the person guess before they see, when you teach them something that ends up somewhere. The card shows the first step with a line in the middle, which they drag to where they think it ends up. Then it shows the second step, with a thin line at answer. So the card's text asks the question, the first step must not give the answer away, and neither it nor the second step has a text: the second one's line is right, low or high. For water that rises until its top is at y 300: {{\"way\": \"height\", \"answer\": 300, \"within\": 40, \"right\": \"Yes, level with the river.\", \"low\": \"Higher than that.\", \"high\": \"Not that high.\"}}."),
+        "description": format!("Let the person guess before they see, when you teach them something that ends up somewhere. The card shows the first step with a line in the middle, which they drag to where they think it ends up. Then it shows the second step, with a thin line at answer. So the card's text asks the question and says to drag the line, the first step must not give the answer away, and neither it nor the second step has a text: the second one's line is right, low or high. For water that rises until its top is at y 300: {{\"way\": \"height\", \"answer\": 300, \"within\": 40, \"right\": \"Yes, level with the river.\", \"low\": \"Higher than that.\", \"high\": \"Not that high.\"}}."),
         "properties": {
             "way": {"type": "string", "enum": names(GuessWay::ALL, GuessWay::as_str), "description": "height for a level line dragged up and down, across for an upright line dragged sideways."},
             "answer": {"type": "integer", "minimum": 0, "maximum": width, "description": "Where the line belongs, as the same y (height) or x (across) that points use. So for a height 0 is the top and a larger number is lower. It must be further than within from the middle, where the line starts."},
