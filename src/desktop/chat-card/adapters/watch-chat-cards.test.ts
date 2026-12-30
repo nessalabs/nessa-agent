@@ -138,6 +138,18 @@ describe("which chat the pointer rests on", () => {
     expect(chatShown()).toBe("a")
   })
 
+  it("[CHATCARD-001|unit|uncovered] a chat uncovered when Escape closes the card shows none until the pointer moves", () => {
+    showA()
+    move(surface, 260, 150)
+    closing.Escape()
+    move(row("b"), 260, 150)
+    pass(1_000)
+    expect(shown).toBeNull()
+    move(row("b"), 250, 150)
+    pass(chatCardTimes.restMs)
+    expect(chatShown()).toBe("b")
+  })
+
   it("[CHATCARD-001|unit|gone] a chat that goes away takes its card along", async () => {
     showA()
     row("a").remove()

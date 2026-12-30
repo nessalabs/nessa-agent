@@ -156,7 +156,9 @@ export function watchChatCards(show: (shown: PointedChat | null) => void): {
       signal: stopping.signal,
     })
 
-  listen("pointerover", follow)
+  listen("pointerover", (event) => {
+    if (card.kind !== "idle" || movedFrom(event)) follow(event)
+  })
   listen("pointermove", (event) => {
     if (card.kind === "wait" && pointed !== null && pointed.pointer !== null)
       pointed = { ...pointed, pointer: event.clientX }

@@ -76,16 +76,17 @@ async function chatsPage(
 async function watchSwaps(page: Page) {
   await page.evaluate((card) => {
     const stamp = () => new Event("now").timeStamp
-    const state = { on: "", at: 0, waits: [] as number[], seen: "" }
+    const label = () => document.querySelector(card)?.ariaLabel ?? ""
+    const state = { on: "", at: 0, waits: [] as number[], seen: label() }
     document.addEventListener("pointerover", ({ target, timeStamp }) => {
       const row = target instanceof Element ? target.closest("[data-chat-card]") : null
       const chat = row?.getAttribute("data-chat-card") ?? ""
       if (chat !== state.on) Object.assign(state, { on: chat, at: timeStamp })
     })
     new MutationObserver(() => {
-      const shown = document.querySelector(card)?.ariaLabel ?? ""
+      const shown = label()
       if (shown === state.seen) return
-      if (state.seen !== "") state.waits.push(stamp() - state.at)
+      state.waits.push(stamp() - state.at)
       state.seen = shown
     }).observe(document.body, { subtree: true, childList: true, attributes: true })
     Object.assign(window, { chatCardSwaps: state.waits })
