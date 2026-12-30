@@ -27,6 +27,7 @@ import { IconButton } from "../../ui/icon-button"
 import { type PageSlotAt, SlottedPage } from "../../browser/page-slot"
 import type { TabPageEvent } from "../model/tab-pages"
 import { BrowserTabAsks } from "../../workspace/ui/transcript/browser-approval"
+import { useStartChat } from "./use-start-chat"
 import { hostOf } from "./tab-ids"
 
 type BrowserTabProps = {
@@ -61,6 +62,7 @@ function BrowserTabPage({
   const split = at?.multi ? at : null
   const dispatch = useDispatch()
   const workspaceDispatch = useWorkspaceDispatch()
+  const startChat = useStartChat()
   const lead = useWorkspaceSelector((root) => leadOf(root.workspace, project))
   const source = useCloudBrowserSource(tab.origin ?? lead ?? null)
   const moved = useCallback(
@@ -117,7 +119,7 @@ function BrowserTabPage({
     },
     [onFavicon, onPage, tab.id],
   )
-  const ask = (query: string) => void workspaceDispatch(askInNewChat(project, query))
+  const ask = (query: string) => startChat(askInNewChat(project, query))
   const pane = split
     ? {
         bar: headerBar({ pane: split.pane, multi: true }).bar,

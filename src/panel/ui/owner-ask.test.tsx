@@ -4,6 +4,7 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it } from "vitest"
 import { PanelOwnerAsk } from "./owner-ask"
+import type { AnswerOutcome } from "../../conversation"
 import { AccessApprovalsProvider, createChatApprovals } from "../../conversation"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -52,15 +53,15 @@ const choice = (label: string): HTMLElement => {
 }
 
 it("offers every choice again when the gateway did not take the answer", async () => {
-  const sent: string[] = []
-  let settle!: (taken: boolean) => void
+  const sent: [string, string][] = []
+  let settle!: (outcome: AnswerOutcome) => void
   act(() => {
     root.render(
       <PanelOwnerAsk
         chat="c0"
         ask={ask}
-        submit={(text) => {
-          sent.push(text)
+        submit={(askId, text) => {
+          sent.push([askId, text])
           return new Promise((resolve) => (settle = resolve))
         }}
         raiseAccess={() => Promise.resolve("taken")}
@@ -70,15 +71,46 @@ it("offers every choice again when the gateway did not take the answer", async (
     )
   })
   act(() => choice("Wait").click())
-  expect(sent).toEqual(["Wait"])
+  expect(sent).toEqual([[ask.askId, "Wait"]])
   expect(container.querySelector("[aria-busy='true']")).not.toBeNull()
-  await act(async () => settle(false))
+  await act(async () => settle("failed"))
   expect(container.querySelector("[data-owner-ask-failure]")?.textContent).toContain(
     "was not sent",
   )
   expect(container.querySelector("[aria-busy='true']")).toBeNull()
   act(() => choice("Ship").click())
-  expect(sent).toEqual(["Wait", "Ship"])
+  expect(sent).toEqual([
+    [ask.askId, "Wait"],
+    [ask.askId, "Ship"],
+  ])
+})
+
+it("says a gone question is gone, and never marks the question that replaced it", async () => {
+  const settles: ((outcome: AnswerOutcome) => void)[] = []
+  const draw = (shown: typeof ask) =>
+    act(() =>
+      root.render(
+        <PanelOwnerAsk
+          chat="c0"
+          ask={shown}
+          submit={() => new Promise((resolve) => settles.push(resolve))}
+          raiseAccess={() => Promise.resolve("taken")}
+          access="ask"
+          working={false}
+        />,
+      ),
+    )
+  const failure = () => container.querySelector("[data-owner-ask-failure]")?.textContent
+  draw(ask)
+  act(() => choice("Ship").click())
+  await act(async () => settles[0]?.("gone"))
+  expect(failure()).toBe("This question is no longer waiting.")
+  act(() => choice("Ship").click())
+  draw({ ...ask, askId: "b".repeat(32) })
+  act(() => choice("Wait").click())
+  await act(async () => settles[1]?.("gone"))
+  expect(failure()).toBeUndefined()
+  expect(container.querySelector("[aria-busy='true']")).not.toBeNull()
 })
 
 const access = {
@@ -120,9 +152,10 @@ it("sends Approve only once the chat runs at the access asked for", async () => 
         <PanelOwnerAsk
           chat="c0"
           ask={shown}
-          submit={(text) => {
+          submit={(askId, text) => {
+            expect(askId).toBe(access.askId)
             steps.push(`sent ${text}`)
-            return Promise.resolve(true)
+            return Promise.resolve("sent")
           }}
           raiseAccess={(raised) => {
             steps.push(`raised ${raised}`)
@@ -159,9 +192,10 @@ it("sends no Approve when the ask left before the access changed", async () => {
         <PanelOwnerAsk
           chat="c0"
           ask={shown}
-          submit={(text) => {
+          submit={(askId, text) => {
+            expect(askId).toBe(access.askId)
             steps.push(`sent ${text}`)
-            return Promise.resolve(true)
+            return Promise.resolve("sent")
           }}
           raiseAccess={() => Promise.resolve("taken")}
           access={mode}
@@ -183,9 +217,10 @@ it("sends no Approve when the access did not change, and Not now changes nothing
       <PanelOwnerAsk
         chat="c0"
         ask={access}
-        submit={(text) => {
+        submit={(askId, text) => {
+          expect(askId).toBe(access.askId)
           steps.push(`sent ${text}`)
-          return Promise.resolve(true)
+          return Promise.resolve("sent")
         }}
         raiseAccess={() => {
           steps.push("raise refused")
@@ -214,7 +249,7 @@ it("[DHLP-002|test|panel-screening] shows a question the helper is reading as Sc
             screeningDeadlineMs: 90,
             ...(shownAtMs === undefined ? {} : { shownAtMs }),
           }}
-          submit={() => Promise.resolve(true)}
+          submit={() => Promise.resolve("sent")}
           raiseAccess={() => Promise.resolve("taken")}
           access="ask"
           working={false}

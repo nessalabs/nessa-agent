@@ -56,6 +56,7 @@ import { pageNames, useSidebarView } from "../../workspace"
 import { useHandoffs } from "../../workspace/ui/handover/use-handoffs"
 import { selectMayOpen } from "../adapters/store/places-slice"
 import { useIssuesSelector } from "./issues-selector"
+import { useStartChat } from "./use-start-chat"
 import "./new-tab.css"
 import { composing } from "../../ui/composing"
 
@@ -71,6 +72,7 @@ export function NewTab({
   controlRef?: Ref<BrowserControls>
 }) {
   const dispatch = useWorkspaceDispatch()
+  const startChat = useStartChat()
   const store = useWorkspaceStore()
   const sessions = useWorkspaceSelector((root) => root.workspace.sessions)
   const terminals = useWorkspaceSelector((root) => root.workspace.terminals)
@@ -149,7 +151,7 @@ export function NewTab({
   const choose = (choice: NewTabChoice) => dispatch(chooseInNewTab(project, tab, choice))
   const pick = (row: NewTabRow) => {
     if (row.kind === "ask") {
-      void dispatch(askInNewChat(project, row.query, tab))
+      startChat(askInNewChat(project, row.query, tab))
       return
     }
     choose(
@@ -287,7 +289,7 @@ export function NewTab({
                 onOpen={() =>
                   general
                     ? field.current?.focus()
-                    : dispatch(newChatInNewTab(project, tab))
+                    : startChat(newChatInNewTab(project, tab))
                 }
               />
               {terminalSource ? (

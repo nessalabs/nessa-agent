@@ -39,6 +39,7 @@ import { leadOf } from "../adapters/store/project-tabs-root"
 import { newChatTab, peekChat, pickChat } from "../adapters/store/project-tabs-commands"
 import { issuesActions, selectChatsSort } from "../adapters/store/issues-store"
 import { inNewTab } from "./open-issue"
+import { useStartChat } from "./use-start-chat"
 import { isGeneral } from "../model/general-tabs"
 import { ListScroll } from "./list-scroll"
 import "./project-chats.css"
@@ -67,6 +68,7 @@ export function ProjectChats({
   panes: ReactNode
 }) {
   const dispatch = useWorkspaceDispatch()
+  const startChat = useStartChat()
   const project = useIssuesSelector(
     (root) => projectOfPlace(place, selectAppProjects(root)) ?? place,
   )
@@ -98,7 +100,7 @@ export function ProjectChats({
       }
       onOpen={(sessionId) => dispatch(pickChat(project, sessionId, false))}
       onPeek={(sessionId) => dispatch(peekChat(project, sessionId))}
-      onNew={() => dispatch(newChatTab(project))}
+      onNew={() => startChat(newChatTab(place))}
       onSurface={setSurface}
       kept={
         spaceOf(place).kind === "app" ? undefined : "This project’s chats are kept here."

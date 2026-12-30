@@ -9,6 +9,7 @@ import {
 import {
   stepApproval,
   type AccessApproval,
+  type AnswerOutcome,
   type ApprovalEvent,
 } from "../model/access-approval"
 
@@ -21,7 +22,10 @@ export interface ChatApprovals {
     chat: string,
     event: ApprovalEvent<Ask>,
   ): void
-  sendAnswer(chat: string, answer: (text: string) => Promise<boolean>): void
+  sendAnswer(
+    chat: string,
+    answer: (askId: string, text: string) => Promise<AnswerOutcome>,
+  ): void
 }
 
 export function createChatApprovals(): ChatApprovals {
@@ -54,7 +58,10 @@ export function createChatApprovals(): ChatApprovals {
     return records.get(chat) as AccessApproval<Ask> | undefined
   }
 
-  function sendAnswer(chat: string, answer: (text: string) => Promise<boolean>) {
+  function sendAnswer(
+    chat: string,
+    answer: (askId: string, text: string) => Promise<AnswerOutcome>,
+  ) {
     const record = records.get(chat)
     if (record?.state !== "due" || answering.has(chat)) return
     answering.add(chat)
@@ -66,7 +73,10 @@ export function createChatApprovals(): ChatApprovals {
       step(chat, { kind: "answered", sent })
     }
     if (!label) return done(false)
-    answer(label).then(done, () => done(false))
+    answer(record.ask.askId, label).then(
+      (outcome) => done(outcome === "sent"),
+      () => done(false),
+    )
   }
 
   return { subscribe, read, step, sendAnswer }
