@@ -11,6 +11,7 @@ sources:
   - src/desktop/workspace/application/usecases/chat-base.ts
   - src/desktop/workspace/adapters/store/session-commands.ts
   - design/features/desktop/chat-base-choice.md
+sourceRevision: 8db2482323a6d72f6ffd33ba5edf99a22a601791
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/ChatBaseChoice.tla
