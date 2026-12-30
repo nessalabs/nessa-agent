@@ -164,14 +164,14 @@ impl TimerStore for SqlViewTimers {
         .await
     }
 
-    async fn chat_went_on(&self, chat: &str, now: u64) -> Result<bool, StoreProblem> {
+    async fn chat_went_on(&self, chat: &str, said_at: u64) -> Result<bool, StoreProblem> {
         let chat = chat.to_owned();
         self.write(move |transaction| {
             let mut any = false;
             for kept in rows::of_chat(transaction, &chat)? {
-                let timer = kept.timer.close();
+                let timer = kept.timer.chat_went_on(said_at);
                 if timer != kept.timer {
-                    let change = Change::by_itself(Cause::ChatWentOn, now);
+                    let change = Change::by_itself(Cause::ChatWentOn, said_at);
                     moved(transaction, kept, timer, &change)?;
                     any = true;
                 }
@@ -198,6 +198,7 @@ impl TimerStore for SqlViewTimers {
                 removed(transaction, &kept, Cause::ChatDeleted, now)?;
                 ids.push(kept.id);
             }
+            rows::remove_chat(transaction, &chat)?;
             Ok(ids)
         })
         .await

@@ -5,8 +5,10 @@ use nessa_agent_domain::agent_execution::prompts::ViewId;
 use nessa_agent_domain::common::value_objects::Sha256Digest;
 use nessa_conversation_core::ConversationId;
 use nessa_projection::bound_view;
-use nessa_session_view::agent_view::{ClockState, TimerFacts, ViewClock};
-use nessa_session_view::view::ConversationView;
+use nessa_session_view::agent_view::{
+    ClockState, ConversationAgentView, TimerFacts, ViewClock, MAX_TIMER_SECONDS,
+};
+use nessa_session_view::view::{ConversationEarlier, ConversationView};
 use nessa_view_timers::application::{
     By, ChangeProblem, Kept, NewTimer, StoreProblem, TimerId, ViewTimers,
 };
@@ -68,6 +70,11 @@ fn unsaved(StoreProblem(why): StoreProblem) -> ViewWriteError {
 
 const MOST_RINGS_OF_A_CHAT: usize = 16;
 
+const _: () = assert!(
+    Length::LEAST_MS == 1_000 && Length::MOST_MS == MAX_TIMER_SECONDS * 1_000,
+    "a timer an agent may ask for is one that can be kept"
+);
+
 pub struct TimerRang {
     pub view: String,
     pub label: String,
@@ -83,15 +90,17 @@ impl ConversationService {
         Some(self.view_timers()?.changes())
     }
 
-    pub async fn timers_that_rang(&self) -> HashMap<String, Vec<TimerRang>> {
+    pub async fn timers_that_rang(
+        &self,
+    ) -> Result<HashMap<String, Vec<TimerRang>>, ConversationError> {
         let mut rang: HashMap<String, Vec<TimerRang>> = HashMap::new();
         let Some(timers) = self.view_timers() else {
-            return rang;
+            return Ok(rang);
         };
-        let up = timers.rings_up().await.unwrap_or_else(|problem| {
+        let up = timers.rings_up().await.map_err(|problem| {
             tracing::warn!(?problem, "timers that rang could not be read");
-            Vec::new()
-        });
+            ConversationError::Unavailable
+        })?;
         for kept in up {
             let Standing::Finished { due, .. } = kept.timer.standing() else {
                 continue;
@@ -105,7 +114,7 @@ impl ConversationService {
                 });
             }
         }
-        rang
+        Ok(rang)
     }
 
     pub(in crate::application::service) fn hear_view_timers(&self) {
@@ -198,13 +207,17 @@ impl ConversationService {
         .map_err(TimerPressError::Chat)?
     }
 
-    pub(super) fn chat_goes_on(&self, chat: &ConversationId) {
-        let Some(timers) = self.view_timers().cloned() else {
+    pub(super) fn said_at(&self) -> Option<u64> {
+        Some(self.view_timers()?.now())
+    }
+
+    pub(super) fn chat_goes_on(&self, chat: &ConversationId, said_at: Option<u64>) {
+        let (Some(timers), Some(said_at)) = (self.view_timers().cloned(), said_at) else {
             return;
         };
         let chat = chat.to_string();
         self.spawn_task(async move {
-            if let Err(problem) = timers.chat_went_on(&chat).await {
+            if let Err(problem) = timers.chat_went_on(&chat, said_at).await {
                 tracing::warn!(?problem, "a chat's stopped timers stay open");
             }
         });
@@ -226,33 +239,22 @@ impl ConversationService {
             })
     }
 
-    pub(in crate::application::service) async fn with_view_timers(
+    async fn set_clocks<'a>(
         &self,
         id: &ConversationId,
-        mut view: ConversationView,
-    ) -> ConversationView {
-        let shown = view
-            .messages
-            .iter()
-            .flat_map(|message| &message.views)
-            .chain(&view.changed_views)
-            .any(|view| view.content.timer.is_some());
-        let Some(timers) = self.view_timers().filter(|_| shown) else {
-            return view;
-        };
+        views: impl Iterator<Item = &'a mut ConversationAgentView> + Send,
+    ) -> Option<Sha256> {
+        let shown: Vec<_> = views.filter(|view| view.content.timer.is_some()).collect();
+        let timers = self.view_timers().filter(|_| !shown.is_empty())?;
         let kept = match timers.of_chat(&id.to_string()).await {
             Ok(kept) => kept,
             Err(problem) => {
                 tracing::warn!(?problem, "a chat's timers could not be read");
-                return view;
+                return None;
             }
         };
         let mut digest = Sha256::new();
-        digest.update(view.revision.as_bytes());
-        digest.update(b"view-timers");
-        let messages = view.messages.iter_mut();
-        let views = messages.flat_map(|message| message.views.iter_mut());
-        for shown in views.chain(view.changed_views.iter_mut()) {
+        for shown in shown {
             let mine = |kept: &&Kept| kept.id.view == shown.view_id;
             if let Some(kept) = kept.iter().find(mine) {
                 let clock = clock(&kept.timer);
@@ -262,8 +264,35 @@ impl ConversationService {
                 shown.clock = Some(clock);
             }
         }
+        Some(digest)
+    }
+
+    pub(in crate::application::service) async fn with_view_timers(
+        &self,
+        id: &ConversationId,
+        mut view: ConversationView,
+    ) -> ConversationView {
+        let messages = view.messages.iter_mut();
+        let views = messages.flat_map(|message| message.views.iter_mut());
+        let set = self.set_clocks(id, views.chain(view.changed_views.iter_mut()));
+        let Some(mut digest) = set.await else {
+            return view;
+        };
+        digest.update(view.revision.as_bytes());
+        digest.update(b"view-timers");
         view.revision = Sha256Digest::from_bytes(digest.finalize().into()).to_hex();
         bound_view(view)
+    }
+
+    pub(in crate::application::service) async fn with_earlier_timers(
+        &self,
+        id: &ConversationId,
+        mut page: ConversationEarlier,
+    ) -> ConversationEarlier {
+        let messages = page.messages.iter_mut();
+        let views = messages.flat_map(|message| message.views.iter_mut());
+        self.set_clocks(id, views).await;
+        page
     }
 }
 

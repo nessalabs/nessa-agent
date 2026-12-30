@@ -144,9 +144,7 @@ impl Timer {
 
     pub fn ring_until(&self) -> Option<u64> {
         match self.standing {
-            Standing::Finished { rang_at, .. } if !self.closed => {
-                Some(rang_at.saturating_add(RING_UP_MS))
-            }
+            Standing::Finished { due, .. } if !self.closed => Some(due.saturating_add(RING_UP_MS)),
             _ => None,
         }
     }
@@ -212,6 +210,17 @@ impl Timer {
         Self {
             closed: self.closed || closes,
             ..*self
+        }
+    }
+
+    pub fn chat_went_on(&self, said_at: u64) -> Self {
+        match self.standing {
+            Standing::Cancelled { at, .. } | Standing::Finished { rang_at: at, .. }
+                if at <= said_at =>
+            {
+                self.close()
+            }
+            _ => *self,
         }
     }
 

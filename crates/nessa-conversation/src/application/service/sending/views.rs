@@ -1,4 +1,4 @@
-use super::super::ConversationService;
+use super::super::{to_its_end, ConversationService};
 use crate::application::agent_tools::derived_id;
 use crate::application::{AgentToolSource, ConversationError};
 use nessa_agent_domain::agent_execution::prompts::{UserMessage, ViewId};
@@ -83,6 +83,18 @@ impl ConversationService {
         call: &str,
         write: ViewWrite,
     ) -> Result<ViewRecord, ViewWriteError> {
+        let (service, source, call) = (self.clone(), source.clone(), call.to_owned());
+        to_its_end(async move { service.record_view(&source, &call, write).await })
+            .await
+            .map_err(|_| ViewWriteError::Unavailable)?
+    }
+
+    async fn record_view(
+        &self,
+        source: &AgentToolSource,
+        call: &str,
+        write: ViewWrite,
+    ) -> Result<ViewRecord, ViewWriteError> {
         let live = self
             .live(&source.source)
             .await
@@ -137,7 +149,9 @@ impl ConversationService {
             .session()
             .record_view(source.execution.clone(), intent)
             .await;
-        if let (Some(view), Err(_)) = (started, &recorded) {
+        if let (Some(view), Err(ViewRecordError::NotLoaded | ViewRecordError::Refused(_))) =
+            (started, &recorded)
+        {
             self.drop_view_timer(&source.source, &view).await;
         }
         self.inner.live_changes.publish(&source.source);

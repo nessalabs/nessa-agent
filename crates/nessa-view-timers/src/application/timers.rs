@@ -82,8 +82,12 @@ impl ViewTimers {
         Ok(kept)
     }
 
-    pub async fn chat_went_on(&self, chat: &str) -> Result<(), StoreProblem> {
-        if self.store.chat_went_on(chat, self.alarms.now()).await? {
+    pub fn now(&self) -> u64 {
+        self.alarms.now()
+    }
+
+    pub async fn chat_went_on(&self, chat: &str, said_at: u64) -> Result<(), StoreProblem> {
+        if self.store.chat_went_on(chat, said_at).await? {
             self.told(chat);
         }
         Ok(())

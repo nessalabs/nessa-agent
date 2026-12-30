@@ -592,6 +592,7 @@
         "questions.read",
         "questions.answer",
         "reviews.cancel",
+        "timers.press",
         "sessions.getReceipt",
         "sessions.addNote",
         "sessions.getNote"

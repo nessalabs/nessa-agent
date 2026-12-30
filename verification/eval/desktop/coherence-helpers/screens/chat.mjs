@@ -1114,7 +1114,18 @@ export const screens = [
       "src/conversation/model/agent-plan.ts",
     ],
   })),
-  ...["running", "hours", "paused", "rang", "over", "cancelled"].map((state) => ({
+  ...[
+    "running",
+    "running-long",
+    "hours",
+    "hours-long",
+    "paused",
+    "rang",
+    "rang-long",
+    "over",
+    "cancelled",
+    "cancelled-long",
+  ].map((state) => ({
     name: `panel-timer-${state}`,
     page: `/tray-preview.html?timer=${state}`,
     ready: "[data-timer]",

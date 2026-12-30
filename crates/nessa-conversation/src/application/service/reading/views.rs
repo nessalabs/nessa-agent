@@ -382,6 +382,7 @@ impl ConversationService {
                 )
             })
             .ok_or(ConversationError::InvalidInput)?;
+        let page = self.with_earlier_timers(id, page).await;
         self.check_view_access(id, caller).await?;
         Ok(page)
     }

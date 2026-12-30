@@ -210,6 +210,20 @@ fn a_card_on_a_turn_the_view_no_longer_lists_is_carried_once_it_changed() {
     assert!(!listed(&untouched));
     assert!(untouched.changed_views.is_empty());
 
+    let mut timed = snapshot.clone();
+    timed.views[0].body = ViewBody::new(
+        serde_json::json!({
+            "kind": "timer",
+            "timer": {"label": "Tea", "seconds": 60},
+            "fallback": "A timer is running.",
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let ticking = view_of(&timed, &[]);
+    assert!(!listed(&ticking));
+    assert_eq!(ticking.changed_views.len(), 1, "a timer moves on its own");
+
     press(&mut snapshot, 5, "1.0");
     let pressed = view_of(&snapshot, &[]);
     assert!(!listed(&pressed));

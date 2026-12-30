@@ -76,7 +76,7 @@ it("offers what can be done with the timer as it stands (CHATVIEW-015)", async (
   const leftMs = 65_000
   show(clock({ state: "cancelled", revision: 3, leftMs, openUntilMs: 10_000 }))
   expect(names()).toEqual(["Undo"])
-  expect(host.textContent).toContain("Tea, 1:05 left")
+  expect(host.textContent).toContain("1:05 left, Tea")
   await act(async () => vi.advanceTimersByTime(10_000))
   expect(names()).toEqual([])
   show(clock({ state: "finished", revision: 4, endsAtMs: 1, openUntilMs: 9e6 }))

@@ -309,6 +309,7 @@ fn paired_action(method: &str) -> AccessAction {
         | "questions.read"
         | "questions.answer"
         | "reviews.cancel"
+        | "timers.press"
         | "sessions.getReceipt" => AccessAction::Drive,
         "sessions.addNote" | "sessions.getNote" => AccessAction::Comment,
         _ => AccessAction::Write,

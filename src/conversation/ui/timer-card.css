@@ -4,6 +4,14 @@
   max-width: 26rem;
 }
 
+.timer-card-controls {
+  display: contents;
+}
+
+.timer-card .timer-card-left {
+  flex: 1 1 11rem;
+}
+
 .timer-card-left > [data-slot="stat-caption"] {
   flex: 0 1 auto;
 }
@@ -26,7 +34,15 @@
   overflow-wrap: anywhere;
 }
 
+.timer-card-words > strong {
+  font-weight: 600;
+}
+
 .timer-card-words > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   color: var(--muted-foreground);
 }
 

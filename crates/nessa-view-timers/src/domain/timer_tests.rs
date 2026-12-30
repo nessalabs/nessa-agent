@@ -187,7 +187,7 @@ fn spec_chatview_006_a_press_at_the_end_is_refused_and_the_timer_rings() {
         }
     );
     assert_eq!(finished.came_due(LENGTH + 8), None);
-    assert_eq!(finished.ring_until(), Some(LENGTH + 7 + RING_UP_MS));
+    assert_eq!(finished.ring_until(), Some(LENGTH + RING_UP_MS));
     assert_eq!(finished.close().ring_until(), None);
     assert_eq!(timer.close(), timer);
 }
@@ -202,6 +202,16 @@ fn spec_chatview_006_undo_ends_with_its_window() {
     let went_on = cancelled.close();
     assert_eq!(went_on.undo_until(), None);
     assert!(went_on.pressed(Control::Undo, 2, 1_001).is_err());
+}
+
+#[test]
+fn spec_chatview_006_a_message_puts_away_only_what_stood_when_it_was_sent() {
+    let cancelled = started().timer.pressed(Control::Cancel, 1, 1_000).unwrap();
+    assert_eq!(cancelled.chat_went_on(999), cancelled);
+    assert_eq!(cancelled.chat_went_on(1_000), cancelled.close());
+    let (rang, _) = started().timer.came_due(LENGTH + 7).unwrap();
+    assert_eq!(rang.chat_went_on(LENGTH + 6), rang);
+    assert_eq!(rang.chat_went_on(LENGTH + 7), rang.close());
 }
 
 #[test]

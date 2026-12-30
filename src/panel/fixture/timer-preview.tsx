@@ -16,8 +16,14 @@ const clocks: Record<string, Omit<ViewClock, "revision" | "lengthMs">> = {
   },
 }
 
+const LONG = "-long"
+
 export function TimerPreview({ name }: { name: string }) {
-  const clock = (Object.hasOwn(clocks, name) && clocks[name]) || clocks["running"]
+  const state = name.replace(LONG, "")
+  const clock = (Object.hasOwn(clocks, state) && clocks[state]) || clocks["running"]
+  const label = name.endsWith(LONG)
+    ? "Take the sourdough out of the oven and turn it"
+    : "20 minute timer"
   return (
     <ChatPreview
       asked="set a timer for 20 mins"
@@ -30,7 +36,7 @@ export function TimerPreview({ name }: { name: string }) {
             version: "1.0",
             state: "open",
             kind: "timer",
-            timer: { label: "20 minute timer", seconds: 1200 },
+            timer: { label, seconds: 1200 },
             clock: { ...clock, revision: 1, lengthMs: 20 * minute },
             fallback: "A 20 minute timer is running.",
           },

@@ -81,11 +81,20 @@ stateDiagram-v2
 | A message in the chat | a finished timer | The notice goes and the card turns small |
 | Undo too late | the time since Cancel, and whether a message came since | Refused as changed |
 | Alarm | that it was set for this version, and that the end has come | Finished, and one ring that says when it was due |
-| Gateway starts | each running timer | Its alarm is set again. One that ended meanwhile rings now |
+| Gateway starts | each running timer | Its alarm is set again. One that ended meanwhile rings now, if that was less than an hour ago |
 | Chat deleted | | The timer and its alarm go |
 
-A ring starts no agent turn. It is up for an hour at most, so a gateway that
-was off for a day does not tell the person about a timer they have forgotten. Undo closes with the next message in the chat or
+A ring starts no agent turn. It is up for an hour at most, counted from when the
+timer was due, so a gateway that was off for a day does not tell the person
+about a timer they have forgotten. A message puts away only what was cancelled
+or had rung when it was sent. A chat the person has archived gives no notice; its
+card still says the time is up.
+
+The timer is saved just before its card. If the gateway stops between the two,
+the timer is left without a card: it still gives its notice, which goes after an
+hour or with the next message.
+
+Undo closes with the next message in the chat or
 after ten minutes, whichever comes first.
 
 ## Rules the model checks

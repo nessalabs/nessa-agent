@@ -75,9 +75,7 @@ export function conversationView(
     ...value,
     messages: value.messages.map((message) => {
       const { usageLimit: limit, views } = message
-      const shown = views
-        ? { ...message, views: viewsOnClient(views, here) }
-        : message
+      const shown = views ? { ...message, views: viewsOnClient(views, here) } : message
       if (limit?.resetsAtMs === undefined) return shown
       return {
         ...shown,

@@ -15,6 +15,7 @@ nessa-data = { path = "../nessa-data" }
 nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-view-timers = { path = "../nessa-view-timers" }
 async-trait = "0.1"
+tracing = "0.1"
 
 [dev-dependencies]
 nessa-local-storage = { path = "../nessa-local-storage" }

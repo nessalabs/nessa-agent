@@ -65,7 +65,7 @@ Sources:
 - **CHATVIEW-013** [test]: The panel asks an agent's question on one card with a row for each answer. The recommended one is marked and says why, and pressing a row answers the question once.
 - **CHATVIEW-014** [test]: The agent sets a timer with a name and a length of up to a day. It cannot change one afterwards, only end it, which cancels it. A timer the turn has no room for never runs.
 - **CHATVIEW-015** [test]: A timer is one bar with the time left, Pause and Cancel, the same in the main window and in the panel. When it ends, the same bar says so in the same place, and once put away it is a small card. A press that did not arrive says so and can be tried again.
-- **CHATVIEW-016**: When a timer rings, the computer shows one notice that names it, wherever the person is looking, and takes it back once the timer is put away. The card is the same timer in both windows, also after the gateway was away.
+- **CHATVIEW-016**: When a timer in a chat that is not archived rings, the computer shows one notice that names it, wherever the person is looking, and takes it back once the timer is put away. The card is the same timer in both windows, also after the gateway was away.
   Required scenarios: timer-rings-once
   Tier: merge
 

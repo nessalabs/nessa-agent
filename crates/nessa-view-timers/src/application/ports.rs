@@ -72,7 +72,7 @@ pub trait TimerStore: Send + Sync {
 
     async fn take_due(&self, id: &TimerId, now: u64) -> Result<Option<Kept>, StoreProblem>;
 
-    async fn chat_went_on(&self, chat: &str, now: u64) -> Result<bool, StoreProblem>;
+    async fn chat_went_on(&self, chat: &str, said_at: u64) -> Result<bool, StoreProblem>;
 
     async fn take_away(&self, id: &TimerId, now: u64) -> Result<(), StoreProblem>;
 

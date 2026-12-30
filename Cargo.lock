@@ -7433,6 +7433,7 @@ dependencies = [
  "nessa-view-timers",
  "tempfile",
  "tokio",
+ "tracing",
 ]
 
 [[package]]

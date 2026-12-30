@@ -1,6 +1,7 @@
 use super::*;
 use nessa_conversation::application::TimerPressError;
 use nessa_session_view::agent_view::{ClockState, ConversationAgentView, ViewClock};
+use nessa_session_view::view::{ConversationBound, ConversationPoint};
 use nessa_view_timers::domain::Control;
 
 const MINUTE: u64 = 60_000;
@@ -123,6 +124,30 @@ async fn spec_chatview_006_the_next_message_ends_undo() {
     let cancelled = until(&fixture, "closes", closed).await;
     assert_eq!(cancelled.state, ClockState::Cancelled);
     let _ = release.send(());
+}
+
+#[tokio::test]
+async fn spec_chatview_006_a_timer_on_an_earlier_page_stands_as_it_does_now() {
+    let fixture = published().await;
+    let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
+    let mut tools = client(&fixture).await;
+    called(&mut tools, tea(), false).await;
+    press(&fixture, "person", "p", Control::Pause, 1)
+        .await
+        .unwrap();
+    let _ = release.send(());
+    let next = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "next").await;
+    let before = ConversationBound::Point(ConversationPoint {
+        execution_id: "next".into(),
+        at: None,
+    });
+    let (chat, by) = (fixture.source.clone(), caller("earlier"));
+    let page = fixture.service.read_earlier(&chat, &by, &before, None);
+    let page = page.await.unwrap();
+    let mut views = page.messages.iter().flat_map(|message| &message.views);
+    let clock = views.next().unwrap().clock.clone().unwrap();
+    assert_eq!((clock.state, clock.revision), (ClockState::Paused, 2));
+    let _ = next.send(());
 }
 
 #[tokio::test]

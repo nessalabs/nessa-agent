@@ -73,10 +73,16 @@ pub(crate) fn changed_views(
         .enumerate()
         .map(|(place, invocation)| (invocation.request.execution_id.as_str(), place))
         .collect();
+    let timers: HashSet<String> = shown
+        .values()
+        .flatten()
+        .filter(|view| view.content.timer.is_some())
+        .map(|view| view.view_id.clone())
+        .collect();
     let mut latest: HashMap<String, usize> = snapshot
         .views
         .iter()
-        .filter(|record| record.revision > 1)
+        .filter(|record| record.revision > 1 || timers.contains(&record.view.to_string()))
         .filter_map(|record| {
             let place = places.get(record.changed_by.as_str())?;
             Some((record.view.to_string(), *place))

@@ -127,20 +127,31 @@ impl Raw {
     }
 }
 
-fn listed(
+fn readable(
     connection: &Connection,
     which: &str,
     params: impl Params,
 ) -> Result<Vec<Kept>, StoreProblem> {
+    let found = listed(connection, which, params)?;
+    let all = found.len();
+    let kept: Vec<_> = found.into_iter().flatten().collect();
+    if kept.len() < all {
+        tracing::warn!(left_out = all - kept.len(), "kept timers can't be read");
+    }
+    Ok(kept)
+}
+
+fn listed(
+    connection: &Connection,
+    which: &str,
+    params: impl Params,
+) -> Result<Vec<Option<Kept>>, StoreProblem> {
     let mut statement = connection
         .prepare_cached(&format!("{FIELDS} {which}"))
         .map_err(unavailable)?;
     let rows = statement.query_map(params, raw).map_err(unavailable)?;
-    rows.map(|row| {
-        let kept = row.map_err(unavailable)?.read();
-        kept.ok_or_else(|| unavailable("a kept timer can't be read"))
-    })
-    .collect()
+    rows.map(|row| Ok(row.map_err(unavailable)?.read()))
+        .collect()
 }
 
 pub fn one(connection: &Connection, id: &TimerId) -> Result<Option<Kept>, StoreProblem> {
@@ -149,15 +160,16 @@ pub fn one(connection: &Connection, id: &TimerId) -> Result<Option<Kept>, StoreP
         "WHERE chat = ?1 AND view = ?2",
         params![id.chat, id.view],
     )?;
-    Ok(found.into_iter().next())
+    let kept = |kept: Option<Kept>| kept.ok_or_else(|| unavailable("a kept timer can't be read"));
+    found.into_iter().next().map(kept).transpose()
 }
 
 pub fn of_chat(connection: &Connection, chat: &str) -> Result<Vec<Kept>, StoreProblem> {
-    listed(connection, "WHERE chat = ?1 ORDER BY view", params![chat])
+    readable(connection, "WHERE chat = ?1 ORDER BY view", params![chat])
 }
 
 pub fn running(connection: &Connection) -> Result<Vec<Kept>, StoreProblem> {
-    listed(
+    readable(
         connection,
         "WHERE standing = 'running' ORDER BY ends_ms",
         [],
@@ -165,7 +177,7 @@ pub fn running(connection: &Connection) -> Result<Vec<Kept>, StoreProblem> {
 }
 
 pub fn rung(connection: &Connection, since: u64) -> Result<Vec<Kept>, StoreProblem> {
-    listed(
+    readable(
         connection,
         "WHERE standing = 'finished' AND at_ms >= ?1 ORDER BY at_ms",
         params![whole(since)?],
@@ -223,6 +235,13 @@ pub fn remove(connection: &Connection, id: &TimerId) -> Result<(), StoreProblem>
             "DELETE FROM timers WHERE chat = ?1 AND view = ?2",
             params![id.chat, id.view],
         )
+        .map_err(unavailable)?;
+    Ok(())
+}
+
+pub fn remove_chat(connection: &Connection, chat: &str) -> Result<(), StoreProblem> {
+    connection
+        .execute("DELETE FROM timers WHERE chat = ?1", params![chat])
         .map_err(unavailable)?;
     Ok(())
 }

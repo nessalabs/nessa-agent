@@ -102,8 +102,39 @@ async fn spec_chatview_005_a_timer_that_ended_while_the_gateway_was_off_rings_on
     let again = gateway(folder.path(), 30 * MINUTE);
     assert_eq!(rings(&again).await, 1, "it is still up after a restart");
     assert!(again.clock.armed().is_empty());
-    again.clock.at(86 * MINUTE);
+    again.clock.at(80 * MINUTE + 1);
     assert_eq!(rings(&again).await, 0, "an hour later it is not");
+}
+
+#[tokio::test]
+async fn spec_chatview_005_a_timer_long_over_ends_without_a_ring() {
+    let folder = tempfile::tempdir().unwrap();
+    start(&gateway(folder.path(), 0)).await;
+    let next_day = gateway(folder.path(), 24 * 60 * MINUTE);
+    until_it_rang(&next_day).await;
+    assert_eq!(rings(&next_day).await, 0);
+}
+
+#[tokio::test]
+async fn one_timer_that_cant_be_read_stops_no_other() {
+    let folder = tempfile::tempdir().unwrap();
+    let before = gateway(folder.path(), 0);
+    start(&before).await;
+    drop(before);
+    let file = folder.path().join("home/view-timers.sqlite3");
+    nessa_data::local::rusqlite::Connection::open(file)
+        .unwrap()
+        .execute(
+            "INSERT INTO timers SELECT chat, 'broken', label, length_ms * 1000, revision,
+                standing, ends_ms, left_ms, at_ms, closed FROM timers",
+            [],
+        )
+        .unwrap();
+    let back = gateway(folder.path(), 25 * MINUTE);
+    until_it_rang(&back).await;
+    assert_eq!(rings(&back).await, 1);
+    back.timers.erase_chat("chat").await.unwrap();
+    assert!(back.timers.of_chat("chat").await.unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -144,7 +175,11 @@ async fn spec_chatview_006_the_next_message_closes_undo_and_takes_the_ring_down(
     press(Control::Cancel, 1, "c").await.unwrap();
     press(Control::Undo, 2, "u").await.unwrap();
     press(Control::Cancel, 3, "c2").await.unwrap();
-    gateway.timers.chat_went_on("chat").await.unwrap();
+    gateway
+        .timers
+        .chat_went_on("chat", gateway.timers.now())
+        .await
+        .unwrap();
     assert_eq!(
         press(Control::Undo, 4, "u2").await,
         Err(ChangeProblem::Changed { revision: 4 })
@@ -167,7 +202,11 @@ async fn spec_chatview_006_the_next_message_closes_undo_and_takes_the_ring_down(
     tokio::time::timeout(Duration::from_secs(10), rang)
         .await
         .expect("the second timer rings");
-    gateway.timers.chat_went_on("chat").await.unwrap();
+    gateway
+        .timers
+        .chat_went_on("chat", gateway.timers.now())
+        .await
+        .unwrap();
     assert_eq!(rings(&gateway).await, 0);
 }
 

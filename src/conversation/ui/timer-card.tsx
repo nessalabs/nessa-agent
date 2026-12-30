@@ -45,24 +45,26 @@ function GoingTimer({
   const paused = clock.state === "paused"
   return (
     <MiniView shape="bar" tone="orange" label={`Timer, ${facts.label}`}>
-      <MiniViewAction
-        key="toggle"
-        size="round"
-        tone="orange"
-        label={paused ? "Resume" : "Pause"}
-        disabled={busy}
-        onClick={() => press(paused ? "resume" : "pause")}
-      >
-        {paused ? <Play fill="currentColor" /> : <Pause fill="currentColor" />}
-      </MiniViewAction>
-      <MiniViewAction
-        size="round"
-        label="Cancel the timer"
-        disabled={busy}
-        onClick={() => press("cancel")}
-      >
-        <X />
-      </MiniViewAction>
+      <span className="timer-card-controls" data-paired-actions="">
+        <MiniViewAction
+          key="toggle"
+          size="round"
+          tone="orange"
+          label={paused ? "Resume" : "Pause"}
+          disabled={busy}
+          onClick={() => press(paused ? "resume" : "pause")}
+        >
+          {paused ? <Play fill="currentColor" /> : <Pause fill="currentColor" />}
+        </MiniViewAction>
+        <MiniViewAction
+          size="round"
+          label="Cancel the timer"
+          disabled={busy}
+          onClick={() => press("cancel")}
+        >
+          <X />
+        </MiniViewAction>
+      </span>
       <Stat
         size="lg"
         captionSide="start"
@@ -138,7 +140,7 @@ function StoppedTimer({
         </MiniViewTile>
       }
       title="Timer cancelled"
-      detail={`${facts.label}, ${timeLeftText(clock.leftMs ?? 0)} left`}
+      detail={`${timeLeftText(clock.leftMs ?? 0)} left, ${facts.label}`}
       action={
         open ? (
           <MiniViewAction size="small" disabled={busy} onClick={() => press("undo")}>
@@ -194,7 +196,7 @@ export function TimerCard({
   if (!clock || revision === undefined)
     return (
       <MiniViewNote
-        className="agent-view-card"
+        className="timer-card"
         data-view={viewId}
         leading={
           <MiniViewTile>
