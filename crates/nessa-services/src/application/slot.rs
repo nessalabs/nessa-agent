@@ -15,6 +15,7 @@ pub(super) fn entry(service: &Service, by: Actor, what: What) -> Entry {
     Entry {
         at: clock::wall_now(),
         by,
+        service: Some(service.id.clone()),
         chat: service.chat.clone(),
         name: service.name.clone(),
         run: Some(service.run.number()),
