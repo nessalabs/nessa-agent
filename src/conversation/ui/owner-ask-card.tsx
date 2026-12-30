@@ -108,11 +108,9 @@ export function OwnerAskCard({
         ))}
       </div>
       {aside}
-      {sending === null ? null : (
-        <p role="status" className="sr-only">
-          Sending {sending}
-        </p>
-      )}
+      <p role="status" className="sr-only" data-owner-ask-sending>
+        {sending === null ? "" : `Sending ${sending}`}
+      </p>
       {failure ? (
         <p
           role="status"

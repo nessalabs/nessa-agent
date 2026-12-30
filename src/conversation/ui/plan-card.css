@@ -75,6 +75,10 @@
 
 .plan-card-toggle {
   flex: none;
+  margin-inline-end: -8px;
+}
+
+.plan-card-open .plan-card-toggle {
   margin-inline-end: -14px;
 }
 

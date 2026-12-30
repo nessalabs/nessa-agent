@@ -19,7 +19,9 @@ export function PlanCard({ plan }: { plan: AgentPlan | undefined }) {
   const hadFocus = useRef(false)
   const keepFocus = useCallback((button: HTMLButtonElement | null) => {
     if (!button) return
-    if (hadFocus.current) button.focus({ preventScroll: true })
+    const { activeElement, body } = button.ownerDocument
+    if (hadFocus.current && activeElement === body) button.focus({ preventScroll: true })
+    hadFocus.current = false
     return () => {
       hadFocus.current = button.ownerDocument.activeElement === button
     }

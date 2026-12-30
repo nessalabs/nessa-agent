@@ -54,8 +54,11 @@ it("offers every choice again when the gateway did not take the answer (CHATVIEW
       />,
     )
   })
+  const said = container.querySelector("[data-owner-ask-sending]") ?? document.body
+  expect(said.textContent).toBe("")
   act(() => choice("Wait").click())
   expect(sent).toEqual([[ask.askId, "Wait"]])
+  expect(said.textContent).toBe("Sending Wait")
   expect(container.querySelector("[aria-busy='true']")).not.toBeNull()
   await act(async () => settle("failed"))
   expect(container.querySelector("[data-owner-ask-failure]")?.textContent).toContain(

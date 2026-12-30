@@ -53,12 +53,12 @@ const asked = (turnId: string): Turn => ({
   receipt: "delivered",
   content: textContent(`Ask ${turnId}`),
 })
-const answered = (turnId: string, text: string): Turn => ({
+const answered = (turnId: string, text: string, status = "completed"): Turn => ({
   id: `${turnId}:assistant`,
   from: "assistant",
   turnId,
   text,
-  status: "completed",
+  status,
   parts: [
     ...(text
       ? [{ offset: 0, kind: "text" as const, text, toolId: "", noticeId: "" }]
@@ -144,10 +144,15 @@ it("draws each plan under the answer that set it, and its call as no step (CHATV
 })
 
 it("keeps the plan of a turn that has no line of its own in its place (CHATVIEW-012)", () => {
-  draw([answered("own", "")], ["own"])
+  draw([answered("own", "", "running")], ["own"])
   order("Step of own")
   draw(
-    [asked("one"), answered("one", "First."), answered("own", ""), asked("two")],
+    [
+      asked("one"),
+      answered("one", "First."),
+      answered("own", "", "running"),
+      asked("two"),
+    ],
     ["one", "own"],
   )
   order("First.", "Step of one", "Step of own", "Ask two")
