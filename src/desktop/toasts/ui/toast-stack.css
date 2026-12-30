@@ -3,7 +3,7 @@
   --toast-peek: 10px;
   position: fixed;
   right: calc(2 * var(--desktop-gutter));
-  bottom: calc(2 * var(--desktop-gutter));
+  bottom: calc(2 * var(--desktop-gutter) + var(--toast-lift, 0px));
   z-index: 1060;
   width: min(var(--desktop-notice-width), calc(100vw - 4 * var(--desktop-gutter)));
   pointer-events: none;

@@ -4,6 +4,7 @@ import { useClipboardWrite } from "../../../conversation"
 import { IconButton } from "../../ui/icon-button"
 import { STACKED, type ToastAction } from "../model/toasts"
 import { DesktopIcon } from "../../ui/icons"
+import { useLift } from "./use-lift"
 import "../../ui/notice-card.css"
 import "./toast-stack.css"
 
@@ -31,6 +32,8 @@ export function ToastStack({
   onFocusWithin: (within: boolean) => void
   onDismiss: (id: string) => void
 }) {
+  const stack = useRef<HTMLElement>(null)
+  const lift = useLift(stack, expanded)
   const list = useRef<HTMLOListElement>(null)
   const front = toasts.at(-1)?.id
   useLayoutEffect(() => {
@@ -45,10 +48,12 @@ export function ToastStack({
   }, [front])
   return (
     <section
+      ref={stack}
       className="desktop-toasts"
       aria-label="Notifications"
       data-toasts=""
       data-expanded={expanded ? "" : undefined}
+      style={{ "--toast-lift": `${lift}px` } as React.CSSProperties}
       onPointerEnter={() => onPointer(true)}
       onPointerLeave={() => onPointer(false)}
       onFocus={() => onFocusWithin(true)}

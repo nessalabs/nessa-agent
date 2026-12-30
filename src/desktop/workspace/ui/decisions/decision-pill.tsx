@@ -1,3 +1,4 @@
+import { useKeptClear } from "../../../ui/clear-places"
 import { useEffect, useRef, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Kbd } from "@nessa-ui/react/kbd"
@@ -121,6 +122,7 @@ export function DecisionPill({
     isOpen: field !== undefined && !needs && !folded,
     isSending,
   })
+  const keptClear = useKeptClear()
   const { ask } = decision
   const fieldWords =
     field?.kind === "note"
@@ -149,7 +151,7 @@ export function DecisionPill({
   const offerRethink = staleRule && rethinkAllowed && picked.length === 0
 
   return (
-    <div className="decision-pill-dock" data-folded={folded || undefined}>
+    <div ref={keptClear} className="decision-pill-dock" data-folded={folded || undefined}>
       {offerRethink && mode.kind === "choose" ? (
         <span
           className="decisions-view-failure"
