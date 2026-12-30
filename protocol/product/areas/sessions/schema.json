@@ -5738,6 +5738,24 @@
       "required": ["items", "complete"],
       "description": "One catalogue page of the caller's summaries, and whether the pass is finished. The page size is the catalogue bound, not a larger sessions.list."
     },
+    "SessionScreen": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The place on the person's screen a message was asked from.",
+      "properties": {
+        "app": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "The app that was in front, by its name."
+        },
+        "field": {
+          "type": "boolean",
+          "description": "Whether a field that Nessa can read had the keyboard."
+        }
+      },
+      "required": ["app", "field"]
+    },
     "SessionSendParams": {
       "type": "object",
       "additionalProperties": false,
@@ -5750,6 +5768,10 @@
         "press": {
           "$ref": "#/$defs/SessionViewPress",
           "description": "The button of a view this message presses. The text is that button's answer and the message carries nothing else."
+        },
+        "screen": {
+          "$ref": "#/$defs/SessionScreen",
+          "description": "What the person had in front of them when they held the keys to ask. The gateway asks only the connection that sent this message about that place, only for this turn, and saves none of it."
         },
         "sessionId": {
           "type": "string",

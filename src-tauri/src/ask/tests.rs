@@ -3,6 +3,8 @@ use std::sync::{Arc, Mutex};
 use super::application::{AskScreen, Asks, BarTold, ScreenCamera, Takes, STUCK_TICKS};
 use super::domain::{AskKeys, Chord, Keys, Modifiers, NoPicture, Told, HOLD_TICKS};
 
+use crate::typing::application::FieldFinder;
+
 const BOTH: Modifiers = Modifiers {
     control: true,
     option: true,
@@ -94,21 +96,37 @@ impl ScreenCamera for Camera {
     }
 }
 
+#[derive(Default)]
+struct Finder(Mutex<Vec<Option<u64>>>);
+
+impl FieldFinder for Finder {
+    fn held(&self, ask: u64) {
+        self.0.lock().unwrap().push(Some(ask));
+    }
+    fn let_go(&self) {
+        self.0.lock().unwrap().push(None);
+    }
+}
+
 struct Bench {
     asks: Asks,
     screen: Arc<Screen>,
+    finder: Arc<Finder>,
 }
 
 impl Bench {
     fn new(may_take: bool) -> Self {
         let screen = Arc::new(Screen::default());
+        let finder = Arc::new(Finder::default());
         Self {
             asks: Asks::new(
                 screen.clone(),
                 Arc::new(Camera(may_take)),
+                finder.clone(),
                 AskKeys::ControlOption,
             ),
             screen,
+            finder,
         }
     }
     fn hold(&self) {
@@ -141,6 +159,15 @@ fn spec_holdask_001_a_short_press_or_another_key_asks_nothing() {
         bench.asks.down(BOTH, 2);
     }
     assert_eq!(bench.screen.did(), Vec::<String>::new());
+}
+
+#[test]
+fn spec_onscreen_001_the_field_is_looked_for_only_while_the_keys_are_held() {
+    let bench = Bench::new(true);
+    bench.hold();
+    assert_eq!(*bench.finder.0.lock().unwrap(), [Some(1)]);
+    bench.asks.down(NONE, 0);
+    assert_eq!(*bench.finder.0.lock().unwrap(), [Some(1), None]);
 }
 
 #[test]

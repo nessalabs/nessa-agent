@@ -91,6 +91,12 @@
       "lane": "requests",
       "result": "WindowAnswerResult"
     },
+    "window.answerScreen": {
+      "params": "WindowAnswerScreenParams",
+      "grant": "window.change",
+      "lane": "requests",
+      "result": "WindowAnswerScreenResult"
+    },
     "window.get": {
       "params": null,
       "grant": "window.read",
@@ -256,6 +262,8 @@
     "follows.changed": "FollowsChanged",
     "follows.ended": "FollowsEnded",
     "window.asked": "WindowAsk",
+    "window.screenAsked": "ScreenAsk",
+    "window.screenEnded": "ScreenEnded",
     "terminals.outputAdded": "TerminalOutput",
     "window.agentTabsChanged": "BrowserAgentChanged",
     "terminals.listChanged": "TerminalListed"

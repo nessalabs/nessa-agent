@@ -138,6 +138,10 @@ objc2-app-kit = { version = "0.3", features = [
   "objc2-core-graphics",
   "block2",
   "objc2-core-foundation",
+  # `typing` pastes into another app's field and puts the clipboard back.
+  "NSPasteboard",
+  "NSPasteboardItem",
+  "NSRunningApplication",
 ] }
 # `NSURL`, `NSString` and `NSError` are the added features: `attachments`
 # asks the filesystem for a path's content type through `NSURLContentTypeKey`,
@@ -199,7 +203,7 @@ objc2-local-authentication = { version = "0.3", default-features = false, featur
 # Already in the tree under objc2-app-kit. `CFRunLoop` is how
 # `traffic_lights.rs` puts the buttons back each time the main run loop is about
 # to sleep, after whatever AppKit moved without saying so.
-objc2-core-foundation = { version = "0.3", features = ["CFRunLoop", "CFDate", "CFCGTypes", "block2"] }
+objc2-core-foundation = { version = "0.3", features = ["CFRunLoop", "CFDate", "CFCGTypes", "CFString", "CFNumber", "block2"] }
 # Already in the tree. `ask` reads which modifier keys are held, where the
 # pointer is, and whether this Mac lets Nessa Panel picture the screen.
 objc2-core-graphics = { version = "0.3", default-features = false, features = [
@@ -209,6 +213,7 @@ objc2-core-graphics = { version = "0.3", default-features = false, features = [
   "CGEventSource",
   "CGEventTypes",
   "CGImage",
+  "CGRemoteOperation",
   "CGWindow",
   "objc2",
 ] }

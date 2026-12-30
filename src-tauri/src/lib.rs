@@ -52,6 +52,7 @@ mod surface_credential;
 #[cfg(all(test, unix))]
 mod test_executable;
 mod tray;
+mod typing;
 mod updater;
 mod vault;
 
@@ -210,6 +211,10 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             ask::infrastructure::commands::ask_taken,
             ask::infrastructure::commands::ask_panel_open,
             ask::infrastructure::commands::ask_not_sent,
+            typing::infrastructure::commands::screen_begin,
+            typing::infrastructure::commands::screen_over,
+            typing::infrastructure::commands::screen_read,
+            typing::infrastructure::commands::screen_type,
             speech::infrastructure::commands::speech_model_read,
             speech::infrastructure::commands::speech_model_get,
             speech::infrastructure::commands::speech_model_cancel,
@@ -489,6 +494,9 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             if matches!(event, tauri::RunEvent::Exit) {
                 if let Some(link) = app.try_state::<roles::PanelLink>() {
                     link.forget_link_file();
+                }
+                if let Some(ask) = app.try_state::<ask::infrastructure::AskDeps>() {
+                    ask.fields.give_back();
                 }
                 browser_loop.clear();
                 if let Some(vault) = app.try_state::<VaultDeps>() {
