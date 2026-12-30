@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { useElapsed, useNow, useVisibilityPoll } from "../../../clock"
@@ -157,6 +157,10 @@ export function SimulatorView({
   const [picture, setPicture] = useState<ShownPicture>()
   const [photoTold, setPhotoTold] = useState<string>()
   const [filmedMs, setFilmedMs] = useState<number>()
+  const onFilming = useCallback((ms: number | undefined) => {
+    setFilmedMs(ms)
+    if (ms === 0) setPhotoTold(undefined)
+  }, [])
   const note = (picture ? pictureNote(picture.state) : undefined) ?? photoTold
   const isSlow = useIsSlow(shown.kind === "phone" && shown.power === "starting")
   useVisibilityPoll({
@@ -291,7 +295,7 @@ export function SimulatorView({
                   onPhoto(new File([photo], `${name}.png`, { type: photo.type })),
                 ))
             }
-            onFilming={setFilmedMs}
+            onFilming={onFilming}
             onFilm={
               onPhoto &&
               ((video) =>

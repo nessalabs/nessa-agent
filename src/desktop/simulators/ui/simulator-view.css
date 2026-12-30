@@ -770,6 +770,7 @@
 }
 
 .phone-recording {
+  margin-inline-start: -10px;
   flex: none;
   color: var(--muted-foreground);
   font-size: var(--desktop-text-body);

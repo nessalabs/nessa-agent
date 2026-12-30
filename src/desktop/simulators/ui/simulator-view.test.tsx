@@ -872,12 +872,17 @@ it("[SIMVIEW-022|test|added,refused] records the phone until it is stopped and p
   })
   expect(host.querySelector(".phone-trouble")?.textContent).toBe("Added to your message")
   expect(the(name)).toBeDefined()
+  await press(name)
+  expect(host.querySelector(".phone-recording")?.textContent).toBe("Recording 0:00")
+  await press("Stop recording")
+  await pass(0)
+  onPhoto.mockClear()
   canFilm = false
   await press(name)
   expect(host.querySelector(".phone-trouble")?.textContent).toBe(
     "Couldn’t record the phone",
   )
-  expect(onPhoto).toHaveBeenCalledTimes(1)
+  expect(onPhoto).not.toHaveBeenCalled()
 })
 
 it("[SIMVIEW-022|test|ends-by-itself] ends after three minutes, and keeps what it has when the phone goes away", async () => {
