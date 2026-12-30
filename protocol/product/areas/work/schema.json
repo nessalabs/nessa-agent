@@ -206,7 +206,7 @@
           "minLength": 1,
           "maxLength": 255,
           "x-utf8MaxBytes": 255,
-          "description": "The title its newest version's first heading gives it, as plain text. Absent when its title is its name: nobody wrote a heading, or someone gave it the name."
+          "description": "The title its text's first line with words gives it, as plain text. Absent when its title is its name: its text has no such line, or someone gave it the name."
         },
         "mediaType": {
           "type": "string",
@@ -431,13 +431,17 @@
           "type": "boolean",
           "description": "Whether later versions remain: ask again with after set to the last version here. A page has the name and title of its own moment, so after a rename only the last page's are current."
         },
+        "named": {
+          "type": "boolean",
+          "description": "Whether someone gave the artifact its name. Its title is then its name, whatever its text says; otherwise a window that edits the text shows the text's first line."
+        },
         "revision": {
           "type": "integer",
           "minimum": 1,
           "description": "The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final."
         }
       },
-      "required": ["artifactId", "items", "more", "revision"]
+      "required": ["artifactId", "items", "more", "named", "revision"]
     },
     "ArtifactUpload": {
       "type": "object",

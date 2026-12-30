@@ -6,7 +6,7 @@ use super::{
     RequestScope, UnlinkBy, WriteRequest, Written,
 };
 use crate::domain::{
-    BlobName, CommentId, CommentRefusal, FoldedName, FolderId, Heading, ProjectId, Refusal,
+    BlobName, CommentId, CommentRefusal, FirstLine, FoldedName, FolderId, ProjectId, Refusal,
     RoomLeft,
 };
 use async_trait::async_trait;
@@ -27,7 +27,7 @@ pub struct StoredFile {
     pub blob: BlobName,
     pub digest: Sha256Digest,
     pub size: u64,
-    pub heading: Option<Heading>,
+    pub first_line: Option<FirstLine>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

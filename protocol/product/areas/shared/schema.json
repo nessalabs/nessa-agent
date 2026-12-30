@@ -760,7 +760,7 @@
           "minLength": 1,
           "maxLength": 255,
           "x-utf8MaxBytes": 255,
-          "description": "The title its newest version's first heading gives it, as plain text. Absent when its title is its name: nobody wrote a heading, or someone gave it the name."
+          "description": "The title its text's first line with words gives it, as plain text. Absent when its title is its name: its text has no such line, or someone gave it the name."
         },
         "digest": {
           "type": "string",

@@ -224,7 +224,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   ArtifactsListSessionsResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"artifactId":{"$ref":"ArtifactId"},"items":{"type":["array"],"maxItems":50,"items":{"$ref":"ArtifactSession"}},"next":{"$ref":"ListCursor"}},"required":["artifactId","items"]}',
   ArtifactsListVersionsResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"artifactId":{"$ref":"ArtifactId"},"items":{"type":["array"],"maxItems":200,"items":{"$ref":"SessionArtifact"}},"more":{"type":["boolean"]},"revision":{"type":["integer"],"minimum":1}},"required":["artifactId","items","more","revision"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"artifactId":{"$ref":"ArtifactId"},"items":{"type":["array"],"maxItems":200,"items":{"$ref":"SessionArtifact"}},"more":{"type":["boolean"]},"named":{"type":["boolean"]},"revision":{"type":["integer"],"minimum":1}},"required":["artifactId","items","more","named","revision"]}',
   ArtifactsMarkOpenedResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"marked":{"type":["boolean"]}},"required":["marked"]}',
   ArtifactsReadResult:

@@ -1,0 +1,218 @@
+[
+  {
+    "markdown": "# Release notes 0.9\n\ntext",
+    "line": "Release notes 0.9"
+  },
+  {
+    "markdown": "Encryption test",
+    "line": "Encryption test"
+  },
+  {
+    "markdown": "Encryption test\n\n# Later",
+    "line": "Encryption test"
+  },
+  {
+    "markdown": "Some **text** first.\n\n## Second level\n# Later",
+    "line": "Some text first."
+  },
+  {
+    "markdown": "Underlined\n===\n",
+    "line": "Underlined"
+  },
+  {
+    "markdown": "#\n\n# Words",
+    "line": "Words"
+  },
+  {
+    "markdown": "#\n\nWords",
+    "line": "Words"
+  },
+  {
+    "markdown": "\n\n  \nAfter blanks\n",
+    "line": "After blanks"
+  },
+  {
+    "markdown": "&#8203;\n\nAfter a kept blank\n",
+    "line": "After a kept blank"
+  },
+  {
+    "markdown": "# The `plan` for **big** [links](https://a.example) ##",
+    "line": "The plan for big links"
+  },
+  {
+    "markdown": "# ![Nessa](logo.png) guide",
+    "line": "guide"
+  },
+  {
+    "markdown": "![Logo](logo.png)\n\n# Nessa",
+    "line": "Nessa"
+  },
+  {
+    "markdown": "# <b>Bold</b>\ttab",
+    "line": "Bold tab"
+  },
+  {
+    "markdown": "# a‮b؜c",
+    "line": "abc"
+  },
+  {
+    "markdown": "# ㅤ‍⠀\n\n# Seen",
+    "line": "Seen"
+  },
+  {
+    "markdown": "# 👩‍💻 ❤️",
+    "line": "👩‍💻 ❤️"
+  },
+  {
+    "markdown": "# R&amp;D \\*now\\*",
+    "line": "R&D *now*"
+  },
+  {
+    "markdown": "Two\nlines\n---\n",
+    "line": "Two lines"
+  },
+  {
+    "markdown": "Wrapped\nin the file\n\nNext",
+    "line": "Wrapped in the file"
+  },
+  {
+    "markdown": "One  \nTwo",
+    "line": "One"
+  },
+  {
+    "markdown": "One\\\nTwo",
+    "line": "One"
+  },
+  {
+    "markdown": "# a<br>b<BR/>c<b>d</b>",
+    "line": "a"
+  },
+  {
+    "markdown": "<br>b",
+    "line": "b"
+  },
+  {
+    "markdown": "---\n\nAfter a rule\n",
+    "line": "After a rule"
+  },
+  {
+    "markdown": "---\r\na: b\r\n---\r\n# Shown\r\n",
+    "line": "Shown"
+  },
+  {
+    "markdown": "﻿# Marked",
+    "line": "Marked"
+  },
+  {
+    "markdown": "﻿---\na: b\n---\n# Shown",
+    "line": "Shown"
+  },
+  {
+    "markdown": "---\ntitle: hidden\n---\n\nShown",
+    "line": "Shown"
+  },
+  {
+    "markdown": "+++\ntitle = 1\n+++\nShown",
+    "line": "Shown"
+  },
+  {
+    "markdown": "1. ```\n- x\n\n# After",
+    "line": "x"
+  },
+  {
+    "markdown": "```sh\nnpm install\nnpm start\n```\n\n# Real",
+    "line": "npm install"
+  },
+  {
+    "markdown": "    indented\n    code\n",
+    "line": "indented"
+  },
+  {
+    "markdown": "<!--\n# hidden\n-->\n\n# Shown",
+    "line": "Shown"
+  },
+  {
+    "markdown": "> # quoted\n",
+    "line": "quoted"
+  },
+  {
+    "markdown": "- # listed\n",
+    "line": "listed"
+  },
+  {
+    "markdown": "- one\n  - two\n",
+    "line": "one"
+  },
+  {
+    "markdown": "- [ ] Buy milk\n- [x] Bread\n",
+    "line": "Buy milk"
+  },
+  {
+    "markdown": "| Name | Age |\n| --- | --- |\n| Ana | 3 |\n",
+    "line": "Name Age"
+  },
+  {
+    "markdown": "~~Old~~ new\n",
+    "line": "Old new"
+  },
+  {
+    "markdown": "#no-space\n",
+    "line": "#no-space"
+  },
+  {
+    "markdown": "[^1]: A note\n\nWords[^1]\n",
+    "line": "Words"
+  },
+  {
+    "markdown": "[a]: https://a.example\n\n[Linked][a]\n",
+    "line": "Linked"
+  },
+  {
+    "markdown": "https://a.example/b\n",
+    "line": "https://a.example/b"
+  },
+  {
+    "markdown": "",
+    "line": null
+  },
+  {
+    "markdown": "\n",
+    "line": null
+  },
+  {
+    "markdown": "***\n",
+    "line": null
+  },
+  {
+    "markdown": "![Only](a.png)\n",
+    "line": null
+  },
+  {
+    "markdown": "a﻿b\n",
+    "line": "ab"
+  },
+  {
+    "markdown": "A&#10;B\n",
+    "line": "A B"
+  },
+  {
+    "markdown": "- [ ] \n\nb\n",
+    "line": "b"
+  },
+  {
+    "markdown": "- [ ] \n  - sub\n",
+    "line": "sub"
+  },
+  {
+    "markdown": "```\n\nActual title\n```\n\nLater\n",
+    "line": "Actual title"
+  },
+  {
+    "markdown": "- [ ] Milk\n",
+    "line": "Milk"
+  },
+  {
+    "markdown": "[Plan][p]\n\nMore\n\n[p]: https://a.example\n",
+    "line": "Plan"
+  }
+]

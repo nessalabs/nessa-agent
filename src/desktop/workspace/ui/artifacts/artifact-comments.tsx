@@ -24,6 +24,7 @@ export interface CommentDraft {
   readonly quote?: string
   readonly anchor?: ArtifactAnchor
   readonly version?: number
+  readonly unsaved?: boolean
   readonly ask?: boolean
   readonly thread?: string
 }
@@ -32,6 +33,7 @@ export interface CommentPost {
   readonly text: string
   readonly anchor?: ArtifactAnchor
   readonly version?: number
+  readonly unsaved?: boolean
   readonly quote?: string
   readonly ask: boolean
   readonly replyTo?: string
@@ -49,6 +51,7 @@ export function CommentsRail({
   onClose,
   onUnsent,
   onPost,
+  onNotSent,
   onResolve,
   quotable,
   offered,
@@ -69,6 +72,7 @@ export function CommentsRail({
   onClose: () => void
   onUnsent: (unsent: boolean) => void
   onPost: (post: CommentPost) => Promise<ArtifactRefusal | undefined>
+  onNotSent: (words: string, refusal: ArtifactRefusal) => void
   onResolve: (commentId: string, resolved: boolean) => void
   quotable: boolean
   offered: boolean
@@ -104,6 +108,7 @@ export function CommentsRail({
     setContext(draft)
     setAsk(draft.ask ?? false)
     setReplyTo(undefined)
+    setRefused(undefined)
     field.current?.focus()
   }, [draft])
   const unsent = text.trim() !== "" || sending
@@ -115,6 +120,8 @@ export function CommentsRail({
   const newThreads = pending.filter((row) => row.replyTo === undefined)
   const repliesTo = (commentId: string) =>
     pending.filter((row) => row.replyTo === commentId)
+  const composed = useRef({ text, context, replyTo })
+  composed.current = { text, context, replyTo }
   const send = async () => {
     if (sending) return
     const checked = commentTextOf(text, artifactBounds)
@@ -132,14 +139,20 @@ export function CommentsRail({
       ...(replyTo ? { replyTo: replyTo.commentId } : {}),
       ...(context?.anchor && !replyTo ? { anchor: context.anchor } : {}),
       ...(context?.version !== undefined && !replyTo ? { version: context.version } : {}),
+      ...(context?.unsaved && !replyTo ? { unsaved: true } : {}),
       ...(context?.quote && !replyTo ? { quote: context.quote } : {}),
     })
     setSending(false)
+    const now = composed.current
+    const isSame = now.context === context && now.replyTo === replyTo
     if (refusal) {
-      setText((now) => (now === "" ? typed : now))
-      setRefused(refusal)
+      if (rail.current && isSame && now.text === "") {
+        setText(typed)
+        setRefused(refusal)
+      } else onNotSent(typed, refusal)
       return
     }
+    if (!isSame) return
     setContext(undefined)
     setReplyTo(undefined)
     setAsk(false)
@@ -398,9 +411,15 @@ export function refusalWords(refusal: ArtifactRefusal): string {
     case "text-too-long":
       return "This is too long to send. Shorten it."
     case "text-not-allowed":
-      return "This text has a character that can't be sent."
+      return "This text has a character that can’t be sent."
     case "version-cap":
       return "This document has as many versions as it can hold."
+    case "quote-changed":
+      return "The text you selected has changed. Select it again."
+    case "quote-not-found":
+      return "Nessa can’t tell which part of the document you mean. Select a different part."
+    case "not-saved-yet":
+      return "This text isn’t saved yet. Try again in a few minutes."
     case "unavailable":
       return "Not available here yet."
     default:

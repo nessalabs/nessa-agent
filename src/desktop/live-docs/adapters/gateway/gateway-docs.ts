@@ -27,6 +27,7 @@ export interface GatewayDocs {
   state(joined: JoinedDoc): Promise<Uint8Array>
   change(liveId: string, update: Uint8Array): Promise<number | undefined>
   presence(liveId: string, at: Uint8Array | null): Promise<void>
+  saveVersion(liveId: string): Promise<number>
   leave(liveId: string): Promise<void>
   follow(listener: DocsListener): () => void
 }
@@ -88,6 +89,7 @@ export function gatewayDocs({
     presence: async (liveId, at) => {
       await cloud.setDocPresence({ liveId, data: toBase64(at ?? new Uint8Array()) })
     },
+    saveVersion: async (liveId) => (await cloud.saveDocVersion({ liveId })).version,
     leave: async (liveId) => {
       await cloud.leaveDoc({ liveId })
     },

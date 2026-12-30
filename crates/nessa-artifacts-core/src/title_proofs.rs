@@ -4,13 +4,13 @@ use crate::{decide_title, TitleFacts, TitleFrom};
 fn proof_artstore_030() {
     let facts: TitleFacts = kani::any();
     let from = decide_title(facts);
-    if from == TitleFrom::Heading {
-        assert!(facts.heading && !facts.renamed);
+    if from == TitleFrom::FirstLine {
+        assert!(facts.first_line && !facts.renamed);
     }
     if from == TitleFrom::Name {
-        assert!(facts.renamed || !facts.heading);
+        assert!(facts.renamed || !facts.first_line);
     }
-    kani::cover!(from == TitleFrom::Heading);
+    kani::cover!(from == TitleFrom::FirstLine);
     kani::cover!(from == TitleFrom::Name && facts.renamed);
     kani::cover!(from == TitleFrom::Name && !facts.renamed);
 }

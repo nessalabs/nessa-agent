@@ -16,9 +16,13 @@ export interface DocSessionListener {
   ended(reason: DocEnded): void
 }
 
+export type SavedVersion =
+  { readonly version: number } | { readonly refused: "read_only" | "full" | "away" }
+
 export interface DocConnection {
   change(update: Uint8Array): void
   presence(at: Uint8Array | null): void
+  saveVersion(): Promise<SavedVersion>
   leave(): void
 }
 

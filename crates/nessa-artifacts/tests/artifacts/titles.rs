@@ -6,8 +6,26 @@ use nessa_artifacts::{
         Arrange, ArrangeAsk, ArtifactStoreError, ArtifactWrite, FacetsBound, LibraryOrder,
         LibraryWalk,
     },
-    domain::{FoldedName, Refusal},
+    domain::{FirstLine, FoldedName, Opening, Refusal},
 };
+
+#[derive(serde::Deserialize)]
+struct Case {
+    markdown: String,
+    line: Option<String>,
+}
+
+#[test]
+fn spec_artstore_031_a_document_is_named_by_its_first_line_with_words() {
+    let cases: Vec<Case> =
+        serde_json::from_str(include_str!("../fixtures/first-lines.json")).unwrap();
+    assert!(!cases.is_empty());
+    for Case { markdown, line } in cases {
+        let found = FirstLine::of("text/markdown", &Opening::of(markdown.as_bytes()));
+        let found = found.as_ref().map(FirstLine::as_str);
+        assert_eq!(found, line.as_deref(), "{markdown:?}");
+    }
+}
 
 fn markdown(mut write: ArtifactWrite) -> ArtifactWrite {
     write.version.media_type = MediaType::parse("text/markdown").unwrap();
@@ -76,13 +94,13 @@ async fn found(world: &World, part: &str) -> usize {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn spec_artstore_031_a_new_version_brings_its_own_heading() {
+async fn spec_artstore_031_a_new_version_brings_its_own_first_line() {
     for world in worlds() {
         let id = document(&world, "plan.md", "# First plan\n").await;
         assert_eq!(titles(&world, id).await.as_deref(), Some("First plan"));
         next_version(&world, id, 1, "# Second *plan*\n").await;
         assert_eq!(titles(&world, id).await.as_deref(), Some("Second plan"));
-        next_version(&world, id, 2, "No heading\n").await;
+        next_version(&world, id, 2, " \n").await;
         assert_eq!(titles(&world, id).await, None);
         next_version(&world, id, 3, "# \u{fffd}\0 back\n").await;
         assert_eq!(titles(&world, id).await.as_deref(), Some("\u{fffd} back"));
@@ -91,7 +109,12 @@ async fn spec_artstore_031_a_new_version_brings_its_own_heading() {
         let kept: Vec<_> = world.store.versions(id).await.unwrap();
         let kept: Vec<_> = kept
             .iter()
-            .map(|version| version.heading.as_ref().map(|heading| heading.as_str()))
+            .map(|version| {
+                version
+                    .first_line
+                    .as_ref()
+                    .map(|first_line| first_line.as_str())
+            })
             .collect();
         assert_eq!(
             kept[..3],
@@ -103,7 +126,7 @@ async fn spec_artstore_031_a_new_version_brings_its_own_heading() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn spec_artstore_032_a_given_name_stays_over_a_later_heading() {
+async fn spec_artstore_032_a_given_name_stays_over_a_later_first_line() {
     for world in worlds() {
         let id = document(&world, "plan.md", "# First plan\n").await;
         assert_eq!(rename(&world, id, "plan.md", "Roadmap.md").await, Ok(true));
@@ -118,13 +141,13 @@ async fn spec_artstore_032_a_given_name_stays_over_a_later_heading() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn spec_artstore_032_the_name_it_has_can_be_given_over_its_heading() {
+async fn spec_artstore_032_the_name_it_has_can_be_given_over_its_first_line() {
     for world in worlds() {
         let id = document(&world, "plan.md", "# First plan\n").await;
         assert_eq!(rename(&world, id, "plan.md", "plan.md").await, Ok(true));
         assert_eq!(titles(&world, id).await, None, "{}", world.kind);
         assert_eq!(rename(&world, id, "plan.md", "plan.md").await, Ok(false));
-        let plain = document(&world, "notes.md", "Only text\n").await;
+        let plain = document(&world, "notes.md", " \n").await;
         assert_eq!(
             rename(&world, plain, "notes.md", "notes.md").await,
             Ok(false)
@@ -138,7 +161,7 @@ async fn spec_artstore_032_the_name_it_has_can_be_given_over_its_heading() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn spec_artstore_032_a_refused_rename_keeps_the_heading() {
+async fn spec_artstore_032_a_refused_rename_keeps_the_first_line() {
     for world in worlds() {
         let id = document(&world, "plan.md", "# First plan\n").await;
         assert_eq!(

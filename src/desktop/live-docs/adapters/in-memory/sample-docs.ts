@@ -51,9 +51,11 @@ export function sampleDocs(
   { people, canWrite, then }: Scene,
   {
     textOf,
+    saveVersion,
     after,
   }: {
     textOf: (key: LiveDocKey) => string | undefined
+    saveVersion: (key: LiveDocKey, text: string) => number
     after: (ms: number, run: () => void) => () => void
   },
 ): LiveDocs {
@@ -78,15 +80,25 @@ export function sampleDocs(
     kept: async () => [],
     session: (key, { notLive }) => ({
       open(listener) {
-        const session = roomOf(key)?.session(someone("Me"), canWrite)
-        if (session === undefined) {
+        const room = roomOf(key)
+        const session = room?.session(someone("Me"), canWrite)
+        if (room === undefined || session === undefined) {
           const cancel = after(0, notLive)
-          return { change: () => {}, presence: () => {}, leave: cancel }
+          return {
+            change: () => {},
+            presence: () => {},
+            saveVersion: async () => ({ refused: "away" }),
+            leave: cancel,
+          }
         }
         const connection = session.open(listener)
         const cancel = then && after(0, () => then(session))
         return {
           ...connection,
+          saveVersion: async () =>
+            canWrite === false
+              ? { refused: "read_only" }
+              : { version: saveVersion(key, room.markdown) },
           leave: () => {
             cancel?.()
             connection.leave()

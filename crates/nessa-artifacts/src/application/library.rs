@@ -1,5 +1,5 @@
 use super::ArtifactOwner;
-use crate::domain::{FoldedName, FolderId, Heading, Place, ProjectId};
+use crate::domain::{FirstLine, FoldedName, FolderId, Place, ProjectId};
 use nessa_agent_ports::agent_execution::sessions::{
     ArtifactId, ArtifactName, ArtifactSource, PublishedFile,
 };
@@ -32,7 +32,7 @@ pub struct ListedArtifact {
     pub id: ArtifactId,
     pub owner: ArtifactOwner,
     pub name: ArtifactName,
-    pub title: Option<Heading>,
+    pub title: Option<FirstLine>,
     pub made_in: Option<ConversationId>,
     pub chats: Vec<ConversationId>,
     pub change: u64,
@@ -52,7 +52,11 @@ impl ListedArtifact {
     }
 }
 
-pub(crate) fn named_with(name: &ArtifactName, title: Option<&Heading>, part: &FoldedName) -> bool {
+pub(crate) fn named_with(
+    name: &ArtifactName,
+    title: Option<&FirstLine>,
+    part: &FoldedName,
+) -> bool {
     FoldedName::of(name.as_str()).holds(part)
         || title.is_some_and(|title| title.folded().holds(part))
 }

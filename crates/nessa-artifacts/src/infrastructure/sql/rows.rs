@@ -4,7 +4,7 @@ use crate::application::{
     LinkedArtifact,
 };
 use crate::application::{Changed, RecordsError, StoredFile};
-use crate::domain::{BlobName, FoldedName, Heading, Place};
+use crate::domain::{BlobName, FirstLine, FoldedName, Place};
 use nessa_agent_domain::{
     agent_execution::{executions::ExecutionId, leases::LeaseId},
     common::value_objects::{MediaType, Sha256Digest},
@@ -169,7 +169,7 @@ pub(super) fn insert_version(
             .collect::<Vec<_>>()
             .join(",")
     });
-    let folded = file.heading.as_ref().map(Heading::folded);
+    let folded = file.first_line.as_ref().map(FirstLine::folded);
     tx.execute(
         "INSERT INTO versions(artifact, number, blob, digest, media_type, size, source, lease,
                               turn, app, recorded_at, replaced, comment, heading, heading_folded)
@@ -188,7 +188,7 @@ pub(super) fn insert_version(
             draft.recorded_at_ms,
             replaced,
             write.ask.comment().map(|comment| comment.to_string()),
-            file.heading.as_ref().map(Heading::as_str),
+            file.first_line.as_ref().map(FirstLine::as_str),
             folded.as_ref().map(FoldedName::as_str)
         ],
     )?;
@@ -299,29 +299,29 @@ fn version(
                 .get::<Option<String>>(first + 11)?
                 .map(|text| artifact_id(&text))
                 .transpose()?,
-            heading: heading(row, first + 12)?,
+            first_line: first_line(row, first + 12)?,
         },
         blob(&row.get::<String>(first + 1)?)?,
     ))
 }
 
-pub(super) fn heading(row: &Row, at: usize) -> Result<Option<Heading>, RecordsError> {
+pub(super) fn first_line(row: &Row, at: usize) -> Result<Option<FirstLine>, RecordsError> {
     row.get::<Option<String>>(at)?
-        .map(|text| Heading::new(&text).ok_or_else(|| corrupt("a heading")))
+        .map(|text| FirstLine::new(&text).ok_or_else(|| corrupt("a first line")))
         .transpose()
 }
 
-pub(super) fn newest_heading(
+pub(super) fn newest_first_line(
     tx: &mut dyn Tx,
     head: &Head,
-) -> Result<Option<Heading>, RecordsError> {
+) -> Result<Option<FirstLine>, RecordsError> {
     let row = tx
         .query_opt(
             "SELECT heading FROM versions WHERE artifact = ? AND number = ?",
             params![head.id.to_string(), head.newest],
         )?
         .ok_or_else(|| corrupt("an artifact with no newest version"))?;
-    heading(&row, 0)
+    first_line(&row, 0)
 }
 
 fn shown(head: Head, newest: ArtifactVersion) -> Artifact {
