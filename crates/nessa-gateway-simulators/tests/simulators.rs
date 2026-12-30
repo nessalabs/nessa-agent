@@ -6,10 +6,10 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_contract_machines::methods::{
-    SimulatorsCancelInstall, SimulatorsDrag, SimulatorsFold, SimulatorsGetPicture,
-    SimulatorsGetScreen, SimulatorsInstall, SimulatorsList, SimulatorsPress, SimulatorsRepair,
-    SimulatorsStart, SimulatorsStop, SimulatorsTap, SimulatorsTouch, SimulatorsTurn,
-    SimulatorsType, SimulatorsWatch,
+    SimulatorsCancelInstall, SimulatorsDrag, SimulatorsFold, SimulatorsGetLook,
+    SimulatorsGetPicture, SimulatorsGetScreen, SimulatorsInstall, SimulatorsList, SimulatorsPress,
+    SimulatorsRepair, SimulatorsSetLook, SimulatorsStart, SimulatorsStop, SimulatorsTap,
+    SimulatorsTouch, SimulatorsTurn, SimulatorsType, SimulatorsWatch,
 };
 use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
 use nessa_gateway_frame::{Caller, Feeds, LiveReader};
@@ -19,8 +19,8 @@ use nessa_simulators::application::{
     SimulatorError, Simulators,
 };
 use nessa_simulators::domain::{
-    Ask, Button, Element, Mac, Missing, Model, Orientation, Part, Power, Simulator, SimulatorId,
-    Spot, System, Told,
+    Ask, Button, Element, Look, Mac, Missing, Model, Orientation, Part, Power, Simulator,
+    SimulatorId, Spot, System, Told,
 };
 use serde_json::{json, Value};
 
@@ -48,6 +48,7 @@ struct Phone {
     helper: Option<HelperFailure>,
     asked: Vec<Ask>,
     pictures: usize,
+    look: Look,
 }
 
 #[derive(Clone)]
@@ -79,6 +80,15 @@ impl Apple for Pretend {
                 ..Mac::default()
             },
         })
+    }
+
+    async fn read_look(&self, _: &SimulatorId) -> Result<Look, SimulatorError> {
+        Ok(self.0.lock().unwrap().look)
+    }
+
+    async fn set_look(&self, _: &SimulatorId, look: Look) -> Result<(), SimulatorError> {
+        self.0.lock().unwrap().look = look;
+        Ok(())
     }
 
     async fn turn_on(&self, _: &SimulatorId) -> Result<(), SimulatorError> {
@@ -205,6 +215,7 @@ fn world() -> World {
         helper: None,
         asked: Vec::new(),
         pictures: 0,
+        look: Look::default(),
     })));
     let audit = DurableSimulatorAudit::new(folder.path().join("audit"), Arc::new(Fixed));
     let phones = Arc::new(phone.clone());
@@ -466,6 +477,38 @@ async fn spec_sim_020_a_phone_is_folded_to_an_angle_and_turned() {
     }
     let folds = [Ask::Fold { degrees: 0 }, Ask::Fold { degrees: 180 }];
     assert_eq!(world.asked()[..2], folds);
+}
+
+#[tokio::test]
+async fn spec_sim_022_a_look_is_set_and_told_in_the_same_words() {
+    let world = world();
+    let seen = ask::<SimulatorsGetLook>(&world.area, &me(), phone()).await;
+    assert_eq!(seen, Ok(json!({})));
+    let nothing = ask::<SimulatorsSetLook>(&world.area, &me(), with(json!({}))).await;
+    assert_eq!(nothing, Err((Happened::Nothing, "invalid_request", None)));
+    for appearance in ["light", "dark"] {
+        for size in [
+            "extra_small",
+            "small",
+            "medium",
+            "large",
+            "extra_large",
+            "extra_extra_large",
+            "extra_extra_extra_large",
+            "accessibility_medium",
+            "accessibility_large",
+            "accessibility_extra_large",
+            "accessibility_extra_extra_large",
+            "accessibility_extra_extra_extra_large",
+        ] {
+            let look = json!({ "appearance": appearance, "textSize": size });
+            ask::<SimulatorsSetLook>(&world.area, &me(), with(look.clone()))
+                .await
+                .unwrap();
+            let seen = ask::<SimulatorsGetLook>(&world.area, &me(), phone()).await;
+            assert_eq!(seen, Ok(look));
+        }
+    }
 }
 
 #[tokio::test]

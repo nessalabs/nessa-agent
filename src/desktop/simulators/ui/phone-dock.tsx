@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import { DesktopIcon } from "../../ui/icons"
 import { IconButton } from "../../ui/icon-button"
 import { flat, isPosed, percentOpen, poses } from "../model/fold"
@@ -11,12 +12,14 @@ export function PhoneDock({
   orientation,
   folding,
   isShown,
+  look,
   onInput,
   onPhoto,
 }: {
   orientation: Orientation
   folding: Folding | undefined
   isShown: boolean
+  look: ReactNode
   onInput: (input: PhoneInput) => void
   onPhoto: (() => void) | undefined
 }) {
@@ -51,6 +54,7 @@ export function PhoneDock({
             onClick={onPhoto}
           />
         ) : null}
+        {look}
         {folding ? (
           <div className="phone-fold-controls" role="group" aria-label="Fold">
             <span className="phone-dock-line" aria-hidden="true" />

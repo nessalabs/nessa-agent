@@ -1076,6 +1076,18 @@
       "permission": "simulators.manage",
       "right": "simulators.change.everywhere"
     },
+    "simulators.getLook": {
+      "area": "machines",
+      "client": "simulators.getLook",
+      "permission": "simulators.manage",
+      "right": "simulators.read.everywhere"
+    },
+    "simulators.setLook": {
+      "area": "machines",
+      "client": "simulators.setLook",
+      "permission": "simulators.manage",
+      "right": "simulators.change.everywhere"
+    },
     "simulators.type": {
       "area": "machines",
       "client": "simulators.type",

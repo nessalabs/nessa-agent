@@ -3777,6 +3777,84 @@ pub struct SimulatorTurnParams {
     pub simulator_id: String,
     pub orientation: SimulatorOrientation,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum SimulatorAppearance {
+    #[serde(rename = "light")]
+    Light,
+    #[serde(rename = "dark")]
+    Dark,
+}
+impl SimulatorAppearance {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Light => "light",
+            Self::Dark => "dark",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum SimulatorTextSize {
+    #[serde(rename = "extra_small")]
+    ExtraSmall,
+    #[serde(rename = "small")]
+    Small,
+    #[serde(rename = "medium")]
+    Medium,
+    #[serde(rename = "large")]
+    Large,
+    #[serde(rename = "extra_large")]
+    ExtraLarge,
+    #[serde(rename = "extra_extra_large")]
+    ExtraExtraLarge,
+    #[serde(rename = "extra_extra_extra_large")]
+    ExtraExtraExtraLarge,
+    #[serde(rename = "accessibility_medium")]
+    AccessibilityMedium,
+    #[serde(rename = "accessibility_large")]
+    AccessibilityLarge,
+    #[serde(rename = "accessibility_extra_large")]
+    AccessibilityExtraLarge,
+    #[serde(rename = "accessibility_extra_extra_large")]
+    AccessibilityExtraExtraLarge,
+    #[serde(rename = "accessibility_extra_extra_extra_large")]
+    AccessibilityExtraExtraExtraLarge,
+}
+impl SimulatorTextSize {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ExtraSmall => "extra_small",
+            Self::Small => "small",
+            Self::Medium => "medium",
+            Self::Large => "large",
+            Self::ExtraLarge => "extra_large",
+            Self::ExtraExtraLarge => "extra_extra_large",
+            Self::ExtraExtraExtraLarge => "extra_extra_extra_large",
+            Self::AccessibilityMedium => "accessibility_medium",
+            Self::AccessibilityLarge => "accessibility_large",
+            Self::AccessibilityExtraLarge => "accessibility_extra_large",
+            Self::AccessibilityExtraExtraLarge => "accessibility_extra_extra_large",
+            Self::AccessibilityExtraExtraExtraLarge => "accessibility_extra_extra_extra_large",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SimulatorLook {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub appearance: Option<SimulatorAppearance>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_size: Option<SimulatorTextSize>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SimulatorSetLookParams {
+    pub request_id: String,
+    pub simulator_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub appearance: Option<SimulatorAppearance>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_size: Option<SimulatorTextSize>,
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SimulatorTypeParams {

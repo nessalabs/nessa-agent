@@ -101,6 +101,14 @@ export const AgentTapped: State = {
     await find(".agent-arrow")
   },
 }
+export const Look: State = {
+  ...showing(withPower("on"), {}, "17"),
+  play: async ({ find }) => {
+    const button = await find("[aria-label='Light, dark and text size']")
+    button.focus()
+    button.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+  },
+}
 export const TurningOff = showing(withPower("stopping"), {}, "17")
 export const Tablet = showing(
   { phones: samplePhones.map((phone) => ({ ...phone, power: "on" })) },

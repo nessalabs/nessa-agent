@@ -112,6 +112,9 @@ export function gatewaySimulators(
       change((simulators, once) => simulators.repair({ simulatorId }, once)),
     install: (part) => change((simulators, once) => simulators.install({ part }, once)),
     cancelInstall: () => change((simulators, once) => simulators.cancelInstall({}, once)),
+    look: (simulatorId) => ask((simulators) => simulators.getLook({ simulatorId })),
+    setLook: (simulatorId, look) =>
+      change((simulators, once) => simulators.setLook({ simulatorId, ...look }, once)),
     input: sent,
     watch: (simulatorId, reader) => {
       let isClosed = false

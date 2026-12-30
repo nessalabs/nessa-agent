@@ -10,18 +10,20 @@ use nessa_contract_machines::limits::{
 };
 use nessa_contract_machines::methods::{
     SimulatorsCancelInstall, SimulatorsCancelInstallError, SimulatorsDrag, SimulatorsDragError,
-    SimulatorsFold, SimulatorsFoldError, SimulatorsGetPicture, SimulatorsGetPictureError,
-    SimulatorsGetScreen, SimulatorsGetScreenError, SimulatorsInstall, SimulatorsInstallError,
-    SimulatorsList, SimulatorsListError, SimulatorsPress, SimulatorsPressError, SimulatorsRepair,
-    SimulatorsRepairError, SimulatorsStart, SimulatorsStartError, SimulatorsStop,
-    SimulatorsStopError, SimulatorsTap, SimulatorsTapError, SimulatorsTouch, SimulatorsTouchError,
-    SimulatorsTurn, SimulatorsTurnError, SimulatorsType, SimulatorsTypeError, SimulatorsWatch,
-    SimulatorsWatchError,
+    SimulatorsFold, SimulatorsFoldError, SimulatorsGetLook, SimulatorsGetLookError,
+    SimulatorsGetPicture, SimulatorsGetPictureError, SimulatorsGetScreen, SimulatorsGetScreenError,
+    SimulatorsInstall, SimulatorsInstallError, SimulatorsList, SimulatorsListError,
+    SimulatorsPress, SimulatorsPressError, SimulatorsRepair, SimulatorsRepairError,
+    SimulatorsSetLook, SimulatorsSetLookError, SimulatorsStart, SimulatorsStartError,
+    SimulatorsStop, SimulatorsStopError, SimulatorsTap, SimulatorsTapError, SimulatorsTouch,
+    SimulatorsTouchError, SimulatorsTurn, SimulatorsTurnError, SimulatorsType, SimulatorsTypeError,
+    SimulatorsWatch, SimulatorsWatchError,
 };
 use nessa_contract_machines::shapes::{
-    LiveFeed, SimulatorButton, SimulatorDragParams, SimulatorFoldParams, SimulatorOrientation,
-    SimulatorParams, SimulatorPicture, SimulatorPowerParams, SimulatorPressParams, SimulatorScreen,
-    SimulatorSpot, SimulatorTapParams, SimulatorTouchParams, SimulatorTurnParams,
+    LiveFeed, SimulatorAppearance, SimulatorButton, SimulatorDragParams, SimulatorFoldParams,
+    SimulatorLook, SimulatorOrientation, SimulatorParams, SimulatorPicture, SimulatorPowerParams,
+    SimulatorPressParams, SimulatorScreen, SimulatorSetLookParams, SimulatorSpot,
+    SimulatorTapParams, SimulatorTextSize, SimulatorTouchParams, SimulatorTurnParams,
     SimulatorTypeParams, Simulators as Listed, SimulatorsCancelInstallParams,
     SimulatorsInstallParams, SimulatorsPart,
 };
@@ -30,7 +32,7 @@ use nessa_product_values::{shapes::EmptyResult, NoParams, SharedRefusal, MAX_REQ
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 use nessa_simulators::{
     application::{Request, Simulators, Watched},
-    domain::{Ask, Button, Orientation, Part, SimulatorId, Spot, FLAT},
+    domain::{Appearance, Ask, Button, Look, Orientation, Part, SimulatorId, Spot, TextSize, FLAT},
 };
 
 mod audit;
@@ -64,6 +66,8 @@ impl SimulatorsArea {
             .on::<SimulatorsTouch, _>(&area)
             .on::<SimulatorsFold, _>(&area)
             .on::<SimulatorsTurn, _>(&area)
+            .on::<SimulatorsGetLook, _>(&area)
+            .on::<SimulatorsSetLook, _>(&area)
             .on::<SimulatorsType, _>(&area)
             .on::<SimulatorsPress, _>(&area)
             .on::<SimulatorsRepair, _>(&area)
@@ -303,6 +307,47 @@ impl Handle<SimulatorsTurn> for SimulatorsArea {
         let request = request(caller, params.request_id)?;
         self.input(request, &params.simulator_id, Ask::Turn(orientation))
             .await
+    }
+}
+
+#[async_trait]
+impl Handle<SimulatorsGetLook> for SimulatorsArea {
+    async fn handle(
+        &self,
+        _: &Caller,
+        params: SimulatorParams,
+    ) -> Result<SimulatorLook, Refused<SimulatorsGetLookError>> {
+        let simulator = id(&params.simulator_id)?;
+        let look = self.simulators.look(&simulator).await.map_err(Failed)?;
+        Ok(told::look(look))
+    }
+}
+
+#[async_trait]
+impl Handle<SimulatorsSetLook> for SimulatorsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: SimulatorSetLookParams,
+    ) -> Result<EmptyResult, Refused<SimulatorsSetLookError>> {
+        let text_size = |size: SimulatorTextSize| TextSize::parse(&size.as_str().replace('_', "-"));
+        let look = Look {
+            appearance: params.appearance.map(|appearance| match appearance {
+                SimulatorAppearance::Light => Appearance::Light,
+                SimulatorAppearance::Dark => Appearance::Dark,
+            }),
+            text_size: params.text_size.and_then(text_size),
+        };
+        if look.is_empty() {
+            return Err(Odd.into());
+        }
+        let request = request(caller, params.request_id)?;
+        let simulator = id(&params.simulator_id)?;
+        self.simulators
+            .set_look(request, simulator, look)
+            .await
+            .map_err(Failed)?;
+        Ok(EmptyResult {})
     }
 }
 

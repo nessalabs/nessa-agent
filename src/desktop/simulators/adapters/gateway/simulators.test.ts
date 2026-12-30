@@ -110,3 +110,18 @@ it("[SIMVIEW-014|test|asks] asks the phone to fold and to turn", async () => {
     { requestId: "id-2" },
   ])
 })
+
+it("[SIMVIEW-018|test|set] asks for the look and sets the part that changed", async () => {
+  const getLook = vi.fn(async () => ({ appearance: "dark", textSize: "small" }))
+  const setLook = vi.fn(async () => ({}))
+  const { source } = gateway({ getLook, setLook })
+  expect(await source.look("17")).toEqual({
+    ok: true,
+    value: { appearance: "dark", textSize: "small" },
+  })
+  await source.setLook("17", { appearance: "light" })
+  expect(setLook.mock.lastCall).toEqual([
+    { simulatorId: "17", appearance: "light" },
+    { requestId: "id-1" },
+  ])
+})

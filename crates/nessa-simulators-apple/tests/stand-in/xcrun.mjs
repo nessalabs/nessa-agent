@@ -166,6 +166,18 @@ if (action === "list" && rest[0] === "runtimes") {
     const { shadowed: _, said: __, ...now } = screen
     writeFileSync(screenFile, JSON.stringify(now))
   }
+} else if (action === "ui") {
+  if (phone.state === "Shutdown") refuse("Unable to change the look", 1)
+  const [, part, to] = rest
+  if (to !== undefined && to === world.noLook) refuse("Could not change the look", 1)
+  const now = read()
+  const looks = (now.looks ??= {})
+  const look = (looks[id] ??= { appearance: "light", content_size: "large" })
+  if (to === undefined) process.stdout.write(`${look[part]}\n`)
+  else {
+    look[part] = to
+    write(now)
+  }
 } else if (action === "io") {
   const asked =
     readFileSync(join(folder, "xcrun.log"), "utf8").split("simctl io ").length - 1

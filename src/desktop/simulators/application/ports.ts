@@ -1,4 +1,5 @@
 import type { InstallPart, PhonesListed } from "../model/phones"
+import type { Look } from "../model/look"
 import type { InputLimits, PhoneInput } from "../model/phone-inputs"
 import type { PicturePacket } from "../model/picture-packet"
 import type { SimulatorRefusal } from "../model/words"
@@ -27,6 +28,8 @@ export interface SimulatorsSource {
   repair(phoneId: string): Promise<Answered<void>>
   install(part: InstallPart): Promise<Answered<void>>
   cancelInstall(): Promise<Answered<void>>
+  look(phoneId: string): Promise<Answered<Look>>
+  setLook(phoneId: string, look: Look): Promise<Answered<void>>
   input(phoneId: string, input: PhoneInput): Promise<Answered<void>>
   watch(phoneId: string, reader: PictureReader): OpenPicture
 }

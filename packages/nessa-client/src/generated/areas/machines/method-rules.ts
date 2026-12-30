@@ -1338,6 +1338,32 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
     ],
     answeredWithin: { ms: 400000 },
   },
+  "simulators.getLook": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: [
+      "simulator_failed",
+      "simulator_not_found",
+      "simulator_off",
+      "simulator_stopped",
+      "simulators_not_ready",
+    ],
+    answeredWithin: { ms: 400000 },
+  },
+  "simulators.setLook": {
+    changes: true,
+    repeat: "remembered",
+    requestId: true,
+    errors: [
+      "simulator_failed",
+      "simulator_not_found",
+      "simulator_off",
+      "simulator_stopped",
+      "simulators_not_ready",
+    ],
+    answeredWithin: { ms: 400000 },
+  },
   "simulators.type": {
     changes: true,
     repeat: "remembered",

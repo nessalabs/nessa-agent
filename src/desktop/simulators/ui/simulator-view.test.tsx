@@ -3,8 +3,9 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { ClockProvider } from "../../../clock"
-import type { PictureReader, SimulatorsSource } from "../application/ports"
+import type { Answered, PictureReader, SimulatorsSource } from "../application/ports"
 import type { AgentUse } from "../model/agent-touch"
+import type { Look } from "../model/look"
 import type { PhoneInput } from "../model/phone-inputs"
 import type { PhonesListed } from "../model/phones"
 import { sampleSimulators } from "../testing"
@@ -753,4 +754,53 @@ it("[SIMVIEW-016|test|added,refused] puts a picture of the phone in the message 
   expect(host.querySelector(".phone-trouble")?.textContent).toBe(
     "An image can be 5 MiB at most.",
   )
+})
+
+it("[SIMVIEW-018|test|reads,marks,refused] marks how the phone looks each time the menu opens, and says a change it didn't take", async () => {
+  const { source } = phones(on("17"))
+  const [first, again] = [later<Answered<Look>>(), later<Answered<Look>>()]
+  let asked = 0
+  const wanted: Look[] = []
+  await show(
+    {
+      ...source,
+      look: () => (asked++ ? again : first).value,
+      setLook: async (_, look) => {
+        wanted.push(look)
+        return { ok: false, why: "failed" }
+      },
+    },
+    "17",
+  )
+  const marked = () =>
+    [...document.querySelectorAll("[role=menuitemradio][aria-checked=true]")].map(
+      (each) => each.textContent,
+    )
+  const open = async () => {
+    const button = the("Light, dark and text size")
+    await act(async () => {
+      button?.focus()
+      button?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+    })
+    await pass(0)
+  }
+  await open()
+  expect(marked()).toEqual([])
+  await act(async () =>
+    first.finish({
+      ok: true,
+      value: { appearance: "dark", textSize: "extra_large" },
+    }),
+  )
+  expect(marked()).toEqual(["Dark", "Standard"])
+  await act(async () =>
+    [...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")][0]?.click(),
+  )
+  await pass(500)
+  expect(wanted).toEqual([{ appearance: "light" }])
+  expect(host.querySelector(".phone-trouble")?.textContent).toBe(
+    "The phone didn’t change its look",
+  )
+  await open()
+  expect(marked()).toEqual([])
 })

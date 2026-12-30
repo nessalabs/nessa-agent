@@ -933,6 +933,20 @@
       "lane": "requests",
       "result": "EmptyResult"
     },
+    "simulators.getLook": {
+      "params": "SimulatorParams",
+      "grant": "simulators.manage",
+      "right": "simulators.read.everywhere",
+      "lane": "requests",
+      "result": "SimulatorLook"
+    },
+    "simulators.setLook": {
+      "params": "SimulatorSetLookParams",
+      "grant": "simulators.manage",
+      "right": "simulators.change.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
     "simulators.type": {
       "params": "SimulatorTypeParams",
       "grant": "simulators.manage",

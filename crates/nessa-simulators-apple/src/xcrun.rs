@@ -21,7 +21,7 @@ use tokio::{
 
 use nessa_simulators::{
     application::{Apple, Cancel, NotInstalled, SimulatorError},
-    domain::{Mac, Missing, Power, Simulator, SimulatorId, System},
+    domain::{Appearance, Look, Mac, Missing, Power, Simulator, SimulatorId, System, TextSize},
 };
 
 use crate::{installer::why, models, start_screen::is_start_screen, Xcode};
@@ -45,6 +45,8 @@ const INPUT_SERVICE: &str = "system/com.apple.backboardd";
 const HOME_SCREEN: &str = "com.apple.SpringBoard";
 const SCREEN_READER: &str = "com.apple.AccessibilityUIServer";
 const BACK_TIME: Duration = Duration::from_secs(15);
+const APPEARANCE: &str = "appearance";
+const TEXT_SIZE: &str = "content_size";
 const TWO_SCREENS: &str = "Cannot choose between";
 const FIRST_SCREEN: &str = "--display=1";
 
@@ -597,6 +599,34 @@ impl Apple for Xcrun {
         }
         clock::sleep(self.settle_time).await;
         self.still_on(id).await
+    }
+
+    async fn read_look(&self, id: &SimulatorId) -> Result<Look, SimulatorError> {
+        let told = |part: &'static str| async move {
+            let asked = ["ui", id.as_str(), part];
+            let ended = self.simctl(&asked, READ_TIME).await?.well()?;
+            Ok::<_, SimulatorError>(String::from_utf8_lossy(&ended.stdout).trim().to_owned())
+        };
+        Ok(Look {
+            appearance: Appearance::parse(&told(APPEARANCE).await?),
+            text_size: TextSize::parse(&told(TEXT_SIZE).await?),
+        })
+    }
+
+    async fn set_look(&self, id: &SimulatorId, look: Look) -> Result<(), SimulatorError> {
+        let appearance = look.appearance.map(|to| (APPEARANCE, to.as_str()));
+        let text_size = look.text_size.map(|to| (TEXT_SIZE, to.as_str()));
+        let mut is_begun = false;
+        for (part, to) in [appearance, text_size].into_iter().flatten() {
+            let asked = ["ui", id.as_str(), part, to];
+            let done = self.simctl(&asked, READ_TIME).await.and_then(Ended::well);
+            done.map_err(|why| match why {
+                SimulatorError::Failed { words, .. } if is_begun => SimulatorError::perhaps(words),
+                why => why,
+            })?;
+            is_begun = true;
+        }
+        Ok(())
     }
 
     async fn picture(

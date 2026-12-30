@@ -151,6 +151,8 @@ sequenceDiagram
 - **SIM-020** [test]: `simulators.fold` opens a phone that folds to an angle from 0 (closed) to 180 (flat), and `simulators.turn` turns a phone to be held one of four ways. A turn is answered once the phone says it is held so. Folding one that has no hinge is refused. The live picture says between its packets how the phone is held and folded: byte 5 and then JSON with `turn` (degrees to turn the picture by to see it upright), `orientation`, and `hinge` when it folds. It comes first and again after each change. Touches are places in the picture as it is seen upright, on whichever screen is lit.
   Required scenarios: folds, turns, picture-says-how, unfolded
 - **SIM-021** [test]: The list says which model a simulator is, whatever the person named it: the model's name, the size of its screen in pixels when it is held upright, and whether it folds. A phone that folds has the size of its outer screen. When Apple's files don't say, the list goes without it.
+
+- **SIM-022** [test]: `simulators.getLook` says whether a phone that is on is light or dark and how large its text is, in Apple's twelve sizes, read from the phone each time and never remembered. `simulators.setLook` sets one of them or both; a call with neither is refused. When the second fails after the first was set, the answer says that something may have changed. A part the phone doesn't say is left out.
   Required scenarios: model
 
 ## Cost

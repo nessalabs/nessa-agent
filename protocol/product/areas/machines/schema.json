@@ -6790,7 +6790,7 @@
     "SimulatorParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "One simulator (simulators.getScreen, simulators.watch).",
+      "description": "One simulator (simulators.getScreen, simulators.getLook, simulators.watch).",
       "properties": {
         "simulatorId": {
           "type": "string",
@@ -7122,6 +7122,75 @@
         }
       },
       "required": ["requestId", "simulatorId", "orientation"]
+    },
+    "SimulatorAppearance": {
+      "type": "string",
+      "enum": ["light", "dark"],
+      "description": "Light or dark, as in the phone’s settings."
+    },
+    "SimulatorTextSize": {
+      "type": "string",
+      "enum": [
+        "extra_small",
+        "small",
+        "medium",
+        "large",
+        "extra_large",
+        "extra_extra_large",
+        "extra_extra_extra_large",
+        "accessibility_medium",
+        "accessibility_large",
+        "accessibility_extra_large",
+        "accessibility_extra_extra_large",
+        "accessibility_extra_extra_extra_large"
+      ],
+      "description": "The size of the text, from the smallest to the largest, as Apple names them. large is what a new phone has."
+    },
+    "SimulatorLook": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How a simulator looks (simulators.getLook). A part the phone doesn’t say is left out.",
+      "properties": {
+        "appearance": {
+          "$ref": "#/$defs/SimulatorAppearance",
+          "description": "Whether it shows its light or its dark side."
+        },
+        "textSize": {
+          "$ref": "#/$defs/SimulatorTextSize",
+          "description": "How large its text is."
+        }
+      },
+      "required": []
+    },
+    "SimulatorSetLookParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How a simulator is to look (simulators.setLook). At least one of the two.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "simulatorId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+          "description": "The simulator, from simulators.list."
+        },
+        "appearance": {
+          "$ref": "#/$defs/SimulatorAppearance",
+          "description": "Whether it shows its light or its dark side."
+        },
+        "textSize": {
+          "$ref": "#/$defs/SimulatorTextSize",
+          "description": "How large its text is."
+        }
+      },
+      "required": ["requestId", "simulatorId"]
     },
     "SimulatorTypeParams": {
       "type": "object",

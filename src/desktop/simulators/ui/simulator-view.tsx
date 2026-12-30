@@ -10,6 +10,7 @@ import type { Phone } from "../model/phones"
 import { setupOf } from "../model/setup-steps"
 import { pictureNote } from "../model/words"
 import { LivePhone } from "./live-phone"
+import { LookMenu } from "./look-menu"
 import { PhoneDock } from "./phone-dock"
 import { PhoneMenu } from "./phone-menu"
 import { SetupSteps } from "./setup-steps"
@@ -88,6 +89,9 @@ function PhoneOn({
         orientation={held.orientation}
         folding={model?.folds ? folding : undefined}
         isShown={state.is === "shown"}
+        look={
+          <LookMenu source={here.source} phoneId={phone.phoneId} onTrouble={onTrouble} />
+        }
         onInput={press}
         onPhoto={
           onPhoto && (() => void photo(roll).then((made) => made && onPhoto(made)))

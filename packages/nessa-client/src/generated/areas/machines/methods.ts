@@ -164,11 +164,13 @@ import type {
   SessionPlacesMoveResult,
   SimulatorDragParams,
   SimulatorFoldParams,
+  SimulatorLook,
   SimulatorParams,
   SimulatorPicture,
   SimulatorPowerParams,
   SimulatorPressParams,
   SimulatorScreen,
+  SimulatorSetLookParams,
   SimulatorSpot,
   SimulatorTapParams,
   SimulatorTouchParams,
@@ -1393,6 +1395,27 @@ export interface AreaMethods {
       | "simulator_stopped"
       | "simulators_not_ready"
   }
+  "simulators.getLook": {
+    params: SimulatorParams
+    result: SimulatorLook
+    errors:
+      | "simulator_failed"
+      | "simulator_not_found"
+      | "simulator_off"
+      | "simulator_stopped"
+      | "simulators_not_ready"
+  }
+  "simulators.setLook": {
+    params: Omit<SimulatorSetLookParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors:
+      | "simulator_failed"
+      | "simulator_not_found"
+      | "simulator_off"
+      | "simulator_stopped"
+      | "simulators_not_ready"
+  }
   "simulators.type": {
     params: Omit<SimulatorTypeParams, "requestId">
     result: EmptyResult
@@ -1590,6 +1613,8 @@ export const areaMethodNames = {
   SimulatorsTouch: "simulators.touch",
   SimulatorsFold: "simulators.fold",
   SimulatorsTurn: "simulators.turn",
+  SimulatorsGetLook: "simulators.getLook",
+  SimulatorsSetLook: "simulators.setLook",
   SimulatorsType: "simulators.type",
   SimulatorsPress: "simulators.press",
   SimulatorsRepair: "simulators.repair",
@@ -1744,6 +1769,8 @@ export const areaReadyMethods = [
   "simulators.touch",
   "simulators.fold",
   "simulators.turn",
+  "simulators.getLook",
+  "simulators.setLook",
   "simulators.type",
   "simulators.press",
   "simulators.repair",
@@ -1898,6 +1925,8 @@ export const areaMethodGrants = {
   "simulators.touch": "simulators.manage",
   "simulators.fold": "simulators.manage",
   "simulators.turn": "simulators.manage",
+  "simulators.getLook": "simulators.manage",
+  "simulators.setLook": "simulators.manage",
   "simulators.type": "simulators.manage",
   "simulators.press": "simulators.manage",
   "simulators.repair": "simulators.manage",

@@ -241,6 +241,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "simulators.touch",
     "simulators.fold",
     "simulators.turn",
+    "simulators.getLook",
+    "simulators.setLook",
     "simulators.type",
     "simulators.press",
     "simulators.repair",
@@ -802,6 +804,8 @@ pub enum ProductMethod {
     SimulatorsTouch,
     SimulatorsFold,
     SimulatorsTurn,
+    SimulatorsGetLook,
+    SimulatorsSetLook,
     SimulatorsType,
     SimulatorsPress,
     SimulatorsRepair,
@@ -1361,6 +1365,8 @@ impl ProductMethod {
         ProductMethod::SimulatorsTouch,
         ProductMethod::SimulatorsFold,
         ProductMethod::SimulatorsTurn,
+        ProductMethod::SimulatorsGetLook,
+        ProductMethod::SimulatorsSetLook,
         ProductMethod::SimulatorsType,
         ProductMethod::SimulatorsPress,
         ProductMethod::SimulatorsRepair,
@@ -1922,6 +1928,8 @@ impl ProductMethod {
             "simulators.touch" => Some(ProductMethod::SimulatorsTouch),
             "simulators.fold" => Some(ProductMethod::SimulatorsFold),
             "simulators.turn" => Some(ProductMethod::SimulatorsTurn),
+            "simulators.getLook" => Some(ProductMethod::SimulatorsGetLook),
+            "simulators.setLook" => Some(ProductMethod::SimulatorsSetLook),
             "simulators.type" => Some(ProductMethod::SimulatorsType),
             "simulators.press" => Some(ProductMethod::SimulatorsPress),
             "simulators.repair" => Some(ProductMethod::SimulatorsRepair),
@@ -2483,6 +2491,8 @@ impl ProductMethod {
             ProductMethod::SimulatorsTouch => "simulators.touch",
             ProductMethod::SimulatorsFold => "simulators.fold",
             ProductMethod::SimulatorsTurn => "simulators.turn",
+            ProductMethod::SimulatorsGetLook => "simulators.getLook",
+            ProductMethod::SimulatorsSetLook => "simulators.setLook",
             ProductMethod::SimulatorsType => "simulators.type",
             ProductMethod::SimulatorsPress => "simulators.press",
             ProductMethod::SimulatorsRepair => "simulators.repair",
@@ -3043,6 +3053,8 @@ impl ProductMethod {
             ProductMethod::SimulatorsTouch => Some("simulators.manage"),
             ProductMethod::SimulatorsFold => Some("simulators.manage"),
             ProductMethod::SimulatorsTurn => Some("simulators.manage"),
+            ProductMethod::SimulatorsGetLook => Some("simulators.manage"),
+            ProductMethod::SimulatorsSetLook => Some("simulators.manage"),
             ProductMethod::SimulatorsType => Some("simulators.manage"),
             ProductMethod::SimulatorsPress => Some("simulators.manage"),
             ProductMethod::SimulatorsRepair => Some("simulators.manage"),
@@ -3829,6 +3841,16 @@ impl ProductMethod {
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
             }),
             ProductMethod::SimulatorsTurn => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Simulators,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::SimulatorsGetLook => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Simulators,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::SimulatorsSetLook => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Simulators,
                 access: nessa_types::app_rights::AppRightAccess::Change,
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
@@ -4821,6 +4843,7 @@ impl ProductMethod {
                 | Self::SimulatorsTouch
                 | Self::SimulatorsFold
                 | Self::SimulatorsTurn
+                | Self::SimulatorsSetLook
                 | Self::SimulatorsType
                 | Self::SimulatorsPress
                 | Self::SimulatorsRepair
@@ -5084,6 +5107,7 @@ impl ProductMethod {
                 | Self::SimulatorsTouch
                 | Self::SimulatorsFold
                 | Self::SimulatorsTurn
+                | Self::SimulatorsSetLook
                 | Self::SimulatorsType
                 | Self::SimulatorsPress
                 | Self::SimulatorsRepair
@@ -5437,6 +5461,8 @@ impl ProductMethod {
             ProductMethod::SimulatorsTouch => ProductLane::Requests,
             ProductMethod::SimulatorsFold => ProductLane::Requests,
             ProductMethod::SimulatorsTurn => ProductLane::Requests,
+            ProductMethod::SimulatorsGetLook => ProductLane::Requests,
+            ProductMethod::SimulatorsSetLook => ProductLane::Requests,
             ProductMethod::SimulatorsType => ProductLane::Requests,
             ProductMethod::SimulatorsPress => ProductLane::Requests,
             ProductMethod::SimulatorsRepair => ProductLane::Requests,
@@ -5934,6 +5960,12 @@ impl ProductMethod {
             }
             ProductMethod::SimulatorsTurn => {
                 within::<nessa_contract_machines::methods::SimulatorsTurn>()
+            }
+            ProductMethod::SimulatorsGetLook => {
+                within::<nessa_contract_machines::methods::SimulatorsGetLook>()
+            }
+            ProductMethod::SimulatorsSetLook => {
+                within::<nessa_contract_machines::methods::SimulatorsSetLook>()
             }
             ProductMethod::SimulatorsType => {
                 within::<nessa_contract_machines::methods::SimulatorsType>()
@@ -6906,6 +6938,12 @@ impl ProductMethod {
             }
             ProductMethod::SimulatorsTurn => {
                 decodes::<nessa_contract_machines::methods::SimulatorsTurn>(params)
+            }
+            ProductMethod::SimulatorsGetLook => {
+                decodes::<nessa_contract_machines::methods::SimulatorsGetLook>(params)
+            }
+            ProductMethod::SimulatorsSetLook => {
+                decodes::<nessa_contract_machines::methods::SimulatorsSetLook>(params)
             }
             ProductMethod::SimulatorsType => {
                 decodes::<nessa_contract_machines::methods::SimulatorsType>(params)

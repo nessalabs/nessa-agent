@@ -1,6 +1,7 @@
 import { simulatorBounds } from "@nessa/client/internal"
 import type { PictureReader, SimulatorsSource } from "../../application/ports"
 import { degreesOf, heldUpright, type Held } from "../../model/held"
+import type { Look } from "../../model/look"
 import type { PhoneInput } from "../../model/phone-inputs"
 import {
   hasHomeButton,
@@ -89,6 +90,7 @@ export function sampleSimulators({
   let isTouchOff = startsOff
   let listed: PhonesListed = { phones: samplePhones, ...told }
   const screens = new Map<string, SampleScreen>()
+  const looks = new Map<string, Look>()
   const helds = new Map<string, Held>()
   const readers = new Map<PictureReader, string>()
   let touches = 0
@@ -99,6 +101,8 @@ export function sampleSimulators({
     )
     listed = { ...listed, phones }
   }
+  const lookOf = (phoneId: string): Look =>
+    looks.get(phoneId) ?? { appearance: "light", textSize: "large" }
   const heldOf = (phoneId: string): Held => {
     const folds = listed.phones.find((each) => each.phoneId === phoneId)?.model?.folds
     return (
@@ -123,7 +127,12 @@ export function sampleSimulators({
           ? "button"
           : "phone"
     const turn = (degreesOf(orientation) + (isInside ? 90 : 0)) % 360
-    return { ...(screens.get(phoneId) ?? newScreen), shape, turn }
+    return {
+      ...(screens.get(phoneId) ?? newScreen),
+      shape,
+      turn,
+      isDark: lookOf(phoneId).appearance === "dark",
+    }
   }
   const show = async (phoneId: string) => {
     const held = { ...heldOf(phoneId), turn: screenOf(phoneId).turn }
@@ -179,6 +188,12 @@ export function sampleSimulators({
     },
     cancelInstall: () => {
       without("install")
+      return done()
+    },
+    look: async (phoneId) => ({ ok: true, value: lookOf(phoneId) }),
+    setLook: async (phoneId, look) => {
+      looks.set(phoneId, { ...lookOf(phoneId), ...look })
+      await show(phoneId)
       return done()
     },
     input: async (phoneId, input) => {

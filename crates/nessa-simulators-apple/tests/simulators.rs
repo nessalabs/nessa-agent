@@ -19,7 +19,8 @@ use nessa_simulators::{
         Simulators,
     },
     domain::{
-        Ask, Button, Install, Listed, Missing, Model, Orientation, Part, Power, SimulatorId, Spot,
+        Appearance, Ask, Button, Install, Listed, Look, Missing, Model, Orientation, Part, Power,
+        SimulatorId, Spot, TextSize,
     },
 };
 use nessa_simulators_apple::{
@@ -1033,6 +1034,82 @@ async fn spec_sim_020_one_that_can_not_fold_says_so_and_keeps_its_helper() {
     assert_eq!(refused, Err(SimulatorError::failed(words)));
     world.all.act(new(), id(ON), spot()).await.unwrap();
     assert_eq!(world.helpers(ON).len(), 1);
+}
+
+const fn dark() -> Look {
+    Look {
+        appearance: Some(Appearance::Dark),
+        text_size: None,
+    }
+}
+
+#[tokio::test]
+async fn spec_sim_022_a_phone_is_dark_or_light_and_its_text_large_or_small() {
+    let world = world();
+    let seen = world.all.look(&id(ON)).await.unwrap();
+    let new_phone = Look {
+        appearance: Some(Appearance::Light),
+        text_size: TextSize::parse("large"),
+    };
+    assert_eq!(seen, new_phone);
+    world.all.set_look(new(), id(ON), dark()).await.unwrap();
+    for size in TextSize::all() {
+        let look = Look {
+            appearance: None,
+            text_size: Some(size),
+        };
+        world.all.set_look(new(), id(ON), look).await.unwrap();
+        let both = Look {
+            text_size: Some(size),
+            ..dark()
+        };
+        assert_eq!(world.all.look(&id(ON)).await, Ok(both));
+    }
+}
+
+#[tokio::test]
+async fn spec_sim_022_a_look_asked_again_is_set_once() {
+    let world = world();
+    for _ in 0..2 {
+        let again = world.all.set_look(asked("one", "person"), id(ON), dark());
+        again.await.unwrap();
+    }
+    assert_eq!(world.asked(&format!("simctl ui {ON} appearance dark")), 1);
+}
+
+#[tokio::test]
+async fn spec_sim_022_one_that_is_off_or_fails_says_so_and_a_part_it_does_not_know_is_left_out() {
+    let world = world_with(
+        json!({
+            "devices": { "com.apple.CoreSimulator.SimRuntime.iOS-26-2": [
+                { "udid": ON, "name": "iPhone 17", "state": "Booted", "isAvailable": true },
+                { "udid": OFF, "name": "iPhone 17", "state": "Shutdown", "isAvailable": true },
+            ]},
+            "looks": { ON: { "appearance": "unsupported", "content_size": "small" } },
+            "noLook": "large",
+        }),
+        Some(stand_in("xcrun.mjs")),
+        stand_in("serve-sim"),
+    );
+    let seen = world.all.look(&id(ON)).await.unwrap();
+    assert_eq!(seen.appearance, None);
+    assert_eq!(seen.text_size, TextSize::parse("small"));
+    let off = world.all.set_look(new(), id(OFF), dark()).await;
+    assert_eq!(off, Err(SimulatorError::Off));
+    assert_eq!(world.all.look(&id(OFF)).await, Err(SimulatorError::Off));
+    let large = Look {
+        text_size: TextSize::parse("large"),
+        appearance: None,
+    };
+    let failed = "Could not change the look";
+    let refused = world.all.set_look(new(), id(ON), large).await;
+    assert_eq!(refused, Err(SimulatorError::failed(failed)));
+    let both = Look {
+        text_size: large.text_size,
+        ..dark()
+    };
+    let half = world.all.set_look(new(), id(ON), both).await;
+    assert_eq!(half, Err(SimulatorError::perhaps(failed)));
 }
 
 #[tokio::test]
