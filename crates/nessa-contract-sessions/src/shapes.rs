@@ -1262,7 +1262,8 @@ pub struct SessionsCreateParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionBase {
-    pub branch: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
     pub own_copy: bool,
 }
 #[derive(Deserialize, Serialize)]

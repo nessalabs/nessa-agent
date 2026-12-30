@@ -2299,6 +2299,10 @@ mod retirement_tests;
 mod drain_tests;
 
 #[cfg(test)]
+#[path = "../../tests/conversation/projects_in_memory.rs"]
+pub(super) mod projects_in_memory;
+
+#[cfg(test)]
 #[path = "../../tests/conversation/faulty_storage.rs"]
 mod faulty_storage;
 

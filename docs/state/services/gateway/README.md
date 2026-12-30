@@ -97,6 +97,7 @@ models link back to the source that owns those decisions.
 - [A thread on another machine](away-thread.md)
 - [The place of a thread on another machine](away-place.md)
 - [A chat's own copy of its project](own-copies.md)
+- [Where a chat works when nobody says](place-by-itself.md)
 - [Add a chat's work to its project](chat-work.md)
 - [Move one chat to a box and back](chat-move.md)
 - [Use a folder on this computer from a chat on a box](linked-folder.md)

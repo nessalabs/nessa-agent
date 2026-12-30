@@ -2,7 +2,7 @@ use crate::application::{
     AskForStart, HeldWork, NotDone, NotStarted, OwnCopies, StartsFrom, WorkDone,
 };
 use nessa_conversation::application::{
-    AskForBase, AskForWork, BaseRefused, ConversationError, EnvironmentFuture, WorkChange,
+    AskForBase, AskForWork, Base, BaseRefused, ConversationError, EnvironmentFuture, WorkChange,
     WorkOutcome, WorkStanding, WorkStart, WorkingCopies,
 };
 use nessa_conversation_core::ConversationId;
@@ -17,9 +17,9 @@ impl WorkingCopies for ChatWorkingCopies {
             let asked = AskForStart {
                 chat: chat.clone(),
                 folder: ask.folder,
-                base: ask.base.map(|base| StartsFrom {
-                    branch: base.branch,
-                    own_copy: base.own_copy,
+                base: ask.base.map(|base| match base {
+                    Base::Branch { branch, own_copy } => StartsFrom::Branch { branch, own_copy },
+                    Base::ByItself => StartsFrom::ByItself,
                 }),
                 who: ask.initiator,
             };

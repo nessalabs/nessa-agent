@@ -11,18 +11,18 @@ sources:
   - src/desktop/workspace/application/usecases/chat-base.ts
   - src/desktop/workspace/adapters/store/session-commands.ts
   - design/features/desktop/chat-base-choice.md
-sourceRevision: 8db2482323a6d72f6ffd33ba5edf99a22a601791
+sourceRevision: "c9c580832d8b6d8d75f379e455b4c48c2815f9a8"
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/ChatBaseChoice.tla
   config: tla/services/desktop/workspace/ChatBaseChoice.cfg
 modelCheck:
-  sourceRevision: "8db2482323a6d72f6ffd33ba5edf99a22a601791"
+  sourceRevision: "c9c580832d8b6d8d75f379e455b4c48c2815f9a8"
   checker: tlc-1.7.4
-  date: 2026-12-30T07:51:14.951Z
+  date: 2026-12-30T15:18:52.312Z
   config: tla/services/desktop/workspace/ChatBaseChoice.cfg
-  modelDigest: 0d98b998873735f44b66269631e5df936d01def3a7ca4161468813fd411cc6a0
-  states: 656
+  modelDigest: 74dce94f88a60a0eca0d714f540b78c7ddc4f5fd0671520ce832e5f25c375f5a
+  states: 578
   held:
     - TypeOK
     - ChatIsWhereShown
@@ -44,7 +44,7 @@ stateDiagram-v2
     Open --> Open: choose another place
     Open --> Asked: a message is sent with the place
     Asked --> Made: the gateway made the chat
-    Asked --> Open: the gateway refused the place
+    Asked --> Open: the gateway refused the place, and no other message is on its way
     Asked --> Unsure: no answer, or the app stopped
     Unsure --> Unsure: sent again with the same place
     Unsure --> Made: the gateway made the chat, or already had
@@ -56,12 +56,19 @@ repository, the branch is not there, the folder is on another branch, Git could
 not make the worktree, or this gateway makes no worktrees. Any other failure leaves open whether the chat was made, so it is
 `Unsure`.
 
+A refusal doesn't open the choice while another message is on its way with the same
+place. That message's own answer does.
+
 After a restart the choice is `Unsure` while any message is still on its way, also when
 an earlier one was refused.
 
 `Unsure` stays `Unsure` after a later refusal. The first message may still arrive, and
 then the chat works in the place that message named. The person can send again, or start
 another chat.
+
+In Simple mode nobody chooses. The first message leaves the place to
+[the gateway](../../gateway/place-by-itself.md). For this page that is one more place: it
+is asked for, held and refused like the others, except that the window shows nothing.
 
 ## Rules
 
@@ -85,5 +92,6 @@ unit tests hold those.
 | Choose again while a message is on its way | `ChatIsWhereShown` or `OnePlaceAsked` |
 | Treat no answer as a refusal | `ChatIsWhereShown` or `OnePlaceAsked` |
 | Let a refusal answer for an earlier message | `ChatIsWhereShown` or `OnePlaceAsked` |
+| Open again while another message is on its way | `ChatIsWhereShown` or `OnePlaceAsked` |
 | Forget the choice was sent when the app restarts | `ChatIsWhereShown` or `OnePlaceAsked` |
 | Stay locked after a refusal | `LockHasReason` |

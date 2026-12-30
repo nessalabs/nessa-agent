@@ -257,7 +257,7 @@ function deliver(
       if (isStart)
         dispatch(
           error instanceof WorkspaceSourceError && refusesBase(error.diagnostic?.code)
-            ? baseRefused({ sessionId })
+            ? baseRefused({ sessionId, messageId: message.id })
             : baseUnsure({ sessionId }),
         )
       if (stillHeld())
