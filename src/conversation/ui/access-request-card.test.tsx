@@ -2,7 +2,7 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it } from "vitest"
-import type { RaiseOutcome } from "../model/access-approval"
+import type { AnswerOutcome, RaiseOutcome } from "../model/access-approval"
 import { AccessApprovalsProvider, createChatApprovals } from "./access-approvals"
 import { AccessRequestHost } from "./access-request-card"
 
@@ -68,7 +68,7 @@ type Shown = typeof access | typeof question | undefined
 function host(raised: RaiseOutcome = "taken") {
   const sent: string[] = []
   const raises: Mode[] = []
-  let answered: (sent: boolean) => void = () => {}
+  let answered: (outcome: AnswerOutcome) => void = () => {}
   const draw = ({
     ask,
     runsAt,
@@ -103,7 +103,8 @@ function host(raised: RaiseOutcome = "taken") {
               })
             return raised
           }}
-          answer={(text) => {
+          answer={(askId, text) => {
+            expect(askId).toBe(ask?.askId)
             sent.push(text)
             return new Promise((resolve) => (answered = resolve))
           }}
@@ -114,7 +115,7 @@ function host(raised: RaiseOutcome = "taken") {
     sent,
     raises,
     draw,
-    answer: (ok: boolean) => act(async () => answered(ok)),
+    answer: (outcome: AnswerOutcome) => act(async () => answered(outcome)),
   }
 }
 
@@ -132,7 +133,7 @@ async function approved() {
   round.draw({ ask: access, runsAt: "ask" })
   await act(async () => button("Approve").click())
   round.draw({ ask: access, runsAt: "full", revision: 2 })
-  await round.answer(true)
+  await round.answer("sent")
   return round
 }
 
@@ -145,7 +146,7 @@ it("keeps the card through the answer, even as the list lets the ask go", async 
   const drawn = card()
   draw({ ask: undefined, runsAt: "full", revision: 3 })
   expect(card()).toBe(drawn)
-  await answer(true)
+  await answer("sent")
   expect(card()).toBe(drawn)
   expect(card()?.dataset.state).toBe("approved")
 })
@@ -233,7 +234,7 @@ it("sends Not now as the answer, and changes nothing", async () => {
   draw({ ask: access, runsAt: "ask" })
   await act(async () => button("Not now").click())
   expect(sent).toEqual(["Not now"])
-  await answer(false)
+  await answer("failed")
   expect(container.textContent).toContain("Not now was not sent.")
   expect(card()?.dataset.state).toBe("asking")
 })
@@ -251,9 +252,10 @@ it("sends when the view shows the access before the raise returns, as the panel'
           working={false}
           revision={revision}
           raise={raise}
-          answer={(text) => {
+          answer={(askId, text) => {
+            expect(askId).toBe(access.askId)
             sent.push(text)
-            return Promise.resolve(true)
+            return Promise.resolve("sent")
           }}
         />,
       ),
