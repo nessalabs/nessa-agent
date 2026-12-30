@@ -4,8 +4,8 @@ title: Add a chat's work to its project
 kind: statechart
 status: implemented
 parent: gateway
-summary: A chat's work goes from its own copy onto the branch it started from, and
-  can be taken back, without touching open edits or anyone else's commits.
+summary: A chat's work goes from its own copy onto the branch it started from,
+  and can be taken back, without touching open edits or anyone else's commits.
 sources:
   - design/features/gateway/chat-work.md
   - crates/nessa-away/src/application/own_copies/work.rs
@@ -13,10 +13,29 @@ sources:
   - crates/nessa-away/src/infrastructure/working_copies.rs
   - crates/nessa-conversation/src/application/service/creating/chat_work.rs
   - crates/nessa-gateway-chat-work/src/handlers.rs
+sourceRevision: "2964f20baa52ca93b784bd51cd875c223bac0681"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ChatWork.tla
   config: tla/services/gateway/ChatWork.cfg
+modelCheck:
+  sourceRevision: "2964f20baa52ca93b784bd51cd875c223bac0681"
+  checker: tlc-1.7.4
+  date: 2026-12-30T09:56:02.361Z
+  config: tla/services/gateway/ChatWork.cfg
+  modelDigest: e5f4aae23da033d98498d1d1959c5455cb13c41caa90a65f27dfabc944cd5085
+  states: 1039
+  held:
+    - TypeOK
+    - EditsStay
+    - CommitsStay
+    - AddBringsAll
+    - UndoTakesOnlyTheAdd
+    - KnowsWhatLanded
+    - NoTurnMeanwhile
+    - OneAtMostIsUnnoted
+  broke: []
+  unchecked: []
 ---
 # Add a chat's work to its project
 
