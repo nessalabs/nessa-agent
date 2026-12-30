@@ -33,11 +33,13 @@ const artifactIdPattern = /^[0-9a-f]{32}$/
 const ticketPattern = /^[0-9a-f]{64}$/
 const mediaTypePattern = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/
 
-export function messageTextFits(text: string): boolean {
+export function messageTextFits(text: string, carried: readonly string[] = []): boolean {
+  const written = (value: string) => utf8.encode(JSON.stringify(value)).byteLength
   return (
     text.length <= MAX_MESSAGE_TEXT_BYTES &&
     utf8.encode(text).byteLength <= MAX_MESSAGE_TEXT_BYTES &&
-    utf8.encode(JSON.stringify(text)).byteLength <= MAX_MESSAGE_JSON_BYTES
+    carried.reduce((sum, value) => sum + written(value), written(text)) <=
+      MAX_MESSAGE_JSON_BYTES
   )
 }
 

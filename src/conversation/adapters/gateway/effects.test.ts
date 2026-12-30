@@ -959,6 +959,9 @@ it("holds every message bound the model keeps to the one the protocol generated"
   ] as const) {
     expect(messageTextFits(text)).toBe(fits)
   }
+  const full = '"'.repeat(room) + "x".repeat(most - room)
+  expect(messageTextFits(full, ["/a"])).toBe(false)
+  expect(messageTextFits(full.slice(4), ["/a"])).toBe(true)
   expect(MAX_SEND_IMAGES).toBe(MAX_MESSAGE_IMAGES)
   expect(MAX_SEND_TOTAL_IMAGE_BYTES).toBe(MAX_MESSAGE_IMAGE_BYTES)
   expect(MAX_ATTACHMENT_BYTES).toBe(MAX_UPLOAD_BYTES)

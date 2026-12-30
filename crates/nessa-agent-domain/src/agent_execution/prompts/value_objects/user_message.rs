@@ -513,6 +513,18 @@ impl UserMessage {
     pub fn press(&self) -> Option<&ViewPress> {
         self.press.as_deref()
     }
+    /// Every string of this message a view of its chat shows: its text, the
+    /// person's words it passes on with their turns, the passage it quotes,
+    /// its file paths, and its uploads' names and media types.
+    pub fn written_texts(&self) -> impl Iterator<Item = &str> {
+        let words = self.person_words.iter();
+        let uploads = self.uploads.iter();
+        std::iter::once(self.text_str())
+            .chain(words.flat_map(|words| [words.turn().as_str(), words.text()]))
+            .chain(self.artifact().and_then(ArtifactAsk::quote))
+            .chain(self.files.iter().map(LinkedFile::path))
+            .chain(uploads.flat_map(|upload| [upload.name(), upload.media_type().as_str()]))
+    }
     /// The artifact this message asks about, when it asks about one.
     pub fn artifact(&self) -> Option<&ArtifactAsk> {
         self.artifact.as_deref()

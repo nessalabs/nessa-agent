@@ -771,7 +771,7 @@ export const bounds = {
   maxImageBytes: 5242880,
   imageMimeTypes: ["image/png", "image/jpeg", "image/gif", "image/webp"],
   maxMessageTextBytes: 49152,
-  maxMessageJsonBytes: 57344,
+  maxMessageJsonBytes: 55296,
   maxNoteTextBytes: 8192,
   maxMessageImages: 10,
   maxMessageImageBytes: 10485760,

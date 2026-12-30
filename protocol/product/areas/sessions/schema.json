@@ -5777,8 +5777,8 @@
           "minLength": 0,
           "maxLength": 49152,
           "x-utf8MaxBytes": 49152,
-          "x-jsonMaxBytes": 57344,
-          "description": "User message, at most 48 KiB UTF-8, and at most 57344 bytes once written as a JSON string, together with the names and paths it carries, so a view can show it whole; gateway enforces both. May be blank only when attachments are present."
+          "x-jsonMaxBytes": 55296,
+          "description": "User message, at most 48 KiB UTF-8, and at most 55296 bytes once written as JSON strings together with what it carries (file paths, upload names and media types, a quoted passage), so a view can show it whole; gateway enforces both. May be blank only when attachments are present."
         },
         "attachments": {
           "type": "array",

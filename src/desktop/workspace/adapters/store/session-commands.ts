@@ -288,7 +288,15 @@ function deliver(
 export type SendOutcome =
   "sent" | "refused" | "unknown" | "not-asked" | "waiting" | "stale" | "too-long"
 
-export const messageTooLong = (text: string): boolean => !messageTextFits(text)
+export function messageTooLong(
+  text: string,
+  images: readonly DraftImage[] = [],
+  quote?: string,
+): boolean {
+  const files = images.filter(({ kind }) => kind === "file")
+  const carried = files.flatMap(({ name, mimeType }) => [name, mimeType])
+  return !messageTextFits(text, quote === undefined ? carried : [...carried, quote])
+}
 
 function messageOutcome(reason: WorkspaceFailureReason, uncertain?: boolean) {
   if (uncertain) return "unknown"
@@ -355,7 +363,11 @@ export function sendMessage({
       ? quotedMessageText(quoted, selection.draft?.text ?? "")
       : (text ?? "").trim()
     if (!content && !selection?.imageIds?.length) return "not-asked"
-    if (messageTooLong(content)) return "too-long"
+    const about = named ?? entry(getState().workspace.drafts, sessionId)?.about
+    const attached = selection?.imageIds?.length
+      ? entry(getState().workspace.composerImages, sessionId)
+      : undefined
+    if (messageTooLong(content, attached, about?.quote)) return "too-long"
     if (
       selection?.imageIds?.length &&
       isFileLost(entry(getState().workspace.composerImages, sessionId))

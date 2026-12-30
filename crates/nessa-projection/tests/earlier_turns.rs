@@ -392,6 +392,44 @@ fn spec_turn_021_the_longest_message_is_shown_whole() {
 }
 
 #[test]
+fn spec_turn_021_the_fullest_message_fits_a_view_with_all_it_carries() {
+    use nessa_agent_domain::agent_execution::prompts::{
+        ArtifactAsk, ImageReference, UploadedFileReference,
+    };
+    use nessa_agent_domain::common::value_objects::{ImageMediaType, MediaType, Sha256Digest};
+    use nessa_product_values::{json_bytes, limits::MAX_MESSAGE_JSON_BYTES, message_fits};
+    let digest = || Sha256Digest::parse(&format!("sha256:{}", "a".repeat(64))).unwrap();
+    let image = ImageReference::new(digest(), ImageMediaType::Jpeg, 1_000_000).unwrap();
+    let upload = |at: usize| {
+        let kind = MediaType::parse("text/plain").unwrap();
+        UploadedFileReference::new(digest(), kind, 6_000_000, format!("{at}.txt")).unwrap()
+    };
+    let hex = "a".repeat(32);
+    let ask = ArtifactAsk::new(&hex, 1, Some(&"\"".repeat(2048)), Some(&hex)).unwrap();
+    let saying = |text: &str| {
+        UserMessage::new(
+            Some(PromptText::new(text).unwrap()),
+            vec![image; 10],
+            Vec::new(),
+            (0..10).map(upload).collect(),
+        )
+        .unwrap()
+        .asking(Some(ask.clone()))
+    };
+    let around: usize = saying("x").written_texts().map(json_bytes).sum();
+    let said = "x".repeat(MAX_MESSAGE_JSON_BYTES - around + 1);
+    let message = saying(&said);
+    assert!(message_fits(message.written_texts()));
+    assert!(!message_fits(saying(&format!("{said}x")).written_texts()));
+    let mut snapshot = chat(&[String::new()]);
+    snapshot.invocations[0].request.user_message = message;
+    let view = view_of(&snapshot);
+    assert!(!view.truncated);
+    assert_eq!(view.messages[0].user_text, said);
+    assert_eq!(view.messages[0].uploads.len(), 10);
+}
+
+#[test]
 fn spec_turn_021_the_longest_message_waits_whole_and_says_its_row_was_cut() {
     use nessa_product_values::limits::MAX_MCP_MESSAGE_BYTES;
     use nessa_session_view::view::{ConversationPending, ConversationPendingMode};

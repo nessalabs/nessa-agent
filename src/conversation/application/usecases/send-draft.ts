@@ -302,7 +302,8 @@ export function declineReason(
   const text = contentText(content)
   if (!text.trim() && sendable.images.length === 0 && messageFiles(content).length === 0)
     return { kind: "empty-draft" }
-  if (!messageTextFits(text))
+  const paths = messageFiles(content).map(({ path }) => path)
+  if (!messageTextFits(text, paths))
     return {
       kind: "message-too-large",
       message: `A message holds up to ${MAX_MESSAGE_TEXT_BYTES / 1024} KB of text, a little less when it is full of quotes and line breaks. Shorten it to send; your draft has been kept.`,

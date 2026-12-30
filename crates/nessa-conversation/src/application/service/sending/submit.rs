@@ -6,7 +6,7 @@ use super::super::{
     ConversationCaller, ConversationService, Halt, LiveConversation, Reach, Reopen, SpanHandOff,
     SubmissionMode, SubmitFailure, Unadmitted, Writer,
 };
-use super::message_room::{passed_on, shows_whole};
+use super::message_room::passed_on;
 use super::mutation::SubmissionPermit;
 use super::project_notices::PersonMessage;
 use super::saved_checks::{ConfirmSavedGrant, ReleaseAnswer};
@@ -35,6 +35,7 @@ use nessa_agent_ports::agent_execution::executions::{AdmissionNotice, ExecutionU
 
 use nessa_agent_ports::agent_execution::sessions::SessionSnapshot;
 use nessa_conversation_core::ConversationId;
+use nessa_product_values::message_fits;
 use nessa_projection::{clipped, MAX_TEXT};
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_session_view::nudge;
@@ -194,7 +195,7 @@ impl ConversationService {
         .pressing(message.press)
         .passing_on(passed_on(message.person_words).map_err(|_| ConversationError::InvalidInput)?)
         .map_err(|_| ConversationError::InvalidInput)?;
-        if !shows_whole(&message) {
+        if !message_fits(message.written_texts()) {
             return Err(ConversationError::InvalidInput);
         }
         Ok((execution, message))

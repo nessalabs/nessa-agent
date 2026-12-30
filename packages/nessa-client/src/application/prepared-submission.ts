@@ -120,7 +120,13 @@ export function prepareSubmission(input: SubmissionInput): PreparedSubmission {
   if (filesProblem) throw new TypeError(`Invalid message files: ${filesProblem}`)
   if (images.length === 0 && files.length === 0 && uploads.length === 0)
     boundedText(text, "Message", bounds.maxMessageTextBytes)
-  if (typeof text !== "string" || !messageTextFits(text))
+  const quote = input.artifact?.quote
+  const carried = [
+    ...(typeof quote === "string" ? [quote] : []),
+    ...files.map(({ path }) => path),
+    ...uploads.flatMap(({ name, mediaType }) => [name, mediaType]),
+  ]
+  if (typeof text !== "string" || !messageTextFits(text, carried))
     throw new TypeError(
       `Message must contain at most ${bounds.maxMessageTextBytes} UTF-8 bytes, and at most ${bounds.maxMessageJsonBytes} written as JSON`,
     )

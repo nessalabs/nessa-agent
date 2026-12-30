@@ -203,7 +203,7 @@ async fn spec_words_002_words_too_long_beside_the_agents_own_make_no_thread() {
     assert_eq!(error(&refused), "persons_message_too_long", "{refused}");
     assert_eq!(turns_of(&project, &worker).await.len(), sent);
     assert_eq!(chats().await, made, "no thread was made");
-    let taken = send(&project, &worker, more(17_000)).await;
+    let taken = send(&project, &worker, more(15_000)).await;
     assert_eq!(taken["error"], Value::Null, "{taken}");
 }
 
