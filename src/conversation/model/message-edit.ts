@@ -1,7 +1,5 @@
 import type { AgentView } from "./agent-view"
 
-export const MAX_MESSAGE_CHARS = 4_000
-
 export type MessageEdit = {
   readonly text: string
   readonly over: string
@@ -67,11 +65,15 @@ export const afterView = (
 ): MessageEdit | undefined =>
   edit && !isOver(view, edit) && saysMore(view, edit) ? edit : undefined
 
-export function messageOn(view: AgentView, edit: MessageEdit | undefined): EditedMessage {
+export function messageOn(
+  view: AgentView,
+  edit: MessageEdit | undefined,
+  mostCharacters: number,
+): EditedMessage {
   const live = edit && !isOver(view, edit) ? edit : undefined
   const text = live?.text ?? standing(view)
   const words = wordsOf(text)
-  const tooLong = [...words].length > MAX_MESSAGE_CHARS
+  const tooLong = [...words].length > mostCharacters
   return {
     text,
     edited: live !== undefined && live.sentFrom === undefined,

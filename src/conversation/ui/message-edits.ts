@@ -5,6 +5,7 @@ import {
   useMemo,
   useSyncExternalStore,
 } from "react"
+import { viewBounds } from "@nessa/client/internal"
 import { createMessageEdits, type MessageEdits } from "../application/message-edits"
 import type { AgentView } from "../model/agent-view"
 import { messageOn } from "../model/message-edit"
@@ -39,7 +40,7 @@ export function useMessageEdit(view: AgentView) {
   const edit = useSyncExternalStore(edits.subscribe, () => edits.of(view.viewId))
   useEffect(() => edits.see(view), [edits, view])
   return {
-    message: messageOn(view, edit),
+    message: messageOn(view, edit, viewBounds.messageCharacters),
     type: (text: string) => edits.type(view, text),
     putBack: () => edits.putBack(view),
     press: () => edits.press(view),

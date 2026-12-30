@@ -2,15 +2,18 @@ import { describe, expect, it } from "vitest"
 import { viewBounds } from "@nessa/client/internal"
 import type { AgentView } from "./agent-view"
 import {
-  MAX_MESSAGE_CHARS,
   afterView,
   arrived,
-  messageOn,
+  messageOn as messageWithin,
   pressed,
   typed,
   wordsOf,
   type MessageEdit,
 } from "./message-edit"
+
+const most = viewBounds.messageCharacters
+const messageOn = (on: AgentView, edit: MessageEdit | undefined) =>
+  messageWithin(on, edit, most)
 
 const view = (more: Partial<AgentView> = {}): AgentView => ({
   viewId: "a".repeat(32),
@@ -220,9 +223,8 @@ it("shows the sent words until the card's next state arrives (CHATVIEW-017)", ()
 
 it("sends only words the gateway takes (CHATVIEW-019)", () => {
   expect(wordsOf(" one\r\ntwo\u0007\tthree \n")).toBe("one\ntwo\tthree")
-  expect(MAX_MESSAGE_CHARS).toBe(viewBounds.messageCharacters)
   const says = (text: string) => messageOn(view(), typed(view(), undefined, text))
   expect(says("  \n").sendable).toBe(false)
-  expect(says("é".repeat(4_000)).sendable).toBe(true)
-  expect(says("é".repeat(4_001)).sendable).toBe(false)
+  expect(says("é".repeat(most)).sendable).toBe(true)
+  expect(says("é".repeat(most + 1)).sendable).toBe(false)
 })

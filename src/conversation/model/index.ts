@@ -40,7 +40,6 @@ export {
   type AgentViewAction,
   type ViewPress,
 } from "./agent-view"
-export { MAX_MESSAGE_CHARS, messageOn } from "./message-edit"
 export type { TimerControl, TimerFacts, TimerPress, ViewClock } from "./view-timer"
 export {
   NESSA_AGENT_TOOLS,

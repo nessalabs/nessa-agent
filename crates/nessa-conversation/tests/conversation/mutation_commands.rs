@@ -3637,6 +3637,11 @@ async fn spec_chatview_019_a_press_carries_only_words_the_card_may_show() {
     }
     press("changed", "Hi Mia,\nsee you at 5").await.unwrap();
     app.given("changed").await;
+    press("changed", "Hi Mia,\nsee you at 5").await.unwrap();
+    assert!(matches!(
+        press("changed", "Hi Mia,\nsee you at 6").await,
+        Err(MutationFailure::Conflict)
+    ));
     let live = service.live(target).await.unwrap();
     let saved = live.agent.session().snapshot().await.unwrap();
     assert_eq!(
