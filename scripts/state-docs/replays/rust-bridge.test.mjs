@@ -394,3 +394,194 @@ test("terminal-record replays traces via fake echo driver and catches observatio
   assert.equal(driftOutcome.expected.audit, "person")
   assert.equal(driftOutcome.actual.audit, "helper")
 })
+
+test("terminal-record live-replays against the real nessa-terminal-core Rust tlc_replay binary", async () => {
+  const s0 = baseState()
+  const s1 = baseState({ step: 1 })
+  const s2 = baseState({ step: 1, noted: "queued" })
+  const s3 = baseState({ step: 2, bound: true, life: "running", noted: "queued" })
+  const s4 = baseState({
+    ...s3,
+    pending: "person",
+    audit: "person",
+    person: true,
+  })
+  const s5 = { ...s4 }
+  const s6 = baseState({
+    ...s5,
+    file: "absent",
+    savedTitle: "absent",
+  })
+  const s7 = baseState({
+    ...s6,
+    life: "absent",
+    pending: "none",
+    stop: "close",
+  })
+  const s8 = baseState({
+    ...s7,
+    noted: "applied",
+    life: "ended",
+  })
+  const closeAndSettledExit = { index: 10, states: [s0, s1, s2, s3, s4, s5, s6, s7, s8] }
+
+  const t0 = baseState()
+  const t1 = baseState({ step: 1 })
+  const t2 = baseState({ step: 2, bound: true, life: "running" })
+  const t3 = baseState({
+    ...t2,
+    title: "owed",
+    audit: "person",
+    savedTitle: "new",
+    pending: "title",
+  })
+  const t4 = { ...t3 }
+  const t5 = baseState({
+    ...t4,
+    title: "same",
+    pending: "none",
+  })
+  const t6 = baseState({
+    ...t5,
+    savedTitle: "old",
+  })
+  const t7 = baseState({
+    ...t6,
+    title: "adopted",
+    pending: "title",
+  })
+  const t8 = baseState({
+    ...t7,
+    title: "same",
+    pending: "none",
+  })
+  const t9 = baseState({
+    ...t8,
+    resume: "off",
+    file: "absent",
+    savedTitle: "absent",
+  })
+  const t10 = baseState({ ...t9, resume: "on" })
+  const t11 = baseState({ ...t10, asked: true })
+  const t12 = baseState({ ...t11, asked: false })
+  const t13 = baseState({ ...t12, asked: true })
+  const t14 = baseState({
+    ...t13,
+    asked: false,
+    shown: "new",
+    accepted: true,
+  })
+  const t15 = baseState({
+    ...t14,
+    file: "kept",
+    savedTitle: "new",
+  })
+  const t16 = baseState({
+    ...t15,
+    file: "absent",
+    savedTitle: "absent",
+  })
+  const renameAndResume = {
+    index: 11,
+    states: [t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16],
+  }
+
+  const u0 = baseState({ step: 2, bound: true, life: "running" })
+  const u1 = baseState({
+    ...u0,
+    title: "owed",
+    audit: "person",
+    savedTitle: "new",
+    pending: "title",
+  })
+  const u2 = baseState({
+    ...u1,
+    file: "absent",
+    savedTitle: "absent",
+    pending: "none",
+    title: "same",
+  })
+  const u3 = baseState({
+    ...u2,
+    shown: "new",
+    accepted: true,
+  })
+  const u4 = baseState({
+    ...u3,
+    file: "kept",
+    savedTitle: "new",
+  })
+  const u5 = baseState({
+    ...u4,
+    pending: "person",
+    person: true,
+  })
+  const u6 = baseState({
+    ...u5,
+    pending: "none",
+    stop: "refused",
+    person: false,
+  })
+  const clearAndRefuse = { index: 12, states: [u0, u1, u2, u3, u4, u5, u6] }
+
+  const out1 = replayTrace(terminalRecordReplay, closeAndSettledExit)
+  assert.equal(out1.ok, true, JSON.stringify(out1))
+  assert.deepEqual(out1.actions, [
+    "Init",
+    "BeginInventory",
+    "NoteExit",
+    "FinishInventory",
+    "WriteIntent",
+    "CloseUnknown",
+    "ClearResume",
+    "SettleClose",
+    "ApplySettledExit",
+  ])
+
+  const out2 = replayTrace(terminalRecordReplay, renameAndResume)
+  assert.equal(out2.ok, true, JSON.stringify(out2))
+  assert.deepEqual(out2.actions, [
+    "Init",
+    "BeginInventory",
+    "FinishInventory",
+    "WriteTitle",
+    "RenameUnknown",
+    "SettleTitle",
+    "SaveReport",
+    "Adopt",
+    "SettleAdopted",
+    "ResumeOff",
+    "ResumeOn",
+    "AskLive",
+    "RefuseLive",
+    "AskLive",
+    "AcceptLive",
+    "SaveReport",
+    "ClearResume",
+  ])
+
+  const out3 = replayTrace(terminalRecordReplay, clearAndRefuse)
+  assert.equal(out3.ok, true, JSON.stringify(out3))
+  assert.deepEqual(out3.actions, [
+    "Init",
+    "WriteTitle",
+    "ClearResumeTitle",
+    "InventoryTitle",
+    "SaveReport",
+    "WriteIntent",
+    "RefuseClose",
+  ])
+
+  const controls = await verifyNegativeControls(
+    terminalRecordReplay,
+    { seed: 167101, traces: [closeAndSettledExit, renameAndResume] },
+    [
+      [closeAndSettledExit.index, out1],
+      [renameAndResume.index, out2],
+    ],
+  )
+  assert.equal(controls.length, 4)
+  for (const control of controls) {
+    assert.equal(control.caught, true, `expected control ${control.name} to be caught`)
+  }
+})
