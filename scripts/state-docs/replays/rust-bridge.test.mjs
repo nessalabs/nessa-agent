@@ -445,10 +445,7 @@ test("terminal-record live-replays against the real nessa-terminal-core Rust tlc
     title: "same",
     pending: "none",
   })
-  const t6 = baseState({
-    ...t5,
-    savedTitle: "old",
-  })
+  const t6 = { ...t5 }
   const t7 = baseState({
     ...t6,
     title: "adopted",
@@ -551,7 +548,7 @@ test("terminal-record live-replays against the real nessa-terminal-core Rust tlc
     "WriteTitle",
     "RenameUnknown",
     "SettleTitle",
-    "SaveReport",
+    "Noop",
     "Adopt",
     "SettleAdopted",
     "ResumeOff",

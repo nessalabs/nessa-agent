@@ -259,6 +259,7 @@ struct ReplayHarness {
     stop: String,
     shown: String,
     last_shown_effect: Option<String>,
+    saved_rename_committed: bool,
     asked: bool,
     accepted: bool,
     settled_ended: bool,
@@ -358,6 +359,7 @@ impl ReplayHarness {
             stop,
             shown,
             last_shown_effect: None,
+            saved_rename_committed: false,
             asked,
             accepted,
             settled_ended: false,
@@ -385,19 +387,11 @@ impl ReplayHarness {
             let normalized = normalize_title(title).to_owned();
             self.shown = normalized.clone();
             self.last_shown_effect = Some(normalized);
-        } else if let Some(row) = self.record.row() {
-            self.shown = normalize_title(&row.title).to_owned();
+        } else if !self.saved_rename_committed {
+            if let Some(row) = self.record.row() {
+                self.shown = normalize_title(&row.title).to_owned();
+            }
         }
-    }
-
-    fn sync_row_title(&mut self, desired: &str) -> Result<(), String> {
-        let (mut row, file, pending, retention) = self.record.clone().into_parts();
-        if let Some(existing) = row.as_mut() {
-            existing.title = desired.to_owned();
-        }
-        self.record =
-            RecordState::try_new(row, file, pending, retention).map_err(|err| err.to_string())?;
-        Ok(())
     }
 
     fn apply(&mut self, action: &str) -> Result<(), String> {
@@ -447,14 +441,9 @@ impl ReplayHarness {
                 }
             }
             "EndMissing" => {
-                let was_owed = self.title == "owed";
                 let effects = self.run_step(&RecordEvent::InventoryExited)?;
                 self.stop = "exit".to_owned();
                 self.title = "same".to_owned();
-                if was_owed {
-                    let shown = self.shown.clone();
-                    self.sync_row_title(&shown)?;
-                }
                 self.audit = match audit_cause(&effects) {
                     Some(ResumeCause::Person) => "person".to_owned(),
                     Some(ResumeCause::Helper | ResumeCause::Reconnect) => "helper".to_owned(),
@@ -503,8 +492,6 @@ impl ReplayHarness {
             "ClearResumeTitle" => {
                 self.run_step(&RecordEvent::ResumeClear)?;
                 self.title = "same".to_owned();
-                let shown = self.shown.clone();
-                self.sync_row_title(&shown)?;
             }
             "WriteTitle" => {
                 let title = self.fresh_new_title();
@@ -515,6 +502,7 @@ impl ReplayHarness {
                 if audit_cause(&effects) == Some(ResumeCause::Person) {
                     self.audit = "person".to_owned();
                     self.title = "owed".to_owned();
+                    self.saved_rename_committed = true;
                 }
             }
             "SettleTitle" => {
@@ -525,8 +513,6 @@ impl ReplayHarness {
                     .unwrap_or_default();
                 self.run_step(&RecordEvent::TitleReconciled { title })?;
                 self.title = "same".to_owned();
-                let shown = self.shown.clone();
-                self.sync_row_title(&shown)?;
             }
             "AskLive" => {
                 let title = self.fresh_new_title();
@@ -551,6 +537,7 @@ impl ReplayHarness {
                     title,
                     initiator: "person".to_owned(),
                 })?;
+                self.saved_rename_committed = false;
                 self.record_shown_from_core(&effects);
                 self.apply_audit_effect(&effects);
                 self.accepted = true;
@@ -566,6 +553,7 @@ impl ReplayHarness {
                 let effects = self.run_step(&RecordEvent::InventoryRunning {
                     helper_title: "new".to_owned(),
                 })?;
+                self.saved_rename_committed = false;
                 self.record_shown_from_core(&effects);
                 self.accepted = true;
             }
@@ -593,15 +581,13 @@ impl ReplayHarness {
                     cause: ResumeCause::Person,
                 })?;
                 self.title = "same".to_owned();
-                let shown = self.shown.clone();
-                self.sync_row_title(&shown)?;
             }
             "ResumeOn" => {
                 self.run_step(&RecordEvent::ResumeOn)?;
             }
             "Reconnect" => {
                 self.run_step(&RecordEvent::Reconnect { bring_back: true })?;
-                let row_title = if self.title == "owed" {
+                let row_title = if self.title == "owed" || self.saved_rename_committed {
                     "new".to_owned()
                 } else {
                     self.shown.clone()
@@ -630,8 +616,6 @@ impl ReplayHarness {
                     initiator: "person".to_owned(),
                 })?;
                 self.title = "same".to_owned();
-                let shown = self.shown.clone();
-                self.sync_row_title(&shown)?;
             }
             "RestoreFailed" => {
                 self.run_step(&RecordEvent::RestoreFailed)?;
@@ -675,7 +659,7 @@ impl ReplayHarness {
         };
         let shown = if let Some(effect_title) = self.last_shown_effect.as_deref() {
             effect_title
-        } else if self.title != "owed" {
+        } else if !self.saved_rename_committed && self.title != "owed" {
             self.record
                 .row()
                 .map(|row| normalize_title(&row.title))

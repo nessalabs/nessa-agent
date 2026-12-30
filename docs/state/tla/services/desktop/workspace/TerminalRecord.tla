@@ -295,7 +295,7 @@ SaveReport ==
   /\ resume = "on"
   /\ life = "running"
   /\ file' = "kept"
-  /\ savedTitle' = IF title = "owed" THEN "new" ELSE shown
+  /\ savedTitle' = IF title = "owed" \/ savedTitle = "new" THEN "new" ELSE shown
   /\ pending' = IF pending = "person" THEN "person" ELSE IF pending = "title" THEN "title" ELSE "none"
   /\ resume' = resume
   /\ UNCHANGED <<step, bound, life, audit, noted, title, person, stop, shown, asked, accepted>>
