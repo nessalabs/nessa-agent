@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { appName } from "../../../installed-apps/model/app-name"
 import { useClearsComposer } from "../../../ui/clears-composer"
-import { AppFace } from "../../../ui/app-face/app-face"
+import { AppIcon } from "../../../ui/app-face/app-icon"
 import { DesktopIcon } from "../../../ui/icons"
 import {
   DropdownMenu,
@@ -21,7 +21,7 @@ function CompanionFace({ appId }: Pick<Companion, "appId">) {
   return appId === null ? (
     <DesktopIcon name="phone" />
   ) : (
-    <AppFace face={{ kind: "app", name: appName(appId) }} size={14} />
+    <AppIcon appId={appId} name={appName(appId)} size={14} />
   )
 }
 

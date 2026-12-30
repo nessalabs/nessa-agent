@@ -2,6 +2,7 @@ import { memo, useId, type CSSProperties, type ReactNode } from "react"
 import type { AgentId } from "../../../onboarding/model/onboarding"
 import { DesktopIcon } from "../icons"
 import { AgentArt } from "./agent-art"
+import { appGlyphOf } from "./app-glyphs"
 import { useProjectIcon } from "./project-icons"
 import "./app-face.css"
 
@@ -10,14 +11,14 @@ export type FaceKind =
   | { readonly kind: "terminal" }
   | { readonly kind: "draft" }
   | { readonly kind: "newTab" }
-  | { readonly kind: "app"; readonly name: string }
+  | { readonly kind: "app"; readonly appId: string; readonly name: string }
   | { readonly kind: "site"; readonly icon: string | null }
   | { readonly kind: "project"; readonly id: string; readonly name: string }
 
 export function faceKey(face: FaceKind): string {
   if (face.kind === "agent") return `agent:${face.agent}`
   if (face.kind === "project") return `project:${face.id}`
-  if (face.kind === "app") return `app:${face.name}`
+  if (face.kind === "app") return `app:${face.appId}`
   if (face.kind === "site") return `site:${face.icon ?? ""}`
   return face.kind
 }
@@ -42,9 +43,11 @@ export function hueOf(name: string): number {
 
 export function GlyphTile({
   size = 16,
+  working = false,
   children,
 }: {
   size?: number
+  working?: boolean
   children: ReactNode
 }) {
   const side = tileSide(size)
@@ -54,6 +57,7 @@ export function GlyphTile({
       role="img"
       aria-hidden="true"
       data-face="glyph"
+      data-working={working || undefined}
       style={{ width: side, height: side, borderRadius: Math.round(size * 0.3) }}
     >
       {children}
@@ -81,6 +85,13 @@ export const AppFace = memo(function AppFace({
   const glyph = { width: Math.round(size * 0.62), height: Math.round(size * 0.62) }
   const icon = useProjectIcon(face.kind === "project" ? face.id : undefined)?.src
   const shade = useId()
+  const appGlyph = face.kind === "app" ? appGlyphOf(face.appId) : undefined
+  if (appGlyph)
+    return (
+      <GlyphTile size={size} working={working}>
+        <DesktopIcon name={appGlyph} />
+      </GlyphTile>
+    )
   if (face.kind === "project" || face.kind === "app") {
     if (icon)
       return (
