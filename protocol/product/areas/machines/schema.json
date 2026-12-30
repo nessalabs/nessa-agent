@@ -8086,6 +8086,25 @@
       },
       "required": ["requestId"]
     },
+    "WorktreeSettingsChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "shareDiskSpace": {
+          "type": "boolean",
+          "description": "Whether the worktrees made from now on share the files they have in common with the project's folder, on a disk that can."
+        }
+      },
+      "required": ["requestId", "shareDiskSpace"],
+      "description": "The change to make to how the gateway makes worktrees for chats."
+    },
     "WorktreeSettings": {
       "type": "object",
       "additionalProperties": false,

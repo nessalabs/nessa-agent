@@ -1003,7 +1003,7 @@ const META: &[MethodMeta] = &[
         }),
         false,
         false,
-        false,
+        true,
     ),
     meta::<nessa_contract_machines::methods::MachineFoldersListPlaces>(None, false, false, false),
     meta::<nessa_contract_machines::methods::MachineFoldersList>(None, false, false, false),

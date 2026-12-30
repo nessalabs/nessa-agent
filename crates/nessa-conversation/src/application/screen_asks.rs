@@ -164,7 +164,7 @@ impl ScreenAsks {
         let told = ScreenTold::Asked {
             id,
             execution: turn.execution.clone(),
-            action,
+            action: Box::new(action),
         };
         panel.told.try_send(told).map_err(|error| match error {
             mpsc::error::TrySendError::Full(_) => NotAsked::Busy,

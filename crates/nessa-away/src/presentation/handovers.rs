@@ -82,7 +82,7 @@ fn asked(ask: Asks) -> HandoverAsk {
     }
 }
 
-fn is_request<E>(request: &str) -> Result<(), Refused<E>> {
+pub(super) fn is_request<E>(request: &str) -> Result<(), Refused<E>> {
     if (1..=LONGEST_REQUEST).contains(&request.len()) {
         Ok(())
     } else {

@@ -37,7 +37,7 @@ fn screen_event(told: ScreenTold) -> Event {
             serde_json::to_value(ScreenAsk {
                 command_id: id,
                 turn_id: execution,
-                action: screen_action(action),
+                action: screen_action(*action),
             }),
         ),
         ScreenTold::Ended { execution, end } => (
