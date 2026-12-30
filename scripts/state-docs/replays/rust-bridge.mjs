@@ -108,21 +108,34 @@ export function createRustBridge({
   build,
   autoBuild = false,
 }) {
-  if (typeof command !== "string" || command.length === 0) {
+  const isLazyCommand = typeof command === "function"
+  if (!isLazyCommand && (typeof command !== "string" || command.length === 0)) {
     throw new Error("createRustBridge requires a non-empty command")
   }
 
+  let resolvedCommand = isLazyCommand ? null : command
   let builtOnce = false
 
+  function resolveCommand() {
+    if (resolvedCommand !== null) return resolvedCommand
+    const next = command()
+    if (typeof next !== "string" || next.length === 0) {
+      throw new Error("createRustBridge requires a non-empty command")
+    }
+    resolvedCommand = next
+    return resolvedCommand
+  }
+
   function ensureBinary() {
-    if (!isFilePathCommand(command) || existsSync(command)) return
+    const binary = resolveCommand()
+    if (!isFilePathCommand(binary) || existsSync(binary)) return binary
     const hint = build?.hint ? ` (build with: ${build.hint})` : ""
     if (!autoBuild || !build) {
-      throw new Error(`Rust replay driver binary not found at ${command}${hint}`)
+      throw new Error(`Rust replay driver binary not found at ${binary}${hint}`)
     }
     if (builtOnce) {
       throw new Error(
-        `Rust replay driver binary still missing at ${command} after build${hint}`,
+        `Rust replay driver binary still missing at ${binary} after build${hint}`,
       )
     }
     builtOnce = true
@@ -143,22 +156,23 @@ export function createRustBridge({
         `Rust replay driver build failed with exit code ${buildResult.status}${hint}${formatStderr(buildResult.stderr)}`,
       )
     }
-    if (!existsSync(command)) {
+    if (!existsSync(binary)) {
       throw new Error(
-        `Rust replay driver build succeeded but binary was not found at ${command}${hint}`,
+        `Rust replay driver build succeeded but binary was not found at ${binary}${hint}`,
       )
     }
+    return binary
   }
 
   function run(requests) {
     if (!Array.isArray(requests) || requests.length === 0) {
       throw new Error("Rust replay bridge requires at least one request")
     }
-    ensureBinary()
+    const binary = ensureBinary()
     const payload = `${[...requests, { op: "close" }]
       .map((entry) => JSON.stringify(entry))
       .join("\n")}\n`
-    const result = spawnSync(command, args, {
+    const result = spawnSync(binary, args, {
       cwd,
       env: env ? { ...process.env, ...env } : process.env,
       input: payload,
@@ -169,13 +183,13 @@ export function createRustBridge({
     if (result.error) {
       const hint = build?.hint ? ` (build with: ${build.hint})` : ""
       if (result.error.code === "ENOENT") {
-        throw new Error(`Rust replay driver not found: ${command}${hint}`)
+        throw new Error(`Rust replay driver not found: ${binary}${hint}`)
       }
       if (result.error.code === "ETIMEDOUT") {
-        throw new Error(`Rust replay driver timed out after ${timeoutMs}ms: ${command}`)
+        throw new Error(`Rust replay driver timed out after ${timeoutMs}ms: ${binary}`)
       }
       throw new Error(
-        `Failed to spawn Rust replay driver (${command}): ${result.error.message}`,
+        `Failed to spawn Rust replay driver (${binary}): ${result.error.message}`,
       )
     }
     if (result.signal) {
@@ -224,7 +238,9 @@ export function createRustBridge({
   }
 
   return {
-    command,
+    get command() {
+      return resolveCommand()
+    },
     args,
     run,
     init,
@@ -240,8 +256,22 @@ export function createCargoExampleBridge({
   profile = "debug",
   autoBuild = true,
   timeoutMs = DEFAULT_TIMEOUT_MS,
+  targetDir,
+  resolveTargetDir,
 }) {
-  const binary = resolveCargoExampleBinary({ root, example, profile })
+  let cachedBinary = null
+  const resolveBinary = () => {
+    if (cachedBinary === null) {
+      cachedBinary = resolveCargoExampleBinary({
+        root,
+        example,
+        profile,
+        ...(targetDir !== undefined ? { targetDir } : {}),
+        ...(resolveTargetDir !== undefined ? { resolveTargetDir } : {}),
+      })
+    }
+    return cachedBinary
+  }
   const cargoArgs = [
     "build",
     "--quiet",
@@ -253,7 +283,7 @@ export function createCargoExampleBridge({
   ]
   const hint = `cargo ${cargoArgs.join(" ")}`
   return createRustBridge({
-    command: binary,
+    command: resolveBinary,
     cwd: root,
     timeoutMs,
     autoBuild,

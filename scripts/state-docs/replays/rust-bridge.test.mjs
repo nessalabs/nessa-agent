@@ -2,7 +2,11 @@ import assert from "node:assert/strict"
 import { join } from "node:path"
 import test from "node:test"
 import { replayTrace, verifyNegativeControls } from "../replay-models.mjs"
-import { createRustBridge, resolveCargoExampleBinary } from "./rust-bridge.mjs"
+import {
+  createCargoExampleBridge,
+  createRustBridge,
+  resolveCargoExampleBinary,
+} from "./rust-bridge.mjs"
 import {
   createTerminalRecordReplay,
   expectTerminalRecord,
@@ -584,4 +588,66 @@ test("terminal-record live-replays against the real nessa-terminal-core Rust tlc
   for (const control of controls) {
     assert.equal(control.caught, true, `expected control ${control.name} to be caught`)
   }
+})
+
+test("createCargoExampleBridge defers resolveTargetDir until init is called", () => {
+  let resolveCalls = 0
+  const bridge = createCargoExampleBridge({
+    root: "/nonexistent-repo",
+    packageName: "nessa-terminal-core",
+    example: "tlc_replay",
+    autoBuild: false,
+    resolveTargetDir: () => {
+      resolveCalls += 1
+      return "/nonexistent-repo/target"
+    },
+  })
+
+  assert.equal(resolveCalls, 0)
+  assert.throws(() => bridge.init(baseState()), /not found/)
+  assert.equal(resolveCalls, 1)
+  assert.throws(() => bridge.init(baseState()), /not found/)
+  assert.equal(resolveCalls, 1)
+})
+
+test("tlc_replay derives shown from core row title and ShowTitle across AskLive and AcceptLive", () => {
+  const initial = baseState({
+    step: 2,
+    bound: true,
+    life: "running",
+    file: "absent",
+    savedTitle: "absent",
+    shown: "old",
+    asked: false,
+    accepted: false,
+  })
+  const asked = baseState({
+    ...initial,
+    asked: true,
+    shown: "old",
+    accepted: false,
+  })
+  const accepted = baseState({
+    ...initial,
+    asked: false,
+    shown: "new",
+    accepted: true,
+  })
+
+  const impl0 = terminalRecordReplay.init(initial)
+  assert.equal(terminalRecordReplay.observe(impl0).shown, "old")
+
+  const stepAsk = terminalRecordReplay.step(initial, asked, impl0)
+  assert.equal(stepAsk.action, "AskLive")
+  const askObs = terminalRecordReplay.observe(stepAsk.state)
+  assert.equal(askObs.asked, true)
+  assert.equal(askObs.accepted, false)
+  assert.equal(askObs.shown, "old")
+
+  const stepAccept = terminalRecordReplay.step(asked, accepted, stepAsk.state)
+  assert.equal(stepAccept.action, "AcceptLive")
+  const acceptObs = terminalRecordReplay.observe(stepAccept.state)
+  assert.equal(acceptObs.asked, false)
+  assert.equal(acceptObs.accepted, true)
+  assert.equal(acceptObs.shown, "new")
 })

@@ -258,6 +258,7 @@ struct ReplayHarness {
     person: bool,
     stop: String,
     shown: String,
+    last_shown_effect: Option<String>,
     asked: bool,
     accepted: bool,
     settled_ended: bool,
@@ -356,6 +357,7 @@ impl ReplayHarness {
             person,
             stop,
             shown,
+            last_shown_effect: None,
             asked,
             accepted,
             settled_ended: false,
@@ -378,6 +380,16 @@ impl ReplayHarness {
         }
     }
 
+    fn record_shown_from_core(&mut self, effects: &[Effect<String>]) {
+        if let Some(title) = shown_title_effect(effects) {
+            let normalized = normalize_title(title).to_owned();
+            self.shown = normalized.clone();
+            self.last_shown_effect = Some(normalized);
+        } else if let Some(row) = self.record.row() {
+            self.shown = normalize_title(&row.title).to_owned();
+        }
+    }
+
     fn sync_row_title(&mut self, desired: &str) -> Result<(), String> {
         let (mut row, file, pending, retention) = self.record.clone().into_parts();
         if let Some(existing) = row.as_mut() {
@@ -389,6 +401,7 @@ impl ReplayHarness {
     }
 
     fn apply(&mut self, action: &str) -> Result<(), String> {
+        self.last_shown_effect = None;
         match action {
             "BeginInventory" => {
                 self.step = 1;
@@ -398,13 +411,15 @@ impl ReplayHarness {
             }
             "FinishInventory" => {
                 let title = self.shown.clone();
-                self.run_step(&RecordEvent::Open { title })?;
+                let effects = self.run_step(&RecordEvent::Open { title })?;
+                self.record_shown_from_core(&effects);
                 self.step = 2;
                 self.bound = true;
             }
             "Open" => {
                 let title = self.shown.clone();
-                self.run_step(&RecordEvent::Open { title })?;
+                let effects = self.run_step(&RecordEvent::Open { title })?;
+                self.record_shown_from_core(&effects);
                 self.bound = true;
                 self.title = "same".to_owned();
                 self.settled_ended = false;
@@ -431,9 +446,14 @@ impl ReplayHarness {
                 }
             }
             "EndMissing" => {
+                let was_owed = self.title == "owed";
                 let effects = self.run_step(&RecordEvent::InventoryExited)?;
                 self.stop = "exit".to_owned();
                 self.title = "same".to_owned();
+                if was_owed {
+                    let shown = self.shown.clone();
+                    self.sync_row_title(&shown)?;
+                }
                 self.audit = match audit_cause(&effects) {
                     Some(ResumeCause::Person) => "person".to_owned(),
                     _ if self.person => self.audit.clone(),
@@ -511,6 +531,7 @@ impl ReplayHarness {
                     title,
                     initiator: "person".to_owned(),
                 })?;
+                self.record_shown_from_core(&effects);
                 if effects
                     .iter()
                     .any(|effect| matches!(effect, Effect::Ask(Ask::Rename { .. })))
@@ -527,10 +548,10 @@ impl ReplayHarness {
                     title,
                     initiator: "person".to_owned(),
                 })?;
+                self.record_shown_from_core(&effects);
                 if audit_cause(&effects) == Some(ResumeCause::Person) {
                     self.audit = "person".to_owned();
                 }
-                self.shown = "new".to_owned();
                 self.accepted = true;
                 self.asked = false;
             }
@@ -541,10 +562,10 @@ impl ReplayHarness {
                 self.run_step(&RecordEvent::Reconcile)?;
             }
             "InventoryTitle" => {
-                self.run_step(&RecordEvent::InventoryRunning {
+                let effects = self.run_step(&RecordEvent::InventoryRunning {
                     helper_title: "new".to_owned(),
                 })?;
-                self.shown = "new".to_owned();
+                self.record_shown_from_core(&effects);
                 self.accepted = true;
             }
             "Adopt" => {
@@ -635,7 +656,7 @@ impl ReplayHarness {
             Some(ResumePending::Title { .. }) => "title",
         };
         let (file, saved_title) = match self.record.file() {
-            Some(saved) => ("kept", if saved.title == "old" { "old" } else { "new" }),
+            Some(saved) => ("kept", normalize_title(&saved.title)),
             None => ("absent", "absent"),
         };
         let retention = self.record.retention();
@@ -643,6 +664,16 @@ impl ReplayHarness {
             "on"
         } else {
             "off"
+        };
+        let shown = if let Some(effect_title) = self.last_shown_effect.as_deref() {
+            effect_title
+        } else if self.title != "owed" {
+            self.record
+                .row()
+                .map(|row| normalize_title(&row.title))
+                .unwrap_or(self.shown.as_str())
+        } else {
+            self.shown.as_str()
         };
         format!(
             "{{\"step\":{},\"bound\":{},\"life\":{},\"pending\":{},\"audit\":{},\"noted\":{},\"title\":{},\"person\":{},\"file\":{},\"stop\":{},\"shown\":{},\"asked\":{},\"accepted\":{},\"resume\":{},\"savedTitle\":{}}}",
@@ -656,13 +687,28 @@ impl ReplayHarness {
             self.person,
             escape_json_str(file),
             escape_json_str(&self.stop),
-            escape_json_str(&self.shown),
+            escape_json_str(shown),
             self.asked,
             self.accepted,
             escape_json_str(resume),
             escape_json_str(saved_title),
         )
     }
+}
+
+fn normalize_title(title: &str) -> &'static str {
+    if title == "old" {
+        "old"
+    } else {
+        "new"
+    }
+}
+
+fn shown_title_effect(effects: &[Effect<String>]) -> Option<&str> {
+    effects.iter().rev().find_map(|effect| match effect {
+        Effect::ShowTitle(title) => Some(title.as_str()),
+        _ => None,
+    })
 }
 
 fn audit_cause(effects: &[Effect<String>]) -> Option<ResumeCause> {
