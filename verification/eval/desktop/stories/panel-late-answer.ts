@@ -123,7 +123,9 @@ export default story(
 
       const first = await asks(FIRST)
       const card = (askId: string) => panel.locator(`[data-owner-ask="${askId}"]`)
-      await card(first).waitFor({ timeout: STEP_MS })
+      await card(first)
+        .locator('[data-owner-ask-choice="Yes"]')
+        .waitFor({ timeout: STEP_MS })
 
       behind = true
       const second = await asks(SECOND)
