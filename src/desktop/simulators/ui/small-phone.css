@@ -28,7 +28,6 @@
 }
 
 .small-phone .phone-fold {
-  --fold-detail: 2;
   --fold-leaf: calc(var(--small-across) * var(--fold-detail));
 }
 
@@ -37,6 +36,12 @@
   width: var(--touched);
   height: var(--touched);
   margin: calc(var(--touched) / -2) 0 0 calc(var(--touched) / -2);
+}
+
+@media (min-resolution: 1.5dppx) {
+  .small-phone .phone-fold {
+    --fold-detail: 2;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
