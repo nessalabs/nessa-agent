@@ -385,9 +385,25 @@ export function ArtifactDocument({
   const rememberLoaded = useCallback((loaded: string) => {
     loadedText.current = loaded
   }, [])
+  const edit = useCallback(
+    (next: string, base: ArtifactBase | undefined) => {
+      if (live) {
+        setLiveText(next)
+        return
+      }
+      loadedText.current = next
+      if (!drafts || !base || !editing) return
+      drafts.edit(key, base, next)
+    },
+    [drafts, editing, key, live],
+  )
   const commit = useCallback(
     async function commitOnce(cause: "done" | "close", again = false): Promise<void> {
       if (!drafts) return
+      if (!live && editing && editor.current) {
+        const latest = editor.current.getMarkdown()
+        if (latest !== loadedText.current) edit(latest, shownBase)
+      }
       const outcome = await drafts.commit(key, cause)
       if (!mounted.current) return
       if (outcome.kind === "committed") {
@@ -407,24 +423,11 @@ export function ArtifactDocument({
         await commitOnce(cause, true)
       } else setRefusal(undefined)
     },
-    [drafts, key, onChoices, reread],
+    [drafts, edit, editing, key, live, onChoices, reread, shownBase],
   )
   const committing = useRef(commit)
   committing.current = commit
-  useEffect(() => () => void committing.current("close"), [])
-
-  const edit = useCallback(
-    (next: string, base: ArtifactBase | undefined) => {
-      if (live) {
-        setLiveText(next)
-        return
-      }
-      loadedText.current = next
-      if (!drafts || !base || !editing) return
-      drafts.edit(key, base, next)
-    },
-    [drafts, editing, key, live],
-  )
+  useEffect(() => () => queueMicrotask(() => void committing.current("close")), [])
 
   useEffect(() => {
     if (!editing || !draft || draft.phase === "conflict") return
@@ -638,7 +641,8 @@ export function ArtifactDocument({
       if (!span) return []
       const range = editor.current?.getSourceDomRange(span)
       if (range) return [range]
-      const content = document.querySelector(".artifact-markdown .nessa-document-content")
+      const content =
+        pane.current?.querySelector(".artifact-markdown .nessa-document-content") ?? null
       const seen = content ? findText(content, comment.anchor.quote) : []
       return seen.length === 1 ? seen : []
     },
@@ -971,7 +975,7 @@ interface Heading {
   readonly text: string
 }
 
-function headingsOf(text: string | undefined): readonly Heading[] {
+export function headingsOf(text: string | undefined): readonly Heading[] {
   if (!text) return []
   const headings: Heading[] = []
   let fence: { readonly char: string; readonly len: number } | undefined
@@ -996,9 +1000,21 @@ function headingsOf(text: string | undefined): readonly Heading[] {
     const matched = /^(#{1,3})\s+(.+)$/.exec(line)
     if (!matched) continue
     const [, marks = "", heading = ""] = matched
-    headings.push({ level: marks.length, text: heading.trim() })
+    const plain = plainHeadingText(heading)
+    if (plain) headings.push({ level: marks.length, text: plain })
   }
   return headings
+}
+
+function plainHeadingText(raw: string): string {
+  let out = raw.trim().replace(/\s+#+\s*$/, "")
+  out = out.replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+  out = out.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+  out = out.replace(/`+([^`]+)`+/g, "$1")
+  out = out.replace(/(\*\*|__|~~)(.+?)\1/g, "$2")
+  out = out.replace(/(^|[^\w\\])([*_])([^\s*_](?:.*?[^\s*_])?)\2(?=[^\w]|$)/g, "$1$3")
+  out = out.replace(/\\([\\`*_{}[\]()#+\-.!~])/g, "$1")
+  return out.trim()
 }
 
 function heldBase(

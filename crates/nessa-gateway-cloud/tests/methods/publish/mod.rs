@@ -893,3 +893,55 @@ async fn spec_pagepub_014_an_agent_whose_turn_ended_after_the_answer_publishes_n
     );
     assert_eq!(publishing.cloud.created(), 0);
 }
+
+#[tokio::test]
+async fn another_admin_cannot_open_options_rotate_link_or_delete_a_colleagues_page() {
+    let publishing = Publishing::new().await;
+    let page = publishing.published().await;
+    let colleague = signed_in("colleague");
+
+    let open_copies = json!({
+        "requestId": "request-open-copies",
+        "pageId": page["summary"]["pageId"],
+        "ifRevision": page["summary"]["revision"],
+        "options": { "copies": true, "searchable": false },
+    });
+    let refused = publishing
+        .front
+        .answers(&colleague, "pages.setOptions", open_copies)
+        .await;
+    assert_eq!(refused["error"]["code"], "page_role_too_low");
+
+    let close_options = json!({
+        "requestId": "request-close-options",
+        "pageId": page["summary"]["pageId"],
+        "ifRevision": page["summary"]["revision"],
+        "options": { "copies": false, "searchable": false },
+    });
+    let closed = publishing
+        .front
+        .answers(&colleague, "pages.setOptions", close_options)
+        .await;
+    assert!(closed["ok"].as_bool().unwrap(), "{closed}");
+    let page = closed["payload"]["page"].clone();
+
+    let rotate = on(&page, "request-rotate-link");
+    let refused = publishing
+        .front
+        .answers(&colleague, "pages.replaceLink", rotate)
+        .await;
+    assert_eq!(refused["error"]["code"], "page_role_too_low");
+
+    let delete = on(&page, "request-delete");
+    let refused = publishing
+        .front
+        .answers(&colleague, "pages.delete", delete)
+        .await;
+    assert_eq!(refused["error"]["code"], "page_role_too_low");
+
+    let down = publishing
+        .front
+        .answers(&colleague, "pages.unpublish", on(&page, "request-down"))
+        .await;
+    assert!(down["ok"].as_bool().unwrap(), "{down}");
+}

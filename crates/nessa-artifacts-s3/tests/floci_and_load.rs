@@ -110,6 +110,17 @@ fn key_for_uses_two_level_hex_sharding() {
     );
 }
 
+#[test]
+fn s3_artifact_bytes_defaults_to_non_zero_sweep_grace() {
+    let bucket = floci_bucket("http://127.0.0.1:4566", "nessa-unit");
+    let store = S3ArtifactBytes::new(bucket.clone());
+    assert_eq!(store.sweep_grace(), nessa_artifacts_s3::DEFAULT_SWEEP_GRACE);
+    assert!(store.sweep_grace() >= Duration::from_secs(5 * 60));
+
+    let custom = S3ArtifactBytes::new(bucket).with_sweep_grace(Duration::from_secs(42));
+    assert_eq!(custom.sweep_grace(), Duration::from_secs(42));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn floci_s3_roundtrip_and_artifact_store() {
     let Ok(endpoint) = std::env::var("NESSA_FLOCI_ENDPOINT") else {
@@ -130,7 +141,9 @@ async fn floci_s3_roundtrip_and_artifact_store() {
     assert_eq!(s3.read(blob, 10_000, 64).await.unwrap(), b"");
 
     let listed = s3.list().await.unwrap();
-    assert!(listed.contains(&blob));
+    assert!(listed
+        .iter()
+        .any(|entry| entry.blob == blob && entry.modified_ms.is_some()));
 
     s3.remove(blob).await.unwrap();
     assert_eq!(s3.read(blob, 0, 64).await, Err(BytesError::Missing));

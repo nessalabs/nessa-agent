@@ -1,5 +1,6 @@
+use nessa_builders::domain::BuildersProblem;
 use nessa_contract_cloud::shapes::{
-    PageChangeResult, PagesDeleteParams, PagesDeleteResult, PagesPublishParams,
+    PageChangeResult, PageErrorCode, PagesDeleteParams, PagesDeleteResult, PagesPublishParams,
     PagesReplaceLinkParams, PagesRestoreReleaseParams, PagesSetAccessParams, PagesSetLiveParams,
     PagesSetOptionsParams, PagesUnpublishParams,
 };
@@ -7,7 +8,8 @@ use nessa_gateway_frame::Caller;
 use nessa_publish::application::{LiveSettings, PageView, Restore, SetAccess};
 
 use super::asked::{access, anyone, ask, options, publish as publish_of, release_id};
-use super::refusals::refused;
+use super::people::builder;
+use super::refusals::{not_built_before, own, refused, refused_before};
 use super::shown::page;
 use super::{person, PagesArea};
 use crate::methods::refusal::Refusal;
@@ -17,6 +19,23 @@ type Changed = Result<PageChangeResult, Refusal>;
 fn changed(request_id: String, view: &PageView) -> Changed {
     let page = page(view).map_err(|problem| refused(problem).perhaps_done())?;
     Ok(PageChangeResult { request_id, page })
+}
+
+async fn may_open_up(area: &PagesArea, caller: &Caller, page: &str) -> Result<(), Refusal> {
+    if let Some(building) = area.builders.as_deref() {
+        return match building.may_open_up(&builder(caller.session()), page).await {
+            Ok(()) => Ok(()),
+            Err(BuildersProblem::ArtifactNotFound) => Err(own(PageErrorCode::PageRoleTooLow)),
+            Err(problem) => Err(not_built_before(problem)),
+        };
+    }
+    let pages = area.pages()?;
+    if let Some(record) = pages.kept(page).await.map_err(refused_before)? {
+        if record.owner != caller.principal().as_str() {
+            return Err(own(PageErrorCode::PageRoleTooLow));
+        }
+    }
+    Ok(())
 }
 
 pub(super) async fn publish(
@@ -66,6 +85,7 @@ pub(super) async fn replace_link(
 ) -> Changed {
     let pages = area.pages()?;
     let ask = ask(asked.request_id, asked.page_id, asked.if_revision)?;
+    may_open_up(area, caller, &ask.page).await?;
     let done = pages.replace_link(&person(caller.session()), &ask).await;
     changed(ask.request, &done.map_err(refused)?)
 }
@@ -78,6 +98,9 @@ pub(super) async fn set_options(
     let pages = area.pages()?;
     let ask = ask(asked.request_id, asked.page_id, asked.if_revision)?;
     let wanted = options(&asked.options);
+    if wanted.copies || wanted.searchable {
+        may_open_up(area, caller, &ask.page).await?;
+    }
     let by = person(caller.session());
     let done = pages.set_options(&by, &ask, &wanted).await;
     changed(ask.request, &done.map_err(refused)?)
@@ -118,6 +141,7 @@ pub(super) async fn delete(
 ) -> Result<PagesDeleteResult, Refusal> {
     let pages = area.pages()?;
     let ask = ask(asked.request_id, asked.page_id, asked.if_revision)?;
+    may_open_up(area, caller, &ask.page).await?;
     let deleted = pages.delete(&person(caller.session()), &ask).await;
     deleted.map_err(refused)?;
     Ok(PagesDeleteResult {

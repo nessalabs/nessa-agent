@@ -14,8 +14,8 @@ pub(super) fn own(code: PageErrorCode) -> Refusal {
     Refusal::own(code.as_str())
 }
 
-pub(super) fn refused(problem: PageProblem) -> Refusal {
-    let refusal = match &problem {
+pub(super) fn refused_before(problem: PageProblem) -> Refusal {
+    match &problem {
         PageProblem::InvalidRequest => Refusal::INVALID,
         PageProblem::TurnEnded => Refusal::shared(SharedRefusal::Unavailable),
         PageProblem::LimitReached(limit) => limit_reached(*limit),
@@ -24,17 +24,23 @@ pub(super) fn refused(problem: PageProblem) -> Refusal {
             Refusal::own(problem.cause()).with(Some(elsewhere(now)))
         }
         _ => Refusal::own(problem.cause()),
-    };
-    refusal.perhaps_done()
+    }
 }
 
-pub(super) fn not_built(problem: BuildersProblem) -> Refusal {
-    let refusal = match &problem {
+pub(super) fn refused(problem: PageProblem) -> Refusal {
+    refused_before(problem).perhaps_done()
+}
+
+pub(super) fn not_built_before(problem: BuildersProblem) -> Refusal {
+    match &problem {
         BuildersProblem::Pages(PagesProblem::Paused { for_everyone }) => paused(*for_everyone),
         BuildersProblem::Pages(PagesProblem::LimitReached(limit)) => limit_reached(*limit),
         problem => code_of(problem).map_or(Refusal::INVALID, own),
-    };
-    refusal.perhaps_done()
+    }
+}
+
+pub(super) fn not_built(problem: BuildersProblem) -> Refusal {
+    not_built_before(problem).perhaps_done()
 }
 
 fn limit_reached(limit: Option<ReachedLimit>) -> Refusal {
