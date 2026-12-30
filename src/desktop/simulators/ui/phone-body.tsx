@@ -1,19 +1,18 @@
 import type { CSSProperties, ReactNode } from "react"
 import type { PictureSize } from "../application/ports"
-import { hasHomeButton, isTablet, type Phone } from "../model/phones"
+import { hasHomeButton, isTablet, shapeOf, type Phone } from "../model/phones"
 
-const upright = {
-  phone: { width: 1_206, height: 2_622 },
-  tablet: { width: 1_668, height: 2_420 },
-}
+const isLying = (roll: number) => Math.abs(roll) % 180 === 90
 
 export function PhoneBody({
   phone,
   size,
+  roll = 0,
   children,
 }: {
   phone: Phone | undefined
   size?: PictureSize
+  roll?: number
   children?: ReactNode
 }) {
   const kind =
@@ -22,11 +21,13 @@ export function PhoneBody({
       : phone && hasHomeButton(phone)
         ? "button"
         : "phone"
-  const { width, height } = size ?? upright[kind === "tablet" ? "tablet" : "phone"]
-  const style: CSSProperties & Record<`--${string}`, number> = {
+  const { width, height } = size ?? shapeOf(phone)
+  const style: CSSProperties & Record<`--${string}`, number | string> = {
     "--phone-width": width,
     "--phone-height": height,
     "--phone-short": Math.min(width, height),
+    "--phone-lying": isLying(roll) ? 1 : 0,
+    rotate: `${roll}deg`,
   }
   return (
     <div className="phone-stage">
@@ -40,6 +41,18 @@ export function PhoneBody({
           <div className="phone-screen">{children}</div>
         </div>
       </div>
+    </div>
+  )
+}
+
+export function Upright({ roll, children }: { roll: number; children: ReactNode }) {
+  return (
+    <div
+      className="phone-upright"
+      data-lying={isLying(roll) || undefined}
+      style={{ rotate: `${-roll}deg` }}
+    >
+      {children}
     </div>
   )
 }

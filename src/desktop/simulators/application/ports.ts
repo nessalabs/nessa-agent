@@ -38,10 +38,17 @@ export interface PictureSize {
 
 export interface PhonePicture {
   draw(packet: PicturePacket): Promise<void>
+  photo(turn: number): Promise<Blob | undefined>
   close(): void
+}
+
+export interface PictureWanted {
+  turnOf(size: PictureSize): number
+  onSize(size: PictureSize): void
+  onPainted(size: PictureSize): void
 }
 
 export type DrawPictures = (
   canvas: HTMLCanvasElement,
-  onSize: (size: PictureSize) => void,
+  wanted: PictureWanted,
 ) => PhonePicture

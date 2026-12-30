@@ -41,11 +41,12 @@ function whyOf(cause: unknown): SimulatorRefusal {
 
 function listedOf({ items, missing, install, freeMegabytes }: Simulators): PhonesListed {
   return {
-    phones: items.map(({ simulatorId, name, system, power }) => ({
+    phones: items.map(({ simulatorId, name, system, power, model }) => ({
       phoneId: simulatorId,
       name,
       system,
       power,
+      ...(model === undefined ? {} : { model }),
     })),
     ...(missing === undefined ? {} : { missing }),
     ...(install === undefined ? {} : { install }),
@@ -93,6 +94,10 @@ export function gatewaySimulators(
           return simulators.type({ simulatorId, text: input.text }, once)
         case "press":
           return simulators.press({ simulatorId, button: input.button }, once)
+        case "fold":
+          return simulators.fold({ simulatorId, degrees: input.degrees }, once)
+        case "turn":
+          return simulators.turn({ simulatorId, orientation: input.to }, once)
       }
     })
   return {

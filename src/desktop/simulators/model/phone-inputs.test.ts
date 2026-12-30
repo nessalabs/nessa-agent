@@ -82,3 +82,13 @@ it("[SIMVIEW-007|test|within-limits] never sends more than the server takes, and
   expect(isRoomFor(waiting, 1)).toBe(true)
   expect(isRoomFor(waiting, 2)).toBe(false)
 })
+
+it("[SIMVIEW-014|test|latest-angle] keeps only the newest of the angles that wait", () => {
+  const fold = (degrees: number): PhoneInput => ({ kind: "fold", degrees })
+  const home: PhoneInput = { kind: "press", button: "home" }
+  const waiting = [fold(10), fold(20), home, fold(30), fold(40)].reduce(
+    add,
+    [] as readonly PhoneInput[],
+  )
+  expect(waiting).toEqual([fold(20), home, fold(40)])
+})

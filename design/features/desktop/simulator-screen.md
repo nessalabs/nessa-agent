@@ -89,7 +89,7 @@ what the person is doing.
   Required scenarios: drawn, opened-again, gives-up, words, closed
 - **SIMVIEW-007** [test]: A press on the picture puts a finger down at that place, moves it as the pointer moves, and lifts it with the press. A finger that rests is told each second. The pointer is a hand, and a round mark shows where the finger is and where it was lifted. Letters go to the phone as presses of their keys, pasted text as a paste, delete and return as their keys. They reach it in the order they were made, one at a time.
   Required scenarios: spot, follows, latest-place, finger-stays, letters-together, in-order, held-key, pasted, by-keys, within-limits
-- **SIMVIEW-008** [test]: Home and Lock are under the phone. Turning it off is in the phone's menu, and takes it from the chat.
+- **SIMVIEW-008** [test]: Home, Lock, Rotate and Screenshot are under the phone. Turning it off is in the phone's menu, and takes it from the chat.
   Required scenarios: buttons, turned-off, late-answer, another-picked
 - **SIMVIEW-010** [test]: An icon at the top says what the chat's agent may do with the phone: use it, only look, or nothing. A press on it opens the three to choose from. It is there only while a phone stands beside the chat, and starts at use. A choice and a change of phone made before the other is saved are both kept.
   Required scenarios: named, chosen, not-saved, only-beside, phone-changed-meanwhile, chosen-while-placed, changed-elsewhere, removed-while-saving
@@ -99,6 +99,12 @@ what the person is doing.
   Required scenarios: agent-uses-the-phone
 - **SIMVIEW-013** [test]: When touch is switched off on a phone, the screen says so, that a repair closes its open apps, and offers Repair. It stays until a touch works or the repair is done.
   Required scenarios: repair, stays
+- **SIMVIEW-014** [test]: A phone that folds is drawn as its two halves around the hinge, each in its own shape, and bends as far as the phone says it is open. Closed, Book and Open bend it there, a slider bends it anywhere and says how far in percent. While it moves the screen shows what was asked. It shows what the phone says once the phone is there, was refused, or said nothing for 4 seconds. A press lands on what is under the pointer at every angle, and only on the screen that is lit and seen. A phone that doesn't fold has none of this.
+  Required scenarios: own-shape, bends, slides, latest-angle, touch-lands, asks, refused, only-folding
+- **SIMVIEW-015** [test]: Rotate turns the phone a quarter, one way round. The phone is drawn as it is held, and touches are said as the person sees it.
+  Required scenarios: turns, as-held, touch-turned
+- **SIMVIEW-016** [test]: Screenshot puts a picture of the phone, upright as it is seen, into the chat's message box, and says that it did or why not. Nothing is sent by it.
+  Required scenarios: added, refused
 - **SIMVIEW-009** [eval]: A person opens the simulator from a chat, starts the phone, sees its picture, taps it, and finds it behind the chat's button.
   Required scenarios: person-uses-the-phone
 
@@ -111,6 +117,9 @@ what the person is doing.
 | What the chat's agent may do with it | the same companion, by its `lends` |
 | Which phone this screen shows, and what was asked of it here | `src/desktop/simulators/model/phone-session.ts` |
 | Where the agent's arrow is | `src/desktop/simulators/model/agent-touch.ts`, from the companion's last use |
+| How far a phone is open and how it is held | the phone, told with its picture |
+| What was asked of the hinge until the phone answers | `src/desktop/simulators/ui/use-fold.ts` |
+| Where the halves are drawn, and what is under the pointer | `src/desktop/simulators/model/fold.ts` |
 | Where the finger is, step by step | `src/desktop/simulators/model/touch.ts` |
 | When a broken picture is opened again | `src/desktop/simulators/model/picture-retry.ts` |
 
@@ -127,13 +136,16 @@ what the person is doing.
 - SIMVIEW-009: `verification/eval/desktop/stories/simulator-beside-a-chat.ts`, with a stand-in for Apple's programs.
 - SIMVIEW-012: `model/agent-touch.test.ts`, `ui/simulator-view.test.tsx` and `workspace/ui/chat-views/chat-simulator.test.tsx`.
 - SIMVIEW-013: `model/phone-session.test.ts` and `ui/simulator-view.test.tsx`.
+- SIMVIEW-014: `model/fold.test.ts`, `model/phone-inputs.test.ts`, `adapters/gateway/simulators.test.ts` and `ui/simulator-view.test.tsx`.
+- SIMVIEW-015: `model/held.test.ts`, `model/fold.test.ts`, `model/picture-packet.test.ts` and `ui/simulator-view.test.tsx`.
+- SIMVIEW-016: `ui/simulator-view.test.tsx`.
 - SIMVIEW-010: `workspace/ui/chat-views/chat-simulator.test.tsx`.
 - SIMVIEW-011: `verification/eval/desktop/stories/agent-uses-the-simulator.ts`, with the same stand-in.
 - Every situation is drawn by `ui/simulator-view.states.tsx`.
 
 ## Not here
 
-- Turning the phone, recordings, screenshots, pointing at something, light and dark.
+- Recordings, pointing at something, light and dark.
 - Typing with an input method, such as Chinese. An accented letter that has one key
   on the person's keyboard is pasted, and iOS can put a space before it. Such text is
   best pasted whole.
@@ -150,4 +162,5 @@ window, an iPad, and an older iOS.
 
 One list each second while something is under way, else one every 4 seconds, only
 while the view is open and the window can be seen. A list is O(n) for n phones. The
-picture keeps one decoder and one canvas.
+picture keeps one decoder and one canvas. A folding phone has three more canvases,
+one for each face, and each picture is copied to the face that is lit.

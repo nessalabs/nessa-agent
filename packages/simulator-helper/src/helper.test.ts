@@ -243,15 +243,16 @@ it("[SIM-020|test|turns] turns the phone and answers once it is turned", async (
 it("[SIM-020|test|picture-says-how] says between the pieces of the picture how the phone is held and folded", async () => {
   const { ask, watch } = await helper({ folds: true })
   const { packets, poses } = watch()
-  const closed = { turn: 0, orientation: "portrait", hinge: 0, inner: false }
+  const closed = { turn: 0, orientation: "portrait", hinge: 0 }
   await vi.waitFor(() => expect(poses()).toEqual([closed]))
   await ask({ ask: "fold", degrees: 130 })
+  await vi.waitFor(() => expect(poses()).toHaveLength(2))
   await ask({ ask: "turn", to: "landscape_right" })
   await vi.waitFor(() =>
     expect(poses()).toEqual([
       closed,
-      { turn: 90, orientation: "portrait", hinge: 130, inner: true },
-      { turn: 0, orientation: "landscape_right", hinge: 130, inner: true },
+      { turn: 90, orientation: "portrait", hinge: 130 },
+      { turn: 0, orientation: "landscape_right", hinge: 130 },
     ]),
   )
   await vi.waitFor(() => expect(packets.length).toBeGreaterThan(7))
@@ -285,7 +286,6 @@ it("[SIM-020|test|unfolded] shows and touches the inner screen the way the phone
     turn: 180,
     orientation: "landscape_left",
     hinge: 180,
-    inner: true,
   })
   expect(poseOf({ width: 0, height: 0 })).toBeUndefined()
 })

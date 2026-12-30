@@ -1,0 +1,97 @@
+import type { CSSProperties, ReactNode, RefObject } from "react"
+import type { FoldFaces } from "../adapters/browser/fold-faces"
+import { bentAt, eyeAway, leafOf, type Side } from "../model/fold"
+import type { PhoneModel } from "../model/phones"
+
+type Style = CSSProperties & Record<`--${string}`, number | string>
+
+const shadeAt = (degrees: number) =>
+  0.34 * (1 - Math.abs(Math.cos((degrees * Math.PI) / 180)))
+
+function Face({
+  part,
+  shade,
+  canvas,
+  children,
+}: {
+  part: keyof FoldFaces
+  shade: number
+  canvas: (canvas: HTMLCanvasElement | null) => void
+  children?: ReactNode
+}) {
+  return (
+    <div className="fold-face" data-part={part}>
+      <div className="fold-glass">
+        <div className="fold-screen">
+          <canvas ref={canvas} className="phone-picture" aria-hidden="true" />
+          <div className="fold-over">{children}</div>
+        </div>
+      </div>
+      <span className="fold-shade" style={{ opacity: shade }} />
+    </div>
+  )
+}
+
+export function FoldBody({
+  model,
+  degrees,
+  roll,
+  side,
+  faces,
+  leaf,
+  children,
+}: {
+  model: PhoneModel
+  degrees: number
+  roll: number
+  side: Side
+  faces: RefObject<FoldFaces>
+  leaf: RefObject<HTMLDivElement | null>
+  children: ReactNode
+}) {
+  const { yaw, raise, shift, wide } = bentAt(degrees)
+  const { shape, rim, rimHigh } = leafOf(model)
+  const style: Style = {
+    "--fold-shape": shape,
+    "--fold-rim": rim,
+    "--fold-rim-high": rimHigh,
+    "--fold-wide": wide,
+    "--fold-eye": eyeAway,
+    "--phone-lying": Math.abs(roll) % 180 === 90 ? 1 : 0,
+    rotate: `${roll}deg`,
+  }
+  const take = (part: keyof FoldFaces) => (canvas: HTMLCanvasElement | null) => {
+    faces.current[part] = canvas
+  }
+  const on = (part: keyof FoldFaces) =>
+    (part === "outside") === (side === "outside") ? children : null
+  return (
+    <div className="phone-fold" data-bent={raise > 90 ? "shut" : "spread"} style={style}>
+      <div
+        className="fold-turner"
+        style={{
+          transform: `translateX(calc(var(--fold-leaf) * ${shift})) rotateY(${yaw}deg)`,
+        }}
+      >
+        <div className="fold-leaf" data-leaf="right">
+          <Face part="right" shade={shadeAt(yaw)} canvas={take("right")}>
+            {on("right")}
+          </Face>
+        </div>
+        <div
+          ref={leaf}
+          className="fold-leaf"
+          data-leaf="left"
+          style={{ transform: `rotateY(${raise}deg)` }}
+        >
+          <Face part="left" shade={shadeAt(raise + yaw)} canvas={take("left")}>
+            {on("left")}
+          </Face>
+          <Face part="outside" shade={shadeAt(raise + yaw)} canvas={take("outside")}>
+            {on("outside")}
+          </Face>
+        </div>
+      </div>
+    </div>
+  )
+}

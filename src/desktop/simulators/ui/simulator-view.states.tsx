@@ -4,6 +4,7 @@ import { ClockProvider } from "../../../clock"
 import { drawOnCanvas } from "../adapters/browser/phone-picture"
 import type { PictureEnd, SimulatorsSource } from "../application/ports"
 import type { AgentUse } from "../model/agent-touch"
+import type { Held } from "../model/held"
 import type { Phone, PhonesListed } from "../model/phones"
 import { samplePhones, sampleSimulators } from "../testing"
 import { SimulatorView } from "./simulator-view"
@@ -42,6 +43,7 @@ function Shown({
         return true
       }}
       onTurnedOff={() => setAt(undefined)}
+      onPhoto={() => "Added to your message"}
     >
       {({ toolbar, page }) => (
         <div style={{ height: 720, display: "flex", flexDirection: "column" }}>
@@ -62,8 +64,9 @@ function showing(
   changed: Partial<SimulatorsSource> = {},
   beside?: string,
   uses?: AgentUse,
+  held?: Partial<Held>,
 ): State {
-  const source = { ...sampleSimulators({ after: () => {}, mac }), ...changed }
+  const source = { ...sampleSimulators({ after: () => {}, mac, held }), ...changed }
   return {
     render: () => (
       <ClockProvider now={() => 0} elapsed={() => 0}>
@@ -104,6 +107,28 @@ export const Tablet = showing(
   {},
   "pad",
 )
+const allOn = {
+  phones: samplePhones.map((phone) => ({ ...phone, power: "on" as const })),
+}
+const heldAs = (phoneId: string, held: Partial<Held>) =>
+  showing(allOn, {}, phoneId, undefined, held)
+export const Lying = heldAs("17", { orientation: "landscape_left" })
+export const FoldClosed = heldAs("duo", { hinge: 0 })
+export const FoldSlid: State = {
+  ...heldAs("duo", { hinge: 180 }),
+  play: async ({ canvas, find }) => {
+    await find(".phone-fold-slider")
+    canvas.querySelector<HTMLElement>("[aria-label='Closed']")?.click()
+  },
+}
+export const FoldAjar = heldAs("duo", { hinge: 32 })
+export const FoldHalf = heldAs("duo", { hinge: 92 })
+export const FoldBook = heldAs("duo", { hinge: 130 })
+export const FoldOpen = heldAs("duo", { hinge: 180 })
+export const FoldOpenLying = heldAs("duo", {
+  hinge: 180,
+  orientation: "landscape_left",
+})
 export const HomeButton = showing(
   withPower("off", {
     phoneId: "se",

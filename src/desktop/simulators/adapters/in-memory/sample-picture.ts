@@ -5,12 +5,15 @@ const shapes = {
   phone: { width: 603, height: 1_311 },
   button: { width: 603, height: 1_072 },
   tablet: { width: 834, height: 1_210 },
+  outside: { width: 699, height: 1_017 },
+  inside: { width: 1_003, height: 1_426 },
 }
 const firstRow = 330
 const rowHeight = 92
 
 export interface SampleScreen {
   readonly shape: keyof typeof shapes
+  readonly turn: number
   readonly typed: string
   readonly touched?: Spot
   readonly locked: boolean
@@ -21,16 +24,23 @@ const rowAt = (touched: Spot | undefined, height: number) =>
 
 export async function samplePicture({
   shape,
+  turn,
   typed,
   touched,
   locked,
 }: SampleScreen): Promise<Uint8Array<ArrayBuffer> | undefined> {
-  const { width, height } = shapes[shape]
+  const raw = shapes[shape]
+  const isLying = turn % 180 !== 0
+  const width = isLying ? raw.height : raw.width
+  const height = isLying ? raw.width : raw.height
   const canvas = document.createElement("canvas")
-  canvas.width = width
-  canvas.height = height
+  canvas.width = raw.width
+  canvas.height = raw.height
   const pen = canvas.getContext("2d")
   if (!pen) return undefined
+  pen.translate(raw.width / 2, raw.height / 2)
+  pen.rotate((-turn * Math.PI) / 180)
+  pen.translate(-width / 2, -height / 2)
   const fill = (color: string, ...box: readonly [number, number, number, number]) => {
     pen.fillStyle = color
     pen.beginPath()
@@ -46,7 +56,7 @@ export async function samplePicture({
   pen.fillRect(0, 0, width, height)
   if (!locked) {
     write("12:51", 26, 64, 58, "#1b1b1d")
-    if (shape === "phone") fill("#000", width / 2 - 88, 22, 176, 50)
+    if (shape === "phone" && turn === 0) fill("#000", width / 2 - 88, 22, 176, 50)
     write("Low Tide", 54, 34, 178, "#1b1b1d")
     fill("#e3e3e7", 30, 212, width - 60, 68)
     write(typed || "Search", 27, 58, 256, typed ? "#1b1b1d" : "#77777d")

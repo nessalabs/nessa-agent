@@ -1,23 +1,31 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { EmptyState } from "@nessa-ui/react/empty-state"
-import { useElapsed, useNow } from "../../../clock"
-import { IconButton } from "../../ui/icon-button"
+import { useElapsed, useNow, useVisibilityPoll } from "../../../clock"
 import type { AgentUse } from "../model/agent-touch"
+import { flat, sideOf } from "../model/fold"
 import type { Trouble } from "../model/phone-session"
+import { degreesOf } from "../model/held"
 import type { Phone } from "../model/phones"
 import { setupOf } from "../model/setup-steps"
 import { pictureNote } from "../model/words"
-import { LivePhone, type ShownPicture } from "./live-phone"
+import { LivePhone } from "./live-phone"
+import { PhoneDock } from "./phone-dock"
 import { PhoneMenu } from "./phone-menu"
 import { SetupSteps } from "./setup-steps"
 import type { SimulatorsHere } from "./simulators-context"
 import "./simulator-view.css"
+import { useFold } from "./use-fold"
 import { useInputs } from "./use-inputs"
+import { usePicture, type LivePicture } from "./use-picture"
+import { useRoll } from "./use-roll"
 import { usePhone } from "./use-phone"
 import { WaitingPhone } from "./waiting-phone"
 
 const slowMs = 15_000
+const toldMs = 5_000
+
+type ShownPicture = Pick<LivePicture, "state" | "again">
 
 function useIsSlow(isStarting: boolean): boolean {
   const elapsed = useElapsed()
@@ -37,6 +45,7 @@ function PhoneOn({
   onTrouble,
   onWorked,
   onPicture,
+  onPhoto,
 }: {
   here: SimulatorsHere
   phone: Phone
@@ -45,6 +54,7 @@ function PhoneOn({
   onTrouble: (trouble: Trouble) => void
   onWorked: (isTouchOn: boolean) => void
   onPicture: (picture: ShownPicture | undefined) => void
+  onPhoto: ((photo: Blob) => void) | undefined
 }) {
   const { press, paste } = useInputs({
     source: here.source,
@@ -52,6 +62,16 @@ function PhoneOn({
     onTrouble,
     onWorked,
   })
+  const picture = usePicture({ here, phone, onEnded })
+  const { state, again, held, size, photo } = picture
+  useEffect(() => onPicture({ state, again }), [state, again, onPicture])
+  useEffect(() => () => onPicture(undefined), [onPicture])
+  const { model } = phone
+  const isInside = model?.folds && size && sideOf(size, model) === "inside"
+  const folding = useFold(held.hinge, isInside ? flat : 0, (degrees) =>
+    press({ kind: "fold", degrees }),
+  )
+  const roll = useRoll(model?.folds ? degreesOf(held.orientation) : held.turn)
   return (
     <>
       <LivePhone
@@ -60,25 +80,19 @@ function PhoneOn({
         agentUse={agentUse}
         onInput={press}
         onPasted={paste}
-        onEnded={onEnded}
-        onPicture={onPicture}
+        picture={picture}
+        roll={roll}
+        degrees={folding.degrees}
       />
-      <div className="phone-controls" role="toolbar" aria-label="Phone buttons">
-        <IconButton
-          icon="home"
-          label="Home"
-          size="lg"
-          tooltipSide="above"
-          onClick={() => press({ kind: "press", button: "home" })}
-        />
-        <IconButton
-          icon="privateChannel"
-          label="Lock or wake"
-          size="lg"
-          tooltipSide="above"
-          onClick={() => press({ kind: "press", button: "side" })}
-        />
-      </div>
+      <PhoneDock
+        orientation={held.orientation}
+        folding={model?.folds ? folding : undefined}
+        isShown={state.is === "shown"}
+        onInput={press}
+        onPhoto={
+          onPhoto && (() => void photo(roll).then((made) => made && onPhoto(made)))
+        }
+      />
     </>
   )
 }
@@ -109,6 +123,7 @@ export function SimulatorView({
   agentUse,
   onBeside,
   onTurnedOff,
+  onPhoto,
   children,
 }: {
   here: SimulatorsHere
@@ -117,6 +132,7 @@ export function SimulatorView({
   agentUse?: AgentUse
   onBeside: (phone: Phone) => Promise<boolean>
   onTurnedOff: (phoneId: string) => void
+  onPhoto?: (photo: File) => string
   children: (parts: { toolbar: ReactNode; page: ReactNode }) => ReactNode
 }) {
   const phone = usePhone({
@@ -128,8 +144,16 @@ export function SimulatorView({
   })
   const { shown, trouble } = phone
   const [picture, setPicture] = useState<ShownPicture>()
-  const note = picture ? pictureNote(picture.state) : undefined
+  const [photoTold, setPhotoTold] = useState<string>()
+  const note = (picture ? pictureNote(picture.state) : undefined) ?? photoTold
   const isSlow = useIsSlow(shown.kind === "phone" && shown.power === "starting")
+  useVisibilityPoll({
+    enabled: photoTold !== undefined,
+    intervalMs: toldMs,
+    refreshOnVisible: false,
+    onPoll: () => setPhotoTold(undefined),
+  })
+  const name = (shown.kind === "phone" && shown.phone?.name) || "iPhone"
   const { page: pageRef, follow } = useFocusFollows(
     shown.kind === "phone" ? shown.power : shown.kind,
   )
@@ -244,6 +268,13 @@ export function SimulatorView({
             }}
             onWorked={phone.onWorked}
             onPicture={setPicture}
+            onPhoto={
+              onPhoto &&
+              ((photo) =>
+                setPhotoTold(
+                  onPhoto(new File([photo], `${name}.png`, { type: photo.type })),
+                ))
+            }
           />
         ) : (
           <>

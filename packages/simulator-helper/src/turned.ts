@@ -22,7 +22,6 @@ export interface Pose {
   readonly turn: Turn
   readonly orientation: Orientation
   readonly hinge?: number
-  readonly inner?: boolean
 }
 
 const turns: ReadonlyMap<string, Turn> = new Map<Orientation, Turn>([
@@ -31,16 +30,15 @@ const turns: ReadonlyMap<string, Turn> = new Map<Orientation, Turn>([
   ["portrait_upside_down", 180],
   ["landscape_right", 270],
 ])
-const innerScreen = { width: 2_007, height: 2_853 }
+const coverShape = 1_398 / 2_034
+const innerShape = 2_007 / 2_853
 const innerTurn = 90
 
 const heldAs = ({ orientation, hingeDegrees, duoViewOrientation }: Screen) =>
   (hingeDegrees === undefined ? orientation : duoViewOrientation) ?? "portrait"
 
 const isInner = ({ width, height, hingeDegrees }: Screen) =>
-  hingeDegrees !== undefined &&
-  width === innerScreen.width &&
-  height === innerScreen.height
+  hingeDegrees !== undefined && width / height > (coverShape + innerShape) / 2
 
 export function turnOf(screen: Screen): Turn {
   const held = turns.get(heldAs(screen)) ?? 0
@@ -55,7 +53,7 @@ export function poseOf(screen: Screen): Pose | undefined {
   return {
     turn: turnOf(screen),
     orientation: turns.has(held) ? (held as Orientation) : "portrait",
-    ...(hinge === undefined ? {} : { hinge, inner: isInner(screen) }),
+    ...(hinge === undefined ? {} : { hinge }),
   }
 }
 

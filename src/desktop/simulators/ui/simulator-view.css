@@ -25,7 +25,14 @@
   text-wrap: balance;
 }
 
+@property --phone-lying {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
 .phone-stage {
+  position: relative;
   display: grid;
   width: 100%;
   min-height: 0;
@@ -37,9 +44,17 @@
 
 .phone-body {
   --phone-long-side: min(100cqh - 12px, 860px);
-  --phone-wide: min(
-    100cqw - 48px,
-    var(--phone-long-side) * var(--phone-width) / var(--phone-height)
+  --phone-wide: calc(
+    min(
+        100cqw - 48px,
+        var(--phone-long-side) * var(--phone-width) / var(--phone-height)
+      ) *
+      (1 - var(--phone-lying)) +
+      min(
+        100cqh - 12px,
+        min(100cqw - 48px, 860px) * var(--phone-width) / var(--phone-height)
+      ) *
+      var(--phone-lying)
   );
   --phone-edge: calc(var(--phone-wide) * var(--phone-short) / var(--phone-width));
   --phone-round: calc(var(--phone-edge) * 0.17);
@@ -62,6 +77,9 @@
     0 6px 14px rgb(0 0 0 / 10%),
     inset 0 0 0 1px rgb(255 255 255 / 22%);
   color: #f4f4f5;
+  transition:
+    rotate 320ms cubic-bezier(0.77, 0, 0.175, 1),
+    --phone-lying 320ms cubic-bezier(0.77, 0, 0.175, 1);
 }
 
 .phone-body[data-kind="tablet"] {
@@ -134,6 +152,168 @@
   display: block;
   width: 100%;
   height: 100%;
+}
+
+.phone-screen,
+.fold-over {
+  container-type: size;
+}
+
+.phone-upright {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100cqw;
+  height: 100cqh;
+  pointer-events: none;
+  translate: -50% -50%;
+}
+
+.phone-upright[data-lying] {
+  width: 100cqh;
+  height: 100cqw;
+}
+
+.phone-fold {
+  --fold-leaf: calc(
+    min(
+        (100cqw - 48px) / var(--fold-wide) / 1.07,
+        min(100cqh - 12px, 860px) / 1.09 * var(--fold-shape)
+      ) *
+      (1 - var(--phone-lying)) +
+      min(
+        (100cqh - 12px) / var(--fold-wide) / 1.07,
+        min(100cqw - 48px, 860px) / 1.09 * var(--fold-shape)
+      ) *
+      var(--phone-lying)
+  );
+  --fold-round: calc(var(--fold-leaf) * 0.13);
+  --fold-spine: calc(var(--fold-leaf) * 0.05);
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  perspective: calc(var(--fold-leaf) * var(--fold-eye));
+  transition:
+    rotate 320ms cubic-bezier(0.77, 0, 0.175, 1),
+    --phone-lying 320ms cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+.fold-turner,
+.fold-leaf {
+  position: absolute;
+  transform-style: preserve-3d;
+}
+
+.fold-leaf {
+  top: calc(var(--fold-leaf) / var(--fold-shape) / -2);
+  left: 0;
+  width: var(--fold-leaf);
+  height: calc(var(--fold-leaf) / var(--fold-shape));
+}
+
+.fold-leaf[data-leaf="left"] {
+  left: calc(var(--fold-leaf) * -1);
+  transform-origin: right;
+}
+
+.fold-face {
+  --fold-corners: var(--fold-round);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+  padding: 2.5px;
+  border-radius: var(--fold-corners);
+  backface-visibility: hidden;
+  background: linear-gradient(#a3a5ad, #5a5c63 30%, #7e8088 60%, #54565c 85%, #8f9199);
+  color: #f4f4f5;
+}
+
+.fold-face[data-part="left"] {
+  --fold-corners: var(--fold-round) 0 0 var(--fold-round);
+  padding-right: 0;
+}
+
+.fold-face[data-part="right"] {
+  --fold-corners: 0 var(--fold-round) var(--fold-round) 0;
+  padding-left: 0;
+}
+
+.fold-face[data-part="outside"] {
+  --fold-corners: var(--fold-spine) var(--fold-round) var(--fold-round) var(--fold-spine);
+  transform: rotateY(180deg) translateZ(1px);
+}
+
+.phone-fold[data-bent="shut"] .fold-face[data-part="right"] {
+  --fold-corners: var(--fold-spine) var(--fold-round) var(--fold-round) var(--fold-spine);
+}
+
+.fold-glass {
+  position: relative;
+  height: 100%;
+  border-radius: inherit;
+  background: #030304;
+}
+
+.fold-screen {
+  --fold-side: calc(var(--fold-leaf) * var(--fold-rim) - 2.5px);
+  --fold-end: calc(var(--fold-leaf) / var(--fold-shape) * var(--fold-rim-high) - 2.5px);
+  position: absolute;
+  inset: var(--fold-end) var(--fold-side);
+  overflow: hidden;
+  border-radius: calc(var(--fold-round) * 0.72);
+  background: #000;
+}
+
+.fold-face[data-part="outside"] .fold-screen {
+  border-radius: calc(var(--fold-spine) * 0.6) calc(var(--fold-round) * 0.72)
+    calc(var(--fold-round) * 0.72) calc(var(--fold-spine) * 0.6);
+}
+
+.fold-face[data-part="left"] .fold-screen {
+  right: 0;
+  border-radius: calc(var(--fold-round) * 0.72) 0 0 calc(var(--fold-round) * 0.72);
+}
+
+.fold-face[data-part="right"] .fold-screen {
+  left: 0;
+  border-radius: 0 calc(var(--fold-round) * 0.72) calc(var(--fold-round) * 0.72) 0;
+}
+
+.fold-over {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.fold-face[data-part="left"] .fold-over {
+  right: -100%;
+}
+
+.fold-face[data-part="right"] .fold-over {
+  left: -100%;
+}
+
+.fold-shade {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  pointer-events: none;
+}
+
+.phone-touch[data-picture="shown"]:has(.phone-fold) {
+  cursor: default;
+}
+
+.phone-touch[data-picture="shown"] .fold-face {
+  cursor: pointer;
+}
+
+.phone-touch:focus-visible .fold-face {
+  outline: var(--desktop-focus-outline);
+  outline-offset: 4px;
 }
 
 .phone-finger {
@@ -382,10 +562,64 @@
 
 .phone-controls {
   display: flex;
-  height: 64px;
+  height: 72px;
   flex: none;
   align-items: center;
-  gap: 4px;
+}
+
+.phone-controls:has(.phone-fold-controls) {
+  height: 96px;
+  align-items: end;
+  padding-bottom: 14px;
+  box-sizing: border-box;
+}
+
+.phone-dock,
+.phone-fold-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.phone-dock {
+  padding: 4px;
+  border-radius: calc(var(--desktop-radius-md) + 4px);
+  background: color-mix(in oklab, var(--foreground) 4%, transparent);
+}
+
+.phone-dock [aria-pressed="true"] {
+  background: color-mix(in oklab, var(--foreground) 9%, transparent);
+  color: var(--foreground);
+}
+
+.phone-dock-line {
+  width: 1px;
+  height: 18px;
+  margin-inline: 6px;
+  background: color-mix(in oklab, var(--foreground) 12%, transparent);
+}
+
+.phone-fold-controls {
+  position: relative;
+}
+
+.phone-fold-slider {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 13px;
+  width: calc(100% - 13px);
+  margin: 0;
+}
+
+.phone-fold-percent {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: calc(100% + 8px);
+  line-height: 28px;
+  color: var(--muted-foreground);
+  font-size: var(--desktop-text-body);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .phone-menu-button {
@@ -620,6 +854,8 @@
     animation: none;
   }
 
+  .phone-body,
+  .phone-fold,
   .phone-finger,
   .phone-start-mark,
   .phone-bar > span,
