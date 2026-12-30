@@ -1,4 +1,3 @@
-#![allow(clippy::disallowed_types)]
 mod work;
 
 use crate::{
@@ -115,6 +114,7 @@ impl GitWorktrees {
         }
     }
 
+    #[allow(clippy::disallowed_types)]
     fn git(&self, at: &Path) -> tokio::process::Command {
         let mut command = tokio::process::Command::new(&self.program);
         for (name, _) in std::env::vars_os() {

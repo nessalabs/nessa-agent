@@ -1,4 +1,4 @@
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;
 
 CREATE TABLE services (
     id TEXT NOT NULL PRIMARY KEY,
@@ -20,5 +20,6 @@ CREATE TABLE journal (
     run INTEGER,
     by TEXT NOT NULL,
     what TEXT NOT NULL,
-    at_ms INTEGER NOT NULL
+    at_ms INTEGER NOT NULL,
+    service TEXT
 ) STRICT;

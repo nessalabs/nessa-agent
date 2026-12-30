@@ -167,6 +167,7 @@ export {
   type SessionToolStep,
   type SessionView,
   type SessionViewFollowed,
+  type SessionWorkOutcome,
   type StepAgent,
   type StepAgents,
   type StepPick,

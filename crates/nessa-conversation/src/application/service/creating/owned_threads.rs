@@ -260,19 +260,6 @@ impl ConversationService {
         }
     }
 
-    pub(super) fn thread_family(&self, id: &ConversationId) -> ConversationId {
-        self.inner
-            .ownership
-            .as_ref()
-            .map(|ownership| {
-                ownership
-                    .coordinator
-                    .root_session(&conversation_session(id))
-            })
-            .and_then(|root| ConversationId::new(root.as_str()).ok())
-            .unwrap_or_else(|| id.clone())
-    }
-
     pub(in crate::application::service) async fn thread_admission(
         &self,
         id: &ConversationId,
