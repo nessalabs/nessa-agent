@@ -1,4 +1,4 @@
-use super::admission::{Admitted, Authorized, Request};
+use super::admission::{Admitted, Request};
 use super::event_sequence::EventSequence;
 use super::following::{Asker, ConnectionFollows, NoRoom};
 use super::passive_read::deadlines::PASSIVE_READ_TIMEOUT;
@@ -835,45 +835,11 @@ async fn answer_request(
         return super::session_refresh::answer(state, session_of_socket, frame).await;
     }
     match super::read_access::admit_request(state, &session, frame).await {
-        Ok(_) => {
-            let id = frame.id.clone();
-            match Authorized::new(request) {
-                Some(authorized) => dispatch_authorized(authorized),
-                None => nothing_done(&id, "not_supported"),
-            }
-        }
+        Ok(_) => match ProductMethod::parse(&frame.method) {
+            Some(ProductMethod::WindowOpenTab) => nothing_done(&frame.id, "not_allowed"),
+            _ => nothing_done(&frame.id, "not_supported"),
+        },
         Err(code) => nothing_done(&frame.id, code),
-    }
-}
-
-fn dispatch_authorized(authorized: Authorized) -> OutgoingMessage {
-    let method = authorized.method();
-    let frame = authorized.into_frame();
-    match method {
-        super::areas::answered_by_an_area!()
-        | ProductMethod::SessionsGetRecordsHead
-        | ProductMethod::SessionsListRecords
-        | ProductMethod::SessionsGetCatalogHead
-        | ProductMethod::SessionsListCatalog
-        | ProductMethod::SessionsGetCatalogEntry => failure(&frame.id, "not_supported"),
-        ProductMethod::WindowOpenTab => nothing_done(&frame.id, "not_allowed"),
-        ProductMethod::ConnectionAuthenticate
-        | ProductMethod::ConnectionGet
-        | ProductMethod::ConnectionRefresh
-        | ProductMethod::AgentsFollow
-        | ProductMethod::SessionsFollow
-        | ProductMethod::SessionsFollowView
-        | ProductMethod::SessionsFollowList
-        | ProductMethod::TurnsFollowView
-        | ProductMethod::FollowsStop
-        | ProductMethod::GrantsFollow
-        | ProductMethod::IssuesFollow
-        | ProductMethod::ArtifactsFollow
-        | ProductMethod::RecordsFollow
-        | ProductMethod::BookmarksFollow
-        | ProductMethod::WorkflowsFollowList
-        | ProductMethod::WorkflowRunsFollowList
-        | ProductMethod::WorkflowRunsFollowView => nothing_done(&frame.id, "not_supported"),
     }
 }
 

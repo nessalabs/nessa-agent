@@ -106,7 +106,38 @@ const over = (name) => async (page) => {
   await page.getByRole("button", { name }).hover()
 }
 
+const asksBack = (reply = {}, text = "Why does the boat go up?") => ({
+  ...line(text),
+  reply: { isTried: false, phase: "open", isFailed: false, longest: 1000, ...reply },
+})
+const HINT = "Not quite. Nothing pulls the boat. What is changing underneath it?"
+const writes = (words) => async (page) => {
+  await page.getByRole("textbox").click()
+  await page.getByRole("textbox").fill(words)
+}
+
 export const screens = [
+  cardScreen("reply", asksBack()),
+  cardScreen("reply-waiting", asksBack({ phase: "waiting" })),
+  cardScreen("reply-written", asksBack(), {
+    after: writes("More water comes in under the boat, so it floats higher"),
+  }),
+  cardScreen("reply-tried", asksBack({ isTried: true }, HINT), {
+    after: writes("The boat is pulled up"),
+  }),
+  cardScreen("reply-long", asksBack(), {
+    after: writes("The gate shuts, and water runs in from the higher river. ".repeat(4)),
+  }),
+  cardScreen("reply-sending", asksBack(), {
+    after: async (page) => {
+      await writes("More water comes in under the boat")(page)
+      const sending = asksBack({ phase: "sending" })
+      await page.evaluate((face) => window.__fakeHostRedrawCard(face), sending)
+    },
+  }),
+  cardScreen("reply-failed", asksBack({ isTried: true, isFailed: true }, HINT), {
+    after: writes("The boat is pulled up"),
+  }),
   ...[0, 1, 2, 3].map((step) =>
     cardScreen(`drawing-${step + 1}`, drawn(step), {
       size: { width: 540, height: 470 },

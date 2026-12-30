@@ -4,7 +4,10 @@ import {
   GUESS_MS,
   leaves,
   noCard,
+  LONGEST_REPLY,
   QUESTION_MS,
+  REPLY_MS,
+  REPLY_WAITS_MS,
   shownCard,
   staysFor,
   type CardAsk,
@@ -51,33 +54,43 @@ const guessed: CardLine = {
   },
 }
 
+const asksBack: CardLine = { text: "Why does it go up?", reply: { tried: true } }
+
 interface World {
   readonly now: number
   readonly state: CardState
   readonly fields: readonly string[]
   readonly ended: readonly string[]
   readonly sending: readonly { askId: string; turn: string }[]
+  readonly replying: readonly string[]
 }
 
 type Step =
-  | Exclude<CardEvent, { kind: "closed" | "picked" | "stepped" | "guessed" | "movedOn" }>
-  | { kind: "close" | "pick" | "guess" | "next" | "back" | "move-on"; old: boolean }
+  | Exclude<
+      CardEvent,
+      { kind: "closed" | "picked" | "stepped" | "guessed" | "movedOn" | "replied" }
+    >
+  | {
+      kind: "close" | "pick" | "guess" | "next" | "back" | "move-on" | "reply"
+      old: boolean
+    }
 
 const TURNS = ["one", "two"] as const
 
-function steps({ fields, ended, sending, state }: World): Step[] {
+function steps({ fields, ended, sending, replying, state }: World): Step[] {
   const listed = state.asks.map(({ askId }) => askId)
   return [
     ...fields
       .filter((turn) => !ended.includes(turn))
       .flatMap((turn): Step[] => [
         { kind: "said", from: from(turn), line },
-        ...(turn === "one" ? [marked, drawn, guessed] : []).map((line): Step => ({
+        ...(turn === "one" ? [marked, drawn, guessed] : [asksBack]).map((line): Step => ({
           kind: "said",
           from: from(turn),
           line,
         })),
         { kind: "ended", from: from(turn) },
+        { kind: "ended", from: from(turn), isTaken: true },
         { kind: "ended", from: from(turn), askId: `ask-${turn}` },
       ]),
     ...TURNS.map((turn) => `ask-${turn}`)
@@ -92,16 +105,23 @@ function steps({ fields, ended, sending, state }: World): Step[] {
       { kind: "sent", askId: sent.askId },
       { kind: "not-sent", ...sent },
     ]),
+    ...replying.flatMap((turn): Step[] => [
+      { kind: "reply-over", turn },
+      { kind: "reply-not-sent", turn },
+    ]),
+    ...TURNS.map((turn): Step => ({ kind: "spoken", turn })),
     { kind: "close", old: false },
     { kind: "close", old: true },
     { kind: "pick", old: false },
     { kind: "pick", old: true },
-    ...(["guess", "next", "back", "move-on"] as const).flatMap((kind): Step[] => [
-      { kind, old: false },
-      { kind, old: true },
-    ]),
-    { kind: "mouse", number: state.number, isOver: !state.isUnderMouse },
-    { kind: "mouse", number: state.number - 1, isOver: !state.isUnderMouse },
+    ...(["guess", "next", "back", "move-on", "reply"] as const).flatMap(
+      (kind): Step[] => [
+        { kind, old: false },
+        { kind, old: true },
+      ],
+    ),
+    { kind: "attended", number: state.number, isAttended: !state.isAttended },
+    { kind: "attended", number: state.number - 1, isAttended: !state.isAttended },
     { kind: "time" },
     { kind: "new-ask" },
     { kind: "lost" },
@@ -119,6 +139,8 @@ const eventOf = (step: Step, { number }: CardState): CardEvent => {
       return { kind: "stepped", to: step.kind, number: number - Number(step.old) }
     case "guess":
       return { kind: "guessed", at: 500, number: number - Number(step.old) }
+    case "reply":
+      return { kind: "replied", text: " It floats ", number: number - Number(step.old) }
     case "move-on":
       return { kind: "movedOn", number: number - Number(step.old) }
     default:
@@ -126,9 +148,9 @@ const eventOf = (step: Step, { number }: CardState): CardEvent => {
   }
 }
 
-const key = ({ state, fields, ended, sending }: World) =>
+const key = ({ state, fields, ended, sending, replying }: World) =>
   JSON.stringify(
-    [state, [...fields].sort(), [...ended].sort(), sending],
+    [state, [...fields].sort(), [...ended].sort(), sending, replying],
     (name: string, value: unknown) => {
       if (name === "number") return 0
       return name === "leavesAt" ? value !== null : value
@@ -139,14 +161,21 @@ type Taken = readonly [before: World, step: Step, after: World]
 
 function everyStep(): { taken: readonly Taken[]; states: number } {
   const taken: Taken[] = []
-  const start: World = { now: 0, state: noCard, fields: TURNS, ended: [], sending: [] }
+  const start: World = {
+    now: 0,
+    state: noCard,
+    fields: TURNS,
+    ended: [],
+    sending: [],
+    replying: [],
+  }
   const seen = new Set([key(start)])
   const queue = [start]
   for (let world = queue.shift(); world; world = queue.shift()) {
     for (const step of steps(world)) {
       const now = step.kind === "time" ? (leaves(world.state) ?? world.now) : world.now
       const { state, effects } = cardNext(world.state, eventOf(step, world.state), now)
-      let { fields, sending } = world
+      let { fields, sending, replying } = world
       const ended = step.kind === "ended" ? [...world.ended, step.from.turn] : world.ended
       if (step.kind === "sent" || step.kind === "not-sent") {
         const { askId } = step
@@ -154,17 +183,26 @@ function everyStep(): { taken: readonly Taken[]; states: number } {
         sending = sending.filter((sent) => sent.askId !== askId)
         if (step.kind === "not-sent" && back) fields = [...fields, back.turn]
       }
+      if (step.kind === "reply-over" || step.kind === "reply-not-sent") {
+        expect(replying).toContain(step.turn)
+        replying = replying.filter((turn) => turn !== step.turn)
+        if (step.kind === "reply-not-sent") fields = [...fields, step.turn]
+      }
       if (step.kind === "lost") fields = fields.filter((turn) => !ended.includes(turn))
       for (const effect of effects) {
-        const turn = effect.do === "answer" ? effect.from.turn : effect.turn
+        const turn = effect.do === "let-go" ? effect.turn : effect.from.turn
         expect(fields, `${JSON.stringify(step)} lets go twice`).toContain(turn)
         fields = fields.filter((each) => each !== turn)
         if (effect.do === "answer") {
           expect(sending.map(({ askId }) => askId)).not.toContain(effect.askId)
           sending = [...sending, { askId: effect.askId, turn }]
         }
+        if (effect.do === "reply") {
+          expect(effect.text).toBe("It floats")
+          replying = [...replying, turn]
+        }
       }
-      const after = { now, state, fields, ended, sending }
+      const after = { now, state, fields, ended, sending, replying }
       taken.push([world, step, after])
       if (!seen.has(key(after))) {
         seen.add(key(after))
@@ -218,7 +256,7 @@ describe("the card on the screen", { timeout: 30_000 }, () => {
       if (!was || !("old" in step) || step.old) return
       if (step.kind !== "next" && step.kind !== "back") return
       expect(is?.number).toBe(was.number)
-      expect(state.isUnderMouse).toBe(before.isUnderMouse)
+      expect(state.isAttended).toBe(before.isAttended)
       const to =
         step.kind === "next" ? (was.step + 1) % length : Math.max(0, was.step - 1)
       const isOpen = was.drawing?.guess === undefined || was.guess !== undefined
@@ -251,7 +289,7 @@ describe("the card on the screen", { timeout: 30_000 }, () => {
     expect(leaves(state)).toBe(GUESS_MS)
     const guess: CardEvent = { kind: "guessed", number: state.number, at: 300 }
     expect(leaves(cardNext(state, guess, 1_000).state)).toBe(21_000)
-    const over: CardEvent = { kind: "mouse", number: state.number, isOver: true }
+    const over: CardEvent = { kind: "attended", number: state.number, isAttended: true }
     expect(
       leaves(cardNext(cardNext(state, over, 0).state, guess, 1_000).state),
     ).toBeNull()
@@ -291,19 +329,20 @@ describe("the card on the screen", { timeout: 30_000 }, () => {
     walk(({ state: before, now }, step, { state }) => {
       const was = shownCard(before)
       const is = shownCard(state)
-      const isSending = is?.kind === "question" && is.picked !== undefined
-      if (is && !isSending && state.isUnderMouse) expect(leaves(state)).toBeNull()
-      if (is && !isSending && !state.isUnderMouse) {
+      const isSending =
+        is?.kind === "question" ? is.picked !== undefined : is?.reply?.phase === "sending"
+      if (is && !isSending && state.isAttended) expect(leaves(state)).toBeNull()
+      if (is && !isSending && !state.isAttended) {
         expect(leaves(state)).toBeGreaterThanOrEqual(now)
         if (is.number !== was?.number)
           expect(leaves(state)).toBeGreaterThanOrEqual(
             now + (is.kind === "line" ? STAYS : QUESTION_MS),
           )
       }
-      if (is && is.number !== was?.number) expect(state.isUnderMouse).toBe(false)
+      if (is && is.number !== was?.number) expect(state.isAttended).toBe(false)
       if (was && step.kind === "time")
         expect(is?.number === was.number).toBe(leaves(before) === null)
-      if (was && step.kind === "mouse") expect(is?.number).toBe(was.number)
+      if (was && step.kind === "attended") expect(is?.number).toBe(was.number)
       if (step.kind === "new-ask") expect(is).toBeNull()
       if (before.kept && !state.kept && was?.kind === "line")
         expect(["asks", "new-ask", "sent", "lost"]).toContain(step.kind)
@@ -314,13 +353,77 @@ describe("the card on the screen", { timeout: 30_000 }, () => {
     const states = walk((_before, _step, { state, fields, ended, sending }) => {
       if (state.kept) expect(state.gone).not.toContain(state.kept.askId)
       const kept = fields.filter((turn) => ended.includes(turn))
-      expect(kept).toEqual(
-        state.kept && state.kept.picked === undefined ? [state.kept.turn] : [],
-      )
+      const { line } = state
+      const waiting =
+        state.kept && state.kept.picked === undefined ? [state.kept.turn] : []
+      const open = line?.reply?.phase === "open" ? [line.from.turn] : []
+      expect([...kept].sort()).toEqual([...waiting, ...open].sort())
       if (state.kept?.picked !== undefined)
         expect(sending.map(({ askId }) => askId)).toContain(state.kept.askId)
     })
     expect(states).toBeGreaterThan(400)
+  })
+
+  it("[ONSCREEN-022|test] a reply opens when its turn is over, and is sent once at a time", () => {
+    const phases = new Set<string>()
+    walk(({ state: before, replying: were }, step, { state, ended, replying }) => {
+      const was = lineOf(before)
+      const is = lineOf(state)
+      const isSame = is?.number === was?.number
+      expect(new Set(replying).size).toBe(replying.length)
+      if (replying.length > were.length)
+        expect([step.kind, was?.reply?.phase]).toEqual(["reply", "open"])
+      if (!is?.reply) return
+      const { phase, isFailed } = is.reply
+      phases.add(`${phase} ${isFailed}`)
+      expect(ended.includes(is.turn)).toBe(phase !== "waiting")
+      expect(replying.includes(is.turn)).toBe(phase === "sending")
+      if (!isSame) expect(phase).toBe("waiting")
+      if (isSame && phase !== was?.reply?.phase)
+        expect(step.kind).toBe(
+          { waiting: "", open: isFailed ? "reply-not-sent" : "ended", sending: "reply" }[
+            phase
+          ],
+        )
+      if (step.kind === "spoken" && step.turn === is.turn) expect(phase).toBe("sending")
+      expect(step.kind).not.toBe("lost")
+      expect(step.kind).not.toBe("new-ask")
+    })
+    expect([...phases].sort()).toEqual([
+      "open false",
+      "open true",
+      "sending false",
+      "waiting false",
+    ])
+  })
+
+  it("[ONSCREEN-022|test] a reply waits for its turn, then has a minute, and stays while it is sent", () => {
+    const run = (events: ((number: number) => CardEvent)[]) =>
+      events.reduce(
+        (state, event) => cardNext(state, event(state.number), 1_000).state,
+        noCard,
+      )
+    const said = () => ({ kind: "said", from: from("two"), line: asksBack }) as const
+    const over = () => ({ kind: "ended", from: from("two") }) as const
+    const attended = (isAttended: boolean) => (number: number) =>
+      ({ kind: "attended", number, isAttended }) as const
+    const reply = (number: number) => ({ kind: "replied", number, text: "Up" }) as const
+    expect(leaves(run([said]))).toBe(1_000 + REPLY_WAITS_MS)
+    expect(leaves(run([said, over]))).toBe(1_000 + REPLY_MS)
+    expect(leaves(run([said, attended(true), over]))).toBeNull()
+    expect(leaves(run([said, attended(true), over, attended(false)]))).toBe(61_000)
+    const sending = [said, over, reply, attended(true), attended(false)]
+    expect(leaves(run(sending))).toBeNull()
+    const open = run([said, over])
+    for (const text of [" \n", "é".repeat(LONGEST_REPLY + 1)])
+      expect(cardNext(open, { kind: "replied", number: open.number, text }, 0)).toEqual({
+        state: open,
+        effects: [],
+      })
+    const asked = run([said, () => ({ ...over(), askId: "a" })])
+    expect(lineOf(asked)?.reply).toBeUndefined()
+    expect(leaves(asked)).toBe(1_000 + staysFor(asksBack))
+    expect(asked.kept?.askId).toBe("a")
   })
 
   it("[ONSCREEN-012|test] an answer that was not sent can be picked again", () => {
@@ -357,7 +460,7 @@ describe("the card on the screen", { timeout: 30_000 }, () => {
     const { number } = said.state
     const next: CardEvent = { kind: "stepped", number, to: "next" }
     expect(leaves(cardNext(said.state, next, 5_000).state)).toBe(25_000)
-    const over: CardEvent = { kind: "mouse", number, isOver: true }
+    const over: CardEvent = { kind: "attended", number, isAttended: true }
     const under = cardNext(said.state, over, 1_000).state
     expect(leaves(cardNext(under, next, 5_000).state)).toBeNull()
   })

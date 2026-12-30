@@ -19,6 +19,8 @@ use tauri::{AppHandle, WebviewWindow};
 use crate::host::PanelSize;
 use crate::platform::{Host, TrackpadTap};
 
+pub(crate) use quiet_panel::person_types_here;
+
 pub struct Macos;
 
 impl Host for Macos {
@@ -101,6 +103,18 @@ impl Host for Macos {
 
     fn take_clicks_quietly(&self, window: &WebviewWindow) -> Result<(), String> {
         quiet_panel::take_clicks_quietly(window)
+    }
+
+    fn take_keys(&self, window: &WebviewWindow) -> Result<(), String> {
+        quiet_panel::take_keys(window)
+    }
+
+    fn has_keys(&self, window: &WebviewWindow) -> bool {
+        quiet_panel::has_keys(window)
+    }
+
+    fn give_back_keys(&self, window: &WebviewWindow) -> Result<(), String> {
+        quiet_panel::give_back_keys(window)
     }
 
     fn show_quietly(&self, window: &WebviewWindow) -> Result<(), String> {

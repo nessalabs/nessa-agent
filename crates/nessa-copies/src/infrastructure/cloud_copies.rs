@@ -61,15 +61,16 @@ fn problem(error: CallError) -> CloudProblem {
     match error.into_problem() {
         CallProblem::Refused(refused) => refusal(&refused),
         CallProblem::RefusedWithUnknownCode(_) => CloudProblem::Refused { code: "refused" },
-        CallProblem::SignInRequired | CallProblem::SignInEnded => CloudProblem::SignInRequired,
-        CallProblem::SlowDown { retry_after } => CloudProblem::SlowDown {
-            seconds: u32::try_from(retry_after.as_millis().div_ceil(1_000)).unwrap_or(u32::MAX),
-        },
-        CallProblem::AnswerNotUnderstood | CallProblem::AnswerTooLarge => CloudProblem::Malformed,
         CallProblem::CannotBeSent => CloudProblem::Refused {
             code: "invalid_request",
         },
-        _ => CloudProblem::Unavailable,
+        problem if problem.needs_sign_in() => CloudProblem::SignInRequired,
+        problem if problem.is_malformed_answer() => CloudProblem::Malformed,
+        problem => problem
+            .retry_after_secs()
+            .map_or(CloudProblem::Unavailable, |seconds| CloudProblem::SlowDown {
+                seconds,
+            }),
     }
 }
 

@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use nessa_account_sign_in::infrastructure::cloud::CallsWithPass;
 use nessa_cloud_client::{
-    Applied, CallError, CallProblem, CloudRequest, Method, RequestProblem, SignedCalls, Target,
+    CallError, CallProblem, CloudRequest, Method, RequestProblem, SignedCalls, Target,
 };
 use nessa_cloud_contract::{
     ChangePageOptionsRequest, ChangePageReachRequest, CreatePageRequest, DeletePageRequest,
@@ -57,7 +57,7 @@ impl CloudPages {
 }
 
 fn unanswered(error: CallError) -> ServiceProblem {
-    let maybe_done = error.applied() == Applied::Unknown;
+    let maybe_done = error.maybe_applied();
     let refusal = match error.into_problem() {
         CallProblem::Refused(refusal) => refusal,
         CallProblem::RefusedWithUnknownCode(_) => Box::new(Refusal::Unknown),

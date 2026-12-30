@@ -416,9 +416,10 @@ test("[CONTRACT-017|test|details-are-declared] details of a shared refusal are a
   const same = Object.keys(defs).filter(
     (name) => /RevisionConflictDetails$/.test(name) && !name.startsWith("McpServers"),
   )
-  assert.ok(same.length > 1)
-  for (const name of same)
-    assert.deepEqual(fieldsOf({ revision_moved: name }), { revision_moved: ["revision"] })
+  assert.deepEqual(same, ["RevisionConflictDetails"])
+  assert.deepEqual(fieldsOf({ revision_moved: "RevisionConflictDetails" }), {
+    revision_moved: ["revision"],
+  })
   assert.throws(() => fieldsOf({ gone: "X" }), /not a shared error/)
   assert.throws(() => fieldsOf({ busy: "X" }), /not a shape/)
   assert.throws(() => fieldsOf({ busy: "X" }, { X: {} }), /say nothing/)

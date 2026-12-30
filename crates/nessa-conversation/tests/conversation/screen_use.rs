@@ -6,7 +6,7 @@ use crate::application::{
 };
 use nessa_workspace_windows::{
     Drawing, DrawingStep, DrawnColor, DrawnGuess, DrawnKind, DrawnPart, GuessWay, Mark, MarkKind,
-    ScreenAction, ScreenAnswer, ScreenField, ScreenSpot, ScreenTold,
+    ScreenAction, ScreenAnswer, ScreenEnd, ScreenField, ScreenSpot, ScreenTold,
 };
 
 struct Tools;
@@ -137,7 +137,7 @@ async fn spec_onscreen_007_008_a_turn_uses_the_screen_it_came_from_until_it_ends
         ended.unwrap(),
         Some(ScreenTold::Ended {
             execution,
-            ask: None
+            end: ScreenEnd::Finished
         })
     );
     let late = service.use_screen(&typed, "type", typing()).await;
@@ -282,7 +282,7 @@ async fn spec_onscreen_007_words_from_somebody_else_end_the_hold_of_the_running_
         told.try_recv(),
         Ok(ScreenTold::Ended {
             execution,
-            ask: None
+            end: ScreenEnd::Taken
         })
     );
     let refused = service.use_screen(&read, "read", ScreenAction::Read).await;
@@ -337,6 +337,7 @@ async fn spec_onscreen_010_a_card_is_shown_or_said_not_to_be() {
         copy: Some("Hi".into()),
         marks: vec![mark.clone()],
         drawing: Some(drawing.clone()),
+        reply: None,
     };
     for (answer, is_unsure) in [
         (ScreenAnswer::Shown, false),

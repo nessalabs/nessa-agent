@@ -5833,7 +5833,7 @@
         "unavailable",
         "usage_window_too_long"
       ],
-      "description": "Why the gateway refused a budget or usage method. The refusal's outcome says whether anything may have changed. invalid_request: malformed scope, period, amount or date. revision_moved: limits moved past the revision the change named (details: BudgetRevisionConflictDetails). budget_subject_not_found: no live team or active person of the organization has that id. budget_limit_reached: the organization already has 1024 limits. unavailable: the ledger scope could not be read or written. usage_window_too_long: to is more than 366 days after from."
+      "description": "Why the gateway refused a budget or usage method. The refusal's outcome says whether anything may have changed. invalid_request: malformed scope, period, amount or date. revision_moved: limits moved past the revision the change named (details: RevisionConflictDetails). budget_subject_not_found: no live team or active person of the organization has that id. budget_limit_reached: the organization already has 1024 limits. unavailable: the ledger scope could not be read or written. usage_window_too_long: to is more than 366 days after from."
     },
     "BudgetLimitView": {
       "type": "object",
@@ -5949,18 +5949,6 @@
         },
         "period": {
           "$ref": "#/$defs/BudgetPeriod"
-        }
-      }
-    },
-    "BudgetRevisionConflictDetails": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["revision"],
-      "properties": {
-        "revision": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
         }
       }
     },
@@ -6088,7 +6076,7 @@
         "model_provider_unanswered",
         "unavailable"
       ],
-      "description": "Why the gateway refused a model account method. The refusal's outcome says whether anything may have changed. model_key_rejected: the provider refused the key on the probe. model_provider_unanswered: the provider did not answer the probe; try again. revision_moved: the modelKeys.list revision moved (details: ModelAccountRevisionConflictDetails)."
+      "description": "Why the gateway refused a model account method. The refusal's outcome says whether anything may have changed. model_key_rejected: the provider refused the key on the probe. model_provider_unanswered: the provider did not answer the probe; try again. revision_moved: the modelKeys.list revision moved (details: RevisionConflictDetails)."
     },
     "ModelKeysListParams": {
       "type": "object",
@@ -6104,20 +6092,6 @@
         }
       },
       "required": ["groupId"]
-    },
-    "ModelAccountRevisionConflictDetails": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["revision"],
-      "properties": {
-        "revision": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991,
-          "description": "The revision now. Call modelKeys.list again before making the change again."
-        }
-      },
-      "description": "Attached to a refusal coded revision_moved."
     },
     "ModelKeysSetParams": {
       "type": "object",

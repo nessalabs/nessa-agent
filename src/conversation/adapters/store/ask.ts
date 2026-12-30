@@ -25,7 +25,7 @@ export interface AskPicture {
 
 export interface AskScreen {
   readonly app: string
-  begin(turn: string): Promise<void>
+  begin(turn: string, serverId: string): Promise<void>
   over(turn: string): Promise<void>
 }
 
@@ -161,7 +161,7 @@ export const sendAsk = createAsyncThunk<boolean, SendAskArg, ThunkConfig>(
     const executionId = crypto.randomUUID()
     const sent = { isRefused: false }
     const { screen } = ask
-    if (screen) await screen.begin(executionId)
+    if (screen) await screen.begin(executionId, serverId)
     await ask.handedOver()
     const finished = await dispatch(
       sendDraft({
@@ -202,26 +202,51 @@ export interface AnswerAskArg {
   readonly connected: boolean
 }
 
-export const answerAsk = createAsyncThunk<
-  "sent" | "gone" | "refused" | "unsure",
-  AnswerAskArg,
+export interface ReplyArg {
+  readonly serverId: string
+  readonly text: string
+  readonly executionId: string
+  readonly screen: { readonly app: string } | null
+  readonly connected: boolean
+}
+
+type FromCard = "sent" | "gone" | "refused" | "unsure"
+
+export const answerAsk = createAsyncThunk<FromCard, AnswerAskArg, ThunkConfig>(
+  "conversation/answerAsk",
+  ({ askId, label, ...to }, { dispatch }) =>
+    dispatch(sendFromCard({ ...to, text: label, asks: { answersAsk: askId } })).unwrap(),
+)
+
+export const sendReply = createAsyncThunk<FromCard, ReplyArg, ThunkConfig>(
+  "conversation/sendReply",
+  (reply, { dispatch }) =>
+    dispatch(sendFromCard({ ...reply, asks: { leavesAsks: true } })).unwrap(),
+)
+
+const sendFromCard = createAsyncThunk<
+  FromCard,
+  ReplyArg & {
+    readonly asks: { readonly answersAsk: string } | { readonly leavesAsks: true }
+  },
   ThunkConfig
->("conversation/answerAsk", async (answer, { dispatch, getState }) => {
-  const { serverId, askId, label, executionId, screen, connected } = answer
+>("conversation/sendFromCard", async (words, { dispatch, getState }) => {
+  const { serverId, text, asks, executionId, screen, connected } = words
   const holding = () =>
     getState().conversation.conversations.find(
       (item) => item.serverConversationId === serverId,
     )
-  if (!holding()) dispatch(openAsked({ serverConversationId: serverId, title: null }))
+  const isOpenedHere = !holding()
+  if (isOpenedHere) dispatch(openAsked({ serverConversationId: serverId, title: null }))
   const id = holding()?.id
   if (id === undefined) return "refused"
   const sent = { isRefused: false }
   const finished = await dispatch(
     sendDraft({
       id,
-      content: [{ type: "text", text: label }],
+      content: [{ type: "text", text }],
       besideDraft: true,
-      answersAsk: askId,
+      ...asks,
       executionId,
       ...(screen ? { screen } : {}),
       refused: () => void (sent.isRefused = true),
@@ -234,5 +259,9 @@ export const answerAsk = createAsyncThunk<
     (turn) => turn.from === "user" && turn.turnId === executionId,
   )
   if (turn) dispatch(failedTurnDiscarded({ id, turnId: turn.id, withDraft: true }))
-  return isQuestionGone(finished.payload) ? "gone" : "refused"
+  const failure = turn?.from === "user" ? turn.failure : undefined
+  const isChatGone =
+    failure === "conversation-deleted" || failure === "conversation-not-found"
+  if (isChatGone && isOpenedHere) dispatch(closeConversation(id))
+  return isChatGone || isQuestionGone(finished.payload) ? "gone" : "refused"
 })

@@ -39,11 +39,11 @@ fn target(path: &[&str]) -> Answer<Target> {
 fn problem(error: CallError) -> ServiceProblem {
     match error.into_problem() {
         CallProblem::Refused(refusal) => ServiceProblem::Refused(refusal),
-        CallProblem::SignInRequired | CallProblem::SignInEnded => ServiceProblem::SignInRequired,
-        CallProblem::RefusedWithUnknownCode(_)
-        | CallProblem::AnswerNotUnderstood
-        | CallProblem::AnswerTooLarge
-        | CallProblem::CannotBeSent => ServiceProblem::Malformed,
+        problem if problem.needs_sign_in() => ServiceProblem::SignInRequired,
+        CallProblem::RefusedWithUnknownCode(_) | CallProblem::CannotBeSent => {
+            ServiceProblem::Malformed
+        }
+        problem if problem.is_malformed_answer() => ServiceProblem::Malformed,
         _ => ServiceProblem::Unavailable,
     }
 }
@@ -59,9 +59,12 @@ impl CloudLive {
     }
 
     async fn holds(&self) -> Answer<Arc<Holding>> {
-        let pass = self.signed_in.pass().await.ok().flatten();
-        let holding = pass.and_then(|pass| pass.holds().ok());
-        holding.ok_or(ServiceProblem::SignInRequired)
+        self.signed_in
+            .hold_current()
+            .await
+            .ok()
+            .flatten()
+            .ok_or(ServiceProblem::SignInRequired)
     }
 
     async fn send(&self, request: &CloudRequest) -> Answer<Vec<u8>> {

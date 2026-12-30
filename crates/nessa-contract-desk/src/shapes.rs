@@ -573,6 +573,14 @@ pub struct ScreenAction {
     pub marks: Option<Vec<ScreenMark>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drawing: Option<ScreenDrawing>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply: Option<ScreenReply>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScreenReply {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tried: Option<bool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -762,6 +770,8 @@ pub struct ScreenEnded {
     pub turn_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_taken: Option<bool>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ScreenLines {

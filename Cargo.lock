@@ -6754,7 +6754,6 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "jsonschema",
- "nessa-app-package",
  "nessa-auth-pairing",
  "nessa-auth-ports",
  "nessa-contract-machines",
@@ -6968,6 +6967,7 @@ dependencies = [
  "libc",
  "nessa-agent-launch",
  "nessa-deployment-core",
+ "nessa-host-pattern",
  "nessa-https-archives",
  "nessa-protocol",
  "nessa-timer",

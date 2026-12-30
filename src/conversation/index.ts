@@ -152,7 +152,8 @@ export {
 export { ConversationTabMenu, ConversationDetails } from "./ui/conversation-details"
 export type { ApprovalMode, ApprovalModeChoice, ConversationSelection } from "./model"
 export { restoreConversations } from "./adapters/store/slice"
-export { answerAsk, sendAsk, type AskPicture } from "./adapters/store/ask"
+export { isFollowedInChat } from "./model/followed"
+export { answerAsk, sendAsk, sendReply, type AskPicture } from "./adapters/store/ask"
 export {
   conversationTabSnapshot,
   parseConversationTabSnapshot,
