@@ -20,15 +20,18 @@ export interface BinaryWsClientOptions {
   readonly url: string
   readonly ticket?: string
   readonly createSocket?: (url: string) => BinarySocket
+  readonly onOpen?: () => void
   readonly onFrame: (frame: SyncFrame) => void
   readonly onClose?: () => void
   readonly onError?: (reason: string) => void
 }
 
 export interface BinaryWsDocClient {
+  readonly isOpen: boolean
   join(docId: string, stateVector?: Uint8Array): void
   sendUpdate(docId: string, update: Uint8Array): void
   sendAwareness(docId: string, awareness: Uint8Array): void
+  leave(docId: string): void
   close(): void
 }
 
@@ -70,6 +73,7 @@ export function createBinaryWsDocClient(
       socket.send(options.ticket)
     }
     flush()
+    options.onOpen?.()
   })
 
   socket.addEventListener("message", (event) => {
@@ -104,14 +108,20 @@ export function createBinaryWsDocClient(
   })
 
   return {
+    get isOpen() {
+      return !closed && socket.readyState === SOCKET_OPEN
+    },
     join(docId, stateVector = new Uint8Array(0)) {
       sendMessage(docId, { kind: "sync_step_1", payload: stateVector })
     },
     sendUpdate(docId, update) {
-      sendMessage(docId, { kind: "update", payload: update })
+      sendMessage(docId, { kind: "update", seq: 0n, payload: update })
     },
     sendAwareness(docId, awareness) {
-      sendMessage(docId, { kind: "awareness", payload: awareness })
+      sendMessage(docId, { kind: "awareness", writer: 0, payload: awareness })
+    },
+    leave(docId) {
+      sendMessage(docId, { kind: "leave" })
     },
     close() {
       if (closed) return

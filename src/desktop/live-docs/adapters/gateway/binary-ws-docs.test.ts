@@ -52,7 +52,7 @@ function fakeControl(): Pick<
 }
 
 describe("binaryWsDocsConnection", () => {
-  it("joins and reads full snapshot in one binary frame without getDocPart", async () => {
+  it("joins with real writer/canWrite/head metadata and reads snapshot without getDocPart", async () => {
     const socket = fakeSocket()
     const control = fakeControl()
     const conn = binaryWsDocsConnection({
@@ -76,20 +76,37 @@ describe("binaryWsDocsConnection", () => {
     socket.emit("message", {
       data: encodeSyncFrame({
         docId: "doc-1",
-        message: { kind: "sync_step_2", payload: snapshot },
+        message: {
+          kind: "sync_step_2",
+          writer: 77,
+          canWrite: false,
+          head: 15n,
+          payload: snapshot,
+        },
       }),
     })
 
     const joined = await joinPromise
-    expect(joined.liveId).toBe("doc-1")
-    expect(joined.parts).toBe(1)
+    expect(joined).toEqual({
+      liveId: "doc-1",
+      writer: 77,
+      canWrite: false,
+      head: 15,
+      parts: 1,
+    })
 
     const bytes = await conn.docs.state(joined)
     expect(bytes).toEqual(snapshot)
     expect(control.cloud.getDocPart).not.toHaveBeenCalled()
+
+    await conn.docs.leave("doc-1")
+    expect(decodeSyncFrame(socket.sent[1] as Uint8Array)).toEqual({
+      ok: true,
+      frame: { docId: "doc-1", message: { kind: "leave" } },
+    })
   })
 
-  it("sends binary updates, resolves acks, and dispatches peer events", async () => {
+  it("sends binary updates, resolves acks, and dispatches seq/writer/ended/error events", async () => {
     const socket = fakeSocket()
     const conn = binaryWsDocsConnection({
       control: fakeControl(),
@@ -112,17 +129,42 @@ describe("binaryWsDocsConnection", () => {
     })
     expect(await ackPromise).toBe(42)
 
+    const refusedChange = conn.docs.change("doc-2", new Uint8Array([6]))
     socket.emit("message", {
       data: encodeSyncFrame({
         docId: "doc-2",
-        message: { kind: "update", payload: new Uint8Array([7, 8]) },
+        message: { kind: "error", code: "read_only" },
+      }),
+    })
+    await expect(refusedChange).rejects.toMatchObject({ code: "read_only" })
+
+    socket.emit("message", {
+      data: encodeSyncFrame({
+        docId: "doc-2",
+        message: { kind: "update", seq: 43n, payload: new Uint8Array([7, 8]) },
       }),
     })
     expect(changed).toHaveBeenCalledWith(
       expect.objectContaining({
         liveId: "doc-2",
+        seq: 43,
         data: new Uint8Array([7, 8]),
         more: false,
+      }),
+    )
+
+    socket.emit("message", {
+      data: encodeSyncFrame({
+        docId: "doc-2",
+        message: { kind: "awareness", writer: 11, payload: new Uint8Array([1, 2]) },
+      }),
+    })
+    expect(presence).toHaveBeenCalledWith(
+      expect.objectContaining({
+        liveId: "doc-2",
+        writer: 11,
+        here: true,
+        at: new Uint8Array([1, 2]),
       }),
     )
 
@@ -140,10 +182,43 @@ describe("binaryWsDocsConnection", () => {
       }),
     )
 
+    socket.emit("message", {
+      data: encodeSyncFrame({
+        docId: "doc-2",
+        message: { kind: "ended", reason: "access_ended" },
+      }),
+    })
+    expect(ended).toHaveBeenCalledWith("doc-2", "access_ended")
+
     stop()
   })
 
-  it("rejects pending joins and transitions state to closed on disconnect", async () => {
+  it("waits for open before reporting connected and rejects pending joins on close", async () => {
+    const socket = fakeSocket()
+    socket.readyState = 0
+    const conn = binaryWsDocsConnection({
+      control: fakeControl(),
+      url: "ws://localhost/ws/live-docs",
+      createSocket: () => socket,
+    })
+
+    expect(conn.connectionState.status).toBe("reconnecting")
+    const states: string[] = []
+    conn.onConnectionStateChange((next) => states.push(next.status))
+
+    socket.readyState = 1
+    socket.emit("open")
+    expect(conn.connectionState.status).toBe("connected")
+
+    const joinPromise = conn.docs.join("doc-3")
+    socket.emit("close")
+
+    await expect(joinPromise).rejects.toThrow("binary live-docs socket closed")
+    expect(conn.connectionState.status).toBe("closed")
+    expect(states).toEqual(["connected", "closed"])
+  })
+
+  it("routes error replies in FIFO order when change precedes join", async () => {
     const socket = fakeSocket()
     const conn = binaryWsDocsConnection({
       control: fakeControl(),
@@ -151,14 +226,123 @@ describe("binaryWsDocsConnection", () => {
       createSocket: () => socket,
     })
 
-    const states: string[] = []
-    conn.onConnectionStateChange((next) => states.push(next.status))
+    const changePromise = conn.docs.change("doc-a", new Uint8Array([1]))
+    const joinPromise = conn.docs.join("doc-a")
 
-    const joinPromise = conn.docs.join("doc-3")
-    socket.emit("close")
+    socket.emit("message", {
+      data: encodeSyncFrame({
+        docId: "doc-a",
+        message: { kind: "error", code: "read_only" },
+      }),
+    })
+    socket.emit("message", {
+      data: encodeSyncFrame({
+        docId: "doc-a",
+        message: {
+          kind: "sync_step_2",
+          writer: 19,
+          canWrite: false,
+          head: 5n,
+          payload: new Uint8Array([3, 4]),
+        },
+      }),
+    })
 
-    await expect(joinPromise).rejects.toThrow("binary live-docs socket closed")
-    expect(conn.connectionState.status).toBe("closed")
-    expect(states).toEqual(["closed"])
+    await expect(changePromise).rejects.toMatchObject({ code: "read_only" })
+    const joined = await joinPromise
+    expect(joined).toEqual({
+      liveId: "doc-a",
+      writer: 19,
+      canWrite: false,
+      head: 5,
+      parts: 1,
+    })
+    expect(await conn.docs.state(joined)).toEqual(new Uint8Array([3, 4]))
+  })
+
+  it("retains tombstones across leave and rejoin so stale SyncStep2 does not resolve a newer join", async () => {
+    const socket = fakeSocket()
+    const conn = binaryWsDocsConnection({
+      control: fakeControl(),
+      url: "ws://localhost/ws/live-docs",
+      createSocket: () => socket,
+    })
+
+    const firstJoin = conn.docs.join("doc-b")
+    await conn.docs.leave("doc-b")
+    await expect(firstJoin).rejects.toMatchObject({ code: "live_ended" })
+
+    const secondJoin = conn.docs.join("doc-b")
+
+    socket.emit("message", {
+      data: encodeSyncFrame({
+        docId: "doc-b",
+        message: {
+          kind: "sync_step_2",
+          writer: 101,
+          canWrite: true,
+          head: 1n,
+          payload: new Uint8Array([1]),
+        },
+      }),
+    })
+    socket.emit("message", {
+      data: encodeSyncFrame({
+        docId: "doc-b",
+        message: {
+          kind: "sync_step_2",
+          writer: 202,
+          canWrite: true,
+          head: 2n,
+          payload: new Uint8Array([2, 2]),
+        },
+      }),
+    })
+
+    const joined = await secondJoin
+    expect(joined).toEqual({
+      liveId: "doc-b",
+      writer: 202,
+      canWrite: true,
+      head: 2,
+      parts: 1,
+    })
+    expect(await conn.docs.state(joined)).toEqual(new Uint8Array([2, 2]))
+  })
+
+  it("does not enqueue an operation when frame encoding throws", async () => {
+    const socket = fakeSocket()
+    const conn = binaryWsDocsConnection({
+      control: fakeControl(),
+      url: "ws://localhost/ws/live-docs",
+      createSocket: () => socket,
+    })
+
+    await expect(
+      conn.docs.change("doc-c", new Uint8Array(16 * 1024 * 1024 + 1)),
+    ).rejects.toThrow(RangeError)
+
+    const joinPromise = conn.docs.join("doc-c")
+    socket.emit("message", {
+      data: encodeSyncFrame({
+        docId: "doc-c",
+        message: {
+          kind: "sync_step_2",
+          writer: 9,
+          canWrite: true,
+          head: 3n,
+          payload: new Uint8Array([5]),
+        },
+      }),
+    })
+
+    const joined = await joinPromise
+    expect(joined).toEqual({
+      liveId: "doc-c",
+      writer: 9,
+      canWrite: true,
+      head: 3,
+      parts: 1,
+    })
   })
 })
