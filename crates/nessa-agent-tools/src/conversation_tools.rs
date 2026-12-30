@@ -488,7 +488,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             }),
             json!({
                 "name": PUBLISH_FILE_TOOL,
-                "description": "Show the person a file you made, in this conversation's Outputs, where they can open it. Use it for a deliverable they should see (a report, a plan, a page, an image, an export), not for every file you touch. Give its path, relative to this conversation's folder or absolute inside it; a path or link that leads outside the folder is refused (outside_folder). A regular file of 1 byte to 64 MiB (too_large, empty, not_a_file, not_found). It is shown under its file name, or under name if you give one. Its type comes from the file's own extension, never from name: write a document as .md, a page as .html and a Nessa dashboard as .dashboard.json so it opens as one; a file with no known extension is shown as a download. Publishing the same name again makes its next version, which Outputs shows. A markdown or HTML document is changed with edit_artifact; publishing over one replaces all of it and needs artifactId, baseVersion (its newest version) and replace: true (replace_required, stale_version), and is recorded as a replacement. Answers artifactId, version, the name, digest, size and media type.",
+                "description": "Show the person a file you made, in this conversation's Outputs, where they can open it. Use it for a deliverable they should see (a report, a plan, a page, an image, a video, an export), not for every file you touch. Give its path, relative to this conversation's folder or absolute inside it; a path or link that leads outside the folder is refused (outside_folder). A regular file of 1 byte to 64 MiB (too_large, empty, not_a_file, not_found). It is shown under its file name, or under name if you give one. Its type comes from the file's own extension, never from name: write a document as .md, a page as .html and a Nessa dashboard as .dashboard.json so it opens as one, and a video as .mp4 (H.264 with yuv420p, AAC sound), which plays right in the chat: when the person asks to be shown or explained something, such as what a pull request changes, a short video can be the answer; a file with no known extension is shown as a download. Publishing the same name again makes its next version, which Outputs shows. A markdown or HTML document is changed with edit_artifact; publishing over one replaces all of it and needs artifactId, baseVersion (its newest version) and replace: true (replace_required, stale_version), and is recorded as a replacement. Answers artifactId, version, the name, digest, size and media type.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -3704,6 +3704,22 @@ mod tests {
         assert!(
             parse::<ReadTurn>(json!({"threadId":"t","executionId":"e","origin":"person"})).is_err()
         );
+    }
+
+    #[test]
+    fn spec_chatvideo_006_agent_told_of_video() {
+        let tools = ConversationTools::new(std::sync::Arc::new(
+            nessa_types::agents::AgentRegistry::compiled(),
+        ))
+        .tools();
+        let publish = tools
+            .iter()
+            .find(|tool| tool["name"] == PUBLISH_FILE_TOOL)
+            .unwrap();
+        let told = publish["description"].as_str().unwrap();
+        assert!(told.contains("a video as .mp4 (H.264 with yuv420p, AAC sound)"));
+        assert!(told.contains("plays right in the chat"));
+        assert!(told.contains("asks to be shown or explained something"));
     }
 
     #[test]

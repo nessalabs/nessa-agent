@@ -79,6 +79,7 @@ export {
   messageFiles,
   messageImages,
   messageLabel,
+  isVideoFile,
   previewableImage,
   storedImages,
   validDraftAttachments,

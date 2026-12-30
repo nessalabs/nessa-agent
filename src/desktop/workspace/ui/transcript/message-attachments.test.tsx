@@ -185,3 +185,56 @@ it("[CHATIMG-002|test|pasted-image-opens] opens a pasted image the window still 
     host.remove()
   }
 })
+
+it("[CHATVIDEO-008|test|a-longer-answer-keeps-its-player] a video keeps its player while the agent adds to the same answer", async () => {
+  URL.createObjectURL = (() => "blob:held/1") as typeof URL.createObjectURL
+  URL.revokeObjectURL = (() => {}) as typeof URL.revokeObjectURL
+  const film = {
+    kind: "file" as const,
+    artifactId: "a1",
+    version: 1,
+    name: "walkthrough.mp4",
+    digest: `sha256:${"a".repeat(64)}`,
+    mediaType: "video/mp4",
+    size: 4,
+  }
+  const read = async () => new Blob(["film"])
+  const save = async () => "cancelled" as const
+  const store = testStore()
+  const host = document.createElement("div")
+  document.body.append(host)
+  const root = createRoot(host)
+  const answer = (texts: readonly string[]) =>
+    act(async () => {
+      root.render(
+        <Provider store={store}>
+          <HeldFilesProvider read={read} save={save}>
+            <Message
+              sessionId="original"
+              message={{
+                id: "r1",
+                role: "agent",
+                at: 1,
+                turn: 0,
+                working: true,
+                parts: [...texts.map((text) => ({ kind: "text" as const, text })), film],
+              }}
+              isNew={false}
+            />
+          </HeldFilesProvider>
+        </Provider>,
+      )
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+  try {
+    await answer(["Made a video."])
+    const player = host.querySelector("video")
+    expect(player).not.toBeNull()
+    await answer(["Made a video.", "Here is what the change does."])
+    expect(host.textContent).toContain("Here is what the change does.")
+    expect(host.querySelector("video")).toBe(player)
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+  }
+})

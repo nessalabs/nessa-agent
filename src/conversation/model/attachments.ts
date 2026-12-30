@@ -215,6 +215,10 @@ export function isImageFile(mimeType: string): boolean {
   return mimeType.startsWith("image/")
 }
 
+export function isVideoFile(mimeType: string): boolean {
+  return mimeType.startsWith("video/")
+}
+
 export function validImageReference(value: {
   digest: unknown
   mediaType: unknown

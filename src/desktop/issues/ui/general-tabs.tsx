@@ -42,7 +42,13 @@ import {
   selectTab,
   showProject,
 } from "../adapters/store/project-tabs-commands"
-import { cloudAddressOf, isGeneral, lonePage, spacesOf } from "../model/general-tabs"
+import {
+  cloudAddressOf,
+  isGeneral,
+  lonePage,
+  spacesOf,
+  waitingSpacesOf,
+} from "../model/general-tabs"
 import { pinnedFirst } from "../model/pinned-spaces"
 import { librarySpace } from "../model/space"
 import {
@@ -77,6 +83,9 @@ export function GeneralTabs({ active }: { active: boolean }) {
   const spaces = useMemo(
     () => pinnedFirst(spacesOf(projects, parking), pinned),
     [projects, parking, pinned],
+  )
+  const waiting = useWorkspaceSelector(
+    (root) => (root as unknown as WithIssues).issues.places.waiting,
   )
   const loose = spaces.filter((space) => !pinned.includes(space))
   const pages = usePageRowCard((space) => lonePage(projects[space]))
@@ -115,7 +124,11 @@ export function GeneralTabs({ active }: { active: boolean }) {
             type="button"
             className="issues-side-clear"
             onClick={() => {
-              for (const space of [librarySpace, ...loose]) closeSpace(space)
+              const unseen = waitingSpacesOf(waiting).filter(
+                (space) => !pinned.includes(space),
+              )
+              for (const space of new Set([librarySpace, ...loose, ...unseen]))
+                closeSpace(space)
             }}
           >
             Clear
