@@ -86,10 +86,9 @@ The rules it has to keep are in
 
 One chat and one copy. The chats' store can be reset at any moment. The agent or a
 person can write and commit in the folder between any two steps, also between the
-keeper's look and the removal: Git looks again itself and refuses. Two things have only
-Nessa's look, right before the removal. In a project with submodules that were never
-filled in, Git removes a folder only by force. And Git's own look finds changed and new
-files, not an unfinished rebase or a repository in a folder it ignores.
+keeper's look and the removal: Nessa never forces it, so Git looks again itself and
+refuses. Git's own look finds changed and new files. An unfinished rebase, or a
+repository in a folder Git ignores, has only Nessa's look, right before the removal.
 
 ## Negative controls
 
