@@ -80,4 +80,8 @@ it("[SIMVIEW-014|test|keeps-its-picture] shows a dark screen after a moment also
   now = 800
   painter.look()
   expect(seen()[0]).toBe(20)
+  for (const light of [31, 26, 80]) {
+    paint("outside", light)
+    expect(seen()[0]).toBe(light)
+  }
 })

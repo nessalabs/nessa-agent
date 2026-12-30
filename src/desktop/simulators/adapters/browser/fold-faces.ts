@@ -68,8 +68,9 @@ export function facePainter(faces: FoldFaces, elapsed: () => number): FacePainte
     const light = lightOf([from])
     const now = elapsed()
     const isDark = isFading(shown, light, now - (darkSince ?? now))
+    const isAccepted = !isDark && darkSince !== undefined && isFading(shown, light, 0)
     darkSince = isDark ? (darkSince ?? now) : undefined
-    lights.set(side, isDark ? shown : Math.max(shown, light))
+    lights.set(side, isDark ? shown : isAccepted ? light : Math.max(shown, light))
     return isDark
   }
   const paint = (from: HTMLCanvasElement, side: Side) => {
