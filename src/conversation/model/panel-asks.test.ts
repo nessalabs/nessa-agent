@@ -6,7 +6,6 @@ import {
   deskAfter,
   deskListing,
   emptyDesk,
-  turnedDownByWords,
   type AskDesk,
 } from "./panel-asks"
 
@@ -111,13 +110,6 @@ const explored = (sync = deskListing) =>
           coveredByAll(desk, listed).every(
             (key) => offered.includes(key) && listed.includes(key),
           ),
-      },
-      {
-        name: "words turn down every waiting question or none",
-        check: ({ desk, listed }) => {
-          const down = turnedDownByWords(desk, listed)
-          return desk.settled ? down.length === listed.length : down.length === 0
-        },
       },
     ],
   })

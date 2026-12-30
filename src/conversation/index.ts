@@ -193,5 +193,4 @@ export {
 export { PermissionQuestion } from "./ui/permission-question"
 export type { PermissionAsk, PermissionChoice } from "./model/permission-ask"
 export { usePermissionAsks } from "./ui/use-permission-asks"
-export type { PermissionAnswer } from "./adapters/store/slice"
 export { AccessQuestion } from "./ui/access-question"

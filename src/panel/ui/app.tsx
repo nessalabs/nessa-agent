@@ -217,7 +217,6 @@ export function App({
       return true
     },
     attachments.draftSent,
-    permissions.turnDown,
   )
   const revealDraft = React.useEffectEvent((target: string = chat.active.id) => {
     if (!dropShowsDraft(messages, target, chat.active.id)) return false

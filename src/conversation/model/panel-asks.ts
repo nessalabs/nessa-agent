@@ -60,10 +60,3 @@ export function coveredByAll(
   if (!desk.settled || desk.covers === undefined) return []
   return desk.covers.filter((key) => listed.includes(key))
 }
-
-export function turnedDownByWords(
-  desk: AskDesk,
-  listed: readonly string[],
-): readonly string[] {
-  return desk.settled ? listed : []
-}

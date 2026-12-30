@@ -10,7 +10,6 @@ import {
   deskAfter,
   deskListing,
   emptyDesk,
-  turnedDownByWords,
   type AskDesk,
   type AskEvent,
 } from "../model/panel-asks"
@@ -34,7 +33,6 @@ export interface PermissionAsks {
   readonly ready: boolean
   readonly answer: (choice: PermissionChoice | undefined) => void
   readonly allowCovered: () => void
-  readonly turnDown: () => readonly PermissionAnswer[]
   readonly toggleDetails: () => void
   readonly toggleChoices: () => void
   readonly tryAgain: () => void
@@ -138,8 +136,6 @@ export function usePermissionAsks(
         .map(askKey)
       settle(answers(allowed, (ask) => askChoices(ask).allow))
     },
-    turnDown: () =>
-      answers(turnedDownByWords(desk, listed), (ask) => askChoices(ask).deny),
     toggleDetails: () => send({ kind: "details" }),
     toggleChoices: () => send({ kind: "choices", listed }),
     tryAgain: () => void dispatch(refollowConversation(conversation.id)),

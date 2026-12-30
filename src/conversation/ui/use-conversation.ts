@@ -29,7 +29,6 @@ import {
   stopGenerating,
   followConversation,
   unfollowConversation,
-  type PermissionAnswer,
 } from "../adapters/store/slice"
 import { commandErrorCleared } from "../adapters/store/history"
 import { useConversationDispatch, useConversationSelector } from "../adapters/store/hooks"
@@ -100,20 +99,13 @@ export function useConversation() {
     gatewayAvailable,
     moveActive: (direction: -1 | 1) => dispatch(moveActive(direction)),
     setActive: (id: string) => dispatch(setActive(id)),
-    submit: async (
-      content: MessageContent,
-      turnDown: readonly PermissionAnswer[] = [],
-    ): Promise<boolean> => {
+    submit: async (content: MessageContent): Promise<boolean> => {
       const finished = await dispatch(
         sendDraft({
           content,
           id: active.id,
           connected: gatewayAvailable,
-          steering:
-            turnDown.length > 0
-              ? active.remote?.capabilities.steer === true
-              : deliveryMode === "steer" && active.phase !== "idle",
-          turnDown,
+          steering: deliveryMode === "steer" && active.phase !== "idle",
         }),
       )
       if (!sendDraft.rejected.match(finished)) return true

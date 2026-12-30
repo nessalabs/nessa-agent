@@ -65,12 +65,7 @@ const retryUploads = vi.fn()
 function Surface() {
   const chat = useConversation()
   const attachments = useFileAttachments(chat, resources)
-  const { submit } = useComposer(
-    chat,
-    () => false,
-    attachments.draftSent,
-    () => [],
-  )
+  const { submit } = useComposer(chat, () => false, attachments.draftSent)
   return React.createElement(AttachmentDropZone, {
     onFiles: attachments.addFiles,
     onRefused: attachments.refuse,

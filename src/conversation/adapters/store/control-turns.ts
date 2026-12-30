@@ -6,7 +6,7 @@ export interface ControlTurn {
 export interface ControlTurns {
   readonly take: (id: string) => ControlTurn | undefined
   readonly stop: (id: string) => void
-  readonly sending: (id: string) => boolean
+  readonly busy: (id: string) => boolean
   readonly takeNext: (id: string) => Promise<ControlTurn>
 }
 
@@ -41,7 +41,7 @@ export function createControlTurns(): ControlTurns {
     stop: (id) => {
       for (const held of lines.get(id) ?? []) if (!held.sends) held.stopped = true
     },
-    sending: (id) => lines.get(id)?.some((held) => held.sends) === true,
+    busy: (id) => lines.has(id),
     takeNext: (id) =>
       new Promise((resolve) => {
         const held: Held = { sends: true, stopped: false, start: () => {} }

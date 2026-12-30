@@ -4,12 +4,7 @@ import type {
   ChatComposerChip,
   ChatComposerEditorHandle,
 } from "@nessa-ui/react/chat-composer-editor"
-import {
-  fromEditor,
-  pastedTextLabel,
-  type PermissionAnswer,
-  type useConversation,
-} from "../../conversation"
+import { fromEditor, pastedTextLabel, type useConversation } from "../../conversation"
 import type { PillComposerExpansionReason } from "@nessa-ui/react/pill-composer"
 import { takesExpansion } from "../application/composer-expansion"
 
@@ -17,7 +12,6 @@ export function useComposer(
   chat: ReturnType<typeof useConversation>,
   declinesPendingAttachment: (conversationId: string) => boolean,
   onDraftSent: (conversationId: string) => void,
-  turnDown: () => readonly PermissionAnswer[],
 ) {
   const composerRef = React.useRef<ChatComposerEditorHandle>(null)
   const setComposerRef = React.useCallback((editor: ChatComposerEditorHandle | null) => {
@@ -51,7 +45,7 @@ export function useComposer(
     const sending = chat.active.id
     const observation = { conversationId: sending }
     awaitingDraft.current = observation
-    void chat.submit(content, turnDown()).then((taken) => {
+    void chat.submit(content).then((taken) => {
       if (!taken) {
         if (awaitingDraft.current === observation) awaitingDraft.current = undefined
         return

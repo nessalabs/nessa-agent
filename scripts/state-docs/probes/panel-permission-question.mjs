@@ -8,6 +8,7 @@ const without = (spec, action) =>
   replaceOnce(spec, `\n${action} ==\n  /\\ `, `\n${action} ==\n  /\\ FALSE /\\ `)
 const fewer = (flag) => (spec) =>
   without(without(without(off(flag)(spec), "Hide"), "DeliverRefused"), "Expire(r)")
+const frontOnly = (flag) => (spec) => without(fewer(flag)(spec), "Choices")
 const witness = (rule) => (spec) =>
   replaceOnce(spec, "\nWitness == TRUE", `\nWitness == ${rule}`)
 
@@ -16,7 +17,7 @@ export const probes = [
     document,
     name: "A press counts the moment a question appears",
     expectedRules: ["AllowedWasShown"],
-    mutate: fewer("SettleFirst"),
+    mutate: frontOnly("SettleFirst"),
   },
   {
     document,
@@ -32,9 +33,27 @@ export const probes = [
   },
   {
     document,
+    name: "One way of sending does not turn the waiting questions down",
+    expectedRules: ["WordsAfterAnswers"],
+    mutate: fewer("EveryRouteTurnsDown"),
+  },
+  {
+    document,
+    name: "Words leave loaded questions waiting until the first was drawn long enough",
+    expectedRules: ["WordsAfterAnswers"],
+    mutate: fewer("LoadedNotSettled"),
+  },
+  {
+    document,
+    name: "Words do not wait for an answer already on its way",
+    expectedRules: ["WordsAfterAnswers"],
+    mutate: fewer("WaitsForLate"),
+  },
+  {
+    document,
     name: "Allow all keeps answering after the person sent other words",
     expectedRules: ["NothingAllowedAfterWords"],
-    mutate: fewer("WordsStopAnswers"),
+    mutate: frontOnly("WordsStopAnswers"),
   },
   {
     document,

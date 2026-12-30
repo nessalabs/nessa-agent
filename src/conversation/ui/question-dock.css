@@ -32,18 +32,22 @@
 }
 
 .question-dock-body {
+  flex: 0 1000 auto;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
-.question-dock-head,
-.question-dock-detail {
-  flex: none;
+.question-dock-body:has(> .question-dock-command) {
+  min-height: 57px;
 }
 
 .question-dock-head {
   display: flex;
+  flex: none;
+  max-height: max(42px, var(--nessa-window-height, 100vh) * 0.6 - 150px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   gap: 10px;
   padding: 0 4px;
 }
@@ -63,6 +67,17 @@
   font-size: 13px;
   line-height: 21px;
   font-variant-numeric: tabular-nums;
+}
+
+.question-dock > .question-dock-detail {
+  flex: 0 1 auto;
+  min-height: 19px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.question-dock[data-risky] > .question-dock-detail {
+  flex-shrink: 0;
 }
 
 .question-dock-detail {

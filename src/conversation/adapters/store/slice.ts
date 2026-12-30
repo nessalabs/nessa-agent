@@ -10,6 +10,7 @@ import {
   executionTargets,
   executionTargetConversation,
   permissionTargetConversation,
+  permissionTargets,
   questionTargetConversation,
   captureQuestionChoices,
   type PreparedSubmission,
@@ -54,6 +55,7 @@ import {
   submissionRefusalMessage,
   type SendOutcome,
 } from "../../application/usecases/send-draft"
+import { sendEffect } from "../../model/send-effect"
 import { applyView } from "../../application/usecases/apply-view"
 import { controlFailureMessage } from "../../application/usecases/control-failure"
 import { boundSentPreviews } from "../../application/usecases/release-uploads"
@@ -98,12 +100,11 @@ export type SendDraftArg = {
   besideDraft?: boolean
   answersAsk?: string
   connected?: boolean
-  turnDown?: readonly PermissionAnswer[]
 }
 
 export type PermissionAnswer = {
   readonly target: PermissionTarget
-  readonly optionId?: string
+  readonly optionId?: string | undefined
 }
 
 async function givePermissionAnswer(
@@ -206,9 +207,15 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
     const images = storedImages(content)
     const files = messageFiles(content)
     const serverId = conv.serverConversationId ?? crypto.randomUUID()
-    const turnDown = reviewsOf(input.turnDown ?? [], serverId)
-      ? (input.turnDown ?? []).map((answer) => ({ ...answer }))
-      : []
+    const effect = sendEffect(conv.remote, input)
+    const targets = permissionTargets({
+      sessionId: serverId,
+      permissions: effect.turnDown.map(({ ask }) => ({ ...ask })),
+    })
+    const turnDown = effect.turnDown.flatMap(({ optionId }, index) => {
+      const target = targets[index]
+      return target ? [{ target, optionId }] : []
+    })
     const executionId = crypto.randomUUID()
     const actionId = crypto.randomUUID()
     let prepared: PreparedSubmission
@@ -217,7 +224,7 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
         sessionId: serverId,
         turnId: executionId,
         requestId: actionId,
-        mode: input.steering ? "steering" : "queued",
+        mode: effect.steering ? "steering" : "queued",
         text,
         attachments: images,
         files,
@@ -247,7 +254,7 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
     let turn: ControlTurn | undefined
     try {
       extra.controlTurns.stop(id)
-      if (turnDown.length > 0 || extra.controlTurns.sending(id)) {
+      if (turnDown.length > 0 || extra.controlTurns.busy(id)) {
         turn = await extra.controlTurns.takeNext(id)
         dispatch(controlStarted(id))
       }

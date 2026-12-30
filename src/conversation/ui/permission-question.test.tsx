@@ -237,18 +237,6 @@ it("[PANELASK-002|test|allow-all-names-what-it-covers] Allow all answers the que
   ])
 })
 
-it("[PANELASK-005|test|words-turn-down] typed words turn down every question that waits", async () => {
-  await show(chat([command("a"), command("b", { options: [] })]))
-  expect(asks.turnDown()).toEqual([])
-  await pass(SETTLE_MS)
-  expect(
-    asks.turnDown().map(({ target, optionId }) => [target.permissionId, optionId]),
-  ).toEqual([
-    ["a", "deny-a"],
-    ["b", undefined],
-  ])
-})
-
 it("[PANELASK-006|test|loading-and-failed] offers no answer before the question has loaded, and offers trying again", async () => {
   const waiting = (failed: boolean) => [
     { reviewId: "f".repeat(32), toolName: "Bash", failed },

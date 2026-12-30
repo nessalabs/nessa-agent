@@ -37,8 +37,8 @@ owns the chart and the model.
   Required scenarios: every-kind-in-plain-words, nothing-is-left-out, unreadable-arguments
 - **PANELASK-004**: Allow and Not now are for this once. A lasting choice is offered only where its label says what it covers: a page, an installed app or a connected app's tool. For anything else one is offered only when the agent gives no other way to allow, in the agent's own words.
   Required scenarios: lasting-choices, only-a-lasting-allow, the-agents-own-lasting-choice
-- **PANELASK-005**: Words sent while questions wait turn down every one that has loaded first, and reach the agent after. They stop an "Allow all" on its way before its next question, whatever was waiting when they were sent, and a second message waits for the first. A question still loading was never read, so it asks afterwards. A question that was already settled does not hold them back. If one cannot be turned down, the words go back to the message box, or stay as a message to send again when something new was typed there.
-  Required scenarios: words-turn-down, words-after-the-answers, already-answered, words-come-back, words-stop-an-answer-on-its-way, two-messages-keep-their-order, composer-passes-the-questions
+- **PANELASK-005**: Words sent while questions wait, by typing, Retry or Send again, turn down every one that has loaded first, and reach the agent after. An answer to the agent's own question turns down none. They stop an "Allow all" on its way before its next question, and wait for the answer already given. A second message waits for the first. A question still loading asks afterwards. A question that was already settled does not hold them back. If one cannot be turned down, the words go back to the message box, or stay as a message to send again when something new was typed there.
+  Required scenarios: words-turn-down, words-after-the-answers, already-answered, words-come-back, words-stop-an-answer-on-its-way, two-messages-keep-their-order, every-way-of-sending
 - **PANELASK-006**: The question says when it is loading, when it could not load (with Try again), and when its last minute has begun. Its buttons rest while the gateway is away or an answer is on its way, and an answer to a question settled elsewhere raises no error.
   Required scenarios: loading-and-failed, last-minute, no-answer-offline, focus-goes-back, answered-elsewhere, settled-elsewhere
 - **PANELASK-007**: A request for more access asks in the same place, in Nessa's own words, with the agent's words under Details. Full access is the only red Allow, and its warning stays in view for as long as Allow can be pressed.
@@ -83,6 +83,9 @@ folder or a site.
 - Two messages sent behind one held answer took the turn at the same time, and a
   message sent with nothing waiting did not stop an "Allow all". Turns are now a
   line per chat, and every message stops the answer that holds it.
+- Retry and Send again sent words without turning questions down, because what a send
+  does was an argument each caller had to remember. `sendEffect` now decides it for
+  every send. The half second guards presses only: turning down is the safe direction.
 - The panel read "force" from the command's text, a second reader of a push. The
   gateway already read the same words, so it says so in `push.forced`.
 - The panel wrote "in this project" on a choice the agent keeps for a session. Only
