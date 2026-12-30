@@ -3,7 +3,7 @@ id: gateway-chat-secrets
 title: Give a chat the key its agent asks for
 kind: statechart
 status: implemented
-sourceRevision: "99ee7d47bca9ec2c72c85437fdb8a3981296d634"
+sourceRevision: "85a6009155efd1729942c57df6b2ec0f7f1fe557"
 summary: An agent asks for a key with a view. A window keeps the key first and
   answers the view after, so the agent hears of it only once it can use it.
 parent: gateway
