@@ -1,10 +1,11 @@
+import { isVideoFile } from "../../conversation"
 import { File, FileArchive, FileCode, FileText, Film, Music, Sheet } from "lucide-react"
 
 export function AttachmentIcon({ name, mimeType }: { name: string; mimeType: string }) {
   const extension = name.split(".").pop()?.toLowerCase() ?? ""
   const Icon = mimeType.startsWith("audio/")
     ? Music
-    : mimeType.startsWith("video/")
+    : isVideoFile(mimeType)
       ? Film
       : ["zip", "gz", "tar", "rar", "7z"].includes(extension)
         ? FileArchive

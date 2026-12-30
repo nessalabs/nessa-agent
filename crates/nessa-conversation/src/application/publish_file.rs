@@ -102,6 +102,21 @@ mod tests {
     }
 
     #[test]
+    fn spec_chatvideo_001_every_video_extension_is_a_video() {
+        let cases = [
+            ("clip.mp4", "video/mp4"),
+            ("clip.m4v", "video/mp4"),
+            ("clip.webm", "video/webm"),
+            ("Screen Recording.MOV", "video/quicktime"),
+        ];
+        for (file, expected) in cases {
+            let media_type = media_type_for(file);
+            assert_eq!(media_type.as_str(), expected, "{file}");
+            assert_eq!(artifact_kind(media_type.as_str()), ArtifactKind::Video);
+        }
+    }
+
+    #[test]
     fn spec_publish_003_only_the_published_file_names_its_type() {
         let cases = [
             ("lupin.md", "text/markdown"),
