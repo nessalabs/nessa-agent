@@ -97,6 +97,13 @@ export function TabStrip({
     if (carded) setInstant(shownBefore.current !== null || card.warm)
     shownBefore.current = carded
   }
+  const focusFrame = useRef(0)
+  useEffect(
+    () => () => {
+      if (focusFrame.current) cancelAnimationFrame(focusFrame.current)
+    },
+    [],
+  )
   const shut = (tab: string) => {
     const held = list.current?.contains(document.activeElement) ?? false
     setHeld(
@@ -107,12 +114,15 @@ export function TabStrip({
       }),
     )
     dispatch(closeTab(project, tab))
-    if (held)
-      requestAnimationFrame(() =>
+    if (held) {
+      if (focusFrame.current) cancelAnimationFrame(focusFrame.current)
+      focusFrame.current = requestAnimationFrame(() => {
+        focusFrame.current = 0
         list.current
           ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
-          ?.focus(),
-      )
+          ?.focus()
+      })
+    }
   }
   return (
     <ProjectTabList

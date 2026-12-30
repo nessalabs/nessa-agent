@@ -351,17 +351,10 @@ describe("the agents overview", () => {
     expect(
       host.querySelector(".agents-overview-surface")?.hasAttribute("data-bare"),
     ).toBe(false)
-    expect(host.querySelector(".agents-filter")).toBeNull()
-    expect(host.querySelector(".agents-request, .agents-row")).toBeNull()
-    await nextFrame()
     expect(host.querySelector(".agents-filter")).not.toBeNull()
-    expect(cards().map((each) => each.dataset.overviewItem)).toEqual(["first"])
-    await nextFrame()
-    expect(cards().map((each) => each.dataset.overviewItem)).toEqual(["first"])
-    await nextFrame()
     expect(cards().map((each) => each.dataset.overviewItem)).toEqual(["first", "second"])
-    await nextFrame()
     expect(host.querySelector(".agents-row")?.textContent).toContain("Split panes")
+    expect(host.querySelector("[data-overview-listed]")).not.toBeNull()
   })
 
   it("shows what each waiting agent asks, and what is working, over panes left in place", async () => {
@@ -755,7 +748,7 @@ describe("the agents overview", () => {
     ).toHaveLength(2)
   })
 
-  it("keeps End and the arrows on mounted rows while later rows are still arriving", async () => {
+  it("moves End and arrows cleanly across the reading order once opened", async () => {
     const index = sampleIndex()
     const later = Array.from({ length: 8 }, (_, at) =>
       summary(`later-${at}`, "desktop", 1, "running"),
@@ -764,58 +757,24 @@ describe("the agents overview", () => {
       index: { ...index, sessions: [...index.sessions, ...later] },
     })
     await act(async () => store.dispatch(selectInOverview({ sessionId: "first" })))
-    await act(async () => entry()?.click())
-    await act(async () => settle(10))
-    const mounted = () =>
-      [...host.querySelectorAll<HTMLElement>("[data-overview-item]")].map(
-        (item) => item.dataset.overviewItem,
-      )
-    for (let frame = 0; frame < 24; frame++) {
-      const onRow = document.activeElement?.closest("[data-overview-item]")
-      if (
-        onRow &&
-        mounted().length >= 2 &&
-        host.querySelector("[data-overview-listed]") === null
-      )
-        break
-      await nextFrame()
-    }
+    await open()
     const focused = document.activeElement?.closest<HTMLElement>("[data-overview-item]")
     expect(focused).not.toBeNull()
-    expect(host.querySelector("[data-overview-listed]")).toBeNull()
-    const before = mounted()
-    expect(before.length).toBeGreaterThanOrEqual(2)
-    const lastMounted = before[before.length - 1]
-    await act(async () => {
-      focused?.dispatchEvent(
-        new KeyboardEvent("keydown", {
-          code: "End",
-          key: "End",
-          bubbles: true,
-          cancelable: true,
-        }),
-      )
-      const active = document.activeElement?.closest<HTMLElement>("[data-overview-item]")
-      const tabbable = [
-        ...host.querySelectorAll<HTMLElement>("[data-overview-item]"),
-      ].find((item) => item.tabIndex === 0)
-      expect(active?.dataset.overviewItem).toBe(lastMounted)
-      expect(tabbable).toBe(active)
-    })
+    expect(host.querySelector("[data-overview-listed]")).not.toBeNull()
     await press(focused as HTMLElement, "End")
     const afterEnd = document.activeElement?.closest<HTMLElement>("[data-overview-item]")
-    expect(afterEnd?.dataset.overviewItem).toBe(lastMounted)
-    expect(store.getState().workspace.overview.selected).toBe(lastMounted)
+    expect(afterEnd?.dataset.overviewItem).toBe("later-7")
+    expect(store.getState().workspace.overview.selected).toBe("later-7")
     await press(afterEnd as HTMLElement, "ArrowDown")
     const afterDown = document.activeElement?.closest<HTMLElement>("[data-overview-item]")
-    expect(afterDown?.dataset.overviewItem).toBe(lastMounted)
-    expect(store.getState().workspace.overview.selected).toBe(lastMounted)
+    expect(afterDown?.dataset.overviewItem).toBe("later-7")
+    expect(store.getState().workspace.overview.selected).toBe("later-7")
     await press(afterDown as HTMLElement, "Home")
     expect(
       document.activeElement?.closest<HTMLElement>("[data-overview-item]")?.dataset
         .overviewItem,
-    ).toBe(before[0])
-    expect(store.getState().workspace.overview.selected).toBe(before[0])
+    ).toBe("first")
+    expect(store.getState().workspace.overview.selected).toBe("first")
   })
 
   it("walks the list with the arrow keys", async () => {
@@ -890,29 +849,17 @@ describe("the agents overview", () => {
     expect(store.getState().workspace.overview.selected).toBe("first")
   })
 
-  it("lands on the current row when that row arrives after the first chunk", async () => {
+  it("lands on the pre-selected current row when opened", async () => {
     const index = sampleIndex()
     const earlier = [summary("a", "desktop", 400, "needs-you", { title: "a" })]
     const { store } = await mount({
       index: { ...index, sessions: [...earlier, ...index.sessions] },
     })
     await act(async () => store.dispatch(selectInOverview({ sessionId: "first" })))
-    await act(async () => entry()?.click())
-    await act(async () => settle(10))
-    expect(host.querySelector(".agents-overview")).toBeNull()
-    for (let frame = 0; frame < 5; frame++) await nextFrame()
+    await open()
     expect(host.querySelector('[data-overview-item="a"]')).not.toBeNull()
-    expect(card("first")).toBeNull()
-    expect(host.querySelector("[data-overview-listed]")).toBeNull()
-    expect(document.activeElement).not.toBe(card("first"))
-    await nextFrame()
-    expect(card("first")).toBeNull()
-    await nextFrame()
     expect(card("first")).not.toBeNull()
-    expect(document.activeElement).not.toBe(card("first"))
-    await nextFrame()
-    expect(document.activeElement).not.toBe(card("first"))
-    await nextFrame()
+    expect(host.querySelector("[data-overview-listed]")).not.toBeNull()
     expect(document.activeElement).toBe(card("first"))
     expect(store.getState().workspace.overview.selected).toBe("first")
   })
@@ -2199,7 +2146,6 @@ it("keeps an early reply's row when it changes group before the list finishes op
     await act(async () => entry()?.click())
     await act(async () => settle(10))
     for (let frame = 0; frame < 10; frame++) await nextFrame()
-    expect(host.querySelector("[data-overview-listed]")).toBeNull()
     const first = card("first")
     expect(first).not.toBeNull()
     await press(first as HTMLElement, "KeyR", { command: true })
@@ -2232,70 +2178,19 @@ it("keeps an early reply's row when it changes group before the list finishes op
   }
 })
 
-it("schedules only the next row once the opening peek and caret have painted", async () => {
+it("[UIVIRT-002|unit|overview-virtualizes-without-one-row-per-frame-loop] virtualizes a large overview in bounded DOM nodes without a one-row-per-frame flushSync loop", async () => {
   const index = sampleIndex()
-  const extra = Array.from({ length: 12 }, (_, at) =>
-    summary(`extra-${at}`, "desktop", 190 - at, "needs-you", { title: `Extra ${at}` }),
+  const extra = Array.from({ length: 200 }, (_, at) =>
+    summary(`load-${at}`, "desktop", 190 - at, "running", { title: `Load ${at}` }),
   )
   await mount({ index: { ...index, sessions: [...index.sessions, ...extra] } })
   await act(async () => entry()?.click())
   await act(async () => settle(10))
   for (let frame = 0; frame < 10; frame++) await nextFrame()
-  expect(document.activeElement).toBe(card("first"))
-  expect(host.querySelector("[data-overview-listed]")).toBeNull()
-  expect(animation.pending()).toBe(1)
-  await nextFrame()
-  expect(animation.pending()).toBe(1)
-})
 
-it("lands the opening caret before the same frame inserts another row", async () => {
-  await mount()
-  await act(async () => entry()?.click())
-  await act(async () => settle(10))
-  for (let frame = 0; frame < 7; frame++) await nextFrame()
-  const events: string[] = []
-  const focus = HTMLElement.prototype.focus
-  const append = Node.prototype.appendChild
-  const insert = Node.prototype.insertBefore
-  const focused = vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(function (
-    this: HTMLElement,
-    options,
-  ) {
-    if (this.dataset.overviewItem === "first") events.push("focus")
-    focus.call(this, options)
-  })
-  const appended = vi.spyOn(Node.prototype, "appendChild").mockImplementation(function <
-    T extends Node,
-  >(this: Node, child: T): T {
-    if (
-      host.contains(this) &&
-      child instanceof Element &&
-      (child.matches("[data-overview-item]") ||
-        child.querySelector("[data-overview-item]"))
-    )
-      events.push("row")
-    return append.call(this, child) as T
-  })
-  const inserted = vi.spyOn(Node.prototype, "insertBefore").mockImplementation(function <
-    T extends Node,
-  >(this: Node, child: T, before: Node | null): T {
-    if (
-      host.contains(this) &&
-      child instanceof Element &&
-      (child.matches("[data-overview-item]") ||
-        child.querySelector("[data-overview-item]"))
-    )
-      events.push("row")
-    return insert.call(this, child, before) as T
-  })
-  try {
-    await nextFrame()
-    expect(events).toContain("focus")
-    expect(events).toContain("row")
-    expect(events.indexOf("focus")).toBeLessThan(events.indexOf("row"))
-  } finally {
-    focused.mockRestore()
-    appended.mockRestore()
-    inserted.mockRestore()
-  }
+  expect(host.querySelector("[data-overview-listed]")).not.toBeNull()
+  const mountedItems = host.querySelectorAll("[data-overview-item]")
+  expect(mountedItems.length).toBeGreaterThan(0)
+  expect(mountedItems.length).toBeLessThan(60)
+  expect(animation.pending()).toBe(0)
 })

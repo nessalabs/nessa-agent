@@ -1,0 +1,157 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs"
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { Provider } from "react-redux"
+import { afterEach, expect, it, vi } from "vitest"
+import type { ComposerModel } from "../model/composer-options"
+import { fakeSource, testStore } from "../workspace/testing"
+import { WorkspacePanel } from "../workspace/ui/chrome/right-panel"
+import { ComposerModelPicker } from "./catalogue-model-picker"
+
+const mounted: { root: Root; host: HTMLElement }[] = []
+
+afterEach(async () => {
+  for (const { root, host } of mounted.splice(0)) {
+    await act(async () => root.unmount())
+    host.remove()
+  }
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+it("[UIBUNDLE-001|unit|desktop-markdown-decoupled-from-message-markdown] decouples agent-markdown.tsx from MessageMarkdown and FilePreviewMarkdown", () => {
+  const agentMarkdown = readFileSync("src/conversation/ui/agent-markdown.tsx", "utf8")
+  expect(agentMarkdown).not.toContain("@nessa-ui/react/message-markdown")
+  expect(agentMarkdown).not.toContain(
+    "@nessa-ui/react/file-preview/file-preview-markdown",
+  )
+  expect(agentMarkdown).toContain("@nessa-ui/react/reply-markdown")
+
+  const messageMarkdown = readFileSync(
+    "src/conversation/ui/agent-message-markdown.tsx",
+    "utf8",
+  )
+  expect(messageMarkdown).toContain("@nessa-ui/react/message-markdown")
+
+  const fileRenderers = readFileSync(
+    "src/conversation/ui/agent-file-renderers.tsx",
+    "utf8",
+  )
+  expect(fileRenderers).toContain("@nessa-ui/react/file-preview/file-preview-markdown")
+})
+
+it("[UIBUNDLE-002|unit|model-picker-lazy-loads-popover-on-open] renders a lightweight closed trigger at startup and lazy-loads ModelLevelPicker on click", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  const source = readFileSync("src/desktop/ui/catalogue-model-picker.tsx", "utf8")
+  expect(source).not.toMatch(/import\s*\{[^}]*\bModelLevelPicker\b[^}]*\}\s*from/)
+  expect(source).toContain('import("@nessa-ui/react/model-level-picker")')
+
+  const models: ComposerModel[] = [
+    {
+      provider: "anthropic",
+      modelId: "claude-sonnet",
+      displayName: "Claude Sonnet",
+      fastMode: true,
+      maxContextWindowTokens: 200_000,
+      reasoning: {
+        effortLevels: ["low", "high"],
+        startLevels: ["low", "high"],
+      },
+    },
+  ]
+
+  const host = document.createElement("div")
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  mounted.push({ root, host })
+
+  await act(async () => {
+    root.render(
+      <ComposerModelPicker
+        models={models}
+        value={{ provider: "anthropic", modelId: "claude-sonnet" }}
+        thinking="high"
+        onThinkingChange={() => {}}
+        fast={{ pressed: true, onPressedChange: () => {} }}
+        className="test-picker"
+        side="top"
+        align="end"
+      />,
+    )
+  })
+
+  const trigger = host.querySelector<HTMLButtonElement>(
+    '[data-slot="model-level-picker-trigger"]',
+  )
+  expect(trigger).not.toBeNull()
+  expect(trigger?.textContent).toContain("Sonnet")
+  expect(trigger?.textContent).toContain("High")
+  expect(
+    trigger?.querySelector('[data-slot="model-level-picker-trigger-fast"]'),
+  ).not.toBeNull()
+  expect(document.querySelector('[data-slot="model-level-picker"]')).toBeNull()
+
+  await act(async () => {
+    trigger?.click()
+  })
+  await vi.waitFor(() => {
+    expect(document.querySelector('[data-slot="model-level-picker"]')).not.toBeNull()
+  })
+})
+
+it("[UILAYOUT-001|unit|closed-right-panel-parks-without-overflow] parks closed WorkspacePanel and clears offscreen displacement in CSS", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  const css = readFileSync("src/desktop/workspace/ui/chrome/right-panel.css", "utf8")
+  expect(css).toMatch(
+    /\.workspace\[data-panel="closed"\]\s+\.workspace-panel\[data-parked\]\s*\{[^}]*transform:\s*none/s,
+  )
+
+  const store = testStore(fakeSource())
+  const host = document.createElement("div")
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  mounted.push({ root, host })
+
+  await act(async () => {
+    root.render(
+      <Provider store={store}>
+        <WorkspacePanel
+          open={false}
+          maximized={false}
+          hidden={false}
+          width={360}
+          onDragStart={() => {}}
+          onDragMove={() => {}}
+        />
+      </Provider>,
+    )
+  })
+
+  const panel = host.querySelector<HTMLElement>("#workspace-panel")
+  expect(panel).not.toBeNull()
+  expect(panel?.hasAttribute("data-parked")).toBe(true)
+
+  await act(async () => {
+    root.render(
+      <Provider store={store}>
+        <WorkspacePanel
+          open={true}
+          maximized={false}
+          hidden={false}
+          width={360}
+          onDragStart={() => {}}
+          onDragMove={() => {}}
+        />
+      </Provider>,
+    )
+  })
+
+  expect(panel?.hasAttribute("data-parked")).toBe(false)
+})
+
+it("[UILAYOUT-002|unit|tab-strip-cancels-pending-focus-frame] cancels pending post-close focus rAF on unmount or subsequent close", () => {
+  const source = readFileSync("src/desktop/issues/ui/tab-strip.tsx", "utf8")
+  expect(source).toContain("focusFrame")
+  expect(source).toContain("cancelAnimationFrame(focusFrame.current)")
+})

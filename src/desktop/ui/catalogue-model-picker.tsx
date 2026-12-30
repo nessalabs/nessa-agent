@@ -1,9 +1,17 @@
-import type { RefObject } from "react"
-import type { AgentId } from "../../onboarding/model/onboarding"
 import {
-  ModelLevelPicker,
-  type ModelLevelPickerGroup,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type RefObject,
+} from "react"
+import { ChevronDown, Zap } from "lucide-react"
+import type { AgentId } from "../../onboarding/model/onboarding"
+import type {
+  ModelLevelPickerGroup,
+  ModelLevelPickerProps,
 } from "@nessa-ui/react/model-level-picker"
+import { lazyCode } from "../lazy/lazy-code"
 import { AgentMark, agentMarkDrawing } from "../../onboarding/ui/agent-mark"
 import { useDescribedAgents } from "../../onboarding/ui/use-described-agents"
 import { useStarredModels } from "../adapters/starred-models-preference"
@@ -95,6 +103,131 @@ function levelPickerGroups(
   })
 }
 
+const pickerCode = lazyCode(
+  "Model picker",
+  () => import("@nessa-ui/react/model-level-picker"),
+)
+
+function LazyModelLevelPicker(props: ModelLevelPickerProps) {
+  const Loaded = useSyncExternalStore(
+    pickerCode.subscribe,
+    () => pickerCode.loaded()?.ModelLevelPicker,
+  )
+  const [wantedOpen, setWantedOpen] = useState(false)
+  const {
+    groups,
+    value,
+    levelFor,
+    fast,
+    open,
+    defaultOpen,
+    onOpenChange,
+    disabled,
+    placeholder = "Choose model",
+    triggerLabel,
+    className,
+  } = props
+
+  useEffect(() => {
+    if (open === true || defaultOpen === true) void pickerCode.request()
+  }, [open, defaultOpen])
+
+  if (Loaded) {
+    return (
+      <Loaded
+        {...props}
+        defaultOpen={open === undefined ? wantedOpen || defaultOpen : defaultOpen}
+        onOpenChange={(next) => {
+          if (!next) setWantedOpen(false)
+          onOpenChange?.(next)
+        }}
+      />
+    )
+  }
+
+  const selectedGroup = value
+    ? groups.find((group) => group.id === value.providerId)
+    : undefined
+  const selectedModel =
+    selectedGroup && value
+      ? selectedGroup.models.find((model) => model.id === value.modelId)
+      : undefined
+  const levelValue =
+    selectedModel && selectedGroup ? levelFor?.(selectedModel, selectedGroup) : undefined
+  const selectedLevel =
+    selectedModel?.levels?.find((level) => level.value === levelValue) ?? undefined
+  const fastOn = fast !== undefined && fast.available && fast.pressed
+  const rowLabel = selectedModel
+    ? (selectedModel.shortLabel ?? selectedModel.label)
+    : placeholder
+
+  return (
+    <button
+      ref={props.ref}
+      type="button"
+      data-slot="model-level-picker-trigger"
+      data-state="closed"
+      aria-haspopup="dialog"
+      aria-expanded={false}
+      disabled={disabled}
+      aria-label={
+        triggerLabel ??
+        (selectedModel
+          ? `Change model, currently ${[selectedModel.label, selectedLevel?.label, fastOn ? "Fast" : undefined].filter(Boolean).join(", ")}`
+          : placeholder)
+      }
+      className={`inline-flex h-9 min-w-9 max-w-72 shrink items-center gap-1.5 rounded-full px-3 font-sans nessa-text-4 font-medium text-foreground outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 ${className ?? ""}`}
+      onPointerDown={() => {
+        if (!disabled) void pickerCode.request().catch(() => {})
+      }}
+      onClick={() => {
+        if (disabled) return
+        if (open === undefined) setWantedOpen(true)
+        else onOpenChange?.(true)
+        void pickerCode.request().catch(() => setWantedOpen(false))
+      }}
+    >
+      {selectedGroup ? (
+        <span
+          aria-hidden="true"
+          data-slot="model-level-picker-mark"
+          style={
+            selectedGroup.accent
+              ? ({ "--model-level-picker-accent": selectedGroup.accent } as CSSProperties)
+              : undefined
+          }
+          className="flex size-4 shrink-0 items-center justify-center font-mono text-[0.6em] font-semibold text-[var(--model-level-picker-accent,var(--foreground))] [&_svg]:size-4"
+        >
+          {selectedGroup.icon ?? selectedGroup.label.slice(0, 2)}
+        </span>
+      ) : null}
+      <span data-slot="model-level-picker-trigger-label" className="min-w-0 truncate">
+        {rowLabel}
+      </span>
+      {fastOn ? (
+        <Zap
+          aria-hidden="true"
+          data-slot="model-level-picker-trigger-fast"
+          className="-ml-0.5 size-3.5 shrink-0"
+          fill="currentColor"
+        />
+      ) : null}
+      {selectedLevel ? (
+        <span
+          data-slot="model-level-picker-trigger-level"
+          className="shrink-0 font-normal text-muted-foreground"
+        >
+          {selectedLevel.label}
+        </span>
+      ) : null}
+      <ChevronDown
+        aria-hidden="true"
+        className="size-3.5 shrink-0 text-muted-foreground"
+      />
+    </button>
+  )
+}
+
 export function ComposerModelPicker({
   models,
   value,
@@ -143,7 +276,7 @@ export function ComposerModelPicker({
         ),
       }))
   return (
-    <ModelLevelPicker
+    <LazyModelLevelPicker
       disabled={disabled}
       groups={groups}
       value={value ? { providerId: value.provider, modelId: value.modelId } : undefined}
@@ -238,7 +371,7 @@ export function CatalogueModelPicker({
     return levels[offeredLevelIndex(levels, level ?? defaultThinkingLevel)]?.value
   }
   return (
-    <ModelLevelPicker
+    <LazyModelLevelPicker
       disabled={disabled || !onChange}
       open={open}
       onOpenChange={onOpenChange}

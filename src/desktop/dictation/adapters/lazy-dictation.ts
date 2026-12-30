@@ -1,0 +1,121 @@
+import type {
+  DictationController,
+  DictationSnapshot,
+} from "../../../dictation/application/dictation-controller"
+import { nothingHeard } from "../../../dictation/model/dictation"
+import type { WindowDictation } from "../ui/dictation-context"
+
+const idleSnapshot: DictationSnapshot = {
+  phase: "idle",
+  sessionId: null,
+  heard: nothingHeard,
+  startedAt: 0,
+  model: null,
+}
+
+type LoadedController = Pick<
+  DictationController,
+  "snapshot" | "subscribe" | "level" | "press" | "done" | "cancel" | "show" | "leave"
+>
+
+export function lazyDictation({
+  load,
+  tell,
+}: {
+  load: () => Promise<LoadedController>
+  tell?: (notice: { readonly title: string; readonly body: string }) => void
+}): WindowDictation["controller"] {
+  let real: LoadedController | null = null
+  let loading: Promise<LoadedController> | null = null
+  let pending: { readonly sessionId: string; readonly at: number } | null = null
+  const listeners = new Set<() => void>()
+  const shown = new Set<{ readonly sessionId: string; release: (() => void) | null }>()
+
+  const notify = () => {
+    for (const listener of [...listeners]) listener()
+  }
+
+  const attach = (controller: LoadedController) => {
+    real = controller
+    controller.subscribe(notify)
+    for (const entry of shown) {
+      entry.release = controller.show(entry.sessionId)
+    }
+    notify()
+  }
+
+  return {
+    snapshot: () => (real ? real.snapshot() : idleSnapshot),
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    level: () => (real ? real.level() : 0),
+    press: (sessionId, at) => {
+      if (real) {
+        real.press(sessionId, at)
+        return
+      }
+      if (pending) return
+      pending = { sessionId, at }
+      if (!loading) {
+        loading = load().then(
+          (controller) => {
+            loading = null
+            attach(controller)
+            const queued = pending
+            pending = null
+            if (queued) controller.press(queued.sessionId, queued.at)
+            return controller
+          },
+          (cause: unknown) => {
+            loading = null
+            pending = null
+            console.error("Dictation did not load", cause)
+            tell?.({
+              title: "Couldn’t start dictation",
+              body: "Reopen Nessa to try again.",
+            })
+            throw cause
+          },
+        )
+        loading.catch(() => {})
+      }
+    },
+    done: () => {
+      if (real) {
+        real.done()
+        return
+      }
+      pending = null
+    },
+    cancel: () => {
+      if (real) {
+        real.cancel()
+        return
+      }
+      pending = null
+    },
+    show: (sessionId) => {
+      if (real) return real.show(sessionId)
+      const entry: { readonly sessionId: string; release: (() => void) | null } = {
+        sessionId,
+        release: null,
+      }
+      shown.add(entry)
+      return () => {
+        if (!shown.delete(entry)) return
+        entry.release?.()
+      }
+    },
+    leave: (sessionId) => {
+      if (real) {
+        real.leave(sessionId)
+        return
+      }
+      if (pending?.sessionId === sessionId) pending = null
+    },
+  }
+}

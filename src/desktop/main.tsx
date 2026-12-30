@@ -120,12 +120,10 @@ import { platformFor, sandboxFor, WidgetRegistryProvider } from "./widgets"
 import { SubagentsProvider } from "./subagents"
 import { createCaptureArbiter } from "../capture"
 import {
-  DictationController,
-  dictationMicrophone,
   dictationOnPill,
   draftsAndBoxes,
   DictationProvider,
-  hostSpeech,
+  lazyDictation,
   SpokenBoxes,
   storeDrafts,
 } from "./dictation"
@@ -422,18 +420,27 @@ function startWindow(
     }),
   )
   const boxes = new SpokenBoxes()
-  const hearing = hearsSpeech()
-    ? { speech: hostSpeech, microphone: dictationMicrophone(capture) }
-    : dependencies.sampleHearing
-  const dictation = hearing
-    ? new DictationController({
-        ...hearing,
-        drafts: draftsAndBoxes(storeDrafts(store), boxes),
-        timers: { ...timers, now: dependencies.now },
-        newToken: dependencies.newId,
-        tell: (notice) => dependencies.toasts.raise({ key: "dictation", ...notice }),
-      })
-    : undefined
+  const speechAvailable = hearsSpeech()
+  const tellDictation = (notice: { readonly title: string; readonly body?: string }) =>
+    dependencies.toasts.raise({ key: "dictation", ...notice })
+  const dictation =
+    speechAvailable || dependencies.sampleHearing
+      ? lazyDictation({
+          load: () =>
+            import("./dictation/adapters/load-dictation").then((module) =>
+              module.createDesktopDictation({
+                capture,
+                hearsSpeech: speechAvailable,
+                sampleHearing: dependencies.sampleHearing,
+                drafts: draftsAndBoxes(storeDrafts(store), boxes),
+                timers: { ...timers, now: dependencies.now },
+                newToken: dependencies.newId,
+                tell: tellDictation,
+              }),
+            ),
+          tell: tellDictation,
+        })
+      : undefined
   const voice = dependencies.voice
     ? new VoiceController({
         gateway: dependencies.voice,

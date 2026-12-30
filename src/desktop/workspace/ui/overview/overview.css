@@ -226,7 +226,8 @@
   position: relative;
 }
 
-.agents-row-item + .agents-row-item::before {
+.agents-row-item + .agents-row-item::before,
+.agents-overview-virtual-row + .agents-overview-virtual-row > .agents-row-item::before {
   content: "";
   position: absolute;
   z-index: 1;
@@ -254,12 +255,14 @@ html:not(.dark) .agents-row {
   --list-row-rest: color-mix(in oklab, var(--background) 30%, white);
 }
 
-.agents-row-item:first-child .agents-row {
+.agents-row-item:first-child .agents-row,
+.agents-overview-virtual-row:first-child > .agents-row-item .agents-row {
   border-top-left-radius: var(--desktop-radius-md);
   border-top-right-radius: var(--desktop-radius-md);
 }
 
-.agents-row-item:last-child .agents-row {
+.agents-row-item:last-child .agents-row,
+.agents-overview-virtual-row:last-child > .agents-row-item .agents-row {
   border-bottom-left-radius: var(--desktop-radius-md);
   border-bottom-right-radius: var(--desktop-radius-md);
 }
