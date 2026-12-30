@@ -379,7 +379,7 @@ function Tables({
               </Button>
             ) : null}
             <span className="database-foot-place">
-              {open.engine === "postgres" ? "Shared by the project's chats" : open.source}
+              {open.engine === "postgres" ? "Shared by the project’s chats" : open.source}
             </span>
           </footer>
         ) : null}
