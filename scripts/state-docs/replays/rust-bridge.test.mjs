@@ -535,6 +535,51 @@ test("terminal-record live-replays against the real nessa-terminal-core Rust tlc
   const v2 = baseState({ ...v1, asked: false, shown: "new", accepted: true })
   const unsavedAsk = { index: 13, states: [v0, v1, v2] }
 
+  const w0 = baseState()
+  const w1 = baseState({ ...w0, step: 1 })
+  const w2 = baseState({ ...w1, noted: "queued" })
+  const w3 = baseState({ ...w2, step: 2, bound: true, life: "running" })
+  const w4 = baseState({
+    ...w3,
+    title: "owed",
+    audit: "person",
+    savedTitle: "new",
+    shown: "new",
+    accepted: true,
+    pending: "title",
+  })
+  const w5 = baseState({
+    ...w4,
+    noted: "applied",
+    life: "ended",
+    title: "same",
+    audit: "helper",
+    pending: "none",
+    stop: "exit",
+    file: "absent",
+    savedTitle: "absent",
+  })
+  const renameThenExit = { index: 14, states: [w0, w1, w2, w3, w4, w5] }
+
+  const x5 = baseState({
+    ...w4,
+    pending: "person",
+    audit: "person",
+    person: true,
+  })
+  const x6 = baseState({
+    ...x5,
+    noted: "applied",
+    life: "ended",
+    title: "same",
+    audit: "person",
+    pending: "none",
+    stop: "exit",
+    file: "absent",
+    savedTitle: "absent",
+  })
+  const renameCloseThenExit = { index: 15, states: [w0, w1, w2, w3, w4, x5, x6] }
+
   const out1 = replayTrace(terminalRecordReplay, closeAndSettledExit)
   assert.equal(out1.ok, true, JSON.stringify(out1))
   assert.deepEqual(out1.actions, [
@@ -585,6 +630,29 @@ test("terminal-record live-replays against the real nessa-terminal-core Rust tlc
   const out4 = replayTrace(terminalRecordReplay, unsavedAsk)
   assert.equal(out4.ok, true, JSON.stringify(out4))
   assert.deepEqual(out4.actions, ["Init", "AskLive", "AcceptLive"])
+
+  const out5 = replayTrace(terminalRecordReplay, renameThenExit)
+  assert.equal(out5.ok, true, JSON.stringify(out5))
+  assert.deepEqual(out5.actions, [
+    "Init",
+    "BeginInventory",
+    "NoteExit",
+    "FinishInventory",
+    "WriteTitle",
+    "ApplyExit",
+  ])
+
+  const out6 = replayTrace(terminalRecordReplay, renameCloseThenExit)
+  assert.equal(out6.ok, true, JSON.stringify(out6))
+  assert.deepEqual(out6.actions, [
+    "Init",
+    "BeginInventory",
+    "NoteExit",
+    "FinishInventory",
+    "WriteTitle",
+    "WriteIntent",
+    "ApplyExit",
+  ])
 
   const controls = await verifyNegativeControls(
     terminalRecordReplay,

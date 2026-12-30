@@ -80,13 +80,14 @@ ApplyExit ==
   /\ bound
   /\ noted' = "applied"
   /\ life' = "ended"
-  /\ audit' = IF title = "owed" THEN audit ELSE IF pending = "person" THEN "person" ELSE "helper"
+  /\ title' = "same"
+  /\ audit' = IF pending = "person" THEN "person" ELSE "helper"
   /\ pending' = "none"
   /\ stop' = "exit"
   /\ file' = "absent"
   /\ savedTitle' = "absent"
   /\ resume' = resume
-  /\ UNCHANGED <<step, bound, title, person, shown, asked, accepted>>
+  /\ UNCHANGED <<step, bound, person, shown, asked, accepted>>
 
 \* The close already removed the record. The later exit is consumed and
 \* does not rewrite the audit that close wrote.

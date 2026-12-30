@@ -418,14 +418,13 @@ impl ReplayHarness {
                 let effects = self.run_step(&RecordEvent::Exited)?;
                 self.noted = "applied".to_owned();
                 self.stop = "exit".to_owned();
-                match audit_cause(&effects) {
-                    Some(ResumeCause::Person) => self.audit = "person".to_owned(),
-                    Some(ResumeCause::Helper | ResumeCause::Reconnect) => {
-                        self.audit = "helper".to_owned();
+                self.title = "same".to_owned();
+                self.audit = match audit_cause(&effects) {
+                    Some(ResumeCause::Person) => "person".to_owned(),
+                    Some(ResumeCause::Helper | ResumeCause::Reconnect) | None => {
+                        "helper".to_owned()
                     }
-                    None if self.title != "owed" => self.audit = "helper".to_owned(),
-                    None => {}
-                }
+                };
             }
             "ApplySettledExit" => {
                 let effects = self.run_step(&RecordEvent::Exited)?;
