@@ -653,6 +653,27 @@ it("[LIVEUI-007|test|comment-not-sent] sends nothing about a passage of a draft 
   expect((await artifacts.comments(key)).comments).toEqual([])
 })
 
+it("[LIVEUI-007|test|comment-while-typing] finds the passage in the version that was saved, when the text around it changed meanwhile", async () => {
+  const { artifacts, joins, press, gateway } = await shown()
+  await joins()
+  await press("edit")
+  await act(async () => editors.write(typed))
+  const later = `${words}\nJust typed, and more.\n`
+  gateway.saveVersion = async () => ({
+    version: artifacts.publish(key, later, "person"),
+  })
+  await startComment(typed, "Just typed", "Comment")
+  await send("Is this right?")
+  await vi.waitFor(async () =>
+    expect((await artifacts.comments(key)).comments).toMatchObject([
+      {
+        version: 2,
+        anchor: { quote: "Just typed", suffix: expect.stringContaining(", and more.") },
+      },
+    ]),
+  )
+})
+
 it("[LIVEUI-007|test|comment-while-typing] asks about a whole document that has typing no version holds", async () => {
   const { artifacts } = await shown({ draft, mode: "editing" })
   const ask = [...host.querySelectorAll("button")].find(

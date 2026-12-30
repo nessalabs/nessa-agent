@@ -36,7 +36,7 @@ import {
 } from "@nessa-ui/react/dropdown-menu"
 import { hasNativeHost, writeClipboardText } from "../../../../host"
 import { useSaveShown, type SavingFile } from "./use-save-shown"
-import { agentDocumentImage } from "../../../../conversation"
+import { agentDocumentImage, useReadHeldFile } from "../../../../conversation"
 import { previewLink } from "../../adapters/store/link-commands"
 import { pagesOpenHere } from "../link-preview/use-link-clicks"
 import { openInBrowser } from "../../../settings/adapters/boat-gateway"
@@ -51,6 +51,7 @@ import { draftBase } from "../../model/artifact-draft"
 import {
   artifactHolder,
   artifactKindOf,
+  artifactTextOf,
   artifactTitleOf,
   clipUtf8,
   fileOfVersion,
@@ -432,6 +433,24 @@ export function ArtifactDocument({
     editor.current?.replaceMarkdown?.(draft.text)
   }, [editing, draft])
 
+  const readHeld = useReadHeldFile(artifactHolder(key))
+  const placeInNewest = useCallback(
+    async (wanted: ArtifactAnchor): Promise<SavedForComment> => {
+      if (!source || !readHeld) return { refused: "unavailable" }
+      try {
+        const { version } = await source.newest(key)
+        const blob = await readHeld(version, new AbortController().signal)
+        const text = artifactTextOf(await blob.arrayBuffer())
+        const anchor = anchorNow(text, wanted, artifactBounds)
+        return anchor
+          ? { version: version.version, anchor }
+          : { refused: "quote-changed" }
+      } catch {
+        return { refused: "stale-version" }
+      }
+    },
+    [key, readHeld, source],
+  )
   const saveVersion = live?.saveVersion
   const saveForComment = useCallback(
     async (wanted: ArtifactAnchor, again = false): Promise<SavedForComment> => {
@@ -447,7 +466,7 @@ export function ArtifactDocument({
         const saved = await saveVersion()
         return "refused" in saved
           ? { refused: notSavedRefusals[saved.refused] }
-          : { version: saved.version, anchor }
+          : placeInNewest(anchor)
       }
       if (!drafts || !source) return { refused: "unavailable" }
       const outcome = await drafts.commit(key, "interval")
@@ -455,10 +474,7 @@ export function ArtifactDocument({
         case "unchanged": {
           const base = drafts.current(key)?.baseVersion
           if (base !== undefined) return { version: base, anchor }
-          const newest = await source.newest(key).catch(() => undefined)
-          return newest
-            ? { version: newest.version.version, anchor }
-            : { refused: "stale-version" }
+          return placeInNewest(anchor)
         }
         case "committed":
           reread()
@@ -471,7 +487,7 @@ export function ArtifactDocument({
           return { refused: "stale-version" }
       }
     },
-    [drafts, key, reread, saveVersion, source],
+    [drafts, key, placeInNewest, reread, saveVersion, source],
   )
   const post = useCallback(
     async (post: CommentPost): Promise<ArtifactRefusal | undefined> => {
