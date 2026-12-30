@@ -270,7 +270,7 @@ async fn run_binary_sync_workload(label_prefix: &str, log: Arc<dyn DocLog>, scal
                 let t_aware = Instant::now();
                 let aware_frame = SyncFrame::new(
                     doc_id.as_str(),
-                    SyncMessage::awareness(format!(r#"{{"cursor":{editor}}}"#).into_bytes())
+                    SyncMessage::awareness(0, format!(r#"{{"cursor":{editor}}}"#).into_bytes())
                         .unwrap(),
                 )
                 .unwrap()
@@ -290,7 +290,7 @@ async fn run_binary_sync_workload(label_prefix: &str, log: Arc<dyn DocLog>, scal
                         .unwrap();
                     let t_upd = Instant::now();
                     let update_frame =
-                        SyncFrame::new(doc_id.as_str(), SyncMessage::update(delta).unwrap())
+                        SyncFrame::new(doc_id.as_str(), SyncMessage::update(0, delta).unwrap())
                             .unwrap()
                             .encode();
                     let ack = session.handle_bytes(&update_frame).await.unwrap();
