@@ -8,7 +8,7 @@ use super::super::{
 };
 use super::mutation::SubmissionPermit;
 use super::project_notices::PersonMessage;
-use super::turn_origins::owner_wrote;
+use super::turn_origins::{owner_wrote, TurnOrigin};
 use crate::application::mcp_apps::McpAppError;
 use crate::application::metadata_target::load_conversation;
 use crate::application::{
@@ -20,6 +20,7 @@ use futures_util::FutureExt;
 use nessa_agent_domain::agent_execution::executions::{
     ExecutionId, ExecutionOutcome, Initiation, Initiator, MessageKind,
 };
+use nessa_agent_domain::agent_execution::permissions::TurnStanding;
 use nessa_agent_domain::agent_execution::prompts::{
     ArtifactAsk, ImageReference, LinkedFile, PersonWords, PromptText, UploadedFileReference,
     UserMessage,
@@ -32,6 +33,7 @@ use nessa_agent_ports::agent_execution::commands::MutationPlan;
 use nessa_agent_ports::agent_execution::executions::{
     AdmissionNotice, AfterSaveCheck, AfterSaveRefusal, ExecutionUpdate,
 };
+
 use nessa_agent_ports::agent_execution::sessions::SessionSnapshot;
 use nessa_conversation_core::ConversationId;
 use nessa_projection::{clipped, MAX_TEXT};
@@ -562,7 +564,7 @@ impl ConversationService {
                 .await?;
             owner.touch(service.inner.clock.unix_milliseconds());
             let mut reopened = false;
-            let (original, saved_initiation, saved_facts, known, non_default_mode) = {
+            let (original, saved_initiation, saved_facts, saved_surface, known, non_default_mode) = {
                 let refused = matches!(
                     live.agent.state().start_fault(),
                     Some(StartFault::ContextNotRestored { .. })
@@ -600,7 +602,13 @@ impl ConversationService {
                             .map(|record| {
                                 (
                                     record.request.user_message.clone(),
-                                    (record.initiation.clone(), record.host_facts.clone()),
+                                    (
+                                        (record.initiation.clone(), record.host_facts.clone()),
+                                        record
+                                            .resumed_from
+                                            .is_none()
+                                            .then(|| record.actor.surface_id().to_owned()),
+                                    ),
                                 )
                             })
                     })
@@ -621,7 +629,9 @@ impl ConversationService {
                     return Err(ConversationError::Start(lost).into());
                 }
                 let (original, saved) = original.unzip();
+                let (saved, saved_surface) = saved.unzip();
                 let (saved_initiation, saved_facts) = saved.unzip();
+                let saved_surface = saved_surface.flatten();
                 let known = original.is_some();
                 if known {
                     hand_off.taken_over();
@@ -682,6 +692,7 @@ impl ConversationService {
                     original,
                     saved_initiation,
                     saved_facts,
+                    saved_surface,
                     known,
                     non_default_mode,
                 )
@@ -711,6 +722,7 @@ impl ConversationService {
             } else {
                 None
             };
+            let first_sent_for = saved_initiation.clone();
             let retried = saved_initiation
                 .filter(|saved| saved.initiator() == writer.initiation().initiator());
             let fresh = retried.is_none();
@@ -844,26 +856,29 @@ impl ConversationService {
                     .await
                     .map_err(|_| ConversationError::Audit)?;
             }
-            let origin = if known {
-                None
-            } else {
-                let origin = match service
-                    .submission_origin(
-                        &id,
-                        &execution_id,
-                        &writer.sender(),
-                        &caller.surface_id,
-                        initiation.initiator(),
-                    )
+            let started_by = first_sent_for.as_ref().unwrap_or(&initiation);
+            let (sender, surface) = match &original {
+                Some(saved) => (saved.sender().clone(), saved_surface.as_deref()),
+                None => (writer.sender(), Some(caller.surface_id.as_str())),
+            };
+            let sent_by = match surface {
+                None => None,
+                Some(surface) => match service
+                    .submission_origin(&id, &execution_id, &sender, surface, started_by.initiator())
                     .await
                 {
                     Ok(origin) => Some(origin),
-                    Err(error) if expected_ask_id.is_some() => return Err(error.into()),
+                    Err(error) if expected_ask_id.is_some() && !known => return Err(error.into()),
                     Err(error) => {
                         tracing::warn!(%id, ?error, "who sent the message could not be read");
                         None
                     }
-                };
+                },
+            };
+            let standing = turn_standing(&writer, started_by, sent_by.as_ref());
+            let origin = if known {
+                None
+            } else {
                 service
                     .inner
                     .sending
@@ -873,7 +888,7 @@ impl ConversationService {
                         organization_id: caller.organization_id.clone(),
                         execution_id: execution_id.clone(),
                         request_id: caller.action_id.clone(),
-                        origin: origin.clone(),
+                        origin: sent_by.clone(),
                         sent_from: sent_from.clone(),
                         initiator_principal_id: caller.principal_id.clone(),
                         initiator_surface_id: caller.surface_id.clone(),
@@ -881,7 +896,7 @@ impl ConversationService {
                     })
                     .await
                     .map_err(|_| ConversationError::Audit)?;
-                Some(origin)
+                Some(sent_by)
             };
             let _being_sent = match &origin {
                 Some(Some(origin)) if owner_wrote(initiation.initiator(), origin) => {
@@ -1099,11 +1114,7 @@ impl ConversationService {
                 .with_project_rules(project_rules)
                 .map_err(|_| ConversationError::InvalidInput)?;
             if let Some(rules) = service.inner.permission_rules.as_ref() {
-                rules.arm(
-                    &id.to_string(),
-                    &execution,
-                    writer.offers_remember() && matches!(initiation.initiator(), Initiator::Owner),
-                );
+                rules.arm(&id.to_string(), &execution, standing);
             }
             service.mark_unfinished(&id).await?;
             if let Some(took) = taken.as_mut() {
@@ -1312,5 +1323,19 @@ impl ConversationService {
                 .await;
         });
         false
+    }
+}
+
+pub(in crate::application::service) fn turn_standing(
+    writer: &Writer,
+    initiation: &Initiation,
+    sent_by: Option<&TurnOrigin>,
+) -> TurnStanding {
+    if !writer.offers_remember() || !matches!(initiation.initiator(), Initiator::Owner) {
+        TurnStanding::Other
+    } else if sent_by.is_some_and(|origin| owner_wrote(initiation.initiator(), origin)) {
+        TurnStanding::OwnerPresent
+    } else {
+        TurnStanding::OwnerAway
     }
 }

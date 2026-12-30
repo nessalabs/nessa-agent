@@ -211,6 +211,7 @@ import { probes as agentRuntimes } from "./probes/agent-runtimes.mjs"
 import { probes as desktopAgentRuntimes } from "./probes/desktop-agent-runtimes.mjs"
 import { probes as desktopAgentEnable } from "./probes/desktop-agent-enable.mjs"
 import { probes as desktopFailureToasts } from "./probes/desktop-failure-toasts.mjs"
+import { probes as ownCalls } from "./probes/own-calls.mjs"
 import { probes as panelPermissionQuestion } from "./probes/panel-permission-question.mjs"
 import { probes as menuBarPanelApp } from "./probes/menu-bar-panel-app.mjs"
 import { probes as threadKey } from "./probes/thread-key.mjs"
@@ -427,6 +428,7 @@ const probes = [
   ...desktopAgentEnable,
   ...desktopFailureToasts,
   ...menuBarPanelApp,
+  ...ownCalls,
   ...panelPermissionQuestion,
 ]
 const USAGE =

@@ -8,11 +8,13 @@ use std::str::FromStr;
 use std::sync::{Arc, LazyLock};
 
 use crate::application::{
-    HistoryRead, PermissionRulePolicyEvaluator, PermissionRuleUnavailable, RuleChange,
-    RulePrincipal, RuleSettlement, RuleSubject, StoredPermissionRule,
+    standing_principal, OwnCall, PermissionRulePolicyEvaluator, PermissionRuleUnavailable,
+    RuleChange, RulePrincipal, RuleSettlement, RuleSubject, StoredPermissionRule,
 };
 use crate::infrastructure::validated::Validated;
 use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
+use nessa_agent_domain::agent_execution::permissions::TurnStanding;
+
 use nessa_agent_ports::agent_execution::providers::ApprovalMode;
 
 const SCHEMA: &str = include_str!("schema.json");
@@ -21,7 +23,7 @@ const PREFIX: &str = "permission.rule.";
 const OWNER: &str = "Nessa::Owner";
 const GRANT: &str = "Nessa::Grant";
 const TOOL: &str = "Nessa::Tool";
-const HISTORY_READ: &str = "Nessa::HistoryRead";
+const OWN_CALL: &str = "Nessa::OwnCall";
 const SESSION: &str = "Nessa::Session";
 const ACTION: &str = "Nessa::Action";
 
@@ -96,34 +98,45 @@ impl CedarPermissionRuleEvaluator {
 }
 
 impl PermissionRulePolicyEvaluator for CedarPermissionRuleEvaluator {
-    fn may_read_own_history(
+    fn own_call_rule(
         &self,
-        who: RulePrincipal,
-        read: HistoryRead<'_>,
-    ) -> Result<bool, PermissionRuleUnavailable> {
+        standing: TurnStanding,
+        call: &OwnCall<'_>,
+    ) -> Result<Option<String>, PermissionRuleUnavailable> {
         let bundle = &self.loaded.bundle;
         let text = |text: &str| RestrictedExpression::new_string(text.to_owned());
-        let resource = entity(
-            HISTORY_READ,
-            "read",
-            [
-                ("server", text(read.server)),
-                ("tool", text(read.tool)),
-                (
-                    "namesAChat",
-                    RestrictedExpression::new_bool(read.names_a_chat),
-                ),
-            ],
-        )?;
+        let names = call.arguments.iter().flatten().map(|name| text(name));
+        let attributes = [
+            ("server", text(call.server)),
+            ("tool", text(call.tool)),
+            (
+                "readable",
+                RestrictedExpression::new_bool(call.arguments.is_some()),
+            ),
+            ("arguments", RestrictedExpression::new_set(names)),
+        ];
+        let present = standing == TurnStanding::OwnerPresent;
+        let context = Context::from_pairs([(
+            "ownerPresent".to_owned(),
+            RestrictedExpression::new_bool(present),
+        )])
+        .map_err(|_| PermissionRuleUnavailable)?;
         let response = authorized(
             bundle,
             &bundle.policies,
-            principal(who)?,
-            "history.read_own",
-            resource,
-            Context::empty(),
+            principal(standing_principal(standing))?,
+            "call.own",
+            entity(OWN_CALL, "call", attributes)?,
+            context,
         )?;
-        Ok(response.decision() == Decision::Allow)
+        let mut rules: Vec<String> = response
+            .diagnostics()
+            .reason()
+            .filter(|_| response.decision() == Decision::Allow)
+            .map(ToString::to_string)
+            .collect();
+        rules.sort();
+        Ok(rules.into_iter().next())
     }
 
     fn may_act_without_review(
@@ -583,40 +596,143 @@ mod tests {
         );
     }
 
-    type HistoryAsk = (
-        RulePrincipal,
-        HistoryRead<'static>,
-        nessa_policy_table::Decision,
-    );
+    type OwnAsk = (TurnStanding, OwnCall<'static>, Option<&'static str>);
 
-    fn history_asks() -> Vec<HistoryAsk> {
-        use nessa_policy_table::Decision;
+    const STANDINGS: [TurnStanding; 3] = [
+        TurnStanding::OwnerPresent,
+        TurnStanding::OwnerAway,
+        TurnStanding::Other,
+    ];
+
+    fn history_asks() -> Vec<OwnAsk> {
         let own = r#"{"limit":5}"#;
         let mut asks = Vec::new();
         let mut ask = |server, tool, arguments, expected| {
-            for who in [RulePrincipal::Owner, RulePrincipal::Grant] {
-                asks.push((who, HistoryRead::of(server, tool, arguments), expected));
+            for standing in STANDINGS {
+                asks.push((standing, OwnCall::of(server, tool, arguments), expected));
             }
         };
         for tool in ["read_transcript", "search_transcript", "read_attachment"] {
-            ask("nessa-agents", tool, own, Decision::Allow);
-            ask("other", tool, own, Decision::Deny);
+            ask("nessa-agents", tool, own, Some("nessa.own-history"));
+            ask("other", tool, own, None);
         }
-        ask("nessa-agents", "send_message", own, Decision::Deny);
+        ask("nessa-agents", "send_message", own, None);
         for arguments in [r#"{"threadId":"c"}"#, r#"{"threadId":null}"#, "[]", ""] {
-            ask("nessa-agents", "read_transcript", arguments, Decision::Deny);
+            ask("nessa-agents", "read_transcript", arguments, None);
         }
         asks
     }
 
+    fn harmless_calls() -> Vec<(&'static str, &'static str, &'static str)> {
+        vec![
+            ("nessa-agents", "read_window", "{}"),
+            ("nessa-agents", "arrange_window", r#"{"panel":"open"}"#),
+            (
+                "nessa-agents",
+                "show_panel_tab",
+                r#"{"plugin":"p","id":"i"}"#,
+            ),
+            ("nessa-agents", "open_thread", r#"{"threadId":"t"}"#),
+            ("nessa-agents", "focus_pane", r#"{"threadId":"t"}"#),
+            ("nessa-agents", "close_pane", r#"{"threadId":"t"}"#),
+            ("nessa-bookmarks", "list_bookmarks", r#"{"after":"a"}"#),
+            ("nessa-workflows", "list_schedules", "{}"),
+            (
+                "nessa-workflows",
+                "schedule_message",
+                r#"{"text":"Time's up","inMinutes":5,"name":"Tea"}"#,
+            ),
+            (
+                "nessa-workflows",
+                "schedule_message",
+                r#"{"text":"Now","at":"2026-03-01T09:00:00Z"}"#,
+            ),
+        ]
+    }
+
+    fn calls_that_ask() -> Vec<(&'static str, &'static str, &'static str)> {
+        let schedule = |arguments| ("nessa-workflows", "schedule_message", arguments);
+        vec![
+            schedule(r#"{"text":"t","cron":"* * * * *","timeZone":"UTC"}"#),
+            schedule(r#"{"text":"t","inMinutes":5,"cron":null}"#),
+            schedule(r#"{"text":"t","inMinutes":5,"timeZone":"UTC"}"#),
+            schedule(r#"{"text":"t","inMinutes":5,"conversationId":"c"}"#),
+            schedule(r#"{"inMinutes":5,"scheduleId":"s"}"#),
+            schedule(r#"{"text":"t","inMinutes":5,"new":1}"#),
+            schedule("[]"),
+            schedule(""),
+            (
+                "nessa-workflows",
+                "delete_schedule",
+                r#"{"scheduleId":"s"}"#,
+            ),
+            ("nessa-workflows", "save_workflow", "{}"),
+            ("nessa-workflows", "read_window", "{}"),
+            ("nessa-bookmarks", "change_bookmarks", r#"{"steps":[]}"#),
+            ("nessa-bookmarks", "list_bookmarks", "not json"),
+            ("nessa-agents", "send_message", "{}"),
+            ("nessa-agents", "create_thread", "{}"),
+            ("nessa-agents", "close_thread", "{}"),
+            ("nessa-agents", "read_window", "null"),
+            ("nessa-agents", "list_bookmarks", "{}"),
+            ("nessa-agents", "schedule_message", r#"{"text":"t"}"#),
+            ("other", "schedule_message", r#"{"text":"t"}"#),
+            ("other", "read_window", "{}"),
+        ]
+    }
+
+    fn harmless_asks() -> Vec<OwnAsk> {
+        let asks = |calls: Vec<(&'static str, &'static str, &'static str)>, harmless: bool| {
+            calls
+                .into_iter()
+                .flat_map(move |(server, tool, arguments)| {
+                    STANDINGS.map(|standing| {
+                        let allowed = harmless && standing == TurnStanding::OwnerPresent;
+                        (
+                            standing,
+                            OwnCall::of(server, tool, arguments),
+                            allowed.then_some("nessa.harmless"),
+                        )
+                    })
+                })
+        };
+        asks(harmless_calls(), true)
+            .chain(asks(calls_that_ask(), false))
+            .collect()
+    }
+
+    fn assert_own_calls(asks: Vec<OwnAsk>) {
+        let evaluator = CedarPermissionRuleEvaluator::validated().unwrap();
+        for (standing, call, expected) in asks {
+            assert_eq!(
+                evaluator.own_call_rule(standing, &call).unwrap().as_deref(),
+                expected,
+                "{standing:?} {call:?}"
+            );
+        }
+    }
+
     #[test]
     fn spec_review_011_only_a_read_of_its_own_history_needs_no_review() {
+        assert_own_calls(history_asks());
+    }
+
+    #[test]
+    fn spec_owncall_001_harmless_calls_in_the_owners_turn() {
+        assert_own_calls(harmless_asks());
+    }
+
+    #[test]
+    fn spec_owncall_002_what_still_asks() {
         let evaluator = CedarPermissionRuleEvaluator::validated().unwrap();
-        for (who, read, expected) in history_asks() {
+        for (server, tool, arguments) in calls_that_ask() {
+            let call = OwnCall::of(server, tool, arguments);
             assert_eq!(
-                evaluator.may_read_own_history(who, read).unwrap(),
-                expected == nessa_policy_table::Decision::Allow,
-                "{who:?} {read:?}"
+                evaluator
+                    .own_call_rule(TurnStanding::OwnerPresent, &call)
+                    .unwrap(),
+                None,
+                "{call:?}"
             );
         }
     }
@@ -681,9 +797,9 @@ mod tests {
     fn spec_review_007_only_owner_changes_rules() {
         use nessa_policy_table::{Decision, Row};
         #[derive(Clone, Copy)]
-        enum Asked {
+        enum Asked<'a> {
             Change(Ask),
-            History(RulePrincipal, HistoryRead<'static>),
+            Own(TurnStanding, &'a OwnCall<'static>),
             Preset(RulePrincipal, ApprovalMode),
         }
         #[derive(Clone, Copy)]
@@ -771,11 +887,16 @@ mod tests {
             }),
             Decision::Deny,
         ));
-        for (who, read, expected) in history_asks() {
+        let own: Vec<OwnAsk> = history_asks().into_iter().chain(harmless_asks()).collect();
+        for (standing, call, rule) in &own {
             rows.push(Row::new(
-                format!("{who:?} {read:?}"),
-                Asked::History(who, read),
-                expected,
+                format!("{standing:?} {call:?}"),
+                Asked::Own(*standing, call),
+                if rule.is_some() {
+                    Decision::Allow
+                } else {
+                    Decision::Deny
+                },
             ));
         }
         for (who, preset, expected) in preset_asks() {
@@ -799,8 +920,8 @@ mod tests {
                             Decision::Deny
                         };
                     }
-                    Asked::History(who, read) => {
-                        return if evaluator.may_read_own_history(who, read).unwrap() {
+                    Asked::Own(standing, call) => {
+                        return if evaluator.own_call_rule(standing, call).unwrap().is_some() {
                             Decision::Allow
                         } else {
                             Decision::Deny

@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
+use nessa_agent_domain::agent_execution::permissions::TurnStanding;
 use nessa_agent_domain::agent_execution::permissions::{PermissionEffect, PermissionId};
 use nessa_agent_ports::agent_execution::permissions::{
     ActionContext, ApprovalRuleReference, PermissionCaller, PermissionRules, RememberError,
@@ -14,7 +15,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tokio::sync::watch;
 
 use crate::application::{
-    rule_principal, HistoryRead, ListedPermissionRule, PermissionRuleCatalog,
+    rule_principal, standing_principal, ListedPermissionRule, OwnCall, PermissionRuleCatalog,
     PermissionRulePolicyEvaluator, PublishedReview, ReviewBoard, RuleCatalogError, RuleChange,
     RulePrincipal, RuleSettlement, RuleSubject, StoredPermissionRule, MAX_WAITING_REVIEWS,
 };
@@ -22,7 +23,6 @@ use crate::application::{
 use super::cedar::CedarPermissionRuleEvaluator;
 use super::store::{LoadError, RememberWrite, RuleStore, WriteError};
 
-const OWN_HISTORY_RULE: &str = "nessa.own-history";
 const MAX_ARMS: usize = 1024;
 const MAX_RULES: usize = 256;
 
@@ -34,7 +34,16 @@ pub enum RulesOpenError {
 
 struct Arms {
     order: VecDeque<String>,
-    owner: HashMap<String, bool>,
+    standings: HashMap<String, TurnStanding>,
+}
+
+impl Arms {
+    fn of(&self, conversation: &str, execution: &ExecutionId) -> TurnStanding {
+        self.standings
+            .get(&scope_key(conversation, execution))
+            .copied()
+            .unwrap_or(TurnStanding::Other)
+    }
 }
 
 struct NotedCallers {
@@ -84,7 +93,7 @@ impl PermissionMemory {
             rules: Mutex::new(LiveRules { store, rows }),
             arms: Mutex::new(Arms {
                 order: VecDeque::new(),
-                owner: HashMap::new(),
+                standings: HashMap::new(),
             }),
             noted: Mutex::new(NotedCallers {
                 order: VecDeque::new(),
@@ -210,15 +219,17 @@ impl PermissionRules for PermissionMemory {
         Some(SettledRule::new(reference, effect))
     }
 
-    fn settle_own_history(
+    fn settle_own_call(
         &self,
-        caller: PermissionCaller,
+        conversation: &str,
+        execution: &ExecutionId,
         workspace: &str,
         source: &str,
         call: &ReviewedMcpCall,
     ) -> Option<SettledRule> {
-        let who = rule_principal(caller);
+        let standing = lock(&self.arms).of(conversation, execution);
         let rules = lock(&self.rules).rows.clone();
+        let who = standing_principal(standing);
         let person = self
             .evaluator
             .settle(who, workspace, source, &call.name, None, &rules)
@@ -226,12 +237,10 @@ impl PermissionRules for PermissionMemory {
         if matches!(person, RuleSettlement::Deny { .. }) {
             return None;
         }
-        let read = HistoryRead::of(call.tool.server(), call.tool.tool(), &call.arguments_json);
-        if !self.evaluator.may_read_own_history(who, read).ok()? {
-            return None;
-        }
-        let nessa = ActionContext::new("nessa", "host", OWN_HISTORY_RULE).ok()?;
-        let reference = ApprovalRuleReference::new(OWN_HISTORY_RULE, "1", nessa).ok()?;
+        let own = OwnCall::of(call.tool.server(), call.tool.tool(), &call.arguments_json);
+        let rule = self.evaluator.own_call_rule(standing, &own).ok()??;
+        let nessa = ActionContext::new("nessa", "host", rule.as_str()).ok()?;
+        let reference = ApprovalRuleReference::new(rule, "1", nessa).ok()?;
         Some(SettledRule::new(reference, PermissionEffect::Allow))
     }
 
@@ -242,21 +251,17 @@ impl PermissionRules for PermissionMemory {
     }
 
     fn offers_remember(&self, conversation: &str, execution: &ExecutionId) -> bool {
-        lock(&self.arms)
-            .owner
-            .get(&scope_key(conversation, execution))
-            .copied()
-            .unwrap_or(false)
+        lock(&self.arms).of(conversation, execution).is_owner()
     }
 
-    fn arm(&self, conversation: &str, execution: &ExecutionId, owner: bool) {
+    fn arm(&self, conversation: &str, execution: &ExecutionId, standing: TurnStanding) {
         let mut arms = lock(&self.arms);
         let id = scope_key(conversation, execution);
-        if arms.owner.insert(id.clone(), owner).is_none() {
+        if arms.standings.insert(id.clone(), standing).is_none() {
             arms.order.push_back(id);
             while arms.order.len() > MAX_ARMS {
                 if let Some(old) = arms.order.pop_front() {
-                    arms.owner.remove(&old);
+                    arms.standings.remove(&old);
                 }
             }
         }
@@ -753,7 +758,7 @@ mod tests {
         effect: PermissionEffect,
     ) -> Result<SettledRule, RememberError> {
         let execution = execution();
-        memory.arm("conversation", &execution, true);
+        memory.arm("conversation", &execution, TurnStanding::OwnerPresent);
         memory.remember(RememberRequest {
             workspace: "/work",
             source: "claude",
@@ -888,7 +893,7 @@ mod tests {
     fn a_grant_caller_cannot_remember_list_or_revoke() {
         let (_dir, memory) = open();
         let execution = execution();
-        memory.arm("conversation", &execution, true);
+        memory.arm("conversation", &execution, TurnStanding::OwnerPresent);
         assert_eq!(
             memory
                 .remember(RememberRequest {
@@ -922,7 +927,7 @@ mod tests {
     fn an_unarmed_turn_is_refused_and_a_reopen_keeps_the_rule() {
         let (dir, memory) = open();
         let execution = execution();
-        memory.arm("conversation", &execution, false);
+        memory.arm("conversation", &execution, TurnStanding::Other);
         assert_eq!(
             memory
                 .remember(RememberRequest {
@@ -957,8 +962,8 @@ mod tests {
     fn the_same_execution_id_in_another_conversation_is_not_this_turn() {
         let (_dir, memory) = open();
         let execution = execution();
-        memory.arm("one", &execution, true);
-        memory.arm("two", &execution, false);
+        memory.arm("one", &execution, TurnStanding::OwnerPresent);
+        memory.arm("two", &execution, TurnStanding::Other);
         assert!(memory.offers_remember("one", &execution));
         assert!(!memory.offers_remember("two", &execution));
         assert_eq!(

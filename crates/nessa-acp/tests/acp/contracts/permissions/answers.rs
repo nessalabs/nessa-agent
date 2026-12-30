@@ -1048,7 +1048,7 @@ impl PermissionRules for RememberingRules {
     fn offers_remember(&self, _: &str, _: &ExecutionId) -> bool {
         true
     }
-    fn arm(&self, _: &str, _: &ExecutionId, _: bool) {}
+    fn arm(&self, _: &str, _: &ExecutionId, _: TurnStanding) {}
     fn answerer(&self, _: &str, _: &ExecutionId, _: &str) -> Option<PermissionCaller> {
         Some(PermissionCaller::Owner)
     }
@@ -1411,7 +1411,7 @@ async fn a_review_hook_refusal_that_ends_the_turn_is_saved_once() {
 /// turn is the owner's or somebody else's.
 struct OwnHistoryRules {
     owner: bool,
-    asked: Mutex<Vec<(PermissionCaller, ReviewedMcpCall)>>,
+    asked: Mutex<Vec<(String, ReviewedMcpCall)>>,
 }
 
 impl PermissionRules for OwnHistoryRules {
@@ -1425,15 +1425,19 @@ impl PermissionRules for OwnHistoryRules {
     ) -> Option<SettledRule> {
         None
     }
-    fn settle_own_history(
+    fn settle_own_call(
         &self,
-        caller: PermissionCaller,
+        conversation: &str,
+        execution: &ExecutionId,
         _: &str,
         source: &str,
         call: &ReviewedMcpCall,
     ) -> Option<SettledRule> {
         assert_eq!(source, "claude");
-        self.asked.lock().unwrap().push((caller, call.clone()));
+        self.asked.lock().unwrap().push((
+            format!("{conversation}/{}", execution.as_str()),
+            call.clone(),
+        ));
         Some(SettledRule::new(
             ApprovalRuleReference::new("nessa.own-history", "1", attribution().actor().clone())
                 .unwrap(),
@@ -1443,7 +1447,7 @@ impl PermissionRules for OwnHistoryRules {
     fn offers_remember(&self, _: &str, _: &ExecutionId) -> bool {
         self.owner
     }
-    fn arm(&self, _: &str, _: &ExecutionId, _: bool) {}
+    fn arm(&self, _: &str, _: &ExecutionId, _: TurnStanding) {}
     fn answerer(&self, _: &str, _: &ExecutionId, _: &str) -> Option<PermissionCaller> {
         None
     }
@@ -1500,13 +1504,8 @@ async fn spec_review_011_own_history_read_asks_nothing() {
         );
         assert!(outcome.unwrap().contains("approve-one"));
         let asked = rules.asked.lock().unwrap();
-        let expected = if owner {
-            PermissionCaller::Owner
-        } else {
-            PermissionCaller::Grant
-        };
         assert_eq!(asked.len(), 1);
-        assert_eq!(asked[0].0, expected);
+        assert!(asked[0].0.starts_with("own-history/"), "{}", asked[0].0);
         assert_eq!(asked[0].1.tool.server(), "nessa-agents");
         assert_eq!(asked[0].1.tool.tool(), "read_transcript");
         assert_eq!(asked[0].1.arguments_json, r#"{"limit":5}"#);

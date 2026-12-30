@@ -17,6 +17,8 @@ sources:
   - src/conversation/ui/use-settling.ts
   - src/conversation/ui/permission-question.tsx
   - src/conversation/ui/access-question.tsx
+  - src/conversation/model/skipped-ask.ts
+  - src/conversation/ui/skipped-question.tsx
   - src/conversation/ui/question-dock.tsx
   - src/conversation/adapters/store/slice.ts
   - src/conversation/adapters/store/control-turns.ts
@@ -62,6 +64,7 @@ arrow beside Allow. Typing something else is also an answer.
 | What the question says | `askWords` in `permission-words.ts` | one sentence, a detail, a command, and every argument and the tool's name under Details |
 | Which choices are offered | `askChoices` in `permission-choices.ts` | Allow, Not now, and lasting choices only where their label says what they cover |
 | That an answer is on its way | one line of turns per chat in `control-turns.ts`, shown as `controlPending` | the buttons wait; a send stops the turn and waits for its end |
+| What a question nobody answered was about | the gateway, as `skipped` on the deadline's notice | one line in the chat; Ask again sends the person's own message, so it takes the same way as typed words |
 | The typed words | the draft, then the turn `sendDraft` makes | a refused send puts them back in the draft |
 
 ```mermaid

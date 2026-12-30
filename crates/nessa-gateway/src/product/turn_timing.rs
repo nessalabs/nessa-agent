@@ -206,6 +206,7 @@ mod tests {
             tool_id: String::new(),
             notice_id: String::new(),
             notice_kind: String::new(),
+            skipped: None,
         }
     }
 
