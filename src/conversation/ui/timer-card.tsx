@@ -84,8 +84,12 @@ function RungTimer({ facts, busy, press }: { facts: TimerFacts } & Controls) {
         <strong className="nessa-text-6">Time’s up</strong>
         <span className="nessa-text-4">{facts.label}</span>
       </span>
-      <MiniViewAction disabled={busy} onClick={() => press("more")}>
-        5 more min
+      <MiniViewAction
+        aria-label="5 more minutes"
+        disabled={busy}
+        onClick={() => press("more")}
+      >
+        +5 min
       </MiniViewAction>
       <MiniViewAction
         size="round"
@@ -215,12 +219,7 @@ export function TimerCard({
   }
   const shown = { clock, facts, busy, press }
   return (
-    <div
-      ref={place}
-      className="agent-view-card timer-card"
-      data-view={viewId}
-      data-timer={clock.state}
-    >
+    <div ref={place} className="timer-card" data-view={viewId} data-timer={clock.state}>
       {clock.state === "running" || clock.state === "paused" ? (
         <GoingTimer {...shown} />
       ) : (

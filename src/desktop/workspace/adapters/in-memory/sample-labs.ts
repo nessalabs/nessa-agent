@@ -43,6 +43,32 @@ const sampleMessageCards = [
   },
 ] satisfies NonNullable<TurnMessage["views"]>
 
+const sampleTimers = [
+  {
+    viewId: "3".repeat(32),
+    version: "1.0",
+    state: "open",
+    kind: "timer",
+    timer: { label: "First read", seconds: 600 },
+    clock: {
+      state: "finished",
+      revision: 2,
+      lengthMs: 600_000,
+      endsAtMs: Date.UTC(2026, 11, 1, 17, 20),
+    },
+    fallback: "A 10 minute timer for the first read.",
+  },
+  {
+    viewId: "4".repeat(32),
+    version: "1.0",
+    state: "open",
+    kind: "timer",
+    timer: { label: "Second read", seconds: 1500 },
+    clock: { state: "paused", revision: 2, lengthMs: 1_500_000, leftMs: 1_182_000 },
+    fallback: "A 25 minute timer for the second read.",
+  },
+] satisfies NonNullable<TurnMessage["views"]>
+
 export const sampleWidgetSession = "widget-hosts"
 
 export const sampleAnsweredSession = "gateway-token"
@@ -533,11 +559,24 @@ export const labsSamples: readonly SampleSession[] = [
     updated: 3 * 24 * 60,
     preview: "A first draft, organised around three things calm software never does.",
     unread: true,
-    messages: exchange(
-      "Help me draft an essay on calm software.",
-      "Here's a first draft, organised around three things calm software never does: interrupt, hurry, or hide what it is doing.",
-      3 * 24 * 60,
-    ),
+    messages: [
+      ...exchange(
+        "Help me draft an essay on calm software.",
+        "Here's a first draft, organised around three things calm software never does: interrupt, hurry, or hide what it is doing.",
+        3 * 24 * 60 + 40,
+      ),
+      [
+        "user",
+        3 * 24 * 60 + 2,
+        [text("Time me: ten minutes to read it, then twenty-five more.")],
+      ],
+      [
+        "agent",
+        3 * 24 * 60,
+        [text("The first one is over. The second is paused at your word.")],
+        { views: sampleTimers },
+      ],
+    ],
   },
   {
     id: "zsh-xdg",

@@ -36,6 +36,7 @@ const sideChatSources = [
 
 const messageCardSources = [
   "src/conversation/ui/agent-view.",
+  "src/conversation/ui/timer-card.",
   "src/desktop/workspace/ui/transcript/agent-views.",
 ]
 
@@ -44,6 +45,14 @@ async function openMessageCards(page) {
   await page.locator(".workspace-switcher input").fill("Back up the NAS")
   await page.getByRole("option", { name: /Back up the NAS to B2/ }).click()
   await page.locator('[data-view-state="open"]').waitFor()
+  await page.waitForTimeout(400)
+}
+
+async function openTimers(page) {
+  await page.keyboard.press("ControlOrMeta+k")
+  await page.locator(".workspace-switcher input").fill("Essay: calm")
+  await page.getByRole("option", { name: /Essay: calm software/ }).click()
+  await page.locator('[data-timer="paused"]').waitFor()
   await page.waitForTimeout(400)
 }
 
@@ -225,6 +234,15 @@ export const screens = [
     size: { width: 1280, height: 900 },
     open: openMessageCards,
     sources: messageCardSources,
+  },
+  {
+    name: "timer-cards",
+    page: "/desktop.html",
+    ready: css.workspace,
+    scope: ".workspace-pane",
+    size: { width: 1280, height: 900 },
+    open: openTimers,
+    sources: [...messageCardSources, "src/conversation/model/view-timer.ts"],
   },
   {
     name: "message-cards-narrow",
@@ -1091,8 +1109,21 @@ export const screens = [
     size: { width: 420, height: 760 },
     sources: [
       "src/panel/fixture/plan-preview.tsx",
+      "src/panel/fixture/chat-preview.tsx",
       "src/conversation/ui/plan-card.",
       "src/conversation/model/agent-plan.ts",
+    ],
+  })),
+  ...["running", "hours", "paused", "rang", "over", "cancelled"].map((state) => ({
+    name: `panel-timer-${state}`,
+    page: `/tray-preview.html?timer=${state}`,
+    ready: "[data-timer]",
+    size: { width: 420, height: 520 },
+    sources: [
+      "src/panel/fixture/timer-preview.tsx",
+      "src/panel/fixture/chat-preview.tsx",
+      "src/conversation/ui/timer-card.",
+      "src/conversation/model/view-timer.ts",
     ],
   })),
   ...["waiting", "screening"].map((state) => ({

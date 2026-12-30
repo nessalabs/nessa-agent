@@ -1,9 +1,11 @@
 .timer-card {
   position: relative;
+  width: 100%;
+  max-width: 26rem;
 }
 
-.timer-card-left {
-  --nessa-stat-caption-ink: var(--nessa-view-ink);
+.timer-card-left > [data-slot="stat-caption"] {
+  flex: 0 1 auto;
 }
 
 .timer-card-rung {
@@ -18,7 +20,7 @@
 
 .timer-card-words {
   display: flex;
-  flex: 1 1 6rem;
+  flex: 1 1 5.5rem;
   flex-direction: column;
   min-width: 0;
   overflow-wrap: anywhere;
