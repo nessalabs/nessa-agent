@@ -559,18 +559,46 @@ mod unix {
     }
 
     pub(super) fn account_shell() -> Option<PathBuf> {
-        // SAFETY: the record is libc's and is read here before any other call can replace it.
-        let entry = unsafe { libc::getpwuid(libc::getuid()) };
-        if entry.is_null() {
+        // SAFETY: getuid has no preconditions and is thread-safe.
+        let uid = unsafe { libc::getuid() };
+        // SAFETY: sysconf with _SC_GETPW_R_SIZE_MAX is thread-safe and read-only.
+        let initial = match unsafe { libc::sysconf(libc::_SC_GETPW_R_SIZE_MAX) } {
+            size if size > 0 => usize::try_from(size).unwrap_or(1024),
+            _ => 1024,
+        };
+        let mut buffer = vec![0u8; initial.clamp(1024, 64 * 1024)];
+        let mut pwd = std::mem::MaybeUninit::<libc::passwd>::uninit();
+        let mut result: *mut libc::passwd = std::ptr::null_mut();
+        loop {
+            // SAFETY: pwd, buffer, and result are valid writable allocations owned by this frame.
+            let status = unsafe {
+                libc::getpwuid_r(
+                    uid,
+                    pwd.as_mut_ptr(),
+                    buffer.as_mut_ptr().cast::<libc::c_char>(),
+                    buffer.len(),
+                    &mut result,
+                )
+            };
+            if status == 0 {
+                break;
+            }
+            if status == libc::ERANGE && buffer.len() < 1024 * 1024 {
+                buffer.resize(buffer.len() * 2, 0);
+                continue;
+            }
             return None;
         }
-        // SAFETY: entry is non-null and points at libc's passwd record.
-        let shell = unsafe { (*entry).pw_shell };
+        if result.is_null() {
+            return None;
+        }
+        // SAFETY: getpwuid_r succeeded with a non-null result pointing to pwd and buffer.
+        let shell = unsafe { (*result).pw_shell };
         if shell.is_null() {
             return None;
         }
         Some(PathBuf::from(OsStr::from_bytes(
-            // SAFETY: pw_shell is a non-null NUL-terminated string owned by libc.
+            // SAFETY: pw_shell is a non-null NUL-terminated string stored inside buffer.
             unsafe { CStr::from_ptr(shell) }.to_bytes(),
         )))
     }

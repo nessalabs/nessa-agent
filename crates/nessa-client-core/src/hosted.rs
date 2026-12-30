@@ -20,12 +20,13 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::fmt;
 use url::Url;
+use zeroize::ZeroizeOnDrop;
 
 /// Refresh this long before the presented token expires, or a quarter of its life if shorter.
 pub const REFRESH_LEAD_SECONDS: u64 = 60;
 
 /// The tokens one gateway's sign-in holds, in the shape `@nessa/client` keeps.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, ZeroizeOnDrop)]
 #[serde(rename_all = "camelCase")]
 pub struct HostedTokens {
     /// The token presented to the gateway.
@@ -38,6 +39,20 @@ pub struct HostedTokens {
     /// The token's `iat`, when it has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issued_at: Option<u64>,
+}
+
+impl fmt::Debug for HostedTokens {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HostedTokens")
+            .field("token", &"[REDACTED]")
+            .field(
+                "refresh_token",
+                &self.refresh_token.as_ref().map(|_| "[REDACTED]"),
+            )
+            .field("expires_at", &self.expires_at)
+            .field("issued_at", &self.issued_at)
+            .finish()
+    }
 }
 
 impl HostedTokens {
@@ -292,7 +307,7 @@ pub fn provider(http: &dyn HostedHttp, discovery: &Discovery) -> Result<Provider
 }
 
 /// What a sign-in keeps while the person is at the provider: no token.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, ZeroizeOnDrop)]
 pub struct AuthorizationRequest {
     /// The value the answer must carry back.
     pub state: String,
@@ -300,6 +315,16 @@ pub struct AuthorizationRequest {
     pub verifier: String,
     /// The redirect URI the request named.
     pub redirect_uri: String,
+}
+
+impl fmt::Debug for AuthorizationRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AuthorizationRequest")
+            .field("state", &"[REDACTED]")
+            .field("verifier", &"[REDACTED]")
+            .field("redirect_uri", &self.redirect_uri)
+            .finish()
+    }
 }
 
 /// The request's own authorize parameters, which a gateway cannot replace.
@@ -656,11 +681,11 @@ pub fn current_token(
     let mut held = store.hold(origin)?;
     let tokens = held.tokens().cloned().ok_or(HostedError::SignedOut)?;
     if now < tokens.refresh_due() {
-        return Ok(tokens.token);
+        return Ok(tokens.token.clone());
     }
     let Some(refresh_token) = tokens.refresh_token.clone() else {
         return if tokens.expires_at > now {
-            Ok(tokens.token)
+            Ok(tokens.token.clone())
         } else {
             Err(HostedError::SignedOut)
         };
@@ -687,5 +712,44 @@ pub fn current_token(
             Err(HostedError::SignedOut)
         }
         Err(error) => Err(error),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zeroize::ZeroizeOnDrop;
+
+    fn assert_zeroize_on_drop<T: ZeroizeOnDrop>() {}
+
+    #[test]
+    fn hosted_tokens_debug_redacts_secrets_and_zeroizes_on_drop() {
+        assert_zeroize_on_drop::<HostedTokens>();
+        let tokens = HostedTokens {
+            token: "secret-access-token-value".to_owned(),
+            refresh_token: Some("secret-refresh-token-value".to_owned()),
+            expires_at: 1_700_000_100,
+            issued_at: Some(1_700_000_000),
+        };
+        let rendered = format!("{tokens:?}");
+        assert!(!rendered.contains("secret-access-token-value"));
+        assert!(!rendered.contains("secret-refresh-token-value"));
+        assert!(rendered.contains("[REDACTED]"));
+        assert!(rendered.contains("1700000100"));
+    }
+
+    #[test]
+    fn authorization_request_debug_redacts_secrets_and_zeroizes_on_drop() {
+        assert_zeroize_on_drop::<AuthorizationRequest>();
+        let request = AuthorizationRequest {
+            state: "secret-oauth-state".to_owned(),
+            verifier: "secret-pkce-verifier".to_owned(),
+            redirect_uri: "http://127.0.0.1:4321/callback".to_owned(),
+        };
+        let rendered = format!("{request:?}");
+        assert!(!rendered.contains("secret-oauth-state"));
+        assert!(!rendered.contains("secret-pkce-verifier"));
+        assert!(rendered.contains("[REDACTED]"));
+        assert!(rendered.contains("http://127.0.0.1:4321/callback"));
     }
 }

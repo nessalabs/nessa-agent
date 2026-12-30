@@ -61,9 +61,13 @@ pub fn digest(paths: &RunnerPaths) -> i32 {
     }
 }
 
-async fn deliver(file: &Path, target: &ArchiveTarget) -> Result<(), transfer::TransferError> {
+async fn deliver(
+    file: &Path,
+    target: &ArchiveTarget,
+    allow_file: bool,
+) -> Result<(), transfer::TransferError> {
     let delivered = match target {
-        ArchiveTarget::Upload(url) => transfer::upload(file, url).await,
+        ArchiveTarget::Upload(url) => transfer::upload(file, url, allow_file).await,
         ArchiveTarget::File(destination) => tokio::fs::rename(file, destination)
             .await
             .or_else(|_| std::fs::copy(file, destination).map(|_| ()))
@@ -147,7 +151,7 @@ pub async fn archive(paths: &RunnerPaths, max_bytes: u64, target: &ArchiveTarget
             return 1;
         }
     };
-    match deliver(&file, target).await {
+    match deliver(&file, target, !paths.is_system()).await {
         Ok(()) => {
             println!("{}", ArchiveLine::Archived(archived).line());
             0
@@ -209,7 +213,7 @@ async fn restore(paths: &RunnerPaths, url: &str, sha256: &[u8; 32]) -> Result<()
     let staging = paths.at(STAGING);
     std::fs::create_dir_all(&staging).map_err(|error| error.to_string())?;
     let file = staging.join("restore.tar.zst");
-    transfer::fetch(url, &file)
+    transfer::fetch(url, &file, !paths.is_system(), transfer::MAX_FETCH_BYTES)
         .await
         .map_err(|error| error.to_string())?;
     let unpack_paths = paths.clone();

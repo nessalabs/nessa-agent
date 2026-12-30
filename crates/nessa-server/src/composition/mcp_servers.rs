@@ -9,9 +9,10 @@ use crate::mcp_servers::{
 };
 use crate::timer::clock;
 use nessa_conversation_local::mcp_servers::infrastructure::{
-    built_in_digest, launch_digest, team_digest, ConfigCheck, ConfigFiles, ConfigJsonStore,
-    ConversationGrants, LaunchSettings, LiveMcpServers, McpServerInspector, OsTokens, Relay,
-    ResourceTicketStore, TeamSlot, TicketEvent, TokenSource,
+    built_in_digest, launch_digest, team_digest, ticket_event_channel, ConfigCheck, ConfigFiles,
+    ConfigJsonStore, ConversationGrants, LaunchSettings, LiveMcpServers, McpServerInspector,
+    OsTokens, Relay, ResourceTicketStore, TeamSlot, TicketEvent, TokenSource,
+    TICKET_EVENT_CHANNEL_CAPACITY,
 };
 use nessa_conversation_local::mcp_servers::relay_socket::{bind, BoundRelay};
 use nessa_conversation_local::mcp_servers::{
@@ -41,7 +42,7 @@ use std::{
     sync::Arc,
     time::Duration,
 };
-use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
+use tokio::sync::mpsc::{unbounded_channel, Receiver};
 
 pub(super) const RESOURCE_TICKET_SWEEP: Duration = Duration::from_secs(5);
 pub(super) const RECORDERS_FINISH: Duration = Duration::from_secs(10);
@@ -53,7 +54,7 @@ pub(super) struct McpComposition {
     pub(super) listener: BoundRelay,
     pub(super) key: ConfigurationKey,
     pub(super) resource_tickets: Arc<ResourceTicketStore>,
-    pub(super) ticket_events: Option<UnboundedReceiver<TicketEvent>>,
+    pub(super) ticket_events: Option<Receiver<TicketEvent>>,
     pub(super) ticket_recorder: Option<AuditRecorder>,
     pub(super) context_drop_recorder: Option<AuditRecorder>,
     pub(super) team: TeamSlot,
@@ -321,6 +322,7 @@ pub(super) struct GatewayServers {
 pub(super) struct ServerBase {
     pub(super) environment: BTreeMap<OsString, OsString>,
     pub(super) search_path: Arc<dyn LaunchSearchPath>,
+    pub(super) hosted: bool,
 }
 
 pub(super) async fn compose(
@@ -335,6 +337,7 @@ pub(super) async fn compose(
     let ServerBase {
         environment,
         search_path,
+        hosted,
     } = base;
     let GatewayServers {
         offered: built_in,
@@ -370,7 +373,12 @@ pub(super) async fn compose(
     servers
         .replace_all(launch_set, remotes)
         .map_err(|error| RunError::Agent(error.to_string()))?;
-    if let Some(http) = ReqwestExchange::new() {
+    let exchange = if hosted {
+        ReqwestExchange::hosted()
+    } else {
+        ReqwestExchange::new()
+    };
+    if let Some(http) = exchange {
         servers.set_remote_transport(Arc::new(http), Arc::new(NoAuthorization));
     } else {
         tracing::error!("remote MCP is unreachable this run: the HTTP client could not be built");
@@ -429,7 +437,7 @@ pub(super) async fn compose(
     let relay = lent_tools
         .into_iter()
         .fold(relay, |relay, server| relay.with_lent_tools(server));
-    let (ticket_ends, ticket_events) = unbounded_channel();
+    let (ticket_ends, ticket_events) = ticket_event_channel(TICKET_EVENT_CHANNEL_CAPACITY);
     Ok(Some(McpComposition {
         relay: Arc::new(relay),
         team,
@@ -440,7 +448,7 @@ pub(super) async fn compose(
         resource_tickets: Arc::new(ResourceTicketStore::new(
             Arc::new(super::local_auth::SystemClock),
             Arc::new(OsTokens),
-            Arc::new(ticket_ends),
+            ticket_ends,
         )),
         ticket_events: Some(ticket_events),
         ticket_recorder: None,

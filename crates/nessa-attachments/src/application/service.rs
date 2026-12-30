@@ -64,6 +64,13 @@ pub struct AttachmentCaller {
     pub surface_id: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct TicketSession {
+    pub(crate) organization_id: OrganizationId,
+    pub(crate) principal_id: PrincipalId,
+    pub(crate) surface_id: Box<str>,
+}
+
 #[derive(Clone, Debug)]
 pub struct BeginUpload {
     pub conversation_id: String,
@@ -204,6 +211,16 @@ impl AttachmentService {
             .book
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    pub(crate) fn peek_ticket_session(&self, secret: &TicketSecret) -> Option<TicketSession> {
+        let book = self.book();
+        let ticket = book.peek(&secret.fingerprint())?;
+        Some(TicketSession {
+            organization_id: ticket.organization_id().clone(),
+            principal_id: ticket.caller().principal_id().clone(),
+            surface_id: ticket.caller().surface_id().into(),
+        })
     }
 
     async fn audit(&self, record: AttachmentAuditRecord) -> AuditDelivery {

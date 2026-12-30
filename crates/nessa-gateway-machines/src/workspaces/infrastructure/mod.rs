@@ -24,4 +24,6 @@ pub use loopback_callback::{LoopbackCallbacks, SignInSite, AWS, BOAT};
 pub use settings::VaultSettings;
 
 mod release;
-pub use release::{agent37_template, boat_image};
+pub use release::{
+    agent37_cloud_box_template, agent37_template, boat_image, validated_agent37_cloud_box_template,
+};

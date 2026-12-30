@@ -229,4 +229,14 @@ pub trait ArtifactBytes: Send + Sync {
     async fn remove(&self, blob: BlobName) -> Result<(), BytesError>;
 
     async fn list(&self) -> Result<Vec<BlobName>, BytesError>;
+
+    /// Whether this byte store is exclusive to a single process so local in-memory
+    /// upload pins can safely distinguish in-flight uploads from orphaned blobs.
+    ///
+    /// Shared multi-pod backends (such as S3) return `false` so startup sweeps only
+    /// clear explicitly recorded `removed_blobs` and do not delete peer-pod uploads
+    /// or buffer the entire bucket in memory.
+    fn supports_local_pin_sweep(&self) -> bool {
+        true
+    }
 }

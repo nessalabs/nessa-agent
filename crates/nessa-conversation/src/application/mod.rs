@@ -303,6 +303,7 @@ pub use service::{
     ChannelWorkStore, ChannelWorkStores, ChannelsWiring, ChatPartsBuilt, ChatPartsWiring,
     Continuation, ConversationAgent, ConversationAgentFuture, ConversationAgentSource,
     ConversationAgents, ConversationCaller, ConversationDeletionBudgets, ConversationDependencies,
+    OwnerAuditInitiator,
     ConversationLimits, ConversationService, ConversationWiring, CopyRefusal, DeletionsLeft,
     DirectoryAccessWiring, Drain, FailureBackoff, FailureRetry, FolderPack, FolderRefusal,
     GatewayActivity, HistoryGeneration, HomeBoxHold, HomeBoxes, HostNoteError, HostNoteGate,

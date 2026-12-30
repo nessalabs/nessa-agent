@@ -351,8 +351,8 @@ export const TENANT_GLOBALS = {
       "per task, the name of the background work under way; a word of the program",
     ),
     PROCESS: fixed(
-      "OnceLock<Runs>",
-      "who hears error lines, panics and work without a run; the same dispatcher as STARTED, set once and never read for what a deployment did",
+      "RwLock<Option<Runs>>",
+      "who hears error lines, panics and work without a run; the same dispatcher as STARTED, set once until shutdown_process takes and flushes it, never read for what a deployment did",
     ),
   },
   "crates/nessa-telemetry/src/testing.rs": {

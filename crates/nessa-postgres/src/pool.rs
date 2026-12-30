@@ -2,17 +2,193 @@ use crate::{DeploymentRole, PostgresError};
 use async_trait::async_trait;
 use std::{
     collections::HashMap,
+    error::Error as StdError,
+    io,
     ops::{Deref, DerefMut},
     sync::{Arc, Mutex, Weak},
     time::Duration,
 };
+use tls::MakeRustlsConnect;
+pub use tls::TlsMode;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
-use tokio_postgres::{Client, Config, NoTls};
+use tokio_postgres::{config::SslMode, Client, Config, NoTls};
+
+mod tls {
+    use crate::PostgresError;
+    use rustls::{
+        pki_types::{pem::PemObject, CertificateDer, ServerName},
+        ClientConfig, RootCertStore,
+    };
+    use sha2::{Digest, Sha256};
+    use std::{
+        future::Future,
+        io,
+        pin::Pin,
+        sync::Arc,
+        task::{Context, Poll},
+    };
+    use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+    use tokio_postgres::tls::{ChannelBinding, MakeTlsConnect, TlsConnect, TlsStream};
+    use tokio_rustls::TlsConnector;
+
+    /// Transport security mode for Postgres connections.
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub enum TlsMode {
+        /// Require TLS and verify the server certificate against trusted roots.
+        #[default]
+        Require,
+        /// Explicit plaintext opt-in for local development and tests only.
+        Disable,
+    }
+
+    #[derive(Clone)]
+    pub(super) struct MakeRustlsConnect {
+        config: Arc<ClientConfig>,
+    }
+
+    impl MakeRustlsConnect {
+        pub(super) fn new(root_ca_pem: Option<&[u8]>) -> Result<Self, PostgresError> {
+            let mut roots = RootCertStore::empty();
+            roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+            if let Some(pem) = root_ca_pem {
+                let mut added = 0usize;
+                for parsed in CertificateDer::pem_slice_iter(pem) {
+                    let cert = parsed.map_err(|error| {
+                        PostgresError::Invalid(format!("invalid postgres root CA PEM: {error}"))
+                    })?;
+                    roots.add(cert).map_err(|error| {
+                        PostgresError::Invalid(format!(
+                            "unusable postgres root CA certificate: {error}"
+                        ))
+                    })?;
+                    added += 1;
+                }
+                if added == 0 {
+                    return Err(PostgresError::Invalid(
+                        "postgres root CA PEM contained no certificates".into(),
+                    ));
+                }
+            }
+            let provider = Arc::new(rustls::crypto::ring::default_provider());
+            let config = ClientConfig::builder_with_provider(provider)
+                .with_safe_default_protocol_versions()
+                .map_err(|error| {
+                    PostgresError::Invalid(format!("invalid TLS protocol config: {error}"))
+                })?
+                .with_root_certificates(roots)
+                .with_no_client_auth();
+            Ok(Self {
+                config: Arc::new(config),
+            })
+        }
+    }
+
+    impl<S> MakeTlsConnect<S> for MakeRustlsConnect
+    where
+        S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    {
+        type Stream = RustlsStream<S>;
+        type TlsConnect = RustlsConnect;
+        type Error = io::Error;
+
+        fn make_tls_connect(&mut self, hostname: &str) -> Result<Self::TlsConnect, Self::Error> {
+            let domain = ServerName::try_from(hostname.to_owned()).map_err(|error| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("invalid postgres TLS hostname '{hostname}': {error}"),
+                )
+            })?;
+            Ok(RustlsConnect {
+                connector: TlsConnector::from(Arc::clone(&self.config)),
+                domain,
+            })
+        }
+    }
+
+    pub(super) struct RustlsConnect {
+        connector: TlsConnector,
+        domain: ServerName<'static>,
+    }
+
+    impl<S> TlsConnect<S> for RustlsConnect
+    where
+        S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    {
+        type Stream = RustlsStream<S>;
+        type Error = io::Error;
+        type Future = Pin<Box<dyn Future<Output = Result<Self::Stream, Self::Error>> + Send>>;
+
+        fn connect(self, stream: S) -> Self::Future {
+            Box::pin(async move {
+                let tls = self.connector.connect(self.domain, stream).await?;
+                Ok(RustlsStream(tls))
+            })
+        }
+    }
+
+    pub(super) struct RustlsStream<S>(tokio_rustls::client::TlsStream<S>);
+
+    impl<S> AsyncRead for RustlsStream<S>
+    where
+        S: AsyncRead + AsyncWrite + Unpin,
+    {
+        fn poll_read(
+            mut self: Pin<&mut Self>,
+            cx: &mut Context<'_>,
+            buf: &mut ReadBuf<'_>,
+        ) -> Poll<io::Result<()>> {
+            Pin::new(&mut self.0).poll_read(cx, buf)
+        }
+    }
+
+    impl<S> AsyncWrite for RustlsStream<S>
+    where
+        S: AsyncRead + AsyncWrite + Unpin,
+    {
+        fn poll_write(
+            mut self: Pin<&mut Self>,
+            cx: &mut Context<'_>,
+            buf: &[u8],
+        ) -> Poll<io::Result<usize>> {
+            Pin::new(&mut self.0).poll_write(cx, buf)
+        }
+
+        fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+            Pin::new(&mut self.0).poll_flush(cx)
+        }
+
+        fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+            Pin::new(&mut self.0).poll_shutdown(cx)
+        }
+    }
+
+    impl<S> TlsStream for RustlsStream<S>
+    where
+        S: AsyncRead + AsyncWrite + Unpin + Send,
+    {
+        fn channel_binding(&self) -> ChannelBinding {
+            let Some(cert) = self
+                .0
+                .get_ref()
+                .1
+                .peer_certificates()
+                .and_then(|c| c.first())
+            else {
+                return ChannelBinding::none();
+            };
+            let digest = Sha256::digest(cert.as_ref());
+            ChannelBinding::tls_server_end_point(digest.to_vec())
+        }
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct PoolOptions {
     pub size: usize,
     pub connect_timeout: Duration,
+    pub acquire_timeout: Duration,
+    pub tls: TlsMode,
+    pub root_ca_pem: Option<Vec<u8>>,
 }
 
 impl Default for PoolOptions {
@@ -20,6 +196,9 @@ impl Default for PoolOptions {
         Self {
             size: 16,
             connect_timeout: Duration::from_secs(5),
+            acquire_timeout: Duration::from_secs(10),
+            tls: TlsMode::Require,
+            root_ca_pem: None,
         }
     }
 }
@@ -65,6 +244,9 @@ struct Tenant {
 
 struct Inner {
     config: Config,
+    tls: Option<MakeRustlsConnect>,
+    connect_timeout: Duration,
+    acquire_timeout: Duration,
     idle: Mutex<Vec<Idle>>,
     permits: Arc<Semaphore>,
     size: usize,
@@ -92,9 +274,24 @@ impl Pool {
             .parse()
             .map_err(|error: tokio_postgres::Error| PostgresError::Invalid(error.to_string()))?;
         config.connect_timeout(options.connect_timeout);
+        let tls = match options.tls {
+            TlsMode::Require => {
+                if config.get_ssl_mode() == SslMode::Disable {
+                    return Err(PostgresError::Invalid(
+                        "plaintext sslmode=disable requires explicit TlsMode::Disable".into(),
+                    ));
+                }
+                config.ssl_mode(SslMode::Require);
+                Some(MakeRustlsConnect::new(options.root_ca_pem.as_deref())?)
+            }
+            TlsMode::Disable => None,
+        };
         Ok(Self {
             inner: Arc::new(Inner {
                 config,
+                tls,
+                connect_timeout: options.connect_timeout,
+                acquire_timeout: options.acquire_timeout,
                 idle: Mutex::new(Vec::new()),
                 permits: Arc::new(Semaphore::new(options.size)),
                 size: options.size,
@@ -180,26 +377,51 @@ impl Pool {
         }
     }
 
+    async fn connect(&self) -> Result<Client, PostgresError> {
+        match self.inner.tls.clone() {
+            Some(connector) => {
+                let (client, connection) = self.inner.config.connect(connector).await?;
+                tokio::spawn(async move {
+                    let _ = connection.await;
+                });
+                Ok(client)
+            }
+            None => {
+                let (client, connection) = self.inner.config.connect(NoTls).await?;
+                tokio::spawn(async move {
+                    let _ = connection.await;
+                });
+                Ok(client)
+            }
+        }
+    }
+
+    async fn acquire_permit(
+        permits: &Arc<Semaphore>,
+        timeout: Duration,
+    ) -> Result<OwnedSemaphorePermit, PostgresError> {
+        match nessa_timer::clock::timeout(timeout, Arc::clone(permits).acquire_owned()).await {
+            Ok(Ok(permit)) => Ok(permit),
+            Ok(Err(_)) => Err(PostgresError::Unavailable("pool closed".into())),
+            Err(_) => Err(PostgresError::Unavailable(
+                "timed out waiting for a postgres connection".into(),
+            )),
+        }
+    }
+
     pub async fn get(&self) -> Result<PooledClient, PostgresError> {
-        let closed = |_| PostgresError::Unavailable("pool closed".into());
         let quota = match self
             .tenant
             .as_ref()
             .and_then(|tenant| tenant.quota.as_ref())
         {
             Some(quota) => Some((
-                Arc::clone(&quota.permits)
-                    .acquire_owned()
-                    .await
-                    .map_err(closed)?,
+                Self::acquire_permit(&quota.permits, self.inner.acquire_timeout).await?,
                 Arc::clone(quota),
             )),
             None => None,
         };
-        let permit = Arc::clone(&self.inner.permits)
-            .acquire_owned()
-            .await
-            .map_err(closed)?;
+        let permit = Self::acquire_permit(&self.inner.permits, self.inner.acquire_timeout).await?;
         let wanted = self.tenant.as_ref().map(|tenant| Arc::clone(&tenant.name));
         let reused = {
             let mut idle = self.inner.idle.lock().unwrap_or_else(|p| p.into_inner());
@@ -210,29 +432,68 @@ impl Pool {
                 None => idle.pop(),
             }
         };
-        let idle = match reused {
-            Some(idle) => idle,
+        let client = match reused {
+            Some(idle) => {
+                if idle.role != wanted {
+                    match idle
+                        .client
+                        .batch_execute(&set_role(wanted.as_deref()))
+                        .await
+                    {
+                        Ok(()) => idle.client,
+                        Err(error) if is_stale_connection_error(&error) => {
+                            drop(idle);
+                            let fresh = self.connect().await?;
+                            if wanted.is_some() {
+                                fresh.batch_execute(&set_role(wanted.as_deref())).await?;
+                            }
+                            fresh
+                        }
+                        Err(error) => return Err(error.into()),
+                    }
+                } else {
+                    idle.client
+                }
+            }
             None => {
-                let (client, connection) = self.inner.config.connect(NoTls).await?;
-                tokio::spawn(async move {
-                    let _ = connection.await;
-                });
-                Idle { client, role: None }
+                let fresh = self.connect().await?;
+                if wanted.is_some() {
+                    fresh.batch_execute(&set_role(wanted.as_deref())).await?;
+                }
+                fresh
             }
         };
-        if idle.role != wanted {
-            idle.client
-                .batch_execute(&set_role(wanted.as_deref()))
-                .await?;
-        }
         Ok(PooledClient {
-            client: Some(idle.client),
-            role: wanted,
+            client: Some(client),
+            dirty: false,
             pool: Arc::clone(&self.inner),
             _permit: permit,
             _quota: quota,
         })
     }
+}
+
+fn is_stale_connection_error(error: &tokio_postgres::Error) -> bool {
+    if error.is_closed() {
+        return true;
+    }
+    let mut source = error.source();
+    while let Some(cause) = source {
+        if let Some(io_err) = cause.downcast_ref::<io::Error>() {
+            if matches!(
+                io_err.kind(),
+                io::ErrorKind::BrokenPipe
+                    | io::ErrorKind::ConnectionReset
+                    | io::ErrorKind::ConnectionAborted
+                    | io::ErrorKind::UnexpectedEof
+                    | io::ErrorKind::NotConnected
+            ) {
+                return true;
+            }
+        }
+        source = cause.source();
+    }
+    false
 }
 
 fn set_role(role: Option<&str>) -> String {
@@ -244,10 +505,17 @@ fn set_role(role: Option<&str>) -> String {
 
 pub struct PooledClient {
     client: Option<Client>,
-    role: Option<Arc<str>>,
+    dirty: bool,
     pool: Arc<Inner>,
     _permit: OwnedSemaphorePermit,
     _quota: Option<(OwnedSemaphorePermit, Arc<Quota>)>,
+}
+
+impl PooledClient {
+    /// Marks this connection as dirty so it is closed rather than returned to the idle pool.
+    pub fn mark_dirty(&mut self) {
+        self.dirty = true;
+    }
 }
 
 impl Deref for PooledClient {
@@ -265,18 +533,31 @@ impl DerefMut for PooledClient {
 
 impl Drop for PooledClient {
     fn drop(&mut self) {
-        if let Some(client) = self.client.take() {
-            if !client.is_closed() {
-                self.pool
-                    .idle
+        let Some(client) = self.client.take() else {
+            return;
+        };
+        if self.dirty || client.is_closed() {
+            return;
+        }
+        let Ok(handle) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let pool = Arc::clone(&self.pool);
+        handle.spawn(async move {
+            // DISCARD ALL resets session state and fails inside any open transaction block,
+            // causing dirty/in-tx connections to be closed instead of returned to the idle pool.
+            let reset = nessa_timer::clock::timeout(
+                pool.connect_timeout,
+                client.batch_execute("DISCARD ALL"),
+            )
+            .await;
+            if matches!(reset, Ok(Ok(()))) && !client.is_closed() {
+                pool.idle
                     .lock()
                     .unwrap_or_else(|p| p.into_inner())
-                    .push(Idle {
-                        client,
-                        role: self.role.take(),
-                    });
+                    .push(Idle { client, role: None });
             }
-        }
+        });
     }
 }
 
@@ -290,5 +571,77 @@ impl event_stream::infrastructure::PostgresConnections for Pool {
             .await
             .map_err(|error| event_stream::Error::StoreWriteFailed(error.to_string()))?;
         Ok(Box::new(client))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_pool_requires_tls_and_rejects_sslmode_disable() {
+        let options = PoolOptions::default();
+        assert_eq!(options.tls, TlsMode::Require);
+        assert!(options.acquire_timeout > Duration::ZERO);
+
+        let err = Pool::new(
+            "postgres://user:pass@127.0.0.1:5432/db?sslmode=disable",
+            PoolOptions::default(),
+        )
+        .err()
+        .expect("sslmode=disable must be rejected when TlsMode::Require is active");
+        assert!(matches!(err, PostgresError::Invalid(_)));
+
+        let tls_pool = Pool::new(
+            "postgres://user:pass@db.example.com:5432/db",
+            PoolOptions::default(),
+        )
+        .expect("default TLS pool should construct");
+        assert_eq!(tls_pool.inner.config.get_ssl_mode(), SslMode::Require);
+        assert!(tls_pool.inner.tls.is_some());
+
+        let local_pool = Pool::new(
+            "postgres://user:pass@127.0.0.1:5432/db?sslmode=disable",
+            PoolOptions {
+                tls: TlsMode::Disable,
+                ..PoolOptions::default()
+            },
+        )
+        .expect("explicit TlsMode::Disable should allow local plaintext");
+        assert!(local_pool.inner.tls.is_none());
+    }
+
+    #[test]
+    fn invalid_root_ca_pem_is_rejected() {
+        let err = Pool::new(
+            "postgres://user:pass@db.example.com:5432/db",
+            PoolOptions {
+                root_ca_pem: Some(b"not a pem certificate".to_vec()),
+                ..PoolOptions::default()
+            },
+        )
+        .err()
+        .expect("empty/invalid PEM must be rejected");
+        assert!(matches!(err, PostgresError::Invalid(_)));
+    }
+
+    #[tokio::test]
+    async fn acquire_permit_times_out_when_pool_is_exhausted() {
+        let pool = Pool::new(
+            "postgres://user:pass@127.0.0.1:5432/db",
+            PoolOptions {
+                size: 1,
+                acquire_timeout: Duration::from_millis(25),
+                tls: TlsMode::Disable,
+                ..PoolOptions::default()
+            },
+        )
+        .unwrap();
+        let _held = Arc::clone(&pool.inner.permits)
+            .acquire_owned()
+            .await
+            .unwrap();
+        let err = pool.get().await.err().expect("exhausted pool must time out");
+        assert!(matches!(err, PostgresError::Unavailable(_)));
     }
 }

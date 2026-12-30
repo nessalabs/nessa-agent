@@ -10,7 +10,7 @@ mod settings_audit;
 
 #[cfg(unix)]
 pub use config_files::OsConfigFiles;
-pub use http::ReqwestExchange;
+pub use http::{NetworkScope, ReqwestExchange};
 pub use settings_audit::DurableMcpServerAudit;
 
 #[cfg(all(test, unix))]

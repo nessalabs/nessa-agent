@@ -36,7 +36,10 @@ pub use relay::{
     Relay, StandInOrigin, TeamSlot, ANSWER_TIMEOUT, HELLO_TIMEOUT, MAX_HELLO_BYTES,
 };
 pub use relay_command::{relay, RelayFailure};
-pub use resource_tickets::{audit_ticket_ends, ResourceTicketStore, TicketEvent, TicketEvents};
+pub use resource_tickets::{
+    audit_ticket_ends, ticket_event_channel, BoundedTicketEvents, ResourceTicketStore, TicketEvent,
+    TicketEvents, TICKET_EVENT_CHANNEL_CAPACITY,
+};
 pub use stored_servers::stored_servers;
 pub use team_relay::TeamRelay;
 pub use tool_uis::ListedToolUis;

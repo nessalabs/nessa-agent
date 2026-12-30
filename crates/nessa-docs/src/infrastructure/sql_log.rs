@@ -1,6 +1,6 @@
 use crate::application::{
-    ClaimedLog, DocLeases, DocLog, DocLogError, Draws, LogEntry, LoggedDoc, OwedRecord, Receipt,
-    SavedChange,
+    ClaimedLog, DocClock, DocLeases, DocLog, DocLogError, Draws, LogEntry, LoggedDoc, OwedRecord,
+    Receipt, SavedChange,
 };
 use crate::domain::{
     lease_expiry, Author, AuthorKind, DocId, DocLeaseGrant, LeaseEpoch, LeaseRefusal, PersonId,
@@ -170,6 +170,7 @@ pub struct SqlDocLog {
     draws: Arc<dyn Draws>,
     blocking: Arc<Semaphore>,
     write_shards: Arc<[Mutex<WriteShardState>]>,
+    lease_guard: Option<(WorkerId, Arc<dyn DocClock>)>,
 }
 
 struct Failure(DocLogError);
@@ -207,7 +208,19 @@ impl SqlDocLog {
             draws,
             blocking: Arc::new(Semaphore::new(blocking)),
             write_shards: Arc::from(write_shards),
+            lease_guard: None,
         }
+    }
+
+    pub fn with_lease_guard(mut self, worker: WorkerId, clock: Arc<dyn DocClock>) -> Self {
+        self.lease_guard = Some((worker, clock));
+        self
+    }
+
+    fn lease_check(&self) -> Option<(String, u64)> {
+        self.lease_guard
+            .as_ref()
+            .map(|(worker, clock)| (worker.as_str().to_owned(), clock.now_ms()))
     }
 
     async fn run<T: Send + 'static>(
@@ -271,8 +284,16 @@ impl SqlDocLog {
         impl Drop for FlushGuard<'_> {
             fn drop(&mut self) {
                 if self.armed {
-                    let mut state = self.shard.lock().unwrap_or_else(PoisonError::into_inner);
-                    state.flushing = false;
+                    let drained: Vec<PendingWrite> = {
+                        let mut state = self.shard.lock().unwrap_or_else(PoisonError::into_inner);
+                        state.flushing = false;
+                        state.pending.drain(..).collect()
+                    };
+                    for item in drained {
+                        let _ = item.reply.send(Err(DocLogError::Unavailable(
+                            "write flusher aborted".into(),
+                        )));
+                    }
                 }
             }
         }
@@ -303,10 +324,11 @@ impl SqlDocLog {
             let doc = item.doc;
             let session = item.session;
             let entry = item.entry;
+            let lease_check = self.lease_check();
             let result = self
                 .run(move |store| {
                     store.write(|tx| {
-                        hold(tx, &doc, session)?;
+                        hold(tx, &doc, session, lease_check.as_ref())?;
                         write_entry(tx, &doc, entry)
                     })
                 })
@@ -321,12 +343,15 @@ impl SqlDocLog {
             items.push((item.doc, item.session, item.entry));
         }
         let fallback_items = items.clone();
+        let lease_check = self.lease_check();
         let outcome = self
             .run(move |store| {
                 store.write(|tx| {
                     let mut results = Vec::with_capacity(items.len());
                     for (doc, session, entry) in items {
-                        if let Err(Failure(error)) = hold(tx, &doc, session) {
+                        if let Err(Failure(error)) =
+                            hold(tx, &doc, session, lease_check.as_ref())
+                        {
                             match error {
                                 DocLogError::Superseded | DocLogError::Gone => {
                                     results.push(Err(error));
@@ -335,12 +360,22 @@ impl SqlDocLog {
                                 other => return Err(Failure(other)),
                             }
                         }
+                        tx.execute("SAVEPOINT write_entry_sp", &[])?;
                         match write_entry(tx, &doc, entry) {
-                            Ok(()) => results.push(Ok(())),
+                            Ok(()) => {
+                                tx.execute("RELEASE SAVEPOINT write_entry_sp", &[])?;
+                                results.push(Ok(()));
+                            }
                             Err(Failure(error @ DocLogError::Corrupt(_))) => {
+                                tx.execute("ROLLBACK TO SAVEPOINT write_entry_sp", &[])?;
+                                tx.execute("RELEASE SAVEPOINT write_entry_sp", &[])?;
                                 results.push(Err(error));
                             }
-                            Err(other) => return Err(other),
+                            Err(other) => {
+                                let _ = tx.execute("ROLLBACK TO SAVEPOINT write_entry_sp", &[]);
+                                let _ = tx.execute("RELEASE SAVEPOINT write_entry_sp", &[]);
+                                return Err(other);
+                            }
                         }
                     }
                     Ok(results)
@@ -355,10 +390,11 @@ impl SqlDocLog {
             }
             Err(_) => {
                 for (reply, (doc, session, entry)) in replies.into_iter().zip(fallback_items) {
+                    let lease_check = self.lease_check();
                     let result = self
                         .run(move |store| {
                             store.write(|tx| {
-                                hold(tx, &doc, session)?;
+                                hold(tx, &doc, session, lease_check.as_ref())?;
                                 write_entry(tx, &doc, entry)
                             })
                         })
@@ -376,9 +412,10 @@ impl SqlDocLog {
         work: impl FnOnce(&mut dyn Tx, &str) -> Result<T, Failure> + Send + 'static,
     ) -> Result<T, DocLogError> {
         let doc = doc.to_string();
+        let lease_check = self.lease_check();
         self.run(move |store| {
             store.write(|tx| {
-                hold(tx, &doc, session)?;
+                hold(tx, &doc, session, lease_check.as_ref())?;
                 work(tx, &doc)
             })
         })
@@ -390,7 +427,12 @@ fn corrupt(detail: impl std::fmt::Display) -> Failure {
     Failure(DocLogError::Corrupt(format!("live document log: {detail}")))
 }
 
-fn hold(tx: &mut dyn Tx, doc: &str, session: SessionNumber) -> Result<(), Failure> {
+fn hold(
+    tx: &mut dyn Tx,
+    doc: &str,
+    session: SessionNumber,
+    lease_check: Option<&(String, u64)>,
+) -> Result<(), Failure> {
     let row = tx.query_opt(
         "UPDATE docs SET session = session WHERE doc = ? RETURNING session, dropped",
         params![doc],
@@ -403,6 +445,16 @@ fn hold(tx: &mut dyn Tx, doc: &str, session: SessionNumber) -> Result<(), Failur
     }
     if row.get::<u64>(0)? != session.get() {
         return Err(Failure(DocLogError::Superseded));
+    }
+    if let Some((worker, now_ms)) = lease_check {
+        let active = tx.query_opt(
+            "SELECT 1 FROM doc_leases
+             WHERE doc = ? AND owner_worker = ? AND expires_at_ms > ?",
+            params![doc, worker.as_str(), *now_ms],
+        )?;
+        if active.is_none() {
+            return Err(Failure(DocLogError::Superseded));
+        }
     }
     Ok(())
 }

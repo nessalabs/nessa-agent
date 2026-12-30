@@ -1,0 +1,31 @@
+{
+  "NessaEnterpriseLocal": {
+    "entityTypes": {
+      "Person": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "role": { "type": "String" },
+            "organization": { "type": "String" }
+          }
+        }
+      },
+      "Enterprise": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "ofOne": { "type": "Boolean" }
+          }
+        }
+      }
+    },
+    "actions": {
+      "listInvites": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Enterprise"]
+        }
+      }
+    }
+  }
+}

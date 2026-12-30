@@ -79,9 +79,15 @@ pub(super) async fn redeemed_bytes(
 
 #[tauri::command]
 pub async fn read_attachment_bytes(
+    window: tauri::WebviewWindow,
     deps: State<'_, AttachmentDeps>,
     ticket: String,
 ) -> Result<Response, FileNotAttached> {
+    crate::window_policy::require_window_label(
+        &window,
+        crate::window_policy::CONVERSATION_WINDOWS,
+    )
+    .map_err(|error| FileNotAttached::picker_unavailable(&error))?;
     let tickets = deps.tickets.clone();
     redeemed_bytes(
         &*tickets,

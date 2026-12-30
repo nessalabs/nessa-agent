@@ -18,9 +18,9 @@ use nessa_timer::clock;
 use std::{
     panic::{catch_unwind, AssertUnwindSafe},
     sync::{
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc::{self, Receiver, SyncSender, TrySendError},
-        Arc, Mutex,
+        Arc, Mutex, PoisonError, RwLock,
     },
     thread::JoinHandle,
     time::Duration,
@@ -35,10 +35,13 @@ enum Work {
     Flush(mpsc::Sender<()>),
 }
 
+type Sinks = Arc<[Box<dyn Sink>]>;
+
 struct Dispatcher {
-    queue: SyncSender<Work>,
-    sinks: Arc<[Box<dyn Sink>]>,
+    queue: Mutex<Option<SyncSender<Work>>>,
+    sinks: RwLock<Option<Sinks>>,
     dropped: AtomicU64,
+    closed: AtomicBool,
     worker: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -79,12 +82,13 @@ impl Telemetry {
         let told = Arc::clone(&sinks);
         let worker = std::thread::Builder::new()
             .name("nessa-telemetry".into())
-            .spawn(move || run(work, &told))?;
+            .spawn(move || run(work, told))?;
         Ok(Self {
             dispatcher: Some(Arc::new(Dispatcher {
-                queue,
-                sinks,
+                queue: Mutex::new(Some(queue)),
+                sinks: RwLock::new(Some(sinks)),
                 dropped: AtomicU64::new(0),
+                closed: AtomicBool::new(false),
                 worker: Mutex::new(Some(worker)),
             })),
         })
@@ -99,24 +103,44 @@ impl Telemetry {
     }
 
     fn wants(&self, shape: &Shape) -> bool {
-        self.dispatcher.as_ref().is_some_and(|dispatcher| {
-            dispatcher
-                .sinks
+        let Some(dispatcher) = self.dispatcher.as_ref() else {
+            return false;
+        };
+        let sinks = dispatcher
+            .sinks
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        sinks.is_some_and(|sinks| {
+            sinks
                 .iter()
                 .any(|sink| catch_unwind(AssertUnwindSafe(|| sink.wants(shape))).unwrap_or(false))
         })
     }
 
     /// Hand `event` to the sinks, unless none wants its shape. Never waits: a
-    /// full queue drops it.
+    /// full or closed queue drops it.
     pub fn emit(&self, event: Event) {
         let Some(dispatcher) = &self.dispatcher else {
             return;
         };
+        if dispatcher.closed.load(Ordering::Acquire) {
+            dispatcher.dropped.fetch_add(1, Ordering::Relaxed);
+            return;
+        }
         if !self.wants(event.shape()) {
             return;
         }
-        match dispatcher.queue.try_send(Work::Event(Box::new(event))) {
+        let sender = dispatcher
+            .queue
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        let Some(sender) = sender else {
+            dispatcher.dropped.fetch_add(1, Ordering::Relaxed);
+            return;
+        };
+        match sender.try_send(Work::Event(Box::new(event))) {
             Ok(()) => {}
             Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => {
                 dispatcher.dropped.fetch_add(1, Ordering::Relaxed);
@@ -126,12 +150,14 @@ impl Telemetry {
 
     /// Build an event and emit it, only when telemetry is on.
     pub fn emit_with(&self, event: impl FnOnce() -> Event) {
-        if self.dispatcher.is_some() {
-            self.emit(event());
+        if let Some(dispatcher) = &self.dispatcher {
+            if !dispatcher.closed.load(Ordering::Acquire) {
+                self.emit(event());
+            }
         }
     }
 
-    /// How many events were dropped because the queue was full.
+    /// How many events were dropped because the queue was full or closed.
     pub fn dropped(&self) -> u64 {
         self.dispatcher
             .as_ref()
@@ -144,11 +170,19 @@ impl Telemetry {
         let Some(dispatcher) = &self.dispatcher else {
             return true;
         };
+        let sender = dispatcher
+            .queue
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        let Some(sender) = sender else {
+            return false;
+        };
         let deadline = clock::os::now() + wait;
         let (done, flushed) = mpsc::channel();
         let mut flush = Work::Flush(done);
         loop {
-            match dispatcher.queue.try_send(flush) {
+            match sender.try_send(flush) {
                 Ok(()) => break,
                 Err(TrySendError::Disconnected(_)) => return false,
                 Err(TrySendError::Full(again)) => {
@@ -165,29 +199,51 @@ impl Telemetry {
             .is_ok()
     }
 
-    /// Flush (see [`Self::flush`]), then stop the worker once every clone is
-    /// gone. Further emits are dropped.
+    /// Reject further emits, flush queued events up to `wait`, close the queue,
+    /// and stop the worker so sinks can shut down cleanly.
     pub fn shutdown(&self, wait: Duration) -> bool {
+        let Some(dispatcher) = &self.dispatcher else {
+            return true;
+        };
+        dispatcher.closed.store(true, Ordering::Release);
         let flushed = self.flush(wait);
-        if let Some(dispatcher) = &self.dispatcher {
-            let _ = dispatcher.worker.lock().map(|mut worker| worker.take());
+        // Dropping the sender closes the channel so the worker exits even if clones remain.
+        dispatcher
+            .queue
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        let worker = dispatcher
+            .worker
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if flushed {
+            if let Some(worker) = worker {
+                let _ = worker.join();
+            }
         }
+        dispatcher
+            .sinks
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
         flushed
     }
 }
 
-fn run(work: Receiver<Work>, sinks: &[Box<dyn Sink>]) {
+fn run(work: Receiver<Work>, sinks: Arc<[Box<dyn Sink>]>) {
     for item in work {
         match item {
             Work::Event(event) => {
-                for sink in sinks {
+                for sink in sinks.iter() {
                     if sink.wants(event.shape()) {
                         let _ = catch_unwind(AssertUnwindSafe(|| sink.emit(&event)));
                     }
                 }
             }
             Work::Flush(done) => {
-                for sink in sinks {
+                for sink in sinks.iter() {
                     let _ = catch_unwind(AssertUnwindSafe(|| sink.flush()));
                 }
                 let _ = done.send(());
@@ -337,6 +393,42 @@ mod tests {
             started.elapsed()
         );
         drop(held);
-        assert!(telemetry.flush(Duration::from_secs(5)));
+        assert!(!telemetry.flush(Duration::from_millis(20)));
+    }
+
+    #[test]
+    fn shutdown_rejects_further_emits_and_drops_sinks_even_with_live_clones() {
+        struct DropTracker(Arc<AtomicBool>);
+        impl Sink for DropTracker {
+            fn emit(&self, _: &Event) {}
+        }
+        impl Drop for DropTracker {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::Release);
+            }
+        }
+
+        let dropped_flag = Arc::new(AtomicBool::new(false));
+        let kept = Kept::default();
+        let telemetry = Telemetry::new(
+            vec![
+                Box::new(Recording {
+                    kept: kept.clone(),
+                    points_only: false,
+                }),
+                Box::new(DropTracker(Arc::clone(&dropped_flag))),
+            ],
+            8,
+        )
+        .unwrap();
+        let _clone = telemetry.clone();
+        telemetry.emit(point("before"));
+        assert!(telemetry.shutdown(Duration::from_secs(5)));
+        assert!(dropped_flag.load(Ordering::Acquire));
+
+        let dropped_before = telemetry.dropped();
+        telemetry.emit(point("after"));
+        assert_eq!(telemetry.dropped(), dropped_before + 1);
+        assert_eq!(kept.names(), ["before"]);
     }
 }

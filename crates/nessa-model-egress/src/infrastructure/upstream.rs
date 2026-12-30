@@ -102,6 +102,7 @@ pub(crate) async fn forward(
         streamed,
         reader: SseReader::default(),
         events: Vec::new(),
+        kept_event_bytes: 0,
         whole: Vec::new(),
         oversized: false,
         sender: Some(usage_sender),
@@ -115,12 +116,15 @@ pub(crate) async fn forward(
     })
 }
 
+const MAX_KEPT_EVENTS: usize = 16_384;
+
 struct Metered {
     inner: BoxStream<'static, reqwest::Result<Bytes>>,
     wire: std::sync::Arc<dyn UsageWire>,
     streamed: bool,
     reader: SseReader,
     events: Vec<SseEvent>,
+    kept_event_bytes: usize,
     whole: Vec<u8>,
     oversized: bool,
     sender: Option<oneshot::Sender<UpstreamUsage>>,
@@ -165,12 +169,30 @@ impl Stream for Metered {
             Poll::Ready(Some(Ok(chunk))) => {
                 let this = &mut *self;
                 if this.streamed {
-                    let mut fresh = Vec::new();
-                    this.reader.push(&chunk, &mut fresh);
-                    let wire = std::sync::Arc::clone(&this.wire);
-                    this.events
-                        .extend(fresh.into_iter().filter(|event| wire.keeps(event)));
-                } else if this.whole.len() + chunk.len() <= MAX_WHOLE_BODY {
+                    if !this.oversized {
+                        let mut fresh = Vec::new();
+                        this.reader.push(&chunk, &mut fresh);
+                        if this.reader.overflowed() {
+                            this.oversized = true;
+                            this.events = Vec::new();
+                            this.kept_event_bytes = 0;
+                        } else {
+                            let wire = std::sync::Arc::clone(&this.wire);
+                            for event in fresh.into_iter().filter(|event| wire.keeps(event)) {
+                                let event_bytes = event.event.len().saturating_add(event.data.len());
+                                let next_bytes = this.kept_event_bytes.saturating_add(event_bytes);
+                                if this.events.len() >= MAX_KEPT_EVENTS || next_bytes > MAX_WHOLE_BODY {
+                                    this.oversized = true;
+                                    this.events = Vec::new();
+                                    this.kept_event_bytes = 0;
+                                    break;
+                                }
+                                this.kept_event_bytes = next_bytes;
+                                this.events.push(event);
+                            }
+                        }
+                    }
+                } else if !this.oversized && this.whole.len().saturating_add(chunk.len()) <= MAX_WHOLE_BODY {
                     this.whole.extend_from_slice(&chunk);
                 } else {
                     this.oversized = true;

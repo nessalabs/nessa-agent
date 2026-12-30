@@ -205,6 +205,17 @@ pub(crate) async fn import_root(
     };
     let cert_pem = read(SecretFile::Certificate, import.cert)?;
     let key_pem = read(SecretFile::Key, import.key)?;
+    let previous_cert_pem = secrets
+        .read(&nessa_sandbox::application::sandbox_root_ca())
+        .ok()
+        .flatten()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .and_then(|value| {
+            value
+                .get("certPem")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+        });
     let imported = nessa_sandbox::infrastructure::import_root(
         secrets,
         &cert_pem,
@@ -217,6 +228,11 @@ pub(crate) async fn import_root(
     )
     .map_err(|error| refused(&format!("{error}; nothing was changed")))?;
     record::<SandboxRoot>(import.deployment, &imported, secrets, audit).await?;
+    if let (Some(replaced), Some(previous_cert_pem)) = (&imported.replaced, previous_cert_pem) {
+        if *replaced != imported.fingerprint {
+            super::egress::record_retiring_root(secrets, &previous_cert_pem, import.now);
+        }
+    }
     let _ = writeln!(
         out,
         "the sandbox root CA {} was imported for deployment {}{}",

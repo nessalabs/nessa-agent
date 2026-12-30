@@ -114,6 +114,7 @@ async fn for_leader(
             head,
         });
     };
+    let allow_file = !paths.is_system();
     let file = match archive(
         paths,
         format!("leader-{}", hex::encode(request.as_bytes())),
@@ -125,7 +126,7 @@ async fn for_leader(
         Err(ArchiveError::TooLarge { .. }) => return Err(SnapshotFailure::TooLarge),
         Err(ArchiveError::Io(_)) => return Err(SnapshotFailure::UploadFailed),
     };
-    let sent = transfer::upload(&file.path, &upload.url.0).await;
+    let sent = transfer::upload(&file.path, &upload.url.0, allow_file).await;
     let _ = fs::remove_file(&file.path);
     sent.map_err(|_| SnapshotFailure::UploadFailed)?;
     Ok(SnapshotTaken {

@@ -62,7 +62,7 @@ impl ConversationService {
     pub async fn team_session_opened(&self, id: &ConversationId) -> TeamSession {
         let offered = self.team_session(id).await;
         if let Some(slot) = self.inner.conversations.lock().await.get(id) {
-            *slot.offered.lock().expect("offered reach") = Some(offered.clone());
+            *slot.offered.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(offered.clone());
         }
         offered
     }
@@ -74,7 +74,7 @@ impl ConversationService {
         live: &super::super::LiveConversation,
         execution: &ExecutionId,
     ) -> bool {
-        let offered = slot.offered.lock().expect("offered reach").clone();
+        let offered = slot.offered.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
         let Some(offered) = offered else {
             return false;
         };

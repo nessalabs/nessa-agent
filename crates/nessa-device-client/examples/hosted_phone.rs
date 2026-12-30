@@ -24,31 +24,45 @@ struct Sheet {
     user: String,
 }
 impl NativeHostedBrowser for Sheet {
-    fn redirect_uri(&self) -> String {
-        "nessa://hosted/callback".into()
+    fn redirect_uri(&self) -> Result<String, NativeHostedError> {
+        Ok("nessa://hosted/callback".into())
     }
-    fn authenticate(&self, url: String) -> Option<String> {
-        let mut url = url::Url::parse(&url).ok()?;
+    fn authenticate(&self, url: String) -> Result<Option<String>, NativeHostedError> {
+        let mut url = match url::Url::parse(&url) {
+            Ok(url) => url,
+            Err(_) => return Ok(None),
+        };
         url.query_pairs_mut().append_pair("login_hint", &self.user);
-        let host = url.host_str()?.to_owned();
-        let port = url.port_or_known_default()?;
-        let mut stream = TcpStream::connect((host.as_str(), port)).ok()?;
+        let Some(host) = url.host_str().map(str::to_owned) else {
+            return Ok(None);
+        };
+        let Some(port) = url.port_or_known_default() else {
+            return Ok(None);
+        };
+        let Ok(mut stream) = TcpStream::connect((host.as_str(), port)) else {
+            return Ok(None);
+        };
         let target = match url.query() {
             Some(query) => format!("{}?{query}", url.path()),
             None => url.path().to_owned(),
         };
-        write!(
+        if write!(
             stream,
             "GET {target} HTTP/1.1\r\nHost: {host}:{port}\r\nConnection: close\r\n\r\n"
         )
-        .ok()?;
+        .is_err()
+        {
+            return Ok(None);
+        }
         let mut answer = String::new();
-        stream.read_to_string(&mut answer).ok()?;
-        answer.lines().find_map(|line| {
+        if stream.read_to_string(&mut answer).is_err() {
+            return Ok(None);
+        }
+        Ok(answer.lines().find_map(|line| {
             let (name, value) = line.split_once(':')?;
             name.eq_ignore_ascii_case("location")
                 .then(|| value.trim().to_owned())
-        })
+        }))
     }
 }
 

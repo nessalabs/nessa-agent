@@ -59,6 +59,11 @@ fn tool_request_id(id: &Value) -> Option<ToolRequestId> {
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct Initialize {
+    protocol_version: Option<String>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Cancel {
     request_id: Value,
 }
@@ -157,7 +162,17 @@ async fn serve_loop(
                 }
                 let Some(id) = request.id else { continue; };
                 let response = match request.method.as_str() {
-                    "initialize" if !initialized => { initialized = true; success(id, json!({"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"nessa-mcp","version":env!("CARGO_PKG_VERSION")},"instructions":"Use shell for all command execution, and give every call a short reason saying what the command is for. Commands run in the configured workspace and have bounded output. Background descendants are cleaned up when a command finishes. Each result has a tracked commandId."})) }
+                    "initialize" if !initialized => {
+                        initialized = true;
+                        let asked = request
+                            .params
+                            .as_ref()
+                            .and_then(|p| serde_json::from_str::<Initialize>(p.get()).ok())
+                            .and_then(|init| init.protocol_version);
+                        let version =
+                            nessa_mcp_protocol::answered_protocol_version(asked.as_deref());
+                        success(id, json!({"protocolVersion":version,"capabilities":{"tools":{}},"serverInfo":{"name":"nessa-mcp","version":env!("CARGO_PKG_VERSION")},"instructions":"Use shell for all command execution, and give every call a short reason saying what the command is for. Commands run in the configured workspace and have bounded output. Background descendants are cleaned up when a command finishes. Each result has a tracked commandId."}))
+                    }
                     "ping" => success(id, json!({})),
                     _ if !initialized => error(id, -32002, "initialize first"),
                     "tools/list" => success(id, json!({"tools":[{"name":"shell","description":"Run a Bash command. Always give `reason`: a few words, in the active voice, saying what the command is for (\"List channel folders\", \"Run the gateway tests\"); people read it in place of the command. Returns commandId, process identity, stdout/stderr, exit code, timeout/cancellation cause, and verified cleanup status","inputSchema":{"type":"object","properties":{"command":{"type":"string","minLength":1,"maxLength":32768},"reason":{"type":"string","minLength":1,"maxLength":MAX_REASON_CHARS,"description":"What the command is for, in a few words (5-10), active voice, no trailing period. Shown to the person in place of the command."},"timeoutSeconds":{"type":"integer","minimum":1,"maximum":3600,"default":120}},"required":["command","reason"],"additionalProperties":false},"annotations":{"readOnlyHint":false,"destructiveHint":true,"idempotentHint":false,"openWorldHint":true}}]})),

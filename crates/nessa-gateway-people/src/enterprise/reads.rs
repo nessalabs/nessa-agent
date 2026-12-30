@@ -36,7 +36,7 @@ impl Handle<EnterpriseGet> for EnterpriseArea {
         _: NoParams,
     ) -> Result<EnterpriseGetResult, Refused<EnterpriseGetError>> {
         let linked = self.linked()?;
-        let here = self.is_admin_here(caller).await?;
+        let here = self.current_role(caller).await? == nessa_auth::domain::MembershipRole::Admin;
         let now = self.clock.unix_milliseconds();
         let status = linked.status(caller.principal(), here, now).await;
         let status = status.ok_or(Refused::Shared(SharedRefusal::Unavailable))?;
@@ -95,8 +95,9 @@ impl Handle<EnterpriseListInvites> for EnterpriseArea {
         _: NoParams,
     ) -> Result<EnterpriseListInvitesResult, Refused<EnterpriseListInvitesError>> {
         let linked = self.linked()?;
-        let may_list = if view_of(linked)?.of_one() {
-            self.is_admin_here(caller).await?
+        let view = view_of(linked)?;
+        let may_list = if view.of_one() {
+            self.may_list_local_invites(caller, view.of_one()).await?
         } else {
             linked.may_list_invites(caller.principal()).await
         };

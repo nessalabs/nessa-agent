@@ -1,0 +1,35 @@
+{
+  "NessaIssueTrackers": {
+    "entityTypes": {
+      "Caller": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "admittedAs": { "type": "String" }
+          }
+        }
+      },
+      "Tracker": {}
+    },
+    "actions": {
+      "closeSlot": {
+        "appliesTo": {
+          "principalTypes": ["Caller"],
+          "resourceTypes": ["Tracker"]
+        }
+      },
+      "checkProvider": {
+        "appliesTo": {
+          "principalTypes": ["Caller"],
+          "resourceTypes": ["Tracker"]
+        }
+      },
+      "closeProviderIssue": {
+        "appliesTo": {
+          "principalTypes": ["Caller"],
+          "resourceTypes": ["Tracker"]
+        }
+      }
+    }
+  }
+}

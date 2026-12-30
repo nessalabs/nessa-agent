@@ -25,7 +25,7 @@ use nessa_model_egress::LOCAL_DEPLOYMENT;
 use tokio::{
     io::{AsyncBufReadExt, AsyncWrite, AsyncWriteExt, BufReader},
     net::UnixListener,
-    sync::watch,
+    sync::{watch, Semaphore},
     task::JoinSet,
 };
 
@@ -36,6 +36,8 @@ use nessa_agent_ports::local_programs::{LocalPrograms, ProgramStart};
 pub const TOKEN_SOCKET_VARIABLE: &str = "NESSA_TOKEN_SOCKET";
 const REVOKE_RETRY: Duration = Duration::from_secs(1);
 const MAX_HELPER_LINE: u64 = 4 * 1024;
+const MAX_HELPER_CONNECTIONS: usize = 32;
+const HELPER_READ_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub trait LocalTerm: Send + Sync {
     fn term(&self) -> Option<LeaseTerm>;
@@ -135,6 +137,11 @@ impl LocalTeamRun {
         getrandom::fill(&mut name).map_err(io::Error::other)?;
         let socket = parts.sockets.join(format!("{}.sock", hex::encode(name)));
         let listener = UnixListener::bind(&socket)?;
+        let expected_uid = {
+            use std::os::unix::fs::{MetadataExt, PermissionsExt};
+            std::fs::set_permissions(&socket, std::fs::Permissions::from_mode(0o600))?;
+            std::fs::symlink_metadata(&socket)?.uid()
+        };
         let (open, opened) = watch::channel(true);
         let (stop, stopped) = watch::channel(false);
         let run = Arc::new_cyclic(|me: &Weak<Self>| Self {
@@ -158,7 +165,12 @@ impl LocalTeamRun {
         run.helpers
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .spawn(serve_helpers(listener, Arc::downgrade(&run), stopped));
+            .spawn(serve_helpers(
+                listener,
+                expected_uid,
+                Arc::downgrade(&run),
+                stopped,
+            ));
         Ok(run)
     }
 
@@ -214,7 +226,11 @@ impl LocalTeamRun {
             v: HELPER_VERSION,
             refused,
         };
-        let Some(execution) = self.with_gate(|gate, _| gate.bound().map(str::to_owned)) else {
+        let Some(execution) = self.with_gate(|gate, _| {
+            gate.takes_input()
+                .then(|| gate.bound().map(str::to_owned))
+                .flatten()
+        }) else {
             return refused(HelperRefusal::NoLiveTurn);
         };
         let Some(term) = self.parts.term.term() else {
@@ -293,11 +309,39 @@ impl SandboxRun for LocalTeamRun {
 
 async fn serve_helpers(
     listener: UnixListener,
+    expected_uid: u32,
+    run: Weak<LocalTeamRun>,
+    stopped: watch::Receiver<bool>,
+) {
+    serve_helpers_with(
+        listener,
+        expected_uid,
+        MAX_HELPER_CONNECTIONS,
+        HELPER_READ_TIMEOUT,
+        run,
+        stopped,
+    )
+    .await;
+}
+
+async fn serve_helpers_with(
+    listener: UnixListener,
+    expected_uid: u32,
+    max_connections: usize,
+    read_timeout: Duration,
     run: Weak<LocalTeamRun>,
     mut stopped: watch::Receiver<bool>,
 ) {
+    let slots = Arc::new(Semaphore::new(max_connections));
     let mut connections = JoinSet::new();
     loop {
+        let permit = tokio::select! {
+            permit = slots.clone().acquire_owned() => match permit {
+                Ok(permit) => permit,
+                Err(_) => return,
+            },
+            _ = stopped.wait_for(|stop| *stop) => return,
+        };
         let accepted = tokio::select! {
             accepted = listener.accept() => accepted,
             _ = stopped.wait_for(|stop| *stop) => return,
@@ -305,17 +349,26 @@ async fn serve_helpers(
         let Ok((stream, _)) = accepted else {
             continue;
         };
+        let Ok(cred) = stream.peer_cred() else {
+            continue;
+        };
+        if cred.uid() != expected_uid {
+            continue;
+        }
         let Some(run) = run.upgrade() else {
             return;
         };
         while connections.try_join_next().is_some() {}
         connections.spawn(async move {
+            let _permit = permit;
             let (read, mut write) = stream.into_split();
             let mut line = String::new();
             let mut reader = BufReader::new(tokio::io::AsyncReadExt::take(read, MAX_HELPER_LINE));
-            if reader.read_line(&mut line).await.is_err() {
+            let Ok(Ok(_)) =
+                nessa_timer::clock::timeout(read_timeout, reader.read_line(&mut line)).await
+            else {
                 return;
-            }
+            };
             let answer = match serde_json::from_str::<HelperRequest>(line.trim_end()) {
                 Ok(request) if request.v == HELPER_VERSION => run.answer(&request).await,
                 _ => HelperAnswer::Refused {
@@ -771,6 +824,155 @@ mod tests {
             })
             .is_err());
         assert_eq!(admits.load(Ordering::SeqCst), 0);
+
+        let _ = run.end(LeaseEndCause::Closed).await;
+    }
+
+    #[tokio::test]
+    async fn answer_refuses_while_previous_turn_revocation_is_pending() {
+        struct GatedRevocations {
+            release: tokio::sync::Notify,
+            called: tokio::sync::Notify,
+        }
+
+        #[async_trait]
+        impl TurnRevocations for GatedRevocations {
+            async fn revoke(&self, _run: &RunRef) -> Result<(), EgressStoreError> {
+                self.called.notify_one();
+                self.release.notified().await;
+                Ok(())
+            }
+
+            async fn refusal(
+                &self,
+                _store: &StoreIncarnation,
+                _conversation: &str,
+                _turn: &str,
+            ) -> Result<Option<BudgetRefusal>, EgressStoreError> {
+                Ok(None)
+            }
+        }
+
+        let directory = tempfile::tempdir().unwrap();
+        let short = tempfile::tempdir_in("/tmp").unwrap();
+        let sockets = short.path().join("sockets");
+        let revocations = Arc::new(GatedRevocations {
+            release: tokio::sync::Notify::new(),
+            called: tokio::sync::Notify::new(),
+        });
+        let hosts = LocalTeamHosts::new(LocalTeamParts {
+            conversations: Arc::new(TeamChat),
+            facts: Arc::new(Running),
+            mint: Arc::new(ClaimsAsToken),
+            revocations: revocations.clone(),
+            term: Arc::new(Term),
+            workspace: directory.path().to_path_buf(),
+            model_base_url: "http://127.0.0.1:9".to_owned(),
+            token_helper: directory.path().join("helper"),
+            agent_homes: directory.path().join("homes"),
+            sockets: sockets.clone(),
+            token_ttl: Duration::from_secs(60),
+            programs: crate::local_team::supervised_test::supervised(),
+        });
+        let run = hosts.open(CHAT, "claude").await.unwrap().unwrap();
+        run.turn_starting("execution-1");
+        assert!(matches!(
+            ask(&sockets).await,
+            HelperAnswer::Token { .. }
+        ));
+
+        run.turn_starting("execution-2");
+        revocations.called.notified().await;
+        assert_eq!(
+            refused(&ask(&sockets).await),
+            Some(HelperRefusal::NoLiveTurn)
+        );
+
+        revocations.release.notify_one();
+        let mut got_turn_2 = false;
+        for _ in 0..100 {
+            if let HelperAnswer::Token { token, .. } = ask(&sockets).await {
+                let claims: TurnTokenClaims = serde_json::from_str(&token).unwrap();
+                assert_eq!(claims.turn, "execution-2");
+                got_turn_2 = true;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(got_turn_2);
+        let _ = run.end(LeaseEndCause::Closed).await;
+    }
+
+    #[tokio::test]
+    async fn serve_helpers_rejects_mismatched_uid_and_times_out_stalled_reader() {
+        use std::os::unix::fs::MetadataExt;
+
+        let directory = tempfile::tempdir().unwrap();
+        let short = tempfile::tempdir_in("/tmp").unwrap();
+        let parts = Arc::new(LocalTeamParts {
+            conversations: Arc::new(TeamChat),
+            facts: Arc::new(Running),
+            mint: Arc::new(ClaimsAsToken),
+            revocations: Arc::new(Revoked::default()),
+            term: Arc::new(Term),
+            workspace: directory.path().to_path_buf(),
+            model_base_url: "http://127.0.0.1:9".to_owned(),
+            token_helper: directory.path().join("helper"),
+            agent_homes: directory.path().join("homes"),
+            sockets: short.path().join("sockets"),
+            token_ttl: Duration::from_secs(60),
+            programs: crate::local_team::supervised_test::supervised(),
+        });
+        let run = LocalTeamRun::open(
+            parts,
+            Arc::new(TermTasks::new()),
+            CHAT.to_owned(),
+            directory.path().to_path_buf(),
+            LaunchAgent::named("claude").unwrap(),
+        )
+        .unwrap();
+        run.turn_starting("execution-1");
+
+        let wrong_uid_path = short.path().join("wrong-uid.sock");
+        let wrong_listener = UnixListener::bind(&wrong_uid_path).unwrap();
+        let own_uid = std::fs::symlink_metadata(&wrong_uid_path).unwrap().uid();
+        let (stop_tx, stop_rx) = watch::channel(false);
+        let wrong_task = tokio::spawn(serve_helpers_with(
+            wrong_listener,
+            own_uid.wrapping_add(1),
+            4,
+            Duration::from_millis(200),
+            Arc::downgrade(&run),
+            stop_rx,
+        ));
+        let mut client = UnixStream::connect(&wrong_uid_path).await.unwrap();
+        let _ = client.write_all(b"{\"v\":1,\"provider\":\"anthropic\"}\n").await;
+        let mut reply = String::new();
+        let _ = client.read_to_string(&mut reply).await;
+        assert!(reply.is_empty());
+        let _ = stop_tx.send(true);
+        let _ = wrong_task.await;
+
+        let timeout_path = short.path().join("timeout.sock");
+        let timeout_listener = UnixListener::bind(&timeout_path).unwrap();
+        let (stop_tx, stop_rx) = watch::channel(false);
+        let timeout_task = tokio::spawn(serve_helpers_with(
+            timeout_listener,
+            own_uid,
+            1,
+            Duration::from_millis(50),
+            Arc::downgrade(&run),
+            stop_rx,
+        ));
+        let mut stalled = UnixStream::connect(&timeout_path).await.unwrap();
+        let mut reply = String::new();
+        let read = tokio::time::timeout(Duration::from_secs(2), stalled.read_to_string(&mut reply))
+            .await
+            .expect("stalled reader is closed by server timeout")
+            .unwrap();
+        assert_eq!(read, 0);
+        let _ = stop_tx.send(true);
+        let _ = timeout_task.await;
 
         let _ = run.end(LeaseEndCause::Closed).await;
     }

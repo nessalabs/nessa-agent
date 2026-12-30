@@ -152,6 +152,28 @@ async fn a_tampered_seal_is_unavailable_and_not_a_token() {
     );
     let _ = std::fs::remove_dir_all(&directory);
 }
+
+#[test]
+fn aead_seal_rejects_short_inputs_bad_keys_and_tag_flips() {
+    let key = [0x42_u8; 32];
+    let plain = b"oauth-access-token";
+    let sealed = super::seal(&key, plain).expect("seal succeeds");
+    // 12-byte nonce + plaintext + 16-byte Poly1305 tag
+    assert_eq!(sealed.len(), 12 + plain.len() + 16);
+    assert_eq!(super::unseal(&key, &sealed).as_deref(), Some(plain.as_slice()));
+
+    // Flipping the last byte (Poly1305 tag) must fail authentication.
+    let mut flipped_tag = sealed.clone();
+    *flipped_tag.last_mut().unwrap() ^= 0x01;
+    assert_eq!(super::unseal(&key, &flipped_tag), None);
+
+    // Truncated ciphertext shorter than nonce + tag must fail.
+    assert_eq!(super::unseal(&key, &sealed[..27]), None);
+
+    // Invalid key length must be rejected.
+    assert_eq!(super::seal(&[0_u8; 16], plain), Err(RecordFailure::Unavailable));
+    assert_eq!(super::unseal(&[0_u8; 16], &sealed), None);
+}
 #[test]
 fn record_load_keeps_current_thread_heartbeat_running() {
     let (mut records, directory) = records();

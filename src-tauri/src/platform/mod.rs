@@ -140,6 +140,7 @@ pub fn bind_window(window: &WebviewWindow, settings: &Settings) {
 
 #[tauri::command]
 pub fn set_frosted(app: AppHandle, window: WebviewWindow, frosted: bool) -> Result<(), String> {
+    crate::window_policy::require_window_label(&window, crate::window_policy::MAIN_ONLY)?;
     current().set_frosted(&window, frosted)?;
 
     if let Some(item) = app.try_state::<crate::tray::SurfaceMenuItem>() {
@@ -151,11 +152,16 @@ pub fn set_frosted(app: AppHandle, window: WebviewWindow, frosted: bool) -> Resu
 
 #[tauri::command]
 pub fn panel_size(window: WebviewWindow) -> Result<PanelSize, String> {
+    crate::window_policy::require_window_label(&window, crate::window_policy::MAIN_ONLY)?;
     current().panel_size(&window)
 }
 
 #[tauri::command]
 pub fn flush_compositor(window: WebviewWindow) -> Result<(), String> {
+    crate::window_policy::require_window_label(
+        &window,
+        crate::window_policy::CONVERSATION_WINDOWS,
+    )?;
     current().flush_compositor(&window)
 }
 

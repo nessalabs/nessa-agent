@@ -164,9 +164,11 @@ pub fn tray_rect(app: &AppHandle) -> Option<TrayRect> {
 
 #[tauri::command]
 pub async fn setup_tray_point(
+    window: tauri::WebviewWindow,
     app: AppHandle,
     deps: State<'_, ShellDeps>,
 ) -> Result<Option<TrayPoint>, String> {
+    crate::window_policy::require_window_label(&window, crate::window_policy::SETUP_ONLY)?;
     let tray = crate::roles::panel_tray_rect(&app).await;
     Ok(aim(deps.tray_geometry.as_ref(), tray))
 }

@@ -44,22 +44,26 @@ const MOD = String.raw`(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*`
 const testItemsCache = new Map()
 const MAX_TEST_ITEMS_CACHE = 16384
 
-export function withoutTestItems(text) {
-  if (!text.includes("cfg")) return text
-  const cached = testItemsCache.get(text)
-  if (cached !== undefined) return cached
+export function withoutTestItems(text, scanText = text) {
+  if (!scanText.includes("cfg")) return text
+  const useCache = scanText === text
+  if (useCache) {
+    const cached = testItemsCache.get(text)
+    if (cached !== undefined) return cached
+  }
   const parts = []
   let copyFrom = 0
   const attributes = /((?:#\[[^\]]*\]\s*)+)/g
-  for (let match; (match = attributes.exec(text));) {
+  for (let match; (match = attributes.exec(scanText));) {
     if (!hasTestCfg(match[1])) continue
     let index = match.index + match[0].length
-    while (index < text.length && text[index] !== "{" && text[index] !== ";") index += 1
-    if (text[index] === "{") {
+    while (index < scanText.length && scanText[index] !== "{" && scanText[index] !== ";")
+      index += 1
+    if (scanText[index] === "{") {
       let depth = 1
-      for (index += 1; index < text.length && depth > 0; index += 1) {
-        if (text[index] === "{") depth += 1
-        else if (text[index] === "}") depth -= 1
+      for (index += 1; index < scanText.length && depth > 0; index += 1) {
+        if (scanText[index] === "{") depth += 1
+        else if (scanText[index] === "}") depth -= 1
       }
     } else index += 1
     if (match.index > copyFrom) parts.push(text.slice(copyFrom, match.index))
@@ -78,8 +82,10 @@ export function withoutTestItems(text) {
     if (copyFrom < text.length) parts.push(text.slice(copyFrom))
     result = parts.join("")
   }
-  if (testItemsCache.size >= MAX_TEST_ITEMS_CACHE) testItemsCache.clear()
-  testItemsCache.set(text, result)
+  if (useCache) {
+    if (testItemsCache.size >= MAX_TEST_ITEMS_CACHE) testItemsCache.clear()
+    testItemsCache.set(text, result)
+  }
   return result
 }
 

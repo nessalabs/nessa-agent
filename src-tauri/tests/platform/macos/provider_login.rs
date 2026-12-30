@@ -2,11 +2,14 @@ use super::*;
 #[test]
 fn spec_hostrt_010_the_shell_line_is_escaped_for_the_applescript_string() {
     let sign_in = crate::provider_authentication::checked(
-        crate::provider_authentication::Provider(nessa_types::agents::AgentId::CLAUDE),
+        crate::provider_authentication::Provider(nessa_types::agents::AgentId::CODEX),
         &crate::provider_authentication::SignInCommand {
-            program: r#"/Users/me/a "b" it's/claude"#.to_owned(),
-            args: vec!["auth".to_owned(), "login".to_owned()],
-            environment: Vec::new(),
+            program: "/opt/bin/codex".to_owned(),
+            args: vec!["login".to_owned()],
+            environment: vec![crate::provider_authentication::sign_in::SignInVariable {
+                name: "CODEX_HOME".to_owned(),
+                value: r#"/Users/me/a "b" it's/codex"#.to_owned(),
+            }],
         },
     )
     .unwrap();
@@ -15,7 +18,7 @@ fn spec_hostrt_010_the_shell_line_is_escaped_for_the_applescript_string() {
         script(&sign_in),
         r#"tell application "Terminal"
 activate
-do script "'/Users/me/a \"b\" it'\\''s/claude' 'auth' 'login'"
+do script "env CODEX_HOME='/Users/me/a \"b\" it'\\''s/codex' 'codex' 'login'"
 end tell"#
     );
 }

@@ -4694,6 +4694,7 @@ dependencies = [
  "nessa-auth-ports",
  "nessa-data",
  "nessa-local-storage",
+ "nessa-telemetry",
  "nessa-timer",
  "serde",
  "serde_json",
@@ -5439,6 +5440,7 @@ dependencies = [
  "tokio-tungstenite",
  "tracing",
  "tungstenite",
+ "zeroize",
 ]
 
 [[package]]
@@ -5944,6 +5946,7 @@ name = "nessa-gateway-people"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "cedar-policy",
  "nessa-auth",
  "nessa-auth-adapters",
  "nessa-auth-pairing",
@@ -6070,6 +6073,7 @@ dependencies = [
  "async-trait",
  "axum",
  "base64 0.22.1",
+ "cedar-policy",
  "chrono",
  "futures-util",
  "getrandom 0.3.4",
@@ -6419,6 +6423,7 @@ name = "nessa-mcp"
 version = "0.1.0"
 dependencies = [
  "nessa-local-storage",
+ "nessa-mcp-protocol",
  "nessa-timer",
  "nessa-types",
  "serde",
@@ -6441,9 +6446,9 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
+ "chacha20poly1305 0.10.1",
  "futures-util",
  "getrandom 0.3.4",
- "hmac 0.12.1",
  "nessa-auth-core",
  "nessa-data",
  "nessa-deployment-core",
@@ -6618,10 +6623,13 @@ dependencies = [
  "nessa-placement",
  "nessa-session-store",
  "nessa-timer",
+ "rustls",
  "sha2 0.10.9",
  "tempfile",
  "tokio",
  "tokio-postgres",
+ "tokio-rustls",
+ "webpki-roots 1.0.12",
 ]
 
 [[package]]

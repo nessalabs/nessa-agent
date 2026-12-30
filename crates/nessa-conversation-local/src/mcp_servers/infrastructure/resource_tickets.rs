@@ -8,14 +8,16 @@ use nessa_conversation::application::{
 use nessa_conversation_core::ConversationId;
 use nessa_mcp_servers::domain::{resource_ticket, ResourceTicketDigest};
 use std::{
-    collections::{HashMap, VecDeque},
-    sync::{Arc, Mutex, PoisonError, Weak},
+    collections::{BTreeMap, HashMap},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex, PoisonError, Weak,
+    },
     time::Duration,
 };
-use tokio::sync::{
-    mpsc::{UnboundedReceiver, UnboundedSender},
-    oneshot,
-};
+use tokio::sync::{mpsc, oneshot};
+
+pub const TICKET_EVENT_CHANNEL_CAPACITY: usize = 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TicketEvent {
@@ -41,31 +43,103 @@ pub trait TicketEvents: Send + Sync {
     fn ticket_ended(&self, event: TicketEvent);
 }
 
-impl TicketEvents for UnboundedSender<TicketEvent> {
+pub struct BoundedTicketEvents {
+    sender: mpsc::Sender<TicketEvent>,
+    dropped: AtomicU64,
+}
+
+impl BoundedTicketEvents {
+    pub fn new(sender: mpsc::Sender<TicketEvent>) -> Self {
+        Self {
+            sender,
+            dropped: AtomicU64::new(0),
+        }
+    }
+
+    pub fn dropped(&self) -> u64 {
+        self.dropped.load(Ordering::Relaxed)
+    }
+}
+
+pub fn ticket_event_channel(
+    capacity: usize,
+) -> (Arc<BoundedTicketEvents>, mpsc::Receiver<TicketEvent>) {
+    let (sender, receiver) = mpsc::channel(capacity.max(1));
+    (Arc::new(BoundedTicketEvents::new(sender)), receiver)
+}
+
+impl TicketEvents for BoundedTicketEvents {
     fn ticket_ended(&self, event: TicketEvent) {
-        if let Err(lost) = self.send(event) {
-            tracing::error!(
-                ticket_digest = %lost.0.ticket_digest.to_hex(),
-                call_id = %lost.0.record.call_id,
-                end = ?lost.0.end,
-                "an MCP App resource ticket's end could not be audited: nothing receives it"
-            );
+        match self.sender.try_send(event) {
+            Ok(()) => {}
+            Err(mpsc::error::TrySendError::Full(lost)) => {
+                let dropped = self.dropped.fetch_add(1, Ordering::Relaxed) + 1;
+                tracing::error!(
+                    ticket_digest = %lost.ticket_digest.to_hex(),
+                    call_id = %lost.record.call_id,
+                    end = ?lost.end,
+                    dropped,
+                    "an MCP App resource ticket's end could not be audited: audit channel is full"
+                );
+            }
+            Err(mpsc::error::TrySendError::Closed(lost)) => {
+                let dropped = self.dropped.fetch_add(1, Ordering::Relaxed) + 1;
+                tracing::error!(
+                    ticket_digest = %lost.ticket_digest.to_hex(),
+                    call_id = %lost.record.call_id,
+                    end = ?lost.end,
+                    dropped,
+                    "an MCP App resource ticket's end could not be audited: nothing receives it"
+                );
+            }
+        }
+    }
+}
+
+impl TicketEvents for mpsc::Sender<TicketEvent> {
+    fn ticket_ended(&self, event: TicketEvent) {
+        match self.try_send(event) {
+            Ok(()) => {}
+            Err(mpsc::error::TrySendError::Full(lost)) => {
+                tracing::error!(
+                    ticket_digest = %lost.ticket_digest.to_hex(),
+                    call_id = %lost.record.call_id,
+                    end = ?lost.end,
+                    "an MCP App resource ticket's end could not be audited: audit channel is full"
+                );
+            }
+            Err(mpsc::error::TrySendError::Closed(lost)) => {
+                tracing::error!(
+                    ticket_digest = %lost.ticket_digest.to_hex(),
+                    call_id = %lost.record.call_id,
+                    end = ?lost.end,
+                    "an MCP App resource ticket's end could not be audited: nothing receives it"
+                );
+            }
         }
     }
 }
 
 pub async fn audit_ticket_ends(
-    events: UnboundedReceiver<TicketEvent>,
+    mut events: mpsc::Receiver<TicketEvent>,
     audit: Arc<dyn McpAppAudit>,
-    stop: oneshot::Receiver<()>,
+    mut stop: oneshot::Receiver<()>,
 ) {
-    nessa_conversation::application::audit_records(events, stop, move |event| {
-        let audit = Arc::clone(&audit);
-        async move {
-            record_end(audit.as_ref(), event).await;
+    loop {
+        tokio::select! {
+            biased;
+            next = events.recv() => match next {
+                Some(event) => record_end(audit.as_ref(), event).await,
+                None => return,
+            },
+            _ = &mut stop => {
+                while let Ok(event) = events.try_recv() {
+                    record_end(audit.as_ref(), event).await;
+                }
+                return;
+            }
         }
-    })
-    .await;
+    }
 }
 
 async fn record_end(audit: &dyn McpAppAudit, event: TicketEvent) {
@@ -90,6 +164,7 @@ pub struct ResourceTicketStore {
 struct Ticket {
     resource: HeldResource,
     expires_at: u64,
+    seq: u64,
     pending: bool,
 }
 
@@ -97,13 +172,15 @@ struct Ticket {
 struct Held {
     tickets: HashMap<ResourceTicketDigest, Ticket>,
     ended_pending: HashMap<ResourceTicketDigest, (TicketEnd, McpAppInitiator)>,
-    deadlines: VecDeque<(u64, ResourceTicketDigest)>,
+    deadlines: BTreeMap<(u64, u64), ResourceTicketDigest>,
+    next_seq: u64,
     bytes: HashMap<ConversationId, (usize, usize)>,
 }
 
 impl Held {
     fn take(&mut self, digest: &ResourceTicketDigest) -> Option<Ticket> {
         let ticket = self.tickets.remove(digest)?;
+        self.deadlines.remove(&(ticket.expires_at, ticket.seq));
         let conversation = ticket.resource.conversation_id();
         if let Some((bytes, tickets)) = self.bytes.get_mut(conversation) {
             *bytes -= ticket.resource.bytes.len();
@@ -116,11 +193,11 @@ impl Held {
     }
 
     fn sweep(&mut self, now: u64, ended: &mut Vec<TicketEvent>) {
-        while let Some(&(deadline, digest)) = self.deadlines.front() {
+        while let Some((&(deadline, seq), &digest)) = self.deadlines.first_key_value() {
             if deadline > now {
                 break;
             }
-            self.deadlines.pop_front();
+            self.deadlines.remove(&(deadline, seq));
             self.end(digest, TicketEnd::Expired, &McpAppInitiator::System, ended);
         }
     }
@@ -251,6 +328,11 @@ impl ResourceTicketStore {
             .get(conversation)
             .map_or(0, |(bytes, _)| *bytes)
     }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn deadlines_len(&self) -> usize {
+        self.lock().deadlines.len()
+    }
 }
 
 impl ResourceTicketRedeemer for ResourceTicketStore {
@@ -287,18 +369,21 @@ impl ResourceTickets for ResourceTicketStore {
                 Err(TicketRefusal::Unavailable)
             } else {
                 let expires_at = now.saturating_add(RESOURCE_TICKET_LIFETIME_MS);
+                let seq = held.next_seq;
+                held.next_seq = held.next_seq.wrapping_add(1);
                 let (bytes, tickets) = held
                     .bytes
                     .entry(resource.conversation_id().clone())
                     .or_default();
                 *bytes += resource.bytes.len();
                 *tickets += 1;
-                held.deadlines.push_back((expires_at, digest));
+                held.deadlines.insert((expires_at, seq), digest);
                 held.tickets.insert(
                     digest,
                     Ticket {
                         resource,
                         expires_at,
+                        seq,
                         pending: true,
                     },
                 );

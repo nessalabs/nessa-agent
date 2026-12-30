@@ -12,6 +12,7 @@ pub enum ProxyRequest {
         host: String,
         port: u16,
         head: Vec<u8>,
+        content_length: u64,
     },
 }
 
@@ -64,6 +65,20 @@ fn split_authority(authority: &str, default_port: Option<u16>) -> Option<(String
     (valid && port != 0).then(|| (host.to_ascii_lowercase(), port))
 }
 
+fn format_host_header(host: &str, port: u16) -> String {
+    if host.contains(':') {
+        if port == 80 {
+            format!("[{host}]")
+        } else {
+            format!("[{host}]:{port}")
+        }
+    } else if port == 80 {
+        host.to_owned()
+    } else {
+        format!("{host}:{port}")
+    }
+}
+
 pub fn parse_head(head: &[u8]) -> Result<ProxyRequest, ProxyRefusal> {
     let text = std::str::from_utf8(head).map_err(|_| ProxyRefusal::Malformed)?;
     let (request_line, rest) = text.split_once("\r\n").ok_or(ProxyRefusal::Malformed)?;
@@ -89,15 +104,41 @@ pub fn parse_head(head: &[u8]) -> Result<ProxyRequest, ProxyRefusal> {
         return Err(ProxyRefusal::Malformed);
     }
     let (host, port) = split_authority(authority, Some(80)).ok_or(ProxyRefusal::Malformed)?;
-    let mut forwarded = format!("{method} {path} {version}\r\n").into_bytes();
+    let host_header = format_host_header(&host, port);
+    let mut forwarded =
+        format!("{method} {path} {version}\r\nHost: {host_header}\r\nConnection: close\r\n")
+            .into_bytes();
+    let mut content_length: Option<u64> = None;
     for line in rest.split("\r\n") {
-        let name = line
-            .split(':')
-            .next()
-            .unwrap_or("")
-            .trim()
-            .to_ascii_lowercase();
-        if line.is_empty() || name == "proxy-connection" || name == "proxy-authorization" {
+        if line.is_empty() {
+            continue;
+        }
+        let Some((raw_name, raw_value)) = line.split_once(':') else {
+            return Err(ProxyRefusal::Malformed);
+        };
+        let name = raw_name.trim().to_ascii_lowercase();
+        if name == "transfer-encoding" {
+            return Err(ProxyRefusal::Malformed);
+        }
+        if name == "content-length" {
+            let parsed = raw_value
+                .trim()
+                .parse::<u64>()
+                .map_err(|_| ProxyRefusal::Malformed)?;
+            if content_length.is_some() {
+                return Err(ProxyRefusal::Malformed);
+            }
+            content_length = Some(parsed);
+        }
+        if matches!(
+            name.as_str(),
+            "host"
+                | "connection"
+                | "keep-alive"
+                | "proxy-connection"
+                | "proxy-authorization"
+                | "upgrade"
+        ) {
             continue;
         }
         forwarded.extend_from_slice(line.as_bytes());
@@ -108,6 +149,7 @@ pub fn parse_head(head: &[u8]) -> Result<ProxyRequest, ProxyRefusal> {
         host,
         port,
         head: forwarded,
+        content_length: content_length.unwrap_or(0),
     })
 }
 
@@ -188,7 +230,7 @@ mod tests {
             Err(ProxyRefusal::Malformed)
         );
         let forwarded = parse_head(
-            b"GET http://example.com/a?b HTTP/1.1\r\nHost: example.com\r\nProxy-Connection: keep-alive\r\n\r\n",
+            b"GET http://example.com/a?b HTTP/1.1\r\nHost: evil.internal\r\nConnection: keep-alive\r\nProxy-Connection: keep-alive\r\nX-Test: 1\r\n\r\n",
         )
         .unwrap();
         assert_eq!(
@@ -196,8 +238,32 @@ mod tests {
             ProxyRequest::Forward {
                 host: "example.com".to_owned(),
                 port: 80,
-                head: b"GET /a?b HTTP/1.1\r\nHost: example.com\r\n\r\n".to_vec(),
+                head: b"GET /a?b HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\nX-Test: 1\r\n\r\n".to_vec(),
+                content_length: 0,
             }
+        );
+        let with_port = parse_head(
+            b"POST http://Example.COM:8080/submit HTTP/1.1\r\nHost: other\r\nContent-Length: 5\r\n\r\n",
+        )
+        .unwrap();
+        assert_eq!(
+            with_port,
+            ProxyRequest::Forward {
+                host: "example.com".to_owned(),
+                port: 8080,
+                head: b"POST /submit HTTP/1.1\r\nHost: example.com:8080\r\nConnection: close\r\nContent-Length: 5\r\n\r\n".to_vec(),
+                content_length: 5,
+            }
+        );
+        assert_eq!(
+            parse_head(b"POST http://example.com/ HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n"),
+            Err(ProxyRefusal::Malformed)
+        );
+        assert_eq!(
+            parse_head(
+                b"POST http://example.com/ HTTP/1.1\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\n"
+            ),
+            Err(ProxyRefusal::Malformed)
         );
     }
 

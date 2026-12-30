@@ -685,7 +685,7 @@ impl LiveLease {
         released
     }
     pub fn cleanup(&self) -> Option<LeaseCleanup> {
-        *self.cleanup.lock().unwrap()
+        *self.cleanup.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     pub fn model_provider(
@@ -786,7 +786,7 @@ impl LiveLease {
             }),
             LeaseRelease::Unanswered => None,
         };
-        *self.cleanup.lock().unwrap() = if confirmed.is_some() { evidence } else { None };
+        *self.cleanup.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = if confirmed.is_some() { evidence } else { None };
         match evidence {
             Some(cleanup) => self.cleaned(manager, cleanup).await,
             None => self.interrupt(manager).await,

@@ -71,7 +71,7 @@ use nessa_agent_ports::agent_execution::{
 };
 use nessa_auth_ports::{
     application::{owner_moves::OwnerMoves, ports::Clock},
-    domain::{AppNamespace, AuthContext, OrganizationId, Owner, OwnerRef, PrincipalId},
+    domain::{AppNamespace, AuthContext, GroupId, OrganizationId, Owner, OwnerRef, PrincipalId},
 };
 use nessa_conversation_core::ConversationId;
 use nessa_product_values::limits::MAX_MCP_MESSAGE_BYTES;
@@ -216,6 +216,42 @@ const DELETION_RETRY_DELAY: Duration = Duration::from_secs(1);
 const MAX_AGENTS_ASKED_AT_ONCE: usize = 2;
 const COMMITTED_HISTORY_READS: usize = 8;
 
+/// Explicit initiator identity for audit evidence when acting on behalf of a conversation's owner.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum OwnerAuditInitiator {
+    Person(PrincipalId),
+    Group(GroupId),
+    System,
+}
+
+impl OwnerAuditInitiator {
+    pub fn of(record: &Conversation) -> Self {
+        match record.owner().subject() {
+            OwnerRef::Person(owner) => Self::Person(owner.clone()),
+            OwnerRef::Group(group) => Self::Group(group.clone()),
+        }
+    }
+
+    pub fn audit_principal(&self) -> Result<PrincipalId, ConversationError> {
+        match self {
+            Self::Person(person) => Ok(person.clone()),
+            Self::Group(group) => PrincipalId::new(format!("group:{}", group.as_str()))
+                .map_err(|_| ConversationError::InvalidInput),
+            Self::System => {
+                PrincipalId::new("system").map_err(|_| ConversationError::InvalidInput)
+            }
+        }
+    }
+
+    pub fn initiation_label(&self) -> &'static str {
+        match self {
+            Self::Person(_) => "owner",
+            Self::Group(_) => "group",
+            Self::System => "system",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConversationCaller {
     pub organization_id: OrganizationId,
@@ -238,13 +274,10 @@ impl ConversationCaller {
         surface: impl Into<String>,
         action: impl Into<String>,
     ) -> Result<Self, ConversationError> {
-        let principal_id = match record.owner().subject() {
-            OwnerRef::Person(owner) => owner,
-            OwnerRef::Group(_) => record.creation().creator(),
-        };
+        let principal_id = OwnerAuditInitiator::of(record).audit_principal()?;
         Ok(Self {
             organization_id: record.organization().clone(),
-            principal_id: principal_id.clone(),
+            principal_id,
             surface_id: surface.into(),
             action_id: action.into(),
             person: None,
@@ -2365,4 +2398,55 @@ mod model_change_tests;
 pub struct ObservationPage {
     pub cursor: Option<ConversationObservationCursor>,
     pub max_entries: usize,
+}
+
+#[cfg(test)]
+mod owner_audit_tests {
+    use super::*;
+    use crate::domain::Creation;
+
+    #[test]
+    fn group_owned_conversation_does_not_fabricate_creator_as_human_actor() {
+        let org = OrganizationId::new("org-1").unwrap();
+        let creator = PrincipalId::new("alice").unwrap();
+        let group = GroupId::new("eng-team").unwrap();
+        let id = ConversationId::new("6a1c2d3e-0000-4000-8000-000000000042").unwrap();
+        let creation = Creation::new(
+            Owner::person(org.clone(), creator.clone()),
+            creator.clone(),
+            "desktop".to_string(),
+            "req-1".to_string(),
+            1_700_000_000_000,
+        )
+        .unwrap();
+        let personal = Conversation::restore(
+            id.clone(),
+            Owner::person(org.clone(), creator.clone()),
+            creation.clone(),
+            None,
+            ConversationModelId::new("default").unwrap(),
+            ConversationApprovalMode::parse("ask").unwrap(),
+        )
+        .unwrap();
+        let group_owned = personal.clone().transferred_to(Owner::new(
+            org,
+            OwnerRef::Group(group.clone()),
+        ));
+
+        assert_eq!(
+            OwnerAuditInitiator::of(&personal),
+            OwnerAuditInitiator::Person(creator.clone())
+        );
+        assert_eq!(
+            OwnerAuditInitiator::of(&group_owned),
+            OwnerAuditInitiator::Group(group.clone())
+        );
+        assert_eq!(OwnerAuditInitiator::of(&group_owned).initiation_label(), "group");
+        assert_eq!(OwnerAuditInitiator::System.initiation_label(), "system");
+
+        let group_caller = ConversationCaller::owner_of(&group_owned, "gateway", "resume_owed")
+            .expect("group caller");
+        assert_ne!(group_caller.principal_id, creator);
+        assert_eq!(group_caller.principal_id.as_str(), "group:eng-team");
+    }
 }

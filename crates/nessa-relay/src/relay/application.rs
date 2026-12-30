@@ -238,11 +238,11 @@ where
                             reading = Box::pin(next_frame(reader));
                         }
                         Ok(RelayFrame::Allow { token }) => {
-                            self.answer_lookup(token, true);
+                            self.answer_lookup(key, id, token, true);
                             reading = Box::pin(next_frame(reader));
                         }
                         Ok(RelayFrame::Deny { token }) => {
-                            self.answer_lookup(token, false);
+                            self.answer_lookup(key, id, token, false);
                             reading = Box::pin(next_frame(reader));
                         }
                         _ => break,
@@ -328,6 +328,7 @@ where
             Offline,
             Full,
             Ready {
+                registration_id: u64,
                 token: JoinToken,
                 nonce: [u8; 32],
                 waiting: oneshot::Receiver<bool>,
@@ -368,6 +369,7 @@ where
                         },
                     );
                     Prepared::Ready {
+                        registration_id: registration,
                         token,
                         nonce,
                         waiting,
@@ -378,7 +380,7 @@ where
                 Prepared::Offline
             }
         };
-        let (token, nonce, waiting, incoming) = match prepared {
+        let (lookup_registration, token, nonce, waiting, incoming) = match prepared {
             Prepared::Offline => {
                 self.send(&mut stream, RelayFrame::Offline).await;
                 return;
@@ -388,11 +390,12 @@ where
                 return;
             }
             Prepared::Ready {
+                registration_id,
                 token,
                 nonce,
                 waiting,
                 incoming,
-            } => (token, nonce, waiting, incoming),
+            } => (registration_id, token, nonce, waiting, incoming),
         };
         let guard = LookupGuard { relay: self, token };
         if !self
@@ -424,8 +427,12 @@ where
             .lock()
             .registrations
             .get(&key)
-            .map(|registration| registration.origin)
-            .unwrap_or_else(PublishedOrigin::clear);
+            .filter(|registration| registration.id == lookup_registration)
+            .map(|registration| registration.origin);
+        let Some(origin) = origin else {
+            self.send(&mut stream, RelayFrame::Unlisted).await;
+            return;
+        };
         self.send(
             &mut stream,
             RelayFrame::Located {
@@ -445,8 +452,16 @@ where
         }
     }
 
-    fn answer_lookup(&self, token: JoinToken, allow: bool) {
-        if let Some(waiting) = self.lock().lookups.remove(&token) {
+    fn answer_lookup(&self, key: GatewayKey, id: u64, token: JoinToken, allow: bool) {
+        let mut table = self.lock();
+        if !table
+            .lookups
+            .get(&token)
+            .is_some_and(|waiting| waiting.key == key && waiting.registration == id)
+        {
+            return;
+        }
+        if let Some(waiting) = table.lookups.remove(&token) {
             let _ = waiting.answer.send(allow);
         }
     }

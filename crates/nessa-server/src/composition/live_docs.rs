@@ -21,45 +21,81 @@ pub(super) fn open(
     cell_worker: Option<&CellWorkerSettings>,
 ) -> Option<Arc<LiveDocs>> {
     let log = leader.sql(&LIVE_DOCS)?;
-    let sql_log = Arc::new(SqlDocLog::new(log.store, Arc::new(OsDraws)));
     let clock = Arc::new(WallClock);
+    let mut sql_log = SqlDocLog::new(log.store, Arc::new(OsDraws));
     if let Some(settings) = cell_worker {
-        match WorkerId::new(settings.worker_id.clone())
-            .ok()
-            .and_then(|id| {
-                CellWorker::new(
+        match WorkerId::new(settings.worker_id.clone()) {
+            Ok(id) => {
+                let guarded_log = Arc::new(sql_log.with_lease_guard(id.clone(), clock.clone()));
+                match CellWorker::new(
                     id,
                     settings.shard_index,
                     settings.shard_count,
                     CELL_LEASE_TTL_MS,
-                    sql_log.clone(),
+                    guarded_log.clone(),
                     clock.clone(),
-                )
-                .ok()
-            }) {
-            Some(worker) => {
-                let worker = Arc::new(worker);
-                tracing::info!(
-                    worker_id = %settings.worker_id,
-                    shard = settings.shard_index,
-                    shards = settings.shard_count,
-                    "live_docs cell worker shard active"
-                );
-                leader.scheduler().spawn(
-                    "live_docs_cell_leases",
-                    Box::pin(async move {
-                        loop {
-                            nessa_timer::clock::sleep(CELL_LEASE_RENEW_EVERY).await;
-                            let _ = worker.renew_all().await;
-                        }
-                    }),
-                );
+                ) {
+                    Ok(worker) => {
+                        let worker = Arc::new(worker);
+                        tracing::info!(
+                            worker_id = %settings.worker_id,
+                            shard = settings.shard_index,
+                            shards = settings.shard_count,
+                            "live_docs cell worker shard active"
+                        );
+                        let renewing = worker.clone();
+                        leader.scheduler().spawn(
+                            "live_docs_cell_leases",
+                            Box::pin(async move {
+                                loop {
+                                    nessa_timer::clock::sleep(CELL_LEASE_RENEW_EVERY).await;
+                                    let (renewed, evicted) = renewing.renew_all().await;
+                                    if !evicted.is_empty() {
+                                        tracing::warn!(
+                                            renewed,
+                                            evicted = evicted.len(),
+                                            "live_docs cell worker lost room leases during renewal"
+                                        );
+                                    }
+                                }
+                            }),
+                        );
+                        let docs = Arc::new(
+                            LiveDocs::new(DocPorts {
+                                merge: Arc::new(YrsMerge),
+                                log: guarded_log,
+                                versions: Arc::new(ArtifactVersions::new(store.clone())),
+                                access: Arc::new(ArtifactAccess::new(store.clone(), policy)),
+                                clock,
+                                document_bytes: MAX_DOCUMENT_BYTES,
+                            })
+                            .with_cell_worker(worker),
+                        );
+                        let tended = Box::pin(keep_tended(docs.clone()));
+                        leader.scheduler().spawn("live_docs", tended);
+                        let removals = Box::pin(follow_removals(docs.clone(), store.removals()));
+                        leader.scheduler().spawn("live_docs_removals", removals);
+                        return Some(docs);
+                    }
+                    Err(error) => {
+                        tracing::warn!(
+                            worker_id = %settings.worker_id,
+                            shard = settings.shard_index,
+                            shards = settings.shard_count,
+                            ?error,
+                            "ignoring invalid live_docs cell worker settings"
+                        );
+                        let log = leader.sql(&LIVE_DOCS)?;
+                        sql_log = SqlDocLog::new(log.store, Arc::new(OsDraws));
+                    }
+                }
             }
-            None => {
+            Err(error) => {
                 tracing::warn!(
                     worker_id = %settings.worker_id,
                     shard = settings.shard_index,
                     shards = settings.shard_count,
+                    ?error,
                     "ignoring invalid live_docs cell worker settings"
                 );
             }
@@ -67,7 +103,7 @@ pub(super) fn open(
     }
     let docs = Arc::new(LiveDocs::new(DocPorts {
         merge: Arc::new(YrsMerge),
-        log: sql_log,
+        log: Arc::new(sql_log),
         versions: Arc::new(ArtifactVersions::new(store.clone())),
         access: Arc::new(ArtifactAccess::new(store.clone(), policy)),
         clock,
@@ -81,143 +117,5 @@ pub(super) fn open(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::composition::{artifacts, leader::lead_locally};
-    use crate::core::RunError;
-    use nessa_artifacts::application::{
-        ArtifactOwner, ArtifactWrite, VersionAsk, VersionDraft, WriteTarget,
-    };
-    use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
-    use nessa_conversation_stores::infrastructure::CedarConversationAccessPolicy;
-    use nessa_docs::application::{DocMerge, LiveEvent, Piece};
-    use nessa_docs::domain::{
-        Author, AuthorKind, Caller, ConnectionEnd, DocId, DocRefusal, PersonId,
-    };
-    use nessa_docs_core::edits::Splice;
-    use nessa_sdk::permissions::ActionContext;
-    use nessa_sdk::sessions::{ArtifactId, ArtifactName, ArtifactSource};
-    use nessa_sdk::values::MediaType;
-    use std::{path::Path, time::Duration};
-
-    async fn gateway(at: &Path) -> (Leader, ArtifactStore, Arc<LiveDocs>) {
-        let namespace = at.join("namespace");
-        if !namespace.exists() {
-            nessa_local_storage::create_directory(&namespace).unwrap();
-        }
-        let (auth, hour) = (at.join("auth"), Duration::from_secs(3600));
-        let leading = async {
-            loop {
-                match lead_locally(Some(&namespace), Some(&auth), hour).await {
-                    Err(RunError::NamespaceInUse(_)) => tokio::task::yield_now().await,
-                    leader => return leader.unwrap(),
-                }
-            }
-        };
-        let leader = tokio::time::timeout(Duration::from_secs(10), leading);
-        let leader = leader.await.unwrap();
-        let store = artifacts::open(&leader, &at.join("conversations"), None);
-        let store = store.unwrap().unwrap();
-        let policy = Arc::new(CedarConversationAccessPolicy::new().unwrap());
-        let docs = open(&leader, &store, policy, None).unwrap();
-        (leader, store, docs)
-    }
-
-    fn caller(person: &str) -> Caller {
-        Caller {
-            author: Author {
-                kind: AuthorKind::Person,
-                person: PersonId::new(person),
-                surface: "desktop".into(),
-            },
-            organization: OrganizationId::new("org").unwrap(),
-            app: AppNamespace::DEFAULT,
-        }
-    }
-
-    async fn plan(store: &ArtifactStore) -> ArtifactId {
-        let id = ArtifactId::from_bytes(*b"a-live-document!");
-        let ana = PrincipalId::new("ana").unwrap();
-        let write = ArtifactWrite {
-            target: WriteTarget::Unlinked {
-                owner: ArtifactOwner {
-                    owner: Owner::person(OrganizationId::new("org").unwrap(), ana),
-                    app: AppNamespace::DEFAULT,
-                },
-                name: ArtifactName::new("plan.md").unwrap(),
-                fresh: id,
-                place: nessa_artifacts::domain::Place::Top,
-            },
-            ask: VersionAsk::Publish,
-            request: None,
-            version: VersionDraft {
-                media_type: MediaType::parse("text/markdown").unwrap(),
-                source: ArtifactSource::Person,
-                author: ActionContext::new("ana", "desktop", "publish").unwrap(),
-                contributors: Vec::new(),
-                recorded_at_ms: 1,
-            },
-        };
-        store.write(b"plan".to_vec(), write).await.unwrap();
-        id
-    }
-
-    #[tokio::test]
-    async fn spec_livedoc_016_a_restarted_gateway_makes_the_version_owed() {
-        let directory = tempfile::tempdir().unwrap();
-        let (leader, store, docs) = gateway(directory.path()).await;
-        let id = plan(&store).await;
-        let doc = DocId::new(id.to_string());
-        let stranger = docs.join(&doc, caller("kai"), None).await;
-        assert_eq!(stranger.err(), Some(DocRefusal::NotFound));
-        let joined = docs.join(&doc, caller("ana"), None).await.unwrap();
-        assert!(joined.can_write);
-        let mut copy = YrsMerge.open(joined.live.writer).unwrap();
-        copy.merge(&joined.change).unwrap();
-        let typed = Splice {
-            at: 4,
-            delete: 0,
-            insert: " A".into(),
-        };
-        let typed = copy.splice(&[typed]).unwrap().unwrap();
-        let typed = Piece {
-            at: 0,
-            data: &typed,
-            more: false,
-        };
-        assert!(docs.change(&joined.live, typed).await.unwrap().is_some());
-        assert_eq!(store.versions(id).await.unwrap().len(), 1);
-        drop((joined, docs, store));
-        leader.release().await.unwrap();
-
-        let (_leader, store, _docs) = gateway(directory.path()).await;
-        let read = tokio::time::timeout(Duration::from_secs(10), async {
-            while store.versions(id).await.unwrap().len() < 2 {
-                tokio::task::yield_now().await;
-            }
-            store.read(id, 2, 0, 64).await.unwrap().1
-        });
-        assert_eq!(read.await.unwrap(), b"plan A");
-    }
-
-    #[tokio::test]
-    async fn spec_livedoc_011_a_deletion_in_the_store_ends_the_document_at_once() {
-        let directory = tempfile::tempdir().unwrap();
-        let (_leader, store, docs) = gateway(directory.path()).await;
-        let id = plan(&store).await;
-        let doc = DocId::new(id.to_string());
-        let mut joined = docs.join(&doc, caller("ana"), None).await.unwrap();
-        let by = ActionContext::new("ana", "desktop", "delete").unwrap();
-        store.delete(id, by, 2).await.unwrap();
-        let ended = tokio::time::timeout(Duration::from_secs(10), async {
-            loop {
-                if let Some(LiveEvent::Ended(reason)) = joined.events.next().await {
-                    return reason;
-                }
-            }
-        });
-        assert_eq!(ended.await.unwrap(), ConnectionEnd::Removed);
-        let again = docs.join(&doc, caller("ana"), None).await;
-        assert_eq!(again.err(), Some(DocRefusal::NotFound));
-    }
-}
+#[path = "../../tests/unit/live_docs.rs"]
+mod tests;

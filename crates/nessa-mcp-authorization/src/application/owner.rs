@@ -170,11 +170,15 @@ impl AuthorizationOwner {
             self.revert_consent(&slot).await;
             return AuthorizeAnswer::AuditUnavailable;
         }
-        let probe = self.http.get(resource).await;
-        let challenge = match probe {
+        let probed = self.http.probe(resource).await;
+        let unauthorized = matches!(&probed, Ok(response) if response.status == 401);
+        let challenge = match probed {
             Ok(response) if response.status == 401 => response.www_authenticate,
-            Ok(_) => return self.finish_no_auth(&slot).await,
-            Err(OAuthCallFailure::NotSent) | Err(OAuthCallFailure::Lost) => {
+            Ok(response) if response.status == 405 => None,
+            Ok(response) if (200..300).contains(&response.status) => {
+                return self.finish_no_auth(&slot).await;
+            }
+            Ok(_) | Err(OAuthCallFailure::NotSent) | Err(OAuthCallFailure::Lost) => {
                 return self.fail_discovery(&slot, false).await;
             }
         };
@@ -182,6 +186,9 @@ impl AuthorizationOwner {
         let discovered = match discovery::discover(&self.http, resource, challenge.as_deref()).await
         {
             Ok(discovered) => discovered,
+            Err(DiscoverFailure::Unprotected) if !unauthorized => {
+                return self.finish_no_auth(&slot).await;
+            }
             Err(DiscoverFailure::UnsupportedRegistration) => {
                 return self.fail_discovery(&slot, true).await
             }

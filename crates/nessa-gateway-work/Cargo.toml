@@ -39,6 +39,7 @@ nessa-vault = { path = "../nessa-vault" }
 nessa-workflows = { path = "../nessa-workflows" }
 async-trait = "0.1"
 base64 = "0.22"
+cedar-policy = { version = "=4.12.0", default-features = false }
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 futures-util = "0.3"
 getrandom = "0.3"

@@ -368,3 +368,63 @@ async fn a_route_store_that_never_answers_still_closes_the_socket_in_time() {
     );
     drop(standby);
 }
+
+#[tokio::test]
+async fn standby_stop_drains_in_flight_connections_and_returns_listener() {
+    let authority = Authority::new();
+    let product = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = product.local_addr().unwrap();
+    let standby = stand_by(
+        product,
+        SlotId::new("b").unwrap(),
+        Arc::new(Stalled),
+        authority.identity(NAME, &authority),
+        RelayTiming {
+            handshake: Duration::from_secs(5),
+            route_wait: Duration::from_secs(30),
+            route_poll: Duration::from_secs(5),
+        },
+    );
+    let mut client = TcpStream::connect(address).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let stopped = tokio::time::timeout(Duration::from_secs(2), standby.stop())
+        .await
+        .expect("stop drains promptly")
+        .expect("stop returns listener");
+    assert_eq!(stopped.local_addr().unwrap(), address);
+    let mut buf = [0u8; 1];
+    let n = tokio::time::timeout(Duration::from_secs(2), client.read(&mut buf))
+        .await
+        .expect("client sees EOF after drain")
+        .unwrap();
+    assert_eq!(n, 0);
+}
+
+#[tokio::test]
+async fn standby_enforces_connection_semaphore_limit() {
+    let authority = Authority::new();
+    let product = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = product.local_addr().unwrap();
+    let standby = super::standby::stand_by_with_limit(
+        product,
+        SlotId::new("b").unwrap(),
+        Arc::new(Stalled),
+        authority.identity(NAME, &authority),
+        RelayTiming {
+            handshake: Duration::from_secs(5),
+            route_wait: Duration::from_secs(30),
+            route_poll: Duration::from_secs(5),
+        },
+        1,
+    );
+    let _first = TcpStream::connect(address).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let mut second = TcpStream::connect(address).await.unwrap();
+    let mut buf = [0u8; 1];
+    let n = tokio::time::timeout(Duration::from_secs(2), second.read(&mut buf))
+        .await
+        .expect("second connection rejected immediately when semaphore is full")
+        .unwrap();
+    assert_eq!(n, 0);
+    let _ = standby.stop().await.unwrap();
+}

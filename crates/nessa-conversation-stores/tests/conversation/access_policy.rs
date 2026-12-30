@@ -5236,3 +5236,33 @@ fn spec_review_010_a_folder_choice_is_never_easy_for_the_voice_or_the_helper() {
     assert!(easy(None));
     assert!(!easy(Some("folder")));
 }
+
+#[test]
+fn profile_sources_includes_schema_and_every_policy_and_each_changes_receiver_profile_digest() {
+    let sources = CedarConversationAccessPolicy::profile_sources();
+    assert_eq!(sources.len(), 1 + POLICIES.len());
+    assert_eq!(sources[0], SCHEMA);
+    for (index, policy) in POLICIES.iter().enumerate() {
+        assert_eq!(sources[index + 1], *policy, "missing POLICIES[{index}]");
+    }
+
+    let baseline =
+        crate::infrastructure::CedarOwnerPhonePolicyEvaluator::receiver_profile_digest(
+            "auth-digest",
+            &sources,
+        );
+    for changed in 0..sources.len() {
+        let mut owned: Vec<String> = sources.iter().map(|s| (*s).to_owned()).collect();
+        owned[changed].push_str("\n// mutated");
+        let refs: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let mutated =
+            crate::infrastructure::CedarOwnerPhonePolicyEvaluator::receiver_profile_digest(
+                "auth-digest",
+                &refs,
+            );
+        assert_ne!(
+            mutated, baseline,
+            "mutating profile_sources()[{changed}] did not change receiver_profile_digest"
+        );
+    }
+}

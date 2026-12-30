@@ -1,4 +1,5 @@
 mod admin;
+mod cedar;
 mod directory;
 mod joining;
 mod prepared;
@@ -23,6 +24,33 @@ use nessa_enterprise::domain::EnterpriseView;
 use nessa_enterprise::link::application::LinkedOrganization;
 use nessa_gateway_frame::{Caller, Refused, Routes};
 use nessa_product_values::SharedRefusal;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct InviteListPolicyUnavailable;
+
+pub(crate) struct InviteListFacts<'a> {
+    pub(crate) principal: &'a str,
+    pub(crate) organization: &'a str,
+    pub(crate) role: MembershipRole,
+    pub(crate) of_one: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct InviteListDecision {
+    pub(crate) allowed: bool,
+    pub(crate) policies: Vec<String>,
+}
+
+pub(crate) trait InviteListPolicyEvaluator: Send + Sync {
+    fn may_list_invites(
+        &self,
+        facts: &InviteListFacts<'_>,
+    ) -> Result<InviteListDecision, InviteListPolicyUnavailable>;
+}
+
+fn local_invite_policy() -> Result<cedar::CedarInviteListPolicy, InviteListPolicyUnavailable> {
+    cedar::CedarInviteListPolicy::new()
+}
 
 #[async_trait]
 pub trait WaitingInvite: Send + Sync {
@@ -70,16 +98,41 @@ impl EnterpriseArea {
         linked.ok_or(Refused::Shared(SharedRefusal::NotSupported))
     }
 
-    async fn is_admin_here<E>(&self, caller: &Caller) -> Result<bool, Refused<E>> {
+    async fn current_role<E>(&self, caller: &Caller) -> Result<MembershipRole, Refused<E>> {
         let read = ReadCurrentSession {
             access: self.access.as_ref(),
             clock: self.clock.as_ref(),
         };
         match read.execute(caller.session()).await {
-            Ok(now) => Ok(now.membership.role() == MembershipRole::Admin),
+            Ok(now) => Ok(now.membership.role()),
             Err(error) if error.is_momentary() => Err(Refused::Shared(SharedRefusal::Unavailable)),
             Err(_) => Err(Refused::Shared(SharedRefusal::NotAllowed)),
         }
+    }
+
+    async fn may_list_local_invites<E>(
+        &self,
+        caller: &Caller,
+        of_one: bool,
+    ) -> Result<bool, Refused<E>> {
+        let role = self.current_role(caller).await?;
+        let policy =
+            local_invite_policy().map_err(|_| Refused::Shared(SharedRefusal::Unavailable))?;
+        let decision = policy
+            .may_list_invites(&InviteListFacts {
+                principal: caller.principal().as_str(),
+                organization: caller.organization().as_str(),
+                role,
+                of_one,
+            })
+            .map_err(|_| Refused::Shared(SharedRefusal::Unavailable))?;
+        if !decision.allowed {
+            tracing::debug!(
+                policies = ?decision.policies,
+                "local enterprise invite listing denied by Cedar policy"
+            );
+        }
+        Ok(decision.allowed)
     }
 }
 

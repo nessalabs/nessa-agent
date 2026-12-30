@@ -534,6 +534,25 @@ pub fn sync_directory_beneath(root: &Path, relative: &Path) -> io::Result<()> {
         verify_directory(&root.join(relative))
     }
 }
+
+pub fn clear_stale_temporaries(directory: &Path) -> io::Result<()> {
+    verify_directory(directory)?;
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        if name.starts_with(TEMPORARY_PREFIX) && name.ends_with(TEMPORARY_SUFFIX) {
+            match fs::remove_file(entry.path()) {
+                Ok(()) => {}
+                Err(error)
+                    if error.kind() == io::ErrorKind::NotFound
+                        || error.kind() == io::ErrorKind::PermissionDenied => {}
+                Err(error) => return Err(error),
+            }
+        }
+    }
+    Ok(())
+}
 fn rename_file(file: &File, to: &Path, replace: bool) -> io::Result<()> {
     let name = wide(to)?;
     let name_bytes = name

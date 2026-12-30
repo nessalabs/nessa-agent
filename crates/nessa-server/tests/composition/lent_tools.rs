@@ -37,6 +37,7 @@ async fn spec_lent_005_an_agent_is_opened_with_a_pass_the_gateways_socket_takes(
                 Arc::new(crate::agents::application::UncapturedEnvironment::default()),
                 None,
             ),
+            hosted: false,
         },
         false,
         GatewayServers {

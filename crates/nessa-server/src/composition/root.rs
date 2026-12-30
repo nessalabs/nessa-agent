@@ -324,6 +324,8 @@ impl CompositionRoot {
             github_live,
             workflows,
             documents,
+            grant_policy,
+            auth_revisions,
         } = composed;
         let conversations = product.conversation.service.clone();
         let warm_ups = Arc::new(warm_ups);
@@ -475,7 +477,7 @@ impl CompositionRoot {
             .map_err(RunError::Serve)?;
         }
         let listen_path = config.namespace().map(crate::env::listen_record);
-        if let Some(path) = &listen_path {
+        let published_listen = if let Some(path) = &listen_path {
             let record = ListenRecord {
                 gateway_id: product.gateway_id().as_str().to_owned(),
                 build_version: crate::env::VERSION.to_owned(),
@@ -491,11 +493,15 @@ impl CompositionRoot {
                 ),
             };
             let path = path.clone();
-            nessa_telemetry::blocking(move || listen_record::publish(&path, &record))
-                .await
-                .map_err(|error| RunError::Serve(std::io::Error::other(error.to_string())))?
-                .map_err(RunError::Serve)?;
-        }
+            let instance =
+                nessa_telemetry::blocking(move || listen_record::publish_instance(&path, &record))
+                    .await
+                    .map_err(|error| RunError::Serve(std::io::Error::other(error.to_string())))?
+                    .map_err(RunError::Serve)?;
+            Some(instance)
+        } else {
+            None
+        };
 
         let _github_relay = github_live.and_then(|live| {
             let sources = product
@@ -513,7 +519,13 @@ impl CompositionRoot {
         let binary_ws_auth = super::live_docs_ws::BinaryWsAuth {
             verifier: product.verifier.clone(),
             access: product.access.clone(),
+            clock: product.clock.clone(),
+            policy: product.policy.clone(),
+            grant_policy,
+            gateway: product.gateway.clone(),
             audience: product.audience.clone(),
+            browser_sessions: product.browser.sessions.clone(),
+            revisions: Some(auth_revisions),
         };
         let live = live_route(feeds, served.clone(), within);
         let mut router = http::router(product).merge(preview_routes(desk.previews).merge(live));
@@ -882,8 +894,8 @@ impl CompositionRoot {
                 }
             })
             .await;
-        if let Some(path) = &listen_path {
-            if let Err(error) = listen_record::withdraw(path, std::process::id()) {
+        if let (Some(path), Some(instance)) = (&listen_path, &published_listen) {
+            if let Err(error) = listen_record::withdraw_instance(path, instance) {
                 tracing::warn!(%error, "listen record could not be withdrawn");
             }
         }
@@ -963,26 +975,40 @@ async fn serve_with_cleanup(
     cleanup: impl Future<Output = ()> + Send + 'static,
 ) -> (Result<(), Error>, Result<(), JoinError>) {
     let (stop, stopped) = tokio::sync::watch::channel(false);
-    let cleanup = tokio::spawn(async move {
-        signal.await;
-        let _ = stop.send(true);
-        cleanup.await;
-    });
+    let stop = Arc::new(stop);
+    let cleanup = {
+        let stop = Arc::clone(&stop);
+        let mut stopped = stopped.clone();
+        tokio::spawn(async move {
+            tokio::select! {
+                () = signal => {
+                    let _ = stop.send(true);
+                }
+                _ = stopped.wait_for(|stopped| *stopped) => {}
+            }
+            cleanup.await;
+        })
+    };
     let until_stopped = |mut stopped: tokio::sync::watch::Receiver<bool>| async move {
         let _ = stopped.wait_for(|stopped| *stopped).await;
     };
     #[cfg(unix)]
     let unix = unix.map(|unix| {
+        let stop = Arc::clone(&stop);
         let serving = axum::serve(unix, router.clone())
             .with_graceful_shutdown(until_stopped(stopped.clone()));
-        let task = tokio::spawn(async move { serving.await });
-        task
+        tokio::spawn(async move {
+            let result = serving.await;
+            let _ = stop.send(true);
+            result
+        })
     });
     #[cfg(not(unix))]
     let unix: Option<tokio::task::JoinHandle<Result<(), Error>>> = unix.map(|never| match never {});
     let served = axum::serve(listener, router)
         .with_graceful_shutdown(until_stopped(stopped))
         .await;
+    let _ = stop.send(true);
     let served = match unix {
         Some(unix) => match unix.await {
             Ok(unix_served) => served.and(unix_served),

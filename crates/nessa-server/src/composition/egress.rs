@@ -206,6 +206,79 @@ fn server_certificate_ttl(setting: Option<String>) -> Result<Duration, RunError>
     }
 }
 
+pub(crate) const RETIRING_ROOT_GRACE_SECS: u64 = 24 * 60 * 60;
+
+pub(crate) fn previous_sandbox_root_ca() -> nessa_sandbox::domain::SecretRef {
+    nessa_sandbox::domain::SecretRef {
+        scope: "cell".to_owned(),
+        name: "sandbox-root-ca-previous".to_owned(),
+    }
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RetiringRoot {
+    cert_pem: String,
+    expires_at_secs: u64,
+}
+
+pub(crate) fn record_retiring_root(
+    secrets: &dyn SandboxSecrets,
+    cert_pem: &str,
+    now: std::time::SystemTime,
+) {
+    let now_secs = now
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs());
+    let payload = match serde_json::to_vec(&RetiringRoot {
+        cert_pem: format!("{}\n", cert_pem.trim()),
+        expires_at_secs: now_secs.saturating_add(RETIRING_ROOT_GRACE_SECS),
+    }) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            tracing::warn!(%error, "could not serialize retiring sandbox root CA");
+            return;
+        }
+    };
+    if let Err(error) = secrets.write(&previous_sandbox_root_ca(), &payload) {
+        tracing::warn!(
+            %error,
+            "could not store retiring sandbox root CA for 24h dual-root trust"
+        );
+    }
+}
+
+fn trusted_workload_roots(
+    secrets: &dyn SandboxSecrets,
+    current_root_pem: &str,
+    now: std::time::SystemTime,
+) -> String {
+    let mut bundle = format!("{}\n", current_root_pem.trim());
+    let now_secs = now
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs());
+    match secrets.read(&previous_sandbox_root_ca()) {
+        Ok(Some(bytes)) => match serde_json::from_slice::<RetiringRoot>(&bytes) {
+            Ok(retiring) if retiring.expires_at_secs > now_secs => {
+                let previous = retiring.cert_pem.trim();
+                if !previous.is_empty() && previous != current_root_pem.trim() {
+                    bundle.push_str(previous);
+                    bundle.push('\n');
+                }
+            }
+            Ok(_) => {}
+            Err(error) => {
+                tracing::warn!(%error, "ignoring unreadable retiring sandbox root CA record");
+            }
+        },
+        Ok(None) => {}
+        Err(error) => {
+            tracing::warn!(%error, "could not read retiring sandbox root CA record");
+        }
+    }
+    bundle
+}
+
 fn workload_listener(
     place: &Place,
     sandboxes: Arc<dyn SandboxSecrets>,
@@ -215,7 +288,11 @@ fn workload_listener(
         DeploymentId::new(place.deployment_name()).map_err(|error| failed("deployment")(&error))?;
     let first = issue_egress_server(sandboxes.as_ref(), &deployment, ttl)
         .map_err(|error| failed("egress certificate")(&format!("{error:?}")))?;
-    let root = first.workload_root_pem.clone();
+    let roots = trusted_workload_roots(
+        sandboxes.as_ref(),
+        &first.workload_root_pem,
+        nessa_timer::clock::wall_now(),
+    );
     let issue: IssueServer = Arc::new(move || {
         issue_egress_server(sandboxes.as_ref(), &deployment, ttl)
             .map(|issued| ServerCertificate {
@@ -225,7 +302,7 @@ fn workload_listener(
             })
             .map_err(|error| std::io::Error::other(format!("{error:?}")))
     });
-    WorkloadListener::new(issue, &root, &place.deployment_name())
+    WorkloadListener::new(issue, &roots, &place.deployment_name())
         .map_err(|error| failed("workload listener")(&error))
 }
 

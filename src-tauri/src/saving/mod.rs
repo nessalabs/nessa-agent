@@ -154,9 +154,15 @@ fn let_go_when_idle(sessions: Arc<SaveSessions>, token: String) {
 
 #[tauri::command]
 pub async fn save_file_begin(
+    window: tauri::WebviewWindow,
     name: String,
     deps: State<'_, SavingDeps>,
 ) -> Result<Begun, FileNotSaved> {
+    crate::window_policy::require_window_label(
+        &window,
+        crate::window_policy::CONVERSATION_WINDOWS,
+    )
+    .map_err(|error| FileNotSaved::new(NotSavedReason::NoDialog, error))?;
     let token = new_token()?;
     let sessions = deps.save_sessions.clone();
     let outcome = begun(
@@ -175,9 +181,15 @@ pub async fn save_file_begin(
 
 #[tauri::command]
 pub async fn save_file_part(
+    window: tauri::WebviewWindow,
     request: Request<'_>,
     deps: State<'_, SavingDeps>,
 ) -> Result<(), FileNotSaved> {
+    crate::window_policy::require_window_label(
+        &window,
+        crate::window_policy::CONVERSATION_WINDOWS,
+    )
+    .map_err(|error| FileNotSaved::new(NotSavedReason::NotOpen, error))?;
     let outcome = async {
         let token = request
             .headers()
@@ -195,18 +207,30 @@ pub async fn save_file_part(
 
 #[tauri::command]
 pub async fn save_file_finish(
+    window: tauri::WebviewWindow,
     token: String,
     deps: State<'_, SavingDeps>,
 ) -> Result<(), FileNotSaved> {
+    crate::window_policy::require_window_label(
+        &window,
+        crate::window_policy::CONVERSATION_WINDOWS,
+    )
+    .map_err(|error| FileNotSaved::new(NotSavedReason::NotOpen, error))?;
     let sessions = deps.save_sessions.clone();
     logged(on_disk(move || sessions.finish(&token)).await)
 }
 
 #[tauri::command]
 pub async fn save_file_abort(
+    window: tauri::WebviewWindow,
     token: String,
     deps: State<'_, SavingDeps>,
 ) -> Result<(), FileNotSaved> {
+    crate::window_policy::require_window_label(
+        &window,
+        crate::window_policy::CONVERSATION_WINDOWS,
+    )
+    .map_err(|error| FileNotSaved::new(NotSavedReason::NotOpen, error))?;
     let sessions = deps.save_sessions.clone();
     on_disk(move || {
         sessions.abort(&token);

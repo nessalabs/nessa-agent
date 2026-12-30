@@ -20,9 +20,9 @@ nessa-data = { path = "../nessa-data" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 async-trait = "0.1"
 base64 = "0.22"
+chacha20poly1305 = "=0.10.1"
 futures-util = "0.3"
 getrandom = "0.3"
-hmac = "0.12"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "json"] }
 serde = { version = "1", features = ["derive"] }
 tracing = "0.1"

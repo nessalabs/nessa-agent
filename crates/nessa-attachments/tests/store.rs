@@ -939,6 +939,48 @@ async fn bytes_are_never_lost_while_a_hold_on_them_exists() {
     }
 }
 
+#[tokio::test]
+async fn release_only_records_failure_when_target_hold_is_corrupt_but_skips_other_corrupt_holds() {
+    let root = tempfile::tempdir().unwrap();
+    let store = open(root.path());
+    let target = upload(&store, CONVERSATION, b"target-bytes").await;
+    let other = upload(&store, CONVERSATION, b"other-bytes").await;
+
+    let corrupt_path = root.path().join("attachments").join(path_of(&target));
+    fs::write(&corrupt_path, b"{not valid json").unwrap();
+
+    // Releasing an unrelated attachment skips the corrupt sibling hold.
+    let other_report = store
+        .release(
+            &organization("org"),
+            &conversation(CONVERSATION),
+            ReleaseScope::Only(other.stored()),
+            &release_evidence(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(other_report.failures, 0);
+    assert_eq!(other_report.retired.len(), 1);
+
+    // Releasing the attachment whose own hold is corrupt records a failure.
+    let target_report = store
+        .release(
+            &organization("org"),
+            &conversation(CONVERSATION),
+            ReleaseScope::Only(target.stored()),
+            &release_evidence(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(target_report.failures, 1);
+    assert!(
+        !target_report
+            .retired
+            .iter()
+            .any(|retired| retired.hold().stored() == target.stored())
+    );
+}
+
 #[path = "artifacts.rs"]
 mod artifact_tests;
 

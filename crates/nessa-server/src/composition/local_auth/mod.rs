@@ -226,6 +226,8 @@ pub(super) struct LocalProduct {
     pub(super) voice: Option<super::voice::Voice>,
     pub(super) github_live: Option<Arc<crate::github_relay::application::LiveEvents>>,
     pub(super) documents: Option<nessa_gateway_cloud::live_docs::DocHub>,
+    pub(super) grant_policy: Arc<dyn nessa_auth::application::ports::GrantPolicyEvaluator>,
+    pub(super) auth_revisions: Arc<dyn nessa_auth::application::credential_admin::AuthRevisionSource>,
 }
 
 #[cfg(unix)]
@@ -1174,7 +1176,7 @@ pub(super) async fn product_state(
             }),
             access: Arc::new(AdmissionAccess(store.clone())),
             clock: Arc::new(SystemClock),
-            policy,
+            policy: policy.clone(),
             uptime_clock: uptime,
             agents: agents.served(),
         },
@@ -1900,6 +1902,8 @@ pub(super) async fn product_state(
         github_live,
         workflows,
         documents: doc_hub,
+        grant_policy: policy,
+        auth_revisions: store,
     })
 }
 
@@ -2172,6 +2176,7 @@ async fn conversations(
                         std::env::var_os(key)
                     }),
                     search_path: search_path.clone(),
+                    hosted: !leader.is_local(),
                 },
                 packaged_agents,
                 super::mcp_servers::GatewayServers {

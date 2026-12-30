@@ -59,16 +59,19 @@ impl Unavailable {
     }
 }
 
+const PROFILE_SOURCES_LEN: usize = 1 + POLICIES.len();
+const _: () = assert!(PROFILE_SOURCES_LEN == 1 + POLICIES.len());
+
 impl CedarConversationAccessPolicy {
-    pub fn profile_sources() -> [&'static str; 6] {
-        [
-            SCHEMA,
-            POLICIES[0],
-            POLICIES[1],
-            POLICIES[2],
-            POLICIES[3],
-            POLICIES[4],
-        ]
+    pub fn profile_sources() -> [&'static str; PROFILE_SOURCES_LEN] {
+        let mut sources = [""; PROFILE_SOURCES_LEN];
+        sources[0] = SCHEMA;
+        let mut index = 0;
+        while index < POLICIES.len() {
+            sources[index + 1] = POLICIES[index];
+            index += 1;
+        }
+        sources
     }
 
     pub fn new() -> Result<Self, String> {

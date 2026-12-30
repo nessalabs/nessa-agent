@@ -543,14 +543,20 @@ impl Files {
     ) -> io::Result<ReleaseReport> {
         let _changes = self.lock()?;
         let mut report = ReleaseReport::default();
+        let only_path = match scope {
+            ReleaseScope::Only(target) => Some(hold_path(organization_id, conversation_id, target)),
+            ReleaseScope::All => None,
+        };
         for (path, record) in self.conversation_records(organization_id, conversation_id)? {
             if let Ok(record) = &record {
                 if !scope.covers(record.hold.stored()) {
                     continue;
                 }
             }
-            if matches!(scope, ReleaseScope::Only(_)) && record.is_err() {
-                continue;
+            if let Some(target_path) = &only_path {
+                if record.is_err() && path != *target_path {
+                    continue;
+                }
             }
             let retired = record.and_then(|record| {
                 let (was, original) = match &record.state {

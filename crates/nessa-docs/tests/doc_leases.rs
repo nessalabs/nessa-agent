@@ -213,3 +213,170 @@ async fn postgres_doc_leases_satisfies_contract_and_prevents_split_brain() {
     assert_eq!(winners, 1);
     assert_eq!(held, 7);
 }
+
+#[tokio::test]
+async fn sql_doc_log_lease_guard_enforces_active_lease() {
+    use nessa_docs::{
+        application::{DocLogError, LogEntry},
+        stand_ins::ManualClock,
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let db_dir = dir.path().join("db");
+    std::fs::create_dir(&db_dir).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&db_dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    let store = SqlStore::sqlite(
+        &db_dir.join("lease-guard.sqlite3"),
+        SCHEMA,
+        Epoch::new(1).unwrap(),
+    )
+    .unwrap();
+    let clock = Arc::new(ManualClock::default());
+    clock.advance(1_000);
+    let worker = WorkerId::new("pod-a").unwrap();
+    let log = SqlDocLog::new(store, Arc::new(OsDraws)).with_lease_guard(worker.clone(), clock.clone());
+
+    let doc = DocId::new("guarded-doc");
+    let claimed = DocLog::claim(&log, &doc).await.unwrap();
+
+    let entry = |head: u64| LogEntry {
+        head,
+        change: Some(vec![1, 2, 3]),
+        author: None,
+        request: None,
+        answer: None,
+        thread: None,
+        at_ms: 1_000,
+        owes: Vec::new(),
+        version: None,
+    };
+
+    // Without an active lease in doc_leases, write must be fenced as Superseded.
+    assert_eq!(
+        DocLog::write(&log, &doc, claimed.session, entry(1)).await,
+        Err(DocLogError::Superseded)
+    );
+
+    // Acquire lease -> write succeeds.
+    log.acquire(&doc, &worker, 1_000, 5_000).await.unwrap();
+    DocLog::write(&log, &doc, claimed.session, entry(1))
+        .await
+        .unwrap();
+
+    // Advance clock past lease expiry -> write is fenced again.
+    clock.advance(6_000);
+    assert_eq!(
+        DocLog::write(&log, &doc, claimed.session, entry(2)).await,
+        Err(DocLogError::Superseded)
+    );
+}
+
+#[tokio::test]
+async fn live_docs_wires_cell_worker_and_checkpoints() {
+    use async_trait::async_trait;
+    use nessa_auth_ports::domain::{AppNamespace, OrganizationId};
+    use nessa_docs::{
+        application::{
+            AccessAsk, CellWorker, DocAccess, DocCheckpoints, DocPorts, DocVersions, LiveDocs,
+            NewText, NewVersion, NewestVersion, Save, VersionRefusal, VersionsLeft,
+        },
+        domain::{
+            Author, AuthorKind, Caller, CheckpointPolicy, PersonId, Request, RequestId, ThreadId,
+        },
+        infrastructure::YrsMerge,
+        stand_ins::{ManualClock, MemoryDocCheckpoints, MemoryDocLeases, MemoryDocLog},
+    };
+
+    struct OpenAccess;
+    #[async_trait]
+    impl DocAccess for OpenAccess {
+        async fn may(&self, _: &DocId, _: &Caller, _: AccessAsk) -> Option<bool> {
+            Some(true)
+        }
+    }
+
+    struct StaticVersions;
+    #[async_trait]
+    impl DocVersions for StaticVersions {
+        async fn newest(&self, _: &DocId) -> Result<NewestVersion, VersionRefusal> {
+            Ok(NewestVersion {
+                version: 1,
+                text: "hello\n".into(),
+            })
+        }
+        async fn left(&self, _: &DocId) -> Result<VersionsLeft, VersionRefusal> {
+            Ok(VersionsLeft {
+                versions: 100,
+                bytes: 1_000_000,
+            })
+        }
+        async fn has_thread(&self, _: &DocId, _: &ThreadId) -> Result<bool, VersionRefusal> {
+            Ok(true)
+        }
+        async fn record(&self, _: &DocId, _: NewVersion) -> Result<u32, VersionRefusal> {
+            Ok(2)
+        }
+    }
+
+    let clock = Arc::new(ManualClock::default());
+    clock.advance(10_000);
+    let leases = Arc::new(MemoryDocLeases::new());
+    let worker = Arc::new(
+        CellWorker::new(
+            WorkerId::new("pod-0").unwrap(),
+            0,
+            1,
+            30_000,
+            leases.clone(),
+            clock.clone(),
+        )
+        .unwrap(),
+    );
+    let checkpoints = Arc::new(MemoryDocCheckpoints::default());
+    let docs = LiveDocs::new(DocPorts {
+        merge: Arc::new(YrsMerge),
+        log: Arc::new(MemoryDocLog::default()),
+        versions: Arc::new(StaticVersions),
+        access: Arc::new(OpenAccess),
+        clock,
+        document_bytes: 64 * 1024,
+    })
+    .with_cell_worker(worker.clone())
+    .with_checkpoints(checkpoints.clone(), CheckpointPolicy::new(1, 2).unwrap());
+
+    let doc = DocId::new("doc-wired");
+    let person = PersonId::new("alice");
+    let caller = Caller {
+        author: Author {
+            kind: AuthorKind::Person,
+            person: person.clone(),
+            surface: "desktop".into(),
+        },
+        organization: OrganizationId::new("org-1").unwrap(),
+        app: AppNamespace::DEFAULT,
+    };
+
+    assert_eq!(worker.held_count(), 0);
+    let _joined = docs.join(&doc, caller.clone(), None).await.unwrap();
+    assert_eq!(worker.held_count(), 1);
+
+    let save = Save {
+        author: caller.author,
+        request: Request {
+            id: RequestId::new("req-1"),
+            ask: "edit-1".into(),
+        },
+        new: NewText::Whole {
+            base: 1,
+            text: "hello world\n".into(),
+        },
+        thread: None,
+    };
+    let _ = docs.take(&doc, &save).await.unwrap();
+    let seqs = checkpoints.list_checkpoints(&doc).await.unwrap();
+    assert!(!seqs.is_empty(), "checkpoint must be written after edit");
+}

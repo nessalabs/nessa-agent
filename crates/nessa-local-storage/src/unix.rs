@@ -33,8 +33,17 @@ pub fn open(path: &Path, mode: OpenMode) -> io::Result<File> {
     verify_file(&file)?;
     Ok(file)
 }
+fn lock_temporary(file: &File) -> io::Result<()> {
+    let locked = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
+    if locked != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
 pub fn open_temporary(path: &Path) -> io::Result<File> {
-    open(path, OpenMode::CreateNew)
+    let file = open(path, OpenMode::CreateNew)?;
+    lock_temporary(&file)?;
+    Ok(file)
 }
 pub fn open_beneath(root: &Path, relative: &Path, mode: OpenMode) -> io::Result<File> {
     let (parent, leaf) = open_parent_beneath(root, relative)?;
@@ -55,7 +64,9 @@ pub fn open_beneath(root: &Path, relative: &Path, mode: OpenMode) -> io::Result<
     Ok(file)
 }
 pub fn open_temporary_beneath(root: &Path, relative: &Path) -> io::Result<File> {
-    open_beneath(root, relative, OpenMode::CreateNew)
+    let file = open_beneath(root, relative, OpenMode::CreateNew)?;
+    lock_temporary(&file)?;
+    Ok(file)
 }
 pub fn verify_file(file: &File) -> io::Result<()> {
     match private_regular_file_metadata(file)?.nlink() {
@@ -459,20 +470,206 @@ pub fn sync_directory_beneath(root: &Path, relative: &Path) -> io::Result<()> {
     };
     directory.sync_all()
 }
-pub fn sync_directory(path: &Path) -> io::Result<()> {
-    File::open(path)?.sync_all()
+fn open_sync_directory(path: &Path) -> io::Result<File> {
+    OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC)
+        .open(path)
 }
-pub fn sync_tree(root: &Path) -> io::Result<()> {
-    for entry in fs::read_dir(root)? {
-        let entry = entry?;
-        let kind = entry.file_type()?;
-        if kind.is_dir() {
-            sync_tree(&entry.path())?;
-        } else if kind.is_file() {
-            File::open(entry.path())?.sync_all()?;
+
+struct DirStream(*mut libc::DIR);
+impl Drop for DirStream {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            unsafe {
+                libc::closedir(self.0);
+            }
         }
     }
-    sync_directory(root)
+}
+
+fn read_directory_names(dir: &File) -> io::Result<Vec<CString>> {
+    let dot = CString::new(".").expect("literal dot has no interior nul");
+    let fd = unsafe {
+        libc::openat(
+            dir.as_raw_fd(),
+            dot.as_ptr(),
+            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NONBLOCK | libc::O_CLOEXEC,
+        )
+    };
+    if fd < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let raw = unsafe { libc::fdopendir(fd) };
+    if raw.is_null() {
+        let error = io::Error::last_os_error();
+        unsafe {
+            libc::close(fd);
+        }
+        return Err(error);
+    }
+    let stream = DirStream(raw);
+    let mut names = Vec::new();
+    loop {
+        let entry = unsafe { libc::readdir(stream.0) };
+        if entry.is_null() {
+            break;
+        }
+        let name = unsafe { std::ffi::CStr::from_ptr((*entry).d_name.as_ptr()) };
+        let bytes = name.to_bytes();
+        if bytes == b"." || bytes == b".." {
+            continue;
+        }
+        names.push(CString::from(name));
+    }
+    Ok(names)
+}
+
+fn fstatat_nofollow(dir: &File, name: &CString) -> io::Result<Option<libc::stat>> {
+    let mut stat = std::mem::MaybeUninit::<libc::stat>::zeroed();
+    if unsafe {
+        libc::fstatat(
+            dir.as_raw_fd(),
+            name.as_ptr(),
+            stat.as_mut_ptr(),
+            libc::AT_SYMLINK_NOFOLLOW,
+        )
+    } != 0
+    {
+        let error = io::Error::last_os_error();
+        return if error.kind() == io::ErrorKind::NotFound {
+            Ok(None)
+        } else {
+            Err(error)
+        };
+    }
+    Ok(Some(unsafe { stat.assume_init() }))
+}
+
+fn sync_directory_tree(dir: &File) -> io::Result<()> {
+    for name in read_directory_names(dir)? {
+        let Some(stat) = fstatat_nofollow(dir, &name)? else {
+            continue;
+        };
+        match stat.st_mode & libc::S_IFMT {
+            libc::S_IFDIR => {
+                let fd = unsafe {
+                    libc::openat(
+                        dir.as_raw_fd(),
+                        name.as_ptr(),
+                        libc::O_RDONLY
+                            | libc::O_DIRECTORY
+                            | libc::O_NOFOLLOW
+                            | libc::O_NONBLOCK
+                            | libc::O_CLOEXEC,
+                    )
+                };
+                if fd < 0 {
+                    let error = io::Error::last_os_error();
+                    if error.kind() == io::ErrorKind::NotFound {
+                        continue;
+                    }
+                    return Err(error);
+                }
+                let child = unsafe { File::from_raw_fd(fd) };
+                sync_directory_tree(&child)?;
+            }
+            libc::S_IFREG => {
+                let fd = unsafe {
+                    libc::openat(
+                        dir.as_raw_fd(),
+                        name.as_ptr(),
+                        libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC,
+                    )
+                };
+                if fd < 0 {
+                    let error = io::Error::last_os_error();
+                    if error.kind() == io::ErrorKind::NotFound {
+                        continue;
+                    }
+                    return Err(error);
+                }
+                let file = unsafe { File::from_raw_fd(fd) };
+                if file.metadata()?.is_file() {
+                    file.sync_all()?;
+                }
+            }
+            _ => {}
+        }
+    }
+    dir.sync_all()
+}
+
+pub fn sync_directory(path: &Path) -> io::Result<()> {
+    open_sync_directory(path)?.sync_all()
+}
+pub fn sync_tree(root: &Path) -> io::Result<()> {
+    let dir = open_sync_directory(root)?;
+    sync_directory_tree(&dir)
+}
+
+pub fn clear_stale_temporaries(directory: &Path) -> io::Result<()> {
+    let dir = open_root(directory)?;
+    for name in read_directory_names(&dir)? {
+        let Ok(text) = name.to_str() else { continue };
+        if !text.starts_with(TEMPORARY_PREFIX) || !text.ends_with(TEMPORARY_SUFFIX) {
+            continue;
+        }
+        let fd = unsafe {
+            libc::openat(
+                dir.as_raw_fd(),
+                name.as_ptr(),
+                libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC,
+            )
+        };
+        if fd < 0 {
+            let error = io::Error::last_os_error();
+            if error.kind() == io::ErrorKind::NotFound
+                || error.raw_os_error() == Some(libc::ELOOP)
+            {
+                continue;
+            }
+            return Err(error);
+        }
+        let file = unsafe { File::from_raw_fd(fd) };
+        let metadata = file.metadata()?;
+        if !metadata.is_file() || metadata.uid() != unsafe { libc::geteuid() } {
+            continue;
+        }
+        // Only unlink temporary files no active writer holds locked.
+        let locked = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
+        if locked != 0 {
+            let error = io::Error::last_os_error();
+            if error.kind() == io::ErrorKind::WouldBlock
+                || error.raw_os_error() == Some(libc::EWOULDBLOCK)
+                || error.raw_os_error() == Some(libc::EAGAIN)
+            {
+                continue;
+            }
+            return Err(error);
+        }
+        let Some(current) = fstatat_nofollow(&dir, &name)? else {
+            continue;
+        };
+        #[cfg(target_vendor = "apple")]
+        let current_dev = current.st_dev as u64;
+        #[cfg(target_os = "linux")]
+        let current_dev = current.st_dev;
+        if current.st_mode & libc::S_IFMT != libc::S_IFREG
+            || current_dev != metadata.dev()
+            || current.st_ino != metadata.ino()
+        {
+            continue;
+        }
+        let removed = unsafe { libc::unlinkat(dir.as_raw_fd(), name.as_ptr(), 0) };
+        if removed != 0 {
+            let error = io::Error::last_os_error();
+            if error.kind() != io::ErrorKind::NotFound {
+                return Err(error);
+            }
+        }
+    }
+    Ok(())
 }
 pub fn replace(from: &Path, to: &Path) -> io::Result<()> {
     fs::rename(from, to)

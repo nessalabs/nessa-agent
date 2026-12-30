@@ -577,6 +577,54 @@ fn original_input_cache_checks_the_aggregate_encoded_bound_before_retaining() {
 }
 
 #[test]
+fn streamed_output_cache_enforces_aggregate_budget_and_releases_on_completion() {
+    let mut tools = ObservedTools::default();
+    let chunk = "x".repeat(MAX_STREAMED_OUTPUT_BYTES);
+    let slots = MAX_RETAINED_OUTPUT_BYTES / MAX_STREAMED_OUTPUT_BYTES;
+    for index in 0..slots {
+        let frame = json!({
+            "toolCallId": format!("call-{index}"),
+            "kind": "execute",
+            "_meta": { "terminal_output_delta": { "data": chunk } }
+        });
+        tool_call(&frame, &mut tools).unwrap();
+    }
+    assert_eq!(tools.output_bytes, MAX_RETAINED_OUTPUT_BYTES);
+
+    let overflow = json!({
+        "toolCallId": "call-overflow",
+        "kind": "execute",
+        "_meta": { "terminal_output_delta": { "data": "z" } }
+    });
+    assert_eq!(
+        tool_call(&overflow, &mut tools).unwrap_err(),
+        AgentError::Protocol("tool output retention limit exceeded".into())
+    );
+    assert!(!tools.entries.contains_key("call-overflow"));
+    assert_eq!(tools.output_bytes, MAX_RETAINED_OUTPUT_BYTES);
+
+    let complete = json!({
+        "toolCallId": "call-0",
+        "kind": "execute",
+        "rawOutput": { "formatted_output": "done" }
+    });
+    tool_call(&complete, &mut tools).unwrap();
+    assert_eq!(
+        tools.output_bytes,
+        MAX_RETAINED_OUTPUT_BYTES - MAX_STREAMED_OUTPUT_BYTES
+    );
+
+    tool_call(&overflow, &mut tools).unwrap();
+    assert_eq!(
+        tools.output_bytes,
+        MAX_RETAINED_OUTPUT_BYTES - MAX_STREAMED_OUTPUT_BYTES + 1
+    );
+
+    tools.clear();
+    assert_eq!(tools.output_bytes, 0);
+}
+
+#[test]
 fn rejected_observations_do_not_retain_input_or_charge_its_budget() {
     let mut tools = ObservedTools::default();
     for frame in [

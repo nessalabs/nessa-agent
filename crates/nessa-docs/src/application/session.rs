@@ -1,12 +1,13 @@
 use super::host::{engine_ports, hex, id, Fact, MarkdownHost, Typed, Versions};
 use super::merge::{weighed, HostedDoc, HostedMerge};
 use super::ports::{
-    DocLogError, DocPorts, NewVersion, NewestVersion, Receipt, VersionRefusal, VersionsLeft,
+    compact_and_prune, DocCheckpoints, DocLogError, DocPorts, NewVersion, NewestVersion, Receipt,
+    VersionRefusal, VersionsLeft,
 };
 use super::service::{NewText, Outside, OutsidePresence, Save, LOOK_AGAIN};
 use crate::domain::{
-    Author, AuthorKind, Caller, ConnectionEnd, DocId, DocRefusal, NoRoom, PersonId, Request,
-    SessionNumber, ThreadId, WriterId,
+    Author, AuthorKind, Caller, CheckpointPolicy, CheckpointRecord, ConnectionEnd, DocId,
+    DocRefusal, NoRoom, PersonId, Request, SessionNumber, ThreadId, WriterId,
 };
 use nessa_docs_core::admission::{
     copy_is_due, fits, is_person_number, CHANGE_PER_DOCUMENT, MAX_CONNECTIONS,
@@ -53,6 +54,8 @@ pub(super) struct Session {
     had_writers: Writers,
     last_left: bool,
     access_asked: Instant,
+    checkpoints: Option<(Arc<dyn DocCheckpoints>, CheckpointPolicy)>,
+    edits_since_checkpoint: usize,
 }
 
 fn kept_text(text: &str) -> &str {
@@ -129,7 +132,11 @@ fn asked_by<'a>(person: &'a PersonId, request: &'a Request, named: &'a Id) -> As
 }
 
 impl Session {
-    pub(super) async fn open(ports: &DocPorts, doc: &DocId) -> Result<Self, DocRefusal> {
+    pub(super) async fn open(
+        ports: &DocPorts,
+        doc: &DocId,
+        checkpoints: Option<(Arc<dyn DocCheckpoints>, CheckpointPolicy)>,
+    ) -> Result<Self, DocRefusal> {
         ports.versions.newest(doc).await?;
         let mut texts = HashMap::new();
         let see = |at: At<'_, MarkdownHost>| {
@@ -146,7 +153,7 @@ impl Session {
                 _ => DocRefusal::Unavailable,
             }
         })?;
-        let session = Self::with_versions(ports, doc, log, versions, texts);
+        let session = Self::with_versions(ports, doc, log, versions, texts, checkpoints);
         let mut session = session.ok_or_else(|| {
             tracing::error!(%doc, "a live document's versions do not agree with its log");
             DocRefusal::Unavailable
@@ -161,6 +168,7 @@ impl Session {
         log: LogSession<MarkdownHost>,
         versions: Versions,
         mut texts: HashMap<u64, String>,
+        checkpoints: Option<(Arc<dyn DocCheckpoints>, CheckpointPolicy)>,
     ) -> Option<Self> {
         let Versions {
             head,
@@ -192,6 +200,8 @@ impl Session {
             had_writers: Writers::default(),
             last_left: false,
             access_asked: clock::now(),
+            checkpoints,
+            edits_since_checkpoint: 0,
         };
         for record in owed {
             let text = texts.remove(&record.owed.seq)?;
@@ -378,6 +388,10 @@ impl Session {
         let at_ms = fact.at_ms;
         let place = self.log.change(id, change, fact).await?;
         self.typed(place, author, at_ms);
+        if place.is_some() {
+            self.edits_since_checkpoint = self.edits_since_checkpoint.saturating_add(1);
+            self.checkpoint_when_due(false).await;
+        }
         Ok(place)
     }
 
@@ -402,6 +416,10 @@ impl Session {
             .change_for(id, &whose, author.clone(), change, fact);
         let place = taken.await?;
         self.typed(place, author, at_ms);
+        if place.is_some() {
+            self.edits_since_checkpoint = self.edits_since_checkpoint.saturating_add(1);
+            self.checkpoint_when_due(false).await;
+        }
         Ok(place)
     }
 
@@ -624,6 +642,8 @@ impl Session {
         let request = Some((person, &save.request));
         self.append(request, author, &located.splices, fact).await?;
         self.edited(save, owes, at_ms, [before.into(), located.text.into()]);
+        self.edits_since_checkpoint = self.edits_since_checkpoint.saturating_add(1);
+        self.checkpoint_when_due(false).await;
         Ok(self.log.place())
     }
 
@@ -676,7 +696,50 @@ impl Session {
             ..Fact::default()
         };
         self.log.save_copy(fact).await?;
+        self.checkpoint_when_due(true).await;
         Ok(())
+    }
+
+    async fn checkpoint_when_due(&mut self, force: bool) {
+        let Some((checkpoints, policy)) = self.checkpoints.clone() else {
+            return;
+        };
+        if !force && !policy.should_checkpoint(self.edits_since_checkpoint) {
+            return;
+        }
+        let seq = self.log.place();
+        if seq == 0 {
+            return;
+        }
+        let Ok(doc) = self.document() else {
+            return;
+        };
+        let state = doc.state();
+        match CheckpointRecord::new(seq, state) {
+            Ok(record) => {
+                match compact_and_prune(checkpoints.as_ref(), &self.doc, &record, policy).await {
+                    Ok(_) => {
+                        self.edits_since_checkpoint = 0;
+                    }
+                    Err(error) => {
+                        tracing::warn!(
+                            doc = %self.doc,
+                            seq,
+                            ?error,
+                            "live document checkpoint compaction failed"
+                        );
+                    }
+                }
+            }
+            Err(error) => {
+                tracing::warn!(
+                    doc = %self.doc,
+                    seq,
+                    ?error,
+                    "live document checkpoint could not be built"
+                );
+            }
+        }
     }
 
     fn keep_last_of_each_author(&mut self) {

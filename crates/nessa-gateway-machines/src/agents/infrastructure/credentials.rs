@@ -105,54 +105,114 @@ pub(in crate::agents) fn wait_or_kill(child: &mut Child, limit: Duration) -> Opt
 }
 
 #[cfg(unix)]
+fn valid_process_group(group: u32) -> Option<libc::pid_t> {
+    (group > 1 && group <= i32::MAX as u32).then_some(group as libc::pid_t)
+}
+
+#[cfg(unix)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WaitPoll {
+    Exited,
+    StillRunning,
+    Interrupted,
+    Failed,
+}
+
+#[cfg(unix)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WaitOutcome {
+    Exited,
+    TimedOut,
+    Failed,
+}
+
+#[cfg(unix)]
+fn poll_waitid(group: u32) -> WaitPoll {
+    let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+    let result = unsafe {
+        libc::waitid(
+            libc::P_PID,
+            group,
+            &mut info,
+            libc::WEXITED | libc::WNOWAIT | libc::WNOHANG,
+        )
+    };
+    if result != 0 {
+        if std::io::Error::last_os_error().raw_os_error() == Some(libc::EINTR) {
+            WaitPoll::Interrupted
+        } else {
+            WaitPoll::Failed
+        }
+    } else if unsafe { info.si_pid() } != 0 {
+        WaitPoll::Exited
+    } else {
+        WaitPoll::StillRunning
+    }
+}
+
+#[cfg(unix)]
 pub(in crate::agents) fn wait_status_group(
     child: &mut Child,
     limit: Duration,
 ) -> Result<Option<ExitStatus>, ProbeFailure> {
+    wait_status_group_with(child, limit, poll_waitid)
+}
+
+#[cfg(unix)]
+fn wait_status_group_with(
+    child: &mut Child,
+    limit: Duration,
+    mut poll: impl FnMut(u32) -> WaitPoll,
+) -> Result<Option<ExitStatus>, ProbeFailure> {
     let group = child.id();
+    let Some(pgid) = valid_process_group(group) else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(ProbeFailure::CleanupUnconfirmed);
+    };
     let deadline = clock::os::now() + limit;
-    let answered = loop {
-        let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
-        let result = unsafe {
-            libc::waitid(
-                libc::P_PID,
-                group,
-                &mut info,
-                libc::WEXITED | libc::WNOWAIT | libc::WNOHANG,
-            )
-        };
-        if result != 0 {
-            return Err(ProbeFailure::CleanupUnconfirmed);
-        }
-        if unsafe { info.si_pid() } != 0 {
-            break true;
+    let outcome = loop {
+        match poll(group) {
+            WaitPoll::Exited => break WaitOutcome::Exited,
+            WaitPoll::Interrupted => continue,
+            WaitPoll::Failed => break WaitOutcome::Failed,
+            WaitPoll::StillRunning => {}
         }
         if clock::os::now() >= deadline {
-            break false;
+            break WaitOutcome::TimedOut;
         }
         clock::os::sleep(Duration::from_millis(20));
     };
-    let killed = unsafe { libc::kill(-(group as i32), libc::SIGKILL) };
-    if killed != 0
-        && !answered
-        && std::io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH)
-    {
-        return Err(ProbeFailure::CleanupUnconfirmed);
+    let killed = unsafe { libc::kill(-pgid, libc::SIGKILL) };
+    let kill_failed = killed != 0
+        && !matches!(outcome, WaitOutcome::Exited)
+        && std::io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH);
+    if kill_failed {
+        let _ = child.kill();
     }
     let deadline = clock::os::now() + Duration::from_millis(500);
     let mut status = None;
+    let mut wait_failed = false;
     loop {
         if status.is_none() {
-            status = child
-                .try_wait()
-                .map_err(|_| ProbeFailure::CleanupUnconfirmed)?;
+            match child.try_wait() {
+                Ok(found) => status = found,
+                Err(_) => wait_failed = true,
+            }
         }
-        let result = unsafe { libc::kill(-(group as i32), 0) };
+        let result = unsafe { libc::kill(-pgid, 0) };
         if status.is_some()
             && result == -1
             && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
         {
-            return Ok(if answered { status } else { None });
+            if matches!(outcome, WaitOutcome::Failed) || kill_failed || wait_failed {
+                return Err(ProbeFailure::CleanupUnconfirmed);
+            }
+            return Ok(if matches!(outcome, WaitOutcome::Exited) {
+                status
+            } else {
+                None
+            });
         }
         if clock::os::now() >= deadline {
             return Err(ProbeFailure::CleanupUnconfirmed);

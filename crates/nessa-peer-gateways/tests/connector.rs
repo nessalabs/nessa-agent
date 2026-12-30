@@ -191,3 +191,55 @@ async fn a_relay_refusal_outlives_a_direct_connect_dropped_at_the_callers_deadli
     assert_eq!(refused.kind(), io::ErrorKind::ConnectionRefused);
     serving.await.unwrap();
 }
+
+#[test]
+fn public_only_policy_rejects_private_imds_loopback_and_mapped_addresses() {
+    let policy = PeerAddressPolicy::public_only();
+    for blocked in [
+        "127.0.0.1",
+        "169.254.169.254",
+        "10.0.0.1",
+        "172.16.0.1",
+        "192.168.1.1",
+        "100.64.0.1",
+        "0.0.0.0",
+        "::1",
+        "fe80::1",
+        "fc00::1",
+        "fd12:3456::1",
+        "::ffff:169.254.169.254",
+        "::ffff:127.0.0.1",
+        "::ffff:10.0.0.1",
+    ] {
+        let ip: IpAddr = blocked.parse().unwrap();
+        assert!(!policy.allows(ip), "{blocked} must be rejected");
+    }
+    for allowed in ["93.184.216.34", "2606:2800:220:1:248:1893:25c8:1946"] {
+        let ip: IpAddr = allowed.parse().unwrap();
+        assert!(policy.allows(ip), "{allowed} must be allowed");
+    }
+}
+
+#[test]
+fn explicit_peer_subnet_policy_allows_only_configured_subnet() {
+    let subnet = IpSubnet::new("10.20.0.0".parse().unwrap(), 16).unwrap();
+    let policy = PeerAddressPolicy::with_allowed_subnets(vec![subnet]);
+    assert!(policy.allows("10.20.1.5".parse().unwrap()));
+    assert!(policy.allows("::ffff:10.20.1.5".parse().unwrap()));
+    assert!(!policy.allows("10.21.1.5".parse().unwrap()));
+    assert!(!policy.allows("169.254.169.254".parse().unwrap()));
+    assert!(!policy.allows("127.0.0.1".parse().unwrap()));
+}
+
+#[tokio::test]
+async fn public_only_connector_refuses_loopback_direct_and_relay_dials() {
+    let connector = PolicyTcpPeerConnector::public_only();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let direct_err = connector.connect(addr).await.unwrap_err();
+    assert_eq!(direct_err.kind(), io::ErrorKind::PermissionDenied);
+
+    let relay_addr = RelayAddress::try_from(addr.to_string()).unwrap();
+    let relay_err = connector.relay(&relay_addr, KEY).await.unwrap_err();
+    assert_eq!(relay_err.kind(), io::ErrorKind::PermissionDenied);
+}

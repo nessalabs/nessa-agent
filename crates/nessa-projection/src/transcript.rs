@@ -117,6 +117,12 @@ pub fn fit_within(turn: &mut TranscriptTurn, most: usize) -> Result<usize, PageE
                 turn.clipped = true;
             }
         }
+        if let Some(person_words) = &mut turn.person_words {
+            if person_words.len() > 100 {
+                person_words.truncate(100);
+                turn.clipped = true;
+            }
+        }
         let size = serde_json::to_vec(turn)
             .map_err(|_| PageError::Unavailable)?
             .len();
@@ -124,27 +130,41 @@ pub fn fit_within(turn: &mut TranscriptTurn, most: usize) -> Result<usize, PageE
             return Ok(size);
         }
         turn.clipped = true;
-        budget = next_fit_budget(budget).ok_or(PageError::Unavailable)?;
-        let clip = |text: &mut String| *text = crate::clipped(text, budget);
-        clip(&mut turn.said);
-        clip(&mut turn.reply);
-        for words in turn.person_words.iter_mut().flatten() {
-            clip(&mut words.text);
-        }
-        if let Some(files) = &mut turn.attachments {
-            for file in files {
-                if let Some(name) = &mut file.name {
-                    clip(name);
+        if let Some(next) = next_fit_budget(budget) {
+            budget = next;
+            let item_cap = fit_tool_cap(budget);
+            let clip = |text: &mut String| *text = crate::clipped(text, budget);
+            clip(&mut turn.said);
+            clip(&mut turn.reply);
+            if let Some(person_words) = &mut turn.person_words {
+                person_words.truncate(item_cap);
+                for words in person_words {
+                    clip(&mut words.text);
                 }
             }
-        }
-        if let Some(tools) = &mut turn.tools {
-            tools.truncate(fit_tool_cap(budget));
-            for tool in tools {
-                clip(&mut tool.input);
-                clip(&mut tool.details);
-                clip(&mut tool.title);
+            if let Some(files) = &mut turn.attachments {
+                files.truncate(item_cap);
+                for file in files {
+                    if let Some(name) = &mut file.name {
+                        clip(name);
+                    }
+                }
             }
+            if let Some(tools) = &mut turn.tools {
+                tools.truncate(item_cap);
+                for tool in tools {
+                    clip(&mut tool.input);
+                    clip(&mut tool.details);
+                    clip(&mut tool.title);
+                }
+            }
+        } else if turn.tools.take().is_some()
+            || turn.attachments.take().is_some()
+            || turn.person_words.take().is_some()
+        {
+            continue;
+        } else {
+            return Err(PageError::Unavailable);
         }
     }
 }
@@ -230,4 +250,68 @@ pub fn page(
         result.items.push(turn);
     }
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_turn(attachment_count: usize, person_word_count: usize) -> TranscriptTurn {
+        TranscriptTurn {
+            turn: 1,
+            turn_id: Some("turn-1".to_owned()),
+            said: "hello".to_owned(),
+            reply: "world".to_owned(),
+            tools: None,
+            attachments: Some(
+                (0..attachment_count)
+                    .map(|i| TranscriptAttachment {
+                        attachment_id: format!("sha256:{i:064x}"),
+                        media_type: "image/png".to_owned(),
+                        size: 4096,
+                        name: Some(format!("attachment-{i}.png")),
+                    })
+                    .collect(),
+            ),
+            person_words: Some(
+                (0..person_word_count)
+                    .map(|i| SessionPersonWords {
+                        turn_id: format!("pw-{i}"),
+                        text: format!("steering message number {i}"),
+                    })
+                    .collect(),
+            ),
+            clipped: false,
+        }
+    }
+
+    #[test]
+    fn fit_within_trims_attachments_and_person_words_to_meet_small_budget() {
+        let mut turn = sample_turn(50, 50);
+        let size = fit_within(&mut turn, 512)
+            .ok()
+            .expect("must fit by trimming counts");
+        assert!(size <= 512);
+        assert!(turn.clipped);
+        assert!(turn.attachments.as_ref().map_or(0, Vec::len) < 50);
+        assert!(turn.person_words.as_ref().map_or(0, Vec::len) < 50);
+    }
+
+    #[test]
+    fn fit_within_drops_optional_lists_when_budget_is_very_tight() {
+        let mut turn = sample_turn(20, 20);
+        let size = fit_within(&mut turn, 80)
+            .ok()
+            .expect("must fit minimal turn");
+        assert!(size <= 80);
+        assert!(turn.clipped);
+        assert!(turn.attachments.is_none());
+        assert!(turn.person_words.is_none());
+    }
+
+    #[test]
+    fn fit_within_returns_unavailable_when_minimal_turn_exceeds_budget() {
+        let mut turn = sample_turn(2, 2);
+        assert!(matches!(fit_within(&mut turn, 10), Err(PageError::Unavailable)));
+    }
 }

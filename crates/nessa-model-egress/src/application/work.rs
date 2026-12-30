@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -8,6 +8,8 @@ use tokio::sync::Notify;
 pub struct Work {
     open: AtomicUsize,
     idle: Notify,
+    shutting_down: AtomicBool,
+    shutdown: Notify,
 }
 
 pub struct Working(Arc<Work>);
@@ -20,6 +22,25 @@ impl Work {
 
     pub fn open(&self) -> usize {
         self.open.load(Ordering::SeqCst)
+    }
+
+    pub fn cancel(&self) {
+        self.shutting_down.store(true, Ordering::SeqCst);
+        self.shutdown.notify_waiters();
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.shutting_down.load(Ordering::SeqCst)
+    }
+
+    pub async fn cancelled(&self) {
+        loop {
+            let notified = self.shutdown.notified();
+            if self.is_cancelled() {
+                return;
+            }
+            notified.await;
+        }
     }
 
     pub async fn drained(&self, within: Duration) -> bool {

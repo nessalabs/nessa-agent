@@ -340,14 +340,13 @@ impl Master {
     }
 
     pub fn forward(&self, remote: &str) -> Result<&Path, SshFailure> {
+        let args = forward_args(&self.names.control, &self.alias, &self.names.local, remote)
+            .ok_or_else(|| {
+                SshFailure::Lost("the host's gateway socket path is not a valid unix path".into())
+            })?;
         let output = self
             .program
-            .command(&forward_args(
-                &self.names.control,
-                &self.alias,
-                &self.names.local,
-                remote,
-            ))
+            .command(&args)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())

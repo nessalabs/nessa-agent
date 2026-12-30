@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, readdirSync } from "node:fs"
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 
 export function normalizedPath(path) {
@@ -135,31 +135,98 @@ export function workspaceRustSourceRoots(root, metadata) {
   return [...new Set(roots.map((path) => resolve(path)))]
 }
 
-function pureNetValueReference(item) {
+const PURE_NET_VALUES = new Set([
+  "IpAddr",
+  "Ipv4Addr",
+  "Ipv6Addr",
+  "SocketAddr",
+  "SocketAddrV4",
+  "SocketAddrV6",
+])
+
+function pureNetSegment(segment) {
   const match =
-    /^std::net::(?:([A-Za-z0-9_]+)(?:::[A-Za-z0-9_]+)*|\{([\s\S]*)\})(?:\s+as\s+[A-Za-z0-9_]+)?$/.exec(
-      item,
+    /^net::(?:([A-Za-z0-9_]+)(?:::[A-Za-z0-9_]+)*|\{([\s\S]*)\})(?:\s+as\s+[A-Za-z0-9_]+)?$/.exec(
+      segment.trim(),
     )
   if (!match) return false
   const names = (match[1] ?? match[2])
     .split(",")
     .map((name) => name.trim().split(/\s+as\s+/)[0])
     .filter(Boolean)
-  const values = new Set([
-    "IpAddr",
-    "Ipv4Addr",
-    "Ipv6Addr",
-    "SocketAddr",
-    "SocketAddrV4",
-    "SocketAddrV6",
-  ])
-  return names.length > 0 && names.every((name) => values.has(name))
+  return names.length > 0 && names.every((name) => PURE_NET_VALUES.has(name))
 }
 
-const DOMAIN_CRATES = ["nessa-agent-domain"]
+function pureNetValueReference(item) {
+  if (item.startsWith("std::net::")) return pureNetSegment(item.slice("std::".length))
+  const grouped = /^std::\{([\s\S]*)\}$/.exec(item)
+  if (!grouped) return false
+  const segments = []
+  let depth = 0
+  let start = 0
+  const body = grouped[1]
+  for (let index = 0; index < body.length; index += 1) {
+    const ch = body[index]
+    if (ch === "{") depth += 1
+    else if (ch === "}") depth -= 1
+    else if (ch === "," && depth === 0) {
+      segments.push(body.slice(start, index).trim())
+      start = index + 1
+    }
+  }
+  segments.push(body.slice(start).trim())
+  const nonEmpty = segments.filter(Boolean)
+  if (nonEmpty.length === 0) return false
+  let sawNet = false
+  for (const segment of nonEmpty) {
+    const segNames = new Set(segment.match(/[\p{ID_Start}_][\p{ID_Continue}]*/gu))
+    if (segNames.has("fs") || segNames.has("process")) return false
+    if (segNames.has("net")) {
+      if (!pureNetSegment(segment)) return false
+      sawNet = true
+    }
+  }
+  return sawNet
+}
+
+function loadDomainCrates() {
+  const layersPath = new URL("./crate-layers.json", import.meta.url)
+  if (!existsSync(layersPath)) return ["nessa-agent-domain"]
+  const table = JSON.parse(readFileSync(layersPath, "utf8"))
+  return Object.entries(table.crates ?? {})
+    .filter(([, config]) => config.layer === "domain")
+    .map(([name]) => name)
+}
+
+const DOMAIN_CRATES = loadDomainCrates()
 const APPLICATION_CRATES = ["nessa-agent-engine", "nessa-agent-ports"]
-const inCrate = (path, names) =>
-  names.some((name) => path.includes(`crates/${name}/src/`))
+// Wire/protocol contract crates in the domain layer that intentionally derive/use serde,
+// plus pre-existing domain-layer serde usage tracked for burn-down.
+// Runtime/transport/fs/net/process checks remain enforced on all of these crates.
+const DOMAIN_SERDE_EXEMPTIONS = new Set([
+  "nessa-contract-cloud",
+  "nessa-contract-desk",
+  "nessa-contract-machines",
+  "nessa-contract-people",
+  "nessa-contract-sessions",
+  "nessa-contract-work",
+  "nessa-host-release",
+  "nessa-mcp-protocol",
+  "nessa-product-values",
+  // TODO: pre-existing domain-layer violation in nessa-session-view (uses serde_json and
+  // nessa_sync::replication::catalogue outside src/domain/); remove once cleaned up or
+  // reclassified to the ports layer.
+  "nessa-session-view",
+])
+// TODO: pre-existing domain-layer violation in nessa-session-view (imports
+// nessa_sync::replication::catalogue in read_scope.rs and catalogue_payload.rs); remove
+// once cleaned up or reclassified to the ports layer.
+const DOMAIN_SYNC_EXEMPTIONS = new Set(["nessa-session-view"])
+const crateOf = (path) => /(?:^|\/)crates\/([^/]+)\/src\//.exec(path)?.[1] ?? null
+const inCrate = (path, names) => {
+  const crate = crateOf(path)
+  return crate !== null && names.includes(crate)
+}
 const crateNames = (names) => names.map((name) => name.replaceAll("-", "_"))
 const OUTER_NAMES = [
   "infrastructure",
@@ -175,7 +242,9 @@ const OUTER_NAMES = [
 
 export function rustBoundaryViolations(path, source) {
   path = normalizedPath(path)
-  const domain = /(?:\/domain\/|\/domain\.rs$)/.test(path) || inCrate(path, DOMAIN_CRATES)
+  const crate = crateOf(path)
+  const inDomainModule = /(?:\/domain\/|\/domain\.rs$)/.test(path)
+  const domain = inDomainModule || inCrate(path, DOMAIN_CRATES)
   const application =
     /(?:\/application\/|\/application\.rs$)/.test(path) ||
     inCrate(path, APPLICATION_CRATES)
@@ -200,6 +269,8 @@ export function rustBoundaryViolations(path, source) {
       .replace(/^::/, ""),
     isImport,
   }))
+  const allowSerde = !inDomainModule && crate !== null && DOMAIN_SERDE_EXEMPTIONS.has(crate)
+  const allowSync = !inDomainModule && crate !== null && DOMAIN_SYNC_EXEMPTIONS.has(crate)
   const failures = new Set()
   for (const { item, isImport } of references) {
     const dependency = isImport ? item : item.slice(0, item.lastIndexOf("::"))
@@ -215,15 +286,15 @@ export function rustBoundaryViolations(path, source) {
       failures.add("domain must not reference application DTOs or orchestration")
     if (
       domain &&
-      ["tokio", "tauri", "serde", "serde_json", "reqwest", "axum", "shepherd"].some(
-        (name) => names.has(name),
-      )
+      (["tokio", "tauri", "reqwest", "axum", "shepherd"].some((name) => names.has(name)) ||
+        (!allowSerde && ["serde", "serde_json"].some((name) => names.has(name))))
     )
       failures.add(
         "domain must not reference runtime, transport, or serialization libraries",
       )
     if (
       domain &&
+      !allowSync &&
       names.has("nessa_sync") &&
       !/^nessa_sync::(replication|publishing|shared_log)::domain(::|$)/.test(item)
     )

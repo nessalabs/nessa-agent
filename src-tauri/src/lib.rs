@@ -53,6 +53,7 @@ mod test_executable;
 mod tray;
 mod updater;
 mod vault;
+mod window_policy;
 
 use composition::{BrowserDeps, GatewayDeps, HostComposition, ShellDeps, VaultDeps};
 use gateway::application::Gateway;
@@ -280,6 +281,7 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
                 );
             }
         })
+        .manage(ExitTeardown::default())
         .manage(preview_forward::Forwards::default())
         .manage(hosted_sign_in::default_redirect_probe())
         .invoke_handler(commands)
@@ -461,22 +463,7 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
                 }
             }
             if matches!(event, tauri::RunEvent::Exit) {
-                if let Some(link) = app.try_state::<roles::PanelLink>() {
-                    link.forget_link_file();
-                }
-                browser_loop.clear();
-                if let Some(vault) = app.try_state::<VaultDeps>() {
-                    vault.vault.close();
-                }
-                if let Some(browser) = app.try_state::<BrowserDeps>() {
-                    browser.ssh_hosts.end();
-                }
-                review_notices::infrastructure::leave_before_exit(app);
-                if let (Some(shell), Some(gateway)) =
-                    (app.try_state::<ShellDeps>(), app.try_state::<GatewayDeps>())
-                {
-                    stop_agents_if_asked(&*shell.settings, gateway.gateway.as_deref());
-                }
+                teardown_before_exit(app, Some(&mut browser_loop));
             }
         });
 }
@@ -563,6 +550,99 @@ fn assemble_host(
         folder: own_executable.and_then(|own| app_link::nessa_folder(own, role)),
     };
     HostComposition::assemble(app, stage.to_owned(), browser_commands, role, place)
+}
+
+#[derive(Default)]
+pub(crate) struct ExitTeardown {
+    done: std::sync::atomic::AtomicBool,
+}
+
+impl ExitTeardown {
+    fn claim(&self) -> bool {
+        self.done
+            .compare_exchange(
+                false,
+                true,
+                std::sync::atomic::Ordering::SeqCst,
+                std::sync::atomic::Ordering::SeqCst,
+            )
+            .is_ok()
+    }
+
+    pub(crate) fn run_once(&self, steps: impl FnOnce()) -> bool {
+        if !self.claim() {
+            return false;
+        }
+        steps();
+        true
+    }
+
+    #[cfg(test)]
+    fn restart_if_allowed(
+        &self,
+        allow_exit: impl FnOnce() -> bool,
+        teardown: impl FnOnce(),
+        restart: impl FnOnce(),
+    ) -> bool {
+        if !allow_exit() {
+            return false;
+        }
+        self.run_once(teardown);
+        restart();
+        true
+    }
+}
+
+pub(crate) fn teardown_before_exit(
+    app: &tauri::AppHandle,
+    browser_loop: Option<&mut preview_pane::BrowserLoop>,
+) {
+    let run = || {
+        if let Some(link) = app.try_state::<roles::PanelLink>() {
+            link.forget_link_file();
+        }
+        if let Some(browser_loop) = browser_loop {
+            browser_loop.clear();
+        } else if let Some(browser) = app.try_state::<BrowserDeps>() {
+            browser.browser_commands.clear();
+        }
+        if let Some(vault) = app.try_state::<VaultDeps>() {
+            vault.vault.close();
+        }
+        if let Some(browser) = app.try_state::<BrowserDeps>() {
+            browser.ssh_hosts.end();
+        }
+        review_notices::infrastructure::leave_before_exit(app);
+        if let (Some(shell), Some(gateway)) =
+            (app.try_state::<ShellDeps>(), app.try_state::<GatewayDeps>())
+        {
+            stop_agents_if_asked(&*shell.settings, gateway.gateway.as_deref());
+        }
+    };
+    if let Some(teardown) = app.try_state::<ExitTeardown>() {
+        teardown.run_once(run);
+    } else {
+        run();
+    }
+}
+
+pub(crate) fn restart_with_teardown(app: &tauri::AppHandle, command: &'static str) {
+    tracing::info!(target: "nessa.retry", command, "attempt");
+    #[cfg(target_os = "macos")]
+    if !startup::allow_exit(app) {
+        tracing::info!(
+            target: "nessa.retry",
+            command,
+            outcome = "install-in-progress",
+            "outcome"
+        );
+        return;
+    }
+    host_log::flush();
+    tracing::info!(target: "nessa.retry", command, outcome = "restarting", "outcome");
+    host_log::flush();
+    teardown_before_exit(app, None);
+    app.restart();
 }
 
 fn stop_agents_if_asked(settings: &dyn SettingsStore, gateway: Option<&Gateway>) {
@@ -743,5 +823,36 @@ mod tests {
         stop_agents_if_asked(&settings.store, Some(&gateway));
 
         assert_eq!(host.calls(), ["register"]);
+    }
+
+    #[test]
+    fn exit_teardown_runs_once_and_is_idempotent() {
+        let teardown = ExitTeardown::default();
+        let mut steps = Vec::new();
+
+        assert!(teardown.run_once(|| steps.push("teardown")));
+        assert!(!teardown.run_once(|| steps.push("teardown-again")));
+        assert_eq!(steps, vec!["teardown"]);
+    }
+
+    #[test]
+    fn restart_skips_teardown_when_exit_is_disallowed_and_tears_down_once_when_allowed() {
+        let teardown = ExitTeardown::default();
+        let log = std::cell::RefCell::new(Vec::new());
+
+        assert!(!teardown.restart_if_allowed(
+            || false,
+            || log.borrow_mut().push("teardown"),
+            || log.borrow_mut().push("restart"),
+        ));
+        assert!(log.borrow().is_empty());
+
+        assert!(teardown.restart_if_allowed(
+            || true,
+            || log.borrow_mut().push("teardown"),
+            || log.borrow_mut().push("restart"),
+        ));
+        assert!(!teardown.run_once(|| log.borrow_mut().push("exit-teardown")));
+        assert_eq!(*log.borrow(), vec!["teardown", "restart"]);
     }
 }

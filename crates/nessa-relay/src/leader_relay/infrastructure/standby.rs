@@ -6,9 +6,11 @@ use nessa_deployment::SlotId;
 use nessa_enterprise::infrastructure::served::tls;
 use std::sync::Arc;
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::oneshot;
-use tokio::task::JoinHandle;
+use tokio::sync::{oneshot, Semaphore};
+use tokio::task::{JoinHandle, JoinSet};
 use tokio_rustls::TlsConnector;
+
+const MAX_CONNECTIONS: usize = 1024;
 
 pub struct StandbyRelay {
     stop: oneshot::Sender<()>,
@@ -37,6 +39,17 @@ pub fn stand_by(
     identity: Arc<dyn WorkloadIdentity>,
     timing: RelayTiming,
 ) -> StandbyRelay {
+    stand_by_with_limit(listener, me, route, identity, timing, MAX_CONNECTIONS)
+}
+
+pub(super) fn stand_by_with_limit(
+    listener: TcpListener,
+    me: SlotId,
+    route: Arc<dyn LeaderRoute>,
+    identity: Arc<dyn WorkloadIdentity>,
+    timing: RelayTiming,
+    max_connections: usize,
+) -> StandbyRelay {
     let (stop, mut stopped) = oneshot::channel();
     let standby = Standby {
         me,
@@ -44,22 +57,39 @@ pub fn stand_by(
         identity,
         timing,
     };
+    let limit = Arc::new(Semaphore::new(max_connections));
     let task = tokio::spawn(async move {
+        let mut connections = JoinSet::new();
         loop {
             tokio::select! {
                 biased;
-                _ = &mut stopped => return listener,
+                _ = &mut stopped => break,
+                Some(_) = connections.join_next(), if !connections.is_empty() => {}
                 accepted = listener.accept() => match accepted {
                     Ok((client, _)) => {
-                        tokio::spawn(standby.clone().relay(client));
+                        let Ok(permit) = limit.clone().try_acquire_owned() else {
+                            tracing::debug!("standby relay at its connection limit; closed one");
+                            continue;
+                        };
+                        let standby = standby.clone();
+                        connections.spawn(async move {
+                            standby.relay(client).await;
+                            drop(permit);
+                        });
                     }
                     Err(error) => {
                         tracing::warn!(%error, "standby accept failed");
-                        nessa_timer::clock::sleep(standby.timing.route_poll).await;
+                        tokio::select! {
+                            biased;
+                            _ = &mut stopped => break,
+                            () = nessa_timer::clock::sleep(standby.timing.route_poll) => {}
+                        }
                     }
                 },
             }
         }
+        connections.shutdown().await;
+        listener
     });
     StandbyRelay { stop, task }
 }

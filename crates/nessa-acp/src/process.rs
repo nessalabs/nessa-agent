@@ -959,3 +959,27 @@ pub(crate) fn probe_process(
         .current_dir(directory);
     ProcessScope::spawn_admitted(command, lease)
 }
+
+pub(crate) fn spawn_usage_command(
+    program: &Path,
+    args: &[OsString],
+    environment: &[(OsString, OsString)],
+    directory: &Path,
+) -> Result<ProcessScope, AgentError> {
+    let mut command = Command::new(program);
+    command
+        .args(args)
+        .current_dir(directory)
+        .env_clear()
+        .envs(environment.iter().map(|(key, value)| (key, value)));
+    ProcessScope::spawn(command)
+}
+
+impl ProcessScope {
+    pub(crate) async fn wait_exit_status(&mut self) -> Option<std::process::ExitStatus> {
+        match &mut self.process {
+            Process::Local(local) => local.child.wait().await.ok(),
+            Process::Remote(_) => None,
+        }
+    }
+}

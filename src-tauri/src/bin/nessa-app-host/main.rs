@@ -42,7 +42,9 @@ mod host {
     use nessa_desktop_notices::{NoticeCenter, NoticeOpened};
     use serde_json::Value;
     use tauri::http::{header, Method, Request, Response, StatusCode};
-    use tauri::webview::{NewWindowResponse, PageLoadEvent};
+    use tauri::webview::NewWindowResponse;
+    #[cfg(debug_assertions)]
+    use tauri::webview::PageLoadEvent;
     use tauri::{
         AppHandle, Builder, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, Wry,
     };
@@ -64,6 +66,10 @@ mod host {
     const APP_CLIENT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/app-client.mjs"));
     const WINDOW: &str = "app";
 
+    const DESKTOP_CALL_WORKERS: usize = 4;
+    const DESKTOP_CALL_QUEUE: usize = 32;
+
+    #[cfg(debug_assertions)]
     const PROBE: &str = "NESSA_APP_HOST_PROBE";
 
     const LOCK_TRIES: u32 = 40;
@@ -187,39 +193,50 @@ mod host {
         let entry = origin
             .join(package.manifest().entrypoint())
             .map_err(|error| format!("app entry: {error}"))?;
+        #[cfg(debug_assertions)]
         let probe = std::env::var(PROBE).ok();
 
         let served = package.clone();
         let shown = page.clone();
         let asked = desktop.clone();
-        let builder = Builder::<Wry>::default()
-            .register_asynchronous_uri_scheme_protocol(
-                SCHEME,
-                move |_context, request, responder| {
-                    if !is_desktop_call(&request) {
-                        responder.respond(respond(&served, &shown, &request));
-                        return;
-                    }
-                    let desktop = asked.clone();
-                    let policy = policy_of(&shown).to_owned();
-                    let answered = std::thread::Builder::new()
-                        .name("nessa-app-desktop".into())
-                        .spawn(move || {
-                            responder.respond(answer_call(&desktop, &request, &policy));
-                        });
-                    if let Err(error) = answered {
-                        eprintln!("nessa-app-host: could not answer the page: {error}");
-                    }
-                },
-            )
-            .on_page_load(move |webview, payload| {
-                if payload.event() != PageLoadEvent::Finished {
+        let call_pool = DesktopCallPool::new(
+            DESKTOP_CALL_WORKERS,
+            DESKTOP_CALL_QUEUE,
+            |call: DesktopCall| {
+                let response = answer_call(&call.desktop, &call.request, &call.policy);
+                call.responder.respond(response);
+            },
+        );
+        let builder = Builder::<Wry>::default().register_asynchronous_uri_scheme_protocol(
+            SCHEME,
+            move |_context, request, responder| {
+                if !is_desktop_call(&request) {
+                    responder.respond(respond(&served, &shown, &request));
                     return;
                 }
-                if let Some(target) = &probe {
-                    report_probe(webview, target);
+                let call = DesktopCall {
+                    desktop: asked.clone(),
+                    request,
+                    policy: policy_of(&shown).to_owned(),
+                    responder,
+                };
+                if let Err(rejected) = call_pool.try_submit(call) {
+                    eprintln!("nessa-app-host: desktop call pool saturated; returning 503");
+                    rejected
+                        .responder
+                        .respond(service_unavailable(&rejected.policy));
                 }
-            });
+            },
+        );
+        #[cfg(debug_assertions)]
+        let builder = builder.on_page_load(move |webview, payload| {
+            if payload.event() != PageLoadEvent::Finished {
+                return;
+            }
+            if let Some(target) = &probe {
+                report_probe(webview, target);
+            }
+        });
         #[cfg(target_os = "macos")]
         let builder = {
             let title = title.clone();
@@ -330,6 +347,100 @@ mod host {
             .header("x-content-type-options", "nosniff")
             .body(answer.to_string().into_bytes())
             .unwrap_or_else(|_| Response::new(Vec::new()))
+    }
+
+    pub(super) fn service_unavailable(policy: &str) -> Response<Vec<u8>> {
+        Response::builder()
+            .status(StatusCode::SERVICE_UNAVAILABLE)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::CACHE_CONTROL, "no-store")
+            .header("content-security-policy", policy)
+            .header("x-content-type-options", "nosniff")
+            .body(serde_json::json!({ "refused": "busy" }).to_string().into_bytes())
+            .unwrap_or_else(|_| {
+                let mut fallback = Response::new(Vec::new());
+                *fallback.status_mut() = StatusCode::SERVICE_UNAVAILABLE;
+                fallback
+            })
+    }
+
+    struct DesktopCall {
+        desktop: Arc<AppDesktop>,
+        request: Request<Vec<u8>>,
+        policy: String,
+        responder: tauri::UriSchemeResponder,
+    }
+
+    pub(super) struct DesktopCallPool<J> {
+        sender: Option<mpsc::SyncSender<J>>,
+    }
+
+    impl<J: Send + 'static> DesktopCallPool<J> {
+        pub(super) fn new<F>(workers: usize, queue: usize, handle: F) -> Self
+        where
+            F: Fn(J) + Send + Sync + 'static,
+        {
+            Self::with_spawner(workers, queue, handle, |index, task| {
+                std::thread::Builder::new()
+                    .name(format!("nessa-app-desktop-{index}"))
+                    .spawn(task)
+                    .map(|_| ())
+            })
+        }
+
+        pub(super) fn with_spawner<F, S>(
+            workers: usize,
+            queue: usize,
+            handle: F,
+            mut spawn: S,
+        ) -> Self
+        where
+            F: Fn(J) + Send + Sync + 'static,
+            S: FnMut(usize, Box<dyn FnOnce() + Send>) -> std::io::Result<()>,
+        {
+            let (sender, receiver) = mpsc::sync_channel::<J>(queue);
+            let receiver = Arc::new(Mutex::new(receiver));
+            let handle = Arc::new(handle);
+            let mut spawned = 0usize;
+            for index in 0..workers {
+                let rx = Arc::clone(&receiver);
+                let run = Arc::clone(&handle);
+                let outcome = spawn(
+                    index,
+                    Box::new(move || loop {
+                        let next = rx
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                            .recv();
+                        match next {
+                            Ok(job) => run(job),
+                            Err(_) => break,
+                        }
+                    }),
+                );
+                match outcome {
+                    Ok(()) => spawned += 1,
+                    Err(error) => {
+                        eprintln!("nessa-app-host: could not start desktop worker {index}: {error}")
+                    }
+                }
+            }
+            Self {
+                sender: (spawned > 0).then_some(sender),
+            }
+        }
+
+        pub(super) fn try_submit(&self, job: J) -> Result<(), J> {
+            let Some(sender) = &self.sender else {
+                return Err(job);
+            };
+            match sender.try_send(job) {
+                Ok(()) => Ok(()),
+                Err(mpsc::TrySendError::Full(job) | mpsc::TrySendError::Disconnected(job)) => {
+                    Err(job)
+                }
+            }
+        }
     }
 
     fn policy_of(page: &Page) -> &str {
@@ -796,6 +907,7 @@ mod host {
         .unwrap_or_else(|_| Response::new(Vec::new()))
     }
 
+    #[cfg(debug_assertions)]
     fn report_probe(webview: &tauri::Webview<Wry>, target: &str) {
         let Ok(target) = serde_json::to_string(target) else {
             return;
@@ -901,7 +1013,9 @@ mod host {
 
 #[cfg(all(test, not(any(target_os = "android", target_os = "ios"))))]
 mod tests {
-    use super::host::{server_policy, server_script};
+    use super::host::{server_policy, server_script, service_unavailable, DesktopCallPool};
+    use std::sync::{Arc, Barrier};
+    use tauri::http::StatusCode;
 
     #[test]
     fn a_dynamic_page_may_reach_its_own_server_and_nothing_else() {
@@ -916,5 +1030,53 @@ mod tests {
         );
         let script = server_script("http://127.0.0.1:4100", "t\"</script>");
         assert!(script.contains(r#""token":"t\"</script>""#), "{script}");
+    }
+
+    #[test]
+    fn desktop_call_pool_returns_rejected_job_on_saturation() {
+        let entered = Arc::new(Barrier::new(2));
+        let release = Arc::new(Barrier::new(2));
+        let e = Arc::clone(&entered);
+        let r = Arc::clone(&release);
+        let pool = DesktopCallPool::new(1, 1, move |job: usize| {
+            if job == 1 {
+                e.wait();
+                r.wait();
+            }
+        });
+
+        assert_eq!(pool.try_submit(1), Ok(()));
+        entered.wait();
+        // Queue capacity is 1, so job 2 fills the queue and job 3 must be rejected back to caller.
+        assert_eq!(pool.try_submit(2), Ok(()));
+        assert_eq!(pool.try_submit(3), Err(3));
+
+        release.wait();
+    }
+
+    #[test]
+    fn desktop_call_pool_rejects_when_no_worker_threads_can_spawn() {
+        let pool = DesktopCallPool::with_spawner(
+            2,
+            4,
+            |_job: usize| {},
+            |_index, _task| Err(std::io::Error::other("spawn failed")),
+        );
+        assert_eq!(pool.try_submit(42), Err(42));
+    }
+
+    #[test]
+    fn service_unavailable_returns_503_json_with_policy() {
+        let response = service_unavailable("default-src 'none'");
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            response
+                .headers()
+                .get("content-security-policy")
+                .and_then(|value| value.to_str().ok()),
+            Some("default-src 'none'")
+        );
+        let body: serde_json::Value = serde_json::from_slice(response.body()).unwrap();
+        assert_eq!(body, serde_json::json!({ "refused": "busy" }));
     }
 }

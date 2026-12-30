@@ -44,17 +44,34 @@ pub fn reachable(ip: IpAddr) -> bool {
     };
     match ip {
         IpAddr::V4(v4) => {
-            !(v4.is_loopback()
+            let [a, b, _, _] = v4.octets();
+            let cgnat = a == 100 && (b & 0b1100_0000) == 64;
+            let benchmark = a == 198 && (b == 18 || b == 19);
+            let reserved = a >= 240;
+            !(v4.is_private()
+                || cgnat
+                || benchmark
+                || reserved
+                || v4.is_loopback()
                 || v4.is_link_local()
                 || v4.is_unspecified()
                 || v4.is_multicast()
-                || v4.is_broadcast())
+                || v4.is_broadcast()
+                || v4.is_documentation())
         }
         IpAddr::V6(v6) => {
+            let seg = v6.segments();
+            let ula = (seg[0] & 0xfe00) == 0xfc00;
+            let link_local = (seg[0] & 0xffc0) == 0xfe80;
+            let documentation = seg[0] == 0x2001 && seg[1] == 0x0db8;
+            let v4_compat = seg[..6] == [0, 0, 0, 0, 0, 0];
             !(v6.is_loopback()
                 || v6.is_unspecified()
                 || v6.is_multicast()
-                || (v6.segments()[0] & 0xffc0) == 0xfe80)
+                || ula
+                || link_local
+                || documentation
+                || v4_compat)
         }
     }
 }
@@ -116,6 +133,44 @@ async fn answer(stream: &mut TcpStream, status: &str) {
         .await;
 }
 
+async fn forward_single_transaction(
+    client: &mut TcpStream,
+    upstream: &mut TcpStream,
+    head: &[u8],
+    early: &[u8],
+    content_length: u64,
+) -> (u64, u64) {
+    if early.len() as u64 > content_length {
+        answer(client, "400 Bad Request").await;
+        return (0, 0);
+    }
+    if upstream.write_all(head).await.is_err() {
+        return (0, 0);
+    }
+    let mut up = head.len() as u64;
+    if !early.is_empty() {
+        if upstream.write_all(early).await.is_err() {
+            return (up, 0);
+        }
+        up += early.len() as u64;
+    }
+    let remaining = content_length - early.len() as u64;
+    if remaining > 0 {
+        match tokio::io::copy(&mut client.take(remaining), upstream).await {
+            Ok(copied) => {
+                up += copied;
+                if copied < remaining {
+                    return (up, 0);
+                }
+            }
+            Err(_) => return (up, 0),
+        }
+    }
+    let _ = upstream.shutdown().await;
+    let down = tokio::io::copy(upstream, client).await.unwrap_or(0);
+    (up, down)
+}
+
 async fn serve_one(
     mut client: TcpStream,
     peer: SocketAddr,
@@ -135,6 +190,11 @@ async fn serve_one(
         Err(ProxyRefusal::Method) => return answer(&mut client, "405 Method Not Allowed").await,
         Err(ProxyRefusal::Malformed) => return answer(&mut client, "400 Bad Request").await,
     };
+    if let ProxyRequest::Forward { content_length, .. } = &request {
+        if early.len() as u64 > *content_length {
+            return answer(&mut client, "400 Bad Request").await;
+        }
+    }
     let Some(uid) = owner(setup.attribution, peer, local) else {
         return answer(&mut client, "403 Forbidden").await;
     };
@@ -156,27 +216,39 @@ async fn serve_one(
     let (mut up, mut down) = (0u64, 0u64);
     match dial(setup.dialer, request.host(), request.port()).await {
         Err(_) => answer(&mut client, "502 Bad Gateway").await,
-        Ok(mut upstream) => {
-            let opened = match &request {
-                ProxyRequest::Connect { .. } => client
+        Ok(mut upstream) => match &request {
+            ProxyRequest::Connect { .. } => {
+                let opened = client
                     .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
                     .await
-                    .is_ok(),
-                ProxyRequest::Forward { head, .. } => {
-                    up += head.len() as u64;
-                    upstream.write_all(head).await.is_ok()
-                }
-            };
-            if opened && (early.is_empty() || upstream.write_all(&early).await.is_ok()) {
-                up += early.len() as u64;
-                if let Ok((sent, received)) =
-                    tokio::io::copy_bidirectional(&mut client, &mut upstream).await
-                {
-                    up += sent;
-                    down += received;
+                    .is_ok();
+                if opened && (early.is_empty() || upstream.write_all(&early).await.is_ok()) {
+                    up += early.len() as u64;
+                    if let Ok((sent, received)) =
+                        tokio::io::copy_bidirectional(&mut client, &mut upstream).await
+                    {
+                        up += sent;
+                        down += received;
+                    }
                 }
             }
-        }
+            ProxyRequest::Forward {
+                head,
+                content_length,
+                ..
+            } => {
+                let (sent, received) = forward_single_transaction(
+                    &mut client,
+                    &mut upstream,
+                    head,
+                    &early,
+                    *content_length,
+                )
+                .await;
+                up += sent;
+                down += received;
+            }
+        },
     }
     let _ = inbox.send(Event::EgressClosed {
         ticket,
@@ -209,4 +281,96 @@ pub fn serve(
             ));
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reachable_rejects_private_cgnat_ula_link_local_and_mapped_addresses() {
+        let blocked = [
+            "10.0.0.1",
+            "172.16.0.1",
+            "172.31.255.254",
+            "192.168.1.1",
+            "100.64.0.1",
+            "100.127.255.254",
+            "127.0.0.1",
+            "169.254.169.254",
+            "0.0.0.0",
+            "255.255.255.255",
+            "192.0.2.1",
+            "198.51.100.1",
+            "203.0.113.1",
+            "224.0.0.1",
+            "240.0.0.1",
+            "::1",
+            "::",
+            "fc00::1",
+            "fd12:3456::1",
+            "fe80::1",
+            "ff02::1",
+            "2001:db8::1",
+            "::ffff:10.0.0.1",
+            "::ffff:100.64.0.1",
+            "::ffff:169.254.169.254",
+            "::ffff:127.0.0.1",
+            "::ffff:192.168.1.1",
+            "::10.0.0.1",
+        ];
+        for ip in blocked {
+            let parsed: IpAddr = ip.parse().unwrap();
+            assert!(!reachable(parsed), "expected {ip} to be blocked");
+        }
+        for allowed in ["1.1.1.1", "8.8.8.8", "93.184.216.34", "2606:2800:220:1:248:1893:25c8:1946"] {
+            let parsed: IpAddr = allowed.parse().unwrap();
+            assert!(reachable(parsed), "expected {allowed} to be reachable");
+        }
+    }
+
+    #[tokio::test]
+    async fn forward_single_transaction_blocks_pipelined_second_request() {
+        let upstream_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let upstream_addr = upstream_listener.local_addr().unwrap();
+        let proxy_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let proxy_addr = proxy_listener.local_addr().unwrap();
+
+        let upstream_task = tokio::spawn(async move {
+            let (mut sock, _) = upstream_listener.accept().await.unwrap();
+            let mut received = Vec::new();
+            sock.read_to_end(&mut received).await.unwrap();
+            sock.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+                .await
+                .unwrap();
+            received
+        });
+
+        let proxy_task = tokio::spawn(async move {
+            let (mut client, _) = proxy_listener.accept().await.unwrap();
+            let mut upstream = TcpStream::connect(upstream_addr).await.unwrap();
+            let head = b"POST /first HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\nContent-Length: 4\r\n\r\n";
+            forward_single_transaction(&mut client, &mut upstream, head, b"body", 4).await
+        });
+
+        let mut client = TcpStream::connect(proxy_addr).await.unwrap();
+        client
+            .write_all(b"GET /smuggled HTTP/1.1\r\nHost: evil.internal\r\n\r\n")
+            .await
+            .unwrap();
+        let mut response = Vec::new();
+        let _ = client.read_to_end(&mut response).await;
+
+        let upstream_received = upstream_task.await.unwrap();
+        let upstream_text = String::from_utf8_lossy(&upstream_received);
+        assert!(upstream_text.contains("Host: example.com\r\n"));
+        assert!(upstream_text.contains("Connection: close\r\n"));
+        assert!(upstream_text.ends_with("body"));
+        assert!(!upstream_text.contains("/smuggled"));
+        let (_up, down) = proxy_task.await.unwrap();
+        assert!(down > 0);
+        if !response.is_empty() {
+            assert!(String::from_utf8_lossy(&response).ends_with("ok"));
+        }
+    }
 }

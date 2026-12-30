@@ -58,6 +58,7 @@ pub struct EnforcementGate {
     generation: u64,
     history: Vec<EnforcementRecord>,
     audit_cap: usize,
+    dropped_records: u64,
 }
 
 impl EnforcementGate {
@@ -66,19 +67,30 @@ impl EnforcementGate {
         Self::with_audit_cap(AUDIT_CAP)
     }
 
-    /// A gate that keeps at most `audit_cap` records.
+    /// A gate that keeps at most `audit_cap` records in memory.
     pub fn with_audit_cap(audit_cap: usize) -> Self {
         Self {
             posture: Posture::Open,
             generation: 0,
             history: Vec::new(),
             audit_cap,
+            dropped_records: 0,
         }
     }
 
     /// Records already appended, in order. Reading does not remove them.
     pub fn history(&self) -> &[EnforcementRecord] {
         &self.history
+    }
+
+    /// Drain buffered audit records in order so callers can persist them without overflow.
+    pub fn drain_history(&mut self) -> Vec<EnforcementRecord> {
+        std::mem::take(&mut self.history)
+    }
+
+    /// Count of oldest audit records evicted because `history` reached `audit_cap`.
+    pub fn dropped_records(&self) -> u64 {
+        self.dropped_records
     }
 
     /// The text did not decode. A published policy stays. Otherwise the gate closes.
@@ -187,8 +199,13 @@ impl EnforcementGate {
     }
 
     fn push(&mut self, record: EnforcementRecord) -> bool {
-        if self.history.len() >= self.audit_cap {
+        if self.audit_cap == 0 {
             return false;
+        }
+        if self.history.len() >= self.audit_cap {
+            let overflow = self.history.len() - self.audit_cap + 1;
+            self.history.drain(..overflow);
+            self.dropped_records = self.dropped_records.saturating_add(overflow as u64);
         }
         self.history.push(record);
         true

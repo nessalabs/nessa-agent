@@ -40,6 +40,18 @@ impl S3DocCheckpoints {
         }
     }
 
+    pub fn try_with_prefix(
+        bucket: Arc<S3Bucket>,
+        prefix: impl Into<String>,
+    ) -> Result<Self, S3Error> {
+        let prefix = crate::validate_prefix(prefix, DEFAULT_CHECKPOINT_PREFIX)?;
+        Ok(Self {
+            bucket,
+            prefix,
+            in_flight: Arc::new(Semaphore::new(DEFAULT_CONCURRENT)),
+        })
+    }
+
     pub fn with_concurrency(mut self, max_concurrent: usize) -> Self {
         self.in_flight = Arc::new(Semaphore::new(max_concurrent.max(1)));
         self

@@ -214,20 +214,21 @@ impl Copies {
     fn unpack(&self, mut file: File, folder: &Path) -> Result<(), CopyRefusal> {
         let mut declared: u64 = 0;
         let mut secrets = Vec::new();
-        for entry in archive(&file)?
-            .entries()
-            .map_err(|_| CopyRefusal::Mismatch)?
-        {
-            let mut entry = entry.map_err(|_| CopyRefusal::Mismatch)?;
+        let (mut archive, exceeded) = archive(&file)?;
+        for entry in archive.entries().map_err(|_| unpack_error(&exceeded))? {
+            let mut entry = entry.map_err(|_| unpack_error(&exceeded))?;
             if entry.header().entry_type().is_file() {
                 declared = declared.saturating_add(entry.size());
                 if declared > MAX_UNPACKED_BYTES {
                     return Err(CopyRefusal::TooLarge);
                 }
-                if is_secret(&mut entry)? {
+                if is_secret(&mut entry, &exceeded)? {
                     secrets.push(path_of(&entry)?);
                 }
             }
+        }
+        if exceeded.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err(CopyRefusal::TooLarge);
         }
         secrets.retain(|path| plain(path));
         place(&mut file, folder, |secret, _| !secret)?;
@@ -593,15 +594,67 @@ const MAX_UNPACKED_BYTES: u64 = 16 * MAX_COPY_BYTES;
 #[cfg(test)]
 const MAX_UNPACKED_BYTES: u64 = 1 << 20;
 
-fn archive(file: &File) -> Result<tar::Archive<impl Read>, CopyRefusal> {
-    let file = file.try_clone().map_err(unavailable)?;
-    Ok(tar::Archive::new(flate2::read::GzDecoder::new(
-        io::BufReader::new(file),
-    )))
+// Allow tar header and trailer overhead above MAX_UNPACKED_BYTES while hard-capping
+// decompression bombs (such as oversized PAX headers or trailing zero padding).
+const MAX_DECOMPRESSED_STREAM_BYTES: u64 = MAX_UNPACKED_BYTES + (MAX_UNPACKED_BYTES / 4);
+const MAX_EXCLUDE_BYTES: u64 = 1 << 20;
+
+struct CappedUnpack<R> {
+    inner: io::Take<R>,
+    remaining: u64,
+    exceeded: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
-fn is_secret<R: Read>(entry: &mut tar::Entry<'_, R>) -> Result<bool, CopyRefusal> {
-    let marks = entry.pax_extensions().map_err(|_| CopyRefusal::Mismatch)?;
+impl<R: Read> Read for CappedUnpack<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let read = self.inner.read(buf)?;
+        if read as u64 > self.remaining {
+            self.remaining = 0;
+            self.exceeded
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+            return Err(io::Error::other("unpacked stream too large"));
+        }
+        self.remaining -= read as u64;
+        Ok(read)
+    }
+}
+
+fn unpack_error(exceeded: &std::sync::atomic::AtomicBool) -> CopyRefusal {
+    if exceeded.load(std::sync::atomic::Ordering::Relaxed) {
+        CopyRefusal::TooLarge
+    } else {
+        CopyRefusal::Mismatch
+    }
+}
+
+fn archive(
+    file: &File,
+) -> Result<
+    (
+        tar::Archive<impl Read>,
+        std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ),
+    CopyRefusal,
+> {
+    let file = file.try_clone().map_err(unavailable)?;
+    let exceeded = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let decoder = flate2::read::GzDecoder::new(io::BufReader::new(file))
+        .take(MAX_DECOMPRESSED_STREAM_BYTES.saturating_add(1));
+    let capped = CappedUnpack {
+        inner: decoder,
+        remaining: MAX_DECOMPRESSED_STREAM_BYTES,
+        exceeded: exceeded.clone(),
+    };
+    Ok((tar::Archive::new(capped), exceeded))
+}
+
+fn is_secret<R: Read>(
+    entry: &mut tar::Entry<'_, R>,
+    exceeded: &std::sync::atomic::AtomicBool,
+) -> Result<bool, CopyRefusal> {
+    let marks = entry
+        .pax_extensions()
+        .map_err(|_| unpack_error(exceeded))?;
     Ok(marks
         .into_iter()
         .flatten()
@@ -622,17 +675,15 @@ fn place(
     wanted: impl Fn(bool, &Path) -> bool,
 ) -> Result<(), CopyRefusal> {
     file.seek(SeekFrom::Start(0)).map_err(unavailable)?;
-    for entry in archive(file)?
-        .entries()
-        .map_err(|_| CopyRefusal::Mismatch)?
-    {
-        let mut entry = entry.map_err(|_| CopyRefusal::Mismatch)?;
+    let (mut archive, exceeded) = archive(file)?;
+    for entry in archive.entries().map_err(|_| unpack_error(&exceeded))? {
+        let mut entry = entry.map_err(|_| unpack_error(&exceeded))?;
         let kind = entry.header().entry_type();
         if !(kind.is_file() || kind.is_dir()) {
             continue;
         }
         let path = path_of(&entry)?;
-        if !plain(&path) || !wanted(is_secret(&mut entry)?, &path) {
+        if !plain(&path) || !wanted(is_secret(&mut entry, &exceeded)?, &path) {
             continue;
         }
         let (dirs, name) = if kind.is_dir() {
@@ -640,7 +691,7 @@ fn place(
         } else {
             (
                 path.parent().unwrap_or(Path::new("")),
-                path.file_name().map(PathBuf::from),
+                path.file_name().map(std::ffi::OsString::from),
             )
         };
         let excludes = path == Path::new(EXCLUDE);
@@ -654,72 +705,368 @@ fn place(
         let Some(name) = name else {
             continue;
         };
-        let target = parent.join(name);
-        if fs::symlink_metadata(&target).is_ok() {
+        if parent.entry_exists(&name)? {
             if excludes {
-                also_exclude(folder, &parent, &mut entry)?;
+                also_exclude(&parent, &name, &mut entry, &exceeded)?;
             }
             continue;
         }
-        let mut staged = tempfile::Builder::new()
-            .prefix(".nessa-copy-")
-            .tempfile_in(&parent)
-            .map_err(unavailable)?;
-        io::copy(&mut entry, &mut staged).map_err(|_| CopyRefusal::Mismatch)?;
-        #[cfg(unix)]
-        if let Ok(mode) = entry.header().mode() {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(staged.path(), fs::Permissions::from_mode(mode & 0o777))
-                .map_err(unavailable)?;
-        }
-        match staged.persist_noclobber(&target) {
-            Ok(_) => {}
-            Err(error) if error.error.kind() == io::ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(unavailable(error.error)),
-        }
+        let mode = entry.header().mode().ok();
+        parent.write_noclobber(&name, mode, &mut entry, &exceeded)?;
+    }
+    if exceeded.load(std::sync::atomic::Ordering::Relaxed) {
+        return Err(CopyRefusal::TooLarge);
     }
     Ok(())
 }
 
-fn also_exclude(folder: &Path, parent: &Path, arriving: &mut impl Read) -> Result<(), CopyRefusal> {
-    if !file_beneath(folder, Path::new(EXCLUDE)) {
-        tracing::warn!("a copy's list of excluded files is no plain file");
-        return Err(CopyRefusal::Unavailable);
-    }
-    let target = folder.join(EXCLUDE);
-    let mut rules = fs::read(&target).map_err(unavailable)?;
+fn also_exclude(
+    parent: &AnchoredDir,
+    name: &std::ffi::OsStr,
+    arriving: &mut impl Read,
+    exceeded: &std::sync::atomic::AtomicBool,
+) -> Result<(), CopyRefusal> {
+    let mut rules = parent.read_regular_capped(name, MAX_EXCLUDE_BYTES)?;
     let mut more = Vec::new();
     arriving
+        .take(MAX_EXCLUDE_BYTES + 1)
         .read_to_end(&mut more)
-        .map_err(|_| CopyRefusal::Mismatch)?;
+        .map_err(|_| unpack_error(exceeded))?;
+    if more.len() as u64 > MAX_EXCLUDE_BYTES {
+        return Err(CopyRefusal::TooLarge);
+    }
     if rules.ends_with(&more) {
         return Ok(());
     }
+    if (rules.len() + more.len() + 1) as u64 > MAX_EXCLUDE_BYTES {
+        return Err(CopyRefusal::TooLarge);
+    }
     rules.push(b'\n');
     rules.extend(more);
-    let mut staged = tempfile::NamedTempFile::new_in(parent).map_err(unavailable)?;
-    staged.write_all(&rules).map_err(unavailable)?;
-    staged
-        .persist(&target)
-        .map(|_| ())
-        .map_err(|error| unavailable(error.error))
+    parent.replace_regular(name, &rules)
 }
 
-fn dir_beneath(folder: &Path, relative: &Path) -> Result<Option<PathBuf>, CopyRefusal> {
-    let mut at = folder.to_path_buf();
-    for part in relative.components() {
-        at.push(part);
-        match fs::create_dir(&at) {
+#[cfg(unix)]
+struct AnchoredDir(std::os::fd::OwnedFd);
+
+#[cfg(unix)]
+struct UnlinkGuard<'a> {
+    dir: &'a AnchoredDir,
+    name: std::ffi::CString,
+    armed: bool,
+}
+
+#[cfg(unix)]
+impl Drop for UnlinkGuard<'_> {
+    fn drop(&mut self) {
+        if self.armed {
+            use std::os::fd::AsRawFd;
+            unsafe {
+                libc::unlinkat(self.dir.0.as_raw_fd(), self.name.as_ptr(), 0);
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
+fn c_name(name: &std::ffi::OsStr) -> Result<std::ffi::CString, CopyRefusal> {
+    use std::os::unix::ffi::OsStrExt;
+    std::ffi::CString::new(name.as_bytes()).map_err(|_| CopyRefusal::Invalid)
+}
+
+#[cfg(unix)]
+impl AnchoredDir {
+    fn open_root(folder: &Path) -> Result<Self, CopyRefusal> {
+        use std::os::fd::FromRawFd;
+        use std::os::unix::ffi::OsStrExt;
+        let path = std::ffi::CString::new(folder.as_os_str().as_bytes())
+            .map_err(|_| CopyRefusal::Invalid)?;
+        let fd = unsafe {
+            libc::open(
+                path.as_ptr(),
+                libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC,
+            )
+        };
+        if fd < 0 {
+            return Err(unavailable(io::Error::last_os_error()));
+        }
+        Ok(Self(unsafe { std::os::fd::OwnedFd::from_raw_fd(fd) }))
+    }
+
+    fn step_or_create(&self, part: &std::ffi::OsStr) -> Result<Option<Self>, CopyRefusal> {
+        use std::os::fd::{AsRawFd, FromRawFd};
+        let name = c_name(part)?;
+        let rc = unsafe { libc::mkdirat(self.0.as_raw_fd(), name.as_ptr(), 0o755) };
+        if rc != 0 {
+            let error = io::Error::last_os_error();
+            if error.kind() != io::ErrorKind::AlreadyExists {
+                return Err(unavailable(error));
+            }
+        }
+        let fd = unsafe {
+            libc::openat(
+                self.0.as_raw_fd(),
+                name.as_ptr(),
+                libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+            )
+        };
+        if fd < 0 {
+            let error = io::Error::last_os_error();
+            if matches!(error.raw_os_error(), Some(libc::ELOOP | libc::ENOTDIR)) {
+                return Ok(None);
+            }
+            return Err(unavailable(error));
+        }
+        Ok(Some(Self(unsafe { std::os::fd::OwnedFd::from_raw_fd(fd) })))
+    }
+
+    fn entry_exists(&self, part: &std::ffi::OsStr) -> Result<bool, CopyRefusal> {
+        use std::os::fd::AsRawFd;
+        let name = c_name(part)?;
+        let mut stat: libc::stat = unsafe { std::mem::zeroed() };
+        let rc = unsafe {
+            libc::fstatat(
+                self.0.as_raw_fd(),
+                name.as_ptr(),
+                &mut stat,
+                libc::AT_SYMLINK_NOFOLLOW,
+            )
+        };
+        if rc == 0 {
+            Ok(true)
+        } else {
+            let error = io::Error::last_os_error();
+            if error.kind() == io::ErrorKind::NotFound {
+                Ok(false)
+            } else {
+                Err(unavailable(error))
+            }
+        }
+    }
+
+    fn create_temp(&self, mode: u32) -> Result<(File, UnlinkGuard<'_>), CopyRefusal> {
+        use std::os::fd::{AsRawFd, FromRawFd};
+        for _ in 0..16 {
+            let raw_name = format!(".nessa-copy-{}", uuid::Uuid::new_v4());
+            let name = std::ffi::CString::new(raw_name).map_err(|_| CopyRefusal::Invalid)?;
+            let fd = unsafe {
+                libc::openat(
+                    self.0.as_raw_fd(),
+                    name.as_ptr(),
+                    libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+                    mode as libc::c_uint,
+                )
+            };
+            if fd >= 0 {
+                let file = unsafe { File::from_raw_fd(fd) };
+                let guard = UnlinkGuard {
+                    dir: self,
+                    name,
+                    armed: true,
+                };
+                return Ok((file, guard));
+            }
+            let error = io::Error::last_os_error();
+            if error.kind() != io::ErrorKind::AlreadyExists {
+                return Err(unavailable(error));
+            }
+        }
+        Err(unavailable(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            "could not create unique temporary file",
+        )))
+    }
+
+    fn write_noclobber(
+        &self,
+        part: &std::ffi::OsStr,
+        mode: Option<u32>,
+        src: &mut impl Read,
+        exceeded: &std::sync::atomic::AtomicBool,
+    ) -> Result<(), CopyRefusal> {
+        use std::os::fd::AsRawFd;
+        let target = c_name(part)?;
+        let (mut staged, guard) = self.create_temp(0o600)?;
+        io::copy(src, &mut staged).map_err(|_| unpack_error(exceeded))?;
+        if let Some(mode) = mode {
+            let rc = unsafe { libc::fchmod(staged.as_raw_fd(), (mode & 0o777) as libc::mode_t) };
+            if rc != 0 {
+                return Err(unavailable(io::Error::last_os_error()));
+            }
+        }
+        drop(staged);
+        let rc = unsafe {
+            libc::linkat(
+                self.0.as_raw_fd(),
+                guard.name.as_ptr(),
+                self.0.as_raw_fd(),
+                target.as_ptr(),
+                0,
+            )
+        };
+        if rc != 0 {
+            let error = io::Error::last_os_error();
+            if error.kind() != io::ErrorKind::AlreadyExists {
+                return Err(unavailable(error));
+            }
+        }
+        // Dropping `guard` unlinks the temporary name while leaving `target` intact.
+        drop(guard);
+        Ok(())
+    }
+
+    fn read_regular_capped(
+        &self,
+        part: &std::ffi::OsStr,
+        cap: u64,
+    ) -> Result<Vec<u8>, CopyRefusal> {
+        use std::os::fd::{AsRawFd, FromRawFd};
+        let name = c_name(part)?;
+        let fd = unsafe {
+            libc::openat(
+                self.0.as_raw_fd(),
+                name.as_ptr(),
+                libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK,
+            )
+        };
+        if fd < 0 {
+            let error = io::Error::last_os_error();
+            if error.raw_os_error() == Some(libc::ELOOP) {
+                tracing::warn!("a copy's list of excluded files is no plain file");
+                return Err(CopyRefusal::Unavailable);
+            }
+            return Err(unavailable(error));
+        }
+        let file = unsafe { File::from_raw_fd(fd) };
+        let meta = file.metadata().map_err(unavailable)?;
+        if !meta.file_type().is_file() {
+            tracing::warn!("a copy's list of excluded files is no plain file");
+            return Err(CopyRefusal::Unavailable);
+        }
+        let mut bytes = Vec::new();
+        file.take(cap + 1)
+            .read_to_end(&mut bytes)
+            .map_err(unavailable)?;
+        if bytes.len() as u64 > cap {
+            return Err(CopyRefusal::TooLarge);
+        }
+        Ok(bytes)
+    }
+
+    fn replace_regular(&self, part: &std::ffi::OsStr, bytes: &[u8]) -> Result<(), CopyRefusal> {
+        use std::os::fd::AsRawFd;
+        let target = c_name(part)?;
+        let (mut staged, mut guard) = self.create_temp(0o644)?;
+        staged.write_all(bytes).map_err(unavailable)?;
+        drop(staged);
+        let rc = unsafe {
+            libc::renameat(
+                self.0.as_raw_fd(),
+                guard.name.as_ptr(),
+                self.0.as_raw_fd(),
+                target.as_ptr(),
+            )
+        };
+        if rc != 0 {
+            return Err(unavailable(io::Error::last_os_error()));
+        }
+        guard.armed = false;
+        Ok(())
+    }
+}
+
+#[cfg(not(unix))]
+struct AnchoredDir(PathBuf);
+
+#[cfg(not(unix))]
+impl AnchoredDir {
+    fn open_root(folder: &Path) -> Result<Self, CopyRefusal> {
+        Ok(Self(folder.to_path_buf()))
+    }
+
+    fn step_or_create(&self, part: &std::ffi::OsStr) -> Result<Option<Self>, CopyRefusal> {
+        let next = self.0.join(part);
+        match fs::create_dir(&next) {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(unavailable(error)),
         }
-        let meta = fs::symlink_metadata(&at).map_err(unavailable)?;
+        let meta = fs::symlink_metadata(&next).map_err(unavailable)?;
         if !meta.file_type().is_dir() {
             return Ok(None);
         }
+        Ok(Some(Self(next)))
     }
-    Ok(Some(at))
+
+    fn entry_exists(&self, part: &std::ffi::OsStr) -> Result<bool, CopyRefusal> {
+        Ok(fs::symlink_metadata(self.0.join(part)).is_ok())
+    }
+
+    fn write_noclobber(
+        &self,
+        part: &std::ffi::OsStr,
+        _mode: Option<u32>,
+        src: &mut impl Read,
+        exceeded: &std::sync::atomic::AtomicBool,
+    ) -> Result<(), CopyRefusal> {
+        let target = self.0.join(part);
+        let mut staged = tempfile::Builder::new()
+            .prefix(".nessa-copy-")
+            .tempfile_in(&self.0)
+            .map_err(unavailable)?;
+        io::copy(src, &mut staged).map_err(|_| unpack_error(exceeded))?;
+        match staged.persist_noclobber(&target) {
+            Ok(_) => Ok(()),
+            Err(error) if error.error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
+            Err(error) => Err(unavailable(error.error)),
+        }
+    }
+
+    fn read_regular_capped(
+        &self,
+        part: &std::ffi::OsStr,
+        cap: u64,
+    ) -> Result<Vec<u8>, CopyRefusal> {
+        let target = self.0.join(part);
+        let meta = fs::symlink_metadata(&target).map_err(unavailable)?;
+        if !meta.file_type().is_file() {
+            tracing::warn!("a copy's list of excluded files is no plain file");
+            return Err(CopyRefusal::Unavailable);
+        }
+        let file = File::open(&target).map_err(unavailable)?;
+        let mut bytes = Vec::new();
+        file.take(cap + 1)
+            .read_to_end(&mut bytes)
+            .map_err(unavailable)?;
+        if bytes.len() as u64 > cap {
+            return Err(CopyRefusal::TooLarge);
+        }
+        Ok(bytes)
+    }
+
+    fn replace_regular(&self, part: &std::ffi::OsStr, bytes: &[u8]) -> Result<(), CopyRefusal> {
+        let target = self.0.join(part);
+        let mut staged = tempfile::NamedTempFile::new_in(&self.0).map_err(unavailable)?;
+        staged.write_all(bytes).map_err(unavailable)?;
+        staged
+            .persist(&target)
+            .map(|_| ())
+            .map_err(|error| unavailable(error.error))
+    }
+}
+
+fn dir_beneath(folder: &Path, relative: &Path) -> Result<Option<AnchoredDir>, CopyRefusal> {
+    let mut current = AnchoredDir::open_root(folder)?;
+    for part in relative.components() {
+        let Component::Normal(name) = part else {
+            return Ok(None);
+        };
+        let Some(next) = current.step_or_create(name)? else {
+            return Ok(None);
+        };
+        current = next;
+    }
+    Ok(Some(current))
 }
 
 fn clear_parts(seeds: &Path) {

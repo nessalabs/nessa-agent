@@ -51,7 +51,8 @@ impl crate::workspaces::application::Agent37Enrollment for SdkAgent37Enrollment 
         &self,
         mut key: zeroize::Zeroizing<String>,
     ) -> Result<crate::workspaces::domain::Agent37Connection, Failure> {
-        let template = self.template.ok_or(Failure::WorkerUnavailable)?;
+        let template = super::release::validated_agent37_cloud_box_template(self.template)
+            .ok_or(Failure::WorkerUnavailable)?;
         let identity = Agent37Identity::generate("nessa")
             .await
             .map_err(|_| Failure::Provider)?;

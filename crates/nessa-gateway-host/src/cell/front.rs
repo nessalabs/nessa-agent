@@ -55,7 +55,32 @@ pub fn head_end(bytes: &[u8]) -> Option<usize> {
         .map(|at| at + 4)
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum BodyFraming {
+    None,
+    ContentLength(u64),
+    Chunked,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct ParsedHead {
+    head: Head,
+    head_end: usize,
+    body: BodyFraming,
+    websocket_upgrade: bool,
+}
+
 pub fn read_head(bytes: &[u8]) -> Result<Head, HeadError> {
+    parse_request_head(bytes).map(|parsed| parsed.head)
+}
+
+fn header_has_token(value: &str, token: &str) -> bool {
+    value
+        .split(',')
+        .any(|part| part.trim().eq_ignore_ascii_case(token))
+}
+
+fn parse_request_head(bytes: &[u8]) -> Result<ParsedHead, HeadError> {
     let end = head_end(bytes).ok_or(HeadError::Incomplete)?;
     let text = std::str::from_utf8(&bytes[..end - 4]).map_err(|_| HeadError::Malformed)?;
     let mut lines = text.split("\r\n");
@@ -76,6 +101,10 @@ pub fn read_head(bytes: &[u8]) -> Result<Head, HeadError> {
         return Err(HeadError::Malformed);
     }
     let mut host = None;
+    let mut content_length: Option<u64> = None;
+    let mut chunked = false;
+    let mut has_upgrade_connection = false;
+    let mut has_websocket_upgrade = false;
     for line in lines {
         if line.contains(['\r', '\n']) {
             return Err(HeadError::Malformed);
@@ -84,15 +113,244 @@ pub fn read_head(bytes: &[u8]) -> Result<Head, HeadError> {
         if name.is_empty() || name.contains(|c: char| c.is_ascii_whitespace()) {
             return Err(HeadError::Malformed);
         }
-        if name.eq_ignore_ascii_case("host") && host.replace(value.trim()).is_some() {
-            return Err(HeadError::Malformed);
+        let trimmed = value.trim();
+        if name.eq_ignore_ascii_case("host") {
+            if host.replace(trimmed).is_some() {
+                return Err(HeadError::Malformed);
+            }
+        } else if name.eq_ignore_ascii_case("content-length") {
+            if content_length.is_some()
+                || trimmed.is_empty()
+                || !trimmed.bytes().all(|b| b.is_ascii_digit())
+            {
+                return Err(HeadError::Malformed);
+            }
+            content_length = Some(trimmed.parse::<u64>().map_err(|_| HeadError::Malformed)?);
+        } else if name.eq_ignore_ascii_case("transfer-encoding") {
+            if chunked || !trimmed.eq_ignore_ascii_case("chunked") {
+                return Err(HeadError::Malformed);
+            }
+            chunked = true;
+        } else if name.eq_ignore_ascii_case("connection") {
+            if header_has_token(trimmed, "upgrade") {
+                has_upgrade_connection = true;
+            }
+        } else if name.eq_ignore_ascii_case("upgrade")
+            && trimmed.eq_ignore_ascii_case("websocket")
+        {
+            has_websocket_upgrade = true;
         }
     }
+    if chunked && content_length.is_some() {
+        return Err(HeadError::Malformed);
+    }
+    let body = if chunked {
+        BodyFraming::Chunked
+    } else if let Some(len) = content_length {
+        BodyFraming::ContentLength(len)
+    } else {
+        BodyFraming::None
+    };
+    let websocket_upgrade =
+        method == "GET" && has_upgrade_connection && has_websocket_upgrade;
+    if websocket_upgrade && !matches!(body, BodyFraming::None | BodyFraming::ContentLength(0)) {
+        return Err(HeadError::Malformed);
+    }
     let host = host.filter(|host| !host.is_empty() && !host.contains(char::is_whitespace));
-    Ok(Head {
-        host: host.ok_or(HeadError::Malformed)?.to_ascii_lowercase(),
-        path: target.split('?').next().unwrap_or(target).to_owned(),
+    Ok(ParsedHead {
+        head: Head {
+            host: host.ok_or(HeadError::Malformed)?.to_ascii_lowercase(),
+            path: target.split('?').next().unwrap_or(target).to_owned(),
+        },
+        head_end: end,
+        body,
+        websocket_upgrade,
     })
+}
+
+fn rewrite_head_connection_close(head_bytes: &[u8]) -> Option<Vec<u8>> {
+    let text = std::str::from_utf8(head_bytes.strip_suffix(b"\r\n\r\n")?).ok()?;
+    let mut lines = text.split("\r\n");
+    let first = lines.next()?;
+    let mut out = Vec::with_capacity(head_bytes.len() + 20);
+    out.extend_from_slice(first.as_bytes());
+    out.extend_from_slice(b"\r\n");
+    for line in lines {
+        if let Some((name, _)) = line.split_once(':') {
+            if name.eq_ignore_ascii_case("connection")
+                || name.eq_ignore_ascii_case("keep-alive")
+                || name.eq_ignore_ascii_case("proxy-connection")
+            {
+                continue;
+            }
+        }
+        out.extend_from_slice(line.as_bytes());
+        out.extend_from_slice(b"\r\n");
+    }
+    out.extend_from_slice(b"Connection: close\r\n\r\n");
+    Some(out)
+}
+
+fn parse_response_status(head_bytes: &[u8]) -> Option<(u16, bool)> {
+    let text = std::str::from_utf8(head_bytes.strip_suffix(b"\r\n\r\n")?).ok()?;
+    let mut lines = text.split("\r\n");
+    let status_line = lines.next()?;
+    let rest = status_line
+        .strip_prefix("HTTP/1.1 ")
+        .or_else(|| status_line.strip_prefix("HTTP/1.0 "))?;
+    let code_str = rest.split(' ').next()?;
+    if code_str.len() != 3 || !code_str.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let code = code_str.parse::<u16>().ok()?;
+    let mut has_upgrade_conn = false;
+    let mut has_ws_upgrade = false;
+    for line in lines {
+        if let Some((name, value)) = line.split_once(':') {
+            let trimmed = value.trim();
+            if name.eq_ignore_ascii_case("connection") && header_has_token(trimmed, "upgrade") {
+                has_upgrade_conn = true;
+            } else if name.eq_ignore_ascii_case("upgrade")
+                && trimmed.eq_ignore_ascii_case("websocket")
+            {
+                has_ws_upgrade = true;
+            }
+        }
+    }
+    let verified_ws_101 = status_line.starts_with("HTTP/1.1 ")
+        && code == 101
+        && has_upgrade_conn
+        && has_ws_upgrade;
+    Some((code, verified_ws_101))
+}
+
+struct BufferedReader<'a> {
+    prefix: &'a [u8],
+    offset: usize,
+    stream: &'a mut TcpStream,
+}
+
+impl<'a> BufferedReader<'a> {
+    fn new(prefix: &'a [u8], stream: &'a mut TcpStream) -> Self {
+        Self {
+            prefix,
+            offset: 0,
+            stream,
+        }
+    }
+
+    async fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.offset < self.prefix.len() {
+            let available = &self.prefix[self.offset..];
+            let take = available.len().min(buf.len());
+            buf[..take].copy_from_slice(&available[..take]);
+            self.offset += take;
+            return Ok(take);
+        }
+        self.stream.read(buf).await
+    }
+
+    async fn read_line(&mut self, max_len: usize) -> std::io::Result<Vec<u8>> {
+        let mut line = Vec::new();
+        let mut byte = [0u8; 1];
+        loop {
+            if line.len() >= max_len {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "chunk header line too long",
+                ));
+            }
+            let n = self.read(&mut byte).await?;
+            if n == 0 {
+                return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof));
+            }
+            line.push(byte[0]);
+            if line.ends_with(b"\r\n") {
+                return Ok(line);
+            }
+        }
+    }
+
+    async fn copy_exact(&mut self, mut remaining: u64, dst: &mut UnixStream) -> std::io::Result<()> {
+        let mut buf = [0u8; 8192];
+        while remaining > 0 {
+            let want = usize::try_from(remaining)
+                .unwrap_or(buf.len())
+                .min(buf.len());
+            let n = self.read(&mut buf[..want]).await?;
+            if n == 0 {
+                return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof));
+            }
+            dst.write_all(&buf[..n]).await?;
+            remaining -= n as u64;
+        }
+        Ok(())
+    }
+}
+
+async fn forward_request_body(
+    body: BodyFraming,
+    remainder: &[u8],
+    client: &mut TcpStream,
+    gateway: &mut UnixStream,
+) -> std::io::Result<()> {
+    match body {
+        BodyFraming::None => Ok(()),
+        BodyFraming::ContentLength(len) => {
+            let mut reader = BufferedReader::new(remainder, client);
+            reader.copy_exact(len, gateway).await
+        }
+        BodyFraming::Chunked => {
+            let mut reader = BufferedReader::new(remainder, client);
+            loop {
+                let line = reader.read_line(1024).await?;
+                let size_text = std::str::from_utf8(&line[..line.len() - 2])
+                    .map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidData))?;
+                let hex_part = size_text.split(';').next().unwrap_or("").trim();
+                let chunk_len = u64::from_str_radix(hex_part, 16)
+                    .map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidData))?;
+                gateway.write_all(&line).await?;
+                if chunk_len == 0 {
+                    let mut trailer_bytes = 0usize;
+                    loop {
+                        let trailer = reader.read_line(4096).await?;
+                        trailer_bytes = trailer_bytes.saturating_add(trailer.len());
+                        if trailer_bytes > MAX_HEAD_BYTES {
+                            return Err(std::io::Error::from(std::io::ErrorKind::InvalidData));
+                        }
+                        gateway.write_all(&trailer).await?;
+                        if trailer == b"\r\n" {
+                            return Ok(());
+                        }
+                    }
+                }
+                reader.copy_exact(chunk_len, gateway).await?;
+                let crlf = reader.read_line(2).await?;
+                if crlf != b"\r\n" {
+                    return Err(std::io::Error::from(std::io::ErrorKind::InvalidData));
+                }
+                gateway.write_all(&crlf).await?;
+            }
+        }
+    }
+}
+
+async fn read_response_head(gateway: &mut UnixStream) -> Option<(Vec<u8>, usize)> {
+    let mut bytes = Vec::with_capacity(2048);
+    loop {
+        if let Some(end) = head_end(&bytes) {
+            return Some((bytes, end));
+        }
+        if bytes.len() >= MAX_HEAD_BYTES {
+            return None;
+        }
+        let mut chunk = [0u8; 2048];
+        let room = chunk.len().min(MAX_HEAD_BYTES - bytes.len());
+        match gateway.read(&mut chunk[..room]).await {
+            Ok(0) | Err(_) => return None,
+            Ok(read) => bytes.extend_from_slice(&chunk[..read]),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -167,11 +425,11 @@ impl Front {
         }
     }
 
-    async fn head(&self, stream: &mut TcpStream) -> Result<(Head, Vec<u8>), Answer> {
+    async fn head(&self, stream: &mut TcpStream) -> Result<(ParsedHead, Vec<u8>), Answer> {
         let mut bytes = Vec::with_capacity(2048);
         let read = async {
             loop {
-                match read_head(&bytes) {
+                match parse_request_head(&bytes) {
                     Ok(head) => return Ok(head),
                     Err(HeadError::Malformed) => return Err(Some(Answer::BadRequest)),
                     Err(HeadError::Incomplete) if bytes.len() >= MAX_HEAD_BYTES => {
@@ -219,14 +477,14 @@ impl Front {
     }
 
     async fn connection(&self, mut stream: TcpStream) {
-        let (head, read) = match self.head(&mut stream).await {
+        let (parsed, read) = match self.head(&mut stream).await {
             Ok(read) => read,
             Err(refused) => {
                 let _ = stream.write_all(answer(refused).as_bytes()).await;
                 return;
             }
         };
-        let runtime = match self.route(&head).await {
+        let runtime = match self.route(&parsed.head).await {
             Route::Forward(runtime) => runtime,
             Route::Answer(refused) => {
                 let _ = stream.write_all(answer(refused).as_bytes()).await;
@@ -243,13 +501,102 @@ impl Front {
                 .await;
             return;
         };
-        if gateway.write_all(&read).await.is_err() {
+
+        let request_head = &read[..parsed.head_end];
+        let request_remainder = &read[parsed.head_end..];
+
+        if parsed.websocket_upgrade {
+            if gateway.write_all(request_head).await.is_err() {
+                return;
+            }
+            let response = tokio::select! {
+                response = read_response_head(&mut gateway) => response,
+                () = runtime.gone() => None,
+            };
+            let Some((resp_bytes, resp_end)) = response else {
+                return;
+            };
+            let resp_head = &resp_bytes[..resp_end];
+            let resp_remainder = &resp_bytes[resp_end..];
+            if parse_response_status(resp_head).is_some_and(|(_, verified_101)| verified_101) {
+                if stream.write_all(&resp_bytes).await.is_err() {
+                    return;
+                }
+                if !request_remainder.is_empty()
+                    && gateway.write_all(request_remainder).await.is_err()
+                {
+                    return;
+                }
+                tokio::select! {
+                    _ = tokio::io::copy_bidirectional(&mut stream, &mut gateway) => {}
+                    () = runtime.gone() => {}
+                }
+                return;
+            }
+            // Upgrade was refused; enforce Connection: close and finish the single response.
+            let _ = gateway.shutdown().await;
+            let Some(closed_head) = rewrite_head_connection_close(resp_head) else {
+                return;
+            };
+            if stream.write_all(&closed_head).await.is_err() {
+                return;
+            }
+            if !resp_remainder.is_empty() && stream.write_all(resp_remainder).await.is_err() {
+                return;
+            }
+            tokio::select! {
+                _ = tokio::io::copy(&mut gateway, &mut stream) => {}
+                () = runtime.gone() => {}
+            }
+            let _ = stream.shutdown().await;
+            return;
+        }
+
+        let Some(closed_request_head) = rewrite_head_connection_close(request_head) else {
+            let _ = stream.write_all(answer(Answer::BadRequest).as_bytes()).await;
+            return;
+        };
+        let sent_request = tokio::select! {
+            result = async {
+                gateway.write_all(&closed_request_head).await?;
+                forward_request_body(parsed.body, request_remainder, &mut stream, &mut gateway).await
+            } => result,
+            () = runtime.gone() => return,
+        };
+        if sent_request.is_err() {
+            return;
+        }
+        let _ = gateway.shutdown().await;
+
+        let response = tokio::select! {
+            response = read_response_head(&mut gateway) => response,
+            () = runtime.gone() => None,
+        };
+        let Some((resp_bytes, resp_end)) = response else {
+            return;
+        };
+        let resp_head = &resp_bytes[..resp_end];
+        let resp_remainder = &resp_bytes[resp_end..];
+        let Some((status, _)) = parse_response_status(resp_head) else {
+            return;
+        };
+        if status == 101 {
+            return;
+        }
+        let Some(closed_resp_head) = rewrite_head_connection_close(resp_head) else {
+            return;
+        };
+        if stream.write_all(&closed_resp_head).await.is_err() {
+            return;
+        }
+        if !resp_remainder.is_empty() && stream.write_all(resp_remainder).await.is_err() {
             return;
         }
         tokio::select! {
-            _ = tokio::io::copy_bidirectional(&mut stream, &mut gateway) => {}
+            _ = tokio::io::copy(&mut gateway, &mut stream) => {}
             () = runtime.gone() => {}
         }
+        let _ = stream.shutdown().await;
     }
 }
 
@@ -398,10 +745,144 @@ mod tests {
         let store = MemoryTenancy::new();
         put(&store, "acme", TenancyState::Serving, 3).await;
         let front = front(&store).await;
-        let request = "GET /connection HTTP/1.1\r\nHost: acme.cell.test\r\nX-Trace: 1\r\n\r\n";
+        let request =
+            "GET /connection HTTP/1.1\r\nHost: acme.cell.test\r\nX-Trace: 1\r\nConnection: close\r\n\r\n";
         let reply = ask(front, request).await;
         assert!(reply.starts_with("HTTP/1.1 200 OK\r\n"), "{reply}");
         assert!(reply.ends_with(request), "{reply}");
+    }
+
+    #[tokio::test]
+    async fn pipelined_second_tenant_request_is_never_forwarded_to_first_tenant() {
+        let store = MemoryTenancy::new();
+        put(&store, "acme", TenancyState::Serving, 3).await;
+        let received = Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
+        let seen_by_acme = received.clone();
+        let socket = tempfile::tempdir().unwrap().keep().join("acme.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut buf = Vec::new();
+            stream.read_to_end(&mut buf).await.unwrap();
+            seen_by_acme.lock().unwrap().extend_from_slice(&buf);
+            let reply = "HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: keep-alive\r\n\r\nacme";
+            stream.write_all(reply.as_bytes()).await.unwrap();
+        });
+        let front = front_of(&store, socket).await;
+
+        let pipelined = concat!(
+            "GET /a HTTP/1.1\r\nHost: acme.cell.test\r\nConnection: keep-alive\r\n\r\n",
+            "GET /secret HTTP/1.1\r\nHost: victim.cell.test\r\n\r\n"
+        );
+        let reply = ask(front, pipelined).await;
+        assert!(reply.starts_with("HTTP/1.1 200 OK\r\n"), "{reply}");
+        assert!(
+            reply.contains("Connection: close\r\n"),
+            "response must enforce Connection: close: {reply}"
+        );
+        assert!(reply.ends_with("\r\n\r\nacme"), "{reply}");
+
+        let forwarded = String::from_utf8(received.lock().unwrap().clone()).unwrap();
+        assert!(forwarded.contains("Connection: close\r\n"), "{forwarded}");
+        assert!(
+            !forwarded.contains("victim.cell.test"),
+            "pipelined request for second tenant must never reach first tenant: {forwarded}"
+        );
+        assert!(!forwarded.contains("/secret"), "{forwarded}");
+    }
+
+    #[tokio::test]
+    async fn verified_101_websocket_upgrade_enters_bidirectional_tunnel() {
+        let store = MemoryTenancy::new();
+        put(&store, "acme", TenancyState::Serving, 3).await;
+        let socket = tempfile::tempdir().unwrap().keep().join("ws.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut seen = Vec::new();
+            let mut chunk = [0u8; 512];
+            while head_end(&seen).is_none() {
+                let n = stream.read(&mut chunk).await.unwrap();
+                seen.extend_from_slice(&chunk[..n]);
+            }
+            let reply = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n";
+            stream.write_all(reply.as_bytes()).await.unwrap();
+            let mut frame = [0u8; 4];
+            stream.read_exact(&mut frame).await.unwrap();
+            assert_eq!(&frame, b"ping");
+            stream.write_all(b"pong").await.unwrap();
+        });
+        let front = front_of(&store, socket).await;
+
+        let mut client = TcpStream::connect(front).await.unwrap();
+        let req = "GET /ws HTTP/1.1\r\nHost: acme.cell.test\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n";
+        client.write_all(req.as_bytes()).await.unwrap();
+        let mut resp = Vec::new();
+        let mut chunk = [0u8; 256];
+        while head_end(&resp).is_none() {
+            let n = client.read(&mut chunk).await.unwrap();
+            assert!(n > 0);
+            resp.extend_from_slice(&chunk[..n]);
+        }
+        assert!(String::from_utf8_lossy(&resp).starts_with("HTTP/1.1 101 Switching Protocols\r\n"));
+        client.write_all(b"ping").await.unwrap();
+        let mut pong = [0u8; 4];
+        client.read_exact(&mut pong).await.unwrap();
+        assert_eq!(&pong, b"pong");
+    }
+
+    #[tokio::test]
+    async fn refused_websocket_upgrade_enforces_close_and_drops_pipelined_bytes() {
+        let store = MemoryTenancy::new();
+        put(&store, "acme", TenancyState::Serving, 3).await;
+        let received = Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
+        let seen_by_acme = received.clone();
+        let socket = tempfile::tempdir().unwrap().keep().join("ws-refuse.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut head_buf = Vec::new();
+            let mut chunk = [0u8; 512];
+            while head_end(&head_buf).is_none() {
+                let n = stream.read(&mut chunk).await.unwrap();
+                head_buf.extend_from_slice(&chunk[..n]);
+            }
+            let reply = "HTTP/1.1 403 Forbidden\r\nContent-Length: 2\r\nConnection: keep-alive\r\n\r\nno";
+            stream.write_all(reply.as_bytes()).await.unwrap();
+            let mut tail = Vec::new();
+            let _ = stream.read_to_end(&mut tail).await;
+            head_buf.extend_from_slice(&tail);
+            seen_by_acme.lock().unwrap().extend_from_slice(&head_buf);
+        });
+        let front = front_of(&store, socket).await;
+
+        let req = concat!(
+            "GET /ws HTTP/1.1\r\nHost: acme.cell.test\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n",
+            "GET /smuggled HTTP/1.1\r\nHost: victim.cell.test\r\n\r\n"
+        );
+        let reply = ask(front, req).await;
+        assert!(reply.starts_with("HTTP/1.1 403 Forbidden\r\n"), "{reply}");
+        assert!(reply.contains("Connection: close\r\n"), "{reply}");
+        assert!(reply.ends_with("\r\n\r\nno"), "{reply}");
+
+        let forwarded = String::from_utf8(received.lock().unwrap().clone()).unwrap();
+        assert!(!forwarded.contains("/smuggled"), "{forwarded}");
+    }
+
+    #[test]
+    fn ambiguous_framing_headers_are_rejected_as_malformed() {
+        assert_eq!(
+            head("POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\n\r\n"),
+            Err(HeadError::Malformed)
+        );
+        assert_eq!(
+            head("POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\nContent-Length: 5\r\n\r\n"),
+            Err(HeadError::Malformed)
+        );
+        assert_eq!(
+            head("POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: gzip\r\n\r\n"),
+            Err(HeadError::Malformed)
+        );
     }
 
     #[tokio::test]

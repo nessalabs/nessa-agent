@@ -93,11 +93,13 @@ pub struct SetupHandoff {
 
 #[tauri::command]
 pub async fn finish_setup(
+    window: WebviewWindow,
     app: AppHandle,
     deps: State<'_, ShellDeps>,
     completed: bool,
     agent: Option<String>,
 ) -> Result<SetupHandoff, String> {
+    crate::window_policy::require_window_label(&window, crate::window_policy::SETUP_ONLY)?;
     let settings_store = deps.settings.clone();
     let left_replay = REPLAYING.load(Ordering::SeqCst) && !completed;
     let shown = if left_replay {
@@ -128,10 +130,12 @@ fn record_and_announce(
 
 #[tauri::command]
 pub fn retry_setup_record(
+    window: WebviewWindow,
     app: AppHandle,
     deps: State<'_, ShellDeps>,
     agent: Option<String>,
-) -> SetupHandoff {
+) -> Result<SetupHandoff, String> {
+    crate::window_policy::require_window_label(&window, crate::window_policy::SETUP_ONLY)?;
     tracing::info!(target: "nessa.retry", command = "retry_setup_record", "attempt");
     let settings_store = deps.settings.clone();
     let handoff = settle(
@@ -151,7 +155,7 @@ pub fn retry_setup_record(
         close_error = handoff.close_error.as_deref().unwrap_or(""),
         "outcome"
     );
-    handoff
+    Ok(handoff)
 }
 
 fn close_setup_window(app: &AppHandle) -> Result<(), String> {
@@ -205,7 +209,8 @@ fn close_only(close_setup: impl FnOnce() -> Result<(), String>) -> SetupHandoff 
 }
 
 #[tauri::command]
-pub fn reveal_setup_window(window: WebviewWindow) {
+pub fn reveal_setup_window(window: WebviewWindow) -> Result<(), String> {
+    crate::window_policy::require_window_label(&window, crate::window_policy::SETUP_ONLY)?;
     match window.show() {
         Ok(()) => {
             crate::host_log::window_shown(SETUP_WINDOW);
@@ -214,6 +219,7 @@ pub fn reveal_setup_window(window: WebviewWindow) {
         Err(error) => crate::host_log::warn(format!("could not show setup: {error}")),
     }
     platform::current().reveal_overlay(&window);
+    Ok(())
 }
 
 fn record_completion(settings: &dyn SettingsStore, agent: Option<String>) -> Result<(), String> {
@@ -234,8 +240,15 @@ fn set_onboarding(settings: &dyn SettingsStore, onboarding: Onboarding) -> io::R
 }
 
 #[tauri::command]
-pub fn chosen_agent(deps: State<'_, ShellDeps>) -> Option<String> {
-    deps.settings.load().onboarding.agent
+pub fn chosen_agent(
+    window: WebviewWindow,
+    deps: State<'_, ShellDeps>,
+) -> Result<Option<String>, String> {
+    crate::window_policy::require_window_label(
+        &window,
+        crate::window_policy::CONVERSATION_WINDOWS,
+    )?;
+    Ok(deps.settings.load().onboarding.agent)
 }
 
 #[cfg(debug_assertions)]
@@ -257,9 +270,11 @@ pub fn setup_window_gone() {
 }
 
 #[tauri::command]
-pub fn replay_onboarding(app: AppHandle) {
+pub fn replay_onboarding(window: WebviewWindow, app: AppHandle) -> Result<(), String> {
+    crate::window_policy::require_window_label(&window, crate::window_policy::DESKTOP_ONLY)?;
     REPLAYING.store(true, Ordering::SeqCst);
     show_setup_from_start(&app);
+    Ok(())
 }
 
 fn show_setup_from_start(app: &AppHandle) {

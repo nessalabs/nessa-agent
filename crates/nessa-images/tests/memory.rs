@@ -171,6 +171,35 @@ fn pixels_that_are_few_enough_but_too_wide_to_hold_are_refused_too() {
     );
 }
 
+#[test]
+fn large_multiframe_gif_is_detected_without_decoding_multiple_rgba_frames() {
+    let mut bytes = b"GIF89a".to_vec();
+    let (width, height): (u16, u16) = (10_000, 10_000);
+    bytes.extend(width.to_le_bytes());
+    bytes.extend(height.to_le_bytes());
+    // Global color table flag set (2 entries = 6 bytes).
+    bytes.extend([0x80, 0, 0]);
+    bytes.extend([0, 0, 0, 255, 255, 255]);
+    for _ in 0..2 {
+        // Graphic Control Extension (delay 100ms).
+        bytes.extend([0x21, 0xF9, 0x04, 0x00, 0x0A, 0x00, 0x00, 0x00]);
+        // Image Descriptor (10_000 x 10_000) + minimal LZW block.
+        bytes.push(0x2C);
+        bytes.extend([0, 0, 0, 0]);
+        bytes.extend(width.to_le_bytes());
+        bytes.extend(height.to_le_bytes());
+        bytes.push(0x00);
+        bytes.extend([0x02, 0x02, 0x44, 0x01, 0x00]);
+    }
+    bytes.push(0x3B);
+
+    let err = normalize(&bytes, &limits(10_000)).unwrap_err();
+    assert!(matches!(
+        err,
+        Error::TooLargeToDecode | Error::Undecodable
+    ));
+}
+
 struct Oversized(u32, u32);
 impl PlatformDecoder for Oversized {
     fn decode(&self, _: &[u8], _: u32) -> Result<DecodedImage, Error> {

@@ -44,10 +44,10 @@ pub(super) fn open(
                 S3_CALL_TIMEOUT,
             )
             .map_err(|error| RunError::Agent(format!("artifact s3 bucket: {error}")))?;
-            Arc::new(S3ArtifactBytes::with_prefix(
-                Arc::new(bucket),
-                &settings.prefix,
-            ))
+            Arc::new(
+                S3ArtifactBytes::try_with_prefix(Arc::new(bucket), &settings.prefix)
+                    .map_err(|error| RunError::Agent(format!("artifact s3 prefix: {error}")))?,
+            )
         }
         None => {
             let root = directory
@@ -60,19 +60,23 @@ pub(super) fn open(
         }
     };
     let store = ArtifactStore::new(Arc::new(records), bytes);
-    let sweeping = store.clone();
-    leader.scheduler().spawn(
-        "artifact_sweep",
-        Box::pin(async move {
-            match sweeping.sweep().await {
-                Ok(0) => {}
-                Ok(left) => {
-                    tracing::warn!(left, "artifact files no version names could not be removed")
+    if store.supports_local_pin_sweep() {
+        let sweeping = store.clone();
+        leader.scheduler().spawn(
+            "artifact_sweep",
+            Box::pin(async move {
+                match sweeping.sweep().await {
+                    Ok(0) => {}
+                    Ok(left) => {
+                        tracing::warn!(left, "artifact files no version names could not be removed")
+                    }
+                    Err(error) => tracing::warn!(%error, "artifact files were not swept"),
                 }
-                Err(error) => tracing::warn!(%error, "artifact files were not swept"),
-            }
-        }),
-    );
+            }),
+        );
+    } else {
+        tracing::info!("skipping local-pin startup artifact sweep for shared S3 artifact store");
+    }
     Ok(Some(store))
 }
 

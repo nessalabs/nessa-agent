@@ -65,24 +65,48 @@ impl From<BytesError> for ArtifactStoreError {
     }
 }
 
+const MAX_UNKNOWN_PINS: usize = 4096;
+
+#[derive(Default)]
+struct PinState {
+    active: HashSet<BlobName>,
+    unknown: std::collections::VecDeque<BlobName>,
+}
+
 #[derive(Clone, Default)]
-struct Pins(Arc<Mutex<HashSet<BlobName>>>);
+struct Pins(Arc<Mutex<PinState>>);
 
 impl Pins {
-    fn held(&self) -> MutexGuard<'_, HashSet<BlobName>> {
+    fn held(&self) -> MutexGuard<'_, PinState> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn pin(&self, blob: BlobName) {
-        self.held().insert(blob);
+        self.held().active.insert(blob);
     }
 
     fn unpin(&self, blob: BlobName) {
-        self.held().remove(&blob);
+        self.held().active.remove(&blob);
+    }
+
+    fn keep_unknown(&self, blob: BlobName) {
+        let mut state = self.held();
+        if state.active.remove(&blob) {
+            if state.unknown.len() >= MAX_UNKNOWN_PINS {
+                state.unknown.pop_front();
+            }
+            state.unknown.push_back(blob);
+        }
     }
 
     fn all(&self) -> HashSet<BlobName> {
-        self.held().clone()
+        let state = self.held();
+        state
+            .active
+            .iter()
+            .copied()
+            .chain(state.unknown.iter().copied())
+            .collect()
     }
 }
 
@@ -96,6 +120,10 @@ struct Unrecorded {
 impl Unrecorded {
     fn named(self) {
         self.pins.unpin(self.blob);
+    }
+
+    fn keep_unknown(self) {
+        self.pins.keep_unknown(self.blob);
     }
 
     fn asked(mut self) -> Self {
@@ -113,6 +141,7 @@ impl Unrecorded {
 impl Drop for Unrecorded {
     fn drop(&mut self) {
         if self.settled {
+            self.pins.keep_unknown(self.blob);
             return;
         }
         let (blob, bytes, pins) = (self.blob, self.bytes.clone(), self.pins.clone());
@@ -121,6 +150,8 @@ impl Drop for Unrecorded {
                 remove(&*bytes, blob).await;
                 pins.unpin(blob);
             });
+        } else {
+            pins.unpin(blob);
         }
     }
 }
@@ -188,7 +219,10 @@ impl Placed {
                     unrecorded.discard().await;
                     Err(error.into())
                 }
-                Err(error) => Err(error.into()),
+                Err(error) => {
+                    unrecorded.keep_unknown();
+                    Err(error.into())
+                }
             }
         })
         .await
@@ -590,12 +624,19 @@ impl ArtifactStore {
         }
     }
 
+    pub fn supports_local_pin_sweep(&self) -> bool {
+        self.bytes.supports_local_pin_sweep()
+    }
+
     pub async fn sweep(&self) -> Result<usize, ArtifactStoreError> {
-        self.clear_removed().await?;
+        let removed_left = self.clear_removed().await?;
+        if !self.bytes.supports_local_pin_sweep() {
+            return Ok(removed_left);
+        }
         let listed = self.bytes.list().await?;
         let pinned = self.pins.all();
         let named = self.records.named_blobs().await?;
-        let mut left = 0;
+        let mut left = removed_left;
         for blob in listed {
             if !pinned.contains(&blob) && !named.contains(&blob) {
                 left += usize::from(!remove(&*self.bytes, blob).await);
@@ -606,7 +647,8 @@ impl ArtifactStore {
 
     async fn cleared(&self) -> bool {
         match self.clear_removed().await {
-            Ok(cleared) => cleared,
+            Ok(0) => true,
+            Ok(_) => false,
             Err(error) => {
                 tracing::warn!(%error, "removed artifact files stay for the next deletion or sweep");
                 false
@@ -614,7 +656,7 @@ impl ArtifactStore {
         }
     }
 
-    async fn clear_removed(&self) -> Result<bool, ArtifactStoreError> {
+    async fn clear_removed(&self) -> Result<usize, ArtifactStoreError> {
         let owed = self.records.removed_blobs().await?;
         let asked = owed.len();
         let mut gone = Vec::with_capacity(asked);
@@ -623,11 +665,11 @@ impl ArtifactStore {
                 gone.push(blob);
             }
         }
-        let cleared = gone.len() == asked;
+        let left = asked - gone.len();
         if !gone.is_empty() {
             self.records.forget_blobs(gone).await?;
         }
-        Ok(cleared)
+        Ok(left)
     }
 }
 

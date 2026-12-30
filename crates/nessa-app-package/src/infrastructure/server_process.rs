@@ -16,12 +16,16 @@ impl ServerProcesses for SystemServerProcesses {
             .map_err(|error| format!("{}: {error}", launch.log.display()))?;
         let errors = log.try_clone().map_err(|error| error.to_string())?;
         let mut command = Command::new(&launch.program);
-        for (name, _) in std::env::vars_os() {
-            if name.to_string_lossy().starts_with("NESSA_") {
-                command.env_remove(name);
-            }
+        command.env_clear();
+        if let Some(path) = std::env::var_os("PATH") {
+            command.env("PATH", path);
+        }
+        if let Some(lang) = std::env::var_os("LANG") {
+            command.env("LANG", lang);
         }
         command
+            .env("HOME", &launch.dir)
+            .env("TMPDIR", &launch.dir)
             .arg(&launch.script)
             .current_dir(&launch.dir)
             .envs(launch.env)
@@ -77,4 +81,58 @@ fn private_log(path: &Path) -> io::Result<File> {
     }
     #[cfg(not(unix))]
     options.open(path)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+    use std::thread::sleep;
+    use std::time::Duration;
+
+    #[test]
+    fn launch_clears_host_environment_and_scopes_home_and_tmpdir() {
+        let dir = tempfile::tempdir().unwrap();
+        let script = dir.path().join("dump-env.sh");
+        fs::write(&script, "env\n").unwrap();
+        let log = dir.path().join("server.log");
+        let launch = ServerLaunch {
+            program: PathBuf::from("/bin/sh"),
+            script: script.to_string_lossy().into_owned(),
+            dir: dir.path().to_path_buf(),
+            log: log.clone(),
+            env: vec![("EXPLICIT_APP_VAR".to_owned(), "allowed".to_owned())],
+        };
+        let mut process = SystemServerProcesses.launch(launch).unwrap();
+        for _ in 0..100 {
+            if !process.running().unwrap() {
+                break;
+            }
+            sleep(Duration::from_millis(10));
+        }
+        let output = fs::read_to_string(&log).unwrap();
+        let expected_home = format!("HOME={}", dir.path().display());
+        let expected_tmpdir = format!("TMPDIR={}", dir.path().display());
+        assert!(output.lines().any(|line| line == expected_home), "{output}");
+        assert!(
+            output.lines().any(|line| line == expected_tmpdir),
+            "{output}"
+        );
+        assert!(
+            output.lines().any(|line| line == "EXPLICIT_APP_VAR=allowed"),
+            "{output}"
+        );
+        for line in output.lines() {
+            let Some((key, _)) = line.split_once('=') else {
+                continue;
+            };
+            assert!(
+                matches!(
+                    key,
+                    "PATH" | "LANG" | "HOME" | "TMPDIR" | "EXPLICIT_APP_VAR" | "PWD" | "SHLVL" | "_"
+                ),
+                "unexpected inherited env var: {line}"
+            );
+        }
+    }
 }

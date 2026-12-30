@@ -12,7 +12,7 @@ pub const RUNNING_PID: &str = "running.pid";
 pub const MAX_LAUNCHER_RECORD_BYTES: usize = crate::MAX_ENCODED_BYTES + 64 * 1024;
 
 pub const APP_CONTENT_SECURITY_POLICY: &str = "default-src 'none'; \
-    script-src 'self' nessa-app: 'unsafe-inline'; \
+    script-src 'self' nessa-app:; \
     style-src 'self' nessa-app: 'unsafe-inline'; \
     img-src 'self' nessa-app: data: blob:; \
     font-src 'self' nessa-app: data:; \
@@ -205,5 +205,18 @@ mod tests {
                 "the policy names {source}"
             );
         }
+    }
+
+    #[test]
+    fn script_src_excludes_unsafe_inline() {
+        let script_src = APP_CONTENT_SECURITY_POLICY
+            .split(';')
+            .map(str::trim)
+            .find(|directive| directive.starts_with("script-src "))
+            .expect("script-src directive");
+        assert!(
+            !script_src.contains("'unsafe-inline'"),
+            "script-src must not allow unsafe-inline: {script_src}"
+        );
     }
 }

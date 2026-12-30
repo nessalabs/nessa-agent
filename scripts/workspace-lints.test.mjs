@@ -78,7 +78,6 @@ const PROCESS_ADAPTERS = [
   "crates/nessa-acp/src/vendors/codex/sessions/launch.rs",
   "crates/nessa-acp/src/harness_process.rs",
   "crates/nessa-acp/src/vendors/antigravity/launch.rs",
-  "crates/nessa-acp/src/vendors/antigravity/usage.rs",
   "crates/nessa-acp/src/vendors/standard/mod.rs",
   "crates/nessa-acp/src/vendors/kiro/sessions/launch.rs",
   "crates/nessa-mcp-client/src/process.rs",

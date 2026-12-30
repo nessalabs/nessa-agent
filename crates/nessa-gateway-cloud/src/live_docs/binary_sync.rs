@@ -44,7 +44,31 @@ struct ActiveDoc {
 #[derive(Default)]
 struct SessionState {
     closed: bool,
+    in_flight: usize,
     docs: HashMap<Box<str>, ActiveDoc>,
+}
+
+struct InFlightJoinGuard<'a> {
+    state: &'a Mutex<SessionState>,
+    reserved: bool,
+}
+
+impl InFlightJoinGuard<'_> {
+    fn release(&mut self, state: &mut SessionState) {
+        if self.reserved {
+            self.reserved = false;
+            state.in_flight = state.in_flight.saturating_sub(1);
+        }
+    }
+}
+
+impl Drop for InFlightJoinGuard<'_> {
+    fn drop(&mut self) {
+        if self.reserved {
+            let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+            state.in_flight = state.in_flight.saturating_sub(1);
+        }
+    }
 }
 
 pub struct BinarySyncSession {
@@ -104,12 +128,26 @@ impl BinarySyncSession {
         let doc_id = frame.doc_id();
         match frame.message() {
             SyncMessage::SyncStep1(have) => {
-                {
-                    let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+                let mut guard = {
+                    let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
                     if state.closed {
                         return Err(BinarySyncError::Closed);
                     }
-                }
+                    if state.docs.contains_key(doc_id) {
+                        InFlightJoinGuard {
+                            state: &self.state,
+                            reserved: false,
+                        }
+                    } else if state.docs.len() + state.in_flight >= MAX_JOINED {
+                        return Err(BinarySyncError::Doc(DocRefusal::Full));
+                    } else {
+                        state.in_flight += 1;
+                        InFlightJoinGuard {
+                            state: &self.state,
+                            reserved: true,
+                        }
+                    }
+                };
                 let have_bytes = (!have.as_bytes().is_empty()).then_some(have.as_bytes());
                 let joined = self
                     .docs
@@ -130,15 +168,19 @@ impl BinarySyncSession {
                 let outbound = self.outbound.clone();
                 let outcome = {
                     let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+                    guard.release(&mut state);
                     if state.closed {
                         Err(BinarySyncError::Closed)
-                    } else if !state.docs.contains_key(doc_id) && state.docs.len() >= MAX_JOINED {
+                    } else if !state.docs.contains_key(doc_id)
+                        && state.docs.len() + state.in_flight >= MAX_JOINED
+                    {
                         Err(BinarySyncError::Doc(DocRefusal::Full))
                     } else {
                         let forwarder = tokio::spawn(forward_binary(
                             doc_key.clone(),
                             live_id.clone(),
                             joined.events,
+                            self.docs.clone(),
                             state_ref,
                             outbound,
                         ));
@@ -255,6 +297,7 @@ async fn forward_binary(
     doc_id: Box<str>,
     live_id: LiveId,
     mut events: LiveEvents,
+    docs: Arc<LiveDocs>,
     state: Arc<Mutex<SessionState>>,
     outbound: mpsc::Sender<Vec<u8>>,
 ) {
@@ -340,6 +383,7 @@ async fn forward_binary(
         permit.send(encoded);
     }
     remove_active(&state, doc_id.as_ref(), &live_id);
+    docs.leave(&live_id).await;
 }
 
 #[cfg(test)]
@@ -542,5 +586,82 @@ mod tests {
             session.handle_bytes(&[99, 0]).await,
             Err(BinarySyncError::Frame(_))
         ));
+    }
+
+    #[tokio::test]
+    async fn forward_binary_leaves_live_docs_when_outbound_closes() {
+        let (docs, _, doc) = setup_live_docs("hello");
+        let join_frame = SyncFrame::new(doc.as_str(), SyncMessage::sync_step_1([]).unwrap())
+            .unwrap()
+            .encode();
+
+        let mut kept_sessions = Vec::new();
+        for _ in 0..70 {
+            let (session, rx) = BinarySyncSession::connect(docs.clone(), owner("alice"));
+            session.handle_bytes(&join_frame).await.unwrap().unwrap();
+            drop(rx);
+            for _ in 0..50 {
+                if session.writer_for(doc.as_str()).is_none() {
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+            assert!(
+                session.writer_for(doc.as_str()).is_none(),
+                "forward_binary should remove the doc once outbound closes"
+            );
+            kept_sessions.push(session);
+        }
+        for session in kept_sessions {
+            session.close().await;
+        }
+    }
+
+    #[tokio::test]
+    async fn sync_step_1_enforces_max_joined_before_calling_live_docs_join() {
+        let access = MemoryAccess::default();
+        let versions = MemoryVersions::new(200);
+        for index in 0..MAX_JOINED {
+            let doc = DocId::new(format!("doc-cap-{index}"));
+            access.allow(&doc, &PersonId::new("alice"), Some(AccessAsk::Write));
+            versions.publish(&doc, "ok");
+        }
+        let docs = Arc::new(LiveDocs::new(DocPorts {
+            merge: Arc::new(YrsMerge),
+            log: Arc::new(MemoryDocLog::default()),
+            versions: Arc::new(versions),
+            access: Arc::new(access),
+            clock: Arc::new(ManualClock::default()),
+            document_bytes: 1024 * 1024,
+        }));
+        let (session, _rx) = BinarySyncSession::connect(docs, owner("alice"));
+
+        for index in 0..MAX_JOINED {
+            let frame = SyncFrame::new(
+                format!("doc-cap-{index}"),
+                SyncMessage::sync_step_1([]).unwrap(),
+            )
+            .unwrap()
+            .encode();
+            session.handle_bytes(&frame).await.unwrap().unwrap();
+        }
+
+        // An unauthorized doc would return DocRefusal::NotAllowed if LiveDocs::join were called.
+        // Checking MAX_JOINED up front must return DocRefusal::Full before reaching LiveDocs::join.
+        let denied_doc = SyncFrame::new("doc-not-allowed", SyncMessage::sync_step_1([]).unwrap())
+            .unwrap()
+            .encode();
+        assert_eq!(
+            session.handle_bytes(&denied_doc).await,
+            Err(BinarySyncError::Doc(DocRefusal::Full))
+        );
+
+        // Re-joining an already joined document at capacity remains allowed.
+        let rejoin = SyncFrame::new("doc-cap-0", SyncMessage::sync_step_1([]).unwrap())
+            .unwrap()
+            .encode();
+        assert!(session.handle_bytes(&rejoin).await.unwrap().is_some());
+
+        session.close().await;
     }
 }

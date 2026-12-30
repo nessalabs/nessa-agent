@@ -495,7 +495,6 @@ impl Egress {
             }
             Err(error) => {
                 tracing::warn!(%error, "the egress store refused an admission");
-                Permit::new(settle, reserve).refused(LedgerOutcome::ProviderRefused);
                 return Answer::error(provider, 503, "api_error", "nessa_egress_unavailable");
             }
         };
@@ -549,6 +548,15 @@ fn refused_metric(reason: TokenRefusal) {
     tracing::info!(metric = "nessa.egress.token_refused", reason = ?reason, "the egress refused a turn token");
 }
 
+const MAX_SETTLE_ATTEMPTS: u32 = 8;
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum SettleWrite {
+    Done,
+    Aborted,
+    Refused,
+}
+
 #[derive(Clone)]
 struct Settle {
     work: Arc<Work>,
@@ -564,6 +572,9 @@ impl Settle {
     }
 
     fn later(&self, outcome: LedgerOutcome, cost: CostMicros, reserved: CostMicros) {
+        if self.work.is_cancelled() {
+            return;
+        }
         let settle = self.clone();
         let working = self.work.begin();
         tokio::spawn(async move {
@@ -579,7 +590,7 @@ impl Settle {
         cost: CostMicros,
         reserved: CostMicros,
         provider_request_id: Option<String>,
-    ) -> bool {
+    ) -> SettleWrite {
         let row = self.attribution.row(
             self.request_id,
             &self.run,
@@ -594,20 +605,31 @@ impl Settle {
         let mut attempt = 0u32;
         loop {
             match self.store.settle(&row).await {
-                Ok(()) => return true,
+                Ok(()) => return SettleWrite::Done,
                 Err(EgressStoreError::NotHolder) => {
                     tracing::error!(request = %self.request_id, outcome = ?row.outcome, "this process no longer holds the ledger; the row is dropped, and the next holder forfeits its permit if it had one");
-                    return true;
+                    return SettleWrite::Done;
                 }
                 Err(EgressStoreError::Unavailable(error)) => {
-                    tracing::warn!(%error, attempt, request = %self.request_id, "the egress could not settle a ledger row yet");
-                    let wait = std::time::Duration::from_millis(200u64 << attempt.min(7));
-                    nessa_timer::clock::sleep(wait).await;
                     attempt = attempt.saturating_add(1);
+                    if self.work.is_cancelled() || attempt >= MAX_SETTLE_ATTEMPTS {
+                        tracing::error!(%error, attempt, request = %self.request_id, outcome = ?row.outcome, "giving up on settling ledger row after bounded retries or shutdown");
+                        return SettleWrite::Aborted;
+                    }
+                    tracing::warn!(%error, attempt, request = %self.request_id, "the egress could not settle a ledger row yet");
+                    let wait = std::time::Duration::from_millis(200u64 << (attempt - 1).min(7));
+                    let cancelled = tokio::select! {
+                        () = nessa_timer::clock::sleep(wait) => false,
+                        () = self.work.cancelled() => true,
+                    };
+                    if cancelled {
+                        tracing::warn!(attempt, request = %self.request_id, outcome = ?row.outcome, "settlement retry cancelled by shutdown");
+                        return SettleWrite::Aborted;
+                    }
                 }
                 Err(error) => {
                     tracing::error!(%error, request = %self.request_id, outcome = ?row.outcome, "the ledger refused a row");
-                    return false;
+                    return SettleWrite::Refused;
                 }
             }
         }
@@ -649,12 +671,19 @@ impl Permit {
         cost: CostMicros,
         provider_request_id: Option<String>,
     ) {
-        if self
+        match self
             .settle()
             .write(outcome, usage, cost, self.reserve, provider_request_id)
             .await
         {
-            self.settle = None;
+            SettleWrite::Done | SettleWrite::Aborted => {
+                self.settle = None;
+            }
+            SettleWrite::Refused => {
+                if outcome == LedgerOutcome::Forfeit {
+                    self.settle = None;
+                }
+            }
         }
     }
 
@@ -796,4 +825,96 @@ fn recorded_model(named: &str) -> String {
         end -= 1;
     }
     named[..end].to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
+
+    use async_trait::async_trait;
+    use nessa_agent_launch::protocol::{OriginKind, Payer};
+
+    use super::*;
+    use crate::application::store::{AccountsAt, Held, RowPage, RowQuery, UsageRead};
+    use crate::domain::{LedgerRow, RunRef};
+
+    struct UnavailableStore {
+        settle_calls: AtomicUsize,
+    }
+
+    #[async_trait]
+    impl UsageRead for UnavailableStore {
+        async fn rows(&self, _: &RowQuery) -> Result<RowPage, EgressStoreError> {
+            Err(EgressStoreError::Unavailable("down".into()))
+        }
+        async fn accounts(&self) -> Result<AccountsAt, EgressStoreError> {
+            Err(EgressStoreError::Unavailable("down".into()))
+        }
+        async fn spend(&self) -> Result<AccountsAt, EgressStoreError> {
+            Err(EgressStoreError::Unavailable("down".into()))
+        }
+    }
+
+    #[async_trait]
+    impl EgressStore for UnavailableStore {
+        async fn admit(&self, _: &AdmitRequest) -> Result<Admission, EgressStoreError> {
+            Err(EgressStoreError::Unavailable("down".into()))
+        }
+        async fn settle(&self, _: &LedgerRow) -> Result<(), EgressStoreError> {
+            self.settle_calls.fetch_add(1, Ordering::SeqCst);
+            Err(EgressStoreError::Unavailable("down".into()))
+        }
+        async fn hold(&self, _: u64) -> Result<Held, EgressStoreError> {
+            Err(EgressStoreError::Unavailable("down".into()))
+        }
+        async fn revoked(&self, _: &RunRef) -> Result<bool, EgressStoreError> {
+            Err(EgressStoreError::Unavailable("down".into()))
+        }
+        async fn reconcile(&self) -> Result<u64, EgressStoreError> {
+            Err(EgressStoreError::Unavailable("down".into()))
+        }
+    }
+
+    #[tokio::test]
+    async fn settle_write_exits_promptly_when_work_is_cancelled() {
+        let work = Arc::new(Work::default());
+        let store = Arc::new(UnavailableStore {
+            settle_calls: AtomicUsize::new(0),
+        });
+        let settle = Settle {
+            work: Arc::clone(&work),
+            store: store.clone(),
+            attribution: Attribution {
+                organization: "org".into(),
+                owning_group: "grp".into(),
+                initiator: "usr".into(),
+                origin_kind: OriginKind::Person,
+                payer: Payer {
+                    kind: nessa_agent_launch::protocol::PayerKind::Team,
+                    group: "grp".into(),
+                    fallback: false,
+                },
+                provider: EgressProvider::Anthropic,
+                model: "m".into(),
+                price_version: "v1".into(),
+            },
+            run: RunRef {
+                store: nessa_deployment_core::StoreIncarnation::from_bytes([1; 16]),
+                conversation: "c1".into(),
+                turn: "t1".into(),
+                run_epoch: nessa_deployment_core::Epoch::new(1).unwrap(),
+            },
+            request_id: RequestId::from_bytes([2; 16]),
+        };
+        settle.refused(
+            LedgerOutcome::ProviderRefused,
+            CostMicros::new(10).unwrap(),
+        );
+        // Wait for at least one attempt, then cancel shutdown and ensure drain completes promptly.
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        work.cancel();
+        assert!(work.drained(Duration::from_millis(500)).await);
+        assert!(store.settle_calls.load(Ordering::SeqCst) >= 1);
+    }
 }

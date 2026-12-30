@@ -49,13 +49,27 @@ async fn ask(
 }
 
 #[tauri::command]
-pub(crate) async fn linger_status(deps: State<'_, ShellDeps>) -> Result<LingerResponse, String> {
+pub(crate) async fn linger_status(
+    window: tauri::WebviewWindow,
+    deps: State<'_, ShellDeps>,
+) -> Result<LingerResponse, String> {
+    crate::window_policy::require_window_label(
+        &window,
+        crate::window_policy::DESKTOP_AND_SETUP_WINDOWS,
+    )?;
     let offer = Arc::clone(&deps.linger);
     ask(offer, |offer| offer.status()).await
 }
 
 #[tauri::command]
-pub(crate) async fn linger_accept(deps: State<'_, ShellDeps>) -> Result<LingerResponse, String> {
+pub(crate) async fn linger_accept(
+    window: tauri::WebviewWindow,
+    deps: State<'_, ShellDeps>,
+) -> Result<LingerResponse, String> {
+    crate::window_policy::require_window_label(
+        &window,
+        crate::window_policy::DESKTOP_AND_SETUP_WINDOWS,
+    )?;
     let offer = Arc::clone(&deps.linger);
     ask(offer, |offer| offer.accept()).await
 }

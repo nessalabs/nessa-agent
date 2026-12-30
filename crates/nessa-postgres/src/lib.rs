@@ -21,7 +21,7 @@ pub use error::PostgresError;
 pub use fence::Fence;
 pub use lease::PostgresLease;
 pub use placement::PostgresPlacement;
-pub use pool::{LeaseConnections, Pool, PoolOptions, PooledClient};
+pub use pool::{LeaseConnections, Pool, PoolOptions, PooledClient, TlsMode};
 pub use records::record_store;
 pub use registry::PostgresRegistry;
 pub use roles::DeploymentRole;

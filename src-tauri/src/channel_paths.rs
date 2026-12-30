@@ -49,9 +49,11 @@ pub(crate) async fn choose_folder(app: &AppHandle, title: &str) -> Result<Option
 
 #[tauri::command]
 pub async fn choose_channel_resources(
+    window: tauri::WebviewWindow,
     app: AppHandle,
     folders: bool,
 ) -> Result<Vec<String>, String> {
+    crate::window_policy::require_window_label(&window, crate::window_policy::DESKTOP_ONLY)?;
     let chosen = answered(|done| {
         let dialog = app.dialog().file().set_title("Attach to the channel");
         if folders {
@@ -65,7 +67,11 @@ pub async fn choose_channel_resources(
 }
 
 #[tauri::command]
-pub async fn choose_agent_program(app: AppHandle) -> Result<Option<String>, String> {
+pub async fn choose_agent_program(
+    window: tauri::WebviewWindow,
+    app: AppHandle,
+) -> Result<Option<String>, String> {
+    crate::window_policy::require_window_label(&window, crate::window_policy::DESKTOP_ONLY)?;
     let chosen = answered(|done| {
         app.dialog()
             .file()
@@ -80,11 +86,13 @@ pub async fn choose_agent_program(app: AppHandle) -> Result<Option<String>, Stri
 }
 
 #[tauri::command]
-pub fn home_folder(app: AppHandle) -> Option<String> {
-    app.path()
+pub fn home_folder(window: tauri::WebviewWindow, app: AppHandle) -> Result<Option<String>, String> {
+    crate::window_policy::require_window_label(&window, crate::window_policy::DESKTOP_ONLY)?;
+    Ok(app
+        .path()
         .home_dir()
         .ok()
-        .and_then(|home| home.into_os_string().into_string().ok())
+        .and_then(|home| home.into_os_string().into_string().ok()))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

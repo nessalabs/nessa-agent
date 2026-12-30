@@ -1,7 +1,7 @@
 #[path = "runtime/delivery.rs"]
 mod delivery;
 pub use delivery::DeliveryDependencies;
-use delivery::PendingSettlement;
+use delivery::{PendingSettlement, RegistrationBackoff};
 use futures_util::FutureExt;
 use nessa_auth_ports::application::{
     credential_admin::{
@@ -83,6 +83,7 @@ struct Owner {
     wake: Notify,
     known: Mutex<Option<PendingSettlement>>,
     next_registration: Mutex<Option<Uuid>>,
+    registration_backoff: Mutex<HashMap<Uuid, RegistrationBackoff>>,
     last_refusal: Mutex<Option<WebhookRefusal>>,
     source: OnceLock<DeliveryDependencies>,
     #[cfg(any(test, feature = "test-support"))]
@@ -136,6 +137,7 @@ impl WebhookRuntime {
                 wake: Notify::new(),
                 known: Mutex::new(None),
                 next_registration: Mutex::new(None),
+                registration_backoff: Mutex::new(HashMap::new()),
                 last_refusal: Mutex::new(None),
                 source: OnceLock::new(),
                 #[cfg(any(test, feature = "test-support"))]

@@ -83,8 +83,12 @@ impl HostStartup {
 }
 
 #[tauri::command]
-pub fn host_startup(startup: State<'_, HostStartup>) -> host::HostStartup {
-    startup.view()
+pub fn host_startup(
+    window: tauri::WebviewWindow,
+    startup: State<'_, HostStartup>,
+) -> Result<host::HostStartup, String> {
+    crate::window_policy::require_window_label(&window, crate::window_policy::SHELL_WINDOWS)?;
+    Ok(startup.view())
 }
 
 #[cfg(any(target_os = "macos", test))]
@@ -182,32 +186,21 @@ pub fn present_on_open(
 }
 
 #[tauri::command]
-pub fn restart_nessa(app: AppHandle) {
-    tracing::info!(target: "nessa.retry", command = "restart_nessa", "attempt");
-    #[cfg(target_os = "macos")]
-    if !allow_exit(&app) {
-        tracing::info!(target: "nessa.retry", command = "restart_nessa", outcome = "install-in-progress", "outcome");
-        return;
-    }
-    crate::host_log::flush();
-    tracing::info!(
-        target: "nessa.retry",
-        command = "restart_nessa",
-        outcome = "restarting",
-        "outcome"
-    );
-    crate::host_log::flush();
-    crate::review_notices::infrastructure::leave_before_exit(&app);
-    app.restart();
+pub fn restart_nessa(window: tauri::WebviewWindow, app: AppHandle) -> Result<(), String> {
+    crate::window_policy::require_window_label(&window, crate::window_policy::SHELL_WINDOWS)?;
+    crate::restart_with_teardown(&app, "restart_nessa");
+    Ok(())
 }
 
 #[tauri::command]
-pub fn quit_nessa(app: AppHandle) {
+pub fn quit_nessa(window: tauri::WebviewWindow, app: AppHandle) -> Result<(), String> {
+    crate::window_policy::require_window_label(&window, crate::window_policy::SHELL_WINDOWS)?;
     #[cfg(target_os = "macos")]
     if !allow_exit(&app) {
-        return;
+        return Ok(());
     }
     app.exit(0);
+    Ok(())
 }
 
 pub fn show_refusal(app: &AppHandle) {

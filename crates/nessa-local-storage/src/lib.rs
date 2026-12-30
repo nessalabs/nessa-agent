@@ -250,16 +250,7 @@ impl PrivateTempFile {
         Ok(())
     }
     pub fn clear_stale(directory: &Path) -> io::Result<()> {
-        verify_directory(directory)?;
-        for entry in std::fs::read_dir(directory)? {
-            let entry = entry?;
-            let name = entry.file_name();
-            let Some(name) = name.to_str() else { continue };
-            if name.starts_with(TEMPORARY_PREFIX) && name.ends_with(TEMPORARY_SUFFIX) {
-                std::fs::remove_file(entry.path())?;
-            }
-        }
-        Ok(())
+        platform::clear_stale_temporaries(directory)
     }
     pub fn persist_beneath(mut self, destination: &Path) -> io::Result<()> {
         let (root, relative) = self.beneath.clone().ok_or_else(unsafe_file)?;
@@ -624,6 +615,7 @@ mod tests {
             .write_all(b"half a thought")
             .unwrap();
         let leftover = abandoned.path.clone();
+        abandoned.close().unwrap();
         std::mem::forget(abandoned);
         assert!(leftover.exists());
         PrivateTempFile::clear_stale(&directory).unwrap();
@@ -807,5 +799,60 @@ mod tests {
         assert!(create_private_directory_path(&created.join(invalid_leaf)).is_err());
         assert!(existing.is_dir());
         assert!(!created.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn clear_stale_preserves_active_writer_temporary_files() {
+        let root = tempfile::tempdir().unwrap();
+        let directory = root.path().join("private");
+        create_directory(&directory).unwrap();
+
+        let mut active = PrivateTempFile::new_in(&directory).unwrap();
+        active.as_file_mut().write_all(b"in-flight").unwrap();
+        let active_path = active.path().to_path_buf();
+
+        let mut abandoned = PrivateTempFile::new_in(&directory).unwrap();
+        abandoned.as_file_mut().write_all(b"abandoned").unwrap();
+        let abandoned_path = abandoned.path().to_path_buf();
+        abandoned.close().unwrap();
+        std::mem::forget(abandoned);
+
+        PrivateTempFile::clear_stale(&directory).unwrap();
+        assert!(active_path.exists(), "active writer temp file must survive");
+        assert!(
+            !abandoned_path.exists(),
+            "abandoned temp file without open writer must be removed"
+        );
+        drop(active);
+        assert!(!active_path.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn sync_directory_and_sync_tree_refuse_symlinks_and_skip_fifos() {
+        let root = tempfile::tempdir().unwrap();
+        let directory = root.path().join("tree");
+        create_directory(&directory).unwrap();
+        let nested = directory.join("nested");
+        create_directory(&nested).unwrap();
+        open(&nested.join("data"), OpenMode::CreateNew)
+            .unwrap()
+            .write_all(b"ok")
+            .unwrap();
+
+        let symlink_dir = root.path().join("dir-link");
+        std::os::unix::fs::symlink(&directory, &symlink_dir).unwrap();
+        assert!(sync_directory(&symlink_dir).is_err());
+        assert!(sync_tree(&symlink_dir).is_err());
+
+        let fifo = directory.join("pipe");
+        assert!(std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap()
+            .success());
+        assert!(sync_directory(&fifo).is_err());
+        sync_tree(&directory).unwrap();
     }
 }

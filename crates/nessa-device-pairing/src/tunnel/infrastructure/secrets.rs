@@ -3,18 +3,35 @@ use super::super::application::{
 };
 use base64::Engine;
 use nessa_auth_ports::application::ports::Clock;
-use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
+use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
 use nessa_protocol::tunnel::TunnelSecret;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
     fs,
-    io::Write,
+    io::{self, Read, Write},
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
+use zeroize::Zeroizing;
 
 const SECRETS_FILE: &str = "device-secrets.json";
+const MAX_SECRETS_FILE_BYTES: usize = 256 * 1024;
+const MAX_AUDIT_RECORD_BYTES: usize = 64 * 1024;
+const MAX_PENDING_SECRET_BYTES: usize = 32;
+
+fn read_bounded(path: &Path, max_bytes: usize) -> io::Result<Zeroizing<Vec<u8>>> {
+    let file = open(path, OpenMode::ReadNonblocking)?;
+    let mut bytes = Zeroizing::new(Vec::new());
+    file.take(max_bytes as u64 + 1).read_to_end(&mut bytes)?;
+    if bytes.len() > max_bytes {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "file exceeds size limit",
+        ));
+    }
+    Ok(bytes)
+}
 
 pub trait ActiveDeviceCredentials: Send + Sync {
     fn ids(&self) -> Result<Vec<String>, SecretError>;
@@ -23,7 +40,7 @@ pub trait ActiveDeviceCredentials: Send + Sync {
 struct Row {
     credential_id: String,
     device_key: [u8; 32],
-    secret: [u8; 32],
+    secret: Zeroizing<[u8; 32]>,
 }
 
 pub struct FileDeviceSecrets {
@@ -125,7 +142,7 @@ impl FileDeviceSecrets {
     }
 
     fn read(&self) -> Result<Vec<Row>, SecretError> {
-        let bytes = match fs::read(&self.secrets) {
+        let bytes = match read_bounded(&self.secrets, MAX_SECRETS_FILE_BYTES) {
             Ok(bytes) => bytes,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
             Err(_) => return Err(SecretError::Storage),
@@ -157,7 +174,7 @@ impl FileDeviceSecrets {
             rows.push(Row {
                 credential_id,
                 device_key,
-                secret: *secret.expose(),
+                secret: Zeroizing::new(*secret.expose()),
             });
         }
         Ok(rows)
@@ -184,7 +201,7 @@ impl FileDeviceSecrets {
                 json!({
                     "credentialId": row.credential_id,
                     "deviceKey": encode_key(&row.device_key),
-                    "secret": TunnelSecret::new(row.secret).encode(),
+                    "secret": TunnelSecret::new(*row.secret).encode(),
                 })
             })
             .collect();
@@ -237,9 +254,9 @@ impl FileDeviceSecrets {
             if !name.starts_with("intent-") {
                 continue;
             }
-            let value: Value =
-                serde_json::from_slice(&fs::read(&path).map_err(|_| SecretError::Audit)?)
-                    .map_err(|_| SecretError::Audit)?;
+            let bytes =
+                read_bounded(&path, MAX_AUDIT_RECORD_BYTES).map_err(|_| SecretError::Audit)?;
+            let value: Value = serde_json::from_slice(&bytes).map_err(|_| SecretError::Audit)?;
             if value["credentialId"] != credential_id || value["action"] != action {
                 continue;
             }
@@ -371,11 +388,15 @@ impl FileDeviceSecrets {
         sync_directory(directory).map_err(|_| SecretError::Storage)
     }
 
-    fn read_pending(&self, open: &Open) -> Result<[u8; 32], SecretError> {
-        let bytes =
-            fs::read(self.pending_path(&open.operation_id)?).map_err(|_| SecretError::Storage)?;
-        let secret: [u8; 32] = bytes.try_into().map_err(|_| SecretError::Storage)?;
-        if fingerprint(&secret) != open.fingerprint {
+    fn read_pending(&self, open: &Open) -> Result<Zeroizing<[u8; 32]>, SecretError> {
+        let bytes = read_bounded(
+            &self.pending_path(&open.operation_id)?,
+            MAX_PENDING_SECRET_BYTES,
+        )
+        .map_err(|_| SecretError::Storage)?;
+        let secret: [u8; 32] = (*bytes).clone().try_into().map_err(|_| SecretError::Storage)?;
+        let secret = Zeroizing::new(secret);
+        if fingerprint(secret.as_ref()) != open.fingerprint {
             return Err(SecretError::Storage);
         }
         Ok(secret)
@@ -395,8 +416,8 @@ impl FileDeviceSecrets {
         device_key: &[u8; 32],
         initiator: &str,
     ) -> Result<Open, SecretError> {
-        let mut secret = [0; 32];
-        getrandom::fill(&mut secret).map_err(|_| SecretError::Storage)?;
+        let mut secret = Zeroizing::new([0; 32]);
+        getrandom::fill(&mut *secret).map_err(|_| SecretError::Storage)?;
         let operation_id = operation_id()?;
         self.write_pending(&operation_id, &secret)?;
         let open = Open {
@@ -404,7 +425,7 @@ impl FileDeviceSecrets {
             action: ACTION_ISSUE.to_owned(),
             credential_id: credential_id.to_owned(),
             device_key: *device_key,
-            fingerprint: fingerprint(&secret),
+            fingerprint: fingerprint(secret.as_ref()),
             cause: "device_paired".to_owned(),
             initiator: initiator.to_owned(),
             before: None,
@@ -420,7 +441,7 @@ impl FileDeviceSecrets {
             action: ACTION_REVOKE.to_owned(),
             credential_id: row.credential_id.clone(),
             device_key: row.device_key,
-            fingerprint: fingerprint(&row.secret),
+            fingerprint: fingerprint(row.secret.as_ref()),
             cause: cause.to_owned(),
             initiator: initiator.to_owned(),
             before: Some("active".to_owned()),
@@ -432,7 +453,7 @@ impl FileDeviceSecrets {
     fn reconcile(&self, credential_id: &str, rows: &[Row]) -> Result<(), SecretError> {
         if let Some(row) = rows.iter().find(|row| row.credential_id == credential_id) {
             if let Some(open) = self.open_operation(credential_id, ACTION_ISSUE)? {
-                if fingerprint(&row.secret) != open.fingerprint {
+                if fingerprint(row.secret.as_ref()) != open.fingerprint {
                     return Err(SecretError::Storage);
                 }
                 self.durable_secrets()?;
@@ -446,17 +467,19 @@ impl FileDeviceSecrets {
         Ok(())
     }
 
-    fn live(&self) -> Vec<[u8; 32]> {
+    fn live(&self) -> Zeroizing<Vec<[u8; 32]>> {
         let Ok(ids) = self.active.ids() else {
-            return Vec::new();
+            return Zeroizing::new(Vec::new());
         };
         let Ok(rows) = self.read() else {
-            return Vec::new();
+            return Zeroizing::new(Vec::new());
         };
-        rows.into_iter()
-            .filter(|row| ids.iter().any(|id| id == &row.credential_id))
-            .map(|row| row.secret)
-            .collect()
+        Zeroizing::new(
+            rows.into_iter()
+                .filter(|row| ids.iter().any(|id| id == &row.credential_id))
+                .map(|row| *row.secret)
+                .collect(),
+        )
     }
 }
 
@@ -471,13 +494,14 @@ impl DeviceTunnelSecrets for FileDeviceSecrets {
         let mut rows = self.read()?;
         self.reconcile(credential_id, &rows)?;
         if let Some(row) = rows.iter().find(|row| row.credential_id == credential_id) {
-            return Ok(row.secret);
+            return Ok(*row.secret);
         }
         let open = match self.open_operation(credential_id, ACTION_ISSUE)? {
             Some(open) => open,
             None => self.intend_issue(credential_id, device_key, initiator)?,
         };
         let secret = self.read_pending(&open)?;
+        let returned = *secret;
         rows.push(Row {
             credential_id: credential_id.to_owned(),
             device_key: open.device_key,
@@ -486,7 +510,7 @@ impl DeviceTunnelSecrets for FileDeviceSecrets {
         self.write(&rows)?;
         self.confirm(&open, "active")?;
         self.clear_pending(&open.operation_id)?;
-        Ok(secret)
+        Ok(returned)
     }
 
     fn revoke(
@@ -1058,6 +1082,58 @@ mod tests {
                 .map(|entries| entries.count())
                 .unwrap_or(0),
             0
+        );
+    }
+
+    #[test]
+    fn oversized_secrets_file_is_rejected() {
+        let (directory, secrets, _) = store(vec!["device-1".into()]);
+        let tunnel_dir = directory.path().join("tunnel");
+        std::fs::create_dir_all(&tunnel_dir).unwrap();
+        let secrets_path = tunnel_dir.join(SECRETS_FILE);
+        std::fs::write(&secrets_path, vec![b' '; MAX_SECRETS_FILE_BYTES + 1]).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&secrets_path, std::fs::Permissions::from_mode(0o600))
+                .unwrap();
+        }
+        assert_eq!(
+            secrets.issue("device-1", &[7; 32], "owner"),
+            Err(SecretError::Storage)
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlinked_secrets_file_is_rejected() {
+        let (directory, secrets, _) = store(vec!["device-1".into()]);
+        let tunnel_dir = directory.path().join("tunnel");
+        std::fs::create_dir_all(&tunnel_dir).unwrap();
+        let target = directory.path().join("elsewhere.json");
+        std::fs::write(&target, br#"{"devices":[]}"#).unwrap();
+        std::os::unix::fs::symlink(&target, tunnel_dir.join(SECRETS_FILE)).unwrap();
+        assert_eq!(
+            secrets.issue("device-1", &[7; 32], "owner"),
+            Err(SecretError::Storage)
+        );
+    }
+
+    #[test]
+    fn oversized_audit_intent_is_rejected() {
+        let (directory, secrets, _) = store(vec!["device-1".into()]);
+        let audit_dir = directory.path().join("audit");
+        std::fs::create_dir_all(&audit_dir).unwrap();
+        let intent_path = audit_dir.join("intent-oversized.json");
+        std::fs::write(&intent_path, vec![b' '; MAX_AUDIT_RECORD_BYTES + 1]).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&intent_path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        }
+        assert_eq!(
+            secrets.issue("device-1", &[7; 32], "owner"),
+            Err(SecretError::Audit)
         );
     }
 

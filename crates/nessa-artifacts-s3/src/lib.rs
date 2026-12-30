@@ -27,6 +27,23 @@ pub struct S3ArtifactBytes {
     in_flight: Arc<Semaphore>,
 }
 
+pub(crate) fn validate_prefix(raw: impl Into<String>, default: &str) -> Result<String, S3Error> {
+    let trimmed = raw.into().trim_matches('/').to_owned();
+    let prefix = if trimmed.is_empty() {
+        default.to_owned()
+    } else {
+        trimmed
+    };
+    let valid = prefix
+        .split('/')
+        .all(|part| !part.is_empty() && part != "." && part != "..")
+        && prefix.bytes().all(|byte| byte.is_ascii_graphic());
+    if !valid {
+        return Err(S3Error::Key(prefix));
+    }
+    Ok(prefix)
+}
+
 impl S3ArtifactBytes {
     pub fn new(bucket: Arc<S3Bucket>) -> Self {
         Self::with_prefix(bucket, DEFAULT_PREFIX)
@@ -44,6 +61,18 @@ impl S3ArtifactBytes {
             prefix,
             in_flight: Arc::new(Semaphore::new(DEFAULT_CONCURRENT)),
         }
+    }
+
+    pub fn try_with_prefix(
+        bucket: Arc<S3Bucket>,
+        prefix: impl Into<String>,
+    ) -> Result<Self, S3Error> {
+        let prefix = validate_prefix(prefix, DEFAULT_PREFIX)?;
+        Ok(Self {
+            bucket,
+            prefix,
+            in_flight: Arc::new(Semaphore::new(DEFAULT_CONCURRENT)),
+        })
     }
 
     pub fn with_concurrency(mut self, max_concurrent: usize) -> Self {
@@ -114,8 +143,72 @@ impl ArtifactBytes for S3ArtifactBytes {
             .map_err(map_s3_error)?;
         let blobs = objects
             .into_iter()
-            .filter_map(|object| object.key.rsplit('/').next().and_then(BlobName::parse))
+            .filter_map(|object| {
+                let blob = object.key.rsplit('/').next().and_then(BlobName::parse)?;
+                (object.key == self.key_for(blob)).then_some(blob)
+            })
             .collect();
         Ok(blobs)
+    }
+
+    fn supports_local_pin_sweep(&self) -> bool {
+        false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nessa_aws::{AwsKeys, SecretValue, StaticKeys};
+    use std::time::Duration;
+
+    fn dummy_bucket() -> Arc<S3Bucket> {
+        let creds = Arc::new(StaticKeys(AwsKeys {
+            access_key: "test".into(),
+            secret_key: SecretValue::new("test"),
+            session_token: None,
+            expires_at_ms: None,
+        }));
+        Arc::new(
+            S3Bucket::new(
+                "test-bucket",
+                "us-east-1",
+                Some("http://127.0.0.1:4566"),
+                creds,
+                Duration::from_secs(5),
+            )
+            .unwrap(),
+        )
+    }
+
+    #[test]
+    fn try_with_prefix_validates_segments() {
+        let bucket = dummy_bucket();
+        assert!(S3ArtifactBytes::try_with_prefix(bucket.clone(), "/blobs/").is_ok());
+        assert!(S3ArtifactBytes::try_with_prefix(bucket.clone(), "").is_ok());
+        assert!(S3ArtifactBytes::try_with_prefix(bucket.clone(), "a/b").is_ok());
+        assert!(S3ArtifactBytes::try_with_prefix(bucket.clone(), "blobs/../secret").is_err());
+        assert!(S3ArtifactBytes::try_with_prefix(bucket.clone(), "blobs/./x").is_err());
+        assert!(S3ArtifactBytes::try_with_prefix(bucket.clone(), "blobs//nested").is_err());
+        assert!(S3ArtifactBytes::try_with_prefix(bucket.clone(), "blobs with space").is_err());
+        assert!(S3DocCheckpoints::try_with_prefix(bucket.clone(), "cp/../bad").is_err());
+        assert!(S3DocCheckpoints::try_with_prefix(bucket, "/checkpoints/").is_ok());
+    }
+
+    #[test]
+    fn s3_artifact_bytes_disables_local_pin_sweep_and_checks_exact_key() {
+        let s3 = S3ArtifactBytes::new(dummy_bucket());
+        assert!(!s3.supports_local_pin_sweep());
+        let blob = BlobName::fresh();
+        let valid_key = s3.key_for(blob);
+        let misplaced_key = format!("blobs/00/00/{blob}");
+        let check = |key: &str| {
+            let parsed = key.rsplit('/').next().and_then(BlobName::parse)?;
+            (key == s3.key_for(parsed)).then_some(parsed)
+        };
+        assert_eq!(check(&valid_key), Some(blob));
+        if misplaced_key != valid_key {
+            assert_eq!(check(&misplaced_key), None);
+        }
     }
 }

@@ -34,13 +34,18 @@ struct ConsoleEntry {
 
 #[cfg(debug_assertions)]
 #[tauri::command]
-fn forward_webview_console(entry: ConsoleEntry) {
+fn forward_webview_console<R: Runtime>(
+    window: tauri::WebviewWindow<R>,
+    entry: ConsoleEntry,
+) -> Result<(), String> {
+    crate::window_policy::allow_window_label(window.label(), crate::window_policy::SHELL_WINDOWS)?;
     let message = bounded(&entry.message, MOST_MESSAGE_BYTES);
     let source = bounded(&entry.source, MOST_SOURCE_BYTES);
     eprintln!(
         "[nessa:webview:{}] {message}\n{source}",
         entry.level.label()
     );
+    Ok(())
 }
 
 #[derive(Deserialize)]

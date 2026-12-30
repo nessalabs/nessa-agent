@@ -439,6 +439,9 @@ fn decide_client(
     if !scoped {
         return decision(TlsAction::Cancel, TlsCause::UnscopedHost, None);
     }
+    if policy_denies(context.policy, host, port) {
+        return decision(TlsAction::Cancel, TlsCause::HostNotAllowed, None);
+    }
     let available: Vec<Option<Fingerprint>> = available
         .iter()
         .copied()
@@ -451,9 +454,7 @@ fn decide_client(
         .filter(|offer| offer.hosts().matches(host, port))
         .collect();
     if host_matches.is_empty() {
-        return if policy_denies(context.policy, host, port) {
-            decision(TlsAction::Cancel, TlsCause::HostNotAllowed, None)
-        } else if context.pkcs12_presented {
+        return if context.pkcs12_presented {
             decision(TlsAction::Cancel, TlsCause::Pkcs12Installed, None)
         } else {
             decision(TlsAction::PerformDefault, TlsCause::OsPicker, None)

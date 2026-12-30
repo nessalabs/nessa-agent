@@ -2037,7 +2037,47 @@ fn push_bytes(
     }
 }
 
-const SECRET_JSON_KEYS: &[&str] = &["verifier", "privateKey", "private_key"];
+/// Benign field names that contain generic words like "token" or "key" but never carry secrets.
+const SAFE_EXPORT_JSON_KEYS: &[&str] = &[
+    "publickey",
+    "keyid",
+    "idempotencykey",
+    "partitionkey",
+    "sortkey",
+    "cachekey",
+    "tokencount",
+    "inputtokens",
+    "outputtokens",
+    "totaltokens",
+    "maxtokens",
+    "cachedtokens",
+    "reasoningtokens",
+    "tokenusage",
+    "tokenlimit",
+    "tokentype",
+    "tokenbudget",
+];
+
+const SECRET_KEY_SUBSTRINGS: &[&str] = &[
+    "secret",
+    "password",
+    "passwd",
+    "passphrase",
+    "privatekey",
+    "signingkey",
+    "encryptionkey",
+    "masterkey",
+    "mackey",
+    "apikey",
+    "verifier",
+    "credential",
+    "cookie",
+    "authorization",
+    "bearer",
+    "token",
+];
+
+const SECRET_VALUE_PREFIXES: &[&str] = &["ghp_", "gho_", "ghs_", "github_pat_", "sk-", "xoxb-", "xoxp-", "AKIA"];
 
 const PEM_BEGIN: &[u8] = b"-----BEGIN";
 const PRIVATE_KEY_LABEL: &[u8] = b"PRIVATE KEY";
@@ -2047,19 +2087,93 @@ pub fn content_is_secret(bytes: &[u8]) -> bool {
     bytes_hold_secret(bytes) || json_has_secret(bytes)
 }
 
-fn json_has_secret(bytes: &[u8]) -> bool {
-    let Ok(value) = serde_json::from_slice::<Value>(bytes) else {
+fn normalize_key(key: &str) -> String {
+    key.bytes()
+        .filter(|b| b.is_ascii_alphanumeric())
+        .map(|b| b.to_ascii_lowercase() as char)
+        .collect()
+}
+
+fn is_secret_key_name(key: &str) -> bool {
+    let normalized = normalize_key(key);
+    if normalized.is_empty() || SAFE_EXPORT_JSON_KEYS.contains(&normalized.as_str()) {
         return false;
-    };
-    secret_key(&value)
+    }
+    SECRET_KEY_SUBSTRINGS
+        .iter()
+        .any(|needle| normalized.contains(needle))
+}
+
+fn value_looks_secret(text: &str) -> bool {
+    if holds_private_key_header(text.as_bytes()) {
+        return true;
+    }
+    let trimmed = text.trim_start();
+    if trimmed.len() > 7 && trimmed[..7].eq_ignore_ascii_case("bearer ") {
+        return true;
+    }
+    SECRET_VALUE_PREFIXES
+        .iter()
+        .any(|prefix| trimmed.starts_with(prefix))
+}
+
+fn json_has_secret(bytes: &[u8]) -> bool {
+    if let Ok(value) = serde_json::from_slice::<Value>(bytes) {
+        return secret_key(&value);
+    }
+    // Also inspect JSONL line-by-line so multi-record logs do not bypass JSON key checks.
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        for line in text.lines() {
+            let trimmed = line.trim();
+            if trimmed.starts_with('{') || trimmed.starts_with('[') {
+                if let Ok(value) = serde_json::from_str::<Value>(trimmed) {
+                    if secret_key(&value) {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
 }
 
 fn bytes_hold_secret(bytes: &[u8]) -> bool {
-    holds_private_key_header(bytes)
-        || SECRET_JSON_KEYS.iter().any(|key| {
-            let quoted = format!("\"{key}\"");
-            find_bytes(bytes, quoted.as_bytes()).is_some()
-        })
+    if holds_private_key_header(bytes) {
+        return true;
+    }
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        if has_raw_secret_marker(text) {
+            return true;
+        }
+    }
+    false
+}
+
+fn has_raw_secret_marker(text: &str) -> bool {
+    // Check quoted JSON-style keys even in truncated/non-JSON payloads.
+    let mut rest = text;
+    while let Some(start) = rest.find('"') {
+        let after = &rest[start + 1..];
+        let Some(end) = after.find('"') else {
+            break;
+        };
+        let candidate = &after[..end];
+        let trailing = after[end + 1..].trim_start();
+        if trailing.starts_with(':') && is_secret_key_name(candidate) {
+            return true;
+        }
+        rest = &after[end + 1..];
+    }
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if let Some((name, _)) = trimmed.split_once(':').or_else(|| trimmed.split_once('=')) {
+            let key = name.trim().trim_matches('"');
+            if !key.contains(char::is_whitespace) && is_secret_key_name(key) {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 fn holds_private_key_header(bytes: &[u8]) -> bool {
@@ -2093,9 +2207,9 @@ fn secret_key(value: &Value) -> bool {
     match value {
         Value::Object(map) => map
             .iter()
-            .any(|(key, child)| SECRET_JSON_KEYS.contains(&key.as_str()) || secret_key(child)),
+            .any(|(key, child)| is_secret_key_name(key) || secret_key(child)),
         Value::Array(items) => items.iter().any(secret_key),
-        Value::String(text) => holds_private_key_header(text.as_bytes()),
+        Value::String(text) => value_looks_secret(text),
         _ => false,
     }
 }
@@ -2304,4 +2418,51 @@ fn finish(
 ) -> Result<SourceCut, ()> {
     let watermark = nessa_backup::domain::Watermark::new(watermark).map_err(|_| ())?;
     SourceCut::new(kind, watermark, records, skipped).map_err(|_| ())
+}
+
+#[cfg(test)]
+mod secret_detection_tests {
+    use super::content_is_secret;
+
+    #[test]
+    fn detects_tokens_keys_cookies_credentials_passwords_and_verifiers() {
+        let secrets = [
+            br#"{"access_token":"abc"}"#.as_slice(),
+            br#"{"refreshToken":"def"}"#,
+            br#"{"apiKey":"xyz"}"#,
+            br#"{"client_secret":"s3cr3t"}"#,
+            br#"{"password":"hunter2"}"#,
+            br#"{"cookie":"session=123"}"#,
+            br#"{"credentials":{"a":1}}"#,
+            br#"{"verifier":"pkce"}"#,
+            br#"{"privateKey":"raw"}"#,
+            br#"{"header":"Bearer eyJhbGciOi..."}"#,
+            br#"{"ok":true}
+{"oauth_token":"leaked"}"#,
+            b"-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\n",
+        ];
+        for sample in secrets {
+            assert!(
+                content_is_secret(sample),
+                "expected secret for {}",
+                String::from_utf8_lossy(sample)
+            );
+        }
+    }
+
+    #[test]
+    fn allows_benign_public_fields_including_token_counts_and_public_keys() {
+        let public = [
+            br#"{"id":"conv-1","publicKey":"ed25519:abc","keyId":"k1"}"#.as_slice(),
+            br#"{"inputTokens":120,"outputTokens":45,"totalTokens":165,"maxTokens":4096}"#,
+            br#"{"idempotencyKey":"req-99","status":"ok"}"#,
+        ];
+        for sample in public {
+            assert!(
+                !content_is_secret(sample),
+                "unexpected secret classification for {}",
+                String::from_utf8_lossy(sample)
+            );
+        }
+    }
 }

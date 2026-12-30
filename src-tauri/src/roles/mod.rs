@@ -384,18 +384,29 @@ pub fn tell_nessa(app: &AppHandle, message: ToNessa) {
 }
 
 #[tauri::command]
-pub fn available_update(link: tauri::State<'_, PanelLink>) -> Option<Release> {
-    link.update()
+pub fn available_update(
+    window: tauri::WebviewWindow,
+    link: tauri::State<'_, PanelLink>,
+) -> Result<Option<Release>, String> {
+    crate::window_policy::require_window_label(&window, crate::window_policy::MAIN_ONLY)?;
+    Ok(link.update())
 }
 
 #[tauri::command]
-pub fn install_update(app: AppHandle, link: tauri::State<'_, PanelLink>, version: String) {
+pub fn install_update(
+    window: tauri::WebviewWindow,
+    app: AppHandle,
+    link: tauri::State<'_, PanelLink>,
+    version: String,
+) -> Result<(), String> {
+    crate::window_policy::require_window_label(&window, crate::window_policy::MAIN_ONLY)?;
     if !link.install(version) {
         update_failed(
             &app,
             "Nessa is not running, so it cannot install the update.",
         );
     }
+    Ok(())
 }
 
 pub fn mirrored_gateway(app: &AppHandle) -> Option<GatewayStartup> {

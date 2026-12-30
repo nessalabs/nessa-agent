@@ -161,10 +161,16 @@ async fn describe_one(
 
 #[tauri::command]
 pub async fn choose_attachment_files(
+    window: tauri::WebviewWindow,
     request_id: PickerRequestId,
     app: AppHandle,
     deps: State<'_, AttachmentDeps>,
 ) -> Result<Vec<ChosenFile>, FileNotAttached> {
+    crate::window_policy::require_window_label(
+        &window,
+        crate::window_policy::CONVERSATION_WINDOWS,
+    )
+    .map_err(|error| FileNotAttached::picker_unavailable(&error))?;
     let picker = deps.picker.clone();
     chosen_attachments(
         &*picker,

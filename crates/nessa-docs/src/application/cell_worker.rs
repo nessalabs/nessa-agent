@@ -265,6 +265,24 @@ impl CellWorker {
         released
     }
 
+    pub async fn release_room(&self, doc: &DocId) {
+        let existing = self
+            .held
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(doc)
+            .and_then(|slot| slot.grant.as_ref().map(DocLeaseGrant::epoch));
+        let Some(epoch) = existing else {
+            return;
+        };
+        match self.leases.release(doc, &self.worker_id, epoch).await {
+            Ok(()) | Err(LeaseRefusal::Fenced | LeaseRefusal::HeldByOther { .. }) => {
+                self.evict_if_epoch(doc, epoch);
+            }
+            Err(LeaseRefusal::Unavailable(_) | LeaseRefusal::InvalidTtl) => {}
+        }
+    }
+
     fn evict_if_epoch(&self, doc: &DocId, epoch: LeaseEpoch) {
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
         let matches = held

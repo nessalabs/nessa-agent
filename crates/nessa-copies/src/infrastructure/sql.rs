@@ -13,6 +13,8 @@ use tokio::sync::Semaphore;
 
 const MAX_BLOCKING: usize = 4;
 const RECEIPTS_LAST_MS: u64 = 30 * 24 * 60 * 60 * 1000;
+pub const DEFAULT_EVENTS_LIMIT: usize = 500;
+pub const MAX_EVENTS_PAGE: usize = 1000;
 
 const TO_SECOND: SqlStep = SqlStep {
     from: 1,
@@ -40,7 +42,10 @@ WHERE phase = 'stopping';
 UPDATE standings SET phase = 'starting', run = NULL,
     asked_at = 9007199254740991,
     start_request = 'request_' || replace(gen_random_uuid()::text, '-', '')
-WHERE phase IN ('starting', 'on');",
+WHERE phase IN ('starting', 'on');
+CREATE SEQUENCE IF NOT EXISTS events_seq_seq OWNED BY events.seq;
+SELECT setval('events_seq_seq', COALESCE((SELECT MAX(seq) FROM events), 0) + 1, false);
+ALTER TABLE events ALTER COLUMN seq SET DEFAULT nextval('events_seq_seq');",
 };
 
 pub const SCHEMA: SqlSchema = SqlSchema {
@@ -142,7 +147,7 @@ CREATE TABLE seen(
     revision bigint NOT NULL,
     PRIMARY KEY(owner, gateway, artifact));
 CREATE TABLE events(
-    seq bigint PRIMARY KEY,
+    seq bigserial PRIMARY KEY,
     account text,
     artifact text,
     asked text,
@@ -300,9 +305,9 @@ struct Because<'a> {
 
 fn record(tx: &mut dyn Tx, what: Became<'_>, why: Because<'_>) -> Result<(), Failure> {
     tx.execute(
-        "INSERT INTO events(seq, account, artifact, asked, was, became, cause,
+        "INSERT INTO events(account, artifact, asked, was, became, cause,
              organization, principal, credential, at)
-         VALUES ((SELECT COALESCE(MAX(seq), 0) + 1 FROM events), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         params![
             what.account,
             what.artifact,
@@ -841,14 +846,40 @@ impl CopiesStore for SqlCopies {
     }
 
     async fn events(&self, account: &str) -> Result<Vec<CopyEvent>, StoreProblem> {
+        self.events_page(account, 0, DEFAULT_EVENTS_LIMIT, false)
+            .await
+    }
+}
+
+impl SqlCopies {
+    /// Reads a bounded page of copy events after `after_seq`.
+    /// Unattributed (`account IS NULL`) refusal rows are excluded unless
+    /// `include_unattributed_admin` is explicitly set to `true`.
+    pub async fn events_page(
+        &self,
+        account: &str,
+        after_seq: i64,
+        limit: usize,
+        include_unattributed_admin: bool,
+    ) -> Result<Vec<CopyEvent>, StoreProblem> {
         let account = account.to_owned();
+        let limit = limit.clamp(1, MAX_EVENTS_PAGE) as i64;
         self.run(move |store| {
             store.read(|tx| {
-                let rows = tx.query(
+                let sql = if include_unattributed_admin {
                     "SELECT account, artifact, was, became, cause, principal, at, asked
-                     FROM events WHERE account = ? OR account IS NULL ORDER BY seq",
-                    params![account],
-                )?;
+                     FROM events
+                     WHERE (account = ? OR account IS NULL) AND seq > ?
+                     ORDER BY seq
+                     LIMIT ?"
+                } else {
+                    "SELECT account, artifact, was, became, cause, principal, at, asked
+                     FROM events
+                     WHERE account = ? AND seq > ?
+                     ORDER BY seq
+                     LIMIT ?"
+                };
+                let rows = tx.query(sql, params![account, after_seq, limit])?;
                 rows.iter()
                     .map(|row| {
                         Ok(CopyEvent {
@@ -866,5 +897,74 @@ impl CopiesStore for SqlCopies {
             })
         })
         .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nessa_data::{Epoch, SqlStore};
+
+    #[tokio::test]
+    async fn events_excludes_unattributed_rows_by_default_and_enforces_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        let private = dir.path().join("copies");
+        nessa_local_storage::create_directory(&private).unwrap();
+        let store = SqlStore::sqlite(&private.join("copies.db"), SCHEMA, Epoch::new(1).unwrap())
+            .unwrap();
+        let copies = SqlCopies::new(store.clone());
+
+        store
+            .write(|tx| {
+                for i in 0..3u64 {
+                    record(
+                        tx,
+                        Became {
+                            account: Some("acct-a"),
+                            artifact: None,
+                            asked: Some("on"),
+                            was: "off",
+                            became: "starting",
+                        },
+                        Because {
+                            by: None,
+                            cause: "user",
+                            at_ms: 1000 + i,
+                        },
+                    )
+                    .map_err(|_| SqlError::Unavailable("record".into()))?;
+                }
+                record(
+                    tx,
+                    Became {
+                        account: None,
+                        artifact: None,
+                        asked: Some("on"),
+                        was: "off",
+                        became: "off",
+                    },
+                    Because {
+                        by: None,
+                        cause: "not_connected",
+                        at_ms: 2000,
+                    },
+                )
+                .map_err(|_| SqlError::Unavailable("record".into()))?;
+                Ok::<(), SqlError>(())
+            })
+            .unwrap();
+
+        let default_events = copies.events("acct-a").await.unwrap();
+        assert_eq!(default_events.len(), 3);
+        assert!(default_events
+            .iter()
+            .all(|e| e.account.as_deref() == Some("acct-a")));
+
+        let limited = copies.events_page("acct-a", 0, 2, false).await.unwrap();
+        assert_eq!(limited.len(), 2);
+
+        let admin_events = copies.events_page("acct-a", 0, 10, true).await.unwrap();
+        assert_eq!(admin_events.len(), 4);
+        assert!(admin_events.iter().any(|e| e.account.is_none()));
     }
 }

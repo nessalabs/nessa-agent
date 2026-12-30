@@ -63,16 +63,18 @@ pub(in crate::vendors::codex) struct ObservedTool {
     mcp: bool,
 }
 
-/// Execution-scoped provider observations and their retained input accounting.
+/// Execution-scoped provider observations and their retained input and output accounting.
 #[derive(Clone, Default)]
 pub(in crate::vendors::codex) struct ObservedTools {
     entries: HashMap<String, ObservedTool>,
     input_bytes: usize,
+    output_bytes: usize,
 }
 impl ObservedTools {
     pub(in crate::vendors::codex) fn clear(&mut self) {
         self.entries.clear();
         self.input_bytes = 0;
+        self.output_bytes = 0;
     }
 
     pub(in crate::vendors::codex) fn traced_name(&self, id: &str) -> Option<String> {
@@ -88,6 +90,7 @@ impl ObservedTools {
 }
 
 const MAX_RETAINED_INPUT_BYTES: usize = 1024 * 1024;
+const MAX_RETAINED_OUTPUT_BYTES: usize = 4 * 1024 * 1024;
 
 fn same_input(retained: &str, incoming: &Value) -> Result<(), AgentError> {
     let original: Value =
@@ -530,7 +533,18 @@ pub(in crate::vendors::codex) fn tool_call(
         .entries
         .get(&id)
         .map_or("", |tool| tool.output.as_str());
+    let previous_output_bytes = streamed.len();
     let (frame, accumulated) = normalize(value, streamed)?;
+    let next_output_bytes = accumulated
+        .as_ref()
+        .map_or(previous_output_bytes, String::len);
+    let next_total_output_bytes = tools
+        .output_bytes
+        .saturating_sub(previous_output_bytes)
+        .saturating_add(next_output_bytes);
+    if next_total_output_bytes > MAX_RETAINED_OUTPUT_BYTES {
+        return Err(protocol("tool output retention limit exceeded"));
+    }
     let mut update = acp_tool_call(frame.as_ref())?;
     let mcp = is_mcp_call(value) || tools.entries.get(&id).is_some_and(|tool| tool.mcp);
     if let Some(result) = mcp_result(value, mcp)? {
@@ -579,6 +593,7 @@ pub(in crate::vendors::codex) fn tool_call(
         }
     }
     tools.input_bytes += added_bytes;
+    tools.output_bytes = next_total_output_bytes;
     Ok(update)
 }
 

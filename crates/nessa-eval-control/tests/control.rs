@@ -179,6 +179,26 @@ fn spec_evalworld_010_unknown_flag_refused() {
 }
 
 #[test]
+fn faults_created_after_startup_with_default_seq_zero_applies() {
+    let _turn = ONE_AT_A_TIME
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let folder = tempfile::tempdir().expect("folder");
+    let _running = start(folder.path(), "gateway").expect("start");
+    assert!(!flag(Flag::StoreFenceOff));
+    fs::write(
+        folder.path().join("faults.json"),
+        r#"{"flags":["store-fence-off"]}"#,
+    )
+    .expect("faults");
+    let deadline = os::now() + Duration::from_secs(2);
+    while !flag(Flag::StoreFenceOff) && os::now() < deadline {
+        os::sleep(Duration::from_millis(10));
+    }
+    assert!(flag(Flag::StoreFenceOff));
+}
+
+#[test]
 fn the_readers_parse_what_the_world_writes() {
     let (newest, refused) = read_clock(
         "{\"seq\":2,\"kind\":\"wall\",\"byMs\":5,\"monoMs\":9,\"wallMs\":5}\n{\"seq\":1,\"kind\":\"monotonic\",\"byMs\":4,\"monoMs\":4,\"wallMs\":0}\n{\"seq\":3,",

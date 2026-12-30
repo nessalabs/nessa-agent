@@ -27,16 +27,24 @@ test("what was moved out of the gateway is still held to it", () => {
     assert.equal(blockingRunViolations(file, "spawn_blocking(work)").length, 1, file)
 })
 
-test("what keeps the run, a handle's own call, words and other crates are not", () => {
+test("all workspace crates are checked; owners, test code, handles, and comments are allowed", () => {
   for (const text of [
     "nessa_telemetry::blocking(work)",
     "handle.spawn_blocking(write)",
     "// spawn_blocking(work)",
     'let words = "spawn_blocking(work)";',
+    "#[cfg(test)]\nmod tests { fn t() { tokio::task::spawn_blocking(work); } }",
   ])
     assert.deepEqual(blockingRunViolations(file, text), [], text)
-  assert.deepEqual(
-    blockingRunViolations("crates/nessa-sdk/src/lib.rs", "spawn_blocking(work)"),
-    [],
-  )
+  for (const path of [
+    "crates/nessa-sdk/src/lib.rs",
+    "crates/nessa-brand-new/src/worker.rs",
+  ])
+    assert.equal(blockingRunViolations(path, "spawn_blocking(work)").length, 1, path)
+  for (const owner of [
+    "crates/nessa-telemetry/src/application/run.rs",
+    "crates/nessa-local-storage/src/read_workers/mod.rs",
+    "crates/nessa-sdk/src/tests.rs",
+  ])
+    assert.deepEqual(blockingRunViolations(owner, "spawn_blocking(work)"), [], owner)
 })

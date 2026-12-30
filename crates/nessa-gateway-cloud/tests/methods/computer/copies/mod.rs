@@ -376,7 +376,7 @@ async fn spec_copy_014_a_change_asked_while_nobody_is_signed_in_is_recorded() {
     first.vault.lock(&first.window.lease()).unwrap();
     let one = json!({"requestId": "one", "artifactId": plan.to_string(), "copy": false});
     has_code(&first, "copies.setArtifact", one, "vault_locked").await;
-    let events = first.records.events(USER).await.unwrap();
+    let events = first.records.events_page(USER, 0, 500, true).await.unwrap();
     let last: Vec<_> = events[events.len() - 2..]
         .iter()
         .map(|one| {
