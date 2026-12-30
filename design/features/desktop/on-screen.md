@@ -45,8 +45,9 @@ keys, the pointer and the cards are the ways he picked for it.
 - Typing is a paste, which borrows the clipboard. Putting words in through
   Accessibility needs none, but nothing says that every app can undo that.
 - macOS may ask the person before an app reads the clipboard. It asks once an
-  app tries, and lists it in its settings only then. So Nessa tries once, on
-  the first request to type, and the agent says what to allow.
+  app tries, and lists it in its settings only then. So Nessa simply reads it on
+  the first request to type. If the person allows it in time, the words are
+  typed; otherwise nothing is, and the agent says what to allow.
 - A terminal takes a line break in pasted text as Return only when its shell
   doesn't mark pastes. Nessa knows a terminal by its app, or by how the field
   names itself, as the one in VS Code does. A shell that hides in a web page
@@ -137,7 +138,7 @@ the telemetry hold the app's name, the length and the outcome, never the text.
 | The words don't show for ten seconds after the paste | in this turn or a later one | Unsure, and nothing more is typed in that app while it may still paste. The agent gives the words in the chat |
 | The person typed a letter just before the paste | the app has not taken the paste yet | Nessa's words stay on the clipboard until they show |
 | The app doesn't select the text to replace | the agent replaces it | Refused, and the earlier selection comes back |
-| macOS wants to ask about the clipboard | the agent types for the first time | macOS asks, nothing is typed, and the agent says what to allow |
+| macOS wants to ask about the clipboard | the agent types for the first time | macOS asks. Allowed within four seconds, the words are typed. Otherwise nothing is, and the agent says what to allow |
 | An answer is lost | the words may be typed | The agent hears that it isn't sure, and must read before it types again |
 | The connection drops, or the panel's page reloads | the turn goes on | The turn has no field from then on |
 | Nessa Panel quits | a turn runs | The turn goes on without the screen |
@@ -168,11 +169,6 @@ the telemetry hold the app's name, the length and the outcome, never the text.
 - **ONSCREEN-009**: Asked to write, the agent reads the field and puts the words in it.
   Required scenarios: types-where-asked, tells-when-it-cannot-type
 - **ONSCREEN-014** [test]: Nessa types with one paste, and besides selecting the text to replace it changes the field in no other way, so one Command+Z takes all of it back.
-- **ONSCREEN-010** [test]: Every card has a cross that shows when the mouse is over it, when it is clicked and when it has the keyboard. Pressing it, or Escape in the card, closes the card and nothing else.
-- **ONSCREEN-011** [test]: A line of text or the typed-text actions leave by themselves. A waiting question stays, and nothing leaves while the mouse is over it.
-- **ONSCREEN-012**: A question asked in a turn from a hold shows beside the pointer, and one press or the person's own words there answer it once, as in the panel.
-  Required scenarios: choice-beside-the-pointer
-- **ONSCREEN-013** [test]: The card and the pointer stay whole on the screen the ask was made on, never cover the spot they point at, and never take the keyboard from the app.
 
 ## Plan
 
@@ -183,8 +179,10 @@ that step's pull request, so that no rule is on main without its check.
   tried on a Mac in Mail, Notes, Messages, Slack, Chrome and VS Code: read,
   type, replace, type a link and two paragraphs, one Command+Z, holding the keys again right after typing, and
   typing for the first time on a fresh install.
-- [ ] `card` ONSCREEN-010 to 013: the pointer, the card with its cross and its
-  time, a line of text, choices, Undo and Copy.
+- [ ] `card` The pointer, the card with its cross and its time, a line of text,
+  choices, Undo and Copy. Its rules: every card has a cross that closes only that
+  card, a card leaves by itself but a waiting question stays, one answer counts
+  once, and nothing covers the spot it points at or takes the keyboard.
 - [ ] `drawing` Marks on the screen and the drawing body.
 - [ ] `learning` A guess before the answer, and an answer to say or type.
 - [ ] `click` Click and browse for the person, with the train card in the

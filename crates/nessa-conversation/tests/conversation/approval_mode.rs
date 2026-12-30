@@ -2208,6 +2208,7 @@ async fn two_waiting_reviews(
                 files: Vec::new(),
                 artifact: None,
                 press: None,
+                screen: None,
             },
             SubmissionMode::Queue,
         )

@@ -265,6 +265,15 @@ focused chat's right panel — in
 persists it); see [the window an agent
 shares](../design/agent-window.md).
 
+`read_field` and `type_text` (`nessa-agent-tools/src/screen_tools.rs`) use the
+field a person held the keys in. `application/screen_asks.rs` holds which
+connection each such turn came from, in memory and only until the turn or the
+connection ends; `service/tools/screen_use.rs` asks it and records the use with
+`application/screen_use_audit.rs` (`infrastructure/screen_use_audit.rs` persists
+it). Nessa Panel answers through `src/panel/adapters/asked-place.ts`, and the host
+reads and types in `src-tauri/src/typing/`; see [type into the field an ask was
+made from](../state/services/host/type-where-asked.md).
+
 Gateway parent/child Stop orchestration lives in
 `conversation/application/service/creating/owned_threads.rs` (ordinary empty-child
 preparation), `service/ending/parent_stop.rs` (durable exact target selection, supervision and confirmed

@@ -15,7 +15,7 @@ use crate::application::mcp_apps::McpAppError;
 use crate::application::metadata_target::load_conversation;
 use crate::application::{
     AnswerAttempt, ConversationError, ConversationFileLinkAuditRecord, ConversationFileLinkCause,
-    ConversationFileLinkState, ConversationTurnOriginAuditRecord, SubmittedMessage,
+    ConversationFileLinkState, ConversationTurnOriginAuditRecord, OfferedScreen, SubmittedMessage,
 };
 use futures_util::FutureExt;
 use nessa_agent_domain::agent_execution::executions::{
@@ -454,6 +454,7 @@ impl ConversationService {
             let settle_text = message.text.clone();
             let expected_selection = message.expected_selection.clone();
             let sent_from = message.sent_from.clone();
+            let screen = message.screen.clone();
             let (execution, message) = Self::canonical_user_message(
                 service.inner.limits.max_input_bytes,
                 &execution_id,
@@ -1108,6 +1109,11 @@ impl ConversationService {
                 sent = sent.approval_mode(mode);
             }
             let agent = live.agent.acting_as(actor.into());
+            let offered = screen
+                .filter(|_| !known && writer.is_owner() && matches!(mode, SubmissionMode::Queue))
+                .map(|screen| {
+                    OfferedScreen::new(service.screen_asks(), execution.as_str(), screen)
+                });
             let given = match mode {
                 SubmissionMode::Queue => agent.send(sent).await.map(Steered::Waits),
                 SubmissionMode::Steer => agent.steer(sent).await,
@@ -1146,6 +1152,9 @@ impl ConversationService {
                 Err(error) if again => return Err(Halt::Again(error)),
                 delivery => delivery?,
             };
+            if let Some(offered) = offered {
+                offered.sent();
+            }
             let shows = answered.is_some()
                 || nessa_projection::message_shows(&message)
                 || !live.agent.session().shows_only_posts().await;
@@ -1216,6 +1225,7 @@ impl ConversationService {
         let id = turn.run().to_owned();
         if turn.result().now_or_never().is_some() {
             self.turns_ended(conversation);
+            self.screen_asks().over(id.as_str());
             let (sign_in, reply) = if new_submission {
                 live.agent
                     .session()
@@ -1253,6 +1263,7 @@ impl ConversationService {
         self.spawn_task(async move {
             let _result = turn.result().await;
             service.turns_ended(&conversation);
+            service.screen_asks().over(id.as_str());
             let (sign_in, reply) = live
                 .agent
                 .session()

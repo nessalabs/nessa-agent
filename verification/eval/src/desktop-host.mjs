@@ -104,6 +104,16 @@ export function gatewayHost({
   const ASKED = "nessa://asked"
   const askWire = new BroadcastChannel("nessa-fake-host-ask")
   const asksWaiting = []
+  let screenField = null
+  const screenAsks = new Map()
+  const screenTurns = new Map()
+  window.__fakeHostScreen = (next) => {
+    screenField = next && { app: "Mail", text: "", keysHeld: false, ...next }
+  }
+  window.__fakeHostScreenNow = () => ({
+    text: screenField?.text ?? null,
+    turns: screenTurns.size,
+  })
   let askHeld = 0
   let askOpen = null
   let askKeys = "control-option"
@@ -119,10 +129,59 @@ export function gatewayHost({
   }
   askWire.addEventListener("message", ({ data }) => {
     if (!panel || location.pathname.endsWith("ask.html")) return
-    asksWaiting.push(data)
+    screenAsks.set(data.id, screenField)
+    asksWaiting.push({
+      ...data,
+      screen: screenField && { app: screenField.app, field: true },
+    })
     window.__fakeHostEmit(ASKED, null)
   })
+  const screenRead = (turn, outcome) => {
+    turn.given = { number: turn.given.number + 1, text: turn.field.text }
+    return {
+      outcome,
+      field: {
+        app: turn.field.app,
+        reading: turn.given.number,
+        before: turn.field.text,
+        selected: "",
+        after: "",
+        isCut: false,
+        lines: "several",
+      },
+    }
+  }
+  const screenTyped = (turn, { text, reading, replace }) => {
+    const { field, given } = turn
+    if (field.keysHeld) return "keys_held"
+    if (reading !== given.number) return "read_first"
+    if (field.text !== given.text) return "changed"
+    if (replace !== undefined && !field.text.includes(replace)) return "not_found"
+    field.text =
+      replace === undefined ? field.text + text : field.text.replace(replace, () => text)
+    return null
+  }
+  const screen = (command, args) => {
+    const turn = screenTurns.get(args.turn)
+    if (command === "screen_begin") {
+      const field = screenAsks.get(args.ask)
+      screenAsks.delete(args.ask)
+      if (field) screenTurns.set(args.turn, { field, given: { number: 0, text: null } })
+      return null
+    }
+    if (command === "screen_over") {
+      screenTurns.delete(args.turn)
+      return null
+    }
+    const refused = (code) => ({ outcome: "refused", code })
+    if (!turn) return refused("over")
+    if (turn.field !== screenField) return refused("other_field")
+    if (command === "screen_read") return screenRead(turn, "read")
+    const cannot = screenTyped(turn, args)
+    return cannot ? refused(cannot) : screenRead(turn, "typed")
+  }
   const ask = (command, args) => {
+    if (command.startsWith("screen_")) return Promise.resolve(screen(command, args))
     const waiting = asksWaiting.find((each) => each.id === args?.id)
     switch (command) {
       case "ask_keys":

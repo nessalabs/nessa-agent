@@ -580,6 +580,7 @@ impl ConversationService {
                     files: Vec::new(),
                     artifact: None,
                     press: None,
+                    screen: None,
                 },
                 SubmissionMode::Queue,
                 Writer::App {

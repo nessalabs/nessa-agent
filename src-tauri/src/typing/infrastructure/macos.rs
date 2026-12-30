@@ -24,6 +24,7 @@ use crate::host_log;
 use crate::typing::application::{Copied, Field, Front, Mac, Now};
 use crate::typing::domain::{Cannot, Lines, Look};
 
+const MOST_NAME: usize = 200;
 const ANSWER_SECONDS: f32 = 1.0;
 const MOST_LETTERS: i64 = 200_000;
 const MOST_COPIED: usize = 64 * 1024 * 1024;
@@ -94,8 +95,9 @@ impl Element {
 
     fn get(&self, name: &str) -> Result<Option<CFRetained<CFType>>, Cannot> {
         let mut value = null();
-        let error =
-            unsafe { AXUIElementCopyAttributeValue(&self.0, &CFString::from_str(name), &mut value) };
+        let error = unsafe {
+            AXUIElementCopyAttributeValue(&self.0, &CFString::from_str(name), &mut value)
+        };
         match error {
             0 => Ok(Self::made(value).map(|made| made.0)),
             API_DISABLED => Err(Cannot::NotAllowed),
@@ -329,7 +331,9 @@ impl Mac for ThisMac {
             Some(Front {
                 app: app
                     .localizedName()
-                    .map_or_else(String::new, |name| name.to_string()),
+                    .map(|name| name.to_string().chars().take(MOST_NAME).collect())
+                    .filter(|name: &String| !name.is_empty())
+                    .unwrap_or_else(|| "another app".into()),
                 process: app.processIdentifier(),
                 field,
             })
@@ -399,7 +403,9 @@ impl Mac for ThisMac {
         autoreleasepool(|_| {
             let board = NSPasteboard::generalPasteboard();
             board.prepareForNewContentsWithOptions(NSPasteboardContentsOptions::CurrentHostOnly);
-            board.setString_forType(&NSString::from_str(words), unsafe { NSPasteboardTypeString });
+            board.setString_forType(&NSString::from_str(words), unsafe {
+                NSPasteboardTypeString
+            });
             for kind in NOT_FOR_HISTORY {
                 board.setString_forType(ns_string!(""), &NSString::from_str(kind));
             }
@@ -414,10 +420,7 @@ impl Mac for ThisMac {
                 .map(|kinds| {
                     let item = NSPasteboardItem::new();
                     for (name, data) in kinds {
-                        item.setData_forType(
-                            &NSData::from_vec(data),
-                            &NSString::from_str(&name),
-                        );
+                        item.setData_forType(&NSData::from_vec(data), &NSString::from_str(&name));
                     }
                     ProtocolObject::from_retained(item)
                 })

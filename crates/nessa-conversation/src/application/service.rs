@@ -169,8 +169,8 @@ pub use tools::agent_tools::{
     AccessRequestOutcome, ThreadStart, ACCESS_ABOVE_CALLER, ASK_OWNER_TOOL, CHANGE_BOOKMARKS_TOOL,
     EDIT_ARTIFACT_TOOL, LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL, LIST_THREADS_TOOL,
     PLACE_REFUSED, POST_MESSAGE_TOOL, PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_BOOKMARKS_TOOL,
-    READ_CHANGES_TOOL, READ_TURN_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL,
-    SET_CHANGE_GUIDE_TOOL, SHOW_VIEW_TOOL, UPDATE_PLAN_TOOL,
+    READ_CHANGES_TOOL, READ_FIELD_TOOL, READ_TURN_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL,
+    REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL, SHOW_VIEW_TOOL, TYPE_TEXT_TOOL, UPDATE_PLAN_TOOL,
 };
 pub use tools::directory_tools::{
     DirectoryToolAnswer, DirectoryToolRequest, FolderGrantError, MAX_DIRECTORY_LIST_ENTRIES,
@@ -178,6 +178,7 @@ pub use tools::directory_tools::{
 };
 pub use tools::linked_folders::FolderUser;
 pub use tools::project_messages::{MOST_TURNS_WITHOUT_PERSON, OWN_WORDS_ONLY, WAITS_FOR_PERSON};
+pub use tools::screen_use::{ScreenUseError, SCREEN_READ_TIMEOUT, SCREEN_TYPE_TIMEOUT};
 pub use tools::terminals::{ConversationFolder, TerminalOrigin, TerminalPlace};
 pub use tools::workspace_windows::{
     PaneConversation, WindowControlError, WindowControlled, WindowReading, WindowTarget,
@@ -1366,6 +1367,7 @@ impl ConversationService {
             named_file_nudges,
             agent_tool_audit,
             window_control_audit,
+            screen_use_audit,
             browser_reads,
             browser_acts,
             app_holdings,
@@ -1488,6 +1490,7 @@ impl ConversationService {
                         mcp_apps,
                         agent_tool_audit,
                         window_control_audit,
+                        screen_use_audit,
                         browser_reads,
                         browser_acts,
                         directory_files,

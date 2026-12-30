@@ -2,7 +2,7 @@
 id: host-type-where-asked
 title: Type into the field an ask was made from
 kind: statechart
-status: proposed
+status: implemented
 summary: Nessa types only into the field that had the keyboard when the ask
   began, only while it knows of no end to that turn, and only from the latest
   reading the agent was given. What the person had on the clipboard comes back.
@@ -11,6 +11,12 @@ sources:
   - docs/state/tla/services/host/TypeWhereAsked.tla
   - design/features/desktop/on-screen.md
   - src-tauri/src/ask/application/mod.rs
+  - src-tauri/src/typing/application.rs
+  - src-tauri/src/typing/domain.rs
+  - src-tauri/src/typing/infrastructure/macos.rs
+  - src/panel/adapters/asked-place.ts
+  - crates/nessa-conversation/src/application/screen_asks.rs
+  - crates/nessa-conversation/src/application/service/tools/screen_use.rs
 diagramLinks: {}
 model:
   spec: tla/services/host/TypeWhereAsked.tla
@@ -130,7 +136,7 @@ and the selection from before comes back.
 | The panel's page reloads or loses its connection | a request is on its way | The gateway answers unsure, and the host still puts the clipboard back |
 | Nessa Panel is quit | Nessa has the clipboard | It puts the clipboard back first. A crash can't |
 | The agent was already told it isn't sure | the request still waits | It is dropped, so that no words appear late |
-| macOS would ask before Nessa may read the clipboard | the agent asks to type | The host reads it once, so that macOS asks and lists Nessa Panel in its settings. Refused, with what to allow |
+| macOS would ask before Nessa may read the clipboard | the agent asks to type | The host reads it, so that macOS asks and lists Nessa Panel in its settings. Allowed within four seconds, it goes on. Otherwise refused, with what to allow |
 | macOS never lets Nessa read the clipboard, or it can't be kept whole | the agent asks to type | Refused before anything is touched |
 
 ## Rules the model checks

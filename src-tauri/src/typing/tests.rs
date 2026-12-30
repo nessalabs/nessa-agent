@@ -160,7 +160,12 @@ impl World {
     fn call(&mut self) {
         let at = self.calls;
         self.calls += 1;
-        let now: Vec<_> = self.script.iter().filter(|each| each.0 == at).copied().collect();
+        let now: Vec<_> = self
+            .script
+            .iter()
+            .filter(|each| each.0 == at)
+            .copied()
+            .collect();
         for (_, event) in now {
             self.happens(event);
         }
@@ -191,7 +196,12 @@ impl Pretend {
         world.call();
         if std::mem::take(&mut world.ended) {
             drop(world);
-            let fields = self.fields.lock().unwrap().clone().and_then(|each| each.upgrade());
+            let fields = self
+                .fields
+                .lock()
+                .unwrap()
+                .clone()
+                .and_then(|each| each.upgrade());
             if let Some(fields) = fields {
                 fields.over("turn");
             }
@@ -368,14 +378,19 @@ fn plays_out(script: &[(usize, Event)], replace: Option<&str>) -> usize {
     let mut world = at.mac.world();
     let calls = world.calls;
     let clipboard = world.clipboard.clone();
-    assert_eq!(clipboard, world.newest_copy, "{script:?}: the clipboard is the person's");
+    assert_eq!(
+        clipboard, world.newest_copy,
+        "{script:?}: the clipboard is the person's"
+    );
     let pasted_in_time = world.taken.clone();
     world.script.clear();
     let is_waiting = world.pastes == 1 && world.taken.is_empty();
     assert_eq!(world.wrong, Vec::<&str>::new(), "{script:?}");
     assert!(world.pastes <= 1, "{script:?}: typed once");
     assert!(
-        pasted_in_time.iter().all(|taken| taken == WORDS || taken == "new"),
+        pasted_in_time
+            .iter()
+            .all(|taken| taken == WORDS || taken == "new"),
         "{script:?}: the app took {pasted_in_time:?}"
     );
     match &said {
@@ -387,7 +402,11 @@ fn plays_out(script: &[(usize, Event)], replace: Option<&str>) -> usize {
             assert_eq!(world.pastes, 0, "{script:?}: refused typed nothing");
             let letters: String = world.text.chars().filter(|each| *each != 'x').collect();
             let selected = script.iter().any(|each| each.1 == Event::Selects);
-            assert!(letters == "see you soon" || selected, "{script:?}: {}", world.text);
+            assert!(
+                letters == "see you soon" || selected,
+                "{script:?}: {}",
+                world.text
+            );
         }
         Typed::Unsure => {}
     }
@@ -407,7 +426,11 @@ fn plays_out(script: &[(usize, Event)], replace: Option<&str>) -> usize {
         at.fields.begin(2, "turn");
         if let Ok(fresh) = at.fields.read("turn") {
             at.types(&fresh, "once more", None);
-            assert_eq!(at.mac.world().wrong, Vec::<&str>::new(), "{script:?}, asked again");
+            assert_eq!(
+                at.mac.world().wrong,
+                Vec::<&str>::new(),
+                "{script:?}, asked again"
+            );
         }
     }
     calls
@@ -452,7 +475,10 @@ fn spec_onscreen_003_text_the_app_reshapes_is_unsure_and_never_marks_the_app() {
     assert_eq!(at.types(&reading, link, None), Typed::Unsure);
     at.mac.world().reshapes = None;
     let reading = at.read();
-    assert!(matches!(at.types(&reading, " and more", None), Typed::Done(_)));
+    assert!(matches!(
+        at.types(&reading, " and more", None),
+        Typed::Done(_)
+    ));
 }
 
 fn stuck() -> Desk {
@@ -494,9 +520,15 @@ fn spec_onscreen_006_private_fields_and_unsafe_text_are_refused() {
     let reading = at.read();
     at.mac.world().secret = true;
     assert_eq!(at.fields.read("turn"), Err(Cannot::Private));
-    assert_eq!(at.types(&reading, "hi", None), Typed::Refused(Cannot::Private));
+    assert_eq!(
+        at.types(&reading, "hi", None),
+        Typed::Refused(Cannot::Private)
+    );
 
-    assert_eq!(words("one\ntwo\n", Lines::Several).as_deref(), Ok("one\ntwo"));
+    assert_eq!(
+        words("one\ntwo\n", Lines::Several).as_deref(),
+        Ok("one\ntwo")
+    );
     assert_eq!(words("ls\r\n", Lines::Terminal).as_deref(), Ok("ls"));
     for lines in [Lines::One, Lines::Terminal] {
         assert_eq!(words("rm\nls", lines), Err(Cannot::LineBreak));
@@ -505,7 +537,10 @@ fn spec_onscreen_006_private_fields_and_unsafe_text_are_refused() {
     for odd in ["a\rb", "a\u{2028}b"] {
         assert_eq!(words(odd, Lines::Several), Err(Cannot::LineBreak));
     }
-    assert_eq!(words("a\u{1b}[31m", Lines::Several), Err(Cannot::ControlCharacters));
+    assert_eq!(
+        words("a\u{1b}[31m", Lines::Several),
+        Err(Cannot::ControlCharacters)
+    );
     assert_eq!(words("\n", Lines::Several), Err(Cannot::Empty));
 }
 
@@ -531,7 +566,10 @@ fn spec_onscreen_002_text_to_replace_must_be_there_once() {
     let refused = |text, replace| at.types(&reading, text, replace);
     assert_eq!(refused("b", Some("a")), Typed::Refused(Cannot::FoundTwice));
     assert_eq!(refused("b", Some("q")), Typed::Refused(Cannot::NotFound));
-    assert_eq!(refused("X", Some("X")), Typed::Refused(Cannot::AlreadyThere));
+    assert_eq!(
+        refused("X", Some("X")),
+        Typed::Refused(Cannot::AlreadyThere)
+    );
     assert!(matches!(refused("é", Some("X")), Typed::Done(_)));
 }
 

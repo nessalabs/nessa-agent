@@ -216,6 +216,7 @@ impl Fixture {
                         },
                         artifact: None,
                         press: None,
+                        screen: None,
                     },
                     SubmissionMode::Queue,
                 )
@@ -732,6 +733,7 @@ async fn desktop_stop_after_reopening(attachment_waits: bool) {
             }],
             artifact: None,
             press: None,
+            screen: None,
         },
         SubmissionMode::Queue,
         Writer::Person(

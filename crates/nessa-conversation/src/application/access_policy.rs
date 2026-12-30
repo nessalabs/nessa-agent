@@ -97,6 +97,7 @@ pub enum AccessAction {
     ChangesGuideWrite,
     PlanWrite,
     ViewShow,
+    ScreenUse,
     Post,
     AppRecordsRead,
     AppRecordsChange,
@@ -140,7 +141,7 @@ pub enum AccessAction {
 }
 
 impl AccessAction {
-    pub const ALL: [Self; 85] = [
+    pub const ALL: [Self; 86] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -186,6 +187,7 @@ impl AccessAction {
         Self::ChangesGuideWrite,
         Self::PlanWrite,
         Self::ViewShow,
+        Self::ScreenUse,
         Self::Post,
         Self::AppRecordsRead,
         Self::AppRecordsChange,
@@ -275,6 +277,7 @@ impl AccessAction {
             Self::ChangesGuideWrite => "changes.guide_write",
             Self::PlanWrite => "plan.write",
             Self::ViewShow => "view.show",
+            Self::ScreenUse => "screen.use",
             Self::Post => "conversation.post",
             Self::AppRecordsRead => "app.records.read",
             Self::AppRecordsChange => "app.records.change",
@@ -522,6 +525,7 @@ pub struct RequestShape<'a> {
     pub team_profiles: bool,
     pub thread_access: Option<ThreadAccess>,
     pub person_words: bool,
+    pub screen_offered: Option<bool>,
     pub settle: Option<SettleFact>,
     pub explain: Option<ExplainFact<'a>>,
     pub follow_up: Option<&'a Initiator>,

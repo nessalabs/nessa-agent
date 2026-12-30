@@ -354,6 +354,7 @@ fn the_screen_is_waited_for_without_the_desk_and_a_late_hide_does_not_hide_a_new
     let asks = Arc::new(Asks::new(
         screen.clone(),
         Arc::new(Camera(true)),
+        Arc::new(Finder::default()),
         AskKeys::ControlOption,
     ));
     assert!(screen.asks.set(asks.clone()).is_ok());
@@ -425,6 +426,7 @@ fn spec_holdask_006_a_choice_changed_while_a_hold_begins_leaves_nothing_listenin
         let asks = Arc::new(Asks::new(
             meddler.clone(),
             meddler.clone(),
+            Arc::new(Finder::default()),
             AskKeys::ControlOption,
         ));
         assert!(meddler.asks.set(asks.clone()).is_ok());

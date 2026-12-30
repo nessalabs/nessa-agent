@@ -173,6 +173,7 @@ impl Fixture {
                     }],
                     artifact: None,
                     press: None,
+                    screen: None,
                 },
                 SubmissionMode::Queue,
             )

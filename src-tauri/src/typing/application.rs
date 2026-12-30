@@ -158,8 +158,7 @@ impl Fields {
                 return;
             }
             let front = self.mac.front();
-            if front.as_ref().map(|front| front.process) != process
-                || self.mac.presses() != presses
+            if front.as_ref().map(|front| front.process) != process || self.mac.presses() != presses
             {
                 return;
             }
