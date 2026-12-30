@@ -20,7 +20,7 @@ sources:
   - crates/nessa-session-records/src/snapshot/plans.rs
   - crates/nessa-projection/src/projection.rs
   - crates/nessa-projection/tests/plan.rs
-  - src/desktop/workspace/model/agent-plan.ts
+  - src/conversation/model/agent-plan.ts
   - src/desktop/workspace/adapters/gateway/gateway-views.ts
   - src/desktop/workspace/adapters/gateway/earlier-turns.ts
   - src/desktop/workspace/model/plan-sighting.ts

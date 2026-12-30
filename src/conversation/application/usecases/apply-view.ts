@@ -10,6 +10,7 @@ import {
   type UserTurn,
 } from "../../model"
 import type { AgentPart } from "../../model/types"
+import { sameAgentPlan } from "../../model/agent-plan"
 import { sameAgentViews } from "../../model/agent-view"
 import type { ConversationView } from "../view"
 
@@ -96,6 +97,7 @@ function sameAssistantTurn(a: AssistantTurn, b: AssistantTurn): boolean {
     a.requiredWorkFailed === b.requiredWorkFailed &&
     sameUsageLimit(a.usageLimit, b.usageLimit) &&
     sameAgentViews(a.views, b.views) &&
+    sameAgentPlan(a.plan, b.plan) &&
     sameAgentParts(a.parts, b.parts)
   )
 }
@@ -163,6 +165,7 @@ export function applyView(current: Conversation, view: ConversationView): Conver
       thought ||
       hasLocalNotice ||
       message.views ||
+      message.plan ||
       message.error ||
       !["queued", "running"].includes(message.status)
     ) {
@@ -171,6 +174,7 @@ export function applyView(current: Conversation, view: ConversationView): Conver
         from: "assistant",
         parts: message.parts,
         ...(message.views === undefined ? {} : { views: message.views }),
+        ...(message.plan === undefined ? {} : { plan: message.plan }),
         turnId: message.turnId,
         text,
         thought,
