@@ -1,5 +1,5 @@
 import { expect, it } from "vitest"
-import { commandGist, read, scriptLines } from "./approval-gist"
+import { commandGist, read, scriptLines } from "./command-gist"
 
 const shell = String.raw`curl -s -A "Mozilla/5.0" "https://tad2026.eventive.org/api/v1/films" | head -c 1000; echo; echo "---"; curl -s -I "https://tad2026.eventive.org/api/v1/films"; curl -s https://tad2026.eventive.org/schedule | grep -oE 'src="[^"]+\.js"' | head -20`
 

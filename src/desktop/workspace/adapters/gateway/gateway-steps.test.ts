@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { SessionTool } from "@nessa/client/internal"
-import { askedReason, lineDelta, toolStep } from "./gateway-steps"
+import { askedReason, lineDelta } from "../../../../conversation"
+import { toolStep } from "./gateway-steps"
 
 const tool = (change: Partial<SessionTool> = {}): SessionTool => ({
   turnId: "e1",

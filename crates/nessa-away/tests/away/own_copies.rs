@@ -1,13 +1,14 @@
 use crate::support::*;
 use nessa_away::{
     application::{
-        AskForStart, CopyRecords, NotStarted, OwnCopies, StartsFrom, ThreadStands, Worktrees,
+        AskForStart, Cleared, CopyRecords, HeldWork, NotStarted, OwnCopies, StartsFrom,
+        ThreadStands, Worktrees,
     },
     domain::AwayError,
     infrastructure::{FileCopyRecords, GitWorktrees},
 };
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 
@@ -278,6 +279,8 @@ async fn spec_chatbase_004_a_copy_that_could_not_be_made_leaves_nothing() {
     std::fs::write(&held, "").unwrap();
     let left = copies.own.start(copies.ask("main", true)).await;
     assert!(matches!(left, Err(NotStarted::LeftBehind(_))));
+    let said = copies.notes.0.lock().unwrap().last().unwrap().clone();
+    assert!(said.failure.is_some() && said.after.contains("folder=none"));
     assert_eq!(copies.own.keeps(CHAT), Ok(true));
     std::fs::remove_file(&held).unwrap();
     *copies.chat.0.lock().unwrap() = ThreadStands::NeverMade;
@@ -317,6 +320,9 @@ async fn spec_chatbase_004_a_branch_that_can_not_go_is_tried_again() {
     assert_eq!(copies.branches(), "");
     assert_eq!(copies.own.folder(CHAT), Ok(None));
     assert_eq!(copies.actions().len(), 3);
+    let notes = copies.notes.0.lock().unwrap();
+    assert!(notes[1].failure.is_some() && notes[1].after.contains("folder=none"));
+    assert_eq!(notes[2].after, "none");
 }
 
 #[tokio::test]
@@ -345,11 +351,17 @@ async fn spec_chatbase_005_a_deleted_chats_copy() {
         assert_eq!(copies.own.folder(CHAT), Ok(None));
         assert!(copies.branches().contains(BRANCH));
         let last = copies.notes.0.lock().unwrap().last().unwrap().clone();
+        let action = if unsaved {
+            "copy_kept"
+        } else {
+            "copy_forgotten"
+        };
         assert_eq!(
             (last.action.as_ref(), last.initiator.as_str()),
-            ("copy_forgotten", "nessa")
+            (action, "nessa")
         );
-        assert_eq!(last.after == "none", !unsaved);
+        assert_eq!(last.after.contains("folder=none"), !unsaved);
+        assert!(last.after.contains(BRANCH));
     }
 }
 
@@ -398,14 +410,371 @@ async fn spec_chatbase_005_a_copy_of_a_copy_goes_after_the_first() {
     trees.make(&first, &second, "nessa/second").await.unwrap();
     assert_eq!(
         trees.remove_when_saved(&first, &first).await,
-        Ok(true),
+        Ok(Cleared::Gone),
         "the first goes"
     );
-    assert_eq!(trees.remove_when_saved(&first, &second).await, Ok(true));
+    assert_eq!(
+        trees.remove_when_saved(&first, &second).await,
+        Ok(Cleared::Gone)
+    );
     trees
         .make(&copies.world.project, &second, "nessa/third")
         .await
         .unwrap();
     trees.undo(&first, &second, "nessa/third").await.unwrap();
     assert!(!second.exists() && !copies.branches().contains("nessa/third"));
+}
+
+#[tokio::test]
+async fn spec_chatbase_008_a_kept_copy_stays_known() {
+    let copies = Copies::new();
+    copies.own.start(copies.ask("main", true)).await.unwrap();
+    let folder = copies.own.folder(CHAT).unwrap().unwrap();
+    std::fs::write(folder.join("app/new.txt"), "work\n").unwrap();
+    *copies.chat.0.lock().unwrap() = ThreadStands::Deleted;
+    *copies.notes.1.lock().unwrap() = Some("copy_kept");
+    copies.own.look().await;
+    assert_eq!(copies.own.keeps(CHAT), Ok(true));
+    assert_eq!(copies.records().read_kept(CHAT), Ok(None));
+    *copies.notes.1.lock().unwrap() = None;
+    copies.own.look().await;
+    let kept = copies.records().read_kept(CHAT).unwrap().unwrap();
+    assert_eq!(
+        (kept.folder, kept.branch.as_str()),
+        (folder.clone(), BRANCH)
+    );
+    assert_eq!(copies.own.keeps(CHAT), Ok(false));
+    git(&folder, &["add", "--all"]);
+    git(&folder, &["commit", "-qm", "Work"]);
+    for stands in [
+        ThreadStands::Deleted,
+        ThreadStands::NeverMade,
+        ThreadStands::Open,
+    ] {
+        *copies.chat.0.lock().unwrap() = stands;
+        copies.own.look().await;
+        assert!(folder.join("app/new.txt").exists());
+        assert!(copies.records().read_kept(CHAT).unwrap().is_some());
+    }
+    let steps = [("copy_made", "owner"), ("copy_kept", "nessa")];
+    assert_eq!(copies.actions(), noted(&steps));
+    let again = copies.own.start(copies.ask("main", true)).await;
+    assert!(matches!(again, Err(NotStarted::Failed(_))));
+    assert!(copies.records().read_kept(CHAT).unwrap().is_some());
+}
+
+#[tokio::test]
+async fn spec_chatbase_008_a_kept_copy_whose_folder_was_removed() {
+    let copies = Copies::new();
+    copies.own.start(copies.ask("main", true)).await.unwrap();
+    let folder = copies.own.folder(CHAT).unwrap().unwrap();
+    std::fs::write(folder.join("app/a.txt"), "work\n").unwrap();
+    *copies.chat.0.lock().unwrap() = ThreadStands::Deleted;
+    copies.own.look().await;
+    std::fs::remove_dir_all(&folder).unwrap();
+    copies.own.look().await;
+    copies.own.look().await;
+    assert_eq!(copies.records().all_kept(), Ok((vec![], vec![])));
+    assert!(copies.branches().contains(BRANCH));
+    let steps = [
+        ("copy_made", "owner"),
+        ("copy_kept", "nessa"),
+        ("copy_gone", "nessa"),
+    ];
+    assert_eq!(copies.actions(), noted(&steps));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_chatbase_008_a_kept_copy_that_can_not_be_looked_at() {
+    let copies = Copies::new();
+    copies.own.start(copies.ask("main", true)).await.unwrap();
+    let folder = copies.own.folder(CHAT).unwrap().unwrap();
+    std::fs::write(folder.join("app/a.txt"), "work\n").unwrap();
+    let (folders, aside) = (copies.root.join("folders"), copies.root.join("aside"));
+    let hide = || {
+        std::fs::rename(&folders, &aside).unwrap();
+        std::os::unix::fs::symlink(&folders, &folders).unwrap();
+    };
+    let show = || {
+        std::fs::remove_file(&folders).unwrap();
+        std::fs::rename(&aside, &folders).unwrap();
+    };
+    *copies.chat.0.lock().unwrap() = ThreadStands::Deleted;
+    hide();
+    copies.own.look().await;
+    assert!(copies.records().read(CHAT).unwrap().is_some());
+    show();
+    copies.own.look().await;
+    hide();
+    copies.own.look().await;
+    assert!(copies.records().read_kept(CHAT).unwrap().is_some());
+    show();
+    copies.own.look().await;
+    assert!(copies.records().read_kept(CHAT).unwrap().is_some());
+    assert!(folder.join("app/a.txt").exists());
+    let steps = [
+        ("copy_made", "owner"),
+        ("copy_forgotten", "nessa"),
+        ("copy_kept", "nessa"),
+    ];
+    assert_eq!(copies.actions(), noted(&steps));
+    let failures = copies.notes.0.lock().unwrap();
+    assert!(failures[1].failure.is_some());
+}
+
+#[tokio::test]
+async fn spec_chatbase_008_work_in_a_copy_whose_chat_is_not_known() {
+    for (committed, by_a_new_ask) in [(false, false), (false, true), (true, false)] {
+        let copies = Copies::new();
+        copies.own.start(copies.ask("main", true)).await.unwrap();
+        let folder = copies.own.folder(CHAT).unwrap().unwrap();
+        std::fs::write(folder.join("app/a.txt"), "work\n").unwrap();
+        if committed {
+            git(&folder, &["commit", "-qam", "Work"]);
+            let branch = format!("refs/heads/{BRANCH}");
+            let other_name = ["symbolic-ref", "refs/heads/other-name", &branch];
+            git(&copies.world.project, &other_name);
+        }
+        *copies.chat.0.lock().unwrap() = ThreadStands::NeverMade;
+        if by_a_new_ask {
+            let refused = copies.own.start(copies.ask("later", true)).await;
+            assert!(matches!(refused, Err(NotStarted::Failed(_))));
+        }
+        copies.own.look().await;
+        let kept = copies.records().read_kept(CHAT).unwrap();
+        assert_eq!((kept.is_some(), folder.exists()), (!committed, !committed));
+        let work = git(&copies.world.project, &["log", "-1", "--format=%s", BRANCH]);
+        assert_eq!(work == "Work", committed);
+        assert_eq!(copies.own.keeps(CHAT), Ok(false));
+    }
+}
+
+#[tokio::test]
+async fn spec_chatbase_009_a_folder_with_another_repository_stays() {
+    let copies = Copies::new();
+    let project = &copies.world.project;
+    let library = copies.world.dir.path().join("library");
+    std::fs::create_dir(&library).unwrap();
+    git(&library, &["init", "-q", "-b", "main"]);
+    git(&library, &["commit", "-q", "--allow-empty", "-m", "First"]);
+    std::fs::write(library.join("l.txt"), "one\n").unwrap();
+    git(&library, &["add", "l.txt"]);
+    git(&library, &["commit", "-qm", "Second"]);
+    let from = library.to_str().unwrap();
+    let local = ["-c", "protocol.file.allow=always"];
+    let run = |at: &Path, args: &[&str]| git(at, &[&local[..], args].concat());
+    run(project, &["submodule", "--quiet", "add", from, "library"]);
+    std::fs::write(project.join(".gitignore"), "trees/\n").unwrap();
+    git(project, &["add", ".gitignore"]);
+    git(project, &["commit", "-qm", "Add the library"]);
+    let trees = GitWorktrees::default();
+    let made = |name: &'static str| {
+        let folder = copies.root.join(name);
+        let branch = format!("nessa/{name}");
+        let trees = &trees;
+        async move {
+            trees
+                .make_from(project, &folder, &branch, "main")
+                .await
+                .unwrap();
+            folder
+        }
+    };
+    let stays = Ok(Cleared::Stays(HeldWork::OtherRepository));
+
+    let empty = made("empty").await;
+    assert_eq!(
+        trees.remove_when_saved(project, &empty).await,
+        Ok(Cleared::Gone)
+    );
+
+    let sparse = made("sparse").await;
+    let only = ["sparse-checkout", "set", "--no-cone", "/.gitmodules"];
+    git(&sparse, &only);
+    assert!(!sparse.join("library").exists());
+    assert_eq!(
+        trees.remove_when_saved(project, &sparse).await,
+        Ok(Cleared::Gone)
+    );
+
+    let written = made("written").await;
+    std::fs::write(written.join("library/new.txt"), "work\n").unwrap();
+    assert_eq!(git(&written, &["status", "--porcelain"]), "");
+    assert_eq!(trees.remove_when_saved(project, &written).await, stays);
+
+    let filled = made("filled").await;
+    run(&filled, &["submodule", "--quiet", "update", "--init"]);
+    let inner = filled.join("library");
+    git(&inner, &["checkout", "-qb", "work"]);
+    git(&inner, &["commit", "-q", "--allow-empty", "-m", "Work"]);
+    git(&inner, &["checkout", "-q", "--detach", "main"]);
+    assert_eq!(git(&filled, &["status", "--porcelain"]), "");
+    assert_eq!(trees.remove_when_saved(project, &filled).await, stays);
+    assert_eq!(git(&inner, &["log", "-1", "--format=%s", "work"]), "Work");
+
+    for (name, bare) in [("cloned", false), ("bare", true)] {
+        let ignored = made(name).await;
+        let other = ignored.join("trees/other");
+        std::fs::create_dir_all(&other).unwrap();
+        let init = ["init", "-q", "--bare"];
+        git(&other, &init[..if bare { 3 } else { 2 }]);
+        assert_eq!(git(&ignored, &["status", "--porcelain"]), "");
+        assert_eq!(trees.remove_when_saved(project, &ignored).await, stays);
+    }
+
+    let outer = made("outer").await;
+    let inside = outer.join("trees/inside");
+    trees
+        .make_from(project, &inside, "nessa/inside", "main")
+        .await
+        .unwrap();
+    assert_eq!(git(&outer, &["status", "--porcelain"]), "");
+    assert_eq!(trees.remove_when_saved(project, &outer).await, stays);
+    assert!(inside.exists());
+
+    let detached = made("detached").await;
+    git(&detached, &["checkout", "-q", "--detach"]);
+    git(&detached, &["commit", "-q", "--allow-empty", "-m", "Alone"]);
+    assert_eq!(
+        trees.remove_when_saved(project, &detached).await,
+        Ok(Cleared::Stays(HeldWork::NoBranch))
+    );
+}
+
+#[tokio::test]
+async fn spec_chatbase_009_work_that_status_does_not_show() {
+    let copies = Copies::new();
+    let project = &copies.world.project;
+    git(project, &["config", "status.showUntrackedFiles", "no"]);
+    let trees = GitWorktrees::default();
+    for (name, holds) in [
+        ("untracked", Some(HeldWork::NoCommit)),
+        ("skip", Some(HeldWork::NoCommit)),
+        ("assume", Some(HeldWork::NoCommit)),
+        ("rebase", Some(HeldWork::GitAtWork)),
+        ("own-ref", Some(HeldWork::GitAtWork)),
+        ("not-whole", Some(HeldWork::NotWhole)),
+        ("sparse", None),
+        ("rebased", None),
+    ] {
+        let folder = copies.root.join(name);
+        let branch = format!("nessa/{name}");
+        trees
+            .make_from(project, &folder, &branch, "main")
+            .await
+            .unwrap();
+        let file = folder.join("app/a.txt");
+        match name {
+            "untracked" => std::fs::write(folder.join("new.txt"), "work\n").unwrap(),
+            "skip" | "assume" => {
+                let flag = match name {
+                    "skip" => "--skip-worktree",
+                    _ => "--assume-unchanged",
+                };
+                git(&folder, &["update-index", flag, "app/a.txt"]);
+                std::fs::write(&file, "work\n").unwrap();
+            }
+            "rebase" => {
+                std::fs::write(&file, "work\n").unwrap();
+                let stop = ["-c", "sequence.editor=echo break >"];
+                let rebase = ["rebase", "-q", "-i", "--autostash", "HEAD~1"];
+                git(&folder, &[&stop[..], &rebase].concat());
+            }
+            "own-ref" => {
+                git(&folder, &["update-ref", "refs/worktree/mine", "HEAD"]);
+            }
+            "not-whole" => std::fs::remove_file(folder.join(".git")).unwrap(),
+            "rebased" => {
+                git(&folder, &["checkout", "-q", "--detach", "later"]);
+                std::fs::write(&file, "three\n").unwrap();
+                git(&folder, &["commit", "-qam", "Other"]);
+                git(&folder, &["checkout", "-q", "-B", &branch]);
+                let onto = ["merge-base", "--is-ancestor", "main", "HEAD"];
+                assert!(std::process::Command::new("git")
+                    .args(["rebase", "main"])
+                    .current_dir(&folder)
+                    .output()
+                    .is_ok_and(|ran| !ran.status.success()));
+                std::fs::write(&file, "four\n").unwrap();
+                git(&folder, &["add", "app/a.txt"]);
+                git(&folder, &["-c", "core.editor=true", "rebase", "--continue"]);
+                git(&folder, &onto);
+            }
+            _ => {
+                git(&folder, &["update-index", "--skip-worktree", "app/a.txt"]);
+                std::fs::remove_file(&file).unwrap();
+            }
+        }
+        if name != "not-whole" {
+            assert_eq!(git(&folder, &["status", "--porcelain"]), "", "{name}");
+        }
+        let cleared = holds.map_or(Cleared::Gone, Cleared::Stays);
+        assert_eq!(
+            trees.remove_when_saved(project, &folder).await,
+            Ok(cleared),
+            "{name}"
+        );
+        assert_eq!(folder.exists(), holds.is_some(), "{name}");
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_chatbase_009_work_written_while_nessa_looks() {
+    use std::os::unix::fs::PermissionsExt;
+    let copies = Copies::new();
+    let project = &copies.world.project;
+    git(project, &["config", "status.showUntrackedFiles", "no"]);
+    let program = copies.world.dir.path().join("slow-git");
+    let script = "#!/bin/sh\ncase \"$*\" in *\"worktree remove \"*) for last; do :; done; echo work > \"$last/new.txt\";; esac\nexec git \"$@\"\n";
+    std::fs::write(&program, script).unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let trees = GitWorktrees::running(program);
+    let head = git(project, &["rev-parse", "HEAD"]);
+    let link = format!("160000,{head},library");
+    git(project, &["update-index", "--add", "--cacheinfo", &link]);
+    git(project, &["commit", "-qm", "Name another repository"]);
+    let folder = copies.root.join("written");
+    trees
+        .make_from(project, &folder, "nessa/written", "main")
+        .await
+        .unwrap();
+    assert!(trees.remove_when_saved(project, &folder).await.is_err());
+    assert_eq!(
+        trees.remove_when_saved(project, &folder).await,
+        Ok(Cleared::Stays(HeldWork::NoCommit))
+    );
+}
+
+#[tokio::test]
+async fn spec_chatbase_004_a_folder_someone_removed() {
+    let copies = Copies::new();
+    copies.own.start(copies.ask("main", true)).await.unwrap();
+    let folder = copies.own.folder(CHAT).unwrap().unwrap();
+    std::fs::remove_dir_all(&folder).unwrap();
+    *copies.chat.0.lock().unwrap() = ThreadStands::NeverMade;
+    copies.own.look().await;
+    assert_eq!(copies.records().all(), Ok((vec![], vec![])));
+    assert_eq!(copies.branches(), "");
+}
+
+#[tokio::test]
+async fn spec_chatbase_008_nessa_stopped_while_it_kept_a_copy() {
+    let copies = Copies::new();
+    copies.own.start(copies.ask("main", true)).await.unwrap();
+    let folder = copies.own.folder(CHAT).unwrap().unwrap();
+    let records = copies.records();
+    let copy = records.read(CHAT).unwrap().unwrap();
+    records.keep(&copy).unwrap();
+    records.save(&copy).unwrap();
+    let again = copies.own.start(copies.ask("main", true)).await;
+    assert!(matches!(again, Err(NotStarted::Failed(_))));
+    assert_eq!(copies.own.folder(CHAT), Ok(None));
+    records.save(&copy).unwrap();
+    *copies.chat.0.lock().unwrap() = ThreadStands::Deleted;
+    copies.own.look().await;
+    assert!(folder.exists());
+    assert_eq!(records.read(CHAT), Ok(None));
+    assert_eq!(records.read_kept(CHAT), Ok(Some(copy)));
 }

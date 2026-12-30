@@ -142,6 +142,7 @@ export const sendAsk = createAsyncThunk<AskSent, SendAskArg, ThunkConfig>(
         id,
         content: [{ type: "text", text: ask.words }, ...image],
         besideDraft: true,
+        leavesAsks: true,
         connected: ask.isConnected(),
       }),
     )

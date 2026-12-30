@@ -24,6 +24,8 @@ const FLAGS_THAT_KEEP_THE_MEANING: [&str; 17] = [
     "--thin",
 ];
 
+const FLAGS_THAT_FORCE: [&str; 4] = ["-f", "--force", "--force-with-lease", "--force-if-includes"];
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PushSource {
     Head,
@@ -102,6 +104,11 @@ impl PushCommand {
             _ => None,
         }
     }
+}
+
+pub fn forces_push(argv: &[String]) -> bool {
+    argv.iter()
+        .any(|word| word.starts_with('+') || FLAGS_THAT_FORCE.contains(&word.as_str()))
 }
 
 impl PushDestination {

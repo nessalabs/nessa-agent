@@ -1,3 +1,13 @@
+import {
+  browserHead,
+  foldedLine,
+  hostOf,
+  stepRow,
+  type BrowserAsk,
+  type BrowserCardTab,
+  type BrowserElement,
+  Saying,
+} from "../../../../conversation"
 import { useMemo } from "react"
 import { AgentMark } from "../../../../onboarding/ui/agent-mark"
 import { DesktopIcon } from "../../../ui/icons"
@@ -11,18 +21,8 @@ import { offers } from "../../model/viewer"
 import { useViewer } from "../panes/use-viewer"
 import { shownWhole, type Approval, type StepPart } from "../../model/transcript"
 import { agentName, agentOf } from "../../model/workspace-index"
-import {
-  browserHead,
-  foldedLine,
-  hostOf,
-  stepRow,
-  type BrowserAsk,
-  type BrowserCardTab,
-  type BrowserElement,
-} from "../../model/browser-ask"
 import { ApprovalActions } from "./approval-request"
 import { failureCopy } from "../failure-copy"
-import { Saying } from "./said"
 
 import "./browser-approval.css"
 

@@ -18,14 +18,19 @@ phone.
   Required scenarios: the-projects-folder-on-its-branch
 - **CHATBASE-003**: A chat's own copy is a Git worktree on a new branch that begins at the last commit of the one asked for. Work in the project's folder that no commit has stays there. Asking again for the same chat keeps its copy, unless that copy lacks the folder asked for now, which is refused.
   Required scenarios: a-copy-begins-at-the-branch, another-branch-for-a-chat-that-was-not-made, another-folder-of-the-same-repository, two-chats-never-share-a-branch
-- **CHATBASE-004**: A copy that could not be made whole, or that no chat came to, leaves no folder, branch or record. A chat that is still being made keeps it. When it can not all go at once the refusal says so, and it is tried again.
-  Required scenarios: a-copy-that-could-not-be-made-leaves-nothing, a-copy-no-chat-came-to, a-chat-that-is-still-being-made, a-copy-the-next-try-does-not-want, a-branch-that-can-not-go-is-tried-again
-- **CHATBASE-005**: A deleted chat's copy goes when each change in it has a commit, and stays on disk when one has not. Files Git ignores do not count, such as what a build made, and go with it. Its branch always stays. It never goes before the chat and each of its threads have stopped. What became of it is written down before its record goes, and a folder that can not go is tried again and written down once.
+- **CHATBASE-004**: A copy that could not be made whole, or that no chat came to and that holds no work, leaves no folder, branch or record. A chat that is still being made keeps it. When it can not all go at once the refusal says so, and it is tried again.
+  Required scenarios: a-copy-that-could-not-be-made-leaves-nothing, a-copy-no-chat-came-to, a-chat-that-is-still-being-made, a-copy-the-next-try-does-not-want, a-folder-someone-removed, a-branch-that-can-not-go-is-tried-again
+- **CHATBASE-005**: A deleted chat's copy goes when nothing in it would be lost. Files Git ignores do not count, such as what a build made, and go with it. Its branch always stays. It never goes before the chat and each of its threads have stopped. What became of it is written down before its record goes, and a folder that can not go is tried again and written down once.
   Required scenarios: a-deleted-chats-copy, a-copy-goes-once-that-is-recorded, a-folder-that-can-not-go-is-recorded-once, a-copy-of-a-copy-goes-after-the-first, a-chat-has-let-go-once-its-threads-have-stopped
 - **CHATBASE-006**: The chat's agent, and each thread it starts, works in the chat's own copy.
   Required scenarios: a-chat-works-in-its-own-copy, a-chats-threads-work-where-it-works, a-copy-left-from-a-chat-that-was-not-made
 - **CHATBASE-007**: `sessions.getReceipt` takes the base as it takes the model, and does not match a chat that was asked for with another one.
   Required scenarios: the-receipt-names-the-base
+- **CHATBASE-008**: A copy that no chat has any more, and that holds work, stays on disk and stays in the list of kept copies, with the reason written down. Nessa never removes a kept copy, also not once its work has a commit, and never uses it for another chat. It leaves the list once its folder is gone, and stays there while Nessa can not look at the folder. This also holds when Nessa does not know the chat, and then the branch goes only if another branch or tag, not just another name for this one, has each of its commits.
+  Model rules: gateway-own-copies#NothingLost, gateway-own-copies#NeverForgotten, gateway-own-copies#KeptStays, gateway-own-copies#UnusedCopyGoes
+  Required scenarios: a-kept-copy-stays-known, a-kept-copy-whose-folder-was-removed, a-kept-copy-that-can-not-be-looked-at, work-in-a-copy-whose-chat-is-not-known, nessa-stopped-while-it-kept-a-copy, a-deleted-chats-work-is-still-there
+- **CHATBASE-009**: A copy holds work when a change in it has no commit, also one Git was told not to look at; when it is on a commit no branch or tag has; when another repository is inside it, also in a folder Git ignores; when Git has not finished something in it, such as a rebase; or when not all of it can be read or removed. Commits that were replaced or left behind do not count.
+  Required scenarios: a-folder-with-another-repository-stays, work-that-status-does-not-show, work-written-while-nessa-looks
 
 ## Plan
 
@@ -42,7 +47,23 @@ chat was never made or was deleted. A copy whose chat is
 still being made is left alone, however long that takes: the chats' service holds
 the chat's creation until it is saved or given up.
 
-Making, taking back and forgetting a copy each write one audit event with the
+The list of kept copies is beside the chats' records, one file for each. A kept copy
+is no longer the chat's: the chat has no folder of its own, and `OwnCopies` asks
+nobody about it again. It only looks whether the folder is still there. What each
+step leaves behind when Nessa stops is in
+[the state page](../../../docs/state/services/gateway/own-copies.md).
+
+Tools that fetch what they build on as clones, such as Swift packages, leave
+repositories in the copy, so those copies are kept as well. That costs disk space, and
+is chosen over running Git in a folder an agent made, which could start a program the
+agent named there.
+
+A window or a command that shows kept copies is not part of this feature yet. Until
+then, `own-copies/records/kept` and the audit say where they are. A thread that came
+home from another machine leaves its folder in the same cases, but only its audit
+says where.
+
+Making, taking back, keeping and forgetting a copy each write one audit event with the
 branch and folder before and after, the cause and who asked. A chat still being
 deleted keeps its copy until the deletion has ended. A gateway that keeps
 no copies of its own (a hosted one, or on Windows) answers
@@ -52,8 +73,10 @@ Each look reads one record and one chat for each copy, O(copies).
 
 ## Verification
 
-- CHATBASE-001 to 005: `crates/nessa-away/tests/away/own_copies.rs`.
+- CHATBASE-001 to 005, 008 and 009: `crates/nessa-away/tests/away/own_copies.rs`.
 - CHATBASE-001, 006 and 007: `crates/nessa-conversation/tests/conversation/chat_bases.rs`.
 - CHATBASE-006 for threads: `crates/nessa-conversation/tests/conversation/parent_stop/placement.rs`.
 - CHATBASE-006 through the whole server, with the refusals:
   `verification/eval/turns/stories/chatbase-a-chat-in-its-own-copy.ts`.
+- CHATBASE-008 through the whole server, with a restart:
+  `verification/eval/turns/stories/chatbase-a-deleted-chats-work.ts`.

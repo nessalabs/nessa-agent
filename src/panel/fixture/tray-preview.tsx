@@ -3,6 +3,8 @@ import { ChatComposerMarkdownEditor } from "@nessa-ui/react/chat-composer-markdo
 import { PillComposer, PillComposerRow } from "@nessa-ui/react/pill-composer"
 import { createRoot } from "react-dom/client"
 import type { ApprovalModeChoice } from "../../conversation"
+import { ClockProvider, monotonicElapsed } from "../../clock"
+import { PermissionPreview } from "./permission-preview"
 import { PanelOwnerAsk } from "../ui/owner-ask"
 import { ComposerTray } from "../ui/composer-tray"
 import { WaveformIcon } from "../ui/waveform-icon"
@@ -19,14 +21,16 @@ const modes: readonly ApprovalModeChoice[] = [
 
 const quiet = new URLSearchParams(window.location.search).has("quiet")
 const ask = new URLSearchParams(window.location.search).get("ask")
+const permission = new URLSearchParams(window.location.search).get("permission")
+if (new URLSearchParams(window.location.search).has("light"))
+  document.documentElement.classList.remove("dark")
 
 const element = document.getElementById("root")
 if (!element) throw new Error("The fixture root is absent")
 createRoot(element).render(
-  <main className="bg-background text-foreground flex min-h-screen flex-col justify-end p-4">
+  <main className="nessa-composer bg-background text-foreground flex min-h-screen flex-col justify-end p-4">
     {ask ? (
       <PanelOwnerAsk
-        chat="preview"
         ask={{
           askId: "preview",
           question: "Retry failed payment events in place, or through a queue?",
@@ -48,12 +52,14 @@ createRoot(element).render(
           ...(ask === "screening" ? { screeningDeadlineMs: 60_000 } : {}),
         }}
         submit={async () => "sent"}
-        raiseAccess={async () => "refused"}
-        access="ask"
-        working={false}
       />
     ) : null}
     <PillComposer generating={false} onSubmit={() => {}}>
+      {permission ? (
+        <ClockProvider now={() => 0} elapsed={monotonicElapsed()}>
+          <PermissionPreview name={permission} />
+        </ClockProvider>
+      ) : null}
       <PillComposerRow>
         <ComposerTray
           disabled={false}
@@ -62,7 +68,10 @@ createRoot(element).render(
           onOpenNessa={() => {}}
           approval={quiet ? undefined : { mode: "ask", modes, onChange: () => {} }}
         />
-        <ChatComposerMarkdownEditor placeholder="Ask me anything" aria-label="Message" />
+        <ChatComposerMarkdownEditor
+          placeholder={permission ? "Or say what to do instead" : "Ask me anything"}
+          aria-label="Message"
+        />
         <ChatComposerAction
           className="nessa-composer-control"
           aria-label="Start voice input"

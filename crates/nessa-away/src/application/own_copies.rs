@@ -1,7 +1,7 @@
 use super::{
     aways::{now_ms, NESSA},
     locks::Locks,
-    AwayAudit, CopyRecords, ThreadStands, Threads, Worktrees,
+    AwayAudit, Cleared, CopyRecords, DroppedBranch, HeldWork, ThreadStands, Threads, Worktrees,
 };
 use crate::domain::{own_branch_of, AwayError, AwayEvent, OwnCopy};
 use nessa_timer::clock;
@@ -91,6 +91,7 @@ impl OwnCopies {
     pub async fn start(&self, ask: AskForStart) -> Result<(), NotStarted> {
         let lock = self.locks.of(&ask.chat);
         let _held = lock.lock().await;
+        self.ends_as_kept(&ask.chat)?;
         let Some(base) = ask.base else {
             return Ok(self.has_no_copy(&ask.chat, &ask.who).await?);
         };
@@ -124,11 +125,11 @@ impl OwnCopies {
         };
         if let Some(mut kept) = self.records.read(&copy.chat)? {
             let is_the_same = kept.project == copy.project && kept.from == copy.from;
-            if kept.is_made && is_the_same && self.worktrees.is_there(&kept.folder).await {
+            if kept.is_made && is_the_same && self.worktrees.is_there(&kept.folder).await? {
                 if !self
                     .worktrees
                     .is_there(&kept.folder.join(&copy.within))
-                    .await
+                    .await?
                 {
                     return Err(NotStarted::BranchNotFound);
                 }
@@ -152,10 +153,13 @@ impl OwnCopies {
     }
 
     async fn make_way(&self, kept: &OwnCopy, cause: &str, who: &str) -> Result<(), AwayError> {
+        if self.ends_as_kept(&kept.chat)? {
+            return Ok(());
+        }
         let chats = self.chats.get().ok_or(AwayError::AtWork)?;
         match chats.stands(&kept.chat).await? {
             ThreadStands::NeverMade | ThreadStands::BeingMade => {
-                self.take_back(kept, cause, who).await
+                self.no_chat_has(kept, cause, who).await
             }
             ThreadStands::Deleted => self.forget(kept).await,
             ThreadStands::Open
@@ -166,6 +170,9 @@ impl OwnCopies {
     }
 
     async fn make(&self, mut copy: OwnCopy) -> Result<(), NotStarted> {
+        if let Some(kept) = self.records.read_kept(&copy.chat)? {
+            self.end_if_gone(&kept).await?;
+        }
         let is_free = self
             .worktrees
             .is_free(&copy.project, &copy.folder, &copy.branch)
@@ -205,8 +212,77 @@ impl OwnCopies {
             .worktrees
             .undo(&copy.project, &copy.folder, &copy.branch)
             .await;
-        let gone = gone.map(|()| "none".to_owned());
-        self.let_go(copy, "copy_taken_back", cause, gone, who)
+        let left = match gone {
+            Ok(()) => Left::ended("none"),
+            Err(error) if self.worktrees.is_there(&copy.folder).await == Ok(false) => {
+                Left::failed(branch_only(copy), error)
+            }
+            Err(error) => Left::failed(standing(copy), error),
+        };
+        self.let_go(copy, "copy_taken_back", cause, left, who, |records| {
+            records.remove(&copy.chat)
+        })
+    }
+
+    async fn no_chat_has(&self, copy: &OwnCopy, cause: &str, who: &str) -> Result<(), AwayError> {
+        if !copy.is_made {
+            return self.take_back(copy, cause, who).await;
+        }
+        let (trees, project, folder) = (&self.worktrees, &copy.project, &copy.folder);
+        let home = trees.home(project, folder).await;
+        let left = match trees.remove_when_saved(project, folder).await {
+            Ok(Cleared::Stays(work)) => return self.keep(copy, cause, work, who),
+            Err(error) => Left::failed(standing(copy), error),
+            Ok(Cleared::Gone) => {
+                match trees
+                    .drop_branch_when_saved(&home, folder, &copy.branch)
+                    .await
+                {
+                    Ok(DroppedBranch::Gone) => Left::ended("none"),
+                    Ok(DroppedBranch::Stays) => Left::ended(branch_only(copy)),
+                    Ok(DroppedBranch::NoRepository) => {
+                        Left::ended(format!("{}; repository=none", branch_only(copy)))
+                    }
+                    Err(error) => Left::failed(branch_only(copy), error),
+                }
+            }
+        };
+        self.let_go(copy, "copy_taken_back", cause, left, who, |records| {
+            records.remove(&copy.chat)
+        })
+    }
+
+    fn keep(
+        &self,
+        copy: &OwnCopy,
+        cause: &str,
+        work: HeldWork,
+        who: &str,
+    ) -> Result<(), AwayError> {
+        let cause = format!("{cause}; {}", work.why());
+        let left = Left::ended(format!("{}; kept", standing(copy)));
+        self.let_go(copy, "copy_kept", &cause, left, who, |records| {
+            records.keep(copy)
+        })
+    }
+
+    fn ends_as_kept(&self, chat: &str) -> Result<bool, AwayError> {
+        let is_kept = self.records.read_kept(chat)?.is_some();
+        if is_kept {
+            self.records.remove(chat)?;
+        }
+        Ok(is_kept)
+    }
+
+    async fn end_if_gone(&self, kept: &OwnCopy) -> Result<(), AwayError> {
+        if self.worktrees.is_there(&kept.folder).await? {
+            return Ok(());
+        }
+        let cause = "its folder was removed";
+        let left = Left::ended("folder=none");
+        self.let_go(kept, "copy_gone", cause, left, NESSA, |records| {
+            records.remove_kept(&kept.chat)
+        })
     }
 
     fn let_go(
@@ -214,20 +290,22 @@ impl OwnCopies {
         copy: &OwnCopy,
         action: &'static str,
         cause: &str,
-        left: Result<String, AwayError>,
+        left: Left,
         who: &str,
+        end: impl FnOnce(&dyn CopyRecords) -> Result<(), AwayError>,
     ) -> Result<(), AwayError> {
         let before = standing(copy);
-        let after = left.as_ref().unwrap_or(&before);
-        let failure = left.as_ref().err().map(ToString::to_string);
-        let told = (after.clone(), failure.is_some());
+        let failure = left.failure.as_ref().map(ToString::to_string);
+        let told = (left.after.clone(), failure.is_some());
         let mut last_told = self.told.lock().unwrap_or_else(PoisonError::into_inner);
         if last_told.get(&copy.chat) != Some(&told) {
-            self.note(copy, action, (&before, after), cause, failure, who)?;
+            self.note(copy, action, (&before, &left.after), cause, failure, who)?;
             last_told.insert(copy.chat.clone(), told);
         }
-        left?;
-        self.records.remove(&copy.chat)?;
+        if let Some(error) = left.failure {
+            return Err(error);
+        }
+        end(self.records.as_ref())?;
         last_told.remove(&copy.chat);
         Ok(())
     }
@@ -240,20 +318,26 @@ impl OwnCopies {
     }
 
     pub async fn look(&self) {
-        let (copies, unreadable) = match self.records.all() {
-            Ok(all) => all,
-            Err(error) => {
-                tracing::warn!(%error, "the chats' own copies can't be read");
-                return;
-            }
-        };
-        for file in &unreadable {
-            tracing::error!(file, "the record of a chat's own copy can't be read");
-        }
-        for copy in copies {
+        for copy in readable(self.records.all()) {
             if let Err(error) = self.look_at(&copy.chat).await {
                 tracing::warn!(%error, chat = copy.chat, "a chat's own copy is looked at again later");
             }
+        }
+        for copy in readable(self.records.all_kept()) {
+            if let Err(error) = self.look_at_kept(&copy.chat).await {
+                tracing::warn!(%error, chat = copy.chat, "a kept copy is looked at again later");
+            }
+        }
+    }
+
+    async fn look_at_kept(&self, chat: &str) -> Result<(), AwayError> {
+        let lock = self.locks.of(chat);
+        let Ok(_held) = lock.try_lock() else {
+            return Ok(());
+        };
+        match self.records.read_kept(chat)? {
+            Some(kept) => self.end_if_gone(&kept).await,
+            None => Ok(()),
         }
     }
 
@@ -265,8 +349,11 @@ impl OwnCopies {
         let (Some(copy), Some(chats)) = (self.records.read(chat)?, self.chats.get()) else {
             return Ok(());
         };
+        if self.ends_as_kept(chat)? {
+            return Ok(());
+        }
         match chats.stands(chat).await? {
-            ThreadStands::NeverMade => self.take_back(&copy, "no chat came to it", NESSA).await,
+            ThreadStands::NeverMade => self.no_chat_has(&copy, "no chat came to it", NESSA).await,
             ThreadStands::Deleted => self.forget(&copy).await,
             ThreadStands::BeingMade
             | ThreadStands::Open
@@ -277,21 +364,19 @@ impl OwnCopies {
     }
 
     async fn forget(&self, copy: &OwnCopy) -> Result<(), AwayError> {
-        let removed = self
+        let cause = "the chat was deleted";
+        let cleared = self
             .worktrees
             .remove_when_saved(&copy.project, &copy.folder)
             .await;
-        let cause = match removed {
-            Ok(false) => {
-                "the chat was deleted; its folder stays, since it has work that no commit has"
-            }
-            _ => "the chat was deleted",
+        let left = match cleared {
+            Ok(Cleared::Stays(work)) => return self.keep(copy, cause, work, NESSA),
+            Ok(Cleared::Gone) => Left::ended(branch_only(copy)),
+            Err(error) => Left::failed(standing(copy), error),
         };
-        let left = removed.map(|is_gone| match is_gone {
-            true => "none".to_owned(),
-            false => standing(copy),
-        });
-        self.let_go(copy, "copy_forgotten", cause, left, NESSA)
+        self.let_go(copy, "copy_forgotten", cause, left, NESSA, |records| {
+            records.remove(&copy.chat)
+        })
     }
 
     fn note(
@@ -315,6 +400,45 @@ impl OwnCopies {
             initiator: who.to_owned(),
         })
     }
+}
+
+struct Left {
+    after: String,
+    failure: Option<AwayError>,
+}
+
+impl Left {
+    fn ended(after: impl Into<String>) -> Self {
+        Self {
+            after: after.into(),
+            failure: None,
+        }
+    }
+
+    fn failed(after: String, error: AwayError) -> Self {
+        Self {
+            after,
+            failure: Some(error),
+        }
+    }
+}
+
+fn readable(read: Result<(Vec<OwnCopy>, Vec<String>), AwayError>) -> Vec<OwnCopy> {
+    let (copies, unreadable) = match read {
+        Ok(all) => all,
+        Err(error) => {
+            tracing::warn!(%error, "the chats' own copies can't be read");
+            return Vec::new();
+        }
+    };
+    for file in &unreadable {
+        tracing::error!(file, "the record of a chat's own copy can't be read");
+    }
+    copies
+}
+
+fn branch_only(copy: &OwnCopy) -> String {
+    format!("branch={}; from={}; folder=none", copy.branch, copy.from)
 }
 
 fn standing(copy: &OwnCopy) -> String {

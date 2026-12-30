@@ -462,6 +462,7 @@ pub struct ConversationPush {
     pub branch: String,
     pub commits: Vec<ConversationPushedCommit>,
     pub more: u64,
+    pub forced: bool,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]

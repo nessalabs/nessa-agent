@@ -121,7 +121,7 @@ export class ConversationReadFailedError extends Error {
   }
 }
 
-export type ControlOutcome = "refused" | "applied" | "unknown"
+export type ControlOutcome = "refused" | "applied" | "settled" | "unknown"
 
 export class ControlFailedError extends Error {
   constructor(
