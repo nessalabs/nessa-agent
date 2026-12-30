@@ -7,6 +7,7 @@ export const filmFrameMs = 33
 export const mostFilmMs = 180_000
 export const filmBits = 2_500_000
 const longest = 1_280
+const rounding = 3
 
 const even = (value: number) => 2 * Math.round(value / 2)
 
@@ -18,7 +19,10 @@ export function filmFrame({ width, height }: Box, folds: boolean): Box {
 
 export function placeInFrame({ width, height }: Box, frame: Box): Box {
   const part = Math.min(frame.width / width, frame.height / height)
-  return { width: width * part, height: height * part }
+  const fitted = { width: width * part, height: height * part }
+  const isWhole =
+    frame.width - fitted.width < rounding && frame.height - fitted.height < rounding
+  return isWhole ? frame : fitted
 }
 
 export const filmTypes = [

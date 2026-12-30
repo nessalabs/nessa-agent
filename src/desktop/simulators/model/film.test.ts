@@ -10,6 +10,7 @@ it("[SIMVIEW-022|test|whole-phone] keeps the phone whole in one frame, however i
     width: 604,
     height: 1_072,
   })
+  expect(placeInFrame(upright, frame)).toEqual(frame)
   const turned = placeInFrame(lying, frame)
   expect(turned.width).toBeCloseTo(588)
   expect(turned.width / turned.height).toBeCloseTo(2_622 / 1_206)

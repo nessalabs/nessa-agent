@@ -153,9 +153,9 @@ export default story(
         }
       })
       await big.getByRole("button", { name: "Record a video for the message" }).click()
-      await big.locator(".phone-record time", { hasText: "0:01" }).waitFor()
+      await big.locator(".phone-recording", { hasText: "0:01" }).waitFor()
       await big.getByRole("button", { name: "Closed", exact: true }).click()
-      await big.locator(".phone-record time", { hasText: "0:03" }).waitFor()
+      await big.locator(".phone-recording", { hasText: "0:03" }).waitFor()
       await big.getByRole("button", { name: "Stop recording" }).click()
       await page
         .getByRole("button", { name: /^Remove iPhone Duo\.(mp4|webm)$/ })

@@ -101,6 +101,15 @@ export const AgentTapped: State = {
     await find(".agent-arrow")
   },
 }
+const records = async ({ find }: PlayContext) => {
+  const button = await find("[aria-label='Record a video for the message']:enabled")
+  button.click()
+  await find(".phone-recording")
+}
+export const Recording: State = {
+  ...showing(withPower("on"), {}, "17"),
+  play: records,
+}
 export const Look: State = {
   ...showing(withPower("on"), {}, "17"),
   play: async ({ find }) => {
@@ -108,15 +117,6 @@ export const Look: State = {
     button.focus()
     button.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
   },
-}
-const records = async ({ find }: PlayContext) => {
-  const button = await find(".phone-record button:enabled")
-  button.click()
-  await find(".phone-record time")
-}
-export const Recording: State = {
-  ...showing(withPower("on"), {}, "17"),
-  play: records,
 }
 export const TurningOff = showing(withPower("stopping"), {}, "17")
 export const Tablet = showing(

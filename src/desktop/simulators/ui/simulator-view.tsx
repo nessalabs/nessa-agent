@@ -3,6 +3,7 @@ import { Button } from "@nessa-ui/react/button"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { useElapsed, useNow, useVisibilityPoll } from "../../../clock"
 import type { AgentUse } from "../model/agent-touch"
+import { elapsedText } from "../../model/elapsed"
 import { filmEnding } from "../model/film"
 import type { Trouble } from "../model/phone-session"
 import type { Phone } from "../model/phones"
@@ -47,6 +48,7 @@ function PhoneOn({
   onPicture,
   onPhoto,
   onFilm,
+  onFilming,
 }: {
   here: SimulatorsHere
   phone: Phone
@@ -57,6 +59,7 @@ function PhoneOn({
   onPicture: (picture: ShownPicture | undefined) => void
   onPhoto: ((photo: Blob) => void) | undefined
   onFilm: ((video: Blob | undefined) => void) | undefined
+  onFilming: (ms: number | undefined) => void
 }) {
   const { press, paste } = useInputs({
     source: here.source,
@@ -72,6 +75,8 @@ function PhoneOn({
   })
   const { state, again, held, photo, film } = picture
   const filming = useFilm({ roll, begin: film, onFilm: (video) => onFilm?.(video) })
+  useEffect(() => onFilming(filming.ms), [filming.ms, onFilming])
+  useEffect(() => () => onFilming(undefined), [onFilming])
   useEffect(() => onPicture({ state, again }), [state, again, onPicture])
   useEffect(() => () => onPicture(undefined), [onPicture])
   return (
@@ -151,6 +156,7 @@ export function SimulatorView({
   const { shown, trouble, touchOff } = phone
   const [picture, setPicture] = useState<ShownPicture>()
   const [photoTold, setPhotoTold] = useState<string>()
+  const [filmedMs, setFilmedMs] = useState<number>()
   const note = (picture ? pictureNote(picture.state) : undefined) ?? photoTold
   const isSlow = useIsSlow(shown.kind === "phone" && shown.power === "starting")
   useVisibilityPoll({
@@ -186,6 +192,9 @@ export function SimulatorView({
         >
           {note ?? trouble?.words}
         </span>
+        {filmedMs === undefined || note || trouble ? null : (
+          <span className="phone-recording">Recording {elapsedText(0, filmedMs)}</span>
+        )}
         {picture?.state.is === "lost" ? (
           <Button type="button" variant="tinted" size="sm" onClick={picture.again}>
             Try again
@@ -282,6 +291,7 @@ export function SimulatorView({
                   onPhoto(new File([photo], `${name}.png`, { type: photo.type })),
                 ))
             }
+            onFilming={setFilmedMs}
             onFilm={
               onPhoto &&
               ((video) =>

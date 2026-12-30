@@ -861,7 +861,7 @@ it("[SIMVIEW-022|test|added,refused] records the phone until it is stopped and p
   await press(name)
   now = 7_000
   await pass(100)
-  expect(host.querySelector(".phone-record time")?.textContent).toBe("0:07")
+  expect(host.querySelector(".phone-recording")?.textContent).toBe("Recording 0:07")
   expect(films[0]?.turns.length).toBeGreaterThan(2)
   expect(onPhoto).not.toHaveBeenCalled()
   await press("Stop recording")

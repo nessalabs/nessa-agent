@@ -1,7 +1,6 @@
 import type { ReactNode } from "react"
 import { DesktopIcon } from "../../ui/icons"
 import { IconButton } from "../../ui/icon-button"
-import { elapsedText } from "../../model/elapsed"
 import { flat, isPosed, percentOpen, poses } from "../model/fold"
 import { nextOrientation, type Orientation } from "../model/held"
 import type { PhoneInput } from "../model/phone-inputs"
@@ -59,23 +58,18 @@ export function PhoneDock({
           />
         ) : null}
         {filming ? (
-          <span
-            className="phone-record"
-            data-recording={filming.ms !== undefined || undefined}
-          >
-            <IconButton
-              {...button}
-              icon={filming.ms === undefined ? "record" : "stop"}
-              label={
-                filming.ms === undefined
-                  ? "Record a video for the message"
-                  : "Stop recording"
-              }
-              disabled={filming.ms === undefined && !isShown}
-              onClick={filming.toggle}
-            />
-            {filming.ms === undefined ? null : <time>{elapsedText(0, filming.ms)}</time>}
-          </span>
+          <IconButton
+            {...button}
+            className={filming.ms === undefined ? undefined : "phone-stop-recording"}
+            icon={filming.ms === undefined ? "record" : "stop"}
+            label={
+              filming.ms === undefined
+                ? "Record a video for the message"
+                : "Stop recording"
+            }
+            disabled={filming.ms === undefined && !isShown}
+            onClick={filming.toggle}
+          />
         ) : null}
         {look}
         {folding ? (
