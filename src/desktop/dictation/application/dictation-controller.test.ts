@@ -249,7 +249,7 @@ describe("dictation", () => {
   })
 
   it.each(["asking", "getting"] as const)(
-    "stops %s when the chat leaves the screen, and closes a late microphone",
+    "[DICTATE-003|unit|late-grant-is-closed] stops %s when the chat leaves the screen, and closes a late microphone",
     async (phase) => {
       const here = world(
         phase === "getting" ? { model: { kind: "missing", problem: null } } : {},
@@ -338,24 +338,27 @@ describe("dictation", () => {
         here.hears[1]!.answer.reject(new Error("failed"))
       },
     ],
-  ])("keeps the words when %s", async (_, breaks) => {
-    const here = world()
-    await here.settle()
-    await here.listening()
-    here.microphones[0]!.sound(second(), 0.2)
-    await here.settle()
-    here.hears[0]!.answer.resolve(heard("Said so far"))
-    await here.settle()
-    here.microphones[0]!.sound(second(), 0.2)
-    await here.settle()
-    breaks(here)
-    await here.settle()
-    expect(here.kept).toEqual([{ sessionId: "a", words: "Said so far" }])
-    expect(here.told).toHaveLength(1)
-    expect(isMicrophoneOpen(here)).toBe(false)
-  })
+  ])(
+    "[DICTATE-001|unit|words-kept-on-failure] keeps the words when %s",
+    async (_, breaks) => {
+      const here = world()
+      await here.settle()
+      await here.listening()
+      here.microphones[0]!.sound(second(), 0.2)
+      await here.settle()
+      here.hears[0]!.answer.resolve(heard("Said so far"))
+      await here.settle()
+      here.microphones[0]!.sound(second(), 0.2)
+      await here.settle()
+      breaks(here)
+      await here.settle()
+      expect(here.kept).toEqual([{ sessionId: "a", words: "Said so far" }])
+      expect(here.told).toHaveLength(1)
+      expect(isMicrophoneOpen(here)).toBe(false)
+    },
+  )
 
-  it("says so when the microphone cannot be closed, and asks for no final words", async () => {
+  it("[DICTATE-004|unit|unconfirmed-close-is-told] says so when the microphone cannot be closed, and asks for no final words", async () => {
     const here = world()
     await here.settle()
     await here.listening()
@@ -388,7 +391,7 @@ describe("dictation", () => {
     expect(here.kept).toHaveLength(1)
   })
 
-  it("is done by itself after two minutes without a word", async () => {
+  it("[DICTATE-004|unit|two-silent-minutes] is done by itself after two minutes without a word", async () => {
     const here = world()
     await here.settle()
     await here.listening()
@@ -403,7 +406,7 @@ describe("dictation", () => {
     expect(here.controller.snapshot().phase).toBe("finishing")
   })
 
-  it("follows its draft when the chat gets another id, and ends with it", async () => {
+  it("[DICTATE-002|unit|follows-its-draft] follows its draft when the chat gets another id, and ends with it", async () => {
     const here = world()
     await here.settle()
     await here.listening()
@@ -418,15 +421,18 @@ describe("dictation", () => {
   it.each([
     [new MicrophoneClosed("busy"), /in use/],
     [new MicrophoneClosed("refused"), /can’t use/],
-  ])("says why the microphone did not open", async (error, title) => {
-    const here = world()
-    await here.settle()
-    here.controller.press("a", 0)
-    here.microphones[0]!.granted.reject(error)
-    await here.settle()
-    expect(here.controller.snapshot().phase).toBe("idle")
-    expect(here.told[0]!.title).toMatch(title)
-  })
+  ])(
+    "[DICTATE-003|unit|says-why] says why the microphone did not open",
+    async (error, title) => {
+      const here = world()
+      await here.settle()
+      here.controller.press("a", 0)
+      here.microphones[0]!.granted.reject(error)
+      await here.settle()
+      expect(here.controller.snapshot().phase).toBe("idle")
+      expect(here.told[0]!.title).toMatch(title)
+    },
+  )
 
   it("asks for the model again when it is gone", async () => {
     const here = world()
@@ -449,7 +455,7 @@ function randomOf(seed: number) {
 }
 
 describe("any order of presses, answers and failures", () => {
-  it("holds one microphone, for the live attempt, and writes once per attempt", async () => {
+  it("[DICTATE-004|unit|any-order] holds one microphone, for the live attempt, and writes once per attempt", async () => {
     for (let seed = 1; seed <= 400; seed += 1) {
       const here = world(
         seed % 3 === 0 ? { model: { kind: "missing", problem: null } } : {},

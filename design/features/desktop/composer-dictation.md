@@ -43,8 +43,8 @@ Sources, each quoted where a rule below rests on it:
 - **DICTATE-003**: The first press gets the speech model and then listens. A chat that left the screen before listening began does not start it later, and a download or a microphone that fails says why.
   Required scenarios: first-press-gets-the-model, late-grant-is-closed, says-why
 
-- **DICTATE-004**: One microphone is open at a time, only while an attempt listens, and it is closed on Done, Cancel, a failure, two minutes without a new word, and when the draft is gone.
-  Required scenarios: any-order, two-silent-minutes
+- **DICTATE-004**: One microphone is open at a time, only while an attempt listens, and it is closed on Done, Cancel, a failure, two minutes without a new word, and when the draft is gone. A microphone that cannot be confirmed closed is told to the person.
+  Required scenarios: any-order, two-silent-minutes, unconfirmed-close-is-told
 
 ## Plan
 

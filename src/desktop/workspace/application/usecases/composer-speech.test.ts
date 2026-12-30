@@ -63,7 +63,7 @@ describe("speaking into a draft", () => {
     expect(isSpeaking(after, SESSION)).toBe(false)
   })
 
-  it("puts them at the end when the draft changed meanwhile", () => {
+  it("[DICTATE-001|unit|at-the-end-after-a-change] puts them at the end when the draft changed meanwhile", () => {
     const speaking = begun(typed(start, "Open"), 0)
     const after = end(typed(speaking, "Open this"), "Now.")
     expect(textOf(after)).toBe("Open this now.")
@@ -89,7 +89,7 @@ describe("speaking into a draft", () => {
     expect(restore(start)).toBe(start)
   })
 
-  it("does not send a draft that is being spoken into", () => {
+  it("[DICTATE-001|unit|not-sent-while-speaking] does not send a draft that is being spoken into", () => {
     const speaking = begun(typed(start, "Open"), 4)
     expect(press(speaking)).toBe(speaking)
     const after = press(end(speaking, "This."))
@@ -97,7 +97,7 @@ describe("speaking into a draft", () => {
     expect(textOf(after)).toBe("")
   })
 
-  it("brings cancelled words back until the draft changes", () => {
+  it("[DICTATE-001|unit|undo-after-cancel] brings cancelled words back until the draft changes", () => {
     const cancelled = cancel(begun(typed(start, "Open now"), 4), "This.")
     expect(textOf(cancelled)).toBe("Open now")
     expect(textOf(restore(cancelled))).toBe("Open this now")
