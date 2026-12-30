@@ -4,6 +4,8 @@ use serde_json::json;
 
 use super::*;
 
+const ROOT: &str = if cfg!(windows) { "C:" } else { "" };
+
 fn params(value: serde_json::Value) -> ProjectsCreateParams {
     serde_json::from_value(value).unwrap()
 }
@@ -16,7 +18,7 @@ fn spec_sessarea_061_a_create_reads_into_a_channel_request_with_ask_by_default()
         "agent": "builder",
         "model": "test-model",
         "notes": "Check every export.",
-        "resources": ["/work/brand-kit", "/work/tokens.json"]
+        "resources": [format!("{ROOT}/work/brand-kit"), format!("{ROOT}/work/tokens.json")]
     })))
     .unwrap();
     assert_eq!(request.name.as_str(), "design-review");
@@ -26,10 +28,10 @@ fn spec_sessarea_061_a_create_reads_into_a_channel_request_with_ask_by_default()
     assert_eq!(request.resources.paths().len(), 2);
     let chosen = project(&params(json!({
         "requestId": "r1", "name": "x", "agent": "writer", "model": "m",
-        "folder": "/work/repo", "approvalMode": "full"
+        "folder": format!("{ROOT}/work/repo"), "approvalMode": "full"
     })))
     .unwrap();
-    assert_eq!(chosen.folder.unwrap().as_str(), "/work/repo");
+    assert_eq!(chosen.folder.unwrap().as_str(), format!("{ROOT}/work/repo"));
     assert_eq!(chosen.defaults.mode, ConversationApprovalMode::Full);
 }
 
@@ -39,7 +41,7 @@ fn spec_sessarea_062_a_create_that_is_not_a_channel_is_refused_before_the_servic
         json!({"requestId": "r", "name": " ", "agent": "builder", "model": "m"}),
         json!({"requestId": "r", "name": "x", "agent": "No Body", "model": "m"}),
         json!({"requestId": "r", "name": "x", "agent": "builder", "model": "m", "folder": "relative"}),
-        json!({"requestId": "r", "name": "x", "agent": "builder", "model": "m", "resources": ["/a", "/a"]}),
+        json!({"requestId": "r", "name": "x", "agent": "builder", "model": "m", "resources": [format!("{ROOT}/a"), format!("{ROOT}/a")]}),
         json!({"requestId": "r", "name": "x", "agent": "builder", "model": "m", "notes": "bell\u{7}"}),
     ] {
         assert!(project(&params(refused.clone())).is_none(), "{refused}");

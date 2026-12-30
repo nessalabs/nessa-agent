@@ -152,6 +152,7 @@ Component index. This page groups independent owners; its component arrows are n
 - [Child preparation](child-preparation.md)
 - [History preparation and restoration](history-restoration.md)
 - [Permission rules and review notices](permission-rules.md)
+- [Nessa's own calls that do not ask](own-calls-that-do-not-ask.md)
 
 - [History erasure and incarnation recovery](history-erasure.md)
 

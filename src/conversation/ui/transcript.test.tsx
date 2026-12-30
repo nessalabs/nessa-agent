@@ -258,3 +258,109 @@ it("[TURN-019|test|panel-says-not-sent] says a message left behind was not sent,
   await show(undefined)
   expect(row()?.textContent).toBe("Not sent")
 })
+
+it("[PANELASK-010|test|asks-again-as-the-person] offers one Ask again for every question the newest turn missed", async () => {
+  const sentAgain: string[] = []
+  const chat = conversation("tab")
+  const missed = (turnId: string, commands: readonly string[]) => ({
+    tools: commands.map((command, index) => ({
+      turnId,
+      toolId: `${index}`,
+      title: "Shell",
+      kind: "execute",
+      status: "failed",
+      input: JSON.stringify({ command }),
+      details: "",
+    })),
+    turn: {
+      id: `${turnId}:assistant`,
+      from: "assistant" as const,
+      text: "",
+      status: "completed" as const,
+      turnId,
+      parts: commands.map((_, index) => ({
+        offset: index,
+        kind: "local_notice" as const,
+        noticeKind: "deadline" as const,
+        toolId: "",
+        noticeId: `${turnId}:${index}`,
+        text: "Ran out of time",
+        skipped: { toolId: `${index}`, toolName: "Bash" },
+      })),
+    },
+  })
+  const older = missed("older", ["rm -rf /"])
+  const newest = missed("newest", ["npm test", "npm run lint"])
+  const show = (
+    ownerAsked: boolean,
+    turns: readonly Turn[] = [older.turn, newest.turn],
+  ) =>
+    React.act(async () =>
+      root.render(
+        <Provider store={store as never}>
+          <ClockProvider now={() => 0} elapsed={() => 0}>
+            <Transcript
+              conversation={{
+                ...chat,
+                turns: [...turns],
+                remote: {
+                  permissions: [],
+                  reviewsWaiting: [],
+                  questions: [],
+                  questionsWaiting: [],
+                  tools: [...older.tools, ...newest.tools],
+                } as never,
+              }}
+              ground="paper"
+              animateMount={false}
+              streamText
+              emptyState={false}
+              statusLabel=""
+              gatewayAvailable
+              onOpenPaste={() => {}}
+              ownerAsked={ownerAsked}
+              onSendAgain={(text) => sentAgain.push(text)}
+            />
+          </ClockProvider>
+        </Provider>,
+      ),
+    )
+  const lines = () =>
+    [...container.querySelectorAll("[data-skipped-question]")].map(
+      (line) => line.textContent,
+    )
+  await show(false)
+  expect(lines()).toEqual([
+    "Not answered: rm -rf /",
+    "Not answered: npm test",
+    "Not answered: npm run lint·Ask again",
+  ])
+  await React.act(async () =>
+    container.querySelector<HTMLElement>("[data-skipped-question] button")?.click(),
+  )
+  expect(sentAgain).toEqual([
+    "I missed these questions:\n- Run this command? npm test\n- Run this command? npm run lint\nPlease ask me again.",
+  ])
+  await show(true)
+  expect(container.querySelector("[data-skipped-question] button")).toBeNull()
+  await show(false, [
+    {
+      id: "again:user",
+      from: "user",
+      content: textContent("Please ask me again."),
+      turnId: "again",
+      receipt: "delivered",
+      steeringTarget: "newest",
+      steeringOffset: 2,
+    },
+    {
+      ...newest.turn,
+      parts: [
+        ...newest.turn.parts,
+        { offset: 2, kind: "text", toolId: "", noticeId: "", text: "Both passed." },
+      ],
+    },
+  ])
+  expect(container.textContent).toContain("Both passed.")
+  expect(lines()).toEqual(["Not answered: npm test", "Not answered: npm run lint"])
+})

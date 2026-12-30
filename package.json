@@ -89,7 +89,7 @@
     "test:scale:smoke": "pnpm eval --only ENTSCALE-001",
     "docs:state:check": "node scripts/state-docs/check.mjs",
     "docs:state:models": "node scripts/state-docs/check.mjs --models",
-    "docs:state:test": "node --test scripts/state-docs/*.test.mjs",
+    "docs:state:test": "node --test scripts/state-docs/*.test.mjs scripts/state-docs/replays/*.test.mjs",
     "docs:state:coverage": "node scripts/state-docs/check.mjs --coverage",
     "docs:state:probes": "node scripts/state-docs/probe-models.mjs",
     "docs:state:replay": "node scripts/state-docs/replay-models.mjs"

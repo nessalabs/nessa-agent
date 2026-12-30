@@ -2392,6 +2392,12 @@ impl SessionNoticeKind {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionSkippedAsk {
+    pub tool_id: String,
+    pub tool_name: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionPart {
     pub offset: u64,
     pub kind: String,
@@ -2400,6 +2406,8 @@ pub struct SessionPart {
     pub notice_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notice_kind: Option<SessionNoticeKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skipped: Option<SessionSkippedAsk>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message_id: Option<String>,
 }

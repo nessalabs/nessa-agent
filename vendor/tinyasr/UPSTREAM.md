@@ -5,7 +5,7 @@ A copy of https://github.com/dkaraush/tinyasr at commit
 ([LICENSE](LICENSE)). `src/` is the same code with its comments removed, because
 this repository keeps none. `Cargo.toml` leaves out the static library and the
 release profile, which only matter outside this workspace, and allows its unused
-code.
+code. `rustfmt.toml` leaves the code laid out as upstream has it.
 
 It is copied because the repository also holds 1.3 GB of models, which every
 build would fetch. To update it, replace `src/` and `LICENSE`, run

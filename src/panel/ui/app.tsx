@@ -522,6 +522,8 @@ export function App({
                   canSignInToProvider={canSignInToProvider}
                   onUsageLimitAutoContinue={handleUsageLimitAutoContinue}
                   onSendAgain={handleSendAgain}
+                  agentName={agent}
+                  ownerAsked={ownerAsk !== undefined}
                 />
 
                 {attachments.viewed && (

@@ -732,6 +732,19 @@ describe("conversation view agreement", () => {
       refusedFor("repeats a local notice identity"),
     )
     parts.pop()
+    const skipped = { toolId: "call", toolName: "Bash" }
+    Object.assign(parts[3]!, { skipped })
+    expect(conversationView(value, CONVERSATION).messages[1]!.parts[3]!.skipped).toEqual(
+      skipped,
+    )
+    Object.assign(parts[3]!, { skipped: { ...skipped, toolName: "" } })
+    expect(() => conversationView(value, CONVERSATION)).toThrow()
+    Object.assign(parts[3]!, { skipped: undefined })
+    Object.assign(parts[2]!, { skipped })
+    expect(() => conversationView(value, CONVERSATION)).toThrow(
+      refusedFor("names a skipped question"),
+    )
+    Object.assign(parts[2]!, { skipped: undefined })
     delete parts[1]!.noticeKind
     expect(() => conversationView(value, CONVERSATION)).toThrow(
       refusedFor("local notice has no source"),

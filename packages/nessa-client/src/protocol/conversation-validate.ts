@@ -429,6 +429,15 @@ function transcriptTurns(item: Record<string, unknown>, targetsListed: boolean) 
       } else if (noticeId.length || noticeKind !== undefined) {
         throw new Error("Conversation non-notice part has a notice identity")
       }
+      if (part.skipped !== undefined) {
+        if (noticeKind !== "deadline")
+          throw new Error(
+            "Conversation part that is no deadline names a skipped question",
+          )
+        const skipped = record(part.skipped)
+        identity(skipped, "toolId")
+        identity(skipped, "toolName")
+      }
       if (part.messageId !== undefined) identity(part, "messageId")
     }
     const userText = text(message, "userText", 65536)

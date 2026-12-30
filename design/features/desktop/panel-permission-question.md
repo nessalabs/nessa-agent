@@ -45,6 +45,8 @@ owns the chart and the model.
   Required scenarios: access-in-the-same-place, access-refused, own-words-for-access, warned-before-allow
 - **PANELASK-008**: From the real panel against a real gateway, a person allows one question and answers the next by typing. The agent gets the words after that question was turned down, and a question answered in another window leaves without an error.
   Required scenarios: panel-asks-one-at-a-time-and-takes-words, panel-asks-one-at-a-time-and-takes-words-webkit
+- **PANELASK-010**: A question nobody answered in time leaves one quiet line in the chat that says what it was; for a command, the command itself. While that is the newest turn and the person has said nothing since, nothing else waits for the person, the agent's own question to its owner included, and the gateway answers, the last such line of the turn offers Ask again, which tells the agent, as the person, every question missed since the person last spoke and to ask again. The gateway names the question; the panel never reads it out of a sentence.
+  Required scenarios: the-gateway-names-what-was-skipped, says-what-was-missed, asks-again-as-the-person, when-ask-again-is-offered, asks-again-against-a-gateway
 - **PANELASK-009** [model]: In every interleaving of asking, expiring, pressing, listing and sending, nothing is allowed that was not shown or after the person sent other words, words follow the answers they imply, and words are never lost.
   Model rules: desktop-chat-answer-a-permission-question-in-the-panel#AllowedWasShown, desktop-chat-answer-a-permission-question-in-the-panel#NothingAllowedAfterWords, desktop-chat-answer-a-permission-question-in-the-panel#WordsAfterAnswers, desktop-chat-answer-a-permission-question-in-the-panel#WordsKept
 
@@ -54,10 +56,10 @@ owns the chart and the model.
 - [x] `question` The desk, the words, the choices and the dock.
 - [x] `words` Turn questions down before a typed message is sent.
 - [x] `access` Ask for more access in the same place.
+- [x] `missed` The line for a question nobody answered, and Ask again.
 - [x] `eval` The panel against a local gateway in Chromium and WebKit.
 
-What follows in its own change: harmless actions that do not ask, "Ask again" for
-a question nobody answered in time, and lasting choices that name a command, a
+What follows in its own change: lasting choices that name a command, a
 folder or a site.
 
 ## Adversarial review
@@ -94,10 +96,10 @@ folder or a site.
 ## Verification
 
 - `src/conversation/model/panel-asks.test.ts`: every order of three questions on the real reducer.
-- `src/conversation/model/permission-words.test.ts`
-- `src/conversation/ui/permission-question.test.tsx`
+- `src/conversation/model/permission-words.test.ts` and `src/conversation/model/skipped-ask.test.ts`
+- `src/conversation/ui/permission-question.test.tsx` and `src/conversation/ui/skipped-question.test.tsx`
 - `src/conversation/adapters/store/turn-down.test.ts`
 - `src/conversation/adapters/gateway/effects.test.ts`
 - `src/panel/ui/access-ask.test.tsx`
-- `verification/eval/desktop/stories/panel-permission-question.ts` and `verification/eval/desktop/stories/panel-permission-question-webkit.ts`
+- `verification/eval/desktop/stories/panel-ask-again.ts`, `verification/eval/desktop/stories/panel-permission-question.ts` and `verification/eval/desktop/stories/panel-permission-question-webkit.ts`
 - The TLC run of the state page's model and its probes.

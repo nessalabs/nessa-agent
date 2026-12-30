@@ -210,7 +210,7 @@ pub use owner_phone_policy::{
 pub use passive_read::access_refusal;
 pub use passive_read::{AdmitPassiveRead, PassiveRead, PassiveReadGrants, ReceiverAuthority};
 pub use permission_rules::{
-    rule_principal, HistoryRead, ListedPermissionRule, PermissionRuleCatalog,
+    rule_principal, standing_principal, ListedPermissionRule, OwnCall, PermissionRuleCatalog,
     PermissionRulePolicyEvaluator, PermissionRuleUnavailable, PublishedReview, RememberedRules,
     ReviewBoard, RuleCatalogError, RuleChange, RulePrincipal, RuleSettlement, RuleSubject,
     StoredPermissionRule, MAX_WAITING_REVIEWS,

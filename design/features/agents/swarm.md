@@ -31,7 +31,7 @@ single-thread rules are in [threads](threads.md),
 
 ## Requirements
 
-- **SWARM-001** [property]: Across many threads and faults, a reviewed tool call runs only after the owner allowed that same open review or by a rule: a remembered one, Nessa's own for a chat's own history, or Full access for an agent that has no such setting itself (REVIEW-009, REVIEW-007, REVIEW-011, ACCESS-007).
+- **SWARM-001** [property]: Across many threads and faults, a reviewed tool call runs only after the owner allowed that same open review or by a rule: a remembered one, Nessa's own for a chat's own history or for a harmless call the owner's turn makes, or Full access for an agent that has no such setting itself (REVIEW-009, REVIEW-007, REVIEW-011, OWNCALL-001, ACCESS-007).
   Model rules: gateway-swarm-access#ReviewedCallsMatchTheirReview
   Required scenarios: allow-counts-for-its-review-only, adversarial-stale-review-id
   Tier: nightly
