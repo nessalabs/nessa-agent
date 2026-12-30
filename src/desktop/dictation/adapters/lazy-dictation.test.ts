@@ -93,8 +93,19 @@ describe("lazyDictation", () => {
     )
     const dictation = lazyDictation({ load })
 
+    const listener = vi.fn()
+    dictation.subscribe(listener)
+
     dictation.press("chat-1", 2)
+    expect(dictation.snapshot().phase).toBe("asking")
+    expect(dictation.snapshot().sessionId).toBe("chat-1")
+    expect(listener).toHaveBeenCalledTimes(1)
+
     dictation.cancel()
+    expect(dictation.snapshot().phase).toBe("idle")
+    expect(dictation.snapshot().sessionId).toBeNull()
+    expect(listener).toHaveBeenCalledTimes(2)
+
     resolveLoad(fake.controller)
     await Promise.resolve()
     await Promise.resolve()

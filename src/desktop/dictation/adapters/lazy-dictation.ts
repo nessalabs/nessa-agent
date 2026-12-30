@@ -27,6 +27,7 @@ export function lazyDictation({
   readModel?: () => Promise<SpeechModelState | null>
   tell?: (notice: { readonly title: string; readonly body: string }) => void
 }): WindowDictation["controller"] {
+  let idleModel: SpeechModelState | null = null
   let idleSnapshot: DictationSnapshot = initialSnapshot
   let real: LoadedController | null = null
   let loading: Promise<LoadedController> | null = null
@@ -38,12 +39,37 @@ export function lazyDictation({
     for (const listener of [...listeners]) listener()
   }
 
+  const refreshIdleSnapshot = () => {
+    idleSnapshot = pending
+      ? {
+          phase: "asking",
+          sessionId: pending.sessionId,
+          heard: nothingHeard,
+          startedAt: 0,
+          model: idleModel,
+        }
+      : {
+          phase: "idle",
+          sessionId: null,
+          heard: nothingHeard,
+          startedAt: 0,
+          model: idleModel,
+        }
+    notify()
+  }
+
+  const clearPending = () => {
+    if (!pending) return
+    pending = null
+    if (!real) refreshIdleSnapshot()
+  }
+
   if (readModel) {
     void readModel().then(
       (model) => {
         if (real || !model) return
-        idleSnapshot = { ...idleSnapshot, model }
-        notify()
+        idleModel = model
+        refreshIdleSnapshot()
       },
       () => {},
     )
@@ -74,6 +100,7 @@ export function lazyDictation({
       }
       if (pending) return
       pending = { sessionId, at }
+      refreshIdleSnapshot()
       if (!loading) {
         loading = load().then(
           (controller) => {
@@ -86,7 +113,7 @@ export function lazyDictation({
           },
           (cause: unknown) => {
             loading = null
-            pending = null
+            clearPending()
             console.error("Dictation did not load", cause)
             tell?.({
               title: "Couldn’t start dictation",
@@ -103,14 +130,14 @@ export function lazyDictation({
         real.done()
         return
       }
-      pending = null
+      clearPending()
     },
     cancel: () => {
       if (real) {
         real.cancel()
         return
       }
-      pending = null
+      clearPending()
     },
     show: (sessionId) => {
       if (real) return real.show(sessionId)
@@ -130,7 +157,7 @@ export function lazyDictation({
               break
             }
           }
-          if (!stillShown) pending = null
+          if (!stillShown) clearPending()
         }
       }
     },
@@ -139,7 +166,7 @@ export function lazyDictation({
         real.leave(sessionId)
         return
       }
-      if (pending?.sessionId === sessionId) pending = null
+      if (pending?.sessionId === sessionId) clearPending()
     },
   }
 }
