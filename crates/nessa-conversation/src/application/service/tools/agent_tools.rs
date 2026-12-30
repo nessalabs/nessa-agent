@@ -291,21 +291,6 @@ impl ConversationService {
             .map(|_| ())
     }
 
-    pub async fn ask_owner_in(
-        &self,
-        turn: &AgentToolSource,
-        ask: OwnerAsk,
-    ) -> Result<(), ConversationError> {
-        let (conversation, asked_of) = (turn.conversation(), turn.asked_of());
-        let turn = ScreenTurn {
-            conversation: conversation.clone(),
-            execution: turn.execution().to_owned(),
-        };
-        self.keep_ask(conversation, asked_of, ask, None, Some(&turn))
-            .await
-            .map(|_| ())
-    }
-
     pub async fn request_access(
         &self,
         conversation: &ConversationId,
@@ -324,7 +309,7 @@ impl ConversationService {
         .await
     }
 
-    async fn keep_ask(
+    pub(super) async fn keep_ask(
         &self,
         conversation: &ConversationId,
         asked_of: &PrincipalId,
@@ -761,14 +746,7 @@ impl ConversationService {
                 self.decide_project_read(subject, facts)
             }
         });
-        let screen_offered = SCREEN_TOOLS.contains(&tool.as_str()).then(|| {
-            let asks = &self.inner.tools.screen_asks;
-            let turn = ScreenTurn {
-                conversation: source.clone(),
-                execution: execution.as_str().to_owned(),
-            };
-            asks.offered(&turn).is_some()
-        });
+        let screen_offered = self.screen_offered(tool.as_str(), &source, execution.as_str());
         let decision = self.inner.access_policy.evaluate(&AccessAsk {
             subject,
             action: match tool.as_str() {

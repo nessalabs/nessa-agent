@@ -133,8 +133,13 @@ html:has(.screen-card-page) body {
   white-space: nowrap;
 }
 
+.screen-card-choices:has(button:active:not(:disabled)) {
+  --screen-card-press: 0.97;
+}
+
 .screen-card-choices i {
   position: absolute;
+  transform: scale(var(--screen-card-press, 1));
   top: 0;
   left: 0;
   border-radius: 14px;
@@ -233,8 +238,7 @@ html:has(.screen-card-page) body {
 }
 
 .screen-card[data-over] .screen-card-close:active,
-.screen-card-choices button:active:not(:disabled),
-.screen-card-choices:has(button:active:not(:disabled)) i {
+.screen-card-choices button:active:not(:disabled) {
   transform: scale(0.97);
 }
 
@@ -248,7 +252,7 @@ html:has(.screen-card-page) body {
   .screen-card .screen-card-close:active,
   .screen-card-close,
   .screen-card-choices button:active:not(:disabled),
-  .screen-card-choices:has(button:active:not(:disabled)) i {
+  .screen-card-choices i {
     transform: none;
   }
 

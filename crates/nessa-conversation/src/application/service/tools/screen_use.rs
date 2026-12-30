@@ -1,7 +1,10 @@
 use super::super::{ConversationError, ConversationService};
+use super::tool_names::SCREEN_TOOLS;
 use crate::application::{
     AgentToolSource, NotAsked, ScreenAsks, ScreenTurn, ScreenUseAuditRecord, ScreenUseOutcome,
 };
+use nessa_conversation_core::ConversationId;
+use nessa_session_view::view::OwnerAsk;
 use nessa_workspace_windows::{ScreenAction, ScreenAnswer, ScreenField};
 use std::{sync::Arc, time::Duration};
 
@@ -19,6 +22,37 @@ pub enum ScreenUseError {
 impl ConversationService {
     pub fn screen_asks(&self) -> Arc<ScreenAsks> {
         self.inner.tools.screen_asks.clone()
+    }
+
+    pub async fn ask_owner_in(
+        &self,
+        turn: &AgentToolSource,
+        ask: OwnerAsk,
+    ) -> Result<(), ConversationError> {
+        let (conversation, asked_of) = (turn.conversation(), turn.asked_of());
+        let turn = ScreenTurn {
+            conversation: conversation.clone(),
+            execution: turn.execution().to_owned(),
+        };
+        self.keep_ask(conversation, asked_of, ask, None, Some(&turn))
+            .await
+            .map(|_| ())
+    }
+
+    pub(super) fn screen_offered(
+        &self,
+        tool: &str,
+        conversation: &ConversationId,
+        execution: &str,
+    ) -> Option<bool> {
+        let turn = ScreenTurn {
+            conversation: conversation.clone(),
+            execution: execution.to_owned(),
+        };
+        let asks = &self.inner.tools.screen_asks;
+        SCREEN_TOOLS
+            .contains(&tool)
+            .then(|| asks.offered(&turn).is_some())
     }
 
     pub async fn use_screen(
