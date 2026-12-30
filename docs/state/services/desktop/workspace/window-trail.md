@@ -3,6 +3,7 @@ id: desktop-workspace-window-trail
 title: Go back and forward in the window
 kind: statechart
 status: implemented
+sourceRevision: "91b1bc609281047ec96c6effc7a68520d728f293"
 parent: desktop-workspace
 summary: The window writes down each place once it is in front. Back and
   forward move along that trail, pass over places that no longer exist, and
