@@ -104,6 +104,9 @@ stateDiagram-v2
     OwnTab --> Closed: its tab closes
 ```
 
+Splits end with the app: when Nessa starts again a page that stood in another
+tab's split is a tab of its own in the place that held it.
+
 A page may stand beside the coordinator, whose tab keeps a chat of the same
 project out: that chat gets a tab of its own. `page-slot.tsx` moves the page's
 element between panes without mounting it again, so the page stays loaded.

@@ -106,6 +106,23 @@ lead chat starts on the gateway that holds the issue (project-place-starts:
 - **PROJ-022**: The pages of Nessa's own that open as tabs (the Library, Tasks, Chats, Artifacts, Handoffs and History), and a web page with no icon of its own, have an icon on a solid tile, like a New tab's, wherever a tab is drawn. In a stack of icons each one stands on a solid tile, a site's icon and a task's ring too, so none shows the one behind it (Saurav, 2026-12-29: "on that tab the icon is transparent in history have proper tab").
   Required scenarios: stacked-icons-are-solid-chromium, stacked-icons-are-solid-webkit
   Tier: full
+- **PROJ-023**: The tabs open in projects, Recents, the Library and apps are there again after Nessa quits or updates, in the same order, with each place's own tab in front, parked tabs on their pill and pinned rows pinned (Saurav, 2026-12-30: "Yes, bring all tabs back"). Nessa opens on Tasks as before, and a page loads only when its tab is opened. A private page is never written down. A terminal, a New tab and an empty browser end with the app, and so does which tabs stood side by side. A tab whose chat or project went away meanwhile does not come back; one on a computer that has not answered yet waits for it. Damaged or missing storage gives no tabs, never a window that fails.
+  Required scenarios: tabs-come-back-after-a-restart
+  Check: `src/desktop/issues/model/kept-tabs.test.ts`, `src/desktop/issues/adapters/store/kept-tabs.test.ts`.
+  Tier: full
+
+### Which tabs come back
+
+| Tab or place when Nessa closed | At the next start |
+| --- | --- |
+| A web page | back, not loaded; one forwarded from another computer by its address there |
+| A private page | gone, and never stored |
+| Tasks, a task, Chats, a chat, Artifacts, an artifact, Handoffs, History, Bookmarks, an app's page | back |
+| A chat not sent yet, or one deleted or archived meanwhile | gone once its computer lists its chats |
+| A project deleted meanwhile | gone with its tabs once its computer lists its projects |
+| A project or chat of a computer that is off | kept, and judged when that computer answers |
+| A terminal, a New tab, an empty browser | gone |
+| A tab closed before | gone |
 
 ## Chaos envelope
 

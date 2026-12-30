@@ -374,11 +374,41 @@ function movedDrafts(before: WorkspaceState, after: WorkspaceState): Map<string,
   return moved
 }
 
+const gatewayOf = (id: string) => parseQualifiedId(id).gatewayId
+
+const gatewaysHeard = ({ channels }: WorkspaceState): ReadonlySet<string> =>
+  new Set(channels.map((each) => gatewayOf(each.id)))
+
+function keptButGone(
+  places: PlacesState,
+  before: WorkspaceState,
+  workspace: WorkspaceState,
+): PlacesState {
+  const earlier = gatewaysHeard(before)
+  const heard = gatewaysHeard(workspace)
+  const listed = projectsGone(
+    places,
+    new Set(workspace.channels.map((each) => each.id)),
+    (project) => !earlier.has(gatewayOf(project)) && !heard.has(gatewayOf(project)),
+  )
+  const gone = [
+    ...Object.values(listed.projects).flatMap(chatSessions),
+    ...parkedSessions(listed),
+  ].filter(
+    (id) =>
+      heard.has(gatewayOf(id)) &&
+      !earlier.has(gatewayOf(id)) &&
+      sessionOf(workspace, id) === undefined &&
+      !Object.hasOwn(workspace.drafts, id),
+  )
+  return gone.length === 0 ? listed : sessionsGone(listed, new Set(gone))
+}
+
 function forgetGone(before: Root, after: Root): Root {
   let places = after.issues.places
   const workspace = after.workspace
   if (workspace.status === "ready" && workspace.channels !== before.workspace.channels)
-    places = projectsGone(places, new Set(workspace.channels.map((each) => each.id)))
+    places = keptButGone(places, before.workspace, workspace)
   if (workspace.drafts !== before.workspace.drafts) {
     const renamed = movedDrafts(before.workspace, workspace)
     if (renamed.size > 0) places = sessionsRenamed(places, renamed)

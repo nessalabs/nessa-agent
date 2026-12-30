@@ -493,6 +493,7 @@ export interface WorkspaceDependencies {
   readonly paintedRoom?: () => PaneRoom | undefined
   readonly overviewFilter: RememberedFilter
   readonly outputPins?: RememberedPins
+  readonly openTabs?: KeptText
   readonly outputs?: PublishedOutputs
   readonly artifacts?: ArtifactSource
   readonly artifactChanges?: ArtifactChanges
@@ -628,6 +629,11 @@ export interface ArtifactDrafts {
   settle(key: ArtifactKey, index: number, choice: "mine" | "theirs"): void
   commit(key: ArtifactKey, cause: ArtifactCommitCause): Promise<ArtifactCommitOutcome>
   discard(key: ArtifactKey): Promise<void>
+}
+
+export interface KeptText {
+  read(): string | null
+  write(text: string): void
 }
 
 export interface RememberedPins {

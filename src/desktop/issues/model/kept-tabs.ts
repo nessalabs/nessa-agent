@@ -1,0 +1,257 @@
+import type { FilePart } from "../../workspace/model/transcript"
+import { parkedKey, type ParkedTab } from "./parked-tabs"
+import {
+  arrivingTab,
+  browserTabId,
+  close,
+  leadTab,
+  taskTabId,
+  viewTabId,
+  type ProjectTab,
+  type ProjectTabs,
+} from "./project-tabs"
+import type { PinnedSpaces } from "./pinned-spaces"
+
+export interface OpenTabs {
+  readonly projects: Readonly<Record<string, ProjectTabs>>
+  readonly parked: readonly ParkedTab[]
+  readonly pinned: PinnedSpaces
+}
+
+export interface KeptTabs extends OpenTabs {
+  readonly opened: number
+}
+
+export const nothingKept: KeptTabs = { projects: {}, parked: [], pinned: [], opened: 0 }
+
+type Fields = Readonly<Record<string, unknown>>
+
+function toKeep(tab: ProjectTab): Fields | null {
+  switch (tab.kind) {
+    case "browser": {
+      if (tab.private === true || tab.url === "") return null
+      const { kind, id, title, origin, cloud } = tab
+      return { kind, id, url: cloud ?? tab.url, title, origin, cloud }
+    }
+    case "tasks":
+      return { kind: tab.kind, page: tab.page }
+    case "task":
+      return { kind: tab.kind, issueId: tab.issueId }
+    case "chat":
+      return { kind: tab.kind, sessionId: tab.sessionId }
+    case "artifact": {
+      const { kind, gatewayId, sessionId, file } = tab
+      return { kind, gatewayId, sessionId, file }
+    }
+    case "view":
+      return { kind: tab.kind, appId: tab.appId, at: tab.at, title: tab.title }
+    case "chats":
+    case "artifacts":
+    case "handoffs":
+    case "history":
+    case "bookmarks":
+      return { kind: tab.kind }
+    case "terminal":
+    case "new":
+      return null
+  }
+}
+
+export function keptText({ projects, parked, pinned }: OpenTabs): string {
+  const aside = parked.flatMap(({ project, tab }) => {
+    const kept = toKeep(tab)
+    return kept ? [{ place: project, tab: kept }] : []
+  })
+  const holding = new Set(aside.map(({ place }) => place))
+  const places = Object.entries(projects).flatMap(([place, open]) => {
+    const kept = open.tabs
+      .filter((tab) => toKeep(tab) === null)
+      .reduce((left, tab) => close(left, tab.id), open)
+    if (kept.tabs.length === 0 && !holding.has(place)) return []
+    const front = kept.tabs.findIndex((tab) => tab.id === kept.front)
+    return [{ place, front, tabs: kept.tabs.map(toKeep) }]
+  })
+  const left = new Set(places.map(({ place }) => place))
+  return JSON.stringify({
+    places,
+    parked: aside,
+    pinned: pinned.filter((space) => left.has(space)),
+  })
+}
+
+function fieldsOf(value: unknown): Fields {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Fields)
+    : {}
+}
+
+function field(from: Fields, name: string): unknown {
+  return Object.hasOwn(from, name) ? from[name] : undefined
+}
+
+function textIn(from: Fields, name: string): string | undefined {
+  const value = field(from, name)
+  return typeof value === "string" ? value : undefined
+}
+
+function listIn(from: Fields, name: string): readonly unknown[] {
+  const value = field(from, name)
+  return Array.isArray(value) ? value : []
+}
+
+const pageNumber = (id: string): number => Number(/^web:(\d{1,15})$/.exec(id)?.[1] ?? 0)
+
+function pageIn(from: Fields): ProjectTab | null {
+  const url = textIn(from, "url")
+  const seq = pageNumber(textIn(from, "id") ?? "")
+  if (!url || seq === 0) return null
+  const origin = textIn(from, "origin")
+  const cloud = textIn(from, "cloud")
+  return {
+    kind: "browser",
+    id: browserTabId(seq),
+    url,
+    title: textIn(from, "title") ?? null,
+    ...(origin === undefined ? {} : { origin }),
+    ...(cloud === undefined ? {} : { cloud }),
+  }
+}
+
+function fileIn(from: Fields): FilePart | null {
+  const artifactId = textIn(from, "artifactId")
+  const name = textIn(from, "name")
+  const digest = textIn(from, "digest")
+  const mediaType = textIn(from, "mediaType")
+  const title = textIn(from, "title")
+  const version = field(from, "version")
+  const size = field(from, "size")
+  if (
+    !artifactId ||
+    name === undefined ||
+    digest === undefined ||
+    mediaType === undefined ||
+    typeof version !== "number" ||
+    typeof size !== "number"
+  )
+    return null
+  return {
+    kind: "file",
+    artifactId,
+    version,
+    name,
+    ...(title === undefined ? {} : { title }),
+    digest,
+    mediaType,
+    size,
+  }
+}
+
+function artifactIn(from: Fields): ProjectTab | null {
+  const gatewayId = textIn(from, "gatewayId")
+  const sessionId = textIn(from, "sessionId")
+  const file = fileIn(fieldsOf(field(from, "file")))
+  if (!gatewayId || !file) return null
+  return arrivingTab({
+    kind: "artifact",
+    artifact: { gatewayId, file, ...(sessionId ? { sessionId } : {}) },
+  })
+}
+
+function viewIn(from: Fields): ProjectTab | null {
+  const appId = textIn(from, "appId")
+  const title = textIn(from, "title")
+  if (!appId || title === undefined) return null
+  const view = { appId, at: textIn(from, "at") ?? null, title }
+  return { kind: "view", id: viewTabId(view), ...view }
+}
+
+function tabIn(value: unknown): ProjectTab | null {
+  const from = fieldsOf(value)
+  const kind = textIn(from, "kind")
+  switch (kind) {
+    case "browser":
+      return pageIn(from)
+    case "tasks":
+      return { kind, id: kind, page: textIn(from, "page") ?? null }
+    case "task": {
+      const issueId = textIn(from, "issueId")
+      return issueId ? { kind, id: taskTabId(issueId), issueId } : null
+    }
+    case "chat": {
+      const sessionId = textIn(from, "sessionId")
+      return sessionId ? arrivingTab({ kind, sessionId }) : null
+    }
+    case "artifact":
+      return artifactIn(from)
+    case "view":
+      return viewIn(from)
+    case "chats":
+      return { kind, id: kind, peek: null }
+    case "artifacts":
+      return { kind, id: kind }
+    case "handoffs":
+      return { kind, id: kind }
+    case "history":
+      return { kind, id: kind }
+    case "bookmarks":
+      return { kind, id: kind }
+    default:
+      return null
+  }
+}
+
+const onceAnywhere = (tab: ProjectTab) => tab.kind === "browser" || tab.kind === "chat"
+
+export function tabsKept(text: string | null): KeptTabs {
+  if (text === null) return nothingKept
+  let read: Fields
+  try {
+    read = fieldsOf(JSON.parse(text))
+  } catch {
+    return nothingKept
+  }
+  const taken = new Set<string>()
+  let opened = 0
+  const take = (place: string, value: unknown): ProjectTab | null => {
+    const tab = tabIn(value)
+    if (tab === null) return null
+    const key = onceAnywhere(tab) ? tab.id : parkedKey(place, tab.id)
+    if (taken.has(key)) return null
+    taken.add(key)
+    opened = Math.max(opened, pageNumber(tab.id))
+    return tab
+  }
+  const projects = new Map<string, ProjectTabs>()
+  for (const each of listIn(read, "places")) {
+    const from = fieldsOf(each)
+    const place = textIn(from, "place")
+    if (!place || projects.has(place)) continue
+    const tabs = listIn(from, "tabs").map((tab) => take(place, tab))
+    const at = field(from, "front")
+    const front = typeof at === "number" ? tabs[at]?.id : undefined
+    projects.set(place, {
+      tabs: tabs.filter((tab) => tab !== null),
+      front: front ?? leadTab,
+    })
+  }
+  const parked = listIn(read, "parked").flatMap((each): ParkedTab[] => {
+    const from = fieldsOf(each)
+    const project = textIn(from, "place")
+    const tab = project ? take(project, field(from, "tab")) : null
+    if (!project || !tab) return []
+    if (!projects.has(project)) projects.set(project, { tabs: [], front: leadTab })
+    return [{ key: parkedKey(project, tab.id), project, tab }]
+  })
+  return {
+    projects: Object.fromEntries(projects),
+    parked,
+    pinned: [
+      ...new Set(
+        listIn(read, "pinned").filter(
+          (space): space is string => typeof space === "string" && projects.has(space),
+        ),
+      ),
+    ],
+    opened,
+  }
+}

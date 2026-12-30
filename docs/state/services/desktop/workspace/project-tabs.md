@@ -11,6 +11,8 @@ summary: A project in the Tasks layout opens on its lead's chat and keeps a row
 sources:
   - docs/state/tla/services/desktop/workspace/ProjectTabs.tla
   - src/desktop/issues/model/project-tabs.ts
+  - src/desktop/issues/model/kept-tabs.ts
+  - src/desktop/issues/adapters/storage/kept-tabs.ts
   - src/desktop/issues/model/space.ts
   - src/desktop/issues/model/app-places.ts
   - src/desktop/issues/adapters/store/app-tabs-commands.ts
@@ -151,12 +153,38 @@ stateDiagram-v2
 | What a Space's home is, and what may open in it | `model/space.ts`; for an app, the last answer in the places slice (`apps`) | `homeOf`, `mayOpen` |
 | Which project is an app's own | the gateway's installed list, held in the places slice (`appProjects`) | `selectAppProjects`, `placeOfProject` |
 | Each project's tabs and its front tab | Issues places slice (`projects`), changed only by `model/project-tabs.ts` | `selectProjectTabs` |
+| Which tabs were open when Nessa closed | the window's storage, read once at the start and written from the places slice (`adapters/storage/kept-tabs.ts`) | `issuesOpenedWith` |
 | Whether the New task dialog is open | Issues places slice (`creating`) | `selectCreating` |
 | Which conversation is drawn in the panes | the workspace's focused pane | `selectInFront` |
 | A tab's label (task title and status, chat title) | the Issues copies and the session summaries | `useTabLabel` |
 
 The tabs never keep a copy of a title or a status. A chat tab holds only its
 session id; a task tab only its issue id.
+
+## After Nessa starts again
+
+The window keeps the open tabs in its own storage and the slice starts from
+them, so there is one owner while the app runs: the slice. `model/kept-tabs.ts`
+is the one place that says which tabs are written and what is read back. It
+writes what names a tab (a page's address and title, a chat's id), never what
+another owner knows, and never a private page.
+
+```mermaid
+sequenceDiagram
+    participant D as Window storage
+    participant S as Places slice
+    participant G as Computers
+    D->>S: tabs of the last run, before the first drawing
+    Note over S: Tasks is shown, no page is loaded
+    G-->>S: this computer's projects and chats
+    Note over S: tabs of a project or chat that is gone are dropped,<br/>those of a computer that has not answered stay
+    S->>D: every change of the open tabs, at once
+```
+
+A page that came back is a page out of sight that was never opened, which
+`BrowserView` draws nothing for, so memory and the network are used only from the click on.
+Which rules hold is PROJ-023 in
+[project places](../../../../../design/features/issues/project-places.md).
 
 ## States and events
 

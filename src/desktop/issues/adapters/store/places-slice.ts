@@ -30,6 +30,7 @@ import {
 } from "../../model/space"
 import { openPagesIn, tabsOpenInProjects } from "../../model/open-pages"
 import type { HeldPlace } from "../../model/app-places"
+import type { KeptTabs, OpenTabs } from "../../model/kept-tabs"
 import { projectOfKey, tabIdOf, type HeldPages } from "../../model/page-panes"
 import {
   dropBefore,
@@ -71,6 +72,25 @@ const initialState: PlacesState = {
   libraryOpening: null,
   pinned: noPinnedSpaces,
 }
+
+export function placesOpenedWith(kept: KeptTabs): PlacesState {
+  return {
+    ...initialState,
+    projects: kept.projects,
+    parking: { parked: kept.parked, front: null },
+    pinned: kept.pinned,
+    opened: kept.opened,
+  }
+}
+
+export const selectOpenTabs = createSelector(
+  [
+    (state: { readonly places: PlacesState }) => state.places.projects,
+    (state: { readonly places: PlacesState }) => state.places.parking.parked,
+    (state: { readonly places: PlacesState }) => state.places.pinned,
+  ],
+  (projects, parked, pinned): OpenTabs => ({ projects, parked, pinned }),
+)
 
 export function chatsSortOf(state: PlacesState, project: string): ChatsSort {
   return Object.hasOwn(state.sorts, project)
@@ -1027,11 +1047,12 @@ export function terminalsGone(
 export function projectsGone(
   state: PlacesState,
   channels: ReadonlySet<string>,
+  unheard: (project: string) => boolean = () => false,
 ): PlacesState {
   const live = {
     has: (project: string) =>
       spaceOf(project).kind !== "project" ||
-      (channels.has(project) && !isDefaultChannel(project)),
+      (!isDefaultChannel(project) && (channels.has(project) || unheard(project))),
   }
   const gone = [...Object.keys(state.projects), ...Object.keys(state.sorts)].filter(
     (project) => !live.has(project),

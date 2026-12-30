@@ -117,6 +117,10 @@ the layout swap in `project-tabs-root.test.ts` and `tab-layouts.test.ts`.
 `project-places-random.test.ts` runs random moves on the whole window's
 store, with terminals, loose tab groups and artifacts, which the model leaves out.
 
+When Nessa starts again, tabs and parked tabs are in the place they had
+([after Nessa starts again](project-tabs.md#after-nessa-starts-again)). No
+parked tab is shown, and the stashed layouts start empty.
+
 A chat that has not started is renamed when its project moves to another
 gateway. Every tab that names it follows, also an artifact tab whose chat is
 hidden (`sessionsRenamed`).
