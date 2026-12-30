@@ -100,8 +100,8 @@ stateDiagram-v2
   Required scenarios: typed-email-stays
 - **PAGEUI-013**: A page can be open to anyone with its link. The box says what that means before the press, shows that link in place of the address, and copies it whole. "New link" says first that the link people have stops working. When the link can't be read, the box says so and never offers the address in its place, because the address opens nothing. A link page offers no copies, and no opens, which the cloud counts only for public pages. Making the page public says that the link stops working.
   Required scenarios: first-by-link, make-link-only, new-link, link-ends-with-the-choice, link-not-here
-- **PAGEUI-014**: While a live document follows what is typed in it, the box and the toolbar offer no Update and name no version people are behind on. A switch turns following off and on without touching who can open the page. With it off, Update is back. When the gateway is joining the page again, or what is typed isn't reaching people, the box says so.
-  Required scenarios: no-update-while-it-follows, edited-note, turned-off, says-when-it-does-not
+- **PAGEUI-014**: While a live document follows what is typed in it, the box and the toolbar offer no Update and name no version people are behind on. A switch turns following off and on without touching who can open the page. With it off, Update is back. When the gateway is joining the page again, or what is typed isn't reaching people, the box says so. The first publish of a document, and an agent's card for one, say that later changes show there as they are made.
+  Required scenarios: no-update-while-it-follows, edited-note, turned-off, says-when-it-does-not, said-at-the-first-publish
 
 ## Alternatives
 

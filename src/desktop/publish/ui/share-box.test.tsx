@@ -141,6 +141,12 @@ describe("the Share box", () => {
     expect(said()).toContain("nessa.page/p/")
   })
 
+  it("[PAGEUI-014|test|said-at-the-first-publish] says before the first publish that changes follow", async () => {
+    await opened("doc-first", notes, "Lisbon notes")
+    expect(named("button", "Publish")).toBeDefined()
+    expect(said()).toContain("People see your changes as you make them.")
+  })
+
   const settle = async () => {
     await act(async () => new Promise((done) => setTimeout(done)))
     await window_.passTime()
@@ -647,6 +653,7 @@ describe("the Share box", () => {
   it("[PAGEUI-014|test|edited-note] says nothing of a version while people see a note as it is typed", async () => {
     await opened("doc-edited", notes, "Lisbon notes")
     expect(named("switch", follow).getAttribute("aria-checked")).toBe("true")
+    expect(said()).toContain("The page stays up to date by itself.")
     expect(said()).not.toContain("is ready")
     expect(said()).not.toContain("People still see")
     expect(maybe("button", "Update")).toBeUndefined()
@@ -661,6 +668,7 @@ describe("the Share box", () => {
     ])
     expect(said()).toContain("Version 2 is ready")
     expect(said()).toContain("People still see version 1.")
+    expect(said()).toContain("Changes wait for Update.")
     expect(said()).toContain("Only people you add open it.")
     await press("switch", follow)
     expect(said()).not.toContain("is ready")

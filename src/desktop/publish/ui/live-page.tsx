@@ -138,10 +138,11 @@ function followNote(page: PublishedPage): string | undefined {
   if (keepsUp(page) === "waiting")
     return "Nessa is reconnecting. People see your changes once it’s back."
   if (page.state !== "live") return undefined
-  if (!page.together.on)
-    return "People see your changes when you press Update, and only you can type on the page."
+  if (!page.together.on) return "Changes wait for Update. Only you can type on the page."
   const isCut = page.together.follows === "stopped"
-  return isCut ? "Your changes aren’t reaching people right now." : undefined
+  return isCut
+    ? "Your changes aren’t reaching people right now."
+    : "The page stays up to date by itself."
 }
 
 export function shareNote({ access }: PublishedPage): string {

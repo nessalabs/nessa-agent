@@ -229,6 +229,7 @@ impl Pages {
         };
         match begin(held, borrowed(&record.state), publish.ask(), asked) {
             Begin::Send(switch) => {
+                self.still_follows(session, publish, switch.page).await?;
                 self.send_switch(session, asked, &record, &owned(switch), true)
                     .await
             }

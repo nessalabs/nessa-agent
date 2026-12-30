@@ -45,7 +45,7 @@ export default story(
           [x, y],
         )
         assert.doesNotMatch(under, /Update/)
-        await follows.click()
+        await page.mouse.click(x, y)
         await box.getByText("Version 2 is ready").waitFor({ state: "detached" })
       }
       await follows.click()

@@ -282,7 +282,7 @@ async fn run(
             () = until(Some(clock::now() + wait)) => {}
             ask = asks.recv() => match ask {
                 None => return,
-                Some(Ask::LookAgain) => {}
+                Some(Ask::LookAgain) => connection.within(|| status.is_now(Carried::Away)),
                 Some(Ask::Settle(asker)) => settle.push(asker),
             },
         }

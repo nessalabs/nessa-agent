@@ -96,7 +96,12 @@ export function FirstPublish({
       </div>
       {kind === "app" ? (
         <p className="publish-note">People who open the app can also read its code.</p>
-      ) : null}
+      ) : (
+        <p className="publish-note">
+          People see your changes as you make them. You can turn that off once it’s
+          published.
+        </p>
+      )}
       {aboutAddress ? null : <SharingNote sharing={sharing} />}
     </ShareFrame>
   )

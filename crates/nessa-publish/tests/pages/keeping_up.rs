@@ -8,6 +8,7 @@ use nessa_publish::{
         SharedContent, Want,
     },
     domain::{Access, Page, PageProblem, PageRecord},
+    infrastructure::stand_in::{Fault, Operation},
 };
 
 struct Carries(Mutex<Option<Follows>>);
@@ -172,6 +173,34 @@ async fn spec_pagepub_025_nothing_goes_live_with_the_switch_off() {
         assert!(matches!(refused, Err(PageProblem::Stale(_))), "{refused:?}");
         assert_eq!(followed.fixture.cloud.switches().len(), 1);
     }
+}
+
+#[tokio::test]
+async fn spec_pagepub_025_a_lost_switch_is_not_sent_again_with_the_switch_off() {
+    let (followed, first) = Followed::page(Access::Private).await;
+    let (cloud, pages) = (&followed.fixture.cloud, &followed.fixture.pages);
+    let follow = Publish {
+        want: Want::Follow {
+            page: first.page.page.clone(),
+            change: first.page.revision,
+        },
+        ..again("request_follow", "plan", 2, &first)
+    };
+    for _ in 0..3 {
+        cloud.next(Operation::Switch, Fault::LostOnTheWay);
+    }
+    pages.publish(&caller(), &follow).await.unwrap_err();
+    let mut off = ask("request_off", &first);
+    off.change = first.live.as_ref().unwrap().revision;
+    let settings = LiveSettings {
+        together: false,
+        anyone: None,
+    };
+    pages.set_live(&caller(), &off, settings).await.unwrap();
+    let refused = pages.publish(&caller(), &follow).await;
+    assert!(matches!(refused, Err(PageProblem::Stale(_))), "{refused:?}");
+    assert_eq!(cloud.switches().len(), 1);
+    assert_eq!(followed.shown(&first).await.artifact_version, Some(1));
 }
 
 #[tokio::test]

@@ -55,6 +55,7 @@ interface Scene {
   readonly asleep?: boolean
   readonly unused?: boolean
   readonly notesPrivate?: boolean
+  readonly notesUnpublished?: boolean
   readonly notesEdited?: PageFollows
   readonly notesCopy?: Exclude<CopyState, "off">
 }
@@ -115,6 +116,7 @@ const scenes = {
   "people-history": live,
   "doc-live": live,
   "doc-share": privateNotes,
+  "doc-first": { notesUnpublished: true },
   "doc-edited": { ...privateNotes, notesEdited: "following" },
   "doc-waiting": { ...privateNotes, notesEdited: "waiting" },
   "doc-cut": { ...privateNotes, notesEdited: "stopped" },
@@ -341,7 +343,7 @@ function publishedPages(scene: Scene, now: number): readonly HeldPage[] {
   const trip = scene.trip ?? "live"
   return [
     ...(trip === "unpublished" ? [] : [tripPage(scene, now)]),
-    notesPage(scene, now),
+    ...(scene.notesUnpublished ? [] : [notesPage(scene, now)]),
     plainPage(tripArtifacts.sprint, "Sprint board", "app", "sprint-board", now - day, [
       owner,
       person("Maya", "edit", { here: false }),

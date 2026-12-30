@@ -15,7 +15,7 @@ mod tests {
     use super::{is_wanted, Live};
 
     #[test]
-    fn spec_pagepub_025_going_back_holds_until_something_is_written() {
+    fn spec_pagepub_025_going_back_holds_until_a_version_is_saved_after_it() {
         let back = Live {
             version: Some(3),
             since_ms: 100,
