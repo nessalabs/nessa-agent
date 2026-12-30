@@ -98,7 +98,7 @@ fn screen_action(action: ScreenAction) -> WireAction {
             copy,
             marks: marks_to_wire(marks),
             drawing: drawing.map(|drawing| drawing_to_wire(*drawing)),
-            trips: trips.map(|trips| trips_to_wire(*trips)),
+            trips: trips.map(|trips| trips_to_wire(&trips)),
             reply: reply.map(|reply| ScreenReply {
                 tried: reply.is_tried.then_some(true),
             }),

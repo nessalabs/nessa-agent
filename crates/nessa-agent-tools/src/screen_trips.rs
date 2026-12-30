@@ -31,29 +31,22 @@ pub(super) fn trips(given: TripsGiven) -> Result<Trips, String> {
             LineLetters::named(&name)
                 .ok_or_else(|| format!("Row {} has letters that are not white or black.", at + 1))
         });
-        Ok(TripRow {
-            line: one_line(&given.line),
-            color: given.color,
-            letters: letters.transpose()?,
-            text: one_line(&given.text),
-            time: given.time.as_deref().map(one_line),
-            note: given.note.as_deref().map(one_line),
-        })
+        TripRow::new(
+            one_line(&given.line),
+            given.color,
+            letters.transpose()?,
+            one_line(&given.text),
+            given.time.as_deref().map(one_line),
+            given.note.as_deref().map(one_line),
+        )
+        .map_err(|wrong| format!("Row {} {wrong}.", at + 1))
     };
-    let trips = Trips {
-        title: one_line(&given.title),
-        rows: given
-            .rows
-            .into_iter()
-            .enumerate()
-            .map(row)
-            .collect::<Result<_, String>>()?,
-        source: one_line(&given.source),
-    };
-    match trips.wrong() {
-        Some(wrong) => Err(wrong),
-        None => Ok(trips),
-    }
+    let rows = given.rows.into_iter().enumerate().map(row);
+    Trips::new(
+        one_line(&given.title),
+        rows.collect::<Result<_, String>>()?,
+        one_line(&given.source),
+    )
 }
 
 pub(super) fn trips_schema() -> Value {

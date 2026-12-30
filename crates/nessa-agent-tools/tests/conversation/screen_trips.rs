@@ -30,9 +30,9 @@ fn spec_onscreen_025_a_board_is_taken_whole() {
     else {
         panic!("the board is taken");
     };
-    assert_eq!(trips.rows.len(), 3);
-    assert_eq!(trips.rows[0].letters, Some(LineLetters::White));
-    assert_eq!(trips.rows[2].time, None);
+    assert_eq!(trips.rows().len(), 3);
+    assert_eq!(trips.rows()[0].letters(), Some(LineLetters::White));
+    assert_eq!(trips.rows()[2].time(), None);
     let said = sign()["text"].as_str().unwrap().chars().count();
     assert_eq!(action.letters(), said + trips.letters());
     assert_eq!(trips.letters(), 27 + 18 + 3 + 14 + 14 + 6 + 16);

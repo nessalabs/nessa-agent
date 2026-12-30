@@ -5,29 +5,32 @@ use super::*;
 #[test]
 fn spec_onscreen_025_the_panel_gets_the_board_as_the_agent_gave_it() {
     use nessa_workspace_windows::{LineLetters, TripRow, Trips};
-    let row = |line: &str, letters, time: Option<&str>| TripRow {
-        line: line.into(),
-        color: "#ee352e".into(),
-        letters,
-        text: "Times Sq".into(),
-        time: time.map(Into::into),
-        note: time.map(|_| "9:36".into()),
+    let row = |line: &str, letters, time: Option<&str>| {
+        let (color, text) = ("#ee352e".into(), "Times Sq".into());
+        let note = time.map(|_| "9:36".into());
+        TripRow::new(
+            line.into(),
+            color,
+            letters,
+            text,
+            time.map(Into::into),
+            note,
+        )
+        .unwrap()
     };
+    let rows = vec![
+        row("2", Some(LineLetters::White), Some("9:14")),
+        row("R", Some(LineLetters::Black), None),
+        row("Q", None, None),
+    ];
+    let board = Trips::new("To Atlantic Av".into(), rows, "mta.info".into()).unwrap();
     let shown = screen_action(ScreenAction::Show {
         text: "Take the 2".into(),
         at: None,
         copy: None,
         marks: Vec::new(),
         drawing: None,
-        trips: Some(Box::new(Trips {
-            title: "To Atlantic Av".into(),
-            rows: vec![
-                row("2", Some(LineLetters::White), Some("9:14")),
-                row("R", Some(LineLetters::Black), None),
-                row("Q", None, None),
-            ],
-            source: "mta.info".into(),
-        })),
+        trips: Some(Box::new(board)),
         reply: None,
     });
     let rows = json!([

@@ -30,19 +30,19 @@ impl LineLetters {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TripRow {
-    pub line: String,
-    pub color: String,
-    pub letters: Option<LineLetters>,
-    pub text: String,
-    pub time: Option<String>,
-    pub note: Option<String>,
+    line: String,
+    color: String,
+    letters: Option<LineLetters>,
+    text: String,
+    time: Option<String>,
+    note: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Trips {
-    pub title: String,
-    pub rows: Vec<TripRow>,
-    pub source: String,
+    title: String,
+    rows: Vec<TripRow>,
+    source: String,
 }
 
 fn is_color(color: &str) -> bool {
@@ -51,49 +51,102 @@ fn is_color(color: &str) -> bool {
         .is_some_and(|hex| hex.len() == 6 && hex.bytes().all(|each| each.is_ascii_hexdigit()))
 }
 
+fn is_short(word: Option<&str>) -> bool {
+    word.is_none_or(|word| is_word(word, MAX_TIME_CHARS))
+}
+
 impl TripRow {
-    fn wrong(&self) -> Option<String> {
-        let is_short = |word: &Option<String>| {
-            word.as_deref()
-                .is_none_or(|word| is_word(word, MAX_TIME_CHARS))
-        };
-        if !is_word(&self.line, MAX_LINE_CHARS) {
-            Some(format!(
+    pub fn new(
+        line: String,
+        color: String,
+        letters: Option<LineLetters>,
+        text: String,
+        time: Option<String>,
+        note: Option<String>,
+    ) -> Result<Self, String> {
+        if !is_word(&line, MAX_LINE_CHARS) {
+            return Err(format!(
                 "needs a line of 1 to {MAX_LINE_CHARS} letters, as on its sign"
-            ))
-        } else if !is_color(&self.color) {
-            Some("needs a color such as #ee352e".into())
-        } else if !is_word(&self.text, MAX_ROW_CHARS) {
-            Some(format!("needs a text of 1 to {MAX_ROW_CHARS} letters"))
-        } else if !is_short(&self.time) || !is_short(&self.note) {
-            Some(format!(
-                "has a time or a note that is empty or longer than {MAX_TIME_CHARS} letters"
-            ))
-        } else {
-            None
+            ));
         }
+        if !is_color(&color) {
+            return Err("needs a color such as #ee352e".into());
+        }
+        if !is_word(&text, MAX_ROW_CHARS) {
+            return Err(format!("needs a text of 1 to {MAX_ROW_CHARS} letters"));
+        }
+        if !is_short(time.as_deref()) || !is_short(note.as_deref()) {
+            return Err(format!(
+                "has a time or a note that is empty or longer than {MAX_TIME_CHARS} letters"
+            ));
+        }
+        Ok(Self {
+            line,
+            color,
+            letters,
+            text,
+            time,
+            note,
+        })
+    }
+
+    pub fn line(&self) -> &str {
+        &self.line
+    }
+
+    pub fn color(&self) -> &str {
+        &self.color
+    }
+
+    pub fn letters(&self) -> Option<LineLetters> {
+        self.letters
+    }
+
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    pub fn time(&self) -> Option<&str> {
+        self.time.as_deref()
+    }
+
+    pub fn note(&self) -> Option<&str> {
+        self.note.as_deref()
     }
 }
 
 impl Trips {
-    pub fn wrong(&self) -> Option<String> {
-        if !is_word(&self.title, MAX_TITLE_CHARS) {
-            return Some(format!(
+    pub fn new(title: String, rows: Vec<TripRow>, source: String) -> Result<Self, String> {
+        if !is_word(&title, MAX_TITLE_CHARS) {
+            return Err(format!(
                 "A board needs a title of 1 to {MAX_TITLE_CHARS} letters."
             ));
         }
-        if !is_word(&self.source, MAX_SOURCE_CHARS) {
-            return Some(format!(
+        if !is_word(&source, MAX_SOURCE_CHARS) {
+            return Err(format!(
                 "A board needs a source of 1 to {MAX_SOURCE_CHARS} letters."
             ));
         }
-        if self.rows.is_empty() || self.rows.len() > MAX_ROWS {
-            return Some(format!("A board has 1 to {MAX_ROWS} rows."));
+        if rows.is_empty() || rows.len() > MAX_ROWS {
+            return Err(format!("A board has 1 to {MAX_ROWS} rows."));
         }
-        self.rows.iter().enumerate().find_map(|(at, row)| {
-            let wrong = row.wrong()?;
-            Some(format!("Row {} {wrong}.", at + 1))
+        Ok(Self {
+            title,
+            rows,
+            source,
         })
+    }
+
+    pub fn title(&self) -> &str {
+        &self.title
+    }
+
+    pub fn rows(&self) -> &[TripRow] {
+        &self.rows
+    }
+
+    pub fn source(&self) -> &str {
+        &self.source
     }
 
     pub fn letters(&self) -> usize {
