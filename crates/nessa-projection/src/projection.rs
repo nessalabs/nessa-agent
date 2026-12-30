@@ -1,5 +1,6 @@
 use crate::posts::PostedTurns;
 use crate::records;
+use crate::tool_names::{tool_kind_name, tool_status_name};
 use crate::tool_uis::{McpToolUis, NoMcpToolUis};
 use crate::view_of::{IntoView, ViewOf};
 use nessa_agent_domain::agent_execution::leases::{
@@ -19,7 +20,7 @@ use nessa_agent_domain::agent_execution::{
         ReviewDecline, ReviewDeclineId, ReviewDeclineReason, ReviewDeclineStage,
     },
     questions::{AnswerShape, MAX_OPEN_QUESTIONS},
-    tools::{ToolContentView, ToolKind, ToolStatus},
+    tools::{ToolContentView, ToolStatus},
 };
 use nessa_agent_launch::protocol::{
     BudgetPeriodKind, BudgetScopeKind, PayerKind, TurnFactsRecord, TurnOutcomeRecord,
@@ -2817,30 +2818,6 @@ mod earlier_turn_tests;
 #[cfg(test)]
 #[path = "../tests/plan.rs"]
 mod plan_tests;
-
-fn tool_kind_name(kind: ToolKind) -> &'static str {
-    match kind {
-        ToolKind::Read => "read",
-        ToolKind::Edit => "edit",
-        ToolKind::Search => "search",
-        ToolKind::Fetch => "fetch",
-        ToolKind::Execute => "execute",
-        ToolKind::Think => "think",
-        ToolKind::Delete => "delete",
-        ToolKind::Move => "move",
-        ToolKind::SwitchMode => "switch_mode",
-        ToolKind::Other => "other",
-    }
-}
-
-fn tool_status_name(status: ToolStatus) -> &'static str {
-    match status {
-        ToolStatus::Pending => "pending",
-        ToolStatus::Running => "running",
-        ToolStatus::Completed => "completed",
-        ToolStatus::Failed => "failed",
-    }
-}
 
 pub(crate) fn hidden_input(record: &InvocationRecord) -> bool {
     matches!(

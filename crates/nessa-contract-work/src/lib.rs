@@ -3,4 +3,5 @@
 pub mod events;
 pub mod limits;
 pub mod methods;
+mod plugin_rights;
 pub mod shapes;

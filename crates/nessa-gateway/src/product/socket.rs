@@ -43,6 +43,7 @@ mod app_writer;
 pub(in crate::product) mod connection_work;
 mod forwarding;
 mod passive_reads;
+mod replies;
 mod sign_in;
 mod standing;
 mod writer;
@@ -53,6 +54,7 @@ use self::forwarding::{
     forward_browser_agent, forward_pairing_waiting, forward_review_notices, forward_rule_changes,
 };
 use self::passive_reads::dispatch_passive_read;
+pub(super) use self::replies::{bounded, bounded_success, failure, failure_with_details, fits};
 use self::sign_in::record_authenticated_surface;
 pub use self::sign_in::SessionProof;
 pub(super) use self::sign_in::{
@@ -891,41 +893,6 @@ fn correlatable_invalid_request(text: &str) -> Option<OutgoingMessage> {
         return None;
     }
     Some(nothing_done(request_id, "invalid_request"))
-}
-
-pub(super) fn fits(response: &OutgoingMessage) -> bool {
-    response
-        .to_wire_text()
-        .is_ok_and(|text| text.len() <= MAX_PAYLOAD_BYTES as usize)
-}
-
-pub(super) fn bounded_success(id: &str, payload: &impl serde::Serialize) -> OutgoingMessage {
-    bounded(id, success(id, payload))
-}
-
-pub(super) fn bounded(id: &str, response: OutgoingMessage) -> OutgoingMessage {
-    if fits(&response) {
-        response
-    } else {
-        failure(id, "too_large")
-    }
-}
-
-pub(super) fn failure(request_id: &str, code: &str) -> OutgoingMessage {
-    OutgoingMessage::Response(ResponseFrame::failure(request_id, code, code))
-}
-
-pub(super) fn failure_with_details(
-    request_id: &str,
-    code: &str,
-    details: serde_json::Value,
-) -> OutgoingMessage {
-    OutgoingMessage::Response(ResponseFrame::failure_with_details(
-        request_id,
-        code,
-        code,
-        Some(details),
-    ))
 }
 
 #[cfg(any(test, feature = "test-support"))]
