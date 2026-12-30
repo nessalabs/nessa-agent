@@ -103,6 +103,53 @@ fn spec_onscreen_017_a_mark_needs_a_shape_and_a_place() {
     assert!(refusal(json!({"text": "a", "marks": vec![one; 6]})).contains("up to 5"));
 }
 
+fn guessed(guess: Value, second: Value) -> Value {
+    let mut card = changed("/drawing/steps/1", second);
+    card["drawing"]["guess"] = guess;
+    card
+}
+
+fn guess(way: &str, answer: u32, within: u32) -> Value {
+    json!({"way": way, "answer": answer, "within": within,
+           "right": "Yes.", "low": "Higher.", "high": "Lower."})
+}
+
+#[test]
+fn spec_onscreen_021_a_guess_that_teaches_nothing_is_refused() {
+    let taken = |guess| checked(SHOW_CARD_TOOL, guessed(guess, json!({})));
+    for (way, answer, within) in [
+        ("height", 0, 1),
+        ("height", 249, 200),
+        ("height", 900, 200),
+        ("across", 1_600, 1),
+        ("across", 450, 200),
+    ] {
+        assert!(taken(guess(way, answer, within)).is_ok(), "{way} {answer}");
+    }
+    for (way, answer, within, says) in [
+        ("height", 901, 1, "0 to 900"),
+        ("across", 1_601, 1, "0 to 1600"),
+        ("height", 250, 200, "without being moved"),
+        ("height", 450, 1, "without being moved"),
+        ("across", 1_000, 200, "without being moved"),
+        ("height", 10, 0, "within of 1 to 200"),
+        ("height", 10, 201, "within of 1 to 200"),
+        ("around", 10, 1, "a way that is not there"),
+    ] {
+        let said = refusal(guessed(guess(way, answer, within), json!({})));
+        assert!(said.contains(says), "{said} does not say {says}");
+    }
+    let mut silent = guess("height", 10, 1);
+    silent["low"] = json!(" ");
+    assert!(refusal(guessed(silent, json!({}))).contains("needs right, low and high"));
+    let given_away = guessed(guess("height", 10, 1), json!({"text": "It rises."}));
+    assert!(refusal(given_away).contains("Step 2 needs"));
+    let mut one = lock();
+    one["drawing"]["steps"] = json!([{}]);
+    one["drawing"]["guess"] = guess("height", 10, 1);
+    assert!(refusal(one).contains("needs a second step"));
+}
+
 #[test]
 fn spec_onscreen_018_the_tool_and_the_protocol_have_the_same_limits() {
     use nessa_workspace_windows::drawing as limits;
@@ -131,6 +178,14 @@ fn spec_onscreen_018_the_tool_and_the_protocol_have_the_same_limits() {
         (of("DrawnMove", "x/maximum"), limits::WIDTH as usize),
         (of("DrawnMove", "y/maximum"), limits::HEIGHT as usize),
         (of("DrawnHeight", "height/maximum"), limits::HEIGHT as usize),
+        (
+            of("DrawnGuess", "within/maximum"),
+            limits::MAX_WITHIN as usize,
+        ),
+        (of("DrawnGuess", "answer/maximum"), limits::WIDTH as usize),
+        (of("DrawnGuess", "right/maxLength"), limits::MAX_STEP_CHARS),
+        (of("DrawnGuess", "low/maxLength"), limits::MAX_STEP_CHARS),
+        (of("DrawnGuess", "high/maxLength"), limits::MAX_STEP_CHARS),
         (of("ScreenSpot", "x/maximum"), limits::SPOTS as usize),
         (of("ScreenSpot", "y/maximum"), limits::SPOTS as usize),
         (of("DrawnSpot", "x/maximum"), limits::WIDTH as usize),
@@ -146,6 +201,10 @@ fn spec_onscreen_018_the_tool_and_the_protocol_have_the_same_limits() {
         (
             "DrawnKind",
             super::names(super::DrawnKind::ALL, super::DrawnKind::as_str),
+        ),
+        (
+            "GuessWay",
+            super::names(super::GuessWay::ALL, super::GuessWay::as_str),
         ),
         (
             "DrawnColor",

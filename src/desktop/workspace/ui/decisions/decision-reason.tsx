@@ -1,3 +1,4 @@
+import { DecisionDock } from "./decision-dock"
 import { forProjectWords } from "../../model/project-words"
 import { useEffect, useRef } from "react"
 import { Button } from "@nessa-ui/react/button"
@@ -166,8 +167,8 @@ export function ReasonDock({
   }
 
   return (
-    <div
-      className="decision-pill-dock decisions-reason-dock"
+    <DecisionDock
+      className="decisions-reason-dock"
       data-decisions-reason-step={step.kind}
     >
       {"failed" in step && step.failed ? (
@@ -273,6 +274,6 @@ export function ReasonDock({
           </span>
         </div>
       )}
-    </div>
+    </DecisionDock>
   )
 }

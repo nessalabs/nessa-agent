@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 import type { DictationSnapshot } from "../../../dictation/application/dictation-controller"
-import { nothingHeard } from "../../../dictation/model/dictation"
+import { nothingHeard, type ToldModel } from "../../../dictation/model/dictation"
 import { lazyDictation } from "./lazy-dictation"
 
 function fakeController() {
@@ -178,13 +178,42 @@ describe("lazyDictation", () => {
     second()
   })
 
-  it("exposes pre-press model readiness via readModel without loading the controller", async () => {
+  it("[DICTATE-005|unit|only-with-the-model] follows the speech model before the first press", async () => {
+    let tell: (told: ToldModel) => void = () => {}
+    const stop = vi.fn()
+    let read: (told: ToldModel) => void = () => {}
+    const fake = fakeController()
+    const dictation = lazyDictation({
+      load: async () => fake.controller,
+      speech: {
+        readModel: () => new Promise((resolve) => (read = resolve)),
+        onModel: (handler) => {
+          tell = handler
+          return stop
+        },
+      },
+    })
+    tell({ order: 2, state: { kind: "missing", problem: null } })
+    expect(dictation.snapshot().model?.kind).toBe("missing")
+    read({ order: 1, state: { kind: "ready" } })
+    await Promise.resolve()
+    expect(dictation.snapshot().model?.kind).toBe("missing")
+    tell({ order: 3, state: { kind: "ready" } })
+    expect(dictation.snapshot().model?.kind).toBe("ready")
+    dictation.press("chat-1", 0)
+    await vi.waitFor(() => expect(stop).toHaveBeenCalledOnce())
+  })
+
+  it("exposes pre-press model readiness without loading the controller", async () => {
     const fake = fakeController()
     const load = vi.fn(async () => fake.controller)
     const listener = vi.fn()
     const dictation = lazyDictation({
       load,
-      readModel: async () => ({ kind: "ready" }),
+      speech: {
+        readModel: async () => ({ order: 1, state: { kind: "ready" } }),
+        onModel: () => () => {},
+      },
     })
     dictation.subscribe(listener)
 

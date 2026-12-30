@@ -1,3 +1,4 @@
+import { useKeptClear } from "../../../ui/clear-places"
 import { modelChanging, modelRequesting } from "../../adapters/store/model-commands"
 import { QuietNote } from "../../../ui/quiet-note"
 import type { ComposerModel } from "../../../model/composer-options"
@@ -184,6 +185,7 @@ export const Conversation = memo(function Conversation({
     selectTakesMessages(state, sessionId),
   )
   const isTaking = useRememberedValue(sessionId, isTakingLive)
+  const keptClear = useKeptClear()
   const scrollRef = useRef<HTMLDivElement>(null)
   const conversationRef = useRef<HTMLDivElement>(null)
   const [jumpSlot, setJumpSlot] = useState<HTMLDivElement | null>(null)
@@ -207,7 +209,7 @@ export const Conversation = memo(function Conversation({
           jumpSlot={jumpSlot}
           own={given.own}
         />
-        <div className="workspace-dock" data-split-keeps="foot">
+        <div ref={keptClear} className="workspace-dock" data-split-keeps="foot">
           {given.own ? (
             <>
               <ChatTray key={sessionId} sessionId={sessionId} jumpSlot={setJumpSlot} />

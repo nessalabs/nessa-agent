@@ -12,6 +12,7 @@ import {
   onCard,
   onCardMouse,
   pickOnCard,
+  guessOnCard,
   stepOnCard,
 } from "../host"
 import { cardPage } from "./application/card-page"
@@ -26,6 +27,7 @@ const page = cardPage({
   pick: pickOnCard,
   copy: copyFromCard,
   step: stepOnCard,
+  guess: guessOnCard,
 })
 
 const container = document.getElementById("root")

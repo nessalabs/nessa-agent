@@ -60,6 +60,7 @@ function drawn(card: CardShown): Parameters<typeof drawCard>[0] {
         copy: card.copy ?? null,
         drawing: card.drawing ?? null,
         step: card.step,
+        guess: card.guess ?? null,
       },
     }
   const { ask, picked = null, isFailed } = card

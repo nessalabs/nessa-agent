@@ -18,12 +18,14 @@ interface Said {
   readonly says?: string
   readonly model?: SpeechModelState
   readonly landed?: Promise<void>
+  readonly isDeaf?: boolean
 }
 
 export function sampleHearing({
   says = "It is Monday, not Friday.",
   model = { kind: "ready" },
   landed = Promise.resolve(),
+  isDeaf = false,
 }: Said = {}): Hearing {
   const heard = { settled: says, open: "" }
   return {
@@ -33,7 +35,7 @@ export function sampleHearing({
       cancelModel: async () => {},
       onModel: () => () => {},
       open: async () => {},
-      hear: async () => heard,
+      hear: () => (isDeaf ? Promise.reject(new Error("deaf")) : Promise.resolve(heard)),
       finish: () => landed.then(() => heard),
       stop: async () => {},
     },

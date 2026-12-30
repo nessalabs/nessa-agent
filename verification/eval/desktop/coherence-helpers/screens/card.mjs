@@ -53,6 +53,35 @@ const drawn = (step) => ({
   drawing: lock.drawing,
   step,
 })
+const [, inside, { text: _, ...risen }] = lock.drawing.steps
+const GUESS = {
+  way: "height",
+  answer: 393,
+  within: 40,
+  right: "Yes. It stops level with the higher river.",
+  low: "Higher than that. It rises until it is level with the river it came from.",
+  high: "Not that high. It stops level with the river it came from.",
+}
+const ASKED = "Water runs in. Where will it stop? Drag the line."
+const guessing = (more = {}, guess = GUESS) => ({
+  ...line(ASKED),
+  drawing: {
+    parts: lock.drawing.parts,
+    steps: [{ moved: inside.moved }, { ...risen, text: guess.low }],
+    guess,
+  },
+  step: 0,
+  ...more,
+})
+const drags = (x, y) => async (page) => {
+  const box = await page.getByRole("slider").boundingBox()
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2 + x, box.y + box.height / 2 + y, {
+    steps: 4,
+  })
+  await page.mouse.up()
+}
 const spot = (x, y) => ({ x, y })
 const mark = (kind, from, to, label = null) => ({ kind, from, to, label })
 const MARKS = [
@@ -84,6 +113,27 @@ export const screens = [
       after: (page) => page.waitForTimeout(1_200),
     }),
   ),
+  cardScreen("guess", guessing(), { size: { width: 540, height: 470 } }),
+  cardScreen("guess-moved", guessing(), {
+    size: { width: 540, height: 470 },
+    after: drags(0, 26),
+  }),
+  cardScreen(
+    "guess-across",
+    guessing({ text: "Which gate opens last?" }, { ...GUESS, way: "across" }),
+    {
+      size: { width: 540, height: 470 },
+      after: drags(90, 0),
+    },
+  ),
+  cardScreen("guess-edge", guessing(), {
+    size: { width: 540, height: 470 },
+    after: drags(0, -400),
+  }),
+  cardScreen("guess-told", guessing({ step: 1, guess: 540, text: GUESS.low }), {
+    size: { width: 540, height: 470 },
+    after: (page) => page.waitForTimeout(1_400),
+  }),
   cardScreen("marks", line("Five ways to point at something."), {
     at: spot(560, 700),
     marks: MARKS,

@@ -101,3 +101,15 @@ pub(crate) fn card_step(
     deps.cards.step(number, to);
     Ok(())
 }
+
+#[tauri::command]
+pub(crate) fn card_guess(
+    window: WebviewWindow,
+    deps: State<'_, AskDeps>,
+    number: u64,
+    at: u32,
+) -> Result<(), String> {
+    only(&window, CARD_WINDOW)?;
+    deps.cards.guess(number, at);
+    Ok(())
+}

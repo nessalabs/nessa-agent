@@ -11,6 +11,7 @@ export type AreaShapeName =
   | "BrowserPagesListResult"
   | "DrawingStep"
   | "DrawnColor"
+  | "DrawnGuess"
   | "DrawnHeight"
   | "DrawnKind"
   | "DrawnMove"
@@ -24,6 +25,7 @@ export type AreaShapeName =
   | "GatewayGetReachResult"
   | "GatewayRuntimeStatus"
   | "GatewaySetAutoContinueResult"
+  | "GuessWay"
   | "LocalPageHeader"
   | "LocalPagesReadResult"
   | "LocalPagesRequestResult"
@@ -99,6 +101,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"text":{"type":["string"],"minLength":1,"maxLength":140},"hidden":{"type":["array"],"minItems":1,"maxItems":40,"items":{"type":["string"],"minLength":1,"maxLength":24}},"moved":{"type":["array"],"minItems":1,"maxItems":40,"items":{"$ref":"DrawnMove"}},"heights":{"type":["array"],"minItems":1,"maxItems":40,"items":{"$ref":"DrawnHeight"}}},"required":[]}',
   DrawnColor:
     '{"type":["string"],"enum":["ink","gray","white","blue","green","yellow","red","brown"]}',
+  DrawnGuess:
+    '{"type":["object"],"additionalProperties":false,"properties":{"way":{"$ref":"GuessWay"},"answer":{"type":["integer"],"minimum":0,"maximum":1600},"within":{"type":["integer"],"minimum":1,"maximum":200},"right":{"type":["string"],"minLength":1,"maxLength":140},"low":{"type":["string"],"minLength":1,"maxLength":140},"high":{"type":["string"],"minLength":1,"maxLength":140}},"required":["way","answer","within","right","low","high"]}',
   DrawnHeight:
     '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":24},"height":{"type":["integer"],"minimum":0,"maximum":900}},"required":["name","height"]}',
   DrawnKind: '{"type":["string"],"enum":["line","arrow","box","circle","shape","word"]}',
@@ -124,6 +128,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["string"],"enum":["ready","starting","unavailable","error"]}',
   GatewaySetAutoContinueResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"enabled":{"type":["boolean"]}},"required":["requestId","enabled"]}',
+  GuessWay: '{"type":["string"],"enum":["height","across"]}',
   LocalPageHeader:
     '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":256},"value":{"type":["string"],"maxLength":16384}},"required":["name","value"]}',
   LocalPagesReadResult:
@@ -138,7 +143,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   ScreenAsk:
     '{"type":["object"],"additionalProperties":false,"properties":{"commandId":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"turnId":{"type":["string"],"minLength":1,"maxLength":200},"action":{"$ref":"ScreenAction"}},"required":["commandId","turnId","action"]}',
   ScreenDrawing:
-    '{"type":["object"],"additionalProperties":false,"properties":{"parts":{"type":["array"],"minItems":1,"maxItems":40,"items":{"$ref":"DrawnPart"}},"steps":{"type":["array"],"minItems":1,"maxItems":8,"items":{"$ref":"DrawingStep"}}},"required":["parts","steps"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"parts":{"type":["array"],"minItems":1,"maxItems":40,"items":{"$ref":"DrawnPart"}},"steps":{"type":["array"],"minItems":1,"maxItems":8,"items":{"$ref":"DrawingStep"}},"guess":{"$ref":"DrawnGuess"}},"required":["parts","steps"]}',
   ScreenEnded:
     '{"type":["object"],"additionalProperties":false,"properties":{"turnId":{"type":["string"],"minLength":1,"maxLength":200},"askId":{"type":["string"],"minLength":32,"maxLength":32,"pattern":"^[0-9a-f]{32}$"}},"required":["turnId"]}',
   ScreenMark:
