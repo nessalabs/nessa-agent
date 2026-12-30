@@ -112,8 +112,10 @@ export async function chatCardDownTheList(
       all.map((each) => ({
         chat: each.getAttribute("data-chat-card") ?? "",
         title:
-          each.querySelector(".workspace-shimmer, .desktop-list-row-label")
-            ?.textContent ?? "",
+          (
+            each.querySelector(".workspace-shimmer") ??
+            each.querySelector(".desktop-list-row-label")
+          )?.textContent ?? "",
       })),
     )
   const from = rows.findIndex((row) => row.chat === LISTED[0])
