@@ -15,6 +15,7 @@ import { PretendVault } from "../../../vault/testing/pretend-vault"
 import { VaultDialog } from "../../../vault/ui/dialog"
 import { ArtifactDraft } from "./artifact-draft"
 import { ArtifactSharing } from "./artifact-sharing"
+import { followNote } from "./live-page"
 import { ShareAction } from "./share-action"
 import { openShareBox, ShareBoxHost } from "./share-host"
 import {
@@ -685,6 +686,8 @@ describe("the Share box", () => {
     await opened("doc-cut", notes, "Lisbon notes")
     expect(said()).toContain("Your changes aren’t reaching people right now.")
     expect(maybe("button", "Update")).toBeDefined()
+    const unknown = { on: true, change: 1 }
+    expect(followNote({ state: "live", together: unknown })).toBeUndefined()
   })
 
   it("[PAGEUI-007|test|delete-other-artifact] makes room by deleting another page, then offers to publish", async () => {

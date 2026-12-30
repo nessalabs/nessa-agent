@@ -4,7 +4,7 @@ import { Tabs, TabsList, TabsTrigger } from "@nessa-ui/react/tabs"
 import type { PublishSource } from "../application/ports"
 import { updateStep } from "../model/building"
 import type { PageClash } from "../model/clash"
-import { keepsUp, type PublishedPage } from "../model/page"
+import type { PublishedPage } from "../model/page"
 import type { PagePerson } from "../model/people"
 import { accessFixed, openChange, pageAsPressed } from "../model/share"
 import { AccessRow, SwitchRow } from "./access-rows"
@@ -134,15 +134,22 @@ export function DocRules({ sharing, page }: Pick<LiveProps, "sharing" | "page">)
   )
 }
 
-function followNote(page: PublishedPage): string | undefined {
-  if (keepsUp(page) === "waiting")
-    return "Nessa is reconnecting. People see your changes once it’s back."
-  if (page.state !== "live") return undefined
-  if (!page.together.on) return "Changes wait for Update. Only you can type on the page."
-  const isCut = page.together.follows === "stopped"
-  return isCut
-    ? "Your changes aren’t reaching people right now."
-    : "The page stays up to date by itself."
+export function followNote({
+  state,
+  together,
+}: Pick<PublishedPage, "state" | "together">): string | undefined {
+  if (state !== "live") return undefined
+  if (!together.on) return "Changes wait for Update. Only you can type on the page."
+  switch (together.follows) {
+    case "following":
+      return "The page stays up to date by itself."
+    case "waiting":
+      return "Nessa is reconnecting. People see your changes once it’s back."
+    case "stopped":
+      return "Your changes aren’t reaching people right now."
+    default:
+      return undefined
+  }
 }
 
 export function shareNote({ access }: PublishedPage): string {
