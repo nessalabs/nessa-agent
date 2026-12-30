@@ -99,6 +99,7 @@ fn shows_whole(message: &UserMessage) -> bool {
         .chain(message.person_words().iter().map(PersonWords::text))
         .chain(message.files().iter().map(LinkedFile::path))
         .chain(message.uploads().iter().map(UploadedFileReference::name))
+        .chain(message.artifact().and_then(ArtifactAsk::quote))
         .map(json_bytes)
         .fold(rows * ATTACHED_ROW_BYTES, usize::saturating_add)
         <= MAX_MESSAGE_JSON_BYTES

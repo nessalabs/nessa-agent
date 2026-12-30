@@ -1,3 +1,4 @@
+import { MAX_MESSAGE_TEXT_BYTES } from "@nessa/client/internal"
 import { AttachmentResource } from "../../model"
 import { describe, expect, it } from "vitest"
 import {
@@ -6,7 +7,6 @@ import {
   MAX_ATTACHMENT_BYTES,
   MAX_DRAFT_ATTACHMENT_BYTES,
   MAX_DRAFT_ATTACHMENTS,
-  MAX_SEND_TEXT_BYTES,
   type Conversation,
   type ConversationCapabilities,
   type FileAttachment,
@@ -735,7 +735,9 @@ describe("why a draft is declined before anything is sent", () => {
       [
         emptyLocalTabs().conversations[0]!,
         {
-          content: [{ type: "text" as const, text: "x".repeat(MAX_SEND_TEXT_BYTES + 1) }],
+          content: [
+            { type: "text" as const, text: "x".repeat(MAX_MESSAGE_TEXT_BYTES + 1) },
+          ],
         },
       ],
       "message-too-large",
@@ -746,7 +748,7 @@ describe("why a draft is declined before anything is sent", () => {
         emptyLocalTabs().conversations[0]!,
         {
           content: [
-            { type: "text" as const, text: "a\n".repeat(MAX_SEND_TEXT_BYTES / 2) },
+            { type: "text" as const, text: "a\n".repeat(MAX_MESSAGE_TEXT_BYTES / 2) },
           ],
         },
       ],
