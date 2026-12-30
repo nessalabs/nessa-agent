@@ -55,8 +55,7 @@ impl ArtifactVersions for Held {
         artifact: &str,
         version: u32,
     ) -> Result<ArtifactVersion, ArtifactProblem> {
-        if self.is_gone.load(std::sync::atomic::Ordering::SeqCst)
-            || caller.principal == "colleague"
+        if self.is_gone.load(std::sync::atomic::Ordering::SeqCst) || caller.principal == "colleague"
         {
             return Err(ArtifactProblem::NotFound);
         }
