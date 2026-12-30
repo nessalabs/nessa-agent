@@ -4,7 +4,8 @@ use crate::application::app_reviews::{ALLOW, DENY, MAX_APP_REVIEW_BYTES, MAX_OPE
 use crate::application::mcp_apps::TicketEnd;
 use crate::application::service::companions::with_companions;
 use crate::application::DeletionFailures;
-use crate::application::MOST_BESIDE;
+use crate::application::MAX_COMPANIONS;
+use crate::application::SERVICES_VIEW;
 use crate::application::{AwaitedReview, ListScope, Reader};
 use nessa_agent_domain::agent_execution::permissions::MAX_OPEN_REVIEWS;
 use nessa_agent_domain::agent_execution::questions::MAX_OPEN_QUESTIONS;
@@ -1594,7 +1595,16 @@ async fn spec_companion_004_the_most_a_chat_has_fit_its_view_however_full_it_is(
         };
         16
     ];
-    let companions: Vec<_> = (0..MOST_BESIDE)
+    let services = ConversationCompanion {
+        plugin_id: None,
+        view: SERVICES_VIEW.to_owned(),
+        at: Some("\"".repeat(512)),
+        title: "🦀".repeat(80),
+        status: Some("🦀".repeat(120)),
+        lends: CompanionLends::Everything,
+        last_use: None,
+    };
+    let companions: Vec<_> = (0..MAX_COMPANIONS)
         .map(|index| ConversationCompanion {
             plugin_id: Some("p".repeat(64)),
             view: format!("{index}{}", "v".repeat(31)),
@@ -1609,6 +1619,7 @@ async fn spec_companion_004_the_most_a_chat_has_fit_its_view_however_full_it_is(
                 answered: Some(numbers[12..].to_vec()),
             }),
         })
+        .chain([services])
         .collect();
     let largest = |count, kind| {
         (0..count)

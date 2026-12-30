@@ -9739,7 +9739,7 @@ dependencies = [
 [[package]]
 name = "shepherd"
 version = "0.1.0"
-source = "git+https://github.com/nessalabs/shepherd?rev=85ee0d55acabf5f91b8cac2e925872d044514864#85ee0d55acabf5f91b8cac2e925872d044514864"
+source = "git+https://github.com/nessalabs/shepherd?rev=97d400edb72c6e0c286298313abfd65050edc14d#97d400edb72c6e0c286298313abfd65050edc14d"
 dependencies = [
  "shepherd-app",
  "shepherd-domain",
@@ -9751,7 +9751,7 @@ dependencies = [
 [[package]]
 name = "shepherd-app"
 version = "0.1.0"
-source = "git+https://github.com/nessalabs/shepherd?rev=85ee0d55acabf5f91b8cac2e925872d044514864#85ee0d55acabf5f91b8cac2e925872d044514864"
+source = "git+https://github.com/nessalabs/shepherd?rev=97d400edb72c6e0c286298313abfd65050edc14d#97d400edb72c6e0c286298313abfd65050edc14d"
 dependencies = [
  "async-trait",
  "futures-util",
@@ -9764,7 +9764,7 @@ dependencies = [
 [[package]]
 name = "shepherd-domain"
 version = "0.1.0"
-source = "git+https://github.com/nessalabs/shepherd?rev=85ee0d55acabf5f91b8cac2e925872d044514864#85ee0d55acabf5f91b8cac2e925872d044514864"
+source = "git+https://github.com/nessalabs/shepherd?rev=97d400edb72c6e0c286298313abfd65050edc14d#97d400edb72c6e0c286298313abfd65050edc14d"
 dependencies = [
  "thiserror 2.0.20",
 ]
@@ -9772,7 +9772,7 @@ dependencies = [
 [[package]]
 name = "shepherd-infra"
 version = "0.1.0"
-source = "git+https://github.com/nessalabs/shepherd?rev=85ee0d55acabf5f91b8cac2e925872d044514864#85ee0d55acabf5f91b8cac2e925872d044514864"
+source = "git+https://github.com/nessalabs/shepherd?rev=97d400edb72c6e0c286298313abfd65050edc14d#97d400edb72c6e0c286298313abfd65050edc14d"
 dependencies = [
  "async-trait",
  "libc",

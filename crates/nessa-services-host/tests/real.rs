@@ -13,7 +13,7 @@ use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::search_path::LaunchSearchPath;
 use nessa_conversation_core::ConversationId;
 use nessa_services::{
-    application::{Logs, Services, StartRequest, Started},
+    application::{Logs, Places, Services, StartRequest, Started},
     domain::{Actor, Port, Service, ServiceCommand, ServiceId, ServiceName, State},
 };
 use nessa_services_host::{LogFiles, LoopbackPorts, ShepherdKeeper, SqlServices};
@@ -24,6 +24,15 @@ struct ThisPath;
 impl LaunchSearchPath for ThisPath {
     async fn search_path(&self) -> Option<OsString> {
         std::env::var_os("PATH")
+    }
+}
+
+struct Here;
+
+#[async_trait]
+impl Places for Here {
+    async fn works_here(&self, _: &ConversationId) -> Option<bool> {
+        Some(true)
     }
 }
 
@@ -48,14 +57,16 @@ async fn gateway(root: &Path) -> Services {
         Arc::new(ThisPath),
     );
     let store = SqlServices::open(&root.join("services.sqlite3")).unwrap();
-    Services::open(
+    let services = Services::open(
         Arc::new(keeper.unwrap()),
         Arc::new(store),
         Arc::new(LoopbackPorts),
         Arc::new(logs),
     )
     .await
-    .unwrap()
+    .unwrap();
+    services.attach(Arc::new(Here));
+    services
 }
 
 fn root() -> tempfile::TempDir {

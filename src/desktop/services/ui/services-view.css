@@ -48,9 +48,12 @@
   }
 }
 
+.services-all.services-all {
+  font-weight: 400;
+}
+
 .services-all.services-all:not(:hover) {
   color: var(--desktop-muted);
-  font-weight: 400;
 }
 
 .services-all {

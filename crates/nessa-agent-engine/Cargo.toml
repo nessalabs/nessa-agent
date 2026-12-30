@@ -33,7 +33,7 @@ nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
 nessa-types = { path = "../nessa-types" }
 rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
 serde_json = "1"
-shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf5f91b8cac2e925872d044514864" }
+shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "97d400edb72c6e0c286298313abfd65050edc14d" }
 tempfile = "3"
 tokio = { version = "1", features = ["test-util", "rt-multi-thread"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
