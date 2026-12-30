@@ -3212,7 +3212,7 @@ export interface SessionsGetWorkResult {
   /** Absent when the session has no worktree of its own on this machine. */
   work?: SessionWorkStanding
 }
-/** What became of the work. Only done changed the branch it goes onto. conflict: other changes to the same lines are on it. open_edits: files with open edits, or files Git does not know, are in the way in the project's folder. other_repository: the worktree holds another repository. worktree_unfinished and project_unfinished: Git has not finished something there, such as a merge. worktree_unreadable: not all of the worktree could be read. worktree_on_other_branch: the worktree is not on the session's own branch. branch_in_use: another folder than the project's is on the branch. branch_moving: others kept committing to it. */
+/** What became of the work. Only done changed the branch it goes onto. conflict: other changes to the same lines are on it. open_edits: files with open edits, or files Git does not know, are in the way in the project's folder. other_repository: the worktree holds another repository. worktree_unfinished and project_unfinished: Git has not finished something there, such as a merge. worktree_unreadable: not all of the worktree could be read. worktree_on_other_branch: the worktree is not on the session's own branch. branch_in_use: another folder than the project's is on the branch. branch_moving: others kept working on it, such as another session whose work was being added. */
 export const SessionWorkOutcome = {
   Done: "done",
   NothingNew: "nothing_new",

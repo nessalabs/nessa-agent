@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 
 const NESSA_MADE_IT: [&str; 4] = ["-c", "user.name=Nessa", "-c", "user.email=nessa@localhost"];
 
+const AS_NESSA_MERGES: [&str; 4] = ["-c", "merge.default=text", "-c", "pull.twohead=ort"];
+
 const QUIETLY: [&str; 6] = [
     "-c",
     "gc.auto=0",
@@ -56,6 +58,7 @@ impl GitWorktrees {
             .env("GIT_CONFIG_KEY_0", format!("branch.{branch}.mergeoptions"))
             .env("GIT_CONFIG_VALUE_0", "")
             .args(QUIETLY)
+            .args(AS_NESSA_MERGES)
             .args(args)
             .output()
             .await
@@ -100,7 +103,16 @@ impl GitWorktrees {
         let tip = self.tip(project, branch).await?;
         match tip.as_deref() {
             Some(tip) if tip == from => {}
-            Some(tip) if self.has_commit(project, tip, to).await? => return Ok(Moved::There),
+            Some(tip) if self.has_commit(project, tip, to).await? => {
+                let made = format!("{from}..{tip}");
+                let made = words(["rev-list", "--first-parent", &made]);
+                let made = self.run(project, None, made).await?;
+                return if made.lines().any(|commit| commit == to) {
+                    Ok(Moved::There)
+                } else {
+                    Err(git_failed("Git combined the work in another way"))
+                };
+            }
             _ => return Ok(Moved::NoLongerFrom),
         }
         let in_the_way = said.lines().filter_map(|line| line.strip_prefix('\t'));
@@ -124,8 +136,9 @@ impl CarriesWork for GitWorktrees {
         if folder.join(".git").symlink_metadata().is_err() {
             return Ok(Some(HeldWork::NotWhole));
         }
-        if let Some(work) = self.git_at_work(folder).await? {
-            return Ok(Some(work));
+        let unmerged = words(["ls-files", "--unmerged"]);
+        if self.is_at_work(folder).await? || !self.run(folder, None, unmerged).await?.is_empty() {
+            return Ok(Some(HeldWork::GitAtWork));
         }
         let unknown = [
             "ls-files",
@@ -136,8 +149,15 @@ impl CarriesWork for GitWorktrees {
             ":/",
         ];
         let unknown = self.run(folder, None, words(unknown)).await?;
-        if unknown.split('\0').any(|path| path.ends_with('/')) {
-            return Ok(Some(HeldWork::OtherRepository));
+        for path in unknown.split('\0') {
+            let bare = path.strip_suffix("HEAD").map(|inside| folder.join(inside));
+            let is_bare = match bare {
+                Some(place) => unless_absent(place.join("objects").metadata())?.is_some(),
+                None => false,
+            };
+            if is_bare || path.ends_with('/') {
+                return Ok(Some(HeldWork::OtherRepository));
+            }
         }
         let listed = self.listed(folder).await?;
         Ok(if listed.fills_a_submodule {
@@ -196,6 +216,7 @@ impl CarriesWork for GitWorktrees {
 
     async fn combine(&self, project: &Path, merge: Merge<'_>) -> Result<Combined, AwayError> {
         let mut command = self.git(project);
+        command.args(AS_NESSA_MERGES);
         command.args(["merge-tree", "--write-tree", "--name-only"]);
         command.args(["--no-messages", "-z"]);
         if let Some(base) = merge.base {

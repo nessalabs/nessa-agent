@@ -1,7 +1,7 @@
 use super::saved_files::SavedFiles;
 use crate::{
     application::CopyRecords,
-    domain::{AwayError, OwnCopy, StepKind, WorkStep},
+    domain::{AwayError, OwnCopy, StepKind, StepState, WorkStep},
 };
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -30,13 +30,21 @@ enum StoredKind {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum StoredState {
+    Written,
+    Landed,
+    Noted,
+}
+
+#[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct StoredStep {
     kind: StoredKind,
     before: String,
     after: String,
     who: String,
-    is_noted: bool,
+    state: StoredState,
 }
 
 impl From<WorkStep> for StoredStep {
@@ -46,7 +54,7 @@ impl From<WorkStep> for StoredStep {
             before,
             after,
             who,
-            is_noted,
+            state,
         } = step;
         Self {
             kind: match kind {
@@ -57,7 +65,11 @@ impl From<WorkStep> for StoredStep {
             before,
             after,
             who,
-            is_noted,
+            state: match state {
+                StepState::Written => StoredState::Written,
+                StepState::Landed => StoredState::Landed,
+                StepState::Noted => StoredState::Noted,
+            },
         }
     }
 }
@@ -73,7 +85,11 @@ impl From<StoredStep> for WorkStep {
             before: stored.before,
             after: stored.after,
             who: stored.who,
-            is_noted: stored.is_noted,
+            state: match stored.state {
+                StoredState::Written => StepState::Written,
+                StoredState::Landed => StepState::Landed,
+                StoredState::Noted => StepState::Noted,
+            },
         }
     }
 }

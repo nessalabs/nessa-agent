@@ -4,7 +4,7 @@ use nessa_away::{
         AskForStart, CopyRecords, HeldWork, NotDone, OwnCopies, StartsFrom, ThreadStands, WorkDone,
         WorkStands,
     },
-    domain::{AwayError, StepKind, WorkStep},
+    domain::{AwayError, StepKind, StepState, WorkStep},
     infrastructure::{FileCopyRecords, GitWorktrees},
 };
 use std::{
@@ -20,6 +20,7 @@ struct Project {
     root: PathBuf,
     notes: Arc<Notes>,
     own: OwnCopies,
+    stands: Arc<Standing>,
 }
 
 impl Project {
@@ -37,12 +38,14 @@ impl Project {
             Arc::new(FileCopyRecords::new(root.join("records"))),
             notes.clone(),
         );
-        own.bind_chats(Arc::new(Standing(Mutex::new(ThreadStands::Open))));
+        let stands = Arc::new(Standing(Mutex::new(ThreadStands::Open)));
+        own.bind_chats(stands.clone());
         let project = Self {
             world,
             root,
             notes,
             own,
+            stands,
         };
         project.commits("lines.txt", "1\n2\n3\n4\n5\n6\n7\n8\n9\n");
         git(&project.world.project, &["branch", "later"]);
@@ -268,6 +271,7 @@ async fn spec_chatwork_002_an_open_edit_elsewhere_stays() {
 #[tokio::test]
 async fn spec_chatwork_003_a_conflict_changes_nothing() {
     let project = Project::new();
+    project.git(&["config", "merge.default", "union"]);
     let copy = project.chat(ONE, "main").await;
     write(&copy, "lines.txt", "the chat's\n");
     write(&copy, "app/a.txt", "the chat's\n");
@@ -468,7 +472,7 @@ async fn spec_chatwork_006_steps_that_never_landed_push_nothing_out() {
             before: before.clone(),
             after: "0123456789012345678901234567890123456789".into(),
             who: "owner".into(),
-            is_noted: false,
+            state: StepState::Written,
         });
     }
     assert_eq!(kept.steps.len(), 20);
@@ -503,6 +507,8 @@ async fn spec_chatwork_001_merge_settings_do_not_change_it() {
     for (name, value) in [
         ("branch.main.mergeoptions", "-s ours --no-ff"),
         ("merge.ff", "false"),
+        ("pull.twohead", "ours"),
+        ("merge.default", "union"),
         ("diff.external", "true"),
         ("commit.gpgSign", "true"),
     ] {
@@ -554,6 +560,10 @@ async fn spec_chatwork_007_a_copy_that_is_not_whole() {
     let done = project.own.add_work(ONE, "owner").await;
     assert_eq!(done, Err(NotDone::NotWhole(HeldWork::OtherRepository)));
     std::fs::remove_dir_all(copy.join("deep")).unwrap();
+    git(&copy, &["init", "-q", "--bare", "deep/bare.git"]);
+    let done = project.own.add_work(ONE, "owner").await;
+    assert_eq!(done, Err(NotDone::NotWhole(HeldWork::OtherRepository)));
+    std::fs::remove_dir_all(copy.join("deep")).unwrap();
     git(&copy, &["bisect", "start"]);
     let done = project.own.add_work(ONE, "owner").await;
     assert_eq!(done, Err(NotDone::NotWhole(HeldWork::GitAtWork)));
@@ -577,6 +587,47 @@ async fn spec_chatwork_007_a_repository_git_ignores_stays_behind() {
     assert_eq!(project.reads("made.txt").as_deref(), Some("made\n"));
     assert!(!project.at("build").exists());
     assert!(copy.join("build/checkout/.git").exists());
+}
+
+#[tokio::test]
+async fn spec_chatwork_007_a_conflict_in_the_copy() {
+    let project = Project::new();
+    let copy = project.chat(ONE, "main").await;
+    write(&copy, "lines.txt", "put away\n");
+    git(&copy, &["stash"]);
+    write(&copy, "lines.txt", "the chat's\n");
+    git(&copy, &["commit", "-qam", "The agent's own"]);
+    let pop = std::process::Command::new("git")
+        .args(["stash", "pop"])
+        .current_dir(&copy)
+        .output();
+    assert!(pop.is_ok_and(|ran| !ran.status.success()));
+    let done = project.own.add_work(ONE, "owner").await;
+    assert_eq!(done, Err(NotDone::NotWhole(HeldWork::GitAtWork)));
+    write(&copy, "lines.txt", "both\n");
+    git(&copy, &["add", "lines.txt"]);
+    project.adds(ONE).await;
+    assert_eq!(project.reads("lines.txt").as_deref(), Some("both\n"));
+}
+
+#[tokio::test]
+async fn spec_chatwork_007_undo_is_refused_too() {
+    let project = Project::new();
+    let copy = project.chat(ONE, "later").await;
+    write(&copy, "made.txt", "made\n");
+    project.adds(ONE).await;
+    let before = project.tip("later");
+    let other = project.root.join("other");
+    project.git(&["worktree", "add", "-q", other.to_str().unwrap(), "later"]);
+    let done = project.own.undo_work(ONE, "owner").await;
+    assert_eq!(done, Err(NotDone::TargetElsewhere));
+    project.git(&["worktree", "remove", other.to_str().unwrap()]);
+    project.git(&["bisect", "start"]);
+    let done = project.own.undo_work(ONE, "owner").await;
+    assert_eq!(done, Err(NotDone::TargetAtWork));
+    project.git(&["bisect", "reset"]);
+    assert_eq!(project.tip("later"), before);
+    project.undoes(ONE).await;
 }
 
 #[tokio::test]
@@ -775,4 +826,39 @@ async fn spec_chatwork_008_a_refusal_that_can_not_be_audited_changes_nothing() {
         Err(NotDone::Failed(AwayError::Unrecorded(_)))
     ));
     assert_eq!(project.tip("main"), before);
+}
+
+#[tokio::test]
+async fn spec_chatwork_008_a_step_is_audited_after_its_commit_is_gone() {
+    for (action, is_deleted) in [
+        ("work_saved", false),
+        ("work_added", false),
+        ("work_added", true),
+        ("work_undone", false),
+    ] {
+        let project = Project::new();
+        let copy = project.chat(ONE, "main").await;
+        write(&copy, "made.txt", "made\n");
+        let before = project.tip("main");
+        if action == "work_undone" {
+            project.adds(ONE).await;
+        }
+        *project.notes.1.lock().unwrap() = Some(action);
+        let done = match action {
+            "work_undone" => project.own.undo_work(ONE, "owner").await,
+            _ => project.own.add_work(ONE, "owner").await,
+        };
+        assert!(matches!(done, Err(NotDone::Unrecorded(_))), "{done:?}");
+        project.git(&["reset", "-q", "--hard", &before]);
+        git(&copy, &["reset", "-q", "--hard", &before]);
+        if is_deleted {
+            *project.stands.0.lock().unwrap() = ThreadStands::Deleted;
+        }
+        project.own.look().await;
+        assert!(project.records().read(ONE).unwrap().is_some());
+        *project.notes.1.lock().unwrap() = None;
+        project.own.look().await;
+        assert!(project.noted().contains(&(action.to_owned(), false)));
+        assert_eq!(project.records().read(ONE).unwrap().is_none(), is_deleted);
+    }
 }

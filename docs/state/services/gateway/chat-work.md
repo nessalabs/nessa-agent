@@ -55,7 +55,9 @@ commit. Nessa writes down each step's commit before the target moves, and never 
 that it landed. So after a stop halfway there is nothing to repair but the audit log.
 
 Nessa knows which steps have their audit event. One that landed without it gets it
-before the next step, or the next time Nessa looks at its copies.
+before the next step, or the next time Nessa looks at its copies. When Nessa saw the step
+land, that is written down too, so the event does not depend on what happens to the
+branch later. A copy that owes an event is not cleaned up.
 
 ## Adding again after an undo
 
@@ -81,7 +83,8 @@ One chat with two pieces of work, one target and three steps. Somebody else, or 
 chat, commits to the target at any moment. A person can have an edit open in a file the
 work also changes. Nessa can stop after it wrote a step down, or fail to write a step's audit event. The model leaves out
 conflicts between two changes of the same lines: Git finds those before anything is
-written down, and the tests cover them.
+written down. It takes the save as one instant, though it is written down and moves its
+branch as an add does, and nobody resets the target. The tests cover all three.
 
 ## Negative controls
 

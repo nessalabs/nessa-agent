@@ -374,6 +374,7 @@ impl OwnCopies {
     }
 
     async fn forget(&self, copy: &OwnCopy) -> Result<(), AwayError> {
+        self.owes_no_event(&copy.chat).await?;
         let cause = "the chat was deleted";
         let cleared = self
             .worktrees

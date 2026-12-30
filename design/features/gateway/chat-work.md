@@ -27,13 +27,19 @@ Sources: [issue 3312](https://github.com/nessalabs/nessa-agent/issues/3312),
   English.
 - When another program holds the lock on the target's name, Git can write the files
   before it finds out. The branch stays, and trying again finishes the add.
-- A step that landed when Nessa stopped before noting it can be in the audit log twice.
+- A step's audit event can be written twice when Nessa stops, or can not save its record,
+  right after writing it. It is missing only when Nessa stops between the move and the
+  note and somebody then takes the commit out of the branch's history.
+- While work is added, the chats of the family can not be read or written to, and an
+  agent that messages one of them can be told to try again. Nessa waits at most 5
+  seconds for the family and 10 for other adds in the repository. Git's own work on the
+  files has no limit.
 - Threads that share a chat's copy are the ones Nessa knows. A program an agent left
   running can still write there while the work is added. What it writes later is new work.
 
 ## Requirements
 
-- **CHATWORK-001**: Adding saves the chat's open changes as a commit on its own branch, then brings all of its work that is not there yet onto the target as one commit with both histories. Files Git ignores stay behind, repositories among them. Settings that change how Git merges do not change the result. When the target is the branch the project's folder is on, the folder shows the work.
+- **CHATWORK-001**: Adding saves the chat's open changes as a commit on its own branch, then brings all of its work that is not there yet onto the target as one commit with both histories. Files Git ignores stay behind, repositories among them. A person's settings for how Git merges do not change the result; a repository's own attributes do. When the target is the branch the project's folder is on, the folder shows the work.
   Required scenarios: adds-to-the-folder, adds-to-a-branch-no-folder-has, open-changes-are-saved, merge-settings-do-not-change-it, added-through-the-gateway
 - **CHATWORK-002**: Nothing a person has open is overwritten. When a file the work changes has an open edit, or an untracked or ignored file is in the way, adding and undoing change nothing and name the files.
   Required scenarios: an-open-edit-in-the-way, an-untracked-file-in-the-way, an-open-edit-elsewhere-stays
@@ -49,11 +55,11 @@ Sources: [issue 3312](https://github.com/nessalabs/nessa-agent/issues/3312),
 - **CHATWORK-006**: Whether work was added is read from Git each time. After Nessa stopped halfway, the answer is what Git has. A step that never landed pushes no step out that did.
   Required scenarios: stopped-before-it-landed, stopped-after-it-landed, the-target-was-reset, steps-that-never-landed-push-nothing-out, a-locked-branch-can-be-tried-again
   Model rules: gateway-chat-work#KnowsWhatLanded
-- **CHATWORK-007**: Adding and undoing are refused, with nothing changed, while a turn runs in the chat or in a thread that shares its copy, for a chat without its own copy on this machine, when the target is gone, when another folder than the project's is on the target, and when Git has not finished something in the project's folder: a merge, rebase, cherry-pick, revert, patch or bisect. No turn starts in those chats until it is done. Adding is also refused for a copy whose folder is gone or on another branch than its own, that holds another repository Git does not ignore, or in which Git has not finished something.
-  Required scenarios: while-a-turn-runs, a-turn-that-starts-meanwhile-waits, no-copy-of-its-own, work-that-is-not-on-this-machine, a-copy-that-is-not-whole, a-copy-on-another-branch, the-copys-folder-is-gone, a-repository-git-ignores-stays-behind, the-target-is-gone, another-folder-has-the-target, git-has-not-finished-in-the-projects-folder
+- **CHATWORK-007**: Adding and undoing are refused, with nothing changed, while a turn runs in the chat or in a thread that shares its copy, for a chat without its own copy on this machine, when the target is gone, when another folder than the project's is on the target, and when Git has not finished something in the project's folder: a merge, rebase, cherry-pick, revert, patch or bisect. No turn starts in those chats until it is done. Adding is also refused for a copy whose folder is gone or on another branch than its own, that holds an untracked repository Git does not ignore, or in which Git has not finished something or files still conflict.
+  Required scenarios: while-a-turn-runs, a-chat-that-stays-busy, undo-is-refused-too, a-conflict-in-the-copy, a-turn-that-starts-meanwhile-waits, no-copy-of-its-own, work-that-is-not-on-this-machine, a-copy-that-is-not-whole, a-copy-on-another-branch, the-copys-folder-is-gone, a-repository-git-ignores-stays-behind, the-target-is-gone, another-folder-has-the-target, git-has-not-finished-in-the-projects-folder
   Model rules: gateway-chat-work#NoTurnMeanwhile
 - **CHATWORK-008**: Saving, adding and undoing each write one audit event with the branch that moved, its commit before and after, the cause, who asked, and the failure if there was one. When the event can not be written the answer is a failure that says it may have happened, no other step is taken, and the event is written as soon as it can be. A refusal because a turn runs, or because the chat has no copy, changes nothing of the copy and has no event.
-  Required scenarios: each-step-is-audited, a-step-that-was-not-audited-is-audited-later, a-refusal-that-can-not-be-audited-changes-nothing
+  Required scenarios: each-step-is-audited, a-step-that-was-not-audited-is-audited-later, a-step-is-audited-after-its-commit-is-gone, a-refusal-that-can-not-be-audited-changes-nothing
   Model rules: gateway-chat-work#OneAtMostIsUnnoted
 - **CHATWORK-009**: `sessions.getWork`, `sessions.addWork` and `sessions.undoWork` answer only the chat's owner. What became of the work is an outcome with at most the first 100 files, and says when there are more. A refusal says whether it may have happened.
   Required scenarios: only-the-owner-asks, where-the-work-stands-is-told, each-outcome-is-told, a-refusal-says-whether-it-may-have-happened, a-shut-door-changes-nothing

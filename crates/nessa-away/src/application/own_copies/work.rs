@@ -1,10 +1,14 @@
 use super::OwnCopies;
 use crate::{
     application::{Combined, HeldWork, Merge, Moved},
-    domain::{AwayError, OwnCopy, StepKind, WorkStep},
+    domain::{AwayError, OwnCopy, StepKind, StepState, WorkStep},
 };
+use nessa_timer::clock;
+use std::time::Duration;
+use tokio::sync::OwnedMutexGuard;
 
 const MOST_TRIES: usize = 3;
+const MOST_WAIT_FOR_OTHERS: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorkStands {
@@ -52,7 +56,7 @@ impl NotDone {
             Self::TargetGone => "the branch is gone".into(),
             Self::TargetElsewhere => "another folder is on the branch".into(),
             Self::TargetAtWork => "Git had not finished something in the project's folder".into(),
-            Self::TargetMoves => "the branch kept moving".into(),
+            Self::TargetMoves => "others kept working on the branch".into(),
             Self::NothingToUndo => "nothing was added".into(),
             Self::Failed(error) | Self::Unrecorded(error) => error.to_string(),
         }
@@ -83,10 +87,13 @@ impl OwnCopies {
         let lock = self.locks.of(chat);
         let _held = lock.lock().await;
         let mut copy = self.made(chat)?.ok_or(NotDone::NoCopy)?;
-        let _alone = self.alone_in_the_repository(&copy).await;
-        let done = match self.save_work(&mut copy, who).await {
-            Ok(()) => self.carry(&mut copy, StepKind::Add, who).await,
-            Err(why) => Err(why),
+        let alone = self.alone_in_the_repository(&copy).await;
+        let done = match alone {
+            None => Err(NotDone::TargetMoves),
+            Some(_) => match self.save_work(&mut copy, who).await {
+                Ok(()) => self.carry(&mut copy, StepKind::Add, who).await,
+                Err(why) => Err(why),
+            },
         };
         self.note_refused(&copy, "work_added", &done, who).await?;
         done
@@ -96,10 +103,13 @@ impl OwnCopies {
         let lock = self.locks.of(chat);
         let _held = lock.lock().await;
         let mut copy = self.made(chat)?.ok_or(NotDone::NoCopy)?;
-        let _alone = self.alone_in_the_repository(&copy).await;
-        let done = match self.settle(&mut copy).await {
-            Ok(()) => self.carry(&mut copy, StepKind::Undo, who).await,
-            Err(why) => Err(why.into()),
+        let alone = self.alone_in_the_repository(&copy).await;
+        let done = match alone {
+            None => Err(NotDone::TargetMoves),
+            Some(_) => match self.settle(&mut copy).await {
+                Ok(()) => self.carry(&mut copy, StepKind::Undo, who).await,
+                Err(why) => Err(why.into()),
+            },
         };
         self.note_refused(&copy, "work_undone", &done, who).await?;
         done
@@ -109,10 +119,12 @@ impl OwnCopies {
         Ok(self.records.read(chat)?.filter(|copy| copy.is_made))
     }
 
-    async fn alone_in_the_repository(&self, copy: &OwnCopy) -> tokio::sync::OwnedMutexGuard<()> {
+    async fn alone_in_the_repository(&self, copy: &OwnCopy) -> Option<OwnedMutexGuard<()>> {
         let home = self.worktrees.home(&copy.project, &copy.folder).await;
         let repository = self.repositories.of(&home.to_string_lossy());
-        repository.lock_owned().await
+        clock::timeout(MOST_WAIT_FOR_OTHERS, repository.lock_owned())
+            .await
+            .ok()
     }
 
     async fn last_landed<'a>(
@@ -168,9 +180,12 @@ impl OwnCopies {
         self.notes_down(copy, &after).map_err(NotDone::Unrecorded)
     }
 
-    pub(super) async fn settle(&self, copy: &mut OwnCopy) -> Result<(), AwayError> {
-        let waiting = copy.steps.iter().filter(|step| !step.is_noted);
-        for step in waiting.cloned().collect::<Vec<_>>() {
+    async fn settle(&self, copy: &mut OwnCopy) -> Result<(), AwayError> {
+        let steps = copy.steps.clone();
+        for step in steps.iter().filter(|step| step.state == StepState::Landed) {
+            self.notes_down(copy, &step.after)?;
+        }
+        for step in steps.iter().filter(|step| step.state == StepState::Written) {
             let (project, branch) = (&copy.project, copy.branch_of(step.kind));
             let Some(tip) = self.worktrees.tip(project, branch).await? else {
                 continue;
@@ -187,11 +202,22 @@ impl OwnCopies {
         let Some(mut copy) = self.made(chat)? else {
             return Ok(());
         };
-        if copy.steps.iter().all(|step| step.is_noted) {
+        if copy.steps.iter().all(|step| step.state == StepState::Noted) {
             return Ok(());
         }
-        let _alone = self.alone_in_the_repository(&copy).await;
+        let Some(_alone) = self.alone_in_the_repository(&copy).await else {
+            return Err(AwayError::AtWork);
+        };
         self.settle(&mut copy).await
+    }
+
+    pub(super) async fn owes_no_event(&self, chat: &str) -> Result<(), AwayError> {
+        let settled = self.settle_later(chat).await;
+        let copy = self.made(chat)?;
+        if copy.is_some_and(|copy| copy.owes_an_event()) {
+            return settled;
+        }
+        Ok(())
     }
 
     fn writes_down(
@@ -207,7 +233,7 @@ impl OwnCopies {
             before: before.to_owned(),
             after: after.to_owned(),
             who: who.to_owned(),
-            is_noted: false,
+            state: StepState::Written,
         });
         self.records.save(copy)?;
         Ok(known)
@@ -230,9 +256,14 @@ impl OwnCopies {
         };
         let branch = copy.branch_of(step.kind);
         let moved = (at(branch, &step.before), at(branch, &step.after));
-        self.note(copy, action, (&moved.0, &moved.1), cause, None, &step.who)?;
-        copy.marks_noted(after);
-        self.records.save(copy)
+        let noted = self.note(copy, action, (&moved.0, &moved.1), cause, None, &step.who);
+        let state = match noted {
+            Ok(()) => StepState::Noted,
+            Err(_) => StepState::Landed,
+        };
+        copy.marks(after, state);
+        self.records.save(copy)?;
+        noted
     }
 
     async fn carry(

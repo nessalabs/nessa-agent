@@ -143,19 +143,27 @@ impl OwnCopy {
     pub fn writes_down(&mut self, step: WorkStep) {
         self.steps.push(step);
         if self.steps.len() > MOST_STEPS {
-            let unlanded = self.steps.iter().position(|step| !step.is_noted);
+            let unlanded = self
+                .steps
+                .iter()
+                .position(|step| step.state == StepState::Written);
             let last = self.steps.len() - 1;
             self.steps
                 .remove(unlanded.filter(|at| *at < last).unwrap_or(0));
         }
     }
 
-    pub fn marks_noted(&mut self, after: &str) {
-        self.steps
-            .retain(|step| step.kind != StepKind::Save || step.after != after);
-        for step in &mut self.steps {
-            step.is_noted |= step.after == after;
+    pub fn marks(&mut self, after: &str, state: StepState) {
+        for step in self.steps.iter_mut().filter(|step| step.after == after) {
+            step.state = state;
         }
+        self.steps
+            .retain(|step| step.kind != StepKind::Save || step.state != StepState::Noted);
+    }
+
+    pub fn owes_an_event(&self) -> bool {
+        let mut steps = self.steps.iter();
+        steps.any(|step| step.state == StepState::Landed)
     }
 
     pub fn branch_of(&self, kind: StepKind) -> &str {
@@ -164,6 +172,13 @@ impl OwnCopy {
             StepKind::Add | StepKind::Undo => &self.from,
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StepState {
+    Written,
+    Landed,
+    Noted,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -179,7 +194,7 @@ pub struct WorkStep {
     pub before: String,
     pub after: String,
     pub who: String,
-    pub is_noted: bool,
+    pub state: StepState,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

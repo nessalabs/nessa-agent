@@ -978,6 +978,20 @@ async fn spec_chatwork_007_a_turn_that_starts_meanwhile_waits() {
 }
 
 #[tokio::test]
+async fn spec_chatwork_007_a_chat_that_stays_busy() {
+    let family = Family::new().await;
+    let (service, parent) = (&family.service, &family.parent);
+    let gates = service.inner.records.mode_changes();
+    let busy = gates.lock(parent).await;
+    let refused = family.adds(parent).await;
+    assert!(matches!(refused, Err(ConversationError::TurnRunning)));
+    assert!(family.copies.asked.lock().unwrap().is_empty());
+    drop(busy);
+    family.adds_when_all_are_idle(parent).await;
+    family.end().await;
+}
+
+#[tokio::test]
 async fn spec_chatwork_009_only_the_owner_asks() {
     let family = Family::new().await;
     let (service, parent) = (&family.service, &family.parent);
