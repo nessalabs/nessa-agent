@@ -130,7 +130,7 @@ function Row({ row, onAct }: { row: CardRow; onAct: (act: ChatCardAct) => void }
           end={row.mark ? <Checks mark={row.mark} /> : null}
           onPress={() => onAct({ kind: "pull", url: row.url })}
         >
-          <span className="chat-card-quiet">#{row.number}</span> {row.words}
+          <span className="chat-card-quiet">{`#${row.number}`}</span> {row.words}
         </Line>
       )
     case "connect":

@@ -16,7 +16,55 @@ import {
   dragBrowserBeside,
 } from "../shared.mjs"
 
+const chatCardSources = [
+  "src/desktop/chat-card/",
+  "src/desktop/workspace/ui/source-list/thread-row.tsx",
+]
+
+const restOnChat = async (page, row) => {
+  await page.locator(row).first().scrollIntoViewIfNeeded()
+  const box = await page.locator(row).first().boundingBox()
+  await page.mouse.move(box.x + 60, box.y + box.height / 2, { steps: 3 })
+  await page.locator('[data-chat-card-row="pull"]').waitFor()
+}
+
 export const screens = [
+  {
+    name: "chat-card-sidebar",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await page.evaluate(() =>
+        localStorage.setItem("nessa.desktop.workspace-layout", "sidebar"),
+      )
+      await advancedMode(page)
+      await restOnChat(page, '.workspace-thread-row[data-chat-card="rate-limit"]')
+    },
+    sources: chatCardSources,
+  },
+  {
+    name: "chat-card-chats-page",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await advancedMode(page)
+      await issuesLayout(page)
+      await page
+        .locator(".issues-side")
+        .getByText("gateway", { exact: true })
+        .first()
+        .click()
+      await page.getByRole("button", { name: "Add", exact: true }).click()
+      await page
+        .getByRole("button", { name: /^Chats/ })
+        .first()
+        .click()
+      await restOnChat(page, '.project-chats-row[data-chat-card="reconnect-storm"]')
+    },
+    sources: [...chatCardSources, "src/desktop/issues/ui/project-chats.tsx"],
+  },
   {
     name: "project-app-pane",
     page: "/desktop.html",
