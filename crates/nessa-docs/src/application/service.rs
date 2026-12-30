@@ -208,6 +208,18 @@ impl LiveDocs {
         self
     }
 
+    async fn release_room(&self, doc: &DocId) {
+        if let Some(worker) = &self.cell_worker {
+            worker.release_room(doc).await;
+        }
+    }
+
+    fn owns_shard(&self, doc: &DocId) -> bool {
+        self.cell_worker
+            .as_ref()
+            .is_none_or(|worker| worker.owns_shard(doc))
+    }
+
     async fn opened<'a>(
         &self,
         doc: &DocId,
@@ -229,9 +241,7 @@ impl LiveDocs {
                 match Session::open(&self.ports, doc, self.checkpoints.clone()).await {
                     Ok(open) => Ok(session.insert(open)),
                     Err(refusal) => {
-                        if let Some(worker) = &self.cell_worker {
-                            worker.release_room(doc).await;
-                        }
+                        self.release_room(doc).await;
                         if refusal == DocRefusal::NotFound {
                             forget(&self.ports, doc, slot).await?;
                         }
@@ -252,21 +262,18 @@ impl LiveDocs {
         match ended {
             None => Ok(()),
             Some(ConnectionEnd::Idle) => {
-                if let Some(worker) = &self.cell_worker {
-                    worker.release_room(doc).await;
-                }
+                self.release_room(doc).await;
                 slot.finished();
                 slot.look_again(false);
                 Ok(())
             }
             Some(ConnectionEnd::Removed) => {
-                if let Some(worker) = &self.cell_worker {
-                    worker.release_room(doc).await;
-                }
+                self.release_room(doc).await;
                 forget(&self.ports, doc, slot).await?;
                 Err(DocRefusal::NotFound)
             }
             Some(_) => {
+                self.release_room(doc).await;
                 slot.look_again(true);
                 Ok(())
             }
@@ -566,6 +573,7 @@ impl LiveDocs {
         if let Some(mut open) = session.take() {
             open.end(ConnectionEnd::Removed);
         }
+        self.release_room(doc).await;
         forget(&self.ports, doc, &slot).await
     }
 
@@ -722,6 +730,10 @@ impl LiveDocs {
         let Some(Look { at, unsettled }) = *slot.look() else {
             return;
         };
+        if !self.owns_shard(doc) {
+            slot.finished();
+            return;
+        }
         if at > clock::now() {
             return;
         }
@@ -729,6 +741,7 @@ impl LiveDocs {
         let looked = match self.ports.versions.left(doc).await {
             Ok(_) if unsettled => self.opened(doc, slot, session).await.map(|_| ()),
             Ok(_) => {
+                self.release_room(doc).await;
                 slot.finished();
                 Ok(())
             }
@@ -736,6 +749,7 @@ impl LiveDocs {
             Err(refusal) => Err(refusal.into()),
         };
         if let Err(DocRefusal::NotADocument | DocRefusal::TooLarge) = looked {
+            self.release_room(doc).await;
             slot.finished();
         }
         if let Err(refusal) = looked {
@@ -755,11 +769,14 @@ impl LiveDocs {
                 return Ok(());
             };
             after = Some(last.doc.clone());
-            let slots = page.into_iter().map(|LoggedDoc { doc, unsettled }| {
-                let slot = self.slot(&doc);
-                slot.look_from(clock::now(), unsettled);
-                (doc, slot)
-            });
+            let slots = page
+                .into_iter()
+                .filter(|logged| self.owns_shard(&logged.doc))
+                .map(|LoggedDoc { doc, unsettled }| {
+                    let slot = self.slot(&doc);
+                    slot.look_from(clock::now(), unsettled);
+                    (doc, slot)
+                });
             let tended = finish(self.start_tending(slots.collect()));
             if clock::timeout(PAGE_WAIT, tended).await.is_err() {
                 tracing::warn!("a live document is still being recovered");

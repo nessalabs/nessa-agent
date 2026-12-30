@@ -39,7 +39,7 @@ use nessa_types::agents::launch::{OpeningLease, OpeningRefusal};
 /// For explicitly restricted, non-detaching subprocess profiles only.
 /// A process group is deliberately not offered as arbitrary command containment.
 pub(crate) struct ProcessScope {
-    process: Process,
+    pub(crate) process: Process,
     pub stdin: Option<ProcessInput>,
     pub stdout: Option<ProcessOutput>,
     preview_lifetime: Option<tokio::sync::watch::Sender<u32>>,
@@ -56,14 +56,14 @@ pub(crate) struct ProcessScope {
 /// Where the scope's harness runs: a child of this process, in a process
 /// group of its own, or on a host that supervises it ([`HarnessProcess`]).
 /// Both variants are boxed: a `Child` is several hundred bytes on Windows.
-enum Process {
+pub(crate) enum Process {
     Local(Box<LocalProcess>),
     Remote(Box<dyn HarnessControl>),
 }
 
 /// A harness run as this process's child, in a process group of its own.
-struct LocalProcess {
-    child: Child,
+pub(crate) struct LocalProcess {
+    pub(crate) child: Child,
     group: u32,
     #[cfg(windows)]
     started: u64,
@@ -921,8 +921,5 @@ mod tests;
 #[path = "../tests/acp/process_windows.rs"]
 mod tests;
 
-#[path = "process_helpers.rs"]
-mod helpers;
-
-pub(crate) use helpers::{probe_process, spawn_usage_command};
-use helpers::{FailedStartOutput, NoStartedChild};
+pub(crate) use crate::process_helpers::{probe_process, spawn_usage_command};
+use crate::process_helpers::{FailedStartOutput, NoStartedChild};

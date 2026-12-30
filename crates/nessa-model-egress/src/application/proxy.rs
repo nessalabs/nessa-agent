@@ -490,8 +490,6 @@ fn refused_metric(reason: TokenRefusal) {
     tracing::info!(metric = "nessa.egress.token_refused", reason = ?reason, "the egress refused a turn token");
 }
 
-const MAX_SETTLE_ATTEMPTS: u32 = 8;
-
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum SettleWrite {
     Done,
@@ -554,8 +552,8 @@ impl Settle {
                 }
                 Err(EgressStoreError::Unavailable(error)) => {
                     attempt = attempt.saturating_add(1);
-                    if self.work.is_cancelled() || attempt >= MAX_SETTLE_ATTEMPTS {
-                        tracing::error!(%error, attempt, request = %self.request_id, outcome = ?row.outcome, "giving up on settling ledger row after bounded retries or shutdown");
+                    if self.work.is_cancelled() {
+                        tracing::warn!(%error, attempt, request = %self.request_id, outcome = ?row.outcome, "settlement retry cancelled by shutdown");
                         return SettleWrite::Aborted;
                     }
                     tracing::warn!(%error, attempt, request = %self.request_id, "the egress could not settle a ledger row yet");

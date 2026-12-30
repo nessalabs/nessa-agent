@@ -19,14 +19,16 @@ use nessa_auth::{
         },
         session::{AuthenticateSession, AuthenticatedSession, ReadCurrentSession, ResumeSession},
     },
-    domain::{Action, AudienceId, Grant, IssuanceCause, PrincipalKind, Resource},
+    domain::{Action, AudienceId, Grant, IssuanceCause, Resource},
 };
 use nessa_browser_sessions::{
     application::{invalidation_reason, BrowserSessionVerifier, ReadBrowserSession, SessionStore},
     served_origin::{BearerOrigin, ServedOrigin},
 };
-use nessa_docs_core::binary_sync::{MAX_DOC_ID_BYTES, MAX_FRAME_PAYLOAD};
+use nessa_docs_core::binary_sync::{SyncFrame, SyncMessage, MAX_DOC_ID_BYTES, MAX_FRAME_PAYLOAD};
+use nessa_gateway::product::WhoseLibrary;
 use nessa_gateway_cloud::live_docs::{DocHub, DocOwner};
+use nessa_product_values::SharedRefusal;
 use nessa_timer::clock::{self, Instant};
 use serde::Serialize;
 use std::{
@@ -45,6 +47,7 @@ const MAX_PENDING_TICKETS: usize = 4096;
 const MAX_PENDING_TICKETS_PER_PRINCIPAL: usize = 16;
 const POLICY_CLOSE_CODE: u16 = 1008;
 const DOCS_READ_ACTION: &str = "docs.read";
+const DOCS_CHANGE_ACTION: &str = "docs.change";
 
 #[derive(Clone)]
 pub struct BinaryWsAuth {
@@ -57,6 +60,7 @@ pub struct BinaryWsAuth {
     pub audience: AudienceId,
     pub browser_sessions: Option<Arc<dyn SessionStore>>,
     pub revisions: Option<Arc<dyn AuthRevisionSource>>,
+    pub library: Option<Arc<WhoseLibrary>>,
 }
 
 #[derive(Serialize)]
@@ -324,16 +328,32 @@ async fn authenticate_ticket_caller(
     }
 }
 
-async fn authorize_docs_access(
+fn status_for_shared_refusal(refusal: SharedRefusal) -> StatusCode {
+    match refusal {
+        SharedRefusal::NotSignedIn => StatusCode::UNAUTHORIZED,
+        SharedRefusal::NotAllowed => StatusCode::FORBIDDEN,
+        SharedRefusal::InvalidRequest => StatusCode::BAD_REQUEST,
+        SharedRefusal::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+        SharedRefusal::Busy => StatusCode::TOO_MANY_REQUESTS,
+        SharedRefusal::RevisionMoved { .. } => StatusCode::CONFLICT,
+        _ => StatusCode::SERVICE_UNAVAILABLE,
+    }
+}
+
+async fn authorize_docs_action(
     auth: &BinaryWsAuth,
     session: &AuthenticatedSession,
     snapshot: &nessa_auth::application::ports::AccessSnapshot,
+    action_name: &'static str,
 ) -> Result<(), StatusCode> {
-    if snapshot.principal_kind != PrincipalKind::Human {
-        return Err(StatusCode::FORBIDDEN);
+    if let Some(library) = &auth.library {
+        library
+            .open(session)
+            .await
+            .map_err(status_for_shared_refusal)?;
     }
-    let docs_read = Action::new(DOCS_READ_ACTION).expect("static action is valid");
-    let grant = Grant::new(docs_read.clone(), auth.gateway.clone());
+    let action = Action::new(action_name).expect("static action is valid");
+    let grant = Grant::new(action.clone(), auth.gateway.clone());
     let may_hold = auth
         .grant_policy
         .may_hold(
@@ -350,7 +370,7 @@ async fn authorize_docs_access(
         clock: auth.clock.as_ref(),
         policy: auth.policy.as_ref(),
     }
-    .execute(session, &docs_read, &auth.gateway)
+    .execute(session, &action, &auth.gateway)
     .await
     .map_err(status_for_access_error)?;
     if decision != Decision::Allow {
@@ -372,7 +392,7 @@ async fn issue_ticket(headers: HeaderMap, State(state): State<LiveDocsWsState>) 
             Ok(caller) => caller,
             Err(status) => return with_cors(status.into_response(), allowed),
         };
-    if let Err(status) = authorize_docs_access(auth, &session, &snapshot).await {
+    if let Err(status) = authorize_docs_action(auth, &session, &snapshot, DOCS_READ_ACTION).await {
         return with_cors(status.into_response(), allowed);
     }
     let owner = DocOwner {
@@ -445,6 +465,7 @@ async fn still_authorized(
     state: &LiveDocsWsState,
     auth: &BinaryWsAuth,
     active: &ActiveTicketAuth,
+    action_name: &'static str,
 ) -> bool {
     let snapshot = if let Some((cookie_id, expected_origin)) = &active.browser_session {
         let Some(store) = &auth.browser_sessions else {
@@ -493,7 +514,7 @@ async fn still_authorized(
         }
         snapshot
     };
-    authorize_docs_access(auth, &active.session, &snapshot)
+    authorize_docs_action(auth, &active.session, &snapshot, action_name)
         .await
         .is_ok()
 }
@@ -519,7 +540,7 @@ async fn serve(mut socket: WebSocket, state: LiveDocsWsState) {
         _ => None,
     };
     if let (Some(auth), Some(active)) = (&state.auth, &grant.active_auth) {
-        if !still_authorized(&state, auth, active).await {
+        if !still_authorized(&state, auth, active, DOCS_READ_ACTION).await {
             close_with_reason(&mut socket, "revoked").await;
             return;
         }
@@ -532,7 +553,7 @@ async fn serve(mut socket: WebSocket, state: LiveDocsWsState) {
                 match rev {
                     Some(_) => {
                         if let (Some(auth), Some(active)) = (&state.auth, &grant.active_auth) {
-                            if !still_authorized(&state, auth, active).await {
+                            if !still_authorized(&state, auth, active, DOCS_READ_ACTION).await {
                                 close_with_reason(&mut socket, "revoked").await;
                                 break;
                             }
@@ -554,6 +575,18 @@ async fn serve(mut socket: WebSocket, state: LiveDocsWsState) {
             incoming = socket.recv() => {
                 match incoming {
                     Some(Ok(Message::Binary(bytes))) => {
+                        let Ok(frame) = SyncFrame::decode(&bytes) else {
+                            close_with_reason(&mut socket, "invalid sync frame").await;
+                            break;
+                        };
+                        if matches!(frame.message(), SyncMessage::Update(_)) {
+                            if let (Some(auth), Some(active)) = (&state.auth, &grant.active_auth) {
+                                if !still_authorized(&state, auth, active, DOCS_CHANGE_ACTION).await {
+                                    close_with_reason(&mut socket, "forbidden").await;
+                                    break;
+                                }
+                            }
+                        }
                         match session.handle_bytes(&bytes).await {
                             Ok(Some(reply)) => {
                                 if socket.send(Message::Binary(reply.into())).await.is_err() {

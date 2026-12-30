@@ -43,12 +43,12 @@ const LEGACY_SPAWN_BLOCKING_FILES = new Set([
 ])
 
 const WORKSPACE_CRATE_SRC = /^crates\/[^/]+\/src\//
-const TEST_PATH = /\/tests\/|_tests?\.rs$|\/tests\.rs$/
+const TEST_PATH = /\/tests\/|\/tests\.rs$/
 const LOSES_THE_RUN = /(?<![.\w])spawn_blocking\b/
 
-export function blockingRunViolations(path, text) {
+export function blockingRunViolations(path, text, isTest) {
   const file = normalizedPath(path)
-  if (!WORKSPACE_CRATE_SRC.test(file) || TEST_PATH.test(file)) return []
+  if (!WORKSPACE_CRATE_SRC.test(file) || (isTest ?? TEST_PATH.test(file))) return []
   if (ALLOWED_OWNERS.has(file) || LEGACY_SPAWN_BLOCKING_FILES.has(file)) return []
   const code = withoutTestItems(maskRustNonCode(text))
   if (!LOSES_THE_RUN.test(code)) return []

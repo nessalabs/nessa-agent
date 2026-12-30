@@ -4,7 +4,6 @@ use serde::Serialize;
 use tauri::{State, WebviewWindow};
 
 use crate::ask::infrastructure::AskDeps;
-use crate::panel::MAIN_WINDOW;
 use crate::typing::application::{Fields, Reading, Request, Typed};
 use crate::typing::domain::{around, Cannot, Lines, MOST_READ};
 
@@ -56,14 +55,6 @@ impl From<Cannot> for AnswerWire {
     }
 }
 
-fn only_panel(window: &WebviewWindow) -> Result<(), String> {
-    if window.label() == MAIN_WINDOW {
-        Ok(())
-    } else {
-        Err("only the panel may use the field of an ask".into())
-    }
-}
-
 async fn away_from_main<T: Send + 'static>(
     fields: Arc<Fields>,
     act: impl FnOnce(&Fields) -> T + Send + 'static,
@@ -80,7 +71,7 @@ pub(crate) fn screen_begin(
     ask: u64,
     turn: String,
 ) -> Result<(), String> {
-    only_panel(&window)?;
+    crate::window_policy::require_window_label(&window, crate::window_policy::MAIN_ONLY)?;
     deps.fields.begin(ask, &turn);
     Ok(())
 }
@@ -92,7 +83,7 @@ pub(crate) fn screen_carry(
     from: String,
     to: String,
 ) -> Result<(), String> {
-    only_panel(&window)?;
+    crate::window_policy::require_window_label(&window, crate::window_policy::MAIN_ONLY)?;
     deps.fields.carry(&from, &to);
     Ok(())
 }
@@ -103,7 +94,7 @@ pub(crate) fn screen_over(
     deps: State<'_, AskDeps>,
     turn: String,
 ) -> Result<(), String> {
-    only_panel(&window)?;
+    crate::window_policy::require_window_label(&window, crate::window_policy::MAIN_ONLY)?;
     deps.fields.over(&turn);
     Ok(())
 }
@@ -114,7 +105,7 @@ pub(crate) async fn screen_read(
     deps: State<'_, AskDeps>,
     turn: String,
 ) -> Result<AnswerWire, String> {
-    only_panel(&window)?;
+    crate::window_policy::require_window_label(&window, crate::window_policy::MAIN_ONLY)?;
     let read = away_from_main(deps.fields.clone(), move |fields| fields.read(&turn)).await?;
     Ok(match read {
         Ok(reading) => AnswerWire::Read {
@@ -133,7 +124,7 @@ pub(crate) async fn screen_type(
     reading: u64,
     replace: Option<String>,
 ) -> Result<AnswerWire, String> {
-    only_panel(&window)?;
+    crate::window_policy::require_window_label(&window, crate::window_policy::MAIN_ONLY)?;
     let request = Request {
         text,
         reading,

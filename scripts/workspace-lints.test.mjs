@@ -85,6 +85,7 @@ const PROCESS_ADAPTERS = [
   "crates/nessa-sandbox-runner/src/infrastructure/firewall.rs",
   "crates/nessa-sandbox-runner/src/infrastructure/processes.rs",
   "crates/nessa-acp/src/process.rs",
+  "crates/nessa-acp/src/process_helpers.rs",
   "crates/nessa-sandbox/src/infrastructure/local_process/process.rs",
   "crates/nessa-server/src/infrastructure/sign_out.rs",
   "crates/nessa-ssh-forward/src/infrastructure/master.rs",

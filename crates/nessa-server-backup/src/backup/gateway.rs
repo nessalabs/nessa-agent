@@ -2248,5 +2248,5 @@ fn finish(
 }
 
 #[cfg(test)]
-#[path = "gateway_tests.rs"]
+#[path = "../../tests/unit/gateway_tests.rs"]
 mod secret_detection_tests;

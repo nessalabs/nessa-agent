@@ -2,6 +2,12 @@ use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 
 pub const MAX_HEAD_BYTES: usize = 8 * 1024;
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ProxyBody {
+    ContentLength(u64),
+    Chunked,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ProxyRequest {
     Connect {
@@ -12,7 +18,7 @@ pub enum ProxyRequest {
         host: String,
         port: u16,
         head: Vec<u8>,
-        content_length: u64,
+        body: ProxyBody,
     },
 }
 
@@ -158,6 +164,7 @@ pub fn parse_head(head: &[u8]) -> Result<ProxyRequest, ProxyRefusal> {
         format!("{method} {path} {version}\r\nHost: {host_header}\r\nConnection: close\r\n")
             .into_bytes();
     let mut content_length: Option<u64> = None;
+    let mut chunked = false;
     for line in rest.split("\r\n") {
         if line.is_empty() {
             continue;
@@ -173,11 +180,15 @@ pub fn parse_head(head: &[u8]) -> Result<ProxyRequest, ProxyRefusal> {
         }
         let name = raw_name.to_ascii_lowercase();
         if name == "transfer-encoding" {
-            return Err(ProxyRefusal::Malformed);
+            let trimmed = raw_value.trim_matches(|c| c == ' ' || c == '\t');
+            if !trimmed.eq_ignore_ascii_case("chunked") || chunked {
+                return Err(ProxyRefusal::Malformed);
+            }
+            chunked = true;
         }
         if name == "content-length" {
             let parsed = raw_value
-                .trim()
+                .trim_matches(|c| c == ' ' || c == '\t')
                 .parse::<u64>()
                 .map_err(|_| ProxyRefusal::Malformed)?;
             if content_length.is_some() {
@@ -199,12 +210,20 @@ pub fn parse_head(head: &[u8]) -> Result<ProxyRequest, ProxyRefusal> {
         forwarded.extend_from_slice(line.as_bytes());
         forwarded.extend_from_slice(b"\r\n");
     }
+    if chunked && content_length.is_some() {
+        return Err(ProxyRefusal::Malformed);
+    }
+    let body = if chunked {
+        ProxyBody::Chunked
+    } else {
+        ProxyBody::ContentLength(content_length.unwrap_or(0))
+    };
     forwarded.extend_from_slice(b"\r\n");
     Ok(ProxyRequest::Forward {
         host,
         port,
         head: forwarded,
-        content_length: content_length.unwrap_or(0),
+        body,
     })
 }
 
@@ -294,7 +313,7 @@ mod tests {
                 host: "example.com".to_owned(),
                 port: 80,
                 head: b"GET /a?b HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\nX-Test: 1\r\n\r\n".to_vec(),
-                content_length: 0,
+                body: ProxyBody::ContentLength(0),
             }
         );
         let with_port = parse_head(
@@ -307,11 +326,36 @@ mod tests {
                 host: "example.com".to_owned(),
                 port: 8080,
                 head: b"POST /submit HTTP/1.1\r\nHost: example.com:8080\r\nConnection: close\r\nContent-Length: 5\r\n\r\n".to_vec(),
-                content_length: 5,
+                body: ProxyBody::ContentLength(5),
+            }
+        );
+        let chunked = parse_head(
+            b"POST http://example.com/upload HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n",
+        )
+        .unwrap();
+        assert_eq!(
+            chunked,
+            ProxyRequest::Forward {
+                host: "example.com".to_owned(),
+                port: 80,
+                head: b"POST /upload HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\nTransfer-Encoding: chunked\r\n\r\n".to_vec(),
+                body: ProxyBody::Chunked,
             }
         );
         assert_eq!(
-            parse_head(b"POST http://example.com/ HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n"),
+            parse_head(
+                b"POST http://example.com/ HTTP/1.1\r\nTransfer-Encoding: chunked\r\nContent-Length: 5\r\n\r\n"
+            ),
+            Err(ProxyRefusal::Malformed)
+        );
+        assert_eq!(
+            parse_head(b"POST http://example.com/ HTTP/1.1\r\nTransfer-Encoding: gzip\r\n\r\n"),
+            Err(ProxyRefusal::Malformed)
+        );
+        assert_eq!(
+            parse_head(
+                b"POST http://example.com/ HTTP/1.1\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: chunked\r\n\r\n"
+            ),
             Err(ProxyRefusal::Malformed)
         );
         assert_eq!(

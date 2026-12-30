@@ -13,239 +13,8 @@ pub use tls::TlsMode;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio_postgres::{config::SslMode, Client, Config, NoTls};
 
-mod tls {
-    use crate::PostgresError;
-    use rustls::{
-        client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier},
-        crypto::{verify_tls12_signature, verify_tls13_signature, CryptoProvider},
-        pki_types::{pem::PemObject, CertificateDer, ServerName, UnixTime},
-        ClientConfig, DigitallySignedStruct, RootCertStore, SignatureScheme,
-    };
-    use sha2::{Digest, Sha256};
-    use std::{
-        future::Future,
-        io,
-        pin::Pin,
-        sync::Arc,
-        task::{Context, Poll},
-    };
-    use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
-    use tokio_postgres::tls::{ChannelBinding, MakeTlsConnect, TlsConnect, TlsStream};
-    use tokio_rustls::TlsConnector;
-
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-    pub enum TlsMode {
-        #[default]
-        Require,
-        Disable,
-    }
-
-    #[derive(Debug)]
-    struct NoCertificateVerification(Arc<CryptoProvider>);
-
-    impl ServerCertVerifier for NoCertificateVerification {
-        fn verify_server_cert(
-            &self,
-            _end_entity: &CertificateDer<'_>,
-            _intermediates: &[CertificateDer<'_>],
-            _server_name: &ServerName<'_>,
-            _ocsp_response: &[u8],
-            _now: UnixTime,
-        ) -> Result<ServerCertVerified, rustls::Error> {
-            Ok(ServerCertVerified::assertion())
-        }
-
-        fn verify_tls12_signature(
-            &self,
-            message: &[u8],
-            cert: &CertificateDer<'_>,
-            dss: &DigitallySignedStruct,
-        ) -> Result<HandshakeSignatureValid, rustls::Error> {
-            verify_tls12_signature(
-                message,
-                cert,
-                dss,
-                &self.0.signature_verification_algorithms,
-            )
-        }
-
-        fn verify_tls13_signature(
-            &self,
-            message: &[u8],
-            cert: &CertificateDer<'_>,
-            dss: &DigitallySignedStruct,
-        ) -> Result<HandshakeSignatureValid, rustls::Error> {
-            verify_tls13_signature(
-                message,
-                cert,
-                dss,
-                &self.0.signature_verification_algorithms,
-            )
-        }
-
-        fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-            self.0.signature_verification_algorithms.supported_schemes()
-        }
-    }
-
-    #[derive(Clone)]
-    pub(super) struct MakeRustlsConnect {
-        config: Arc<ClientConfig>,
-        #[cfg(test)]
-        verifies_cert: bool,
-    }
-
-    impl MakeRustlsConnect {
-        pub(super) fn new(
-            root_ca_pem: Option<&[u8]>,
-            verify_certs: bool,
-        ) -> Result<Self, PostgresError> {
-            let provider = Arc::new(rustls::crypto::ring::default_provider());
-            let builder = ClientConfig::builder_with_provider(Arc::clone(&provider))
-                .with_safe_default_protocol_versions()
-                .map_err(|error| {
-                    PostgresError::Invalid(format!("invalid TLS protocol config: {error}"))
-                })?;
-            let config = if verify_certs {
-                let mut roots = RootCertStore::empty();
-                roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-                if let Some(pem) = root_ca_pem {
-                    let mut added = 0usize;
-                    for parsed in CertificateDer::pem_slice_iter(pem) {
-                        let cert = parsed.map_err(|error| {
-                            PostgresError::Invalid(format!("invalid postgres root CA PEM: {error}"))
-                        })?;
-                        roots.add(cert).map_err(|error| {
-                            PostgresError::Invalid(format!(
-                                "unusable postgres root CA certificate: {error}"
-                            ))
-                        })?;
-                        added += 1;
-                    }
-                    if added == 0 {
-                        return Err(PostgresError::Invalid(
-                            "postgres root CA PEM contained no certificates".into(),
-                        ));
-                    }
-                }
-                builder.with_root_certificates(roots).with_no_client_auth()
-            } else {
-                builder
-                    .dangerous()
-                    .with_custom_certificate_verifier(Arc::new(NoCertificateVerification(provider)))
-                    .with_no_client_auth()
-            };
-            Ok(Self {
-                config: Arc::new(config),
-                #[cfg(test)]
-                verifies_cert: verify_certs,
-            })
-        }
-
-        #[cfg(test)]
-        pub(super) fn verifies_cert(&self) -> bool {
-            self.verifies_cert
-        }
-    }
-
-    impl<S> MakeTlsConnect<S> for MakeRustlsConnect
-    where
-        S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
-    {
-        type Stream = RustlsStream<S>;
-        type TlsConnect = RustlsConnect;
-        type Error = io::Error;
-
-        fn make_tls_connect(&mut self, hostname: &str) -> Result<Self::TlsConnect, Self::Error> {
-            let domain = ServerName::try_from(hostname.to_owned()).map_err(|error| {
-                io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    format!("invalid postgres TLS hostname '{hostname}': {error}"),
-                )
-            })?;
-            Ok(RustlsConnect {
-                connector: TlsConnector::from(Arc::clone(&self.config)),
-                domain,
-            })
-        }
-    }
-
-    pub(super) struct RustlsConnect {
-        connector: TlsConnector,
-        domain: ServerName<'static>,
-    }
-
-    impl<S> TlsConnect<S> for RustlsConnect
-    where
-        S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
-    {
-        type Stream = RustlsStream<S>;
-        type Error = io::Error;
-        type Future = Pin<Box<dyn Future<Output = Result<Self::Stream, Self::Error>> + Send>>;
-
-        fn connect(self, stream: S) -> Self::Future {
-            Box::pin(async move {
-                let tls = self.connector.connect(self.domain, stream).await?;
-                Ok(RustlsStream(tls))
-            })
-        }
-    }
-
-    pub(super) struct RustlsStream<S>(tokio_rustls::client::TlsStream<S>);
-
-    impl<S> AsyncRead for RustlsStream<S>
-    where
-        S: AsyncRead + AsyncWrite + Unpin,
-    {
-        fn poll_read(
-            mut self: Pin<&mut Self>,
-            cx: &mut Context<'_>,
-            buf: &mut ReadBuf<'_>,
-        ) -> Poll<io::Result<()>> {
-            Pin::new(&mut self.0).poll_read(cx, buf)
-        }
-    }
-
-    impl<S> AsyncWrite for RustlsStream<S>
-    where
-        S: AsyncRead + AsyncWrite + Unpin,
-    {
-        fn poll_write(
-            mut self: Pin<&mut Self>,
-            cx: &mut Context<'_>,
-            buf: &[u8],
-        ) -> Poll<io::Result<usize>> {
-            Pin::new(&mut self.0).poll_write(cx, buf)
-        }
-
-        fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-            Pin::new(&mut self.0).poll_flush(cx)
-        }
-
-        fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-            Pin::new(&mut self.0).poll_shutdown(cx)
-        }
-    }
-
-    impl<S> TlsStream for RustlsStream<S>
-    where
-        S: AsyncRead + AsyncWrite + Unpin + Send,
-    {
-        fn channel_binding(&self) -> ChannelBinding {
-            let Some(cert) = self
-                .0
-                .get_ref()
-                .1
-                .peer_certificates()
-                .and_then(|c| c.first())
-            else {
-                return ChannelBinding::none();
-            };
-            let digest = Sha256::digest(cert.as_ref());
-            ChannelBinding::tls_server_end_point(digest.to_vec())
-        }
-    }
-}
+#[path = "pool_tls.rs"]
+mod tls;
 
 #[derive(Clone, Debug)]
 pub struct PoolOptions {
@@ -262,9 +31,40 @@ impl Default for PoolOptions {
             size: 16,
             connect_timeout: Duration::from_secs(5),
             acquire_timeout: Duration::from_secs(10),
-            tls: TlsMode::Require,
+            tls: TlsMode::Prefer,
             root_ca_pem: None,
         }
+    }
+}
+
+impl PoolOptions {
+    pub fn from_env() -> Result<Self, PostgresError> {
+        let tls_mode = std::env::var("NESSA_POSTGRES_TLS_MODE").ok();
+        let root_ca_pem = std::env::var("NESSA_POSTGRES_ROOT_CA_PEM").ok();
+        Self::from_env_values(tls_mode.as_deref(), root_ca_pem.as_deref())
+    }
+
+    pub(crate) fn from_env_values(
+        tls_mode: Option<&str>,
+        root_ca_pem: Option<&str>,
+    ) -> Result<Self, PostgresError> {
+        let mut options = Self::default();
+        if let Some(raw) = tls_mode.map(str::trim).filter(|value| !value.is_empty()) {
+            options.tls = match raw.to_ascii_lowercase().as_str() {
+                "require" => TlsMode::Require,
+                "prefer" => TlsMode::Prefer,
+                "disable" => TlsMode::Disable,
+                other => {
+                    return Err(PostgresError::Invalid(format!(
+                        "invalid NESSA_POSTGRES_TLS_MODE '{other}'; expected require, prefer, or disable"
+                    )));
+                }
+            };
+        }
+        if let Some(raw) = root_ca_pem.map(str::trim).filter(|value| !value.is_empty()) {
+            options.root_ca_pem = Some(raw.as_bytes().to_vec());
+        }
+        Ok(options)
     }
 }
 
@@ -399,6 +199,37 @@ impl Pool {
             .map_err(|error: tokio_postgres::Error| PostgresError::Invalid(error.to_string()))?;
         config.connect_timeout(options.connect_timeout);
         let tls = match options.tls {
+            TlsMode::Prefer => {
+                if config.get_ssl_mode() == SslMode::Disable || url_ssl == Some(UrlSslMode::Disable)
+                {
+                    if options.root_ca_pem.is_some() {
+                        return Err(PostgresError::Invalid(
+                            "root_ca_pem cannot be combined with sslmode=disable".into(),
+                        ));
+                    }
+                    config.ssl_mode(SslMode::Disable);
+                    None
+                } else {
+                    let require_tls = options.root_ca_pem.is_some()
+                        || matches!(
+                            url_ssl,
+                            Some(
+                                UrlSslMode::Require | UrlSslMode::VerifyCa | UrlSslMode::VerifyFull
+                            )
+                        );
+                    let verify_certs = options.root_ca_pem.is_some()
+                        || matches!(url_ssl, Some(UrlSslMode::VerifyCa | UrlSslMode::VerifyFull));
+                    config.ssl_mode(if require_tls {
+                        SslMode::Require
+                    } else {
+                        SslMode::Prefer
+                    });
+                    Some(MakeRustlsConnect::new(
+                        options.root_ca_pem.as_deref(),
+                        verify_certs,
+                    )?)
+                }
+            }
             TlsMode::Require => {
                 if config.get_ssl_mode() == SslMode::Disable || url_ssl == Some(UrlSslMode::Disable)
                 {

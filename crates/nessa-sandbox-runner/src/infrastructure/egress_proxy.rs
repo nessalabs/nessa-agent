@@ -15,7 +15,8 @@ use crate::{
     application::ports::Inbox,
     domain::{
         proxy_request::{
-            head_end, parse_head, socket_owner, ProxyRefusal, ProxyRequest, MAX_HEAD_BYTES,
+            head_end, parse_head, socket_owner, ProxyBody, ProxyRefusal, ProxyRequest,
+            MAX_HEAD_BYTES,
         },
         runner::Event,
     },
@@ -126,41 +127,163 @@ async fn answer(stream: &mut TcpStream, status: &str) {
         .await;
 }
 
+struct BufferedReader<'a> {
+    prefix: &'a [u8],
+    offset: usize,
+    stream: &'a mut TcpStream,
+}
+
+impl<'a> BufferedReader<'a> {
+    fn new(prefix: &'a [u8], stream: &'a mut TcpStream) -> Self {
+        Self {
+            prefix,
+            offset: 0,
+            stream,
+        }
+    }
+
+    async fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.offset < self.prefix.len() {
+            let take = (self.prefix.len() - self.offset).min(buf.len());
+            buf[..take].copy_from_slice(&self.prefix[self.offset..self.offset + take]);
+            self.offset += take;
+            return Ok(take);
+        }
+        self.stream.read(buf).await
+    }
+
+    async fn read_line(&mut self, max_len: usize) -> io::Result<Vec<u8>> {
+        let mut line = Vec::new();
+        let mut byte = [0u8; 1];
+        loop {
+            if line.len() >= max_len {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "chunk header line too long",
+                ));
+            }
+            let n = self.read(&mut byte).await?;
+            if n == 0 {
+                return Err(io::Error::from(io::ErrorKind::UnexpectedEof));
+            }
+            line.push(byte[0]);
+            if line.ends_with(b"\r\n") {
+                return Ok(line);
+            }
+        }
+    }
+
+    async fn copy_exact(&mut self, mut remaining: u64, dst: &mut TcpStream) -> io::Result<u64> {
+        let mut buf = [0u8; 8192];
+        let mut copied = 0u64;
+        while remaining > 0 {
+            let want = usize::try_from(remaining)
+                .unwrap_or(buf.len())
+                .min(buf.len());
+            let n = self.read(&mut buf[..want]).await?;
+            if n == 0 {
+                return Err(io::Error::from(io::ErrorKind::UnexpectedEof));
+            }
+            dst.write_all(&buf[..n]).await?;
+            remaining -= n as u64;
+            copied += n as u64;
+        }
+        Ok(copied)
+    }
+}
+
+async fn forward_chunked_body(
+    early: &[u8],
+    client: &mut TcpStream,
+    upstream: &mut TcpStream,
+) -> io::Result<u64> {
+    let mut reader = BufferedReader::new(early, client);
+    let mut sent = 0u64;
+    loop {
+        let line = reader.read_line(1024).await?;
+        let size_text = std::str::from_utf8(&line[..line.len() - 2])
+            .map_err(|_| io::Error::from(io::ErrorKind::InvalidData))?;
+        if size_text.bytes().any(|b| b == b'\r' || b == b'\n') {
+            return Err(io::Error::from(io::ErrorKind::InvalidData));
+        }
+        let hex_part = size_text.split(';').next().unwrap_or("");
+        if hex_part.is_empty() || !hex_part.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(io::Error::from(io::ErrorKind::InvalidData));
+        }
+        let chunk_len = u64::from_str_radix(hex_part, 16)
+            .map_err(|_| io::Error::from(io::ErrorKind::InvalidData))?;
+        upstream.write_all(&line).await?;
+        sent += line.len() as u64;
+        if chunk_len == 0 {
+            let mut trailer_bytes = 0usize;
+            loop {
+                let trailer = reader.read_line(4096).await?;
+                trailer_bytes = trailer_bytes.saturating_add(trailer.len());
+                if trailer_bytes > MAX_HEAD_BYTES {
+                    return Err(io::Error::from(io::ErrorKind::InvalidData));
+                }
+                upstream.write_all(&trailer).await?;
+                sent += trailer.len() as u64;
+                if trailer == b"\r\n" {
+                    return Ok(sent);
+                }
+            }
+        }
+        sent += reader.copy_exact(chunk_len, upstream).await?;
+        let crlf = reader.read_line(2).await?;
+        if crlf != b"\r\n" {
+            return Err(io::Error::from(io::ErrorKind::InvalidData));
+        }
+        upstream.write_all(&crlf).await?;
+        sent += crlf.len() as u64;
+    }
+}
+
 async fn forward_single_transaction(
     client: &mut TcpStream,
     upstream: &mut TcpStream,
     head: &[u8],
     early: &[u8],
-    content_length: u64,
+    body: ProxyBody,
 ) -> (u64, u64) {
-    if early.len() as u64 > content_length {
-        answer(client, "400 Bad Request").await;
-        return (0, 0);
+    if let ProxyBody::ContentLength(content_length) = body {
+        if early.len() as u64 > content_length {
+            answer(client, "400 Bad Request").await;
+            return (0, 0);
+        }
     }
     if upstream.write_all(head).await.is_err() {
         return (0, 0);
     }
     let mut up = head.len() as u64;
-    if !early.is_empty() {
-        if upstream.write_all(early).await.is_err() {
-            return (up, 0);
-        }
-        up += early.len() as u64;
-    }
-    let remaining = content_length - early.len() as u64;
-    if remaining > 0 {
-        match tokio::io::copy(&mut client.take(remaining), upstream).await {
-            Ok(copied) => {
-                up += copied;
-                if copied < remaining {
+    match body {
+        ProxyBody::ContentLength(content_length) => {
+            if !early.is_empty() {
+                if upstream.write_all(early).await.is_err() {
                     return (up, 0);
                 }
+                up += early.len() as u64;
             }
-            Err(_) => return (up, 0),
+            let remaining = content_length - early.len() as u64;
+            if remaining > 0 {
+                match tokio::io::copy(&mut client.take(remaining), upstream).await {
+                    Ok(copied) => {
+                        up += copied;
+                        if copied < remaining {
+                            return (up, 0);
+                        }
+                    }
+                    Err(_) => return (up, 0),
+                }
+            }
         }
+        ProxyBody::Chunked => match forward_chunked_body(early, client, upstream).await {
+            Ok(copied) => up += copied,
+            Err(_) => return (up, 0),
+        },
     }
-    let _ = upstream.shutdown().await;
     let down = tokio::io::copy(upstream, client).await.unwrap_or(0);
+    let _ = upstream.shutdown().await;
     (up, down)
 }
 
@@ -183,7 +306,11 @@ async fn serve_one(
         Err(ProxyRefusal::Method) => return answer(&mut client, "405 Method Not Allowed").await,
         Err(ProxyRefusal::Malformed) => return answer(&mut client, "400 Bad Request").await,
     };
-    if let ProxyRequest::Forward { content_length, .. } = &request {
+    if let ProxyRequest::Forward {
+        body: ProxyBody::ContentLength(content_length),
+        ..
+    } = &request
+    {
         if early.len() as u64 > *content_length {
             return answer(&mut client, "400 Bad Request").await;
         }
@@ -225,19 +352,10 @@ async fn serve_one(
                     }
                 }
             }
-            ProxyRequest::Forward {
-                head,
-                content_length,
-                ..
-            } => {
-                let (sent, received) = forward_single_transaction(
-                    &mut client,
-                    &mut upstream,
-                    head,
-                    &early,
-                    *content_length,
-                )
-                .await;
+            ProxyRequest::Forward { head, body, .. } => {
+                let (sent, received) =
+                    forward_single_transaction(&mut client, &mut upstream, head, &early, *body)
+                        .await;
                 up += sent;
                 down += received;
             }
@@ -344,10 +462,33 @@ mod tests {
         let upstream_task = tokio::spawn(async move {
             let (mut sock, _) = upstream_listener.accept().await.unwrap();
             let mut received = Vec::new();
-            sock.read_to_end(&mut received).await.unwrap();
+            let mut chunk = [0u8; 512];
+            let head_len = loop {
+                if let Some(end) = head_end(&received) {
+                    break end;
+                }
+                let n = sock.read(&mut chunk).await.unwrap();
+                assert!(n > 0);
+                received.extend_from_slice(&chunk[..n]);
+            };
+            while received.len() < head_len + 4 {
+                let n = sock.read(&mut chunk).await.unwrap();
+                assert!(n > 0);
+                received.extend_from_slice(&chunk[..n]);
+            }
+            nessa_timer::clock::sleep(Duration::from_millis(20)).await;
+            let mut probe = [0u8; 1];
+            assert!(
+                !matches!(sock.try_read(&mut probe), Ok(0)),
+                "upstream must not receive premature EOF before replying"
+            );
             sock.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
                 .await
                 .unwrap();
+            sock.shutdown().await.unwrap();
+            let mut tail = Vec::new();
+            let _ = sock.read_to_end(&mut tail).await;
+            received.extend_from_slice(&tail);
             received
         });
 
@@ -355,7 +496,14 @@ mod tests {
             let (mut client, _) = proxy_listener.accept().await.unwrap();
             let mut upstream = TcpStream::connect(upstream_addr).await.unwrap();
             let head = b"POST /first HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\nContent-Length: 4\r\n\r\n";
-            forward_single_transaction(&mut client, &mut upstream, head, b"body", 4).await
+            forward_single_transaction(
+                &mut client,
+                &mut upstream,
+                head,
+                b"body",
+                ProxyBody::ContentLength(4),
+            )
+            .await
         });
 
         let mut client = TcpStream::connect(proxy_addr).await.unwrap();
@@ -377,5 +525,67 @@ mod tests {
         if !response.is_empty() {
             assert!(String::from_utf8_lossy(&response).ends_with("ok"));
         }
+    }
+
+    #[tokio::test]
+    async fn forward_single_transaction_forwards_chunked_body_and_drops_smuggled_tail() {
+        let upstream_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let upstream_addr = upstream_listener.local_addr().unwrap();
+        let proxy_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let proxy_addr = proxy_listener.local_addr().unwrap();
+
+        let upstream_task = tokio::spawn(async move {
+            let (mut sock, _) = upstream_listener.accept().await.unwrap();
+            let mut received = Vec::new();
+            let mut chunk = [0u8; 512];
+            while !received.windows(5).any(|w| w == b"0\r\n\r\n") {
+                let n = sock.read(&mut chunk).await.unwrap();
+                assert!(n > 0);
+                received.extend_from_slice(&chunk[..n]);
+            }
+            sock.write_all(
+                b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\ndone",
+            )
+            .await
+            .unwrap();
+            sock.shutdown().await.unwrap();
+            let mut tail = Vec::new();
+            let _ = sock.read_to_end(&mut tail).await;
+            received.extend_from_slice(&tail);
+            received
+        });
+
+        let proxy_task = tokio::spawn(async move {
+            let (mut client, _) = proxy_listener.accept().await.unwrap();
+            let mut upstream = TcpStream::connect(upstream_addr).await.unwrap();
+            let head = b"POST /chunked HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\nTransfer-Encoding: chunked\r\n\r\n";
+            forward_single_transaction(
+                &mut client,
+                &mut upstream,
+                head,
+                b"5\r\nhello\r\n",
+                ProxyBody::Chunked,
+            )
+            .await
+        });
+
+        let mut client = TcpStream::connect(proxy_addr).await.unwrap();
+        client
+            .write_all(b"0\r\n\r\nGET /smuggled HTTP/1.1\r\nHost: evil.internal\r\n\r\n")
+            .await
+            .unwrap();
+        let mut response = Vec::new();
+        let _ = client.read_to_end(&mut response).await;
+
+        let upstream_received = upstream_task.await.unwrap();
+        let upstream_text = String::from_utf8_lossy(&upstream_received);
+        assert!(
+            upstream_text.ends_with("5\r\nhello\r\n0\r\n\r\n"),
+            "{upstream_text}"
+        );
+        assert!(!upstream_text.contains("/smuggled"), "{upstream_text}");
+        let (_up, down) = proxy_task.await.unwrap();
+        assert!(down > 0);
+        assert!(String::from_utf8_lossy(&response).ends_with("done"));
     }
 }

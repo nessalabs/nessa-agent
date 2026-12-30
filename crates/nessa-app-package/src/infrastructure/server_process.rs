@@ -23,15 +23,36 @@ impl ServerProcesses for SystemServerProcesses {
         if let Some(lang) = std::env::var_os("LANG") {
             command.env("LANG", lang);
         }
+        #[cfg(windows)]
+        {
+            for name in ["WINDIR", "PATHEXT", "COMSPEC"] {
+                if let Some(value) = std::env::var_os(name) {
+                    command.env(name, value);
+                }
+            }
+            command
+                .env("USERPROFILE", &launch.dir)
+                .env("TEMP", &launch.dir)
+                .env("TMP", &launch.dir);
+        }
         command
             .env("HOME", &launch.dir)
             .env("TMPDIR", &launch.dir)
             .arg(&launch.script)
             .current_dir(&launch.dir)
-            .envs(launch.env)
+            .envs(
+                launch
+                    .env
+                    .into_iter()
+                    .filter(|(key, _)| !cfg!(windows) || !key.eq_ignore_ascii_case("SystemRoot")),
+            )
             .stdin(Stdio::piped())
             .stdout(Stdio::from(log))
             .stderr(Stdio::from(errors));
+        #[cfg(windows)]
+        if let Some(system_root) = std::env::var_os("SystemRoot") {
+            command.env("SystemRoot", system_root);
+        }
         let mut child = command
             .spawn()
             .map_err(|error| format!("{}: {error}", launch.program.display()))?;

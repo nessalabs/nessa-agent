@@ -27,6 +27,16 @@ impl Drop for DirStream {
     }
 }
 
+#[cfg(target_os = "linux")]
+unsafe fn errno_ptr() -> *mut libc::c_int {
+    libc::__errno_location()
+}
+
+#[cfg(target_vendor = "apple")]
+unsafe fn errno_ptr() -> *mut libc::c_int {
+    libc::__error()
+}
+
 pub(super) fn read_directory_names(dir: &File) -> io::Result<Vec<CString>> {
     let dot = CString::new(".").expect("literal dot has no interior nul");
     let fd = unsafe {
@@ -50,8 +60,15 @@ pub(super) fn read_directory_names(dir: &File) -> io::Result<Vec<CString>> {
     let stream = DirStream(raw);
     let mut names = Vec::new();
     loop {
+        unsafe {
+            *errno_ptr() = 0;
+        }
         let entry = unsafe { libc::readdir(stream.0) };
         if entry.is_null() {
+            let err = unsafe { *errno_ptr() };
+            if err != 0 {
+                return Err(io::Error::from_raw_os_error(err));
+            }
             break;
         }
         let name = unsafe { std::ffi::CStr::from_ptr((*entry).d_name.as_ptr()) };

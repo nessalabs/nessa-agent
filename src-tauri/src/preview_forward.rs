@@ -84,7 +84,8 @@ pub async fn start_forward(
     ticket: String,
     port: u16,
 ) -> Result<u16, String> {
-    if window.label() != crate::desktop_window::DESKTOP_WINDOW
+    if crate::window_policy::require_window_label(&window, crate::window_policy::DESKTOP_ONLY)
+        .is_err()
         || key.len() > 64
         || ticket.len() != 36
         || port == 0
@@ -162,9 +163,8 @@ pub async fn stop_forward(
     state: State<'_, Forwards>,
     key: String,
 ) -> Result<(), String> {
-    if window.label() != crate::desktop_window::DESKTOP_WINDOW {
-        return Err("Desktop preview required".into());
-    }
+    crate::window_policy::require_window_label(&window, crate::window_policy::DESKTOP_ONLY)
+        .map_err(|_| "Desktop preview required".to_owned())?;
     state
         .0
         .lock()

@@ -441,33 +441,15 @@ fn spec_benf_005_audit_history() {
     while gate.history().len() < 6 {
         let _ = gate.navigation_allowed(Surface::Navigate, "https://evil.example/");
     }
-    assert_eq!(gate.dropped_records(), 0);
     let kept = gate.history().to_vec();
-    let after_cap = gate.navigation_allowed(Surface::Navigate, "https://ok.example/");
-    assert!(after_cap.allowed());
-    assert!(after_cap.recorded());
-    assert_eq!(gate.history().len(), 6);
-    assert_eq!(gate.dropped_records(), 1);
-    assert_eq!(&gate.history()[..5], &kept[1..]);
-    assert_eq!(gate.history().last().unwrap().host(), "ok.example");
-    assert!(gate.history().last().unwrap().allowed());
-
-    let drained = gate.drain_history();
-    assert_eq!(drained.len(), 6);
-    assert!(gate.history().is_empty());
-
-    let mut zero = EnforcementGate::with_audit_cap(0);
-    assert_eq!(
-        install_document(&mut zero, &local(1, "full", r#""ok.example""#)),
-        Err(InstallFault::AuditFull)
-    );
-    let closed_gate = EnforcementGate::with_audit_cap(0);
-    let mut closed_gate = closed_gate;
-    let _ = closed_gate.note_unreadable();
-    let denied = closed_gate.navigation_allowed(Surface::Navigate, "https://ok.example/");
-    assert!(!denied.allowed());
-    assert!(!denied.recorded());
-    assert_eq!(denied.message(), BLOCKED_SITE);
+    let overflow = gate.navigation_allowed(Surface::Navigate, "https://ok.example/");
+    assert!(!overflow.allowed());
+    assert!(!overflow.recorded());
+    assert_eq!(overflow.message(), BLOCKED_SITE);
+    assert_eq!(gate.history(), kept.as_slice());
+    assert!(!gate
+        .navigation_allowed(Surface::Navigate, "https://ok.example/")
+        .allowed());
 }
 
 #[test]

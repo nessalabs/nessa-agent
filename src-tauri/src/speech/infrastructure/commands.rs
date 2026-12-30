@@ -59,11 +59,8 @@ pub(crate) fn speech_model_cancel(
 }
 
 fn may_use(window: &WebviewWindow, deps: &SpeechDeps) -> Result<(), String> {
-    if window.label() == deps.window {
-        Ok(())
-    } else {
-        Err(format!("only the {} window may call this", deps.window))
-    }
+    crate::window_policy::allow_window_label(window.label(), &[deps.window])
+        .map_err(|_| format!("only the {} window may call this", deps.window))
 }
 
 fn may_speak(window: &WebviewWindow, deps: &SpeechDeps) -> Result<(), NotHeardWire> {

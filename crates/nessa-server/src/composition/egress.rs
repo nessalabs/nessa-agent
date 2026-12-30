@@ -30,7 +30,7 @@ use nessa_model_egress::infrastructure::usage_reports::{
     AnthropicCostReport, FileReportAccounts, OpenaiCostReport, ProviderReports,
 };
 use nessa_model_egress::infrastructure::workload_tls::{
-    IssueServer, ServerCertificate, WorkloadListener,
+    IssueServer, RetiringClientRoot, ServerCertificate, WorkloadListener,
 };
 use nessa_model_egress::infrastructure::{http, Ledger, SCHEMA};
 use nessa_model_egress::LOCAL_DEPLOYMENT;
@@ -242,12 +242,11 @@ pub(crate) fn record_retiring_root(
     }
 }
 
-fn trusted_workload_roots(
+fn retiring_workload_root(
     secrets: &dyn SandboxSecrets,
     current_root_pem: &str,
     now: std::time::SystemTime,
-) -> String {
-    let mut bundle = format!("{}\n", current_root_pem.trim());
+) -> Option<RetiringClientRoot> {
     let now_secs = now
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_secs());
@@ -256,19 +255,36 @@ fn trusted_workload_roots(
             Ok(retiring) if retiring.expires_at_secs > now_secs => {
                 let previous = retiring.cert_pem.trim();
                 if !previous.is_empty() && previous != current_root_pem.trim() {
-                    bundle.push_str(previous);
-                    bundle.push('\n');
+                    return Some(RetiringClientRoot {
+                        cert_pem: format!("{previous}\n"),
+                        expires_at_secs: retiring.expires_at_secs,
+                    });
                 }
+                None
             }
-            Ok(_) => {}
+            Ok(_) => None,
             Err(error) => {
                 tracing::warn!(%error, "ignoring unreadable retiring sandbox root CA record");
+                None
             }
         },
-        Ok(None) => {}
+        Ok(None) => None,
         Err(error) => {
             tracing::warn!(%error, "could not read retiring sandbox root CA record");
+            None
         }
+    }
+}
+
+#[cfg(test)]
+fn trusted_workload_roots(
+    secrets: &dyn SandboxSecrets,
+    current_root_pem: &str,
+    now: std::time::SystemTime,
+) -> String {
+    let mut bundle = format!("{}\n", current_root_pem.trim());
+    if let Some(retiring) = retiring_workload_root(secrets, current_root_pem, now) {
+        bundle.push_str(&retiring.cert_pem);
     }
     bundle
 }
@@ -282,7 +298,7 @@ fn workload_listener(
         DeploymentId::new(place.deployment_name()).map_err(|error| failed("deployment")(&error))?;
     let first = issue_egress_server(sandboxes.as_ref(), &deployment, ttl)
         .map_err(|error| failed("egress certificate")(&format!("{error:?}")))?;
-    let roots = trusted_workload_roots(
+    let retiring = retiring_workload_root(
         sandboxes.as_ref(),
         &first.workload_root_pem,
         nessa_timer::clock::wall_now(),
@@ -296,8 +312,13 @@ fn workload_listener(
             })
             .map_err(|error| std::io::Error::other(format!("{error:?}")))
     });
-    WorkloadListener::new(issue, &roots, &place.deployment_name())
-        .map_err(|error| failed("workload listener")(&error))
+    WorkloadListener::new_with_retiring_root(
+        issue,
+        &first.workload_root_pem,
+        retiring,
+        &place.deployment_name(),
+    )
+    .map_err(|error| failed("workload listener")(&error))
 }
 
 async fn serve_holding(

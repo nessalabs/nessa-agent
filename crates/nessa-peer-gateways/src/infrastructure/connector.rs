@@ -66,6 +66,7 @@ impl IpSubnet {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PeerAddressPolicy {
     allowed_subnets: Vec<IpSubnet>,
+    allow_private: bool,
     allow_loopback: bool,
 }
 
@@ -73,6 +74,15 @@ impl PeerAddressPolicy {
     pub fn public_only() -> Self {
         Self {
             allowed_subnets: Vec::new(),
+            allow_private: false,
+            allow_loopback: false,
+        }
+    }
+
+    pub fn enrolled_peers() -> Self {
+        Self {
+            allowed_subnets: Vec::new(),
+            allow_private: true,
             allow_loopback: false,
         }
     }
@@ -80,6 +90,7 @@ impl PeerAddressPolicy {
     pub fn with_allowed_subnets(subnets: Vec<IpSubnet>) -> Self {
         Self {
             allowed_subnets: subnets,
+            allow_private: false,
             allow_loopback: false,
         }
     }
@@ -88,6 +99,7 @@ impl PeerAddressPolicy {
     pub fn public_and_loopback() -> Self {
         Self {
             allowed_subnets: Vec::new(),
+            allow_private: true,
             allow_loopback: true,
         }
     }
@@ -95,6 +107,9 @@ impl PeerAddressPolicy {
     pub fn allows(&self, ip: IpAddr) -> bool {
         let normalized = normalize_ip(ip);
         if public_address(normalized) {
+            return true;
+        }
+        if self.allow_private && private_peer_address(normalized) {
             return true;
         }
         if self.allow_loopback && normalized.is_loopback() {
@@ -142,7 +157,7 @@ impl TcpPeerConnector {
         }
         #[cfg(not(any(test, feature = "test-support")))]
         {
-            PeerAddressPolicy::public_only()
+            PeerAddressPolicy::enrolled_peers()
         }
     }
 }
@@ -268,6 +283,16 @@ fn normalize_ip(ip: IpAddr) -> IpAddr {
     }
 }
 
+fn private_peer_address(ip: IpAddr) -> bool {
+    match normalize_ip(ip) {
+        IpAddr::V4(v4) => {
+            let [a, b, _, _] = v4.octets();
+            v4.is_private() || (a == 100 && (64..128).contains(&b))
+        }
+        IpAddr::V6(v6) => (v6.segments()[0] & 0xfe00) == 0xfc00,
+    }
+}
+
 fn public_address(ip: IpAddr) -> bool {
     match normalize_ip(ip) {
         IpAddr::V4(ip) => public_v4(ip),
@@ -283,7 +308,7 @@ fn public_v4(ip: Ipv4Addr) -> bool {
         && !(a == 100 && (64..128).contains(&b))
         && !(a == 169 && b == 254)
         && !(a == 172 && (16..32).contains(&b))
-        && !(a == 192 && (b == 0 || b == 168 || (b == 88 && c == 99)))
+        && !(a == 192 && ((b == 0 && (c == 0 || c == 2)) || b == 168 || (b == 88 && c == 99)))
         && !(a == 198 && (b == 18 || b == 19 || (b == 51 && c == 100)))
         && !(a == 203 && b == 0 && c == 113)
 }

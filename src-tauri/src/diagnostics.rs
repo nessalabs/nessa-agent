@@ -57,12 +57,8 @@ pub struct WindowFailure {
 
 #[tauri::command]
 pub fn record_window_failure(window: WebviewWindow, failure: WindowFailure) -> Result<(), String> {
-    if window.label() != crate::desktop_window::DESKTOP_WINDOW {
-        return Err(format!(
-            "{} may not record a window failure",
-            window.label()
-        ));
-    }
+    crate::window_policy::require_window_label(&window, crate::window_policy::DESKTOP_ONLY)
+        .map_err(|_| format!("{} may not record a window failure", window.label()))?;
     crate::host_log::error(failure_line(&failure));
     Ok(())
 }

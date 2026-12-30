@@ -395,8 +395,23 @@ fn open_with_additional_access(
     verify_file(&file)?;
     Ok(file)
 }
+fn lock_temporary(file: &File) -> io::Result<()> {
+    let mut overlapped: windows_sys::Win32::System::IO::OVERLAPPED = unsafe { zeroed() };
+    unsafe {
+        check(LockFileEx(
+            file.as_raw_handle(),
+            LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY,
+            0,
+            1,
+            0,
+            &mut overlapped,
+        ))
+    }
+}
 pub fn open_temporary(path: &Path) -> io::Result<File> {
-    open_with_additional_access(path, OpenMode::CreateNew, DELETE)
+    let file = open_with_additional_access(path, OpenMode::CreateNew, DELETE)?;
+    lock_temporary(&file)?;
+    Ok(file)
 }
 pub fn verify_directory(path: &Path) -> io::Result<()> {
     check_parents(path)?;
@@ -540,14 +555,34 @@ pub fn clear_stale_temporaries(directory: &Path) -> io::Result<()> {
     for entry in fs::read_dir(directory)? {
         let entry = entry?;
         let name = entry.file_name();
-        let Some(name) = name.to_str() else { continue };
-        if name.starts_with(TEMPORARY_PREFIX) && name.ends_with(TEMPORARY_SUFFIX) {
-            match fs::remove_file(entry.path()) {
-                Ok(()) => {}
-                Err(error)
-                    if error.kind() == io::ErrorKind::NotFound
-                        || error.kind() == io::ErrorKind::PermissionDenied => {}
-                Err(error) => return Err(error),
+        if !is_private_temporary_name(&name) {
+            continue;
+        }
+        let path = entry.path();
+        let file = match open_with_additional_access(&path, OpenMode::Read, DELETE) {
+            Ok(file) => file,
+            Err(error)
+                if error.kind() == io::ErrorKind::NotFound
+                    || error.kind() == io::ErrorKind::PermissionDenied =>
+            {
+                continue;
+            }
+            Err(error) => return Err(error),
+        };
+        if let Err(error) = lock_temporary(&file) {
+            if error.raw_os_error() == Some(ERROR_LOCK_VIOLATION as i32)
+                || error.kind() == io::ErrorKind::WouldBlock
+                || error.kind() == io::ErrorKind::PermissionDenied
+            {
+                continue;
+            }
+            return Err(error);
+        }
+        if let Err(error) = remove_reserved_beneath(&file, directory, Path::new(&name)) {
+            if error.kind() != io::ErrorKind::NotFound
+                && error.kind() != io::ErrorKind::PermissionDenied
+            {
+                return Err(error);
             }
         }
     }

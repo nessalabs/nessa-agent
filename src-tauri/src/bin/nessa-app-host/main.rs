@@ -892,17 +892,26 @@ mod host {
             }
             _ => None,
         };
+        let is_failed = failed.is_some();
         let bytes = match failed {
             Some(bytes) => Some(bytes),
             None => package.asset(path).map(<[u8]>::to_vec),
         };
+        let mime = content_type(path);
         match bytes.filter(|_| ours && request.method() == Method::GET) {
-            Some(bytes) => Response::builder()
-                .header(header::CONTENT_TYPE, content_type(path))
-                .header(header::CACHE_CONTROL, "no-store")
-                .header("content-security-policy", policy)
-                .header("x-content-type-options", "nosniff")
-                .body(bytes),
+            Some(bytes) => {
+                let response_policy = if !is_failed && mime.starts_with("text/html") {
+                    nessa_app_package::content_security_policy_for_html(policy, &bytes)
+                } else {
+                    policy.to_owned()
+                };
+                Response::builder()
+                    .header(header::CONTENT_TYPE, mime)
+                    .header(header::CACHE_CONTROL, "no-store")
+                    .header("content-security-policy", response_policy)
+                    .header("x-content-type-options", "nosniff")
+                    .body(bytes)
+            }
             None => Response::builder()
                 .status(StatusCode::NOT_FOUND)
                 .header("content-security-policy", policy)

@@ -204,7 +204,13 @@ unsafe impl Allocator for EndsOverLimit {
     }
 
     fn calloc(&mut self, count: usize, size: usize) -> *mut u8 {
-        self.asked(count.saturating_mul(size));
+        if count == 0 || size == 0 {
+            return std::ptr::null_mut();
+        }
+        let Some(total) = count.checked_mul(size) else {
+            Ending::TooMuchMemory.stop();
+        };
+        self.asked(total);
         let memory = RustAllocator.calloc(count, size);
         self.given(0, memory)
     }
@@ -342,5 +348,25 @@ mod tests {
             assert!(noop.is_null());
             assert_eq!(allocator.used, 0);
         }
+    }
+
+    #[test]
+    fn ends_over_limit_calloc_returns_null_for_zero_and_tracks_nonzero() {
+        let mut allocator = EndsOverLimit {
+            used: 0,
+            limit: 64 * 1024,
+        };
+        assert!(allocator.calloc(0, 32).is_null());
+        assert!(allocator.calloc(32, 0).is_null());
+        assert!(allocator.calloc(0, 0).is_null());
+        assert_eq!(allocator.used, 0);
+
+        let ptr = allocator.calloc(4, 16);
+        assert!(!ptr.is_null());
+        assert!(allocator.used >= 64);
+        unsafe {
+            allocator.dealloc(ptr);
+        }
+        assert_eq!(allocator.used, 0);
     }
 }

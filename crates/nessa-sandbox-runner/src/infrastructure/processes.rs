@@ -768,5 +768,5 @@ fn drop_channels(channels: &Channels, run: &str) {
 }
 
 #[cfg(test)]
-#[path = "processes_tests.rs"]
+#[path = "../../tests/unit/processes_tests.rs"]
 mod tests;

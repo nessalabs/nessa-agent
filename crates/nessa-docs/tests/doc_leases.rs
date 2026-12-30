@@ -242,6 +242,12 @@ async fn sql_doc_log_lease_guard_enforces_active_lease() {
         SqlDocLog::new(store, Arc::new(OsDraws)).with_lease_guard(worker.clone(), clock.clone());
 
     let doc = DocId::new("guarded-doc");
+    assert_eq!(
+        DocLog::claim(&log, &doc).await.err(),
+        Some(DocLogError::Superseded)
+    );
+
+    log.acquire(&doc, &worker, 1_000, 5_000).await.unwrap();
     let claimed = DocLog::claim(&log, &doc).await.unwrap();
 
     let entry = |head: u64| LogEntry {
@@ -256,12 +262,6 @@ async fn sql_doc_log_lease_guard_enforces_active_lease() {
         version: None,
     };
 
-    assert_eq!(
-        DocLog::write(&log, &doc, claimed.session, entry(1)).await,
-        Err(DocLogError::Superseded)
-    );
-
-    log.acquire(&doc, &worker, 1_000, 5_000).await.unwrap();
     DocLog::write(&log, &doc, claimed.session, entry(1))
         .await
         .unwrap();
@@ -270,6 +270,10 @@ async fn sql_doc_log_lease_guard_enforces_active_lease() {
     assert_eq!(
         DocLog::write(&log, &doc, claimed.session, entry(2)).await,
         Err(DocLogError::Superseded)
+    );
+    assert_eq!(
+        DocLog::claim(&log, &doc).await.err(),
+        Some(DocLogError::Superseded)
     );
 }
 

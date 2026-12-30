@@ -52,6 +52,8 @@ pub(super) struct AgyUsage {
     command: Command,
     executable: ExecutableUseSnapshot,
     clock: Arc<dyn Clock>,
+    shutdown_grace: Duration,
+    kill_timeout: Duration,
 }
 
 impl AgyUsage {
@@ -83,6 +85,8 @@ impl AgyUsage {
             },
             executable: config.executable.clone(),
             clock: Arc::clone(&config.clock),
+            shutdown_grace: config.shutdown_grace,
+            kill_timeout: config.kill_timeout,
         }
     }
 
@@ -104,8 +108,18 @@ impl AgyUsage {
         let key = self.command.clone();
         let executable = self.executable.clone();
         let clock = Arc::clone(&self.clock);
+        let shutdown_grace = self.shutdown_grace;
+        let kill_timeout = self.kill_timeout;
         tokio::spawn(async move {
-            let read = run_usage_read(&key, &executable, clock.as_ref(), &answer).await;
+            let read = run_usage_read(
+                &key,
+                &executable,
+                clock.as_ref(),
+                shutdown_grace,
+                kill_timeout,
+                &answer,
+            )
+            .await;
             let mut in_flight = IN_FLIGHT
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -125,28 +139,43 @@ async fn run_usage_read(
     command: &Command,
     executable: &ExecutableUseSnapshot,
     clock: &dyn Clock,
+    shutdown_grace: Duration,
+    kill_timeout: Duration,
     answer: &Read,
 ) -> Answer {
     let mut guard = executable.admit().ok()?;
-    let mut scope = spawn_usage_command(
+    let spawned = spawn_usage_command(
         &command.program,
         &command.arguments,
         &command.environment,
         &command.workspace,
-    )
-    .ok()?;
+    );
     guard.spawned();
+    let mut scope = match spawned {
+        Ok(scope) => scope,
+        Err(_) => {
+            let _ = guard.release();
+            return None;
+        }
+    };
     drop(scope.stdin.take());
     scope.stop_keeping_stderr();
-    let stdout = scope.stdout.take()?;
-    let deadline = clock.now() + BOUND;
-    let read = tokio::select! {
-        result = read_bounded_json(&mut scope, stdout) => result,
-        () = clock.sleep_until(deadline) => None,
-        () = answer.closed() => None,
+    let read = match scope.stdout.take() {
+        Some(stdout) => {
+            let deadline = clock.now() + BOUND;
+            tokio::select! {
+                result = read_bounded_json(&mut scope, stdout) => result,
+                () = clock.sleep_until(deadline) => None,
+                () = answer.closed() => None,
+            }
+        }
+        None => None,
     };
-    drop(scope);
-    let _ = guard.release();
+    if scope.cleanup(shutdown_grace, kill_timeout).await.is_ok() {
+        let _ = guard.release();
+    } else {
+        tracing::warn!("antigravity usage process cleanup uncertain; retaining executable use");
+    }
     read
 }
 
@@ -235,6 +264,8 @@ mod tests {
             },
             executable,
             clock,
+            shutdown_grace: Duration::from_secs(1),
+            kill_timeout: Duration::from_secs(1),
         }
     }
 

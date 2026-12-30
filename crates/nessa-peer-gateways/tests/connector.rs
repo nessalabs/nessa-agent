@@ -214,9 +214,53 @@ fn public_only_policy_rejects_private_imds_loopback_and_mapped_addresses() {
         let ip: IpAddr = blocked.parse().unwrap();
         assert!(!policy.allows(ip), "{blocked} must be rejected");
     }
-    for allowed in ["93.184.216.34", "2606:2800:220:1:248:1893:25c8:1946"] {
+    for allowed in [
+        "93.184.216.34",
+        "192.0.1.1",
+        "2606:2800:220:1:248:1893:25c8:1946",
+    ] {
         let ip: IpAddr = allowed.parse().unwrap();
         assert!(policy.allows(ip), "{allowed} must be allowed");
+    }
+    assert!(!policy.allows("192.0.0.1".parse().unwrap()));
+    assert!(!policy.allows("192.0.2.1".parse().unwrap()));
+}
+
+#[test]
+fn enrolled_peers_policy_allows_lan_and_tailscale_while_blocking_imds_and_special_ranges() {
+    let policy = PeerAddressPolicy::enrolled_peers();
+    for allowed in [
+        "10.0.0.5",
+        "172.16.4.2",
+        "192.168.1.42",
+        "100.64.0.10",
+        "100.127.255.254",
+        "fc00::1",
+        "fd12:3456::1",
+        "::ffff:10.0.0.5",
+        "93.184.216.34",
+        "192.0.1.1",
+    ] {
+        let ip: IpAddr = allowed.parse().unwrap();
+        assert!(
+            policy.allows(ip),
+            "{allowed} must be allowed for enrolled peers"
+        );
+    }
+    for blocked in [
+        "169.254.169.254",
+        "::ffff:169.254.169.254",
+        "fe80::1",
+        "0.0.0.0",
+        "::",
+        "224.0.0.1",
+        "255.255.255.255",
+        "ff02::1",
+        "127.0.0.1",
+        "::1",
+    ] {
+        let ip: IpAddr = blocked.parse().unwrap();
+        assert!(!policy.allows(ip), "{blocked} must be rejected");
     }
 }
 

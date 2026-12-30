@@ -38,15 +38,13 @@ fn posix_absolute(path: &str) -> bool {
 pub fn checked(provider: Provider, command: &SignInCommand) -> Result<CheckedSignIn, LoginFailure> {
     let descriptor =
         nessa_types::agents::vendors::compiled(provider.0).ok_or(LoginFailure::InvalidCommand)?;
-    let mut words = descriptor.terminal_sign_in.split_whitespace();
-    let catalog_program = words.next().ok_or(LoginFailure::InvalidCommand)?;
-    let expected: Vec<&str> = words.collect();
+    let expected: Vec<&str> = descriptor
+        .terminal_sign_in
+        .split_whitespace()
+        .skip(1)
+        .collect();
     let fits = posix_absolute(&command.program)
-        && command
-            .args
-            .iter()
-            .map(String::as_str)
-            .eq(expected.iter().copied())
+        && command.args.iter().map(String::as_str).eq(expected)
         && command.environment.iter().all(|variable| {
             descriptor.launch.account_home == Some(variable.name.as_str())
                 && posix_absolute(&variable.value)
@@ -73,8 +71,8 @@ pub fn checked(provider: Provider, command: &SignInCommand) -> Result<CheckedSig
                 .map(|variable| format!("{}={}", variable.name, posix_quoted(&variable.value))),
         );
     }
-    line.push(posix_quoted(catalog_program));
-    line.extend(expected.iter().map(|arg| posix_quoted(arg)));
+    line.push(posix_quoted(&command.program));
+    line.extend(command.args.iter().map(|arg| posix_quoted(arg)));
     Ok(CheckedSignIn {
         line: line.join(" "),
     })

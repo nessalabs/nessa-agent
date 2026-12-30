@@ -539,7 +539,6 @@ impl Front {
                 }
                 return;
             }
-            let _ = gateway.shutdown().await;
             let Some(closed_head) = rewrite_head_connection_close(resp_head) else {
                 return;
             };
@@ -553,6 +552,7 @@ impl Front {
                 _ = tokio::io::copy(&mut gateway, &mut stream) => {}
                 () = runtime.gone() => {}
             }
+            let _ = gateway.shutdown().await;
             let _ = stream.shutdown().await;
             return;
         }
@@ -573,7 +573,6 @@ impl Front {
         if sent_request.is_err() {
             return;
         }
-        let _ = gateway.shutdown().await;
 
         let response = tokio::select! {
             response = read_response_head(&mut gateway) => response,
@@ -603,6 +602,7 @@ impl Front {
             _ = tokio::io::copy(&mut gateway, &mut stream) => {}
             () = runtime.gone() => {}
         }
+        let _ = gateway.shutdown().await;
         let _ = stream.shutdown().await;
     }
 }

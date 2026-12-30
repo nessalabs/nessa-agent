@@ -311,5 +311,5 @@ impl Drop for PrivateTempFile {
 }
 
 #[cfg(test)]
-#[path = "lib_tests.rs"]
+#[path = "../tests/unit/lib_tests.rs"]
 mod tests;

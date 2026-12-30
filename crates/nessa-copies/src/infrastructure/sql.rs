@@ -49,7 +49,7 @@ const TO_THIRD: SqlStep = SqlStep {
     from: 2,
     sqlite: "PRAGMA user_version = 3;",
     postgres: "CREATE SEQUENCE IF NOT EXISTS events_seq_seq OWNED BY events.seq;
-SELECT setval('events_seq_seq', COALESCE((SELECT MAX(seq) FROM events), 0) + 1, false);
+SELECT CASE WHEN (SELECT MAX(seq) FROM events) IS NULL THEN setval('events_seq_seq', 1, false) ELSE setval('events_seq_seq', (SELECT MAX(seq) FROM events), true) END;
 ALTER TABLE events ALTER COLUMN seq SET DEFAULT nextval('events_seq_seq');",
 };
 

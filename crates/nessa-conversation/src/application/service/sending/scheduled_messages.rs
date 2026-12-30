@@ -1,15 +1,9 @@
 pub const FENCE_LEASE_MS: u64 = 30_000;
-
 pub const FENCE_RENEW_EVERY_MS: u64 = 10_000;
-
 pub const SCHEDULE_RETRY_MS: u64 = 1_000;
-
 pub const CATCH_UP_RETRY_MAX_MS: u64 = 60_000;
-
 const SCHEDULE_LOOK_AGAIN_MS: u64 = 30_000;
-
 pub const FENCE_RENEW_RETRY_MS: u64 = 1_000;
-
 const MAX_RETRY_MAP_ENTRIES: usize = 4_096;
 
 use super::super::records::SelectionHeld;
@@ -1377,11 +1371,11 @@ impl ConversationService {
         else {
             return Ok(None);
         };
-        let initiator = super::super::OwnerAuditInitiator::of(&record);
-        let Ok(person) = initiator.audit_principal() else {
+        let default_initiation = super::super::OwnerAuditInitiator::of(&record).initiation_label();
+        let Ok(person) = ConversationCaller::owner_of(&record, "", "").map(|c| c.principal_id)
+        else {
             return Ok(None);
         };
-        let default_initiation = initiator.initiation_label();
         let Some(agent) = record.agent() else {
             return Ok(Some(UsageLimitFacts {
                 conversation: id.to_string(),
@@ -1875,20 +1869,17 @@ impl ConversationService {
             Ok(_) => {}
             Err(_) => return !self.hold_submit_retry(&store, row).await,
         }
-        let change = match super::super::load_conversation(self.inner.metadata.as_ref(), &id).await
+        let record = match super::super::load_conversation(self.inner.metadata.as_ref(), &id).await
         {
-            Ok(Some(record))
-                if record
-                    .agent()
-                    .is_some_and(|agent| agent.name() != row.agent) =>
-            {
+            Ok(record) => record,
+            Err(_) => return !self.hold_submit_retry(&store, row).await,
+        };
+        let change = match record.as_ref() {
+            Some(r) if r.agent().is_some_and(|a| a.name() != row.agent) => {
                 Some(MutationPlan::AgentChanged)
             }
-            Ok(Some(record)) if record.model().as_str() != row.model => {
-                Some(MutationPlan::ModelChanged)
-            }
-            Ok(_) => None,
-            Err(_) => return !self.hold_submit_retry(&store, row).await,
+            Some(r) if r.model().as_str() != row.model => Some(MutationPlan::ModelChanged),
+            _ => None,
         };
         if let Some(change) = change {
             return self
@@ -1906,6 +1897,13 @@ impl ConversationService {
                     .await;
             }
         };
+        let access = match record.as_ref() {
+            Some(r) if row.principal_id.starts_with("group:") || row.principal_id == "system" => {
+                ConversationCaller::owner_of(r, &row.surface_id, &row.execution_id)
+                    .unwrap_or_else(|_| caller.clone())
+            }
+            _ => caller.clone(),
+        };
         if lost.load(Ordering::SeqCst) {
             return false;
         }
@@ -1913,7 +1911,7 @@ impl ConversationService {
             .submit_command_permitted(
                 commands,
                 id,
-                caller.clone(),
+                access,
                 caller,
                 initiation,
                 false,

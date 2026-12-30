@@ -1,3 +1,5 @@
+#![allow(clippy::disallowed_types)]
+
 use std::{
     collections::BTreeMap,
     ffi::OsString,
@@ -16,9 +18,9 @@ use tokio::{
     process::Command,
 };
 
-use super::{Process, ProcessScope};
+use crate::process::{Process, ProcessScope};
 
-pub(super) struct FailedStartOutput(pub(super) AgentError);
+pub(crate) struct FailedStartOutput(pub(crate) AgentError);
 
 impl AsyncRead for FailedStartOutput {
     fn poll_read(
@@ -30,7 +32,7 @@ impl AsyncRead for FailedStartOutput {
     }
 }
 
-pub(super) struct NoStartedChild;
+pub(crate) struct NoStartedChild;
 
 impl HarnessControl for NoStartedChild {
     fn cleanup(

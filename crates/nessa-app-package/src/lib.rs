@@ -46,9 +46,9 @@ pub use infrastructure::inline::{
     MAX_PACKAGE_VERSION_BYTES, MAX_PAGE_BYTES,
 };
 pub use infrastructure::launcher::{
-    content_type, launcher_record, read_launcher_record, LauncherRefusal,
-    APP_CONTENT_SECURITY_POLICY, LAUNCHER_RECORD, MAX_LAUNCHER_RECORD_BYTES, RUNNING_LOCK,
-    RUNNING_PID,
+    content_security_policy_for_html, content_type, launcher_record, read_launcher_record,
+    LauncherRefusal, APP_CONTENT_SECURITY_POLICY, LAUNCHER_RECORD, MAX_LAUNCHER_RECORD_BYTES,
+    RUNNING_LOCK, RUNNING_PID,
 };
 pub use infrastructure::lent_call::lent_call_params;
 pub use infrastructure::manifest::declared_tools;

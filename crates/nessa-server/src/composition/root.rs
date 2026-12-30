@@ -526,6 +526,9 @@ impl CompositionRoot {
             audience: product.audience.clone(),
             browser_sessions: product.browser.sessions.clone(),
             revisions: Some(auth_revisions),
+            library: Some(std::sync::Arc::new(
+                nessa_gateway::product::WhoseLibrary::new(product.clone()),
+            )),
         };
         let live = live_route(feeds, served.clone(), within);
         let mut router = http::router(product).merge(preview_routes(desk.previews).merge(live));

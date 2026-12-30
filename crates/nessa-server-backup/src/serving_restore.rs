@@ -394,9 +394,10 @@ fn publish_prepared(
     temp.as_file()
         .sync_all()
         .map_err(|error| error.to_string())?;
+    temp.close().map_err(|error| error.to_string())?;
     prepare(temp.path())?;
-    temp.as_file()
-        .sync_all()
+    nessa_local_storage::open(temp.path(), nessa_local_storage::OpenMode::ReadWrite)
+        .and_then(|written| written.sync_all())
         .map_err(|error| error.to_string())?;
     temp.persist(destination)
         .map_err(|error| error.to_string())?;
@@ -632,11 +633,12 @@ fn install_metadata(path: &Path, live: &Path) -> Result<(), String> {
     let parent = path
         .parent()
         .ok_or_else(|| "missing metadata parent directory".to_owned())?;
-    let temp =
+    let mut temp =
         nessa_local_storage::PrivateTempFile::new_in(parent).map_err(|error| error.to_string())?;
+    temp.close().map_err(|error| error.to_string())?;
     write_metadata(temp.path(), live)?;
-    temp.as_file()
-        .sync_all()
+    nessa_local_storage::open(temp.path(), nessa_local_storage::OpenMode::ReadWrite)
+        .and_then(|written| written.sync_all())
         .map_err(|error| error.to_string())?;
     temp.persist(path).map_err(|error| error.to_string())?;
     nessa_local_storage::sync_directory(parent).map_err(|error| error.to_string())
@@ -1154,5 +1156,5 @@ fn merge_stream(
 }
 
 #[cfg(test)]
-#[path = "serving_restore_tests.rs"]
+#[path = "../tests/unit/serving_restore_tests.rs"]
 mod tests;

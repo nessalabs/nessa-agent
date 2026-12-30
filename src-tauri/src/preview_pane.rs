@@ -1040,7 +1040,9 @@ pub async fn browser_profile(
     deps: tauri::State<'_, BrowserDeps>,
     query: ProfileQuery,
 ) -> Result<ProfileAnswer, String> {
-    if window.label() != crate::desktop_window::DESKTOP_WINDOW {
+    if crate::window_policy::require_window_label(&window, crate::window_policy::DESKTOP_ONLY)
+        .is_err()
+    {
         return Ok(refused(ProfileRefusal::NotReady));
     }
     let (reply, result) = tokio::sync::oneshot::channel();
@@ -1066,7 +1068,9 @@ pub async fn browser_everyday(
     deps: tauri::State<'_, BrowserDeps>,
     query: everyday::EverydayQuery,
 ) -> Result<everyday::EverydayAnswer, String> {
-    if window.label() != crate::desktop_window::DESKTOP_WINDOW {
+    if crate::window_policy::require_window_label(&window, crate::window_policy::DESKTOP_ONLY)
+        .is_err()
+    {
         return Ok(everyday::EverydayAnswer::refused(
             "Browser pane requires the desktop window",
         ));
@@ -1098,7 +1102,9 @@ pub async fn browser_describe(
     deps: tauri::State<'_, BrowserDeps>,
     query: agent::DescribeQuery,
 ) -> Result<agent::DescribeAnswer, String> {
-    if window.label() != crate::desktop_window::DESKTOP_WINDOW {
+    if crate::window_policy::require_window_label(&window, crate::window_policy::DESKTOP_ONLY)
+        .is_err()
+    {
         return Ok(agent::DescribeAnswer::Unavailable);
     }
     let (reply, result) = tokio::sync::oneshot::channel();
@@ -1136,7 +1142,10 @@ pub async fn preview_pane(
     key: String,
     action: Action,
 ) -> Result<Option<Page>, String> {
-    if window.label() != crate::desktop_window::DESKTOP_WINDOW || key.len() > 64 {
+    if crate::window_policy::require_window_label(&window, crate::window_policy::DESKTOP_ONLY)
+        .is_err()
+        || key.len() > 64
+    {
         return Err("Browser pane requires the desktop window".into());
     }
     let noted = (!action.is_a_popups() && !matches!(action, Action::Glance)).then(|| key.clone());

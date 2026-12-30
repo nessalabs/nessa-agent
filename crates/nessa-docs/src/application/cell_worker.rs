@@ -81,6 +81,10 @@ impl CellWorker {
         self.shard_index
     }
 
+    pub fn owns_shard(&self, doc: &DocId) -> bool {
+        doc_worker_for(doc.as_str(), self.shard_count) == Some(self.shard_index)
+    }
+
     pub fn held_count(&self) -> usize {
         self.held
             .lock()
@@ -266,6 +270,16 @@ impl CellWorker {
     }
 
     pub async fn release_room(&self, doc: &DocId) {
+        let gate = self
+            .held
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(doc)
+            .map(|slot| Arc::clone(&slot.gate));
+        let Some(gate) = gate else {
+            return;
+        };
+        let _doc_guard = gate.lock().await;
         let existing = self
             .held
             .lock()
@@ -278,6 +292,13 @@ impl CellWorker {
         match self.leases.release(doc, &self.worker_id, epoch).await {
             Ok(()) | Err(LeaseRefusal::Fenced | LeaseRefusal::HeldByOther { .. }) => {
                 self.evict_if_epoch(doc, epoch);
+                let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+                let should_remove = held
+                    .get(doc)
+                    .is_some_and(|slot| slot.grant.is_none() && Arc::strong_count(&slot.gate) == 2);
+                if should_remove {
+                    held.remove(doc);
+                }
             }
             Err(LeaseRefusal::Unavailable(_) | LeaseRefusal::InvalidTtl) => {}
         }

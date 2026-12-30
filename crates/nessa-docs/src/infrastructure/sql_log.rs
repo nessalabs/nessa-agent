@@ -569,7 +569,22 @@ fn give_number(
     Err(corrupt("its writer numbers ran out"))
 }
 
-fn claim(tx: &mut dyn Tx, draws: &dyn Draws, doc: &str) -> Result<ClaimedLog, Failure> {
+fn claim(
+    tx: &mut dyn Tx,
+    draws: &dyn Draws,
+    doc: &str,
+    lease_check: Option<&(String, u64)>,
+) -> Result<ClaimedLog, Failure> {
+    if let Some((worker, now_ms)) = lease_check {
+        let active = tx.query_opt(
+            "SELECT 1 FROM doc_leases
+             WHERE doc = ? AND owner_worker = ? AND expires_at_ms > ?",
+            params![doc, worker.as_str(), *now_ms],
+        )?;
+        if active.is_none() {
+            return Err(Failure(DocLogError::Superseded));
+        }
+    }
     let row = tx.query_one(
         "INSERT INTO docs(doc, dropped, session, head, versioned, copied, version)
          VALUES (?, 0, 1, 0, 0, 0, 0)
@@ -677,7 +692,8 @@ impl DocLog for SqlDocLog {
     async fn claim(&self, doc: &DocId) -> Result<ClaimedLog, DocLogError> {
         let doc = doc.to_string();
         let draws = self.draws.clone();
-        self.run(move |store| store.write(|tx| claim(tx, &*draws, &doc)))
+        let lease_check = self.lease_check();
+        self.run(move |store| store.write(|tx| claim(tx, &*draws, &doc, lease_check.as_ref())))
             .await
     }
 
@@ -836,8 +852,19 @@ impl DocLog for SqlDocLog {
 
     async fn drop_doc(&self, doc: &DocId) -> Result<(), DocLogError> {
         let doc = doc.to_string();
+        let lease_check = self.lease_check();
         self.run(move |store| {
             store.write(|tx| {
+                if let Some((worker, now_ms)) = lease_check.as_ref() {
+                    let foreign = tx.query_opt(
+                        "SELECT 1 FROM doc_leases
+                         WHERE doc = ? AND owner_worker <> ? AND expires_at_ms > ?",
+                        params![doc.as_str(), worker.as_str(), *now_ms],
+                    )?;
+                    if foreign.is_some() {
+                        return Err(Failure(DocLogError::Superseded));
+                    }
+                }
                 tx.execute(
                     "INSERT INTO docs(doc, dropped, session, head, versioned,
                          copied, version) VALUES (?, 1, 0, 0, 0, 0, 0)

@@ -70,9 +70,11 @@ impl InventoryDecisionAudit for FileInventoryDecisions {
         let bytes = payload.as_bytes();
         file.seek(SeekFrom::End(0))
             .map_err(|_| DecisionAuditError::NotStored)?;
-        file.write_all(bytes)
-            .map_err(|_| DecisionAuditError::NotStored)?;
-        file.sync_all().map_err(|_| DecisionAuditError::NotStored)?;
+        if file.write_all(bytes).is_err() || file.sync_data().is_err() {
+            let _ = file.set_len(current_len);
+            let _ = file.sync_data();
+            return Err(DecisionAuditError::NotStored);
+        }
         if current_len == 0 {
             sync_directory(&self.directory).map_err(|_| DecisionAuditError::NotStored)?;
         }
@@ -129,9 +131,23 @@ fn validate_existing(path: &Path) -> io::Result<(u64, u64)> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok((1, 0)),
         Err(error) => return Err(error),
     };
-    let len = file.metadata()?.len();
-    let next = next_sequence_from_file(&mut file)?;
-    Ok((next, len))
+    file.seek(SeekFrom::Start(0))?;
+    let mut text = String::new();
+    file.read_to_string(&mut text)?;
+    if text.is_empty() {
+        return Ok((1, 0));
+    }
+    if text.ends_with('\n') {
+        let next = validate_complete_lines(&text)?;
+        return Ok((next, text.len() as u64));
+    }
+    let valid_len = text.rfind('\n').map_or(0, |pos| pos + 1);
+    let next = validate_complete_lines(&text[..valid_len])?;
+    drop(file);
+    let rw = open(path, OpenMode::ReadWrite)?;
+    rw.set_len(valid_len as u64)?;
+    rw.sync_data()?;
+    Ok((next, valid_len as u64))
 }
 
 fn next_sequence_from_file(file: &mut File) -> io::Result<u64> {
@@ -143,6 +159,13 @@ fn next_sequence_from_file(file: &mut File) -> io::Result<u64> {
     }
     if !text.ends_with('\n') {
         return Err(invalid());
+    }
+    validate_complete_lines(&text)
+}
+
+fn validate_complete_lines(text: &str) -> io::Result<u64> {
+    if text.is_empty() {
+        return Ok(1);
     }
     let mut next = 1u64;
     for line in text.split_terminator('\n') {
@@ -217,6 +240,54 @@ mod tests {
                 "inventory-decision-2",
                 "inventory-decision-3",
                 "inventory-decision-4"
+            ]
+        );
+    }
+
+    #[test]
+    fn open_drops_unfinished_trailing_partial_line_and_continues_sequence() {
+        let dir = tempfile::tempdir().unwrap();
+        let private = dir.path().join("inv");
+        create_directory(&private).unwrap();
+
+        let log = FileInventoryDecisions::open(&private, Arc::new(FixedClock(100))).unwrap();
+        let facts = InventoryFacts {
+            kind: "person",
+            cause: InventoryCause::Operator,
+            action: InventoryAction::Record,
+        };
+        let allow = InventoryDecision::Allow {
+            policies: vec!["p1".into()],
+        };
+        log.record(&facts, &allow).unwrap();
+        log.record(&facts, &allow).unwrap();
+
+        let path = private.join("inventory-decisions.jsonl");
+        let mut raw = open(&path, OpenMode::ReadWrite).unwrap();
+        raw.seek(SeekFrom::End(0)).unwrap();
+        raw.write_all(br#"{"recordId":"inventory-decision-3","truncated":true"#)
+            .unwrap();
+        drop(raw);
+
+        let reopened = FileInventoryDecisions::open(&private, Arc::new(FixedClock(200))).unwrap();
+        reopened.record(&facts, &allow).unwrap();
+
+        let text = std::fs::read_to_string(&path).unwrap();
+        let ids: Vec<String> = text
+            .lines()
+            .map(|l| {
+                serde_json::from_str::<serde_json::Value>(l).unwrap()["recordId"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned()
+            })
+            .collect();
+        assert_eq!(
+            ids,
+            [
+                "inventory-decision-1",
+                "inventory-decision-2",
+                "inventory-decision-3"
             ]
         );
     }

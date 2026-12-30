@@ -486,7 +486,6 @@ fn absolute_private_tree_failure_rolls_back_only_new_unchanged_empty_ancestors()
     assert!(!created.exists());
 }
 
-#[cfg(unix)]
 #[test]
 fn clear_stale_preserves_active_writer_temporary_files() {
     let root = tempfile::tempdir().unwrap();

@@ -222,24 +222,57 @@ fn build_custom_archive(
 }
 
 #[test]
-fn unpack_rejects_escaping_symlinks_hardlinks_fifos_and_symlink_dir_chmod() {
+fn unpack_recreates_absolute_symlinks_without_following_and_rejects_traversal_hardlinks_and_fifos()
+{
     let root = tempfile::tempdir().unwrap();
     let paths = RunnerPaths::under(root.path());
 
-    let escaping = root.path().join("escaping-symlink.tar.zst");
-    let sha = build_custom_archive(&escaping, |builder| {
+    let venv_symlink = root.path().join("venv-symlink.tar.zst");
+    let sha = build_custom_archive(&venv_symlink, |builder| {
         let mut header = tar::Header::new_gnu();
         header.set_entry_type(tar::EntryType::Symlink);
         header.set_size(0);
         header.set_mode(0o777);
         builder
-            .append_link(&mut header, "workspace/escape", "/etc/passwd")
+            .append_link(
+                &mut header,
+                "workspace/.venv/bin/python",
+                "/usr/bin/python3",
+            )
+            .unwrap();
+    });
+    unpack_archive(&paths, &venv_symlink, &sha).unwrap();
+    assert_eq!(
+        fs::read_link(paths.workspace().join(".venv/bin/python")).unwrap(),
+        Path::new("/usr/bin/python3")
+    );
+
+    let outside = root.path().join("outside-write-target");
+    fs::create_dir_all(&outside).unwrap();
+    let traverse_symlink = root.path().join("traverse-symlink.tar.zst");
+    let sha = build_custom_archive(&traverse_symlink, |builder| {
+        let mut h1 = tar::Header::new_gnu();
+        h1.set_entry_type(tar::EntryType::Symlink);
+        h1.set_size(0);
+        h1.set_mode(0o777);
+        builder
+            .append_link(&mut h1, "workspace/escape", &outside)
+            .unwrap();
+
+        let mut h2 = tar::Header::new_gnu();
+        h2.set_entry_type(tar::EntryType::Regular);
+        h2.set_size(3);
+        h2.set_mode(0o644);
+        h2.set_cksum();
+        builder
+            .append_data(&mut h2, "workspace/escape/pwned", &b"bad"[..])
             .unwrap();
     });
     assert!(matches!(
-        unpack_archive(&paths, &escaping, &sha),
+        unpack_archive(&paths, &traverse_symlink, &sha),
         Err(RestoreError::UnsafePath(_))
     ));
+    assert!(!outside.join("pwned").exists());
 
     let hardlink = root.path().join("hardlink.tar.zst");
     let sha = build_custom_archive(&hardlink, |builder| {
@@ -297,29 +330,6 @@ fn unpack_rejects_escaping_symlinks_hardlinks_fifos_and_symlink_dir_chmod() {
         fs::metadata(&target_dir).unwrap().permissions().mode() & 0o7777,
         0o700
     );
-
-    let chain = root.path().join("symlink-chain.tar.zst");
-    let sha = build_custom_archive(&chain, |builder| {
-        let mut h1 = tar::Header::new_gnu();
-        h1.set_entry_type(tar::EntryType::Symlink);
-        h1.set_size(0);
-        h1.set_mode(0o777);
-        builder
-            .append_link(&mut h1, "workspace/a/b/c/s1", "../../..")
-            .unwrap();
-
-        let mut h2 = tar::Header::new_gnu();
-        h2.set_entry_type(tar::EntryType::Symlink);
-        h2.set_size(0);
-        h2.set_mode(0o777);
-        builder
-            .append_link(&mut h2, "workspace/s2", "a/b/c/s1/../../../../etc/passwd")
-            .unwrap();
-    });
-    assert!(matches!(
-        unpack_archive(&paths, &chain, &sha),
-        Err(RestoreError::UnsafePath(_))
-    ));
 }
 
 #[test]

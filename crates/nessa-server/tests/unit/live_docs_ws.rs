@@ -16,7 +16,7 @@ use nessa_auth::{
     },
     domain::{
         AppNamespace, Credential, CredentialId, Membership, MembershipId, MembershipRole,
-        MembershipStatus, OrganizationId, PrincipalId, ResourceId,
+        MembershipStatus, OrganizationId, PrincipalId, PrincipalKind, ResourceId,
     },
 };
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
@@ -252,6 +252,7 @@ fn test_auth(stub: Arc<StubAuth>) -> BinaryWsAuth {
         audience: AudienceId::new("nessa-gateway").unwrap(),
         browser_sessions: None,
         revisions: Some(stub),
+        library: None,
     }
 }
 
@@ -295,8 +296,13 @@ async fn ticket_endpoint_enforces_cedar_grants_principal_kind_and_cors() {
         ),
     );
     stub.insert(
-        "agent-with-docs",
-        make_snapshot("cred-agent", "alice", PrincipalKind::Agent, vec![docs_read]),
+        "gateway-with-docs",
+        make_snapshot(
+            "cred-gateway",
+            "alice",
+            PrincipalKind::Gateway,
+            vec![docs_read],
+        ),
     );
 
     let app = router(
@@ -338,13 +344,13 @@ async fn ticket_endpoint_enforces_cedar_grants_principal_kind_and_cors() {
         .unwrap();
     assert_eq!(no_grant.status(), StatusCode::FORBIDDEN);
 
-    let agent = client
+    let gateway_caller = client
         .post(&url)
-        .header(header::AUTHORIZATION, "Bearer agent-with-docs")
+        .header(header::AUTHORIZATION, "Bearer gateway-with-docs")
         .send()
         .await
         .unwrap();
-    assert_eq!(agent.status(), StatusCode::FORBIDDEN);
+    assert_eq!(gateway_caller.status(), StatusCode::FORBIDDEN);
 
     let allowed = client
         .post(&url)
@@ -532,5 +538,142 @@ async fn binary_ws_route_authenticates_tickets_and_syncs_two_live_clients() {
 
     let _ = alice_ws.close(None).await;
     let _ = bob_ws.close(None).await;
+    server.abort();
+}
+
+#[tokio::test]
+async fn read_only_ws_client_cannot_send_update_frames_without_docs_change_grant() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let (hub, doc) = test_hub();
+    let stub = StubAuth::new();
+    let gateway = Resource::new(
+        OrganizationId::new("org").unwrap(),
+        ResourceId::new("gw-1").unwrap(),
+    );
+    let docs_read = Grant::new(Action::new("docs.read").unwrap(), gateway.clone());
+    let docs_change = Grant::new(Action::new("docs.change").unwrap(), gateway);
+
+    stub.insert(
+        "alice-read-only",
+        make_snapshot(
+            "cred-read-only",
+            "alice",
+            PrincipalKind::Human,
+            vec![docs_read.clone()],
+        ),
+    );
+    stub.insert(
+        "alice-writer",
+        make_snapshot(
+            "cred-writer",
+            "alice",
+            PrincipalKind::Human,
+            vec![docs_read, docs_change],
+        ),
+    );
+
+    let app = router(
+        hub,
+        Arc::new(BinaryDocTickets::new()),
+        Some(test_auth(stub)),
+        ServedOrigin::Loopback,
+        Duration::from_secs(5),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+
+    let client = reqwest::Client::new();
+    let ticket_for = |token: &'static str| {
+        let client = client.clone();
+        async move {
+            let resp = client
+                .post(format!("http://{addr}{LIVE_DOCS_TICKET_PATH}"))
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(resp.status(), StatusCode::OK);
+            let body: serde_json::Value = resp.json().await.unwrap();
+            body["ticket"].as_str().unwrap().to_owned()
+        }
+    };
+
+    let join = SyncFrame::new(doc.as_str(), SyncMessage::sync_step_1([]).unwrap())
+        .unwrap()
+        .encode();
+
+    let rw_ticket = ticket_for("alice-writer").await;
+    let (mut rw_ws, _) = connect_async(format!("ws://{addr}{LIVE_DOCS_WS_PATH}"))
+        .await
+        .unwrap();
+    rw_ws.send(WsMessage::Text(rw_ticket.into())).await.unwrap();
+    rw_ws
+        .send(WsMessage::Binary(join.clone().into()))
+        .await
+        .unwrap();
+    let reply = rw_ws.next().await.unwrap().unwrap();
+    let state = match reply {
+        WsMessage::Binary(bytes) => match SyncFrame::decode(&bytes).unwrap().message() {
+            SyncMessage::SyncStep2(payload) => payload.as_bytes().to_vec(),
+            other => panic!("expected SyncStep2, got {other:?}"),
+        },
+        other => panic!("expected binary SyncStep2, got {other:?}"),
+    };
+
+    let mut local = YrsMerge
+        .open(WriterId::new(nessa_docs_core::admission::number_from(
+            2, true,
+        )))
+        .unwrap();
+    local.merge(&state).unwrap();
+    let delta = local
+        .splice(&[nessa_docs_core::edits::Splice {
+            at: 5,
+            delete: 0,
+            insert: " world".into(),
+        }])
+        .unwrap()
+        .unwrap();
+    let update = SyncFrame::new(doc.as_str(), SyncMessage::update(delta).unwrap())
+        .unwrap()
+        .encode();
+    rw_ws
+        .send(WsMessage::Binary(update.clone().into()))
+        .await
+        .unwrap();
+    let ack = match clock::timeout(Duration::from_secs(2), rw_ws.next())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap()
+    {
+        WsMessage::Binary(bytes) => SyncFrame::decode(&bytes).unwrap(),
+        other => panic!("expected Ack frame, got {other:?}"),
+    };
+    assert!(matches!(ack.message(), SyncMessage::Ack { .. }));
+
+    let ro_ticket = ticket_for("alice-read-only").await;
+    let (mut ro_ws, _) = connect_async(format!("ws://{addr}{LIVE_DOCS_WS_PATH}"))
+        .await
+        .unwrap();
+    ro_ws.send(WsMessage::Text(ro_ticket.into())).await.unwrap();
+    ro_ws.send(WsMessage::Binary(join.into())).await.unwrap();
+    let _ = ro_ws.next().await.unwrap().unwrap();
+    ro_ws.send(WsMessage::Binary(update.into())).await.unwrap();
+    let closed = clock::timeout(Duration::from_secs(2), ro_ws.next())
+        .await
+        .expect("read-only update must close socket");
+    assert!(
+        matches!(
+            closed,
+            Some(Ok(WsMessage::Close(Some(ref frame)))) if frame.reason.as_str() == "forbidden"
+        ),
+        "expected forbidden close frame, got {closed:?}"
+    );
+
+    let _ = rw_ws.close(None).await;
     server.abort();
 }

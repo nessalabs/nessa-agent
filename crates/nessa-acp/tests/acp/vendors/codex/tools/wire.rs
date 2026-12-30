@@ -554,28 +554,38 @@ fn streamed_output_cache_enforces_aggregate_budget_and_releases_on_completion() 
         "kind": "execute",
         "_meta": { "terminal_output_delta": { "data": "z" } }
     });
-    assert_eq!(
-        tool_call(&overflow, &mut tools).unwrap_err(),
-        AgentError::Protocol("tool output retention limit exceeded".into())
-    );
-    assert!(!tools.entries.contains_key("call-overflow"));
+    let update = tool_call(&overflow, &mut tools).unwrap();
+    assert_eq!(update.content().as_deref(), Some(&vec![text("z")][..]));
+    assert!(tools.output_bytes <= MAX_RETAINED_OUTPUT_BYTES);
     assert_eq!(tools.output_bytes, MAX_RETAINED_OUTPUT_BYTES);
+    assert_eq!(tools.entries["call-overflow"].output, "z");
+    assert_eq!(
+        tools.entries["call-0"].output.len(),
+        MAX_STREAMED_OUTPUT_BYTES - 1
+    );
 
-    let complete = json!({
+    let complete_without_formatted = json!({
         "toolCallId": "call-0",
         "kind": "execute",
-        "rawOutput": { "formatted_output": "done" }
+        "status": "completed"
     });
-    tool_call(&complete, &mut tools).unwrap();
+    tool_call(&complete_without_formatted, &mut tools).unwrap();
+    assert!(tools.entries["call-0"].output.is_empty());
     assert_eq!(
         tools.output_bytes,
-        MAX_RETAINED_OUTPUT_BYTES - MAX_STREAMED_OUTPUT_BYTES
+        (slots - 1) * MAX_STREAMED_OUTPUT_BYTES + 1
     );
 
-    tool_call(&overflow, &mut tools).unwrap();
+    let failed_without_formatted = json!({
+        "toolCallId": "call-1",
+        "kind": "execute",
+        "status": "failed"
+    });
+    tool_call(&failed_without_formatted, &mut tools).unwrap();
+    assert!(tools.entries["call-1"].output.is_empty());
     assert_eq!(
         tools.output_bytes,
-        MAX_RETAINED_OUTPUT_BYTES - MAX_STREAMED_OUTPUT_BYTES + 1
+        (slots - 2) * MAX_STREAMED_OUTPUT_BYTES + 1
     );
 
     tools.clear();

@@ -156,13 +156,22 @@ async fn pipelined_second_tenant_request_is_never_forwarded_to_first_tenant() {
     let seen_by_acme = received.clone();
     let socket = tempfile::tempdir().unwrap().keep().join("acme.sock");
     let listener = UnixListener::bind(&socket).unwrap();
-    tokio::spawn(async move {
+    let server = tokio::spawn(async move {
         let (mut stream, _) = listener.accept().await.unwrap();
         let mut buf = Vec::new();
-        stream.read_to_end(&mut buf).await.unwrap();
-        seen_by_acme.lock().unwrap().extend_from_slice(&buf);
+        let mut chunk = [0u8; 512];
+        while head_end(&buf).is_none() {
+            let n = stream.read(&mut chunk).await.unwrap();
+            assert!(n > 0);
+            buf.extend_from_slice(&chunk[..n]);
+        }
         let reply = "HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: keep-alive\r\n\r\nacme";
         stream.write_all(reply.as_bytes()).await.unwrap();
+        stream.shutdown().await.unwrap();
+        let mut tail = Vec::new();
+        let _ = stream.read_to_end(&mut tail).await;
+        buf.extend_from_slice(&tail);
+        seen_by_acme.lock().unwrap().extend_from_slice(&buf);
     });
     let front = front_of(&store, socket).await;
 
@@ -178,6 +187,7 @@ async fn pipelined_second_tenant_request_is_never_forwarded_to_first_tenant() {
     );
     assert!(reply.ends_with("\r\n\r\nacme"), "{reply}");
 
+    server.await.unwrap();
     let forwarded = String::from_utf8(received.lock().unwrap().clone()).unwrap();
     assert!(forwarded.contains("Connection: close\r\n"), "{forwarded}");
     assert!(
@@ -185,6 +195,43 @@ async fn pipelined_second_tenant_request_is_never_forwarded_to_first_tenant() {
         "pipelined request for second tenant must never reach first tenant: {forwarded}"
     );
     assert!(!forwarded.contains("/secret"), "{forwarded}");
+}
+
+#[tokio::test]
+async fn async_delayed_gateway_handler_does_not_receive_premature_eof() {
+    let store = MemoryTenancy::new();
+    put(&store, "acme", TenancyState::Serving, 3).await;
+    let socket = tempfile::tempdir().unwrap().keep().join("delayed.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let premature_eof = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let saw_eof = premature_eof.clone();
+    tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut buf = Vec::new();
+        let mut chunk = [0u8; 512];
+        while head_end(&buf).is_none() {
+            let n = stream.read(&mut chunk).await.unwrap();
+            assert!(n > 0);
+            buf.extend_from_slice(&chunk[..n]);
+        }
+        clock::sleep(Duration::from_millis(25)).await;
+        let mut probe = [0u8; 1];
+        if matches!(stream.try_read(&mut probe), Ok(0)) {
+            saw_eof.store(true, std::sync::atomic::Ordering::SeqCst);
+            return;
+        }
+        let reply = "HTTP/1.1 200 OK\r\nContent-Length: 7\r\nConnection: close\r\n\r\ndelayed";
+        stream.write_all(reply.as_bytes()).await.unwrap();
+        stream.shutdown().await.unwrap();
+    });
+    let front = front_of(&store, socket).await;
+    let reply = ask(front, "GET /slow HTTP/1.1\r\nHost: acme.cell.test\r\n\r\n").await;
+    assert!(
+        !premature_eof.load(std::sync::atomic::Ordering::SeqCst),
+        "gateway must not observe premature EOF while handling request"
+    );
+    assert!(reply.starts_with("HTTP/1.1 200 OK\r\n"), "{reply}");
+    assert!(reply.ends_with("\r\n\r\ndelayed"), "{reply}");
 }
 
 #[tokio::test]
@@ -247,6 +294,7 @@ async fn refused_websocket_upgrade_enforces_close_and_drops_pipelined_bytes() {
         let reply =
             "HTTP/1.1 403 Forbidden\r\nContent-Length: 2\r\nConnection: keep-alive\r\n\r\nno";
         stream.write_all(reply.as_bytes()).await.unwrap();
+        stream.shutdown().await.unwrap();
         let mut tail = Vec::new();
         let _ = stream.read_to_end(&mut tail).await;
         head_buf.extend_from_slice(&tail);

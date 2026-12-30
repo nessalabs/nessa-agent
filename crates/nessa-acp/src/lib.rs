@@ -24,6 +24,7 @@ pub mod harness_process;
 pub(crate) mod json_rpc;
 pub(crate) mod permissions;
 pub(crate) mod process;
+pub(crate) mod process_helpers;
 pub(crate) mod profile;
 pub(crate) mod questions;
 pub mod sessions;

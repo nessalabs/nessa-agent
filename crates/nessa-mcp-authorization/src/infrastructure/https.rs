@@ -80,12 +80,11 @@ impl HttpsOAuth {
     ) -> Option<Self> {
         install_tls_backend();
         let mut builder = reqwest::Client::builder()
-            .no_proxy()
             .connect_timeout(connect)
             .timeout(total)
             .redirect(reqwest::redirect::Policy::none());
         if scope == NetworkScope::HostedPublicOnly {
-            builder = builder.https_only(true);
+            builder = builder.https_only(true).no_proxy();
         }
         builder.build().ok().map(|client| Self {
             client,
@@ -362,7 +361,7 @@ fn public_v4(ip: Ipv4Addr) -> bool {
         && !(a == 100 && (64..128).contains(&b))
         && !(a == 169 && b == 254)
         && !(a == 172 && (16..32).contains(&b))
-        && !(a == 192 && (b == 0 || b == 168 || (b == 88 && c == 99)))
+        && !(a == 192 && ((b == 0 && (c == 0 || c == 2)) || b == 168 || (b == 88 && c == 99)))
         && !(a == 198 && (b == 18 || b == 19 || (b == 51 && c == 100)))
         && !(a == 203 && b == 0 && c == 113)
 }

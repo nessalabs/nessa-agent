@@ -7,7 +7,7 @@ use tokio::{
     task::JoinSet,
 };
 
-pub const MAX_RELAY_CONNECTIONS: usize = 128;
+pub const MAX_RELAY_CONNECTIONS: usize = 512;
 
 #[derive(Debug)]
 pub struct BoundRelay {
@@ -88,25 +88,22 @@ async fn listen_bounded(
     tokio::pin!(stop);
     loop {
         while tasks.try_join_next().is_some() {}
-        let permit = tokio::select! {
+        let accepted = tokio::select! {
             biased;
             () = &mut stop => break,
             Some(_) = tasks.join_next(), if !tasks.is_empty() => continue,
-            acquired = limit.clone().acquire_owned() => match acquired {
-                Ok(permit) => permit,
-                Err(_) => break,
-            },
-        };
-        let accepted = tokio::select! {
-            biased;
-            () = &mut stop => {
-                drop(permit);
-                break;
-            }
             next = relay.listener.accept() => next,
         };
         match accepted {
             Ok((connection, _)) => {
+                let Ok(permit) = limit.clone().try_acquire_owned() else {
+                    tracing::warn!(
+                        max_connections,
+                        "MCP relay socket connection limit reached; rejecting stand-in"
+                    );
+                    drop(connection);
+                    continue;
+                };
                 let relay = stand_ins.clone();
                 tasks.spawn(async move {
                     let _permit = permit;
@@ -114,7 +111,6 @@ async fn listen_bounded(
                 });
             }
             Err(error) => {
-                drop(permit);
                 tracing::warn!(%error, "MCP relay socket could not accept a stand-in");
                 tokio::select! {
                     biased;

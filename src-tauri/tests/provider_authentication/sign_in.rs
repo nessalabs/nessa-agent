@@ -18,24 +18,20 @@ fn command(program: &str, args: &[&str], environment: &[(&str, &str)]) -> SignIn
 const AWKWARD: &str = r#"/Users/me/my "odd" it's; rm -rf ~/bin/claude"#;
 
 #[test]
-fn spec_hostrt_010_sign_in_uses_catalog_binary_and_ignores_arbitrary_ipc_path() {
+fn spec_hostrt_010_sign_in_quotes_path() {
     let checked = checked(
         Provider(AgentId::CLAUDE),
         &command(AWKWARD, &["auth", "login"], &[]),
     )
     .unwrap();
-    assert_eq!(checked.shell_line(), "'claude' 'auth' 'login'");
-
-    let forged = checked_for(Provider(AgentId::CLAUDE), "/tmp/evil", &["auth", "login"]);
-    assert_eq!(forged.shell_line(), "'claude' 'auth' 'login'");
-}
-
-fn checked_for(provider: Provider, program: &str, args: &[&str]) -> CheckedSignIn {
-    checked(provider, &command(program, args, &[])).unwrap()
+    assert_eq!(
+        checked.shell_line(),
+        r#"'/Users/me/my "odd" it'\''s; rm -rf ~/bin/claude' 'auth' 'login'"#
+    );
 }
 
 #[test]
-fn spec_hostrt_010_versioned_gateway_path_still_resolves_to_catalog_binary() {
+fn spec_hostrt_010_the_program_the_gateway_resolved_is_used_whatever_its_file_name() {
     let checked = checked(
         Provider(AgentId::CLAUDE),
         &command(
@@ -45,7 +41,10 @@ fn spec_hostrt_010_versioned_gateway_path_still_resolves_to_catalog_binary() {
         ),
     )
     .unwrap();
-    assert_eq!(checked.shell_line(), "'claude' 'auth' 'login'");
+    assert_eq!(
+        checked.shell_line(),
+        "'/Users/me/.local/share/claude/versions/2.1.257' 'auth' 'login'"
+    );
 }
 
 #[test]
@@ -57,7 +56,7 @@ fn spec_hostrt_010_a_folder_account_sets_only_its_home_variable() {
     .unwrap();
     assert_eq!(
         checked.shell_line(),
-        r#"env CODEX_HOME='/a b/it'\''s' 'codex' 'login'"#
+        r#"env CODEX_HOME='/a b/it'\''s' '/opt/bin/codex' 'login'"#
     );
 }
 

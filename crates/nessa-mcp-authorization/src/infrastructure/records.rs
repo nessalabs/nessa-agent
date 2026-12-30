@@ -6,8 +6,11 @@ use nessa_local_storage::physical_operation::Worker;
 
 use async_trait::async_trait;
 use chacha20poly1305::{aead::Aead, ChaCha20Poly1305, KeyInit, Nonce};
+use hmac::{Hmac, Mac};
 use nessa_local_storage::{open, OpenMode, PrivateTempFile};
 use serde_json::{json, Value};
+use sha2::Sha256;
+use subtle::ConstantTimeEq;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
@@ -17,9 +20,16 @@ use crate::domain::{
     Settlement, TokenAvailability,
 };
 
+type HmacSha256 = Hmac<Sha256>;
+
+const SEAL_V2_MAGIC: &[u8; 4] = b"NMC2";
 const SEAL_KEY_BYTES: usize = 32;
 const SEAL_NONCE_BYTES: usize = 12;
 const SEAL_TAG_BYTES: usize = 16;
+const LEGACY_KEY_LABEL_ENC: &[u8] = b"nessa-mcp-oauth-enc";
+const LEGACY_KEY_LABEL_MAC: &[u8] = b"nessa-mcp-oauth-mac";
+const LEGACY_NONCE_BYTES: usize = 16;
+const LEGACY_MAC_BYTES: usize = 32;
 
 pub struct FileRecords {
     state: Arc<FileRecordState>,
@@ -581,19 +591,81 @@ pub(crate) fn seal(key: &[u8], plain: &[u8]) -> Result<Vec<u8>, RecordFailure> {
     let ciphertext = cipher
         .encrypt(Nonce::from_slice(&nonce), plain)
         .map_err(|_| RecordFailure::Unavailable)?;
-    let mut sealed = Vec::with_capacity(SEAL_NONCE_BYTES + ciphertext.len());
+    let mut sealed = Vec::with_capacity(SEAL_V2_MAGIC.len() + SEAL_NONCE_BYTES + ciphertext.len());
+    sealed.extend_from_slice(SEAL_V2_MAGIC);
     sealed.extend_from_slice(&nonce);
     sealed.extend_from_slice(&ciphertext);
     Ok(sealed)
 }
 
 pub(crate) fn unseal(key: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
-    if sealed.len() < SEAL_NONCE_BYTES + SEAL_TAG_BYTES {
+    if let Some(rest) = sealed.strip_prefix(SEAL_V2_MAGIC) {
+        if rest.len() >= SEAL_NONCE_BYTES + SEAL_TAG_BYTES {
+            if let Ok(cipher) = ChaCha20Poly1305::new_from_slice(key) {
+                let (nonce, ciphertext) = rest.split_at(SEAL_NONCE_BYTES);
+                if let Ok(plain) = cipher.decrypt(Nonce::from_slice(nonce), ciphertext) {
+                    return Some(plain);
+                }
+            }
+        }
+    }
+    unseal_legacy(key, sealed)
+}
+
+fn unseal_legacy(key: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
+    if sealed.len() < LEGACY_NONCE_BYTES + LEGACY_MAC_BYTES {
         return None;
     }
-    let cipher = ChaCha20Poly1305::new_from_slice(key).ok()?;
-    let (nonce, ciphertext) = sealed.split_at(SEAL_NONCE_BYTES);
-    cipher.decrypt(Nonce::from_slice(nonce), ciphertext).ok()
+    let (nonce, rest) = sealed.split_at(LEGACY_NONCE_BYTES);
+    let (body, mac) = rest.split_at(rest.len() - LEGACY_MAC_BYTES);
+    let expected = legacy_tag(
+        legacy_derive(key, LEGACY_KEY_LABEL_MAC).as_slice(),
+        nonce,
+        body,
+    );
+    if !bool::from(mac.ct_eq(expected.as_slice())) {
+        return None;
+    }
+    let mut plain = body.to_vec();
+    legacy_apply_keystream(
+        legacy_derive(key, LEGACY_KEY_LABEL_ENC).as_slice(),
+        nonce,
+        &mut plain,
+    );
+    Some(plain)
+}
+
+fn legacy_derive(key: &[u8], label: &[u8]) -> Zeroizing<[u8; 32]> {
+    let mut mac =
+        <HmacSha256 as hmac::Mac>::new_from_slice(key).expect("hmac accepts this key length");
+    mac.update(label);
+    Zeroizing::new(mac.finalize().into_bytes().into())
+}
+
+fn legacy_tag(mac_key: &[u8], nonce: &[u8], body: &[u8]) -> [u8; 32] {
+    let mut mac =
+        <HmacSha256 as hmac::Mac>::new_from_slice(mac_key).expect("hmac accepts this key length");
+    mac.update(nonce);
+    mac.update(body);
+    mac.finalize().into_bytes().into()
+}
+
+fn legacy_apply_keystream(enc_key: &[u8], nonce: &[u8], data: &mut [u8]) {
+    let mut offset = 0;
+    let mut counter = 0_u32;
+    while offset < data.len() {
+        let mut mac = <HmacSha256 as hmac::Mac>::new_from_slice(enc_key)
+            .expect("hmac accepts this key length");
+        mac.update(nonce);
+        mac.update(&counter.to_be_bytes());
+        let block = mac.finalize().into_bytes();
+        let take = (data.len() - offset).min(block.len());
+        for (slot, byte) in data[offset..offset + take].iter_mut().zip(block) {
+            *slot ^= byte;
+        }
+        offset += take;
+        counter = counter.saturating_add(1);
+    }
 }
 
 pub type SecretStore = FileRecords;

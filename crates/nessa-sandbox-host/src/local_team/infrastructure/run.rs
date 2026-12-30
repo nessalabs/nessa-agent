@@ -529,5 +529,5 @@ impl AsyncWrite for GatedInput {
 }
 
 #[cfg(test)]
-#[path = "run_tests.rs"]
+#[path = "../../../tests/unit/run_tests.rs"]
 mod tests;
