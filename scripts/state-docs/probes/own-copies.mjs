@@ -38,6 +38,12 @@ export const probes = [
     `IF chat = "none"`,
   ),
   control(
+    "Look at a kept copy as if it were not kept",
+    ["KeptStays"],
+    `IF folder = "work" \\/ kept`,
+    `IF folder = "work"`,
+  ),
+  control(
     "Leave a copy that no chat came to alone",
     ["UnusedCopyGoes"],
     `/\\ keeper = "away" /\\ chat \\in {"none", "deleted"} /\\ record = "made"`,

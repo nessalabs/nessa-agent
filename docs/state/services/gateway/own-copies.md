@@ -39,9 +39,19 @@ that Nessa doesn't know it: its making failed, or the chats' store was reset.
 
 A folder holds work when one of these is true:
 
-- A file has a change that no commit has. Files Git ignores don't count.
+- A file has a change that no commit has, also when Git was told not to look at that
+  file. Files Git ignores don't count.
 - It is on a commit that no branch or tag has.
-- A submodule in it has been filled in, or another worktree is inside it.
+- Another repository is inside it, also in a folder Git ignores: a submodule that was
+  filled in, a clone or another worktree. Nessa doesn't run Git in there, so it doesn't
+  ask whether that repository's commits are also somewhere else.
+- Git has not finished something in it, such as a rebase, which can hold changes that
+  no file and no branch shows. Nessa knows the names Git's own folder for a worktree has
+  when nothing is going on, and takes any other name as unfinished.
+- Not all of it can be read, or an earlier removal stopped halfway.
+
+A commit that was replaced, by an amend for example, or that was left behind by going
+back to a branch, doesn't count. Git keeps it for a while but shows it nowhere.
 
 `Kept` is final for Nessa. A person can go on working in the folder, so it doesn't go
 when they commit. The record goes only once the folder has.
@@ -58,6 +68,7 @@ The rules it has to keep are in
 | --- | --- |
 | `NothingLost` | Nessa never removes a folder that holds work, or a branch with commits that nothing else has. |
 | `NeverForgotten` | A folder that is still there always has its record. |
+| `KeptStays` | Nessa never removes a kept folder, only a person does. |
 | `UnusedCopyGoes` | A copy whose chat is gone always has a step that ends it or marks it as kept. |
 
 ## Order
@@ -66,7 +77,7 @@ The rules it has to keep are in
 | --- | --- | --- |
 | Make the folder | The record, as `Making` | Undone at the next look |
 | Put it in the list of kept copies | An audit event with the reason | Put there at the next look |
-| End the chat's record | The kept copy | Looked at again, and kept once more if it still holds work |
+| End the chat's record | The kept copy | The next look finds the kept copy and only ends the chat's record |
 | Remove the folder | Nothing, since the record is still there | The next look finds no folder and ends the record |
 | End the record | An audit event | Nothing is left to do |
 
@@ -74,9 +85,10 @@ The rules it has to keep are in
 
 One chat and one copy. The chats' store can be reset at any moment. The agent or a
 person can write and commit in the folder between any two steps, also between the
-keeper's look and the removal: Git looks again itself and refuses. The exception is a
-project with submodules that were never filled in. Git removes such a folder only by
-force, so there the last look is Nessa's own, right before the removal.
+keeper's look and the removal: Git looks again itself and refuses. Two things have only
+Nessa's look, right before the removal. In a project with submodules that were never
+filled in, Git removes a folder only by force. And Git's own look finds changed and new
+files, not an unfinished rebase or a repository in a folder it ignores.
 
 ## Negative controls
 
@@ -86,4 +98,5 @@ force, so there the last look is Nessa's own, right before the removal.
 | Remove the folder without looking again | `NothingLost` |
 | Take back a whole copy like a half made one | `NothingLost` |
 | Delete the branch without looking at its commits | `NothingLost` |
+| Look at a kept copy as if it were not kept | `KeptStays` |
 | Leave a copy that no chat came to alone | `UnusedCopyGoes` |

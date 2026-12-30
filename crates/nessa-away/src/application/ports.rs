@@ -117,6 +117,8 @@ pub enum HeldWork {
     NoCommit,
     NoBranch,
     OtherRepository,
+    GitAtWork,
+    NotWhole,
 }
 
 impl HeldWork {
@@ -125,6 +127,8 @@ impl HeldWork {
             Self::NoCommit => "its folder stays, since it has work that no commit has",
             Self::NoBranch => "its folder stays, since it is on a commit that no branch has",
             Self::OtherRepository => "its folder stays, since it holds another repository",
+            Self::GitAtWork => "its folder stays, since Git had not finished something in it",
+            Self::NotWhole => "its folder stays, since not all of it could be read or removed",
         }
     }
 }
@@ -133,6 +137,13 @@ impl HeldWork {
 pub enum Cleared {
     Gone,
     Stays(HeldWork),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DroppedBranch {
+    Gone,
+    Stays,
+    NoRepository,
 }
 
 #[async_trait]
@@ -159,8 +170,13 @@ pub trait Worktrees: Send + Sync {
     async fn is_there(&self, folder: &Path) -> bool;
     async fn undo(&self, project: &Path, folder: &Path, branch: &str) -> Result<(), AwayError>;
     async fn remove_when_saved(&self, project: &Path, folder: &Path) -> Result<Cleared, AwayError>;
-    async fn drop_branch_when_saved(&self, project: &Path, branch: &str)
-        -> Result<bool, AwayError>;
+    async fn home(&self, project: &Path, folder: &Path) -> PathBuf;
+    async fn drop_branch_when_saved(
+        &self,
+        home: &Path,
+        folder: &Path,
+        branch: &str,
+    ) -> Result<DroppedBranch, AwayError>;
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

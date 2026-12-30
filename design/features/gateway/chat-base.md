@@ -18,8 +18,8 @@ phone.
   Required scenarios: the-projects-folder-on-its-branch
 - **CHATBASE-003**: A chat's own copy is a Git worktree on a new branch that begins at the last commit of the one asked for. Work in the project's folder that no commit has stays there. Asking again for the same chat keeps its copy, unless that copy lacks the folder asked for now, which is refused.
   Required scenarios: a-copy-begins-at-the-branch, another-branch-for-a-chat-that-was-not-made, another-folder-of-the-same-repository, two-chats-never-share-a-branch
-- **CHATBASE-004**: A copy that could not be made whole, or that no chat came to, leaves no folder, branch or record. A chat that is still being made keeps it. When it can not all go at once the refusal says so, and it is tried again.
-  Required scenarios: a-copy-that-could-not-be-made-leaves-nothing, a-copy-no-chat-came-to, a-chat-that-is-still-being-made, a-copy-the-next-try-does-not-want, a-branch-that-can-not-go-is-tried-again
+- **CHATBASE-004**: A copy that could not be made whole, or that no chat came to and that holds no work, leaves no folder, branch or record. A chat that is still being made keeps it. When it can not all go at once the refusal says so, and it is tried again.
+  Required scenarios: a-copy-that-could-not-be-made-leaves-nothing, a-copy-no-chat-came-to, a-chat-that-is-still-being-made, a-copy-the-next-try-does-not-want, a-folder-someone-removed, a-branch-that-can-not-go-is-tried-again
 - **CHATBASE-005**: A deleted chat's copy goes when nothing in it would be lost. Files Git ignores do not count, such as what a build made, and go with it. Its branch always stays. It never goes before the chat and each of its threads have stopped. What became of it is written down before its record goes, and a folder that can not go is tried again and written down once.
   Required scenarios: a-deleted-chats-copy, a-copy-goes-once-that-is-recorded, a-folder-that-can-not-go-is-recorded-once, a-copy-of-a-copy-goes-after-the-first, a-chat-has-let-go-once-its-threads-have-stopped
 - **CHATBASE-006**: The chat's agent, and each thread it starts, works in the chat's own copy.
@@ -27,10 +27,10 @@ phone.
 - **CHATBASE-007**: `sessions.getReceipt` takes the base as it takes the model, and does not match a chat that was asked for with another one.
   Required scenarios: the-receipt-names-the-base
 - **CHATBASE-008**: A copy that no chat has any more, and that holds work, stays on disk and stays in the list of kept copies, with the reason written down. Nessa never removes a kept copy, also not once its work has a commit, and never uses it for another chat. It leaves the list once its folder is gone. This also holds when Nessa does not know the chat, and then the branch goes only if another branch or tag has each of its commits.
-  Model rules: gateway-own-copies#NothingLost, gateway-own-copies#NeverForgotten, gateway-own-copies#UnusedCopyGoes
-  Required scenarios: a-kept-copy-stays-known, a-kept-copy-whose-folder-was-removed, work-in-a-copy-whose-chat-is-not-known, a-deleted-chats-work-is-still-there
-- **CHATBASE-009**: A copy holds work when a change in it has no commit, when it is on a commit no branch or tag has, or when it has another repository in it: a submodule that was filled in, or another worktree. A submodule can have commits that the project's own status does not show.
-  Required scenarios: a-folder-with-another-repository-stays
+  Model rules: gateway-own-copies#NothingLost, gateway-own-copies#NeverForgotten, gateway-own-copies#KeptStays, gateway-own-copies#UnusedCopyGoes
+  Required scenarios: a-kept-copy-stays-known, a-kept-copy-whose-folder-was-removed, work-in-a-copy-whose-chat-is-not-known, nessa-stopped-while-it-kept-a-copy, a-deleted-chats-work-is-still-there
+- **CHATBASE-009**: A copy holds work when a change in it has no commit, also one Git was told not to look at; when it is on a commit no branch or tag has; when another repository is inside it, also in a folder Git ignores; when Git has not finished something in it, such as a rebase; or when not all of it can be read or removed. Commits that were replaced or left behind do not count.
+  Required scenarios: a-folder-with-another-repository-stays, work-that-status-does-not-show, work-written-while-nessa-looks
 
 ## Plan
 
@@ -52,6 +52,11 @@ is no longer the chat's: the chat has no folder of its own, and `OwnCopies` asks
 nobody about it again. It only looks whether the folder is still there. What each
 step leaves behind when Nessa stops is in
 [the state page](../../../docs/state/services/gateway/own-copies.md).
+
+Tools that fetch what they build on as clones, such as Swift packages, leave
+repositories in the copy, so those copies are kept as well. That costs disk space, and
+is chosen over running Git in a folder an agent made, which could start a program the
+agent named there.
 
 A window or a command that shows kept copies is not part of this feature yet. Until
 then, `own-copies/records/kept` and the audit say where they are. A thread that came

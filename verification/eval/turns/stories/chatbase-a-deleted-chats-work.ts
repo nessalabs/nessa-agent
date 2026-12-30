@@ -33,20 +33,27 @@ export default story(
       writeFileSync(join(withWork.folder, "a.txt"), "not committed\n")
       const kept = { ofChats: [], kept: [`${withWork.sessionId}.json`] }
 
-      await client.sessions.delete({ sessionId: nothingNew.sessionId })
       await client.sessions.delete({ sessionId: withWork.sessionId })
+      await waitFor(known, ({ kept }) => kept.length > 0, abort, "the work to be kept")
+      const ofTheOther = [`${nothingNew.sessionId}.json`]
+      await waitFor(
+        known,
+        ({ ofChats }) => ofChats.length === 1,
+        abort,
+        "the deleted chat to have no copy",
+      )
+      assert.deepEqual(known(), { ...kept, ofChats: ofTheOther })
+
+      await world.server.restart()
+      const again = await people.owner.app()
+      await again.sessions.delete({ sessionId: nothingNew.sessionId })
       await waitFor(
         known,
         ({ ofChats }) => ofChats.length === 0,
         abort,
-        "both copies to be looked at",
+        "both copies to be looked at after the restart",
       )
       assert.equal(existsSync(nothingNew.folder), false)
-      assert.deepEqual(known(), kept)
-
-      await world.server.restart()
-      const again = await (await people.owner.app()).projects.list()
-      assert.ok(again.items.some((project) => project.projectId === projectId))
       assert.deepEqual(known(), kept)
       assert.equal(
         readFileSync(join(withWork.folder, "a.txt"), "utf8"),

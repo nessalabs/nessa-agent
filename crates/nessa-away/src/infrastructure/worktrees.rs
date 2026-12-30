@@ -1,6 +1,6 @@
 #![allow(clippy::disallowed_types)]
 use crate::{
-    application::{Cleared, HeldWork, Project, Worktrees},
+    application::{Cleared, DroppedBranch, HeldWork, Project, Worktrees},
     domain::AwayError,
 };
 use async_trait::async_trait;
@@ -14,19 +14,60 @@ use workspace_sdk::moving::ignored_secrets;
 
 pub struct GitWorktrees {
     program: OsString,
+    dropping: tokio::sync::Mutex<()>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Submodules {
-    None,
-    Empty,
-    Filled,
+const AT_REST: [&str; 14] = [
+    "COMMIT_EDITMSG",
+    "FETCH_HEAD",
+    "HEAD",
+    "ORIG_HEAD",
+    "TAG_EDITMSG",
+    "commondir",
+    "config.worktree",
+    "gitdir",
+    "index",
+    "info",
+    "locked",
+    "logs",
+    "refs",
+    "reftable",
+];
+
+#[derive(Default)]
+struct Listed {
+    hides_changes: bool,
+    has_submodules: bool,
+}
+
+fn has_repository_inside(folder: &Path) -> std::io::Result<bool> {
+    let mut waiting = vec![folder.to_owned()];
+    while let Some(place) = waiting.pop() {
+        let (mut has_head, mut has_objects) = (false, false);
+        for entry in std::fs::read_dir(&place)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            if name == ".git" && place != folder {
+                return Ok(true);
+            }
+            has_head |= name == "HEAD";
+            if entry.file_type()?.is_dir() {
+                has_objects |= name == "objects";
+                waiting.push(entry.path());
+            }
+        }
+        if has_head && has_objects {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 impl Default for GitWorktrees {
     fn default() -> Self {
         Self {
             program: "git".into(),
+            dropping: tokio::sync::Mutex::default(),
         }
     }
 }
@@ -48,6 +89,13 @@ fn words<const N: usize>(words: [&str; N]) -> Vec<OsString> {
 const SEARCH_ENDS: &str = "GIT_CEILING_DIRECTORIES";
 
 impl GitWorktrees {
+    pub fn running(program: impl Into<OsString>) -> Self {
+        Self {
+            program: program.into(),
+            ..Self::default()
+        }
+    }
+
     fn git(&self, at: &Path) -> tokio::process::Command {
         let mut command = tokio::process::Command::new(&self.program);
         for (name, _) in std::env::vars_os() {
@@ -63,6 +111,8 @@ impl GitWorktrees {
                 "core.hooksPath=/dev/null",
                 "-c",
                 "core.fsmonitor=false",
+                "-c",
+                "status.showUntrackedFiles=all",
             ])
             .current_dir(at)
             .stdin(Stdio::null())
@@ -88,58 +138,44 @@ impl GitWorktrees {
         Ok(String::from_utf8_lossy(&ran.stdout).trim_end().to_owned())
     }
 
-    async fn home(&self, project: &Path, folder: &Path) -> PathBuf {
-        for place in [folder, project] {
-            let shared = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
-            if place.is_dir() {
-                if let Ok(home) = self.run(place, None, words(shared)).await {
-                    return home.into();
-                }
+    async fn git_at_work(&self, folder: &Path) -> Result<Option<HeldWork>, AwayError> {
+        let state = self
+            .run(folder, None, words(["rev-parse", "--absolute-git-dir"]))
+            .await?;
+        for entry in std::fs::read_dir(state).map_err(git_failed)? {
+            let entry = entry.map_err(git_failed)?;
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name == "modules" {
+                return Ok(Some(HeldWork::OtherRepository));
+            }
+            if !AT_REST.contains(&name.as_ref())
+                && !name.starts_with("sharedindex.")
+                && !name.ends_with(".lock")
+            {
+                return Ok(Some(HeldWork::GitAtWork));
             }
         }
-        project.to_owned()
+        let own = ["for-each-ref", "--count=1", "refs/worktree"];
+        let own = self.run(folder, None, words(own)).await?;
+        Ok((!own.is_empty()).then_some(HeldWork::GitAtWork))
     }
 
-    async fn submodules(&self, folder: &Path) -> Result<Submodules, AwayError> {
-        let kept = self
-            .run(folder, None, words(["rev-parse", "--git-path", "modules"]))
-            .await?;
-        let has_files =
-            |place: &Path| std::fs::read_dir(place).map(|mut entries| entries.next().is_some());
-        match has_files(&folder.join(kept)) {
-            Ok(false) => {}
-            Ok(true) => return Ok(Submodules::Filled),
-            Err(error) if error.kind() == ErrorKind::NotFound => {}
-            Err(error) => return Err(git_failed(error)),
-        }
-        let listed = self
-            .run(folder, None, words(["ls-files", "--stage", "-z"]))
-            .await?;
-        let mut found = Submodules::None;
+    async fn listed(&self, folder: &Path) -> Result<Listed, AwayError> {
+        let listed = words(["ls-files", "-v", "--stage", "-z"]);
+        let listed = self.run(folder, None, listed).await?;
+        let mut found = Listed::default();
         for entry in listed.split('\0') {
             let Some((facts, path)) = entry.split_once('\t') else {
                 continue;
             };
-            if !facts.starts_with("160000 ") {
-                continue;
-            }
-            if has_files(&folder.join(path)).unwrap_or(true) {
-                return Ok(Submodules::Filled);
-            }
-            found = Submodules::Empty;
+            let is_unwatched = facts.starts_with(|tag: char| tag == 'S' || tag.is_lowercase());
+            let is_readable = !path.contains(char::REPLACEMENT_CHARACTER);
+            let is_there = || !is_readable || folder.join(path).symlink_metadata().is_ok();
+            found.hides_changes |= is_unwatched && is_there();
+            found.has_submodules |= facts[1..].starts_with(" 160000 ");
         }
         Ok(found)
-    }
-
-    async fn has_worktree_inside(&self, folder: &Path) -> Result<bool, AwayError> {
-        let folder = folder.canonicalize().map_err(git_failed)?;
-        let listed = words(["worktree", "list", "--porcelain"]);
-        let listed = self.run(&folder, None, listed).await?;
-        let mut others = listed
-            .lines()
-            .filter_map(|line| line.strip_prefix("worktree "))
-            .filter_map(|path| Path::new(path).canonicalize().ok());
-        Ok(others.any(|other| other != folder && other.starts_with(&folder)))
     }
 
     async fn as_it_is(&self, project: &Path) -> Result<String, AwayError> {
@@ -362,6 +398,18 @@ impl Worktrees for GitWorktrees {
         folder.is_dir()
     }
 
+    async fn home(&self, project: &Path, folder: &Path) -> PathBuf {
+        for place in [folder, project] {
+            let shared = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
+            if place.is_dir() {
+                if let Ok(home) = self.run(place, None, words(shared)).await {
+                    return home.into();
+                }
+            }
+        }
+        project.to_owned()
+    }
+
     async fn undo(&self, project: &Path, folder: &Path, branch: &str) -> Result<(), AwayError> {
         let home = self.home(project, folder).await;
         let force = OsStr::new("--force");
@@ -383,20 +431,18 @@ impl Worktrees for GitWorktrees {
         if !folder.is_dir() {
             return Ok(Cleared::Gone);
         }
-        let submodules = self.submodules(folder).await?;
-        if submodules == Submodules::Filled || self.has_worktree_inside(folder).await? {
-            return Ok(Cleared::Stays(HeldWork::OtherRepository));
+        if folder.join(".git").symlink_metadata().is_err() {
+            return Ok(Cleared::Stays(HeldWork::NotWhole));
         }
+        if let Some(work) = self.git_at_work(folder).await? {
+            return Ok(Cleared::Stays(work));
+        }
+        let listed = self.listed(folder).await?;
         let open = self
             .run(
                 folder,
                 None,
-                words([
-                    "status",
-                    "--porcelain",
-                    "--untracked-files=all",
-                    "--ignore-submodules=none",
-                ]),
+                words(["status", "--porcelain", "--ignore-submodules=none"]),
             )
             .await?;
         let named = words([
@@ -407,14 +453,27 @@ impl Worktrees for GitWorktrees {
             "refs/tags",
             "refs/remotes",
         ]);
-        if !open.is_empty() {
+        if listed.hides_changes || !open.is_empty() {
             return Ok(Cleared::Stays(HeldWork::NoCommit));
         }
         if self.run(folder, None, named).await?.is_empty() {
             return Ok(Cleared::Stays(HeldWork::NoBranch));
         }
+        let place = folder.to_owned();
+        let looked = tokio::task::spawn_blocking(move || has_repository_inside(&place))
+            .await
+            .map_err(git_failed)?;
+        match looked {
+            Ok(false) => {}
+            Ok(true) => return Ok(Cleared::Stays(HeldWork::OtherRepository)),
+            Err(error) => {
+                tracing::warn!(%error, "a part of a chat's own copy can't be read");
+                return Ok(Cleared::Stays(HeldWork::NotWhole));
+            }
+        }
         let home = self.home(project, folder).await;
-        let mut gone = (submodules == Submodules::Empty)
+        let mut gone = listed
+            .has_submodules
             .then_some(OsStr::new("--force"))
             .into_iter()
             .collect::<Vec<_>>();
@@ -426,15 +485,33 @@ impl Worktrees for GitWorktrees {
 
     async fn drop_branch_when_saved(
         &self,
-        project: &Path,
+        home: &Path,
+        folder: &Path,
         branch: &str,
-    ) -> Result<bool, AwayError> {
-        let home = self.home(project, project).await;
-        if !home.is_dir() || !self.has_branch(&home, branch).await? {
-            return Ok(true);
+    ) -> Result<DroppedBranch, AwayError> {
+        let _alone = self.dropping.lock().await;
+        if !home.is_dir() {
+            return Ok(DroppedBranch::NoRepository);
+        }
+        if !self.has_branch(home, branch).await? {
+            return Ok(DroppedBranch::Gone);
         }
         let own = format!("refs/heads/{branch}");
-        let contains = format!("--contains={own}");
+        let listed = words(["worktree", "list", "--porcelain"]);
+        let is_out = format!("branch {own}");
+        let is_out = |listed: String| listed.lines().any(|line| line == is_out);
+        if is_out(self.run(home, None, listed.clone()).await?) {
+            let left = worktree("remove", &[folder.as_os_str()]);
+            if folder.exists() || self.run(home, None, left).await.is_err() {
+                return Ok(DroppedBranch::Stays);
+            }
+            if is_out(self.run(home, None, listed).await?) {
+                return Ok(DroppedBranch::Stays);
+            }
+        }
+        let tip = words(["rev-parse", "--verify", &own]);
+        let tip = self.run(home, None, tip).await?;
+        let contains = format!("--contains={tip}");
         let named = words([
             "for-each-ref",
             "--format=%(refname)",
@@ -443,11 +520,13 @@ impl Worktrees for GitWorktrees {
             "refs/tags",
             "refs/remotes",
         ]);
-        let others = self.run(&home, None, named).await?;
+        let others = self.run(home, None, named).await?;
         if !others.lines().any(|name| name != own) {
-            return Ok(false);
+            return Ok(DroppedBranch::Stays);
         }
-        let gone = words(["branch", "--quiet", "-D", branch]);
-        self.run(&home, None, gone).await.map(|_| true)
+        let gone = words(["update-ref", "-d", &own, &tip]);
+        self.run(home, None, gone)
+            .await
+            .map(|_| DroppedBranch::Gone)
     }
 }

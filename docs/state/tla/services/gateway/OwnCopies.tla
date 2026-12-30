@@ -61,7 +61,7 @@ UndoHalfMade ==
   /\ UNCHANGED <<kept, chat, ahead, keeper>>
 KeeperLooks ==
   /\ keeper = "away" /\ chat \in {"none", "deleted"} /\ record = "made"
-  /\ IF folder = "work"
+  /\ IF folder = "work" \/ kept
        THEN kept' = TRUE /\ keeper' = "kept it"
        ELSE keeper' = "saw it saved" /\ UNCHANGED kept
   /\ UNCHANGED <<chat, record, folder, branch, ahead, lost>>
@@ -106,6 +106,7 @@ TypeOK ==
   /\ branch \in BOOLEAN /\ ahead \in BOOLEAN /\ lost \in BOOLEAN
   /\ keeper \in {"away", "kept it", "saw it saved", "removed it"}
 NothingLost == ~lost
+KeptStays == kept => keeper \notin {"saw it saved", "removed it"}
 NeverForgotten == folder # "none" => (record # "none" \/ kept)
 UnusedCopyGoes ==
   (chat \in {"none", "deleted"} /\ record \in {"making", "made"}) =>
