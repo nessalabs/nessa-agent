@@ -15,6 +15,8 @@ const CIRCLE = [
   [1.05, 0.2, 0.7, -0.05, 0.27, 0.09],
 ] as const
 
+export const GRID = { height: 900, across: 1600 }
+
 export function inkOf(
   kind: PageMark["kind"],
   { from, to }: Pick<PutMark, "from" | "to">,

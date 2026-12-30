@@ -330,13 +330,124 @@ html:has(.screen-card-page) body {
   gap: 11px;
 }
 
-.screen-card-drawing > svg {
+.screen-card-picture {
   --move: 1100ms cubic-bezier(0.77, 0, 0.175, 1);
-  display: block;
-  width: calc(100% + 12px);
+  position: relative;
+  overflow: hidden;
   margin: -3px -6px 0;
   border-radius: 13px;
   background: #f6f4ef;
+}
+
+.screen-card-picture > svg {
+  display: block;
+  width: 100%;
+}
+
+.screen-card-guess {
+  --edge: 22px;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.screen-card-guess > * {
+  --knob: clamp(var(--edge), var(--at), calc(100% - var(--edge)));
+  position: absolute;
+  inset: var(--at) 0 auto;
+  transform: translateY(-50%);
+}
+
+.screen-card-guess[data-way="across"] > * {
+  inset: 0 auto 0 var(--at);
+  transform: translateX(-50%);
+}
+
+.screen-card-guess > i {
+  border: 0 solid #46474c;
+  border-top-width: 1.5px;
+  opacity: 0;
+}
+
+.screen-card-guess > b {
+  border: 0 dashed var(--screen-card-mark);
+  border-top-width: 2.5px;
+}
+
+.screen-card-guess[data-way="across"] > :is(i, b) {
+  border-top-width: 0;
+  border-left-width: 1.5px;
+}
+
+.screen-card-guess[data-way="across"] > b {
+  border-left-width: 2.5px;
+}
+
+.screen-card-guess > i[data-on] {
+  opacity: 1;
+  transition: opacity 300ms ease 900ms;
+}
+
+.screen-card-guess > [role="slider"] {
+  top: var(--knob);
+  display: grid;
+  place-items: center start;
+  height: 40px;
+  padding: 0 16px;
+  outline: none;
+  cursor: ns-resize;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.screen-card-guess[data-way="across"] > [role="slider"] {
+  top: 0;
+  left: var(--knob);
+  place-items: end center;
+  width: 40px;
+  height: auto;
+  padding: 16px 0;
+  cursor: ew-resize;
+}
+
+.screen-card-guess span {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 13px;
+  background: var(--screen-card-mark);
+  box-shadow:
+    0 0 0 2.5px #fff,
+    0 2px 6px #0004;
+  color: #fff;
+  transition:
+    opacity 200ms ease,
+    transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.screen-card-guess > :active span {
+  transform: scale(0.94);
+}
+
+.screen-card-guess svg {
+  width: 14px;
+  height: 14px;
+}
+
+.screen-card-guess > [aria-disabled="true"] {
+  cursor: default;
+  pointer-events: none;
+}
+
+.screen-card-guess > [aria-disabled="true"] span {
+  opacity: 0;
+}
+
+.screen-card-guess > [role="slider"]:focus-visible span {
+  outline: 2px solid var(--screen-card-mark);
+  outline-offset: 4px;
 }
 
 .screen-card-drawing g {
@@ -471,11 +582,13 @@ html:has(.screen-card-page) body {
   }
 
   .screen-card-drawing g,
-  .screen-card-drawing rect {
+  .screen-card-drawing rect,
+  .screen-card-guess > i[data-on] {
     transition: none;
   }
 
   .screen-card,
+  .screen-card-guess > :active span,
   .screen-card[data-over] .screen-card-close:active,
   .screen-card-close,
   .screen-card-choices button:active:not(:disabled),

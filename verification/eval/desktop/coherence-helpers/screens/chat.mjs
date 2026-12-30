@@ -201,7 +201,33 @@ async function newestWordsShown(page) {
   })
 }
 
+async function cardsAboveTheComposer(page) {
+  return page.evaluate(() => {
+    const cards = document.querySelector("[data-toasts]")?.getBoundingClientRect()
+    const dock = document.querySelector(".workspace-dock")?.getBoundingClientRect()
+    if (!cards || !dock) return ["no card or no composer is drawn"]
+    const gap = Math.round(dock.top - cards.bottom)
+    return gap === 8 ? [] : [`the card ends ${gap}px above the composer, not 8px`]
+  })
+}
+
+const failedToHear = (width, height) => ({
+  name: `toast-above-the-composer-${width}`,
+  page: "/desktop.html?deaf&says=",
+  ready: css.workspace,
+  size: { width, height },
+  open: async (page) => {
+    await page.locator(".workspace-dock .desktop-composer-microphone").first().click()
+    await page.locator("[data-toast]").waitFor()
+    await page.waitForTimeout(400)
+  },
+  check: cardsAboveTheComposer,
+  sources: ["src/desktop/toasts/", "src/desktop/ui/clear-places.ts"],
+})
+
 export const screens = [
+  failedToHear(1280, 800),
+  failedToHear(800, 560),
   dictationScreen("idle", "phase=idle"),
   dictationScreen("asking", "phase=asking"),
   dictationScreen("getting-speech-ready", "phase=getting"),

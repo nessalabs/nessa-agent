@@ -8,7 +8,8 @@ mod window;
 
 pub use action::{OpenPlace, WindowAction, WindowActionSeverity, WindowSide, WindowView};
 pub use drawing::{
-    Drawing, DrawingStep, DrawnColor, DrawnHeight, DrawnKind, DrawnMove, DrawnPart, Mark, MarkKind,
+    Drawing, DrawingStep, DrawnColor, DrawnGuess, DrawnHeight, DrawnKind, DrawnMove, DrawnPart,
+    GuessWay, Mark, MarkKind,
 };
 pub use exchange::{PublishedWindow, WindowAnswer, WindowCannot, WindowCommand, WindowPublished};
 pub use screen::{ScreenAction, ScreenAnswer, ScreenField, ScreenSpot, ScreenTold};

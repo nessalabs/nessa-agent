@@ -11,6 +11,7 @@ pub const MAX_POINTS: usize = 24;
 pub const SPOTS: u32 = 1_000;
 pub const WIDTH: u32 = 1_600;
 pub const HEIGHT: u32 = 900;
+pub const MAX_WITHIN: u32 = 200;
 
 macro_rules! names {
     ($name:ident { $($kind:ident = $text:literal),+ $(,)? }) => {
@@ -59,6 +60,11 @@ names!(DrawnColor {
     Brown = "brown",
 });
 
+names!(GuessWay {
+    Height = "height",
+    Across = "across",
+});
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Mark {
     pub kind: MarkKind,
@@ -99,9 +105,20 @@ pub struct DrawingStep {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DrawnGuess {
+    pub way: GuessWay,
+    pub answer: u32,
+    pub within: u32,
+    pub right: String,
+    pub low: String,
+    pub high: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Drawing {
     pub parts: Vec<DrawnPart>,
     pub steps: Vec<DrawingStep>,
+    pub guess: Option<DrawnGuess>,
 }
 
 fn is_word(word: &str, most: usize) -> bool {
@@ -183,12 +200,15 @@ impl DrawnPart {
 }
 
 impl DrawingStep {
-    fn wrong(&self, number: usize, parts: &[DrawnPart]) -> Option<String> {
+    fn wrong(&self, number: usize, parts: &[DrawnPart], is_guess: bool) -> Option<String> {
         let part = |name: &str| parts.iter().find(|part| part.name == name);
         let is_text_right = match self.text.as_deref() {
-            None => number == 1,
-            Some(text) => number > 1 && is_word(text, MAX_STEP_CHARS),
+            None => number == 1 || is_guess && number == 2,
+            Some(text) => number > if is_guess { 2 } else { 1 } && is_word(text, MAX_STEP_CHARS),
         };
+        if !is_text_right && is_guess {
+            return Some(format!("needs a text of up to {MAX_STEP_CHARS} letters. With a guess the first step and the second have none: the card's text asks, and right, low or high answers"));
+        }
         if !is_text_right {
             return Some(format!("needs a text of up to {MAX_STEP_CHARS} letters. Only the first step has none, since the card's text is its line"));
         }
@@ -232,6 +252,37 @@ impl DrawingStep {
     }
 }
 
+impl GuessWay {
+    pub fn length(self) -> u32 {
+        match self {
+            Self::Height => HEIGHT,
+            Self::Across => WIDTH,
+        }
+    }
+}
+
+impl DrawnGuess {
+    fn wrong(&self) -> Option<String> {
+        let length = self.way.length();
+        let texts = [&self.right, &self.low, &self.high];
+        if self.answer > length {
+            Some(format!(
+                "has its answer outside the drawing, which is 0 to {length} that way"
+            ))
+        } else if self.within == 0 || self.within > MAX_WITHIN {
+            Some(format!("needs a within of 1 to {MAX_WITHIN}"))
+        } else if self.answer.abs_diff(length / 2) <= self.within {
+            Some("is right without being moved, since its line starts in the middle: use a smaller within, or place the drawing so that the answer is elsewhere".into())
+        } else if !texts.iter().all(|text| is_word(text, MAX_STEP_CHARS)) {
+            Some(format!(
+                "needs right, low and high, each of up to {MAX_STEP_CHARS} letters"
+            ))
+        } else {
+            None
+        }
+    }
+}
+
 impl Drawing {
     pub fn wrong(&self) -> Option<String> {
         if self.parts.is_empty() || self.parts.len() > MAX_PARTS {
@@ -239,6 +290,14 @@ impl Drawing {
         }
         if self.steps.is_empty() || self.steps.len() > MAX_STEPS {
             return Some(format!("A drawing has 1 to {MAX_STEPS} steps."));
+        }
+        if let Some(wrong) = self.guess.as_ref().and_then(DrawnGuess::wrong) {
+            return Some(format!("The guess {wrong}."));
+        }
+        if self.guess.is_some() && self.steps.len() < 2 {
+            return Some(
+                "A drawing with a guess needs a second step, which shows the answer.".into(),
+            );
         }
         let mut names = BTreeSet::new();
         for part in &self.parts {
@@ -251,7 +310,7 @@ impl Drawing {
         }
         self.steps.iter().enumerate().find_map(|(at, step)| {
             let number = at + 1;
-            let wrong = step.wrong(number, &self.parts)?;
+            let wrong = step.wrong(number, &self.parts, self.guess.is_some())?;
             Some(format!("Step {number} {wrong}."))
         })
     }
@@ -259,6 +318,14 @@ impl Drawing {
     pub fn letters(&self) -> usize {
         let words = self.parts.iter().filter_map(|part| part.word.as_deref());
         let texts = self.steps.iter().filter_map(|step| step.text.as_deref());
-        words.chain(texts).map(|text| text.chars().count()).sum()
+        let told = self
+            .guess
+            .iter()
+            .flat_map(|guess| [&*guess.right, &*guess.low, &*guess.high]);
+        words
+            .chain(texts)
+            .chain(told)
+            .map(|text| text.chars().count())
+            .sum()
     }
 }

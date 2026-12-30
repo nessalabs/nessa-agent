@@ -1,4 +1,4 @@
-import type { Drawing, Mark, Spot } from "./drawing"
+import { toldAbout, type Drawing, type Mark, type Spot } from "./drawing"
 
 export type { Spot } from "./drawing"
 
@@ -37,6 +37,7 @@ interface Kept extends HeldTurn {
 interface Said extends CardLine {
   readonly from: HeldTurn
   readonly step: number
+  readonly guess?: number
   readonly leavesAt: number | null
 }
 
@@ -57,6 +58,7 @@ export type CardEvent =
   | { readonly kind: "closed"; readonly number: number }
   | { readonly kind: "picked"; readonly number: number; readonly label: string }
   | { readonly kind: "stepped"; readonly number: number; readonly to: "next" | "back" }
+  | { readonly kind: "guessed"; readonly number: number; readonly at: number }
   | { readonly kind: "movedOn"; readonly number: number }
   | { readonly kind: "sent"; readonly askId: string }
   | { readonly kind: "not-sent"; readonly askId: string; readonly turn: string }
@@ -82,7 +84,12 @@ interface Shown {
 }
 
 export type CardShown =
-  | (Shown & Omit<CardLine, "at"> & { readonly kind: "line"; readonly step: number })
+  | (Shown &
+      Omit<CardLine, "at"> & {
+        readonly kind: "line"
+        readonly step: number
+        readonly guess?: number
+      })
   | (Shown & {
       readonly kind: "question"
       readonly ask: CardAsk
@@ -104,6 +111,7 @@ const LINE_MS = 4_000
 const LETTER_MS = 60
 const LONGEST_MS = 20_000
 export const QUESTION_MS = 60_000
+export const GUESS_MS = 60_000
 const REMEMBERED = 8
 
 export function staysFor({ text, copy, marks, drawing }: CardLine): number {
@@ -111,9 +119,14 @@ export function staysFor({ text, copy, marks, drawing }: CardLine): number {
   return Math.min(LINE_MS + LETTER_MS * [...text].length, LONGEST_MS)
 }
 
+const isAsking = ({ drawing, guess }: Said): boolean =>
+  drawing?.guess !== undefined && guess === undefined
+
+const stays = (line: Said): number => (isAsking(line) ? GUESS_MS : staysFor(line))
+
 export function shownCard({ number, line, kept, asks }: CardState): CardShown | null {
   if (line) {
-    const { copy, at, from, marks, drawing, step } = line
+    const { copy, at, from, marks, drawing, step, guess } = line
     const text = drawing?.steps[step]?.text ?? line.text
     return {
       kind: "line",
@@ -125,6 +138,7 @@ export function shownCard({ number, line, kept, asks }: CardState): CardShown | 
       marks,
       drawing,
       step,
+      guess,
     }
   }
   const ask = kept && asks.find(({ askId }) => askId === kept.askId)
@@ -176,16 +190,17 @@ function changed(state: CardState, event: CardEvent, now: number): CardStep {
     case "said": {
       const { at, text, drawing } = event.line
       const [first, ...later] = drawing?.steps ?? []
+      const said: Said = {
+        ...event.line,
+        ...(drawing
+          ? { drawing: { ...drawing, steps: [{ ...first, text }, ...later] } }
+          : {}),
+        from: event.from,
+        step: 0,
+        leavesAt: null,
+      }
       return only({
-        line: {
-          ...event.line,
-          ...(drawing
-            ? { drawing: { ...drawing, steps: [{ ...first, text }, ...later] } }
-            : {}),
-          from: event.from,
-          step: 0,
-          leavesAt: now + staysFor(event.line),
-        },
+        line: { ...said, leavesAt: now + stays(said) },
         pointed: at ? { turn: event.from.turn, at } : state.pointed,
       })
     }
@@ -228,12 +243,30 @@ function changed(state: CardState, event: CardEvent, now: number): CardStep {
       ])
     }
     case "stepped": {
-      if (event.number !== state.number || !line?.drawing) return only({})
+      if (event.number !== state.number || !line?.drawing || isAsking(line))
+        return only({})
       const { length } = line.drawing.steps
       const step =
         event.to === "next" ? (line.step + 1) % length : Math.max(0, line.step - 1)
       const leavesAt = state.isUnderMouse ? null : now + staysFor(line)
       return only({ line: { ...line, step, leavesAt } })
+    }
+    case "guessed": {
+      if (event.number !== state.number || !line?.drawing?.guess || !isAsking(line))
+        return only({})
+      const { drawing } = line
+      const text = toldAbout(event.at, line.drawing.guess)
+      const steps = drawing.steps.map((step, at) => (at === 1 ? { ...step, text } : step))
+      const leavesAt = state.isUnderMouse ? null : now + staysFor(line)
+      return only({
+        line: {
+          ...line,
+          drawing: { ...drawing, steps },
+          guess: event.at,
+          step: 1,
+          leavesAt,
+        },
+      })
     }
     case "movedOn":
       return event.number === state.number && line?.marks
@@ -259,7 +292,7 @@ function changed(state: CardState, event: CardEvent, now: number): CardStep {
       if (line)
         return only({
           isUnderMouse: isOver,
-          line: { ...line, leavesAt: until(staysFor(line)) },
+          line: { ...line, leavesAt: until(stays(line)) },
         })
       return kept
         ? only({

@@ -83,6 +83,7 @@ function Shown({
           onPick={(label) => page.pick(number, label)}
           onCopy={() => page.copy(number)}
           onStep={(to) => page.step(number, to)}
+          onGuess={(at) => page.guess(number, at)}
         />
         <button
           type="button"
@@ -105,6 +106,7 @@ function Face({
   onPick,
   onCopy,
   onStep,
+  onGuess,
 }: {
   face: CardFace
   under: string | null
@@ -112,6 +114,7 @@ function Face({
   onPick: (label: string) => void
   onCopy: () => void
   onStep: (to: "next" | "back") => void
+  onGuess: (at: number) => void
 }) {
   if (face.kind === "question") {
     const { question, choices, picked, isFailed } = face
@@ -133,9 +136,18 @@ function Face({
       </>
     )
   }
-  const { text, copy, drawing, step } = face
+  const { text, copy, drawing, step, guess } = face
   if (drawing)
-    return <CardDrawing drawing={drawing} step={step} text={text} onStep={onStep} />
+    return (
+      <CardDrawing
+        drawing={drawing}
+        step={step}
+        text={text}
+        guess={guess}
+        onStep={onStep}
+        onGuess={onGuess}
+      />
+    )
   return (
     <>
       <p role="status">{text}</p>

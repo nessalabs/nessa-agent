@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   cardNext,
+  GUESS_MS,
   leaves,
   noCard,
   QUESTION_MS,
@@ -12,6 +13,7 @@ import {
   type CardState,
   type HeldTurn,
 } from "./card"
+import { toldAbout } from "./drawing"
 
 const from = (turn: string): HeldTurn => ({ turn, near: { x: 5, y: 6 } })
 const ask = (askId: string): CardAsk => ({
@@ -33,6 +35,22 @@ const drawn: CardLine = {
   drawing: { parts: [], steps: [{}, { text: "Second" }] },
 }
 
+const guessed: CardLine = {
+  text: "How high?",
+  drawing: {
+    parts: [],
+    steps: [{}, {}, { text: "Then it goes" }],
+    guess: {
+      way: "height",
+      answer: 300,
+      within: 40,
+      right: "Yes",
+      low: "Higher",
+      high: "Lower",
+    },
+  },
+}
+
 interface World {
   readonly now: number
   readonly state: CardState
@@ -42,8 +60,8 @@ interface World {
 }
 
 type Step =
-  | Exclude<CardEvent, { kind: "closed" | "picked" | "stepped" | "movedOn" }>
-  | { kind: "close" | "pick" | "next" | "back" | "move-on"; old: boolean }
+  | Exclude<CardEvent, { kind: "closed" | "picked" | "stepped" | "guessed" | "movedOn" }>
+  | { kind: "close" | "pick" | "guess" | "next" | "back" | "move-on"; old: boolean }
 
 const TURNS = ["one", "two"] as const
 
@@ -54,7 +72,7 @@ function steps({ fields, ended, sending, state }: World): Step[] {
       .filter((turn) => !ended.includes(turn))
       .flatMap((turn): Step[] => [
         { kind: "said", from: from(turn), line },
-        ...(turn === "one" ? [marked, drawn] : []).map((line): Step => ({
+        ...(turn === "one" ? [marked, drawn, guessed] : []).map((line): Step => ({
           kind: "said",
           from: from(turn),
           line,
@@ -78,7 +96,7 @@ function steps({ fields, ended, sending, state }: World): Step[] {
     { kind: "close", old: true },
     { kind: "pick", old: false },
     { kind: "pick", old: true },
-    ...(["next", "back", "move-on"] as const).flatMap((kind): Step[] => [
+    ...(["guess", "next", "back", "move-on"] as const).flatMap((kind): Step[] => [
       { kind, old: false },
       { kind, old: true },
     ]),
@@ -99,6 +117,8 @@ const eventOf = (step: Step, { number }: CardState): CardEvent => {
     case "next":
     case "back":
       return { kind: "stepped", to: step.kind, number: number - Number(step.old) }
+    case "guess":
+      return { kind: "guessed", at: 500, number: number - Number(step.old) }
     case "move-on":
       return { kind: "movedOn", number: number - Number(step.old) }
     default:
@@ -115,7 +135,10 @@ const key = ({ state, fields, ended, sending }: World) =>
     },
   )
 
-function walk(check: (before: World, step: Step, after: World) => void): number {
+type Taken = readonly [before: World, step: Step, after: World]
+
+function everyStep(): { taken: readonly Taken[]; states: number } {
+  const taken: Taken[] = []
   const start: World = { now: 0, state: noCard, fields: TURNS, ended: [], sending: [] }
   const seen = new Set([key(start)])
   const queue = [start]
@@ -142,14 +165,22 @@ function walk(check: (before: World, step: Step, after: World) => void): number 
         }
       }
       const after = { now, state, fields, ended, sending }
-      check(world, step, after)
+      taken.push([world, step, after])
       if (!seen.has(key(after))) {
         seen.add(key(after))
         queue.push(after)
       }
     }
   }
-  return seen.size
+  return { taken, states: seen.size }
+}
+
+let walked: ReturnType<typeof everyStep> | null = null
+
+function walk(check: (...taken: Taken) => unknown): number {
+  walked ??= everyStep()
+  for (const taken of walked.taken) check(...taken)
+  return walked.states
 }
 
 const lineOf = (state: CardState) => {
@@ -157,7 +188,7 @@ const lineOf = (state: CardState) => {
   return shown?.kind === "line" ? shown : null
 }
 
-describe("the card on the screen", () => {
+describe("the card on the screen", { timeout: 30_000 }, () => {
   it("[ONSCREEN-016|test] marks go with their card, and never come back to it", () => {
     walk(({ state: before }, step, { state }) => {
       const was = lineOf(before)
@@ -173,19 +204,76 @@ describe("the card on the screen", () => {
   })
 
   it("[ONSCREEN-019|test] a step shows the same however it was reached, on its own card", () => {
-    const texts = ["First", "Second"]
+    const texts = {
+      [2]: ["First", "Second"],
+      [3]: ["How high?", "Higher", "Then it goes"],
+    }
     walk(({ state: before }, step, { state }) => {
       const was = lineOf(before)
       const is = lineOf(state)
-      if (is?.drawing) expect(is.text).toBe(texts[is.step])
+      const { length = 0 } = is?.drawing?.steps ?? []
+      if (is?.drawing)
+        expect(is.text).toBe(length === 2 || length === 3 ? texts[length][is.step] : "")
       if (is && is.number !== was?.number) expect(is.step).toBe(0)
       if (!was || !("old" in step) || step.old) return
       if (step.kind !== "next" && step.kind !== "back") return
       expect(is?.number).toBe(was.number)
       expect(state.isUnderMouse).toBe(before.isUnderMouse)
-      const to = step.kind === "next" ? (was.step + 1) % 2 : Math.max(0, was.step - 1)
-      expect(is?.step).toBe(was.drawing ? to : 0)
+      const to =
+        step.kind === "next" ? (was.step + 1) % length : Math.max(0, was.step - 1)
+      const isOpen = was.drawing?.guess === undefined || was.guess !== undefined
+      expect(is?.step).toBe(was.drawing && isOpen ? to : 0)
     })
+  })
+
+  it("[ONSCREEN-021|test] no step after the first shows before the one guess", () => {
+    const states = new Set<string>()
+    walk(({ state: before }, step, { state }) => {
+      const was = lineOf(before)
+      const is = lineOf(state)
+      if (!is?.drawing?.guess) return expect(is?.guess).toBeUndefined()
+      states.add(`${is.guess} ${is.step}`)
+      if (is.guess === undefined) expect(is.step).toBe(0)
+      if (is.number !== was?.number) return expect(is.guess).toBeUndefined()
+      const isGuess = step.kind === "guess" && !step.old && was.guess === undefined
+      expect(is.guess).toBe(isGuess ? 500 : was.guess)
+      if (isGuess) expect(is).toMatchObject({ step: 1, text: "Higher" })
+    })
+    expect([...states].sort()).toEqual(["500 0", "500 1", "500 2", "undefined 0"])
+  })
+
+  it("[ONSCREEN-021|test] a guess has a minute, and then the drawing its twenty seconds", () => {
+    const { state } = cardNext(
+      noCard,
+      { kind: "said", from: from("one"), line: guessed },
+      0,
+    )
+    expect(leaves(state)).toBe(GUESS_MS)
+    const guess: CardEvent = { kind: "guessed", number: state.number, at: 300 }
+    expect(leaves(cardNext(state, guess, 1_000).state)).toBe(21_000)
+    const over: CardEvent = { kind: "mouse", number: state.number, isOver: true }
+    expect(
+      leaves(cardNext(cardNext(state, over, 0).state, guess, 1_000).state),
+    ).toBeNull()
+  })
+
+  it("[ONSCREEN-021|test] low is below the answer or left of it", () => {
+    const guess = guessed.drawing?.guess
+    if (!guess) throw new Error("there is a guess")
+    const told = (way: "height" | "across", at: number) =>
+      toldAbout(at, { ...guess, way })
+    expect([259, 260, 340, 341].map((at) => told("height", at))).toEqual([
+      "Lower",
+      "Yes",
+      "Yes",
+      "Higher",
+    ])
+    expect([259, 260, 340, 341].map((at) => told("across", at))).toEqual([
+      "Higher",
+      "Yes",
+      "Yes",
+      "Lower",
+    ])
   })
 
   it("[ONSCREEN-010|test] a cross closes only the card it is on", () => {

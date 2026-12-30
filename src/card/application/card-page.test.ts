@@ -4,7 +4,7 @@ import { cardPage, type CardPlace, type PageCard } from "./card-page"
 const line = (number: number, copy: string | null = null): PageCard => ({
   number,
   marks: [],
-  face: { kind: "line", text: "Here", copy, drawing: null, step: 0 },
+  face: { kind: "line", text: "Here", copy, drawing: null, step: 0, guess: null },
 })
 const place = (x: number): CardPlace => ({
   corner: { x, y: 0 },
@@ -24,6 +24,7 @@ function bench(now: PageCard | null = null) {
     pick: vi.fn(async () => {}),
     copy: vi.fn(async () => {}),
     step: vi.fn(async () => {}),
+    guess: vi.fn(async () => {}),
   }
   return { host, waiting, page: cardPage(host) }
 }

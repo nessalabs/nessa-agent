@@ -9,6 +9,7 @@ import {
   type RefObject,
 } from "react"
 import { inModal, isInLayerOf } from "../../adapters/modal"
+import { useFieldKeptClear } from "../../ui/clear-places"
 import { composing } from "../../ui/composing"
 import { caretAfterWords, spokenParts } from "../../workspace/model/spoken-words"
 import { allWords } from "../../../dictation/model/dictation"
@@ -72,6 +73,7 @@ function useSpeechIn(
   field: RefObject<Field | null>,
   isSending = false,
 ): SpokenField {
+  useFieldKeptClear(field)
   const phase = speech?.phase
   const isLive = phase === "listening" || phase === "finishing"
   const { before, words, after } = spokenParts(

@@ -58,6 +58,14 @@ fn spec_onscreen_018_a_card_reaches_the_panel_with_everything_the_agent_drew() {
                 }],
             },
         ],
+        guess: Some(DrawnGuess {
+            way: GuessWay::Across,
+            answer: 10,
+            within: 11,
+            right: "Yes.".into(),
+            low: "More.".into(),
+            high: "Less.".into(),
+        }),
     };
     assert_eq!(
         to_value(drawing(all)).unwrap(),
@@ -74,6 +82,8 @@ fn spec_onscreen_018_a_card_reaches_the_panel_with_everything_the_agent_drew() {
                  "moved": [{"names": ["water"], "x": -7, "y": 8}],
                  "heights": [{"name": "water", "height": 9}]},
             ],
+            "guess": {"way": "across", "answer": 10, "within": 11,
+                      "right": "Yes.", "low": "More.", "high": "Less."},
         })
     );
 }
