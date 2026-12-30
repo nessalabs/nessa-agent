@@ -49,6 +49,8 @@ export function ChatKeysView({
     unlockFirst = false,
   ) => act(what, () => whenUnlocked(unlock, put, { unlockFirst }))
 
+  const isBare =
+    asked.length + has.length + others.length === 0 && !adding && !saved?.vaultLocked
   if (saved === undefined && unread === undefined)
     return (
       <div className="chat-keys chat-keys-none" aria-busy="true">
@@ -57,7 +59,7 @@ export function ChatKeysView({
         </p>
       </div>
     )
-  if (saved === undefined)
+  if (saved === undefined || (isBare && unread !== undefined))
     return (
       <div className="chat-keys chat-keys-none" role="alert">
         <EmptyState
@@ -96,8 +98,7 @@ export function ChatKeysView({
       }
     />
   )
-  const isEmpty = asked.length + has.length + others.length === 0
-  if (isEmpty && !adding && !saved.vaultLocked && unread === undefined)
+  if (isBare)
     return (
       <div className="chat-keys chat-keys-none" role="status">
         <EmptyState

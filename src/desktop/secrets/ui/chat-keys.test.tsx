@@ -285,7 +285,7 @@ it("[CHATSECRET-005|test|cannot-read] says that the keys can't be shown, and tri
   expect(row(other.name)).not.toBeNull()
 })
 
-it("[CHATSECRET-005|test|cannot-read] calls an old empty list old, not empty", async () => {
+it("[CHATSECRET-005|test|cannot-read] calls no list empty that it could not read again", async () => {
   const gateway = gatewayOf([])
   await showPage(gateway)
   expect(place.textContent).toContain("No keys")
@@ -294,7 +294,7 @@ it("[CHATSECRET-005|test|cannot-read] calls an old empty list old, not empty", a
     root.render(<SecretsProvider value={gateway}>{null}</SecretsProvider>),
   )
   await showPage(gateway)
-  expect(place.textContent).toContain("This may be out of date.")
+  expect(place.textContent).toContain("Can’t show the keys")
   expect(place.textContent).not.toContain("No keys")
   await press("Try again")
   expect(place.textContent).toContain("No keys")
