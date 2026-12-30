@@ -61,6 +61,7 @@ export function PhoneDock({
             {poses.map(({ id, label, degrees, icon }) => (
               <IconButton
                 {...button}
+                tooltipSide="below"
                 key={id}
                 icon={<DesktopIcon name={icon} />}
                 label={label}

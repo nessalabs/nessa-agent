@@ -702,7 +702,16 @@ async function duoAt(page, name) {
   await page.locator("[data-picture=shown]").first().waitFor()
   await page.getByRole("button", { name, exact: true }).click()
   await page.mouse.move(900, 20)
-  await page.waitForTimeout(1_200)
+  await page.waitForFunction(
+    (part) => {
+      const canvas = document.querySelector(`.fold-face[data-part="${part}"] canvas`)
+      const pen = canvas?.width ? canvas.getContext("2d") : undefined
+      const middle = pen?.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data
+      return middle !== undefined && Math.max(...middle.slice(0, 3)) > 0
+    },
+    name === "Closed" ? "outside" : "right",
+  )
+  await page.waitForTimeout(700)
 }
 
 async function lookMenu(page) {

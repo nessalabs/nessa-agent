@@ -58,7 +58,7 @@ export function FoldBody({
     "--fold-wide": wide,
     "--fold-eye": eyeAway,
     "--phone-lying": Math.abs(roll) % 180 === 90 ? 1 : 0,
-    rotate: `${roll}deg`,
+    "--phone-roll": `${roll}deg`,
   }
   const take = (part: keyof FoldFaces) => (canvas: HTMLCanvasElement | null) => {
     if (faces) faces.current[part] = canvas

@@ -31,6 +31,12 @@
   initial-value: 0;
 }
 
+@property --phone-roll {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 0deg;
+}
+
 .phone-stage {
   position: relative;
   display: grid;
@@ -73,13 +79,16 @@
     #8f9199
   );
   box-shadow:
-    0 24px 48px rgb(0 0 0 / 16%),
-    0 6px 14px rgb(0 0 0 / 10%),
+    calc(24px * sin(var(--phone-roll))) calc(24px * cos(var(--phone-roll))) 48px
+      rgb(0 0 0 / 16%),
+    calc(6px * sin(var(--phone-roll))) calc(6px * cos(var(--phone-roll))) 14px
+      rgb(0 0 0 / 10%),
     inset 0 0 0 1px rgb(255 255 255 / 22%);
   color: #f4f4f5;
+  rotate: var(--phone-roll);
   transition:
-    rotate 320ms cubic-bezier(0.77, 0, 0.175, 1),
-    --phone-lying 320ms cubic-bezier(0.77, 0, 0.175, 1);
+    --phone-roll calc(var(--desktop-slow) * 4 / 3) cubic-bezier(0.77, 0, 0.175, 1),
+    --phone-lying calc(var(--desktop-slow) * 4 / 3) cubic-bezier(0.77, 0, 0.175, 1);
 }
 
 .phone-body[data-kind="tablet"] {
@@ -195,9 +204,10 @@
   width: 0;
   height: 0;
   perspective: calc(var(--fold-leaf) * var(--fold-eye));
+  rotate: var(--phone-roll);
   transition:
-    rotate 320ms cubic-bezier(0.77, 0, 0.175, 1),
-    --phone-lying 320ms cubic-bezier(0.77, 0, 0.175, 1);
+    --phone-roll calc(var(--desktop-slow) * 4 / 3) cubic-bezier(0.77, 0, 0.175, 1),
+    --phone-lying calc(var(--desktop-slow) * 4 / 3) cubic-bezier(0.77, 0, 0.175, 1);
 }
 
 .fold-shadow {
@@ -208,8 +218,10 @@
   height: calc(var(--fold-leaf) / var(--fold-shape));
   border-radius: var(--fold-round);
   box-shadow:
-    0 24px 48px rgb(0 0 0 / 16%),
-    0 6px 14px rgb(0 0 0 / 10%);
+    calc(24px * sin(var(--phone-roll))) calc(24px * cos(var(--phone-roll))) 48px
+      rgb(0 0 0 / 16%),
+    calc(6px * sin(var(--phone-roll))) calc(6px * cos(var(--phone-roll))) 14px
+      rgb(0 0 0 / 10%);
 }
 
 .fold-over > :is(button, [role="status"]) {
@@ -249,6 +261,7 @@
 
 .fold-face[data-part="left"] {
   --fold-corners: var(--fold-round) 0 0 var(--fold-round);
+  right: -1px;
   padding-right: 0;
 }
 
@@ -305,7 +318,7 @@
 }
 
 .fold-face[data-part="left"] .fold-over {
-  right: -100%;
+  right: calc(-100% + 2px);
 }
 
 .fold-face[data-part="right"] .fold-over {
@@ -622,14 +635,14 @@
 .phone-fold-slider {
   position: absolute;
   bottom: calc(100% + 8px);
-  left: 8px;
-  width: calc(100% - 60px);
+  left: 5px;
+  width: calc(100% - 54px);
   margin: 0;
 }
 
 .phone-fold-percent {
   position: absolute;
-  right: 10px;
+  right: 5px;
   bottom: calc(100% + 8px);
   color: var(--muted-foreground);
   font-size: var(--desktop-text-body);

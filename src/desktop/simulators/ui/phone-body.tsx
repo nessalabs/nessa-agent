@@ -27,7 +27,7 @@ export function PhoneBody({
     "--phone-height": height,
     "--phone-short": Math.min(width, height),
     "--phone-lying": isLying(roll) ? 1 : 0,
-    rotate: `${roll}deg`,
+    "--phone-roll": `${roll}deg`,
   }
   return (
     <div className="phone-stage">

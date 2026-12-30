@@ -727,7 +727,11 @@ it("[SIMVIEW-015|test|turns] turns the phone and draws it as it is held", async 
   expect(inputs).toEqual([{ kind: "turn", to: "landscape_left" }])
   const held = { turn: 90, orientation: "landscape_left" } as const
   await act(async () => readers[0]?.reader.draw({ kind: "held", held }))
-  expect(host.querySelector<HTMLElement>(".phone-body")?.style.rotate).toBe("90deg")
+  expect(
+    host
+      .querySelector<HTMLElement>(".phone-body")
+      ?.style.getPropertyValue("--phone-roll"),
+  ).toBe("90deg")
   await press("Rotate")
   expect(inputs.at(-1)).toEqual({ kind: "turn", to: "portrait_upside_down" })
 })
