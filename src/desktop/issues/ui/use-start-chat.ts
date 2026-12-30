@@ -14,6 +14,7 @@ export function useStartChat(): (start: WorkspaceCommand<Promise<ChatStart>>) =>
     (start) => {
       resolve(key)
       void dispatch(start).then((outcome) => {
+        if (outcome === "started") resolve(key)
         if (outcome === "unlisted")
           raise({
             key,
