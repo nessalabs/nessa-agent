@@ -119,6 +119,13 @@ function useWindowFrame(
 ): WorkspaceFrame {
   const latest = useRef({ openSwitcher, openChannelSettings, showTerminals })
   latest.current = { openSwitcher, openChannelSettings, showTerminals }
+  const showRowFrame = useRef(0)
+  useEffect(
+    () => () => {
+      if (showRowFrame.current) cancelAnimationFrame(showRowFrame.current)
+    },
+    [],
+  )
   return useMemo<WorkspaceFrame>(
     () => ({
       shortcut: (command) => labelOf(bindings, command),
@@ -127,8 +134,10 @@ function useWindowFrame(
         latest.current.openChannelSettings(channelId, options),
       showTerminals: (channelId) => latest.current.showTerminals(channelId),
       openTerminal: (options) => openTerminal.current(options),
-      showRow: (sessionId) =>
-        requestAnimationFrame(() => {
+      showRow: (sessionId) => {
+        if (showRowFrame.current) cancelAnimationFrame(showRowFrame.current)
+        showRowFrame.current = requestAnimationFrame(() => {
+          showRowFrame.current = 0
           const scope = root.current
           const selector = `[data-session-row="${CSS.escape(sessionId)}"]`
           const row =
@@ -139,7 +148,8 @@ function useWindowFrame(
             behavior: reducedMotion() ? "auto" : "smooth",
           })
           row?.focus({ preventScroll: true })
-        }),
+        })
+      },
     }),
     [bindings, openTerminal, root],
   )
@@ -473,6 +483,20 @@ function useWorkspaceSwitcher(
     },
     [root, store],
   )
+  const focusFrame = useRef(0)
+  useEffect(
+    () => () => {
+      if (focusFrame.current) cancelAnimationFrame(focusFrame.current)
+    },
+    [],
+  )
+  const scheduleFocus = useCallback((run: () => void) => {
+    if (focusFrame.current) cancelAnimationFrame(focusFrame.current)
+    focusFrame.current = requestAnimationFrame(() => {
+      focusFrame.current = 0
+      run()
+    })
+  }, [])
   const showTerminals = useCallback(
     (channelId?: string) => {
       leavePlaces()
@@ -487,7 +511,7 @@ function useWorkspaceSwitcher(
       if (region.sessionList && targetChannel !== undefined) {
         dispatch(showContent({ content: "panes" }))
         dispatch(chooseChannel({ channelId: targetChannel }))
-        requestAnimationFrame(() => {
+        scheduleFocus(() => {
           const row = root.current?.querySelector<HTMLElement>(
             '[data-list-group="terminals"] [data-terminal-row], [data-terminal-row]',
           )
@@ -507,7 +531,7 @@ function useWorkspaceSwitcher(
       ) {
         dispatch(toggleSidebar({ open: true }))
         dispatch(toggleChannel({ channelId: targetChannel, open: true }))
-        requestAnimationFrame(() => {
+        scheduleFocus(() => {
           const row =
             root.current?.querySelector<HTMLElement>(
               `[data-terminal-row][data-parent="${CSS.escape(targetChannel)}"]`,
@@ -522,7 +546,7 @@ function useWorkspaceSwitcher(
       }
       setSwitcher("open")
     },
-    [dispatch, dockPanel, leavePlaces, region, root, store],
+    [dispatch, dockPanel, leavePlaces, region, root, scheduleFocus, store],
   )
   const openTerminalRef = useRef<(options?: OpenTerminalOptions) => void>(() => undefined)
   const frame = useWindowFrame(
@@ -575,7 +599,7 @@ function useWorkspaceSwitcher(
             if (switcher) return false
             if (!region.sessionList) return setSwitcher("open")
             dispatch(toggleSessionList({ open: true }))
-            requestAnimationFrame(() =>
+            scheduleFocus(() =>
               root.current
                 ?.querySelector<HTMLInputElement>(".workspace-search input")
                 ?.focus(),
