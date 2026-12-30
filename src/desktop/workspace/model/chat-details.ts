@@ -1,5 +1,5 @@
 import type { OpenedImage } from "../../../conversation"
-import { companionKey, type CompanionRef } from "./companion"
+import { companionKey, type CompanionRef } from "./companion.ts"
 
 export type ArtifactMode = "viewing" | "editing"
 
