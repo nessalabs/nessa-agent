@@ -1653,6 +1653,27 @@ export interface GithubGetDescriptionResult {
   /** True when the end was left out to fit the answer. */
   truncated: boolean
 }
+/** Find the pull request a branch is in (github.findPull). */
+export interface GithubFindPullParams {
+  /** Repository full name in owner/repo form. */
+  repository: string
+  /** The branch, in that same repository, the pull request would merge. */
+  branch: string
+}
+/** A branch's pull request, as github.getPull would tell it without its text and reviews. */
+export interface GithubFoundPull {
+  /** The pull request as the feed shows it. */
+  pull: GithubFeedPull
+  /** False when pull.checks and pull.checkRuns do not tell every check, or the pull request is no longer open. */
+  checksComplete: boolean
+  /** ready: GitHub would merge it now. blocked: a rule of the repository, a draft, or a pull request that is no longer open. conflicts: the branches do not fit together. checking: GitHub is still finding out; read again. */
+  mergeable: "ready" | "blocked" | "conflicts" | "checking"
+}
+/** The open pull request of the branch, else the one touched last. found is absent when the branch is in none. */
+export interface GithubFindPullResult {
+  /** The pull request. */
+  found?: GithubFoundPull
+}
 /** Parameters for github.getPull. */
 export interface GithubGetPullParams {
   /** Repository full name in owner/repo form. */

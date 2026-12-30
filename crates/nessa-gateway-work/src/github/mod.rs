@@ -5,6 +5,7 @@ mod change_audit;
 mod changes;
 mod comments;
 mod feed;
+mod find_pull;
 mod issues;
 mod pull;
 mod pull_files;

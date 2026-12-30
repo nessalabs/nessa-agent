@@ -1,3 +1,4 @@
+import { chatFactsSource, type ChatFactsSource } from "./chat-card"
 import type { CloudSources } from "./cloud"
 import { lazyCode } from "./lazy/lazy-code"
 import { cachedLoad, lazyAsyncGateway, lazySubscription } from "./lazy/lazy-gateway"
@@ -311,6 +312,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly decisionInsights: DecisionInsightsSource | undefined
   readonly decisionsCall: DecisionsCallSource | undefined
   readonly changes: ChangesSource | undefined
+  readonly chatFacts: ChatFactsSource | undefined
   readonly issues: IssuesSource | undefined
   readonly issueTimers: IssuesTimers
   readonly sshHosts: SshHostsController | undefined
@@ -964,6 +966,13 @@ export function createDesktopDependencies(
   const activeGateways = source
     ? settingsGateways(activeWorkspaceClient, activeGatewayId)
     : noSettingsGateways
+  const gatewayChanges = source
+    ? lazyAsyncGateway<ChangesSource>(() =>
+        settingsGatewaysCode
+          .request()
+          .then((gateways) => gateways.changesGateway(callsAt, chats)),
+      )
+    : undefined
   return {
     workspace,
     ...(artifacts ? { artifacts } : {}),
@@ -1206,13 +1215,10 @@ export function createDesktopDependencies(
             ),
           )
         : undefined),
-    changes: source
-      ? lazyAsyncGateway<ChangesSource>(() =>
-          settingsGatewaysCode
-            .request()
-            .then((gateways) => gateways.changesGateway(callsAt, chats)),
-        )
-      : samples?.changes,
+    changes: gatewayChanges ?? samples?.changes,
+    chatFacts: gatewayChanges
+      ? chatFactsSource({ changes: gatewayChanges, connected: callsAt, chats })
+      : samples?.chatFacts,
     heldFiles,
   }
 }

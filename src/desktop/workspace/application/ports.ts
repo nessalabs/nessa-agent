@@ -73,6 +73,7 @@ import type {
 } from "../model/decisions-call"
 import type {
   ChangedFile,
+  ChangesGlance,
   ReadAnswer,
   Side,
   SideAnswer,
@@ -297,6 +298,7 @@ export interface DecisionsCallSource {
 }
 
 export interface ChangesSource {
+  glance(sessionId: string): Promise<ChangesGlance>
   read(sessionId: string): Promise<ReadAnswer>
   file(
     sessionId: string,

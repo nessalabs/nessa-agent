@@ -36,6 +36,15 @@ export function changesGateway(
     return { sessions: (await connected(gatewayId)).sessions, sessionId: rawId }
   }
   return {
+    async glance(sessionId) {
+      const { sessions, sessionId: conversationId } = await reach(sessionId)
+      return refused(async () => {
+        const first = await sessions.listChanges({ sessionId: conversationId })
+        if (first.state !== "ready") return { state: first.state }
+        const { repository, totals } = readyPage(first)
+        return { state: "ready", repository, totals }
+      })
+    },
     async read(sessionId) {
       const { sessions, sessionId: conversationId } = await reach(sessionId)
       return refused(() => readListing(sessions, conversationId))

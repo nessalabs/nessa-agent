@@ -32,6 +32,7 @@ fn a_page_fits_the_frame_and_the_next_page_follows_on() {
             branch: None,
             base_ref: None,
             base_commit: None,
+            github: Some("nessalabs/nessa-agent".into()),
         },
         listing,
     }));

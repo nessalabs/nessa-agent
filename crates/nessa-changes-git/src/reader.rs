@@ -5,9 +5,9 @@ use nessa_changes::application::{
     Tracked, TrackedRow, Untracked, UntrackedPath, WorktreeKind, WorktreeRead,
 };
 use nessa_changes::domain::{
-    keeps_branches_under_their_names, sends_only_what_is_named, BlobHasher, ChangedStatus,
-    ObjectFormat, ObjectId, Push, PushCommand, PushDestination, PushSource, PushedCommit, RepoPath,
-    GITLINK_MODE, MAX_PUSHED_COMMITS,
+    github_repository, keeps_branches_under_their_names, sends_only_what_is_named, BlobHasher,
+    ChangedStatus, ObjectFormat, ObjectId, Push, PushCommand, PushDestination, PushSource,
+    PushedCommit, RepoPath, GITLINK_MODE, MAX_PUSHED_COMMITS,
 };
 use std::collections::HashMap;
 use std::ffi::OsStr;
@@ -25,6 +25,7 @@ const BASE_REFS: [&str; 5] = [
     "refs/heads/main",
     "refs/heads/master",
 ];
+const MAX_GITHUB_NAME_BYTES: usize = 256;
 const MIN_GIT: (u32, u32) = (2, 44);
 const SCRUBBED_ENV: [&str; 8] = [
     "GIT_DIR",
@@ -234,6 +235,12 @@ impl Git {
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_else(|| root.to_string_lossy().into_owned());
         let branch = self.current_branch(root, format)?;
+        let github = self
+            .remotes_now(root, branch.as_deref())
+            .unwrap_or_default()
+            .iter()
+            .find_map(|address| github_repository(address))
+            .filter(|repository| repository.len() <= MAX_GITHUB_NAME_BYTES);
         let head = self.commit(root, format, "HEAD")?;
         let mut base = None;
         if head.is_some() {
@@ -250,6 +257,7 @@ impl Git {
                 branch,
                 base_ref: None,
                 base_commit: None,
+                github,
             });
         };
         let merge = self.run(root, format, &["merge-base", "HEAD", base_ref])?;
@@ -268,7 +276,41 @@ impl Git {
             branch,
             base_ref: base_commit.as_ref().map(|_| base_ref),
             base_commit,
+            github,
         })
+    }
+
+    pub(crate) fn remotes_now(
+        &self,
+        folder: &Path,
+        branch: Option<&str>,
+    ) -> Result<Vec<String>, SourceError> {
+        let of_branch = match branch {
+            Some(branch) => {
+                let key = format!("branch.{branch}.remote");
+                let ran = self.run(folder, None, &["config", "--get", &key])?;
+                ran.success.then(|| trimmed(&ran.stdout).to_owned())
+            }
+            None => None,
+        };
+        let ran = self.run(folder, None, &["remote", "-v"])?;
+        if !ran.success {
+            return Err(SourceError::GitFailed("git remote failed".to_owned()));
+        }
+        let told = String::from_utf8_lossy(&ran.stdout);
+        let mut remotes: Vec<(&str, &str)> = told
+            .lines()
+            .filter_map(|line| line.rsplit_once(" (fetch)")?.0.split_once('\t'))
+            .collect();
+        remotes.sort_by_key(|(name, _)| match *name {
+            name if of_branch.as_deref() == Some(name) => 0,
+            "origin" => 1,
+            _ => 2,
+        });
+        Ok(remotes
+            .into_iter()
+            .map(|(_, address)| address.to_owned())
+            .collect())
     }
 
     fn as_the_person_runs_it(

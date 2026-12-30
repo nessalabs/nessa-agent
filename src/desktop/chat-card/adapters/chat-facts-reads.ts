@@ -1,0 +1,71 @@
+import {
+  emptyBook,
+  factsOf,
+  pullPlace,
+  stepFacts,
+  wantsRead,
+  type ChatCode,
+  type ChatFacts,
+  type FactsBook,
+  type FactsEvent,
+  type PullAnswer,
+} from "../model/chat-facts"
+
+export interface ChatFactsSource {
+  code(sessionId: string): Promise<ChatCode>
+  pull(sessionId: string, github: string, branch: string): Promise<PullAnswer>
+}
+
+export const restBeforeReadMs = 150
+
+export class ChatFactsReads {
+  private book: FactsBook = emptyBook
+  private readonly listeners = new Set<() => void>()
+
+  constructor(
+    private readonly source: ChatFactsSource,
+    private readonly now: () => number,
+  ) {}
+
+  readonly subscribe = (listener: () => void) => {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+
+  get(chat: string): ChatFacts {
+    return factsOf(this.book, chat)
+  }
+
+  rest(chat: string): () => void {
+    const timer = setTimeout(() => this.want(chat), restBeforeReadMs)
+    return () => clearTimeout(timer)
+  }
+
+  private want(chat: string) {
+    if (!wantsRead(this.get(chat), this.now())) return
+    this.apply({ kind: "asked", chat })
+    const { read } = this.get(chat)
+    this.read(chat, read).catch((cause: unknown) => {
+      console.error("Reading a chat’s card failed", cause)
+      this.apply({ kind: "failed", chat, read, at: this.now() })
+    })
+  }
+
+  private async read(chat: string, read: number) {
+    const code = await this.source.code(chat)
+    this.apply({ kind: "code", chat, read, code, at: this.now() })
+    const place = pullPlace(code)
+    if (place === null) return
+    const answer = await this.source.pull(chat, place.github, place.branch)
+    this.apply({ kind: "pull", chat, read, answer, at: this.now() })
+  }
+
+  private apply(event: FactsEvent) {
+    const next = stepFacts(this.book, event)
+    if (next === this.book) return
+    this.book = next
+    this.listeners.forEach((listener) => listener())
+  }
+}

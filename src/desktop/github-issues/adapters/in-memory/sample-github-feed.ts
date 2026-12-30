@@ -258,6 +258,13 @@ export function sampleGithubFeed({
         methods: ["squash"],
       }
     },
+    async findGithubPull({ repository, branch }) {
+      await wait()
+      const pull = pullsAt(now()).find(
+        (each) => each.repository === repository && each.branch === branch,
+      )
+      return pull ? { found: { pull, checksComplete: true, mergeable: "ready" } } : {}
+    },
     async listGithubPullFiles({ repository, number, after: from }) {
       await wait()
       const files = pullOf(repository, number)?.files ?? "unreachable"

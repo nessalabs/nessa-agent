@@ -611,6 +611,8 @@ pub struct ChangesRepository {
     pub base_ref: Option<String>,
     #[serde(deserialize_with = "Option::deserialize")]
     pub base_commit: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub github: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

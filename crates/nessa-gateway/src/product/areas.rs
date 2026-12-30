@@ -173,6 +173,7 @@ answered_by_areas! {
     GithubGetFeed
     GithubListIssues
     GithubGetDescription
+    GithubFindPull
     GithubGetPull
     GithubListPullFiles
     GithubMergePull
