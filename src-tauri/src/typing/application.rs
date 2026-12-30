@@ -303,6 +303,15 @@ impl Fields {
         }
         let copies = self.borrow(&words, now.copies)?;
         if spot != before.selected {
+            let as_read = field.now().and_then(|now| {
+                self.still_right(turn, &now)?;
+                let is_same = now.copies == copies && now.look == before;
+                is_same.then_some(()).ok_or(Cannot::Changed)
+            });
+            if let Err(cannot) = as_read {
+                self.give_back();
+                return Err(cannot);
+            }
             field.select(&before, spot.clone());
         }
         let ready = field.now().and_then(|now| {

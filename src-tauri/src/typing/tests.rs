@@ -234,8 +234,12 @@ impl Field for TheField {
         })
     }
 
-    fn select(&self, _: &Look, spot: Range<usize>) {
+    fn select(&self, look: &Look, spot: Range<usize>) {
         let mac = self.0.upgrade().unwrap();
+        if spot != look.selected && mac.world().look() != *look {
+            let wrong = "the person had selected something else";
+            mac.world().wrong.push(wrong);
+        }
         let mut world = mac.called();
         if !world.ignores_selecting && spot.end <= world.text.len() {
             world.selected = spot;
