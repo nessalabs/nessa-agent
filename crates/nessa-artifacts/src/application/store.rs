@@ -7,7 +7,7 @@ use super::{
 };
 use super::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
 use crate::domain::{
-    BlobName, CommentId, FoldedName, FolderId, Heading, Opening, ProjectId, RoomLeft,
+    BlobName, CommentId, FirstLine, FoldedName, FolderId, Opening, ProjectId, RoomLeft,
 };
 use nessa_agent_domain::common::value_objects::Sha256Digest;
 use nessa_agent_ports::agent_execution::{
@@ -168,7 +168,7 @@ impl Placed {
             records,
             changes,
         } = self;
-        file.heading = Heading::of(write.version.media_type.as_str(), &opening);
+        file.first_line = FirstLine::of(write.version.media_type.as_str(), &opening);
         change(changes, async move {
             let unrecorded = unrecorded.asked();
             match records.write(write, file).await {
@@ -270,7 +270,7 @@ impl ArtifactStore {
                         blob,
                         digest,
                         size,
-                        heading: None,
+                        first_line: None,
                     },
                     opening,
                     unrecorded,

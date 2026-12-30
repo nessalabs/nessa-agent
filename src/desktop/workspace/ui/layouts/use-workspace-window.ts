@@ -101,7 +101,11 @@ import {
   type ShortcutCommand,
   type WorkspaceFrame,
 } from "../workspace-frame"
+import type { TrailDirection } from "../../model/window-trail"
+import { keysReach, terminalTakesControl } from "../keys-in-front"
 import { workspaceShortcuts } from "./shortcuts"
+import { useWindowTrail, type TrailControls } from "./use-window-trail"
+import { workspacePlace } from "../../adapters/store/window-places"
 import type { SidebarRegion } from "./workspace-layout"
 import type { LibraryOpening } from "../../../library/open-library"
 
@@ -443,6 +447,7 @@ function useWorkspaceSwitcher(
   dockPanel: () => void,
   leavePlaces: () => void,
   onPage: () => boolean,
+  goBackOrForward: TrailControls["go"],
 ) {
   const dispatch = useWorkspaceDispatch()
   const store = useWorkspaceStore()
@@ -531,6 +536,10 @@ function useWorkspaceSwitcher(
   const activeChannel = () => region.activeChannel?.(store.getState())
   const openTerminalShell = useWindowOpenTerminal(frame, activeChannel)
   openTerminalRef.current = openTerminalShell
+  const goWithKeys = (direction: TrailDirection) => {
+    if (terminalTakesControl() || !keysReach(root.current, store.getState())) return false
+    goBackOrForward(direction)
+  }
   const viewOpen = useWorkspaceSelector(selectWorkspaceKeysSuspended)
   const inert = viewOpen
   useWorkspaceKeys(
@@ -548,6 +557,8 @@ function useWorkspaceSwitcher(
             if (switcher || region.rightPanel === false) return false
             togglePanel()
           },
+          goBack: () => goWithKeys("back"),
+          goForward: () => goWithKeys("forward"),
           showOverview: () => {
             if (switcher) return false
             dispatch(region.showAgents?.() ?? showContent({ content: "agents" }))
@@ -638,6 +649,7 @@ export interface WorkspaceWindowModel {
   openColumns: string
   splitPanes: SplitPanesSource
   sidebarView: SidebarView
+  trail: TrailControls
   sidebarOpen: boolean
   listOpen: boolean
   listedChannel: string | null
@@ -694,6 +706,7 @@ export function useWorkspaceWindow({
     () => sidebarViewDispatch({ type: "workspaceMoved" }),
     [sidebarViewDispatch],
   )
+  const trail = useWindowTrail(region.placeInFront ?? workspacePlace, sidebarView)
   useShownPanel(chrome.panelOpen)
   const shownPage = onPageView(sidebarView.state)
   const onPage = useRef(shownPage)
@@ -709,6 +722,7 @@ export function useWorkspaceWindow({
     chrome.dockPanel,
     leavePlaces,
     isOnPage,
+    trail.go,
   )
   usePanelEscape(root, chrome.panelMaximized, chrome.setPanelMaximized, isOnPage)
   const panelDrag = usePanelDrag(chrome.panelWidth, chrome.resizePanel, chrome.closePanel)
@@ -752,6 +766,7 @@ export function useWorkspaceWindow({
     openColumns,
     splitPanes,
     sidebarView,
+    trail,
     sidebarOpen: chrome.sidebarOpen,
     listOpen: chrome.listOpen,
     listedChannel: chrome.listedChannel,

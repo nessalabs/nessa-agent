@@ -155,6 +155,7 @@ flowchart TB
 - [Edit a document as a draft](artifact-draft.md)
 - [Save a draft](artifact-draft-save.md)
 - [Keep composer drafts after a restart](composer-draft-keep.md)
+- [Go back and forward in the window](window-trail.md)
 - [Follow a change and its files](change-versions.md)
 - [Follow the guide for a change](change-guide-view.md)
 - [Mark files of a change reviewed](change-review-marks.md)

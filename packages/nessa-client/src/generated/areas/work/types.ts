@@ -97,7 +97,7 @@ export interface ArtifactLibraryRow {
   artifactId: ArtifactId
   /** The file name its newest version was published under. */
   name: string
-  /** The title its newest version's first heading gives it, as plain text. Absent when its title is its name: nobody wrote a heading, or someone gave it the name. */
+  /** The title its text's first line with words gives it, as plain text. Absent when its title is its name: its text has no such line, or someone gave it the name. */
   title?: string
   /** Its newest version's media type. */
   mediaType: string
@@ -172,6 +172,8 @@ export interface ArtifactsListVersionsResult {
   items: SessionArtifact[]
   /** Whether later versions remain: ask again with after set to the last version here. A page has the name and title of its own moment, so after a rename only the last page's are current. */
   more: boolean
+  /** Whether someone gave the artifact its name. Its title is then its name, whatever its text says; otherwise a window that edits the text shows the text's first line. */
+  named: boolean
   /** The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
   revision: number
 }

@@ -679,7 +679,9 @@ fn rename_artifact(
 ) -> Result<Arranged, RecordsError> {
     let head = lock_artifact(tx, id)?;
     let titled = match &head {
-        Some(head) => shown_title(head.renamed, rows::newest_heading(tx, head)?.as_ref()).is_some(),
+        Some(head) => {
+            shown_title(head.renamed, rows::newest_first_line(tx, head)?.as_ref()).is_some()
+        }
         None => false,
     };
     let decision = decide_name(NameFacts {

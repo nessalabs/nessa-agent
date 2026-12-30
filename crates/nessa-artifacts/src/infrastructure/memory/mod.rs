@@ -12,7 +12,7 @@ use crate::application::{
 };
 use crate::application::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
 use crate::domain::{
-    shown_title, BlobName, CommentId, FoldedName, FolderId, Heading, Place, ProjectId, Refusal,
+    shown_title, BlobName, CommentId, FirstLine, FoldedName, FolderId, Place, ProjectId, Refusal,
     MAX_RECEIPTS,
 };
 use async_trait::async_trait;
@@ -61,8 +61,8 @@ impl Kept {
         &self.versions[self.versions.len() - 1].0
     }
 
-    fn title(&self) -> Option<&Heading> {
-        shown_title(self.renamed, self.newest().heading.as_ref())
+    fn title(&self) -> Option<&FirstLine> {
+        shown_title(self.renamed, self.newest().first_line.as_ref())
     }
 
     fn held(&self) -> u64 {
@@ -782,7 +782,7 @@ fn recorded(
         recorded_at_ms: draft.recorded_at_ms,
         replaced: ask.replaced().cloned(),
         comment: ask.comment(),
-        heading: file.heading,
+        first_line: file.first_line,
     })
 }
 

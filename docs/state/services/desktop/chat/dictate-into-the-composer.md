@@ -6,11 +6,14 @@ status: implemented
 summary: Done puts the spoken words into the draft of the chat they were spoken
   in, also when another chat is open; Cancel leaves the draft as it was.
 parent: desktop-chat
-sourceRevision: "a12bf613a6f2dd020202bd7f5e862cce0079137d"
+sourceRevision: "dada90bacc007a200619a69150b59904ff7c757a"
 sources:
   - src/desktop/dictation/application/dictation-controller.ts
   - src/desktop/dictation/application/dictation-controller.test.ts
   - src/desktop/dictation/application/dictation-pill.ts
+  - src/desktop/dictation/application/spoken-boxes.ts
+  - src/desktop/dictation/ui/spoken-field.ts
+  - src/desktop/dictation/ui/speak-button.tsx
   - src/desktop/dictation/adapters/microphone.ts
   - src/desktop/dictation/adapters/host-speech.ts
   - src/desktop/dictation/adapters/store-drafts.ts
@@ -39,12 +42,12 @@ model:
   spec: tla/services/desktop/chat/ComposerDictation.tla
   config: tla/services/desktop/chat/ComposerDictation.cfg
 modelCheck:
-  sourceRevision: "a12bf613a6f2dd020202bd7f5e862cce0079137d"
+  sourceRevision: "dada90bacc007a200619a69150b59904ff7c757a"
   checker: tlc-1.7.4
-  date: 2026-12-30T02:58:02.065Z
+  date: 2026-12-30T03:42:14.584Z
   config: tla/services/desktop/chat/ComposerDictation.cfg
-  modelDigest: adb06de7d6277cd786325b2dc38cf795cd47f219a3e219304407058f46c0567c
-  states: 1577
+  modelDigest: 761c10f17b4adae96e39a6863d5fa58ee26fde01ffbb654b37c10e28e790a3d9
+  states: 1610
   held:
     - OnlyLiveStoppedFinal
     - OnlyFinalEditsDraft
@@ -62,6 +65,8 @@ modelCheck:
     - UndoOnlyUntouched
     - NoSendWhileSpeaking
     - AskOnlyOnScreen
+    - ClosedBoxIsLeftAlone
+    - ClosedBoxNeverListens
   broke: []
   unchecked: []
 ---
@@ -135,6 +140,32 @@ The workspace **Send** owner consumes only the draft the sender selected: its id
 
 The workspace distinguishes a composer selection from who sent the message. Home and the dock submit the text revision and ordered attachment IDs from the render that handled Send, including explicitly empty fields; the Agents reply pill selects text only. A window-wide sequence makes each nonempty text version distinct even when a session key is reused or the text changes back. The [workspace Send owner](../../../../../src/desktop/workspace/application/usecases/sessions.ts) checks the entire selection before enqueuing the message and transferring the matching workspace attachments in the same transition. Send and retry carry the admitted outbox entry through model settlement and into delivery. A retired entry cannot clear a replacement's model pick or send to it; its model request retires by request ID. This does not undo a model request already issued to the source. Talk still records a person as the initiator but selects no composer input, so its first send promotes Home without clearing what was typed. Discarding that send after a refusal leaves separate unsent editor input available from New session in the originating channel. The dictation binding must also survive promotion of a new chat and end when its draft is really replaced. The live workspace decides that, not an editor that may still be painting remembered text during removal.
 
+## Speak into a small box
+
+The boxes that open over text or beside it have the microphone too: a comment on selected words, a quote's comment, an artifact's comments, a reply in the Agents overview, an issue's comment and answer, a comment on a GitHub issue, and the answers and reasons in Decisions. They share the one attempt of the window.
+
+- **Only with the model already here.** A small box shows no microphone until the speech model is on this computer, so it never starts a download.
+- **The box owns its words.** They go into its own text at the cursor, by the same rules as in a message. Once the text has changed in between, they go to its end, and cancelled words can no longer be brought back. The Agents reply is the exception, because its text is the chat's draft.
+- **Closing is Cancel.** A box and its text go away together, so nothing is left to write into. Closing the box in any way ends the attempt, gives the microphone back and drops the words. Sending what the box holds does the same, and so does asking it about something else. This differs from a chat, whose draft stays when another chat opens. The Agents reply again follows the chat: the speaking goes on after the reply closes.
+- **Escape cancels the speaking first.** Only the next Escape closes the box or the window around it. This holds for the buttons beside the box too. A menu that is open, or another text box on the page, keeps its own Escape. Return means Done, with any key held beside it, and Send waits as it does in a message. The key does nothing more until it is let go, so holding it never sends.
+- **One at a time.** While words go somewhere else, the microphone of a box says where and does nothing. The microphone of a composer leads back to the box.
+
+```mermaid card=lifecycle title="A small box while it is spoken into"
+stateDiagram-v2
+    [*] --> Open
+    Open --> Asking: Microphone pressed [speech model here, no other attempt] / mark the cursor, ask
+    Asking --> Recording: Grant
+    Asking --> Open: Denied, Escape
+    Recording --> Finalizing: Done or Return
+    Recording --> Open: Escape / keep the words for undo
+    Finalizing --> Open: Final words / insert at the mark
+    Finalizing --> Open: Failed / insert the words heard so far
+    Open --> [*]: Box closed
+    Asking --> [*]: Box closed / a late grant is released
+    Recording --> [*]: Box closed / request release, no write
+    Finalizing --> [*]: Box closed / no write
+```
+
 ## Release the microphone independently
 
 The [desktop capture lease](../capture-lease.md) owns admission and exact
@@ -154,6 +185,7 @@ words are asked for.
 | Fact | Owner |
 | --- | --- |
 | Which draft is spoken into, where the words go, and what undo brings back | The workspace, in [composer speech](../../../../../src/desktop/workspace/application/usecases/composer-speech.ts) |
+| Which small box is spoken into, and its undo | The [spoken boxes](../../../../../src/desktop/dictation/application/spoken-boxes.ts) of the window; the text stays with the box |
 | The attempt: its phase, the words heard so far, the sound still to be heard | The [dictation controller](../../../../../src/desktop/dictation/application/dictation-controller.ts), one in a window |
 | The microphone | The [capture lease](../capture-lease.md) |
 | The model file, and the recognizer of one attempt | The desktop host, in [speech](../../../../../src-tauri/src/speech/mod.rs) |
@@ -161,19 +193,20 @@ words are asked for.
 
 The window sends the host sound in parts of at most 20 seconds, one at a time, under the attempt's token. The host answers with all settled words and the open ones that may still change. It loads the model for an attempt and frees it at the end. No answer within 20 seconds is a failure. Two minutes without a new word count as Done.
 
-The microphone is there only in the desktop app, for the composer of a chat and of a new chat. A browser window has none, and neither has the [floating panel](compose-and-send-the-first-message.md). Capability is checked without probing the microphone. There is no permission prompt or model download at first launch; both wait for the first press. No sound is uploaded or kept, and there is no spoken reply and no global shortcut.
+The microphone is there only in the desktop app, for the composer of a chat and of a new chat, and for the small boxes above. A browser window has none, and neither has the [floating panel](compose-and-send-the-first-message.md). Capability is checked without probing the microphone. There is no permission prompt or model download at first launch; both wait for the first press. No sound is uploaded or kept, and there is no spoken reply and no global shortcut.
 
 The engine is [tinyasr](https://github.com/dkaraush/tinyasr), copied into `vendor/tinyasr`, with one pinned English model. The checks in a browser use a made-up microphone and made-up words. A real microphone, the macOS permission, accents and noise are checked by hand.
 
 ## Bounded rule model
 
-The initial state selects one of three bounded schedules:
+The initial state selects one of four bounded schedules:
 
 | Schedule | Explores | Holds fixed |
 | --- | --- | --- |
 | Route | Two attempts, two drafts, and an away-and-back view sequence; early, late, and repeated final or failure callbacks | No draft edits, replacement, or Talk capture |
 | Draft | One attempt; edits, insertion, undo after Cancel, one Send of a captured selection, refusal, Talk's Send, or replacement | One view; Talk Send is an outside event, not a second capture |
 | Mic | Two dictation requests and one competing Talk request; denial, cancellation, late grants in both directions, and duplicate releases | One view; no words are delivered |
+| Box | One attempt in a small box, closed at any moment, also before it; late grants, finals and failures | No edits, navigation, Send or Talk |
 
 | Rule | Meaning |
 | --- | --- |
@@ -183,6 +216,7 @@ The initial state selects one of three bounded schedules:
 | `WordsSurvive` | Opening another chat or a failure does not lose words already heard. |
 | `UndoOnlyUntouched` | Undo works only while the draft is as Cancel left it. |
 | `AskOnlyOnScreen` | The microphone is asked for only by the chat on screen. |
+| `ClosedBoxNeverListens`, `ClosedBoxIsLeftAlone` | A closed box ends its attempt and is never written to. |
 | `NoSendWhileSpeaking` | A draft is not sent while it is spoken into. |
 | `NeverAutoSend` | Dictation never sends. |
 | `OnlySelectedDraftIsConsumed` | Send takes exactly the selected draft; Talk takes none. |

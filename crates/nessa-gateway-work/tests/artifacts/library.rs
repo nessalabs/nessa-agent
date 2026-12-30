@@ -4,7 +4,7 @@ use nessa_agent_ports::agent_execution::sessions::{
     ArtifactId, ArtifactName, ArtifactSource, PublishedFile,
 };
 use nessa_artifacts::application::{ArtifactOwner, LibraryPlace, ListedArtifact};
-use nessa_artifacts::domain::{FolderId, Heading, Opening, Place};
+use nessa_artifacts::domain::{FirstLine, FolderId, Opening, Place};
 use nessa_auth_ports::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
 use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame};
 use nessa_session_view::domain::ConversationId;
@@ -276,7 +276,7 @@ fn spec_plugin_010_a_worst_case_first_page_fits_one_frame() {
             LibraryRow {
                 artifact: ListedArtifact {
                     file: file(&format!("a/{}", "b".repeat(125)), 67_108_864),
-                    title: Heading::new(&"\"".repeat(Heading::MAX_BYTES)),
+                    title: FirstLine::new(&"\"".repeat(FirstLine::MAX_BYTES)),
                     version: u32::MAX,
                     recorded_at_ms: u64::MAX,
                     source: ArtifactSource::App { app: app(0) },
@@ -334,10 +334,10 @@ fn spec_library_005_a_row_whose_chat_is_gone_names_no_chat() {
 }
 
 #[test]
-fn spec_library_029_a_row_says_its_heading() {
+fn spec_library_029_a_row_says_its_first_line() {
     let opening = Opening::of(b"# The <b>plan</b>\n");
     let mut titled = row(9, "Plan.md");
-    titled.artifact.title = Heading::of("text/markdown", &opening);
+    titled.artifact.title = FirstLine::of("text/markdown", &opening);
     let rows = vec![titled, row(8, "Notes.md")];
     let answer = fitted(LibrarySort::Newest, page(rows, None)).unwrap();
     let wire = serde_json::to_value(&answer.items).unwrap();

@@ -918,6 +918,8 @@ export interface SessionPush {
   commits: SessionPushedCommit[]
   /** How many further commits are left out. */
   more: number
+  /** Whether the command may replace commits the branch already has on the remote. */
+  forced: boolean
 }
 /** One commit a push would send. */
 export interface SessionPushedCommit {

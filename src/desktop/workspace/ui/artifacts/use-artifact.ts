@@ -108,10 +108,10 @@ export function useArtifact(key: ArtifactKey, fallback: FilePart | undefined) {
     let live = true
     source
       .newest(key)
-      .then(({ version, edits, change, editable }) => {
+      .then(({ version, named, edits, change, editable }) => {
         if (!live) return
         setEditable(editable)
-        apply({ kind: "version", change, version, edits })
+        apply({ kind: "version", change, version, named, edits })
         setUnavailable((before) => withoutRead(before, "version"))
       })
       .catch((error: unknown) => {

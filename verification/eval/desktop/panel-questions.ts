@@ -1,0 +1,162 @@
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import type { Locator, Page } from "playwright"
+import { gatewayHost } from "../src/desktop-host.mjs"
+import type { CheckContext } from "../src/api.ts"
+import { waitFor } from "../src/index.ts"
+import { loadClient } from "../src/person.ts"
+import { STEP_MS, replyText, seedConversation, waitForTurn } from "../turns/turns.ts"
+
+const PANEL_MESSAGES = '[data-slot="chat-tabs-messages"]'
+const PANEL_LIST_ROW = "[data-slot=conversation-history-item]"
+const PANEL_COMPOSER = '.nessa-panel [data-slot="chat-composer-editor"]'
+
+const asksToRun = (command: string, allowed: string, denied: string) => ({
+  do: "permission",
+  title: "mcp.nessa.shell",
+  kind: "execute",
+  rawInput: { server: "nessa", tool: "shell", arguments: { command } },
+  allow: [{ do: "text", chunks: [allowed] }],
+  deny: [{ do: "text", chunks: [denied] }],
+})
+
+async function readyToAllow(panel: Page, question: string): Promise<Locator> {
+  const allow = panel
+    .getByRole("group", { name: question })
+    .getByRole("button", { name: /^Allow: /, disabled: false })
+  await allow.waitFor({ timeout: STEP_MS })
+  return allow
+}
+
+export async function allowInPanel(panel: Page, question: string): Promise<void> {
+  await (await readyToAllow(panel, question)).click({ timeout: STEP_MS })
+}
+
+export async function answersOneAtATimeAndTakesWords(
+  { world, people, abort }: CheckContext,
+  browser: "chromium" | "webkit",
+): Promise<void> {
+  const { permissionTargets } = await loadClient()
+  const served = world.gateway
+  assert.ok(served, "local gateway is running")
+  const client = await people.owner.app()
+  const codex = world.agent("codex")
+  const { conversationId } = await seedConversation(
+    client,
+    (turn) => codex.queueTurn(turn),
+    "codex",
+    "seed panel questions chat",
+    abort,
+    "ask",
+  )
+  const title = "Panel questions chat"
+  await client.sessions.rename({ sessionId: conversationId, title })
+
+  const hostWindow = await people.owner.window(browser, { host: "desktop" })
+  const credential = readFileSync(served.appTokenFile, "utf8").trim()
+  const panel = await hostWindow.page.context().newPage()
+  const errors: string[] = []
+  panel.on("pageerror", (error) => errors.push(error.message))
+  try {
+    await panel.setViewportSize({ width: 420, height: 760 })
+    await panel.addInitScript(gatewayHost, {
+      endpoint: served.url.replace(/^http/, "ws"),
+      credential,
+      panel: true,
+    })
+    await panel.goto(`${new URL(hostWindow.page.url()).origin}/index.html`, {
+      waitUntil: "domcontentloaded",
+      timeout: 60_000,
+    })
+    await panel.locator(PANEL_MESSAGES).click({ timeout: STEP_MS })
+    await panel
+      .locator(PANEL_LIST_ROW)
+      .filter({ hasText: title })
+      .first()
+      .click({ timeout: STEP_MS })
+
+    const composer = panel.locator(PANEL_COMPOSER)
+    const type = async (text: string) => {
+      await composer.click({ timeout: STEP_MS })
+      await panel.keyboard.type(text)
+      await panel.keyboard.press("Enter")
+    }
+    const seen = async () => {
+      const view = await client.sessions.get({ sessionId: conversationId })
+      return new Set(view.messages.map((message) => message.turnId))
+    }
+    const questions = panel.locator(".question-dock")
+
+    await codex.queueTurn({
+      steps: [
+        asksToRun("ls build", "Build listed.", "Build unlisted."),
+        asksToRun("rm -rf build", "Build cleared.", "Build kept."),
+        { do: "wait-cancel" },
+      ],
+    })
+    const asked = "tidy the project"
+    const before = await seen()
+    await type(asked)
+    const command = panel.getByLabel("Command", { exact: true })
+    await command.filter({ hasText: "ls build" }).waitFor({ timeout: STEP_MS })
+    await allowInPanel(panel, "Run this command?")
+    await command.filter({ hasText: "rm -rf build" }).waitFor({ timeout: STEP_MS })
+    assert.equal(await questions.count(), 1, "one question is drawn at a time")
+    await questions.getByRole("button", { name: "Details" }).click({ timeout: STEP_MS })
+    await questions.getByLabel("Details").first().waitFor({ timeout: STEP_MS })
+
+    await readyToAllow(panel, "Run this command?")
+    const words = "keep the build and only list it"
+    await type(words)
+    await panel.getByText(`Steered: ${words}`).first().waitFor({ timeout: STEP_MS })
+    await panel
+      .getByRole("button", { name: "Stop active and queued work" })
+      .click({ timeout: STEP_MS })
+    const { turn } = await waitForTurn(
+      client,
+      conversationId,
+      before,
+      asked,
+      abort,
+      "the turn whose second question was answered in words to end",
+    )
+    const reply = replyText(turn)
+    assert.ok(reply.includes("Build listed."), "the allowed command ran")
+    assert.ok(reply.includes("Build kept."), "typed words turned the command down")
+    assert.equal(reply.includes("Build cleared."), false)
+    assert.ok(
+      reply.indexOf("Build kept.") < reply.indexOf(`Steered: ${words}`),
+      "the words reach the agent after the question they turn down",
+    )
+    await questions.waitFor({ state: "detached", timeout: STEP_MS })
+
+    await codex.queueTurn({
+      steps: [asksToRun("npm test", "Tests ran.", "Tests skipped."), { do: "end" }],
+    })
+    await type("run the tests")
+    await command.filter({ hasText: "npm test" }).waitFor({ timeout: STEP_MS })
+    const { permissions } = await waitFor(
+      () => client.sessions.get({ sessionId: conversationId }),
+      (view) => view.permissions.length > 0,
+      abort,
+      "the last question to wait",
+    )
+    const review = await client.chat.readReview({
+      sessionId: conversationId,
+      reviewId: permissions[0].reviewId,
+    })
+    const [target] = permissionTargets({
+      sessionId: conversationId,
+      permissions: [review],
+    })
+    const deny = review.options.find(({ effect }) => effect === "deny")
+    assert.ok(target && deny, "another client may turn it down")
+    await client.chat.answerReview(target, deny.id)
+    await questions.waitFor({ state: "detached", timeout: STEP_MS })
+    await panel.getByText("Tests skipped.").first().waitFor({ timeout: STEP_MS })
+    assert.equal(await panel.locator('.nessa-panel [role="alert"]').count(), 0)
+    assert.deepEqual(errors, [])
+  } finally {
+    await panel.close()
+  }
+}

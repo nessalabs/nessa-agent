@@ -1,6 +1,7 @@
 import { artifactBounds } from "@nessa/client/internal"
 import type { ArtifactChanges, ArtifactSource } from "../../application/ports"
 import {
+  artifactKindOf,
   ArtifactRefused,
   type ArtifactAnchor,
   type ArtifactAuthor,
@@ -11,6 +12,7 @@ import {
   sameArtifact,
   threadEditsOf,
 } from "../../model/artifacts"
+import { firstLineOf } from "../../model/first-line"
 import type { FilePart } from "../../model/transcript"
 import type {
   LibraryKind,
@@ -77,9 +79,6 @@ const agent: ArtifactAuthor = {
   executionId: sampleAgentExecution,
 }
 const encoder = new TextEncoder()
-
-const headingOf = (mimeType: string, text: string) =>
-  mimeType === "text/markdown" ? /^#{1,6}[ \t]+(.*\S)/m.exec(text)?.[1] : undefined
 
 export function anchorIn(text: string, start: number, end: number): ArtifactAnchor {
   return {
@@ -184,7 +183,10 @@ export function inMemoryArtifacts({
 
   const shownOf = (found: Held): ArtifactVersion => {
     const { version, text } = newestOf(found)
-    const title = found.renamed ? undefined : headingOf(version.mediaType, text)
+    const title =
+      found.renamed || artifactKindOf(version) !== "document"
+        ? undefined
+        : firstLineOf(text)
     return title === undefined ? version : { ...version, title }
   }
 
@@ -273,6 +275,7 @@ export function inMemoryArtifacts({
       const found = find(key)
       return {
         version: shownOf(found),
+        named: found.renamed === true,
         edits: threadEditsOf(found.versions.map((entry) => entry.version)),
         change: found.change,
         editable: key.sessionId !== undefined && found.sessionId !== undefined,

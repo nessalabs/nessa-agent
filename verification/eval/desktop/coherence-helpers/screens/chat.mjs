@@ -43,6 +43,81 @@ async function openSideChat(page) {
   await page.waitForTimeout(400)
 }
 
+async function selectReplyWords(page) {
+  const prose = page.locator('[data-role="agent"] .workspace-message-body p').first()
+  await prose.waitFor()
+  await prose.evaluate((node) => {
+    const text = [...node.childNodes].find(
+      (child) =>
+        child.nodeType === Node.TEXT_NODE && (child.textContent ?? "").length > 24,
+    )
+    if (!text) throw new Error("no reply words to select")
+    const range = node.ownerDocument.createRange()
+    range.setStart(text, 0)
+    range.setEnd(text, Math.min(40, text.textContent.length))
+    const selection = node.ownerDocument.getSelection()
+    selection.removeAllRanges()
+    selection.addRange(range)
+    node.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }))
+  })
+}
+
+async function speakInto(box) {
+  await box.locator('[data-speak="idle"]').click()
+  await box.locator('[data-speak="listening"]').waitFor()
+  await box.page().waitForTimeout(1_200)
+}
+
+const boxScreen = (name, open, sources) => ({
+  name: `speak-${name}`,
+  page: "/desktop.html?says=Ask them why the totals moved last week.",
+  ready: css.workspace,
+  size: { width: 1440, height: 900 },
+  open,
+  sources: ["src/desktop/dictation/ui/", ...sources],
+})
+
+async function openQuotePill(page) {
+  await selectReplyWords(page)
+  const pill = page.locator("[data-quote-selection]")
+  await pill.getByRole("button", { name: "Comment", exact: true }).click()
+  await pill.locator("[data-speak]").waitFor()
+  await page.waitForTimeout(400)
+  return pill
+}
+
+async function openQuoteCard(page) {
+  const pill = await openQuotePill(page)
+  await pill
+    .getByRole("textbox", { name: "Comment on the selection" })
+    .fill("Why this order?")
+  await pill.getByRole("button", { name: "Add to message" }).click()
+  await page.locator(".desktop-composer-quote .desktop-quote-chip").first().click()
+  await page.waitForTimeout(400)
+  return page.locator("[data-quote-card]")
+}
+
+async function openArtifactComments(page) {
+  await openArtifactChat(page)
+  await page.locator("[data-artifact-chip]").first().click()
+  await page.locator(".nessa-document-content").first().waitFor()
+  await page
+    .locator("[data-artifact-view]")
+    .getByRole("button", { name: "Comments", exact: true })
+    .click()
+  const thread = page.locator(".artifact-comments")
+  await thread.waitFor()
+  await page.waitForTimeout(600)
+  return thread
+}
+
+async function openAgentsReply(page) {
+  await page.locator(`${css.sidebar} .agents-overview-entry`).first().click()
+  await page.locator("[data-overview-item]").first().click()
+  await page.locator(css.peekConversation).waitFor()
+  await page.waitForTimeout(400)
+}
+
 const dictationSources = [
   "src/desktop/fixture/dictation-preview.tsx",
   "dictation-preview.html",
@@ -91,6 +166,7 @@ export const screens = [
   dictationScreen("elsewhere", "phase=elsewhere"),
   dictationScreen("nothing-heard", "phase=quiet"),
   dictationScreen("listening", "phase=listening"),
+  dictationScreen("finishing", "phase=finishing"),
   dictationScreen("listening-narrow", "phase=listening", {
     size: { width: 380, height: 480 },
   }),
@@ -107,6 +183,26 @@ export const screens = [
     size: { width: 360, height: 90 },
     sources: ["src/desktop/voice/pill/"],
   }),
+  boxScreen("quote-pill", openQuotePill, [
+    "src/desktop/workspace/ui/transcript/quote-selection",
+  ]),
+  boxScreen(
+    "quote-pill-listening",
+    async (page) => speakInto(await openQuotePill(page)),
+    ["src/desktop/workspace/ui/transcript/quote-selection"],
+  ),
+  boxScreen("quote-card", openQuoteCard, ["src/desktop/ui/quote-card."]),
+  boxScreen(
+    "quote-card-listening",
+    async (page) => speakInto(await openQuoteCard(page)),
+    ["src/desktop/ui/quote-card."],
+  ),
+  boxScreen("artifact-comment", openArtifactComments, [
+    "src/desktop/workspace/ui/artifacts/artifact-comments.",
+  ]),
+  boxScreen("agents-reply", openAgentsReply, [
+    "src/desktop/workspace/ui/overview/reply-pill.",
+  ]),
   {
     name: "side-chat",
     page: "/desktop.html",
@@ -200,22 +296,7 @@ export const screens = [
     ready: css.workspace,
     size: { width: 1440, height: 900 },
     open: async (page) => {
-      const prose = page.locator('[data-role="agent"] .workspace-message-body p').first()
-      await prose.waitFor()
-      await prose.evaluate((node) => {
-        const text = [...node.childNodes].find(
-          (child) =>
-            child.nodeType === Node.TEXT_NODE && (child.textContent ?? "").length > 24,
-        )
-        if (!text) throw new Error("no reply words to select")
-        const range = node.ownerDocument.createRange()
-        range.setStart(text, 0)
-        range.setEnd(text, Math.min(40, text.textContent.length))
-        const selection = node.ownerDocument.getSelection()
-        selection.removeAllRanges()
-        selection.addRange(range)
-        node.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }))
-      })
+      await selectReplyWords(page)
       const pill = page.locator("[data-quote-selection]")
       await pill.getByRole("button", { name: "Comment", exact: true }).click()
       await pill
@@ -826,6 +907,34 @@ export const screens = [
       "src/provider-authentication/ui/agent-mark-card.",
       "src/provider-authentication/ui/agent-action-card.",
       "src/provider-authentication/ui/sign-in-light.tsx",
+    ],
+  })),
+  ...[
+    ["command", null],
+    ["push", "Details"],
+    ["several", "More choices"],
+    ["app", "More choices"],
+    ["full", null],
+  ].map(([kind, open]) => ({
+    name: `panel-question-${kind}`,
+    page: `/tray-preview.html?permission=${kind}`,
+    ready: ".question-dock",
+    size: { width: 420, height: 760 },
+    open: async (page) => {
+      if (open) await page.getByRole("button", { name: open }).click()
+      await page.locator(".question-dock-deny[aria-disabled=false]").waitFor()
+    },
+    sources: [
+      "tray-preview.html",
+      "src/panel/fixture/tray-preview.tsx",
+      "src/panel/fixture/permission-preview.tsx",
+      "src/panel/fixture/permission-samples.ts",
+      "src/panel/ui/access-ask.tsx",
+      "src/panel/ui/composer-model-picker.tsx",
+      "src/conversation/ui/question-dock.tsx",
+      "src/conversation/ui/question-dock.css",
+      "src/conversation/ui/permission-question.tsx",
+      "src/conversation/ui/access-question.tsx",
     ],
   })),
   {

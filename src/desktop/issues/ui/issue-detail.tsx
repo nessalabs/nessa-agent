@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { SpeakButton, useSpokenBox } from "../../dictation"
 import { QuietNote } from "../../ui/quiet-note"
 import { useThread, useThreadOf, type ThreadOf } from "./threads"
 import { boardGateway } from "../model/board-key"
@@ -884,7 +885,16 @@ function CommentBox({
 function AnswerBox({ own }: { own: NonNullable<ReturnType<typeof useOwnWordsAnswer>> }) {
   const field = useRef<HTMLTextAreaElement>(null)
   useLayoutEffect(() => field.current?.focus(), [])
-  const ready = own.text.trim().length > 0 && !own.sending && !own.unsure
+  const spoken = useSpokenBox({
+    name: "an answer",
+    about: own.askId,
+    text: own.text,
+    onText: own.write,
+    field,
+    isSending: own.sending,
+  })
+  const ready =
+    own.text.trim().length > 0 && !own.sending && !own.unsure && !spoken.isLive
   const send = () => {
     if (ready) void own.send()
     else if (own.text.trim().length === 0) field.current?.focus()
@@ -910,7 +920,8 @@ function AnswerBox({ own }: { own: NonNullable<ReturnType<typeof useOwnWordsAnsw
         ref={field}
         aria-label={`Answer ${own.agent}`}
         placeholder={`Tell ${own.agent} what to do…`}
-        value={own.text}
+        value={spoken.shown}
+        readOnly={spoken.isLive}
         disabled={own.sending}
         onChange={(event) => own.write(event.target.value)}
         onKeyDown={(event) => {
@@ -928,12 +939,13 @@ function AnswerBox({ own }: { own: NonNullable<ReturnType<typeof useOwnWordsAnsw
         {own.failure ? (
           <span className="issue-comment-problem">{own.failure}</span>
         ) : null}
+        <SpeakButton spoken={spoken} />
         <Button
           type="submit"
           variant="inverse"
           size="28"
           press="scale"
-          disabled={own.sending || own.unsure}
+          disabled={own.sending || own.unsure || spoken.isLive}
           data-question-own-send=""
         >
           {own.sending ? "Sending" : "Send"}
@@ -984,6 +996,13 @@ function useComment(
 function PlainCommentBox({ comment }: { comment: ReturnType<typeof useComment> }) {
   const { text, setText, sending, problem } = comment
   const field = useRef<HTMLTextAreaElement>(null)
+  const spoken = useSpokenBox({
+    name: "a comment",
+    text,
+    onText: setText,
+    field,
+    isSending: sending,
+  })
   const send = () => {
     if (text.trim().length === 0) field.current?.focus()
     else void comment.send()
@@ -1000,7 +1019,8 @@ function PlainCommentBox({ comment }: { comment: ReturnType<typeof useComment> }
         ref={field}
         aria-label="Leave a comment"
         placeholder="Leave a comment…"
-        value={text}
+        value={spoken.shown}
+        readOnly={spoken.isLive}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
@@ -1011,12 +1031,13 @@ function PlainCommentBox({ comment }: { comment: ReturnType<typeof useComment> }
       />
       <div className="issue-comment-actions">
         {problem ? <span className="issue-comment-problem">{problem}</span> : null}
+        <SpeakButton spoken={spoken} />
         <Button
           type="submit"
           variant="inverse"
           size="28"
           press="scale"
-          disabled={sending}
+          disabled={sending || spoken.isLive}
         >
           Comment
         </Button>

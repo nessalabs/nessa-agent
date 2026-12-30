@@ -8,6 +8,7 @@ import {
   bindConversation,
   controlConversation,
   openConversation,
+  type Control,
   setActive,
   restoreConversations,
 } from "./slice"
@@ -51,6 +52,11 @@ function fixture(create = vi.fn(async (sessionId: string) => ({ sessionId }))) {
   return { store, create, answer, cancel }
 }
 
+const given = (kind: "answer" | "cancel", target: PermissionTarget): Control => ({
+  kind: "answer",
+  answers: [kind === "answer" ? { target, optionId: "allow" } : { target }],
+})
+
 it.each(["answer", "cancel"] as const)(
   "PT4: %s refuses a captured review sent to another conversation's tab",
   async (kind) => {
@@ -58,7 +64,7 @@ it.each(["answer", "cancel"] as const)(
     await store.dispatch(
       controlConversation({
         id: "c1",
-        control: { kind, target: captured(first), optionId: "allow" },
+        control: given(kind, captured(first)),
       }),
     )
     expect(create).not.toHaveBeenCalled()
@@ -79,7 +85,7 @@ it.each(["answer", "cancel"] as const)(
       executionId: "another-turn",
     } as PermissionTarget
     const result = await store.dispatch(
-      controlConversation({ id: "c0", control: { kind, target, optionId: "allow" } }),
+      controlConversation({ id: "c0", control: given(kind, target) }),
     )
     expect(controlConversation.rejected.match(result)).toBe(true)
     expect(create).not.toHaveBeenCalled()
@@ -99,7 +105,7 @@ it.each(["answer", "cancel"] as const)(
     const { store, answer, cancel } = fixture(create)
     const target = captured(first)
     const pending = store.dispatch(
-      controlConversation({ id: "c0", control: { kind, target, optionId: "allow" } }),
+      controlConversation({ id: "c0", control: given(kind, target) }),
     )
     expect(create).toHaveBeenCalledWith(first, undefined)
     store.dispatch(setActive("c1"))
@@ -121,9 +127,7 @@ it.each(["answer", "cancel"] as const)(
       restoreConversations({ tabs: [{ conversationId: second, title: "Restored" }] }),
     )
     expect(store.getState().conversation.conversations[0]?.id).not.toBe("c0")
-    await store.dispatch(
-      controlConversation({ id: "c0", control: { kind, target, optionId: "allow" } }),
-    )
+    await store.dispatch(controlConversation({ id: "c0", control: given(kind, target) }))
     expect(create).not.toHaveBeenCalled()
     expect(answer).not.toHaveBeenCalled()
     expect(cancel).not.toHaveBeenCalled()

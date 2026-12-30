@@ -96,7 +96,7 @@ it("LT2: an old permission failure after effect admission does not mark or follo
   const pending = store.dispatch(
     controlConversation({
       id: "c0",
-      control: { kind: "answer", target: target!, optionId: "allow" },
+      control: { kind: "answer", answers: [{ target: target!, optionId: "allow" }] },
     }),
   )
   await entered.promise

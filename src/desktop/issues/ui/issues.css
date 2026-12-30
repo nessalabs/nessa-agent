@@ -1452,6 +1452,10 @@
   padding: 6px 8px 8px 14px;
 }
 
+.issue-comment-actions .desktop-speak {
+  border-radius: var(--desktop-radius-sm);
+}
+
 .issue-comment-problem {
   margin-right: auto;
   color: var(--desktop-muted);

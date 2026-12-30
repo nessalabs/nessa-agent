@@ -92,6 +92,7 @@ import { probes as hostBundle } from "./probes/host-bundle.mjs"
 import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
 import { probes as cloudBoxMachine } from "./probes/cloud-box-machine.mjs"
 import { probes as awayPlace } from "./probes/away-place.mjs"
+import { probes as ownCopies } from "./probes/own-copies.mjs"
 import { probes as chatMove } from "./probes/chat-move.mjs"
 import { probes as linkedFolder } from "./probes/linked-folder.mjs"
 import { probes as awayThread } from "./probes/away-thread.mjs"
@@ -172,6 +173,8 @@ import { probes as sandboxRuns } from "./probes/sandbox-runs.mjs"
 import { probes as hostedRestore } from "./probes/hosted-restore.mjs"
 import { probes as costLimits } from "./probes/cost-limits.mjs"
 import { probes as decisionSettlement } from "./probes/decision-settlement.mjs"
+import { probes as agentView } from "./probes/agent-view.mjs"
+import { probes as viewTimer } from "./probes/view-timer.mjs"
 import { probes as decisionExplain } from "./probes/decision-explain.mjs"
 import { probes as decisionTenets } from "./probes/decision-tenets.mjs"
 import { probes as usageReconcile } from "./probes/usage-reconcile.mjs"
@@ -209,6 +212,7 @@ import { probes as agentRuntimes } from "./probes/agent-runtimes.mjs"
 import { probes as desktopAgentRuntimes } from "./probes/desktop-agent-runtimes.mjs"
 import { probes as desktopAgentEnable } from "./probes/desktop-agent-enable.mjs"
 import { probes as desktopFailureToasts } from "./probes/desktop-failure-toasts.mjs"
+import { probes as panelPermissionQuestion } from "./probes/panel-permission-question.mjs"
 import { probes as menuBarPanelApp } from "./probes/menu-bar-panel-app.mjs"
 import { probes as threadKey } from "./probes/thread-key.mjs"
 
@@ -301,6 +305,7 @@ const probes = [
   ...cloudBoxInstall,
   ...cloudBoxMachine,
   ...awayPlace,
+  ...ownCopies,
   ...chatMove,
   ...linkedFolder,
   ...awayThread,
@@ -382,6 +387,8 @@ const probes = [
   ...hostedRestore,
   ...costLimits,
   ...decisionSettlement,
+  ...agentView,
+  ...viewTimer,
   ...decisionExplain,
   ...decisionTenets,
   ...usageReconcile,
@@ -422,6 +429,7 @@ const probes = [
   ...desktopAgentEnable,
   ...desktopFailureToasts,
   ...menuBarPanelApp,
+  ...panelPermissionQuestion,
 ]
 const USAGE =
   "node scripts/state-docs/probe-models.mjs [--install] [--jobs=<n>] [--registered | --page=<id>...]"

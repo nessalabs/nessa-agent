@@ -102,6 +102,7 @@ const planKey = artifactIn("a", "plan")
 const artifacts = {
   newest: async () => ({
     version: versionOfFile(planFile),
+    named: false,
     edits: [],
     change: 1,
     editable: true,

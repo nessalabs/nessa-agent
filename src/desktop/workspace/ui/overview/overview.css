@@ -868,3 +868,13 @@ html:not(.dark) .agents-row {
   min-height: 0;
   background: transparent;
 }
+
+.agents-reply-pill .agents-reply-speak {
+  width: 32px;
+  height: 32px;
+}
+
+.agents-reply-pill .agents-reply-speak svg {
+  width: 18px;
+  height: 18px;
+}

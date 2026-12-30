@@ -50,3 +50,14 @@
   min-width: 240px;
   transition: min-width var(--desktop-fast) cubic-bezier(0.23, 1, 0.32, 1);
 }
+
+.workspace-quote-selection[data-composing="true"]
+  > [data-slot="selection-tooltip-row"]:has([data-speak]) {
+  min-width: 300px;
+}
+
+.workspace-quote-selection
+  [data-speaking="true"]
+  > [data-slot="selection-tooltip-compose-submit"] {
+  opacity: 0.4;
+}

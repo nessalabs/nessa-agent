@@ -138,6 +138,7 @@ export type PageId = SidebarPlaceId | "shared" | "library" | "handoffs" | "app"
 
 const PlaceContent = createContext<Readonly<Partial<Record<PageId, ReactNode>>>>({})
 const MountedAppIds = createContext<readonly string[] | undefined>(undefined)
+export const useMountedAppIds = () => useContext(MountedAppIds)
 const TopRows = createContext<ReactNode>(null)
 const noPaneViews: readonly AppViewEntry[] = []
 
@@ -282,7 +283,7 @@ export function PlaceView() {
   const view = useSidebarView()
   const views = useContext(PlaceContent)
   const appView = useAppContent()
-  const mountedAppIds = useContext(MountedAppIds)
+  const mountedAppIds = useMountedAppIds()
   const activeAppId =
     view?.state.view === "app" ? (view.state.appId ?? undefined) : undefined
   const liveApps = useKeptApps(activeAppId, mountedAppIds)

@@ -1,3 +1,4 @@
+import { useRef } from "react"
 import {
   SelectionTooltip,
   SelectionTooltipCompose,
@@ -5,6 +6,7 @@ import {
   SelectionTooltipLabel,
   SelectionTooltipPanel,
 } from "@nessa-ui/react/selection-tooltip"
+import { SpeakButton, useSpokenBox } from "../../../dictation"
 import { DesktopIcon } from "../../../ui/icons"
 import {
   QUOTED_SELECTION_LIMITS,
@@ -37,6 +39,14 @@ export default function QuoteSelectionPill({
   onSubmit,
   onDismiss,
 }: QuoteSelectionPillProps) {
+  const field = useRef<HTMLInputElement>(null)
+  const spoken = useSpokenBox({
+    name: "a comment",
+    text: comment,
+    onText: onCommentChange,
+    field,
+    isOpen: composing,
+  })
   return (
     <SelectionTooltip
       className="workspace-quote-selection"
@@ -61,10 +71,18 @@ export default function QuoteSelectionPill({
         aria-label="Comment on the selection"
         placeholder="Add a comment…"
         submitLabel="Add to message"
-        value={comment}
-        onValueChange={onCommentChange}
-        onSubmit={onSubmit}
-      />
+        ref={(compose) => {
+          field.current = compose?.querySelector("input") ?? null
+        }}
+        value={spoken.shown}
+        onValueChange={(typed) => {
+          if (!spoken.isLive) onCommentChange(typed)
+        }}
+        data-speaking={spoken.isLive || undefined}
+        onSubmit={(words) => (spoken.isLive ? spoken.done() : onSubmit(words))}
+      >
+        <SpeakButton spoken={spoken} />
+      </SelectionTooltipCompose>
       {refused === "too-many" || refused === "too-long" ? (
         <SelectionTooltipPanel className="workspace-quote-selection-note" role="status">
           {refused === "too-many"

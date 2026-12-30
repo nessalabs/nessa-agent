@@ -193,8 +193,8 @@ describe("both layouts are the one shell", () => {
       ].map((button) => button.getAttribute("aria-label")?.replace(/ \(.*\)$/, ""))
       expect(titlebar).toEqual(
         name === "three columns"
-          ? ["Hide Sidebar", "Hide Chat List"]
-          : ["Hide Sidebar", "New chat"],
+          ? ["Hide Sidebar", "Go back", "Go forward", "Hide Chat List"]
+          : ["Hide Sidebar", "Go back", "Go forward", "New chat"],
       )
       await act(async () => press("switcher"))
       expect(host.querySelector('[role="dialog"]')?.getAttribute("aria-label")).toBe(
@@ -500,9 +500,16 @@ describe("every key of the shared map does the same in both layouts", () => {
     toggleSessionList: { columns: "list", sidebar: "nothing" },
     search: { columns: null, sidebar: "Jump to" },
   }
+  const visits: Partial<Record<string, readonly string[]>> = {
+    goBack: [],
+    goForward: ["goBack"],
+  }
   const pressAll = async (command: string, Layout: typeof ThreeColumns) => {
     window.localStorage.removeItem("nessa.desktop.right-panel")
     const { store, root } = await render(Layout, command)
+    const visited = visits[command]
+    if (visited) await act(async () => store.dispatch(openSession({ sessionId: "c" })))
+    for (const key of visited ?? []) await act(async () => press(key))
     const list = () => store.getState().workspace.chrome.sessionList.open
     const listBefore = list()
     const before = outcome(store)

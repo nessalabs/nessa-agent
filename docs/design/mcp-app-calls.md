@@ -949,9 +949,9 @@ bounds — stays the gateway's and the client's to say.
   `<server>/<tool>`), plain text in reading order. The sentence flows as one
   item, so the caption does not insert a gap before the comma. It wraps
   rather than being cut, so both names are always whole and no `title`
-  repeats them; each name is in its own `<bdi>` (`said.tsx`), so a name
+  repeats them; each name is in its own `<bdi>` (`said.ts`), so a name
   written right to left cannot reorder the line. A name cannot end its own
-  isolation nor turn its letters round: `said.tsx`, the one owner of showing
+  isolation nor turn its letters round: `said.ts`, the one owner of showing
   a name, shows every bidi control in it (U+202A–U+202E, U+2066–U+2069,
   U+200E, U+200F, U+061C) as U+FFFD before isolating it, in the label, the
   card's head, the overview row, and the gateway's title for the review

@@ -55,9 +55,12 @@ export interface DictationTimers {
   clearTimeout(handle: unknown): void
 }
 
-export interface DictationDependencies {
+export interface Hearing {
   readonly speech: SpeechEngine
   readonly microphone: DictationMicrophone
+}
+
+export interface DictationDependencies extends Hearing {
   readonly drafts: DictationDrafts
   readonly timers: DictationTimers
   readonly newToken: () => string

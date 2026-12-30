@@ -155,6 +155,8 @@ cross it.
   Required scenarios: gone-meanwhile, not-seen-yet, access-ends-while-typing, the-words, words-unreadable, sends-while-shown, deleted-while-the-app-was-closed
 - **DOCWIRE-011**: The code for live documents is not part of what the window needs to start. It is asked for once, when the window is put together, and what closed windows left is sent when it arrives. A document opened before that joins when it arrives, unless it was closed again. If it doesn't load, the document says that it can't be opened right now, and typing that is on disk stays there for the next start.
   Required scenarios: asked-for-at-once, opened-before-it-loaded, closed-before-it-loaded, did-not-load
+- **DOCWIRE-012**: A window can ask for a version of the document now. It is saved once everything typed before is on the gateway, so it holds all of it, and an answer is never about a version that was asked for earlier. Within 10 seconds the window hears which version it is, or why there is none: the person may only read, the document has as many versions as it can hold, or the gateway is away.
+  Required scenarios: all-that-was-typed, asked-for-twice, says-why-not, answers-in-time
 
 ## Decisions
 

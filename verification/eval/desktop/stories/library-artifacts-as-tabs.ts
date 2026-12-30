@@ -61,7 +61,7 @@ export default story(
       "the gateway to hear that the plan was opened",
     )
 
-    await openLibraryPlace(page)
+    await page.getByRole("button", { name: /^Go back/ }).click()
     await libraryCard(page, "plan.md").waitFor()
     await waitFor(
       () => cardsShown(page),

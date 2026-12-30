@@ -39,6 +39,7 @@ describe("which reads an artifact change calls for", () => {
         kind: "version",
         change,
         version: { ...version, name, ...(title === undefined ? {} : { title }) },
+        named: false,
         edits: [],
       })
     const first = read(nothingShown, 1, "plan.md")

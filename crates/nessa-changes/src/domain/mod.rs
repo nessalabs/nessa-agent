@@ -23,7 +23,7 @@ pub use project_folder::{
 };
 pub use pull::{PullChange, PullFile, PullName};
 pub use push::{
-    keeps_branches_under_their_names, sends_only_what_is_named, Push, PushCommand, PushDestination,
-    PushSource, PushedCommit, MAX_COMMIT_TITLE_CHARS, MAX_PUSHED_COMMITS,
+    forces_push, keeps_branches_under_their_names, sends_only_what_is_named, Push, PushCommand,
+    PushDestination, PushSource, PushedCommit, MAX_COMMIT_TITLE_CHARS, MAX_PUSHED_COMMITS,
 };
 pub use text::{is_binary, line_count, BINARY_SNIFF_BYTES, MAX_HASHED_BYTES, MAX_TEXT_BYTES};

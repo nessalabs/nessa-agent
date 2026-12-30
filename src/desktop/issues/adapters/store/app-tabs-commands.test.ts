@@ -235,7 +235,13 @@ describe("[APPTAB-004|unit|artifact-of-its-own] an artifact in one of the app's 
     recordedAt: 1,
   } as const
   type Newest = ArtifactSource["newest"]
-  const found: Newest = async () => ({ version, edits: [], change: 1, editable: true })
+  const found: Newest = async () => ({
+    version,
+    named: false,
+    edits: [],
+    change: 1,
+    editable: true,
+  })
   const missing: Newest = async () => {
     throw new ArtifactRefused("not-found")
   }

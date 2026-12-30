@@ -8,6 +8,7 @@ import type {
   DocSessionListener,
   LiveDocHost,
   LiveDocs,
+  SavedVersion,
 } from "../../../live-docs/application/ports"
 import { makeDesktopStore } from "../../../store"
 import { createToasts, ToastsProvider } from "../../../toasts"
@@ -16,6 +17,7 @@ import { inMemoryArtifacts } from "../../adapters/in-memory/in-memory-artifacts"
 import { createQuestionFlights } from "../../application/question-flights"
 import type { ArtifactDrafts } from "../../application/ports"
 import type { DraftState } from "../../model/artifact-draft"
+import type { ArtifactCommitOutcome } from "../../model/artifacts"
 import { firstArtifactChoices, type ArtifactChoices } from "../../model/chat-details"
 import type { FilePart } from "../../model/transcript"
 import { fakeSource, keptFilter, roomyGrid, summary, testIndex } from "../../testing"
@@ -77,9 +79,29 @@ vi.mock("@nessa-ui/react/lazy/live-document-editor", () => ({
   },
 }))
 vi.mock("@nessa-ui/react/lazy/document-editor", () => ({
-  DocumentEditor: ({ readOnly }: { readOnly: boolean }) => (
-    <div data-editor="plain" data-read-only={readOnly} />
-  ),
+  DocumentEditor: function Plain({
+    readOnly,
+    defaultMarkdown,
+    toolbarEnd,
+    ref,
+  }: {
+    readOnly: boolean
+    defaultMarkdown: string
+    toolbarEnd?: React.ReactNode
+    ref: React.Ref<object>
+  }) {
+    useImperativeHandle(ref, () => ({
+      getMarkdown: () => defaultMarkdown,
+      getSelectionSource: () => editors.selected,
+      getSourceDomRange: () => undefined,
+    }))
+    return (
+      <div data-editor="plain" data-read-only={readOnly}>
+        mine
+        {toolbarEnd}
+      </div>
+    )
+  },
 }))
 
 const key = { gatewayId: "local", sessionId: "local:chat", artifactId: "notes" }
@@ -125,6 +147,7 @@ async function shown({
     listener: undefined as DocSessionListener | undefined,
     host: undefined as LiveDocHost | undefined,
     left: 0,
+    saveVersion: async (): Promise<SavedVersion> => ({ refused: "away" }),
   }
   const named: object[] = []
   const liveDocs: LiveDocs = {
@@ -145,11 +168,21 @@ async function shown({
     session: (_, host) => ({
       open: (listener) => {
         Object.assign(gateway, { listener, host })
-        return { change: () => {}, presence: () => {}, leave: () => (gateway.left += 1) }
+        return {
+          change: () => {},
+          presence: () => {},
+          saveVersion: () => gateway.saveVersion(),
+          leave: () => (gateway.left += 1),
+        }
       },
     }),
   }
-  const held = { draft }
+  const held = {
+    draft,
+    commit: (): ArtifactCommitOutcome => ({
+      kind: held.draft ? "unknown" : "unchanged",
+    }),
+  }
   const followers = new Set<() => void>()
   const drafts: ArtifactDrafts = {
     current: () => held.draft,
@@ -160,7 +193,7 @@ async function shown({
     },
     edit: () => {},
     settle: () => {},
-    commit: async () => ({ kind: held.draft ? "unknown" : "unchanged" }),
+    commit: async () => held.commit(),
     discard: async () => {},
   }
   const artifacts = inMemoryArtifacts({
@@ -168,6 +201,7 @@ async function shown({
     now: () => 0,
     digestOf: (id, version) => `${id}-${version}`,
   })
+  let ids = 0
   if (isAway)
     vi.spyOn(artifacts, "newest").mockRejectedValue(new Error("This gateway is away"))
   const index = testIndex()
@@ -179,7 +213,7 @@ async function shown({
   const store = makeDesktopStore({
     workspace,
     now: () => 0,
-    newId: () => "id",
+    newId: () => `id-${(ids += 1)}`,
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
@@ -476,45 +510,40 @@ it("[LIVEUI-007|test|a-copy-that-failed] says that it couldn't copy until a copy
   vi.unstubAllGlobals()
 })
 
-it("[LIVEUI-007|test|comment-on-the-saved-text] offers a comment on a passage only while the text is the saved version", async () => {
-  const { joins } = await shown()
-  await joins()
+const selectionActions = async () => {
   Range.prototype.getBoundingClientRect = () => new DOMRect(0, 0, 10, 10)
-  const offered = async () => {
-    const editor = host.querySelector("[data-editor]")
-    if (editor) document.getSelection()?.selectAllChildren(editor)
-    await act(async () => {
-      editor?.dispatchEvent(new Event("pointerup", { bubbles: true }))
-    })
-    return host.querySelector(".artifact-selection-actions") !== null
-  }
-  expect(await offered()).toBe(true)
-  await act(async () => editors.write(`${words}more\n`))
-  expect(await offered()).toBe(false)
-  await act(async () => editors.write(words))
-  expect(await offered()).toBe(true)
-})
-
-it("[LIVEUI-007|test|the-version-it-was-started-on] sends a comment and its question about the version that was selected", async () => {
-  const { artifacts, joins, workspace } = await shown()
-  await joins()
-  Range.prototype.getBoundingClientRect = () => new DOMRect(0, 0, 10, 10)
-  const start = words.indexOf("Two")
-  editors.selected = { start, end: start + 3 }
   const surface = host.querySelector("[data-editor]")
   if (surface) document.getSelection()?.selectAllChildren(surface)
   await act(async () => {
     surface?.dispatchEvent(new Event("pointerup", { bubbles: true }))
   })
-  const ask = host.querySelectorAll<HTMLElement>(".artifact-selection-actions button")[1]
-  await act(async () => ask?.click())
-  await act(async () => void artifacts.publish(key, `${words}more\n`, "agent"))
+  return [...host.querySelectorAll<HTMLElement>(".artifact-selection-actions button")]
+}
+
+async function startComment(text: string, passage: string, on: "Comment" | "Ask agent") {
+  const start = text.indexOf(passage)
+  editors.selected = { start, end: start + passage.length }
+  await chooseAction(on)
+}
+
+async function chooseAction(on: "Comment" | "Ask agent") {
+  const chosen = (await selectionActions()).find(({ textContent }) => textContent === on)
+  if (!chosen) throw new Error(`No "${on}" on the selected text`)
+  await act(async () => chosen.click())
+}
+
+const composer = () => {
   const field = host.querySelector<HTMLTextAreaElement>("[aria-label=Comment]")
   if (!field) throw new Error("No composer")
+  return field
+}
+
+async function send(text: string) {
+  const field = composer()
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
       field,
-      "Is this right?",
+      text,
     )
     field.dispatchEvent(new Event("input", { bubbles: true }))
   })
@@ -523,6 +552,240 @@ it("[LIVEUI-007|test|the-version-it-was-started-on] sends a comment and its ques
       new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }),
     )
   })
+}
+
+const typed = `${words}\nJust typed here.\n`
+
+it("[LIVEUI-007|test|comment-while-typing] comments on text that was just typed, about a version that has it", async () => {
+  const { artifacts, joins, press, gateway, workspace } = await shown()
+  await joins()
+  await press("edit")
+  await act(async () => editors.write(typed))
+  const saveVersion = vi.fn(async () => ({
+    version: artifacts.publish(key, typed, "person"),
+  }))
+  gateway.saveVersion = saveVersion
+  await startComment(typed, "Just typed", "Ask agent")
+  expect(saveVersion).not.toHaveBeenCalled()
+  await send("Is this right?")
+  expect(saveVersion).toHaveBeenCalledOnce()
+  const { comments } = await artifacts.comments(key)
+  expect(comments[0]).toMatchObject({ version: 2, anchor: { quote: "Just typed" } })
+  await vi.waitFor(() =>
+    expect(workspace.calls).toContainEqual([
+      "send",
+      expect.objectContaining({
+        artifact: expect.objectContaining({ version: 2, quote: "Just typed" }),
+      }),
+    ]),
+  )
+})
+
+it("[LIVEUI-007|test|comment-while-typing] saves no version for a passage that the saved one has", async () => {
+  const { artifacts, joins, press, gateway } = await shown()
+  await joins()
+  await press("edit")
+  await act(async () => editors.write(typed))
+  gateway.saveVersion = vi.fn(gateway.saveVersion)
+  await startComment(typed, "One", "Comment")
+  await send("Good title")
+  expect(gateway.saveVersion).not.toHaveBeenCalled()
+  const { comments } = await artifacts.comments(key)
+  expect(comments[0]).toMatchObject({ version: 1, anchor: { quote: "One" } })
+})
+
+it.each([
+  ["as it was", draft.text],
+  ["with other words beside it", draft.text.replace("mine", "mine, and more")],
+])(
+  "[LIVEUI-007|test|comment-while-typing] comments on text of a draft, about the version that the draft becomes, %s",
+  async (_how, becomes) => {
+    const { artifacts, held } = await shown({ draft, mode: "editing" })
+    held.commit = () => ({
+      kind: "committed",
+      version: artifacts.publish(key, becomes, "person"),
+    })
+    await startComment(draft.text, "mine", "Comment")
+    editors.selected = undefined
+    await send("Yours?")
+    await vi.waitFor(async () => {
+      const [comment] = (await artifacts.comments(key)).comments
+      expect(comment).toMatchObject({ version: 2, anchor: { quote: "mine" } })
+      const { prefix = "", quote = "", suffix = "" } = comment?.anchor ?? {}
+      expect(becomes).toContain(prefix + quote + suffix)
+    })
+  },
+)
+
+it.each([
+  ["read_only", "This text isn’t saved yet. Try again in a few minutes."],
+  ["full", "This document has as many versions as it can hold."],
+  ["away", "Not sent. Try again."],
+] as const)(
+  "[LIVEUI-007|test|comment-not-sent] keeps the words of a comment when no version could be saved (%s)",
+  async (refused, said) => {
+    const { artifacts, joins, press, gateway } = await shown()
+    await joins()
+    await press("edit")
+    await act(async () => editors.write(typed))
+    gateway.saveVersion = async () => ({ refused })
+    await startComment(typed, "Just typed", "Comment")
+    await send("Is this right?")
+    expect(host.textContent).toContain(said)
+    expect(composer().value).toBe("Is this right?")
+    expect((await artifacts.comments(key)).comments).toEqual([])
+  },
+)
+
+it("[LIVEUI-007|test|comment-not-sent] saves no version when the passage changed before the comment was sent", async () => {
+  const { joins, press, gateway } = await shown()
+  await joins()
+  await press("edit")
+  await act(async () => editors.write(typed))
+  gateway.saveVersion = vi.fn(gateway.saveVersion)
+  await startComment(typed, "Just typed", "Comment")
+  await act(async () => editors.write(`${words}\nGone.\n`))
+  await send("Is this right?")
+  expect(host.textContent).toContain("The text you selected has changed.")
+  expect(composer().value).toBe("Is this right?")
+  expect(gateway.saveVersion).not.toHaveBeenCalled()
+})
+
+it("[LIVEUI-007|test|comment-not-sent] sends nothing about a passage of a draft that stands there twice", async () => {
+  const text = `${words}mine and mine\n`
+  const { artifacts } = await shown({ draft: { ...draft, text }, mode: "editing" })
+  editors.selected = undefined
+  await chooseAction("Comment")
+  await send("Which one?")
+  expect(host.textContent).toContain(
+    "Nessa can’t tell which part of the document you mean.",
+  )
+  expect((await artifacts.comments(key)).comments).toEqual([])
+})
+
+it("[LIVEUI-007|test|comment-while-typing] finds the passage in the version that was saved, when the text around it changed meanwhile", async () => {
+  const { artifacts, joins, press, gateway } = await shown()
+  await joins()
+  await press("edit")
+  await act(async () => editors.write(typed))
+  const later = `${words}\nJust typed, and more.\n`
+  gateway.saveVersion = async () => ({
+    version: artifacts.publish(key, later, "person"),
+  })
+  await startComment(typed, "Just typed", "Comment")
+  await send("Is this right?")
+  await vi.waitFor(async () =>
+    expect((await artifacts.comments(key)).comments).toMatchObject([
+      {
+        version: 2,
+        anchor: { quote: "Just typed", suffix: expect.stringContaining(", and more.") },
+      },
+    ]),
+  )
+})
+
+it("[LIVEUI-007|test|comment-while-typing] asks about a whole document that has typing no version holds", async () => {
+  const { artifacts } = await shown({ draft, mode: "editing" })
+  const ask = [...host.querySelectorAll("button")].find(
+    ({ textContent }) => textContent === "Ask agent",
+  )
+  if (!ask) throw new Error("No way to ask")
+  await act(async () => ask.click())
+  await send("What is missing?")
+  expect(host.textContent).not.toContain("Nessa can’t tell which part")
+  expect((await artifacts.comments(key)).comments).toMatchObject([
+    { version: 1, text: "What is missing?" },
+  ])
+})
+
+it.each([
+  ["the document is closed", async () => act(async () => root.render(null))],
+  [
+    "its comments are closed and opened again",
+    async (press: (tool: string) => Promise<void>) => {
+      await press("comments")
+      await press("comments")
+      expect(composer().value).toBe("")
+    },
+  ],
+])(
+  "[LIVEUI-007|test|comment-not-sent] tells the words of a comment that was not sent once %s",
+  async (_when, leave) => {
+    const { joins, press, gateway, toasts } = await shown()
+    await joins()
+    await press("edit")
+    await act(async () => editors.write(typed))
+    let answer = (_: SavedVersion) => {}
+    gateway.saveVersion = () => new Promise((resolve) => (answer = resolve))
+    await startComment(typed, "Just typed", "Comment")
+    await send("Is this right?")
+    await leave(press)
+    expect(toasts.state().toasts).toEqual([])
+    await act(async () => answer({ refused: "away" }))
+    expect(toasts.state().toasts[0]).toMatchObject({
+      title: "Your comment on One wasn’t sent",
+      details: "Is this right?",
+    })
+  },
+)
+
+it.each([
+  ["sent", { version: 2 } as SavedVersion],
+  ["refused", { refused: "away" } as SavedVersion],
+])(
+  "[LIVEUI-007|test|comment-not-sent] keeps a second comment started while the first one is %s",
+  async (_how, saved) => {
+    const { artifacts, joins, press, gateway, toasts } = await shown()
+    await joins()
+    await press("edit")
+    await act(async () => editors.write(typed))
+    let answer = (_: SavedVersion) => {}
+    gateway.saveVersion = () => new Promise((resolve) => (answer = resolve))
+    await startComment(typed, "Just typed", "Comment")
+    await send("First")
+    await startComment(typed, "Two", "Comment")
+    await act(async () => {
+      artifacts.publish(key, typed, "person")
+      answer(saved)
+    })
+    expect(composer().value).toBe("")
+    expect(toasts.state().toasts.map(({ details }) => details)).toEqual(
+      "refused" in saved ? ["First"] : [],
+    )
+    await vi.waitFor(() => expect(host.textContent).not.toContain("Sending"))
+    gateway.saveVersion = async () => ({ version: 2 })
+    await send("Second")
+    await vi.waitFor(async () =>
+      expect((await artifacts.comments(key)).comments).toContainEqual(
+        expect.objectContaining({
+          text: "Second",
+          anchor: expect.objectContaining({ quote: "Two" }),
+        }),
+      ),
+    )
+  },
+)
+
+it("[LIVEUI-007|test|comment-not-sent] takes back what it said once another passage is selected", async () => {
+  const { joins, press } = await shown()
+  await joins()
+  await press("edit")
+  await act(async () => editors.write(typed))
+  await startComment(typed, "Just typed", "Comment")
+  await act(async () => editors.write(`${words}\nOther.\n`))
+  await send("Is this right?")
+  expect(host.textContent).toContain("The text you selected has changed.")
+  await startComment(`${words}\nOther.\n`, "Other", "Comment")
+  expect(host.textContent).not.toContain("The text you selected has changed.")
+  expect(composer().value).toBe("Is this right?")
+})
+
+it("[LIVEUI-007|test|the-version-it-was-started-on] sends a comment and its question about the version that was selected", async () => {
+  const { artifacts, joins, workspace } = await shown()
+  await joins()
+  await startComment(words, "Two", "Ask agent")
+  await act(async () => void artifacts.publish(key, `${words}more\n`, "agent"))
+  await send("Is this right?")
   const { comments } = await artifacts.comments(key)
   expect(comments[0]).toMatchObject({ version: 1, anchor: { quote: "Two" } })
   await vi.waitFor(() =>
@@ -533,6 +796,32 @@ it("[LIVEUI-007|test|the-version-it-was-started-on] sends a comment and its ques
       }),
     ]),
   )
+})
+
+const title = () => host.querySelector<HTMLElement>("[data-title]")?.dataset.title
+
+it("[LIVEUI-008|test|as-it-is-typed] is titled by the first line on screen, before any version is saved", async () => {
+  const { joins, press, named } = await shown()
+  await joins()
+  await press("edit")
+  expect(title()).toBe("One")
+  await act(async () => editors.write("Encryption test\n\n# One\n"))
+  expect(title()).toBe("Encryption test")
+  expect(named.at(-1)).toMatchObject({ about: { title: "Encryption test" } })
+  await act(async () => editors.write("\n"))
+  expect(title()).toBe("Notes")
+})
+
+it("[LIVEUI-008|test|a-given-name] keeps the name someone gave it over what is typed", async () => {
+  const { artifacts, joins, press } = await shown()
+  await joins()
+  await act(async () => {
+    artifacts.rename(key, "notes.md", "Roadmap.md")
+    artifacts.publish(key, "# Two\n", "agent")
+  })
+  await press("edit")
+  await act(async () => editors.write("Encryption test\n"))
+  expect(title()).toBe("Roadmap")
 })
 
 it("[DOCAWAY-005|test|listed-while-away] keeps a document's name once it is open together with its gateway", async () => {
