@@ -396,6 +396,12 @@
       "permission": "issues.manage",
       "right": null
     },
+    "github.findPull": {
+      "area": "work",
+      "client": "issues.findGithubPull",
+      "permission": "issues.manage",
+      "right": null
+    },
     "github.getPull": {
       "area": "work",
       "client": "issues.getGithubPull",

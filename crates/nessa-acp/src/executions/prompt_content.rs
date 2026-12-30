@@ -20,6 +20,7 @@
 //! Encoded image bytes travel in the command queue, so a session bounds how
 //! many of them may be waiting there at once; see [`encoded_image_bytes`] and
 //! `AcpConfig::images`.
+use super::press_text::{press_text, PRESS_TEXT_BYTES};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_agent_domain::agent_execution::prompts::{
     ArtifactShown, CarriedHistory, ImageReference, MessageSender, NoteAuthor, UserMessage,
@@ -153,6 +154,7 @@ pub(crate) fn fits_one_frame(
         };
         TEXT_BLOCK_BYTES + json_string_bytes(&artifact) + unresolved
     });
+    let press = press_text(message).map_or(0, |press| TEXT_BLOCK_BYTES + json_string_bytes(&press));
     let person_words =
         person_words_text(message).map_or(0, |words| TEXT_BLOCK_BYTES + json_string_bytes(&words));
     let uploads = message.uploads().len() as u64
@@ -167,6 +169,7 @@ pub(crate) fn fits_one_frame(
         + notes
         + agent
         + artifact
+        + press
         + person_words
         + text
         + images
@@ -444,7 +447,7 @@ const NOTE_ENTRY_SYNTAX: &str =
 /// Length of `text` as a JSON string, quotes included, as `serde_json` writes
 /// it: `"` and `\` and the five short escapes take two bytes, every other
 /// control character six, and everything else is copied.
-const fn json_string_bytes(text: &str) -> u64 {
+pub(super) const fn json_string_bytes(text: &str) -> u64 {
     let bytes = text.as_bytes();
     let mut length = 2;
     let mut index = 0;
@@ -533,6 +536,8 @@ pub(crate) const LARGEST_MESSAGE_SYNTAX_BYTES: u64 = REQUEST_ALLOWANCE_BYTES
     + (json_string_bytes(ARTIFACT_PREAMBLE) - 2)
     + (json_string_bytes(ARTIFACT_ENTRY_SYNTAX) - 2)
     + 2 * nessa_agent_domain::agent_execution::prompts::ArtifactId::TEXT_BYTES as u64
+    + (TEXT_BLOCK_BYTES + 2)
+    + PRESS_TEXT_BYTES
     + (TEXT_BLOCK_BYTES + 2)
     + (json_string_bytes(PERSON_WORDS_PREAMBLE) - 2)
     + 2
@@ -738,7 +743,7 @@ pub(crate) fn content_blocks(
             "resolved image blocks do not match the message".into(),
         ));
     }
-    let mut blocks = Vec::with_capacity(8 + images.blocks.len() + message.files().len());
+    let mut blocks = Vec::with_capacity(9 + images.blocks.len() + message.files().len());
     if let Some(history) = history_text(message) {
         blocks.push(json!({"type":"text","text":history}));
     }
@@ -756,6 +761,9 @@ pub(crate) fn content_blocks(
     }
     if let Some(artifact) = artifact_text(message) {
         blocks.push(json!({"type":"text","text":artifact}));
+    }
+    if let Some(press) = press_text(message) {
+        blocks.push(json!({"type":"text","text":press}));
     }
     if let Some(words) = person_words_text(message) {
         blocks.push(json!({"type":"text","text":words}));

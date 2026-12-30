@@ -2,7 +2,7 @@
 id: gateway-agent-view
 title: Show a view in the chat and take a press on it
 kind: statechart
-status: proposed
+status: implemented
 parent: gateway
 summary: An agent shows a small view in the chat and may change or end it. A
   press names the version of the view that was on the screen. The gateway takes
@@ -11,6 +11,12 @@ summary: An agent shows a small view in the chat and may change or end it. A
 sources:
   - docs/state/tla/services/gateway/AgentView.tla
   - design/features/agents/chat-views.md
+  - crates/nessa-agent-domain/src/agent_execution/sessions/value_objects/agent_view.rs
+  - crates/nessa-agent-ports/src/agent_execution/sessions/views.rs
+  - crates/nessa-conversation/src/application/service/sending/views.rs
+  - crates/nessa-session-view/src/agent_view.rs
+  - crates/nessa-agent-tools/src/view_tool.rs
+  - src/conversation/ui/agent-view.tsx
 diagramLinks: {}
 model:
   spec: tla/services/gateway/AgentView.tla
@@ -63,7 +69,8 @@ stateDiagram-v2
 - **The view, its version and whether it was answered**: the session journal.
 - **The order of messages and turns**: the chat's queue. A press always waits
   its turn there and never interrupts the running one.
-- **Who may show, change or press**: Cedar.
+- **Who may show, change or press**: Cedar. Pressing is sending a message, so
+  the existing decision on who may send covers it.
 - **What is on the screen**: the window. It is only a copy, so the press
   carries the version that the person saw.
 
@@ -98,6 +105,15 @@ slow connection would arrive after the view opened and count as a new answer.
 | `EveryPressIsAnswered` | A press gets an answer once the gateway runs. |
 | `AcceptedPressIsNeverLost` | An accepted press reaches the queue, also after a restart. |
 | `AnsweredNeverSticks` | An answered view opens again or ends. |
+
+## In the code
+
+The journal keeps the view's last body, its revision and whether it ended
+(`SessionChange::View`). A press is the message it sends, saved as that
+message's `press`, so the press and the turn it owes are one record. Nothing
+stores whether a view was answered: `view_standings` reads it from the turns.
+The version is written `revision.opening`. The agent's changes move the first
+number, and each press that has run its course moves the second.
 
 The model has one view, two presses on any version so far, one change by the agent, and any
 number of gateway restarts. It leaves out who may press, what the view shows,

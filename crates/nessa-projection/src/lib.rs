@@ -1,4 +1,5 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
+mod agent_views;
 mod posts;
 pub mod projection;
 pub mod records;

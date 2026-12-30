@@ -29,6 +29,7 @@ const ready = (files: ChangedFile[], offset: number, next?: number) => ({
   root: "/repo",
   repository: {
     name: "repo",
+    github: null,
     branch: "main",
     baseRef: "main",
     baseCommit: "c".repeat(40),
@@ -86,6 +87,19 @@ it("answers moved when a later page is no longer kept", async () => {
     },
   })
   expect(await source.read(conversationId)).toEqual({ state: "moved" })
+})
+
+it("a glance reads the first page alone and keeps no files", async () => {
+  const { source, reads, gateways } = fake()
+  const answer = await source.glance({ gatewayId: "box", rawId: conversationId })
+  expect(gateways).toEqual(["box"])
+  expect(reads()).toEqual([{ sessionId: conversationId }])
+  expect(answer).toEqual({
+    state: "ready",
+    repository: ready([], 0).repository,
+    totals: { files: 3, additions: 3, deletions: 3 },
+    truncated: false,
+  })
 })
 
 it("passes a listing that is not ready through", async () => {

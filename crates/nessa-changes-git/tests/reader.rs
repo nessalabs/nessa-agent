@@ -180,6 +180,24 @@ async fn a_clean_repository_on_main_has_no_change_and_names_its_base() {
 }
 
 #[tokio::test]
+async fn spec_chatcard_007_a_listing_tells_the_github_repository_of_the_branch() {
+    let dir = repository();
+    let service = service();
+    let github = || async { ready(&service, dir.path()).await.repository.github.clone() };
+    assert_eq!(github().await, None);
+    let add = |name: &str, url: &str| git(dir.path(), &["remote", "add", name, url]);
+    add("backup", "https://gitlab.com/acme/app.git");
+    assert_eq!(github().await, None);
+    add("fork", "git@github.com:me/app.git");
+    assert_eq!(github().await.as_deref(), Some("me/app"));
+    add("origin", "https://github.com/acme/app.git");
+    assert_eq!(github().await.as_deref(), Some("acme/app"));
+    git(dir.path(), &["checkout", "-qb", "work"]);
+    git(dir.path(), &["config", "branch.work.remote", "fork"]);
+    assert_eq!(github().await.as_deref(), Some("me/app"));
+}
+
+#[tokio::test]
 async fn edits_renames_deletes_and_untracked_files_are_listed_and_git_is_untouched() {
     let dir = repository();
     git(dir.path(), &["checkout", "-qb", "work"]);

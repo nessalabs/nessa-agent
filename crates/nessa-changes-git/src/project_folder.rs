@@ -1,6 +1,6 @@
 #![allow(clippy::disallowed_types)]
 
-use crate::reader::{modified_nanos, trimmed, Git, GitRepositoryReader};
+use crate::reader::{modified_nanos, Git, GitRepositoryReader};
 use nessa_changes::application::{
     BranchFacts, Branches, FilePart, FolderFuture, FolderRefusal, Found, FoundEntry, FoundFolder,
     FoundLine, Opened, ProjectFolderReader, SourceError,
@@ -390,33 +390,9 @@ impl Git {
             Err(error) => return Err(broken(error)),
         }
         let branch = self.current_branch(folder, None).map_err(broken)?;
-        let of_branch = match &branch {
-            Some(branch) => {
-                let key = format!("branch.{branch}.remote");
-                let ran = self.run(folder, None, &["config", "--get", &key]);
-                let ran = ran.map_err(broken)?;
-                ran.success.then(|| trimmed(&ran.stdout).to_owned())
-            }
-            None => None,
-        };
-        let ran = self.run(folder, None, &["remote", "-v"]).map_err(broken)?;
-        if !ran.success {
-            return Err(FolderRefusal::Unavailable);
-        }
-        let told = String::from_utf8_lossy(&ran.stdout);
-        let mut remotes: Vec<(&str, &str)> = told
-            .lines()
-            .filter_map(|line| line.rsplit_once(" (fetch)")?.0.split_once('\t'))
-            .collect();
-        remotes.sort_by_key(|(name, _)| match *name {
-            name if of_branch.as_deref() == Some(name) => 0,
-            "origin" => 1,
-            _ => 2,
-        });
-        let remotes = remotes
-            .into_iter()
-            .map(|(_, address)| address.to_owned())
-            .collect();
+        let remotes = self
+            .remotes_now(folder, branch.as_deref())
+            .map_err(broken)?;
         Ok(BranchFacts { branch, remotes })
     }
 

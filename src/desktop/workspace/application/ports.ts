@@ -1,6 +1,8 @@
+import type { ViewPress } from "../../../conversation"
 import type { OpenTab } from "../../browser/model/told-pages"
 import type { Companion, CompanionToRemove } from "../model/companion"
 import type { ChatPlace } from "../model/chat-place"
+import type { QualifiedEntityId } from "../model/gateway-id"
 import type { Handover, HandoverAsks, HandoverWish } from "../model/handover"
 import type { CloudKind } from "../model/cloud-box"
 import type { ChatFate } from "../model/session-lifecycle"
@@ -73,6 +75,7 @@ import type {
 } from "../model/decisions-call"
 import type {
   ChangedFile,
+  ChangesGlance,
   ReadAnswer,
   Side,
   SideAnswer,
@@ -98,6 +101,7 @@ export interface OutgoingMessage {
   readonly images?: readonly DraftImage[]
   readonly spoken?: true
   readonly artifact?: ArtifactAsk
+  readonly press?: ViewPress
   readonly model: ModelRef
   readonly expectedAskId?: string
   readonly returnsAsk?: true
@@ -299,6 +303,7 @@ export interface DecisionsCallSource {
 }
 
 export interface ChangesSource {
+  glance(at: QualifiedEntityId): Promise<ChangesGlance>
   read(sessionId: string): Promise<ReadAnswer>
   file(
     sessionId: string,

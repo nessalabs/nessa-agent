@@ -127,6 +127,7 @@ async fn spec_ophone_003_a_request_is_refused_before_its_handler_once_the_phone_
                 terminal_host,
                 None,
                 None,
+                None,
             );
             state = state.with_areas(desk.routes);
             let alerts = FilePhoneAlerts::open(&namespace.root(), Arc::new(SystemClock));

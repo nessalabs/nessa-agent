@@ -33,6 +33,8 @@ export type AreaShapeName =
   | "GithubFeedComment"
   | "GithubFeedIssue"
   | "GithubFeedPull"
+  | "GithubFindPullResult"
+  | "GithubFoundPull"
   | "GithubGetDescriptionResult"
   | "GithubGetFeedResult"
   | "GithubGetPullResult"
@@ -259,6 +261,10 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"required":["number","repository","title","state","labels","author","comments","createdAtMs","updatedAtMs","url"],"properties":{"number":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"repository":{"type":["string"],"minLength":3,"maxLength":140},"title":{"type":["string"],"minLength":1,"maxLength":512},"state":{"type":["string"],"enum":["open","closed"]},"labels":{"type":["array"],"maxItems":32,"items":{"type":["string"],"minLength":1,"maxLength":100}},"assignee":{"type":["string"],"minLength":1,"maxLength":256},"author":{"type":["string"],"minLength":1,"maxLength":256},"comments":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"linkedPr":{"type":["string"],"minLength":5,"maxLength":160},"createdAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"updatedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"url":{"type":["string"],"minLength":1,"maxLength":2048}}}',
   GithubFeedPull:
     '{"type":["object"],"additionalProperties":false,"required":["number","repository","title","state","review","reviewers","checks","checkRuns","author","branch","base","additions","deletions","hasConflicts","comments","labels","createdAtMs","updatedAtMs","url"],"properties":{"number":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"repository":{"type":["string"],"minLength":3,"maxLength":140},"title":{"type":["string"],"minLength":1,"maxLength":512},"state":{"type":["string"],"enum":["open","draft","merged","closed"]},"review":{"type":["string"],"enum":["required","changes","approved"]},"reviewers":{"type":["array"],"maxItems":32,"items":{"type":["string"],"minLength":1,"maxLength":256}},"checks":{"type":["string"],"enum":["pass","fail","pending"]},"checkRuns":{"type":["array"],"maxItems":64,"items":{"$ref":"GithubFeedCheckRun"}},"author":{"type":["string"],"minLength":1,"maxLength":256},"branch":{"type":["string"],"minLength":1,"maxLength":256},"base":{"type":["string"],"minLength":1,"maxLength":256},"additions":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"deletions":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"linkedIssue":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"hasConflicts":{"type":["boolean"]},"comments":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"labels":{"type":["array"],"maxItems":32,"items":{"type":["string"],"minLength":1,"maxLength":100}},"createdAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"updatedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"url":{"type":["string"],"minLength":1,"maxLength":2048}}}',
+  GithubFindPullResult:
+    '{"type":["object"],"additionalProperties":false,"required":[],"properties":{"found":{"$ref":"GithubFoundPull"}}}',
+  GithubFoundPull:
+    '{"type":["object"],"additionalProperties":false,"required":["pull","checksComplete","mergeable"],"properties":{"pull":{"$ref":"GithubFeedPull"},"checksComplete":{"type":["boolean"]},"mergeable":{"type":["string"],"enum":["ready","blocked","conflicts","checking"]}}}',
   GithubGetDescriptionResult:
     '{"type":["object"],"additionalProperties":false,"required":["body","truncated"],"properties":{"body":{"type":["string"],"maxLength":65536},"truncated":{"type":["boolean"]}}}',
   GithubGetFeedResult:
@@ -635,6 +641,7 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "github.getFeed": ["GithubGetFeedResult"],
   "github.listIssues": ["GithubListIssuesResult"],
   "github.getDescription": ["GithubGetDescriptionResult"],
+  "github.findPull": ["GithubFindPullResult"],
   "github.getPull": ["GithubGetPullResult"],
   "github.listPullFiles": ["GithubListPullFilesResult"],
   "github.mergePull": ["GithubMergePullResult"],

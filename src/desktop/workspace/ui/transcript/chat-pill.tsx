@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from "react"
 import { ReactReduxContext } from "react-redux"
+import { chatCard } from "../../../chat-card/model/chat-card-mark"
 import type { TurnPlace } from "../../../model/chat-address"
 import type { SessionSummary } from "../../model/workspace-index"
 import { openBeside, openSession } from "../../adapters/store/commands"
@@ -42,7 +43,7 @@ export const ChatPill = memo(function ChatPill({
       type="button"
       className="workspace-chat-pill"
       data-chat-pill={sessionId}
-      title={`Open ${session.title}`}
+      {...chatCard(sessionId, "text")}
       onClick={() => store?.dispatch(openSession({ sessionId }))}
     >
       <AgentTile model={session.model} size={14} />
@@ -95,13 +96,13 @@ export function ChatLink({
   const store = useOptionalStore()
   const session = useNamedChat(chatId)
   if (!session) return <>{children}</>
-  const { id: sessionId, title, model } = session
+  const { id: sessionId, model } = session
   return (
     <a
       className="workspace-chat-link"
       data-chat-link={sessionId}
       href={address}
-      title={title}
+      {...chatCard(sessionId, "text")}
       draggable={false}
       onClick={(event) => {
         event.preventDefault()

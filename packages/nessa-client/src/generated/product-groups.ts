@@ -36,6 +36,12 @@ import {
   areaPluginGroups as deskPluginGroups,
   areaProductGroups as deskProductGroups,
 } from "./areas/desk/groups.js"
+import {
+  areaInternalMethods as servicesInternalMethods,
+  areaPluginFollows as servicesPluginFollows,
+  areaPluginGroups as servicesPluginGroups,
+  areaProductGroups as servicesProductGroups,
+} from "./areas/services/groups.js"
 
 /** Every call of the client by its group, with the method it sends. */
 export const productGroups = {
@@ -45,6 +51,7 @@ export const productGroups = {
   ...workProductGroups,
   ...cloudProductGroups,
   ...deskProductGroups,
+  ...servicesProductGroups,
 } as const
 
 /** The calls a plugin may make: the methods that name a right, or that are every caller's. */
@@ -55,6 +62,7 @@ export const pluginGroups = {
   ...workPluginGroups,
   ...cloudPluginGroups,
   ...deskPluginGroups,
+  ...servicesPluginGroups,
 } as const
 
 /** What a plugin may follow: the follows that name a right. */
@@ -65,6 +73,7 @@ export const pluginFollows = {
   ...workPluginFollows,
   ...cloudPluginFollows,
   ...deskPluginFollows,
+  ...servicesPluginFollows,
 } as const
 
 /** The methods no group has, and what uses them. */
@@ -75,4 +84,5 @@ export const internalMethods = {
   ...workInternalMethods,
   ...cloudInternalMethods,
   ...deskInternalMethods,
+  ...servicesInternalMethods,
 } as const

@@ -675,6 +675,7 @@ async fn restored_scheduling_from_a_custom_store_is_validated_before_provider_op
         handoffs: Vec::new(),
         plan: None,
         earlier_plans: Vec::new(),
+        views: Vec::new(),
         turn_outcomes: Vec::new(),
         posts: None,
         notes: Vec::new(),

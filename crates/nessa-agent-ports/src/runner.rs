@@ -16,6 +16,7 @@ use crate::agent_execution::{
 use nessa_agent_domain::agent_execution::{
     executions::{ExecutionId, SchedulingCause},
     permissions::RefusalOutcome,
+    prompts::ViewPress,
     sessions::{AttachmentCause, SessionId},
 };
 use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
@@ -79,11 +80,13 @@ pub fn admitted_with(
     admission_generation: String,
     effort_level: Option<EffortLevel>,
     model: ProviderIdentity,
+    press: Option<ViewPress>,
 ) -> QueueAdmissionRecord {
     record
         .with_approval_context(approval_mode, admission_generation)
         .with_effort_level(effort_level)
         .with_model(model)
+        .with_press(press)
 }
 
 /// What the engine did with an owed turn. `cause` is the ending it stopped

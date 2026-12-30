@@ -21,6 +21,7 @@ pub fn send_params(intent: &PhoneIntent) -> SessionSendParams {
         files: Vec::new(),
         spoken: None,
         artifact: None,
+        press: None,
         if_ask_id: None,
         returns_ask: None,
         follow_up_of: None,
@@ -50,6 +51,7 @@ pub fn receipt_params(intent: &PhoneIntent) -> SessionsGetReceiptParams {
         base: None,
         project_id: None,
         artifact: None,
+        press: None,
     }
 }
 

@@ -30,9 +30,8 @@ use super::{
     ConversationAccessPolicyEvaluator, ConversationAttachments, ConversationCreationAudit,
     ConversationDeletionAudit, ConversationError, ConversationFileLinkAudit, ConversationListing,
     ConversationModeAudit, ConversationModeRequest, ConversationModeRequestState,
-    ConversationRepository, ConversationSummaries, ConversationTurnOriginAudit, DeletionFailures,
-    ListedConversation, OwnerAccess, PairedAccess, PairedParty, Reader, RuntimeReadiness,
-    StopFailure, StopFault, SubmittedMessage,
+    ConversationRepository, ConversationSummaries, ConversationTurnOriginAudit, ListedConversation,
+    OwnerAccess, PairedAccess, PairedParty, Reader, RuntimeReadiness, StopFault, SubmittedMessage,
 };
 use crate::application::ConversationAgentSwitch;
 use crate::domain::{Conversation, ConversationDeletion, ToolSource};
@@ -82,9 +81,9 @@ use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::view::{
     ConversationAgentExit, ConversationAttachmentEvidenceFailure,
     ConversationAttachmentEvidenceFailureCode, ConversationDisposition, ConversationLifecycle,
-    ConversationLifecyclePhase, ConversationListEntry, ConversationObservationCursor,
-    ConversationQuestionEntry, ConversationReviewEntry, ConversationReviewKind,
-    ConversationStartupFailure, ConversationStartupFailureCode, ListedPlan, SubmissionReceipt,
+    ConversationLifecyclePhase, ConversationListEntry, ConversationQuestionEntry,
+    ConversationReviewEntry, ConversationReviewKind, ConversationStartupFailure,
+    ConversationStartupFailureCode, ListedPlan, SubmissionReceipt,
 };
 use nessa_types::agents::AgentId;
 use nessa_types::app_identity::ExtensionAppId;
@@ -93,6 +92,7 @@ pub use reading::changes::{ChangesFailure, ConversationChanges};
 pub use reading::list_feed::{
     AwaitedReview, ChangePage, ListChange, ListChanges, ListScope, OpenRow,
 };
+pub use reading::listing::ObservationPage;
 pub use reading::project_folder::ProjectFolder;
 pub use reading::project_view::{
     ProjectThread, ProjectThreads, ProjectThreadsAsked, MAX_PROJECT_THREADS,
@@ -144,6 +144,7 @@ pub use sending::turn_origins::{
 };
 pub use sending::turn_outcomes::TurnOutcomeWrite;
 pub use sending::turn_standing::TurnStanding;
+pub use sending::views::{ViewWrite, ViewWriteError};
 pub use sharing::principals::{PrincipalActivity, PrincipalAdmission, PrincipalUsage, Unfenced};
 pub use sharing::resource_shares::{LinkOrgError, SharedWork};
 pub use sharing::shared_chats::{SharedChats, MAX_SHARED_CHATS};
@@ -169,7 +170,7 @@ pub use tools::agent_tools::{
     EDIT_ARTIFACT_TOOL, LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL, LIST_THREADS_TOOL,
     PLACE_REFUSED, POST_MESSAGE_TOOL, PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_BOOKMARKS_TOOL,
     READ_CHANGES_TOOL, READ_TURN_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL,
-    SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL,
+    SET_CHANGE_GUIDE_TOOL, SHOW_VIEW_TOOL, UPDATE_PLAN_TOOL,
 };
 pub use tools::directory_tools::{
     DirectoryToolAnswer, DirectoryToolRequest, FolderGrantError, MAX_DIRECTORY_LIST_ENTRIES,
@@ -920,6 +921,7 @@ struct Inner {
     directory: Option<Arc<super::DirectoryAccess>>,
     setup: Option<Arc<super::SetupSteps>>,
     companions: super::Companions,
+    chat_services: Option<Arc<dyn super::ChatServices>>,
     permission_rules: Option<Arc<dyn PermissionRules>>,
     creating: creating::CreatingState,
     sending: sending::SendingState,
@@ -1345,6 +1347,7 @@ impl ConversationService {
             permission_rules,
             companion_views,
             lent_tools,
+            chat_services,
             before_open,
             reply_styles,
             step_agents,
@@ -1456,6 +1459,7 @@ impl ConversationService {
                     directory,
                     setup: setup_steps,
                     companions: super::Companions::new(companion_views, lent_tools),
+                    chat_services,
                     permission_rules,
                     creating: creating::CreatingState::new(
                         message_commit_clock,
@@ -1788,14 +1792,6 @@ enum Submissions {
     Drained,
 }
 
-fn waiting_for(failures: &DeletionFailures) -> Option<Waiting> {
-    if failures.no_agent_slot {
-        return Some(Waiting::ForSlot);
-    }
-    let still_stopping = matches!(failures.stop, Some(StopFailure::OverBudget));
-    (still_stopping || failures.history_leased_elsewhere).then_some(Waiting::ForRelease)
-}
-
 fn deleter(record: &Conversation) -> McpAppInitiator {
     record
         .deletion()
@@ -1976,7 +1972,7 @@ fn carried(
         Waiting::ForRelease => claim.release_tries + 1,
         Waiting::ForSlot => claim.release_tries,
     };
-    match waiting_for(&failures) {
+    match Waiting::after(&failures) {
         Some(Waiting::ForSlot) => {
             return retries.requeue(claim, Waiting::ForSlot, claim.release_tries);
         }
@@ -2361,8 +2357,3 @@ mod nudge_id_tests;
 #[cfg(test)]
 #[path = "../../tests/conversation/model_changes.rs"]
 mod model_change_tests;
-
-pub struct ObservationPage {
-    pub cursor: Option<ConversationObservationCursor>,
-    pub max_entries: usize,
-}

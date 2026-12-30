@@ -92,6 +92,7 @@ it("[CONTRACT-022|test|a-client-waits-longer-than-the-gateway-works] waits longe
     "github.getFeed": 120_000 + travelMs,
     "github.listIssues": 120_000 + travelMs,
     "github.getDescription": 120_000 + travelMs,
+    "github.findPull": 120_000 + travelMs,
     "github.getPull": 120_000 + travelMs,
     "github.listPullFiles": 120_000 + travelMs,
     "github.mergePull": 120_000 + travelMs,

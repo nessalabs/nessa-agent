@@ -1,0 +1,175 @@
+.chat-card {
+  --chat-card-good: var(--nessa-diff-addition);
+  --chat-card-bad: var(--nessa-diff-deletion);
+  --chat-card-merged: light-dark(#7a4fd0, #a98bf0);
+
+  position: fixed;
+  z-index: 40;
+  width: min(304px, calc(100vw - 16px));
+  padding: 5px;
+  font-size: 12.5px;
+  line-height: 18px;
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    opacity var(--desktop-fast) var(--desktop-out),
+    transform var(--desktop-fast) var(--desktop-out);
+
+  @starting-style {
+    opacity: 0;
+    transform: scale(0.975);
+  }
+}
+
+.chat-card[data-instant] {
+  transition: none;
+}
+
+:root[data-motion="reduced"] .chat-card {
+  transition: opacity var(--desktop-fast);
+
+  @starting-style {
+    transform: none;
+  }
+}
+
+.chat-card-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 10px;
+  padding: 5px 7px 4px;
+}
+
+.chat-card-title {
+  margin: 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-card-state {
+  color: var(--desktop-muted);
+  font-size: 12px;
+}
+
+.chat-card-state[data-needs-you] {
+  color: var(--desktop-waiting);
+}
+
+.chat-card-question {
+  display: -webkit-box;
+  grid-column: 1 / -1;
+  margin: 1px 0 0;
+  overflow: hidden;
+  color: color-mix(in oklab, var(--foreground) 78%, transparent);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.chat-card-row {
+  position: relative;
+  border-radius: 8px;
+}
+
+.chat-card-open {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: 0 8px;
+  align-items: center;
+  padding: 4px 7px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.chat-card-open:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: -1px;
+}
+
+.chat-card-open > svg {
+  color: var(--desktop-muted);
+}
+
+.chat-card-open > svg[data-tone="open"],
+.chat-card-end svg[data-tone="passed"] {
+  color: var(--chat-card-good);
+}
+
+.chat-card-open > svg[data-tone="merged"] {
+  color: var(--chat-card-merged);
+}
+
+.chat-card-end svg[data-tone="failed"] {
+  color: var(--chat-card-bad);
+}
+
+.chat-card-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-card-quiet {
+  color: var(--desktop-muted);
+}
+
+.chat-card-slash {
+  color: color-mix(in oklab, var(--desktop-muted) 60%, transparent);
+}
+
+.chat-card-end {
+  display: flex;
+  height: 18px;
+  align-items: center;
+  gap: 5px;
+  color: var(--desktop-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-card-ring,
+.chat-card-ring-done {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+
+.chat-card-ring {
+  opacity: 0.28;
+}
+
+.chat-card-copy {
+  position: absolute;
+  top: 0;
+  right: 0;
+  opacity: 0;
+}
+
+.chat-card-copy:focus-visible {
+  opacity: 1;
+}
+
+.chat-card-row:has(.chat-card-copy:focus-visible) .chat-card-end {
+  visibility: hidden;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .chat-card-row:hover {
+    background: var(--desktop-hover-strong);
+  }
+
+  .chat-card-row:hover .chat-card-copy {
+    opacity: 1;
+  }
+
+  .chat-card-row:has(.chat-card-copy):hover .chat-card-end {
+    visibility: hidden;
+  }
+}

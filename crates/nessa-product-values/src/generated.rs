@@ -166,6 +166,7 @@ impl TimeLimit {
             | "github.getFeed"
             | "github.listIssues"
             | "github.getDescription"
+            | "github.findPull"
             | "github.getPull"
             | "github.listPullFiles"
             | "github.mergePull"

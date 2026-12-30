@@ -19,6 +19,7 @@ use nessa_agent_domain::agent_execution::{
         SchedulingCause,
     },
     permissions::{PermissionCancellationReasonView, PermissionStateView, RefusalOutcome},
+    sessions::check_views,
     tools::{McpTool, ToolCallId},
 };
 use observations::{ObservationUndo, Observations};
@@ -234,6 +235,12 @@ pub(super) fn continuation(
     super::notes::validate_saved(snapshot)?;
     super::handoffs::validate_saved(snapshot)?;
     super::plans::validate_saved(snapshot)?;
+    let held = snapshot
+        .invocations
+        .iter()
+        .map(|record| &record.request.execution_id)
+        .collect();
+    check_views(&snapshot.views, &held).map_err(super::views::corrupt)?;
     super::turn_outcomes::validate_saved(snapshot)?;
     super::posts::validate_saved(snapshot)?;
     let queue = super::queue_validation::QueueReplay::from_snapshot(snapshot)?;

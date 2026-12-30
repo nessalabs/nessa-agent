@@ -41,6 +41,8 @@ pub enum ExecutionError {
     /// An artifact or comment identity is not 32 lowercase hexadecimal
     /// digits, or a version is outside 1 to the most an artifact holds.
     InvalidArtifactReference,
+    /// A view's version or button is not one a view can have.
+    InvalidViewReference,
     /// An update names a different MCP server or tool than the one already
     /// observed for this tool call. The first identity stands.
     DifferentMcpTool,

@@ -661,6 +661,18 @@
       "answeredWithin": 120,
       "errors": ["vault_locked", "github_not_connected", "github_unreachable"]
     },
+    "github.findPull": {
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 120,
+      "errors": [
+        "vault_locked",
+        "github_not_connected",
+        "github_not_found",
+        "github_rejected",
+        "github_unreachable"
+      ]
+    },
     "github.getPull": {
       "changes": false,
       "repeat": "safe",

@@ -19,9 +19,11 @@ export function sendEffect(
   send: {
     readonly answersAsk?: string | undefined
     readonly steering?: boolean | undefined
+    readonly press?: unknown
     readonly leavesAsks?: boolean | undefined
   },
 ): SendEffect {
+  if (send.press !== undefined) return { turnDown: [], steering: false }
   const steering = send.steering === true
   if (
     send.leavesAsks ||
