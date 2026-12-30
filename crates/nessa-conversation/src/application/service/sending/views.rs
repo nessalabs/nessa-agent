@@ -1,7 +1,7 @@
 use super::super::{to_its_end, ConversationService};
 use crate::application::agent_tools::derived_id;
 use crate::application::{AgentToolSource, ConversationError};
-use nessa_agent_domain::agent_execution::prompts::{UserMessage, ViewId};
+use nessa_agent_domain::agent_execution::prompts::{UserMessage, ViewId, ViewPress};
 use nessa_agent_domain::agent_execution::sessions::{
     ViewBody, ViewIntent, ViewRecord, ViewRefused,
 };
@@ -60,6 +60,11 @@ pub enum ViewWrite {
         if_revision: u32,
     },
 }
+
+const _: () = assert!(
+    ViewPress::MAX_WORDS_BYTES == 4 * agent_view::MAX_VIEW_TEXT_CHARS,
+    "a press carries any words a card may show"
+);
 
 fn view_of_call(source: &AgentToolSource, call: &str) -> ViewId {
     let id = derived_id(&(
@@ -173,6 +178,7 @@ pub(super) fn check_press(
         .view(press.view())
         .and_then(|record| serde_json::from_str(record.body.as_str()).ok())
         .and_then(|body| agent_view::checked(body).ok())
+        .filter(|content| press.words().is_none_or(|words| content.may_show(words)))
         .and_then(|content| Some(content.action(press.action())?.answer.clone()))
         .is_some_and(|answer| {
             message

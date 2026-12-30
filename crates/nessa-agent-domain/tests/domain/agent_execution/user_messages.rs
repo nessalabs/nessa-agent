@@ -856,6 +856,20 @@ fn a_message_carries_the_press_that_sent_it() {
         );
     }
 
+    assert_eq!(press.words(), None);
+    let changed = press.clone().showing(Some("Later today")).unwrap();
+    assert_eq!(changed.words(), Some("Later today"));
+    assert_ne!(changed, press);
+    assert_eq!(changed.showing(None), Ok(press.clone()));
+    let most = "a".repeat(ViewPress::MAX_WORDS_BYTES);
+    assert!(press.clone().showing(Some(&most)).is_ok());
+    for words in ["", " \n", &format!("{most}a")] {
+        assert_eq!(
+            press.clone().showing(Some(words)),
+            Err(ExecutionError::InvalidViewReference)
+        );
+    }
+
     let typed = UserMessage::text_only(PromptText::new("Send it").unwrap());
     assert_eq!(typed.press(), None);
     let pressed = typed.clone().pressing(Some(press.clone()));
@@ -887,11 +901,22 @@ fn a_message_names_every_string_its_chat_shows() {
     .unwrap()
     .passing_on(vec![words])
     .unwrap()
-    .asking(Some(ask));
+    .asking(Some(ask))
+    .pressing(Some(
+        ViewPress::new(
+            ViewId::from_bytes([7; 16]),
+            ViewVersion::new(1, 0).unwrap(),
+            "send",
+        )
+        .unwrap()
+        .showing(Some("Later today"))
+        .unwrap(),
+    ));
     assert_eq!(
         message.written_texts().collect::<Vec<_>>(),
         [
             "Look at these",
+            "Later today",
             "turn-1",
             "Keep the old names",
             "the second row",

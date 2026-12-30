@@ -3558,13 +3558,10 @@ async fn an_unconfirmed_steer_blocks_card_replies_and_auto_pick() {
     retire(service, storage, metadata).await;
 }
 
-#[tokio::test]
-async fn a_press_leaves_a_waiting_question_waiting() {
-    let directory = tempfile::tempdir().unwrap();
-    let storage = Arc::new(RecordStorage::new(directory.path().join("records")).unwrap());
-    let app = AppFixture::new().await;
-    let service = &app.service;
-    let target = &app.id;
+async fn message_card(
+    service: &ConversationService,
+    target: &ConversationId,
+) -> nessa_agent_domain::agent_execution::prompts::ViewId {
     let view = nessa_agent_domain::agent_execution::prompts::ViewId::from_bytes([7; 16]);
     let body = serde_json::json!({
         "kind": "message",
@@ -3591,6 +3588,73 @@ async fn a_press_leaves_a_waiting_question_waiting() {
         )
         .await
         .unwrap();
+    view
+}
+
+fn pressing(
+    view: nessa_agent_domain::agent_execution::prompts::ViewId,
+    words: Option<&str>,
+) -> SubmittedMessage {
+    use nessa_agent_domain::agent_execution::prompts::{ViewPress, ViewVersion};
+    let press = ViewPress::new(view, ViewVersion::read("1.0").unwrap(), "send").unwrap();
+    SubmittedMessage {
+        press: Some(press.showing(words).unwrap()),
+        ..message("Send it.")
+    }
+}
+
+#[tokio::test]
+async fn spec_chatview_019_a_press_carries_only_words_the_card_may_show() {
+    let directory = tempfile::tempdir().unwrap();
+    let storage = Arc::new(RecordStorage::new(directory.path().join("records")).unwrap());
+    let app = AppFixture::new().await;
+    let (service, target) = (&app.service, &app.id);
+    let view = message_card(service, target).await;
+    let press = |request: &'static str, words: &str| {
+        service.submit_command(
+            storage.clone(),
+            target.clone(),
+            caller(request),
+            Initiation::owner(),
+            true,
+            request.into(),
+            pressing(view, Some(words)),
+            SubmissionMode::Queue,
+        )
+    };
+    for (request, words) in [
+        ("padded", " Hi Mia "),
+        ("control", "Hi\u{7}Mia"),
+        ("long", &*"a".repeat(4_001)),
+    ] {
+        assert!(
+            matches!(
+                press(request, words).await,
+                Err(MutationFailure::Target(ConversationError::InvalidInput))
+            ),
+            "{request}"
+        );
+    }
+    press("changed", "Hi Mia,\nsee you at 5").await.unwrap();
+    app.given("changed").await;
+    let live = service.live(target).await.unwrap();
+    let saved = live.agent.session().snapshot().await.unwrap();
+    assert_eq!(
+        saved.view_words().get(&view).copied(),
+        Some("Hi Mia,\nsee you at 5")
+    );
+    service.shutdown().await.unwrap();
+    storage.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_press_leaves_a_waiting_question_waiting() {
+    let directory = tempfile::tempdir().unwrap();
+    let storage = Arc::new(RecordStorage::new(directory.path().join("records")).unwrap());
+    let app = AppFixture::new().await;
+    let service = &app.service;
+    let target = &app.id;
+    let view = message_card(service, target).await;
     ask(service, target, "a").await;
     let press = |request: &'static str, expected: Option<String>| {
         service.submit_command(
@@ -3601,17 +3665,8 @@ async fn a_press_leaves_a_waiting_question_waiting() {
             true,
             request.into(),
             SubmittedMessage {
-                press: Some(
-                    nessa_agent_domain::agent_execution::prompts::ViewPress::new(
-                        view,
-                        nessa_agent_domain::agent_execution::prompts::ViewVersion::read("1.0")
-                            .unwrap(),
-                        "send",
-                    )
-                    .unwrap(),
-                ),
                 expected_ask_id: expected,
-                ..message("Send it.")
+                ..pressing(view, None)
             },
             SubmissionMode::Queue,
         )

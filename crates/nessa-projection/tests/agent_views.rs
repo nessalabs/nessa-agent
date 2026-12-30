@@ -156,6 +156,58 @@ fn a_press_answers_the_view_until_its_turn_ends() {
     assert_eq!(only(&view_of(&snapshot, &[])).state, ViewState::Ended);
 }
 
+fn press_showing(snapshot: &mut SessionSnapshot, turn: usize, version: &str, words: Option<&str>) {
+    let press = ViewPress::new(view_id(), ViewVersion::read(version).unwrap(), "send")
+        .and_then(|press| press.showing(words))
+        .unwrap();
+    snapshot.invocations[turn].request.user_message =
+        UserMessage::text_only(PromptText::new("Send it.").unwrap()).pressing(Some(press));
+}
+
+#[test]
+fn spec_chatview_017_a_card_shows_what_its_last_press_sent() {
+    let turns = [
+        ("turn-0", Turn::Over),
+        ("turn-1", Turn::Over),
+        ("turn-2", Turn::Waiting),
+    ];
+    let mut snapshot = chat(&turns[..2]);
+    snapshot.views.push(shown("turn-0", 1, "Hi"));
+    press_showing(&mut snapshot, 1, "1.0", Some("Hi Mia"));
+    let reopened = view_of(&snapshot, &[]);
+    assert_eq!(only(&reopened).state, ViewState::Open);
+    assert_eq!(only(&reopened).words.as_deref(), Some("Hi Mia"));
+    assert_eq!(
+        only(&reopened).content.message.as_ref().unwrap().text,
+        "Hi",
+        "the agent's own words stay with the view"
+    );
+
+    let mut snapshot = chat(&turns);
+    snapshot.views.push(shown("turn-0", 1, "Hi"));
+    press_showing(&mut snapshot, 1, "1.0", Some("Hi Mia"));
+    press_showing(&mut snapshot, 2, "1.1", None);
+    let restored = view_of(&snapshot, &["turn-2"]);
+    assert_eq!(only(&restored).state, ViewState::Answered);
+    assert_eq!(only(&restored).words, None);
+
+    snapshot.views[0] = shown("turn-0", 2, "Changed");
+    press_showing(&mut snapshot, 2, "1.1", Some("Hi all"));
+    let changed = view_of(&snapshot, &["turn-2"]);
+    assert_eq!(only(&changed).words, None, "the agent wrote a new message");
+
+    let mut snapshot = chat(&turns[..2]);
+    let ended = ViewRecord {
+        ended: true,
+        ..shown("turn-0", 2, "Hi")
+    };
+    snapshot.views.push(ended);
+    press_showing(&mut snapshot, 1, "1.0", Some("Hi Mia"));
+    let ended = view_of(&snapshot, &[]);
+    assert_eq!(only(&ended).state, ViewState::Ended);
+    assert_eq!(only(&ended).words.as_deref(), Some("Hi Mia"));
+}
+
 #[test]
 fn an_earlier_page_carries_its_views() {
     let mut snapshot = chat(&[("turn-0", Turn::Over), ("turn-1", Turn::Over)]);
@@ -187,6 +239,25 @@ fn the_most_a_turn_shows_fits_a_page() {
     let view = view_of(&snapshot, &[]);
     assert_eq!(view.messages[0].views.len(), ViewRecord::MAX_PER_TURN);
     assert!(!view.truncated);
+    assert!(serde_json::to_vec(&view).unwrap().len() <= MAX_VIEW_BYTES);
+
+    snapshot.invocations = (0..=ViewRecord::MAX_PER_TURN)
+        .map(|at| scheduled(&format!("turn-{at}"), InvocationStage::Cancelled, None))
+        .collect();
+    snapshot.queue_history = queued_turn::queue_history(&snapshot.invocations);
+    for byte in 0..ViewRecord::MAX_PER_TURN {
+        let version = ViewVersion::read("1.0").unwrap();
+        let changed = ViewPress::new(ViewId::from_bytes([byte as u8; 16]), version, "send")
+            .and_then(|press| press.showing(Some(&"é".repeat(4_000))))
+            .unwrap();
+        snapshot.invocations[byte + 1].request.user_message =
+            UserMessage::text_only(PromptText::new("Send it.").unwrap()).pressing(Some(changed));
+    }
+    let view = view_of(&snapshot, &[]);
+    let words = |shown: &ConversationAgentView| shown.words.as_deref().map(str::len);
+    let listed = view.messages.iter().flat_map(|message| &message.views);
+    let kept: Vec<_> = listed.chain(&view.changed_views).map(words).collect();
+    assert_eq!(kept, [Some(8_000); ViewRecord::MAX_PER_TURN]);
     assert!(serde_json::to_vec(&view).unwrap().len() <= MAX_VIEW_BYTES);
 }
 
@@ -250,6 +321,81 @@ fn cards_the_view_lists_take_no_room_from_one_it_does_not() {
     assert_eq!(view.messages.last().unwrap().views.len(), 2);
     let carried: Vec<_> = view.changed_views.iter().map(|it| &it.view_id).collect();
     assert_eq!(carried, [&view_id().to_string()]);
+    assert!(serde_json::to_vec(&view).unwrap().len() <= MAX_VIEW_BYTES);
+}
+
+#[test]
+fn spec_chatview_017_long_changed_cards_reach_a_page_that_does_not_list_them() {
+    let names: Vec<_> = (0..=8).map(|at| format!("turn-{at}")).collect();
+    let turns: Vec<_> = names
+        .iter()
+        .map(|name| (name.as_str(), Turn::Over))
+        .collect();
+    let mut snapshot = chat(&turns);
+    for record in &mut snapshot.invocations {
+        record.request.user_message =
+            UserMessage::text_only(PromptText::new("x".repeat(20_000)).unwrap());
+    }
+    for (byte, text) in [(1, "short"), (2, "short"), (3, "long")] {
+        let text = if text == "long" {
+            "a".repeat(4_000)
+        } else {
+            text.to_owned()
+        };
+        snapshot.views.push(ViewRecord {
+            view: ViewId::from_bytes([byte; 16]),
+            ..shown("turn-0", 1, &text)
+        });
+    }
+    let mut change = |turn: usize, byte: u8, words: &str| {
+        let version = ViewVersion::read("1.0").unwrap();
+        let press = ViewPress::new(ViewId::from_bytes([byte; 16]), version, "send")
+            .and_then(|press| press.showing(Some(words)))
+            .unwrap();
+        snapshot.invocations[turn].request.user_message =
+            UserMessage::text_only(PromptText::new("Send it.").unwrap()).pressing(Some(press));
+    };
+    change(1, 1, "oldest");
+    change(2, 3, &"😀".repeat(4_000));
+    change(3, 2, "newest");
+    let view = view_of(&snapshot, &[]);
+    assert!(view.messages.iter().all(|message| message.views.is_empty()));
+    let words: Vec<_> = view
+        .changed_views
+        .iter()
+        .map(|view| view.words.as_deref().map(|words| words.chars().count()))
+        .collect();
+    assert!(serde_json::to_vec(&view).unwrap().len() <= MAX_VIEW_BYTES);
+    assert_eq!(words, [Some(6), Some(4_000), Some(6)]);
+}
+
+#[test]
+fn spec_chatview_017_every_long_changed_card_the_page_has_room_for_is_carried() {
+    let names: Vec<_> = (0..=8).map(|at| format!("turn-{at}")).collect();
+    let turns: Vec<_> = names
+        .iter()
+        .map(|name| (name.as_str(), Turn::Over))
+        .collect();
+    let mut snapshot = chat(&turns);
+    for record in &mut snapshot.invocations {
+        record.request.user_message =
+            UserMessage::text_only(PromptText::new("x".repeat(20_000)).unwrap());
+    }
+    for byte in 1..=2 {
+        let view = ViewId::from_bytes([byte; 16]);
+        snapshot.views.push(ViewRecord {
+            view,
+            ..shown("turn-0", 1, "short")
+        });
+        let press = ViewPress::new(view, ViewVersion::read("1.0").unwrap(), "send")
+            .and_then(|press| press.showing(Some(&"😀".repeat(4_000))))
+            .unwrap();
+        snapshot.invocations[usize::from(byte)].request.user_message =
+            UserMessage::text_only(PromptText::new("Send it.").unwrap()).pressing(Some(press));
+    }
+    let view = view_of(&snapshot, &[]);
+    assert!(view.messages.iter().all(|message| message.views.is_empty()));
+    assert_eq!(view.changed_views.len(), 2);
     assert!(serde_json::to_vec(&view).unwrap().len() <= MAX_VIEW_BYTES);
 }
 

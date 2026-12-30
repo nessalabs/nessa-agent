@@ -235,6 +235,22 @@ fn a_press_that_is_owed_holds_its_view_until_a_later_message_overtakes_it() {
 }
 
 #[test]
+fn spec_chatview_017_the_words_a_press_sent_count_towards_what_a_chat_keeps() {
+    let plain = pressing(0, SchedulingCause::SessionClosed);
+    let mut changed = plain.clone();
+    let press = plain.request.user_message.press().unwrap().clone();
+    let words = "Late, sorry. é";
+    changed.request.user_message = changed
+        .request
+        .user_message
+        .pressing(Some(press.showing(Some(words)).unwrap()));
+    assert_eq!(
+        saved(vec![changed]).retained_bytes() - saved(vec![plain]).retained_bytes(),
+        words.len()
+    );
+}
+
+#[test]
 fn a_press_run_again_keeps_its_button_and_counts_once() {
     let cause = SchedulingCause::Suspended;
     let first = pressing(0, cause);

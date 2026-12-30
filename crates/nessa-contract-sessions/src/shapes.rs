@@ -3084,6 +3084,8 @@ pub struct SessionViewPress {
     pub view_id: String,
     pub version: String,
     pub action: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3115,6 +3117,8 @@ pub struct SessionAgentView {
     pub state: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pressed: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<String>,
     pub kind: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<SessionMessageDraft>,
