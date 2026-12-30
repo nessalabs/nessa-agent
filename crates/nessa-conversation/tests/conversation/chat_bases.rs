@@ -4,9 +4,7 @@ use crate::application::{
     ChannelsWiring, ConversationFolder, EnvironmentFuture, WorkOutcome, WorkStanding, WorkStart,
     WorkingCopies,
 };
-use crate::domain::{
-    ChannelDefaults, ChannelId, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
-};
+use crate::domain::{ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources};
 use crate::infrastructure::{LocalChannelFolders, LocalChannelStore};
 use nessa_agent_ports::agent_execution::commands::CreationFailure;
 use nessa_product_values::shapes::SessionErrorCode;
@@ -349,7 +347,7 @@ async fn spec_chatbase_001_a_copy_and_a_base_do_not_mix() {
     gateway.end().await;
 }
 
-async fn project(service: &ConversationService) -> ChannelId {
+async fn project(service: &ConversationService) -> Channel {
     service
         .create_channel(
             caller("project"),
@@ -372,8 +370,6 @@ async fn project(service: &ConversationService) -> ChannelId {
         )
         .await
         .unwrap()
-        .id()
-        .clone()
 }
 
 #[tokio::test]
@@ -382,7 +378,7 @@ async fn spec_chatbase_010_the_receipt_names_it() {
     let chat = id();
     let project = project(&gateway.service).await;
     let there = |wanted: RequestedConversation| RequestedConversation {
-        channel: Some(project.clone()),
+        channel: Some(project.id().clone()),
         ..wanted
     };
     gateway
@@ -405,6 +401,22 @@ async fn spec_chatbase_010_the_receipt_names_it() {
 async fn spec_chatbase_010_a_chat_in_no_project() {
     let gateway = Gateway::new();
     let made = gateway.create(&id(), "one", by_itself()).await;
+    assert_eq!(made.unwrap().stage(), CreationStage::Ready);
+    assert_eq!(gateway.copies.asked.lock().unwrap()[0].base, None);
+    gateway.end().await;
+}
+
+#[tokio::test]
+async fn spec_chatbase_010_a_projects_coordinator() {
+    let gateway = Gateway::new();
+    let project = project(&gateway.service).await;
+    let wanted = RequestedConversation {
+        channel: Some(project.id().clone()),
+        ..by_itself()
+    };
+    let made = gateway
+        .create(&project.coordinator_id(), "one", wanted)
+        .await;
     assert_eq!(made.unwrap().stage(), CreationStage::Ready);
     assert_eq!(gateway.copies.asked.lock().unwrap()[0].base, None);
     gateway.end().await;

@@ -125,8 +125,8 @@ export function unsentLabel(
       return "Branch not found"
     case "own_copy_not_made":
       return "Worktree not made"
-    case "earlier_worktree_in_the_way":
-      return "Old worktree in the way"
+    case "earlier_try_in_the_way":
+      return "Earlier try in the way"
     case "own_worktree_not_offered":
       return "No worktrees here"
     case "environment_not_configured":

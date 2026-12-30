@@ -157,7 +157,7 @@ describe("where a new chat works", () => {
     chat.source.refuse("send", "unavailable", refusal("own_copy_not_made"))
     await chat.send()
     expect(chat.failed()?.delivery).toMatchObject({
-      diagnostic: { code: "earlier_worktree_in_the_way" },
+      diagnostic: { code: "earlier_try_in_the_way" },
     })
     chat.byItself(false)
     expect(chat.project()).toBe("empty")
@@ -207,7 +207,7 @@ describe("where a new chat works", () => {
     expect(chat.isOpen()).toBe(true)
     expect(chat.failed()?.delivery).toMatchObject({
       state: "failed",
-      diagnostic: { code: "earlier_worktree_in_the_way" },
+      diagnostic: { code: "earlier_try_in_the_way" },
     })
   })
 

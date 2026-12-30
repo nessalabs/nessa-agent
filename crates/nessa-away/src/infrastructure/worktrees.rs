@@ -5,11 +5,13 @@ use crate::{
     domain::AwayError,
 };
 use async_trait::async_trait;
+use nessa_timer::clock;
 use std::{
     ffi::{OsStr, OsString},
-    io::{ErrorKind, Seek, Write},
+    io::{ErrorKind, Read, Seek, Write},
     path::{Path, PathBuf},
-    process::Stdio,
+    process::{Output, Stdio},
+    time::Duration,
 };
 use workspace_sdk::moving::ignored_secrets;
 
@@ -100,6 +102,14 @@ fn refused(said: &[u8]) -> AwayError {
     AwayError::Git(last.unwrap_or("it failed").to_owned())
 }
 
+fn said(ran: std::io::Result<Output>) -> Result<String, AwayError> {
+    let ran = ran.map_err(git_failed)?;
+    if !ran.status.success() {
+        return Err(refused(&ran.stderr));
+    }
+    Ok(String::from_utf8_lossy(&ran.stdout).trim_end().to_owned())
+}
+
 fn words<const N: usize>(words: [&str; N]) -> Vec<OsString> {
     words.iter().map(OsString::from).collect()
 }
@@ -151,11 +161,7 @@ impl GitWorktrees {
         if let Some(index) = index {
             command.env("GIT_INDEX_FILE", index);
         }
-        let ran = command.args(args).output().await.map_err(git_failed)?;
-        if !ran.status.success() {
-            return Err(refused(&ran.stderr));
-        }
-        Ok(String::from_utf8_lossy(&ran.stdout).trim_end().to_owned())
+        said(command.args(args).output().await)
     }
 
     async fn git_at_work(&self, folder: &Path) -> Result<Option<HeldWork>, AwayError> {
@@ -268,6 +274,7 @@ impl GitWorktrees {
         folder: &Path,
         branch: &str,
         from: &str,
+        longest: Option<Duration>,
     ) -> Result<(), AwayError> {
         if let Some(parent) = folder.parent() {
             nessa_local_storage::create_directory(parent).map_err(git_failed)?;
@@ -275,14 +282,46 @@ impl GitWorktrees {
         let new = [
             OsStr::new("--quiet"),
             OsStr::new("--no-track"),
+            OsStr::new("--no-checkout"),
             OsStr::new("-b"),
             OsStr::new(branch),
             folder.as_os_str(),
             OsStr::new(from),
         ];
-        self.run(project, None, worktree("add", &new))
-            .await
-            .map(drop)
+        self.run(project, None, worktree("add", &new)).await?;
+        self.fill_from_its_branch(folder, longest).await
+    }
+
+    async fn fill_from_its_branch(
+        &self,
+        folder: &Path,
+        longest: Option<Duration>,
+    ) -> Result<(), AwayError> {
+        let mut told = tempfile::tempfile().map_err(git_failed)?;
+        let mut fills = self
+            .git(folder)
+            .args(["reset", "--quiet", "--hard", "--no-recurse-submodules"])
+            .stdout(Stdio::null())
+            .stderr(told.try_clone().map_err(git_failed)?)
+            .spawn()
+            .map_err(git_failed)?;
+        let ended = match longest {
+            None => fills.wait().await,
+            Some(longest) => match clock::timeout(longest, fills.wait()).await {
+                Ok(ended) => ended,
+                Err(_) => {
+                    fills.kill().await.map_err(git_failed)?;
+                    return Err(AwayError::Git("copying the files took too long".into()));
+                }
+            },
+        };
+        if ended.map_err(git_failed)?.success() {
+            return Ok(());
+        }
+        let mut why = Vec::new();
+        told.rewind().map_err(git_failed)?;
+        told.read_to_end(&mut why).map_err(git_failed)?;
+        Err(refused(&why))
     }
 
     async fn secrets_missing(
@@ -339,12 +378,17 @@ fn worktree(verb: &str, rest: &[&OsStr]) -> Vec<OsString> {
 impl Worktrees for GitWorktrees {
     async fn holds(&self, project: &Path, branch: &str) -> Result<Holds, AwayError> {
         let named = format!("refs/heads/{branch}");
-        let listed = words(["ls-tree", "-r", "-z", "--full-tree", &named]);
-        let listed = self.run(project, None, listed).await?;
+        let listed = words(["ls-tree", "-r", "-l", "-z", "--full-tree", &named]);
+        let mut looks = self.git(project);
+        looks.env("GIT_NO_LAZY_FETCH", "1").args(listed);
+        let listed = said(looks.output().await)?;
         let mut holds = Holds::default();
         for entry in listed.split('\0').filter(|entry| !entry.is_empty()) {
             holds.files += 1;
             holds.has_submodules |= entry.starts_with("160000 ");
+            let facts = entry.split('\t').next().unwrap_or_default();
+            let size = facts.split_whitespace().nth(3);
+            holds.bytes += size.and_then(|size| size.parse::<u64>().ok()).unwrap_or(0);
         }
         Ok(holds)
     }
@@ -380,7 +424,7 @@ impl Worktrees for GitWorktrees {
 
     async fn make(&self, project: &Path, folder: &Path, branch: &str) -> Result<(), AwayError> {
         let tree = self.as_it_is(project).await?;
-        self.add(project, folder, branch, "HEAD").await?;
+        self.add(project, folder, branch, "HEAD", None).await?;
         self.fill(folder, &tree).await?;
         for path in self.secrets_missing(project, folder).await? {
             put_beside(project, folder, &path)?;
@@ -421,9 +465,16 @@ impl Worktrees for GitWorktrees {
         folder: &Path,
         branch: &str,
         from: &str,
+        longest: Option<Duration>,
     ) -> Result<(), AwayError> {
-        self.add(project, folder, branch, &format!("refs/heads/{from}"))
-            .await?;
+        self.add(
+            project,
+            folder,
+            branch,
+            &format!("refs/heads/{from}"),
+            longest,
+        )
+        .await?;
         for path in self.secrets_missing(project, folder).await? {
             if let Err(error) = put_beside(project, folder, &path) {
                 tracing::warn!(%error, path, "a file git ignores is not in the new copy");

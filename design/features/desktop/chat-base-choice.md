@@ -40,10 +40,10 @@ Sources, each quoted where a rule below rests on it:
 - **BASECHOICE-004**: The place comes back with an unstarted chat after a restart. After a restart with any of its messages on the way, the place can't change, also when an earlier message was refused. A chat an older window sent a message for keeps the project's folder. A chat moved to another project before it starts goes back to that project's folder.
   Required scenarios: comes-back, second-message-on-its-way, failed-before-it-was-asked, kept-without-a-place, another-project
 
-- **BASECHOICE-005**: A refused place is named beside the message in a few words, the message stays, and it can be sent again from another place. When an earlier worktree is in the way of a chat in the project's folder, the words say that instead.
+- **BASECHOICE-005**: A refused place is named beside the message in a few words, the message stays, and it can be sent again from another place. When what an earlier try left is in the way of a chat in the project's folder, the words say that instead.
   Required scenarios: refusal-words, earlier-worktree-in-the-way, refused-branch-in-the-window
 
-- **BASECHOICE-006**: In Simple mode a new chat's first message leaves the place to the gateway, which gives the chat its own worktree when nothing in the project is uncommitted (CHATBASE-010). The window shows no place and says no word about it. A worktree chosen before switching to Simple mode is still the one that is sent. All tries ask the same, also after switching modes or a restart, until the gateway refuses the place.
+- **BASECHOICE-006**: In Simple mode a new chat's first message leaves the place to the gateway, which gives the chat its own worktree when nothing in the project is uncommitted (CHATBASE-010). The window shows no place, and says nothing about worktrees even when the message is refused because an earlier try is in the way. A worktree chosen before switching to Simple mode is still the one that is sent. All tries ask the same, also after switching modes or a restart, until the gateway refuses the place.
   Required scenarios: left-to-the-gateway, later-tries-ask-the-same, refused-asks-anew, asks-the-same-after-a-restart, simple-mode-in-the-window, open-edits-in-the-window
 
 ## Plan

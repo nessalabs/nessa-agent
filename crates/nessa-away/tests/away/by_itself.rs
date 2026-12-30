@@ -1,13 +1,15 @@
 use crate::support::*;
 use nessa_away::{
     application::{
-        AskForStart, NotStarted, OwnCopies, StartsFrom, ThreadStands, MOST_FILES_BY_ITSELF,
+        AskForStart, NotStarted, OwnCopies, StartsFrom, ThreadStands, MOST_BYTES_BY_ITSELF,
+        MOST_FILES_BY_ITSELF,
     },
     infrastructure::{FileCopyRecords, GitWorktrees},
 };
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
+    time::Duration,
 };
 
 const CHAT: &str = "99999999-2222-4333-8444-666666666666";
@@ -32,7 +34,8 @@ impl Project {
             Arc::new(git),
             Arc::new(FileCopyRecords::new(root.join("records"))),
             Arc::new(Notes::default()),
-        );
+        )
+        .waiting_at_most(Duration::from_secs(3));
         own.bind_chats(chat.clone());
         Self { world, chat, own }
     }
@@ -194,12 +197,45 @@ async fn spec_chatbase_010_never_refused_for_it() {
         ("worktree", "exit 9".to_owned()),
         (
             "-r",
-            format!("seq {many} | sed 's/^/100644 blob 1 /' | tr '\\n' '\\0'; exit 0"),
+            format!(
+                "printf '100644 blob 1 {}\\ta\\0'; exit 0",
+                MOST_BYTES_BY_ITSELF + 1
+            ),
+        ),
+        ("status", "git commit -q --allow-empty -m Later".to_owned()),
+        ("status", "git checkout -qb later".to_owned()),
+        ("status", "exec sleep 60".to_owned()),
+        ("reset", "exit 9".to_owned()),
+        ("reset", "exec sleep 60".to_owned()),
+        (
+            "-r",
+            format!("seq {many} | sed 's/^/100644 blob 1 1\\t/' | tr '\\n' '\\0'; exit 0"),
         ),
     ] {
         let dir = tempfile::tempdir().unwrap();
         let project = Project::with(git_that(dir.path(), when, &does));
-        assert_eq!(project.starts().await, None, "{when}");
-        assert_eq!(project.own.keeps(CHAT), Ok(false), "{when}");
+        assert_eq!(project.starts().await, None, "{when} {does}");
+        assert_eq!(project.own.keeps(CHAT), Ok(false), "{when} {does}");
+        assert_eq!(project.git(&["branch", "--list", "nessa/*"]), "", "{does}");
     }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_chatbase_010_what_can_not_be_cleaned_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = Project::with(git_that(dir.path(), "reset", "exit 9"));
+    let folder = || Some(project.world.project.clone());
+    let held = project.world.project.join(".git/packed-refs.lock");
+    std::fs::write(&held, "").unwrap();
+    for _ in 0..2 {
+        assert!(matches!(
+            project.starts_in(folder()).await,
+            Err(NotStarted::LeftBehind(_) | NotStarted::Failed(_))
+        ));
+        assert_eq!(project.own.keeps(CHAT), Ok(true));
+    }
+    std::fs::remove_file(&held).unwrap();
+    assert_eq!(project.starts_in(folder()).await, Ok(None));
+    assert_eq!(project.own.keeps(CHAT), Ok(false));
 }

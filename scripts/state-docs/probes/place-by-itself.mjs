@@ -29,7 +29,19 @@ export const probes = [
     "Forget the worktree an earlier try made",
     ["WorksInItsOnlyPlace"],
     `/\\ chat' = IF copy = "made" THEN "in its copy" ELSE "in the folder"`,
-    `/\\ chat' = IF seen = "clean" THEN "in its copy" ELSE "in the folder"`,
+    `/\\ chat' = "in the folder"`,
+  ),
+  control(
+    "Refuse the message when the worktree could not be made",
+    ["RefusedOnlyForWhatIsLeft"],
+    `copy' = "none" /\\ step' = "opens"`,
+    `copy' = "none" /\\ step' = "refused"`,
+  ),
+  control(
+    "Open the chat although a half made worktree is left",
+    ["WorksInItsOnlyPlace"],
+    `     \\/ copy' = "half" /\\ step' = "refused"\n  /\\ seen'`,
+    `     \\/ copy' = "half" /\\ step' = "opens"\n  /\\ seen'`,
   ),
   control(
     "Refuse the message when something is not committed",

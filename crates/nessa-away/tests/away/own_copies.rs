@@ -575,7 +575,7 @@ async fn spec_chatbase_009_a_folder_with_another_repository_stays() {
         let trees = &trees;
         async move {
             trees
-                .make_from(project, &folder, &branch, "main")
+                .make_from(project, &folder, &branch, "main", None)
                 .await
                 .unwrap();
             folder
@@ -626,7 +626,7 @@ async fn spec_chatbase_009_a_folder_with_another_repository_stays() {
     let outer = made("outer").await;
     let inside = outer.join("trees/inside");
     trees
-        .make_from(project, &inside, "nessa/inside", "main")
+        .make_from(project, &inside, "nessa/inside", "main", None)
         .await
         .unwrap();
     assert_eq!(git(&outer, &["status", "--porcelain"]), "");
@@ -661,7 +661,7 @@ async fn spec_chatbase_009_work_that_status_does_not_show() {
         let folder = copies.root.join(name);
         let branch = format!("nessa/{name}");
         trees
-            .make_from(project, &folder, &branch, "main")
+            .make_from(project, &folder, &branch, "main", None)
             .await
             .unwrap();
         let file = folder.join("app/a.txt");
@@ -737,7 +737,7 @@ async fn spec_chatbase_009_work_written_while_nessa_looks() {
     git(project, &["commit", "-qm", "Name another repository"]);
     let folder = copies.root.join("written");
     trees
-        .make_from(project, &folder, "nessa/written", "main")
+        .make_from(project, &folder, "nessa/written", "main", None)
         .await
         .unwrap();
     assert!(trees.remove_when_saved(project, &folder).await.is_err());

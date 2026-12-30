@@ -43,8 +43,9 @@ impl ConversationService {
                 _ => Err(ConversationError::EnvironmentNotConfigured),
             };
         };
-        let is_in_a_project = channel.is_some_and(|channel| !channel.id().is_default());
-        let base = base.filter(|base| is_in_a_project || *base != Base::ByItself);
+        let is_a_task = channel
+            .is_some_and(|channel| !channel.id().is_default() && channel.coordinator_id() != *id);
+        let base = base.filter(|base| is_a_task || *base != Base::ByItself);
         copies
             .start(AskForBase {
                 chat: id.clone(),

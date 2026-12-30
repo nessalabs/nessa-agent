@@ -1,7 +1,7 @@
 mod by_itself;
 mod work;
 
-pub use by_itself::MOST_FILES_BY_ITSELF;
+pub use by_itself::{LONGEST_BY_ITSELF, MOST_BYTES_BY_ITSELF, MOST_FILES_BY_ITSELF};
 pub use work::{NotDone, WorkDone, WorkStands, WorkStart};
 
 use super::{
@@ -63,6 +63,7 @@ pub struct OwnCopies {
     locks: Locks,
     repositories: Locks,
     told: Mutex<HashMap<String, (String, bool)>>,
+    longest_by_itself: Duration,
 }
 
 impl OwnCopies {
@@ -81,7 +82,13 @@ impl OwnCopies {
             locks: Locks::default(),
             repositories: Locks::default(),
             told: Mutex::default(),
+            longest_by_itself: LONGEST_BY_ITSELF,
         }
+    }
+
+    pub fn waiting_at_most(mut self, longest: Duration) -> Self {
+        self.longest_by_itself = longest;
+        self
     }
 
     pub fn bind_chats(&self, chats: Arc<dyn Threads>) {
@@ -139,7 +146,7 @@ impl OwnCopies {
             self.make_way(&kept, "it is asked for again", &copy.made_by)
                 .await?;
         }
-        self.make(copy).await
+        self.make(copy, None).await
     }
 
     fn copy_for(&self, chat: String, project: Project, from: String, who: String) -> OwnCopy {
@@ -183,7 +190,7 @@ impl OwnCopies {
         }
     }
 
-    async fn make(&self, mut copy: OwnCopy) -> Result<(), NotStarted> {
+    async fn make(&self, mut copy: OwnCopy, longest: Option<Duration>) -> Result<(), NotStarted> {
         if let Some(kept) = self.records.read_kept(&copy.chat)? {
             self.end_if_gone(&kept).await?;
         }
@@ -202,7 +209,13 @@ impl OwnCopies {
         self.records.save(&copy)?;
         let made = self
             .worktrees
-            .make_from(&copy.project, &copy.folder, &copy.branch, &copy.from)
+            .make_from(
+                &copy.project,
+                &copy.folder,
+                &copy.branch,
+                &copy.from,
+                longest,
+            )
             .await;
         copy.is_made = made.is_ok();
         let kept = made.and_then(|()| self.records.save(&copy)).and_then(|()| {
