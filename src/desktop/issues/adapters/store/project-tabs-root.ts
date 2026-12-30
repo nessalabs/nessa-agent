@@ -84,6 +84,7 @@ import {
   sessionsRenamed,
   shownTab,
   terminalsGone,
+  waitingLetIn,
   type FollowedTarget,
   type PlacesState,
   without,
@@ -374,41 +375,30 @@ function movedDrafts(before: WorkspaceState, after: WorkspaceState): Map<string,
   return moved
 }
 
-const gatewayOf = (id: string) => parseQualifiedId(id).gatewayId
-
-const gatewaysHeard = ({ channels }: WorkspaceState): ReadonlySet<string> =>
-  new Set(channels.map((each) => gatewayOf(each.id)))
-
-function keptButGone(
-  places: PlacesState,
+function letWaitingIn(
   before: WorkspaceState,
   workspace: WorkspaceState,
+  places: PlacesState,
 ): PlacesState {
-  const earlier = gatewaysHeard(before)
-  const heard = gatewaysHeard(workspace)
-  const listed = projectsGone(
-    places,
-    new Set(workspace.channels.map((each) => each.id)),
-    (project) => !earlier.has(gatewayOf(project)) && !heard.has(gatewayOf(project)),
+  if (
+    places.waiting.length === 0 ||
+    (workspace.channels === before.channels &&
+      workspace.sessions === before.sessions &&
+      workspace.sideChats === before.sideChats)
   )
-  const gone = [
-    ...Object.values(listed.projects).flatMap(chatSessions),
-    ...parkedSessions(listed),
-  ].filter(
-    (id) =>
-      heard.has(gatewayOf(id)) &&
-      !earlier.has(gatewayOf(id)) &&
-      sessionOf(workspace, id) === undefined &&
-      !Object.hasOwn(workspace.drafts, id),
-  )
-  return gone.length === 0 ? listed : sessionsGone(listed, new Set(gone))
+    return places
+  const projects = new Set(workspace.channels.map((each) => each.id))
+  return waitingLetIn(places, {
+    project: (id) => projects.has(id),
+    session: (id) => sessionOf(workspace, id) !== undefined,
+  })
 }
 
 function forgetGone(before: Root, after: Root): Root {
   let places = after.issues.places
   const workspace = after.workspace
   if (workspace.status === "ready" && workspace.channels !== before.workspace.channels)
-    places = keptButGone(places, before.workspace, workspace)
+    places = projectsGone(places, new Set(workspace.channels.map((each) => each.id)))
   if (workspace.drafts !== before.workspace.drafts) {
     const renamed = movedDrafts(before.workspace, workspace)
     if (renamed.size > 0) places = sessionsRenamed(places, renamed)
@@ -443,7 +433,7 @@ function forgetGone(before: Root, after: Root): Root {
     )
     if (gone.size > 0) places = terminalsGone(places, gone)
   }
-  return withPlaces(after, places)
+  return withPlaces(after, letWaitingIn(before.workspace, workspace, places))
 }
 
 function draftOf(action: Action): string | undefined {

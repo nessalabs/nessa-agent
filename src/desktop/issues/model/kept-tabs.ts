@@ -11,18 +11,25 @@ import {
   type ProjectTabs,
 } from "./project-tabs"
 import type { PinnedSpaces } from "./pinned-spaces"
+import { heldBack, letIn, type WaitingTab } from "./waiting-tabs"
 
 export interface OpenTabs {
   readonly projects: Readonly<Record<string, ProjectTabs>>
   readonly parked: readonly ParkedTab[]
+  readonly waiting: readonly WaitingTab[]
   readonly pinned: PinnedSpaces
-}
-
-export interface KeptTabs extends OpenTabs {
   readonly opened: number
 }
 
-export const nothingKept: KeptTabs = { projects: {}, parked: [], pinned: [], opened: 0 }
+export const nothingKept: OpenTabs = {
+  projects: {},
+  parked: [],
+  waiting: [],
+  pinned: [],
+  opened: 0,
+}
+
+const mostWaiting = 200
 
 type Fields = Readonly<Record<string, unknown>>
 
@@ -57,16 +64,17 @@ function toKeep(tab: ProjectTab): Fields | null {
   }
 }
 
-export function keptText({ projects, parked, pinned }: OpenTabs): string {
+export function keptText({ waiting, pinned, opened, ...open }: OpenTabs): string {
+  const { projects, parked } = letIn(open, waiting.slice(-mostWaiting))
   const aside = parked.flatMap(({ project, tab }) => {
     const kept = toKeep(tab)
     return kept ? [{ place: project, tab: kept }] : []
   })
   const holding = new Set(aside.map(({ place }) => place))
-  const places = Object.entries(projects).flatMap(([place, open]) => {
-    const kept = open.tabs
+  const places = Object.entries(projects).flatMap(([place, all]) => {
+    const kept = all.tabs
       .filter((tab) => toKeep(tab) === null)
-      .reduce((left, tab) => close(left, tab.id), open)
+      .reduce((left, tab) => close(left, tab.id), all)
     if (kept.tabs.length === 0 && !holding.has(place)) return []
     const front = kept.tabs.findIndex((tab) => tab.id === kept.front)
     return [{ place, front, tabs: kept.tabs.map(toKeep) }]
@@ -76,6 +84,7 @@ export function keptText({ projects, parked, pinned }: OpenTabs): string {
     places,
     parked: aside,
     pinned: pinned.filter((space) => left.has(space)),
+    opened,
   })
 }
 
@@ -200,9 +209,17 @@ function tabIn(value: unknown): ProjectTab | null {
   }
 }
 
+function readable(value: unknown): ProjectTab | null {
+  try {
+    return tabIn(value)
+  } catch {
+    return null
+  }
+}
+
 const onceAnywhere = (tab: ProjectTab) => tab.kind === "browser" || tab.kind === "chat"
 
-export function tabsKept(text: string | null): KeptTabs {
+export function tabsKept(text: string | null): OpenTabs {
   if (text === null) return nothingKept
   let read: Fields
   try {
@@ -211,9 +228,10 @@ export function tabsKept(text: string | null): KeptTabs {
     return nothingKept
   }
   const taken = new Set<string>()
-  let opened = 0
+  const last = field(read, "opened")
+  let opened = Number.isSafeInteger(last) ? Math.max(0, last as number) : 0
   const take = (place: string, value: unknown): ProjectTab | null => {
-    const tab = tabIn(value)
+    const tab = readable(value)
     if (tab === null) return null
     const key = onceAnywhere(tab) ? tab.id : parkedKey(place, tab.id)
     if (taken.has(key)) return null
@@ -242,9 +260,10 @@ export function tabsKept(text: string | null): KeptTabs {
     if (!projects.has(project)) projects.set(project, { tabs: [], front: leadTab })
     return [{ key: parkedKey(project, tab.id), project, tab }]
   })
+  const { open, waiting } = heldBack({ projects: Object.fromEntries(projects), parked })
   return {
-    projects: Object.fromEntries(projects),
-    parked,
+    ...open,
+    waiting,
     pinned: [
       ...new Set(
         listIn(read, "pinned").filter(

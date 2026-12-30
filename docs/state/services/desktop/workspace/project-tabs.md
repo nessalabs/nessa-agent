@@ -12,6 +12,7 @@ sources:
   - docs/state/tla/services/desktop/workspace/ProjectTabs.tla
   - src/desktop/issues/model/project-tabs.ts
   - src/desktop/issues/model/kept-tabs.ts
+  - src/desktop/issues/model/waiting-tabs.ts
   - src/desktop/issues/adapters/storage/kept-tabs.ts
   - src/desktop/issues/model/space.ts
   - src/desktop/issues/model/app-places.ts
@@ -153,6 +154,7 @@ stateDiagram-v2
 | What a Space's home is, and what may open in it | `model/space.ts`; for an app, the last answer in the places slice (`apps`) | `homeOf`, `mayOpen` |
 | Which project is an app's own | the gateway's installed list, held in the places slice (`appProjects`) | `selectAppProjects`, `placeOfProject` |
 | Each project's tabs and its front tab | Issues places slice (`projects`), changed only by `model/project-tabs.ts` | `selectProjectTabs` |
+| Which kept tabs still wait for their chat or project | Issues places slice (`waiting`), let in by the root reducer | `waitingLetIn` |
 | Which tabs were open when Nessa closed | the window's storage, read once at the start and written from the places slice (`adapters/storage/kept-tabs.ts`) | `issuesOpenedWith` |
 | Whether the New task dialog is open | Issues places slice (`creating`) | `selectCreating` |
 | Which conversation is drawn in the panes | the workspace's focused pane | `selectInFront` |
@@ -175,11 +177,25 @@ sequenceDiagram
     participant S as Places slice
     participant G as Computers
     D->>S: tabs of the last run, before the first drawing
-    Note over S: Tasks is shown, no page is loaded
-    G-->>S: this computer's projects and chats
-    Note over S: tabs of a project or chat that is gone are dropped,<br/>those of a computer that has not answered stay
-    S->>D: every change of the open tabs, at once
+    Note over S: Tasks is shown, no page is loaded.<br/>Tabs that need a chat or a project wait, unseen
+    G-->>S: projects and chats, in parts, computer by computer
+    Note over S: each waiting tab takes its spot<br/>once its chat or project is listed
+    S->>D: every change of the open tabs, the waiting ones too
 ```
+
+```mermaid
+stateDiagram-v2
+    [*] --> Waiting: kept, and needs a chat or a project
+    [*] --> Open: kept, and needs neither
+    Waiting --> Open: listed
+    Waiting --> [*]: its place is closed, or the chat is open already
+    Waiting --> Waiting: quit and start again (the newest 200)
+    Open --> [*]: closed
+```
+
+A tab that is not listed is not taken as deleted: the first chat list can be a
+part, a read of the projects can fail, and a computer can be off. Waiting costs
+one look per waiting tab when the lists change, and nothing once none waits.
 
 A page that came back is a page out of sight that was never opened, which
 `BrowserView` draws nothing for, so memory and the network are used only from the click on.

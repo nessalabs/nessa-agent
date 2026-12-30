@@ -2,6 +2,8 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { reloadSettled } from "../pages/reload.ts"
 
+const ASKED = "How much is two and two?"
+
 type Call = { kind: string; url?: string }
 
 export default story(
@@ -11,9 +13,12 @@ export default story(
     needs: ["world.local", "world.window.chromium", "world.window.host", "agent.mock"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
-  async ({ people, abort }) => {
+  async ({ people, world, abort }) => {
     const opened = await people.owner.window("chromium", { host: "desktop" })
     const { page } = opened
+    await world.agent("codex").queueTurn({
+      steps: [{ do: "text", chunks: ["Four."] }, { do: "end" }],
+    })
     await page.addInitScript(() => {
       const calls: Call[] = []
       const urls = new Map<string, string>()
@@ -47,6 +52,7 @@ export default story(
     const row = (name: string) =>
       page.locator(".issues-side [data-space]").filter({ hasText: name })
     const address = page.locator(".project-new-tab-field input")
+    const answer = page.locator('[data-role="agent"]').getByText("Four.").first()
     const pagesAsked = () =>
       page.evaluate(() =>
         (window as unknown as { __pageCalls: Call[] }).__pageCalls.map(({ url }) => url),
@@ -57,6 +63,16 @@ export default story(
       await page.keyboard.press("Enter")
       await row(`Page at ${host}`).waitFor()
     }
+
+    await page.locator(".issues-side .issues-side-new").click()
+    await address.fill(ASKED)
+    await page
+      .locator(".project-new-tab")
+      .getByText(ASKED, { exact: true })
+      .first()
+      .click()
+    await answer.waitFor()
+    await row(ASKED).waitFor()
 
     await visit("one.test")
     await visit("two.test")
@@ -71,10 +87,11 @@ export default story(
 
     await reloadSettled(page)
     await row("Page at one.test").waitFor()
+    await row(ASKED).waitFor()
     await page.waitForLoadState("networkidle")
     assert.deepEqual(
       await page.locator(".issues-side [data-space]").allInnerTexts(),
-      ["Page at one.test", "Page at two.test"],
+      [ASKED, "Page at one.test", "Page at two.test"],
       "the open pages come back in their order, and the closed one does not",
     )
     assert.deepEqual(await pagesAsked(), [], "no page loads before it is opened")
@@ -87,6 +104,9 @@ export default story(
       "the page that was opened to load",
     )
     assert.deepEqual(await pagesAsked(), ["https://two.test/"])
+
+    await row(ASKED).click()
+    await answer.waitFor()
     assert.deepEqual(opened.errors(), [])
   },
 )
