@@ -14,17 +14,30 @@ pub struct IpSubnet {
 
 impl IpSubnet {
     pub fn new(network: IpAddr, prefix_len: u8) -> Option<Self> {
-        let max_prefix = match network {
-            IpAddr::V4(_) => 32,
-            IpAddr::V6(_) => 128,
-        };
-        if prefix_len > max_prefix {
-            return None;
+        match network {
+            IpAddr::V4(_) => (prefix_len <= 32).then_some(Self {
+                network,
+                prefix_len,
+            }),
+            IpAddr::V6(v6) => {
+                if prefix_len > 128 {
+                    return None;
+                }
+                if let Some(v4) = v6.to_ipv4_mapped() {
+                    if prefix_len < 96 {
+                        return None;
+                    }
+                    return Some(Self {
+                        network: IpAddr::V4(v4),
+                        prefix_len: prefix_len - 96,
+                    });
+                }
+                Some(Self {
+                    network,
+                    prefix_len,
+                })
+            }
         }
-        Some(Self {
-            network,
-            prefix_len,
-        })
     }
 
     pub fn contains(&self, ip: IpAddr) -> bool {

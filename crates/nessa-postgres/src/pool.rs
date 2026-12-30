@@ -16,8 +16,10 @@ use tokio_postgres::{config::SslMode, Client, Config, NoTls};
 mod tls {
     use crate::PostgresError;
     use rustls::{
-        pki_types::{pem::PemObject, CertificateDer, ServerName},
-        ClientConfig, RootCertStore,
+        client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier},
+        crypto::{verify_tls12_signature, verify_tls13_signature, CryptoProvider},
+        pki_types::{pem::PemObject, CertificateDer, ServerName, UnixTime},
+        ClientConfig, DigitallySignedStruct, RootCertStore, SignatureScheme,
     };
     use sha2::{Digest, Sha256};
     use std::{
@@ -34,52 +36,119 @@ mod tls {
     /// Transport security mode for Postgres connections.
     #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
     pub enum TlsMode {
-        /// Require TLS and verify the server certificate against trusted roots.
+        /// Require TLS (honoring `sslmode=prefer`/`require`/`verify-ca`/`verify-full`;
+        /// rejecting `sslmode=disable`).
         #[default]
         Require,
         /// Explicit plaintext opt-in for local development and tests only.
         Disable,
     }
 
+    #[derive(Debug)]
+    struct NoCertificateVerification(Arc<CryptoProvider>);
+
+    impl ServerCertVerifier for NoCertificateVerification {
+        fn verify_server_cert(
+            &self,
+            _end_entity: &CertificateDer<'_>,
+            _intermediates: &[CertificateDer<'_>],
+            _server_name: &ServerName<'_>,
+            _ocsp_response: &[u8],
+            _now: UnixTime,
+        ) -> Result<ServerCertVerified, rustls::Error> {
+            Ok(ServerCertVerified::assertion())
+        }
+
+        fn verify_tls12_signature(
+            &self,
+            message: &[u8],
+            cert: &CertificateDer<'_>,
+            dss: &DigitallySignedStruct,
+        ) -> Result<HandshakeSignatureValid, rustls::Error> {
+            verify_tls12_signature(
+                message,
+                cert,
+                dss,
+                &self.0.signature_verification_algorithms,
+            )
+        }
+
+        fn verify_tls13_signature(
+            &self,
+            message: &[u8],
+            cert: &CertificateDer<'_>,
+            dss: &DigitallySignedStruct,
+        ) -> Result<HandshakeSignatureValid, rustls::Error> {
+            verify_tls13_signature(
+                message,
+                cert,
+                dss,
+                &self.0.signature_verification_algorithms,
+            )
+        }
+
+        fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+            self.0.signature_verification_algorithms.supported_schemes()
+        }
+    }
+
     #[derive(Clone)]
     pub(super) struct MakeRustlsConnect {
         config: Arc<ClientConfig>,
+        #[cfg(test)]
+        verifies_cert: bool,
     }
 
     impl MakeRustlsConnect {
-        pub(super) fn new(root_ca_pem: Option<&[u8]>) -> Result<Self, PostgresError> {
-            let mut roots = RootCertStore::empty();
-            roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-            if let Some(pem) = root_ca_pem {
-                let mut added = 0usize;
-                for parsed in CertificateDer::pem_slice_iter(pem) {
-                    let cert = parsed.map_err(|error| {
-                        PostgresError::Invalid(format!("invalid postgres root CA PEM: {error}"))
-                    })?;
-                    roots.add(cert).map_err(|error| {
-                        PostgresError::Invalid(format!(
-                            "unusable postgres root CA certificate: {error}"
-                        ))
-                    })?;
-                    added += 1;
-                }
-                if added == 0 {
-                    return Err(PostgresError::Invalid(
-                        "postgres root CA PEM contained no certificates".into(),
-                    ));
-                }
-            }
+        pub(super) fn new(
+            root_ca_pem: Option<&[u8]>,
+            verify_certs: bool,
+        ) -> Result<Self, PostgresError> {
             let provider = Arc::new(rustls::crypto::ring::default_provider());
-            let config = ClientConfig::builder_with_provider(provider)
+            let builder = ClientConfig::builder_with_provider(Arc::clone(&provider))
                 .with_safe_default_protocol_versions()
                 .map_err(|error| {
                     PostgresError::Invalid(format!("invalid TLS protocol config: {error}"))
-                })?
-                .with_root_certificates(roots)
-                .with_no_client_auth();
+                })?;
+            let config = if verify_certs {
+                let mut roots = RootCertStore::empty();
+                roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+                if let Some(pem) = root_ca_pem {
+                    let mut added = 0usize;
+                    for parsed in CertificateDer::pem_slice_iter(pem) {
+                        let cert = parsed.map_err(|error| {
+                            PostgresError::Invalid(format!("invalid postgres root CA PEM: {error}"))
+                        })?;
+                        roots.add(cert).map_err(|error| {
+                            PostgresError::Invalid(format!(
+                                "unusable postgres root CA certificate: {error}"
+                            ))
+                        })?;
+                        added += 1;
+                    }
+                    if added == 0 {
+                        return Err(PostgresError::Invalid(
+                            "postgres root CA PEM contained no certificates".into(),
+                        ));
+                    }
+                }
+                builder.with_root_certificates(roots).with_no_client_auth()
+            } else {
+                builder
+                    .dangerous()
+                    .with_custom_certificate_verifier(Arc::new(NoCertificateVerification(provider)))
+                    .with_no_client_auth()
+            };
             Ok(Self {
                 config: Arc::new(config),
+                #[cfg(test)]
+                verifies_cert: verify_certs,
             })
+        }
+
+        #[cfg(test)]
+        pub(super) fn verifies_cert(&self) -> bool {
+            self.verifies_cert
         }
     }
 
@@ -263,6 +332,64 @@ struct Idle {
     role: Option<Arc<str>>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum UrlSslMode {
+    Disable,
+    Prefer,
+    Require,
+    VerifyCa,
+    VerifyFull,
+}
+
+fn parse_url_ssl_mode(url: &str) -> (String, Option<UrlSslMode>) {
+    let mut mode = None;
+    let map_val = |v: &str| match v {
+        "disable" => Some(UrlSslMode::Disable),
+        "prefer" => Some(UrlSslMode::Prefer),
+        "require" => Some(UrlSslMode::Require),
+        "verify-ca" => Some(UrlSslMode::VerifyCa),
+        "verify-full" => Some(UrlSslMode::VerifyFull),
+        _ => None,
+    };
+    if let Some((base, query)) = url.split_once('?') {
+        let mut rewritten = Vec::new();
+        for pair in query.split('&') {
+            if let Some((k, v)) = pair.split_once('=') {
+                if k == "sslmode" {
+                    if let Some(parsed) = map_val(v) {
+                        mode = Some(parsed);
+                        if matches!(parsed, UrlSslMode::VerifyCa | UrlSslMode::VerifyFull) {
+                            rewritten.push("sslmode=require".to_owned());
+                            continue;
+                        }
+                    }
+                }
+            }
+            rewritten.push(pair.to_owned());
+        }
+        return (format!("{base}?{}", rewritten.join("&")), mode);
+    }
+    if !url.contains("://") {
+        let mut rewritten = Vec::new();
+        for token in url.split_whitespace() {
+            if let Some((k, v)) = token.split_once('=') {
+                if k == "sslmode" {
+                    if let Some(parsed) = map_val(v) {
+                        mode = Some(parsed);
+                        if matches!(parsed, UrlSslMode::VerifyCa | UrlSslMode::VerifyFull) {
+                            rewritten.push("sslmode=require".to_owned());
+                            continue;
+                        }
+                    }
+                }
+            }
+            rewritten.push(token.to_owned());
+        }
+        return (rewritten.join(" "), mode);
+    }
+    (url.to_owned(), None)
+}
+
 impl Pool {
     pub fn new(url: &str, options: PoolOptions) -> Result<Self, PostgresError> {
         if options.size == 0 {
@@ -270,19 +397,31 @@ impl Pool {
                 "pool size must be at least 1".into(),
             ));
         }
-        let mut config: Config = url
+        let (parsed_url, url_ssl) = parse_url_ssl_mode(url);
+        let mut config: Config = parsed_url
             .parse()
             .map_err(|error: tokio_postgres::Error| PostgresError::Invalid(error.to_string()))?;
         config.connect_timeout(options.connect_timeout);
         let tls = match options.tls {
             TlsMode::Require => {
-                if config.get_ssl_mode() == SslMode::Disable {
+                if config.get_ssl_mode() == SslMode::Disable
+                    || url_ssl == Some(UrlSslMode::Disable)
+                {
                     return Err(PostgresError::Invalid(
                         "plaintext sslmode=disable requires explicit TlsMode::Disable".into(),
                     ));
                 }
-                config.ssl_mode(SslMode::Require);
-                Some(MakeRustlsConnect::new(options.root_ca_pem.as_deref())?)
+                let verify_certs = options.root_ca_pem.is_some()
+                    || matches!(url_ssl, Some(UrlSslMode::VerifyCa | UrlSslMode::VerifyFull));
+                if url_ssl == Some(UrlSslMode::Prefer) {
+                    config.ssl_mode(SslMode::Prefer);
+                } else {
+                    config.ssl_mode(SslMode::Require);
+                }
+                Some(MakeRustlsConnect::new(
+                    options.root_ca_pem.as_deref(),
+                    verify_certs,
+                )?)
             }
             TlsMode::Disable => None,
         };
@@ -467,7 +606,7 @@ impl Pool {
             client: Some(client),
             dirty: false,
             pool: Arc::clone(&self.inner),
-            _permit: permit,
+            _permit: Some(permit),
             _quota: quota,
         })
     }
@@ -507,7 +646,7 @@ pub struct PooledClient {
     client: Option<Client>,
     dirty: bool,
     pool: Arc<Inner>,
-    _permit: OwnedSemaphorePermit,
+    _permit: Option<OwnedSemaphorePermit>,
     _quota: Option<(OwnedSemaphorePermit, Arc<Quota>)>,
 }
 
@@ -543,7 +682,11 @@ impl Drop for PooledClient {
             return;
         };
         let pool = Arc::clone(&self.pool);
+        let permit = self._permit.take();
+        let quota = self._quota.take();
         handle.spawn(async move {
+            let _permit = permit;
+            let _quota = quota;
             // DISCARD ALL resets session state and fails inside any open transaction block,
             // causing dirty/in-tx connections to be closed instead of returned to the idle pool.
             let reset = nessa_timer::clock::timeout(
@@ -552,10 +695,10 @@ impl Drop for PooledClient {
             )
             .await;
             if matches!(reset, Ok(Ok(()))) && !client.is_closed() {
-                pool.idle
-                    .lock()
-                    .unwrap_or_else(|p| p.into_inner())
-                    .push(Idle { client, role: None });
+                let mut idle = pool.idle.lock().unwrap_or_else(|p| p.into_inner());
+                if idle.len() < pool.size {
+                    idle.push(Idle { client, role: None });
+                }
             }
         });
     }
@@ -643,5 +786,34 @@ mod tests {
             .unwrap();
         let err = pool.get().await.err().expect("exhausted pool must time out");
         assert!(matches!(err, PostgresError::Unavailable(_)));
+    }
+
+    #[test]
+    fn sslmode_prefer_and_verify_modes_configure_tls_verification_correctly() {
+        let prefer = Pool::new(
+            "postgres://user:pass@127.0.0.1:5432/db?sslmode=prefer",
+            PoolOptions::default(),
+        )
+        .expect("sslmode=prefer should construct");
+        assert_eq!(prefer.inner.config.get_ssl_mode(), SslMode::Prefer);
+        assert!(!prefer.inner.tls.as_ref().unwrap().verifies_cert());
+
+        let require = Pool::new(
+            "postgres://user:pass@db.example.com:5432/db?sslmode=require",
+            PoolOptions::default(),
+        )
+        .expect("sslmode=require should construct");
+        assert_eq!(require.inner.config.get_ssl_mode(), SslMode::Require);
+        assert!(!require.inner.tls.as_ref().unwrap().verifies_cert());
+
+        for mode in ["verify-ca", "verify-full"] {
+            let verified = Pool::new(
+                &format!("postgres://user:pass@db.example.com:5432/db?sslmode={mode}"),
+                PoolOptions::default(),
+            )
+            .expect("verify mode should construct");
+            assert_eq!(verified.inner.config.get_ssl_mode(), SslMode::Require);
+            assert!(verified.inner.tls.as_ref().unwrap().verifies_cert());
+        }
     }
 }

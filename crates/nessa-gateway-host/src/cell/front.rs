@@ -306,7 +306,13 @@ async fn forward_request_body(
                 let line = reader.read_line(1024).await?;
                 let size_text = std::str::from_utf8(&line[..line.len() - 2])
                     .map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidData))?;
-                let hex_part = size_text.split(';').next().unwrap_or("").trim();
+                if size_text.bytes().any(|b| b == b'\r' || b == b'\n') {
+                    return Err(std::io::Error::from(std::io::ErrorKind::InvalidData));
+                }
+                let hex_part = size_text.split(';').next().unwrap_or("");
+                if hex_part.is_empty() || !hex_part.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    return Err(std::io::Error::from(std::io::ErrorKind::InvalidData));
+                }
                 let chunk_len = u64::from_str_radix(hex_part, 16)
                     .map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidData))?;
                 gateway.write_all(&line).await?;
@@ -978,5 +984,27 @@ mod tests {
             "HTTP/1.1 503 Service Unavailable\r\nRetry-After: 1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
         );
         assert!(answer(Answer::Healthy).ends_with("\r\n\r\nok"));
+    }
+
+    #[tokio::test]
+    async fn chunked_body_rejects_non_hex_sizes_and_bare_cr_lf_extensions() {
+        let store = MemoryTenancy::new();
+        put(&store, "acme", TenancyState::Serving, 3).await;
+        let front = front(&store).await;
+        for body in [
+            "+5\r\nhello\r\n0\r\n\r\n",
+            " 5\r\nhello\r\n0\r\n\r\n",
+            "5;ext=1\n2\r\nhello\r\n0\r\n\r\n",
+            "5;ext=1\r2\r\nhello\r\n0\r\n\r\n",
+        ] {
+            let req = format!(
+                "POST /upload HTTP/1.1\r\nHost: acme.cell.test\r\nTransfer-Encoding: chunked\r\n\r\n{body}"
+            );
+            let reply = ask(front, &req).await;
+            assert!(
+                reply.is_empty() || !reply.starts_with("HTTP/1.1 200"),
+                "malformed chunked body {body:?} must not succeed: {reply:?}"
+            );
+        }
     }
 }

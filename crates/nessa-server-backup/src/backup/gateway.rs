@@ -2109,7 +2109,7 @@ fn value_looks_secret(text: &str) -> bool {
         return true;
     }
     let trimmed = text.trim_start();
-    if trimmed.len() > 7 && trimmed[..7].eq_ignore_ascii_case("bearer ") {
+    if trimmed.len() > 7 && trimmed.as_bytes()[..7].eq_ignore_ascii_case(b"bearer ") {
         return true;
     }
     SECRET_VALUE_PREFIXES
@@ -2464,5 +2464,12 @@ mod secret_detection_tests {
                 String::from_utf8_lossy(sample)
             );
         }
+    }
+
+    #[test]
+    fn unicode_values_do_not_panic_in_secret_detection() {
+        assert!(!content_is_secret("{\"msg\":\"hello 😊\"}".as_bytes()));
+        assert!(!content_is_secret("{\"msg\":\"🎉🎉🎉\"}".as_bytes()));
+        assert!(content_is_secret("{\"auth\":\"Bearer 🎉token\"}".as_bytes()));
     }
 }

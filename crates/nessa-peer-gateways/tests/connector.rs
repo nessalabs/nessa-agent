@@ -231,6 +231,16 @@ fn explicit_peer_subnet_policy_allows_only_configured_subnet() {
     assert!(!policy.allows("127.0.0.1".parse().unwrap()));
 }
 
+#[test]
+fn ipv4_mapped_ipv6_subnet_normalizes_prefix_and_rejects_short_prefixes() {
+    assert!(IpSubnet::new("::ffff:10.0.0.0".parse().unwrap(), 95).is_none());
+    let subnet = IpSubnet::new("::ffff:10.0.0.0".parse().unwrap(), 104).unwrap();
+    assert!(subnet.contains("10.1.2.3".parse().unwrap()));
+    assert!(subnet.contains("::ffff:10.255.255.254".parse().unwrap()));
+    assert!(!subnet.contains("11.0.0.1".parse().unwrap()));
+    assert!(!subnet.contains("::ffff:11.0.0.1".parse().unwrap()));
+}
+
 #[tokio::test]
 async fn public_only_connector_refuses_loopback_direct_and_relay_dials() {
     let connector = PolicyTcpPeerConnector::public_only();

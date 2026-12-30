@@ -79,19 +79,68 @@ fn format_host_header(host: &str, port: u16) -> String {
     }
 }
 
+fn is_tchar(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric()
+        || matches!(
+            byte,
+            b'!' | b'#'
+                | b'$'
+                | b'%'
+                | b'&'
+                | b'\''
+                | b'*'
+                | b'+'
+                | b'-'
+                | b'.'
+                | b'^'
+                | b'_'
+                | b'`'
+                | b'|'
+                | b'~'
+        )
+}
+
+fn has_request_line_ctl(line: &str) -> bool {
+    line.bytes().any(|b| b < 0x20 || b == 0x7f)
+}
+
+fn has_header_ctl(line: &str) -> bool {
+    line.bytes().any(|b| (b < 0x20 && b != b'\t') || b == 0x7f)
+}
+
 pub fn parse_head(head: &[u8]) -> Result<ProxyRequest, ProxyRefusal> {
     let text = std::str::from_utf8(head).map_err(|_| ProxyRefusal::Malformed)?;
     let (request_line, rest) = text.split_once("\r\n").ok_or(ProxyRefusal::Malformed)?;
+    if has_request_line_ctl(request_line) {
+        return Err(ProxyRefusal::Malformed);
+    }
     let mut parts = request_line.split(' ');
     let (Some(method), Some(target), Some(version), None) =
         (parts.next(), parts.next(), parts.next(), parts.next())
     else {
         return Err(ProxyRefusal::Malformed);
     };
+    if method.is_empty() || !method.bytes().all(is_tchar) {
+        return Err(ProxyRefusal::Malformed);
+    }
     if !version.starts_with("HTTP/1.") {
         return Err(ProxyRefusal::Malformed);
     }
     if method == "CONNECT" {
+        for line in rest.split("\r\n") {
+            if line.is_empty() {
+                continue;
+            }
+            if has_header_ctl(line) {
+                return Err(ProxyRefusal::Malformed);
+            }
+            let Some((raw_name, _)) = line.split_once(':') else {
+                return Err(ProxyRefusal::Malformed);
+            };
+            if raw_name.is_empty() || !raw_name.bytes().all(is_tchar) {
+                return Err(ProxyRefusal::Malformed);
+            }
+        }
         let (host, port) = split_authority(target, None).ok_or(ProxyRefusal::Malformed)?;
         return Ok(ProxyRequest::Connect { host, port });
     }
@@ -113,10 +162,16 @@ pub fn parse_head(head: &[u8]) -> Result<ProxyRequest, ProxyRefusal> {
         if line.is_empty() {
             continue;
         }
+        if has_header_ctl(line) {
+            return Err(ProxyRefusal::Malformed);
+        }
         let Some((raw_name, raw_value)) = line.split_once(':') else {
             return Err(ProxyRefusal::Malformed);
         };
-        let name = raw_name.trim().to_ascii_lowercase();
+        if raw_name.is_empty() || !raw_name.bytes().all(is_tchar) {
+            return Err(ProxyRefusal::Malformed);
+        }
+        let name = raw_name.to_ascii_lowercase();
         if name == "transfer-encoding" {
             return Err(ProxyRefusal::Malformed);
         }
@@ -287,5 +342,29 @@ mod tests {
         let table = format!("header\n 0: {word}:0001 {word}:0001 01 0:0 0:0 0 1 0 1\n");
         let client: SocketAddr = "127.0.0.1:1".parse().unwrap();
         assert_eq!(socket_owner(&table, client, client), None);
+    }
+
+    #[test]
+    fn parse_head_rejects_bare_lf_cr_nul_and_non_tchar_header_names() {
+        let bad_requests: &[&[u8]] = &[
+            b"GET http://example.com/ HTTP/1.1\r\nX-A: 1\nTransfer-Encoding: chunked\r\n\r\n",
+            b"GET http://example.com/ HTTP/1.1\r\nX-A: 1\nHost: evil.internal\r\n\r\n",
+            b"GET http://example.com/ HTTP/1.1\r\nX-A: 1\rHost: evil.internal\r\n\r\n",
+            b"GET http://example.com/\nfoo HTTP/1.1\r\nHost: example.com\r\n\r\n",
+            b"GET http://example.com/\rfoo HTTP/1.1\r\nHost: example.com\r\n\r\n",
+            b"GET http://example.com/ HTTP/1.1\r\nX-Null: a\0b\r\n\r\n",
+            b"GET http://example.com/ HTTP/1.1\r\nBad Name: 1\r\n\r\n",
+            b"GET http://example.com/ HTTP/1.1\r\n Host: example.com\r\n\r\n",
+            b"GET http://example.com/ HTTP/1.1\r\nHost : example.com\r\n\r\n",
+            b"CONNECT example.com:443 HTTP/1.1\r\nX-A: 1\nHost: evil\r\n\r\n",
+        ];
+        for raw in bad_requests {
+            assert_eq!(
+                parse_head(raw),
+                Err(ProxyRefusal::Malformed),
+                "expected malformed for {:?}",
+                String::from_utf8_lossy(raw)
+            );
+        }
     }
 }

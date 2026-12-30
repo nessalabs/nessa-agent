@@ -36,7 +36,7 @@ use std::{
     sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
-use tokio::sync::mpsc;
+use tokio::sync::watch;
 use uuid::Uuid;
 
 pub const LIVE_DOCS_WS_PATH: &str = "/ws/live-docs";
@@ -141,8 +141,31 @@ struct LiveDocsWsState {
     hub: DocHub,
     tickets: Arc<BinaryDocTickets>,
     auth: Option<BinaryWsAuth>,
+    revisions: Option<watch::Receiver<u64>>,
     served: ServedOrigin,
     said_within: Duration,
+}
+
+fn spawn_revision_watcher(
+    source: &dyn AuthRevisionSource,
+) -> Option<watch::Receiver<u64>> {
+    let std_rx = source.subscribe().ok()?;
+    let (tx, rx) = watch::channel(0u64);
+    drop(nessa_telemetry::blocking(move || loop {
+        if tx.is_closed() {
+            break;
+        }
+        match std_rx.recv_timeout(Duration::from_millis(50)) {
+            Ok(rev) => {
+                if tx.send(rev).is_err() {
+                    break;
+                }
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+    }));
+    Some(rx)
 }
 
 pub fn router(
@@ -152,10 +175,15 @@ pub fn router(
     served: ServedOrigin,
     said_within: Duration,
 ) -> Router {
+    let revisions = auth
+        .as_ref()
+        .and_then(|a| a.revisions.as_deref())
+        .and_then(spawn_revision_watcher);
     let state = LiveDocsWsState {
         hub,
         tickets,
         auth,
+        revisions,
         served,
         said_within,
     };
@@ -472,28 +500,9 @@ async fn still_authorized(
         .is_ok()
 }
 
-fn bridge_revisions(rx: std::sync::mpsc::Receiver<u64>) -> mpsc::Receiver<u64> {
-    let (tx, tokio_rx) = mpsc::channel(16);
-    drop(nessa_telemetry::blocking(move || loop {
-        if tx.is_closed() {
-            break;
-        }
-        match rx.recv_timeout(Duration::from_millis(50)) {
-            Ok(rev) => {
-                if tx.blocking_send(rev).is_err() {
-                    break;
-                }
-            }
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
-            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
-        }
-    }));
-    tokio_rx
-}
-
-async fn recv_revision(revisions: &mut Option<mpsc::Receiver<u64>>) -> Option<u64> {
+async fn recv_revision(revisions: &mut Option<watch::Receiver<u64>>) -> Option<u64> {
     match revisions {
-        Some(rx) => rx.recv().await,
+        Some(rx) => rx.changed().await.ok().map(|()| *rx.borrow_and_update()),
         None => std::future::pending().await,
     }
 }
@@ -508,11 +517,7 @@ async fn serve(mut socket: WebSocket, state: LiveDocsWsState) {
         return;
     };
     let mut revisions = match (&state.auth, &grant.active_auth) {
-        (Some(auth), Some(_)) => auth
-            .revisions
-            .as_ref()
-            .and_then(|source| source.subscribe().ok())
-            .map(bridge_revisions),
+        (Some(_), Some(_)) => state.revisions.clone(),
         _ => None,
     };
     if let (Some(auth), Some(active)) = (&state.auth, &grant.active_auth) {

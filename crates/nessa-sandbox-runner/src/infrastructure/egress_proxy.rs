@@ -60,18 +60,11 @@ pub fn reachable(ip: IpAddr) -> bool {
                 || v4.is_documentation())
         }
         IpAddr::V6(v6) => {
-            let seg = v6.segments();
-            let ula = (seg[0] & 0xfe00) == 0xfc00;
-            let link_local = (seg[0] & 0xffc0) == 0xfe80;
-            let documentation = seg[0] == 0x2001 && seg[1] == 0x0db8;
-            let v4_compat = seg[..6] == [0, 0, 0, 0, 0, 0];
-            !(v6.is_loopback()
-                || v6.is_unspecified()
-                || v6.is_multicast()
-                || ula
-                || link_local
-                || documentation
-                || v4_compat)
+            let s = v6.segments();
+            (s[0] & 0xe000) == 0x2000
+                && !(s[0] == 0x2001 && (s[1] < 0x0200 || s[1] == 0x0db8))
+                && s[0] != 0x2002
+                && !(s[0] == 0x3fff && s[1] < 0x1000)
         }
     }
 }
@@ -312,6 +305,13 @@ mod tests {
             "fe80::1",
             "ff02::1",
             "2001:db8::1",
+            "2001:10::1",
+            "2001:2::1",
+            "2002::1",
+            "2001::1",
+            "3fff::1",
+            "64:ff9b::1",
+            "100::1",
             "::ffff:10.0.0.1",
             "::ffff:100.64.0.1",
             "::ffff:169.254.169.254",

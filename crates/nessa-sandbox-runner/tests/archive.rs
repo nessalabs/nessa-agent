@@ -297,6 +297,33 @@ fn unpack_rejects_escaping_symlinks_hardlinks_fifos_and_symlink_dir_chmod() {
         fs::metadata(&target_dir).unwrap().permissions().mode() & 0o7777,
         0o700
     );
+
+    let chain = root.path().join("symlink-chain.tar.zst");
+    let sha = build_custom_archive(&chain, |builder| {
+        let mut h1 = tar::Header::new_gnu();
+        h1.set_entry_type(tar::EntryType::Symlink);
+        h1.set_size(0);
+        h1.set_mode(0o777);
+        builder
+            .append_link(&mut h1, "workspace/a/b/c/s1", "../../..")
+            .unwrap();
+
+        let mut h2 = tar::Header::new_gnu();
+        h2.set_entry_type(tar::EntryType::Symlink);
+        h2.set_size(0);
+        h2.set_mode(0o777);
+        builder
+            .append_link(
+                &mut h2,
+                "workspace/s2",
+                "a/b/c/s1/../../../../etc/passwd",
+            )
+            .unwrap();
+    });
+    assert!(matches!(
+        unpack_archive(&paths, &chain, &sha),
+        Err(RestoreError::UnsafePath(_))
+    ));
 }
 
 #[test]

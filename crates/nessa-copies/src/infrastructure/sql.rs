@@ -42,15 +42,20 @@ WHERE phase = 'stopping';
 UPDATE standings SET phase = 'starting', run = NULL,
     asked_at = 9007199254740991,
     start_request = 'request_' || replace(gen_random_uuid()::text, '-', '')
-WHERE phase IN ('starting', 'on');
-CREATE SEQUENCE IF NOT EXISTS events_seq_seq OWNED BY events.seq;
+WHERE phase IN ('starting', 'on');",
+};
+
+const TO_THIRD: SqlStep = SqlStep {
+    from: 2,
+    sqlite: "PRAGMA user_version = 3;",
+    postgres: "CREATE SEQUENCE IF NOT EXISTS events_seq_seq OWNED BY events.seq;
 SELECT setval('events_seq_seq', COALESCE((SELECT MAX(seq) FROM events), 0) + 1, false);
 ALTER TABLE events ALTER COLUMN seq SET DEFAULT nextval('events_seq_seq');",
 };
 
 pub const SCHEMA: SqlSchema = SqlSchema {
     name: "cloud_copies",
-    sqlite: "PRAGMA user_version = 2;
+    sqlite: "PRAGMA user_version = 3;
 CREATE TABLE standings(
     account TEXT PRIMARY KEY,
     person TEXT,
@@ -159,7 +164,7 @@ CREATE TABLE events(
     credential text,
     at bigint NOT NULL);
 CREATE INDEX events_by_account ON events(account, seq);",
-    steps: &[TO_SECOND],
+    steps: &[TO_SECOND, TO_THIRD],
 };
 
 #[derive(Clone)]
@@ -966,5 +971,22 @@ mod tests {
         let admin_events = copies.events_page("acct-a", 0, 10, true).await.unwrap();
         assert_eq!(admin_events.len(), 4);
         assert!(admin_events.iter().any(|e| e.account.is_none()));
+    }
+
+    #[test]
+    fn schema_has_v2_to_v3_step_for_postgres_events_sequence() {
+        let step = SCHEMA
+            .steps
+            .iter()
+            .find(|s| s.from == 2)
+            .expect("SCHEMA must include a from: 2 migration step to v3");
+        assert!(step.sqlite.contains("PRAGMA user_version = 3"));
+        assert!(step
+            .postgres
+            .contains("CREATE SEQUENCE IF NOT EXISTS events_seq_seq OWNED BY events.seq"));
+        assert!(step.postgres.contains("setval('events_seq_seq'"));
+        assert!(step
+            .postgres
+            .contains("ALTER TABLE events ALTER COLUMN seq SET DEFAULT nextval('events_seq_seq')"));
     }
 }

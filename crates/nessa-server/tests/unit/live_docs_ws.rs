@@ -317,6 +317,7 @@ async fn ticket_endpoint_enforces_cedar_grants_principal_kind_and_cors() {
     let server = tokio::spawn(async move {
         let _ = axum::serve(listener, app).await;
     });
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let client = reqwest::Client::new();
     let url = format!("http://{addr}{LIVE_DOCS_TICKET_PATH}");
 
@@ -375,6 +376,7 @@ async fn ticket_endpoint_enforces_cedar_grants_principal_kind_and_cors() {
 
 #[tokio::test]
 async fn active_binary_ws_closes_when_credential_is_revoked() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let (hub, _) = test_hub();
     let stub = StubAuth::new();
     let gateway = Resource::new(
@@ -401,29 +403,41 @@ async fn active_binary_ws_closes_when_credential_is_revoked() {
         let _ = axum::serve(listener, app).await;
     });
 
-    let resp = reqwest::Client::new()
-        .post(format!("http://{addr}{LIVE_DOCS_TICKET_PATH}"))
-        .header(header::AUTHORIZATION, "Bearer alice-tok")
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), StatusCode::OK);
-    let body: serde_json::Value = resp.json().await.unwrap();
-    let ticket = body["ticket"].as_str().unwrap().to_owned();
+    let client = reqwest::Client::new();
+    let mut sockets = Vec::new();
+    for _ in 0..2 {
+        let resp = client
+            .post(format!("http://{addr}{LIVE_DOCS_TICKET_PATH}"))
+            .header(header::AUTHORIZATION, "Bearer alice-tok")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let body: serde_json::Value = resp.json().await.unwrap();
+        let ticket = body["ticket"].as_str().unwrap().to_owned();
 
-    let (mut ws, _) = connect_async(format!("ws://{addr}{LIVE_DOCS_WS_PATH}"))
-        .await
-        .unwrap();
-    ws.send(WsMessage::Text(ticket.into())).await.unwrap();
+        let (mut ws, _) = connect_async(format!("ws://{addr}{LIVE_DOCS_WS_PATH}"))
+            .await
+            .unwrap();
+        ws.send(WsMessage::Text(ticket.into())).await.unwrap();
+        sockets.push(ws);
+    }
 
-    // Give the server task a moment to complete ticket handshake and subscribe.
+    // Give the server tasks a moment to complete ticket handshakes.
     tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(
+        stub.subscribers.lock().unwrap().len(),
+        1,
+        "all websocket connections must share a single revision subscriber"
+    );
     stub.revoke("cred-alice", 201);
 
-    let closed = clock::timeout(Duration::from_secs(2), ws.next())
-        .await
-        .expect("active ws must close promptly on revocation");
-    assert!(matches!(closed, Some(Ok(WsMessage::Close(_))) | None));
+    for mut ws in sockets {
+        let closed = clock::timeout(Duration::from_secs(2), ws.next())
+            .await
+            .expect("active ws must close promptly on revocation");
+        assert!(matches!(closed, Some(Ok(WsMessage::Close(_))) | None));
+    }
     server.abort();
 }
 

@@ -1,5 +1,6 @@
 use std::{
-    ffi::{CString, OsStr},
+    collections::VecDeque,
+    ffi::{CString, OsStr, OsString},
     fs::{self, File},
     io::{self, Read, Write},
     os::{
@@ -325,6 +326,7 @@ pub fn unpack_archive_with_limits(
     let mut tar = tar::Archive::new(bounded);
     let preserve_ownership = paths.is_system();
     let mut count = 0usize;
+    let mut extracted_symlinks: Vec<(PathBuf, PathBuf, PathBuf)> = Vec::new();
     for entry in tar.entries().map_err(map_unpack_io)? {
         count += 1;
         if count > max_entries {
@@ -404,10 +406,21 @@ pub fn unpack_archive_with_limits(
                 {
                     return Err(RestoreError::Io(io::Error::last_os_error()));
                 }
+                if !symlink_resolves_inside(&base, &relative) {
+                    let _ = unlink_if_exists(parent.as_raw_fd(), &leaf);
+                    return Err(RestoreError::UnsafePath(named.display().to_string()));
+                }
+                extracted_symlinks.push((base, relative, named));
             }
             _ => {
                 return Err(RestoreError::UnsafePath(named.display().to_string()));
             }
+        }
+    }
+    for (base, relative, named) in &extracted_symlinks {
+        if !symlink_resolves_inside(base, relative) {
+            let _ = fs::remove_file(base.join(relative));
+            return Err(RestoreError::UnsafePath(named.display().to_string()));
         }
     }
     Ok(())
@@ -533,8 +546,10 @@ fn fchown_fd(fd: libc::c_int, uid: libc::uid_t, gid: libc::gid_t) -> Result<(), 
     Ok(())
 }
 
+const MAX_SYMLINK_HOPS: usize = 40;
+
 fn link_stays_inside(entry: &Path, target: &Path) -> bool {
-    if target.is_absolute() {
+    if target.as_os_str().is_empty() || target.is_absolute() {
         return false;
     }
     let mut depth: i64 = entry
@@ -546,11 +561,18 @@ fn link_stays_inside(entry: &Path, target: &Path) -> bool {
                 .count() as i64
         })
         .unwrap_or(0);
+    let mut seen_normal = false;
     for component in target.components() {
         match component {
-            Component::Normal(_) => depth += 1,
+            Component::Normal(_) => {
+                seen_normal = true;
+                depth += 1;
+            }
             Component::CurDir => {}
             Component::ParentDir => {
+                if seen_normal {
+                    return false;
+                }
                 depth -= 1;
                 if depth < 0 {
                     return false;
@@ -560,6 +582,71 @@ fn link_stays_inside(entry: &Path, target: &Path) -> bool {
         }
     }
     true
+}
+
+enum Step {
+    Parent,
+    Normal(OsString),
+}
+
+fn push_path_steps_front(path: &Path, queue: &mut VecDeque<Step>) -> bool {
+    let mut steps = Vec::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => steps.push(Step::Parent),
+            Component::Normal(part) => steps.push(Step::Normal(part.to_os_string())),
+            Component::RootDir | Component::Prefix(_) => return false,
+        }
+    }
+    for step in steps.into_iter().rev() {
+        queue.push_front(step);
+    }
+    true
+}
+
+fn symlink_resolves_inside(base: &Path, relative: &Path) -> bool {
+    let Ok(base_canon) = fs::canonicalize(base) else {
+        return false;
+    };
+    let mut queue = VecDeque::new();
+    if !push_path_steps_front(relative, &mut queue) {
+        return false;
+    }
+    let mut current = base_canon.clone();
+    let mut hops = 0usize;
+    while let Some(step) = queue.pop_front() {
+        match step {
+            Step::Parent => {
+                if current == base_canon {
+                    return false;
+                }
+                current.pop();
+                if !current.starts_with(&base_canon) {
+                    return false;
+                }
+            }
+            Step::Normal(part) => {
+                let next = current.join(part);
+                match fs::symlink_metadata(&next) {
+                    Ok(meta) if meta.file_type().is_symlink() => {
+                        hops += 1;
+                        if hops > MAX_SYMLINK_HOPS {
+                            return false;
+                        }
+                        let Ok(target) = fs::read_link(&next) else {
+                            return false;
+                        };
+                        if target.is_absolute() || !push_path_steps_front(&target, &mut queue) {
+                            return false;
+                        }
+                    }
+                    _ => current = next,
+                }
+            }
+        }
+    }
+    current.starts_with(&base_canon)
 }
 
 fn place(paths: &RunnerPaths, named: &Path) -> Result<(PathBuf, PathBuf), RestoreError> {
