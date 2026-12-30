@@ -12,6 +12,8 @@ use std::{
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::search_path::LaunchSearchPath;
 use nessa_conversation_core::ConversationId;
+use nessa_data::local::rusqlite::Connection;
+use nessa_local_storage::OpenMode;
 use nessa_services::{
     application::{Logs, Places, ServiceStore, Services, StartRequest, Started},
     domain::{Actor, Port, Service, ServiceCommand, ServiceId, ServiceName, State},
@@ -235,7 +237,7 @@ fn a_command_is_not_in_the_journal() {
         comes_to(&services, &web.id, State::Ended { left_over: false }).await;
     });
     let file = root.path().join("private/services.sqlite3");
-    let connection = nessa_data::local::rusqlite::Connection::open(file).unwrap();
+    let connection = Connection::open(file).unwrap();
     let told: String = connection
         .query_row("SELECT group_concat(what || by) FROM journal", [], |row| {
             row.get(0)
@@ -249,7 +251,7 @@ fn a_command_is_not_in_the_journal() {
 
 fn journal(root: &Path) -> Vec<(Option<String>, String)> {
     let file = root.join("private/services.sqlite3");
-    let connection = nessa_data::local::rusqlite::Connection::open(file).unwrap();
+    let connection = Connection::open(file).unwrap();
     let mut read = connection
         .prepare("SELECT service, json_extract(what, '$.kind') FROM journal ORDER BY number")
         .unwrap();
@@ -284,12 +286,12 @@ fn spec_services_006_an_earlier_record_names_only_what_is_known() {
     let folder = root.path().join("private");
     nessa_local_storage::create_directory(&folder).unwrap();
     let file = folder.join("services.sqlite3");
-    drop(nessa_local_storage::open(&file, nessa_local_storage::OpenMode::OpenOrCreate).unwrap());
+    drop(nessa_local_storage::open(&file, OpenMode::OpenOrCreate).unwrap());
     let kept = [
         "11111111-1111-4111-8111-111111111111",
         "22222222-2222-4222-8222-222222222222",
     ];
-    let saved = nessa_data::local::rusqlite::Connection::open(&file).unwrap();
+    let saved = Connection::open(&file).unwrap();
     saved
         .execute_batch(include_str!("saved/services_1.sql"))
         .unwrap();
