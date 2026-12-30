@@ -361,9 +361,33 @@ export interface WindowAnswerResult {
   /** False when the command was not this connection's to answer, was answered already, or nobody waits for it now. */
   settled: boolean
 }
-/** Read the field, type in it, or show a card. */
-export const ScreenActionKind = { Read: "read", Type: "type", Show: "show" } as const
+/** Read the field, type in it, show a card, or click something. */
+export const ScreenActionKind = {
+  Read: "read",
+  Type: "type",
+  Show: "show",
+  Click: "click",
+} as const
 export type ScreenActionKind = (typeof ScreenActionKind)[keyof typeof ScreenActionKind]
+/** Whether a click plainly belongs to what the person asked and changes nothing, may not be what they want, or changes something. Nessa Panel may take it for more than the agent did, never for less. */
+export const ScreenClickKind = {
+  Asked: "asked",
+  Unsure: "unsure",
+  Changes: "changes",
+} as const
+export type ScreenClickKind = (typeof ScreenClickKind)[keyof typeof ScreenClickKind]
+/** Whether a click was made at once, when the countdown ended, or because the person said yes. */
+export const ScreenClickBy = { Nessa: "nessa", Time: "time", Person: "person" } as const
+export type ScreenClickBy = (typeof ScreenClickBy)[keyof typeof ScreenClickBy]
+/** The thing a click was for, as Nessa Panel found it. */
+export interface ScreenClicked {
+  /** What is written on it. Text from another app. */
+  name: string
+  /** What Nessa Panel took the click to be. */
+  kind: ScreenClickKind
+  /** Who set it off. Absent when it was not clicked. */
+  by?: ScreenClickBy
+}
 /** What an agent asks of the screen an ask was made from. */
 export interface ScreenAction {
   /** Which. */
@@ -374,7 +398,7 @@ export interface ScreenAction {
   reading?: number
   /** For type: the exact text in the field that the words take the place of. Absent types at the caret, or over what is selected. */
   replace?: string
-  /** For show: the spot the line is about. Absent points at nothing. */
+  /** For show: the spot the line is about. Absent points at nothing. For click: where the thing is. */
   at?: ScreenSpot
   /** For show: words the person can copy from the card. */
   copy?: string
@@ -386,6 +410,12 @@ export interface ScreenAction {
   trips?: ScreenTrips
   /** For show: the person answers in their own words. Not with copy, marks or drawing. */
   reply?: ScreenReply
+  /** For click: what is written on the thing. */
+  name?: string
+  /** For click: why this click serves what the person asked. */
+  reason?: string
+  /** For click: what the agent takes it to be. */
+  clickKind?: ScreenClickKind
 }
 /** The color of a line's name on its sign. */
 export const LineLetters = { White: "white", Black: "black" } as const
@@ -540,6 +570,7 @@ export interface ScreenDrawing {
   parts: DrawnPart[]
   /** Its steps. */
   steps: DrawingStep[]
+  /** A line the person places before the drawing shows its answer. Absent asks nothing. */
   guess?: DrawnGuess
 }
 /** A turn's agent asks for the field its message was asked from (window.screenAsked). It goes only to the connection that sent the message. The connection answers with window.answerScreen naming the commandId. */
@@ -584,16 +615,17 @@ export interface ScreenField {
   /** What the field takes. */
   lines: ScreenLines
 }
-/** Read it; typed the words, which the field shows; showed the card; did nothing; or cannot say whether it was done. */
+/** Read it; typed the words, which the field shows; showed the card; clicked, which the app took; did nothing; or cannot say whether it was done. */
 export const ScreenOutcome = {
   Read: "read",
   Typed: "typed",
   Shown: "shown",
+  Clicked: "clicked",
   Refused: "refused",
   Unsure: "unsure",
 } as const
 export type ScreenOutcome = (typeof ScreenOutcome)[keyof typeof ScreenOutcome]
-/** Why nothing was read or typed: macOS does not let Nessa Panel use other apps; there is no field Nessa can read; another field or app has the keyboard; the text or the selection changed; the request names no reading, or an old one; keys are held; a password is asked for; the field takes no line break; the words hold characters nobody types; there are no words; they are there already; the text to replace is not there, or is there more than once; the app did not select it; the app may still take earlier words; the app does not answer; the text is too long to read; macOS does not let Nessa Panel use the clipboard; what the person copied could not be kept; too many requests wait; or the turn is over. */
+/** Why nothing was read, typed or clicked: macOS does not let Nessa Panel use other apps; there is no field Nessa can read; another field or app has the keyboard; the text or the selection changed; the request names no reading, or an old one; keys are held; a password is asked for; the field takes no line break; the words hold characters nobody types; there are no words; they are there already; the text to replace is not there, or is there more than once; the app did not select it; the app may still take earlier words; the app does not answer; the text is too long to read; macOS does not let Nessa Panel use the clipboard; what the person copied could not be kept; too many requests wait; the turn is over; there is nothing to click at the spot; something else is written on it; another app is in front, or it is Nessa; it changed before the click; this ask has had its click, or was stopped; the person stopped it; they did not answer; or the card did not show. */
 export const ScreenRefusal = {
   NotAllowed: "not_allowed",
   NoField: "no_field",
@@ -616,9 +648,17 @@ export const ScreenRefusal = {
   ClipboardNotKept: "clipboard_not_kept",
   Busy: "busy",
   Over: "over",
+  NothingThere: "nothing_there",
+  OtherName: "other_name",
+  OtherApp: "other_app",
+  Moved: "moved",
+  NoMoreClicks: "no_more_clicks",
+  Stopped: "stopped",
+  NotAnswered: "not_answered",
+  NotShown: "not_shown",
 } as const
 export type ScreenRefusal = (typeof ScreenRefusal)[keyof typeof ScreenRefusal]
-/** The answer to window.screenAsked (window.answerScreen). Read and typed carry the field as it is now, refused carries its code, and unsure carries neither. */
+/** The answer to window.screenAsked (window.answerScreen). Read and typed carry the field as it is now, refused carries its code, and unsure carries neither. Any answer to a click carries what was found, if anything was. */
 export interface WindowAnswerScreenParams {
   /** Stable action identifier; a request is settled by its first answer only. */
   requestId: string
@@ -630,6 +670,8 @@ export interface WindowAnswerScreenParams {
   field?: ScreenField
   /** Why, for refused. */
   code?: ScreenRefusal
+  /** What was found, for a click. */
+  click?: ScreenClicked
 }
 /** The answer to window.answerScreen: whether an agent was still waiting for it. */
 export interface WindowAnswerScreenResult {

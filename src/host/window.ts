@@ -1,3 +1,4 @@
+import type { ScreenClickKind } from "@nessa/client/internal"
 import type { SignInAgent } from "../provider-authentication/model/recovery"
 import type { SignInCommand } from "../provider-authentication/adapters/gateway-sign-in"
 import type { AgentApiKeySave, ApiKeyAgent } from "../onboarding/application/ports"
@@ -37,6 +38,9 @@ import type {
   HostSize,
   HostPoint,
   HostScreenAnswer,
+  HostCardGiven,
+  HostClickAnswer,
+  HostClickEnd,
   PreviewPaneAction,
 } from "./ipc-contract"
 import { saveInPage } from "./save-in-page"
@@ -726,7 +730,7 @@ export function screenCarry(from: string, to: string): Promise<void> {
   return invokeHost("screen_carry", { from, to })
 }
 
-export function drawCard(card: HostCard | null): Promise<void> {
+export function drawCard(card: HostCardGiven | null): Promise<void> {
   return invokeHost("card_draw", { card })
 }
 
@@ -803,6 +807,21 @@ export function screenType(
   words: { text: string; reading: number; replace?: string },
 ): Promise<HostScreenAnswer> {
   return invokeHost("screen_type", { turn, ...words })
+}
+
+export function screenClick(
+  turn: string,
+  ask: { near: HostPoint; at: HostPoint; name: string; kind: ScreenClickKind },
+): Promise<HostClickAnswer> {
+  return invokeHost("screen_click", { turn, ask })
+}
+
+export function screenClickEnded(click: number): Promise<HostClickEnd> {
+  return invokeHost("screen_click_ended", { click })
+}
+
+export function clickOnCard(number: number, isYes: boolean): Promise<void> {
+  return invokeHost("card_click", { number, isYes })
 }
 
 export function askPanelOpen(): Promise<boolean> {

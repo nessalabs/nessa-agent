@@ -43,7 +43,9 @@ fn spec_onscreen_009_every_refusal_says_what_to_do_next() {
     }
     for code in codes {
         let code = code.as_str().unwrap();
-        assert_ne!(meaning(code), last, "{code}");
+        let clicking = screen_clicks::meaning(code);
+        let is_told = meaning(code) != last || clicking != screen_clicks::meaning("anything else");
+        assert!(is_told, "{code}");
     }
 }
 

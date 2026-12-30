@@ -115,6 +115,13 @@ there. The use record holds the app, the length and the outcome, never the text
 ([how typing keeps to that field](../state/services/host/type-where-asked.md),
 [how the card comes and goes](../state/services/host/card-on-the-screen.md)).
 
+`click {at, name, reason, kind}` clicks one button, link or tab for the person, once
+in an ask. `name` is the words on it, `reason` one sentence that is shown and kept in
+the use record, and `kind` is `asked`, `unsure` or `changes`. The call stays open
+while the person decides, 55 seconds at most, and answers what was clicked and who
+decided, or why nothing was
+([click once, when it is right](../state/services/host/click-when-asked.md)).
+
 `ask_owner {question, choices, recommended, reason}` asks the person who
 owns the conversation to make one decision. The question is one line of at
 most 20 words; there are two to four choices, each a short label and one line

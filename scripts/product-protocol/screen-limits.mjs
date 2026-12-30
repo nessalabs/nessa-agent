@@ -29,6 +29,8 @@ const screenLimits = {
     MAX_SOURCE_CHARS: ["ScreenTrips/source/maxLength"],
     MAX_LINE_CHARS: ["TripRow/line/maxLength"],
     MAX_ROW_CHARS: ["TripRow/text/maxLength"],
+    MAX_NAME_CHARS: ["ScreenAction/name/maxLength", "ScreenClicked/name/maxLength"],
+    MAX_REASON_CHARS: ["ScreenAction/reason/maxLength"],
     MAX_TIME_CHARS: ["TripRow/time/maxLength", "TripRow/note/maxLength"],
   },
   u32: {

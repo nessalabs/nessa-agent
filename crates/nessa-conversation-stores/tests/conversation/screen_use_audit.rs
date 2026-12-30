@@ -30,6 +30,7 @@ async fn spec_onscreen_007_each_use_keeps_its_turn_and_its_outcome() {
         app: "Mail".into(),
         action: "type",
         letters: 12,
+        click: None,
         outcome: ScreenUseOutcome::Requested,
     };
     let refused = ScreenUseAuditRecord {
@@ -57,4 +58,30 @@ async fn spec_onscreen_007_each_use_keeps_its_turn_and_its_outcome() {
     );
     assert_eq!(kept["via"]["executionId"], "execution-1");
     assert_eq!(kept["initiator"]["principalId"], "owner");
+    assert_eq!(kept["click"], Value::Null);
+}
+
+#[test]
+fn spec_onscreen_030_a_click_keeps_its_reason_and_who_decided() {
+    use nessa_workspace_windows::{ClickFound, ClickKind};
+    let mut click = ScreenClickRecord {
+        name: "Send".into(),
+        reason: "You asked me to send it.".into(),
+        kind: ClickKind::Unsure,
+        found: None,
+    };
+    let asked = json!({
+        "name": "Send",
+        "reason": "You asked me to send it.",
+        "kind": "unsure",
+        "found": null,
+    });
+    assert_eq!(clicked(&click), asked);
+    click.found = Some(ClickFound {
+        name: "Send now".into(),
+        kind: ClickKind::Changes,
+        by: Some(ClickBy::Person),
+    });
+    let found = json!({"name": "Send now", "kind": "changes", "by": "person"});
+    assert_eq!(clicked(&click)["found"], found);
 }

@@ -44,6 +44,14 @@ pub enum Cannot {
     ClipboardNotKept,
     Busy,
     Over,
+    NothingThere,
+    OtherName,
+    OtherApp,
+    Moved,
+    NoMoreClicks,
+    Stopped,
+    NotAnswered,
+    NotShown,
 }
 
 impl Cannot {
@@ -70,6 +78,14 @@ impl Cannot {
             Self::ClipboardNotKept => "clipboard_not_kept",
             Self::Busy => "busy",
             Self::Over => "over",
+            Self::NothingThere => "nothing_there",
+            Self::OtherName => "other_name",
+            Self::OtherApp => "other_app",
+            Self::Moved => "moved",
+            Self::NoMoreClicks => "no_more_clicks",
+            Self::Stopped => "stopped",
+            Self::NotAnswered => "not_answered",
+            Self::NotShown => "not_shown",
         }
     }
 }

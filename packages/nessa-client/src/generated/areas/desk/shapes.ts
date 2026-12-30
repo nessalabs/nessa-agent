@@ -34,6 +34,7 @@ export type AreaShapeName =
   | "ScreenAction"
   | "ScreenActionKind"
   | "ScreenAsk"
+  | "ScreenClickKind"
   | "ScreenDrawing"
   | "ScreenEnded"
   | "ScreenMark"
@@ -143,10 +144,11 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   PreviewOpenResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"ticket":{"type":["string"],"minLength":1,"maxLength":64}},"required":["ticket"]}',
   ScreenAction:
-    '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ScreenActionKind"},"text":{"type":["string"],"minLength":1,"maxLength":20000},"reading":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"replace":{"type":["string"],"minLength":1,"maxLength":20000},"at":{"$ref":"ScreenSpot"},"copy":{"type":["string"],"minLength":1,"maxLength":20000},"marks":{"type":["array"],"minItems":1,"maxItems":5,"items":{"$ref":"ScreenMark"}},"drawing":{"$ref":"ScreenDrawing"},"trips":{"$ref":"ScreenTrips"},"reply":{"$ref":"ScreenReply"}},"required":["kind"]}',
-  ScreenActionKind: '{"type":["string"],"enum":["read","type","show"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ScreenActionKind"},"text":{"type":["string"],"minLength":1,"maxLength":20000},"reading":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"replace":{"type":["string"],"minLength":1,"maxLength":20000},"at":{"$ref":"ScreenSpot"},"copy":{"type":["string"],"minLength":1,"maxLength":20000},"marks":{"type":["array"],"minItems":1,"maxItems":5,"items":{"$ref":"ScreenMark"}},"drawing":{"$ref":"ScreenDrawing"},"trips":{"$ref":"ScreenTrips"},"reply":{"$ref":"ScreenReply"},"name":{"type":["string"],"minLength":1,"maxLength":80},"reason":{"type":["string"],"minLength":1,"maxLength":140},"clickKind":{"$ref":"ScreenClickKind"}},"required":["kind"]}',
+  ScreenActionKind: '{"type":["string"],"enum":["read","type","show","click"]}',
   ScreenAsk:
     '{"type":["object"],"additionalProperties":false,"properties":{"commandId":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"turnId":{"type":["string"],"minLength":1,"maxLength":200},"action":{"$ref":"ScreenAction"}},"required":["commandId","turnId","action"]}',
+  ScreenClickKind: '{"type":["string"],"enum":["asked","unsure","changes"]}',
   ScreenDrawing:
     '{"type":["object"],"additionalProperties":false,"properties":{"parts":{"type":["array"],"minItems":1,"maxItems":40,"items":{"$ref":"DrawnPart"}},"steps":{"type":["array"],"minItems":1,"maxItems":8,"items":{"$ref":"DrawingStep"}},"guess":{"$ref":"DrawnGuess"}},"required":["parts","steps"]}',
   ScreenEnded:

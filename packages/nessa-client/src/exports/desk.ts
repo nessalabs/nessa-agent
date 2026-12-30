@@ -7,6 +7,8 @@ export {
   type BrowserAgentChanged,
   type ScreenAction,
   type ScreenAsk,
+  type ScreenClicked,
+  type ScreenClickKind,
   type ScreenDrawing,
   type ScreenTrips,
   type ScreenEnded,

@@ -34,6 +34,7 @@ function bench(now: PageCard | null = null) {
     copy: vi.fn(async () => {}),
     step: vi.fn(async () => {}),
     guess: vi.fn(async () => {}),
+    click: vi.fn(async () => {}),
     takeKeys: vi.fn(async () => true),
     reply: vi.fn(async () => {}),
     holdKeys: vi.fn(async (): Promise<string | null> => "control-option"),

@@ -249,6 +249,52 @@ html:has(.screen-card-page) body {
   padding-left: 4px;
 }
 
+.screen-card:has(.screen-card-click) {
+  width: 316px;
+}
+
+.screen-card-asks {
+  display: grid;
+  gap: 3px;
+}
+
+.screen-card-asks > p:first-child {
+  font-weight: 500;
+}
+
+.screen-card-click {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 -4px -1px;
+}
+
+.screen-card-click button {
+  gap: 7px;
+  font-variant-numeric: tabular-nums;
+  transition:
+    opacity 160ms ease,
+    color 160ms ease,
+    background-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms var(--screen-card-ease);
+}
+
+.screen-card-click [data-slot="kbd"] {
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  opacity: 0.8;
+  transition: opacity 160ms ease;
+}
+
+.screen-card-click [data-slot="kbd"][data-soon] {
+  opacity: 0;
+}
+
 .screen-card-choices + .screen-card-quiet {
   margin-top: 5px;
 }

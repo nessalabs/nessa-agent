@@ -1,10 +1,11 @@
 use std::sync::Arc;
 
 use nessa_contract_desk::shapes::{
-    ScreenAction as WireAction, ScreenActionKind, ScreenAsk, ScreenEnded, ScreenReply, WindowAsk,
+    ScreenAction as WireAction, ScreenActionKind, ScreenAsk, ScreenClickKind, ScreenEnded,
+    ScreenReply, WindowAsk,
 };
 use nessa_gateway_frame::{ConnectionGone, Event, Tell};
-use nessa_workspace_windows::{ScreenAction, ScreenEnd, ScreenTold, WindowCommand};
+use nessa_workspace_windows::{ClickKind, ScreenAction, ScreenEnd, ScreenTold, WindowCommand};
 use tokio::sync::mpsc;
 
 use super::actions::action_to_wire;
@@ -71,6 +72,9 @@ fn screen_action(action: ScreenAction) -> WireAction {
         drawing: None,
         trips: None,
         reply: None,
+        name: None,
+        reason: None,
+        click_kind: None,
     };
     match action {
         ScreenAction::Read => bare(ScreenActionKind::Read),
@@ -103,6 +107,17 @@ fn screen_action(action: ScreenAction) -> WireAction {
                 tried: reply.is_tried.then_some(true),
             }),
             ..bare(ScreenActionKind::Show)
+        },
+        ScreenAction::Click(click) => WireAction {
+            at: Some(spot(click.at())),
+            name: Some(click.name().into()),
+            reason: Some(click.reason().into()),
+            click_kind: Some(match click.kind() {
+                ClickKind::Asked => ScreenClickKind::Asked,
+                ClickKind::Unsure => ScreenClickKind::Unsure,
+                ClickKind::Changes => ScreenClickKind::Changes,
+            }),
+            ..bare(ScreenActionKind::Click)
         },
     }
 }

@@ -66,6 +66,12 @@ const sign: CardLine = {
 
 const asksBack: CardLine = { text: "Why does it go up?", reply: { tried: true } }
 
+const clicking: CardLine = {
+  text: "You asked me to send it.",
+  at: { x: 3, y: 4 },
+  click: { click: 7, app: "Mail", name: "Send", counts: false },
+}
+
 interface World {
   readonly now: number
   readonly state: CardState
@@ -94,11 +100,13 @@ function steps({ fields, ended, sending, replying, state }: World): Step[] {
       .filter((turn) => !ended.includes(turn))
       .flatMap((turn): Step[] => [
         { kind: "said", from: from(turn), line },
-        ...(turn === "one" ? [marked, drawn, guessed] : [asksBack]).map((line): Step => ({
-          kind: "said",
-          from: from(turn),
-          line,
-        })),
+        ...(turn === "one" ? [marked, drawn, guessed, clicking] : [asksBack]).map(
+          (line): Step => ({
+            kind: "said",
+            from: from(turn),
+            line,
+          }),
+        ),
         { kind: "ended", from: from(turn) },
         { kind: "ended", from: from(turn), isTaken: true },
         { kind: "ended", from: from(turn), askId: `ask-${turn}` },
@@ -120,6 +128,8 @@ function steps({ fields, ended, sending, replying, state }: World): Step[] {
       { kind: "reply-not-sent", turn },
     ]),
     ...TURNS.map((turn): Step => ({ kind: "spoken", turn })),
+    { kind: "click-over", click: 7 },
+    { kind: "click-over", click: 6 },
     { kind: "close", old: false },
     { kind: "close", old: true },
     { kind: "pick", old: false },
@@ -354,7 +364,9 @@ describe("the card on the screen", { timeout: 30_000 }, () => {
       const was = shownCard(before)
       const is = shownCard(state)
       const isSending =
-        is?.kind === "question" ? is.picked !== undefined : is?.reply?.phase === "sending"
+        is?.kind === "question"
+          ? is.picked !== undefined
+          : is?.kind === "click" || is?.reply?.phase === "sending"
       if (is && !isSending && state.isAttended) expect(leaves(state)).toBeNull()
       if (is && !isSending && !state.isAttended) {
         expect(leaves(state)).toBeGreaterThanOrEqual(now)
@@ -370,6 +382,22 @@ describe("the card on the screen", { timeout: 30_000 }, () => {
       if (step.kind === "new-ask") expect(is).toBeNull()
       if (before.kept && !state.kept && was?.kind === "line")
         expect(["asks", "new-ask", "sent", "lost"]).toContain(step.kind)
+    })
+  })
+
+  it("[ONSCREEN-031|test|until-it-is-over] a card that asks about a click stays until the click is over", () => {
+    walk(({ state: before }, step, { state }) => {
+      const was = shownCard(before)
+      const is = shownCard(state)
+      if (is?.kind === "click") {
+        expect(step.kind === "ended" && step.from.turn === is.turn).toBe(false)
+        expect(leaves(state)).toBeNull()
+        expect(is).toMatchObject({ name: "Send", reason: clicking.text, at: clicking.at })
+      }
+      if (was?.kind !== "click" || is?.number === was.number) return
+      const isOver = step.kind === "click-over" && step.click === 7
+      if (!isOver)
+        expect(["said", "close", "new-ask", "lost", "ended"]).toContain(step.kind)
     })
   })
 

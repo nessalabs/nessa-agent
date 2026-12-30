@@ -15,6 +15,13 @@ export interface Trips {
   readonly source: string
 }
 
+export interface CardClick {
+  readonly click: number
+  readonly app: string
+  readonly name: string
+  readonly counts: boolean
+}
+
 export interface CardLine {
   readonly text: string
   readonly at?: Spot
@@ -23,6 +30,7 @@ export interface CardLine {
   readonly drawing?: Drawing
   readonly trips?: Trips
   readonly reply?: { readonly tried?: boolean }
+  readonly click?: CardClick
 }
 
 export interface CardReply {
@@ -91,6 +99,7 @@ export type CardEvent =
   | { readonly kind: "not-sent"; readonly askId: string; readonly turn: string }
   | { readonly kind: "replied"; readonly number: number; readonly text: string }
   | { readonly kind: "reply-over"; readonly turn: string }
+  | { readonly kind: "click-over"; readonly click: number }
   | { readonly kind: "reply-not-sent"; readonly turn: string }
   | { readonly kind: "spoken"; readonly turn: string }
   | { readonly kind: "attended"; readonly number: number; readonly isAttended: boolean }
@@ -117,12 +126,13 @@ interface Shown {
 
 export type CardShown =
   | (Shown &
-      Omit<CardLine, "at" | "reply"> & {
+      Omit<CardLine, "at" | "reply" | "click"> & {
         readonly kind: "line"
         readonly reply?: CardReply
         readonly step: number
         readonly guess?: number
       })
+  | (Shown & CardClick & { readonly kind: "click"; readonly reason: string })
   | (Shown & {
       readonly kind: "question"
       readonly ask: CardAsk
@@ -169,6 +179,7 @@ const isAsking = ({ drawing, guess }: Said): boolean =>
 const REPLY_STAYS = { waiting: REPLY_WAITS_MS, open: REPLY_MS, sending: Infinity }
 
 function stays(line: Said): number {
+  if (line.click) return Infinity
   if (line.reply) return REPLY_STAYS[line.reply.phase]
   return isAsking(line) ? GUESS_MS : staysFor(line)
 }
@@ -176,6 +187,8 @@ function stays(line: Said): number {
 export function shownCard({ number, line, kept, asks }: CardState): CardShown | null {
   if (line) {
     const { copy, at, from, marks, drawing, trips, step, guess, reply } = line
+    if (line.click)
+      return { ...line.click, kind: "click", number, ...from, at, reason: line.text }
     const text = drawing?.steps[step]?.text ?? line.text
     return {
       kind: "line",
@@ -235,12 +248,13 @@ export function cardNext(before: CardState, event: CardEvent, now: number): Card
 }
 
 function changed(state: CardState, event: CardEvent, now: number): CardStep {
+  const after = (ms: number) => (ms === Infinity ? null : now + ms)
   const { kept, line } = state
   const only = (next: Partial<CardState>, effects: CardEffect[] = []): CardStep => ({
     state: { ...state, ...next },
     effects,
   })
-  const until = (ms: number) => (state.isAttended ? null : now + ms)
+  const until = (ms: number) => (state.isAttended ? null : after(ms))
   const replying = (turn: string) =>
     line?.reply && line.from.turn === turn ? line : null
   switch (event.kind) {
@@ -268,7 +282,7 @@ function changed(state: CardState, event: CardEvent, now: number): CardStep {
       }
       return only(
         {
-          line: { ...said, leavesAt: now + stays(said) },
+          line: { ...said, leavesAt: after(stays(said)) },
           pointed: at ? { turn: event.from.turn, at } : state.pointed,
         },
         dropped(line),
@@ -277,6 +291,7 @@ function changed(state: CardState, event: CardEvent, now: number): CardStep {
     case "ended": {
       const { from, askId, isTaken = false } = event
       const asked = replying(from.turn)
+      const isClick = line?.click && line.from.turn === from.turn
       if (asked?.reply && asked.reply.phase !== "waiting") return only({})
       const isAsked = askId !== undefined && !state.gone.includes(askId)
       if (asked?.reply && !isAsked && !isTaken) {
@@ -284,7 +299,11 @@ function changed(state: CardState, event: CardEvent, now: number): CardStep {
         return only({ line: { ...asked, reply, leavesAt: until(REPLY_MS) } })
       }
       const plain: Said | null = asked && { ...asked, reply: undefined }
-      const left = plain ? { line: { ...plain, leavesAt: until(staysFor(plain)) } } : {}
+      const left = plain
+        ? { line: { ...plain, leavesAt: until(staysFor(plain)) } }
+        : isClick
+          ? { line: null }
+          : {}
       if (!isAsked) return only(left, [{ do: "let-go", turn: from.turn }])
       const at = state.pointed?.turn === from.turn ? state.pointed.at : undefined
       const leavesAt = now + QUESTION_MS
@@ -367,6 +386,8 @@ function changed(state: CardState, event: CardEvent, now: number): CardStep {
     }
     case "reply-over":
       return replying(event.turn) ? only({ line: null }) : only({})
+    case "click-over":
+      return line?.click?.click === event.click ? only({ line: null }) : only({})
     case "reply-not-sent": {
       const asked = replying(event.turn)
       if (!asked?.reply) return only({}, [{ do: "let-go", turn: event.turn }])
@@ -396,11 +417,11 @@ function changed(state: CardState, event: CardEvent, now: number): CardStep {
       const { isAttended } = event
       if (event.number !== state.number || isAttended === state.isAttended)
         return only({})
-      const after = (ms: number) => (isAttended || ms === Infinity ? null : now + ms)
+      const from = (ms: number) => (isAttended ? null : after(ms))
       if (line)
-        return only({ isAttended, line: { ...line, leavesAt: after(stays(line)) } })
+        return only({ isAttended, line: { ...line, leavesAt: from(stays(line)) } })
       return kept
-        ? only({ isAttended, kept: { ...kept, leavesAt: after(QUESTION_MS) } })
+        ? only({ isAttended, kept: { ...kept, leavesAt: from(QUESTION_MS) } })
         : only({})
     }
     case "time": {
@@ -413,6 +434,6 @@ function changed(state: CardState, event: CardEvent, now: number): CardStep {
     case "new-ask":
       return only({ line: null, kept: null }, [...dropped(line), ...letGo(kept)])
     case "lost":
-      return only({ kept: null, ...(line?.reply ? { line: null } : {}) })
+      return only({ kept: null, ...(line?.reply || line?.click ? { line: null } : {}) })
   }
 }

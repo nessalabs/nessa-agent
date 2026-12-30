@@ -24,6 +24,8 @@ mod post_tool;
 #[cfg(unix)]
 mod project_tools;
 #[cfg(unix)]
+mod screen_clicks;
+#[cfg(unix)]
 mod screen_drawing;
 #[cfg(unix)]
 mod screen_tools;

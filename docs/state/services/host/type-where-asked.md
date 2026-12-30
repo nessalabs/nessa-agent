@@ -13,6 +13,7 @@ sources:
   - src-tauri/src/ask/application/mod.rs
   - src-tauri/src/typing/application.rs
   - src-tauri/src/typing/domain.rs
+  - src-tauri/src/typing/infrastructure/element.rs
   - src-tauri/src/typing/infrastructure/macos.rs
   - src/panel/adapters/asked-place.ts
   - crates/nessa-conversation/src/application/screen_asks.rs

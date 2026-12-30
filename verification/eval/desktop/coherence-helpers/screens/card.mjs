@@ -139,7 +139,30 @@ const writes = (words) => async (page) => {
   await page.getByRole("textbox").fill(words)
 }
 
+const clicks = (more = {}, count = {}) => ({
+  kind: "click",
+  click: 1,
+  app: "Mail",
+  name: "Send",
+  reason: "You asked me to answer Anna and send it.",
+  counts: false,
+  count: { seconds: null, keys: "taken", ...count },
+  ...more,
+})
+const LONGEST_CLICK = {
+  app: "Affinity Photo for Business",
+  name: "Continue with the changed delivery address and pay the whole amount later today",
+  reason:
+    "You asked me to finish the order, and this is the last step that still has to be done before the shop can send the parcel on its way to you.",
+}
+
 export const screens = [
+  cardScreen("click", clicks()),
+  cardScreen("click-count", clicks({ name: "Next" }, { seconds: 5 })),
+  cardScreen("click-no-keys", clicks({ name: "Next" }, { keys: "none" })),
+  cardScreen("click-soon", clicks({ name: "Next" }, { seconds: 6, keys: "soon" })),
+  cardScreen("click-longest", clicks(LONGEST_CLICK, { seconds: 6 })),
+  cardScreen("click-over", clicks(), { after: over("Don’t") }),
   cardScreen("reply", asksBack()),
   cardScreen("reply-waiting", asksBack({ phase: "waiting" })),
   cardScreen("reply-written", asksBack(), {

@@ -13,6 +13,7 @@ mod attachments;
 mod call_pill;
 mod card;
 mod channel_paths;
+mod clicking;
 mod composition;
 mod desktop_window;
 mod diagnostics;
@@ -217,6 +218,9 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             typing::infrastructure::commands::screen_over,
             typing::infrastructure::commands::screen_read,
             typing::infrastructure::commands::screen_type,
+            clicking::infrastructure::commands::screen_click,
+            clicking::infrastructure::commands::screen_click_ended,
+            clicking::infrastructure::commands::card_click,
             card::infrastructure::commands::card_draw,
             card::infrastructure::commands::card_takes_clicks,
             card::infrastructure::commands::card_now,
@@ -340,6 +344,7 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             }
         })
         .manage(preview_forward::Forwards::default())
+        .manage(clicking::infrastructure::commands::Endings::default())
         .manage(hosted_sign_in::default_redirect_probe())
         .invoke_handler(commands)
         .setup(move |app| {

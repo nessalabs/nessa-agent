@@ -181,6 +181,7 @@ import { probes as costLimits } from "./probes/cost-limits.mjs"
 import { probes as decisionSettlement } from "./probes/decision-settlement.mjs"
 import { probes as agentView } from "./probes/agent-view.mjs"
 import { probes as typeWhereAsked } from "./probes/type-where-asked.mjs"
+import { probes as clickWhenAsked } from "./probes/click-when-asked.mjs"
 import { probes as viewTimer } from "./probes/view-timer.mjs"
 import { probes as decisionExplain } from "./probes/decision-explain.mjs"
 import { probes as decisionTenets } from "./probes/decision-tenets.mjs"
@@ -404,6 +405,7 @@ const probes = [
   ...decisionSettlement,
   ...agentView,
   ...typeWhereAsked,
+  ...clickWhenAsked,
   ...viewTimer,
   ...decisionExplain,
   ...decisionTenets,
