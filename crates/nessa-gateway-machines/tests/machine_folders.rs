@@ -121,8 +121,8 @@ async fn spec_machfolder_001_usual_places_are_the_home_folder_and_those_that_are
         ("/home/ada/Downloads", Ok(vec![])),
     ])
     .area();
-    let home = at("/home/ada");
-    let below = |name: &str| Path::new(&home).join(name);
+    let home: PathBuf = Path::new(&at("/home/ada")).components().collect();
+    let below = |name: &str| home.join(name);
     let places = ask::<MachineFoldersListPlaces>(&area, &me(), json!({})).await;
     assert_eq!(
         places.unwrap(),

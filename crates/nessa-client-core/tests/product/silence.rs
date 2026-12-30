@@ -77,8 +77,8 @@ fn spec_call_012_quiet_gateway() {
     let (endpoint, peer) = peer(move |wire| {
         while let Some(request) = wire.request() {
             assert_eq!(request.method, "connection.get");
-            wire.response(&request.id);
             asked.send(()).unwrap();
+            wire.response(&request.id);
         }
     });
     let (session, clock) = open(endpoint);

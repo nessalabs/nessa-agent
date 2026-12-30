@@ -334,14 +334,17 @@ export async function runParallelCargoTests({
 
   if (partition === "all" || partition === "remaining") {
     const doctests = linePrefix("doctests", (line) => stdout.write(line))
-    const doctestCode = await run("cargo", ["test", "--doc", ...cargoArgs], {
-      cwd,
-      onStdout: (chunk) => doctests.push(chunk),
-      onStderr: (chunk) => doctests.push(chunk),
-    })
+    try {
+      const code = await run("cargo", ["test", "--doc", ...cargoArgs], {
+        cwd,
+        onStdout: (chunk) => doctests.push(chunk),
+        onStderr: (chunk) => doctests.push(chunk),
+      })
+      if (code !== 0) throw new Error(`cargo test --doc exited with ${code}`)
+    } catch (error) {
+      failures.push(error)
+    }
     doctests.end()
-    if (doctestCode !== 0)
-      failures.push(new Error(`cargo test --doc exited with ${doctestCode}`))
   }
 
   if (failures.length > 0)
