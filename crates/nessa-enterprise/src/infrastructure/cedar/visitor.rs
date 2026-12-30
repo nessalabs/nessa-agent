@@ -168,10 +168,8 @@ impl CedarVisitorPolicy {
         };
         if outcome.allowed {
             VisitorDecision::Allow
-        } else if outcome.reasons.len() == 1 {
-            VisitorDecision::Deny(outcome.reasons[0].clone())
         } else {
-            VisitorDecision::Deny("denied".to_owned())
+            VisitorDecision::Deny(rule_of(&outcome.reasons).to_owned())
         }
     }
 
@@ -311,4 +309,11 @@ impl VisitorPolicyEvaluator for CedarVisitorPolicy {
 
 fn uid(entity_type: &str, id: &str) -> Result<EntityUid, String> {
     entity_uid(entity_type, id).map_err(|error| error.to_string())
+}
+
+fn rule_of(reasons: &[String]) -> &str {
+    match reasons {
+        [one] => one.rsplit('.').next().unwrap_or(one),
+        _ => "denied",
+    }
 }
