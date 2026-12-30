@@ -117,11 +117,15 @@ export function SpokenText({
   const parts = spokenParts(draft, at, [settled, open].filter(Boolean).join(" "))
   const settledTo = open === "" ? parts.words.length : settled.length
   const spokenTo = useRef<HTMLSpanElement>(null)
+  const showSpoken = () => spokenTo.current?.scrollIntoView({ block: "nearest" })
+  useLayoutEffect(showSpoken, [parts.words])
   useLayoutEffect(() => {
-    const end = spokenTo.current
-    const field = end?.parentElement
-    if (field) field.scrollTop = end.offsetTop + end.offsetHeight - field.clientHeight
-  }, [parts.words])
+    const box = spokenTo.current?.parentElement?.parentElement
+    if (!box) return
+    const observer = new ResizeObserver(showSpoken)
+    observer.observe(box)
+    return () => observer.disconnect()
+  }, [])
   return (
     <div
       ref={ref}
@@ -144,7 +148,7 @@ export function SpokenText({
       {draft === "" && parts.words === "" ? (
         <span className="desktop-composer-heard-nothing">Listening…</span>
       ) : null}
-      <span ref={spokenTo} />
+      <span ref={spokenTo} className="desktop-composer-spoken-to" />
       {parts.after}
     </div>
   )

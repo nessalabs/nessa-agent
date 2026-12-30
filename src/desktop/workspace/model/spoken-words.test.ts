@@ -13,6 +13,8 @@ describe("where spoken words land", () => {
     ["Ask", 3, "NASA about it.", "Ask NASA about it."],
     ["Then", 4, "I will go.", "Then I will go."],
     ["See you", 7, "Monday.", "See you Monday."],
+    ["You", 3, "May go.", "You may go."],
+    ["Ask", 3, "Sarah.", "Ask sarah."],
     ["Same", 4, "  ", "Same"],
     ["Short", 99, "Words.", "Short words."],
   ])("%j at %i hears %j", (text, at, heard, expected) => {

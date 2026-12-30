@@ -249,6 +249,7 @@ export function Composer({
           }}
           onKeyDown={(event) => {
             if (event.key !== "Escape" || composing(event)) return
+            if (!event.currentTarget.contains(event.target as Node)) return
             if (!dictation || dictation.phase === "idle") return
             if (dictation.phase === "elsewhere") return
             dictation.cancel()

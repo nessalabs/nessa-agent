@@ -143,6 +143,10 @@ html:has(.call-pill-page) body {
   color: var(--background);
 }
 
+.call-pill .call-pill-done:hover {
+  background: color-mix(in oklab, var(--foreground) 88%, var(--background));
+}
+
 .call-pill .call-pill-end {
   margin-left: 4px;
   background: color-mix(in oklab, var(--destructive) 16%, transparent);

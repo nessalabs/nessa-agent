@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act } from "react"
+import { createPortal } from "react-dom"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { listedModels } from "../../test/listed-models"
@@ -13,6 +14,7 @@ let root: Root
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   HTMLCanvasElement.prototype.getContext = (() => null) as never
+  Element.prototype.scrollIntoView = () => {}
   host = document.createElement("div")
   document.body.append(host)
   root = createRoot(host)
@@ -131,4 +133,32 @@ it("says where it listens, and that it does only once it does", async () => {
   await show({ ...elsewhere, hears: true })
   await act(async () => button("Listening in Totals. Go back").click())
   expect(goBack).toHaveBeenCalledOnce()
+})
+
+it("cancels on Escape inside the composer, not in a menu it opened", async () => {
+  const calls = acts()
+  const menu = document.createElement("div")
+  document.body.append(menu)
+  await act(async () =>
+    root.render(
+      <ClockProvider now={() => 0} elapsed={() => 0}>
+        <Composer
+          page={false}
+          text="Open"
+          onTextChange={() => {}}
+          model={undefined}
+          models={listedModels()}
+          dictation={{ ...calls, phase: "asking" }}
+          companions={createPortal(<button type="button">Rename</button>, menu)}
+        />
+      </ClockProvider>,
+    ),
+  )
+  const item = menu.querySelector("button")
+  if (!item) throw new Error("the menu drew nothing")
+  await key(item, { key: "Escape" })
+  expect(calls.cancel).not.toHaveBeenCalled()
+  await key(field(), { key: "Escape" })
+  expect(calls.cancel).toHaveBeenCalledOnce()
+  menu.remove()
 })

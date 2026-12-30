@@ -398,6 +398,8 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   and the copy box. What they may publish, and over which change number, is
   decided in `publish/model/building.ts`. Their Lightbox states and
   `building-preview.html` draw from `publish/ui/builders/fixture/`.
+- `dictation-preview.html` draws the composer in each state of speaking, and the
+  small call window while it listens, from `fixture/dictation-preview.tsx`.
 - `github-issues-preview.html` draws the GitHub issues page from
   `github-issues/fixture/`. The page makes its own feed adapter when it opens
   (`github-issues/ui/use-github-feed-gateway.ts`), so the window starts without it.

@@ -10,12 +10,26 @@
   scrollbar-width: none;
 }
 
+.desktop-home[data-page] .desktop-composer .desktop-composer-heard {
+  overflow: visible;
+}
+
+.desktop-composer-spoken-to {
+  display: inline-block;
+  height: 1em;
+  vertical-align: text-bottom;
+}
+
+.desktop-home[data-page] .desktop-composer-spoken-to {
+  scroll-margin-block: 24px 40px;
+}
+
 .desktop-composer-open-words {
   color: color-mix(in oklab, var(--foreground) 48%, transparent);
 }
 
 .desktop-composer-heard-nothing {
-  color: color-mix(in oklab, var(--foreground) 42%, transparent);
+  color: color-mix(in oklab, var(--foreground) 35%, transparent);
 }
 
 .desktop-composer-wave {
@@ -29,7 +43,8 @@
   min-width: 34px;
   flex: none;
   color: var(--desktop-muted);
-  font-size: var(--desktop-text-footnote);
+  font-size: var(--desktop-text-body);
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
@@ -38,7 +53,7 @@
   position: relative;
 }
 
-.desktop-composer .desktop-composer-ring {
+.desktop-composer .desktop-composer-microphone .desktop-composer-ring {
   position: absolute;
   inset: 1px;
   width: 30px;
