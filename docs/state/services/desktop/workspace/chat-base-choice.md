@@ -11,18 +11,18 @@ sources:
   - src/desktop/workspace/application/usecases/chat-base.ts
   - src/desktop/workspace/adapters/store/session-commands.ts
   - design/features/desktop/chat-base-choice.md
-sourceRevision: "6ce89a842960cc83eb003c711b5c5f7a398cd079"
+sourceRevision: "c9c580832d8b6d8d75f379e455b4c48c2815f9a8"
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/ChatBaseChoice.tla
   config: tla/services/desktop/workspace/ChatBaseChoice.cfg
 modelCheck:
-  sourceRevision: "6ce89a842960cc83eb003c711b5c5f7a398cd079"
+  sourceRevision: "c9c580832d8b6d8d75f379e455b4c48c2815f9a8"
   checker: tlc-1.7.4
-  date: 2026-12-30T14:47:35.155Z
+  date: 2026-12-30T15:18:52.312Z
   config: tla/services/desktop/workspace/ChatBaseChoice.cfg
-  modelDigest: 0d98b998873735f44b66269631e5df936d01def3a7ca4161468813fd411cc6a0
-  states: 656
+  modelDigest: 74dce94f88a60a0eca0d714f540b78c7ddc4f5fd0671520ce832e5f25c375f5a
+  states: 578
   held:
     - TypeOK
     - ChatIsWhereShown
