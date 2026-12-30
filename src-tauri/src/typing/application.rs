@@ -143,8 +143,11 @@ impl Fields {
         }
     }
 
-    pub fn find(&self, ask: u64, still_held: &dyn Fn() -> bool) {
-        let presses = self.mac.presses();
+    pub fn presses(&self) -> u32 {
+        self.mac.presses()
+    }
+
+    pub fn find(&self, ask: u64, presses: u32, still_held: &dyn Fn() -> bool) {
         let mut first = self.mac.front();
         let has_moved = self.mac.presses() != presses;
         if let Some(front) = first.as_mut().filter(|_| has_moved) {

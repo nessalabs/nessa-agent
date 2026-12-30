@@ -346,7 +346,7 @@ fn desk(world: World) -> Desk {
     });
     let fields = Arc::new(Fields::new(Arc::new(Handle(mac.clone()))));
     *mac.fields.lock().unwrap() = Some(Arc::downgrade(&fields));
-    fields.find(1, &|| true);
+    fields.find(1, fields.presses(), &|| true);
     fields.begin(1, "turn");
     Desk { mac, fields }
 }
@@ -437,7 +437,7 @@ fn plays_out(script: &[(usize, Event)], replace: Option<&str>) -> usize {
             let refused = [Cannot::ReadFirst, Cannot::Over].map(Typed::Refused);
             assert!(refused.contains(&again), "{script:?}: {again:?}");
         }
-        at.fields.find(2, &|| true);
+        at.fields.find(2, at.fields.presses(), &|| true);
         at.fields.begin(2, "turn");
         if let Ok(fresh) = at.fields.read("turn") {
             at.types(&fresh, "once more", None);
@@ -602,7 +602,7 @@ fn a_field_found_while_the_keys_are_held_counts_only_if_nothing_else_happened() 
         }
         true
     };
-    at.fields.find(5, &shows_late);
+    at.fields.find(5, at.fields.presses(), &shows_late);
     assert_eq!(at.fields.of(5), Some("Mail".into()));
     at.fields.begin(5, "late");
     assert!(at.fields.read("late").is_ok());
@@ -614,23 +614,32 @@ fn a_field_found_while_the_keys_are_held_counts_only_if_nothing_else_happened() 
         world.has_keyboard = true;
         true
     };
-    at.fields.find(6, &clicks);
+    at.fields.find(6, at.fields.presses(), &clicks);
     at.fields.begin(6, "clicked");
     assert_eq!(at.fields.read("clicked"), Err(Cannot::NoField));
 
     at.mac.world().clicked_while_found = true;
-    at.fields.find(8, &|| true);
+    at.fields.find(8, at.fields.presses(), &|| true);
     at.fields.begin(8, "clicked at once");
     assert_eq!(at.fields.read("clicked at once"), Err(Cannot::NoField));
 
-    at.fields.find(9, &|| true);
+    let held_at = at.fields.presses();
+    at.mac.world().presses += 1;
+    at.fields.find(10, held_at, &|| true);
+    at.fields.begin(10, "clicked before the look");
+    assert_eq!(
+        at.fields.read("clicked before the look"),
+        Err(Cannot::NoField)
+    );
+
+    at.fields.find(9, at.fields.presses(), &|| true);
     at.fields.forget(9);
     assert_eq!(at.fields.of(9), None);
     at.fields.begin(9, "not sent");
     assert_eq!(at.fields.read("not sent"), Err(Cannot::Over));
 
     at.mac.world().allowed = false;
-    at.fields.find(7, &|| false);
+    at.fields.find(7, at.fields.presses(), &|| false);
     at.fields.begin(7, "no");
     assert_eq!(at.fields.read("no"), Err(Cannot::NotAllowed));
 }

@@ -23,9 +23,10 @@ impl FieldFinder for Finder {
     fn held(&self, ask: u64) {
         self.holding.store(ask, Ordering::SeqCst);
         let (fields, holding) = (self.fields.clone(), self.holding.clone());
+        let presses = fields.presses();
         let finding = std::thread::Builder::new()
             .name("find-field".into())
-            .spawn(move || fields.find(ask, &|| holding.load(Ordering::SeqCst) == ask));
+            .spawn(move || fields.find(ask, presses, &|| holding.load(Ordering::SeqCst) == ask));
         if let Err(error) = finding {
             host_log::warn(format!("the field of an ask is not looked for: {error}"));
         }
