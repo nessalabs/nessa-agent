@@ -1,5 +1,9 @@
 import { useReducer } from "react"
-import { combineReducers, configureStore } from "@reduxjs/toolkit"
+import {
+  combineReducers,
+  configureStore,
+  createListenerMiddleware,
+} from "@reduxjs/toolkit"
 import { createRoot } from "react-dom/client"
 import { Provider } from "react-redux"
 
@@ -340,10 +344,13 @@ issues.seed({
   status: "done",
 })
 
+const listener = createListenerMiddleware()
 const store = configureStore({
   reducer: withProjectTabs(
     combineReducers({ workspace: workspaceReducer, issues: issuesReducer }),
   ),
+  middleware: (getDefaultMiddleware) =>
+    getDefaultMiddleware().prepend(listener.middleware),
   preloadedState: {
     workspace: {
       ...initialWorkspace,

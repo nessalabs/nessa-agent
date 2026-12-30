@@ -145,11 +145,16 @@
     true,
   )
   const frame = window.requestAnimationFrame.bind(window)
+  const later =
+    typeof window.setTimeout === "function" ? window.setTimeout.bind(window) : null
+  const cancelLater =
+    typeof window.clearTimeout === "function" ? window.clearTimeout.bind(window) : null
   const styleOf = window.getComputedStyle.bind(window)
   const stillFrames = 10
   const repaintRest = 100
   const repaintBurst = 60
   const repaintRefill = 50
+  const mutationRest = 200
   let pictures = new Set()
   const topNow = () => {
     pictures = new Set()
@@ -218,6 +223,38 @@
   let toldAt = -repaintRest
   let lookedAt = 0
   let credit = repaintBurst
+  let fromMutation = false
+  let mutationCooling = false
+  let mutationPending = false
+  let mutationTimer = 0
+  const clearMutationCooldown = () => {
+    if (mutationTimer && cancelLater) cancelLater(mutationTimer)
+    mutationTimer = 0
+    mutationCooling = false
+    mutationPending = false
+  }
+  const watchFromMutation = () => {
+    if (looking) {
+      mutationPending = true
+      return
+    }
+    still = 0
+    fromMutation = true
+    looking = true
+    frame(look)
+  }
+  const coolMutation = () => {
+    if (!later || mutationCooling) return
+    mutationCooling = true
+    mutationTimer = later(() => {
+      mutationTimer = 0
+      mutationCooling = false
+      if (mutationPending) {
+        mutationPending = false
+        watchFromMutation()
+      }
+    }, mutationRest)
+  }
   const look = (at) => {
     const now = topNow()
     const changed = now !== top
@@ -230,9 +267,20 @@
       owed = false
       still = 0
       unsettled = true
+      fromMutation = false
       toldAt = at
       credit -= 1
       post({ kind: "repainted" })
+    }
+    if (!changed && !unsettled && !owed && fromMutation) {
+      fromMutation = false
+      looking = isMoving(overTop)
+      if (looking) {
+        frame(look)
+        return
+      }
+      coolMutation()
+      return
     }
     if (still < stillFrames || owed) {
       frame(look)
@@ -240,14 +288,28 @@
     }
     if (unsettled) post({ kind: "repainted" })
     unsettled = false
+    fromMutation = false
     looking = isMoving(overTop)
-    if (looking) frame(look)
+    if (looking) {
+      frame(look)
+      return
+    }
+    if (mutationPending) coolMutation()
   }
   const watchTop = () => {
+    clearMutationCooldown()
+    fromMutation = false
     still = 0
     if (looking) return
     looking = true
     frame(look)
+  }
+  const onMutation = () => {
+    if (mutationCooling || looking) {
+      mutationPending = true
+      return
+    }
+    watchFromMutation()
   }
   const atTop = (node) =>
     node === document ||
@@ -268,7 +330,7 @@
     window.addEventListener("pageshow", onRepaint)
     for (const kind of ["transitionrun", "animationstart"])
       window.addEventListener(kind, watchTop, early)
-    new MutationObserver(watchTop).observe(document, {
+    new MutationObserver(onMutation).observe(document, {
       attributes: true,
       childList: true,
       subtree: true,

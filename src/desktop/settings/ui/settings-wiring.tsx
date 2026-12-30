@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { createContext, useContext, useEffect, useState } from "react"
+import { createContext, useContext, useEffect, useMemo, useState } from "react"
 import { ContactAvatar } from "@nessa-ui/react/message-actions/contact-avatar"
 import type {
   GatewayRegistryPort,
@@ -50,11 +50,8 @@ export function McpServersProvider({
   openConfig?: () => Promise<void>
   children: ReactNode
 }) {
-  return (
-    <McpServersContext.Provider value={{ gateway, openConfig }}>
-      {children}
-    </McpServersContext.Provider>
-  )
+  const value = useMemo(() => ({ gateway, openConfig }), [gateway, openConfig])
+  return <McpServersContext.Provider value={value}>{children}</McpServersContext.Provider>
 }
 
 export function McpServersOf({
@@ -136,11 +133,8 @@ export function GithubProvider({
   avatar?: GithubAvatar
   children: ReactNode
 }) {
-  return (
-    <GithubContext.Provider value={{ gateway, avatar }}>
-      {children}
-    </GithubContext.Provider>
-  )
+  const value = useMemo(() => ({ gateway, avatar }), [gateway, avatar])
+  return <GithubContext.Provider value={value}>{children}</GithubContext.Provider>
 }
 
 export const VoiceKeyContext = createContext<VoiceKeyGateway | undefined>(undefined)
