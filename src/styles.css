@@ -38,7 +38,7 @@ body {
 }
 
 .nessa-panel[data-surface="translucent"] {
-  background: color-mix(in oklab, var(--background) 30%, transparent);
+  background: color-mix(in oklab, var(--background) 60%, transparent);
   border-color: color-mix(in oklab, var(--border) 55%, transparent);
 }
 
