@@ -17,6 +17,7 @@ import { inMemoryArtifacts } from "../../adapters/in-memory/in-memory-artifacts"
 import { createQuestionFlights } from "../../application/question-flights"
 import type { ArtifactDrafts } from "../../application/ports"
 import type { DraftState } from "../../model/artifact-draft"
+import type { ArtifactCommitOutcome } from "../../model/artifacts"
 import { firstArtifactChoices, type ArtifactChoices } from "../../model/chat-details"
 import type { FilePart } from "../../model/transcript"
 import { fakeSource, keptFilter, roomyGrid, summary, testIndex } from "../../testing"
@@ -79,7 +80,9 @@ vi.mock("@nessa-ui/react/lazy/live-document-editor", () => ({
 }))
 vi.mock("@nessa-ui/react/lazy/document-editor", () => ({
   DocumentEditor: ({ readOnly }: { readOnly: boolean }) => (
-    <div data-editor="plain" data-read-only={readOnly} />
+    <div data-editor="plain" data-read-only={readOnly}>
+      mine
+    </div>
   ),
 }))
 
@@ -156,7 +159,12 @@ async function shown({
       },
     }),
   }
-  const held = { draft }
+  const held = {
+    draft,
+    commit: (): ArtifactCommitOutcome => ({
+      kind: held.draft ? "unknown" : "unchanged",
+    }),
+  }
   const followers = new Set<() => void>()
   const drafts: ArtifactDrafts = {
     current: () => held.draft,
@@ -167,7 +175,7 @@ async function shown({
     },
     edit: () => {},
     settle: () => {},
-    commit: async () => ({ kind: held.draft ? "unknown" : "unchanged" }),
+    commit: async () => held.commit(),
     discard: async () => {},
   }
   const artifacts = inMemoryArtifacts({
@@ -561,6 +569,19 @@ it("[LIVEUI-007|test|comment-while-typing] saves no version for a passage that t
   expect(gateway.saveVersion).not.toHaveBeenCalled()
   const { comments } = await artifacts.comments(key)
   expect(comments[0]).toMatchObject({ version: 1, anchor: { quote: "One" } })
+})
+
+it("[LIVEUI-007|test|comment-while-typing] comments on text of a draft, about the version that the draft becomes", async () => {
+  const { artifacts, held } = await shown({ draft, mode: "editing" })
+  held.commit = () => ({
+    kind: "committed",
+    version: artifacts.publish(key, draft.text, "person"),
+  })
+  await startComment(draft.text, "mine", "Comment")
+  editors.selected = undefined
+  await send("Yours?")
+  const { comments } = await artifacts.comments(key)
+  expect(comments[0]).toMatchObject({ version: 2, anchor: { quote: "mine" } })
 })
 
 it.each([

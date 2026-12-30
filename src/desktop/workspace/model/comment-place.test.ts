@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest"
+import { spanOfAnchor } from "./artifact-anchor"
+import { anchorNow, commentPlace, onlySpanOf } from "./comment-place"
+
+const limits = { quoteBytes: 1024, anchorContextCharacters: 16 }
+const saved = "# Trip\n\nWe fly at noon.\n\nBring shoes.\n"
+const spanOf = (text: string, quote: string) => {
+  const span = onlySpanOf(text, quote)
+  if (!span) throw new Error(`"${quote}" is not once in the text`)
+  return span
+}
+
+describe("where a comment's passage is", () => {
+  it("[LIVEUI-007|test|comment-while-typing] is the saved version when that has the passage", () => {
+    const source = `Ünderway\n\n${saved}`
+    const place = commentPlace(source, saved, spanOf(source, "at noon"), limits)
+    expect(place).toMatchObject({ in: "saved", anchor: { quote: "at noon" } })
+    expect(place && saved.includes(place.anchor.prefix + place.anchor.quote)).toBe(true)
+  })
+
+  it("[LIVEUI-007|test|comment-while-typing] is not saved yet when it was just typed", () => {
+    const source = saved.replace("noon.", "noon. We land at three.")
+    expect(commentPlace(source, saved, spanOf(source, "at three"), limits)).toEqual({
+      in: "unsaved",
+      anchor: {
+        quote: "at three",
+        prefix: "t noon. We land ",
+        suffix: ".\n\nBring shoes.\n",
+      },
+    })
+  })
+
+  it("[LIVEUI-007|test|comment-while-typing] is not saved yet when only the same words stand elsewhere in the saved version", () => {
+    const source = `${saved}\nAnd once more, we all fly at noon, together.\n`
+    const at = source.lastIndexOf("at noon")
+    const place = commentPlace(source, saved, { start: at, end: at + 7 }, limits)
+    expect(place?.in).toBe("unsaved")
+  })
+
+  it("[LIVEUI-007|test|comment-not-sent] is found again when words nearby changed, and not once it is gone", () => {
+    const before = commentPlace(saved, saved, spanOf(saved, "at noon"), limits)
+    if (!before) throw new Error("No place")
+    const later = saved.replace("# Trip", "# Our trip to Lisbon")
+    const now = anchorNow(later, before.anchor, limits)
+    expect(now && spanOfAnchor(later, now)).toEqual(spanOf(later, "at noon"))
+    expect(anchorNow("# Trip\n", before.anchor, limits)).toBeUndefined()
+  })
+
+  it("is only known from its words alone when they stand once", () => {
+    expect(onlySpanOf("é one", "one")).toEqual({ start: 3, end: 6 })
+    expect(onlySpanOf("one one", "one")).toBeUndefined()
+    expect(onlySpanOf("one", "")).toBeUndefined()
+  })
+})
