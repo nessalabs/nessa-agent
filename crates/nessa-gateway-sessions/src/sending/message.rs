@@ -140,10 +140,11 @@ pub(super) fn says_something(params: &SessionsGetReceiptParams) -> bool {
         || params.press.is_some()
 }
 
-fn base(base: SessionBase) -> Base {
-    Base {
-        branch: base.branch,
-        own_copy: base.own_copy,
+fn base(base: SessionBase) -> Result<Base, Malformed> {
+    match (base.branch, base.own_copy) {
+        (Some(branch), own_copy) => Ok(Base::Branch { branch, own_copy }),
+        (None, true) => Ok(Base::ByItself),
+        (None, false) => Err(Malformed),
     }
 }
 
@@ -169,7 +170,7 @@ pub(super) fn wanted(params: SessionsCreateParams) -> Result<RequestedConversati
         fork: false,
         side_of: None,
         effort: None,
-        base: params.base.map(base),
+        base: params.base.map(base).transpose()?,
     })
 }
 
@@ -189,6 +190,6 @@ pub(super) fn wanted_before(
         fork: false,
         side_of: None,
         effort: None,
-        base: params.base.map(base),
+        base: params.base.map(base).transpose()?,
     })
 }

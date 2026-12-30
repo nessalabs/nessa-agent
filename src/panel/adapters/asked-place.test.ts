@@ -26,14 +26,13 @@ function fakeClient() {
     client,
     answers,
     handlers,
-    ask: (executionId: string, action: ScreenAsk["action"]) =>
+    ask: (turnId: string, action: ScreenAsk["action"]) =>
       handlers.get("window.screenAsked")?.({
         commandId: 7,
-        executionId,
+        turnId,
         action,
       } as never),
-    end: (executionId: string) =>
-      handlers.get("window.screenEnded")?.({ executionId } as never),
+    end: (turnId: string) => handlers.get("window.screenEnded")?.({ turnId } as never),
   }
 }
 

@@ -6,7 +6,7 @@ import ComposerEditor from "./composer-editor"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-it("puts the caret after the draft when it is handed the focus", () => {
+it("puts the caret after the draft when it is handed the focus", async () => {
   const nowhere = () => new DOMRect()
   Object.assign(Range.prototype, {
     getBoundingClientRect: nowhere,
@@ -15,7 +15,7 @@ it("puts the caret after the draft when it is handed the focus", () => {
   const host = document.createElement("div")
   document.body.append(host)
   const root = createRoot(host)
-  act(() =>
+  await act(async () =>
     root.render(
       <ComposerEditor
         value="a draft"

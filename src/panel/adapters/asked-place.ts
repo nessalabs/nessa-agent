@@ -5,7 +5,8 @@ import type {
   WindowAnswerScreenParams,
 } from "@nessa/client/internal"
 
-type Answer = Omit<WindowAnswerScreenParams, "commandId">
+type Answered = Omit<WindowAnswerScreenParams, "requestId">
+type Answer = Omit<Answered, "commandId">
 
 export interface ScreenHost {
   begin(ask: number, turn: string): Promise<void>
@@ -18,7 +19,7 @@ export interface ScreenHost {
 }
 
 export interface ScreenClient {
-  readonly window: { answerScreen(params: WindowAnswerScreenParams): Promise<unknown> }
+  readonly window: { answerScreen(params: Answered): Promise<unknown> }
   on(event: "window.screenAsked", handler: (ask: ScreenAsk) => void): () => void
   on(event: "window.screenEnded", handler: (ended: ScreenEnded) => void): () => void
 }
@@ -66,20 +67,14 @@ export function askedPlace(session: ScreenSession, host: ScreenHost) {
       unfollow = () => {}
       return
     }
-    const asked = client.on(
-      "window.screenAsked",
-      ({ commandId, executionId, action }) => {
-        void answered(executionId, action)
-          .then((answer) => client.window.answerScreen({ commandId, ...answer }))
-          .catch((error: unknown) =>
-            console.warn("Ask: the agent was not told about the field", error),
-          )
-      },
-    )
-    const ended = client.on(
-      "window.screenEnded",
-      ({ executionId }) => void over(executionId),
-    )
+    const asked = client.on("window.screenAsked", ({ commandId, turnId, action }) => {
+      void answered(turnId, action)
+        .then((answer) => client.window.answerScreen({ commandId, ...answer }))
+        .catch((error: unknown) =>
+          console.warn("Ask: the agent was not told about the field", error),
+        )
+    })
+    const ended = client.on("window.screenEnded", ({ turnId }) => void over(turnId))
     unfollow = () => {
       asked()
       ended()

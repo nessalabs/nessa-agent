@@ -102,6 +102,8 @@ export function usePhone({
 
   const on = shown.kind === "phone" && shown.power === "on" ? shown.phone : undefined
   const onId = on?.phoneId
+  const shownId = useRef<string>(undefined)
+  shownId.current = shown.kind === "phone" ? shown.phone?.phoneId : undefined
   const placement = useRef({ on, stands: beside })
   placement.current = { on, stands: standsBeside(session, beside) }
   useEffect(() => {
@@ -131,6 +133,7 @@ export function usePhone({
     shown,
     phones: session.listed?.phones ?? [],
     trouble: session.trouble,
+    touchOff: session.touchOff,
     look,
     start: (phoneId: string | undefined) => {
       attempt.current += 1
@@ -154,9 +157,12 @@ export function usePhone({
     },
     download: () => change("install", () => source.install("system")),
     cancelDownload: () => change("cancel", () => source.cancelInstall()),
-    onTrouble: (phoneId: string, trouble: Trouble) =>
-      tell({ type: "troubled", trouble, phoneId }),
-    onWorked: (isTouchOn: boolean) => tell({ type: "worked", isTouchOn }),
+    onTrouble: (phoneId: string, trouble: Trouble) => {
+      if (shownId.current === phoneId) tell({ type: "troubled", trouble, phoneId })
+    },
+    onWorked: (phoneId: string, isTouchOn: boolean) => {
+      if (shownId.current === phoneId) tell({ type: "worked", isTouchOn })
+    },
     isRepairing: session.repairing !== undefined,
     repair: async (phoneId: string) => {
       tell({ type: "repair", phoneId })

@@ -1,6 +1,7 @@
 import { DesktopIcon } from "../../ui/icons"
 import type { Trouble } from "../model/phone-session"
 import type { Phone, PhoneInstall, PhonePower } from "../model/phones"
+import { FoldBody } from "./fold-body"
 import { PhoneBody } from "./phone-body"
 
 function wordsOf(power: PhonePower, isGettingReady: boolean): string {
@@ -27,8 +28,8 @@ export function WaitingPhone({
   onStart: () => void
 }) {
   const name = phone?.name ?? "iPhone"
-  return (
-    <PhoneBody phone={phone}>
+  const inside = (
+    <>
       {power === "off" ? (
         <>
           <button
@@ -66,6 +67,15 @@ export function WaitingPhone({
           ) : null}
         </div>
       )}
-    </PhoneBody>
+    </>
+  )
+  return phone?.model?.folds ? (
+    <div className="phone-stage">
+      <FoldBody model={phone.model} degrees={0} roll={0} side="outside">
+        {inside}
+      </FoldBody>
+    </div>
+  ) : (
+    <PhoneBody phone={phone}>{inside}</PhoneBody>
   )
 }

@@ -1,6 +1,9 @@
 import type { Locator, Page } from "playwright"
 import { waitFor } from "../../src/index.ts"
 
+export const workCardIn = (container: Page | Locator): Locator =>
+  container.getByRole("group", { name: "This chat’s work" })
+
 export async function workCardOf(
   page: Page,
   project: string,
@@ -8,7 +11,7 @@ export async function workCardOf(
 ): Promise<Locator> {
   await page.getByText(project, { exact: true }).first().click()
   await page.locator("[data-session-row]").filter({ hasText: chat }).first().click()
-  const card = page.getByRole("group", { name: "This chat’s work" })
+  const card = workCardIn(page)
   await card.waitFor()
   return card
 }

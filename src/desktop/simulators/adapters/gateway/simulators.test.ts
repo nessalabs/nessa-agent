@@ -94,3 +94,34 @@ it("[SIMVIEW-007|test|by-keys] typed letters are pressed as keys, and pasted tex
     [{ simulatorId: "17", text: "héllo" }, { requestId: "id-2" }],
   ])
 })
+
+it("[SIMVIEW-014|test|asks] asks the phone to fold and to turn", async () => {
+  const fold = vi.fn(async () => ({}))
+  const turn = vi.fn(async () => ({}))
+  const { source } = gateway({ fold, turn })
+  await source.input("duo", { kind: "fold", degrees: 130 })
+  await source.input("duo", { kind: "turn", to: "landscape_left" })
+  expect(fold.mock.lastCall).toEqual([
+    { simulatorId: "duo", degrees: 130 },
+    { requestId: "id-1" },
+  ])
+  expect(turn.mock.lastCall).toEqual([
+    { simulatorId: "duo", orientation: "landscape_left" },
+    { requestId: "id-2" },
+  ])
+})
+
+it("[SIMVIEW-018|test|set] asks for the look and sets the part that changed", async () => {
+  const getLook = vi.fn(async () => ({ appearance: "dark", textSize: "small" }))
+  const setLook = vi.fn(async () => ({}))
+  const { source } = gateway({ getLook, setLook })
+  expect(await source.look("17")).toEqual({
+    ok: true,
+    value: { appearance: "dark", textSize: "small" },
+  })
+  await source.setLook("17", { appearance: "light" })
+  expect(setLook.mock.lastCall).toEqual([
+    { simulatorId: "17", appearance: "light" },
+    { requestId: "id-1" },
+  ])
+})

@@ -646,6 +646,8 @@ const workspaceSlice = createSlice({
     ) => access.accessChosen(state, payload),
     startingAccessSet: (state, { payload }: Payload<{ mode: AccessMode }>) =>
       access.startingAccessSet(state, payload),
+    startsByItselfSet: (state, { payload }: Payload<{ byItself: boolean }>) =>
+      base.startsByItselfSet(state, payload),
     accessChoiceDropped: (state, { payload }: Payload<{ sessionId: string }>) =>
       access.accessChoiceDropped(state, payload),
     accessCaptured: (
@@ -656,8 +658,10 @@ const workspaceSlice = createSlice({
       base.baseChosen(state, payload),
     baseAsked: (state, { payload }: Payload<{ sessionId: string }>) =>
       base.baseAsked(state, payload),
-    baseRefused: (state, { payload }: Payload<{ sessionId: string }>) =>
-      base.baseRefused(state, payload),
+    baseRefused: (
+      state,
+      { payload }: Payload<{ sessionId: string; messageId: string }>,
+    ) => base.baseRefused(state, payload),
     baseUnsure: (state, { payload }: Payload<{ sessionId: string }>) =>
       base.baseUnsure(state, payload),
     accessChanging: (

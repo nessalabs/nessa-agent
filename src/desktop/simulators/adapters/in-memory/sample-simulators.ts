@@ -1,5 +1,7 @@
 import { simulatorBounds } from "@nessa/client/internal"
 import type { PictureReader, SimulatorsSource } from "../../application/ports"
+import { degreesOf, heldUpright, type Held } from "../../model/held"
+import type { Look } from "../../model/look"
 import type { PhoneInput } from "../../model/phone-inputs"
 import {
   hasHomeButton,
@@ -14,13 +16,23 @@ export const samplePhones: readonly Phone[] = [
   { phoneId: "17", name: "iPhone 17", system: "iOS 27.0", power: "off" },
   { phoneId: "17-pro", name: "iPhone 17 Pro", system: "iOS 27.0", power: "off" },
   { phoneId: "17-max", name: "iPhone 17 Pro Max", system: "iOS 27.0", power: "off" },
+  {
+    phoneId: "duo",
+    name: "iPhone Duo",
+    system: "iOS 27.0",
+    power: "off",
+    model: { name: "iPhone Duo", width: 1_398, height: 2_034, folds: true },
+  },
   { phoneId: "pad", name: "iPad Pro 11-inch", system: "iOS 27.0", power: "off" },
 ]
 
-const newScreen: Omit<SampleScreen, "shape"> = { typed: "", locked: false }
+const newScreen: Omit<SampleScreen, "shape" | "turn"> = { typed: "", locked: false }
 
 function screenAfter(screen: SampleScreen, input: PhoneInput): SampleScreen {
   switch (input.kind) {
+    case "fold":
+    case "turn":
+      return screen
     case "touch":
       return { ...screen, touched: input.at }
     case "type":
@@ -34,7 +46,7 @@ function screenAfter(screen: SampleScreen, input: PhoneInput): SampleScreen {
           return { ...screen, locked: !screen.locked }
         case "home":
         case "return":
-          return { shape: screen.shape, ...newScreen }
+          return { ...screen, touched: undefined, ...newScreen }
       }
   }
 }
@@ -43,13 +55,15 @@ export interface SampleMac extends Partial<PhonesListed> {
   readonly isTouchOff?: boolean
 }
 
-const oneOn = samplePhones.map((phone) =>
-  phone.phoneId === "17" ? { ...phone, power: "on" as const } : phone,
-)
+const withOn = (phoneId: string) =>
+  samplePhones.map((phone) =>
+    phone.phoneId === phoneId ? { ...phone, power: "on" as const } : phone,
+  )
 
 const macs: Readonly<Record<string, SampleMac>> = {
+  duo: { phones: withOn("duo") },
   "touch-off": { isTouchOff: true },
-  "no-helper": { phones: oneOn, missing: "helper" },
+  "no-helper": { phones: withOn("17"), missing: "helper" },
   "no-system": { phones: [], missing: "system", freeMegabytes: 98_000 },
 }
 
@@ -67,15 +81,19 @@ export function sampleSimulators({
   after,
   mac = {},
   startMs = 1_800,
+  held: startHeld = {},
 }: {
   after: (ms: number, run: () => void) => unknown
   mac?: SampleMac
   startMs?: number
+  held?: Partial<Held>
 }): SimulatorsSource {
   const { isTouchOff: startsOff = false, ...told } = mac
   let isTouchOff = startsOff
   let listed: PhonesListed = { phones: samplePhones, ...told }
   const screens = new Map<string, SampleScreen>()
+  const looks = new Map<string, Look>()
+  const helds = new Map<string, Held>()
   const readers = new Map<PictureReader, string>()
   let touches = 0
   const done = async () => ({ ok: true, value: undefined }) as const
@@ -85,21 +103,47 @@ export function sampleSimulators({
     )
     listed = { ...listed, phones }
   }
+  const lookOf = (phoneId: string): Look =>
+    looks.get(phoneId) ?? { appearance: "light", textSize: "large" }
+  const heldOf = (phoneId: string): Held => {
+    const folds = listed.phones.find((each) => each.phoneId === phoneId)?.model?.folds
+    return (
+      helds.get(phoneId) ?? {
+        ...heldUpright,
+        ...(folds ? { hinge: 0 } : {}),
+        ...startHeld,
+      }
+    )
+  }
   const screenOf = (phoneId: string): SampleScreen => {
     const phone = listed.phones.find((each) => each.phoneId === phoneId)
-    const shape =
-      phone && isTablet(phone)
+    const { hinge = 0, orientation } = heldOf(phoneId)
+    const isInside = hinge > 90
+    const shape = phone?.model?.folds
+      ? isInside
+        ? "inside"
+        : "outside"
+      : phone && isTablet(phone)
         ? "tablet"
         : phone && hasHomeButton(phone)
           ? "button"
           : "phone"
-    return screens.get(phoneId) ?? { shape, ...newScreen }
+    const turn = (degreesOf(orientation) + (isInside ? 90 : 0)) % 360
+    return {
+      ...(screens.get(phoneId) ?? newScreen),
+      shape,
+      turn,
+      isDark: lookOf(phoneId).appearance === "dark",
+    }
   }
   const show = async (phoneId: string) => {
+    const held = { ...heldOf(phoneId), turn: screenOf(phoneId).turn }
+    const watching = () =>
+      [...readers].flatMap(([reader, watched]) => (watched === phoneId ? [reader] : []))
+    for (const reader of watching()) await reader.draw({ kind: "held", held })
     const bytes = await samplePicture(screenOf(phoneId))
     if (!bytes) return
-    for (const [reader, watched] of readers)
-      if (watched === phoneId) await reader.draw({ kind: "still", bytes })
+    for (const reader of watching()) await reader.draw({ kind: "still", bytes })
   }
   const without = (...keys: readonly ("missing" | "install")[]) => {
     const rest = { ...listed }
@@ -148,8 +192,19 @@ export function sampleSimulators({
       without("install")
       return done()
     },
+    look: async (phoneId) => ({ ok: true, value: lookOf(phoneId) }),
+    setLook: async (phoneId, look) => {
+      looks.set(phoneId, { ...lookOf(phoneId), ...look })
+      await show(phoneId)
+      return done()
+    },
     input: async (phoneId, input) => {
-      if (isTouchOff) return { ok: false, why: "touchOff" }
+      if (input.kind === "fold")
+        helds.set(phoneId, { ...heldOf(phoneId), hinge: input.degrees })
+      if (input.kind === "turn")
+        helds.set(phoneId, { ...heldOf(phoneId), orientation: input.to })
+      const isMoved = input.kind === "fold" || input.kind === "turn"
+      if (isTouchOff && !isMoved) return { ok: false, why: "touchOff" }
       screens.set(phoneId, screenAfter(screenOf(phoneId), input))
       await show(phoneId)
       return done()

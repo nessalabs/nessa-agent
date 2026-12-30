@@ -1015,6 +1015,63 @@
       "repeat": "once",
       "answeredWithin": 400
     },
+    "simulators.fold": {
+      "errors": [
+        "simulator_failed",
+        "simulator_not_found",
+        "simulator_off",
+        "simulator_stopped",
+        "simulators_not_ready"
+      ],
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-simulators-apple/tests/simulators.rs::spec_sim_020_a_fold_or_a_turn_asked_again_is_done_once"
+      ],
+      "answeredWithin": 400
+    },
+    "simulators.turn": {
+      "errors": [
+        "simulator_failed",
+        "simulator_not_found",
+        "simulator_off",
+        "simulator_stopped",
+        "simulators_not_ready"
+      ],
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-simulators-apple/tests/simulators.rs::spec_sim_020_a_fold_or_a_turn_asked_again_is_done_once"
+      ],
+      "answeredWithin": 400
+    },
+    "simulators.getLook": {
+      "errors": [
+        "simulator_failed",
+        "simulator_not_found",
+        "simulator_off",
+        "simulator_stopped",
+        "simulators_not_ready"
+      ],
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 400
+    },
+    "simulators.setLook": {
+      "errors": [
+        "simulator_failed",
+        "simulator_not_found",
+        "simulator_off",
+        "simulator_stopped",
+        "simulators_not_ready"
+      ],
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-simulators-apple/tests/simulators.rs::spec_sim_022_a_look_asked_again_is_set_once"
+      ],
+      "answeredWithin": 400
+    },
     "simulators.type": {
       "errors": [
         "simulator_failed",

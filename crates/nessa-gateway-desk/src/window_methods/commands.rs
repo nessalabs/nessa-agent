@@ -35,15 +35,13 @@ fn screen_event(told: ScreenTold) -> Event {
             nessa_contract_desk::events::WINDOW_SCREEN_ASKED,
             serde_json::to_value(ScreenAsk {
                 command_id: id,
-                execution_id: execution,
+                turn_id: execution,
                 action: screen_action(action),
             }),
         ),
         ScreenTold::Ended { execution } => (
             nessa_contract_desk::events::WINDOW_SCREEN_ENDED,
-            serde_json::to_value(ScreenEnded {
-                execution_id: execution,
-            }),
+            serde_json::to_value(ScreenEnded { turn_id: execution }),
         ),
     };
     Event {

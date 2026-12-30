@@ -8,17 +8,28 @@ import {
 } from "./asked"
 import { Finger, tapMs } from "./finger"
 import { typedByKeys, type Key } from "./us-keyboard"
-import { edgeOf, turnIsKnown, uprightSpot, type Screen, type Shown } from "./turned"
+import type { Poses } from "./picture"
+import {
+  edgeOf,
+  turnIsKnown,
+  uprightSpot,
+  type Orientation,
+  type Screen,
+  type Shown,
+} from "./turned"
 import type { Input, Reply } from "./wire"
 
 const touchKind = 0x03
 const buttonKind = 0x04
 const keyKind = 0x06
+const turnKind = 0x07
 const command = 0xe3
 const shift = 0xe1
 const letterV: Key = { usage: 0x19, shift: false }
 const keys = { delete: 0x2a, return: 0x28 } as const
 const stepMs = 16
+const turnMs = 4_000
+const lookMs = 50
 
 export type Told = { readonly elements: readonly Element[] } | { readonly at: Spot }
 
@@ -31,6 +42,7 @@ export interface Parts {
   readonly post: (path: string, sent: object) => Promise<Reply>
   readonly pasteboard: (sent: object) => Promise<Reply>
   readonly input: Input
+  readonly poses: Pick<Poses, "now">
   readonly wait: (ms: number) => Promise<void>
   readonly now: () => number
   readonly run: string
@@ -138,6 +150,11 @@ export class Simulator {
         return asked.byKeys ? this.#typeByKeys(asked.text) : this.#paste(asked.text)
       case "press":
         return this.#press(asked.button)
+      case "fold":
+        await this.parts.input.fold(asked.degrees)
+        return undefined
+      case "turn":
+        return this.#turn(asked.to)
     }
   }
 
@@ -206,6 +223,16 @@ export class Simulator {
       throw halfDone(error)
     }
     await begun(() => touch("end", at))
+  }
+
+  async #turn(orientation: Orientation): Promise<undefined> {
+    const { input, poses, wait, now } = this.parts
+    await input.tell(turnKind, { orientation })
+    const began = now()
+    while (poses.now?.orientation !== orientation) {
+      if (now() - began > turnMs) throw new NotDone("refused", "The phone didn’t turn")
+      await wait(lookMs)
+    }
   }
 
   async #press(button: PhoneButton): Promise<undefined> {
