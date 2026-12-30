@@ -17,7 +17,7 @@ sources:
   - src/panel/adapters/asked-place.ts
   - crates/nessa-conversation/src/application/screen_asks.rs
   - crates/nessa-conversation/src/application/service/tools/screen_use.rs
-sourceRevision: "b31a8952bed31141189b0c5cb6559e50f48d802f"
+sourceRevision: "3e65d9ff7ff5b9797f906f1aa58d1fae9f97a6e5"
 diagramLinks: {}
 model:
   spec: tla/services/host/TypeWhereAsked.tla
@@ -117,7 +117,8 @@ and the selection from before comes back.
 ## Who owns what
 
 - **Which field an ask is about, and its latest reading**: Nessa Panel's host.
-- **Whether the turn runs**: the gateway. It tells the panel when it ends. A
+- **Whether the turn runs**: the gateway. It tells the panel when it ends. The room to
+  say so is set aside when the turn starts, and a turn with no room gets no field. A
   request already on its way may still type until the host hears that.
 - **What is in the field**: the other app.
 - **Whether the agent may type**: Cedar.
