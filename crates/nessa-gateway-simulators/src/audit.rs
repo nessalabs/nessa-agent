@@ -29,7 +29,7 @@ const fn failure(error: &SimulatorError) -> &'static str {
         SimulatorError::RequestReused => "request_reused",
         SimulatorError::Stopped { .. } => "stopped",
         SimulatorError::ElementGone => "element_gone",
-        SimulatorError::TouchOff => "touch_off",
+        SimulatorError::TouchOff { .. } => "touch_off",
         SimulatorError::Failed { .. } => "failed",
     }
 }

@@ -544,10 +544,19 @@ it("[SIMVIEW-004|test|already-on] gets the helper by itself for a phone that is 
   const { source, asked, readers } = phones({ ...on("17"), missing: "helper" })
   await show(source, "17")
   expect(host.textContent).toContain("Getting it ready")
+  expect(host.textContent).not.toContain("Starting")
   expect(readers).toHaveLength(0)
   for (let steps = 0; steps < 16; steps += 1) await pass(500)
   expect(asked).toEqual(["install helper"])
   expect(readers).toHaveLength(1)
+})
+
+it("[SIMVIEW-004|test|already-on] never says that a phone that is already on is starting, however long its helper takes", async () => {
+  const { source } = phones({ ...on("17"), missing: "helper" })
+  await show({ ...source, install: () => new Promise(() => {}) }, "17")
+  await pass(30_000)
+  expect(host.textContent).toContain("Getting it ready")
+  expect(host.textContent).not.toContain("tart")
 })
 
 it("[SIMVIEW-007|test|finger-stays] a finger that rests is told each second until it is lifted", async () => {
@@ -594,7 +603,7 @@ it("[SIMVIEW-013|test|repair] says that touch is off, and repairs it after a pre
   expect(repair).toHaveBeenCalledExactlyOnceWith("17")
   expect(host.textContent).toContain("Repairing touch")
   await act(async () => repaired.finish(done))
-  expect(host.querySelector(".phone-trouble")?.textContent).toBe("")
+  expect(host.querySelector(".phone-notice")).toBeNull()
 })
 
 it("[SIMVIEW-013|test|stays] keeps saying so when a finger that touch stopped under is lifted", async () => {

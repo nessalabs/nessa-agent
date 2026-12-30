@@ -47,7 +47,13 @@ export class NotDone extends Error {
   constructor(
     readonly why: Why,
     message: string,
+    readonly isBegun = false,
   ) {
     super(message)
   }
 }
+
+export const halfDone = (error: unknown) =>
+  error instanceof NotDone && error.why === "touchOff"
+    ? new NotDone("touchOff", error.message, true)
+    : new NotDone("perhapsDone", wordsOf(error))

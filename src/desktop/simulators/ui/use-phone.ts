@@ -154,7 +154,8 @@ export function usePhone({
     },
     download: () => change("install", () => source.install("system")),
     cancelDownload: () => change("cancel", () => source.cancelInstall()),
-    onTrouble: (trouble: Trouble) => tell({ type: "troubled", trouble }),
+    onTrouble: (phoneId: string, trouble: Trouble) =>
+      tell({ type: "troubled", trouble, phoneId }),
     onWorked: (isTouchOn: boolean) => tell({ type: "worked", isTouchOn }),
     isRepairing: session.repairing !== undefined,
     repair: async (phoneId: string) => {

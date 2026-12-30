@@ -16,14 +16,16 @@ pub enum SimulatorError {
     RequestReused,
     Stopped { perhaps_done: bool },
     ElementGone,
-    TouchOff,
+    TouchOff { perhaps_done: bool },
     Failed { words: String, perhaps_done: bool },
 }
 
 impl SimulatorError {
     pub(super) const fn is_final(&self) -> bool {
         match self {
-            Self::Stopped { perhaps_done } | Self::Failed { perhaps_done, .. } => *perhaps_done,
+            Self::Stopped { perhaps_done }
+            | Self::TouchOff { perhaps_done }
+            | Self::Failed { perhaps_done, .. } => *perhaps_done,
             _ => false,
         }
     }
@@ -57,7 +59,7 @@ pub trait Apple: Send + Sync + 'static {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum HelperFailure {
     Gone,
-    TouchOff,
+    TouchOff { perhaps_done: bool },
     Refused(String),
     NotDone(String),
     PerhapsDone(String),

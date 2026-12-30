@@ -152,11 +152,29 @@ export function SimulatorView({
         <span
           className="phone-trouble"
           role="status"
-          title={note ? undefined : trouble?.reason}
+          title={note || trouble?.isTouchOff ? undefined : trouble?.reason}
         >
-          {phone.isRepairing ? "Repairing touch" : (note ?? trouble?.words)}
+          {note ?? (trouble?.isTouchOff ? undefined : trouble?.words)}
         </span>
-        {!note && trouble?.isTouchOff && shown.kind === "phone" && shown.phone ? (
+        {picture?.state.is === "lost" ? (
+          <Button type="button" variant="tinted" size="sm" onClick={picture.again}>
+            Try again
+          </Button>
+        ) : null}
+      </span>
+    </>
+  )
+  const isTouchOff = trouble?.isTouchOff ?? false
+  const touchNotice =
+    shown.kind === "phone" &&
+    shown.phone &&
+    shown.power === "on" &&
+    (phone.isRepairing || isTouchOff) ? (
+      <div className="phone-notice">
+        <span role="status" title={trouble?.reason}>
+          {phone.isRepairing ? "Repairing touch" : trouble?.words}
+        </span>
+        {phone.isRepairing ? null : (
           <Button
             type="button"
             variant="tinted"
@@ -167,15 +185,9 @@ export function SimulatorView({
           >
             Repair
           </Button>
-        ) : null}
-        {picture?.state.is === "lost" ? (
-          <Button type="button" variant="tinted" size="sm" onClick={picture.again}>
-            Try again
-          </Button>
-        ) : null}
-      </span>
-    </>
-  )
+        )}
+      </div>
+    ) : null
   const page = () => {
     switch (shown.kind) {
       case "looking":
@@ -227,7 +239,9 @@ export function SimulatorView({
             phone={shown.phone}
             agentUse={shown.phone.phoneId === beside ? agentUse : undefined}
             onEnded={() => void phone.look()}
-            onTrouble={phone.onTrouble}
+            onTrouble={(told) => {
+              if (shown.phone) phone.onTrouble(shown.phone.phoneId, told)
+            }}
             onWorked={phone.onWorked}
             onPicture={setPicture}
           />
@@ -237,6 +251,7 @@ export function SimulatorView({
               phone={shown.phone}
               power={shown.power === "on" ? "starting" : shown.power}
               install={shown.install}
+              isAlreadyOn={shown.isAlreadyOn}
               isSlow={isSlow}
               trouble={trouble}
               onStart={() => {
@@ -253,6 +268,7 @@ export function SimulatorView({
     toolbar,
     page: (
       <div ref={pageRef} className="phone-page" data-simulator={shown.kind}>
+        {touchNotice}
         {page()}
       </div>
     ),

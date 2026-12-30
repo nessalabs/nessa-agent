@@ -125,7 +125,7 @@ sequenceDiagram
   Required scenarios: does-not-read-first, turned-phone, turned-elsewhere, no-accessibility, any-letter, by-keys, by-keys-broken, keys, finger-lifted, slow-phone, from-the-edge
 - **SIM-008** [test]: Calls on one simulator run one at a time in the order they came. A call on one never waits for another simulator. One that waited 4 minutes, a stop too, is refused as busy and does nothing.
   Required scenarios: in-order, apart, too-long
-- **SIM-009** [test]: A helper ends when Nessa does, also when Nessa is killed. One that ends by itself, or doesn't answer in time, or fails three calls in a row, is let go and the next call starts another. One that answered that something failed is kept until then. An input it may have done is answered as perhaps done.
+- **SIM-009** [test]: A helper ends when Nessa does, also when Nessa is killed. One that ends by itself, or doesn't answer in time, or fails three calls in a row, is let go and the next call starts another. One that answered that something failed is kept until then. An input it may have done is answered as perhaps done, also when touch was switched off halfway.
   Required scenarios: ends-with-nessa, next-call-starts-another, perhaps-done
 - **SIM-010** [test]: Only a process that has the run's secret is served by the helper, over a socket only this person of the computer can reach. No port is opened.
   Required scenarios: no-secret-refused, no-port

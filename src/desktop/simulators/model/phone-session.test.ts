@@ -176,5 +176,19 @@ it("[SIMVIEW-013|test|stays] says touch is off until a touch works or it is repa
   expect(phoneSession(same, failed as PhoneEvent).trouble).toEqual({
     words: "No answer",
     isTouchOff: true,
+    phoneId: "17",
   })
+})
+
+it("[SIMVIEW-013|test|stays] keeps what one phone refused off another that takes its place", () => {
+  const trouble = { words: "Off", isTouchOff: true }
+  const off = after(listed({ phones: [isOn] }), {
+    type: "troubled",
+    trouble,
+    phoneId: "17",
+  })
+  expect(phoneSession(off, { type: "beside", phoneId: "17" }).trouble).toMatchObject(
+    trouble,
+  )
+  expect(phoneSession(off, { type: "beside", phoneId: "16" }).trouble).toBeUndefined()
 })

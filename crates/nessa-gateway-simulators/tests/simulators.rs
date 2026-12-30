@@ -24,6 +24,10 @@ use serde_json::{json, Value};
 
 const PHONE: &str = "4F2E1B6A-0000-4000-8000-000000000001";
 
+const TOUCH_OFF: HelperFailure = HelperFailure::TouchOff {
+    perhaps_done: false,
+};
+
 struct Fixed;
 
 impl nessa_auth_ports::application::ports::Clock for Fixed {
@@ -82,7 +86,7 @@ impl Apple for Pretend {
     }
 
     async fn touch_is_off(&self, _: &SimulatorId) -> Result<bool, SimulatorError> {
-        Ok(self.0.lock().unwrap().helper == Some(HelperFailure::TouchOff))
+        Ok(self.0.lock().unwrap().helper == Some(TOUCH_OFF))
     }
 
     async fn repair_touch(&self, _: &SimulatorId) -> Result<(), SimulatorError> {
@@ -429,7 +433,7 @@ async fn spec_sim_018_a_moving_finger_is_told_step_by_step() {
 #[tokio::test]
 async fn spec_sim_019_touch_that_is_off_is_said_and_a_repair_is_recorded() {
     let world = world();
-    world.change(|phone| phone.helper = Some(HelperFailure::TouchOff));
+    world.change(|phone| phone.helper = Some(TOUCH_OFF));
     let tap = || world.tap(with(json!({ "elementId": "e1" })));
     let off = Err((Happened::Nothing, "simulator_touch_off", None));
     assert_eq!(tap().await, off);
@@ -454,6 +458,13 @@ async fn spec_sim_019_touch_that_is_off_is_said_and_a_repair_is_recorded() {
 #[tokio::test]
 async fn spec_sim_009_an_input_that_may_have_been_done_says_so() {
     let world = world();
+    let half = HelperFailure::TouchOff { perhaps_done: true };
+    world.change(|phone| phone.helper = Some(half));
+    let failed = world.tap(with(json!({ "elementId": "e1" }))).await;
+    assert_eq!(
+        failed,
+        Err((Happened::Unknown, "simulator_touch_off", None))
+    );
     let words = || "the helper ended".to_owned();
     let details = || Some(json!({ "reason": "the helper ended" }));
     for (failure, happened) in [

@@ -280,6 +280,43 @@ it("[SIM-007|test|finger-lifted] lifts the finger where it was when a move fails
   ])
 })
 
+it("[SIM-007|test|finger-lifted] says touch went off halfway through a swipe, not only that it failed", async () => {
+  const swiping = (failsAt: string) => {
+    const sent: string[] = []
+    const simulator = new Simulator({
+      get: () => Promise.resolve({ status: 200, body: { width: 1206, height: 2622 } }),
+      post: () => Promise.reject(new Error("unused")),
+      pasteboard: () => Promise.reject(new Error("unused")),
+      input: {
+        send: (_, message) => {
+          const { type } = message as { type: string }
+          sent.push(type)
+          return type === failsAt
+            ? Promise.reject(new NotDone("touchOff", "off"))
+            : Promise.resolve()
+        },
+      },
+      wait: () => Promise.resolve(),
+      now: () => 0,
+      run: "r",
+    })
+    const drag = { from: { x: 0.5, y: 0.8 }, to: { x: 0.5, y: 0.2 }, milliseconds: 48 }
+    const answer = simulator.answer({ id: 1, ask: "drag", ...drag })
+    return answer.then(
+      () => undefined,
+      (error: unknown) => ({ error, sent }),
+    )
+  }
+  expect(await swiping("begin")).toMatchObject({
+    error: { why: "touchOff", isBegun: false },
+    sent: ["begin"],
+  })
+  expect(await swiping("move")).toMatchObject({
+    error: { why: "touchOff", isBegun: true },
+    sent: ["begin", "move", "end"],
+  })
+})
+
 it("[SIM-007|test|drag] moves in even steps from the first place to the last", async () => {
   const { ask, done } = await helper()
   const drag = { from: { x: 0.5, y: 0.8 }, to: { x: 0.5, y: 0.2 }, milliseconds: 48 }
@@ -388,7 +425,10 @@ it("[SIM-018|test|once] knows a finger that came before many others, and says wh
   expect(sent).toHaveLength(before)
   await step("d", 0)
   isOff = true
-  await expect(step("d", 1, 0.2)).rejects.toMatchObject({ why: "touchOff" })
+  await expect(step("d", 1, 0.2)).rejects.toMatchObject({
+    why: "touchOff",
+    isBegun: true,
+  })
 })
 
 function byHand(
@@ -614,7 +654,14 @@ it("[SIM-007|test|by-keys-broken] says a text may be half typed when a later let
   expect(await typing("ab", 1)).toMatchObject({ why: "refused" })
   expect(await typing("ab", 3)).toMatchObject({ why: "perhapsDone" })
   expect(await typing("aé", 3)).toMatchObject({ why: "perhapsDone" })
-  expect(await typing("ab", 3, "touchOff")).toMatchObject({ why: "touchOff" })
+  expect(await typing("ab", 1, "touchOff")).toMatchObject({
+    why: "touchOff",
+    isBegun: false,
+  })
+  expect(await typing("ab", 3, "touchOff")).toMatchObject({
+    why: "touchOff",
+    isBegun: true,
+  })
 })
 
 it("[SIM-007|test|keys] presses the delete and the return key", async () => {

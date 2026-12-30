@@ -8,6 +8,23 @@
   justify-content: center;
 }
 
+.phone-notice {
+  display: flex;
+  max-width: 100%;
+  min-height: 48px;
+  box-sizing: border-box;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 12px;
+  padding: 8px 16px;
+  color: var(--muted-foreground);
+  font-size: var(--desktop-text-body);
+  text-align: center;
+  text-wrap: balance;
+}
+
 .phone-stage {
   display: grid;
   width: 100%;
@@ -133,14 +150,14 @@
   pointer-events: none;
   transform: scale(1.35);
   transition:
-    opacity 260ms cubic-bezier(0.23, 1, 0.32, 1),
-    transform 260ms cubic-bezier(0.23, 1, 0.32, 1);
+    opacity var(--desktop-slow) cubic-bezier(0.23, 1, 0.32, 1),
+    transform var(--desktop-slow) cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .phone-finger[data-down] {
   opacity: 1;
   transform: none;
-  transition-duration: 90ms;
+  transition-duration: var(--desktop-fast);
 }
 
 @starting-style {
@@ -159,7 +176,7 @@
   background: rgb(154 160 170 / 55%);
   opacity: 0;
   pointer-events: none;
-  animation: phone-touched 320ms cubic-bezier(0.23, 1, 0.32, 1);
+  animation: phone-touched var(--desktop-slow) cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 @keyframes phone-touched {

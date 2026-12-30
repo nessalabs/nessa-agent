@@ -933,7 +933,12 @@ async fn spec_sim_015_a_refused_tap_or_a_refused_picture_leaves_the_picture_of_o
     world.all.act(new(), id(ON), spot()).await.unwrap_err();
     world.shows(json!({ "shadowed": true }));
     let refused = world.all.act(new(), id(ON), spot()).await;
-    assert_eq!(refused, Err(SimulatorError::TouchOff));
+    assert_eq!(
+        refused,
+        Err(SimulatorError::TouchOff {
+            perhaps_done: false
+        })
+    );
     world.shows(json!({ "noPicture": true }));
     assert!(world.all.watch(&id(ON)).await.is_err());
     for _ in 0..8 {
@@ -981,7 +986,12 @@ async fn spec_sim_019_a_repair_makes_touches_work_again() {
     let world = world();
     world.shows(json!({ "shadowed": true }));
     let refused = world.all.act(new(), id(ON), spot()).await;
-    assert_eq!(refused, Err(SimulatorError::TouchOff));
+    assert_eq!(
+        refused,
+        Err(SimulatorError::TouchOff {
+            perhaps_done: false
+        })
+    );
     world
         .all
         .repair(asked("one", "person"), id(ON))

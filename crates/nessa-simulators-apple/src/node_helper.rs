@@ -57,6 +57,8 @@ struct Answered {
     ok: Option<Done>,
     why: Option<Why>,
     words: Option<String>,
+    #[serde(default)]
+    begun: bool,
 }
 
 #[derive(Default, Deserialize)]
@@ -264,7 +266,9 @@ impl Helper for NodeHelper {
                 at: done.at.and_then(|at| Spot::new(at.x, at.y)),
             }),
             (None, Some(Why::Gone)) => Err(HelperFailure::Gone),
-            (None, Some(Why::TouchOff)) => Err(HelperFailure::TouchOff),
+            (None, Some(Why::TouchOff)) => Err(HelperFailure::TouchOff {
+                perhaps_done: answered.begun,
+            }),
             (None, Some(Why::Refused)) => Err(HelperFailure::Refused(words)),
             (None, Some(Why::NotDone)) => Err(HelperFailure::NotDone(words)),
             (None, Some(Why::PerhapsDone)) => Err(HelperFailure::PerhapsDone(words)),

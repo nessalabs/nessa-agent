@@ -1,6 +1,6 @@
 import {
+  halfDone,
   NotDone,
-  wordsOf,
   type Asked,
   type Element,
   type PhoneButton,
@@ -203,7 +203,7 @@ export class Simulator {
       }
     } catch (error) {
       await touch("end", at).catch(() => {})
-      throw new NotDone("perhapsDone", wordsOf(error))
+      throw halfDone(error)
     }
     await begun(() => touch("end", at))
   }
@@ -255,8 +255,7 @@ async function begun<Done>(step: () => Promise<Done>): Promise<Done> {
   try {
     return await step()
   } catch (error) {
-    if (error instanceof NotDone && error.why === "touchOff") throw error
-    throw new NotDone("perhapsDone", wordsOf(error))
+    throw halfDone(error)
   }
 }
 

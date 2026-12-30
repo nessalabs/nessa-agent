@@ -404,9 +404,9 @@ impl Simulators {
     ) -> Result<T, SimulatorError> {
         let failures = match &done {
             Ok(_) => Some(0),
-            Err(HelperFailure::Gone | HelperFailure::TouchOff | HelperFailure::Refused(_)) => {
-                held.as_ref().map(|held| held.failures)
-            }
+            Err(
+                HelperFailure::Gone | HelperFailure::TouchOff { .. } | HelperFailure::Refused(_),
+            ) => held.as_ref().map(|held| held.failures),
             Err(HelperFailure::NotDone(_) | HelperFailure::PerhapsDone(_)) => {
                 held.as_ref().map(|held| held.failures + 1)
             }
@@ -442,7 +442,7 @@ impl Simulators {
     async fn why(&self, id: &SimulatorId, failure: HelperFailure) -> SimulatorError {
         match failure {
             HelperFailure::Gone => SimulatorError::ElementGone,
-            HelperFailure::TouchOff => SimulatorError::TouchOff,
+            HelperFailure::TouchOff { perhaps_done } => SimulatorError::TouchOff { perhaps_done },
             HelperFailure::PerhapsDone(words)
             | HelperFailure::Lost {
                 words,
