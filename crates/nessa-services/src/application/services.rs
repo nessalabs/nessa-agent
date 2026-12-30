@@ -365,7 +365,13 @@ impl Parts {
     async fn stop_all(self: &Arc<Self>, chat: &ConversationId, by: Actor) -> Result<(), NotDone> {
         let stops = self.of_chat(chat).into_iter().map(|slot| {
             let (parts, by) = (self.clone(), by.clone());
-            tokio::spawn(async move { parts.stop(&slot, by).await })
+            tokio::spawn(async move {
+                let answer = parts.stop(&slot, by.clone()).await;
+                if let Err(why) = &answer {
+                    parts.refused_of(&slot, by, why).await;
+                }
+                answer
+            })
         });
         let stops: Vec<_> = stops.collect();
         let mut held_back = None;

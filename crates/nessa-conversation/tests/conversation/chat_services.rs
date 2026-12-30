@@ -32,6 +32,9 @@ impl ChatServices for OneServer {
 
     fn chat_left<'a>(&'a self, _: &'a ConversationId) -> ConversationFuture<'a, ()> {
         Box::pin(async {
+            if self.still_runs.load(Ordering::SeqCst) {
+                return Err(ConversationError::Unavailable);
+            }
             self.is_over.store(true, Ordering::SeqCst);
             Ok(())
         })
@@ -104,6 +107,27 @@ async fn spec_services_004_still_running_holds_it() {
 }
 
 #[tokio::test]
+async fn spec_services_004_nessa_asks_again_by_itself() {
+    let directory = tempfile::tempdir().unwrap();
+    let services = Arc::new(OneServer::default());
+    services.still_runs.store(true, Ordering::SeqCst);
+    let (service, storage, metadata) = beside(&directory.path().join("data"), services.clone());
+    let target = id();
+    create(&service, &target).await;
+    let held = service.delete(target.clone(), caller("delete")).await;
+    assert!(held.is_err(), "{held:?}");
+    services.still_runs.store(false, Ordering::SeqCst);
+    let asks_again = async {
+        while !services.is_over.load(Ordering::SeqCst) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let again = tokio::time::timeout(Duration::from_secs(10), asks_again).await;
+    again.expect("the deletion goes on without a second call");
+    retire(service, storage, metadata).await;
+}
+
+#[tokio::test]
 async fn spec_services_010_there_after_a_restart() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
@@ -165,6 +189,32 @@ async fn spec_services_012_a_chat_that_was_taken_back_ends_its_servers() {
     let target = id();
     create(&service, &target).await;
     service.halt(&target, &caller("halt")).await.unwrap();
+    assert!(services.is_over.load(Ordering::SeqCst));
+    retire(service, storage, metadata).await;
+}
+
+#[tokio::test]
+async fn spec_services_012_a_server_that_stays_leaves_the_agent_stopped() {
+    let directory = tempfile::tempdir().unwrap();
+    let services = Arc::new(OneServer::default());
+    services.still_runs.store(true, Ordering::SeqCst);
+    let (service, storage, metadata) = beside(&directory.path().join("data"), services.clone());
+    let target = id();
+    create(&service, &target).await;
+    let has_agent = || async {
+        service
+            .inner
+            .conversations
+            .lock()
+            .await
+            .contains_key(&target)
+    };
+    assert!(has_agent().await);
+    let halted = service.halt(&target, &caller("halt")).await;
+    assert!(halted.is_err(), "the handover asks again");
+    assert!(!has_agent().await, "its agent stopped");
+    services.still_runs.store(false, Ordering::SeqCst);
+    service.halt(&target, &caller("halt-again")).await.unwrap();
     assert!(services.is_over.load(Ordering::SeqCst));
     retire(service, storage, metadata).await;
 }

@@ -665,13 +665,13 @@ and Kani proofs. The rules are in the [artifact store feature](../../design/feat
 A chat's services ([services](../../design/features/gateway/running-services.md)) are
 servers its agent starts. `crates/nessa-services-core/` decides each step, with no I/O and
 Kani proofs. `crates/nessa-services/` runs one task for each service and owns the ports
-`Keeper`, `ServiceStore`, `Ports` and `Logs`. `crates/nessa-services-host/` keeps the
+`Keeper`, `ServiceStore`, `Ports`, `Logs` and `Places`. `crates/nessa-services-host/` keeps the
 programs through Shepherd, the rows and the record in `services.sqlite3`, and the logs.
 `crates/nessa-gateway-services/` answers the `services.*` calls.
 `nessa-server/src/composition/services.rs` wires all of it, gives agents the built-in
 `nessa-services` tools and ends the services of a chat that is gone.
-`nessa-conversation` knows only its port `ChatServices`: what to show beside a chat, and
-that a chat goes.
+`nessa-conversation` knows only its port `ChatServices`: what to show beside a chat,
+whether its services stay still while it moves, and that a chat left or goes.
 
 A person's bookmarks ([bookmarks](../../design/features/gateway/bookmarks.md)) are
 one tree of folders and pages. `crates/nessa-bookmarks-core/` decides where a step

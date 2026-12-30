@@ -33,6 +33,7 @@ struct World {
     busy: Mutex<u32>,
     unreachable: Mutex<bool>,
     is_away: Mutex<bool>,
+    slow_look: Mutex<Option<Duration>>,
     answering: Mutex<HashSet<u16>>,
     rows: Mutex<HashMap<ServiceId, Service>>,
     entries: Mutex<Vec<Entry>>,
@@ -182,6 +183,10 @@ impl Places for Host {
 #[async_trait]
 impl Ports for Host {
     async fn answers(&self, port: Port) -> bool {
+        let slow = *self.0.slow_look.lock().unwrap();
+        if let Some(slow) = slow {
+            tokio::time::sleep(slow).await;
+        }
         self.0.answering.lock().unwrap().contains(&port.number())
     }
 }
@@ -662,6 +667,22 @@ async fn spec_services_012_nothing_starts_while_its_chat_moves() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn spec_services_012_a_start_that_waited_asks_where_its_chat_is_now() {
+    let world = Arc::new(World::default());
+    *world.slow_look.lock().unwrap() = Some(Duration::from_secs(10));
+    let services = gateway(&world).await;
+    let first = services.start(web(), agent());
+    let waited = services.start(asked("chat-1", "api", "run", None), agent());
+    let leaves = async {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        *world.is_away.lock().unwrap() = true;
+    };
+    let (first, waited, ()) = tokio::join!(first, waited, leaves);
+    assert!(matches!(first, Ok(Started::Now(_))), "{first:?}");
+    assert_eq!(waited, Err(NotDone::ChatIsElsewhere));
+}
+
+#[tokio::test(start_paused = true)]
 async fn spec_services_006_a_refused_removal_is_on_record() {
     let world = Arc::new(World::default());
     let services = gateway(&world).await;
@@ -683,6 +704,12 @@ async fn spec_services_012_what_ran_for_a_chat_that_left_ends() {
     world.will_not_end.lock().unwrap().insert(web.id.clone());
     let of = chat("chat-1");
     assert_eq!(services.chat_left(&of).await, Err(NotDone::StillRuns));
+    {
+        let entries = world.entries.lock().unwrap();
+        let last = entries.last().unwrap();
+        assert_eq!(last.what, What::Refused { why: "still-runs" });
+        assert_eq!(last.by, Actor::ChatLeft);
+    }
     world.will_not_end.lock().unwrap().clear();
     services.chat_left(&of).await.unwrap();
     assert_eq!(world.running(), 0);

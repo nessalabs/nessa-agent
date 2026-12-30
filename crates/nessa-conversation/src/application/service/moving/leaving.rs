@@ -210,9 +210,21 @@ impl ConversationService {
         id: &ConversationId,
         caller: &ConversationCaller,
     ) -> Result<(), ConversationError> {
-        if let Some(services) = &self.inner.chat_services {
-            services.chat_left(id).await?;
-        }
+        let services = async {
+            match &self.inner.chat_services {
+                Some(services) => services.chat_left(id).await,
+                None => Ok(()),
+            }
+        };
+        let (work, services) = tokio::join!(self.halt_work(id, caller), services);
+        work.and(services)
+    }
+
+    async fn halt_work(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+    ) -> Result<(), ConversationError> {
         let has_slot = self.inner.conversations.lock().await.contains_key(id);
         let is_open = has_slot || self.marked(id).is_some();
         if !is_open && !self.background_task_runs_for(id) {
