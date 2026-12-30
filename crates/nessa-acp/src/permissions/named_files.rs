@@ -48,7 +48,7 @@ fn beside_files(tool: &str) -> Option<&'static [&'static str]> {
 }
 
 /// What a request's metadata says that names no file.
-const METADATA_THAT_NAMES_NO_FILE: [&str; 2] = ["permission", "claudeCode"];
+const METADATA_THAT_NAMES_NO_FILE: &str = "permission";
 const PARAMS_THAT_NAME_NO_FILE: [&str; 6] = [
     "reason",
     "itemId",
@@ -78,6 +78,8 @@ pub(crate) struct FilesAsked<'a> {
     pub(crate) arguments_json: &'a str,
     pub(crate) locations: Option<&'a [FileLocation]>,
     pub(crate) metadata: Option<&'a Value>,
+    /// The metadata key the agent describes the call itself under.
+    pub(crate) own_metadata: Option<&'a str>,
 }
 
 /// Every file a request names: in its arguments, in a patch, in the call a
@@ -104,7 +106,7 @@ pub(crate) fn files_named(asked: &FilesAsked<'_>) -> NamedFiles {
                 }
             }
             ("toolCall", Value::Object(call)) if patches => named.repeated(call),
-            ("metadata", value) if patches => named.metadata(value),
+            ("metadata", value) if patches => named.metadata(value, None),
             ("edits", Value::Array(edits)) if tool == "multiedit" => {
                 for edit in edits {
                     named.edit(edit);
@@ -115,7 +117,7 @@ pub(crate) fn files_named(asked: &FilesAsked<'_>) -> NamedFiles {
         }
     }
     if let Some(metadata) = asked.metadata {
-        named.metadata(metadata);
+        named.metadata(metadata, asked.own_metadata);
     }
     for location in asked.locations.unwrap_or_default() {
         named.file(location.path().as_str());
@@ -154,8 +156,8 @@ impl NamedFiles {
         }
     }
 
-    /// The folder a pattern starts in, `from` the call's own path. One that climbs out, or could expand to another start, is not
-    /// understood.
+    /// The folder a pattern starts in, `from` the call's own path. One that
+    /// climbs out, or could expand to another start, is not understood.
     fn pattern(&mut self, from: Option<&str>, pattern: &str) {
         let odd = ["..", "~", "{/", ",/"];
         self.whole &= !odd.iter().any(|odd| pattern.contains(odd));
@@ -193,7 +195,7 @@ impl NamedFiles {
         }
     }
 
-    fn metadata(&mut self, metadata: &Value) {
+    fn metadata(&mut self, metadata: &Value, own: Option<&str>) {
         let Value::Object(metadata) = metadata else {
             self.whole &= metadata.is_null();
             return;
@@ -206,7 +208,8 @@ impl NamedFiles {
                     });
                 }
                 (key, value) => {
-                    self.whole &= value.is_null() || METADATA_THAT_NAMES_NO_FILE.contains(&key);
+                    self.whole &=
+                        value.is_null() || key == METADATA_THAT_NAMES_NO_FILE || own == Some(key);
                 }
             }
         }
@@ -221,7 +224,7 @@ impl NamedFiles {
                     }
                 }
                 ("content", value) => self.whole &= value.is_null(),
-                ("_meta", value) => self.metadata(value),
+                ("_meta", value) => self.metadata(value, None),
                 (key, value) => self.beside_a_path(key, value),
             }
         }

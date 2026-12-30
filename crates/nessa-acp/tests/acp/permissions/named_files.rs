@@ -55,6 +55,17 @@ fn spec_lasting_002_what_a_request_says_around_the_call_counts() {
         let repeated = json!({ "metadata": metadata });
         assert_eq!(named("edit", &repeated, None).whole, all, "{metadata}");
     }
+    let metadata = json!({ "claudeCode": { "toolName": "Edit" } });
+    for (own_metadata, whole) in [(Some("claudeCode"), true), (None, false)] {
+        let asked = FilesAsked {
+            tool: "Edit",
+            arguments_json: &edit.to_string(),
+            metadata: Some(&metadata),
+            own_metadata,
+            ..FilesAsked::default()
+        };
+        assert_eq!(files_named(&asked).whole, whole, "{own_metadata:?}");
+    }
 }
 
 #[test]

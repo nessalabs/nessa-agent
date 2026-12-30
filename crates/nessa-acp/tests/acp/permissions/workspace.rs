@@ -246,7 +246,7 @@ impl Tree {
             kind: Some(kind),
             arguments_json: &arguments.to_string(),
             locations: Some(&reported),
-            metadata: None,
+            ..FilesAsked::default()
         });
         let subject = ReviewSubject {
             kind: Some(kind),

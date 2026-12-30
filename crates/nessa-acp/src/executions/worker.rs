@@ -3300,6 +3300,7 @@ impl<P: AcpProfile> Worker<P> {
             arguments_json: &input.arguments_json,
             locations: observed.locations().as_deref(),
             metadata: params.get("_meta"),
+            own_metadata: self.profile.errors().own_metadata(),
         });
         let reading = bounded_review(
             &*self.config.clock,
