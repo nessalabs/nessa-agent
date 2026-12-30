@@ -18,7 +18,7 @@ import { sessionOf } from "../../workspace/application/workspace-state"
 import type {
   DictationController,
   DictationSnapshot,
-} from "../application/dictation-controller"
+} from "../../../dictation/application/dictation-controller"
 
 const DictationContext = createContext<DictationController | undefined>(undefined)
 

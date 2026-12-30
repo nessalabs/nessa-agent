@@ -28,6 +28,8 @@ pub const PATHS_DROPPED: &str = "nessa://paths-dropped";
 pub const CALL_PILL_PICTURE: &str = "nessa://call-pill-picture";
 pub const CALL_PILL_PRESS: &str = "nessa://call-pill-press";
 pub const PERMISSION_GRANT_VIEW: &str = "nessa://permission-grant-view";
+pub const ASK_HOLD: &str = "nessa://ask-hold";
+pub const ASKED: &str = "nessa://asked";
 pub const SETUP_RECORDED: &str = "nessa://setup-recorded";
 pub const GATEWAY_STARTUP: &str = "nessa://gateway-startup";
 #[cfg(any(target_os = "macos", target_os = "linux"))]

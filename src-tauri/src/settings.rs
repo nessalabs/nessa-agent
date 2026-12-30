@@ -9,6 +9,8 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
+use crate::ask::domain::AskKeys;
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
@@ -49,6 +51,8 @@ pub struct Panel {
     pub width: f64,
     pub height: Option<f64>,
     pub min_width: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ask_keys: Option<String>,
 }
 
 impl Default for Panel {
@@ -57,7 +61,17 @@ impl Default for Panel {
             width: 420.0,
             height: None,
             min_width: 420.0,
+            ask_keys: None,
         }
+    }
+}
+
+impl Panel {
+    pub fn asks_with(&self) -> AskKeys {
+        self.ask_keys
+            .as_deref()
+            .and_then(AskKeys::named)
+            .unwrap_or_default()
     }
 }
 
@@ -243,6 +257,27 @@ mod tests {
     fn an_agent_name_this_build_does_not_know_is_kept_as_written() {
         let settings = parse(r#"{ "onboarding": { "agent": "gemini" } }"#).unwrap();
         assert_eq!(settings.onboarding.agent.as_deref(), Some("gemini"));
+    }
+
+    #[test]
+    fn spec_holdask_006_the_chosen_ask_keys_survive_a_reload() {
+        let path = PathBuf::from("settings.json");
+        let store = FakeStorage::default();
+        assert_eq!(
+            load_from(&path, &store).panel.asks_with(),
+            AskKeys::ControlOption
+        );
+        update_in(&path, &store, |settings| {
+            settings.panel.ask_keys = Some(AskKeys::OptionCommand.name().into());
+        })
+        .unwrap();
+        assert_eq!(
+            load_from(&path, &store).panel.asks_with(),
+            AskKeys::OptionCommand
+        );
+        let unknown = parse(r#"{ "panel": { "askKeys": "fn-space" } }"#).unwrap();
+        assert_eq!(unknown.panel.asks_with(), AskKeys::ControlOption);
+        assert_eq!(unknown.panel.ask_keys.as_deref(), Some("fn-space"));
     }
 
     #[test]

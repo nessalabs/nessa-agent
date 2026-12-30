@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "ask",
+  "description": "The bar shown while the ask keys are held hears the host say so. Showing, placing and hiding it are native (ask), so it needs no window grant.",
+  "windows": ["ask"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

@@ -267,9 +267,33 @@ fn parts_and_older_models_are_removed_when_the_app_opens() {
     for stray in ["part-0123", "an-older-model"] {
         std::fs::create_dir(bench.root.join(stray)).unwrap();
     }
+    let long_ago = nessa_timer::clock::wall_now() - std::time::Duration::from_secs(2 * 60 * 60);
+    std::fs::File::open(bench.root.join("part-0123"))
+        .unwrap()
+        .set_modified(long_ago)
+        .unwrap();
+    std::fs::create_dir(bench.root.join("part-9876")).unwrap();
     let again = Bench::opened(&bench.root, &bench.files, &bench.source, &bench.told);
     assert_eq!(again.told().state, SpeechModelState::Ready);
-    assert_eq!(bench.folders(), [bench.files.folder()]);
+    let mut left = [bench.files.folder(), "part-9876".to_owned()];
+    left.sort();
+    let mut folders = bench.folders();
+    folders.sort();
+    assert_eq!(folders, left);
+}
+
+#[test]
+fn a_model_the_other_app_placed_is_ready_without_another_download() {
+    let bench = Bench::whole();
+    let other = Bench::opened(&bench.root, &bench.files, &bench.source, &bench.told);
+    assert_eq!(
+        other.told().state,
+        SpeechModelState::Missing { problem: None }
+    );
+    bench.get();
+    let (told, download) = other.begin();
+    assert_eq!(told.state, SpeechModelState::Ready);
+    assert_eq!(download, None);
 }
 
 #[test]

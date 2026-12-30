@@ -1,4 +1,4 @@
-import type { CaptureArbiter } from "../../capture"
+import type { CaptureArbiter } from "../../../capture"
 import { lazyCode } from "../../lazy/lazy-code"
 import {
   TransportRefused,

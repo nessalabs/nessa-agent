@@ -66,7 +66,9 @@ export function beginSend(
     turns: retry
       ? conv.turns.map((turn) => (turn.id === retry.id ? userTurn : turn))
       : [...conv.turns, userTurn],
-    draft: input.besideDraft ? conv.draft : [],
+    draft: input.besideDraft
+      ? conv.draft.filter((part) => part.type !== "file" || !sent.has(part.placementId))
+      : [],
     draftReset: input.besideDraft ? conv.draftReset : (conv.draftReset ?? 0) + 1,
     phase: "thinking",
     pending: "",
@@ -240,9 +242,14 @@ export function draftMessage(
   content: MessageContent,
   besideDraft = false,
 ): MessageContent {
+  const named = new Set(
+    content.flatMap((part) => (part.type === "file" ? [part.placementId] : [])),
+  )
   return [
     ...content.filter((part) => part.type === "text" || part.type === "pasted-text"),
-    ...(besideDraft ? [] : conv.draft.filter((part) => part.type === "file")),
+    ...conv.draft.filter(
+      (part) => part.type === "file" && (!besideDraft || named.has(part.placementId)),
+    ),
   ]
 }
 

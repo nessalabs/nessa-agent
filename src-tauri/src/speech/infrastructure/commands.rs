@@ -3,20 +3,22 @@ use tauri::{AppHandle, Emitter, State, WebviewWindow};
 
 use super::wire::{not_heard, ModelWire, NotHeardWire, WordsWire};
 use super::SpeechDeps;
-use crate::desktop_window::{only_desktop, DESKTOP_WINDOW};
 use crate::speech::application::{ModelTold, ToldModel};
 use crate::speech::domain::{samples, NotHeard};
 
 const MODEL_CHANGED: &str = "nessa://speech-model";
 const TOKEN_HEADER: &str = "x-nessa-speech-token";
 
-pub struct WindowTold(pub AppHandle);
+pub struct WindowTold {
+    pub app: AppHandle,
+    pub window: &'static str,
+}
 
 impl ModelTold for WindowTold {
     fn told(&self, told: ToldModel) {
         if let Err(error) = self
-            .0
-            .emit_to(DESKTOP_WINDOW, MODEL_CHANGED, ModelWire::from(told))
+            .app
+            .emit_to(self.window, MODEL_CHANGED, ModelWire::from(told))
         {
             eprintln!("[nessa] the window was not told about the speech model: {error}");
         }
@@ -28,7 +30,7 @@ pub(crate) fn speech_model_read(
     window: WebviewWindow,
     deps: State<'_, SpeechDeps>,
 ) -> Result<ModelWire, String> {
-    only_desktop(&window)?;
+    may_use(&window, &deps)?;
     Ok(deps.model.told().into())
 }
 
@@ -37,7 +39,7 @@ pub(crate) fn speech_model_get(
     window: WebviewWindow,
     deps: State<'_, SpeechDeps>,
 ) -> Result<ModelWire, String> {
-    only_desktop(&window)?;
+    may_use(&window, &deps)?;
     let (told, download) = deps.model.begin();
     if let Some(download) = download {
         let model = deps.model.clone();
@@ -51,13 +53,21 @@ pub(crate) fn speech_model_cancel(
     window: WebviewWindow,
     deps: State<'_, SpeechDeps>,
 ) -> Result<(), String> {
-    only_desktop(&window)?;
+    may_use(&window, &deps)?;
     deps.model.cancel();
     Ok(())
 }
 
-fn may_speak(window: &WebviewWindow) -> Result<(), NotHeardWire> {
-    only_desktop(window).map_err(|_| not_heard(NotHeard::NotOpen))
+fn may_use(window: &WebviewWindow, deps: &SpeechDeps) -> Result<(), String> {
+    if window.label() == deps.window {
+        Ok(())
+    } else {
+        Err(format!("only the {} window may call this", deps.window))
+    }
+}
+
+fn may_speak(window: &WebviewWindow, deps: &SpeechDeps) -> Result<(), NotHeardWire> {
+    may_use(window, deps).map_err(|_| not_heard(NotHeard::NotOpen))
 }
 
 #[tauri::command]
@@ -66,7 +76,7 @@ pub(crate) fn speech_open(
     deps: State<'_, SpeechDeps>,
     token: String,
 ) -> Result<(), NotHeardWire> {
-    may_speak(&window)?;
+    may_speak(&window, &deps)?;
     deps.hearing.open(token).map_err(not_heard)
 }
 
@@ -76,7 +86,7 @@ pub(crate) fn speech_stop(
     deps: State<'_, SpeechDeps>,
     token: String,
 ) -> Result<(), NotHeardWire> {
-    may_speak(&window)?;
+    may_speak(&window, &deps)?;
     deps.hearing.stop(&token);
     Ok(())
 }
@@ -104,7 +114,7 @@ pub(crate) async fn speech_hear(
     deps: State<'_, SpeechDeps>,
     request: Request<'_>,
 ) -> Result<WordsWire, NotHeardWire> {
-    may_speak(&window)?;
+    may_speak(&window, &deps)?;
     let (token, samples) = sound(&request).map_err(not_heard)?;
     let heard = deps.hearing.hear(&token, samples).await;
     heard.map(WordsWire::from).map_err(not_heard)
@@ -116,7 +126,7 @@ pub(crate) async fn speech_finish(
     deps: State<'_, SpeechDeps>,
     request: Request<'_>,
 ) -> Result<WordsWire, NotHeardWire> {
-    may_speak(&window)?;
+    may_speak(&window, &deps)?;
     let (token, samples) = sound(&request).map_err(not_heard)?;
     let heard = deps.hearing.finish(&token, samples).await;
     heard.map(WordsWire::from).map_err(not_heard)

@@ -65,7 +65,16 @@ impl SpeechModel {
     }
 
     pub fn told(&self) -> ToldModel {
-        self.held().told
+        let mut held = self.held();
+        self.find_placed(&mut held);
+        held.told
+    }
+
+    fn find_placed(&self, held: &mut Held) {
+        let is_missing = matches!(held.told.state, SpeechModelState::Missing { .. });
+        if is_missing && self.shelf.placed().is_some() {
+            self.tell(held, SpeechModelState::Ready);
+        }
     }
 
     fn state(&self) -> SpeechModelState {
@@ -82,6 +91,7 @@ impl SpeechModel {
 
     pub fn begin(&self) -> (ToldModel, Option<u64>) {
         let mut held = self.held();
+        self.find_placed(&mut held);
         if !matches!(held.told.state, SpeechModelState::Missing { .. }) {
             return (held.told, None);
         }

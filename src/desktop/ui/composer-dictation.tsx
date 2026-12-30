@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type Ref } from "react"
 import { useNow } from "../../clock"
 import { composerFieldAttribute } from "../model/composer-field"
-import type { HeardWords } from "../dictation/model/dictation"
+import type { HeardWords } from "../../dictation/model/dictation"
 import { elapsedText } from "../model/elapsed"
 import { spokenParts } from "../workspace/model/spoken-words"
 import { DesktopIcon } from "./icons"

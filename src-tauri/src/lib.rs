@@ -8,6 +8,7 @@ pub mod app_link;
 #[cfg(any(target_os = "macos", test))]
 mod app_menu;
 mod app_sandbox;
+mod ask;
 mod attachments;
 mod call_pill;
 mod channel_paths;
@@ -164,6 +165,8 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             review_notices::infrastructure::review_notice_access,
             review_notices::infrastructure::review_notice_ask,
             review_notices::infrastructure::review_notice_sync,
+            ask::infrastructure::commands::ask_keys,
+            ask::infrastructure::commands::set_ask_keys,
             speech::infrastructure::commands::speech_model_read,
             speech::infrastructure::commands::speech_model_get,
             speech::infrastructure::commands::speech_model_cancel,
@@ -200,6 +203,19 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             surface_credential::load_surface_credential,
             gateway_endpoint::entrypoint::command::load_gateway_endpoint,
             shortcuts::load_shortcuts,
+            ask::infrastructure::commands::ask_said,
+            ask::infrastructure::commands::ask_bar_done,
+            ask::infrastructure::commands::ask_next,
+            ask::infrastructure::commands::ask_picture,
+            ask::infrastructure::commands::ask_taken,
+            ask::infrastructure::commands::ask_not_sent,
+            speech::infrastructure::commands::speech_model_read,
+            speech::infrastructure::commands::speech_model_get,
+            speech::infrastructure::commands::speech_model_cancel,
+            speech::infrastructure::commands::speech_open,
+            speech::infrastructure::commands::speech_hear,
+            speech::infrastructure::commands::speech_finish,
+            speech::infrastructure::commands::speech_stop,
             roles::available_update,
             roles::install_update,
             gateway::infrastructure::gateway_startup,
@@ -264,6 +280,15 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
                     }
                     if let Some(shell) = app.try_state::<ShellDeps>() {
                         shell.call_pill.desktop_page_reloading();
+                    }
+                    if let Some(speech) = app.try_state::<SpeechDeps>() {
+                        speech.hearing.page_reloading();
+                    }
+                }
+                if webview.label() == ask::infrastructure::ASK_WINDOW {
+                    let app = webview.app_handle();
+                    if let Some(ask) = app.try_state::<ask::infrastructure::AskDeps>() {
+                        ask.asks.bar_reloading();
                     }
                     if let Some(speech) = app.try_state::<SpeechDeps>() {
                         speech.hearing.page_reloading();

@@ -1,4 +1,4 @@
-import { validDraftAttachments, type MessageContent } from "../../model"
+import { contentText, validDraftAttachments, type MessageContent } from "../../model"
 import type { LocalTabs } from "../local-tabs"
 import { findConversation, replaceConversation, withDraft } from "../internal"
 
@@ -14,4 +14,26 @@ export function setDraft(
   ]
   if (!validDraftAttachments(draft)) return tabs
   return replaceConversation(tabs, withDraft(current, draft))
+}
+
+export function addWordsToDraft(
+  tabs: LocalTabs,
+  input: { words: string; id: string },
+): LocalTabs {
+  const current = findConversation(tabs, input.id)
+  if (!current) return tabs
+  const before = contentText(current.draft).trimEnd()
+  const pasted = current.draft.filter((part) => part.type === "pasted-text")
+  const text = [pasted.length > 0 ? "" : before, input.words].filter(Boolean).join("\n\n")
+  return replaceConversation(tabs, {
+    ...current,
+    draft: [
+      ...(pasted.length > 0
+        ? current.draft.filter((part) => part.type !== "file")
+        : []),
+      { type: "text", text },
+      ...current.draft.filter((part) => part.type === "file"),
+    ],
+    draftReset: (current.draftReset ?? 0) + 1,
+  })
 }

@@ -11,6 +11,7 @@ use crate::agent_credentials::{
         RandomCredentialSaveIds, UnavailableCredentialSaveAudit,
     },
 };
+use crate::ask::infrastructure::{asks, AskDeps};
 use crate::attachments::{
     self, AttachmentTickets, ChosenFiles, ContentTypes, DragBoard, FilePicker, Readiness,
 };
@@ -117,7 +118,8 @@ pub struct HostComposition {
     pub vault: VaultDeps,
     pub attachments: AttachmentDeps,
     pub saving: SavingDeps,
-    pub speech: Option<SpeechDeps>,
+    pub speech: SpeechDeps,
+    pub ask: Option<AskDeps>,
     pub browser: BrowserDeps,
     pub installed_apps: InstalledAppDeps,
     pub shell: ShellDeps,
@@ -131,8 +133,9 @@ impl HostComposition {
         app.manage(self.vault.clone());
         app.manage(self.attachments.clone());
         app.manage(self.saving.clone());
-        if let Some(speech) = &self.speech {
-            app.manage(speech.clone());
+        app.manage(self.speech.clone());
+        if let Some(ask) = &self.ask {
+            app.manage(ask.clone());
         }
         app.manage(self.browser.clone());
         app.manage(self.installed_apps.clone());
@@ -440,8 +443,8 @@ impl HostComposition {
                 save_destination: saving::save_destination(app),
                 save_sessions: saving::save_sessions(),
             },
-            speech: (role == crate::app_link::Role::Nessa)
-                .then(|| speech(app, config_root.clone())),
+            speech: speech(app, config_root.clone(), role),
+            ask: (role == crate::app_link::Role::Panel).then(|| asks(app, settings.clone())),
             browser: BrowserDeps {
                 browser_commands,
                 preview_transport: Arc::new(crate::preview_forward::GatewayPreviewTransport),

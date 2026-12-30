@@ -2,6 +2,7 @@ use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use flate2::read::GzDecoder;
 use nessa_https_archives::application::{
@@ -13,6 +14,7 @@ use crate::speech::domain::{ModelFile, NotFetched, SpeechFiles};
 
 const PART: &str = "part-";
 const PACKED: &str = "packed";
+const LEFT_BEHIND_AFTER: Duration = Duration::from_secs(60 * 60);
 
 pub type Archives = Box<dyn Fn() -> Result<Arc<dyn ArchiveSource>, NotFetched> + Send + Sync>;
 
@@ -26,6 +28,19 @@ struct Folder {
     part: PathBuf,
     placed: PathBuf,
     archives: Arc<dyn ArchiveSource>,
+}
+
+fn being_filled(entry: &fs::DirEntry) -> bool {
+    let is_part = entry.file_name().to_string_lossy().starts_with(PART);
+    is_part
+        && entry
+            .metadata()
+            .and_then(|found| found.modified())
+            .is_ok_and(|changed| {
+                nessa_timer::clock::wall_now()
+                    .duration_since(changed)
+                    .is_ok_and(|age| age < LEFT_BEHIND_AFTER)
+            })
 }
 
 fn not_written(error: io::Error) -> NotFetched {
@@ -129,7 +144,7 @@ impl ModelShelf for FolderShelf {
         let Some(root) = &self.root else { return };
         let kept = self.files.folder();
         for entry in fs::read_dir(root).into_iter().flatten().flatten() {
-            if entry.file_name() != kept.as_str() {
+            if entry.file_name() != kept.as_str() && !being_filled(&entry) {
                 let _ = fs::remove_dir_all(entry.path());
             }
         }

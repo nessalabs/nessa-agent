@@ -1,0 +1,125 @@
+use serde::Serialize;
+use tauri::ipc::Response;
+use tauri::{AppHandle, Manager, State, WebviewWindow};
+
+use super::{AskDeps, ASK_WINDOW};
+use crate::ask::domain::{AskKeys, NoPicture};
+use crate::composition::ShellDeps;
+use crate::desktop_window::only_desktop;
+use crate::panel::{self, MAIN_WINDOW};
+
+#[derive(Serialize)]
+pub struct AskedWire {
+    id: u64,
+    words: String,
+    seen: bool,
+}
+
+fn only(window: &WebviewWindow, label: &str) -> Result<(), String> {
+    if window.label() == label {
+        Ok(())
+    } else {
+        Err(format!("only the {label} window may call this"))
+    }
+}
+
+#[tauri::command]
+pub(crate) fn ask_said(
+    window: WebviewWindow,
+    deps: State<'_, AskDeps>,
+    id: u64,
+    words: String,
+) -> Result<(), String> {
+    only(&window, ASK_WINDOW)?;
+    deps.asks.said(id, &words);
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) fn ask_bar_done(window: WebviewWindow, deps: State<'_, AskDeps>) -> Result<(), String> {
+    only(&window, ASK_WINDOW)?;
+    deps.asks.bar_done();
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) fn ask_next(
+    window: WebviewWindow,
+    deps: State<'_, AskDeps>,
+) -> Result<Option<AskedWire>, String> {
+    only(&window, MAIN_WINDOW)?;
+    Ok(deps.asks.next().map(|asked| AskedWire {
+        id: asked.id,
+        words: asked.words,
+        seen: asked.seen,
+    }))
+}
+
+#[tauri::command]
+pub(crate) async fn ask_picture(
+    window: WebviewWindow,
+    deps: State<'_, AskDeps>,
+    id: u64,
+) -> Result<Response, &'static str> {
+    only(&window, MAIN_WINDOW).map_err(|_| "failed")?;
+    let picture = deps.asks.picture(id).await;
+    picture
+        .map(|bytes| Response::new(bytes.to_vec()))
+        .map_err(|reason| match reason {
+            NoPicture::NotAllowed => "not-allowed",
+            NoPicture::Failed => "failed",
+        })
+}
+
+#[tauri::command]
+pub(crate) fn ask_taken(
+    window: WebviewWindow,
+    deps: State<'_, AskDeps>,
+    id: u64,
+) -> Result<(), String> {
+    only(&window, MAIN_WINDOW)?;
+    deps.asks.taken(id);
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) fn ask_not_sent(
+    window: WebviewWindow,
+    app: AppHandle,
+    shell: State<'_, ShellDeps>,
+) -> Result<(), String> {
+    only(&window, MAIN_WINDOW)?;
+    let Some(main) = app.get_webview_window(MAIN_WINDOW) else {
+        return Ok(());
+    };
+    if main.is_visible().unwrap_or(false) {
+        return Ok(());
+    }
+    panel::show(&main, &shell.settings.load()).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub(crate) fn ask_keys(
+    window: WebviewWindow,
+    shell: State<'_, ShellDeps>,
+) -> Result<Option<&'static str>, String> {
+    only_desktop(&window)?;
+    Ok(super::CAN_WATCH_KEYS.then(|| shell.settings.load().panel.asks_with().name()))
+}
+
+#[tauri::command(async)]
+pub(crate) fn set_ask_keys(
+    window: WebviewWindow,
+    app: AppHandle,
+    shell: State<'_, ShellDeps>,
+    keys: String,
+) -> Result<(), String> {
+    only_desktop(&window)?;
+    let keys = AskKeys::named(&keys).ok_or("these keys can't be held to ask")?;
+    shell
+        .settings
+        .update(&mut |settings| settings.panel.ask_keys = Some(keys.name().into()))
+        .map_err(|error| error.to_string())?;
+    crate::roles::publish_state(&app);
+    Ok(())
+}

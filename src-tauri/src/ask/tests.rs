@@ -1,0 +1,248 @@
+use std::sync::{Arc, Mutex};
+
+use super::application::{AskScreen, Asks, BarTold, ScreenCamera, Takes, STUCK_TICKS};
+use super::domain::{AskKeys, Chord, Keys, Modifiers, NoPicture, Told, HOLD_TICKS};
+
+const BOTH: Modifiers = Modifiers {
+    control: true,
+    option: true,
+    shift: false,
+    command: false,
+};
+const NONE: Modifiers = Modifiers {
+    control: false,
+    option: false,
+    shift: false,
+    command: false,
+};
+
+#[test]
+fn spec_holdask_001_any_order_of_keys_pairs_each_hold_with_one_end() {
+    let mut keys = Vec::new();
+    for bits in 0..8u8 {
+        for presses in 0..2 {
+            keys.push(Keys {
+                first: bits & 1 != 0,
+                second: bits & 2 != 0,
+                others: bits & 4 != 0,
+                presses,
+            });
+        }
+    }
+    let mut seen = std::collections::HashSet::from([Chord::Up]);
+    let mut waiting = vec![Chord::Up];
+    while let Some(chord) = waiting.pop() {
+        for &keys in &keys {
+            for free in [true, false] {
+                let (next, told) = chord.next(keys, free);
+                let was = matches!(chord, Chord::Held { .. });
+                let is = matches!(next, Chord::Held { .. });
+                match told {
+                    Some(Told::Held) => assert!(!was && is && free && keys.chord()),
+                    Some(Told::LetGo) => assert!(was && !is && !keys.others),
+                    Some(Told::Cancelled) => assert!(was && !is),
+                    None => assert_eq!(was, is),
+                }
+                if seen.insert(next) {
+                    waiting.push(next);
+                }
+            }
+        }
+    }
+    assert!(seen.len() > usize::from(HOLD_TICKS));
+}
+
+#[derive(Default)]
+struct Screen(Mutex<Vec<String>>);
+
+impl Screen {
+    fn did(&self) -> Vec<String> {
+        std::mem::take(&mut self.0.lock().unwrap())
+    }
+    fn wrote(&self, what: String) {
+        self.0.lock().unwrap().push(what);
+    }
+}
+
+impl AskScreen for Screen {
+    fn show_bar(&self) {
+        self.wrote("show".into());
+    }
+    fn hide_bar(&self) {
+        self.wrote("hide".into());
+    }
+    fn tell_bar(&self, told: BarTold) {
+        self.wrote(match told {
+            BarTold::Held { id, seen } => format!("held {id} {seen}"),
+            BarTold::LetGo { id } => format!("let go {id}"),
+            BarTold::Cancelled { id } => format!("cancelled {id}"),
+        });
+    }
+    fn tell_panel(&self) {
+        self.wrote("panel".into());
+    }
+}
+
+struct Camera(bool);
+
+impl ScreenCamera for Camera {
+    fn may_take(&self) -> bool {
+        self.0
+    }
+    fn take(&self) -> Takes {
+        Box::pin(async { Ok(Arc::from([1u8, 2].as_slice())) })
+    }
+}
+
+struct Bench {
+    asks: Asks,
+    screen: Arc<Screen>,
+}
+
+impl Bench {
+    fn new(may_take: bool) -> Self {
+        let screen = Arc::new(Screen::default());
+        Self {
+            asks: Asks::new(screen.clone(), Arc::new(Camera(may_take))),
+            screen,
+        }
+    }
+    fn hold(&self) {
+        for _ in 0..=HOLD_TICKS {
+            self.asks.down(BOTH, 0);
+        }
+    }
+    fn picture(&self, id: u64) -> Result<Vec<u8>, NoPicture> {
+        futures_lite::future::block_on(self.asks.picture(id)).map(|bytes| bytes.to_vec())
+    }
+}
+
+#[test]
+fn spec_holdask_001_a_short_press_or_another_key_asks_nothing() {
+    let bench = Bench::new(true);
+    for _ in 0..HOLD_TICKS {
+        bench.asks.down(BOTH, 0);
+    }
+    bench.asks.down(NONE, 0);
+    bench.asks.down(BOTH, 0);
+    for _ in 0..HOLD_TICKS * 2 {
+        bench.asks.down(BOTH, 1);
+    }
+    assert_eq!(bench.screen.did(), Vec::<String>::new());
+}
+
+#[test]
+fn spec_holdask_002_the_words_and_the_picture_wait_until_the_panel_takes_them() {
+    let bench = Bench::new(true);
+    bench.hold();
+    bench.asks.down(NONE, 0);
+    bench.asks.said(1, " Is this right? ");
+    bench.asks.said(1, "again");
+    assert_eq!(
+        bench.screen.did(),
+        ["held 1 true", "show", "let go 1", "panel"]
+    );
+    bench.asks.bar_done();
+    assert_eq!(bench.screen.did(), ["hide"]);
+    let asked = bench.asks.next().unwrap();
+    assert_eq!((asked.id, asked.words.as_str()), (1, "Is this right?"));
+    assert_eq!(bench.asks.next(), Some(asked));
+    assert_eq!(bench.picture(1), Ok(vec![1, 2]));
+    bench.asks.taken(1);
+    assert_eq!(bench.asks.next(), None);
+    assert_eq!(bench.picture(1), Err(NoPicture::Failed));
+}
+
+#[test]
+fn spec_holdask_003_no_words_and_a_cancelled_hold_leave_nothing() {
+    let bench = Bench::new(true);
+    bench.hold();
+    bench.asks.down(NONE, 0);
+    bench.asks.said(1, "  ");
+    assert_eq!(bench.asks.next(), None);
+    bench.hold();
+    bench.asks.down(BOTH, 1);
+    bench.asks.said(2, "too late");
+    assert_eq!(bench.asks.next(), None);
+    assert_eq!(
+        bench.screen.did()[3..],
+        ["held 2 true", "show", "cancelled 2"]
+    );
+}
+
+#[test]
+fn a_second_hold_waits_for_the_first_ones_words() {
+    let bench = Bench::new(true);
+    bench.hold();
+    bench.asks.down(NONE, 0);
+    bench.hold();
+    bench.screen.did();
+    bench.asks.said(1, "first");
+    bench.asks.down(BOTH, 0);
+    assert_eq!(bench.screen.did(), ["panel", "held 2 true", "show"]);
+    bench.asks.bar_done();
+    assert_eq!(bench.screen.did(), Vec::<String>::new());
+}
+
+#[test]
+fn a_bar_that_never_answers_does_not_hold_the_keys_forever() {
+    let bench = Bench::new(true);
+    bench.hold();
+    bench.asks.down(NONE, 0);
+    bench.screen.did();
+    for _ in 0..STUCK_TICKS {
+        bench.asks.down(NONE, 0);
+    }
+    assert_eq!(bench.screen.did(), ["hide"]);
+    bench.hold();
+    assert_eq!(bench.screen.did(), ["held 2 true", "show"]);
+}
+
+#[test]
+fn spec_holdask_005_without_the_permission_the_words_go_alone() {
+    let bench = Bench::new(false);
+    bench.hold();
+    bench.asks.down(NONE, 0);
+    bench.asks.said(1, "words");
+    assert!(!bench.asks.next().unwrap().seen);
+    assert_eq!(bench.picture(1), Err(NoPicture::NotAllowed));
+}
+
+#[test]
+fn spec_holdask_006_the_chosen_two_keys_ask_and_no_others() {
+    for bits in 0..16u8 {
+        let down = Modifiers {
+            control: bits & 1 != 0,
+            option: bits & 2 != 0,
+            shift: bits & 4 != 0,
+            command: bits & 8 != 0,
+        };
+        let asking: Vec<_> = AskKeys::ALL
+            .into_iter()
+            .filter(|keys| keys.read(down, 0).chord())
+            .collect();
+        let expected = match bits {
+            0b0011 => vec![AskKeys::ControlOption],
+            0b1010 => vec![AskKeys::OptionCommand],
+            0b1001 => vec![AskKeys::ControlCommand],
+            0b0101 => vec![AskKeys::ControlShift],
+            0b0110 => vec![AskKeys::OptionShift],
+            _ => vec![],
+        };
+        assert_eq!(asking, expected, "{down:?}");
+    }
+    for keys in AskKeys::ALL {
+        assert_eq!(AskKeys::named(keys.name()), Some(keys));
+    }
+}
+
+#[test]
+fn spec_holdask_006_a_changed_choice_holds_at_once() {
+    let bench = Bench::new(true);
+    bench.asks.use_keys(AskKeys::Off);
+    bench.hold();
+    assert_eq!(bench.screen.did(), Vec::<String>::new());
+    bench.asks.use_keys(AskKeys::ControlOption);
+    bench.hold();
+    assert_eq!(bench.screen.did(), ["held 1 true", "show"]);
+}

@@ -131,6 +131,11 @@ objc2-app-kit = { version = "0.3", features = [
   # trackpad taps back.
   "NSEvent",
   "NSHapticFeedback",
+  # Control and Option are VoiceOver's own keys while it is on.
+  "NSWorkspace",
+  "NSAccessibility",
+  # A picture of the screen for an ask becomes a JPEG through `NSBitmapImageRep`.
+  "objc2-core-graphics",
   "block2",
   "objc2-core-foundation",
 ] }
@@ -194,7 +199,33 @@ objc2-local-authentication = { version = "0.3", default-features = false, featur
 # Already in the tree under objc2-app-kit. `CFRunLoop` is how
 # `traffic_lights.rs` puts the buttons back each time the main run loop is about
 # to sleep, after whatever AppKit moved without saying so.
-objc2-core-foundation = { version = "0.3", features = ["CFRunLoop", "CFDate", "block2"] }
+objc2-core-foundation = { version = "0.3", features = ["CFRunLoop", "CFDate", "CFCGTypes", "block2"] }
+# Already in the tree. `ask` reads which modifier keys are held, where the
+# pointer is, and whether this Mac lets Nessa Panel picture the screen.
+objc2-core-graphics = { version = "0.3", default-features = false, features = [
+  "std",
+  "CGDirectDisplay",
+  "CGEvent",
+  "CGEventSource",
+  "CGEventTypes",
+  "CGImage",
+  "CGWindow",
+  "objc2",
+] }
+# The system's own picture of a screen, without this app's windows in it. The
+# older call for that is refused by current SDKs.
+objc2-screen-capture-kit = { version = "0.3", default-features = false, features = [
+  "std",
+  "block2",
+  "libc",
+  "SCScreenshotManager",
+  "SCShareableContent",
+  "SCStream",
+  "objc2-core-foundation",
+  "objc2-core-graphics",
+  "objc2-core-media",
+  "dispatch2",
+] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Already in the tree as wry's own dependencies. Named here so

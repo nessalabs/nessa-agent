@@ -3,7 +3,7 @@ import { ModelGone } from "../application/ports"
 import { heardWordsOf, hostSpeech, soundBytes, toldModelOf } from "./host-speech"
 
 const asked = vi.hoisted(() => ({ open: vi.fn(), hear: vi.fn() }))
-vi.mock("../../../host", () => ({
+vi.mock("../../host", () => ({
   openSpeech: asked.open,
   hearSpeech: asked.hear,
 }))
