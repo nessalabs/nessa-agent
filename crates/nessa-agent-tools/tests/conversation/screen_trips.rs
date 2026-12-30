@@ -1,6 +1,7 @@
-use super::super::screen_tools::checked;
+use super::super::screen_tools::{checked, Refusal};
+use super::{trips, SignRefused};
 use nessa_conversation::application::SHOW_CARD_TOOL;
-use nessa_workspace_windows::{LineLetters, ScreenAction};
+use nessa_workspace_windows::{LineLetters, RowRefused, ScreenAction, TripsRefused};
 use serde_json::{json, Value};
 
 fn sign() -> Value {
@@ -41,33 +42,48 @@ fn spec_onscreen_025_a_board_is_taken_whole() {
 #[test]
 fn spec_onscreen_025_a_refusal_names_the_row() {
     let two = |more| changed("/trips/rows", json!([row(json!({})), row(more)]));
-    for (card, says) in [
-        (two(json!({"line": "Metro1"})), "Row 2 needs a line"),
-        (two(json!({"line": " "})), "Row 2 needs a line"),
-        (two(json!({"line": "\u{200b}"})), "Row 2 needs a line"),
-        (two(json!({"text": "\u{202e}no"})), "Row 2 needs a text"),
-        (changed("/trips/source", json!("\u{feff}")), "a source"),
-        (two(json!({"color": "red"})), "Row 2 needs a color"),
-        (two(json!({"color": "#12345é"})), "Row 2 needs a color"),
+    let second = |refused| SignRefused::Row { number: 2, refused };
+    let rows = SignRefused::Board(TripsRefused::Rows);
+    let source = SignRefused::Board(TripsRefused::Source);
+    for (card, refused) in [
+        (two(json!({"line": "Metro1"})), second(RowRefused::Line)),
+        (two(json!({"line": " "})), second(RowRefused::Line)),
+        (two(json!({"line": "\u{200b}"})), second(RowRefused::Line)),
+        (two(json!({"text": "\u{202e}no"})), second(RowRefused::Text)),
+        (changed("/trips/source", json!("\u{feff}")), source),
+        (two(json!({"color": "red"})), second(RowRefused::Color)),
+        (two(json!({"color": "#12345é"})), second(RowRefused::Color)),
         (
             two(json!({"color": "#fff;background:url(x)"})),
-            "Row 2 needs a color",
+            second(RowRefused::Color),
         ),
-        (two(json!({"letters": "pink"})), "Row 2 has letters"),
-        (two(json!({"text": "a".repeat(33)})), "Row 2 needs a text"),
-        (two(json!({"time": "in 9 mins"})), "Row 2 has a time"),
-        (two(json!({"note": ""})), "Row 2 has a time or a note"),
-        (changed("/trips/rows", json!([])), "1 to 4 rows"),
         (
-            changed("/trips/rows", json!(vec![row(json!({})); 5])),
-            "1 to 4 rows",
+            two(json!({"letters": "pink"})),
+            SignRefused::Letters { number: 2 },
         ),
-        (changed("/trips/title", json!("a".repeat(41))), "a title"),
-        (changed("/trips/source", json!(" ")), "a source"),
+        (
+            two(json!({"text": "a".repeat(33)})),
+            second(RowRefused::Text),
+        ),
+        (two(json!({"time": "in 9 mins"})), second(RowRefused::Time)),
+        (two(json!({"note": ""})), second(RowRefused::Note)),
+        (changed("/trips/rows", json!([])), rows),
+        (changed("/trips/rows", json!(vec![row(json!({})); 5])), rows),
+        (
+            changed("/trips/title", json!("a".repeat(41))),
+            SignRefused::Board(TripsRefused::Title),
+        ),
+        (changed("/trips/source", json!(" ")), source),
     ] {
-        let said = format!("{:?}", checked(SHOW_CARD_TOOL, card).unwrap_err());
-        assert!(said.contains(says), "{said} says {says}");
+        let given = serde_json::from_value(card["trips"].clone()).unwrap();
+        assert_eq!(trips(given), Err(refused));
+        let told = checked(SHOW_CARD_TOOL, card).unwrap_err();
+        assert_eq!(told, Refusal::because(refused.meaning()));
     }
+    assert_eq!(
+        second(RowRefused::Color).meaning(),
+        "Row 2 needs a color such as #ee352e."
+    );
     let lock: Value = serde_json::from_str(include_str!("canal-lock.json")).unwrap();
     let at = |x: u32| json!({"x": x, "y": x});
     let mark = json!({"kind": "box", "from": at(1), "to": at(2)});

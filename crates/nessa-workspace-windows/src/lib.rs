@@ -18,7 +18,7 @@ pub use exchange::{PublishedWindow, WindowAnswer, WindowCannot, WindowCommand, W
 pub use screen::{
     CardReply, ScreenAction, ScreenAnswer, ScreenEnd, ScreenField, ScreenSpot, ScreenTold,
 };
-pub use trips::{LineLetters, TripRow, Trips};
+pub use trips::{LineLetters, RowRefused, TripRow, Trips, TripsRefused};
 pub use window::{
     AppViewRef, PaneContent, PanePlace, WidgetRef, WindowArrangement, WindowColumn, WindowPane,
     WindowPanel, WindowRefusal, WindowShowing, WorkspaceWindow, MAX_PANEL_TABS,

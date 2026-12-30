@@ -1,5 +1,5 @@
 use super::screen_drawing::{list, names, one_line, word};
-use nessa_workspace_windows::{limits, LineLetters, TripRow, Trips};
+use nessa_workspace_windows::{limits, LineLetters, RowRefused, TripRow, Trips, TripsRefused};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -25,12 +25,60 @@ pub(super) struct TripsGiven {
     source: String,
 }
 
-pub(super) fn trips(given: TripsGiven) -> Result<Trips, String> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SignRefused {
+    Row { number: usize, refused: RowRefused },
+    Letters { number: usize },
+    Board(TripsRefused),
+}
+
+impl SignRefused {
+    pub(super) fn meaning(self) -> String {
+        match self {
+            Self::Row { number, refused } => {
+                let wrong = match refused {
+                    RowRefused::Line => format!(
+                        "needs a line of 1 to {} letters, as on its sign",
+                        limits::MAX_LINE_CHARS
+                    ),
+                    RowRefused::Color => "needs a color such as #ee352e".into(),
+                    RowRefused::Text => {
+                        format!("needs a text of 1 to {} letters", limits::MAX_ROW_CHARS)
+                    }
+                    RowRefused::Time => too_long("time"),
+                    RowRefused::Note => too_long("note"),
+                };
+                format!("Row {number} {wrong}.")
+            }
+            Self::Letters { number } => {
+                format!("Row {number} has letters that are not white or black.")
+            }
+            Self::Board(TripsRefused::Title) => format!(
+                "A board needs a title of 1 to {} letters.",
+                limits::MAX_TITLE_CHARS
+            ),
+            Self::Board(TripsRefused::Source) => format!(
+                "A board needs a source of 1 to {} letters.",
+                limits::MAX_SOURCE_CHARS
+            ),
+            Self::Board(TripsRefused::Rows) => {
+                format!("A board has 1 to {} rows.", limits::MAX_ROWS)
+            }
+        }
+    }
+}
+
+fn too_long(what: &str) -> String {
+    let most = limits::MAX_TIME_CHARS;
+    format!("has a {what} that is empty or longer than {most} letters")
+}
+
+pub(super) fn trips(given: TripsGiven) -> Result<Trips, SignRefused> {
     let row = |(at, given): (usize, RowGiven)| {
-        let letters = given.letters.map(|name| {
-            LineLetters::named(&name)
-                .ok_or_else(|| format!("Row {} has letters that are not white or black.", at + 1))
-        });
+        let number = at + 1;
+        let letters = given
+            .letters
+            .map(|name| LineLetters::named(&name).ok_or(SignRefused::Letters { number }));
         TripRow::new(
             one_line(&given.line),
             given.color,
@@ -39,14 +87,15 @@ pub(super) fn trips(given: TripsGiven) -> Result<Trips, String> {
             given.time.as_deref().map(one_line),
             given.note.as_deref().map(one_line),
         )
-        .map_err(|wrong| format!("Row {} {wrong}.", at + 1))
+        .map_err(|refused| SignRefused::Row { number, refused })
     };
     let rows = given.rows.into_iter().enumerate().map(row);
     Trips::new(
         one_line(&given.title),
-        rows.collect::<Result<_, String>>()?,
+        rows.collect::<Result<_, _>>()?,
         one_line(&given.source),
     )
+    .map_err(SignRefused::Board)
 }
 
 pub(super) fn trips_schema() -> Value {

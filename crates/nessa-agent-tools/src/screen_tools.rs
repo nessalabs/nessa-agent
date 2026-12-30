@@ -132,7 +132,7 @@ impl From<String> for Refusal {
 }
 
 impl Refusal {
-    fn because(why: impl Into<String>) -> Self {
+    pub(super) fn because(why: impl Into<String>) -> Self {
         Self {
             code: "invalid_request".into(),
             why: Some(why.into()),
@@ -197,7 +197,7 @@ fn card(arguments: Value) -> Result<ScreenAction, Refusal> {
         trips: board
             .map(trips)
             .transpose()
-            .map_err(Refusal::because)?
+            .map_err(|refused| Refusal::because(refused.meaning()))?
             .map(Box::new),
         reply: reply.map(|ReplyGiven { tried }| CardReply { is_tried: tried }),
     })

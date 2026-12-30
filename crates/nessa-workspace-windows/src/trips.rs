@@ -24,6 +24,22 @@ impl LineLetters {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowRefused {
+    Line,
+    Color,
+    Text,
+    Time,
+    Note,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TripsRefused {
+    Title,
+    Source,
+    Rows,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TripRow {
     line: String,
@@ -59,22 +75,21 @@ impl TripRow {
         text: String,
         time: Option<String>,
         note: Option<String>,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, RowRefused> {
         if !is_word(&line, MAX_LINE_CHARS) {
-            return Err(format!(
-                "needs a line of 1 to {MAX_LINE_CHARS} letters, as on its sign"
-            ));
+            return Err(RowRefused::Line);
         }
         if !is_color(&color) {
-            return Err("needs a color such as #ee352e".into());
+            return Err(RowRefused::Color);
         }
         if !is_word(&text, MAX_ROW_CHARS) {
-            return Err(format!("needs a text of 1 to {MAX_ROW_CHARS} letters"));
+            return Err(RowRefused::Text);
         }
-        if !is_short(time.as_deref()) || !is_short(note.as_deref()) {
-            return Err(format!(
-                "has a time or a note that is empty or longer than {MAX_TIME_CHARS} letters"
-            ));
+        if !is_short(time.as_deref()) {
+            return Err(RowRefused::Time);
+        }
+        if !is_short(note.as_deref()) {
+            return Err(RowRefused::Note);
         }
         Ok(Self {
             line,
@@ -112,19 +127,15 @@ impl TripRow {
 }
 
 impl Trips {
-    pub fn new(title: String, rows: Vec<TripRow>, source: String) -> Result<Self, String> {
+    pub fn new(title: String, rows: Vec<TripRow>, source: String) -> Result<Self, TripsRefused> {
         if !is_word(&title, MAX_TITLE_CHARS) {
-            return Err(format!(
-                "A board needs a title of 1 to {MAX_TITLE_CHARS} letters."
-            ));
+            return Err(TripsRefused::Title);
         }
         if !is_word(&source, MAX_SOURCE_CHARS) {
-            return Err(format!(
-                "A board needs a source of 1 to {MAX_SOURCE_CHARS} letters."
-            ));
+            return Err(TripsRefused::Source);
         }
         if rows.is_empty() || rows.len() > MAX_ROWS {
-            return Err(format!("A board has 1 to {MAX_ROWS} rows."));
+            return Err(TripsRefused::Rows);
         }
         Ok(Self {
             title,
