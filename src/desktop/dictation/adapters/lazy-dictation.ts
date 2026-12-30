@@ -2,7 +2,8 @@ import type {
   DictationController,
   DictationSnapshot,
 } from "../../../dictation/application/dictation-controller"
-import { nothingHeard, type SpeechModelState } from "../../../dictation/model/dictation"
+import type { SpeechEngine } from "../../../dictation/application/ports"
+import { nothingHeard, type ToldModel } from "../../../dictation/model/dictation"
 import type { WindowDictation } from "../ui/dictation-context"
 
 const initialSnapshot: DictationSnapshot = {
@@ -20,14 +21,14 @@ type LoadedController = Pick<
 
 export function lazyDictation({
   load,
-  readModel,
+  speech,
   tell,
 }: {
   load: () => Promise<LoadedController>
-  readModel?: () => Promise<SpeechModelState | null>
+  speech?: Pick<SpeechEngine, "readModel" | "onModel">
   tell?: (notice: { readonly title: string; readonly body: string }) => void
 }): WindowDictation["controller"] {
-  let idleModel: SpeechModelState | null = null
+  let told: ToldModel | null = null
   let idleSnapshot: DictationSnapshot = initialSnapshot
   let real: LoadedController | null = null
   let loading: Promise<LoadedController> | null = null
@@ -46,14 +47,14 @@ export function lazyDictation({
           sessionId: pending.sessionId,
           heard: nothingHeard,
           startedAt: 0,
-          model: idleModel,
+          model: told?.state ?? null,
         }
       : {
           phase: "idle",
           sessionId: null,
           heard: nothingHeard,
           startedAt: 0,
-          model: idleModel,
+          model: told?.state ?? null,
         }
     notify()
   }
@@ -64,19 +65,20 @@ export function lazyDictation({
     if (!real) refreshIdleSnapshot()
   }
 
-  if (readModel) {
-    void readModel().then(
-      (model) => {
-        if (real || !model) return
-        idleModel = model
-        refreshIdleSnapshot()
-      },
-      () => {},
-    )
+  const modelTold = (next: ToldModel) => {
+    if (real || (told && next.order < told.order)) return
+    told = next
+    refreshIdleSnapshot()
   }
+  const stopFollowing = speech?.onModel(modelTold)
+  speech
+    ?.readModel()
+    .then(modelTold)
+    .catch((error: unknown) => console.warn("Speech: its model could not be read", error))
 
   const attach = (controller: LoadedController) => {
     real = controller
+    stopFollowing?.()
     controller.subscribe(notify)
     for (const entry of shown) {
       entry.release = controller.show(entry.sessionId)
