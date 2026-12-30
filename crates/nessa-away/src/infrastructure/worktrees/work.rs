@@ -214,6 +214,15 @@ impl CarriesWork for GitWorktrees {
         Ok(self.answers(project, &held).await?.is_some())
     }
 
+    async fn shared(
+        &self,
+        project: &Path,
+        one: &str,
+        other: &str,
+    ) -> Result<Option<String>, AwayError> {
+        self.answers(project, &["merge-base", one, other]).await
+    }
+
     async fn combine(&self, project: &Path, merge: Merge<'_>) -> Result<Combined, AwayError> {
         let mut command = self.git(project);
         command.args(AS_NESSA_MERGES);

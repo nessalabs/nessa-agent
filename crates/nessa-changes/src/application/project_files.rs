@@ -217,7 +217,8 @@ impl ProjectFiles {
     }
 
     async fn changed_in(&self, folder: &Path) -> Option<Arc<ReadyChange>> {
-        let read = nessa_timer::clock::timeout(CHANGE_MARKS_WAIT, self.changes.read(folder)).await;
+        let read =
+            nessa_timer::clock::timeout(CHANGE_MARKS_WAIT, self.changes.read(folder, None)).await;
         match read {
             Ok(Ok(ChangesRead::Ready(ready))) => Some(ready),
             _ => None,

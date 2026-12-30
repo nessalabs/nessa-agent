@@ -1,7 +1,7 @@
 use super::*;
 use nessa_changes::application::{
-    ChangesError, ChangesRead, ChangesService, FileAnswer, FileRequest, FileSide, GuideStore,
-    ReadyChange, StoreFuture, StoredGuide,
+    ChangesError, ChangesRead, ChangesService, ComparedWith, FileAnswer, FileRequest, FileSide,
+    GuideStore, ReadyChange, StoreFuture, StoredGuide,
 };
 use nessa_changes::domain::{NewSide, Push, PushCommand};
 use nessa_changes::plain_guides::PlainGuides;
@@ -99,7 +99,7 @@ fn git_files(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
 }
 
 async fn ready(service: &ChangesService, dir: &Path) -> Arc<ReadyChange> {
-    match service.read(dir).await.unwrap() {
+    match service.read(dir, None).await.unwrap() {
         ChangesRead::Ready(ready) => ready,
         other => panic!("not ready: {other:?}"),
     }
@@ -195,6 +195,39 @@ async fn spec_chatcard_007_a_listing_tells_the_github_repository_of_the_branch()
     git(dir.path(), &["checkout", "-qb", "work"]);
     git(dir.path(), &["config", "branch.work.remote", "fork"]);
     assert_eq!(github().await.as_deref(), Some("me/app"));
+}
+
+#[tokio::test]
+async fn spec_chatwork_010_lists_against_the_start_it_is_told() {
+    let dir = repository();
+    let at = dir.path();
+    write(at, "chat.txt", b"work\n");
+    git(at, &["add", "."]);
+    git(at, &["commit", "-qm", "work"]);
+    write(at, "open.txt", b"open\n");
+    for (start, listed) in [
+        ("HEAD", vec!["open.txt"]),
+        ("HEAD~1", vec!["chat.txt", "open.txt"]),
+        ("HEAD~1^{tree}", vec!["chat.txt", "open.txt"]),
+    ] {
+        let told = Command::new("git")
+            .current_dir(at)
+            .args(["rev-parse", start])
+            .output()
+            .unwrap();
+        let told = String::from_utf8(told.stdout).unwrap();
+        let with = ComparedWith {
+            branch: "main".into(),
+            base: ObjectId::parse(told.trim()).unwrap(),
+        };
+        let read = service().read(at, Some(&with)).await.unwrap();
+        let ChangesRead::Ready(ready) = read else {
+            panic!("not ready: {read:?}");
+        };
+        assert_eq!(ready.repository.base_ref.as_deref(), Some("main"));
+        let paths = ready.listing.files().iter().map(|file| file.path.as_str());
+        assert_eq!(paths.collect::<Vec<_>>(), listed, "{start}");
+    }
 }
 
 #[tokio::test]
@@ -519,11 +552,11 @@ async fn a_folder_outside_a_repository_and_a_missing_folder_say_so() {
     let dir = TempDir::new().unwrap();
     let service = service();
     assert_eq!(
-        service.read(dir.path()).await.unwrap(),
+        service.read(dir.path(), None).await.unwrap(),
         ChangesRead::NotRepository
     );
     assert_eq!(
-        service.read(&dir.path().join("gone")).await.unwrap(),
+        service.read(&dir.path().join("gone"), None).await.unwrap(),
         ChangesRead::FolderMissing
     );
 }
@@ -562,7 +595,7 @@ async fn a_missing_git_is_unavailable() {
         Arc::new(PlainGuides),
     );
     assert_eq!(
-        service.read(dir.path()).await,
+        service.read(dir.path(), None).await,
         Err(ChangesError::GitUnavailable)
     );
 }
@@ -802,7 +835,7 @@ async fn a_file_that_cannot_be_read_fails_the_listing() {
     if std::fs::read(&path).is_ok() {
         return;
     }
-    let answer = service().read(dir.path()).await;
+    let answer = service().read(dir.path(), None).await;
     assert!(
         matches!(answer, Err(ChangesError::GitFailed(_))),
         "{answer:?}"
