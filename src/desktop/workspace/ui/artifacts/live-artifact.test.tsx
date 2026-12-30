@@ -608,7 +608,7 @@ it("[LIVEUI-007|test|comment-while-typing] comments on text of a draft, about th
 })
 
 it.each([
-  ["read_only", "This text isn't saved yet. Try again in a few minutes."],
+  ["read_only", "This text isn’t saved yet. Try again in a few minutes."],
   ["full", "This document has as many versions as it can hold."],
   ["away", "Not sent. Try again."],
 ] as const)(
@@ -647,7 +647,9 @@ it("[LIVEUI-007|test|comment-not-sent] sends nothing about a passage of a draft 
   editors.selected = undefined
   await chooseAction("Comment")
   await send("Which one?")
-  expect(host.textContent).toContain("Nessa can't find this text in the document.")
+  expect(host.textContent).toContain(
+    "Nessa can’t tell which part of the document you mean.",
+  )
   expect((await artifacts.comments(key)).comments).toEqual([])
 })
 
@@ -659,7 +661,7 @@ it("[LIVEUI-007|test|comment-while-typing] asks about a whole document that has 
   if (!ask) throw new Error("No way to ask")
   await act(async () => ask.click())
   await send("What is missing?")
-  expect(host.textContent).not.toContain("Nessa can't find this text")
+  expect(host.textContent).not.toContain("Nessa can’t tell which part")
   expect((await artifacts.comments(key)).comments).toMatchObject([
     { version: 1, text: "What is missing?" },
   ])

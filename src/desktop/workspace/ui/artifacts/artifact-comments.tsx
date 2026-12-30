@@ -411,15 +411,15 @@ export function refusalWords(refusal: ArtifactRefusal): string {
     case "text-too-long":
       return "This is too long to send. Shorten it."
     case "text-not-allowed":
-      return "This text has a character that can't be sent."
+      return "This text has a character that can’t be sent."
     case "version-cap":
       return "This document has as many versions as it can hold."
     case "quote-changed":
       return "The text you selected has changed. Select it again."
     case "quote-not-found":
-      return "Nessa can't find this text in the document. Select another part of it."
+      return "Nessa can’t tell which part of the document you mean. Select a different part."
     case "not-saved-yet":
-      return "This text isn't saved yet. Try again in a few minutes."
+      return "This text isn’t saved yet. Try again in a few minutes."
     case "unavailable":
       return "Not available here yet."
     default:
