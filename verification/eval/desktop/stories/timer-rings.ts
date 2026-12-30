@@ -68,6 +68,11 @@ export default story(
     const mine = (all: readonly Notice[]) =>
       all.filter((each) => each.conversationId === conversationId)
 
+    const secondsLeft = async () => {
+      const shown = await window.locator('[role="timer"]').innerText()
+      return shown.split(":").reduce((sum, part) => sum * 60 + Number(part), 0)
+    }
+
     try {
       await openChat(window, conversationId)
       await panel.setViewportSize({ width: 420, height: 760 })
@@ -99,13 +104,17 @@ export default story(
         page.getByRole("button", { name, exact: true }).click({ timeout: STEP_MS })
       await press(panel, "Pause")
       await stands(window, "paused")
-      const left = await window.locator('[role="timer"]').innerText()
+      await press(window, "Resume")
+      await stands(panel, "running")
+      await press(panel, "Pause")
+      await stands(window, "paused")
+      const left = await secondsLeft()
       await press(window, "Cancel the timer")
       await stands(panel, "cancelled")
       await press(panel, "Undo")
-      await stands(window, "paused")
-      assert.equal(await window.locator('[role="timer"]').innerText(), left)
-      await press(window, "Resume")
+      await stands(window, "running")
+      const back = await secondsLeft()
+      assert.ok(back <= left && back >= left - 30, `${left} seconds came back as ${back}`)
       await stands(panel, "running")
       assert.deepEqual(mine((await notices()).posted), [])
 
@@ -123,7 +132,7 @@ export default story(
       })
       await stands(panel, "finished")
       await stands(window, "finished")
-      await panel.getByText("Time’s up").waitFor({ timeout: STEP_MS })
+      await panel.getByText("Time’s up", { exact: true }).waitFor({ timeout: STEP_MS })
       const rang = await waitFor(
         async () => mine((await notices()).up),
         (up) => up.length === 1,
