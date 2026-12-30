@@ -34,7 +34,7 @@ hand-edit this file in feature PRs; architectural prose remains in
 | `nessa-contract-services` | 301 | 5 | 106,983 |  |
 | `nessa-contract-sessions` | 9,249 | 27 | 446,107 |  |
 | `nessa-contract-work` | 8,149 | 17 | 271,088 |  |
-| `nessa-conversation-core` | 2,966 | 42 | 571,158 |  |
+| `nessa-conversation-core` | 2,966 | 42 | 571,162 |  |
 | `nessa-copies-core` | 86 | 3 | 65,089 |  |
 | `nessa-deployment-core` | 1,888 | 62 | 724,518 |  |
 | `nessa-docs-core` | 891 | 11 | 161,250 |  |
@@ -53,7 +53,7 @@ hand-edit this file in feature PRs; architectural prose remains in
 | `nessa-publish-core` | 367 | 4 | 73,475 |  |
 | `nessa-routing-core` | 1,522 | 15 | 252,156 |  |
 | `nessa-sandbox-core` | 1,957 | 5 | 83,616 |  |
-| `nessa-services-core` | 351 | 4 | 46,357 |  |
+| `nessa-services-core` | 351 | 4 | 46,361 |  |
 | `nessa-session-view` | 3,205 | 31 | 534,926 |  |
 | `nessa-shared-docs-core` | 107 | 3 | 64,059 |  |
 | `nessa-terminal-core` | 3,227 | 3 | 71,840 |  |
@@ -74,7 +74,7 @@ hand-edit this file in feature PRs; architectural prose remains in
 | `nessa-github` | 1,237 | 11 | 184,113 |  |
 | `nessa-placement` | 1,530 | 58 | 686,952 |  |
 | `nessa-session-records` | 17,758 | 16 | 312,078 |  |
-| `nessa-timer` | 1,030 | 97 | 900,874 |  |
+| `nessa-timer` | 1,030 | 97 | 900,878 |  |
 
 ### Layer: `helpers` (3 crates)
 
@@ -127,7 +127,7 @@ hand-edit this file in feature PRs; architectural prose remains in
 | `nessa-publish` | 5,659 | 2 | 66,128 | legacy `whole` |
 | `nessa-sandbox` | 13,839 | 4 | 81,659 | legacy `whole` |
 | `nessa-secrets` | 2,161 | 8 | 140,292 | legacy `whole` |
-| `nessa-services` | 1,044 | 3 | 46,006 |  |
+| `nessa-services` | 1,048 | 3 | 46,010 |  |
 | `nessa-shared-docs` | 3,483 | 2 | 63,952 | legacy `whole` |
 | `nessa-simulators` | 1,980 | 3 | 47,875 |  |
 | `nessa-vault` | 2,793 | 7 | 145,899 | legacy `whole` |
@@ -224,7 +224,7 @@ hand-edit this file in feature PRs; architectural prose remains in
 | `src/clock` | 5 |
 | `src/composition` | 8 |
 | `src/conversation` | 203 |
-| `src/desktop` | 2473 |
+| `src/desktop` | 2475 |
 | `src/diagnostics` | 6 |
 | `src/dictation` | 12 |
 | `src/env` | 5 |
