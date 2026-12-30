@@ -106,6 +106,7 @@ export function CommentsRail({
     setContext(draft)
     setAsk(draft.ask ?? false)
     setReplyTo(undefined)
+    setRefused(undefined)
     field.current?.focus()
   }, [draft])
   const unsent = text.trim() !== "" || sending
@@ -406,6 +407,8 @@ export function refusalWords(refusal: ArtifactRefusal): string {
       return "This document has as many versions as it can hold."
     case "quote-changed":
       return "The text you selected has changed. Select it again."
+    case "quote-not-found":
+      return "Nessa can't find this text in the document. Select another part of it."
     case "not-saved-yet":
       return "This text isn't saved yet. Try again in a few minutes."
     case "unavailable":

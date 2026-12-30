@@ -1,7 +1,7 @@
 use super::{FoldedName, ANCHORABLE_MEDIA_TYPE};
 use nessa_artifacts_core::{decide_title, TitleFacts, TitleFrom};
 use nessa_types::hidden_text::hidden_character;
-use pulldown_cmark::{Event, Options, Parser, TagEnd};
+use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 
 const READ_BYTES: usize = 16 * 1024;
 
@@ -24,7 +24,13 @@ impl FirstLine {
         }
         let mut line = String::new();
         let mut unseen = 0_usize;
+        let mut in_code = false;
         for event in Parser::new_ext(opening.0.as_deref()?, grammar()) {
+            match &event {
+                Event::Start(Tag::CodeBlock(_)) => in_code = true,
+                Event::End(TagEnd::CodeBlock) => in_code = false,
+                _ => {}
+            }
             let ends = match &event {
                 Event::Start(tag) if draws_no_words(&tag.to_end()) => {
                     unseen += 1;
@@ -35,13 +41,17 @@ impl FirstLine {
                     false
                 }
                 _ if unseen > 0 => false,
-                Event::Text(text) | Event::Code(text) => {
+                Event::Text(text) if in_code => {
                     let (first, more) = match text.split_once('\n') {
                         Some((first, _)) => (first, true),
                         None => (text.as_ref(), false),
                     };
                     line.push_str(first);
                     more
+                }
+                Event::Text(text) | Event::Code(text) => {
+                    line.push_str(text);
+                    false
                 }
                 Event::SoftBreak | Event::End(TagEnd::TableCell) => {
                     line.push(' ');

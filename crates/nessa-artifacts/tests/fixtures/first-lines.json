@@ -52,16 +52,16 @@
     "line": "Bold tab"
   },
   {
-    "markdown": "# a\u202eb\u061cc",
+    "markdown": "# a‮b؜c",
     "line": "abc"
   },
   {
-    "markdown": "# \u3164\u200d\u2800\n\n# Seen",
+    "markdown": "# ㅤ‍⠀\n\n# Seen",
     "line": "Seen"
   },
   {
-    "markdown": "# \ud83d\udc69\u200d\ud83d\udcbb \u2764\ufe0f",
-    "line": "\ud83d\udc69\u200d\ud83d\udcbb \u2764\ufe0f"
+    "markdown": "# 👩‍💻 ❤️",
+    "line": "👩‍💻 ❤️"
   },
   {
     "markdown": "# R&amp;D \\*now\\*",
@@ -100,11 +100,11 @@
     "line": "Shown"
   },
   {
-    "markdown": "\ufeff# Marked",
+    "markdown": "﻿# Marked",
     "line": "Marked"
   },
   {
-    "markdown": "\ufeff---\na: b\n---\n# Shown",
+    "markdown": "﻿---\na: b\n---\n# Shown",
     "line": "Shown"
   },
   {
@@ -186,5 +186,25 @@
   {
     "markdown": "![Only](a.png)\n",
     "line": null
+  },
+  {
+    "markdown": "a﻿b\n",
+    "line": "ab"
+  },
+  {
+    "markdown": "A&#10;B\n",
+    "line": "A B"
+  },
+  {
+    "markdown": "- [ ] \n\nb\n",
+    "line": "b"
+  },
+  {
+    "markdown": "- [ ] Milk\n",
+    "line": "Milk"
+  },
+  {
+    "markdown": "[Plan][p]\n\nMore\n\n[p]: https://a.example\n",
+    "line": "Plan"
   }
 ]

@@ -46,7 +46,7 @@ import { selectSession, selectTranscript } from "../../adapters/store/selectors"
 import { threadAsksShown } from "../../model/artifact-thread-asks"
 import { spanOfAnchor } from "../../model/artifact-anchor"
 import { anchorNow, commentPlace, onlySpanOf } from "../../model/comment-place"
-import { titledByText } from "../../model/first-line"
+import { firstLineOf, titled } from "../../model/first-line"
 import { draftBase } from "../../model/artifact-draft"
 import {
   artifactHolder,
@@ -171,6 +171,20 @@ function namedDoc(
 function isTitledByText(named: boolean | undefined, file: FilePart | undefined) {
   return named === undefined ? file?.title !== undefined : !named
 }
+
+function commentNotSent(title: string, refusal: ArtifactRefusal, text: string) {
+  return {
+    key: `comment:${text}`,
+    title: title ? `Your comment on ${title} wasn’t sent` : "Your comment wasn’t sent",
+    body: `${refusalWords(refusal)} You wrote: ${text}`,
+    details: text,
+    copyLabel: "Copy what you wrote",
+  }
+}
+
+type SavedForComment =
+  | { readonly version: number; readonly anchor: ArtifactAnchor }
+  | { readonly refused: ArtifactRefusal }
 
 const notSavedRefusals: Readonly<
   Record<Extract<SavedVersion, { refused: string }>["refused"], ArtifactRefusal>
@@ -324,27 +338,27 @@ export function ArtifactDocument({
       : editing
         ? (draft?.text ?? text)
         : text
-  const titled = kind === "document" && isTitledByText(artifactShown.named, file)
-  const titleText = titled ? shownText : undefined
-  const known = version ?? file
-  const title = useMemo(
-    () =>
-      artifactTitleOf(
-        known === undefined
-          ? { name: "" }
-          : titleText === undefined
-            ? known
-            : titledByText<{ name: string; title?: string }>(known, titleText),
-      ),
-    [known, titleText],
+  const isNewestText =
+    shownText !== text || heldVersion?.digest === artifactShown.version?.digest
+  const titleText =
+    kind === "document" && isTitledByText(artifactShown.named, file) && isNewestText
+      ? shownText
+      : undefined
+  const firstLine = useMemo(
+    () => (titleText === undefined ? undefined : firstLineOf(titleText)),
+    [titleText],
   )
+  const isTitledHere = titleText !== undefined
+  const known: { readonly name: string; readonly title?: string } = version ??
+    file ?? { name: "" }
+  const title = artifactTitleOf(isTitledHere ? titled(known, firstLine) : known)
   titleNow.current = title
   const listed = useMemo(
     () =>
-      artifactShown.version && titleText !== undefined
-        ? titledByText(artifactShown.version, titleText)
+      artifactShown.version && isTitledHere
+        ? titled(artifactShown.version, firstLine)
         : artifactShown.version,
-    [artifactShown.version, titleText],
+    [artifactShown.version, isTitledHere, firstLine],
   )
   const newest = useMemo(() => listed && fileOfVersion(listed), [listed])
   const about = useMemo(
@@ -420,17 +434,14 @@ export function ArtifactDocument({
 
   const saveVersion = live?.saveVersion
   const saveForComment = useCallback(
-    async (
-      wanted: ArtifactAnchor,
-    ): Promise<
-      | { readonly version: number; readonly anchor: ArtifactAnchor }
-      | { readonly refused: ArtifactRefusal }
-    > => {
-      const source = saveVersion
+    async (wanted: ArtifactAnchor, again = false): Promise<SavedForComment> => {
+      const typed = saveVersion
         ? editor.current?.getMarkdown()
-        : (drafts?.current(key)?.text ?? text)
+        : drafts?.current(key)?.text
       const anchor =
-        source === undefined ? undefined : anchorNow(source, wanted, artifactBounds)
+        typed === undefined && !saveVersion
+          ? wanted
+          : anchorNow(typed ?? "", wanted, artifactBounds)
       if (!anchor) return { refused: "quote-changed" }
       if (saveVersion) {
         const saved = await saveVersion()
@@ -438,27 +449,39 @@ export function ArtifactDocument({
           ? { refused: notSavedRefusals[saved.refused] }
           : { version: saved.version, anchor }
       }
-      const outcome = await drafts?.commit(key, "interval")
-      if (outcome?.kind === "committed") {
-        reread()
-        return { version: outcome.version, anchor }
-      }
-      if (outcome?.kind === "unchanged" && version)
-        return { version: version.version, anchor }
-      return {
-        refused: outcome?.kind === "refused" ? outcome.refusal : "stale-version",
+      if (!drafts || !source) return { refused: "unavailable" }
+      const outcome = await drafts.commit(key, "interval")
+      switch (outcome.kind) {
+        case "unchanged": {
+          const base = drafts.current(key)?.baseVersion
+          if (base !== undefined) return { version: base, anchor }
+          const newest = await source.newest(key).catch(() => undefined)
+          return newest
+            ? { version: newest.version.version, anchor }
+            : { refused: "stale-version" }
+        }
+        case "committed":
+          reread()
+          return { version: outcome.version, anchor }
+        case "refused":
+          return { refused: outcome.refusal }
+        case "merged":
+          return again ? { refused: "stale-version" } : saveForComment(anchor, true)
+        default:
+          return { refused: "stale-version" }
       }
     },
-    [drafts, key, reread, saveVersion, text, version],
+    [drafts, key, reread, saveVersion, source],
   )
-  const post = useCallback(
+  const sendComment = useCallback(
     async (post: CommentPost): Promise<ArtifactRefusal | undefined> => {
       const shown = heldVersion ?? version
       if (!shown) return "unavailable"
       let about = post.version ?? shown.version
       let anchor = post.anchor
       const save = async () => {
-        if (!post.unsaved || !anchor) return undefined
+        if (!post.unsaved) return undefined
+        if (!anchor) return "quote-not-found"
         const saved = await saveForComment(anchor)
         if ("refused" in saved) return saved.refused
         about = saved.version
@@ -489,7 +512,9 @@ export function ArtifactDocument({
             })
         if ("refused" in answer) {
           setPendingRows((rows) => pendingRefused(rows, id))
-          return answer.refused
+          return post.unsaved && answer.refused === "unavailable"
+            ? "stale-version"
+            : answer.refused
         }
         setPendingRows((rows) => pendingAcknowledged(rows, id, answer.change))
         acknowledge(answer.change)
@@ -531,6 +556,17 @@ export function ArtifactDocument({
     ],
   )
 
+  const isRailOpen = useRef(false)
+  const post = useCallback(
+    async (post: CommentPost) => {
+      const refusal = await sendComment(post)
+      if (refusal && !(mounted.current && isRailOpen.current))
+        raise(commentNotSent(titleNow.current, refusal, post.text))
+      return refusal
+    },
+    [raise, sendComment],
+  )
+
   const resolve = useCallback(
     (commentId: string, resolved: boolean) => {
       if (!source) return
@@ -546,25 +582,28 @@ export function ArtifactDocument({
 
   const quoteFromSelection = useCallback(
     (wanted: CommentDraft): CommentDraft => {
-      const source = live
-        ? editor.current?.getMarkdown()
-        : editing
-          ? (draft?.text ?? text)
-          : text
+      const selected = editor.current?.getSelectionSource()
+      const now = editor.current?.getMarkdown()
+      const loaded = editing ? (draft?.text ?? text) : text
+      const isLoaded = !live && (selected !== undefined || loaded === text)
+      const source = isLoaded ? loaded : now
       const span =
-        editor.current?.getSelectionSource() ??
-        (source === undefined || source === text
+        selected ??
+        (live || isLoaded || source === undefined
           ? undefined
           : onlySpanOf(source, wanted.quote ?? ""))
-      const started = { ...wanted, version: heldVersion?.version }
-      if (!span || source === undefined || text === undefined) return started
-      const place = commentPlace(source, text, span, artifactBounds)
-      if (!place) return started
+      const place =
+        source !== undefined && text !== undefined && span
+          ? commentPlace(source, text, span, artifactBounds)
+          : undefined
+      const version = heldVersion?.version
+      if (!place) {
+        const isMissing = !!wanted.quote && source !== undefined && source !== text
+        return isMissing ? { ...wanted, unsaved: true } : { ...wanted, version }
+      }
       const { anchor } = place
       const at = { ...wanted, anchor, quote: anchor.quote }
-      return place.in === "saved"
-        ? { ...at, version: heldVersion?.version }
-        : { ...at, unsaved: true }
+      return place.in === "saved" ? { ...at, version } : { ...at, unsaved: true }
     },
     [draft, editing, heldVersion, live, text],
   )
@@ -711,6 +750,7 @@ export function ArtifactDocument({
 
   const railShown =
     !shut && choices.comments && (commentsOffered || commentDraft?.ask === true)
+  isRailOpen.current = railShown
   const unsent = useRef(false)
   const noteUnsent = useCallback((now: boolean) => {
     unsent.current = now

@@ -1,9 +1,10 @@
 import { anchorOfSpan, spanOfAnchor, type ByteSpan } from "./artifact-anchor"
 import type { ArtifactAnchor, ArtifactAnchorLimits } from "./artifacts"
 
-export type CommentPlace =
-  | { readonly in: "saved"; readonly anchor: ArtifactAnchor }
-  | { readonly in: "unsaved"; readonly anchor: ArtifactAnchor }
+export interface CommentPlace {
+  readonly in: "saved" | "unsaved"
+  readonly anchor: ArtifactAnchor
+}
 
 export function commentPlace(
   source: string,

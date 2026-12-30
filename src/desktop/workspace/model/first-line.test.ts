@@ -27,4 +27,38 @@ describe("a document's first line", () => {
     expect(firstLineOf(`---\n${"a: b\n".repeat(4000)}---\nLate`)).toBeUndefined()
     expect(firstLineOf(`# ${"é".repeat(300)}`)).toBe("é".repeat(127))
   })
+
+  it.each([
+    ">",
+    "> ",
+    "- ",
+    "1. ",
+    "[",
+    "![",
+    "](",
+    "*a ",
+    "**a",
+    "_a_",
+    "`",
+    "~~",
+    "<",
+    "<a ",
+    "&",
+    "\\",
+    "|",
+    "[^a]: ",
+    "<!--",
+    "\t",
+    "=\n",
+    "- a\n  ",
+    "[a]: b\n",
+  ])(
+    "[ARTSTORE-031|test|a-document-made-to-be-hard-to-read-is-recorded] reads a document full of %j",
+    (part) => {
+      const filler = part.repeat((16 * 1024) / part.length - 8)
+      expect(firstLineOf(`# First\n\n${filler}`)).toBe("First")
+      firstLineOf(`${filler}\n\n# Last`)
+      firstLineOf(`# ${filler}`)
+    },
+  )
 })

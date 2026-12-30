@@ -129,6 +129,7 @@ export type ArtifactRefusal =
   | "text-too-long"
   | "text-not-allowed"
   | "quote-changed"
+  | "quote-not-found"
   | "not-saved-yet"
   | "unavailable"
 

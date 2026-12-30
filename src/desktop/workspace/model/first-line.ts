@@ -11,17 +11,58 @@ const hidden =
   /[\p{Cc}\u00ad\u061c\u115f\u1160\u200b-\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0]|\u034f|[\u17b4\u17b5]|[\u180b-\u180f]|[\ufe00-\ufe0f]|[\u{e0000}-\u{e0fff}]/gu
 const joiner = /\u200c|\u200d|[\ufe00-\ufe0f]/u
 
+const openings = [1024, 4 * 1024, readBytes]
+const containers = /^(?:[ \t]*(?:>|[-+*](?=[ \t])|\d{1,9}[.)](?=[ \t]))){64}/m
+
 export function firstLineOf(markdown: string): string | undefined {
   const read = openingOf(markdown)
   if (read === undefined) return undefined
-  const { children } = fromMarkdown(read, undefined, {
+  try {
+    for (const size of openings) {
+      const part = wholeLines(read, size)
+      if (containers.test(part)) return undefined
+      const found = firstLineIn(part)
+      if (part === read || found?.isSettled) return found?.words
+    }
+    return undefined
+  } catch (cause) {
+    if (cause instanceof RangeError) return undefined
+    throw cause
+  }
+}
+
+function wholeLines(text: string, size: number): string {
+  if (text.length <= size) return text
+  const blank = text.lastIndexOf("\n\n", size)
+  return blank < 0
+    ? text.slice(0, text.lastIndexOf("\n", size) + 1)
+    : text.slice(0, blank + 2)
+}
+
+const endedByABlankLine: ReadonlySet<Nodes["type"]> = new Set([
+  "heading",
+  "paragraph",
+  "table",
+] as const)
+
+function firstLineIn(markdown: string) {
+  const { children } = fromMarkdown(markdown, undefined, {
     extensions: [gfm()],
     mdastExtensions: [gfmFromMarkdown()],
   })
-  for (const block of children) {
+  const blocks = children.flatMap((block) =>
+    block.type === "list" ? block.children : [block],
+  )
+  for (const [at, block] of blocks.entries()) {
     for (const line of linesOf(block)) {
-      const words = seenWords(clipUtf8(seenWords(line), mostBytes))
-      if (words !== "") return words
+      const seen = seenWords(line)
+      const words = seenWords(clipUtf8(seen, mostBytes))
+      if (words === "") continue
+      const isEnded =
+        at + 1 < blocks.length ||
+        (endedByABlankLine.has(block.type) && markdown.endsWith("\n\n")) ||
+        (words !== seen && !/[*_~`<]/.test(seen))
+      return { words, isSettled: isEnded && !seen.includes("[") }
     }
   }
   return undefined
@@ -49,7 +90,7 @@ function linesOf(block: RootContent): string[] {
     lines[lines.length - 1] += words
   }
   const visit = (node: Nodes) => {
-    if (unseen.has(node.type)) return
+    if (unseen.has(node.type) || isEmptyTask(node)) return
     if (node.type === "break") lines.push("")
     else if (node.type === "html") {
       if (/^<br/i.test(node.value)) lines.push("")
@@ -67,9 +108,17 @@ function linesOf(block: RootContent): string[] {
   return lines
 }
 
+function isEmptyTask(node: Nodes): boolean {
+  if (node.type !== "listItem") return false
+  const [first, ...rest] = node.children
+  if (rest.length > 0 || first?.type !== "paragraph") return false
+  const [words, ...more] = first.children
+  return more.length === 0 && words?.type === "text" && /^\[[ xX]\]$/.test(words.value)
+}
+
 function seenWords(text: string): string {
   return text
-    .split(/[\s\p{Cc}]+/u)
+    .split(/(?:[^\S\ufeff]|\p{Cc})+/u)
     .map((word) => word.replace(hidden, (one) => (joiner.test(one) ? one : "")))
     .filter((word) => word.replace(hidden, "") !== "")
     .join(" ")
@@ -97,11 +146,10 @@ function afterFrontMatter(text: string, cut: boolean): string | undefined {
   return cut ? undefined : text
 }
 
-export function titledByText<File extends { readonly title?: string }>(
+export function titled<File extends { readonly title?: string }>(
   file: File,
-  text: string,
+  title: string | undefined,
 ): File {
-  const title = firstLineOf(text)
   if (title === file.title) return file
   const { title: _, ...rest } = file
   return { ...rest, ...(title === undefined ? {} : { title }) } as File

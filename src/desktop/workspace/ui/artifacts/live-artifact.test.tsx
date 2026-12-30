@@ -79,11 +79,29 @@ vi.mock("@nessa-ui/react/lazy/live-document-editor", () => ({
   },
 }))
 vi.mock("@nessa-ui/react/lazy/document-editor", () => ({
-  DocumentEditor: ({ readOnly }: { readOnly: boolean }) => (
-    <div data-editor="plain" data-read-only={readOnly}>
-      mine
-    </div>
-  ),
+  DocumentEditor: function Plain({
+    readOnly,
+    defaultMarkdown,
+    toolbarEnd,
+    ref,
+  }: {
+    readOnly: boolean
+    defaultMarkdown: string
+    toolbarEnd?: React.ReactNode
+    ref: React.Ref<object>
+  }) {
+    useImperativeHandle(ref, () => ({
+      getMarkdown: () => defaultMarkdown,
+      getSelectionSource: () => editors.selected,
+      getSourceDomRange: () => undefined,
+    }))
+    return (
+      <div data-editor="plain" data-read-only={readOnly}>
+        mine
+        {toolbarEnd}
+      </div>
+    )
+  },
 }))
 
 const key = { gatewayId: "local", sessionId: "local:chat", artifactId: "notes" }
@@ -504,6 +522,10 @@ const selectionActions = async () => {
 async function startComment(text: string, passage: string, on: "Comment" | "Ask agent") {
   const start = text.indexOf(passage)
   editors.selected = { start, end: start + passage.length }
+  await chooseAction(on)
+}
+
+async function chooseAction(on: "Comment" | "Ask agent") {
   const chosen = (await selectionActions()).find(({ textContent }) => textContent === on)
   if (!chosen) throw new Error(`No "${on}" on the selected text`)
   await act(async () => chosen.click())
@@ -616,6 +638,62 @@ it("[LIVEUI-007|test|comment-not-sent] saves no version when the passage changed
   expect(host.textContent).toContain("The text you selected has changed.")
   expect(composer().value).toBe("Is this right?")
   expect(gateway.saveVersion).not.toHaveBeenCalled()
+})
+
+it("[LIVEUI-007|test|comment-not-sent] sends nothing about a passage of a draft that stands there twice", async () => {
+  const text = `${words}mine and mine\n`
+  const { artifacts } = await shown({ draft: { ...draft, text }, mode: "editing" })
+  editors.selected = undefined
+  await chooseAction("Comment")
+  await send("Which one?")
+  expect(host.textContent).toContain("Nessa can't find this text in the document.")
+  expect((await artifacts.comments(key)).comments).toEqual([])
+})
+
+it("[LIVEUI-007|test|comment-while-typing] asks about a whole document that has typing no version holds", async () => {
+  const { artifacts } = await shown({ draft, mode: "editing" })
+  const ask = [...host.querySelectorAll("button")].find(
+    ({ textContent }) => textContent === "Ask agent",
+  )
+  if (!ask) throw new Error("No way to ask")
+  await act(async () => ask.click())
+  await send("What is missing?")
+  expect(host.textContent).not.toContain("Nessa can't find this text")
+  expect((await artifacts.comments(key)).comments).toMatchObject([
+    { version: 1, text: "What is missing?" },
+  ])
+})
+
+it("[LIVEUI-007|test|comment-not-sent] tells the words of a comment that was not sent once the document is closed", async () => {
+  const { joins, press, gateway, toasts } = await shown()
+  await joins()
+  await press("edit")
+  await act(async () => editors.write(typed))
+  let answer = (_: SavedVersion) => {}
+  gateway.saveVersion = () => new Promise((resolve) => (answer = resolve))
+  await startComment(typed, "Just typed", "Comment")
+  await send("Is this right?")
+  await act(async () => root.render(null))
+  expect(toasts.state().toasts).toEqual([])
+  await act(async () => answer({ refused: "away" }))
+  expect(toasts.state().toasts[0]).toMatchObject({
+    title: "Your comment on One wasn’t sent",
+    details: "Is this right?",
+  })
+})
+
+it("[LIVEUI-007|test|comment-not-sent] takes back what it said once another passage is selected", async () => {
+  const { joins, press } = await shown()
+  await joins()
+  await press("edit")
+  await act(async () => editors.write(typed))
+  await startComment(typed, "Just typed", "Comment")
+  await act(async () => editors.write(`${words}\nOther.\n`))
+  await send("Is this right?")
+  expect(host.textContent).toContain("The text you selected has changed.")
+  await startComment(`${words}\nOther.\n`, "Other", "Comment")
+  expect(host.textContent).not.toContain("The text you selected has changed.")
+  expect(composer().value).toBe("Is this right?")
 })
 
 it("[LIVEUI-007|test|the-version-it-was-started-on] sends a comment and its question about the version that was selected", async () => {
