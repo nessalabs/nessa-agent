@@ -19,6 +19,7 @@ use crate::domain::{Actor, Entry, Port, Service, ServiceCommand, ServiceId, Serv
 pub const MOST_RUNNING: usize = 8;
 pub const MOST_KEPT: usize = 32;
 pub const LONGEST_LOG: usize = 28 * 1024;
+const LONGEST_NOTE: Duration = Duration::from_secs(2);
 pub const LONGEST_STOP: Duration = Duration::from_secs(20);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -360,9 +361,12 @@ impl Parts {
         }
     }
 
-    async fn refused_of(&self, slot: &Slot, by: Actor, why: &NotDone) {
+    async fn refused_of(self: &Arc<Self>, slot: &Arc<Slot>, by: Actor, why: &NotDone) {
+        let (parts, slot) = (self.clone(), slot.clone());
         let what = What::Refused { why: why.word() };
-        slot.refused(self, entry(&slot.now(), by, what)).await;
+        let refused = entry(&slot.now(), by, what);
+        let noted = tokio::spawn(async move { slot.refused(&parts, refused).await });
+        let _ = clock::timeout(LONGEST_NOTE, noted).await;
     }
 
     async fn stop_all(self: &Arc<Self>, chat: &ConversationId, by: Actor) -> Result<(), NotDone> {

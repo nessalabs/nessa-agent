@@ -155,7 +155,7 @@ list when a person or its agent removes it, or with its chat. The model is on th
 | The gateway was killed while it was stopping one | The next one ends it |
 | It ended while no gateway ran | The next one says ended, and that something may be left over |
 | Shepherd says a program is still held | The gateway tries again. It never says ended meanwhile |
-| The old gateway still has something to write when the next one comes | One gateway at a time has the services. The next one waits until nothing of the old one is left, and only then reads what is saved. After 10 seconds it goes on without services, and says so in its log |
+| The old gateway still has something to write when the next one comes | One gateway at a time has the services. The next one waits until nothing of the old one is left, and only then reads what is saved. After 10 seconds it goes on without services, and says so in its log. What runs goes on, and is taken back at the next start |
 | An older run reports late | Dropped |
 | The chat is moved while one runs | The move is refused, and says why |
 | A chat handed to this computer is taken back while one runs | It is ended here |
