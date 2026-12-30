@@ -16,6 +16,8 @@ function pageAt(address: string, framed = false) {
   const sent: Sent[] = []
   const heard: [string, Listener][] = []
   const ticking: (() => void)[] = []
+  let nextTimer = 1
+  const timeouts = new Map<number, { due: number; run: () => void }>()
   let drawing: ((at: number) => void)[] = []
   let now = 0
   let mutated = () => undefined as void
@@ -34,6 +36,14 @@ function pageAt(address: string, framed = false) {
     },
     requestAnimationFrame: (run: (at: number) => void) => drawing.push(run),
     getComputedStyle: (element: HTMLElement) => element.style,
+    setTimeout: (run: () => void, ms = 0) => {
+      const id = nextTimer++
+      timeouts.set(id, { due: now + ms, run })
+      return id
+    },
+    clearTimeout: (id: number) => {
+      timeouts.delete(id)
+    },
     setInterval: (run: () => void) => ticking.push(run),
     clearInterval: () => {
       ticking.length = 0
@@ -74,6 +84,12 @@ function pageAt(address: string, framed = false) {
     paint: () => painted(),
     frame: (ms: number) => {
       now += ms
+      for (const [id, entry] of [...timeouts.entries()]) {
+        if (entry.due <= now) {
+          timeouts.delete(id)
+          entry.run()
+        }
+      }
       const due = drawing
       drawing = []
       for (const run of due) run(now)
@@ -447,4 +463,37 @@ it("[BROWSERTINT-006|unit|first-paint] reads when the page first shows something
   page.paint()
   frames(1)
   expect(asks() - before).toBe(1)
+})
+
+it("[UIPERF-003|unit|mutation-churn-throttled-with-trailing-check] stops after one unchanged frame on unrelated mutations and throttles sustained DOM churn with a trailing check", () => {
+  const { page, layer, stack, asks, settle } = topOf()
+  let hitTests = 0
+  page.shown.elementsFromPoint = () => {
+    hitTests += 1
+    return stack
+  }
+  page.mutate()
+  settle()
+
+  hitTests = 0
+  page.mutate()
+  expect(page.frame(16)).toBe(true)
+  expect(hitTests).toBe(5)
+  expect(page.frame(16)).toBe(false)
+
+  page.frame(250)
+  hitTests = 0
+  for (let i = 0; i < 60; i += 1) {
+    page.mutate()
+    page.frame(16)
+  }
+  expect(hitTests).toBeLessThanOrEqual(30)
+  expect(hitTests).toBeGreaterThanOrEqual(15)
+
+  const before = asks()
+  const banner = layer({ color: "rgb(20, 30, 40)" })
+  stack.unshift(banner)
+  page.mutate()
+  for (let i = 0; i < 20; i += 1) page.frame(16)
+  expect(asks()).toBeGreaterThan(before)
 })

@@ -102,7 +102,7 @@ const listed = [
     })
     .map(({ item, last }, index) => {
       return {
-        conversationId: item.id,
+        sessionId: item.id,
         title: item.title,
         preview: (last.from === "assistant"
           ? last.text.replace(/\*\*|^[-#] /gm, "")
@@ -115,7 +115,7 @@ const listed = [
       }
     }),
   {
-    conversationId: "reading",
+    sessionId: "reading",
     title: "What was that essay on calm",
     preview:
       "The Coming Age of Calm Technology by Mark Weiser and John Seely Brown, 1996.",
@@ -130,8 +130,8 @@ function makePreviewStore() {
 
   const listPage = (archived: boolean) => ({
     conversations: listed
-      .filter((row) => !deletedIds.has(row.conversationId))
-      .filter((row) => archivedIds.has(row.conversationId) === archived)
+      .filter((row) => !deletedIds.has(row.sessionId))
+      .filter((row) => archivedIds.has(row.sessionId) === archived)
       .map((row) => ({ ...row, archived })),
     complete: true,
   })

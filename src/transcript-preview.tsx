@@ -230,9 +230,9 @@ function Growing({ label }: { label: string }) {
 
 function Panel({ label, conversation }: { label: string; conversation: Conversation }) {
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex w-full max-w-[420px] min-w-0 flex-col gap-2">
       <p className="text-xs text-muted-foreground">{label}</p>
-      <div className="flex h-[32rem] w-[420px] flex-col overflow-hidden rounded-[1.5rem] border border-border bg-background">
+      <div className="flex h-[32rem] w-full min-w-0 flex-col overflow-hidden rounded-[1.5rem] border border-border bg-background">
         <Transcript
           conversation={conversation}
           ground="paper"
@@ -255,7 +255,7 @@ createRoot(container).render(
   <React.StrictMode>
     <Provider store={makeStore()}>
       <ClockProvider now={() => Date.now()} elapsed={monotonicElapsed()}>
-        <div className="flex flex-wrap gap-8 bg-muted p-8">
+        <div className="flex flex-wrap gap-8 bg-muted p-4 sm:p-8">
           <Panel label="Finished turn — one line for five tools" conversation={done} />
           <Panel label="While it runs" conversation={running} />
           <Panel label="Thinking, before any tool" conversation={thinking} />
