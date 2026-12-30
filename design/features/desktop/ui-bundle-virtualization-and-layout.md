@@ -31,12 +31,12 @@ expand `.workspace` horizontal scroll width.
 
 ## Plan
 
-- [ ] `unit` Split `AgentMessageMarkdown` and `agentFileRenderers` out of `src/conversation/ui/agent-markdown.tsx` into separate modules.
-- [ ] `unit` Lazy-load `@nessa-ui/react/model-level-picker` in `src/desktop/ui/catalogue-model-picker.tsx` behind a lightweight closed trigger.
-- [ ] `unit` Add `lazyDictation` adapter in `src/desktop/dictation/adapters/lazy-dictation.ts` and wire it in `src/desktop/main.tsx`.
-- [ ] `unit` Virtualize `SessionList` (`src/desktop/workspace/ui/session-list/session-list.tsx`) and `AgentsOverview` (`src/desktop/workspace/ui/overview/overview.tsx`) using `VirtualStack` / `VirtualList`.
-- [ ] `unit` Park closed `WorkspacePanel` (`src/desktop/workspace/ui/chrome/right-panel.tsx`, `right-panel.css`) and cancel pending focus rAF in `src/desktop/issues/ui/tab-strip.tsx`.
-- [ ] `unit` Bump `nessa-ui-revision` once `nessa_ui` merges, wire lazy `document-editor` CSS, and verify `pnpm build && pnpm bundle:check`.
+- [x] `unit` Split `AgentMessageMarkdown` and `agentFileRenderers` out of `src/conversation/ui/agent-markdown.tsx` into separate modules.
+- [x] `unit` Lazy-load `@nessa-ui/react/model-level-picker` in `src/desktop/ui/catalogue-model-picker.tsx` behind a lightweight closed trigger.
+- [x] `unit` Add `lazyDictation` adapter in `src/desktop/dictation/adapters/lazy-dictation.ts` and wire it in `src/desktop/main.tsx`.
+- [x] `unit` Virtualize `SessionList` (`src/desktop/workspace/ui/session-list/session-list.tsx`) and `AgentsOverview` (`src/desktop/workspace/ui/overview/overview.tsx`) using `VirtualStack` / `VirtualList`.
+- [x] `unit` Park closed `WorkspacePanel` (`src/desktop/workspace/ui/chrome/right-panel.tsx`, `right-panel.css`) and cancel pending focus rAF in `src/desktop/issues/ui/tab-strip.tsx`.
+- [x] `unit` Bump `nessa-ui-revision` once `nessa_ui` merges, wire lazy `document-editor` CSS, and verify `pnpm build && pnpm bundle:check`.
 
 ## Adversarial review
 

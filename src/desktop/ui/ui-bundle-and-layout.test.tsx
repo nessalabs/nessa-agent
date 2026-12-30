@@ -155,3 +155,19 @@ it("[UILAYOUT-002|unit|tab-strip-cancels-pending-focus-frame] cancels pending po
   expect(source).toContain("focusFrame")
   expect(source).toContain("cancelAnimationFrame(focusFrame.current)")
 })
+
+it("[UIBUNDLE-004|unit|nessa-ui-revision-bumped-and-bundle-budget-green] pins merged nessa_ui revision and loads document-editor.css lazily on artifact surfaces", () => {
+  const revision = readFileSync("nessa-ui-revision", "utf8").trim()
+  expect(revision).toBe("55c0192bff0cf5e04dcbe3e31655b3226ffe4ffd")
+
+  const desktopStyles = readFileSync("src/desktop/styles.css", "utf8")
+  const panelStyles = readFileSync("src/styles.css", "utf8")
+  expect(desktopStyles).not.toContain("document-editor.css")
+  expect(panelStyles).not.toContain("document-editor.css")
+
+  const artifactDocument = readFileSync(
+    "src/desktop/workspace/ui/artifacts/artifact-document.tsx",
+    "utf8",
+  )
+  expect(artifactDocument).toContain('import "@nessa-ui/react/document-editor.css"')
+})

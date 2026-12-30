@@ -1,6 +1,7 @@
 import {
   memo,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -90,9 +91,14 @@ export const SessionList = memo(function SessionList() {
   const pendingFocus = useRef<{ readonly attr: string; readonly id: string } | null>(null)
   useRowFocusKept(listRef, "[data-session-row], [data-coordinator-start]")
   const title = channel?.name ?? ""
-  const ordered = groups.flatMap((group) => group.ids)
-  const start = groups.find((group) => group.start !== undefined)?.start
-  const walked = start === undefined ? ordered : [start, ...ordered]
+  const { start, walked } = useMemo(() => {
+    const ordered = groups.flatMap((group) => group.ids)
+    const coordinator = groups.find((group) => group.start !== undefined)?.start
+    return {
+      start: coordinator,
+      walked: coordinator === undefined ? ordered : [coordinator, ...ordered],
+    }
+  }, [groups])
   const focusedId = usePaintedWithPanes(selectFocusedSessionId, listPaintFrame)
   const tabStop = focusedId && walked.includes(focusedId) ? focusedId : walked[0]
 
