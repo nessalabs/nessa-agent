@@ -804,6 +804,8 @@ function OverviewRow({
   current,
   selected,
   expanded,
+  first,
+  last,
   settling,
   onFocus,
   onChoose,
@@ -818,6 +820,8 @@ function OverviewRow({
   current: boolean
   selected: boolean
   expanded: boolean
+  first: boolean
+  last: boolean
   settling: Settling | undefined
   onFocus: (id: string) => void
   onChoose: (id: string) => void
@@ -838,6 +842,8 @@ function OverviewRow({
         current={current}
         selected={selected}
         expanded={expanded}
+        first={first}
+        last={last}
         onFocus={onFocus}
         onChoose={onChoose}
         onOpen={onOpenTerminal}
@@ -852,6 +858,8 @@ function OverviewRow({
         current={current}
         selected={selected}
         expanded={expanded}
+        first={first}
+        last={last}
         settling={settling}
         onFocus={onFocus}
         onChoose={onChoose}
@@ -869,6 +877,8 @@ function OverviewRow({
       current={current}
       selected={selected}
       expanded={expanded}
+      first={first}
+      last={last}
       onFocus={onFocus}
       onChoose={onChoose}
       onOpen={onOpen}
@@ -926,6 +936,18 @@ function Groups({
     takesKey,
   })
   const quiet = quietOf(glance)
+  const keptByGroup = useMemo(() => {
+    const map = new Map<AgentsGroup, readonly string[]>()
+    for (const group of agentsGroups) {
+      const ids = glance[group]
+      const kept: string[] = []
+      if (current !== null && ids.includes(current)) kept.push(current)
+      if (expanded !== null && expanded !== current && ids.includes(expanded))
+        kept.push(expanded)
+      if (kept.length > 0) map.set(group, kept)
+    }
+    return map
+  }, [glance, current, expanded])
   return (
     <>
       {quiet === "all" ? (
@@ -943,10 +965,7 @@ function Groups({
       {agentsGroups.map((group) => {
         const ids = glance[group]
         if (ids.length === 0) return null
-        const kept: string[] = []
-        if (current !== null && ids.includes(current)) kept.push(current)
-        if (expanded !== null && expanded !== current && ids.includes(expanded))
-          kept.push(expanded)
+        const kept = keptByGroup.get(group)
         return (
           <section
             key={group}
@@ -954,7 +973,7 @@ function Groups({
             aria-labelledby={headingIds[group]}
           >
             <GroupHeading group={group} glance={glance} onToggle={onToggleGroup} />
-            <ul role="list" className="agents-overview-list">
+            <div role="list" className="agents-overview-list">
               <VirtualStack
                 items={ids}
                 getKey={identity}
@@ -962,12 +981,19 @@ function Groups({
                 estimate={group === "needsYou" ? 116 : 64}
                 overscan={500}
                 holdEnd={alwaysHoldEnd}
-                keep={kept.length > 0 ? kept : undefined}
+                keep={kept}
                 rowClassName="agents-overview-virtual-row"
               >
-                {(id) => <OverviewRow {...row(id)} kind={group} />}
+                {(id, index) => (
+                  <OverviewRow
+                    {...row(id)}
+                    kind={group}
+                    first={index === 0}
+                    last={index === ids.length - 1}
+                  />
+                )}
               </VirtualStack>
-            </ul>
+            </div>
           </section>
         )
       })}

@@ -129,7 +129,7 @@ function LazyModelLevelPicker(props: ModelLevelPickerProps) {
   } = props
 
   useEffect(() => {
-    if (open === true || defaultOpen === true) void pickerCode.request()
+    if (open === true || defaultOpen === true) void pickerCode.request().catch(() => {})
   }, [open, defaultOpen])
 
   if (Loaded) {
@@ -177,14 +177,20 @@ function LazyModelLevelPicker(props: ModelLevelPickerProps) {
           : placeholder)
       }
       className={`inline-flex h-9 min-w-9 max-w-72 shrink items-center gap-1.5 rounded-full px-3 font-sans nessa-text-4 font-medium text-foreground outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 ${className ?? ""}`}
-      onPointerDown={() => {
+      onPointerEnter={() => {
+        if (!disabled) void pickerCode.request().catch(() => {})
+      }}
+      onFocus={() => {
         if (!disabled) void pickerCode.request().catch(() => {})
       }}
       onClick={() => {
         if (disabled) return
         if (open === undefined) setWantedOpen(true)
         else onOpenChange?.(true)
-        void pickerCode.request().catch(() => setWantedOpen(false))
+        void pickerCode.request().catch(() => {
+          if (open === undefined) setWantedOpen(false)
+          else onOpenChange?.(false)
+        })
       }}
     >
       {selectedGroup ? (

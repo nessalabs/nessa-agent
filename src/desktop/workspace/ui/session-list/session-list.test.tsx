@@ -702,6 +702,30 @@ it("[UIVIRT-001|unit|session-list-virtualizes-large-channel] virtualizes a large
   )
   expect(groups.some((label) => /\b20\d$/.test(label ?? ""))).toBe(true)
 
+  const initialRow = host.querySelector<HTMLElement>("[data-session-row]")
+  expect(initialRow).not.toBeNull()
+  await act(async () => {
+    initialRow?.focus()
+    initialRow?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Home", bubbles: true, cancelable: true }),
+    )
+    await settle()
+  })
+  const firstFocused = document.activeElement?.getAttribute("data-session-row")
+  expect(firstFocused).toBeTruthy()
+  expect(selectFocusedSessionId(store.getState())).toBe(firstFocused)
+
+  await act(async () => {
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true }),
+    )
+    await settle()
+  })
+  const lastFocused = document.activeElement?.getAttribute("data-session-row")
+  expect(lastFocused).toBeTruthy()
+  expect(lastFocused).not.toBe(firstFocused)
+  expect(selectFocusedSessionId(store.getState())).toBe(lastFocused)
+
   await act(async () => {
     store.dispatch(searchList({ query: "Bulk chat 199" }))
     await settle()

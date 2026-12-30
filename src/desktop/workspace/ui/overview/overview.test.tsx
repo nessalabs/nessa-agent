@@ -1629,7 +1629,7 @@ describe("a row keeps the keyboard as its session changes group", () => {
     )
     expect(document.activeElement).toBe(field)
     await act(async () => {
-      const item = row("run")?.closest("li") as HTMLElement
+      const item = row("run")?.closest(".agents-row-item") as HTMLElement
       item.parentElement?.insertBefore(item, item.parentElement.firstElementChild)
       field?.blur()
       await settle(1)

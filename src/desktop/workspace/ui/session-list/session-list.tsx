@@ -101,6 +101,14 @@ export const SessionList = memo(function SessionList() {
   }, [groups])
   const focusedId = usePaintedWithPanes(selectFocusedSessionId, listPaintFrame)
   const tabStop = focusedId && walked.includes(focusedId) ? focusedId : walked[0]
+  const keptByGroup = useMemo(() => {
+    const map = new Map<string, readonly string[]>()
+    if (!tabStop) return map
+    for (const group of groups) {
+      if (group.ids.includes(tabStop)) map.set(group.id, [tabStop])
+    }
+    return map
+  }, [groups, tabStop])
 
   useEffect(() => {
     const wanted = pendingFocus.current
@@ -210,7 +218,7 @@ export const SessionList = memo(function SessionList() {
           ) : null}
           {groups.map((group, index) => {
             const summarized = group.id === "needs-you" || group.id === "coordinator"
-            const kept = tabStop && group.ids.includes(tabStop) ? [tabStop] : undefined
+            const kept = keptByGroup.get(group.id)
             return (
               <div
                 key={group.id}
