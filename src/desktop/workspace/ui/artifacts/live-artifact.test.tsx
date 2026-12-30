@@ -594,18 +594,28 @@ it("[LIVEUI-007|test|comment-while-typing] saves no version for a passage that t
   expect(comments[0]).toMatchObject({ version: 1, anchor: { quote: "One" } })
 })
 
-it("[LIVEUI-007|test|comment-while-typing] comments on text of a draft, about the version that the draft becomes", async () => {
-  const { artifacts, held } = await shown({ draft, mode: "editing" })
-  held.commit = () => ({
-    kind: "committed",
-    version: artifacts.publish(key, draft.text, "person"),
-  })
-  await startComment(draft.text, "mine", "Comment")
-  editors.selected = undefined
-  await send("Yours?")
-  const { comments } = await artifacts.comments(key)
-  expect(comments[0]).toMatchObject({ version: 2, anchor: { quote: "mine" } })
-})
+it.each([
+  ["as it was", draft.text],
+  ["with other words beside it", draft.text.replace("mine", "mine, and more")],
+])(
+  "[LIVEUI-007|test|comment-while-typing] comments on text of a draft, about the version that the draft becomes, %s",
+  async (_how, becomes) => {
+    const { artifacts, held } = await shown({ draft, mode: "editing" })
+    held.commit = () => ({
+      kind: "committed",
+      version: artifacts.publish(key, becomes, "person"),
+    })
+    await startComment(draft.text, "mine", "Comment")
+    editors.selected = undefined
+    await send("Yours?")
+    await vi.waitFor(async () => {
+      const [comment] = (await artifacts.comments(key)).comments
+      expect(comment).toMatchObject({ version: 2, anchor: { quote: "mine" } })
+      const { prefix = "", quote = "", suffix = "" } = comment?.anchor ?? {}
+      expect(becomes).toContain(prefix + quote + suffix)
+    })
+  },
+)
 
 it.each([
   ["read_only", "This text isn’t saved yet. Try again in a few minutes."],

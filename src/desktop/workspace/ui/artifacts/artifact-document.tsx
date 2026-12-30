@@ -471,14 +471,11 @@ export function ArtifactDocument({
       if (!drafts || !source) return { refused: "unavailable" }
       const outcome = await drafts.commit(key, "interval")
       switch (outcome.kind) {
-        case "unchanged": {
-          const base = drafts.current(key)?.baseVersion
-          if (base !== undefined) return { version: base, anchor }
-          return placeInNewest(anchor)
-        }
         case "committed":
           reread()
-          return { version: outcome.version, anchor }
+          return placeInNewest(anchor)
+        case "unchanged":
+          return placeInNewest(anchor)
         case "refused":
           return { refused: outcome.refusal }
         case "merged":
