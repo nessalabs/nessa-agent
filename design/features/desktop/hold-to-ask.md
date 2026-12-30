@@ -77,8 +77,7 @@ Sources:
 - **HOLDASK-005**: What can't be done is said, and nothing said is lost. Without permission for the screen, or with a model that takes no pictures, the words go alone. An ask that can't be sent keeps its words and picture in that chat, and the panel opens to show it.
   Required scenarios: words-go-alone-without-permission, unsent-ask-is-kept, says-why-it-does-not-listen
 
-- **HOLDASK-006**: Settings › Workspace › Keyboard has the choice of the two keys, or Off. A change works at once, also when Nessa Panel was started before Nessa.
-  Settings that can't be read change nothing, and at the start they mean Off.
+- **HOLDASK-006**: Settings › Workspace › Keyboard has the choice of the two keys, or Off. A change works at once, also when Nessa Panel was started before Nessa. Settings that can't be read change nothing, and at the start they mean Off.
   Required scenarios: only-the-chosen-keys, change-works-at-once
 
 - **HOLDASK-007**: The first hold gets the speech model, or uses the one Nessa already has, and goes on getting it after the keys are let go.

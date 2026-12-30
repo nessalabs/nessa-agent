@@ -39,6 +39,13 @@ void onAskHold((told) => bar.hold(holdOf(told))).catch((error: unknown) =>
   console.warn("Ask: the held keys are not heard", error),
 )
 
+const lessMotion = window.matchMedia("(prefers-reduced-motion: reduce)")
+const followMotion = () => {
+  document.documentElement.dataset.motion = lessMotion.matches ? "reduced" : "full"
+}
+followMotion()
+lessMotion.addEventListener("change", followMotion)
+
 const container = document.getElementById("root")
 if (!container) throw new Error("missing #root")
 

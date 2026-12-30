@@ -38,8 +38,14 @@ html:has(.ask-bar) body {
   min-width: 0;
   align-self: center;
   padding: 6px 4px 6px 10px;
-  font-size: 15px;
-  line-height: 1.45;
+}
+
+.ask-bar-text.ask-bar-alone {
+  padding-right: 10px;
+}
+
+.ask-bar [data-slot="pill-composer"] {
+  box-shadow: 0 2px 12px #0000003d;
 }
 
 .ask-bar-text p {
@@ -48,7 +54,7 @@ html:has(.ask-bar) body {
 }
 
 .ask-bar-words {
-  max-height: 131px;
+  max-height: 6lh;
   overflow: hidden;
 }
 
@@ -58,7 +64,7 @@ html:has(.ask-bar) body {
 }
 
 .ask-bar-text .ask-bar-quiet {
-  font-size: 13px;
+  margin-top: 2px;
 }
 
 .ask-bar-wave {

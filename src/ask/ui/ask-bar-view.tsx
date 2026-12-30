@@ -3,6 +3,7 @@ import { PillComposer, PillComposerRow } from "@nessa-ui/react/pill-composer"
 
 import type { HeardWords } from "../../dictation/model/dictation"
 import { Wave } from "../../dictation/ui/wave"
+import { useColorScheme } from "../../panel/adapters/color-scheme"
 import type { AskBar, AskBarShown } from "../application/ask-bar"
 import "./ask-bar.css"
 
@@ -13,6 +14,7 @@ export function AskBarView({
 }: {
   bar: Pick<AskBar, "snapshot" | "subscribe" | "level">
 }) {
+  useColorScheme()
   const shown = useSyncExternalStore(bar.subscribe, bar.snapshot)
   const [last, setLast] = useState<Drawn | null>(null)
   if (shown.kind !== "gone" && shown !== last) setLast(shown)
@@ -37,12 +39,11 @@ function Inside({ shown, level }: { shown: Drawn; level: () => number }) {
     case "hearing":
       return (
         <>
-          <div className="ask-bar-text">
+          <div className="ask-bar-text nessa-text-4">
             <Heard heard={shown.heard} />
             {shown.seen ? null : (
-              <p className="ask-bar-quiet">
-                Without your screen. To send it too, allow Nessa Panel under Screen
-                Recording in System Settings.
+              <p className="ask-bar-quiet nessa-text-3">
+                No picture: allow Screen Recording
               </p>
             )}
           </div>
@@ -51,7 +52,7 @@ function Inside({ shown, level }: { shown: Drawn; level: () => number }) {
       )
     case "getting":
       return (
-        <div className="ask-bar-text" role="status">
+        <div className="ask-bar-text ask-bar-alone nessa-text-4" role="status">
           <p>Getting speech ready, only this once</p>
           <progress
             className="ask-bar-progress"
@@ -62,10 +63,10 @@ function Inside({ shown, level }: { shown: Drawn; level: () => number }) {
       )
     case "notice":
       return (
-        <div className="ask-bar-text" role="status">
+        <div className="ask-bar-text ask-bar-alone nessa-text-4" role="status">
           <p>{shown.notice.title}</p>
           {shown.notice.body ? (
-            <p className="ask-bar-quiet">{shown.notice.body}</p>
+            <p className="ask-bar-quiet nessa-text-3">{shown.notice.body}</p>
           ) : null}
         </div>
       )

@@ -124,7 +124,6 @@ function ShortcutsPreview() {
   const shown = expanded ? all : all.slice(0, 3)
   return (
     <Group title="Shortcuts">
-      <AskKeysRow />
       {shown.map((item) => (
         <ItemRow
           key={item.key}
@@ -133,6 +132,7 @@ function ShortcutsPreview() {
           control={<SettingsKeys>{item.chord}</SettingsKeys>}
         />
       ))}
+      <AskKeysRow />
       {all.length > 3 ? (
         <button
           type="button"
