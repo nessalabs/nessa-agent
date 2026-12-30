@@ -970,6 +970,21 @@ async fn spec_chatwork_010_counts_again_after_an_undo() {
 }
 
 #[tokio::test]
+async fn spec_chatwork_010_the_copy_took_the_undo_in() {
+    let project = Project::new();
+    let copy = project.chat(ONE, "main").await;
+    write(&copy, "made.txt", "made\n");
+    project.adds(ONE).await;
+    project.undoes(ONE).await;
+    git(&copy, &["merge", "-q", "--ff-only", "main"]);
+    assert!(!copy.join("made.txt").exists());
+    assert_eq!(project.changed(ONE).await, files(&[]));
+    assert_eq!(project.stands(ONE).await, (true, false));
+    project.adds(ONE).await;
+    assert!(project.world.project.join("made.txt").exists());
+}
+
+#[tokio::test]
 async fn spec_chatwork_010_counts_what_landed() {
     let project = Project::new();
     let copy = project.chat(ONE, "main").await;
