@@ -23,8 +23,10 @@ Tracking issue: `#3361`.
 - Images are stored per chat, so a prompt with images uploads them again to the
   new chat before it is sent.
 - The panel followed only the chat on screen, so a chat behind it looked busy
-  until it was opened. A connection holds at most 64 followed chats;
-  when many follows start together the chat on screen goes first.
+  until it was opened. A connection holds at most
+  `maxConnectionFollows` follows (64). Chats behind take at most half of them, so
+  the chat on screen and the panel's own lists always have room. Past that, a
+  working chat is followed when another one is done.
 - Tabs restored when the panel starts are not known to be working until they are
   opened, so PANELSEND-004 covers chats sent to since then.
 - With more tabs than dots, a folded tab's work is not shown on the edge dot. That
@@ -43,7 +45,7 @@ Tracking issue: `#3361`.
 - **PANELSEND-003**: A prompt that cannot be sent stays in the message box it was typed in, with the reason. One whose images are still uploading waits in its new tab and is sent once, when they are stored. One that fails there stays in that tab, which is marked as needing the person.
   Required scenarios: refused-prompt-stays, waits-for-its-images, failed-image-keeps-the-prompt, edited-while-it-waits, closed-while-it-waits, gateway-away-while-it-waits, return-while-it-waits, marks-what-was-not-sent
 - **PANELSEND-004**: A chat behind the one on screen is followed for as long as it works. Its dot glows until it is done, and also while its prompt waits for images.
-  Required scenarios: follows-while-it-works
+  Required scenarios: follows-while-it-works, leaves-room-for-the-chat-on-screen
 
 ## Order of events
 

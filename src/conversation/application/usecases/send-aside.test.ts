@@ -3,6 +3,7 @@ import { AttachmentResource, textContent, type Conversation } from "../../model"
 import { emptyLocalTabs, type LocalTabs } from "../local-tabs"
 import { attachFiles, changeUpload, removeFile } from "./attachments"
 import { setDraft } from "./set-draft"
+import { followedChats } from "../queries/followed-chats"
 import { keepsWorking } from "../queries/keeps-working"
 import { readyToSendAside } from "../queries/ready-aside"
 import { declineReason } from "./send-draft"
@@ -130,6 +131,23 @@ it("[PANELSEND-004|test|follows-while-it-works] work is more than an answer bein
   })
   expect(keepsWorking(sent("queued"))).toBe(true)
   expect(keepsWorking(sent("delivered"))).toBe(false)
+})
+
+it("[PANELSEND-004|test|leaves-room-for-the-chat-on-screen] chats behind take only their share", () => {
+  const idle = { ...at(typed("later"), 0), serverReady: true }
+  const working = ["a", "b", "c"].map((id) => ({
+    ...idle,
+    id,
+    phase: "thinking" as const,
+    pending: "",
+  }))
+  const tabs = [...working, { ...idle, id: "shown" }]
+  expect(followedChats(tabs, "shown", 2)).toEqual(["shown", "a", "b"])
+  expect(followedChats(tabs, "c", 2)).toEqual(["c", "a", "b"])
+  const firstDone = tabs.map((item) => (item.id === "a" ? { ...idle, id: "a" } : item))
+  expect(followedChats(firstDone, "shown", 2)).toEqual(["shown", "b", "c"])
+  const unsent = tabs.map((item) => ({ ...item, serverReady: false }))
+  expect(followedChats(unsent, "shown", 2)).toEqual([])
 })
 
 it("[PANELSEND-003|test|refused-prompt-stays] says why a prompt cannot go", () => {
