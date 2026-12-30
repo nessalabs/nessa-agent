@@ -1,18 +1,16 @@
 import { useEffect, useId, useReducer, type CSSProperties } from "react"
 import { useVisibilityPoll } from "../../../clock"
+import { agentCursor } from "../../ui/icons"
 import type { InputLimits } from "../model/phone-inputs"
 import { arrowAfter, arrowBefore, type AgentUse } from "../model/agent-touch"
-
-const shape =
-  "M387.6 230 632.6 320A80 80 0 0 1 637.5 468L566 500Q543 510 535.5 534L514 602A80 80 0 0 1 361 600L283 327A80 80 0 0 1 387.6 230Z"
 
 function Glass() {
   const id = useId()
   return (
-    <svg className="agent-arrow-glass" viewBox="255 205 450 475">
+    <svg className="agent-arrow-glass" viewBox={agentCursor.viewBox}>
       <defs>
         <clipPath id={`${id}in`}>
-          <path d={shape} />
+          <path d={agentCursor.outline} />
         </clipPath>
         <linearGradient id={`${id}body`} x1="0" y1="0" x2=".7" y2="1">
           <stop offset="0" stopColor="#fff" stopOpacity=".62" />
@@ -32,16 +30,22 @@ function Glass() {
         </filter>
       </defs>
       <path
-        d={shape}
+        d={agentCursor.outline}
         transform="translate(0 34)"
         fill="#0b1020"
         opacity=".34"
         filter={`url(#${id}shade)`}
       />
-      <path d={shape} fill="none" stroke="#0b1020" strokeOpacity=".28" strokeWidth="14" />
+      <path
+        d={agentCursor.outline}
+        fill="none"
+        stroke="#0b1020"
+        strokeOpacity=".28"
+        strokeWidth="14"
+      />
       <g clipPath={`url(#${id}in)`}>
-        <path d={shape} fill="#9aa0aa" fillOpacity=".84" />
-        <path d={shape} fill={`url(#${id}body)`} />
+        <path d={agentCursor.outline} fill="#9aa0aa" fillOpacity=".84" />
+        <path d={agentCursor.outline} fill={`url(#${id}body)`} />
         <path
           d="M322 306Q346 262 398 274L560 332"
           fill="none"
@@ -51,7 +55,12 @@ function Glass() {
           strokeLinecap="round"
           filter={`url(#${id}soft)`}
         />
-        <path d={shape} fill="none" stroke={`url(#${id}rim)`} strokeWidth="30" />
+        <path
+          d={agentCursor.outline}
+          fill="none"
+          stroke={`url(#${id}rim)`}
+          strokeWidth="30"
+        />
       </g>
     </svg>
   )
