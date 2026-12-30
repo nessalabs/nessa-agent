@@ -1,5 +1,4 @@
 import type { SignInAgent } from "../../provider-authentication/model/recovery"
-import { ComposerDeliveryMode } from "@nessa-ui/react/composer-queue"
 import type { FollowConversationChoices } from "../adapters/agent-choices"
 import type { AttachmentResources } from "../adapters/attachment-resources"
 import * as React from "react"
@@ -31,6 +30,7 @@ import {
   ConversationQueue,
   ConversationNotification,
   PermissionQuestion,
+  keepsWorking,
   usePermissionAsks,
   OpenNessa,
   Transcript,
@@ -61,6 +61,7 @@ import {
   stripOrder,
   tabClosed,
 } from "../application/messages-tab"
+import { keepsUnsent } from "../application/unsent-tab"
 import { tabAfter, tabAt } from "../application/tab-navigation"
 import { UpdateTab } from "./update-tab"
 import { MessagesTab } from "./messages-tab"
@@ -206,7 +207,7 @@ export function App({
     openPaste,
     focusComposer,
     submit,
-    ignoreHeldReturn,
+    takeReturn,
     changeContent,
     pressChip,
     pasteAttachment,
@@ -218,6 +219,7 @@ export function App({
       return true
     },
     attachments.draftSent,
+    modelValue && { ...modelValue, approvalMode: "ask" },
   )
   const revealDraft = React.useEffectEvent((target: string = chat.active.id) => {
     if (!dropShowsDraft(messages, target, chat.active.id)) return false
@@ -356,7 +358,10 @@ export function App({
     id: item.id,
     title: item.title,
     closeable: true,
-    ...(item.serverConversationId && waitsOnPerson(asks.get(item.serverConversationId))
+    loading: keepsWorking(item),
+    ...((item.serverConversationId &&
+      waitsOnPerson(asks.get(item.serverConversationId))) ||
+    keepsUnsent(item, chat.active.id)
       ? { badgeCount: 1 }
       : {}),
     icon: (
@@ -364,7 +369,7 @@ export function App({
         seed={item.id}
         hues={AGENT_HUES}
         ground={ground}
-        busy={item.phase !== "idle"}
+        busy={keepsWorking(item)}
         speed={2}
         className="size-5 rounded-full"
       />
@@ -657,14 +662,6 @@ export function App({
               conversation={chat.active}
               gatewayAvailable={chat.gatewayAvailable}
             />
-            {generating && !asking && chat.active.remote?.capabilities.steer && (
-              <ComposerDeliveryMode
-                className="mb-2"
-                value={chat.deliveryMode}
-                onValueChange={chat.setDeliveryMode}
-                disabled={!!chat.active.controlPending}
-              />
-            )}
             <PillComposer
               key={`composer:${chat.active.id}`}
               expandable={!asking && viewedPaste === null && attachments.viewed === null}
@@ -672,7 +669,7 @@ export function App({
               onExpandedChange={changeExpanded}
               generating={false}
               onSubmit={submit}
-              onKeyDownCapture={ignoreHeldReturn}
+              onKeyDownCapture={takeReturn}
             >
               <PermissionQuestion
                 asks={permissions}

@@ -43,7 +43,7 @@ export function attachFiles(
   })
   return replaceConversation(
     allocated,
-    withDraft(current, [...current.draft, ...admitted]),
+    withDraft({ ...current, sendsWhenReady: undefined }, [...current.draft, ...admitted]),
   )
 }
 
@@ -57,7 +57,7 @@ export function removeFile(tabs: LocalTabs, id: string): LocalTabs {
   return replaceConversation(
     tabs,
     withDraft(
-      current,
+      { ...current, sendsWhenReady: undefined },
       current.draft.filter((part) => part.type !== "file" || part.placementId !== id),
     ),
   )

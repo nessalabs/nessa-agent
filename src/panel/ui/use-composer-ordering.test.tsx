@@ -32,7 +32,7 @@ function Surface({
   } as unknown as ReturnType<typeof useConversation>
   composer = useComposer(chat, () => false, sent)
   return (
-    <form onSubmit={composer.submit} onKeyDownCapture={composer.ignoreHeldReturn}>
+    <form onSubmit={composer.submit} onKeyDownCapture={composer.takeReturn}>
       <button type="submit">Send</button>
       <output>{String(composer.expanded)}</output>
     </form>
