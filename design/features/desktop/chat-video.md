@@ -45,7 +45,7 @@ Issue `#3268`.
 - **CHATVIDEO-002**: A video an agent publishes plays in its card in the chat, with controls, and can be moved to any point. It never starts by itself. The card stays inside the transcript column and keeps its height while the video arrives.
   Required scenarios: published-video-plays-in-the-chat, published-video-plays-in-the-chat-in-webkit, a-video-does-not-start-by-itself
 - **CHATVIDEO-003**: A video larger than a picture the chat reads by itself (10 MiB) is read only once the person presses Play. It says that it is loading, keeps the keyboard's place, and then starts.
-  Required scenarios: a-large-video-waits-for-play, retry-keeps-the-keyboards-place
+  Required scenarios: a-large-video-waits-for-play, a-large-video-starts-after-play, a-large-video-starts-after-play-in-webkit, retry-keeps-the-keyboards-place
 - **CHATVIDEO-004**: A video the window cannot play says so in its card and can still be saved.
   Required scenarios: an-unplayable-video-says-so
 - **CHATVIDEO-005**: The chat's details and Outputs show a video as a video, and it plays when opened there.
@@ -68,6 +68,9 @@ Issue `#3268`.
   `verification/eval/desktop/stories/chat-video.ts` and `chat-video-outputs.ts`,
   and in WebKit in `chat-video-webkit.ts` and `chat-video-outputs-webkit.ts`,
   with a VP9 file: that Chromium build has no H.264.
+- [x] `eval` CHATVIDEO-003 in
+  `verification/eval/desktop/stories/chat-video-large.ts` and
+  `chat-video-large-webkit.ts`.
 - [x] `eval` CHATVIDEO-008 in
   `verification/eval/desktop/stories/chat-video-out-of-sight.ts` and
   `chat-video-out-of-sight-webkit.ts`.
@@ -89,3 +92,5 @@ Issue `#3268`.
 - `verification/eval/desktop/stories/chat-video-out-of-sight-webkit.ts`
 - `src/desktop/workspace/ui/transcript/message-attachments.test.tsx`
 - `src/desktop/workspace/ui/transcript/watched-row.test.tsx`
+- `verification/eval/desktop/stories/chat-video-large.ts`
+- `verification/eval/desktop/stories/chat-video-large-webkit.ts`

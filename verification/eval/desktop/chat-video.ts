@@ -15,16 +15,21 @@ const FILM_NAME = "walkthrough.webm"
 const FILM_SECONDS = 4
 const FILM_WIDTH = 160
 
+const EMPTY_BYTES = 10 * 1024 * 1024
+const PAD_FILM = `{ cat '${FILM}'; printf '\\354\\001\\000\\000\\000\\000\\240\\000\\000'; head -c ${EMPTY_BYTES} /dev/zero; } > outputs/${FILM_NAME}`
+
 async function publishFilm({
   world,
   people,
   abort,
   engine,
+  padded = false,
 }: {
   readonly world: World
   readonly people: CheckContext["people"]
   readonly abort: AbortSignal
   readonly engine: WindowEngine
+  readonly padded?: boolean
 }) {
   const client = await people.owner.app()
   const agent = world.agent("codex")
@@ -42,7 +47,11 @@ async function publishFilm({
 
   await agent.queueTurn({
     steps: [
-      { do: "run", script: `mkdir -p outputs && cp '${FILM}' outputs/`, save: "made" },
+      {
+        do: "run",
+        script: `mkdir -p outputs && ${padded ? PAD_FILM : `cp '${FILM}' outputs/`}`,
+        save: "made",
+      },
       {
         do: "tool",
         title: "publish_file",
@@ -213,5 +222,37 @@ export async function chatVideoOutOfSight(
   assert.equal(state.paused, false, "the video goes on")
   assert.ok(state.away < 0, `the video is over a screen above: ${JSON.stringify(state)}`)
   await film.evaluate((video: HTMLVideoElement) => video.pause())
+  assert.deepEqual(window.errors(), [])
+}
+
+export async function largeVideoStartsAfterPlay(
+  engine: WindowEngine,
+  { world, people, abort }: CheckContext,
+) {
+  const window = await publishFilm({ world, people, abort, engine, padded: true })
+  const { page } = window
+  const card = page.locator(`[data-published-file="${FILM_NAME}"]`)
+  const play = card.getByRole("button", { name: `Play ${FILM_NAME}` })
+  await play.waitFor()
+  assert.equal(await card.locator("video").count(), 0, "nothing is read before Play")
+  const height = (await card.boundingBox())?.height
+  await play.focus()
+  await page.keyboard.press("Enter")
+  await card.getByRole("status").filter({ hasText: "Loading video…" }).waitFor()
+  const focused = () =>
+    page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
+  assert.equal(await focused(), `${FILM_NAME} player`)
+  assert.equal((await card.boundingBox())?.height, height, "the card keeps its height")
+  await waitFor(
+    async () =>
+      (await card.locator("video").count()) === 1
+        ? card.locator("video").evaluate((video: HTMLVideoElement) => video.currentTime)
+        : 0,
+    (at) => at > 0.5,
+    abort,
+    "the video to start by itself after it arrives",
+  )
+  assert.equal(await focused(), `${FILM_NAME} player`)
+  assert.equal((await card.boundingBox())?.height, height, "the card keeps its height")
   assert.deepEqual(window.errors(), [])
 }
