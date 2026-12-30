@@ -365,8 +365,6 @@ impl ChatArtifacts {
     }
 }
 
-/// Computes outdatedness for threads serialized onto `ArtifactAnchor`, which
-/// currently carries only quote/prefix/suffix without `RelativePosition` bytes.
 fn wire_outdated(thread: &CommentThread, newest_version: u32, newest: &VersionText) -> bool {
     if thread
         .anchor

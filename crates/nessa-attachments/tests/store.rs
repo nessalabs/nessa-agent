@@ -949,7 +949,6 @@ async fn release_only_records_failure_when_target_hold_is_corrupt_but_skips_othe
     let corrupt_path = root.path().join("attachments").join(path_of(&target));
     fs::write(&corrupt_path, b"{not valid json").unwrap();
 
-    // Releasing an unrelated attachment skips the corrupt sibling hold.
     let other_report = store
         .release(
             &organization("org"),
@@ -962,7 +961,6 @@ async fn release_only_records_failure_when_target_hold_is_corrupt_but_skips_othe
     assert_eq!(other_report.failures, 0);
     assert_eq!(other_report.retired.len(), 1);
 
-    // Releasing the attachment whose own hold is corrupt records a failure.
     let target_report = store
         .release(
             &organization("org"),

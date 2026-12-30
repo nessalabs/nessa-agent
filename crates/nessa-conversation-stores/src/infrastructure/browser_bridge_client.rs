@@ -249,7 +249,6 @@ mod tests {
             let mut reader = std::io::BufReader::new(stream);
             let mut line = String::new();
             let _ = reader.read_line(&mut line);
-            // Send more than MAX_HELLO_LINE bytes with no newline.
             let _ = reader.get_mut().write_all(&vec![b'x'; MAX_HELLO_LINE + 64]);
             let _ = reader.get_mut().flush();
         });
@@ -269,7 +268,6 @@ mod tests {
         let listener = tokio::net::UnixListener::bind(&socket).unwrap();
         let _server = tokio::spawn(async move {
             let (_stream, _) = listener.accept().await.unwrap();
-            // Keep the connection open without sending hello_ok.
             std::future::pending::<()>().await;
         });
 

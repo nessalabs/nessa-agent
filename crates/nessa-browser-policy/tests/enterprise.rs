@@ -244,7 +244,6 @@ fn spec_brent_002_mtls_custom_ca() {
         decide_tls(&client("vpn.example", 443, true, &[], &[]), &context).action(),
         TlsAction::Cancel
     );
-    // V-16: even when a ClientOffer matches the host, a denying browser policy must cancel.
     let denied_policy = policy(&["allowed-only.example"], bundle_with_ca());
     let denied_context = TlsContext {
         policy: Some(&denied_policy),

@@ -636,7 +636,6 @@ pub fn clear_stale_temporaries(directory: &Path) -> io::Result<()> {
         if !metadata.is_file() || metadata.uid() != unsafe { libc::geteuid() } {
             continue;
         }
-        // Only unlink temporary files no active writer holds locked.
         let locked = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
         if locked != 0 {
             let error = io::Error::last_os_error();

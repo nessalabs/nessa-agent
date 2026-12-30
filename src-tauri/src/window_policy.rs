@@ -6,41 +6,25 @@ use crate::panel::{MAIN_WINDOW, SETUP_WINDOW};
 pub(crate) const PERMISSION_GUIDE_WINDOW: &str = "permission-guide";
 pub(crate) const PERMISSION_TARGET_WINDOW: &str = "permission-target";
 
-/// The bundled conversation windows (`main` panel and `desktop` workspace).
 pub(crate) const CONVERSATION_WINDOWS: &[&str] = &[MAIN_WINDOW, DESKTOP_WINDOW];
 
-/// The bundled shell windows (`main`, `desktop`, and `setup`), excluding
-/// restricted surfaces (`output-*`, `call`, `permission-guide`, `permission-target`).
 pub(crate) const SHELL_WINDOWS: &[&str] = &[MAIN_WINDOW, DESKTOP_WINDOW, SETUP_WINDOW];
 
-/// Desktop workspace window only (`desktop`).
 pub(crate) const DESKTOP_ONLY: &[&str] = &[DESKTOP_WINDOW];
 
-/// Floating panel window only (`main`).
 pub(crate) const MAIN_ONLY: &[&str] = &[MAIN_WINDOW];
 
-/// Setup / onboarding window only (`setup`).
 pub(crate) const SETUP_ONLY: &[&str] = &[SETUP_WINDOW];
 
-/// Desktop workspace and setup windows (`desktop`, `setup`).
 pub(crate) const DESKTOP_AND_SETUP_WINDOWS: &[&str] = &[DESKTOP_WINDOW, SETUP_WINDOW];
 
-/// Permission guide card window only (`permission-guide`).
 pub(crate) const PERMISSION_GUIDE_ONLY: &[&str] = &[PERMISSION_GUIDE_WINDOW];
 
-/// Windows that may close an active permission guide (`desktop`, `permission-guide`).
 pub(crate) const PERMISSION_GUIDE_AND_DESKTOP: &[&str] = &[DESKTOP_WINDOW, PERMISSION_GUIDE_WINDOW];
 
-/// Windows that render the permission guide view (`permission-guide`, `permission-target`).
 pub(crate) const PERMISSION_SURFACES: &[&str] =
     &[PERMISSION_GUIDE_WINDOW, PERMISSION_TARGET_WINDOW];
 
-/// Verifies that a window label is in `allowed`.
-///
-/// Tauri v2 capability JSONs only gate plugin commands; custom `#[tauri::command]`
-/// handlers must enforce window-class authorization explicitly so restricted
-/// windows (`output-*`, `call`, `permission-guide`, `permission-target`, `setup`)
-/// cannot invoke privileged host commands.
 pub(crate) fn allow_window_label(label: &str, allowed: &[&str]) -> Result<(), String> {
     if allowed.contains(&label) {
         Ok(())
@@ -51,7 +35,6 @@ pub(crate) fn allow_window_label(label: &str, allowed: &[&str]) -> Result<(), St
     }
 }
 
-/// Verifies that `window.label()` is in `allowed`.
 pub(crate) fn require_window_label(
     window: &WebviewWindow,
     allowed: &[&str],

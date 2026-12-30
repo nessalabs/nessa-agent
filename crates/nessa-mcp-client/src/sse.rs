@@ -181,7 +181,6 @@ mod tests {
         let mut parser = SseParser::bounded();
         assert_eq!(parser.push(input).unwrap(), expected);
 
-        // Byte-by-byte delivery across chunk boundaries must yield identical events.
         let mut chunked = SseParser::bounded();
         let mut got = Vec::new();
         for byte in input {

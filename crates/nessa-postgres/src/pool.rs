@@ -33,14 +33,10 @@ mod tls {
     use tokio_postgres::tls::{ChannelBinding, MakeTlsConnect, TlsConnect, TlsStream};
     use tokio_rustls::TlsConnector;
 
-    /// Transport security mode for Postgres connections.
     #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
     pub enum TlsMode {
-        /// Require TLS (honoring `sslmode=prefer`/`require`/`verify-ca`/`verify-full`;
-        /// rejecting `sslmode=disable`).
         #[default]
         Require,
-        /// Explicit plaintext opt-in for local development and tests only.
         Disable,
     }
 
@@ -647,7 +643,6 @@ pub struct PooledClient {
 }
 
 impl PooledClient {
-    /// Marks this connection as dirty so it is closed rather than returned to the idle pool.
     pub fn mark_dirty(&mut self) {
         self.dirty = true;
     }
@@ -683,8 +678,6 @@ impl Drop for PooledClient {
         handle.spawn(async move {
             let _permit = permit;
             let _quota = quota;
-            // DISCARD ALL resets session state and fails inside any open transaction block,
-            // causing dirty/in-tx connections to be closed instead of returned to the idle pool.
             let reset = nessa_timer::clock::timeout(
                 pool.connect_timeout,
                 client.batch_execute("DISCARD ALL"),

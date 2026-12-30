@@ -230,21 +230,18 @@ mod tests {
 
     #[test]
     fn enforces_line_event_stream_byte_and_event_count_caps() {
-        // Per-line cap
         let mut line_reader = SseReader::with_limits(8, 64, 1024, 16);
         let mut events = Vec::new();
         line_reader.push(b"data: 123456789\n\n", &mut events);
         assert!(line_reader.overflowed());
         assert!(events.is_empty());
 
-        // Per-event cap across multiple data lines
         let mut event_reader = SseReader::with_limits(64, 10, 1024, 16);
         let mut events = Vec::new();
         event_reader.push(b"data: 12345\ndata: 678901\n\n", &mut events);
         assert!(event_reader.overflowed());
         assert!(events.is_empty());
 
-        // Total stream byte cap
         let mut stream_reader = SseReader::with_limits(64, 64, 16, 16);
         let mut events = Vec::new();
         stream_reader.push(b"data: ok\n\n", &mut events);
@@ -253,7 +250,6 @@ mod tests {
         stream_reader.push(b"data: overflow\n\n", &mut events);
         assert!(stream_reader.overflowed());
 
-        // Event count cap
         let mut count_reader = SseReader::with_limits(64, 64, 1024, 2);
         let mut events = Vec::new();
         count_reader.push(b"data: 1\n\ndata: 2\n\ndata: 3\n\n", &mut events);

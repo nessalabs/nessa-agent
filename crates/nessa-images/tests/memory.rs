@@ -177,13 +177,10 @@ fn large_multiframe_gif_is_detected_without_decoding_multiple_rgba_frames() {
     let (width, height): (u16, u16) = (10_000, 10_000);
     bytes.extend(width.to_le_bytes());
     bytes.extend(height.to_le_bytes());
-    // Global color table flag set (2 entries = 6 bytes).
     bytes.extend([0x80, 0, 0]);
     bytes.extend([0, 0, 0, 255, 255, 255]);
     for _ in 0..2 {
-        // Graphic Control Extension (delay 100ms).
         bytes.extend([0x21, 0xF9, 0x04, 0x00, 0x0A, 0x00, 0x00, 0x00]);
-        // Image Descriptor (10_000 x 10_000) + minimal LZW block.
         bytes.push(0x2C);
         bytes.extend([0, 0, 0, 0]);
         bytes.extend(width.to_le_bytes());

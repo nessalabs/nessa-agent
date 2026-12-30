@@ -10,7 +10,6 @@ use nessa_sandbox::application::{
     UploadEnd, UploadEndedEvent,
 };
 
-/// Durable append-only JSONL audit sink for sandbox lifecycle, upload, and egress events.
 #[derive(Clone)]
 pub(super) struct DurableSandboxAudit {
     path: PathBuf,

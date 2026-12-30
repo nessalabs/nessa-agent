@@ -1047,7 +1047,6 @@ mod tests {
 
         assert_eq!(pool.try_submit(1), Ok(()));
         entered.wait();
-        // Queue capacity is 1, so job 2 fills the queue and job 3 must be rejected back to caller.
         assert_eq!(pool.try_submit(2), Ok(()));
         assert_eq!(pool.try_submit(3), Err(3));
 

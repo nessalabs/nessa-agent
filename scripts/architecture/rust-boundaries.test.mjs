@@ -391,7 +391,6 @@ test("all domain-layer crates from crate-layers.json enforce zero-I/O discipline
       assert.ok(rustBoundaryViolations(path, source).length, `${path}: ${source}`)
     }
   }
-  // Grouped std::{..., net::{...}} pure address values remain allowed, while socket effects fail.
   assert.deepEqual(
     rustBoundaryViolations(
       "crates/nessa-types/src/http_origin.rs",
@@ -405,7 +404,6 @@ test("all domain-layer crates from crate-layers.json enforce zero-I/O discipline
       "use std::{fmt::Write, net::{Ipv4Addr, TcpStream}};",
     ).length,
   )
-  // Wire/contract domain crates allow serde, but still forbid runtime/transport/I/O effects.
   assert.deepEqual(
     rustBoundaryViolations(
       "crates/nessa-contract-cloud/src/methods.rs",

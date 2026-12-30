@@ -646,8 +646,6 @@ mod tests {
             session.handle_bytes(&frame).await.unwrap().unwrap();
         }
 
-        // An unauthorized doc would return DocRefusal::NotAllowed if LiveDocs::join were called.
-        // Checking MAX_JOINED up front must return DocRefusal::Full before reaching LiveDocs::join.
         let denied_doc = SyncFrame::new("doc-not-allowed", SyncMessage::sync_step_1([]).unwrap())
             .unwrap()
             .encode();
@@ -656,7 +654,6 @@ mod tests {
             Err(BinarySyncError::Doc(DocRefusal::Full))
         );
 
-        // Re-joining an already joined document at capacity remains allowed.
         let rejoin = SyncFrame::new("doc-cap-0", SyncMessage::sync_step_1([]).unwrap())
             .unwrap()
             .encode();

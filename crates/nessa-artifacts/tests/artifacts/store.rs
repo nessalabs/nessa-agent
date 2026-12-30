@@ -2158,7 +2158,6 @@ async fn transient_unavailable_keeps_blob_pinned_until_restart() {
             "{}: {err:?}",
             world.kind
         );
-        // An unknown outcome keeps the blob pinned in-process until restart (spec_artstore_001).
         assert_eq!(world.files().await, 1, "{}", world.kind);
         assert_eq!(world.store.sweep().await.unwrap(), 0, "{}", world.kind);
         assert_eq!(world.files().await, 1, "{}", world.kind);

@@ -2037,7 +2037,6 @@ fn push_bytes(
     }
 }
 
-/// Benign field names that contain generic words like "token" or "key" but never carry secrets.
 const SAFE_EXPORT_JSON_KEYS: &[&str] = &[
     "publickey",
     "keyid",
@@ -2121,7 +2120,6 @@ fn json_has_secret(bytes: &[u8]) -> bool {
     if let Ok(value) = serde_json::from_slice::<Value>(bytes) {
         return secret_key(&value);
     }
-    // Also inspect JSONL line-by-line so multi-record logs do not bypass JSON key checks.
     if let Ok(text) = std::str::from_utf8(bytes) {
         for line in text.lines() {
             let trimmed = line.trim();
@@ -2150,7 +2148,6 @@ fn bytes_hold_secret(bytes: &[u8]) -> bool {
 }
 
 fn has_raw_secret_marker(text: &str) -> bool {
-    // Check quoted JSON-style keys even in truncated/non-JSON payloads.
     let mut rest = text;
     while let Some(start) = rest.find('"') {
         let after = &rest[start + 1..];

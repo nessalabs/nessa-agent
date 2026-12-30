@@ -216,7 +216,6 @@ const DELETION_RETRY_DELAY: Duration = Duration::from_secs(1);
 const MAX_AGENTS_ASKED_AT_ONCE: usize = 2;
 const COMMITTED_HISTORY_READS: usize = 8;
 
-/// Explicit initiator identity for audit evidence when acting on behalf of a conversation's owner.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OwnerAuditInitiator {
     Person(PrincipalId),

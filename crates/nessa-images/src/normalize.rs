@@ -207,7 +207,6 @@ fn gif_has_multiple_frames(input: &[u8]) -> bool {
         pos += 1;
         match introducer {
             0x2C => {
-                // Image Descriptor: 9 bytes (left, top, width, height, packed).
                 let Some(desc_end) = pos.checked_add(9) else {
                     return false;
                 };
@@ -227,7 +226,6 @@ fn gif_has_multiple_frames(input: &[u8]) -> bool {
                         _ => return false,
                     };
                 }
-                // 1 byte LZW minimum code size, followed by data sub-blocks.
                 if pos >= input.len() {
                     return false;
                 }
@@ -238,7 +236,6 @@ fn gif_has_multiple_frames(input: &[u8]) -> bool {
                 pos = next;
             }
             0x21 => {
-                // Extension block: 1 byte label followed by data sub-blocks.
                 if pos >= input.len() {
                     return false;
                 }

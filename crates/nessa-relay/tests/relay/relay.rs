@@ -719,10 +719,8 @@ async fn another_gateway_cannot_answer_or_cancel_a_lookup() {
         panic!("owner did not receive Admit");
     };
 
-    // Another gateway attempting to Allow or Deny with the stolen token must be ignored.
     send(&mut other_serve, RelayFrame::Deny { token }).await;
     send(&mut other_serve, RelayFrame::Allow { token }).await;
-    // Sync by sending a Publish from other_serve so its frames are processed first.
     send(
         &mut other_serve,
         RelayFrame::Publish {
@@ -732,7 +730,6 @@ async fn another_gateway_cannot_answer_or_cancel_a_lookup() {
     .await;
     tokio::task::yield_now().await;
 
-    // A stale registration id for the same key must also be ignored.
     let current_id = fixture
         .relay
         .lock()
@@ -742,7 +739,6 @@ async fn another_gateway_cannot_answer_or_cancel_a_lookup() {
         .id;
     fixture.relay.answer_lookup(key, current_id + 99, token, false);
 
-    // Owner's legitimate Allow must still succeed.
     send(&mut owner_serve, RelayFrame::Allow { token }).await;
     assert!(matches!(
         receive(&mut phone).await,
@@ -768,10 +764,8 @@ async fn lookup_returns_unlisted_if_registration_changes_before_reading_origin()
         panic!("first registration did not receive Admit");
     };
 
-    // Replace the registration while the lookup is in flight.
     let _second = fixture.register(&gateway).await;
     closed(&mut first).await;
 
-    // The lookup was dropped when the old registration ended, so phone receives Unlisted.
     assert_eq!(receive(&mut phone).await, RelayFrame::Unlisted);
 }

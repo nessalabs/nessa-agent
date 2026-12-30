@@ -5,8 +5,6 @@ pub fn boat_image() -> Option<&'static str> {
 
 const RETIRED_AGENT37_THREAD_TEMPLATE: &str = "nessa-runtime@1";
 
-/// Returns the pinned Agent37 Cloud Box template carrying `nessa-gateway-bootstrap`,
-/// or `None` until the Agent37 cloud build publishes one (#1352).
 pub fn agent37_cloud_box_template() -> Option<&'static str> {
     None
 }

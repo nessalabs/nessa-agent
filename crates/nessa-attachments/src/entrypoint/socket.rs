@@ -261,7 +261,6 @@ mod tests {
         }
         assert_eq!(uploads.in_progress(), 0);
 
-        // A legitimate upload still succeeds immediately.
         let body = b"real payload".to_vec();
         let BeginOutcome::UploadRequired { ticket, .. } = fixture
             .service
@@ -338,7 +337,6 @@ mod tests {
         }
         assert_eq!(uploads.in_progress(), MAX_SOCKET_UPLOADS_PER_SESSION);
 
-        // One more open upload from the same session is refused as Busy.
         let (extra_ticket, extra_body) = mint("owner", MAX_SOCKET_UPLOADS_PER_SESSION).await;
         let refused = uploads
             .write(
@@ -351,7 +349,6 @@ mod tests {
             .await;
         assert!(matches!(refused, Err(PieceError::Busy)), "{refused:?}");
 
-        // A different session (surface) for the owner can still upload.
         let mut other_caller = caller("org", "owner");
         other_caller.surface_id = "other-surface".to_owned();
         let other_body = b"other-session-payload".to_vec();

@@ -857,9 +857,6 @@ impl CopiesStore for SqlCopies {
 }
 
 impl SqlCopies {
-    /// Reads a bounded page of copy events after `after_seq`.
-    /// Unattributed (`account IS NULL`) refusal rows are excluded unless
-    /// `include_unattributed_admin` is explicitly set to `true`.
     pub async fn events_page(
         &self,
         account: &str,

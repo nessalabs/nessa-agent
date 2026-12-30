@@ -206,9 +206,6 @@ impl Sink for OtelSink {
                     held.set_attributes(attributes(event));
                     held.end_with_timestamp(event.at());
                 } else {
-                    // Span started before a restart (or was evicted); emit a detached
-                    // span-end event parented to the original span's remote context to
-                    // preserve cross-restart trace continuity.
                     let mut attrs = attributes(event);
                     attrs.push(KeyValue::new("telemetry.detached_end", true));
                     let parent = Context::new().with_remote_span_context(context(span));
@@ -530,7 +527,6 @@ mod tests {
         let at = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
         let turn = SpanRef::new("conversation-restart", "turn-42");
         let expected = context(&turn);
-        // Emit SpanEnd without a prior SpanStart (simulating a process restart).
         sink.emit(
             &Event::span_end("turn", turn, at).attr("turn.outcome", "resumed_after_restart"),
         );

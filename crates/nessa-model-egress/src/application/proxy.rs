@@ -911,7 +911,6 @@ mod tests {
             LedgerOutcome::ProviderRefused,
             CostMicros::new(10).unwrap(),
         );
-        // Wait for at least one attempt, then cancel shutdown and ensure drain completes promptly.
         tokio::time::sleep(Duration::from_millis(30)).await;
         work.cancel();
         assert!(work.drained(Duration::from_millis(500)).await);

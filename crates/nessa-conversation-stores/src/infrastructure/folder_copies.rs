@@ -594,8 +594,6 @@ const MAX_UNPACKED_BYTES: u64 = 16 * MAX_COPY_BYTES;
 #[cfg(test)]
 const MAX_UNPACKED_BYTES: u64 = 1 << 20;
 
-// Allow tar header and trailer overhead above MAX_UNPACKED_BYTES while hard-capping
-// decompression bombs (such as oversized PAX headers or trailing zero padding).
 const MAX_DECOMPRESSED_STREAM_BYTES: u64 = MAX_UNPACKED_BYTES + (MAX_UNPACKED_BYTES / 4);
 const MAX_EXCLUDE_BYTES: u64 = 1 << 20;
 
@@ -910,7 +908,6 @@ impl AnchoredDir {
                 return Err(unavailable(error));
             }
         }
-        // Dropping `guard` unlinks the temporary name while leaving `target` intact.
         drop(guard);
         Ok(())
     }

@@ -329,9 +329,6 @@ async fn authorize_docs_access(
     session: &AuthenticatedSession,
     snapshot: &nessa_auth::application::ports::AccessSnapshot,
 ) -> Result<(), StatusCode> {
-    // BinarySyncSession models interactive person authorship (`AuthorKind::Person`);
-    // reject non-human credentials (Agent, Integration, Gateway) so they cannot
-    // impersonate a human author on live documents.
     if snapshot.principal_kind != PrincipalKind::Human {
         return Err(StatusCode::FORBIDDEN);
     }

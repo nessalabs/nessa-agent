@@ -187,10 +187,8 @@ async fn trailing_bytes_after_end_mark_are_rejected_as_damaged() {
 async fn pack_history_rejects_corrupt_existing_file_and_keeps_valid_existing_file() {
     let two = Two::new();
     let at = two.packed(&two.giver, chat(), "existing").await;
-    // Valid existing file returns Ok(())
     pack_history(&two.giver, chat(), &at).await.unwrap();
 
-    // Corrupt existing file must not silently return Ok(())
     std::fs::write(at.join("history"), b"corrupt").unwrap();
     assert!(matches!(
         pack_history(&two.giver, chat(), &at).await,

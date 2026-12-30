@@ -207,7 +207,6 @@ impl Telemetry {
         };
         dispatcher.closed.store(true, Ordering::Release);
         let flushed = self.flush(wait);
-        // Dropping the sender closes the channel so the worker exits even if clones remain.
         dispatcher
             .queue
             .lock()

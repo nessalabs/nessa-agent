@@ -255,19 +255,16 @@ async fn sql_doc_log_lease_guard_enforces_active_lease() {
         version: None,
     };
 
-    // Without an active lease in doc_leases, write must be fenced as Superseded.
     assert_eq!(
         DocLog::write(&log, &doc, claimed.session, entry(1)).await,
         Err(DocLogError::Superseded)
     );
 
-    // Acquire lease -> write succeeds.
     log.acquire(&doc, &worker, 1_000, 5_000).await.unwrap();
     DocLog::write(&log, &doc, claimed.session, entry(1))
         .await
         .unwrap();
 
-    // Advance clock past lease expiry -> write is fenced again.
     clock.advance(6_000);
     assert_eq!(
         DocLog::write(&log, &doc, claimed.session, entry(2)).await,

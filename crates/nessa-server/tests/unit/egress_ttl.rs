@@ -70,12 +70,10 @@ fn workload_roots_include_retiring_root_for_24h_then_drop_it() {
 
     record_retiring_root(&secrets, old_pem, t0);
 
-    // Within 24h window: both new and retiring roots are trusted.
     let during = trusted_workload_roots(&secrets, new_pem, t0 + Duration::from_secs(3600));
     assert!(during.contains("NEWROOT"));
     assert!(during.contains("OLDROOT"));
 
-    // After 24h window: only the new root is trusted.
     let after = trusted_workload_roots(
         &secrets,
         new_pem,

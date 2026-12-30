@@ -73,8 +73,6 @@ pub fn checked(provider: Provider, command: &SignInCommand) -> Result<CheckedSig
                 .map(|variable| format!("{}={}", variable.name, posix_quoted(&variable.value))),
         );
     }
-    // Resolve the executable strictly from the compiled vendor catalog (ADR 501)
-    // rather than launching an arbitrary `/`-prefixed path supplied over IPC.
     line.push(posix_quoted(catalog_program));
     line.extend(expected.iter().map(|arg| posix_quoted(arg)));
     Ok(CheckedSignIn {

@@ -316,9 +316,6 @@ pub fn artifact_view(artifact: &Artifact, version: &ArtifactVersion) -> Conversa
     }
 }
 
-/// Anchors each turn-scoped artifact to the intra-turn part offset where the
-/// agent published it, so published files stay where they were shown across
-/// steering messages.
 pub fn place_artifacts(
     messages: &[nessa_session_view::view::ConversationMessage],
     artifacts: &mut [ConversationArtifact],

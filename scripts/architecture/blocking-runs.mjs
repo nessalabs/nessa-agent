@@ -1,14 +1,11 @@
 import { withoutTestItems } from "./policy-engine.mjs"
 import { maskRustNonCode, normalizedPath } from "./rust-boundaries.mjs"
 
-// Legitimate owners / low-level opt-outs that may call tokio::task::spawn_blocking directly.
 const ALLOWED_OWNERS = new Set([
   "crates/nessa-telemetry/src/application/run.rs",
   "crates/nessa-local-storage/src/read_workers/mod.rs",
 ])
 
-// TODO: pre-existing production raw spawn_blocking calls outside the original 27-crate
-// list; migrate each file to nessa_telemetry::blocking and remove its entry here.
 const LEGACY_SPAWN_BLOCKING_FILES = new Set([
   "crates/nessa-acp/src/process.rs",
   "crates/nessa-agent-engine/src/agent_execution/agents/agent.rs",

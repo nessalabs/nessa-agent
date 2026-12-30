@@ -563,9 +563,6 @@ fn a_gzip_bomb_in_non_file_pax_headers_is_refused_as_too_large() {
     let twin = tempfile::tempdir().unwrap();
     let copies = Copies::new(data.path());
 
-    // Build a tar with an oversized PAX extension exceeding MAX_DECOMPRESSED_STREAM_BYTES
-    // attached to a tiny regular file. Summing only is_file() entry sizes misses the PAX
-    // payload; CappedUnpack stops GzDecoder and reports CopyRefusal::TooLarge.
     let mut staged = tempfile::NamedTempFile::new_in(data.path()).unwrap();
     {
         let gz = flate2::write::GzEncoder::new(&mut staged, flate2::Compression::fast());
@@ -607,7 +604,6 @@ fn also_exclude_refuses_oversized_existing_or_arriving_exclude_file() {
         Err(CopyRefusal::TooLarge)
     );
 
-    // Small existing exclude + oversized arriving exclude is also refused.
     fs::write(twin.path().join(EXCLUDE), b"*.old\n").unwrap();
     let big_incoming = vec![b'b'; (MAX_EXCLUDE_BYTES + 1) as usize];
     let mut incoming = io::Cursor::new(big_incoming);

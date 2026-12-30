@@ -200,9 +200,6 @@ function loadDomainCrates() {
 
 const DOMAIN_CRATES = loadDomainCrates()
 const APPLICATION_CRATES = ["nessa-agent-engine", "nessa-agent-ports"]
-// Wire/protocol contract crates in the domain layer that intentionally derive/use serde,
-// plus pre-existing domain-layer serde usage tracked for burn-down.
-// Runtime/transport/fs/net/process checks remain enforced on all of these crates.
 const DOMAIN_SERDE_EXEMPTIONS = new Set([
   "nessa-contract-cloud",
   "nessa-contract-desk",
@@ -213,14 +210,8 @@ const DOMAIN_SERDE_EXEMPTIONS = new Set([
   "nessa-host-release",
   "nessa-mcp-protocol",
   "nessa-product-values",
-  // TODO: pre-existing domain-layer violation in nessa-session-view (uses serde_json and
-  // nessa_sync::replication::catalogue outside src/domain/); remove once cleaned up or
-  // reclassified to the ports layer.
   "nessa-session-view",
 ])
-// TODO: pre-existing domain-layer violation in nessa-session-view (imports
-// nessa_sync::replication::catalogue in read_scope.rs and catalogue_payload.rs); remove
-// once cleaned up or reclassified to the ports layer.
 const DOMAIN_SYNC_EXEMPTIONS = new Set(["nessa-session-view"])
 const crateOf = (path) => /(?:^|\/)crates\/([^/]+)\/src\//.exec(path)?.[1] ?? null
 const inCrate = (path, names) => {
@@ -269,7 +260,8 @@ export function rustBoundaryViolations(path, source) {
       .replace(/^::/, ""),
     isImport,
   }))
-  const allowSerde = !inDomainModule && crate !== null && DOMAIN_SERDE_EXEMPTIONS.has(crate)
+  const allowSerde =
+    !inDomainModule && crate !== null && DOMAIN_SERDE_EXEMPTIONS.has(crate)
   const allowSync = !inDomainModule && crate !== null && DOMAIN_SYNC_EXEMPTIONS.has(crate)
   const failures = new Set()
   for (const { item, isImport } of references) {
@@ -286,7 +278,9 @@ export function rustBoundaryViolations(path, source) {
       failures.add("domain must not reference application DTOs or orchestration")
     if (
       domain &&
-      (["tokio", "tauri", "reqwest", "axum", "shepherd"].some((name) => names.has(name)) ||
+      (["tokio", "tauri", "reqwest", "axum", "shepherd"].some((name) =>
+        names.has(name),
+      ) ||
         (!allowSerde && ["serde", "serde_json"].some((name) => names.has(name))))
     )
       failures.add(

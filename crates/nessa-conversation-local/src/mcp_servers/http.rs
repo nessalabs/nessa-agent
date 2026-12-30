@@ -18,9 +18,7 @@ const MAX_RESOLVED_ADDRESSES: usize = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NetworkScope {
-    /// Local desktop gateway: loopback and LAN MCP servers are permitted.
     LocalDesktop,
-    /// Hosted / team gateway: HTTPS only, no ambient proxy, DNS-pinned public IPs only.
     HostedPublicOnly,
 }
 

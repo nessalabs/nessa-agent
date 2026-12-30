@@ -456,7 +456,6 @@ fn spec_benf_005_audit_history() {
     assert_eq!(drained.len(), 6);
     assert!(gate.history().is_empty());
 
-    // Zero audit capacity still fails closed on both installs and navigations.
     let mut zero = EnforcementGate::with_audit_cap(0);
     assert_eq!(
         install_document(&mut zero, &local(1, "full", r#""ok.example""#)),

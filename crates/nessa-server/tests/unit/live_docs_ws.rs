@@ -262,7 +262,6 @@ fn per_principal_ticket_quota_blocks_single_tenant_eviction() {
         assert!(tickets.mint(owner("alice")).is_some());
     }
     assert!(tickets.mint(owner("alice")).is_none());
-    // Another principal can still mint within the global cap.
     assert!(tickets.mint(owner("bob")).is_some());
 }
 
@@ -321,7 +320,6 @@ async fn ticket_endpoint_enforces_cedar_grants_principal_kind_and_cors() {
     let client = reqwest::Client::new();
     let url = format!("http://{addr}{LIVE_DOCS_TICKET_PATH}");
 
-    // OPTIONS CORS preflight succeeds on loopback origin.
     let preflight = client
         .request(reqwest::Method::OPTIONS, &url)
         .header("origin", "http://localhost:1420")
@@ -337,7 +335,6 @@ async fn ticket_endpoint_enforces_cedar_grants_principal_kind_and_cors() {
         "http://localhost:1420"
     );
 
-    // Human without `docs.read` grant is denied by Cedar.
     let no_grant = client
         .post(&url)
         .header(header::AUTHORIZATION, "Bearer human-without-docs")
@@ -346,7 +343,6 @@ async fn ticket_endpoint_enforces_cedar_grants_principal_kind_and_cors() {
         .unwrap();
     assert_eq!(no_grant.status(), StatusCode::FORBIDDEN);
 
-    // Agent credential even with `docs.read` grant cannot impersonate AuthorKind::Person.
     let agent = client
         .post(&url)
         .header(header::AUTHORIZATION, "Bearer agent-with-docs")
@@ -355,7 +351,6 @@ async fn ticket_endpoint_enforces_cedar_grants_principal_kind_and_cors() {
         .unwrap();
     assert_eq!(agent.status(), StatusCode::FORBIDDEN);
 
-    // Human with `docs.read` grant succeeds and receives CORS headers.
     let allowed = client
         .post(&url)
         .header("origin", "http://localhost:1420")
@@ -423,7 +418,6 @@ async fn active_binary_ws_closes_when_credential_is_revoked() {
         sockets.push(ws);
     }
 
-    // Give the server tasks a moment to complete ticket handshakes.
     tokio::time::sleep(Duration::from_millis(50)).await;
     assert_eq!(
         stub.subscribers.lock().unwrap().len(),

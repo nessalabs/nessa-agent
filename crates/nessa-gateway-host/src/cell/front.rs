@@ -539,7 +539,6 @@ impl Front {
                 }
                 return;
             }
-            // Upgrade was refused; enforce Connection: close and finish the single response.
             let _ = gateway.shutdown().await;
             let Some(closed_head) = rewrite_head_connection_close(resp_head) else {
                 return;
