@@ -1,11 +1,13 @@
 use super::*;
+use crate::application::service::projects_in_memory::{FoldersMadeIn, ProjectsInMemory};
 use crate::application::{
     comes_before_the_work, error_code, AgentPlace, AskForBase, AskForWork, Base, BaseRefused,
     ChannelsWiring, ConversationFolder, EnvironmentFuture, WorkOutcome, WorkStanding, WorkStart,
     WorkingCopies,
 };
-use crate::domain::{ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources};
-use crate::infrastructure::{LocalChannelFolders, LocalChannelStore};
+use crate::domain::{
+    Channel, ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
+};
 use nessa_agent_ports::agent_execution::commands::CreationFailure;
 use nessa_product_values::shapes::SessionErrorCode;
 use std::sync::Mutex as StdMutex;
@@ -135,19 +137,15 @@ struct Gateway {
 impl Gateway {
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let private = dir.path().join("private");
-        nessa_local_storage::create_directory(&private).unwrap();
         let copies = Arc::new(Copies::default());
         let here = here();
         let opened_in = Arc::<StdMutex<Vec<PathBuf>>>::default();
         let agents = only(Arc::new(Provider::new(
             Arc::new(ProviderFactory::default()),
         )));
-        let store = LocalChannelStore::open(&private.join("channels.sqlite3")).unwrap();
-        let folders = LocalChannelFolders::with_system(&private, None, vec![]).unwrap();
         let channels = ChannelsWiring {
-            store: Arc::new(store),
-            folders: Arc::new(folders),
+            store: Arc::<ProjectsInMemory>::default(),
+            folders: Arc::new(FoldersMadeIn(dir.path().join("made"))),
         };
         let (service, storage, metadata) = fixture_wired(
             &dir.path().join("data"),
