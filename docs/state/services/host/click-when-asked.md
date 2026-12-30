@@ -19,13 +19,13 @@ sources:
   - src/panel/adapters/asked-place.ts
   - src/panel/model/card.ts
   - crates/nessa-conversation/src/application/service/tools/screen_use.rs
-sourceRevision: "894f81775d901d1d6c3210cedb99132782388139"
+sourceRevision: "3675de4245366ccd882347cfb967fd3b0c1f9737"
 diagramLinks: {}
 model:
   spec: tla/services/host/ClickWhenAsked.tla
   config: tla/services/host/ClickWhenAsked.cfg
 modelCheck:
-  sourceRevision: "4a4956839848901e93b22f8c9a3d61b30539bdac"
+  sourceRevision: "3675de4245366ccd882347cfb967fd3b0c1f9737"
   checker: tlc-1.7.4
   date: 2026-12-30T20:30:07.592Z
   config: tla/services/host/ClickWhenAsked.cfg
