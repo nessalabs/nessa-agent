@@ -107,7 +107,11 @@
 }
 
 .workspace-branch-sessions
-  :is(.workspace-thread-row, .workspace-more):is(:hover, [data-open]) {
+  :is(.workspace-thread-row, .workspace-more):is(
+    :hover,
+    [data-chat-carded],
+    [data-open]
+  ) {
   color: var(--desktop-ink-2);
 }
 

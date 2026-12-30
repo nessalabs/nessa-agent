@@ -13,7 +13,7 @@ use tokio::sync::watch;
 
 use super::area::{Desk, Github};
 use super::feed::Room;
-use super::refusals::{is_auth_error, malformed, repository_named, unopened};
+use super::refusals::{is_auth_error, malformed, repository_named, unopened, AboutOne};
 use super::rows::{
     apply_checks_and_statuses, apply_pull_detail, apply_pull_reviews, non_empty, parse_pull,
     parse_ts_ms, within,
@@ -39,21 +39,21 @@ impl Handle<GithubGetPull> for Desk {
     }
 }
 
-struct Reading<'a> {
-    github: &'a Github,
-    on: GithubRepository,
-    stop: watch::Receiver<bool>,
+pub(super) struct Reading<'a> {
+    pub(super) github: &'a Github,
+    pub(super) on: GithubRepository,
+    pub(super) stop: watch::Receiver<bool>,
 }
 
 impl Reading<'_> {
-    async fn one(&self, kind: GithubReadKind) -> Result<Value, GithubReadError> {
+    pub(super) async fn one(&self, kind: GithubReadKind) -> Result<Value, GithubReadError> {
         self.github
             .connections
             .read_repository(&self.on, kind, self.stop.clone())
             .await
     }
 
-    async fn all(
+    pub(super) async fn all(
         &self,
         page: impl Fn(u32) -> GithubReadKind,
         rows_of: impl Fn(Value) -> Option<Vec<Value>>,
@@ -71,7 +71,11 @@ impl Reading<'_> {
         Ok(Pages { rows, whole: false })
     }
 
-    async fn checks(&self, sha: CommitSha, pull: &mut GithubFeedPull) -> Result<bool, Refusal> {
+    pub(super) async fn checks<E: AboutOne>(
+        &self,
+        sha: CommitSha,
+        pull: &mut GithubFeedPull,
+    ) -> Result<bool, Refused<E>> {
         let (runs, statuses) = tokio::join!(
             self.all(
                 |page| GithubReadKind::CheckRuns { sha, page },
@@ -97,12 +101,12 @@ impl Reading<'_> {
     }
 }
 
-struct Pages {
-    rows: Vec<Value>,
-    whole: bool,
+pub(super) struct Pages {
+    pub(super) rows: Vec<Value>,
+    pub(super) whole: bool,
 }
 
-fn rows(answer: Value) -> Option<Vec<Value>> {
+pub(super) fn rows(answer: Value) -> Option<Vec<Value>> {
     match answer {
         Value::Array(rows) => Some(rows),
         _ => None,
@@ -121,12 +125,12 @@ fn rows_told(answer: &Value, field: &str) -> bool {
     })
 }
 
-fn readable<A>(read: Result<A, GithubReadError>) -> Result<Option<A>, Refusal> {
+fn readable<A, E: AboutOne>(read: Result<A, GithubReadError>) -> Result<Option<A>, Refused<E>> {
     match read {
         Ok(read) => Ok(Some(read)),
         Err(error) if is_auth_error(&error) => Err(unopened(error)),
         Err(error) => {
-            tracing::warn!(?error, "github.getPull could not read some checks");
+            tracing::warn!(?error, "some checks of a pull request could not be read");
             Ok(None)
         }
     }
@@ -208,11 +212,14 @@ async fn pull(
     })
 }
 
-fn is_open(detail: &Value) -> bool {
+pub(super) fn is_open(detail: &Value) -> bool {
     detail["merged_at"].is_null() && detail["state"].as_str() != Some("closed")
 }
 
-fn checks_within(runs: Vec<GithubFeedCheckRun>, room: &mut Room) -> Vec<GithubFeedCheckRun> {
+pub(super) fn checks_within(
+    runs: Vec<GithubFeedCheckRun>,
+    room: &mut Room,
+) -> Vec<GithubFeedCheckRun> {
     let mut for_checks = Room::new(CHECKS_ROOM.min(room.left()));
     let (failing, others): (Vec<_>, Vec<_>) =
         runs.into_iter().partition(|run| run.status == "fail");
@@ -275,7 +282,7 @@ fn parse_review(review: &Value, comments: &[Value]) -> Option<GithubPullReview> 
     })
 }
 
-fn mergeable(detail: &Value) -> &'static str {
+pub(super) fn mergeable(detail: &Value) -> &'static str {
     if !is_open(detail) || detail["draft"].as_bool() == Some(true) {
         return "blocked";
     }

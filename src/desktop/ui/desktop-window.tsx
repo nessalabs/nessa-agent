@@ -1,5 +1,6 @@
 import type { HostKind } from "../../host/features"
 import { useMotionInEffect } from "../adapters/motion-preference"
+import { ChatCards } from "../chat-card"
 import { useThemeOnDocument } from "../adapters/theme-on-document"
 import { useWebviewMenu } from "../adapters/use-webview-menu"
 import { useWindowTooltips } from "../adapters/use-window-tooltips"
@@ -237,6 +238,7 @@ export function DesktopWindow({
         surface={props.browserSurface ? "browser" : "window"}
       />
       <Toaster />
+      <ChatCards />
       <ConnectingSplash connecting={connecting} />
       <StartupFallback />
     </WindowProviders>

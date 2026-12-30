@@ -13,11 +13,11 @@ import { BookmarkButton } from "../../browser/bookmark-button"
 import { bookmarkAddress } from "../../browser/model/bookmarks"
 import { useBrowserOverlay } from "../../browser/browser-runtime"
 import { SiteIcon } from "../../browser/site-icon"
+import { hoverCardTimes, noCard, stepCard } from "../../model/hover-card"
 import { placeTooltip } from "../../model/tooltip-placement"
 import { IconButton } from "../../ui/icon-button"
 import { cloudAddressOf } from "../model/general-tabs"
 import type { BrowserTab } from "../model/project-tabs"
-import { noCard, stepCard, tabCard } from "../model/tab-card"
 import { hostOf } from "./tab-ids"
 
 const restMs = 1_500
@@ -59,20 +59,20 @@ export function usePageRowCard(pageOf: (space: string) => BrowserTab | null): {
     grace.current = setTimeout(() => step({ kind: "leave" }), graceMs)
   }
   useEffect(() => stay, [])
-  const space = card.kind === "idle" ? null : card.tab
+  const space = card.kind === "idle" ? null : card.at
   const page = space === null ? null : pageOf(space)
-  if (space !== null && page === null) step({ kind: "gone", tab: space })
+  if (space !== null && page === null) step({ kind: "gone", at: space })
   useEffect(() => {
     if (card.kind === "wait") {
-      const tab = card.tab
+      const at = card.at
       const timer = setTimeout(() => {
         setInstant(false)
-        step({ kind: "elapse", tab })
+        step({ kind: "elapse", at })
       }, restMs)
       return () => clearTimeout(timer)
     }
     if (card.kind === "idle" && card.warm) {
-      const timer = setTimeout(() => step({ kind: "cool" }), tabCard.warmMs)
+      const timer = setTimeout(() => step({ kind: "cool" }), hoverCardTimes.warmMs)
       return () => clearTimeout(timer)
     }
   }, [card])
@@ -94,7 +94,7 @@ export function usePageRowCard(pageOf: (space: string) => BrowserTab | null): {
           if (at === space) return
           setAnchor(currentTarget)
           setInstant(card.warm)
-          step({ kind: "enter", tab: at, front: "" })
+          step({ kind: "enter", at })
         },
         onPointerLeave: leaveSoon,
       }),
@@ -106,7 +106,7 @@ export function usePageRowCard(pageOf: (space: string) => BrowserTab | null): {
     shown:
       card.kind === "shown" && page && anchor
         ? {
-            space: card.tab,
+            space: card.at,
             page,
             anchor,
             instant,

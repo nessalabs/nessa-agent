@@ -32,6 +32,7 @@ fn ready(count: usize) -> ConversationChanges {
             branch: Some("work".to_owned()),
             base_ref: Some("main".to_owned()),
             base_commit: None,
+            github: Some("nessalabs/nessa-agent".into()),
         },
         listing: Listing::new(&[Some("/repo")], None, files, false),
     })))

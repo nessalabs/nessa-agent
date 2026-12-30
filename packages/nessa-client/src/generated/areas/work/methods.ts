@@ -46,6 +46,8 @@ import type {
   GithubConnection,
   GithubCreateIssueParams,
   GithubCreateIssueResult,
+  GithubFindPullParams,
+  GithubFindPullResult,
   GithubGetDescriptionParams,
   GithubGetDescriptionResult,
   GithubGetFeedParams,
@@ -816,6 +818,16 @@ export interface AreaMethods {
     result: GithubGetDescriptionResult
     errors: "vault_locked" | "github_not_connected" | "github_unreachable"
   }
+  "github.findPull": {
+    params: GithubFindPullParams
+    result: GithubFindPullResult
+    errors:
+      | "vault_locked"
+      | "github_not_connected"
+      | "github_not_found"
+      | "github_rejected"
+      | "github_unreachable"
+  }
   "github.getPull": {
     params: GithubGetPullParams
     result: GithubGetPullResult
@@ -1261,6 +1273,7 @@ export const areaMethodNames = {
   GithubGetFeed: "github.getFeed",
   GithubListIssues: "github.listIssues",
   GithubGetDescription: "github.getDescription",
+  GithubFindPull: "github.findPull",
   GithubGetPull: "github.getPull",
   GithubListPullFiles: "github.listPullFiles",
   GithubMergePull: "github.mergePull",
@@ -1379,6 +1392,7 @@ export const areaReadyMethods = [
   "github.getFeed",
   "github.listIssues",
   "github.getDescription",
+  "github.findPull",
   "github.getPull",
   "github.listPullFiles",
   "github.mergePull",
@@ -1497,6 +1511,7 @@ export const areaMethodGrants = {
   "github.getFeed": "issues.manage",
   "github.listIssues": "issues.manage",
   "github.getDescription": "issues.manage",
+  "github.findPull": "issues.manage",
   "github.getPull": "issues.manage",
   "github.listPullFiles": "issues.manage",
   "github.mergePull": "issues.manage",
