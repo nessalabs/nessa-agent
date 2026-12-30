@@ -2,7 +2,7 @@
 id: gateway-view-timer
 title: Run a timer shown in the chat
 kind: statechart
-status: proposed
+status: implemented
 parent: gateway
 summary: The gateway owns a timer shown in the chat. It rings once, never early,
   and also when the gateway was off at its end. Pause, Resume, Cancel and Undo
@@ -11,6 +11,12 @@ summary: The gateway owns a timer shown in the chat. It rings once, never early,
 sources:
   - docs/state/tla/services/gateway/ViewTimer.tla
   - design/features/agents/chat-views.md
+  - crates/nessa-view-timers/src/domain/timer.rs
+  - crates/nessa-view-timers/src/application/timers.rs
+  - crates/nessa-view-timers-store/src/lib.rs
+  - crates/nessa-conversation/src/application/service/sending/view_timers.rs
+  - crates/nessa-gateway-timers/src/lib.rs
+  - src/conversation/ui/timer-card.tsx
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ViewTimer.tla
