@@ -6,10 +6,9 @@ CONSTANT Last
 Commands == 1..Last
 
 VARIABLES
-  turn,
-  at,
-  edited,
-  keys,
+  field,
+  knows,
+  basis,
   typing,
   step,
   pastes,
@@ -17,20 +16,20 @@ VARIABLES
   answer,
   clip,
   back,
-  copied
+  stuck
 
-vars == <<turn, at, edited, keys, typing, step, pastes, wrong, answer, clip,
-          back, copied>>
+vars == <<field, knows, basis, typing, step, pastes, wrong, answer, clip, back, stuck>>
 
 None == "none"
 
 Nobody == 0
 
+Changes == {"elsewhere", "edited", "keys", "over"}
+
 Init ==
-  /\ turn = "live"
-  /\ at = "field"
-  /\ edited = FALSE
-  /\ keys = FALSE
+  /\ field = "unread"
+  /\ knows = FALSE
+  /\ basis = [c \in Commands |-> None]
   /\ typing = Nobody
   /\ step = "idle"
   /\ pastes = [c \in Commands |-> 0]
@@ -38,138 +37,169 @@ Init ==
   /\ answer = [c \in Commands |-> None]
   /\ clip = "old"
   /\ back = "old"
-  /\ copied = FALSE
+  /\ stuck = FALSE
 
-IsNext(c) ==
-  /\ typing = Nobody
-  /\ answer[c] = None
+Outdated == [c \in Commands |-> IF basis[c] = "latest" THEN "older" ELSE basis[c]]
+
+AgentReads ==
+  /\ step = "idle"
+  /\ field \in {"unread", "edited", "asRead"}
+  /\ field = "asRead" => ~knows
+  /\ field' = "asRead"
+  /\ knows' = TRUE
+  /\ basis' = Outdated
+  /\ UNCHANGED <<typing, step, pastes, wrong, answer, clip, back, stuck>>
+
+AgentAsks(c) ==
+  /\ basis[c] = None
   /\ \A earlier \in 1..(c - 1) : answer[earlier] # None
+  /\ basis' = [basis EXCEPT ![c] = IF knows THEN "latest" ELSE "older"]
+  /\ UNCHANGED <<field, knows, typing, step, pastes, wrong, answer, clip, back, stuck>>
 
-MayType ==
-  /\ turn = "live"
-  /\ at = "field"
-  /\ ~edited
-  /\ ~keys
+GatewayGivesUp(c) ==
+  /\ basis[c] # None
+  /\ answer[c] = None
+  /\ answer' = [answer EXCEPT ![c] = "unsure"]
+  /\ UNCHANGED <<field, knows, basis, typing, step, pastes, wrong, clip, back, stuck>>
+
+Waits(c) ==
+  /\ typing = Nobody
+  /\ basis[c] # None
+  /\ pastes[c] = 0
+  /\ answer[c] \in {None, "unsure"}
+
+MayType(c) ==
+  /\ field = "asRead"
+  /\ basis[c] = "latest"
+
+Answered(c, said) == [answer EXCEPT ![c] = IF @ = None THEN said ELSE @]
 
 Begin(c) ==
-  /\ IsNext(c)
-  /\ MayType
+  /\ Waits(c)
+  /\ MayType(c)
   /\ typing' = c
   /\ step' = "ready"
   /\ back' = clip
   /\ clip' = "nessa"
-  /\ UNCHANGED <<turn, at, edited, keys, pastes, wrong, answer, copied>>
+  /\ UNCHANGED <<field, knows, basis, pastes, wrong, answer, stuck>>
 
 Refuse(c) ==
-  /\ IsNext(c)
-  /\ ~MayType
-  /\ answer' = [answer EXCEPT ![c] = "refused"]
-  /\ UNCHANGED <<turn, at, edited, keys, typing, step, pastes, wrong, clip,
-                 back, copied>>
+  /\ Waits(c)
+  /\ answer[c] = None
+  /\ ~MayType(c)
+  /\ answer' = Answered(c, "refused")
+  /\ UNCHANGED <<field, knows, basis, typing, step, pastes, wrong, clip, back, stuck>>
 
-Paste ==
+PressPaste ==
   /\ step = "ready"
-  /\ MayType
+  /\ MayType(typing)
   /\ clip = "nessa"
-  /\ step' = "pasted"
+  /\ step' = "pressed"
   /\ pastes' = [pastes EXCEPT ![typing] = IF @ < 2 THEN @ + 1 ELSE @]
   /\ wrong' = IF wrong # {} THEN wrong
-               ELSE (IF at # "field" THEN {"elsewhere"} ELSE {})
-                    \cup (IF edited THEN {"edited"} ELSE {})
-                    \cup (IF keys THEN {"keys"} ELSE {})
-                    \cup (IF turn = "over" THEN {"over"} ELSE {})
-                    \cup (IF clip # "nessa" THEN {"clip"} ELSE {})
-  /\ UNCHANGED <<turn, at, edited, keys, typing, answer, clip, back, copied>>
+               ELSE ({field} \cap Changes)
+                    \cup (IF basis[typing] = "latest" THEN {} ELSE {"unseen"})
+                    \cup (IF stuck THEN {"stuck"} ELSE {})
+  /\ UNCHANGED <<field, knows, basis, typing, answer, clip, back, stuck>>
+
+AppPastes ==
+  /\ step = "pressed"
+  /\ step' = "shown"
+  /\ wrong' = IF wrong = {} /\ clip # "nessa" THEN {"clip"} ELSE wrong
+  /\ UNCHANGED <<field, knows, basis, typing, pastes, answer, clip, back, stuck>>
 
 PutBack == IF clip = "nessa" THEN back ELSE clip
 
+LostCopy ==
+  IF wrong = {} /\ "new" \in {clip, back} /\ clip' # "new" THEN {"copy"} ELSE wrong
+
 GiveUp ==
   /\ step = "ready"
-  /\ ~(MayType /\ clip = "nessa")
-  /\ answer' = [answer EXCEPT ![typing] = "refused"]
+  /\ ~(MayType(typing) /\ clip = "nessa")
+  /\ answer' = Answered(typing, "refused")
   /\ clip' = PutBack
   /\ typing' = Nobody
   /\ step' = "idle"
-  /\ UNCHANGED <<turn, at, edited, keys, pastes, wrong, back, copied>>
+  /\ wrong' = LostCopy
+  /\ UNCHANGED <<field, knows, basis, pastes, back, stuck>>
 
 Finish ==
-  /\ step = "pasted"
-  /\ answer' = [answer EXCEPT ![typing] = IF edited THEN "unsure" ELSE "typed"]
+  /\ step = "shown"
+  /\ answer' = Answered(typing, IF field = "edited" THEN "unsure" ELSE "typed")
+  /\ field' = IF field \in {"asRead", "edited"} THEN "asRead" ELSE field
+  /\ knows' = (answer[typing] = None /\ field # "edited")
+  /\ basis' = Outdated
   /\ clip' = PutBack
   /\ typing' = Nobody
   /\ step' = "idle"
-  /\ UNCHANGED <<turn, at, edited, keys, pastes, wrong, back, copied>>
+  /\ wrong' = LostCopy
+  /\ UNCHANGED <<pastes, back, stuck>>
 
-AgentReads ==
-  /\ step = "idle"
-  /\ turn = "live"
-  /\ edited
-  /\ edited' = FALSE
-  /\ UNCHANGED <<turn, at, keys, typing, step, pastes, wrong, answer, clip,
-                 back, copied>>
+StopWaiting ==
+  /\ step = "pressed"
+  /\ answer' = Answered(typing, "unsure")
+  /\ stuck' = TRUE
+  /\ field' = "over"
+  /\ knows' = FALSE
+  /\ clip' = PutBack
+  /\ wrong' = LostCopy
+  /\ typing' = Nobody
+  /\ step' = "idle"
+  /\ UNCHANGED <<basis, pastes, back>>
 
-PersonEdits ==
-  /\ at = "field"
-  /\ ~edited
-  /\ edited' = TRUE
-  /\ UNCHANGED <<turn, at, keys, typing, step, pastes, wrong, answer, clip,
-                 back, copied>>
+SomethingChanges ==
+  /\ field = "asRead"
+  /\ step # "pressed"
+  /\ field' \in Changes
+  /\ UNCHANGED <<knows, basis, typing, step, pastes, wrong, answer, clip, back, stuck>>
 
-PersonMoves ==
-  /\ at' = IF at = "field" THEN "elsewhere" ELSE "field"
-  /\ UNCHANGED <<turn, edited, keys, typing, step, pastes, wrong, answer, clip,
-                 back, copied>>
+PersonComesBack ==
+  /\ field \in {"elsewhere", "keys"}
+  /\ field' = "asRead"
+  /\ UNCHANGED <<knows, basis, typing, step, pastes, wrong, answer, clip, back, stuck>>
 
 PersonCopies ==
-  /\ step # "idle"
-  /\ ~copied
-  /\ copied' = TRUE
+  /\ step \in {"ready", "shown"}
   /\ clip' = "new"
-  /\ UNCHANGED <<turn, at, edited, keys, typing, step, pastes, wrong, answer,
-                 back>>
+  /\ clip = "nessa"
+  /\ UNCHANGED <<field, knows, basis, typing, step, pastes, wrong, answer, back, stuck>>
 
-PersonHoldsOrLetsGo ==
-  /\ keys' = ~keys
-  /\ UNCHANGED <<turn, at, edited, typing, step, pastes, wrong, answer, clip,
-                 back, copied>>
+Types == PressPaste \/ AppPastes \/ StopWaiting \/ GiveUp \/ Finish
 
-TurnEnds ==
-  /\ turn = "live"
-  /\ turn' = "over"
-  /\ UNCHANGED <<at, edited, keys, typing, step, pastes, wrong, answer, clip,
-                 back, copied>>
+StillRight ==
+  /\ wrong = {}
+  /\ \A c \in Commands : pastes[c] <= 1
+  /\ step = "idle" => clip # "nessa"
 
-Host == Paste \/ GiveUp \/ Finish
-
-Next ==
-  \/ Host
+Step ==
+  \/ Types
   \/ AgentReads
-  \/ PersonEdits
-  \/ PersonMoves
+  \/ SomethingChanges
+  \/ PersonComesBack
   \/ PersonCopies
-  \/ PersonHoldsOrLetsGo
-  \/ TurnEnds
-  \/ \E c \in Commands : Begin(c) \/ Refuse(c)
+  \/ \E c \in Commands :
+       AgentAsks(c) \/ GatewayGivesUp(c) \/ Begin(c) \/ Refuse(c)
+
+Next == StillRight /\ Step
 
 Fairness ==
-  /\ WF_vars(Host)
-  /\ \A c \in Commands : SF_vars(Begin(c) \/ Refuse(c))
+  /\ WF_vars(Types)
+  /\ \A c \in Commands : WF_vars(GatewayGivesUp(c))
 
 Spec == Init /\ [][Next]_vars /\ Fairness
 
 TypeOK ==
-  /\ turn \in {"live", "over"}
-  /\ at \in {"field", "elsewhere"}
-  /\ edited \in BOOLEAN
-  /\ keys \in BOOLEAN
+  /\ field \in {"unread", "asRead"} \cup Changes
+  /\ knows \in BOOLEAN
+  /\ basis \in [Commands -> {None, "latest", "older"}]
   /\ typing \in 0..Last
-  /\ step \in {"idle", "ready", "pasted"}
+  /\ step \in {"idle", "ready", "pressed", "shown"}
   /\ pastes \in [Commands -> 0..2]
-  /\ wrong \subseteq {"elsewhere", "edited", "keys", "over", "clip"}
+  /\ wrong \subseteq Changes \cup {"unseen", "clip", "copy", "stuck"}
   /\ answer \in [Commands -> {None, "typed", "unsure", "refused"}]
   /\ clip \in {"old", "nessa", "new"}
   /\ back \in {"old", "nessa", "new"}
-  /\ copied \in BOOLEAN
+  /\ stuck \in BOOLEAN
   /\ (step = "idle") <=> (typing = Nobody)
 
 OnlyTheAskedField == "elsewhere" \notin wrong
@@ -178,7 +208,11 @@ NotOverWhatThePersonWrote == "edited" \notin wrong
 
 NotWhileKeysAreHeld == "keys" \notin wrong
 
-NotAfterTheTurn == "over" \notin wrong
+NotOnceTheTurnIsKnownOver == "over" \notin wrong
+
+OnlyFromWhatTheAgentSaw == "unseen" \notin wrong
+
+NothingBehindAStuckPaste == "stuck" \notin wrong
 
 OnlyNessasWords == "clip" \notin wrong
 
@@ -186,14 +220,15 @@ TypedOnce == \A c \in Commands : pastes[c] <= 1
 
 RefusedTypedNothing == \A c \in Commands : answer[c] = "refused" => pastes[c] = 0
 
-TypedIsTrue == \A c \in Commands : answer[c] \in {"typed", "unsure"} => pastes[c] >= 1
+TypedIsTrue == \A c \in Commands : answer[c] = "typed" => pastes[c] >= 1
 
 ClipboardComesBack == step = "idle" => clip # "nessa"
 
-WhatWasCopiedIsKept == copied /\ step = "idle" => clip = "new"
+WhatWasCopiedIsKept == "copy" \notin wrong
 
-TypingCanFinish == step # "idle" => ENABLED Host
+TypingCanFinish == step # "idle" => ENABLED Types
 
-EveryCommandIsAnswered == \A c \in Commands : answer[c] = None ~> answer[c] # None
+EveryCommandIsAnswered ==
+  \A c \in Commands : basis[c] # None ~> answer[c] # None
 
 =============================================================================

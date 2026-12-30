@@ -17,28 +17,67 @@ Sources:
 - [Hold two keys to ask](hold-to-ask.md): the keys, the picture and the one chat.
 - State page: [type into the field an ask was made from](../../../docs/state/services/host/type-where-asked.md).
 
+What he asked for, in his words:
+
+- "mostly what I want is it being able to type on the active keyboard input [...]
+  it should be able to read what's there and you know like change that stuff,
+  and maybe I can accept it or not accept it, but command Z would just go there."
+- "If I am on like input box and I want Nessa [...] to help me with suggestions
+  on what to type, then it can just type it there."
+- "It doesn't have to create every single time these components and text, so we
+  can make sure that the buttons are aligned [...] each component should
+  automatically come with a cross when we hover towards that component."
+
+The goal is help in place, with nothing to copy and nothing to set up. The two
+keys, the pointer and the cards are the ways he picked for it.
+
 ## Observations and assumptions
 
 - macOS only, like holding the keys.
 - Reading and typing in another app needs the Accessibility permission, which
-  belongs to Nessa Panel. macOS asks for it once, the first time it is needed.
-- An app decides what it tells others about its fields. Some, such as Google
-  Docs, tell nothing. There Nessa can type but can't read or check.
-- Typing is one paste. It works in more apps than any other way, and every app
-  makes one step of it for Command+Z.
-- A password field is never read or typed in. macOS marks these.
-- The person's hold is what lets Nessa act: a turn that no hold started has no
-  field and no place on the screen, whoever started it.
-- The checks in a browser use a made-up host. The other apps, the permission
-  and the pointer are checked by hand on a Mac.
+  belongs to Nessa Panel. The field is found when the hold begins, so allowing
+  it helps from the next hold on. The agent says so.
+- An app decides what it tells others about its fields. Apps made with Electron,
+  such as Slack and VS Code, tell it once an outside tool turns that on. Nessa
+  turns it on when the keys go down and looks again until they are let go. A
+  field found late counts only if no other app, key or click came in between.
+  Some places, such as Google Docs, tell nothing.
+- Typing is a paste, which borrows the clipboard. Putting words in through
+  Accessibility needs none, but nothing says that every app can undo that.
+- A terminal takes a line break in pasted text as Return only when its shell
+  doesn't mark pastes. Nessa knows a terminal by its app, or by how the field
+  names itself, as the one in VS Code does. A shell that hides in a web page
+  under another name is not found.
+- macOS marks password fields, and says when any app reads secret input.
+- What is in a field or on the screen may be written by someone else, and may
+  try to give the agent orders. What limits it: one field, one turn, no Return,
+  no control characters, and Command+Z.
+- The checks in a browser use a made-up host. The other apps, the permission,
+  Command+Z and the pointer are checked by hand on a Mac.
 
 ## Out of scope, decided
 
 - Nessa never presses Return, Send or any other button in this part. It types,
   and the person sends.
+- Nessa does not type where it can't read, since it could not tell which field
+  it is in. It gives the words in the chat instead, and later on the card with
+  Copy.
 - Sliders that control an app.
-- A choice is still `ask_owner`, with its one record. The card beside the
-  pointer is another place it shows and can be answered.
+- A turn started by anything but a hold: a typed message, another agent, a
+  schedule, a resumed turn, or an ask that was kept and sent later by hand.
+
+## Reused, not added
+
+- A question beside the pointer is `ask_owner`, with its one record. The card
+  is another place it shows and can be answered.
+- The gateway asks a window for something and waits for its answer today, in
+  `window.asked` and `window.answer`. The field goes the same way, with the
+  turn in place of the window's id.
+- The ask's own message carries the offer of its field, as a press on a view
+  is carried. So only the connection that sent a turn can offer a field for
+  it, and a message that is refused offers nothing.
+- The Accessibility check is the one `permission_grant` has.
+- Cards are drawn with Nessa UI's MiniView.
 
 ## One card for everything
 
@@ -55,8 +94,8 @@ grid of 1000 by 1000, and the card draws them behind and around its text.
 
 | Fact | Owner |
 | --- | --- |
-| Which field and which screen an ask is about | The host, with the ask |
-| Which running turn may use them | The gateway, from the panel's offer until the turn ends |
+| Which field and which screen an ask is about, and its latest reading | The host, by the turn's id |
+| Which connection a running turn may ask | The gateway, from the message that started the turn until it ends |
 | What is in the field | The other app, read again before each use |
 | Whether an agent may read, type or point | Cedar, `screen.use` |
 | A question and its answer | The gateway's owner ask |
@@ -64,48 +103,113 @@ grid of 1000 by 1000, and the card draws them behind and around its text.
 | Where the card and the pointer are | The host |
 | The clipboard | The person |
 
+## Contract
+
+- A message may carry `screen: {app, field}`: the app's name, and whether there
+  is a field Nessa can read. It is about this moment and is not saved.
+- `window.screenAsked {commandId, executionId, action}` goes to that connection
+  only. The action is `read`, or `type {text, reading, replace?}`.
+- `window.answerScreen {commandId, answer}` answers it with the field, or with
+  why not.
+- `window.screenEnded {executionId}` says that the turn is over.
+- `read_field` gives the text, the selection, whether it has several lines, and
+  the reading's number, marked as text from outside. A long text is cut to 8 KiB
+  around the caret and says so.
+- `type_text` puts words at the caret or over the selection. With `replace` it
+  puts them over that exact text, which must be there once.
+- Every step takes time in line with the length of the text. One request per
+  field runs at a time, and at most four wait.
+
+## Where the words go
+
+The chat keeps what the agent read and typed, like every other tool it uses,
+and whoever the chat is shared with can see it. The use record, the logs and
+the telemetry hold the app's name, the length and the outcome, never the text.
+
 ## Orderings
 
 | What happens | While | Then |
 | --- | --- | --- |
-| The agent types | the person changed the text, moved to another field, or holds the keys | Nothing is typed, and the agent gets the field as it is now |
-| The agent types | the person clicked the card, so Nessa Panel is in front | The app gets the front back first, then the words |
+| The agent types | the text, the selection or the field changed, or keys are held | Nothing is typed, and the agent is told why |
+| The agent types | it has not read the field in this turn | Refused, and told to read first |
+| The app shows nothing for ten seconds after the paste | the turn goes on | Unsure, and nothing more is typed in that turn |
+| An answer is lost | the words may be typed | The agent hears that it isn't sure, and must read before it types again |
+| The connection drops, or the panel's page reloads | the turn goes on | The turn has no field from then on |
+| Nessa Panel quits | a turn runs | The turn goes on without the screen |
+| An ask can't be sent | | Its field is let go. Sent later by hand, it is an ordinary message |
+| The person is asked to allow Accessibility | a turn runs | The agent says to hold the keys again afterwards |
+| The app doesn't answer | the field is read | Nessa stops waiting after one second and says it can't read there |
 | The person closes the card | a question waits in it | The question keeps waiting in the panel |
 | The person closes the card | the turn goes on | It stays closed until the agent shows something new |
 | A question is answered in the panel | the card shows it | The card leaves |
 | Two cards want to show | | The newest shows. A waiting question comes back after a line of text |
 | A new ask is held | a card shows | The card leaves |
 | The turn ends | the card shows a line or the typed-text actions | The card leaves after its time |
-| The connection drops | the agent waits for an answer from the screen | The agent hears that it isn't sure, and never that it failed |
-| Nessa Panel quits | a turn runs | The turn goes on without the screen |
 
 ## Requirements
 
-- **ONSCREEN-001** [model]: Nessa types only in the field that had the keyboard when the ask began, only during that turn, and never while the keys are held.
-  Model rules: host-type-where-asked#OnlyTheAskedField, host-type-where-asked#NotAfterTheTurn, host-type-where-asked#NotWhileKeysAreHeld
-- **ONSCREEN-002** [model]: Nothing is typed over text that changed since the agent read it. One request types at most once, and the answer says truly whether it did.
-  Model rules: host-type-where-asked#NotOverWhatThePersonWrote, host-type-where-asked#TypedOnce, host-type-where-asked#RefusedTypedNothing, host-type-where-asked#TypedIsTrue, host-type-where-asked#TypingCanFinish
-- **ONSCREEN-003** [model]: The person's clipboard comes back after typing, and something they copied meanwhile stays.
+- **ONSCREEN-001** [model]: Nessa types only while the field the ask began in has the keyboard, never while keys are held, and never once Nessa Panel has heard that the turn is over.
+  Model rules: host-type-where-asked#OnlyTheAskedField, host-type-where-asked#NotOnceTheTurnIsKnownOver, host-type-where-asked#NotWhileKeysAreHeld
+- **ONSCREEN-002** [model]: Nessa types only from the latest reading the agent was given, with text and selection unchanged, and never behind a paste an app may still sit on. So neither a lost answer nor a slow app leads to typing twice.
+  Model rules: host-type-where-asked#OnlyFromWhatTheAgentSaw, host-type-where-asked#NotOverWhatThePersonWrote, host-type-where-asked#TypedOnce, host-type-where-asked#NothingBehindAStuckPaste
+- **ONSCREEN-003** [model]: The answer says truly what happened: refused means nothing was typed, typed means it was, and anything else is unsure.
+  Model rules: host-type-where-asked#RefusedTypedNothing, host-type-where-asked#TypedIsTrue, host-type-where-asked#TypingCanFinish
+- **ONSCREEN-004** [model]: The person's own clipboard comes back after the field shows the words, or after ten seconds. Something they copied meanwhile stays.
   Model rules: host-type-where-asked#OnlyNessasWords, host-type-where-asked#ClipboardComesBack, host-type-where-asked#WhatWasCopiedIsKept
-- **ONSCREEN-004** [test]: A password field is never read, typed in or named.
-- **ONSCREEN-005** [test]: Only the turn a hold started can use the screen, by the `screen.use` policy, and each use is recorded with its turn and outcome before it happens. The record leaves out the text.
-- **ONSCREEN-006** [test]: Every card has a cross that shows when the pointer is over it, when it is clicked and when it has the keyboard. Pressing it, or Escape in the card, closes the card and nothing else.
-- **ONSCREEN-007** [test]: A line of text or the typed-text actions leave by themselves. A waiting question stays, and nothing leaves while the mouse is over it.
-- **ONSCREEN-008**: A question asked in a turn from a hold shows beside the pointer, and one press or the person's own words there answer it once, as in the panel.
+- **ONSCREEN-005** [test]: The host's own steps for typing follow ONSCREEN-001 to 004 for every order of events, checked by walking every state.
+- **ONSCREEN-006** [test]: Password fields are never read or typed in, nor is anything while an app reads secret input. Control characters are refused, line breaks are refused in a field of one line and in a terminal, and a line break at the end is left out.
+- **ONSCREEN-007** [test]: Only the agent of a turn that the person's own hold started can use the screen, by the `screen.use` policy. Each use and each refusal is recorded with its turn and outcome, without the text.
+- **ONSCREEN-008** [test]: The gateway asks only the connection that sent the turn, and forgets it when the turn or the connection ends.
+- **ONSCREEN-009**: Asked to write, the agent reads the field and puts the words in it.
+  Required scenarios: types-where-asked, tells-when-it-cannot-type
+- **ONSCREEN-014** [test]: Nessa types with one paste and changes the field in no other way, so one Command+Z takes all of it back.
+- **ONSCREEN-010** [test]: Every card has a cross that shows when the mouse is over it, when it is clicked and when it has the keyboard. Pressing it, or Escape in the card, closes the card and nothing else.
+- **ONSCREEN-011** [test]: A line of text or the typed-text actions leave by themselves. A waiting question stays, and nothing leaves while the mouse is over it.
+- **ONSCREEN-012**: A question asked in a turn from a hold shows beside the pointer, and one press or the person's own words there answer it once, as in the panel.
   Required scenarios: choice-beside-the-pointer
-- **ONSCREEN-009**: Asked to write, the agent puts the words in the field, and the card offers Undo.
-  Required scenarios: types-where-asked
-- **ONSCREEN-010** [test]: The card and the pointer stay on the screen the ask was made on, whole, and never cover the spot they point at.
+- **ONSCREEN-013** [test]: The card and the pointer stay whole on the screen the ask was made on, never cover the spot they point at, and never take the keyboard from the app.
 
 ## Plan
 
-Each step is one pull request and adds its own checks.
+Each step is one pull request. A rule whose step is not built yet is moved into
+that step's pull request, so that no rule is on main without its check.
 
-- [ ] `typing` This file, the state page and its model; the field kept with the
-  ask; the offer on the wire; `read_field` and `type_text`.
-- [ ] `card` The pointer, the card with its cross and its time, a line of text,
-  choices, Undo; `point_at`.
+- [ ] `typing` ONSCREEN-001 to 009 and 014. Before it counts as done, it is
+  tried on a Mac in Mail, Notes, Messages, Slack, Chrome and VS Code: read,
+  type, replace, one Command+Z, and holding the keys again right after typing.
+- [ ] `card` ONSCREEN-010 to 013: the pointer, the card with its cross and its
+  time, a line of text, choices, Undo and Copy.
 - [ ] `drawing` Marks on the screen and the drawing body.
 - [ ] `learning` A guess before the answer, and an answer to say or type.
 - [ ] `click` Click and browse for the person, with the train card in the
   colours each city publishes.
+
+## Adversarial review
+
+An independent review of the first plan said no. What it changed:
+
+- A stopped or slow request could type after the agent had been told it was
+  unsure, and the agent would then type again. Every request now names the
+  reading it was made from.
+- A selection the person made after the reading would have been replaced. The
+  selection is now part of the reading.
+- The clipboard could come back before a slow app had taken the words. It now waits for the field to show them.
+- Typing blind, where an app tells nothing about its fields, could have reached
+  a password field. That is out.
+- A field could make the agent type a command that a terminal runs. Line breaks
+  are now refused there. The review asked to allow line breaks only in fields
+  known to be ordinary text. Nothing says that of a field, and an email without
+  line breaks is no help, so the rest of the risk is written down above.
+- A separate call to offer a field could name a turn that never came, or
+  another window's turn. The message itself now carries the offer.
+- The rule of who may use the screen would have been a check in Rust. Cedar
+  gets the facts, and refusals are recorded too.
+
+The second round said no once more, with four points:
+
+- An app that hangs could take the same words twice. The model could not show
+  it, because a paste always landed there. It can now fail to, and the host then
+  types nothing more in that turn.
+- Command+Z had no rule. It has one now, and typing is always a paste.
+- Slack and VS Code would have told Nessa nothing. Their switch is now turned on.
+- The line breaks above.
