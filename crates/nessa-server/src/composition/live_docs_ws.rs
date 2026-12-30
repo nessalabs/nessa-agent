@@ -25,6 +25,7 @@ use nessa_browser_sessions::served_origin::{BearerOrigin, ServedOrigin};
 use nessa_docs_core::binary_sync::{
     SyncErrorCode, SyncFrame, SyncMessage, MAX_DOC_ID_BYTES, MAX_FRAME_PAYLOAD,
 };
+use nessa_gateway::product::{ProductRouteState, WhoseLibrary};
 use nessa_gateway_cloud::live_docs::{DocHub, DocOwner};
 use nessa_product_values::SharedRefusal;
 use nessa_timer::clock::{self, Instant};
@@ -49,7 +50,7 @@ pub trait BinaryLibraryDoor: Send + Sync {
     async fn open(&self, session: &AuthenticatedSession) -> Result<(), SharedRefusal>;
 }
 
-struct BinaryLibrary(nessa_gateway::product::WhoseLibrary);
+struct BinaryLibrary(WhoseLibrary);
 
 #[async_trait]
 impl BinaryLibraryDoor for BinaryLibrary {
@@ -73,7 +74,7 @@ pub struct BinaryWsAuth {
 }
 
 impl BinaryWsAuth {
-    pub fn from_product(product: &nessa_gateway::product::ProductRouteState) -> Self {
+    pub fn from_product(product: &ProductRouteState) -> Self {
         Self {
             verifier: product.verifier.clone(),
             access: product.access.clone(),
@@ -81,9 +82,7 @@ impl BinaryWsAuth {
             clock: product.clock.clone(),
             audience: product.audience.clone(),
             gateway: product.gateway.clone(),
-            library: Arc::new(BinaryLibrary(nessa_gateway::product::WhoseLibrary::new(
-                product.clone(),
-            ))),
+            library: Arc::new(BinaryLibrary(WhoseLibrary::new(product.clone()))),
             revisions: None,
             closing: Some(product.closing.subscribe()),
             recheck_interval: product.settings.current_state_interval(),
