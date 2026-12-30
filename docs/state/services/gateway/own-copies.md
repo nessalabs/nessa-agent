@@ -11,7 +11,7 @@ sources:
   - crates/nessa-away/src/infrastructure/worktrees.rs
   - crates/nessa-away/src/infrastructure/copy_records.rs
   - design/features/gateway/chat-base.md
-sourceRevision: "81f72bc6d466c629ba5ac285bbd49925cccdbdbf"
+sourceRevision: "b6d496ee882b2b37551ca4faf4ab8f2f9860ade6"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/OwnCopies.tla
