@@ -187,4 +187,18 @@ describe("back and forward beside the sidebar button", () => {
     expect(front()).toBe("a")
     await act(async () => root.unmount())
   })
+
+  it("[WINDOWTRAIL-005|test|in-a-terminal] leaves the keys to a terminal that reads Control", async () => {
+    const { root, open, front } = await render()
+    await open("b")
+    const terminal = document.createElement("div")
+    terminal.dataset.slot = "terminal"
+    const input = terminal.appendChild(document.createElement("textarea"))
+    document.body.append(terminal)
+    input.focus()
+    await press("goBack", input)
+    expect(front()).toBe(isMac ? "a" : "b")
+    terminal.remove()
+    await act(async () => root.unmount())
+  })
 })

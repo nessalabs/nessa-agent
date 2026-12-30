@@ -101,7 +101,8 @@ import {
   type ShortcutCommand,
   type WorkspaceFrame,
 } from "../workspace-frame"
-import { keysReach } from "../keys-in-front"
+import type { TrailDirection } from "../../model/window-trail"
+import { keysReach, terminalTakesControl } from "../keys-in-front"
 import { workspaceShortcuts } from "./shortcuts"
 import { useWindowTrail, type TrailControls } from "./use-window-trail"
 import { workspacePlace } from "../../adapters/store/window-places"
@@ -535,6 +536,10 @@ function useWorkspaceSwitcher(
   const activeChannel = () => region.activeChannel?.(store.getState())
   const openTerminalShell = useWindowOpenTerminal(frame, activeChannel)
   openTerminalRef.current = openTerminalShell
+  const goWithKeys = (direction: TrailDirection) => {
+    if (terminalTakesControl() || !keysReach(root.current, store.getState())) return false
+    goBackOrForward(direction)
+  }
   const viewOpen = useWorkspaceSelector(selectWorkspaceKeysSuspended)
   const inert = viewOpen
   useWorkspaceKeys(
@@ -552,14 +557,8 @@ function useWorkspaceSwitcher(
             if (switcher || region.rightPanel === false) return false
             togglePanel()
           },
-          goBack: () => {
-            if (!keysReach(root.current, store.getState())) return false
-            goBackOrForward("back")
-          },
-          goForward: () => {
-            if (!keysReach(root.current, store.getState())) return false
-            goBackOrForward("forward")
-          },
+          goBack: () => goWithKeys("back"),
+          goForward: () => goWithKeys("forward"),
           showOverview: () => {
             if (switcher) return false
             dispatch(region.showAgents?.() ?? showContent({ content: "agents" }))

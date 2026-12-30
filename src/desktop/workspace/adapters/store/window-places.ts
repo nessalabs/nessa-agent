@@ -6,6 +6,7 @@ import {
   paneShowingItem,
   sessionOf,
   windowWidget,
+  type ContentView,
 } from "../../application/workspace-state"
 import { parseQualifiedId } from "../../model/gateway-id"
 import { paneItemOf, type PaneItem } from "../../model/pane-item"
@@ -39,23 +40,28 @@ export const panesPlace: PlaceInFront = (state) => {
 export const workspacePlace: PlaceInFront = (state) => {
   const { content } = state.workspace
   if (content === "panes") return panesPlace(state)
-  const widget = windowWidget(content)
-  return {
-    key: widget ? `widget:${JSON.stringify([widget.plugin, widget.id])}` : "agents",
-    standing: () => "away",
-    show: (dispatch) => void dispatch(showContent({ content })),
-  }
+  return widgetPlace(state) ?? contentPlace("agents", content)
 }
+
+export const widgetPlace: PlaceInFront = (state) => {
+  const { content } = state.workspace
+  const widget = windowWidget(content)
+  return (
+    widget &&
+    contentPlace(`widget:${JSON.stringify([widget.plugin, widget.id])}`, content)
+  )
+}
+
+const contentPlace = (key: string, content: ContentView): WindowPlace => ({
+  key,
+  standing: () => "away",
+  show: (dispatch) => void dispatch(showContent({ content })),
+})
 
 function itemPlace(key: string, item: PaneItem): WindowPlace {
   return {
     key: `pane:${key}`,
-    standing: (state) => {
-      const { content, panes } = state.workspace
-      if (content === "panes" && panes !== null && paneShowingItem(panes, item))
-        return "here"
-      return opensAgain(state, item) ? "away" : "gone"
-    },
+    standing: (state) => itemStanding(state, item),
     show: (dispatch) => {
       const opening = openingOf(item)
       if (opening === null) return
@@ -65,7 +71,13 @@ function itemPlace(key: string, item: PaneItem): WindowPlace {
   }
 }
 
-export function chatOpens(state: DesktopState, sessionId: string): boolean {
+export function itemStanding(state: DesktopState, item: PaneItem): PlaceStanding {
+  const { content, panes } = state.workspace
+  if (content === "panes" && panes !== null && paneShowingItem(panes, item)) return "here"
+  return opensAgain(state, item) ? "away" : "gone"
+}
+
+function chatOpens(state: DesktopState, sessionId: string): boolean {
   const session = sessionOf(state.workspace, sessionId)
   if (session) return selectInActiveWorkspace(state, session.gatewayId)
   return (
@@ -74,7 +86,7 @@ export function chatOpens(state: DesktopState, sessionId: string): boolean {
   )
 }
 
-export function terminalOpens(state: DesktopState, terminalId: string): boolean {
+function terminalOpens(state: DesktopState, terminalId: string): boolean {
   const terminal = entry(state.workspace.terminals, terminalId)
   return terminal !== undefined && selectInActiveWorkspace(state, terminal.gatewayId)
 }

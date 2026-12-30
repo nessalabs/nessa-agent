@@ -4,6 +4,8 @@ import {
   initialSidebarView,
   nextSidebarView,
   pageKey,
+  pageOpening,
+  pageStanding,
   sidebarPlaces,
   type PageKeyRole,
   type SidebarViewEvent,
@@ -276,4 +278,13 @@ describe("what a window key does while a page shows", () => {
       ["goForward", "acts"],
     ])
   })
+})
+
+it("[WINDOWTRAIL-002|test|app-taken-out] calls an app's page gone once the app is, and no other page", () => {
+  const app = pageOpening({ ...initialSidebarView, view: "app", appId: "board" })!
+  expect(pageStanding(app, ["board"])).toBe("away")
+  expect(pageStanding(app, [])).toBe("gone")
+  expect(pageStanding(app, undefined)).toBe("away")
+  const library = pageOpening({ ...initialSidebarView, view: "library" })!
+  expect(pageStanding(library, [])).toBe("away")
 })

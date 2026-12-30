@@ -6,21 +6,31 @@ import {
   showContent,
 } from "../../../workspace/adapters/store/commands"
 import {
-  chatOpens,
+  itemStanding,
   panesPlace,
-  terminalOpens,
+  widgetPlace,
   type PlaceInFront,
   type WindowPlace,
 } from "../../../workspace/adapters/store/window-places"
 import { selectInActiveWorkspace } from "../../../workspace/adapters/store/selectors"
 import { channelOf } from "../../../workspace/application/workspace-state"
+import {
+  paneItemKey,
+  sessionItem,
+  terminalItem,
+  type PaneItem,
+} from "../../../workspace/model/pane-item"
+import type { PlaceStanding } from "../../../workspace/model/window-trail"
 import { parkedKey, parkedOf } from "../../model/parked-tabs"
 import { leadTab, type ListTab, type ProjectTab } from "../../model/project-tabs"
-import { placeOfProject, spaceOf } from "../../model/space"
+import { hasHome, placeOfProject, spaceOf } from "../../model/space"
 import { placesActions, selectMayOpen, shownTab, tabsOf } from "./places-slice"
 import { selectTab, showLead, showProject } from "./project-tabs-commands"
 
-export const issuesPlace: PlaceInFront = (state) => {
+export const issuesPlace: PlaceInFront = (state) =>
+  widgetPlace(state) ?? shownPlace(state)
+
+const shownPlace: PlaceInFront = (state) => {
   const { places } = state.issues
   const { shown } = places
   switch (shown.kind) {
@@ -45,17 +55,37 @@ export const issuesPlace: PlaceInFront = (state) => {
   }
 }
 
-function loosePlace(place: WindowPlace | null): WindowPlace | null {
-  return (
-    place && {
-      ...place,
-      standing: (state) => {
-        const standing = place.standing(state)
-        const behind = state.issues.places.shown.kind !== "panes"
-        return standing === "here" && behind ? "away" : standing
-      },
-    }
-  )
+const loosePlace = (place: WindowPlace | null): WindowPlace | null =>
+  place && { ...place, standing: (state) => drawnStanding(state, place.standing(state)) }
+
+function drawnStanding(state: DesktopState, inPanes: PlaceStanding): PlaceStanding {
+  return inPanes === "here" && !drawsPanes(state) ? "away" : inPanes
+}
+
+function drawsPanes({ issues: { places } }: DesktopState): boolean {
+  const front = shownTab(places)
+  if (front === null) return places.shown.kind === "panes"
+  return front.tab === null || conversationOf(front.tab) !== null
+}
+
+function conversationStanding(
+  state: DesktopState,
+  project: string,
+  id: string,
+  conversation: PaneItem,
+): PlaceStanding {
+  const standing = drawnStanding(state, itemStanding(state, conversation))
+  if (standing !== "here" || !isHeld(state, project, id)) return standing
+  const front = conversationOf(shownTab(state.issues.places)?.tab ?? null)
+  return front !== null && paneItemKey(front) === paneItemKey(conversation)
+    ? "here"
+    : "away"
+}
+
+function conversationOf(tab: ProjectTab | null): PaneItem | null {
+  if (tab?.kind === "chat") return sessionItem(tab.sessionId)
+  if (tab?.kind === "terminal") return terminalItem(tab.terminalId)
+  return null
 }
 
 function simplePlace(
@@ -99,14 +129,16 @@ type Opening = (dispatch: DesktopDispatch) => void
 function tabPlace(project: string, tab: ProjectTab | null): WindowPlace {
   const id = tab?.id ?? leadTab
   const issue = tab?.kind === "tasks" ? tab.page : null
+  const conversation = conversationOf(tab)
   return {
     key: `tab:${JSON.stringify([project, id, issue])}`,
-    standing: (state) =>
-      conversationOpens(state, tab) ||
-      (projectStands(state, project) &&
-        (isHeld(state, project, id) || listOpens(state, project, tab)))
+    standing: (state) => {
+      if (conversation) return conversationStanding(state, project, id, conversation)
+      return projectStands(state, project) &&
+        (isHeld(state, project, id) || listOpens(state, project, tab))
         ? "away"
-        : "gone",
+        : "gone"
+    },
     show: (dispatch) => {
       dispatch(showContent({ content: "panes" }))
       dispatch((_, getState) => {
@@ -123,7 +155,8 @@ const isHeld = (state: DesktopState, project: string, id: string) =>
 
 function heldOpening(state: DesktopState, project: string, id: string): Opening | null {
   const { places } = state.issues
-  if (id === leadTab) return (dispatch) => dispatch(showLead(project))
+  if (id === leadTab)
+    return hasHome(project) ? (dispatch) => dispatch(showLead(project)) : null
   const key = parkedKey(project, id)
   if (parkedOf(places.parking, key))
     return (dispatch) => {
@@ -143,11 +176,6 @@ const taskOpening =
         ? placesActions.backToList({ project })
         : placesActions.taskOpened({ project, issueId }),
     )
-
-function conversationOpens(state: DesktopState, tab: ProjectTab | null): boolean {
-  if (tab?.kind === "chat") return chatOpens(state, tab.sessionId)
-  return tab?.kind === "terminal" && terminalOpens(state, tab.terminalId)
-}
 
 function listOpens(
   state: DesktopState,

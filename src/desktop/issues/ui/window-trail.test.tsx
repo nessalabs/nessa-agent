@@ -5,7 +5,12 @@ import { Provider } from "react-redux"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { ClockProvider } from "../../../clock"
 import { DEFAULT_CHANNEL_ID } from "../../workspace/model/gateway-id"
-import { loadWorkspace, openSession } from "../../workspace/adapters/store/commands"
+import {
+  loadWorkspace,
+  openSession,
+  showContent,
+} from "../../workspace/adapters/store/commands"
+import { workspaceActions } from "../../workspace/adapters/store/slice"
 import { selectFocusedSessionId } from "../../workspace/adapters/store/selectors"
 import {
   fakeSource,
@@ -25,6 +30,7 @@ import {
   selectTab,
   showLibrary,
   showProject,
+  spinOffTab,
 } from "../adapters/store/project-tabs-commands"
 import { chatTabId, type NewTabChoice } from "../model/project-tabs"
 import { IssuesProvider } from "./issues-context"
@@ -284,6 +290,75 @@ describe("back and forward in the Issues layout", () => {
     await run(() => store.dispatch(issuesActions.spaceClosed({ space })))
     await back()
     expect([at(), selectFocusedSessionId(store.getState())]).toEqual(["panes", "loose"])
+    await act(async () => root.unmount())
+  })
+
+  it("[WINDOWTRAIL-002|test|another-workspace] passes over the chats and projects of the workspace that was left, until it is back", async () => {
+    const { store, root, run, at } = await render(DEFAULT_CHANNEL_ID)
+    const space = "~general/one"
+    const enter = (gatewayId: string) =>
+      run(() =>
+        store.dispatch(
+          workspaceActions.activeWorkspaceChanged({
+            gatewayId,
+            organizationGatewayIds: ["org"],
+          }),
+        ),
+      )
+    await run(() => store.dispatch(showProject("desktop")))
+    await run(() => store.dispatch(showProject(space)))
+    await run(() => {
+      store.dispatch(issuesActions.newTabAdded({ project: space }))
+      const tab = tabsOf(store.getState().issues.places, space).front
+      store.dispatch(chooseInNewTab(space, tab, { kind: "chat", sessionId: "loose" }))
+    })
+    await run(() => store.dispatch(issuesActions.projectsListShown()))
+    expect(enabled()).toEqual([true, false])
+    await enter("org")
+    const seen = [at()]
+    while (enabled()[0]) {
+      await back()
+      seen.push(at())
+    }
+    expect(seen).not.toContain("desktop/lead")
+    expect(seen).not.toContain(`${space}/${chatTabId("loose")}`)
+    await enter("local")
+    const again = []
+    while (enabled()[1]) {
+      await forward()
+      again.push(at())
+    }
+    expect(again).toContain("desktop/lead")
+    expect(again).toContain(`${space}/${chatTabId("loose")}`)
+    await act(async () => root.unmount())
+  })
+
+  it("[WINDOWTRAIL-002|test|same-chat-in-its-own-tab] needs one press after a tab was dragged out to its own space", async () => {
+    const { store, root, run, open, at } = await render()
+    await run(() => store.dispatch(showProject("desktop")))
+    await open({ kind: "chat", sessionId: "a" })
+    await run(() => store.dispatch(spinOffTab("desktop", chatTabId("a"))))
+    expect(at()).not.toBe(`desktop/${chatTabId("a")}`)
+    await back()
+    expect(at()).toBe("desktop/lead")
+    await forward()
+    expect(selectFocusedSessionId(store.getState())).toBe("a")
+    await act(async () => root.unmount())
+  })
+
+  it("[WINDOWTRAIL-001|test|widget-over-the-window] returns from a widget over the window to the tab under it", async () => {
+    const { store, root, run, open, at } = await render()
+    const widget = { plugin: "charts", id: "one" }
+    await run(() => store.dispatch(showProject("desktop")))
+    await open({ kind: "chat", sessionId: "a" })
+    await run(() => store.dispatch(showContent({ content: { widget } })))
+    await back()
+    expect([at(), store.getState().workspace.content]).toEqual([
+      `desktop/${chatTabId("a")}`,
+      "panes",
+    ])
+    await forward()
+    expect(store.getState().workspace.content).toEqual({ widget })
     await act(async () => root.unmount())
   })
 })
