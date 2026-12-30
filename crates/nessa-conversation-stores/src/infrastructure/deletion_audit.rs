@@ -7,11 +7,13 @@ use crate::{
     domain::ProviderSessionErasure,
 };
 use nessa_auth_ports::application::ports::Clock;
-use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
+use nessa_local_storage::{
+    create_directory, open, publish_json_line_unsynced, sync_directory, OpenMode, PublishOutcome,
+};
 use nessa_telemetry::{Fact, Run};
 use serde_json::json;
 use std::{
-    io::{Read, Write},
+    io::Read,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -66,23 +68,16 @@ impl ConversationDeletionAudit for DurableConversationDeletionAudit {
                     sync_directory(&directory).map_err(|_| ConversationError::Audit)?;
                     return Ok(false);
                 }
-                let mut file =
-                    PrivateTempFile::new_in(&directory).map_err(|_| ConversationError::Audit)?;
-                serde_json::to_writer(file.as_file_mut(), &value)
-                    .map_err(|_| ConversationError::Audit)?;
-                file.as_file_mut()
-                    .write_all(b"\n")
-                    .and_then(|_| file.as_file().sync_all())
-                    .map_err(|_| ConversationError::Audit)?;
-                let new = match file.publish(&destination) {
-                    Ok(()) => true,
-                    Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                let new = match publish_json_line_unsynced(&directory, &destination, &value)
+                    .map_err(|_| ConversationError::Audit)?
+                {
+                    PublishOutcome::Published => true,
+                    PublishOutcome::AlreadyExists => {
                         if !matches_stored(&destination, &id, &value)? {
                             return Err(ConversationError::Audit);
                         }
                         false
                     }
-                    Err(_) => return Err(ConversationError::Audit),
                 };
                 sync_directory(&directory).map_err(|_| ConversationError::Audit)?;
                 Ok(new)

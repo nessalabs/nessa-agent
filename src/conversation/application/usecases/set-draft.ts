@@ -1,6 +1,7 @@
 import { contentText, validDraftAttachments, type MessageContent } from "../../model"
 import type { LocalTabs } from "../local-tabs"
 import { findConversation, replaceConversation, withDraft } from "../internal"
+import { changesAside } from "./send-aside"
 
 export function setDraft(
   tabs: LocalTabs,
@@ -13,7 +14,11 @@ export function setDraft(
     ...current.draft.filter((part) => part.type === "file"),
   ]
   if (!validDraftAttachments(draft)) return tabs
-  return replaceConversation(tabs, withDraft(current, draft))
+  const next = withDraft(current, draft)
+  return replaceConversation(
+    tabs,
+    changesAside(current, draft) ? { ...next, sendsWhenReady: undefined } : next,
+  )
 }
 
 export function addWordsToDraft(

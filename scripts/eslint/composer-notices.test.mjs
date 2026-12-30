@@ -30,7 +30,6 @@ const shipped = composer(`
     conversation={<ConversationNotification conversation={chat.active} />}
   />
   <ConversationQueue conversation={chat.active} />
-  {generating && <ComposerDeliveryMode value={chat.deliveryMode} />}
   <PillComposer key={chat.active.id} />
 `)
 
@@ -52,15 +51,13 @@ test("valid code that used to disarm a bracket count is still valid", () => {
             </>
           }
         />
-        <ConversationQueue count={waiting.length} />
-        {generating && files.length < 3 && <ComposerDeliveryMode />}
+        {generating && files.length < 3 && <ConversationQueue count={waiting.length} />}
         <PillComposer onDone={useMemo<Ref<Item>>(() => done, [])} />
       `),
       composer(`
         {/* A notice would go in <ComposerNotices>, never <AgentNotification> here. */}
         <ComposerNotices link={null} />
         <ConversationQueue />
-        {generating && <ComposerDeliveryMode />}
         <PillComposer placeholder="a < b, </div>" />
       `),
     ],
@@ -77,7 +74,6 @@ test("a notice pasted in beside the box is caught twice", () => {
           <ComposerNotices link={null} />
           <AgentNotification title="Something else" />
           <ConversationQueue />
-          {generating && <ComposerDeliveryMode />}
           <PillComposer />
         `),
         errors: [{ messageId: "layout" }, { messageId: "outside" }],
@@ -94,7 +90,6 @@ test("a fragment in the pill cannot end the scan and let a notice through", () =
         code: composer(`
           <ComposerNotices link={null} />
           <ConversationQueue />
-          {generating && <ComposerDeliveryMode />}
           <PillComposer>
             <>
               <AttachmentTile />
@@ -117,7 +112,6 @@ test("a notice handed to another child that renders it is still outside the box"
         code: composer(`
           <ComposerNotices link={null} />
           <ConversationQueue banner={<AgentNotification title="Hidden here" />} />
-          {generating && <ComposerDeliveryMode />}
           <PillComposer />
         `),
         errors: [{ messageId: "outside" }],
@@ -134,7 +128,6 @@ test("reordering the composer's children is a change to the budget", () => {
         code: composer(`
           <ConversationQueue />
           <ComposerNotices link={null} />
-          {generating && <ComposerDeliveryMode />}
           <PillComposer />
         `),
         errors: [{ messageId: "layout" }],
@@ -144,7 +137,6 @@ test("reordering the composer's children is a change to the budget", () => {
           <ComposerNotices link={null} />
           <div className="extra-row" />
           <ConversationQueue />
-          {generating && <ComposerDeliveryMode />}
           <PillComposer />
         `),
         errors: [{ messageId: "layout" }],

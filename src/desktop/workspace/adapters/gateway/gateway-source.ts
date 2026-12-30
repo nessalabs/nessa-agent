@@ -74,6 +74,7 @@ import {
   type UploadingClient,
   uploadFailureSummary,
   worthRetrying,
+  joinsRunningAnswer,
 } from "../../../../conversation"
 import type { Channel, SessionSummary, WorkspaceIndex } from "../../model/workspace-index"
 import { isScreeningAsk } from "../../model/waiting-decisions"
@@ -1585,9 +1586,12 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         !message.press &&
         !start &&
         known !== undefined &&
-        known.messages.some((turn) => turn.status === "running") &&
-        !known.messages.some((turn) => turn.status === "queued") &&
-        known.pending.length === 0
+        joinsRunningAnswer({
+          running: known.messages.some((turn) => turn.status === "running"),
+          waiting:
+            known.pending.length +
+            known.messages.filter((turn) => turn.status === "queued").length,
+        })
           ? "steering"
           : "queued"
       const submission = (

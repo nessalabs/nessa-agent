@@ -1,10 +1,10 @@
-use std::{io::Write, path::PathBuf, sync::Arc};
+use std::{path::PathBuf, sync::Arc};
 
 use async_trait::async_trait;
 use nessa_auth_ports::application::ports::Clock;
 use nessa_compute::application::{Action, Cause, ComputeAudit, ComputeEvent, Initiator};
 use nessa_compute::domain::{ComputeError, Refusal};
-use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
+use nessa_local_storage::PrivateAuditDir;
 use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -13,7 +13,7 @@ use crate::compute::application::{AccountAction, AccountAudit, AccountEvent};
 
 #[derive(Clone)]
 pub struct DurableComputeAudit {
-    directory: PathBuf,
+    audit: PrivateAuditDir,
     clock: Arc<dyn Clock>,
 }
 
@@ -127,7 +127,10 @@ fn account_fact(event: &AccountEvent) -> Fact {
 
 impl DurableComputeAudit {
     pub fn new(directory: PathBuf, clock: Arc<dyn Clock>) -> Self {
-        Self { directory, clock }
+        Self {
+            audit: PrivateAuditDir::new(directory),
+            clock,
+        }
     }
 
     async fn keep(&self, mut value: Value, fact: Fact) -> Result<(), String> {
@@ -139,13 +142,7 @@ impl DurableComputeAudit {
                 fields.insert("recordId".into(), json!(id));
                 fields.insert("observedAtMs".into(), json!(at));
             }
-            create_directory(&audit.directory)?;
-            let mut file = PrivateTempFile::new_in(&audit.directory)?;
-            serde_json::to_writer(file.as_file_mut(), &value)?;
-            file.as_file_mut().write_all(b"\n")?;
-            file.as_file().sync_all()?;
-            file.publish(&audit.directory.join(format!("{id}.json")))?;
-            sync_directory(&audit.directory)?;
+            audit.audit.publish_json(&id, &value)?;
             Run::here().raise(fact);
             Ok::<_, std::io::Error>(())
         })

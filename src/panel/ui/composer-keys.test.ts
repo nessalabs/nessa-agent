@@ -11,6 +11,7 @@ import {
   readStarted,
   scenarioEffects,
   setActive,
+  setDraft,
   viewReceived,
   type ConversationView,
 } from "../../conversation/testing"
@@ -291,6 +292,10 @@ beforeEach(() => {
     configurable: true,
     value: vi.fn(() => ({ cancel: vi.fn() })),
   })
+  Object.assign(Range.prototype, {
+    getBoundingClientRect: () => new DOMRect(),
+    getClientRects: () => [new DOMRect()],
+  })
   attachmentResources = createAttachmentResources()
   store = makeStore({
     attachments: attachmentResources,
@@ -343,3 +348,62 @@ it("keeps one queue chip in its conversation across repeated renders and tab swi
   expect(chips()).toHaveLength(1)
   expect(chips()[0]?.textContent).toBe("Queued 2")
 }, 20_000)
+
+it("[PANELSEND-001|test|no-switch-in-the-panel] offers no choice of delivery while an answer runs", async () => {
+  queue("c0", 0, "r1")
+  const running = view("c0", 0, "r2")
+  store.dispatch(readStarted({ id: "c0", requestId: "running" }))
+  store.dispatch(
+    viewReceived({
+      id: "c0",
+      requestId: "running",
+      serverId: "c0",
+      view: {
+        ...running,
+        capabilities: { ...running.capabilities, steer: true },
+        messages: [
+          {
+            turnId: "turn",
+            status: "running",
+            userText: "go",
+            parts: [],
+            attachments: [],
+            files: [],
+          } as unknown as ConversationView["messages"][number],
+        ],
+      },
+    }),
+  )
+  await act(async () => root.render(panel()))
+  expect(host.querySelector('[aria-label="Stop active and queued work"]')).not.toBeNull()
+  expect(host.querySelector('[aria-label="Message delivery mode"]')).toBeNull()
+})
+
+it("[PANELSEND-002|test|a-held-key-sends-once] Command+Return sends to a tab behind, once", async () => {
+  store.dispatch(
+    sessionReady({ hello: {}, health: {} } as Parameters<typeof sessionReady>[0]),
+  )
+  store.dispatch(setDraft({ draft: [{ type: "text", text: "later" }] }))
+  await act(async () => root.render(panel()))
+  const press = (repeat: boolean) =>
+    act(async () => {
+      host.querySelector('[data-slot="chat-composer-editor"]')?.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          metaKey: true,
+          repeat,
+          bubbles: true,
+          cancelable: true,
+        }),
+      )
+    })
+  await press(false)
+  await press(true)
+  const { activeId, conversations } = store.getState().conversation
+  expect(activeId).toBe("c0")
+  expect(conversations).toHaveLength(2)
+  expect(conversations[0]?.draft).toEqual([])
+  expect(conversations[1]?.turns[0]).toMatchObject({
+    content: [{ type: "text", text: "later" }],
+  })
+})

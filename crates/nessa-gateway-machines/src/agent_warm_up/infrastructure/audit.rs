@@ -3,21 +3,22 @@ use crate::agent_warm_up::application::{
 };
 use nessa_agent_engine::handles::{CloseError, EvidenceFault, Leftover, ProviderFault, StartFault};
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
-use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
+use nessa_local_storage::PrivateAuditDir;
 use nessa_telemetry::{Fact, Run};
 use serde_json::json;
 use serde_json::Value;
-use std::{fmt::Display, io::Write, path::PathBuf};
+use std::path::PathBuf;
 use uuid::Uuid;
 
 pub struct DurableWarmUpAudit {
-    directory: PathBuf,
+    audit: PrivateAuditDir,
 }
 
 impl DurableWarmUpAudit {
     pub fn new(directory: PathBuf) -> Result<Self, WarmUpError> {
-        create_directory(&directory).map_err(|error| WarmUpError::Audit(error.to_string()))?;
-        Ok(Self { directory })
+        let audit = PrivateAuditDir::open(directory)
+            .map_err(|error| WarmUpError::Audit(error.to_string()))?;
+        Ok(Self { audit })
     }
 }
 
@@ -156,22 +157,14 @@ impl WarmUpAudit for DurableWarmUpAudit {
             "requestedAtMs": record.requested_at_ms,
             "observedAtMs": record.observed_at_ms,
         });
-        let directory = self.directory.clone();
+        let audit = self.audit.clone();
         let fact = fact(&record);
         Box::pin(async move {
             nessa_telemetry::blocking(move || {
-                let failed = |error: &dyn Display| WarmUpError::Audit(error.to_string());
-                let mut file =
-                    PrivateTempFile::new_in(&directory).map_err(|error| failed(&error))?;
-                serde_json::to_writer(file.as_file_mut(), &value)
-                    .map_err(|error| failed(&error))?;
-                file.as_file_mut()
-                    .write_all(b"\n")
-                    .and_then(|()| file.as_file().sync_all())
-                    .map_err(|error| failed(&error))?;
-                file.persist(&directory.join(format!("{id}.json")))
-                    .map_err(|error| failed(&error))?;
-                sync_directory(&directory).map_err(|error| failed(&error))
+                audit
+                    .replace_json(&id, &value)
+                    .map(|_| ())
+                    .map_err(|error| WarmUpError::Audit(error.to_string()))
             })
             .await
             .map_err(|error| WarmUpError::Audit(error.to_string()))??;

@@ -1,1 +1,1 @@
-export { sessionReady } from "./adapters/store/slice"
+export { sessionReady, sessionReconnecting } from "./adapters/store/slice"

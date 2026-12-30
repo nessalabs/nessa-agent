@@ -2,6 +2,7 @@ import { MAX_MESSAGE_TEXT_BYTES, messageTextFits } from "@nessa/client/internal"
 import type { SubmissionDiagnostic } from "../../model"
 import {
   contentText,
+  isImageFile,
   messageFiles,
   messageImages,
   MAX_SEND_FILES,
@@ -263,6 +264,11 @@ export function draftMessage(
   ]
 }
 
+function isImagePart(part: MessageContent[number]): boolean {
+  if (part.type === "file") return isImageFile(part.resource.mimeType)
+  return part.type === "image-reference"
+}
+
 export function declineReason(
   conv: Conversation,
   input: {
@@ -298,6 +304,13 @@ export function declineReason(
       message: "An attachment is no longer in this draft. Attach it again.",
     }
   const content = draftMessage(conv, input.content, input.besideDraft)
+  const imageInput = conv.remote?.capabilities.imageInput
+  if (imageInput === false && content.some(isImagePart))
+    return {
+      kind: "image-input-unsupported",
+      message:
+        "This agent does not take images. Remove them to send; your draft has been kept.",
+    }
   const sendable = messageImages(content)
   if (!sendable.ok)
     return {
@@ -314,18 +327,11 @@ export function declineReason(
       message: `A message holds up to ${MAX_MESSAGE_TEXT_BYTES / 1024} KB of text, a little less when it is full of quotes and line breaks. Shorten it to send; your draft has been kept.`,
     }
   if (sendable.images.length === 0) return null
-  const imageInput = conv.remote?.capabilities.imageInput
   if (imageInput === undefined)
     return {
       kind: "image-input-unknown",
       message: "Still checking whether this agent takes images. Send again in a moment.",
       askAgain: true,
-    }
-  if (!imageInput)
-    return {
-      kind: "image-input-unsupported",
-      message:
-        "This agent does not take images. Remove them to send; your draft has been kept.",
     }
   return null
 }
