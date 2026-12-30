@@ -224,8 +224,8 @@ hand-edit this file in feature PRs; architectural prose remains in
 | `src/capture` | 4 |
 | `src/clock` | 5 |
 | `src/composition` | 8 |
-| `src/conversation` | 215 |
-| `src/desktop` | 2494 |
+| `src/conversation` | 217 |
+| `src/desktop` | 2498 |
 | `src/diagnostics` | 6 |
 | `src/dictation` | 12 |
 | `src/env` | 5 |
