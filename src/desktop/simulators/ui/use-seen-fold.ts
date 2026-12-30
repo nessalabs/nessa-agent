@@ -40,12 +40,12 @@ export function useSeenFold(
   useLayoutEffect(() => {
     if (isAtRest) return
     setRestingAt(undefined)
-    looks.current = { degrees: looks.current.degrees, same: 0 }
-  }, [isAtRest, isSettled])
+    looks.current = { degrees, same: 0 }
+  }, [isAtRest, isSettled, degrees])
   useLayoutEffect(() => {
     if (wasTurned.current === isTurned) return
     wasTurned.current = isTurned
-    if (reducedMotion()) return
+    if (reducedMotion()) return setGlide(undefined)
     const from = last.current
     setGlide({ from, ms: 0 })
     let began: number | undefined

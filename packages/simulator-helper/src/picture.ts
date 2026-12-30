@@ -14,23 +14,51 @@ function packetOf(kind: number, bytes: Buffer): Buffer {
   return Buffer.concat([head, bytes])
 }
 
+const silentMs = 1_000
+
 export class Poses {
   #now: Pose | undefined
+  #last: Pose | undefined
+  #heard = 0
+  #asking = 0
   readonly #told = new Set<() => void>()
+
+  constructor(readonly wait: (ms: number) => Promise<unknown>) {}
 
   get now(): Pose | undefined {
     return this.#now
   }
 
   hear(pose: Pose | undefined) {
-    if (!pose || JSON.stringify(pose) === JSON.stringify(this.#now)) return
-    this.#now = pose
-    for (const tell of this.#told) tell()
+    if (!pose) return
+    this.#last = pose
+    this.#heard += 1
+    const hinge = this.#now?.hinge
+    this.#tell(this.#asking > 0 && hinge !== undefined ? { ...pose, hinge } : pose)
+  }
+
+  async folding(fold: () => Promise<void>) {
+    this.#asking += 1
+    try {
+      await fold()
+    } finally {
+      this.#asking -= 1
+      const heard = this.#heard
+      void this.wait(silentMs).then(() => {
+        if (heard === this.#heard && this.#last) this.#tell(this.#last)
+      })
+    }
   }
 
   watch(tell: () => void): () => void {
     this.#told.add(tell)
     return () => this.#told.delete(tell)
+  }
+
+  #tell(pose: Pose) {
+    if (JSON.stringify(pose) === JSON.stringify(this.#now)) return
+    this.#now = pose
+    for (const tell of this.#told) tell()
   }
 }
 

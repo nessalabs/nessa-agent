@@ -10,7 +10,6 @@ const silentLooks = 8
 export interface Folding {
   readonly degrees: number
   readonly isSettled: boolean
-  readonly moves: number
   readonly hold: () => void
   readonly drag: (degrees: number) => void
   readonly go: (degrees: number) => void
@@ -24,7 +23,6 @@ export function useFold(
   const [asked, setAsked] = useState<number>()
   const [isMoving, setMoving] = useState(false)
   const [isHeld, setHeld] = useState(false)
-  const [moves, setMoves] = useState(0)
   const frame = useRef<number>(undefined)
   const looks = useRef({ asked: usual, silent: 0, arrived: 0 })
   const degrees = asked ?? told ?? usual
@@ -50,7 +48,6 @@ export function useFold(
   const go = useCallback(
     (to: number) => {
       rest()
-      setMoves((before) => before + 1)
       if (reducedMotion()) return put(to)
       const from = latest.current.degrees
       let began: number | undefined
@@ -76,7 +73,6 @@ export function useFold(
   }, [isHeld])
   const hold = useCallback(() => {
     setHeld(true)
-    setMoves((before) => before + 1)
   }, [])
   const isWaiting = asked !== undefined && !isMoving
   useVisibilityPoll({
@@ -99,7 +95,6 @@ export function useFold(
   return {
     degrees,
     isSettled: asked === undefined && !isHeld,
-    moves,
     hold,
     drag,
     go,

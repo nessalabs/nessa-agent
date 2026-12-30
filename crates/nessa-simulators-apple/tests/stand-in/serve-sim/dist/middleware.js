@@ -92,6 +92,8 @@ export function simMiddleware({ basePath, device, authToken }) {
   const now = {}
   const lines = new Set()
   const watching = new Set()
+  let real = 0
+  let bending
   const isInner = () => Boolean(world().folds) && (now.hinge ?? 0) >= 90
   const config = () => {
     const { width, height, orientation, folds } = { ...world(), ...now }
@@ -185,10 +187,19 @@ export function simMiddleware({ basePath, device, authToken }) {
         if (data[0] === 0x0e) {
           const ok = Boolean(world().folds)
           if (ok) {
+            const from = real
             now.hinge = message.hinge
-            for (const show of watching) show()
-            note({ folded: message.hinge })
             tellAll()
+            note({ folded: message.hinge })
+            clearTimeout(bending)
+            const bend = (part) => {
+              real = from + (message.hinge - from) * part
+              now.hinge = real
+              tellAll()
+              for (const show of watching) show()
+              if (part < 1) bending = setTimeout(() => bend(part + 0.25), 15)
+            }
+            bending = setTimeout(() => bend(0), 15)
           }
           return line.send(told(0x0e, { ok }))
         }

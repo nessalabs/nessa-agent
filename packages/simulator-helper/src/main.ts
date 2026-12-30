@@ -65,7 +65,7 @@ async function open(library: string, device: string): Promise<Opened> {
   })
   const reach = { socketPath, secret }
   const helper = `${basePath}/helper/${encodeURIComponent(device)}`
-  const poses = new Poses()
+  const poses = new Poses((ms) => wait(ms))
   const input = new InputLine(reach, `${helper}/ws`, (screen) =>
     poses.hear(poseOf(screen)),
   )

@@ -46,7 +46,6 @@ export function usePicture({
 }): LivePicture {
   const canvas = useRef<HTMLCanvasElement>(null)
   const faces = useRef<FoldFaces>({ outside: null, left: null, right: null })
-  const [painter] = useState(() => facePainter(faces.current))
   const drawn = useRef<PhonePicture>(undefined)
   const [state, tell] = useReducer(pictureState, newPicture)
   const [size, setSize] = useState<PictureSize>()
@@ -54,6 +53,7 @@ export function usePicture({
   const latest = useRef({ onEnded, model })
   latest.current = { onEnded, model }
   const elapsed = useElapsed()
+  const [painter] = useState(() => facePainter(faces.current, elapsed))
   useEffect(() => {
     const from = canvas.current
     if (!from) return

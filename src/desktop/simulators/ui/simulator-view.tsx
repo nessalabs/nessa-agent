@@ -75,11 +75,7 @@ function PhoneOn({
   )
   const seen = useSeenFold(folding, lit)
   const { isAtRest } = seen
-  const { moves } = folding
-  useLayoutEffect(() => {
-    if (isAtRest) painter.rested()
-    else painter.keep(moves)
-  }, [isAtRest, moves, painter])
+  useLayoutEffect(() => painter.rest(isAtRest), [isAtRest, painter])
   const roll = useRoll(model?.folds ? degreesOf(held.orientation) : held.turn)
   return (
     <>

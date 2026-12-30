@@ -1,4 +1,4 @@
-import type { Side } from "../../model/fold"
+import { isFading, type Side } from "../../model/fold"
 
 export interface FoldFaces {
   outside: HTMLCanvasElement | null
@@ -6,18 +6,12 @@ export interface FoldFaces {
   right: HTMLCanvasElement | null
 }
 
-type Part = keyof FoldFaces
-
 export interface FacePainter {
   readonly paint: (from: HTMLCanvasElement, side: Side) => void
-  readonly keep: (move: number) => void
-  readonly rested: () => void
+  readonly rest: (isAtRest: boolean) => void
 }
 
-const partsOf: Readonly<Record<Side, readonly Part[]>> = {
-  outside: ["outside"],
-  inside: ["left", "right"],
-}
+const sampled = 16
 
 function copy(
   from: HTMLCanvasElement,
@@ -34,48 +28,61 @@ function copy(
   pen.drawImage(from, left, 0, width, from.height, 0, 0, width, from.height)
 }
 
-export function facePainter(faces: FoldFaces): FacePainter {
-  let lit: Side | undefined
-  const kept = new Map<Side, ReadonlyMap<Part, HTMLCanvasElement>>()
-  const isKept = new Set<Side>()
-  let latest = 0
-  let atSwitch = 0
-  let isLeaving = false
-  const bringBack = (side: Side) => {
-    for (const [part, picture] of kept.get(side) ?? []) copy(picture, faces[part])
-    isKept.delete(side)
+function lightMeter() {
+  const small = document.createElement("canvas")
+  small.width = sampled
+  small.height = sampled
+  const pen = small.getContext("2d", { willReadFrequently: true })
+  return (pictures: readonly (HTMLCanvasElement | null)[]): number => {
+    const seen = pictures.filter((picture) => picture !== null)
+    if (!pen || seen.length === 0) return 0
+    let total = 0
+    for (const picture of seen) {
+      pen.clearRect(0, 0, sampled, sampled)
+      pen.drawImage(picture, 0, 0, sampled, sampled)
+      const { data } = pen.getImageData(0, 0, sampled, sampled)
+      for (let at = 0; at < data.length; at += 4)
+        total += (data[at] ?? 0) + (data[at + 1] ?? 0) + (data[at + 2] ?? 0)
+    }
+    return total / (3 * sampled * sampled * seen.length)
+  }
+}
+
+export function facePainter(faces: FoldFaces, elapsed: () => number): FacePainter {
+  const lightOf = lightMeter()
+  let isAtRest = true
+  let latest: { from: HTMLCanvasElement; side: Side } | undefined
+  let darkSince: number | undefined
+  const lights = new Map<Side, number>()
+  const show = (from: HTMLCanvasElement, side: Side) => {
+    if (side === "outside") return copy(from, faces.outside)
+    const half = Math.ceil(from.width / 2)
+    copy(from, faces.left, 0, half)
+    copy(from, faces.right, from.width - half, half)
+  }
+  const isFade = (from: HTMLCanvasElement, side: Side) => {
+    const shown =
+      lights.get(side) ??
+      lightOf(side === "outside" ? [faces.outside] : [faces.left, faces.right])
+    const light = lightOf([from])
+    const now = elapsed()
+    const isDark = isFading(shown, light, now - (darkSince ?? now))
+    darkSince = isDark ? (darkSince ?? now) : undefined
+    lights.set(side, isDark ? shown : Math.max(shown, light))
+    return isDark
   }
   return {
     paint: (from, side) => {
-      if (lit && side !== lit) {
-        bringBack(lit)
-        isLeaving = latest - atSwitch > 1
-        atSwitch = latest
-      }
-      lit = side
-      if (side === "outside") return copy(from, faces.outside)
-      const half = Math.ceil(from.width / 2)
-      copy(from, faces.left, 0, half)
-      copy(from, faces.right, from.width - half, half)
+      if (side !== latest?.side) darkSince = undefined
+      latest = { from, side }
+      if (isAtRest || !isFade(from, side)) show(from, side)
     },
-    keep: (move) => {
-      latest = move
-      if (!lit || isLeaving || isKept.has(lit)) return
-      isKept.add(lit)
-      const pictures = new Map<Part, HTMLCanvasElement>()
-      for (const part of partsOf[lit]) {
-        const face = faces[part]
-        if (!face) continue
-        const picture = document.createElement("canvas")
-        copy(face, picture)
-        pictures.set(part, picture)
-      }
-      kept.set(lit, pictures)
-    },
-    rested: () => {
-      isKept.clear()
-      isLeaving = false
-      atSwitch = latest
+    rest: (next) => {
+      if (next === isAtRest) return
+      isAtRest = next
+      darkSince = undefined
+      lights.clear()
+      if (isAtRest && latest) show(latest.from, latest.side)
     },
   }
 }

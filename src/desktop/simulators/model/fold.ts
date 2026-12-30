@@ -44,6 +44,12 @@ export function seenAt(degrees: number, side: Side): number {
   return side === "outside" ? mostShut : leastSpread
 }
 
+const fadesBelow = 0.8
+const longestFadeMs = 800
+
+export const isFading = (shown: number, next: number, darkForMs: number): boolean =>
+  next < shown * fadesBelow && darkForMs < longestFadeMs
+
 export interface Leaf {
   readonly shape: number
   readonly rim: number

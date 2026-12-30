@@ -2,70 +2,69 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { facePainter, type FoldFaces } from "./fold-faces"
 
-const shown = new WeakMap<HTMLCanvasElement, string>()
-const canvas = (picture = "", width = 10) => {
+const shown = new WeakMap<HTMLCanvasElement, number>()
+const lit = (light: number) => {
   const made = document.createElement("canvas")
-  made.width = width
-  made.height = 10
-  shown.set(made, picture)
+  shown.set(made, light)
   return made
 }
+let now = 0
 
 beforeEach(() => {
+  now = 0
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (
     this: HTMLCanvasElement,
   ) {
     return {
-      drawImage: (from: HTMLCanvasElement) => shown.set(this, shown.get(from) ?? ""),
+      clearRect: () => shown.set(this, 0),
+      drawImage: (from: HTMLCanvasElement) => shown.set(this, shown.get(from) ?? 0),
+      getImageData: () => ({
+        data: new Uint8ClampedArray(16 * 16 * 4).fill(shown.get(this) ?? 0),
+      }),
     } as never
   })
 })
 afterEach(() => vi.restoreAllMocks())
 
-it("[SIMVIEW-014|test|keeps-its-picture] a screen that goes out keeps the picture it had before the phone moved, not the one iOS faded", () => {
-  const faces: FoldFaces = { outside: canvas(), left: canvas(), right: canvas() }
+function phone() {
+  const faces: FoldFaces = { outside: lit(0), left: lit(0), right: lit(0) }
+  const painter = facePainter(faces, () => now)
+  const paint = (side: "outside" | "inside", ...lights: number[]) => {
+    for (const light of lights) painter.paint(lit(light), side)
+  }
   const seen = () =>
     [faces.outside, faces.left, faces.right].map((face) => face && shown.get(face))
-  const painter = facePainter(faces)
-  painter.keep(0)
-  painter.paint(canvas("home"), "outside")
-  painter.keep(1)
-  painter.paint(canvas("faded"), "outside")
-  painter.keep(1)
-  expect(seen()).toEqual(["faded", "", ""])
-  painter.paint(canvas("desk"), "inside")
-  expect(seen()).toEqual(["home", "desk", "desk"])
-  painter.keep(2)
-  painter.paint(canvas("faded"), "inside")
-  painter.paint(canvas("lock"), "outside")
-  expect(seen()).toEqual(["lock", "desk", "desk"])
-  painter.keep(3)
-  painter.rested()
-  painter.paint(canvas("news"), "outside")
-  painter.keep(4)
-  painter.paint(canvas("faded"), "outside")
-  painter.paint(canvas("maps"), "inside")
-  expect(seen()).toEqual(["news", "maps", "maps"])
-  painter.paint(canvas("faded"), "inside")
-  painter.paint(canvas("news"), "outside")
-  expect(seen()).toEqual(["news", "desk", "desk"])
+  return { painter, paint, seen }
+}
+
+it("[SIMVIEW-014|test|keeps-its-picture] shows no fade while the phone bends, neither of the screen that goes out nor of the one that comes on", () => {
+  const { painter, paint, seen } = phone()
+  paint("outside", 240)
+  painter.rest(false)
+  paint("outside", 230, 150, 40, 0)
+  paint("inside", 0, 90, 200)
+  expect(seen()).toEqual([230, 200, 200])
+  paint("inside", 120, 0)
+  paint("outside", 0, 100, 241)
+  expect(seen()).toEqual([241, 200, 200])
 })
 
-it("[SIMVIEW-014|test|keeps-its-picture] a screen lit while a newer press is already leaving it is not kept as it fades", () => {
-  const faces: FoldFaces = { outside: canvas(), left: canvas(), right: canvas() }
-  const painter = facePainter(faces)
-  const lights = (picture: string, side: "outside" | "inside") =>
-    painter.paint(canvas(picture), side)
-  lights("home", "outside")
-  painter.keep(1)
-  lights("desk", "inside")
-  painter.keep(2)
-  lights("home", "outside")
-  painter.rested()
-  painter.keep(3)
-  painter.keep(4)
-  lights("faded", "inside")
-  painter.keep(5)
-  lights("home", "outside")
-  expect(faces.left && shown.get(faces.left)).toBe("desk")
+it("[SIMVIEW-014|test|keeps-its-picture] shows a screen that really is dark after a moment, and the newest picture at rest", () => {
+  const { painter, paint, seen } = phone()
+  paint("outside", 240)
+  painter.rest(false)
+  paint("outside", 30)
+  expect(seen()[0]).toBe(240)
+  now = 800
+  paint("outside", 30)
+  expect(seen()[0]).toBe(30)
+  painter.rest(true)
+  paint("outside", 200)
+  painter.rest(false)
+  paint("outside", 20)
+  expect(seen()[0]).toBe(200)
+  painter.rest(true)
+  expect(seen()[0]).toBe(20)
+  paint("outside", 10)
+  expect(seen()[0]).toBe(10)
 })
