@@ -439,7 +439,8 @@ impl ReplayHarness {
                 }
             }
             "ApplySettledExit" => {
-                self.run_step(&RecordEvent::Exited)?;
+                let effects = self.run_step(&RecordEvent::Exited)?;
+                self.apply_audit_effect(&effects);
                 self.noted = "applied".to_owned();
                 if self.record.row().is_none() {
                     self.settled_ended = true;
@@ -456,8 +457,9 @@ impl ReplayHarness {
                 }
                 self.audit = match audit_cause(&effects) {
                     Some(ResumeCause::Person) => "person".to_owned(),
-                    _ if self.person => self.audit.clone(),
-                    _ => "helper".to_owned(),
+                    Some(ResumeCause::Helper | ResumeCause::Reconnect) => "helper".to_owned(),
+                    None if self.person => self.audit.clone(),
+                    None => "helper".to_owned(),
                 };
             }
             "WriteIntent" => {
@@ -470,10 +472,11 @@ impl ReplayHarness {
                 }
             }
             "SettleClose" => {
-                self.run_step(&RecordEvent::CloseAck {
+                let effects = self.run_step(&RecordEvent::CloseAck {
                     outcome: Ack::Ok,
                     initiator: "person".to_owned(),
                 })?;
+                self.apply_audit_effect(&effects);
                 let (_row, file, pending, retention) = self.record.clone().into_parts();
                 self.record = RecordState::try_new(None, file, pending, retention)
                     .map_err(|err| err.to_string())?;
@@ -549,9 +552,7 @@ impl ReplayHarness {
                     initiator: "person".to_owned(),
                 })?;
                 self.record_shown_from_core(&effects);
-                if audit_cause(&effects) == Some(ResumeCause::Person) {
-                    self.audit = "person".to_owned();
-                }
+                self.apply_audit_effect(&effects);
                 self.accepted = true;
                 self.asked = false;
             }
@@ -621,9 +622,7 @@ impl ReplayHarness {
             }
             "ReconcileEnded" => {
                 let effects = self.run_step(&RecordEvent::Reconcile)?;
-                if audit_cause(&effects) == Some(ResumeCause::Person) {
-                    self.audit = "person".to_owned();
-                }
+                self.apply_audit_effect(&effects);
                 self.stop = "exit".to_owned();
             }
             "ForgetSaved" => {
@@ -641,6 +640,15 @@ impl ReplayHarness {
             other => return Err(format!("unknown action '{other}'")),
         }
         Ok(())
+    }
+
+    fn apply_audit_effect(&mut self, effects: &[Effect]) {
+        if let Some(cause) = audit_cause(effects) {
+            self.audit = match cause {
+                ResumeCause::Person => "person".to_owned(),
+                ResumeCause::Helper | ResumeCause::Reconnect => "helper".to_owned(),
+            };
+        }
     }
 
     fn observe_json(&self) -> String {
