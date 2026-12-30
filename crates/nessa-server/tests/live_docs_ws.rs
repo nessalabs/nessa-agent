@@ -1,0 +1,638 @@
+use async_trait::async_trait;
+use axum::http::StatusCode;
+use futures_util::{SinkExt, StreamExt};
+use nessa_auth::{
+    application::{
+        dto::CredentialTransitionDto,
+        origin::CredentialOrigin,
+        ports::{
+            AccessError, AccessReader, AccessSnapshot, Clock as AuthClock, CredentialEvidence,
+            CredentialVerifier, Decision, PersonStanding, PolicyEvaluator, PortFuture,
+            VerifiedCredential,
+        },
+        revocation::CredentialRevocation,
+        session::AuthenticatedSession,
+    },
+    domain::{
+        Action, AppNamespace, AudienceId, AuthContext, Credential, CredentialId, Grant, Initiator,
+        IssuanceCause, Membership, MembershipId, MembershipRole, MembershipStatus, OrganizationId,
+        PrincipalId, PrincipalKind, Resource, ResourceId,
+    },
+};
+use nessa_browser_sessions::served_origin::ServedOrigin;
+use nessa_docs::{
+    application::{AccessAsk, DocMerge, DocPorts, LiveDocs},
+    domain::{DocId, PersonId, WriterId},
+    infrastructure::YrsMerge,
+    stand_ins::{ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions},
+};
+use nessa_docs_core::binary_sync::{SyncErrorCode, SyncFrame, SyncMessage};
+use nessa_gateway_cloud::live_docs::{DocHub, DocOwner};
+use nessa_product_values::SharedRefusal;
+use nessa_server::composition::live_docs_ws::{
+    router, BinaryDocTickets, BinaryLibraryDoor, BinaryWsAuth, LIVE_DOCS_TICKET_PATH,
+    LIVE_DOCS_WS_PATH,
+};
+use nessa_timer::clock;
+use std::{
+    sync::{
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        Arc, Mutex,
+    },
+    time::Duration,
+};
+use tokio::net::TcpListener;
+use tokio_tungstenite::{connect_async, tungstenite::Message as WsMessage};
+use uuid::Uuid;
+
+fn owner(person: &str) -> DocOwner {
+    DocOwner {
+        organization: OrganizationId::new("org").unwrap(),
+        principal: PrincipalId::new(person).unwrap(),
+        app: AppNamespace::DEFAULT,
+        surface: "desktop".into(),
+    }
+}
+
+fn gateway_resource() -> Resource {
+    Resource::new(
+        OrganizationId::new("org").unwrap(),
+        ResourceId::new("gw-1").unwrap(),
+    )
+}
+
+fn docs_action(name: &'static str) -> Action {
+    Action::new(name).unwrap()
+}
+
+struct TestClock(AtomicU64);
+
+impl AuthClock for TestClock {
+    fn unix_milliseconds(&self) -> u64 {
+        self.0.load(Ordering::SeqCst) * 1000
+    }
+}
+
+struct TestVerifier {
+    credential_id: CredentialId,
+    expires_at: Option<u64>,
+}
+
+impl CredentialVerifier for TestVerifier {
+    fn verify<'a>(
+        &'a self,
+        evidence: &'a CredentialEvidence,
+        _audience: &'a AudienceId,
+    ) -> PortFuture<'a, VerifiedCredential> {
+        let ok = evidence.expose_bytes() == b"valid-token";
+        let id = self.credential_id.clone();
+        let expires_at = self.expires_at;
+        Box::pin(async move {
+            if ok {
+                Ok(VerifiedCredential {
+                    credential_id: id,
+                    expires_at,
+                })
+            } else {
+                Err(AccessError::InvalidCredential)
+            }
+        })
+    }
+}
+
+struct TestAccess {
+    snapshot: Mutex<AccessSnapshot>,
+}
+
+impl AccessReader for TestAccess {
+    fn read<'a>(&'a self, _credential: &'a CredentialId) -> PortFuture<'a, AccessSnapshot> {
+        let snapshot = self.snapshot.lock().unwrap().clone();
+        Box::pin(async move { Ok(snapshot) })
+    }
+}
+
+struct TestPolicy {
+    allow_read: AtomicBool,
+    allow_change: AtomicBool,
+}
+
+impl PolicyEvaluator for TestPolicy {
+    fn evaluate(
+        &self,
+        _context: &AuthContext,
+        action: &Action,
+        _resource: &Resource,
+        snapshot: &AccessSnapshot,
+    ) -> Result<Decision, AccessError> {
+        if snapshot.credential.revoked_at().is_some() {
+            return Err(AccessError::CredentialRevoked);
+        }
+        if snapshot.standing != PersonStanding::Active || !snapshot.membership.is_active() {
+            return Err(AccessError::InactiveMembership);
+        }
+        let allowed = match action.as_str() {
+            "session.enter" => true,
+            "docs.read" => self.allow_read.load(Ordering::SeqCst),
+            "docs.change" => self.allow_change.load(Ordering::SeqCst),
+            _ => false,
+        };
+        Ok(if allowed {
+            Decision::Allow
+        } else {
+            Decision::Deny
+        })
+    }
+}
+
+struct TestLibrary(AtomicBool);
+
+#[async_trait]
+impl BinaryLibraryDoor for TestLibrary {
+    async fn open(&self, _session: &AuthenticatedSession) -> Result<(), SharedRefusal> {
+        if self.0.load(Ordering::SeqCst) {
+            Ok(())
+        } else {
+            Err(SharedRefusal::NotAllowed)
+        }
+    }
+}
+
+fn sample_snapshot(expires_at: Option<u64>) -> AccessSnapshot {
+    let org = OrganizationId::new("org").unwrap();
+    let principal = PrincipalId::new("alice").unwrap();
+    let audience = AudienceId::new("gateway").unwrap();
+    let resource = gateway_resource();
+    let grants = vec![
+        Grant::new(docs_action("docs.read"), resource.clone()),
+        Grant::new(docs_action("docs.change"), resource),
+    ];
+    let credential = Credential::new(
+        CredentialId::new("cred-1").unwrap(),
+        principal.clone(),
+        org.clone(),
+        audience,
+        10,
+        expires_at,
+        grants,
+    )
+    .unwrap();
+    let issued = credential
+        .issued(IssuanceCause::Bootstrap, Initiator::LocalOperator)
+        .unwrap();
+    let origin = CredentialOrigin::restore(
+        CredentialTransitionDto::record(&issued, 1, 1, None),
+        &credential,
+    )
+    .unwrap();
+    let membership = Membership::new(
+        MembershipId::new("member-1").unwrap(),
+        principal,
+        org,
+        MembershipRole::Member,
+        MembershipStatus::Active,
+    );
+    AccessSnapshot {
+        origin,
+        revocation: None,
+        credential,
+        membership,
+        principal_kind: PrincipalKind::Human,
+        standing: PersonStanding::Active,
+        view_revision: None,
+        revision: 1,
+    }
+}
+
+fn setup_docs(initial: &str) -> (Arc<LiveDocs>, MemoryAccess, DocId) {
+    let doc = DocId::new("ws-doc-1");
+    let access = MemoryAccess::default();
+    for person in ["alice", "bob"] {
+        access.allow(&doc, &PersonId::new(person), Some(AccessAsk::Write));
+    }
+    let versions = MemoryVersions::new(200);
+    versions.publish(&doc, initial);
+    let docs = Arc::new(LiveDocs::new(DocPorts {
+        merge: Arc::new(YrsMerge),
+        log: Arc::new(MemoryDocLog::default()),
+        versions: Arc::new(versions),
+        access: Arc::new(access.clone()),
+        clock: Arc::new(ManualClock::default()),
+        document_bytes: 1024 * 1024,
+    }));
+    (docs, access, doc)
+}
+
+#[tokio::test]
+async fn binary_ws_route_authenticates_tickets_syncs_clients_and_isolates_doc_errors() {
+    let (docs, _, doc) = setup_docs("hello");
+    let hub = DocHub::new(docs, None);
+    let tickets = Arc::new(BinaryDocTickets::new());
+    let app = router(
+        hub,
+        tickets.clone(),
+        None,
+        ServedOrigin::Loopback,
+        Duration::from_secs(5),
+    );
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+
+    let url = format!("ws://{addr}{LIVE_DOCS_WS_PATH}");
+
+    let (mut bad_ws, _) = connect_async(&url).await.unwrap();
+    bad_ws
+        .send(WsMessage::Text(Uuid::new_v4().to_string().into()))
+        .await
+        .unwrap();
+    let closed = bad_ws.next().await;
+    assert!(matches!(closed, Some(Ok(WsMessage::Close(_))) | None));
+
+    let alice_ticket = tickets.mint(owner("alice")).unwrap();
+    let bob_ticket = tickets.mint(owner("bob")).unwrap();
+
+    let (mut alice_ws, _) = connect_async(&url).await.unwrap();
+    alice_ws
+        .send(WsMessage::Text(alice_ticket.to_string().into()))
+        .await
+        .unwrap();
+    let (mut bob_ws, _) = connect_async(&url).await.unwrap();
+    bob_ws
+        .send(WsMessage::Text(bob_ticket.to_string().into()))
+        .await
+        .unwrap();
+
+    let join = SyncFrame::new(doc.as_str(), SyncMessage::sync_step_1([]).unwrap())
+        .unwrap()
+        .encode();
+    alice_ws
+        .send(WsMessage::Binary(join.clone().into()))
+        .await
+        .unwrap();
+    let alice_reply = match alice_ws.next().await.unwrap().unwrap() {
+        WsMessage::Binary(bytes) => SyncFrame::decode(&bytes).unwrap(),
+        other => panic!("expected binary SyncStep2, got {other:?}"),
+    };
+    let (alice_writer, alice_state) = match alice_reply.message() {
+        SyncMessage::SyncStep2 {
+            writer,
+            can_write,
+            state,
+            ..
+        } => {
+            assert!(*can_write);
+            (*writer, state.as_bytes().to_vec())
+        }
+        other => panic!("expected SyncStep2, got {other:?}"),
+    };
+
+    let missing_join = SyncFrame::new("does-not-exist", SyncMessage::sync_step_1([]).unwrap())
+        .unwrap()
+        .encode();
+    alice_ws
+        .send(WsMessage::Binary(missing_join.into()))
+        .await
+        .unwrap();
+    let err_reply = match alice_ws.next().await.unwrap().unwrap() {
+        WsMessage::Binary(bytes) => SyncFrame::decode(&bytes).unwrap(),
+        other => panic!("expected binary Error, got {other:?}"),
+    };
+    assert_eq!(err_reply.doc_id(), "does-not-exist");
+    assert_eq!(
+        err_reply.message(),
+        &SyncMessage::error(SyncErrorCode::NotFound)
+    );
+
+    bob_ws.send(WsMessage::Binary(join.into())).await.unwrap();
+    let bob_reply = match bob_ws.next().await.unwrap().unwrap() {
+        WsMessage::Binary(bytes) => SyncFrame::decode(&bytes).unwrap(),
+        other => panic!("expected binary SyncStep2, got {other:?}"),
+    };
+    let bob_state = match bob_reply.message() {
+        SyncMessage::SyncStep2 { state, .. } => state.as_bytes().to_vec(),
+        other => panic!("expected SyncStep2, got {other:?}"),
+    };
+
+    let mut alice_doc = YrsMerge.open(WriterId::new(alice_writer)).unwrap();
+    alice_doc.merge(&alice_state).unwrap();
+    assert_eq!(alice_doc.text(), "hello");
+
+    let mut bob_doc = YrsMerge.open(WriterId::new(2)).unwrap();
+    bob_doc.merge(&bob_state).unwrap();
+    assert_eq!(bob_doc.text(), "hello");
+
+    let awareness = SyncFrame::new(
+        doc.as_str(),
+        SyncMessage::awareness(0, b"cursor:3".to_vec()).unwrap(),
+    )
+    .unwrap()
+    .encode();
+    alice_ws
+        .send(WsMessage::Binary(awareness.into()))
+        .await
+        .unwrap();
+    let bob_msg = clock::timeout(Duration::from_secs(2), bob_ws.next())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    let bob_frame = match bob_msg {
+        WsMessage::Binary(bytes) => SyncFrame::decode(&bytes).unwrap(),
+        other => panic!("expected binary awareness, got {other:?}"),
+    };
+    assert_eq!(
+        bob_frame.message(),
+        &SyncMessage::awareness(alice_writer, b"cursor:3".to_vec()).unwrap()
+    );
+
+    let _ = alice_ws.close(None).await;
+    let _ = bob_ws.close(None).await;
+    server.abort();
+}
+
+async fn post_ticket(addr: std::net::SocketAddr, token: &str) -> (u16, String) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let request = format!(
+        "POST {LIVE_DOCS_TICKET_PATH} HTTP/1.1\r\nHost: {addr}\r\nAuthorization: Bearer {token}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    );
+    stream.write_all(request.as_bytes()).await.unwrap();
+    let mut raw = Vec::new();
+    stream.read_to_end(&mut raw).await.unwrap();
+    let text = String::from_utf8(raw).unwrap();
+    let (head, body) = text.split_once("\r\n\r\n").unwrap();
+    let status = head
+        .lines()
+        .next()
+        .unwrap()
+        .split_whitespace()
+        .nth(1)
+        .unwrap()
+        .parse::<u16>()
+        .unwrap();
+    (status, body.to_owned())
+}
+
+#[tokio::test]
+async fn issue_ticket_enforces_expiry_cedar_library_door_and_preserves_identity() {
+    let (docs, _, _) = setup_docs("hello");
+    let hub = DocHub::new(docs, None);
+    let tickets = Arc::new(BinaryDocTickets::new());
+    let access = Arc::new(TestAccess {
+        snapshot: Mutex::new(sample_snapshot(Some(200))),
+    });
+    let policy = Arc::new(TestPolicy {
+        allow_read: AtomicBool::new(true),
+        allow_change: AtomicBool::new(true),
+    });
+    let library = Arc::new(TestLibrary(AtomicBool::new(true)));
+    let clock = Arc::new(TestClock(AtomicU64::new(100)));
+    let auth = BinaryWsAuth {
+        verifier: Arc::new(TestVerifier {
+            credential_id: CredentialId::new("cred-1").unwrap(),
+            expires_at: Some(200),
+        }),
+        access: access.clone(),
+        policy: policy.clone(),
+        clock: clock.clone(),
+        audience: AudienceId::new("gateway").unwrap(),
+        gateway: gateway_resource(),
+        library: library.clone(),
+        revisions: None,
+        closing: None,
+        recheck_interval: Duration::from_secs(30),
+    };
+    let app = router(
+        hub,
+        tickets.clone(),
+        Some(auth),
+        ServedOrigin::Loopback,
+        Duration::from_secs(5),
+    );
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+
+    let (status, body) = post_ticket(addr, "valid-token").await;
+    assert_eq!(status, StatusCode::OK.as_u16());
+    let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let ticket_id = Uuid::parse_str(parsed["ticket"].as_str().unwrap()).unwrap();
+    let (minted_owner, _) = tickets.take(ticket_id).unwrap();
+    assert_eq!(minted_owner.app, AppNamespace::DEFAULT);
+    assert_eq!(minted_owner.surface, "cred-1");
+
+    policy.allow_read.store(false, Ordering::SeqCst);
+    let (status, _) = post_ticket(addr, "valid-token").await;
+    assert_eq!(status, StatusCode::FORBIDDEN.as_u16());
+    policy.allow_read.store(true, Ordering::SeqCst);
+
+    library.0.store(false, Ordering::SeqCst);
+    let (status, _) = post_ticket(addr, "valid-token").await;
+    assert_eq!(status, StatusCode::FORBIDDEN.as_u16());
+    library.0.store(true, Ordering::SeqCst);
+
+    clock.0.store(250, Ordering::SeqCst);
+    let (status, _) = post_ticket(addr, "valid-token").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED.as_u16());
+
+    server.abort();
+}
+
+#[tokio::test]
+async fn mid_session_revocation_closes_binary_ws_and_denied_change_is_per_doc_error() {
+    let (docs, _, doc) = setup_docs("hello");
+    let hub = DocHub::new(docs, None);
+    let tickets = Arc::new(BinaryDocTickets::new());
+    let access = Arc::new(TestAccess {
+        snapshot: Mutex::new(sample_snapshot(Some(500))),
+    });
+    let policy = Arc::new(TestPolicy {
+        allow_read: AtomicBool::new(true),
+        allow_change: AtomicBool::new(false),
+    });
+    let clock = Arc::new(TestClock(AtomicU64::new(100)));
+    let auth = BinaryWsAuth {
+        verifier: Arc::new(TestVerifier {
+            credential_id: CredentialId::new("cred-1").unwrap(),
+            expires_at: Some(500),
+        }),
+        access: access.clone(),
+        policy: policy.clone(),
+        clock: clock.clone(),
+        audience: AudienceId::new("gateway").unwrap(),
+        gateway: gateway_resource(),
+        library: Arc::new(TestLibrary(AtomicBool::new(true))),
+        revisions: None,
+        closing: None,
+        recheck_interval: Duration::from_millis(50),
+    };
+    let app = router(
+        hub,
+        tickets.clone(),
+        Some(auth),
+        ServedOrigin::Loopback,
+        Duration::from_secs(5),
+    );
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+
+    let (status, body) = post_ticket(addr, "valid-token").await;
+    assert_eq!(status, StatusCode::OK.as_u16());
+    let resp: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let ticket = resp["ticket"].as_str().unwrap().to_owned();
+
+    let (mut ws, _) = connect_async(format!("ws://{addr}{LIVE_DOCS_WS_PATH}"))
+        .await
+        .unwrap();
+    ws.send(WsMessage::Text(ticket.into())).await.unwrap();
+
+    let join = SyncFrame::new(doc.as_str(), SyncMessage::sync_step_1([]).unwrap())
+        .unwrap()
+        .encode();
+    ws.send(WsMessage::Binary(join.into())).await.unwrap();
+    let step2 = match ws.next().await.unwrap().unwrap() {
+        WsMessage::Binary(bytes) => SyncFrame::decode(&bytes).unwrap(),
+        other => panic!("expected SyncStep2, got {other:?}"),
+    };
+    assert!(matches!(step2.message(), SyncMessage::SyncStep2 { .. }));
+
+    let update = SyncFrame::new(doc.as_str(), SyncMessage::update(0, vec![1, 2]).unwrap())
+        .unwrap()
+        .encode();
+    ws.send(WsMessage::Binary(update.into())).await.unwrap();
+    let denied = match ws.next().await.unwrap().unwrap() {
+        WsMessage::Binary(bytes) => SyncFrame::decode(&bytes).unwrap(),
+        other => panic!("expected Error frame, got {other:?}"),
+    };
+    assert_eq!(
+        denied.message(),
+        &SyncMessage::error(SyncErrorCode::Forbidden)
+    );
+
+    {
+        let mut snap = access.snapshot.lock().unwrap();
+        let transition = snap
+            .credential
+            .revoke(120, Initiator::LocalOperator)
+            .unwrap()
+            .unwrap();
+        let revocation = CredentialRevocation::restore(
+            CredentialTransitionDto::record(&transition, 2, 2, None),
+            &snap.credential,
+        )
+        .unwrap();
+        snap.revocation = Some(revocation);
+        snap.revision = 2;
+    }
+
+    let awareness = SyncFrame::new(
+        doc.as_str(),
+        SyncMessage::awareness(0, b"cursor:9".to_vec()).unwrap(),
+    )
+    .unwrap()
+    .encode();
+    let closed = clock::timeout(Duration::from_secs(2), async {
+        loop {
+            tokio::select! {
+                _ = clock::sleep(Duration::from_millis(10)) => {
+                    if ws.send(WsMessage::Binary(awareness.clone().into())).await.is_err() {
+                        return true;
+                    }
+                }
+                msg = ws.next() => {
+                    if matches!(msg, Some(Ok(WsMessage::Close(_))) | Some(Err(_)) | None) {
+                        return true;
+                    }
+                }
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert!(closed);
+    server.abort();
+}
+
+#[tokio::test]
+async fn revoked_between_ticket_issue_and_redemption_closes_immediately() {
+    let (docs, _, _) = setup_docs("hello");
+    let hub = DocHub::new(docs, None);
+    let tickets = Arc::new(BinaryDocTickets::new());
+    let access = Arc::new(TestAccess {
+        snapshot: Mutex::new(sample_snapshot(Some(500))),
+    });
+    let policy = Arc::new(TestPolicy {
+        allow_read: AtomicBool::new(true),
+        allow_change: AtomicBool::new(true),
+    });
+    let clock = Arc::new(TestClock(AtomicU64::new(100)));
+    let auth = BinaryWsAuth {
+        verifier: Arc::new(TestVerifier {
+            credential_id: CredentialId::new("cred-1").unwrap(),
+            expires_at: Some(500),
+        }),
+        access: access.clone(),
+        policy,
+        clock,
+        audience: AudienceId::new("gateway").unwrap(),
+        gateway: gateway_resource(),
+        library: Arc::new(TestLibrary(AtomicBool::new(true))),
+        revisions: None,
+        closing: None,
+        recheck_interval: Duration::from_secs(60),
+    };
+    let app = router(
+        hub,
+        tickets,
+        Some(auth),
+        ServedOrigin::Loopback,
+        Duration::from_secs(5),
+    );
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+
+    let (status, body) = post_ticket(addr, "valid-token").await;
+    assert_eq!(status, StatusCode::OK.as_u16());
+    let resp: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let ticket = resp["ticket"].as_str().unwrap().to_owned();
+
+    {
+        let mut snap = access.snapshot.lock().unwrap();
+        let transition = snap
+            .credential
+            .revoke(120, Initiator::LocalOperator)
+            .unwrap()
+            .unwrap();
+        let revocation = CredentialRevocation::restore(
+            CredentialTransitionDto::record(&transition, 2, 2, None),
+            &snap.credential,
+        )
+        .unwrap();
+        snap.revocation = Some(revocation);
+        snap.revision = 2;
+    }
+
+    let (mut ws, _) = connect_async(format!("ws://{addr}{LIVE_DOCS_WS_PATH}"))
+        .await
+        .unwrap();
+    ws.send(WsMessage::Text(ticket.into())).await.unwrap();
+    let closed = clock::timeout(Duration::from_secs(2), ws.next())
+        .await
+        .unwrap();
+    assert!(matches!(closed, Some(Ok(WsMessage::Close(_))) | None));
+    server.abort();
+}

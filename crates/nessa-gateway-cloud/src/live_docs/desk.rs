@@ -323,7 +323,8 @@ impl DocDesk {
 
     pub async fn presence(&self, live_id: &str, data: Vec<u8>) -> Result<(), DocRefusal> {
         let live = self.live(live_id)?;
-        self.hub.docs.presence(&live, Some(data)).await
+        let data = (!data.is_empty()).then_some(data);
+        self.hub.docs.presence(&live, data).await
     }
 
     pub async fn done(&self, live_id: &str) -> Result<u32, DocRefusal> {
