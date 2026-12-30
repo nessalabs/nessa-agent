@@ -9,6 +9,8 @@ import {
   WidgetRegistryProvider,
   type WidgetPlugin,
 } from "../../../widgets"
+import { DictationProvider } from "../../../dictation"
+import { sampleDictation } from "../../../dictation/fixture/sample-dictation"
 import type { DecisionSource } from "../../application/ports"
 import {
   changeModel,
@@ -146,7 +148,9 @@ async function render(source: DecisionSource, fake: FakeSource = fakeSource()) {
           <ClockProvider now={() => now} elapsed={() => now}>
             <DecisionsProvider source={source}>
               <DecisionAnswersProvider>
-                <ThreeColumns hostKind="browser" browserSurface />
+                <DictationProvider dictation={sampleDictation()}>
+                  <ThreeColumns hostKind="browser" browserSurface />
+                </DictationProvider>
               </DecisionAnswersProvider>
             </DecisionsProvider>
           </ClockProvider>
@@ -315,6 +319,47 @@ describe("Decisions in the focus view", () => {
     const sent = fake.calls.filter(([method]) => method === "send")
     expect(sent).toHaveLength(1)
     expect(sent[0]?.[1]).toMatchObject({ sessionId: "a", text: "Wait. Monday is fine" })
+  })
+
+  it("[DICTATE-005|unit|closing-cancels] takes no more words into an answer that is on its way", async () => {
+    const fake = fakeSource()
+    const live = decision("live", 90, { state: "waiting" })
+    const store = await render(decisionsOf(() => [live]).source, fake)
+    const summary = selectSession(store.getState(), "a")
+    if (!summary) throw new Error("no session a")
+    await act(async () => {
+      fake.emit({
+        kind: "session",
+        session: { ...summary, ask: live.ask, revision: summary.revision + 1 },
+      })
+      fake.emit({
+        kind: "transcript",
+        transcript: {
+          ...emptyTranscript("a"),
+          revision: 2,
+          agent: "claude",
+          model: opus,
+          activity: { label: "Working", since: 1 },
+        },
+      })
+      store.dispatch(changeModel({ sessionId: "a", model: astra }))
+    })
+    await openOn("live")
+    await click(dialog()?.querySelector("[data-decisions-choice-own]"))
+    const microphone = () =>
+      dialog()?.querySelector<HTMLButtonElement>("[data-speak]") ?? undefined
+    const speak = async () => {
+      await click(microphone())
+      await act(async () => settle(5))
+    }
+    await act(async () => settle(5))
+    await speak()
+    await speak()
+    expect(dialog()?.querySelector("input")?.value).toBe("It is Monday, not Friday.")
+    expect(microphone()?.disabled).toBe(false)
+    await click(dialog()?.querySelector("[data-decisions-send]"))
+    expect(dialog()?.querySelector("[data-decisions-waiting]")).not.toBeNull()
+    expect(microphone()?.disabled).toBe(true)
   })
 
   it("[MODEL-080|test|chat-answer-flight] holds the dialog answer across a queued send and an uncertain outcome", async () => {

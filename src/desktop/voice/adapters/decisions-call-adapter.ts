@@ -1,4 +1,4 @@
-import type { DecisionsCallSource, Dictation } from "../../workspace/application/ports"
+import type { DecisionsCallSource } from "../../workspace/application/ports"
 import {
   callIdle,
   callLive,
@@ -61,113 +61,16 @@ function noticeLine(notice: CallNotice): string | null {
   }
 }
 
-interface SpeechRecognitionAlternativeLike {
-  readonly transcript?: string
-}
-
-interface SpeechRecognitionResultLike {
-  readonly 0?: SpeechRecognitionAlternativeLike
-}
-
-interface SpeechRecognitionEventLike {
-  readonly results?: ArrayLike<SpeechRecognitionResultLike>
-}
-
-interface SpeechRecognitionLike {
-  continuous: boolean
-  interimResults: boolean
-  onresult: ((event: SpeechRecognitionEventLike) => void) | null
-  onerror: (() => void) | null
-  onend: (() => void) | null
-  start(): void
-  stop(): void
-  abort(): void
-}
-
-type SpeechRecognitionCtor = new () => SpeechRecognitionLike
-
-function browserSpeechRecognition(): SpeechRecognitionCtor | null {
-  const host = globalThis as unknown as {
-    SpeechRecognition?: SpeechRecognitionCtor
-    webkitSpeechRecognition?: SpeechRecognitionCtor
-  }
-  return host.SpeechRecognition ?? host.webkitSpeechRecognition ?? null
-}
-
-function browserDictation(): Dictation {
-  const Ctor = browserSpeechRecognition()
-  if (!Ctor) {
-    return {
-      stop: () => Promise.resolve(""),
-      cancel: () => {},
-    }
-  }
-  const recognition = new Ctor()
-  recognition.continuous = true
-  recognition.interimResults = false
-  const parts: string[] = []
-  let ended = false
-  let resolveStop: ((text: string) => void) | null = null
-  const finish = () => {
-    ended = true
-    const text = parts.join(" ").trim()
-    resolveStop?.(text)
-    resolveStop = null
-  }
-  recognition.onresult = (event) => {
-    const results = event.results
-    if (!results) return
-    parts.length = 0
-    for (let i = 0; i < results.length; i++) {
-      const piece = results[i]?.[0]?.transcript?.trim()
-      if (piece) parts.push(piece)
-    }
-  }
-  recognition.onerror = finish
-  recognition.onend = finish
-  try {
-    recognition.start()
-  } catch {
-    ended = true
-  }
-  return {
-    stop: () => {
-      if (ended) return Promise.resolve(parts.join(" ").trim())
-      return new Promise<string>((resolve) => {
-        resolveStop = resolve
-        try {
-          recognition.stop()
-        } catch {
-          finish()
-        }
-      })
-    },
-    cancel: () => {
-      resolveStop = null
-      if (!ended) {
-        ended = true
-        try {
-          recognition.abort()
-        } catch {
-          return
-        }
-      }
-    },
-  }
-}
-
 export function voiceDecisionsCallAdapter({
   controller,
   elapsed,
   start = (session) => controller.startDecisions(session),
-  dictate = browserDictation,
 }: {
   controller: VoiceController
   elapsed: () => number
   start?: (
     session: import("../application/ports").VoiceDecisionsSession,
   ) => Promise<"started" | "refused" | "unavailable">
-  dictate?: () => Dictation
 }): DecisionsCallSource {
   let handler: ((act: CallAct) => CallActAnswer) | undefined
   let startedAtMs: number | undefined
@@ -230,6 +133,5 @@ export function voiceDecisionsCallAdapter({
       )
         controller.answerSettled(notice.askId)
     },
-    dictate: () => dictate(),
   }
 }

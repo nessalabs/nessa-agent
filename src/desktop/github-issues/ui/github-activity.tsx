@@ -19,11 +19,14 @@ import {
   UserCheck,
 } from "lucide-react"
 import type { GithubFeedComment } from "@nessa/client/internal"
+import { SpeakButton, useSpokenBox } from "../../dictation"
 import { formatAge, initialsOf, type FeedItem } from "../model/github-issues-model"
 import { safeHttpsUrl } from "../model/safe-https-url"
 import { splitGithubMarkdown } from "../model/github-markdown"
 import { useGithubOpenUrl } from "./github-issues-context"
 import { useGithubFeedGateway } from "./use-github-feed-gateway"
+
+const COMMENT_LIMIT = 8192
 
 function extractPlainText(node: ReactNode): string {
   if (typeof node === "string" || typeof node === "number") return String(node)
@@ -137,6 +140,13 @@ export function GithubActivity({
   )
   const [likingIds, setLikingIds] = useState<ReadonlySet<number>>(() => new Set())
   const composerRef = useRef<HTMLInputElement>(null)
+  const spoken = useSpokenBox({
+    name: "a comment",
+    text: draft,
+    onText: setDraft,
+    field: composerRef,
+    isSending: sendingDraft,
+  })
 
   const mountedRef = useRef(true)
   const visitSeqRef = useRef(0)
@@ -416,7 +426,14 @@ export function GithubActivity({
         onSubmit={async (e) => {
           e.preventDefault()
           const trimmed = draft.trim()
-          if (!trimmed || sendingDraft) return
+          if (!trimmed || sendingDraft || spoken.isLive) return
+          if (trimmed.length > COMMENT_LIMIT) {
+            const over = trimmed.length - COMMENT_LIMIT
+            setActionError(
+              `This comment is ${over} ${over === 1 ? "character" : "characters"} too long.`,
+            )
+            return
+          }
           const visitToken = visitSeqRef.current
           setSendingDraft(true)
           const ok = await postComment(trimmed)
@@ -428,13 +445,15 @@ export function GithubActivity({
         <span className="gh-av">{initialsOf(viewerLogin || item.author)}</span>
         <input
           ref={composerRef}
-          value={draft}
-          maxLength={8192}
+          value={spoken.shown}
+          readOnly={spoken.isLive}
+          maxLength={COMMENT_LIMIT}
           placeholder="Leave a comment…"
           aria-label="Leave a comment"
           disabled={sendingDraft}
           onChange={(e) => setDraft(e.target.value)}
         />
+        <SpeakButton spoken={spoken} className="gh-act-tool" />
         <button
           type="button"
           className="gh-act-tool"
@@ -448,7 +467,7 @@ export function GithubActivity({
           className="gh-act-send"
           aria-label="Post comment"
           title="Post comment"
-          disabled={sendingDraft || !draft.trim()}
+          disabled={sendingDraft || spoken.isLive || !draft.trim()}
         >
           <ArrowUp />
         </button>

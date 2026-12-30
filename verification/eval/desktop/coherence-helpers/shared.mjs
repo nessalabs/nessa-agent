@@ -405,17 +405,24 @@ async function openLibraryTab(page) {
   await page.locator(".artifact-tab-body h1").first().waitFor()
 }
 
-const openArtifactChat = async (page) => {
+const switchTo = async (page, title) => {
   await page.keyboard.press("ControlOrMeta+k")
-  await page.keyboard.type("Remove the vault passphrase")
+  await page.locator('[role="dialog"] input').waitFor()
+  await page.keyboard.type(title)
+  await page
+    .getByRole("option", { selected: true })
+    .filter({ hasText: title, hasNotText: "new chat" })
+    .waitFor()
   await page.keyboard.press("Enter")
+}
+
+const openArtifactChat = async (page) => {
+  await switchTo(page, "Remove the vault passphrase")
   await page.locator("[data-artifact-chip]").first().waitFor()
 }
 
 const openDashboardChat = async (page) => {
-  await page.keyboard.press("ControlOrMeta+k")
-  await page.keyboard.type("Dashboard of open and closed issues")
-  await page.keyboard.press("Enter")
+  await switchTo(page, "Dashboard of open and closed issues")
   await page.locator('[data-artifact-chip$=".dashboard.json"]').first().click()
   await page.locator("[data-dashboard]").waitFor()
 }

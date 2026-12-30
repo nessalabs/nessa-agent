@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react"
 import { ArrowUp, MessageSquare, Sparkle, X } from "lucide-react"
 import { artifactBounds } from "@nessa/client/internal"
+import { SpeakButton, useSpokenBox } from "../../../dictation"
 import { ResizeEdge } from "../../../ui/resize-edge"
 import { selectionPlace } from "../../../ui/selection-place"
 import { WorkingWords } from "../chrome/working-words"
@@ -86,6 +87,22 @@ export function CommentsRail({
   const [refused, setRefused] = useState<ArtifactRefusal>()
   const [sending, setSending] = useState(false)
   const field = useRef<HTMLTextAreaElement>(null)
+  const write = (typed: string) => {
+    if (asksOffered && !ask && namesAgent(typed, agent) && !namesAgent(text, agent))
+      setAsk(true)
+    setText(typed)
+  }
+  const spoken = useSpokenBox({
+    name: "a comment",
+    text,
+    onText: write,
+    field,
+    isSending: sending,
+  })
+  const unsent = text.trim() !== "" || sending || spoken.isLive
+  useEffect(() => {
+    onUnsent(unsent)
+  }, [unsent, onUnsent])
   const list = useRef<HTMLDivElement>(null)
   const rail = useRef<HTMLElement>(null)
   const [width, setWidth] = artifactCommentsWidth.usePreference()
@@ -111,10 +128,6 @@ export function CommentsRail({
     setRefused(undefined)
     field.current?.focus()
   }, [draft])
-  const unsent = text.trim() !== "" || sending
-  useEffect(() => {
-    onUnsent(unsent)
-  }, [unsent, onUnsent])
   useEffect(() => () => onUnsent(false), [onUnsent])
   const shown = threadsShown(comments, draft?.thread)
   const newThreads = pending.filter((row) => row.replyTo === undefined)
@@ -344,18 +357,9 @@ export function CommentsRail({
                     ? "Reply…"
                     : "Add a comment…"
               }
-              value={text}
-              onChange={(event) => {
-                const typed = event.target.value
-                if (
-                  asksOffered &&
-                  !ask &&
-                  namesAgent(typed, agent) &&
-                  !namesAgent(text, agent)
-                )
-                  setAsk(true)
-                setText(typed)
-              }}
+              value={spoken.shown}
+              readOnly={spoken.isLive}
+              onChange={(event) => write(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
                   event.preventDefault()
@@ -375,12 +379,13 @@ export function CommentsRail({
                   Ask agent
                 </button>
               ) : null}
+              <SpeakButton spoken={spoken} className="artifact-speak" />
               <button
                 type="submit"
                 className="artifact-send"
                 aria-label="Send"
-                disabled={sending}
-                data-empty={text.trim() === "" || undefined}
+                disabled={sending || spoken.isLive}
+                data-empty={spoken.shown.trim() === "" || undefined}
               >
                 <ArrowUp />
               </button>

@@ -11,7 +11,7 @@ Drafts == [A |-> <<"a", "z">>, B |-> <<"b">>]
 NoKept == [draft |-> 9, version |-> 0]
 
 Init ==
-    \E scope \in {"Route", "Draft", "Mic"}:
+    \E scope \in {"Route", "Draft", "Mic", "Box"}:
         s = [scope |-> scope, run |-> 0, phase |-> "Idle",
              view |-> 0, origin |-> 0, draftId |-> 0, boundDraft |-> 0,
              pending |-> {}, issued |-> {}, closingIds |-> {},
@@ -20,11 +20,12 @@ Init ==
              fault |-> "None", owed |-> 0, revoked |-> {}, version |-> 1,
              selected |-> NoSelection, submitted |-> <<>>,
              granted |-> {}, acknowledged |-> {},
-             mark |-> 0, heard |-> FALSE, kept |-> NoKept]
+             mark |-> 0, heard |-> FALSE, kept |-> NoKept,
+             box |-> "Open"]
 
 Start ==
-    /\ s.phase = "Idle" /\ s.lease = NoLease
-    /\ s.run < IF s.scope = "Draft" THEN 1 ELSE 2
+    /\ s.phase = "Idle" /\ s.lease = NoLease /\ s.box = "Open"
+    /\ s.run < IF s.scope \in {"Draft", "Box"} THEN 1 ELSE 2
     /\ LET id == s.run + 1
        IN s' = [s EXCEPT !.run = id, !.phase = "Asking", !.origin = s.view,
                   !.boundDraft = s.draftId, !.pending = @ \cup {id},
@@ -120,6 +121,10 @@ Navigate ==
        IN s' = [after EXCEPT !.view = @ + 1,
                   !.fault = IF speaking /\ after.phase = "Idle" THEN "LostWords" ELSE @]
 
+CloseBox ==
+    /\ s.scope = "Box" /\ s.box = "Open"
+    /\ s' = [Retire(s) EXCEPT !.box = "Closed"]
+
 ReplaceDraft ==
     /\ s.scope = "Draft" /\ s.draftId = 0 /\ s.submission = "None"
     /\ s.phase = "Finalizing"
@@ -189,7 +194,8 @@ Final(id) ==
                        !.reason = IF ready THEN Ended("Committed") ELSE @,
                        !.drafts = write, !.submission = @, !.heard = FALSE,
                        !.version = IF s.scope = "Draft" THEN @ + 1 ELSE @,
-                       !.fault = CASE ~current \/ ~ready \/ s.boundDraft # s.draftId -> "WrongFinal"
+                       !.fault = CASE s.box = "Closed" -> "WroteClosedBox"
+                                    [] ~current \/ ~ready \/ s.boundDraft # s.draftId -> "WrongFinal"
                                     [] ~KeepsWhatWasTyped(write) -> "LostEdit"
                                     [] OTHER -> @]
           ELSE UNCHANGED s
@@ -212,6 +218,7 @@ Failure(id) ==
           THEN s' = [Retire(s) EXCEPT !.reason = Ended("Failed"), !.drafts = write,
                        !.version = IF keep /\ s.scope = "Draft" THEN @ + 1 ELSE @,
                        !.fault = CASE ~live -> "WrongRetirement"
+                                    [] keep /\ s.box = "Closed" -> "WroteClosedBox"
                                     [] s.heard /\ write = s.drafts -> "LostWords"
                                     [] OTHER -> @]
           ELSE UNCHANGED s
@@ -227,7 +234,7 @@ Empty(id) ==
 Next ==
     /\ s.fault = "None"
     /\ \/ Start \/ Undo \/ StartTalk \/ EndTalk \/ Stop \/ Cancel \/ Navigate \/ RefuseSend
-       \/ ReplaceDraft \/ SelectDraft
+       \/ CloseBox \/ ReplaceDraft \/ SelectDraft
        \/ \E text \in {<<"edited">>, <<>>}: Edit(text)
        \/ \E origin \in {"Composer", "Talk"}: Send(origin)
        \/ \E id \in 1..Talk: Grant(id) \/ Deny(id) \/ Released(id)
@@ -242,6 +249,9 @@ OnlyMatchingRelease == s.fault # "WrongRelease"
 OnlyLiveRetires == s.fault # "WrongRetirement"
 WordsSurvive == s.fault # "LostWords"
 AskOnlyOnScreen == s.phase = "Asking" => s.view = s.origin
+ClosedBoxIsLeftAlone == s.fault # "WroteClosedBox"
+ClosedBoxNeverListens ==
+    s.box = "Closed" => s.phase = "Idle" /\ (s.lease.phase = "Free" \/ s.lease.phase = "Releasing")
 UndoOnlyUntouched == s.fault # "WrongUndo"
 NoSendWhileSpeaking == s.fault # "SentWhileSpeaking"
 OnlySelectedDraftIsConsumed == s.fault \notin {"StaleSelection", "TalkConsumesDraft", "WrongSendPayload"}

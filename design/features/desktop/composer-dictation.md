@@ -46,12 +46,15 @@ Sources, each quoted where a rule below rests on it:
 - **DICTATE-004**: One microphone is open at a time, only while an attempt listens, and it is closed on Done, Cancel, a failure, two minutes without a new word, and when the draft is gone. A microphone that cannot be confirmed closed is told to the person.
   Required scenarios: any-order, two-silent-minutes, unconfirmed-close-is-told
 
+- **DICTATE-005**: The small boxes that open over text or beside it, where a person writes to an agent or to another person, have the microphone too, by the same rules, once the speech model is on this computer; before that they show none. Closing a small box, or sending from it, cancels what is being said into it. The reply in the Agents overview is the exception: its text is the chat's draft, so the speaking goes on after the reply closes. Escape cancels the speaking first and leaves the box next, also inside a window that Escape closes.
+  Required scenarios: only-with-the-model, words-land-in-the-box, escape-cancels-first, closing-cancels, speaks-into-a-quote
+
 ## Plan
 
 - [x] `model` TLA+ models `docs/state/tla/services/desktop/chat/ComposerDictation.tla`
   and `docs/state/tla/services/desktop/SpeechModelFile.tla`.
 - [x] `eval` Stories `verification/eval/desktop/stories/dictate-into-the-draft.ts`,
-  `dictate-elsewhere.ts` and `dictate-first-use.ts` in the Chromium window with
+  `dictate-elsewhere.ts`, `dictate-first-use.ts` and `dictate-into-a-quote.ts` in the Chromium window with
   the fake host.
 - [x] `unit` `src/desktop/dictation/application/dictation-controller.test.ts`
   drives the controller through random orders of presses, answers and failures.
@@ -65,9 +68,12 @@ Sources, each quoted where a rule below rests on it:
 - `verification/eval/desktop/stories/dictate-into-the-draft.ts`
 - `verification/eval/desktop/stories/dictate-elsewhere.ts`
 - `verification/eval/desktop/stories/dictate-first-use.ts`
+- `verification/eval/desktop/stories/dictate-into-a-quote.ts`
 - `src/desktop/dictation/application/dictation-controller.test.ts`
 - `src/desktop/workspace/application/usecases/composer-speech.test.ts`
 - `src/desktop/dictation/adapters/microphone.test.ts`
 - `src/desktop/dictation/adapters/sound-worklet.test.ts`
+- `src/desktop/dictation/application/spoken-boxes.test.ts`
+- `src/desktop/dictation/ui/spoken-field.test.tsx`
 - `src/desktop/ui/composer-dictation.test.tsx`
 - `src-tauri/src/speech/tests.rs`

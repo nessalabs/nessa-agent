@@ -35,12 +35,10 @@ export function sampleDecisionsCall({
   after,
   elapsed,
   script = [],
-  dictated = "The agent has the wrong release date; it is Monday, not Friday.",
 }: {
   after: (ms: number, run: () => void) => () => void
   elapsed: () => number
   script?: readonly CallScriptStep[]
-  dictated?: string
 }): DecisionsCallSource {
   let state: CallState = callIdle
   let handler: ((act: CallAct) => CallActAnswer) | undefined
@@ -121,15 +119,6 @@ export function sampleDecisionsCall({
         case "undone":
           say(answerWords.undone)
           return
-      }
-    },
-    dictate: () => {
-      let open = true
-      return {
-        stop: () => Promise.resolve(open ? ((open = false), dictated) : ""),
-        cancel: () => {
-          open = false
-        },
       }
     },
   }

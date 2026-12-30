@@ -103,6 +103,7 @@
   outline-offset: 2px;
 }
 
+.desktop-quote-card-edit .desktop-speak svg,
 .desktop-quote-card-remove svg {
   width: 14px;
   height: 14px;
