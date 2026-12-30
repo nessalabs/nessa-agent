@@ -657,6 +657,7 @@ fn asks(number: u64, phase: ReplyPhase) -> Card {
     if let Face::Line { reply, .. } = &mut card.face {
         *reply = Some(Reply {
             is_tried: false,
+            longest: 9,
             phase,
             is_failed: false,
         });

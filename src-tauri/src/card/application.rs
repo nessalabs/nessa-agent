@@ -50,6 +50,7 @@ pub struct Reply {
     pub is_tried: bool,
     pub phase: ReplyPhase,
     pub is_failed: bool,
+    pub longest: u32,
 }
 
 impl Card {

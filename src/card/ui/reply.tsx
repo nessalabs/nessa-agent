@@ -1,7 +1,7 @@
 import { useRef, useState, type KeyboardEvent } from "react"
 import { MiniViewAction } from "@nessa-ui/react/mini-view"
 
-import { LONGEST_REPLY, type CardReply as Reply } from "../application/card-page"
+import type { CardReply as Reply } from "../application/card-page"
 
 const SHOW_ME = "Show me"
 
@@ -9,7 +9,7 @@ const isComposing = ({ nativeEvent }: KeyboardEvent) =>
   nativeEvent.isComposing || nativeEvent.keyCode === 229
 
 export function CardReply({
-  reply: { isTried, phase, isFailed },
+  reply: { isTried, phase, isFailed, longest },
   holdKeys,
   onTakeKeys,
   onReply,
@@ -33,7 +33,7 @@ export function CardReply({
         aria-label="Your answer"
         placeholder="In your own words"
         className="nessa-text-5"
-        maxLength={LONGEST_REPLY}
+        maxLength={longest}
         readOnly={!isOpen}
         value={words}
         onChange={(event) => setWords(event.target.value)}

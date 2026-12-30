@@ -404,6 +404,7 @@ export interface HostCard {
           readonly isTried: boolean
           readonly phase: "waiting" | "open" | "sending"
           readonly isFailed: boolean
+          readonly longest: number
         } | null
       }
     | {

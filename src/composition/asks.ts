@@ -20,7 +20,7 @@ import { askedPlace, type AskedPlace } from "../panel/adapters/asked-place"
 import { cardAsks } from "../panel/adapters/card-asks"
 import { cardReplies } from "../panel/adapters/card-replies"
 import { screenCard } from "../panel/application/screen-card"
-import type { CardShown } from "../panel/model/card"
+import { LONGEST_REPLY, type CardShown } from "../panel/model/card"
 import { sendAsks, type AskSource } from "../panel/application/send-asks"
 import type { AppStore } from "../store"
 import type { AppDependencies } from "./dependencies"
@@ -62,7 +62,7 @@ function drawn(card: CardShown): Parameters<typeof drawCard>[0] {
         drawing: card.drawing ?? null,
         step: card.step,
         guess: card.guess ?? null,
-        reply: card.reply ?? null,
+        reply: card.reply ? { ...card.reply, longest: LONGEST_REPLY } : null,
       },
     }
   const { ask, picked = null, isFailed } = card

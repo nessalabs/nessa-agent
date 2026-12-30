@@ -102,7 +102,12 @@ it("[ONSCREEN-010|test|copies] says whether the words were copied", async () => 
 
 it("[ONSCREEN-022|test|keys-to-hold] a card that asks says which keys to hold, and nothing when they are off", async () => {
   const asks = (number: number): PageCard => {
-    const reply = { isTried: false, phase: "waiting", isFailed: false } as const
+    const reply = {
+      isTried: false,
+      phase: "waiting",
+      isFailed: false,
+      longest: 9,
+    } as const
     const card = line(number)
     return card.face.kind === "line" ? { ...card, face: { ...card.face, reply } } : card
   }

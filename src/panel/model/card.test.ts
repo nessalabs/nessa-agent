@@ -16,7 +16,6 @@ import {
   type CardState,
   type HeldTurn,
 } from "./card"
-import { LONGEST_REPLY as LONGEST_WRITTEN } from "../../card/application/card-page"
 import { toldAbout } from "./drawing"
 
 const from = (turn: string): HeldTurn => ({ turn, near: { x: 5, y: 6 } })
@@ -416,7 +415,6 @@ describe("the card on the screen", { timeout: 30_000 }, () => {
     const sending = [said, over, reply, attended(true), attended(false)]
     expect(leaves(run(sending))).toBeNull()
     const open = run([said, over])
-    expect(LONGEST_WRITTEN).toBe(LONGEST_REPLY)
     for (const text of [" \n", "é".repeat(LONGEST_REPLY + 1)])
       expect(cardNext(open, { kind: "replied", number: open.number, text }, 0)).toEqual({
         state: open,

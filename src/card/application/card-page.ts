@@ -10,12 +10,11 @@ export interface CardChoice {
   readonly means: string
 }
 
-export const LONGEST_REPLY = 1_000
-
 export interface CardReply {
   readonly isTried: boolean
   readonly phase: "waiting" | "open" | "sending"
   readonly isFailed: boolean
+  readonly longest: number
 }
 
 export type CardFace =

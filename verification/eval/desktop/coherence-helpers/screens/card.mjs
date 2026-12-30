@@ -108,7 +108,7 @@ const over = (name) => async (page) => {
 
 const asksBack = (reply = {}, text = "Why does the boat go up?") => ({
   ...line(text),
-  reply: { isTried: false, phase: "open", isFailed: false, ...reply },
+  reply: { isTried: false, phase: "open", isFailed: false, longest: 1000, ...reply },
 })
 const HINT = "Not quite. Nothing pulls the boat. What is changing underneath it?"
 const writes = (words) => async (page) => {
