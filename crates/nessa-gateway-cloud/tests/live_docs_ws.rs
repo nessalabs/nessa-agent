@@ -27,12 +27,11 @@ use nessa_docs::{
     stand_ins::{ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions},
 };
 use nessa_docs_core::binary_sync::{SyncErrorCode, SyncFrame, SyncMessage};
-use nessa_gateway_cloud::live_docs::{DocHub, DocOwner};
-use nessa_product_values::SharedRefusal;
-use nessa_server::composition::live_docs_ws::{
-    router, BinaryDocTickets, BinaryLibraryDoor, BinaryWsAuth, LIVE_DOCS_TICKET_PATH,
-    LIVE_DOCS_WS_PATH,
+use nessa_gateway_cloud::live_docs::{
+    binary_ws_router, BinaryDocTickets, BinaryLibraryDoor, BinaryWsAuth, DocHub, DocOwner,
+    LIVE_DOCS_TICKET_PATH, LIVE_DOCS_WS_PATH,
 };
+use nessa_product_values::SharedRefusal;
 use nessa_timer::clock;
 use serde_json::Value;
 use std::{
@@ -232,7 +231,7 @@ async fn binary_ws_route_authenticates_tickets_syncs_clients_and_isolates_doc_er
     let (docs, _, doc) = setup_docs("hello");
     let hub = DocHub::new(docs, None);
     let tickets = Arc::new(BinaryDocTickets::new());
-    let app = router(
+    let app = binary_ws_router(
         hub,
         tickets.clone(),
         None,
@@ -409,7 +408,7 @@ async fn issue_ticket_enforces_expiry_cedar_library_door_and_preserves_identity(
         closing: None,
         recheck_interval: Duration::from_secs(30),
     };
-    let app = router(
+    let app = binary_ws_router(
         hub,
         tickets.clone(),
         Some(auth),
@@ -476,7 +475,7 @@ async fn mid_session_revocation_closes_binary_ws_and_denied_change_is_per_doc_er
         closing: None,
         recheck_interval: Duration::from_millis(50),
     };
-    let app = router(
+    let app = binary_ws_router(
         hub,
         tickets.clone(),
         Some(auth),
@@ -595,7 +594,7 @@ async fn revoked_between_ticket_issue_and_redemption_closes_immediately() {
         closing: None,
         recheck_interval: Duration::from_secs(60),
     };
-    let app = router(
+    let app = binary_ws_router(
         hub,
         tickets,
         Some(auth),
