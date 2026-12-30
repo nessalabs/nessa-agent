@@ -55,6 +55,20 @@ fn a_call_that_mixes_them_is_refused() {
 }
 
 #[test]
+fn spec_chatsecret_001_a_key_is_not_asked_for_here() {
+    let ask = json!({
+        "kind": "key",
+        "key": {"name": "STRIPE_KEY", "service": "Stripe", "why": "to take payments"},
+        "fallback": "Stripe's key, please.",
+    });
+    assert_eq!(checked(ask).err().as_deref(), Some("view_kind"));
+    assert_eq!(
+        definition()["inputSchema"]["properties"]["kind"]["enum"],
+        json!(["message"])
+    );
+}
+
+#[test]
 fn a_body_past_the_records_bound_is_too_long() {
     let text = "語".repeat(MAX_VIEW_TEXT_CHARS);
     let wide = with(json!({"message": {"to": "Mia", "text": text}}));

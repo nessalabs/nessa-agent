@@ -1,0 +1,24 @@
+{
+  "viewId": "0123456789abcdef0123456789abcdef",
+  "version": "1.0",
+  "state": "open",
+  "kind": "key",
+  "actions": [
+    {
+      "id": "ready",
+      "label": "It is ready",
+      "answer": "$STRIPE_SECRET_KEY is ready. Run commands that need it with run_with_secrets."
+    },
+    {
+      "id": "not_now",
+      "label": "Not now",
+      "answer": "Not now. Go on without $STRIPE_SECRET_KEY as far as you can."
+    }
+  ],
+  "key": {
+    "name": "STRIPE_SECRET_KEY",
+    "service": "Stripe",
+    "why": "to take test payments"
+  },
+  "fallback": "This chat needs STRIPE_SECRET_KEY, a key from Stripe: to take test payments"
+}

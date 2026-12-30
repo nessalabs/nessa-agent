@@ -213,6 +213,11 @@ fn harmless_calls() -> Vec<(&'static str, &'static str, &'static str)> {
         ("nessa-agents", "focus_pane", r#"{"threadId":"t"}"#),
         ("nessa-agents", "close_pane", r#"{"threadId":"t"}"#),
         ("nessa-bookmarks", "list_bookmarks", r#"{"after":"a"}"#),
+        (
+            "nessa-secrets",
+            "ask_for_secret",
+            r#"{"name":"A_KEY","service":"Acme","why":"to test"}"#,
+        ),
         ("nessa-workflows", "list_schedules", "{}"),
         (
             "nessa-workflows",
@@ -247,6 +252,12 @@ fn calls_that_ask() -> Vec<(&'static str, &'static str, &'static str)> {
         ("nessa-workflows", "read_window", "{}"),
         ("nessa-bookmarks", "change_bookmarks", r#"{"steps":[]}"#),
         ("nessa-bookmarks", "list_bookmarks", "not json"),
+        (
+            "nessa-secrets",
+            "run_with_secrets",
+            r#"{"secrets":["A_KEY"],"command":"true"}"#,
+        ),
+        ("nessa-secrets", "list_secrets", "{}"),
         ("nessa-agents", "send_message", "{}"),
         ("nessa-agents", "create_thread", "{}"),
         ("nessa-agents", "close_thread", "{}"),

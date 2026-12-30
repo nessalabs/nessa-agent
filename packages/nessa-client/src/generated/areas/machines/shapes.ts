@@ -522,7 +522,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   RemoteGatewaysListResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"RemoteGateway"},"maxItems":64}},"required":["items"]}',
   Secret:
-    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Z][A-Z0-9_]*$"},"service":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"lastFour":{"type":["string"],"minLength":4,"maxLength":4},"keptIn":{"type":["string"],"enum":["memory","vault"]},"endsAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["name","lastFour","keptIn"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Z][A-Z0-9_]*$"},"service":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"lastFour":{"type":["string"],"minLength":4,"maxLength":4},"keptIn":{"type":["string"],"enum":["memory","vault"]},"endsAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"inSession":{"type":["boolean"]}},"required":["name","lastFour","keptIn"]}',
   Secrets:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":128,"items":{"$ref":"Secret"}},"vaultLocked":{"type":["boolean"]}},"required":["items","vaultLocked"]}',
   SessionCard:
@@ -661,6 +661,8 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "secrets.list": ["Secrets"],
   "secrets.set": ["Secrets"],
   "secrets.lend": ["Secrets"],
+  "secrets.replace": ["Secrets"],
+  "secrets.revoke": ["Secrets"],
   "secrets.delete": ["Secrets"],
   "vault.getStatus": ["VaultStatus"],
   "vault.create": ["VaultStatus"],

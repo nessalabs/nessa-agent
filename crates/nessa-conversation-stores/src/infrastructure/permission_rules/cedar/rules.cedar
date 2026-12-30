@@ -87,6 +87,7 @@ when {
       ].contains(resource.tool)
     ) ||
     (resource.server == "nessa-bookmarks" && resource.tool == "list_bookmarks") ||
+    (resource.server == "nessa-secrets" && resource.tool == "ask_for_secret") ||
     (resource.server == "nessa-workflows" && resource.tool == "list_schedules") ||
     (
       resource.server == "nessa-workflows" &&

@@ -38,6 +38,18 @@ impl DurableSecretAudit {
                 "machines.named_secret_given",
                 "machines.named_secret_give_failed",
             ),
+            SecretAct::Replace => (
+                "replace",
+                "machines.named_secret_replace_requested",
+                "machines.named_secret_replaced",
+                "machines.named_secret_replace_failed",
+            ),
+            SecretAct::Revoke => (
+                "revoke",
+                "machines.named_secret_revoke_requested",
+                "machines.named_secret_revoked",
+                "machines.named_secret_revoke_failed",
+            ),
             SecretAct::Delete => (
                 "delete",
                 "machines.named_secret_delete_requested",

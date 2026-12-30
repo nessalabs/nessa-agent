@@ -32,6 +32,7 @@ import {
   ConversationNotification,
   PermissionQuestion,
   usePermissionAsks,
+  OpenNessa,
   Transcript,
   useConversation,
   useOwnerAsks,
@@ -508,23 +509,25 @@ export function App({
               />
             ) : (
               <>
-                <Transcript
-                  key={chat.active.id}
-                  conversation={chat.active}
-                  ground={ground}
-                  animateMount={host.animateMount}
-                  streamText={host.streamText}
-                  emptyState={host.emptyState}
-                  statusLabel={session.statusLabel}
-                  gatewayAvailable={chat.gatewayAvailable}
-                  onOpenPaste={openPaste}
-                  onProviderSignIn={onProviderSignIn}
-                  canSignInToProvider={canSignInToProvider}
-                  onUsageLimitAutoContinue={handleUsageLimitAutoContinue}
-                  onSendAgain={handleSendAgain}
-                  agentName={agent}
-                  ownerAsked={ownerAsk !== undefined}
-                />
+                <OpenNessa value={onOpenNessa}>
+                  <Transcript
+                    key={chat.active.id}
+                    conversation={chat.active}
+                    ground={ground}
+                    animateMount={host.animateMount}
+                    streamText={host.streamText}
+                    emptyState={host.emptyState}
+                    statusLabel={session.statusLabel}
+                    gatewayAvailable={chat.gatewayAvailable}
+                    onOpenPaste={openPaste}
+                    onProviderSignIn={onProviderSignIn}
+                    canSignInToProvider={canSignInToProvider}
+                    onUsageLimitAutoContinue={handleUsageLimitAutoContinue}
+                    onSendAgain={handleSendAgain}
+                    agentName={agent}
+                    ownerAsked={ownerAsk !== undefined}
+                  />
+                </OpenNessa>
 
                 {attachments.viewed && (
                   <Sheet

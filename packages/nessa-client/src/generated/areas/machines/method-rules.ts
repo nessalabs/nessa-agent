@@ -418,6 +418,23 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
     requestId: true,
     errors: ["audit_unavailable", "secret_not_found", "vault_locked"],
   },
+  "secrets.replace": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: [
+      "audit_unavailable",
+      "secret_limit_reached",
+      "secret_not_found",
+      "vault_locked",
+    ],
+  },
+  "secrets.revoke": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: ["audit_unavailable", "secret_not_found", "vault_locked"],
+  },
   "secrets.delete": {
     changes: true,
     repeat: "once",

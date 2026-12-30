@@ -4,21 +4,22 @@ use zeroize::Zeroizing;
 
 pub const MOST_KEPT: usize = 64;
 pub const MOST_CHATS: usize = 16;
-const LONGEST_NAME: usize = 64;
-const LONGEST_SERVICE: usize = 64;
+
 const LENGTHS: std::ops::RangeInclusive<usize> = 20..=2048;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct SecretName(String);
 
 impl SecretName {
+    pub const LONGEST: usize = 64;
+
     pub fn new(name: impl Into<String>) -> Option<Self> {
         let name = name.into();
         let starts = name.as_bytes().first().is_some_and(u8::is_ascii_uppercase);
         let rest = name
             .bytes()
             .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_');
-        (starts && rest && name.len() <= LONGEST_NAME).then_some(Self(name))
+        (starts && rest && name.len() <= Self::LONGEST).then_some(Self(name))
     }
 
     pub fn as_str(&self) -> &str {
@@ -60,10 +61,12 @@ impl fmt::Debug for SecretValue {
 pub struct ServiceName(String);
 
 impl ServiceName {
+    pub const LONGEST: usize = 64;
+
     pub fn new(name: impl Into<String>) -> Option<Self> {
         let name = name.into();
         let shown = !name.trim().is_empty() && !name.chars().any(char::is_control);
-        (shown && name.len() <= LONGEST_SERVICE).then_some(Self(name))
+        (shown && name.len() <= Self::LONGEST).then_some(Self(name))
     }
 
     pub fn as_str(&self) -> &str {
@@ -153,6 +156,19 @@ impl Ring {
         let mut kept = self.0.iter_mut();
         let kept = kept.find(|one| one.owner == owner && one.name == *name);
         kept.map(|one| one.give_to(chat)).is_some()
+    }
+
+    pub fn replace(&mut self, owner: &str, name: &SecretName, value: SecretValue) -> bool {
+        let mut kept = self.0.iter_mut();
+        let kept = kept.find(|one| one.owner == owner && one.name == *name);
+        kept.map(|one| one.value = value).is_some()
+    }
+
+    pub fn revoke(&mut self, owner: &str, name: &SecretName, chat: &str) -> bool {
+        let mut kept = self.0.iter_mut();
+        let kept = kept.find(|one| one.owner == owner && one.name == *name);
+        kept.map(|one| one.chats.retain(|given| given != chat))
+            .is_some()
     }
 
     pub fn remove(&mut self, owner: &str, name: &SecretName) -> Option<NamedSecret> {

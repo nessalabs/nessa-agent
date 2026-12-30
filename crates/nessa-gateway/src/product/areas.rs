@@ -463,6 +463,8 @@ answered_by_areas! {
     SecretsList
     SecretsSet
     SecretsLend
+    SecretsReplace
+    SecretsRevoke
     SecretsDelete
     BudgetsList
     BudgetsSet

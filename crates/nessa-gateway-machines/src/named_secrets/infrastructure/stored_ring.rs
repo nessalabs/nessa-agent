@@ -65,7 +65,11 @@ fn why(problem: SecretUnavailable) -> SecretError {
 
 impl RingStore for StoredRing {
     fn read(&self) -> Result<Ring, SecretError> {
-        let Some(bytes) = self.0.read().map_err(why)? else {
+        let bytes = match self.0.read() {
+            Err(SecretUnavailable::Locked) if !self.0.was_ever_set_up() => None,
+            read => read.map_err(why)?,
+        };
+        let Some(bytes) = bytes else {
             return Ok(Ring::default());
         };
         let read: Vec<Read> =

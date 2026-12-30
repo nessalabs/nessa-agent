@@ -1,4 +1,7 @@
+import { useContext } from "react"
+import { MiniViewAction } from "@nessa-ui/react/mini-view"
 import {
+  KEY_NOT_NOW,
   pressOn,
   pressOnItsWay,
   textContent,
@@ -9,6 +12,7 @@ import {
 import { useConversationDispatch } from "../adapters/store/hooks"
 import { sendDraft } from "../adapters/store/slice"
 import { AgentViewCard } from "./agent-view"
+import { OpenNessa } from "./open-nessa"
 
 const reached: readonly string[] = ["failed", "delivered"]
 
@@ -22,6 +26,7 @@ export function ConversationViews({
   gatewayAvailable: boolean
 }) {
   const dispatch = useConversationDispatch()
+  const openNessa = useContext(OpenNessa)
   if (!views?.length) return null
   const sent = conversation.turns.flatMap((turn) =>
     turn.from === "user" && turn.press && !reached.includes(turn.receipt)
@@ -38,13 +43,35 @@ export function ConversationViews({
         connected: gatewayAvailable,
       }),
     )
-  return views.map((view) => (
-    <AgentViewCard
-      key={view.viewId}
-      view={view}
-      pressing={pressOnItsWay(view, sent)}
-      disabled={!gatewayAvailable}
-      onPress={(action) => press(view, action)}
-    />
-  ))
+  return views.map((view) => {
+    const pressing = pressOnItsWay(view, sent)
+    const later = view.actions?.find(({ id }) => id === KEY_NOT_NOW)
+    return (
+      <AgentViewCard
+        key={view.viewId}
+        view={view}
+        pressing={pressing}
+        disabled={!gatewayAvailable}
+        giving={
+          view.key && openNessa ? (
+            <footer className="agent-view-actions">
+              {later ? (
+                <MiniViewAction
+                  emphasis="quiet"
+                  disabled={!gatewayAvailable || pressing !== undefined}
+                  onClick={() => press(view, later)}
+                >
+                  {later.label}
+                </MiniViewAction>
+              ) : null}
+              <MiniViewAction emphasis="main" onClick={openNessa}>
+                Give it in Nessa
+              </MiniViewAction>
+            </footer>
+          ) : undefined
+        }
+        onPress={(action) => press(view, action)}
+      />
+    )
+  })
 }

@@ -52,6 +52,13 @@ export const appFeatures = [
     advanced: true,
   },
   {
+    id: "keys",
+    label: "Keys",
+    detail: "Beside a chat, the keys its agent asks for and may use.",
+    simple: false,
+    advanced: true,
+  },
+  {
     id: "own-worktree",
     label: "Where a chat works",
     detail: "Give a new chat its own Git worktree, away from your files.",
@@ -86,6 +93,7 @@ export const appPresets = [
       "teams",
       "step-agents",
       "services",
+      "keys",
       "own-worktree",
       "branch-names",
     ],

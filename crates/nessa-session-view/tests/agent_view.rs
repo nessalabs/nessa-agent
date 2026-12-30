@@ -32,6 +32,48 @@ fn a_checked_view_reads_back_as_itself() {
 }
 
 #[test]
+fn spec_chatsecret_001_an_ask_for_a_key_has_our_buttons_and_reads_back_as_itself() {
+    let ask = KeyAsk {
+        name: "STRIPE_KEY".into(),
+        service: " Stripe ".into(),
+        why: "to take test payments".into(),
+    };
+    let content = asking_for_key(ask.clone()).unwrap();
+    let ids: Vec<_> = content.actions.iter().map(|it| it.id.as_str()).collect();
+    assert_eq!(ids, [KEY_READY, KEY_NOT_NOW]);
+    assert!(content
+        .action(KEY_READY)
+        .unwrap()
+        .answer
+        .contains("$STRIPE_KEY"));
+    assert_eq!(
+        content.fallback,
+        "This chat needs STRIPE_KEY, a key from Stripe: to take test payments"
+    );
+    let saved = serde_json::to_value(&content).unwrap();
+    assert_eq!(checked(saved.clone()).unwrap(), content);
+    let mut mixed = saved;
+    mixed["message"] = json!({"to": "Mia", "text": "Hi"});
+    assert_eq!(checked(mixed), Err(ViewRefusal::InvalidRequest));
+    let longest = "a".repeat(MAX_VIEW_LINE_CHARS);
+    let wide = KeyAsk {
+        name: "K".repeat(64),
+        service: longest.clone(),
+        why: longest.clone(),
+    };
+    let content = asking_for_key(wide).unwrap();
+    assert_eq!(
+        checked(serde_json::to_value(&content).unwrap()).unwrap(),
+        content
+    );
+    let long = KeyAsk {
+        why: longest + "a",
+        ..ask
+    };
+    assert_eq!(asking_for_key(long), Err(ViewRefusal::Text));
+}
+
+#[test]
 fn each_refusal_names_what_is_wrong() {
     let refused = |change: fn(&mut Value)| {
         let mut content = draft_with(json!([action("send")]));
@@ -81,4 +123,22 @@ fn actions_are_few_and_told_apart() {
         );
     }
     assert!(checked(draft_with(json!([]))).unwrap().actions.is_empty());
+}
+
+#[test]
+fn spec_chatsecret_001_the_ask_every_window_reads() {
+    let ask = KeyAsk {
+        name: "STRIPE_SECRET_KEY".into(),
+        service: "Stripe".into(),
+        why: "to take test payments".into(),
+    };
+    let view = ConversationAgentView {
+        view_id: "0123456789abcdef0123456789abcdef".into(),
+        version: "1.0".into(),
+        state: ViewState::Open,
+        pressed: None,
+        content: asking_for_key(ask).unwrap(),
+    };
+    let read: serde_json::Value = serde_json::from_str(include_str!("key-ask.json")).unwrap();
+    assert_eq!(serde_json::to_value(view).unwrap(), read);
 }

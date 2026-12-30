@@ -878,6 +878,18 @@
       "permission": "account.manage",
       "right": null
     },
+    "secrets.replace": {
+      "area": "machines",
+      "client": "account.replaceSecret",
+      "permission": "account.manage",
+      "right": null
+    },
+    "secrets.revoke": {
+      "area": "machines",
+      "client": "account.revokeSecret",
+      "permission": "account.manage",
+      "right": null
+    },
     "secrets.delete": {
       "area": "machines",
       "client": "account.deleteSecret",

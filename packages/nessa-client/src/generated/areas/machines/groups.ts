@@ -126,6 +126,8 @@ export const areaProductGroups = {
     listSecrets: "secrets.list",
     setSecret: "secrets.set",
     lendSecret: "secrets.lend",
+    replaceSecret: "secrets.replace",
+    revokeSecret: "secrets.revoke",
     deleteSecret: "secrets.delete",
     getVaultStatus: "vault.getStatus",
     createVault: "vault.create",
