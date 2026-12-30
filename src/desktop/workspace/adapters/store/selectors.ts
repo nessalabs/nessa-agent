@@ -1,5 +1,10 @@
 import { baseChoiceOf, baseIsOpen } from "../../application/usecases/chat-base"
-import { cardOpenOn, workspaceKeysSuspended } from "../../model/chat-details"
+import {
+  cardOpenOn,
+  isHidden,
+  workspaceKeysSuspended,
+  type HiddenCompanion,
+} from "../../model/chat-details"
 import { waitingDecisions } from "../../model/waiting-decisions"
 import type { DraftImage } from "../../model/draft-images"
 import type { QuotedSelection } from "../../model/quoted-selections"
@@ -682,6 +687,9 @@ export const selectChatDetailsCard = (state: Root, pane: number) =>
   cardOpenOn(state.workspace.chatDetails, pane)
 
 export const selectChatView = (state: Root) => state.workspace.chatDetails.view
+
+export const selectCompanionHidden = (state: Root, asked: HiddenCompanion) =>
+  isHidden(state.workspace.chatDetails, asked)
 
 export const selectWorkspaceKeysSuspended = (state: Root) =>
   workspaceKeysSuspended(state.workspace.chatDetails) ||

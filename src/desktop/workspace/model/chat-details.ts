@@ -1,5 +1,5 @@
 import type { OpenedImage } from "../../../conversation"
-import type { CompanionRef } from "./companion"
+import { companionKey, type CompanionRef } from "./companion"
 
 export type ArtifactMode = "viewing" | "editing"
 
@@ -82,15 +82,22 @@ export interface ChatDetailsCard {
 export interface ChatDetails {
   readonly card: ChatDetailsCard | null
   readonly view: ChatView | null
+  readonly hidden: readonly HiddenCompanion[]
 }
 
-export const noChatDetails: ChatDetails = { card: null, view: null }
+export interface HiddenCompanion {
+  readonly sessionId: string
+  readonly companion: CompanionRef
+}
+
+export const noChatDetails: ChatDetails = { card: null, view: null, hidden: [] }
 
 export type ChatDetailsEvent =
   | { readonly kind: "toggleCard"; readonly pane: number; readonly instant: boolean }
   | { readonly kind: "closeCard" }
   | { readonly kind: "openView"; readonly view: ChatViewRequest }
   | { readonly kind: "closeView" }
+  | { readonly kind: "hideCompanion"; readonly hide: HiddenCompanion }
   | { readonly kind: "setSideChat"; readonly shown: boolean }
   | { readonly kind: "setSidebarHidden"; readonly hidden: boolean }
   | { readonly kind: "setFileTabs"; readonly tabs: FileTabs }
@@ -134,6 +141,19 @@ export function chatViewOf(request: ChatViewRequest): ChatView {
   }
 }
 
+const isSame = (one: HiddenCompanion, other: HiddenCompanion) =>
+  one.sessionId === other.sessionId &&
+  companionKey(one.companion) === companionKey(other.companion)
+
+export const isHidden = ({ hidden }: ChatDetails, asked: HiddenCompanion) =>
+  hidden.some((each) => isSame(each, asked))
+
+const withoutOpened = (
+  hidden: readonly HiddenCompanion[],
+  view: ChatViewRequest,
+): readonly HiddenCompanion[] =>
+  view.kind === "companion" ? hidden.filter((each) => !isSame(each, view)) : hidden
+
 export function stepChatDetails(
   state: ChatDetails,
   event: ChatDetailsEvent,
@@ -146,7 +166,15 @@ export function stepChatDetails(
     case "closeCard":
       return state.card ? { ...state, card: null } : state
     case "openView":
-      return { card: null, view: chatViewOf(event.view) }
+      return {
+        card: null,
+        view: chatViewOf(event.view),
+        hidden: withoutOpened(state.hidden, event.view),
+      }
+    case "hideCompanion":
+      return isHidden(state, event.hide)
+        ? state
+        : { ...state, hidden: [...state.hidden, event.hide] }
     case "closeView":
       return state.view ? { ...state, view: null } : state
     case "setSideChat":
@@ -206,10 +234,15 @@ export function stepChatDetails(
     case "keep": {
       const cardGone = state.card !== null && !event.panes.includes(state.card.pane)
       const viewGone = state.view !== null && event.left.includes(state.view.sessionId)
-      if (!cardGone && !viewGone) return state
+      const hidden = state.hidden.filter(
+        ({ sessionId }) => !event.left.includes(sessionId),
+      )
+      const isHiddenGone = hidden.length !== state.hidden.length
+      if (!cardGone && !viewGone && !isHiddenGone) return state
       return {
         card: cardGone ? null : state.card,
         view: viewGone ? null : state.view,
+        hidden: isHiddenGone ? hidden : state.hidden,
       }
     }
   }

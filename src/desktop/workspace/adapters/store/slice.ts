@@ -78,6 +78,7 @@ import type {
   ChangesMode,
   ChatViewRequest,
   FileTabs,
+  HiddenCompanion,
 } from "../../model/chat-details"
 import * as sessions from "../../application/usecases/sessions"
 import * as speech from "../../application/usecases/composer-speech"
@@ -124,6 +125,8 @@ const workspaceSlice = createSlice({
     openView: (state, { payload }: Payload<ChatViewRequest>) =>
       chatDetails.openView(state, payload),
     closeView: (state) => chatDetails.closeView(state),
+    companionHidden: (state, { payload }: Payload<HiddenCompanion>) =>
+      chatDetails.hideCompanion(state, payload),
     viewSideChatSet: (state, { payload }: Payload<{ shown: boolean }>) =>
       chatDetails.setViewSideChat(state, payload),
     viewSidebarSet: (state, { payload }: Payload<{ hidden: boolean }>) =>

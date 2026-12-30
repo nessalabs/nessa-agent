@@ -6,6 +6,7 @@ import {
   type ChatViewRequest,
   type ArtifactChoices,
   type FileTabs,
+  type HiddenCompanion,
 } from "../../model/chat-details"
 import { removedAt } from "../../model/retention"
 import { panesOf } from "../../../split-panes/model/pane-layout"
@@ -42,6 +43,13 @@ export function openView(state: WorkspaceState, view: ChatViewRequest): Workspac
 
 export function closeView(state: WorkspaceState): WorkspaceState {
   return step(state, { kind: "closeView" })
+}
+
+export function hideCompanion(
+  state: WorkspaceState,
+  hide: HiddenCompanion,
+): WorkspaceState {
+  return step(state, { kind: "hideCompanion", hide })
 }
 
 export function setViewSideChat(
