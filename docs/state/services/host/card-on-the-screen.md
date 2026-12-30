@@ -16,7 +16,7 @@ sources:
   - src/card/application/card-page.ts
   - src-tauri/src/card/application.rs
   - src-tauri/src/card/domain.rs
-sourceRevision: "da5d1b2d082028e3f6455b20c0690e3d2d823a98"
+sourceRevision: "0075e6fe657997c0b9e47038a1baf8fb27101bf7"
 diagramLinks: {}
 ---
 # Show a card beside the spot it is about
