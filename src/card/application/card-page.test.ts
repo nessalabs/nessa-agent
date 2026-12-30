@@ -3,15 +3,17 @@ import { cardPage, type CardPlace, type PageCard } from "./card-page"
 
 const line = (number: number, copy: string | null = null): PageCard => ({
   number,
-  face: { kind: "line", text: "Here", copy },
+  marks: [],
+  face: { kind: "line", text: "Here", copy, drawing: null, step: 0 },
 })
 const place = (x: number): CardPlace => ({
   corner: { x, y: 0 },
   tip: null,
+  marks: [],
   isLeft: false,
   isAbove: false,
 })
-const size = { width: 10, height: 10 }
+const size = { card: { width: 10, height: 10 }, labels: [] }
 
 function bench(now: PageCard | null = null) {
   const waiting: ((place: CardPlace | null) => void)[] = []
@@ -21,6 +23,7 @@ function bench(now: PageCard | null = null) {
     close: vi.fn(async () => {}),
     pick: vi.fn(async () => {}),
     copy: vi.fn(async () => {}),
+    step: vi.fn(async () => {}),
   }
   return { host, waiting, page: cardPage(host) }
 }

@@ -46,20 +46,30 @@ const source: AskSource = {
 }
 
 function drawn(card: CardShown): Parameters<typeof drawCard>[0] {
-  const { number, near, at = null } = card
+  const { number, turn, near, at = null } = card
   if (card.kind === "line")
     return {
       number,
+      turn,
       near,
       at,
-      face: { kind: "line", text: card.text, copy: card.copy ?? null },
+      marks: (card.marks ?? []).map(({ label = null, ...mark }) => ({ ...mark, label })),
+      face: {
+        kind: "line",
+        text: card.text,
+        copy: card.copy ?? null,
+        drawing: card.drawing ?? null,
+        step: card.step,
+      },
     }
   const { ask, picked = null, isFailed } = card
   const { question, choices } = ask
   return {
     number,
+    turn,
     near,
     at,
+    marks: [],
     face: { kind: "question", question, choices, picked, isFailed },
   }
 }

@@ -84,6 +84,7 @@ export {
   closeCard,
   pickOnCard,
   copyFromCard,
+  stepOnCard,
   screenRead,
   screenType,
   askPicture,

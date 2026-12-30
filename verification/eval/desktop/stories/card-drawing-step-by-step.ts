@@ -1,0 +1,125 @@
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { STEP_MS, replyText } from "../../turns/turns.ts"
+import { askAloud, cardLeaves, openPanelPage, showField } from "../pages/hold-to-ask.ts"
+
+const LOCK = new URL(
+  "../../../../crates/nessa-agent-tools/tests/conversation/canal-lock.json",
+  import.meta.url,
+)
+const lock = JSON.parse(readFileSync(LOCK, "utf8"))
+
+const use = (tool: string, args: Record<string, unknown>, save: string) => ({
+  do: "tool" as const,
+  title: tool,
+  call: { server: "nessa-agents", tool, arguments: args },
+  save,
+  keepErrors: true,
+})
+
+export default story(
+  {
+    rule: "ONSCREEN-020",
+    scenario: "drawing-step-by-step",
+    needs: ["world.local", "agent.mock", "world.window.chromium", "world.window.host"],
+    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
+  },
+  async ({ world, people, abort }) => {
+    const served = world.gateway
+    assert.ok(served, "local gateway is running")
+    const client = await people.owner.app()
+    const codex = world.agent("codex")
+    const hostWindow = await people.owner.window("chromium", { host: "desktop" })
+    const errors: string[] = []
+    const opened = (path: string, height: number) =>
+      openPanelPage({
+        beside: hostWindow.page,
+        path,
+        height,
+        endpoint: served.url.replace(/^http/, "ws"),
+        credential: readFileSync(served.appTokenFile, "utf8").trim(),
+        errors,
+      })
+    const panel = await opened("index.html", 760)
+    const bar = await opened("ask.html", 280)
+    const card = await opened("card.html", 420)
+    const view = card.getByRole("region", { name: "Nessa" })
+    const answered = async (count: number) => {
+      const messages = await waitFor(
+        async () => {
+          const [chat] = (await client.sessions.list()).items
+          return chat
+            ? (await client.sessions.get({ sessionId: chat.sessionId })).messages
+            : []
+        },
+        (all) => all.length === count && all.at(-1)?.status === "completed",
+        abort,
+        `ask ${count} to be answered`,
+      )
+      const last = messages.at(-1)
+      assert.ok(last)
+      return replyText(last)
+    }
+    try {
+      await panel
+        .locator('[data-slot="chat-tabs-messages"]')
+        .waitFor({ timeout: STEP_MS })
+
+      await showField(panel, { app: "Safari" })
+      await codex.queueTurn({
+        steps: [
+          use("show_card", lock, "drawn"),
+          { do: "text", chunks: ["That is how a lock works."] },
+          { do: "end" },
+        ],
+      })
+      await askAloud(bar, "How does a lock work", abort)
+      await answered(1)
+      const next = view.getByRole("button", { name: "Next" })
+      const back = view.getByRole("button", { name: "Back" })
+      const says = () => view.getByRole("status").innerText()
+      const step = (number: number) =>
+        view
+          .getByRole("img", { name: `Step ${number} of 4` })
+          .waitFor({ timeout: STEP_MS })
+      await step(1)
+      assert.equal(await says(), "The boat has to reach the higher river.")
+      assert.ok(await back.isDisabled(), "there is nothing before the first step")
+      const place = await next.boundingBox()
+      const boat = () =>
+        view
+          .locator('g[data-color="red"]')
+          .evaluate((hull) => (hull as SVGElement).style.transform)
+      const steps = [await boat()]
+      for (const number of [2, 3, 4]) {
+        await next.click()
+        await step(number)
+        steps.push(await boat())
+      }
+      assert.equal(new Set(steps).size, 4, "the boat moves in every step")
+      const again = view.getByRole("button", { name: "See it again" })
+      assert.deepEqual(
+        await again.boundingBox(),
+        place,
+        "the button stays under the mouse",
+      )
+      await back.click()
+      await step(3)
+      assert.equal(await boat(), steps[2], "going back shows the same step")
+      await next.click()
+      await again.click()
+      await step(1)
+      assert.equal(await boat(), steps[0])
+      await view.getByRole("button", { name: "Close" }).click()
+      await cardLeaves(card)
+
+      assert.deepEqual(errors, [])
+    } finally {
+      await card.close()
+      await bar.close()
+      await panel.close()
+      await hostWindow.close()
+    }
+  },
+)

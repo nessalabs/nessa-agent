@@ -1,13 +1,16 @@
-import type { Drawing, Mark, Spot } from "./drawing"
+import type { ScreenDrawing, ScreenMark } from "@nessa/client/internal"
 
-export type { Spot } from "./drawing"
+export interface Spot {
+  readonly x: number
+  readonly y: number
+}
 
 export interface CardLine {
   readonly text: string
   readonly at?: Spot
   readonly copy?: string
-  readonly marks?: readonly Mark[]
-  readonly drawing?: Drawing
+  readonly marks?: readonly ScreenMark[]
+  readonly drawing?: ScreenDrawing
 }
 
 export interface CardChoice {
@@ -57,7 +60,7 @@ export type CardEvent =
   | { readonly kind: "closed"; readonly number: number }
   | { readonly kind: "picked"; readonly number: number; readonly label: string }
   | { readonly kind: "stepped"; readonly number: number; readonly to: "next" | "back" }
-  | { readonly kind: "moved-on"; readonly number: number }
+  | { readonly kind: "movedOn"; readonly number: number }
   | { readonly kind: "sent"; readonly askId: string }
   | { readonly kind: "not-sent"; readonly askId: string; readonly turn: string }
   | { readonly kind: "mouse"; readonly number: number; readonly isOver: boolean }
@@ -76,6 +79,7 @@ export type CardEffect =
 
 interface Shown {
   readonly number: number
+  readonly turn: string
   readonly near: Spot
   readonly at?: Spot
 }
@@ -114,12 +118,22 @@ export function shownCard({ number, line, kept, asks }: CardState): CardShown | 
   if (line) {
     const { copy, at, from, marks, drawing, step } = line
     const text = drawing?.steps[step]?.text ?? line.text
-    return { kind: "line", number, near: from.near, text, copy, at, marks, drawing, step }
+    return {
+      kind: "line",
+      number,
+      ...from,
+      text,
+      copy,
+      at,
+      marks,
+      drawing,
+      step,
+    }
   }
   const ask = kept && asks.find(({ askId }) => askId === kept.askId)
   if (!ask) return null
-  const { near, at, picked, isFailed } = kept
-  return { kind: "question", number, near, at, ask, picked, isFailed }
+  const { turn, near, at, picked, isFailed } = kept
+  return { kind: "question", number, turn, near, at, ask, picked, isFailed }
 }
 
 const cardKey = (state: CardState): string | null =>
@@ -220,7 +234,7 @@ function changed(state: CardState, event: CardEvent, now: number): CardStep {
       const leavesAt = state.isUnderMouse ? null : now + staysFor(line)
       return only({ line: { ...line, step, leavesAt } })
     }
-    case "moved-on":
+    case "movedOn":
       return event.number === state.number && line?.marks
         ? only({ line: { ...line, marks: undefined } })
         : only({})

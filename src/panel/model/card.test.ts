@@ -8,6 +8,7 @@ import {
   staysFor,
   type CardAsk,
   type CardEvent,
+  type CardLine,
   type CardState,
   type HeldTurn,
 } from "./card"
@@ -23,14 +24,14 @@ const ask = (askId: string): CardAsk => ({
 })
 const line = { text: "Here", at: { x: 1, y: 2 } }
 const STAYS = staysFor(line)
-const marked = {
+const marked: CardLine = {
   text: "This one",
   marks: [{ kind: "circle", from: { x: 1, y: 2 }, to: { x: 3, y: 4 } }],
-} as const
-const drawn = {
+}
+const drawn: CardLine = {
   text: "First",
   drawing: { parts: [], steps: [{}, { text: "Second" }] },
-} as const
+}
 
 interface World {
   readonly now: number
@@ -41,7 +42,7 @@ interface World {
 }
 
 type Step =
-  | Exclude<CardEvent, { kind: "closed" | "picked" | "stepped" | "moved-on" }>
+  | Exclude<CardEvent, { kind: "closed" | "picked" | "stepped" | "movedOn" }>
   | { kind: "close" | "pick" | "next" | "back" | "move-on"; old: boolean }
 
 const TURNS = ["one", "two"] as const
@@ -99,7 +100,7 @@ const eventOf = (step: Step, { number }: CardState): CardEvent => {
     case "back":
       return { kind: "stepped", to: step.kind, number: number - Number(step.old) }
     case "move-on":
-      return { kind: "moved-on", number: number - Number(step.old) }
+      return { kind: "movedOn", number: number - Number(step.old) }
     default:
       return step
   }

@@ -61,6 +61,7 @@ struct World {
     hangs_on_paste: bool,
     ignores_selecting: bool,
     runs: bool,
+    front: Option<i32>,
     allowed: bool,
     reshapes: Option<&'static str>,
     presses: u32,
@@ -97,6 +98,7 @@ impl World {
             hangs_on_paste: false,
             ignores_selecting: false,
             runs: true,
+            front: Some(APP),
             allowed: true,
             reshapes: None,
             clicked_while_found: false,
@@ -285,6 +287,9 @@ impl Mac for Handle {
             process: APP,
             field,
         })
+    }
+    fn front_process(&self) -> Option<i32> {
+        self.0.called().front
     }
     fn runs(&self, _: i32) -> bool {
         self.0.called().runs

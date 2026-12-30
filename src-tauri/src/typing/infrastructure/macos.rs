@@ -371,6 +371,10 @@ impl Mac for ThisMac {
         })
     }
 
+    fn front_process(&self) -> Option<i32> {
+        autoreleasepool(|_| front_app().map(|app| app.processIdentifier()))
+    }
+
     fn runs(&self, process: i32) -> bool {
         autoreleasepool(|_| {
             NSRunningApplication::runningApplicationWithProcessIdentifier(process)

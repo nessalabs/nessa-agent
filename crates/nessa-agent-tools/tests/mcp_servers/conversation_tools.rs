@@ -379,6 +379,18 @@ fn published_tool_arguments_preserve_omission_and_reject_null_and_unpublished_va
             _ => panic!("uncovered published tool: {tool}"),
         }
     }
+    fn sample(field: &str, shape: &Value) -> Value {
+        let spot = |x, y| json!({"x": x, "y": y});
+        match field {
+            "marks" => json!([{"kind": "box", "from": spot(1, 1), "to": spot(9, 9)}]),
+            "drawing" => {
+                let points = [spot(1, 1), spot(9, 9)];
+                let part = json!({"name": "a", "kind": "box", "color": "ink", "points": points});
+                json!({"parts": [part], "steps": [{}]})
+            }
+            _ => example(shape),
+        }
+    }
     fn example(shape: &Value) -> Value {
         if let Some(value) = shape["enum"].as_array().and_then(|values| values.first()) {
             return value.clone();
@@ -434,12 +446,12 @@ fn published_tool_arguments_preserve_omission_and_reject_null_and_unpublished_va
         }
         for (field, shape) in properties {
             let mut arguments = base.clone();
-            arguments.insert(field.clone(), example(shape));
+            arguments.insert(field.clone(), sample(field, shape));
             assert!(
                 decode(name, Value::Object(arguments.clone())).is_ok(),
                 "valid {name}.{field}"
             );
-            let valid = example(shape);
+            let valid = sample(field, shape);
             let key = valid
                 .as_str()
                 .map_or_else(|| valid.to_string(), str::to_owned);

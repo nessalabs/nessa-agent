@@ -1,12 +1,20 @@
+import { readFileSync } from "node:fs"
+
 import { gatewayHost } from "../../../src/desktop-host.mjs"
+
+const LOCK = new URL(
+  "../../../../../crates/nessa-agent-tools/tests/conversation/canal-lock.json",
+  import.meta.url,
+)
+const lock = JSON.parse(readFileSync(LOCK, "utf8"))
 
 const NEAR = { x: 200, y: 200 }
 
-const cardScreen = (name, face, { at = NEAR, after } = {}) => ({
+const cardScreen = (name, face, { at = NEAR, marks = [], size = {}, after } = {}) => ({
   name: `card-${name}`,
   page: "/card.html",
   ready: "html",
-  size: { width: 480, height: 420 },
+  size: { width: 480, height: 420, ...size },
   open: async (page) => {
     await page.addInitScript(gatewayHost, {
       endpoint: null,
@@ -16,8 +24,8 @@ const cardScreen = (name, face, { at = NEAR, after } = {}) => ({
     await page.reload({ waitUntil: "domcontentloaded" })
     await page.waitForFunction(() => window.__fakeHostListening?.("nessa://card") > 0)
     await page.evaluate(
-      ([shown, spot]) => window.__fakeHostShowCard(shown, spot),
-      [face, at],
+      ([shown, spot, drawn]) => window.__fakeHostShowCard(shown, spot, drawn),
+      [face, at, marks],
     )
     await page.locator(".screen-card-in[data-in] .screen-card").waitFor()
     await page.evaluate(() => {
@@ -40,6 +48,21 @@ const question = (choices, more = {}) => ({
   ...more,
 })
 
+const drawn = (step) => ({
+  ...line(lock.drawing.steps[step].text ?? lock.text),
+  drawing: lock.drawing,
+  step,
+})
+const spot = (x, y) => ({ x, y })
+const mark = (kind, from, to, label = null) => ({ kind, from, to, label })
+const MARKS = [
+  mark("circle", spot(70, 90), spot(190, 190), "Total"),
+  mark("box", spot(400, 90), spot(560, 190), "Due"),
+  mark("underline", spot(700, 90), spot(900, 180), "March"),
+  mark("arrow", spot(90, 420), spot(250, 300), "Here"),
+  mark("bracket", spot(500, 300), spot(640, 640), "146"),
+]
+
 const SIZES = ["S", "M", "L", "XL"].map((label) => ({ label, means: `Size ${label}.` }))
 const WORDS = ["Small", "Medium", "Large", "Huge"].map((label) => ({
   label,
@@ -55,6 +78,23 @@ const over = (name) => async (page) => {
 }
 
 export const screens = [
+  ...[0, 1, 2, 3].map((step) =>
+    cardScreen(`drawing-${step + 1}`, drawn(step), {
+      size: { width: 540, height: 470 },
+      after: (page) => page.waitForTimeout(1_200),
+    }),
+  ),
+  cardScreen("marks", line("Five ways to point at something."), {
+    at: spot(560, 700),
+    marks: MARKS,
+    size: { width: 800, height: 500 },
+    after: (page) => page.waitForTimeout(1_200),
+  }),
+  cardScreen("mark", line("This is the button."), {
+    at: spot(400, 500),
+    marks: [mark("circle", spot(200, 300), spot(400, 450), "Send")],
+    after: (page) => page.waitForTimeout(600),
+  }),
   cardScreen("line", line("This button sends the form, so check the date first.")),
   cardScreen(
     "line-copy",

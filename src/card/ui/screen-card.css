@@ -247,7 +247,211 @@ html:has(.screen-card-page) body {
   outline-offset: 1px;
 }
 
+.screen-card-marks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.screen-card-marks svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+
+.screen-card-marks path {
+  fill: none;
+  stroke: var(--screen-card-mark);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  animation: screen-card-ink 460ms cubic-bezier(0.77, 0, 0.175, 1) backwards;
+  animation-delay: inherit;
+}
+
+.screen-card-marks .screen-card-marks-edge {
+  stroke: #ffffffb3;
+  stroke-width: 6;
+}
+
+.screen-card-marks g {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.screen-card-in[data-in] .screen-card-marks g,
+.screen-card-in[data-in] .screen-card-marks span[data-put] {
+  opacity: 1;
+}
+
+.screen-card-marks span {
+  position: absolute;
+  padding: 0 3px;
+  color: #c22c3b;
+  font-weight: 600;
+  white-space: nowrap;
+  paint-order: stroke;
+  -webkit-text-stroke: 3px #ffffffd9;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+@keyframes screen-card-ink {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+.screen-card:has(.screen-card-drawing) {
+  width: 420px;
+  max-width: 420px;
+}
+
+.screen-card-drawing {
+  display: grid;
+  gap: 11px;
+}
+
+.screen-card-drawing > svg {
+  --move: 1100ms cubic-bezier(0.77, 0, 0.175, 1);
+  display: block;
+  width: calc(100% + 12px);
+  margin: -3px -6px 0;
+  border-radius: 13px;
+  background: #f6f4ef;
+}
+
+.screen-card-drawing g {
+  --ink: #46474c;
+  --fill: #5a5c62;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition:
+    transform var(--move),
+    opacity 300ms ease;
+}
+
+.screen-card-drawing g[data-filled] {
+  fill: var(--fill);
+  stroke: none;
+}
+
+.screen-card-drawing g[data-filled][data-color="white"] {
+  stroke: #46474c;
+}
+
+.screen-card-drawing g :is([data-open], text) {
+  fill: none;
+  stroke: var(--ink);
+}
+
+.screen-card-drawing g text {
+  fill: var(--ink);
+  stroke: none;
+  font-size: 58px;
+  font-weight: 500;
+  dominant-baseline: central;
+}
+
+.screen-card-drawing g[data-hidden] {
+  opacity: 0;
+}
+
+.screen-card-drawing rect {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transition: transform var(--move);
+}
+
+.screen-card-drawing [data-color="gray"] {
+  --ink: #777b83;
+  --fill: #c3c7ce;
+}
+
+.screen-card-drawing [data-color="white"] {
+  --ink: #fff;
+  --fill: #fff;
+}
+
+.screen-card-drawing [data-color="blue"] {
+  --ink: #2f74ab;
+  --fill: #8fc1e8;
+}
+
+.screen-card-drawing [data-color="green"] {
+  --ink: #3f7f4a;
+  --fill: #a4cf9f;
+}
+
+.screen-card-drawing [data-color="yellow"] {
+  --ink: #96700f;
+  --fill: #f2cf6d;
+}
+
+.screen-card-drawing [data-color="red"] {
+  --ink: #b53a35;
+  --fill: #c94f45;
+}
+
+.screen-card-drawing [data-color="brown"] {
+  --ink: #7b6b56;
+  --fill: #d8cdbd;
+}
+
+.screen-card-lines {
+  display: grid;
+}
+
+.screen-card-lines p {
+  grid-area: 1 / 1;
+}
+
+.screen-card-lines p[aria-hidden] {
+  visibility: hidden;
+}
+
+.screen-card-steps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.screen-card-steps span {
+  display: flex;
+  flex: 1;
+  gap: 5px;
+}
+
+.screen-card-steps i {
+  width: 18px;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--foreground) 18%, transparent);
+  transition: background-color 200ms ease;
+}
+
+.screen-card-steps i[data-on] {
+  background: var(--screen-card-mark);
+}
+
+.screen-card-steps button:last-child {
+  min-width: 112px;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .screen-card-marks path {
+    animation: none;
+  }
+
+  .screen-card-drawing g,
+  .screen-card-drawing rect {
+    transition: none;
+  }
+
   .screen-card,
   .screen-card[data-over] .screen-card-close:active,
   .screen-card-close,
