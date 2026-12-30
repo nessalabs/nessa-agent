@@ -92,18 +92,30 @@ impl Tap {
     }
 }
 
-fn stop_listening(listener: TcpListener) -> Socket {
-    let address = listener.local_addr().unwrap();
-    drop(listener);
-    let held = Socket::new(Domain::IPV4, Type::STREAM, None).unwrap();
-    held.set_reuse_address(cfg!(unix)).unwrap();
-    held.bind(&address.into()).unwrap();
-    held
+struct Closed {
+    address: SocketAddr,
+    held: Option<Socket>,
 }
 
-fn listen_again(held: Socket) -> TcpListener {
-    held.listen(16).unwrap();
-    held.into()
+fn stop_listening(listener: TcpListener) -> Closed {
+    let address = listener.local_addr().unwrap();
+    drop(listener);
+    let held = cfg!(windows).then(|| {
+        let held = Socket::new(Domain::IPV4, Type::STREAM, None).unwrap();
+        held.bind(&address.into()).unwrap();
+        held
+    });
+    Closed { address, held }
+}
+
+fn listen_again(closed: Closed) -> TcpListener {
+    match closed.held {
+        Some(held) => {
+            held.listen(16).unwrap();
+            held.into()
+        }
+        None => TcpListener::bind(closed.address).unwrap(),
+    }
 }
 
 fn await_reconnect(
@@ -214,7 +226,7 @@ fn recover(outage: Outage) {
         }
         first.reads(&product, &expected, "healthy direct after path hint");
     }
-    let held = stop_listening(local);
+    let closed = stop_listening(local);
     let lost = os::now();
     if matches!(
         outage,
@@ -244,9 +256,9 @@ fn recover(outage: Outage) {
     }
     let detected = os::now();
     first.worker.join().unwrap();
-    let (stalled, held) = match outage {
-        Outage::StalledTls => (Some(listen_again(held)), None),
-        _ => (None, Some(held)),
+    let (stalled, closed) = match outage {
+        Outage::StalledTls => (Some(listen_again(closed)), None),
+        _ => (None, Some(closed)),
     };
 
     let (native, product) = dial();
@@ -264,7 +276,7 @@ fn recover(outage: Outage) {
         assert_eq!(hello[0], 22);
         listener
     } else {
-        listen_again(held.unwrap())
+        listen_again(closed.unwrap())
     };
     if matches!(outage, Outage::InvalidRestoration) {
         let mut invalid = Stream::accept(&restored, os::now() + LIMIT).unwrap();
