@@ -60,7 +60,7 @@ libc = "0.2"
 pty-runtime = { git = "https://github.com/nessalabs/pty-runtime", rev = "4ad1c58c5fa4c7e639550c07764a0b84eaeb95a5", optional = true, default-features = false, features = ["ghostty"] }
 pty-runtime-infrastructure = { git = "https://github.com/nessalabs/pty-runtime", rev = "4ad1c58c5fa4c7e639550c07764a0b84eaeb95a5", optional = true, features = ["ghostty"] }
 # The terminal helper runs in a process scope of its own.
-shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "97d400edb72c6e0c286298313abfd65050edc14d" }
+shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "f3a1a65af2b89997e6ba7ba4ff5d398514590aa8" }
 
 [dev-dependencies]
 nessa-bookmarks-store = { path = "../nessa-bookmarks-store" }

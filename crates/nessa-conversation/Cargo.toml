@@ -91,7 +91,7 @@ zeroize = "=1.9.0"
 [target.'cfg(unix)'.dev-dependencies]
 workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "e3e5ef90b5b5299265a4e3bdb8f0edd4269a75e9", default-features = false, features = ["portability"] }
 libc = "0.2"
-shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "97d400edb72c6e0c286298313abfd65050edc14d" }
+shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "f3a1a65af2b89997e6ba7ba4ff5d398514590aa8" }
 
 [lints]
 workspace = true

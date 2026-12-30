@@ -174,7 +174,7 @@ workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "e3e
 libc = "0.2"
 # `nessa env serve` runs command leases' commands in process scopes of their
 # own, as the Nessa MCP shell tool does; the same pinned revision.
-shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "97d400edb72c6e0c286298313abfd65050edc14d" }
+shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "f3a1a65af2b89997e6ba7ba4ff5d398514590aa8" }
 
 [dev-dependencies]
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
