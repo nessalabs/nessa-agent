@@ -148,7 +148,9 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   keys and focus in `dom/`; the
   host callbacks each place gives a widget's view in
   `store/widget-hosts.ts`) and `ui/` (each component once, and `layouts/`
-  that only arrange them; `ui/panes/` a session's pane and the window over
+  that only arrange them and hold the window's back and forward trail
+  (`use-window-trail.ts`, over the places of `store/window-places.ts`);
+  `ui/panes/` a session's pane and the window over
   them (`widget-window.tsx`), which share one header bar
   (`pane-header-frame.tsx`); `ui/chrome/panel-content.tsx` a chat's right
   panel, its widgets as tabs;

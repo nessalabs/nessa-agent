@@ -121,6 +121,13 @@ const selectKnownGatewayIds = createSelector(
     return ids.length > 0 ? new Set(ids) : undefined
   },
 )
+export const selectInActiveWorkspace = (state: Root, gatewayId: string | undefined) =>
+  belongsToActiveWorkspace(
+    gatewayId,
+    selectActiveGatewayId(state),
+    selectOrganizationGatewayIds(state),
+    selectKnownGatewayIds(state),
+  )
 export const selectChrome = (state: Root): Chrome => state.workspace.chrome
 export const selectChatNamed = createSelector(
   [selectGatewaysById, (state: Root) => state.workspace.chatPlaces],

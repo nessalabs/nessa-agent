@@ -500,13 +500,19 @@ const placesSlice = createSlice({
       )
       return { ...next, opened }
     },
+    listReopened: (
+      state,
+      { payload }: PayloadAction<Project & { list: tabsModel.ListTab }>,
+    ) => change(state, payload.project, (tabs) => tabsModel.openList(tabs, payload.list)),
     historyOpened: (state, { payload }: PayloadAction<Project>) => {
       refuseUnlessHeld(state, payload.project)
-      return change(state, payload.project, tabsModel.openHistory)
+      return change(state, payload.project, (tabs) => tabsModel.openList(tabs, "history"))
     },
     bookmarksOpened: (state, { payload }: PayloadAction<Project>) => {
       refuseUnlessHeld(state, payload.project)
-      return change(state, payload.project, tabsModel.openBookmarks)
+      return change(state, payload.project, (tabs) =>
+        tabsModel.openList(tabs, "bookmarks"),
+      )
     },
     browserMoved: (
       state,

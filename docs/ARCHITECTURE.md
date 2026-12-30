@@ -245,7 +245,10 @@ when it widens (`model/window-fit.ts`, `src/desktop/model/side-column.ts`).
 The two layouts differ only in how the sidebar region is composed; the
 workspace shell (`ui/layouts/workspace-shell.tsx`) coordinates everything else
 through `use-workspace-window.ts`, and `workspace-layout.tsx` renders it,
-the quick switcher included. Titlebar content starts at the one safe area,
+the quick switcher included. Back and forward beside the sidebar button walk the
+places the window had in front (`model/window-trail.ts`, held by
+`use-window-trail.ts`; each region names its places in
+`adapters/store/window-places.ts`). Titlebar content starts at the one safe area,
 `--desktop-titlebar-safe-start` (the host's window controls and our cluster);
 no control or text draws under the window's controls, though a pane's header
 picture runs behind them to the window's edge. A column's title sits inline in

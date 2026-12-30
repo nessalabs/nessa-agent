@@ -26,6 +26,7 @@ import { ChannelSettingsHost } from "../channel-settings/channel-settings"
 import { ChatViews } from "../chat-views/chat-views"
 import type { RegionCommands } from "../../adapters/store/region-commands"
 import { panelLanding, type LinkLanding } from "../../adapters/store/link-commands"
+import type { PlaceInFront } from "../../adapters/store/window-places"
 import { LinkPreviewHost } from "../link-preview/link-preview-host"
 import { useLinkClicks } from "../link-preview/use-link-clicks"
 import { NewChannelHost } from "../channel-creation/new-channel-host"
@@ -63,6 +64,7 @@ export interface SidebarRegion extends RegionCommands {
   readonly titlebarExtra?: ComponentType
   readonly activeChannel?: (state: unknown) => string | undefined
   readonly links?: LinkLanding
+  readonly placeInFront?: PlaceInFront
 }
 
 export function WorkspaceLayout(model: WorkspaceWindowModel) {
@@ -80,6 +82,7 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
     openColumns,
     splitPanes,
     sidebarView,
+    trail,
     sidebarOpen,
     listOpen,
     listedChannel,
@@ -171,6 +174,24 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                             shortcut={frame.shortcut("newSession")}
                             onClick={onNewSession}
                           />
+                        )}
+                        {covered ? null : (
+                          <>
+                            <IconButton
+                              icon="back"
+                              label="Go back"
+                              shortcut={frame.shortcut("goBack")}
+                              disabled={!trail.canGoBack}
+                              onClick={() => trail.go("back")}
+                            />
+                            <IconButton
+                              icon="forward"
+                              label="Go forward"
+                              shortcut={frame.shortcut("goForward")}
+                              disabled={!trail.canGoForward}
+                              onClick={() => trail.go("forward")}
+                            />
+                          </>
                         )}
                       </div>
                       <div className="workspace-titlebar-space" />

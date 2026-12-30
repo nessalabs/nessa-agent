@@ -226,6 +226,8 @@ describe("the sidebar's view, every state by every event", () => {
 describe("what a window key does while a page shows", () => {
   const expected = {
     toggleSidebar: "acts",
+    goBack: "acts",
+    goForward: "acts",
     togglePanel: "declined",
     toggleSessionList: "declined",
     switcher: "asks",
@@ -267,9 +269,11 @@ describe("what a window key does while a page shows", () => {
     expect(pageKey("search", withList)).toBe("leaves")
   })
 
-  it("the sidebar's key is the only one that acts and keeps the page", () => {
+  it("only the sidebar's key and the ways back and forward act on a page as they do anywhere", () => {
     expect(Object.entries(expected).filter(([, role]) => role === "acts")).toEqual([
       ["toggleSidebar", "acts"],
+      ["goBack", "acts"],
+      ["goForward", "acts"],
     ])
   })
 })
