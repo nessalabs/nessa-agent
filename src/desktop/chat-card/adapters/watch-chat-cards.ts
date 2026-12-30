@@ -1,4 +1,4 @@
-import { lastInputWasKey } from "../../adapters/last-input"
+import { lastInputWasKey, lastKeyCouldMoveFocus } from "../../adapters/last-input"
 import {
   hoverCardTimes,
   noCard,
@@ -183,7 +183,7 @@ export function watchChatCards(show: (shown: PointedChat | null) => void): {
   listen("focusin", ({ target }) => {
     if (inCard(target) || !lastInputWasKey()) return
     const anchor = anchorAt(target)
-    if (anchor !== null && anchor === target) aim(anchor, null)
+    if (lastKeyCouldMoveFocus() && anchor !== null && anchor === target) aim(anchor, null)
     else step({ kind: "leave" })
   })
   listen("keydown", ({ key, target }) => {
