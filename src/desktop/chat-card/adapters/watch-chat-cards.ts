@@ -1,4 +1,4 @@
-import { lastInputWasKey } from "../../adapters/last-input"
+import { lastInputWasKey, lastKeyCouldMoveFocus } from "../../adapters/last-input"
 import {
   hoverCardTimes,
   noCard,
@@ -26,9 +26,6 @@ const surfaceMark = "[data-chat-card-surface]"
 const menuIsOpen =
   '[data-state="open"], [aria-haspopup][aria-expanded="true"], [data-dragging]'
 
-const movesFocus =
-  /^(Tab|Home|End|PageUp|PageDown|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/
-
 const places: readonly ChatCardPlace[] = ["side", "pointer", "under", "text"]
 
 type Pointed = Omit<PointedChat, "instant">
@@ -45,7 +42,6 @@ export function watchChatCards(show: (shown: PointedChat | null) => void): {
   let pressed: HTMLElement | null = null
   let way: Way | null = null
   let last: Point | null = null
-  let keyMovesFocus = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let still: ReturnType<typeof setTimeout> | undefined
 
@@ -187,11 +183,10 @@ export function watchChatCards(show: (shown: PointedChat | null) => void): {
   listen("focusin", ({ target }) => {
     if (inCard(target) || !lastInputWasKey()) return
     const anchor = anchorAt(target)
-    if (keyMovesFocus && anchor !== null && anchor === target) aim(anchor, null)
+    if (lastKeyCouldMoveFocus() && anchor !== null && anchor === target) aim(anchor, null)
     else step({ kind: "leave" })
   })
   listen("keydown", ({ key, target }) => {
-    keyMovesFocus = movesFocus.test(key)
     if (key === "Escape") {
       if (card.kind !== "idle") pressed = pointed?.anchor ?? null
       step({ kind: "shut" })

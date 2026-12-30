@@ -62,7 +62,7 @@ const press = (key: string) =>
 
 describe("which chat has the focus", () => {
   it("[CHATCARD-001|unit|keyed] a key that moves to a chat shows its card", () => {
-    for (const key of ["Tab", "ArrowDown", "Home"]) {
+    for (const key of ["Tab", "ArrowDown", "Home", "j"]) {
       press(key)
       row("a").focus()
       pass(chatCardTimes.restMs)
@@ -83,6 +83,17 @@ describe("which chat has the focus", () => {
       expect(chatShown(), key).toBeNull()
       row("a").blur()
     }
+  })
+
+  it("[CHATCARD-001|unit|returned] also when the dialog keeps its Escape to itself", () => {
+    const keep = (event: Event) => event.stopPropagation()
+    press("Tab")
+    window.addEventListener("keydown", keep, true)
+    press("Escape")
+    window.removeEventListener("keydown", keep, true)
+    row("a").focus()
+    pass(1_000)
+    expect(chatShown()).toBeNull()
   })
 })
 
