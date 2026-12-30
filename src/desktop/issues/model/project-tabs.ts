@@ -513,8 +513,8 @@ export function browserPrivacy(
 ): ProjectTabs {
   const at = state.tabs.find((tab) => tab.id === id)
   if (at?.kind !== "browser" || (at.private === true) === priv) return state
-  const { private: _was, ...rest } = at
-  const next = priv ? { ...rest, private: true } : rest
+  const { private: _was, cloud: _private, ...rest } = at
+  const next = priv ? { ...at, private: true } : { ...rest, url: "", title: null }
   return { ...state, tabs: state.tabs.map((tab) => (tab.id === id ? next : tab)) }
 }
 

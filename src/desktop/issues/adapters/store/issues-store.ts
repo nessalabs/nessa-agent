@@ -2,7 +2,13 @@ import { combineReducers } from "@reduxjs/toolkit"
 import type { GithubSheet } from "../../model/github-sheet"
 import { githubSheetActions, githubSheetReducer } from "./github-sheet-slice"
 import { copiesActions, copiesReducer, type CopiesState } from "./issues-slice"
-import { placesActions, placesReducer, type PlacesState } from "./places-slice"
+import { tabsKept } from "../../model/kept-tabs"
+import {
+  placesActions,
+  placesOpenedWith,
+  placesReducer,
+  type PlacesState,
+} from "./places-slice"
 
 export interface IssuesState {
   readonly copies: CopiesState
@@ -15,6 +21,11 @@ export const issuesReducer = combineReducers({
   places: placesReducer,
   github: githubSheetReducer,
 })
+
+export function issuesOpenedWith(kept: string | null): IssuesState {
+  const empty = issuesReducer(undefined, { type: "issues/opened" })
+  return { ...empty, places: placesOpenedWith(tabsKept(kept)) }
+}
 
 export const issuesActions = { ...copiesActions, ...placesActions, ...githubSheetActions }
 
