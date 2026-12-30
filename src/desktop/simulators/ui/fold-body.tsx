@@ -52,6 +52,8 @@ export function FoldBody({
   children: ReactNode
 }) {
   const { yaw, raise, shift, wide } = bentAt(degrees)
+  const isBentShut = isShut(degrees)
+  const isLitSeen = isBentShut === (side === "outside")
   const { shape, rim, rimHigh } = leafOf(model)
   const style: Style = {
     "--fold-shape": shape,
@@ -70,8 +72,8 @@ export function FoldBody({
   return (
     <div
       className="phone-fold"
-      data-bent={isShut(degrees) ? "shut" : "spread"}
-      data-lit={isAtRest ? side : undefined}
+      data-bent={isBentShut ? "shut" : "spread"}
+      data-lit={isAtRest && isLitSeen ? side : undefined}
       style={style}
     >
       <span className="fold-shadow" />

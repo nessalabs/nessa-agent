@@ -773,7 +773,9 @@ it("[SIMVIEW-014|test|lit-side] stays at the pose a button asked for, however la
   await pass(1_000)
   await act(async () => readers[0]?.reader.draw(holds(130)))
   for (let steps = 0; steps < 40; steps += 1) await pass(100)
-  expect(host.querySelector(".phone-fold")?.getAttribute("data-bent")).toBe("spread")
+  const fold = host.querySelector(".phone-fold")
+  expect(fold?.getAttribute("data-bent")).toBe("spread")
+  expect(fold?.getAttribute("data-lit")).toBeNull()
 })
 
 it("[SIMVIEW-014|test|only-folding] has no fold buttons on a phone that doesn't fold", async () => {
