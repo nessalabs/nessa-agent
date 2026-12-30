@@ -1,0 +1,321 @@
+// @vitest-environment jsdom
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { Provider } from "react-redux"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { loadWorkspace, openSession } from "../../adapters/store/commands"
+import { workspaceActions } from "../../adapters/store/slice"
+import type { ChangesSource, WorkSource } from "../../application/ports"
+import { chatGateway } from "../../application/workspace-state"
+import type { ChangeListing } from "../../model/changes"
+import type { ChatWork, WorkAnswer, WorkChange } from "../../model/chat-work"
+import type { GatewaySnapshot } from "../../model/gateway-id"
+import { emptyTranscript } from "../../model/transcript"
+import { fakeSource, settle, testStore } from "../../testing"
+import { ChangesProvider } from "../chrome/changes-source"
+import { WorkProvider } from "../chrome/work-source"
+import { WorkCard } from "./work-card"
+
+const sessionId = "c"
+const notAdded: ChatWork = { into: "main", canAdd: true, canUndo: false }
+const added: ChatWork = { into: "main", canAdd: false, canUndo: true }
+
+function listing(count: number): ChangeListing {
+  return {
+    state: "ready",
+    version: `v${count}`,
+    root: "/repo",
+    repository: {
+      name: "repo",
+      github: null,
+      branch: "work",
+      baseRef: "main",
+      baseCommit: "c".repeat(40),
+    },
+    files: Array.from({ length: count }, (_, index) => ({
+      path: `${index}.txt`,
+      oldPath: null,
+      status: "modified" as const,
+      additions: 2,
+      deletions: 1,
+      binary: false,
+      oldBlob: "1".repeat(40),
+      newBlob: "2".repeat(40),
+      largeStamp: null,
+    })),
+    totals: { files: count, additions: count * 2, deletions: count },
+    truncated: false,
+  }
+}
+
+let host: HTMLDivElement
+let root: Root
+beforeEach(() => {
+  host = document.createElement("div")
+  document.body.append(host)
+  root = createRoot(host)
+})
+afterEach(async () => {
+  await act(async () => root.unmount())
+  host.remove()
+})
+
+async function shown(work: ChatWork | null, files = 3) {
+  const git = {
+    work,
+    files,
+    isBroken: false,
+    reads: 0,
+    counts: 0,
+    asked: [] as WorkChange[],
+    answer: async (): Promise<WorkAnswer> => "settled",
+  }
+  const workSource: WorkSource = {
+    async read() {
+      git.reads += 1
+      if (git.isBroken) throw new Error("no answer")
+      return git.work
+    },
+    async change(_, change) {
+      git.asked.push(change)
+      return git.answer()
+    },
+  }
+  const changes: ChangesSource = {
+    glance: async () => listing(git.files),
+    async read() {
+      git.counts += 1
+      return listing(git.files)
+    },
+    file: async () => ({ state: "binary" }),
+    guide: async () => null,
+  }
+  const store = testStore(fakeSource())
+  await store.dispatch(loadWorkspace())
+  store.dispatch(openSession({ sessionId }))
+  let revision = 1
+  const works = (since: number | null) =>
+    act(async () => {
+      revision += 1
+      store.dispatch(
+        workspaceActions.transcriptLoaded({
+          transcript: {
+            ...emptyTranscript(sessionId),
+            revision,
+            activity: since === null ? null : { label: "Thinking", since },
+          },
+        }),
+      )
+      await settle()
+    })
+  await works(null)
+  await act(async () => {
+    root.render(
+      <Provider store={store}>
+        <ChangesProvider source={changes}>
+          <WorkProvider source={workSource}>
+            <WorkCard sessionId={sessionId} />
+          </WorkProvider>
+        </ChangesProvider>
+      </Provider>,
+    )
+    await settle()
+  })
+  return { git, store, works }
+}
+
+const card = () => host.querySelector(".work-card")
+const button = (name: string) =>
+  [...host.querySelectorAll("button")].find((each) => each.textContent === name)
+const press = (name: string) =>
+  act(async () => {
+    const found = button(name)
+    if (!found) throw new Error(`No button ${name}`)
+    found.click()
+    await settle()
+  })
+
+it("[WORKCARD-001|test|nothing-to-do] draws nothing without work of its own", async () => {
+  await shown(null)
+  expect(card()).toBeNull()
+})
+
+it("[WORKCARD-001|test|hidden-while-working][WORKCARD-002|test|asks-when-a-turn-ends] goes while the chat works and asks again after", async () => {
+  const { git, works } = await shown(notAdded)
+  expect(card()?.textContent).toContain("3 files changed")
+  await works(1)
+  expect(card()).toBeNull()
+  const before = git.reads
+  git.work = added
+  await works(null)
+  expect(git.reads).toBe(before + 1)
+  expect(card()?.textContent).toContain("Added to main")
+})
+
+it("[WORKCARD-002|test|asks-again-after-a-change][WORKCARD-004|test|counted-again] says only what is read after the change", async () => {
+  const { git } = await shown(notAdded)
+  const counted = git.counts
+  await press("Add to project")
+  expect(card()?.textContent).toContain("3 files changed")
+  expect(card()?.textContent).not.toContain("Added")
+  expect(git.counts).toBe(counted + 1)
+  git.work = added
+  await press("Add to project")
+  expect(card()?.textContent).toContain("Added to main")
+  expect(button("Add to project")).toBeUndefined()
+  git.work = notAdded
+  await press("Undo")
+  expect(git.asked).toEqual(["add", "add", "undo"])
+  expect(button("Add to project")).toBeDefined()
+})
+
+it("[WORKCARD-002|test|both-shut-on-the-way] shuts both buttons while one is on its way", async () => {
+  const { git } = await shown({ into: "main", canAdd: true, canUndo: true })
+  let answer: (said: WorkAnswer) => void = () => {}
+  git.answer = () =>
+    new Promise((resolve) => {
+      answer = resolve
+    })
+  await press("Undo")
+  expect(button("Undoing…")?.disabled).toBe(true)
+  expect(button("Add to project")?.disabled).toBe(true)
+  await press("Add to project")
+  expect(git.asked).toEqual(["undo"])
+  await act(async () => {
+    answer("settled")
+    await settle()
+  })
+  expect(button("Undo")?.disabled).toBe(false)
+})
+
+it("[WORKCARD-003|test|what-is-in-the-way][WORKCARD-003|test|names-the-files] says what is in the way until the next turn", async () => {
+  const { git, works } = await shown(notAdded)
+  git.answer = async () => ({
+    why: "conflict",
+    files: ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt"],
+    more: true,
+  })
+  await press("Add to project")
+  const refused = host.querySelector('[data-chat-work-refused="conflict"]')
+  expect(refused?.closest('[role="status"]')).not.toBeNull()
+  expect(refused?.querySelector("p")?.textContent).toBe(
+    "The same lines were changed on main",
+  )
+  expect(
+    [...(refused?.querySelectorAll("li") ?? [])].map((each) => each.textContent),
+  ).toEqual(["a.txt", "b.txt", "c.txt", "2+ more"])
+  await works(1)
+  await works(null)
+  expect(host.querySelector("[data-chat-work-refused]")).toBeNull()
+})
+
+it("[WORKCARD-004|test|opens-the-changes] opens the chat's changes view", async () => {
+  const { store } = await shown(notAdded)
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>("[data-chat-work-files]")?.click()
+    await settle()
+  })
+  expect(store.getState().workspace.chatDetails.view).toMatchObject({
+    kind: "changes",
+    sessionId,
+    mode: "diff",
+  })
+})
+
+it("[WORKCARD-004|test|no-count] says where the work isn't yet without a count", async () => {
+  await shown(notAdded, 0)
+  expect(card()?.textContent).toContain("Not in main yet")
+  expect(host.querySelector("[data-chat-work-files]")).toBeNull()
+  expect(button("Add to project")).toBeDefined()
+})
+
+it("[WORKCARD-002|test|asks-when-the-gateway-is-back] asks once when the gateway is connected again", async () => {
+  const { git, store } = await shown(notAdded)
+  const gatewayId = chatGateway(store.getState().workspace, sessionId)
+  const goes = (status: GatewaySnapshot["status"]) =>
+    act(async () => {
+      store.dispatch(
+        workspaceActions.gatewaysUpdated({
+          gateways: [
+            {
+              gatewayId,
+              label: "My box",
+              url: "wss://box.example.com/",
+              isLocal: false,
+              status,
+              updatedAtMs: 0,
+            },
+          ],
+        }),
+      )
+      await settle()
+    })
+  await goes("connected")
+  const before = git.reads
+  await goes("disconnected")
+  await goes("reconnecting")
+  await goes("connecting")
+  expect(git.reads).toBe(before)
+  git.work = added
+  await goes("connected")
+  expect(git.reads).toBe(before + 1)
+  expect(card()?.textContent).toContain("Added to main")
+})
+
+it("[WORKCARD-002|test|asks-when-the-person-is-back][WORKCARD-003|test|a-read-fails] asks when the person comes back and says when it couldn't", async () => {
+  const warned = vi.spyOn(console, "warn").mockImplementation(() => {})
+  const { git } = await shown(notAdded)
+  const comesBack = () =>
+    act(async () => {
+      window.dispatchEvent(new Event("focus"))
+      await settle()
+    })
+  git.isBroken = true
+  await press("Add to project")
+  expect(host.querySelector('[role="status"]')?.textContent).toBe(
+    "Couldn’t check where this stands",
+  )
+  expect(document.activeElement).toBe(button("Add to project"))
+  button("Add to project")?.blur()
+  git.isBroken = false
+  git.work = added
+  await comesBack()
+  expect(host.querySelector("[data-chat-work-refused]")).toBeNull()
+  expect(card()?.textContent).toContain("Added to main")
+  expect(document.activeElement).toBe(document.body)
+  expect(warned).toHaveBeenCalledOnce()
+  warned.mockRestore()
+})
+
+it("[WORKCARD-003|test|neither-is-possible] never says added when nothing can be added or undone", async () => {
+  const { git } = await shown(notAdded, 0)
+  git.answer = async () => {
+    git.work = { into: "main", canAdd: false, canUndo: false }
+    return { why: "branch-gone", files: [], more: false }
+  }
+  await press("Add to project")
+  expect(card()?.textContent).toBe("Nothing to addThe branch main is gone")
+})
+
+it("[WORKCARD-005|test|added-is-announced][WORKCARD-005|test|focus-stays-on-the-card] announces the add and moves the focus to the button that is left", async () => {
+  const { git } = await shown(notAdded)
+  git.work = added
+  button("Add to project")?.focus()
+  await press("Add to project")
+  expect(host.querySelector('[role="status"]')?.textContent).toBe("Added to main")
+  expect(document.activeElement).toBe(button("Undo"))
+  git.work = { into: "main", canAdd: true, canUndo: true }
+  git.answer = async () => ({ why: "conflict", files: [], more: false })
+  await act(async () => {
+    window.dispatchEvent(new Event("focus"))
+    await settle()
+  })
+  button("Add to project")?.focus()
+  await press("Add to project")
+  expect(document.activeElement).toBe(button("Add to project"))
+  git.answer = async () => "settled"
+  git.work = notAdded
+  host.querySelector<HTMLButtonElement>("[data-chat-work-files]")?.focus()
+  await press("Undo")
+  expect(document.activeElement).not.toBe(button("Add to project"))
+})

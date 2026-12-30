@@ -34,7 +34,9 @@ modelCheck:
 
 Every `changes.*` method and both agent tools need the list of what changed in
 a repository. Listing runs git and hashes files, so one listing runs per
-repository root at a time and every request waiting for it shares it. This
+repository root at a time and every request waiting for it shares it. A chat with
+a worktree of its own counts from [where its work goes](chat-work.md), so requests
+share a listing only when they also count from the same start. This
 page is the gateway's side of
 [change review](../../../design/change-review.md); the check a guide goes
 through is [check a change guide](change-guide-check.md), and this model adds
@@ -45,7 +47,7 @@ the requests that are not guides and the order guides are stored in.
 
 | Fact | Owner |
 |---|---|
-| Which listing runs for a root, and who waits for it | `Listings` in `nessa-changes` (one entry per root) |
+| Which listing runs for a root, and who waits for it | `Listings` in `nessa-changes` (one entry per root and start) |
 | The rows and their version | the listing computation (`Listing::new`), and nothing else |
 | Which guide is stored for a root | the guide store, written only while the root's guide lock is held |
 | Which folder a conversation has | `ConversationService::conversation_folder` |

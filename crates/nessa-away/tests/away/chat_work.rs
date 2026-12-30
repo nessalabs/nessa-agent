@@ -888,3 +888,125 @@ async fn spec_chatwork_008_a_copy_stays_until_its_steps_are_known() {
     assert_eq!(project.noted(), [("work_added".to_owned(), false)]);
     assert!(records.read(ONE).unwrap().is_none());
 }
+
+impl Project {
+    async fn changed(&self, chat: &str) -> Vec<String> {
+        let start = self.own.start_of_work(chat).await.unwrap().unwrap();
+        assert_eq!(start.branch, "main");
+        let copy = self.own.folder(chat).unwrap().unwrap();
+        let mut named = git(&copy, &["diff", "--name-only", &start.base]);
+        named.push('\n');
+        named += &git(&copy, &["ls-files", "--others", "--exclude-standard"]);
+        let mut named: Vec<String> = named
+            .lines()
+            .filter(|line| !line.is_empty())
+            .map(str::to_owned)
+            .collect();
+        named.sort();
+        named
+    }
+}
+
+#[tokio::test]
+async fn spec_chatwork_010_counts_from_the_target() {
+    let project = Project::new();
+    git(
+        &project.world.project,
+        &["update-ref", "refs/remotes/origin/main", "main~1"],
+    );
+    let copy = project.chat(ONE, "main").await;
+    assert_eq!(project.changed(ONE).await, files(&[]));
+    write(&copy, "made.txt", "made\n");
+    project.commits("others.txt", "others\n");
+    assert_eq!(project.changed(ONE).await, files(&["made.txt"]));
+    git(&copy, &["add", "."]);
+    git(&copy, &["commit", "-qm", "made"]);
+    write(&copy, "lines.txt", "changed\n");
+    assert_eq!(
+        project.changed(ONE).await,
+        files(&["lines.txt", "made.txt"])
+    );
+}
+
+#[tokio::test]
+async fn spec_chatwork_010_counts_the_last_add() {
+    let project = Project::new();
+    let copy = project.chat(ONE, "main").await;
+    write(&copy, "first.txt", "first\n");
+    project.adds(ONE).await;
+    assert_eq!(project.changed(ONE).await, files(&["first.txt"]));
+    write(&copy, "second.txt", "second\n");
+    assert_eq!(project.changed(ONE).await, files(&["second.txt"]));
+    project.commits("others.txt", "others\n");
+    project.adds(ONE).await;
+    assert_eq!(project.changed(ONE).await, files(&["second.txt"]));
+    project.commits("more.txt", "more\n");
+    git(&copy, &["merge", "-q", "--ff-only", "main"]);
+    assert_eq!(project.changed(ONE).await, files(&["second.txt"]));
+}
+
+#[tokio::test]
+async fn spec_chatwork_010_counts_again_after_an_undo() {
+    let project = Project::new();
+    assert_eq!(project.own.start_of_work(ONE).await.unwrap(), None);
+    let copy = project.chat(ONE, "main").await;
+    write(&copy, "made.txt", "made\n");
+    for _ in 0..2 {
+        project.adds(ONE).await;
+        assert_eq!(project.changed(ONE).await, files(&["made.txt"]));
+        project.undoes(ONE).await;
+        assert_eq!(project.changed(ONE).await, files(&["made.txt"]));
+    }
+    write(&copy, "later.txt", "later\n");
+    assert_eq!(
+        project.changed(ONE).await,
+        files(&["later.txt", "made.txt"])
+    );
+    project.adds(ONE).await;
+    assert_eq!(
+        project.changed(ONE).await,
+        files(&["later.txt", "made.txt"])
+    );
+}
+
+#[tokio::test]
+async fn spec_chatwork_010_the_copy_took_the_undo_in() {
+    let project = Project::new();
+    let copy = project.chat(ONE, "main").await;
+    write(&copy, "made.txt", "made\n");
+    project.adds(ONE).await;
+    project.undoes(ONE).await;
+    git(&copy, &["merge", "-q", "--ff-only", "main"]);
+    assert!(!copy.join("made.txt").exists());
+    assert_eq!(project.changed(ONE).await, files(&[]));
+    assert_eq!(project.stands(ONE).await, (true, false));
+    project.adds(ONE).await;
+    assert!(project.world.project.join("made.txt").exists());
+}
+
+#[tokio::test]
+async fn spec_chatwork_010_counts_what_landed() {
+    let project = Project::new();
+    let copy = project.chat(ONE, "main").await;
+    write(&copy, "made.txt", "made\n");
+    let before = project.tip("main");
+    project.adds(ONE).await;
+    project.git(&["reset", "-q", "--hard", &before]);
+    assert_eq!(project.stands(ONE).await, (true, false));
+    write(&copy, "later.txt", "later\n");
+    assert_eq!(
+        project.changed(ONE).await,
+        files(&["later.txt", "made.txt"])
+    );
+}
+
+#[tokio::test]
+async fn spec_chatwork_010_the_target_is_gone() {
+    let project = Project::new();
+    let copy = project.chat(ONE, "later").await;
+    write(&copy, "made.txt", "made\n");
+    project.adds(ONE).await;
+    assert!(project.own.start_of_work(ONE).await.unwrap().is_some());
+    project.git(&["branch", "-D", "later"]);
+    assert_eq!(project.own.start_of_work(ONE).await.unwrap(), None);
+}

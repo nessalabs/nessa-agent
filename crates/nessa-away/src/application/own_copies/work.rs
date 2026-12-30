@@ -17,6 +17,12 @@ pub struct WorkStands {
     pub can_undo: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WorkStart {
+    pub branch: String,
+    pub base: String,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WorkDone {
     Done,
@@ -81,6 +87,51 @@ impl OwnCopies {
         stands.can_add = self.worktrees.is_there(&copy.folder).await?
             && (last == Some(StepKind::Undo) || self.has_new(&copy, &tip).await?);
         Ok(Some(stands))
+    }
+
+    pub async fn start_of_work(&self, chat: &str) -> Result<Option<WorkStart>, AwayError> {
+        let Some(copy) = self.made(chat)? else {
+            return Ok(None);
+        };
+        let (trees, project) = (&self.worktrees, &copy.project);
+        let Some(tip) = trees.tip(project, &copy.from).await? else {
+            return Ok(None);
+        };
+        if !trees.is_there(&copy.folder).await? {
+            return Ok(None);
+        }
+        let Some(branch) = trees.branch_there(&copy.folder).await? else {
+            return Ok(None);
+        };
+        let Some(work) = trees.tip(project, &branch).await? else {
+            return Ok(None);
+        };
+        let Some(shared) = trees.shared(project, &tip, &work).await? else {
+            return Ok(None);
+        };
+        let taken_out = match self.last_landed(&copy, &tip).await? {
+            Some(step) if step.kind == StepKind::Undo => Some((&step.before, &step.after)),
+            Some(step) if !self.has_new(&copy, &tip).await? => Some((&step.after, &step.before)),
+            _ => None,
+        };
+        let without = match taken_out {
+            Some((base, theirs)) => {
+                let merge = Merge {
+                    base: Some(base),
+                    ours: &shared,
+                    theirs,
+                };
+                Some(trees.combine(project, merge).await?)
+            }
+            None => None,
+        };
+        Ok(Some(WorkStart {
+            branch: copy.from.clone(),
+            base: match without {
+                Some(Combined::Tree(tree)) => tree,
+                Some(Combined::Conflict(_)) | None => shared,
+            },
+        }))
     }
 
     pub async fn add_work(&self, chat: &str, who: &str) -> Result<WorkDone, NotDone> {

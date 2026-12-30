@@ -49,6 +49,7 @@ export {
 } from "./adapters/gateway/decision-insights-gateway"
 export { changesGateway } from "./adapters/gateway/changes-gateway"
 export { ChangesProvider } from "./ui/chrome/changes-source"
+export { WorkProvider } from "./ui/chrome/work-source"
 export {
   DecisionsProvider,
   useDecisionRecords,
@@ -57,6 +58,7 @@ export {
 export { DecisionPortsProvider } from "./ui/decisions/decision-ports"
 export type {
   ChangesSource,
+  WorkSource,
   DecisionInsightsSource,
   DecisionSource,
   DecisionsCallSource,

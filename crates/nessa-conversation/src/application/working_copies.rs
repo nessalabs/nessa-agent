@@ -32,6 +32,12 @@ pub struct WorkStanding {
     pub can_undo: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WorkStart {
+    pub branch: String,
+    pub base: String,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WorkChange {
     Add,
@@ -67,6 +73,10 @@ pub trait WorkingCopies: Send + Sync {
     fn start(&self, ask: AskForBase) -> EnvironmentFuture<'_, Result<(), BaseRefused>>;
     fn keeps(&self, chat: &ConversationId) -> Result<bool, ConversationError>;
     fn folder(&self, chat: &ConversationId) -> Result<Option<PathBuf>, ConversationError>;
+    fn start_of_work(
+        &self,
+        chat: ConversationId,
+    ) -> EnvironmentFuture<'_, Result<Option<WorkStart>, ConversationError>>;
     fn work(
         &self,
         chat: ConversationId,

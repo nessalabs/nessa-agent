@@ -55,7 +55,11 @@ impl RepositoryReader for Disk {
         };
         Box::pin(async move { Ok(opened) })
     }
-    fn base<'a>(&'a self, _: &'a RepositoryRoot) -> ChangesFuture<'a, BaseFacts> {
+    fn base<'a>(
+        &'a self,
+        _: &'a RepositoryRoot,
+        _: Option<&'a ComparedWith>,
+    ) -> ChangesFuture<'a, BaseFacts> {
         let failing = self.failing();
         Box::pin(async move {
             failing?;
@@ -273,7 +277,7 @@ fn whole() -> Value {
 }
 
 async fn version(service: &ChangesService) -> String {
-    match service.read(Path::new("/repo")).await.unwrap() {
+    match service.read(Path::new("/repo"), None).await.unwrap() {
         ChangesRead::Ready(ready) => ready.listing.version().to_string(),
         other => panic!("{other:?}"),
     }
@@ -293,7 +297,7 @@ async fn a_whole_guide_for_the_current_version_is_kept_for_the_root() {
     let (_, guides, service) = fixture();
     let current = version(&service).await;
     let (root, kept) = service
-        .set_guide(Path::new("/repo"), "chat-1", &current, whole())
+        .set_guide(Path::new("/repo"), None, "chat-1", &current, whole())
         .await
         .unwrap();
     assert_eq!(
@@ -316,7 +320,7 @@ async fn a_guide_written_before_the_last_edit_is_stale_and_names_the_current_ver
     let before = version(&service).await;
     disk.put("a.txt", Some("one\ntwo\n"), Some("edited\n"));
     let result = service
-        .set_guide(Path::new("/repo"), "chat", &before, whole())
+        .set_guide(Path::new("/repo"), None, "chat", &before, whole())
         .await;
     let current = version(&service).await;
     match result {
@@ -329,7 +333,7 @@ async fn a_guide_written_before_the_last_edit_is_stale_and_names_the_current_ver
     assert_eq!(
         refused(
             service
-                .set_guide(Path::new("/repo"), "chat", &before, seven)
+                .set_guide(Path::new("/repo"), None, "chat", &before, seven)
                 .await
         ),
         "guide_stale"
@@ -342,7 +346,7 @@ async fn a_file_edited_while_its_ranges_are_checked_answers_stale_with_the_new_v
     let before = version(&service).await;
     *disk.edit_on_read.lock().unwrap() = Some(("a.txt".into(), 0, "edited\n".into()));
     let result = service
-        .set_guide(Path::new("/repo"), "chat", &before, whole())
+        .set_guide(Path::new("/repo"), None, "chat", &before, whole())
         .await;
     let now = version(&service).await;
     assert_ne!(now, before);
@@ -375,7 +379,7 @@ async fn a_range_into_a_side_the_app_cannot_read_is_a_bad_range() {
         assert_eq!(
             refused(
                 service
-                    .set_guide(Path::new("/repo"), "chat", &current, named)
+                    .set_guide(Path::new("/repo"), None, "chat", &current, named)
                     .await
             ),
             "guide_bad_range",
@@ -394,7 +398,7 @@ async fn each_guide_check_refuses_with_its_own_code() {
         async move {
             refused(
                 service
-                    .set_guide(Path::new("/repo"), "chat", &current, guide)
+                    .set_guide(Path::new("/repo"), None, "chat", &current, guide)
                     .await,
             )
         }
@@ -426,7 +430,7 @@ async fn each_guide_check_refuses_with_its_own_code() {
     assert_eq!(
         refused(
             service
-                .set_guide(Path::new("/repo"), "chat", "nope", whole())
+                .set_guide(Path::new("/repo"), None, "chat", "nope", whole())
                 .await
         ),
         "invalid_request"
@@ -434,7 +438,7 @@ async fn each_guide_check_refuses_with_its_own_code() {
     assert_eq!(
         refused(
             service
-                .set_guide(Path::new("/plain"), "chat", &current, whole())
+                .set_guide(Path::new("/plain"), None, "chat", &current, whole())
                 .await
         ),
         "changes_unavailable"
@@ -448,7 +452,7 @@ async fn smaller_groups_count_toward_coverage() {
     let mut guide = guide(vec![part(json!([{"path": "a.txt"}]))]);
     guide["smaller"] = json!({"summary": "The rest.", "groups": [{"label": "Other", "files": [{"path": "gone.txt"}, {"path": "new.txt"}]}]});
     service
-        .set_guide(Path::new("/repo"), "chat", &current, guide)
+        .set_guide(Path::new("/repo"), None, "chat", &current, guide)
         .await
         .unwrap();
 }
@@ -458,7 +462,7 @@ async fn a_git_failure_reaches_every_request_of_the_listing() {
     let (disk, _, service) = fixture();
     *disk.fail.lock().unwrap() = Some(SourceError::GitFailed("fatal: bad".into()));
     assert_eq!(
-        service.read(Path::new("/repo")).await,
+        service.read(Path::new("/repo"), None).await,
         Err(ChangesError::GitFailed("fatal: bad".into()))
     );
 }
@@ -468,7 +472,7 @@ async fn a_folder_with_no_repository_has_no_guide_and_no_file() {
     let (_, _, service) = fixture();
     assert_eq!(service.guide(Path::new("/plain")).await.unwrap(), None);
     assert_eq!(
-        service.read(Path::new("/gone")).await.unwrap(),
+        service.read(Path::new("/gone"), None).await.unwrap(),
         ChangesRead::FolderMissing
     );
     assert_eq!(
@@ -504,7 +508,7 @@ async fn a_folder_with_no_repository_has_no_guide_and_no_file() {
         Ok(FileAnswer::Moved)
     );
     let current = version(&service).await;
-    let ChangesRead::Ready(ready) = service.read(Path::new("/repo")).await.unwrap() else {
+    let ChangesRead::Ready(ready) = service.read(Path::new("/repo"), None).await.unwrap() else {
         panic!("not ready");
     };
     let new_blob = ready
@@ -588,13 +592,13 @@ async fn smaller_rest_covers_a_change_too_large_to_name_and_reads_back_in_one_fr
     assert_eq!(
         refused(
             service
-                .set_guide(Path::new("/repo"), "chat", &current, without)
+                .set_guide(Path::new("/repo"), None, "chat", &current, without)
                 .await
         ),
         "guide_incomplete"
     );
     service
-        .set_guide(Path::new("/repo"), "chat", &current, guide)
+        .set_guide(Path::new("/repo"), None, "chat", &current, guide)
         .await
         .unwrap();
     let stored = guides.0.lock().unwrap().last().cloned().unwrap().1;
@@ -613,7 +617,7 @@ async fn a_guide_that_would_not_read_back_in_one_frame_is_too_large() {
         .collect::<Vec<_>>());
     assert!(matches!(
         service
-            .set_guide(Path::new("/repo"), "chat", &current, guide)
+            .set_guide(Path::new("/repo"), None, "chat", &current, guide)
             .await,
         Err(ChangesError::Guide(GuideRefusal::TooLarge(bytes))) if bytes > crate::domain::MAX_GUIDE_BYTES
     ));
