@@ -4,8 +4,8 @@
 
 The desktop workspace's drifting ambient light uses two scaled 192px textures
 with no live CSS blur filter, and opening the Agents overview over 79 seeded
-conversations completes its initial list and Show All within 10 seconds with all
-79 rows rendered.
+conversations completes its initial list and Show All within 10 seconds, with all
+79 chats reached by scrolling.
 
 Sources, each quoted where a rule below rests on it:
 
@@ -20,7 +20,7 @@ Sources, each quoted where a rule below rests on it:
 
 ## Requirements
 
-- **AMBIENT-001**: The workspace renders two 192px scaled ambient lights with `filter: none`, and opening Agents overview with 79 conversations finishes initial listing and Show All within 10 seconds with all 79 rows shown.
+- **AMBIENT-001**: The workspace renders two 192px scaled ambient lights with `filter: none`, and opening Agents overview with 79 conversations finishes initial listing and Show All within 10 seconds. Only the rows near the screen are drawn, and scrolling to the end passes all 79 chats, each once.
   Required scenarios: ambient-light-texture-and-79-row-overview-show-all
 
 ## Plan
