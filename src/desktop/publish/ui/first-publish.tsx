@@ -98,8 +98,7 @@ export function FirstPublish({
         <p className="publish-note">People who open the app can also read its code.</p>
       ) : (
         <p className="publish-note">
-          People see your changes as you make them. You can turn that off once it’s
-          published.
+          People see your changes as you make them, until you turn that off.
         </p>
       )}
       {aboutAddress ? null : <SharingNote sharing={sharing} />}

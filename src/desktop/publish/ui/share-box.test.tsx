@@ -144,7 +144,9 @@ describe("the Share box", () => {
   it("[PAGEUI-014|test|said-at-the-first-publish] says before the first publish that changes follow", async () => {
     await opened("doc-first", notes, "Lisbon notes")
     expect(named("button", "Publish")).toBeDefined()
-    expect(said()).toContain("People see your changes as you make them.")
+    expect(said()).toContain(
+      "People see your changes as you make them, until you turn that off.",
+    )
   })
 
   const settle = async () => {
