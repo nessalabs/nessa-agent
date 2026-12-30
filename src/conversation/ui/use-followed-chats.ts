@@ -1,0 +1,40 @@
+import { useEffect, useRef } from "react"
+import { maxConnectionFollows } from "@nessa/client/internal"
+import type { Conversation } from "../model"
+import { useConversationDispatch } from "../adapters/store/hooks"
+import { followedChats } from "../application/queries/followed-chats"
+import { followConversation, unfollowConversation } from "../adapters/store/slice"
+
+const BEHIND_MOST = maxConnectionFollows / 2
+
+export function useFollowedChats(
+  conversations: readonly Conversation[],
+  activeId: string,
+  gatewayAvailable: boolean,
+): void {
+  const dispatch = useConversationDispatch()
+  const followed = useRef(new Set<string>())
+  const wanted = gatewayAvailable
+    ? followedChats(conversations, activeId, BEHIND_MOST).join(" ")
+    : ""
+  useEffect(() => {
+    const now = new Set(wanted.split(" ").filter(Boolean))
+    for (const id of followed.current) {
+      if (now.has(id)) continue
+      followed.current.delete(id)
+      void dispatch(unfollowConversation(id))
+    }
+    for (const id of now) {
+      if (followed.current.has(id)) continue
+      followed.current.add(id)
+      void dispatch(followConversation(id))
+    }
+  }, [dispatch, wanted])
+  useEffect(() => {
+    const held = followed.current
+    return () => {
+      for (const id of held) void dispatch(unfollowConversation(id))
+      held.clear()
+    }
+  }, [dispatch])
+}

@@ -48,6 +48,7 @@ export {
   type AgentPlan,
 } from "./agent-plan"
 export { answerRuns, joinedByTurn } from "./joined-messages"
+export { joinsRunningAnswer } from "./joins-answer"
 export {
   contentText,
   referencedContent,

@@ -843,7 +843,8 @@ Local user attachments and delivery receipts stay correlated by the prompt event
 
 Waiting messages use the composer queue badge and sheet. Reorder, promote, and
 remove retain execution identities; promotion preserves the steering priority
-partition. The composer exposes Queue/Steer while work is active. Stop shows
+partition. A message sent while an answer runs joins it, unless others already
+wait. Stop shows
 Cancelling until acknowledgement, then Cancelled; failed acknowledgements do not
 claim success. Tab context menus offer local-tab Rename and View details. Runtime
 facts come from server composition (provider/model/workspace), with no timestamps
