@@ -157,6 +157,10 @@
     "nessa-shared-docs-core": {
       "layer": "domain"
     },
+    "nessa-terminal-core": {
+      "layer": "domain",
+      "only": []
+    },
     "nessa-types": {
       "layer": "domain"
     },

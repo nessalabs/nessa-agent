@@ -133,7 +133,10 @@ impl TerminalHub {
         let _hold = self.resume.as_ref().map(|resume| resume.hold());
         let mut planned = Vec::with_capacity(items.len());
         for item in &items {
-            match super::super::record::step(&self.read_record(&item.id), &item.event) {
+            let state = self
+                .read_record(&item.id)
+                .map_err(|error| TerminalError::Storage(error.to_string()))?;
+            match super::super::record::step(&state, &item.event) {
                 Step::Closing => return Err(TerminalError::Closing),
                 Step::Next { effects, .. } => planned.push(effects),
             }
@@ -148,7 +151,10 @@ impl TerminalHub {
         Ok(planned.iter().map(|effects| outcome(effects)).collect())
     }
 
-    fn read_record(&self, id: &str) -> super::super::record::RecordState {
+    fn read_record(
+        &self,
+        id: &str,
+    ) -> Result<super::super::record::RecordState, super::super::record::RecordStateError> {
         let row = {
             let hub = self.lock();
             hub.terminals
@@ -161,11 +167,16 @@ impl TerminalHub {
                 })
         };
         let Some(resume) = &self.resume else {
-            return super::super::record::RecordState {
-                row,
-                file: None,
-                pending: None,
-                retention: super::super::record::Retention::off(),
+            return match row {
+                Some(row) => super::super::record::RecordState::try_new(
+                    Some(row),
+                    None,
+                    None,
+                    super::super::record::Retention::off(),
+                ),
+                None => Ok(super::super::record::RecordState::empty(
+                    super::super::record::Retention::off(),
+                )),
             };
         };
         let saved = resume
@@ -175,19 +186,19 @@ impl TerminalHub {
             .find(|saved| saved.id == id);
         let phase = resume.phase();
         let settings = resume.settings();
-        super::super::record::RecordState {
+        super::super::record::RecordState::try_new(
             row,
-            file: saved.map(|saved| super::super::record::FileState {
+            saved.map(|saved| super::super::record::FileState {
                 generation: saved.generation,
                 title: saved.title,
             }),
-            pending: resume.pending_of(id),
-            retention: super::super::record::Retention {
+            resume.pending_of(id),
+            super::super::record::Retention {
                 stores_saves: matches!(phase, ResumePhase::On),
                 retained: settings.enabled && !matches!(phase, ResumePhase::Off),
                 frozen: resume.frozen(),
             },
-        }
+        )
     }
 
     fn persist_record(

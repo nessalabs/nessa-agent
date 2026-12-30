@@ -95,3 +95,24 @@ export function appendGithubOutput(lines, outputPath = process.env.GITHUB_OUTPUT
     : lines
   appendFileSync(outputPath, text)
 }
+
+export function discoverChangedFiles(root, requestedBase = null) {
+  const git = (args) => gitOutput(args, { cwd: root })
+  const base = requestedBase ?? gitBase(git)
+  if (base === null)
+    throw new Error("no merge base with main or a build branch; pass --base <ref>")
+  const diffBase = requestedBase
+    ? git(["merge-base", "HEAD", requestedBase])?.trim() || requestedBase
+    : base
+  const strictGit = (args) => {
+    const out = git(args)
+    if (out === null) throw new Error(`git ${args.join(" ")} failed`)
+    return out
+  }
+  return { base, files: changedPaths(strictGit, diffBase).sort() }
+}
+
+export function resolveCommand(cmd, args, root, platform = process.platform) {
+  if (cmd === "pnpm") return pnpmInvocation(args, platform, { cwd: root })
+  return { file: cmd, args, options: { cwd: root, stdio: "inherit" } }
+}
