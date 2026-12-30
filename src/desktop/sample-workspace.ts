@@ -55,6 +55,8 @@ import { sampleCloud, sampleCloudScene } from "./cloud/adapters/in-memory/sample
 import { ChatFactsReads } from "./chat-card/adapters/chat-facts-reads"
 import { sampleChatFacts } from "./chat-card/adapters/in-memory/sample-chat-facts"
 import type { InstalledAppsGateway } from "./installed-apps/adapters/installed-apps-gateway"
+import { sampleServices } from "./services/adapters/in-memory/sample-services"
+import type { ServicesSource } from "./services/application/ports"
 import type { SimulatorsSource } from "./simulators/application/ports"
 import {
   sampleMacFor,
@@ -101,6 +103,7 @@ export interface SampleParts {
   readonly installedApps: InstalledAppsGateway
   readonly machineFolders: MachineFoldersSource
   readonly simulators: SimulatorsSource
+  readonly services: ServicesSource
   readonly cloud?: CloudSources
   readonly liveDocs?: LiveDocs
   readonly libraryFolders?: FolderSource
@@ -208,6 +211,7 @@ function sampleParts(
     terminals: inMemoryTerminals({ now }),
     machineFolders: sampleMachineFolders({ now: now() }),
     simulators: sampleSimulators({ after, mac }),
+    services: sampleServices(),
     installedApps: sampleInstalledApps({
       installed: ["student-workspace", "lab-notes"],
       pinned: appProject?.pinned === false ? [] : ["student-workspace"],

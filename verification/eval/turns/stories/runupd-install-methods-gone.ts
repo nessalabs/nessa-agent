@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { existsSync, readdirSync, readFileSync } from "node:fs"
+import { existsSync, globSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { repoRoot } from "../../src/capabilities.ts"
 import { gatewayExecutable } from "../../src/gateway-env.ts"
@@ -36,10 +36,9 @@ export default story(
   async ({ world, abort }) => {
     for (const file of [
       "protocol/product/meta.json",
-      ...["people", "machines", "sessions", "work", "cloud", "desk"].flatMap((area) => [
-        `protocol/product/areas/${area}/manifest.json`,
-        `protocol/product/areas/${area}/surface-hints.json`,
-      ]),
+      ...globSync("protocol/product/areas/*/{manifest,surface-hints}.json", {
+        cwd: repoRoot,
+      }),
       "packages/nessa-client/src/generated/product.ts",
     ])
       assert.doesNotMatch(

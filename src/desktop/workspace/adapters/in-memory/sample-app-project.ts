@@ -1,4 +1,4 @@
-import type { Companion } from "../../model/companion"
+import { servicesView, type Companion } from "../../model/companion"
 import type { MoreSample } from "./sample-workspace"
 import { exchange, models, type SampleSession } from "./sample-content"
 
@@ -9,6 +9,15 @@ const scenes = { none: 0, few: 3, many: 40 } as const
 export const sampleAppScenes: readonly string[] = Object.keys(scenes)
 
 const beside: Readonly<Record<string, readonly Companion[]>> = {
+  services: [
+    {
+      appId: null,
+      view: servicesView,
+      at: "1",
+      title: "Services",
+      status: "3 running",
+    },
+  ],
   one: [
     {
       appId: "lab-notes",
