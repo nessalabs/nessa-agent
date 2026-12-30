@@ -100,7 +100,7 @@ fn a_panel_holds_a_few_requests_and_its_newest_turns() {
         Err(NotAsked::Busy)
     ));
     drop(waiting);
-    assert!(matches!(asks.ask(&turn("1"), ScreenAction::Read), Ok(_)));
+    assert!(asks.ask(&turn("1"), ScreenAction::Read).is_ok());
 }
 
 #[tokio::test]
