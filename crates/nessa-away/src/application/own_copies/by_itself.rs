@@ -1,11 +1,19 @@
 use super::{NotStarted, OwnCopies};
 use crate::{application::Project, domain::AwayError};
 use nessa_timer::clock;
-use std::{path::PathBuf, time::Duration};
+use std::{future::Future, path::PathBuf, time::Duration};
 
 pub const MOST_FILES_BY_ITSELF: usize = 50_000;
 pub const MOST_BYTES_BY_ITSELF: u64 = 1 << 30;
 pub const LONGEST_BY_ITSELF: Duration = Duration::from_secs(30);
+
+async fn in_time<T>(
+    until: clock::Instant,
+    looks: impl Future<Output = Result<T, AwayError>>,
+) -> Result<T, AwayError> {
+    let looked = clock::timeout_at(until, looks).await;
+    looked.unwrap_or_else(|_| Err(AwayError::Git("looking took too long".into())))
+}
 
 impl OwnCopies {
     pub(super) async fn starts_by_itself(
@@ -14,8 +22,9 @@ impl OwnCopies {
         folder: Option<PathBuf>,
         who: String,
     ) -> Result<(), NotStarted> {
+        let until = clock::now() + self.longest_by_itself;
         let looked = match folder.as_deref() {
-            Some(folder) => self.worktrees.project(folder).await,
+            Some(folder) => in_time(until, self.worktrees.project(folder)).await,
             None => Err(AwayError::NoProject),
         };
         if let Some(mut kept) = self.records.read(&chat)? {
@@ -29,11 +38,7 @@ impl OwnCopies {
             self.make_way(&kept, "it is asked for again", &who).await?;
         }
         let fits = match looked {
-            Ok(project) => {
-                let looks = self.leaves_nothing_out(project);
-                let looked = clock::timeout(self.longest_by_itself, looks).await;
-                looked.unwrap_or_else(|_| Err(AwayError::Git("looking took too long".into())))
-            }
+            Ok(project) => in_time(until, self.leaves_nothing_out(project)).await,
             Err(error) => Err(error),
         };
         let (project, branch) = match fits {

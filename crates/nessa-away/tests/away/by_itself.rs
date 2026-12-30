@@ -6,6 +6,7 @@ use nessa_away::{
     },
     infrastructure::{FileCopyRecords, GitWorktrees},
 };
+use nessa_timer::clock;
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -206,6 +207,7 @@ async fn spec_chatbase_010_never_refused_for_it() {
         ),
         ("status", "git commit -q --allow-empty -m Later".to_owned()),
         ("status", "git checkout -qb later".to_owned()),
+        ("--show-toplevel", "exec sleep 60".to_owned()),
         ("status", "exec sleep 60".to_owned()),
         ("reset", "exit 9".to_owned()),
         ("reset", "exec sleep 60".to_owned()),
@@ -216,7 +218,8 @@ async fn spec_chatbase_010_never_refused_for_it() {
     ] {
         let dir = tempfile::tempdir().unwrap();
         let project = Project::with(git_that(dir.path(), when, &does));
-        assert_eq!(project.starts().await, None, "{when} {does}");
+        let started = clock::timeout(Duration::from_secs(30), project.starts()).await;
+        assert_eq!(started, Ok(None), "{when} {does}");
         assert_eq!(project.own.keeps(CHAT), Ok(false), "{when} {does}");
         assert_eq!(project.git(&["branch", "--list", "nessa/*"]), "", "{does}");
     }
