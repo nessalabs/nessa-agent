@@ -5,7 +5,13 @@ import { gatewayHost } from "../src/desktop-host.mjs"
 import type { CheckContext } from "../src/api.ts"
 import { waitFor } from "../src/index.ts"
 import { loadClient } from "../src/person.ts"
-import { STEP_MS, replyText, seedConversation, waitForTurn } from "../turns/turns.ts"
+import {
+  STEP_MS,
+  replyText,
+  seedConversation,
+  setReviewWaitSeconds,
+  waitForTurn,
+} from "../turns/turns.ts"
 
 const PANEL_MESSAGES = '[data-slot="chat-tabs-messages"]'
 const PANEL_LIST_ROW = "[data-slot=conversation-history-item]"
@@ -32,11 +38,20 @@ export async function allowInPanel(panel: Page, question: string): Promise<void>
   await (await readyToAllow(panel, question)).click({ timeout: STEP_MS })
 }
 
-export async function answersOneAtATimeAndTakesWords(
+interface PanelChat {
+  readonly client: Awaited<ReturnType<CheckContext["people"]["owner"]["app"]>>
+  readonly codex: ReturnType<CheckContext["world"]["agent"]>
+  readonly conversationId: string
+  readonly panel: Page
+  readonly type: (text: string) => Promise<void>
+}
+
+async function inThePanel(
   { world, people, abort }: CheckContext,
   browser: "chromium" | "webkit",
+  title: string,
+  run: (chat: PanelChat) => Promise<void>,
 ): Promise<void> {
-  const { permissionTargets } = await loadClient()
   const served = world.gateway
   assert.ok(served, "local gateway is running")
   const client = await people.owner.app()
@@ -45,11 +60,10 @@ export async function answersOneAtATimeAndTakesWords(
     client,
     (turn) => codex.queueTurn(turn),
     "codex",
-    "seed panel questions chat",
+    `seed ${title}`,
     abort,
     "ask",
   )
-  const title = "Panel questions chat"
   await client.sessions.rename({ sessionId: conversationId, title })
 
   const hostWindow = await people.owner.window(browser, { host: "desktop" })
@@ -81,6 +95,22 @@ export async function answersOneAtATimeAndTakesWords(
       await panel.keyboard.type(text)
       await panel.keyboard.press("Enter")
     }
+    await run({ client, codex, conversationId, panel, type })
+    assert.equal(await panel.locator('.nessa-panel [role="alert"]').count(), 0)
+    assert.deepEqual(errors, [])
+  } finally {
+    await panel.close()
+  }
+}
+
+export async function answersOneAtATimeAndTakesWords(
+  context: CheckContext,
+  browser: "chromium" | "webkit",
+): Promise<void> {
+  const { permissionTargets } = await loadClient()
+  const { abort } = context
+  await inThePanel(context, browser, "Panel questions chat", async (chat) => {
+    const { client, codex, conversationId, panel, type } = chat
     const seen = async () => {
       const view = await client.sessions.get({ sessionId: conversationId })
       return new Set(view.messages.map((message) => message.turnId))
@@ -154,9 +184,43 @@ export async function answersOneAtATimeAndTakesWords(
     await client.chat.answerReview(target, deny.id)
     await questions.waitFor({ state: "detached", timeout: STEP_MS })
     await panel.getByText("Tests skipped.").first().waitFor({ timeout: STEP_MS })
-    assert.equal(await panel.locator('.nessa-panel [role="alert"]').count(), 0)
-    assert.deepEqual(errors, [])
-  } finally {
-    await panel.close()
-  }
+  })
+}
+
+export async function asksAgainAfterAMissedQuestion(
+  context: CheckContext,
+  browser: "chromium" | "webkit",
+): Promise<void> {
+  assert.ok(context.world.gateway)
+  setReviewWaitSeconds(context.world.gateway.namespace, 8)
+  await context.world.server.restart()
+  await inThePanel(context, browser, "Missed question chat", async (chat) => {
+    const { client, codex, conversationId, panel, type } = chat
+    await codex.queueTurn({
+      steps: [asksToRun("npm test", "Tests ran.", "Tests skipped."), { do: "end" }],
+    })
+    await type("run the tests")
+    await panel.locator(".question-dock").waitFor({ timeout: STEP_MS })
+    const skipped = panel.locator("[data-skipped-question]")
+    await skipped.waitFor({ timeout: STEP_MS })
+    assert.match(
+      (await skipped.innerText()).replace(/\s+/g, " "),
+      /^Not answered: npm test/,
+    )
+    await panel.locator(".question-dock").waitFor({ state: "detached", timeout: STEP_MS })
+
+    await codex.queueTurn({
+      steps: [asksToRun("npm test", "Tests ran.", "Tests skipped."), { do: "end" }],
+    })
+    const again = skipped.getByRole("button", { name: "Ask again" })
+    await again.click({ timeout: STEP_MS })
+    await allowInPanel(panel, "Run this command?")
+    await panel.getByText("Tests ran.").first().waitFor({ timeout: STEP_MS })
+    assert.equal(await again.count(), 0, "an older missed question offers nothing")
+    const { messages } = await client.sessions.get({ sessionId: conversationId })
+    assert.match(
+      messages.at(-1)?.userText ?? "",
+      /^I missed this question: Run this command\? npm test/,
+    )
+  })
 }

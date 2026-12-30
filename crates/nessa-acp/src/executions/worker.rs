@@ -3401,13 +3401,9 @@ impl<P: AcpProfile> Worker<P> {
             None
         }
         .or_else(|| {
-            let caller = if owner_turn {
-                PermissionCaller::Owner
-            } else {
-                PermissionCaller::Grant
-            };
-            self.config.permission_rules.settle_own_history(
-                caller,
+            self.config.permission_rules.settle_own_call(
+                self.conversation_scope(),
+                &execution_id,
                 workspace,
                 source?,
                 mcp.as_ref().filter(|_| !hold)?,
@@ -3583,7 +3579,15 @@ impl<P: AcpProfile> Worker<P> {
             .specific
             .then(|| rules.settle(caller, workspace, source, &context.tool, None))
             .flatten()
-            .or_else(|| rules.settle_own_history(caller, workspace, source, context.mcp.as_ref()?))
+            .or_else(|| {
+                rules.settle_own_call(
+                    self.conversation_scope(),
+                    &context.execution,
+                    workspace,
+                    source,
+                    context.mcp.as_ref()?,
+                )
+            })
     }
 
     /// Answer one review "no" without offering it, and leave the turn running.

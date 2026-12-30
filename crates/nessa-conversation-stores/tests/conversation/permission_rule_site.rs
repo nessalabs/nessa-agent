@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
+use nessa_agent_domain::agent_execution::permissions::TurnStanding;
 use nessa_agent_domain::agent_execution::tools::McpTool;
 use nessa_agent_ports::agent_execution::permissions::{
     ActionContext, PermissionCaller, PermissionRules, RememberError, RememberRequest,
@@ -46,7 +47,7 @@ fn remember(
     effect: PermissionEffect,
 ) -> Result<nessa_agent_ports::agent_execution::permissions::SettledRule, RememberError> {
     let execution = ExecutionId::new("turn-1").unwrap();
-    memory.arm("conversation", &execution, true);
+    memory.arm("conversation", &execution, TurnStanding::OwnerPresent);
     memory.remember(RememberRequest {
         workspace: "/work",
         source: "claude",
@@ -428,21 +429,34 @@ fn history(arguments: &str) -> ReviewedMcpCall {
     }
 }
 
+fn armed(memory: &PermissionMemory, name: &str, standing: TurnStanding) -> ExecutionId {
+    let execution = ExecutionId::new(name).unwrap();
+    memory.arm("conversation", &execution, standing);
+    execution
+}
+
 #[test]
 fn spec_review_011_own_history_is_settled_by_nessas_rule() {
     let (_directory, memory) = open();
-    for (caller, source) in [
-        (PermissionCaller::Owner, "claude"),
-        (PermissionCaller::Grant, "claude"),
+    for (name, standing) in [
+        ("present", TurnStanding::OwnerPresent),
+        ("away", TurnStanding::OwnerAway),
+        ("other", TurnStanding::Other),
     ] {
-        let settled = memory
-            .settle_own_history(caller, "/work", source, &history("{}"))
-            .unwrap();
+        let turn = armed(&memory, name, standing);
+        let settle = |arguments| {
+            memory.settle_own_call(
+                "conversation",
+                &turn,
+                "/work",
+                "claude",
+                &history(arguments),
+            )
+        };
+        let settled = settle("{}").unwrap();
         assert_eq!(settled.effect(), PermissionEffect::Allow);
         assert_eq!(settled.reference().rule_id(), "nessa.own-history");
-        assert!(memory
-            .settle_own_history(caller, "/work", source, &history(r#"{"threadId":"other"}"#))
-            .is_none());
+        assert!(settle(r#"{"threadId":"other"}"#).is_none());
     }
     assert!(memory.list(RulePrincipal::Owner).unwrap().is_empty());
 }
@@ -452,10 +466,57 @@ fn spec_review_011_a_persons_deny_comes_first() {
     for effect in [PermissionEffect::Allow, PermissionEffect::Deny] {
         let (_directory, memory) = open();
         remember(&memory, &history("{}").name, None, effect).unwrap();
+        let turn = armed(&memory, "turn", TurnStanding::OwnerPresent);
         let read = |workspace| {
-            memory.settle_own_history(PermissionCaller::Owner, workspace, "claude", &history("{}"))
+            memory.settle_own_call("conversation", &turn, workspace, "claude", &history("{}"))
         };
         assert_eq!(read("/work").is_some(), effect == PermissionEffect::Allow);
         assert!(read("/other").is_some());
     }
+}
+
+fn timer() -> ReviewedMcpCall {
+    ReviewedMcpCall {
+        name: "mcp__nessa-workflows__schedule_message".to_owned(),
+        tool: McpTool::new("nessa-workflows", "schedule_message").unwrap(),
+        arguments_json: r#"{"text":"Time's up","inMinutes":5}"#.to_owned(),
+    }
+}
+
+#[test]
+fn spec_owncall_003_only_the_owners_own_message() {
+    let (_directory, memory) = open();
+    for (name, standing, rule) in [
+        (
+            "present",
+            TurnStanding::OwnerPresent,
+            Some("nessa.harmless"),
+        ),
+        ("away", TurnStanding::OwnerAway, None),
+        ("other", TurnStanding::Other, None),
+    ] {
+        let turn = armed(&memory, name, standing);
+        let settled = memory.settle_own_call("conversation", &turn, "/work", "claude", &timer());
+        assert_eq!(
+            settled
+                .as_ref()
+                .map(|settled| settled.reference().rule_id()),
+            rule,
+            "{standing:?}"
+        );
+        assert!(memory
+            .settle_own_call("elsewhere", &turn, "/work", "claude", &timer())
+            .is_none());
+    }
+}
+
+#[test]
+fn spec_owncall_004_a_saved_never_wins() {
+    let (_directory, memory) = open();
+    remember(&memory, &timer().name, None, PermissionEffect::Deny).unwrap();
+    let turn = armed(&memory, "turn", TurnStanding::OwnerPresent);
+    let set =
+        |workspace| memory.settle_own_call("conversation", &turn, workspace, "claude", &timer());
+    assert!(set("/work").is_none());
+    assert!(set("/other").is_some());
 }

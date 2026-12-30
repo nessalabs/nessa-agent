@@ -1009,6 +1009,7 @@ mod tests {
     use base64::Engine;
     use conversation_support::{MemoryRepository, RecordStorage};
     use nessa_agent_domain::agent_execution::executions::ExecutionId;
+    use nessa_agent_domain::agent_execution::permissions::TurnStanding;
     use nessa_agent_domain::agent_execution::permissions::{PermissionEffect, PermissionId};
     use nessa_agent_domain::agent_execution::sessions::{ProviderContext, SessionId};
     use nessa_agent_ports::agent_execution::permissions::{
@@ -1498,7 +1499,7 @@ mod tests {
     async fn an_unpaired_member_cannot_list_or_revoke_remembered_rules() {
         let (_directory, board) = open_rules();
         let execution = ExecutionId::new("turn").unwrap();
-        board.arm("conversation", &execution, true);
+        board.arm("conversation", &execution, TurnStanding::OwnerPresent);
         let stored = board
             .remember(RememberRequest {
                 workspace: "/work",

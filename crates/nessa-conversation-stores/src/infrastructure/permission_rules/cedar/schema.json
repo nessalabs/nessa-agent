@@ -19,9 +19,18 @@
         "shape": {
           "type": "Record",
           "attributes": {
-            "name": { "type": "String", "required": true },
-            "source": { "type": "String", "required": true },
-            "site": { "type": "String", "required": false }
+            "name": {
+              "type": "String",
+              "required": true
+            },
+            "source": {
+              "type": "String",
+              "required": true
+            },
+            "site": {
+              "type": "String",
+              "required": false
+            }
           },
           "additionalAttributes": false
         }
@@ -30,18 +39,37 @@
         "shape": {
           "type": "Record",
           "attributes": {
-            "approvalMode": { "type": "String", "required": true }
+            "approvalMode": {
+              "type": "String",
+              "required": true
+            }
           },
           "additionalAttributes": false
         }
       },
-      "HistoryRead": {
+      "OwnCall": {
         "shape": {
           "type": "Record",
           "attributes": {
-            "server": { "type": "String", "required": true },
-            "tool": { "type": "String", "required": true },
-            "namesAChat": { "type": "Boolean", "required": true }
+            "server": {
+              "type": "String",
+              "required": true
+            },
+            "tool": {
+              "type": "String",
+              "required": true
+            },
+            "arguments": {
+              "type": "Set",
+              "element": {
+                "type": "String"
+              },
+              "required": true
+            },
+            "readable": {
+              "type": "Boolean",
+              "required": true
+            }
           },
           "additionalAttributes": false
         }
@@ -54,12 +82,6 @@
           "resourceTypes": ["Session"]
         }
       },
-      "history.read_own": {
-        "appliesTo": {
-          "principalTypes": ["Owner", "Grant"],
-          "resourceTypes": ["HistoryRead"]
-        }
-      },
       "rule.settle": {
         "appliesTo": {
           "principalTypes": ["Owner", "Grant"],
@@ -67,7 +89,10 @@
           "context": {
             "type": "Record",
             "attributes": {
-              "workspace": { "type": "String", "required": true }
+              "workspace": {
+                "type": "String",
+                "required": true
+              }
             },
             "additionalAttributes": false
           }
@@ -89,6 +114,22 @@
         "appliesTo": {
           "principalTypes": ["Owner", "Grant"],
           "resourceTypes": ["Tool"]
+        }
+      },
+      "call.own": {
+        "appliesTo": {
+          "principalTypes": ["Owner", "Grant"],
+          "resourceTypes": ["OwnCall"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "ownerPresent": {
+                "type": "Boolean",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
         }
       }
     }

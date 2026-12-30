@@ -4,6 +4,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
+use nessa_agent_domain::agent_execution::permissions::TurnStanding;
 use nessa_agent_ports::agent_execution::permissions::{
     IdlePermissionRules, PermissionCaller, PermissionRules, RememberRequest,
 };
@@ -923,7 +924,7 @@ async fn spec_bread_005_remembered_site_only() {
     let memory =
         PermissionMemory::open(&private.join("permission-rules.sqlite3"), clock()).unwrap();
     let execution = ExecutionId::new("turn-1").unwrap();
-    memory.arm("conversation", &execution, true);
+    memory.arm("conversation", &execution, TurnStanding::OwnerPresent);
     memory
         .remember(RememberRequest {
             workspace: "/work",
@@ -1278,7 +1279,7 @@ fn rules_store() -> (tempfile::TempDir, PermissionMemory) {
     memory.arm(
         "00000000-0000-4000-8000-000000000001",
         &ExecutionId::new("turn-1").unwrap(),
-        true,
+        TurnStanding::OwnerPresent,
     );
     (directory, memory)
 }

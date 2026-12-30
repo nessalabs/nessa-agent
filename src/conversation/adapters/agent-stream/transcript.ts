@@ -155,7 +155,19 @@ export function agentTranscript(
             },
             {
               ...execution,
-              localNotice: { id: noticeId, kind: noticeKind, text: part.text },
+              localNotice: {
+                id: noticeId,
+                kind: noticeKind,
+                text: part.text,
+                ...(part.skipped
+                  ? {
+                      skipped: {
+                        toolId: part.skipped.toolId,
+                        toolName: part.skipped.toolName,
+                      },
+                    }
+                  : {}),
+              },
             },
           )
           continue

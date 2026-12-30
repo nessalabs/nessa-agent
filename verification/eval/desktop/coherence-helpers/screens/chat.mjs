@@ -937,6 +937,19 @@ export const screens = [
       "src/conversation/ui/access-question.tsx",
     ],
   })),
+  ...["short", "long", "two"].map((kind) => ({
+    name: `panel-missed-${kind}`,
+    page: `/tray-preview.html?missed=${kind}`,
+    ready: "[data-skipped-question] button",
+    size: { width: 420, height: 760 },
+    sources: [
+      "tray-preview.html",
+      "src/panel/fixture/tray-preview.tsx",
+      "src/panel/fixture/missed-preview.tsx",
+      "src/conversation/ui/skipped-question.tsx",
+      "src/conversation/model/skipped-ask.ts",
+    ],
+  })),
   {
     name: "composer-tray",
     page: "/tray-preview.html",

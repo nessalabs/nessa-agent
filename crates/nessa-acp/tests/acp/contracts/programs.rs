@@ -206,7 +206,7 @@ impl PermissionRules for FullSkipsReviews {
     fn offers_remember(&self, _: &str, _: &ExecutionId) -> bool {
         false
     }
-    fn arm(&self, _: &str, _: &ExecutionId, _: bool) {}
+    fn arm(&self, _: &str, _: &ExecutionId, _: TurnStanding) {}
     fn remember(&self, _: RememberRequest<'_>) -> Result<SettledRule, RememberError> {
         Err(RememberError::Refused)
     }
